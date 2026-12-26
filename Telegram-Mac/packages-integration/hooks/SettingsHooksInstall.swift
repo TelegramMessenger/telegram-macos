@@ -61,9 +61,9 @@ func loomAppUpdates() -> Signal<LoomAppUpdate, NoError> {
         switch state.loadingState {
         case let .failed(error): return LoomAppUpdate(status: "failed", error: error.localizedDescription)
         case .initializing, .nonInited: return LoomAppUpdate(status: "checking")
-        case let .loading(item, current, total): return LoomAppUpdate(status: "downloading", downloadedBytes: current, totalBytes: total, version: item.versionTitle, text: item.updateText)
+        case let .loading(item, current, total): return LoomAppUpdate(status: "downloading", downloadedBytes: current, totalBytes: total, version: item.versionTitle, text: item.updateText, critical: item.isCritical)
         case .uptodate: return LoomAppUpdate(status: "uptodate")
-        case let .unarchiving(item): return LoomAppUpdate(status: "unarchiving", version: item.versionTitle, text: item.updateText)
+        case let .unarchiving(item): return LoomAppUpdate(status: "unarchiving", version: item.versionTitle, text: item.updateText, critical: item.isCritical)
         case let .readyToInstall(item): return LoomAppUpdate(status: "ready", version: item.versionTitle, text: item.updateText, critical: item.isCritical)
         case .installing: return LoomAppUpdate(status: "installing")
         }

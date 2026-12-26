@@ -41,6 +41,7 @@ package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"),
         .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
+        .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -50,6 +51,8 @@ package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
                 .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
+                .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+                .product(name: "ChatPermissions", package: "ChatModeTypes"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/PollResultsUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

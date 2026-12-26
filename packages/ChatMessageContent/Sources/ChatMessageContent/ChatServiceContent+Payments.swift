@@ -16,14 +16,7 @@ import InputTextView
 extension ChatServiceContent {
     mutating func paymentText(_ action: TelegramMediaActionType) {
         let message = self.message
-        let chatInteraction = self.chatInteraction
         let context = self.context
-        let theme = self.theme
-        let grayTextColor = self.grayTextColor
-        let authorId = self.authorId
-        let authorName = self.authorName
-        let isIncoming = self.isIncoming
-        let composer = self.composer
         switch action {
         case let .paymentSent(currency, totalAmount, _, isRecurringInit, isRecurringUsed):
             var paymentMessage: Message?

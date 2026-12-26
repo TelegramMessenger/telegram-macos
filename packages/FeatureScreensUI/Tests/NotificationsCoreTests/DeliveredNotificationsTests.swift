@@ -47,15 +47,15 @@ final class DeliveredNotificationsTests: XCTestCase {
     }
 
     func testClearingRemovesOnlyTheMatchingNotifications() {
-        let center = NotificationCenterDouble(), previous = Platform.current
+        let center = RecordingNotifications(), previous = Platform.current
         Platform.install(Platform.headless(notifications: center))
         defer { Platform.install(previous) }
         let now = Int32(Date().timeIntervalSince1970)
-        func item(_ name: String, _ peer: PeerId, _ message: Int32, account: Int64 = 1, at timestamp: Int32) -> PlatformDeliveredNotification {
-            PlatformDeliveredNotification(identifier: name, userInfo: info(["reply": id(peer, message)], ["accountId": account, "timestamp": timestamp]))
+        func item(_ name: String, _ peer: PeerId, _ message: Int32, account: Int64 = 1, at timestamp: Int32) -> PlatformNotificationRequest {
+            PlatformNotificationRequest(identifier: name, title: "", body: "", userInfo: info(["reply": id(peer, message)], ["accountId": account, "timestamp": timestamp]))
         }
-        center.items = [item("read", chat, 4, at: now), item("unread", chat, 6, at: now), item("other chat", other, 4, at: now), item("other account", chat, 4, account: 2, at: now),
-                        item("old", other, 9, at: now - 90_000), item("undated", other, 9, at: 0), PlatformDeliveredNotification(identifier: "no message", userInfo: ["accountId": Int64(1)])]
+        center.posted = [item("read", chat, 4, at: now), item("unread", chat, 6, at: now), item("other chat", other, 4, at: now), item("other account", chat, 4, account: 2, at: now),
+                        item("old", other, 9, at: now - 90_000), item("undated", other, 9, at: 0), PlatformNotificationRequest(identifier: "no message", title: "", body: "", userInfo: ["accountId": Int64(1)])]
         let steps: [(() -> Void, Set<String>, Set<String>)] = [
             ({ DeliveredNotifications.clear(self.chat, maxId: self.id(self.chat, 5), accountId: self.owner) }, ["read", "old", "undated"], []),
             ({ DeliveredNotifications.clear([self.id(self.chat, 4), self.id(self.chat, 99)], accountId: self.owner) }, ["read"], []),
@@ -63,27 +63,11 @@ final class DeliveredNotificationsTests: XCTestCase {
             ({ DeliveredNotifications.clear(peerIds: [], accountId: self.owner) }, [], []),
         ]
         for (clear, delivered, pending) in steps {
-            center.removed = ([], [])
+            (center.removed, center.removedPending) = ([], [])
             clear()
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
-            XCTAssertEqual(center.removed.delivered, delivered)
-            XCTAssertEqual(center.removed.pending, pending)
+            XCTAssertEqual(center.removed, delivered)
+            XCTAssertEqual(center.removedPending, pending)
         }
     }
-}
-
-private final class NotificationCenterDouble: PlatformNotifications {
-    var items: [PlatformDeliveredNotification] = []
-    var removed: (delivered: Set<String>, pending: Set<String>) = ([], [])
-    let isSupported = true
-    var delegate: PlatformNotificationsDelegate?
-    func setCategories(_ categories: [PlatformNotificationCategory]) {}
-    func requestAuthorization(_ completion: @escaping (Bool) -> Void) {}
-    func authorizationStatus(_ completion: @escaping (PlatformNotificationAuthorization) -> Void) {}
-    func soundsEnabled(_ completion: @escaping (Bool) -> Void) {}
-    func post(_ request: PlatformNotificationRequest, completion: ((Error?) -> Void)?) {}
-    func delivered(_ completion: @escaping ([PlatformDeliveredNotification]) -> Void) { DispatchQueue.main.async { completion(self.items) } }
-    func pending(_ completion: @escaping ([PlatformDeliveredNotification]) -> Void) { DispatchQueue.main.async { completion(self.items) } }
-    func removeDelivered(identifiers: [String]) { removed.delivered.formUnion(identifiers) }
-    func removePending(identifiers: [String]) { removed.pending.formUnion(identifiers) }
 }

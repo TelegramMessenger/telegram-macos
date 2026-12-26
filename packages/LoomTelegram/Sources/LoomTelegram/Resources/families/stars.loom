@@ -566,9 +566,9 @@ component StarsSubscriptionPrice(amount) {
             Span(substring(label, 0, marker))
             Span("🤡").emoji("lottie:star_currency_new:plain")
             Span("  " + substring(label, marker + 1))
-        }.font(size: 13).color(.listGray).textAlign(.center).padding(h: pageInset).accessibility(role: "none").id("heroPrice")
+        }.font(size: 13).color(.listGray).textAlign(.center).padding(h: infoInset).accessibility(role: "none").id("heroPrice")
     } else {
-        Label(text: label, role: .text, tone: .muted).textAlign(.center).padding(h: pageInset).accessibility(role: "none").id("heroPrice")
+        Label(text: label, role: .text, tone: .muted).textAlign(.center).padding(h: infoInset).accessibility(role: "none").id("heroPrice")
     }
 }
 component StarsTxCaption(caption, x, y) {
@@ -734,7 +734,7 @@ component AuctionAcquiredTable(item, leftWidth) {
                 }.pixelCenter("round").padding(h: 10).fillWidth()
             }
         }
-    }.margin(h: pageInset).id("table." + item.id)
+    }.margin(h: infoInset).id("table." + item.id)
 }
 component NftValueSaleRow(entry, labelWidth, separator) {
     if entry.integrated {
@@ -836,7 +836,7 @@ component GiftingCatalogHeading(title, text) {
     VStack(spacing: 2) {
         Text(title).font(size: 15, weight: "medium").lineLimit(1).textAlign(.center)
         Text(spans: text).font(size: 13).textAlign(.center).onLink { emit("link", url) }
-    }.padding(h: pageInset).fillWidth().pixelCenter("round")
+    }.padding(h: infoInset).fillWidth().pixelCenter("round")
 }
 component GiftingFilterSegments(options, titles, id, filterId) {
     Segments(titles: titles, selected: indexOf(options, filterId), overlapping: true)
@@ -1182,8 +1182,8 @@ component SelfAuctionAvailabilityBar(sold, fraction, left, spans) {
             }
         }
     }.frame(height: 30).fillWidth().background(.track).cornerRadius(10, curve: "continuous").clip()
-        .accessibility(left, value: right).margin(h: pageInset).id("availability")
-    RichLabel(spans: spans, role: .caption, tone: .muted).accessibility(role: "").padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
+        .accessibility(left, value: right).margin(h: infoInset).id("availability")
+    RichLabel(spans: spans, role: .caption, tone: .muted).accessibility(role: "").padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset)
         .id("auction-info").onLink { emit("availabilityLink", url) }
 }
 component GiftCraftInfoSheetClose(tinted, gift) {
@@ -1366,7 +1366,7 @@ component StarsTxActionButton(tx, upgrading) {
     TextButton(title: l10n(tx.buttonTitleKey), loading: upgrading, size: 13, weight: "medium", color: "accentText", radius: 20, height: 40, scale: 1.03)
         .fillWidth()
         .glass(radius: 20, tint: "accent", interactive: true)
-        .margin(h: pageInset, top: 10, bottom: 20)
+        .margin(h: infoInset, top: 10, bottom: 20)
         .onTap { emit("action") }
         .id("actionButton")
 }
@@ -1387,7 +1387,7 @@ component OnchainOfferExplanation(proceeds, giftTitle, giftNumber) {
         Span(l10n("StarGift.OnchainOffer.OfferAmountExplanation"))
         Span("\(giftTitle) #\(giftNumber).").weight("medium")
         Span(" " + (proceeds != "" ? l10n("StarGift.OnchainOffer.FeeIncludedOwnerReceives", proceeds) : l10n("StarGift.OnchainOffer.FeeIncluded")))
-    }.font(.caption).color(.listGray).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).id("help")
+    }.font(.caption).color(.listGray).padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset).id("help")
 }
 component OnchainOfferLimitError(minText, maxText) {
     Footer(text: l10n("StarGift.OnchainOffer.OfferAmountLimits", minText, maxText), bold: false).color(.red).id("help")
@@ -1397,7 +1397,7 @@ component OnchainOfferFundsError() {
 }
 component StarReactionSendButton(value, inlineStar) {
     ButtonFrame {
-        RichLabel(spans: inlineStar, role: .textMedium, tone: .onAccent).textAlign(.center).padding(h: pageInset)
+        RichLabel(spans: inlineStar, role: .textMedium, tone: .onAccent).textAlign(.center).padding(h: infoInset)
     }.fillWidth().frame(height: 40).justify(.center).pixelCenter("round").background(.accent)
         .cornerRadius(20, curve: "continuous").pressScale(1.03)
         .accessibility(l10n("Stars.ReactScreen.Send_other", "", value), role: "button")
@@ -1408,7 +1408,7 @@ component StarReactionShowMeLabel() {
 }
 component StarReactionInfo(sentAmount, details) {
     Text(sentAmount != nil ? l10n("Stars.ReactScreen.SentValue_other", sentAmount) : l10n("Stars.ReactScreen.Info", details.targetTitle ?? ""))
-        .font(.body).textAlign(.center).markdown("medium").disabled(true).padding(h: pageInset).fillWidth().id("info")
+        .font(.body).textAlign(.center).markdown("medium").disabled(true).padding(h: infoInset).fillWidth().id("info")
 }
 component GiftCraftFlash(tint, modalW, mh, pageFlash) {
     Rect().gradient(colors: ["#FFFFFF", tint.glow, tint.c1 + "C0"], stops: [0, 0.45, 1], type: "radial").frame(width: modalW, height: mh).opacity(pageFlash).animation(duration: pageFlash > 0 ? 0.05 : 0.6, curve: .easeOut).hitThrough().accessibility(role: "none").id("craft.flash")
@@ -1538,7 +1538,7 @@ component AuctionPreviewHeader(title, intro, badge, backdrop, artwork) {
             Label(text: title, role: .heading).textAlign(.center).id("title")
             TintedRichLabel(spans: intro, font: "body", ink: "white@0.8").textAlign(.center).margin(top: 5).id("intro")
                 .onLink { emit("link", url) }
-        }.pixelCenter("round").padding(h: pageInset, bottom: 20).fillWidth()
+        }.pixelCenter("round").padding(h: infoInset, bottom: 20).fillWidth()
         HStack(spacing: 0) {
             slot dismiss { }
             Spacer()
@@ -1598,7 +1598,7 @@ component GiftPreviewAuthorChip(title) {
 }
 component GiftPreviewUpgradeNote(spans) {
     Text(spans: spans).font(.caption)
-        .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
+        .padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset)
 }
 component GiftingAvatarPortrait(name, size) {
     ZStack {
@@ -1820,7 +1820,7 @@ component GiftNftLayout(integrated = false) {
     if integrated {
         slot layout(["previewTint": "#394B77", "authorPill": true, "iconAppearance": "gift", "extra": 16, "tableTop": 32, "tableInset": 26]) {}
     } else {
-        slot layout(["authorPill": false, "extra": 0, "tableTop": 20, "tableInset": pageInset]) {}
+        slot layout(["authorPill": false, "extra": 0, "tableTop": 20, "tableInset": infoInset]) {}
     }
 }
 component GiftNftTableFrame(integrated = false) {
@@ -1864,6 +1864,6 @@ component CollectibleTitle(h, variant = "standard") {
                 .frame(width: h.titleWidth + 4, height: h.titleHeight).id("headerTitle")
         }
     } else {
-        Text(spans: h.titleSpans).font(size: 18, weight: .medium).textAlign(.center).padding(h: pageInset).fillWidth().id("headerTitle")
+        Text(spans: h.titleSpans).font(size: 18, weight: .medium).textAlign(.center).padding(h: infoInset).fillWidth().id("headerTitle")
     }
 }

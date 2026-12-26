@@ -271,14 +271,14 @@ ScrollPage {
                     }
 
                     let title = tx.title
-                    TintedLabel(text: title, font: 18, ink: tx.isUniqueGift ? "white" : "text", weight: "medium").textAlign(.center).padding(h: pageInset, bottom: 2).accessibility(title, role: "staticText", value: tx.headerA11yValue).id("headerTitle")
+                    TintedLabel(text: title, font: 18, ink: tx.isUniqueGift ? "white" : "text", weight: "medium").textAlign(.center).padding(h: infoInset, bottom: 2).accessibility(title, role: "staticText", value: tx.headerA11yValue).id("headerTitle")
 
                     let author = tx.authorName == nil ? "" : l10n("Star.Transaction.Released.By", tx.authorName)
                     if author != "" {
                         Spacer().frame(height: 5)
                         ButtonFrame {
                             Label(text: author, role: .primary, tone: .secondary).lineLimit(1).lineBreak(.middle).padding(bottom: 1)
-                        }.spacing(0).pressScale(1.03).pressOpacity(1).tapOnPress().padding(h: pageInset).onTap { navigate.giftAuthor("authorPeerPicked") }.id("author")
+                        }.spacing(0).pressScale(1.03).pressOpacity(1).tapOnPress().padding(h: infoInset).onTap { navigate.giftAuthor("authorPeerPicked") }.id("author")
                     }
 
                     if tx.hasInfo || tx.isRefund {
@@ -295,12 +295,12 @@ ScrollPage {
                             if tx.hasResale {
                                 TintedRichLabel(spans: tx.resaleSpans, font: 15, ink: "white@0.8", weight: "medium").textAlign(.center).padding(top: 16, bottom: 2).id("resaleInfo")
                             }
-                        }.padding(h: pageInset)
+                        }.padding(h: infoInset)
                     }
 
                     if tx.hasDesc {
                         Spacer().frame(height: tx.hasInfo || tx.isRefund ? 5 : 12)
-                        RichLabel(spans: tx.descSpans, role: .primary).accessibility(role: "").textAlign(.center).onLink { emit("descLink", url) }.padding(h: pageInset, bottom: 1).id("headerDesc")
+                        RichLabel(spans: tx.descSpans, role: .primary).accessibility(role: "").textAlign(.center).onLink { emit("descLink", url) }.padding(h: infoInset, bottom: 1).id("headerDesc")
                     }
 
                     if tx.headerBottomPad > 0 {
@@ -365,12 +365,12 @@ ScrollPage {
                             }.pixelCenter("round").frame(height: row.height).fillWidth().id("row." + row.id)
                         }
                     }.frame(width: tx.tableWidth ?? 300)
-                }.margin(h: pageInset).id("detailsTable")
+                }.margin(h: infoInset).id("detailsTable")
             }
 
             if tx.showProfileFooter {
                 Spacer().frame(height: 10)
-                Label(text: l10n(tx.savedToProfile ? "Star.Transaction.StarGift.ShownInProfile" : "Star.Transaction.StarGift.HidInProfile"), role: .primary, tone: .muted).accessibility(role: "").markdown().textAlign(.center).onLink { emit("toggleProfile") }.padding(h: pageInset, top: 4, bottom: 3).fillWidth().id("profileFooter")
+                Label(text: l10n(tx.savedToProfile ? "Star.Transaction.StarGift.ShownInProfile" : "Star.Transaction.StarGift.HidInProfile"), role: .primary, tone: .muted).accessibility(role: "").markdown().textAlign(.center).onLink { emit("toggleProfile") }.padding(h: infoInset, top: 4, bottom: 3).fillWidth().id("profileFooter")
             }
 
             if tx.showTosFooter {

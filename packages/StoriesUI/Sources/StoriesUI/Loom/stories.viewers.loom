@@ -181,7 +181,7 @@ component ViewerEmpty() {
                 TextButton(title: l10n("StoryViewers.Premium.LearnMore"), size: 14, weight: "medium", color: "accentText", background: "accent", radius: 5, padH: 40, padV: 20, scale: 1.03)
                     .id("premium").margin(top: 20).onTap { emit("premium") }
             }
-        }.padding(h: pageInset).fillWidth().pixelCenter("round").offset(y: 1)
+        }.padding(h: infoInset).fillWidth().pixelCenter("round").offset(y: 1)
         Spacer()
     }.frame(height: bodyHeight()).fillWidth()
 }
@@ -204,7 +204,7 @@ FillScreen(bottom: 0, surface: "card") {
                 if showFooter() {
                     ZStack {
                         Label(hasPremium() ? l10n("StoryViewers.NotRecorded") : premiumText(), role: .caption)
-                            .textAlign(.center).markdown().onLink { emit("premium") }.padding(h: pageInset)
+                            .textAlign(.center).markdown().onLink { emit("premium") }.padding(h: infoInset)
                     }.frame(height: 40).fillWidth().pixelCenter().id("notRecorded")
                 }
                 Spacer().frame(height: max(0, bodyHeight() - count(rows) * 52 - (showFooter() ? 40 : 0)))

@@ -244,7 +244,7 @@ if mediaSendDialog == 1 {
 } else {
 ZStack {
     Screen {
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         if showSearch {
             AudioSearchInput(text: $query).id("search").onChange(of: query) { collapseChats() }
                 .margin(leading: 20, trailing: 20, bottom: 20)

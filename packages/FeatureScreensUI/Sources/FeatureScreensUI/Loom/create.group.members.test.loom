@@ -1,13 +1,14 @@
 test "new group header formats member counts and enforces group limit" {
     set(
-        initData: ["ready": true, "selected": [["peerId": "10", "title": "Alice"]], "limit": 100, "okTitle": "Next", "preventsConcurrent": false, "isNewGroup": true, "maxGroupMembers": 2, "maxSupergroupMembers": 200000],
+        limits: ["maxGroupMembers": 2, "maxSupergroupMembers": 200000],
+        initData: ["ready": true, "selected": [["peerId": "10", "title": "Alice"]], "limit": 100],
         list: [
             "ready": true,
             "revision": 1,
             "items": [
-                ["id": "peer:10", "kind": "peer", "peerId": "10", "shortTitle": "Alice", "title": "Alice", "avatar": "peer:10", "verified": true, "presence": "online", "presenceAccent": true, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []],
-                ["id": "peer:11", "kind": "peer", "peerId": "11", "shortTitle": "Bob", "title": "Bob", "avatar": "peer:11", "premium": true, "presence": "last seen recently", "presenceAccent": false, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []],
-                ["id": "peer:12", "kind": "peer", "peerId": "12", "shortTitle": "Carol", "title": "Carol", "avatar": "peer:12", "scam": true, "presence": "last seen recently", "presenceAccent": false, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []]
+                ["id": "peer:10", "kind": "peer", "peerId": "10", "shortTitle": "Alice", "title": "Alice", "avatar": "peer:10", "verified": true, "presence": ["status": "present", "timestamp": 1], "enabled": true, "selectLeft": false, "passLeft": false, "actions": []],
+                ["id": "peer:11", "kind": "peer", "peerId": "11", "shortTitle": "Bob", "title": "Bob", "avatar": "peer:11", "premium": true, "presence": ["status": "recently", "lastActivity": -90], "enabled": true, "selectLeft": false, "passLeft": false, "actions": []],
+                ["id": "peer:12", "kind": "peer", "peerId": "12", "shortTitle": "Carol", "title": "Carol", "avatar": "peer:12", "scam": true, "presence": ["status": "recently", "lastActivity": -90], "enabled": true, "selectLeft": false, "passLeft": false, "actions": []]
             ]
         ]
     )
@@ -26,7 +27,7 @@ test "new group header formats member counts and enforces group limit" {
 }
 
 test "a member search names what was not found" {
-    set(query: "harbour", list: ["ready": true, "query": "harbour", "items": [["id": "searchEmpty", "kind": "searchEmpty", "icon": "icon.emptySearch", "iconWidth": 60, "iconHeight": 60]]])
+    set(query: "harbour", list: ["ready": true, "query": "harbour", "items": [["id": "searchEmpty", "kind": "searchEmpty"]]])
     expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
 }
 
@@ -45,7 +46,7 @@ test "new group reads limits from account.limits and initial peers from peers.li
         limits: ["maxGroupMembers": 2, "maxSupergroupMembers": 200000],
         initialPeerIds: ["10"],
         initialPeers: [["id": "10", "kind": "user", "firstName": "Alice", "lastName": "", "title": "Alice", "avatar": "peer:10"]],
-        initData: ["ready": true, "selected": [], "limit": 100, "okTitle": "Next", "preventsConcurrent": false, "isNewGroup": true, "maxGroupMembers": 0, "maxSupergroupMembers": 0]
+        initData: ["ready": true, "selected": [], "limit": 100]
     )
     handle("change", args: ["initData"])
     expect(count(selected) == 1)

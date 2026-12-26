@@ -29,6 +29,7 @@ import stamp
 from linked import LinkedSources
 from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, copy_data, copy_swift_libraries, swift_target, windows_resource
 import requirements
+import unchanged
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
 HELPER_FLAGS = ["--configuration", "release", "--manifest-cache", "none", *(["--disable-build-manifest-caching"] if SYSTEM == "Linux" else []), *VISUAL_STUDIO]
 HELPER_LIBRARIES = [("loom-media/build.sh", "loom_media", "packages/Loom/Devkit/media", ""), ("tlottie/build.sh", "tlottie", "submodules/tlottie", ""), ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower())]
@@ -36,6 +37,7 @@ HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "Call
 OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
 UNRECORDED = set()
 GRAMMARS = ROOT / "submodules/libprisma/libprisma/grammars.dat"
+SYSTEM_HEADERS = Path("/usr/include")
 
 
 def run(*command, cwd=PACKAGE, output=None, **environment):
@@ -51,10 +53,25 @@ def call_library():
     return CALL_ENGINE / architecture() / "lib" / ("call_engine.dll" if SYSTEM == "Windows" else "libcall_engine.so")
 
 
+def default_jobs():
+    process_count = getattr(os, "process_cpu_count", None)
+    affinity = getattr(os, "sched_getaffinity", None)
+    try:
+        if process_count is not None:
+            available = process_count()
+        elif affinity is not None:
+            available = len(affinity(0))
+        else:
+            available = None
+    except OSError:
+        available = None
+    return available or os.cpu_count() or 1
+
+
 def call_engine(jobs=None):
     library = call_library()
     if jobs or not (library.parents[1] / "SHA256SUMS").is_file():
-        run(sys.executable, "-B", CALLS.with_name("calls_windows.py") if SYSTEM == "Windows" else CALLS, CALL_ENGINE, "--jobs", jobs or os.cpu_count() or 1, "--arch", architecture())
+        run(sys.executable, "-B", CALLS.with_name("calls_windows.py") if SYSTEM == "Windows" else CALLS, CALL_ENGINE, "--jobs", jobs or default_jobs(), "--arch", architecture())
     if not library.is_file():
         sys.exit(f"Call engine library not found: {library}")
     return library.parent
@@ -105,17 +122,34 @@ def build_ffmpeg(jobs):
         run(sys.executable, "-B", CALLS, FFMPEG, "--ffmpeg", "--jobs", jobs)
 
 
+def ffmpeg_ready():
+    if SYSTEM == "Windows":
+        folder = FFMPEG / architecture()
+        return (folder / "include/libavutil/avutil.h").is_file() and not (folder / stamp.UNFINISHED).is_file()
+    if SYSTEM == "Linux":
+        return any(FFMPEG.glob("*/include/libavformat/avformat.h"))
+    return True
+
+
 def copy_swift_runtime(output):
     architecture, folders = swift_target()
     copy_swift_libraries(output, architecture, [*folders, *os.get_exec_path()])
 
 
-def native_stamps(manifests):
+def native_stamps(manifests, asked=()):
     found = {}
-    for name in sorted({name for manifest in manifests for name in re.findall(r"([\w.-]+)/build\b", manifest.read_text(encoding="utf-8"))}):
+    names = {name for manifest in manifests for name in re.findall(r"([\w.-]+)/build\b", manifest.read_text(encoding="utf-8"))}
+    if "CLIENT_CALLS_LIBRARY" in asked:
+        names.add("calls")
+    for name in sorted(names):
         folder = ROOT / "core-xprojects" / name / "build"
-        stamps = sorted([*folder.glob(stamp.NAME), *folder.glob(f"*/{stamp.NAME}")])
-        unfinished = any(folder.glob(stamp.UNFINISHED)) or any(folder.glob(f"*/{stamp.UNFINISHED}"))
+        active = folder / architecture()
+        if active.is_dir():
+            stamps = sorted(active.glob(stamp.NAME))
+            unfinished = (active / stamp.UNFINISHED).is_file()
+        else:
+            stamps = sorted([*folder.glob(stamp.NAME), *folder.glob(f"*/{stamp.NAME}")])
+            unfinished = any(folder.glob(stamp.UNFINISHED)) or any(folder.glob(f"*/{stamp.UNFINISHED}"))
         if folder.is_dir() and not stamps and not unfinished:
             UNRECORDED.add(folder)
         if folder.is_dir() and (not stamps or unfinished):
@@ -137,7 +171,7 @@ def fingerprint(sources, version, package, name):
         manifests, folders, resources = sources.of(ROOT / "packages" / package, name)
         asked = {key for manifest in manifests for key in re.findall(r'environment\["(\w+)"\]', manifest.read_text(encoding="utf-8"))}
         paths = [*manifests, *folders, *sorted(resources.difference(manifests, folders))]
-        return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: os.environ.get(key) for key in sorted(asked)}, native_stamps(manifests), read=lambda path: tracked(path, () if path in resources else stamp.LEFT_OUT))
+        return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: os.environ.get(key) for key in sorted(asked)}, native_stamps(manifests, asked), read=lambda path: tracked(path, () if path in resources else stamp.LEFT_OUT))
     except (KeyError, LookupError, OSError, ValueError, subprocess.CalledProcessError) as reason:
         print(f"{name} is built in any case: {reason}", flush=True)
         return ""
@@ -331,11 +365,21 @@ def copy_plane(output):
     shutil.copytree(ROOT / "Telegram-Mac" / plane, output / plane, dirs_exist_ok=True)
 
 
+def native_builds(engine):
+    return [LIBRARY.parent, WINDOW.with_name("webkit") / "target", engine / "native/target", *ROOT.glob("core-xprojects/*/build")]
+
+
+def inputs(options, engine, scratch):
+    sources = [ROOT, engine, *([options.services.resolve()] if options.services else []), SYSTEM_HEADERS]
+    compilers = [run(tool, "--version", output=subprocess.PIPE) for tool in ("swift", "rustc")]
+    return unchanged.inputs(sources, [scratch, *native_builds(engine), *OFFICIAL_SKINS.glob("*.tgskin*")], options.configuration, options.sample_account, compilers)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Builds Telegram for Linux or Windows, or for macOS in a window that gpui draws, from packages/ and prints where it is.")
     parser.add_argument("--engine", type=Path, default=os.environ.get("TELEGRAM_ENGINE"), help="the folder of tools/engine/stage.py (default: TELEGRAM_ENGINE)")
     parser.add_argument("--configuration", choices=("debug", "release"), default="debug")
-    parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
+    parser.add_argument("--jobs", type=int, default=default_jobs(), help="parallel jobs (default: CPUs available to this process if known)")
     parser.add_argument("--scratch", type=Path, default=PACKAGE / ".build", help="the build folder (default: .build)")
     parser.add_argument("--sample-account", action="store_true", help="a release build starts with --sample too, as tools/render-compare needs it")
     parser.add_argument("--services", type=Path, help="on macOS, a Telegram.app of the same commit, whose helper services decode photos, stickers and films here too")
@@ -346,7 +390,7 @@ def main():
     if SYSTEM not in ("Linux", "Windows", "Darwin"):
         sys.exit("The window of this app is ready on Linux, Windows and macOS only")
     unbuilt_calls = [CALL_ENGINE] if SYSTEM != "Darwin" and not call_library().is_file() else []
-    unbuilt_ffmpeg = [FFMPEG] if SYSTEM == "Linux" and not any(FFMPEG.glob("*/include/libavformat/avformat.h")) else []
+    unbuilt_ffmpeg = [FFMPEG] if not ffmpeg_ready() and not (options.only_app and SYSTEM == "Windows") else []
     if not options.unchecked:
         requirements.check(ROOT, SYSTEM, options.engine, unbuilt_calls, unbuilt_ffmpeg)
     elif not options.engine:
@@ -354,7 +398,13 @@ def main():
     if SYSTEM != "Darwin" and not GRAMMARS.is_file():
         sys.exit(f"{GRAMMARS.name} colours the code in messages and is missing: git submodule update --init submodules/libprisma")
     engine, scratch = options.engine.resolve(), options.scratch.resolve()
-    helpers = scratch / "helpers"
+    helpers, last = scratch / "helpers", scratch / "last-build.json"
+    before = inputs(options, engine, scratch)
+    program = None if options.test else unchanged.program(last, before)
+    if program:
+        print(f"Nothing changed since the last build\n{program}")
+        return
+    last.unlink(missing_ok=True)
     if options.only_app and SYSTEM != "Darwin":
         check_helpers(helpers)
     if SYSTEM == "Darwin":
@@ -365,7 +415,7 @@ def main():
         call_engine(options.jobs)
         rust_library("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", ROOT / "third-party/speech-native", ROOT / "core-xprojects/speech-native/build")
     folders, information = variables(engine), app_information(PACKAGE, options.configuration.capitalize())
-    flags = ["--manifest-cache", "none", "--configuration", options.configuration, "--jobs", options.jobs, *VISUAL_STUDIO]
+    flags = ["--manifest-cache", "none", "--configuration", options.configuration, "--jobs", options.jobs, "-Xswiftc", "-D" + information["SOURCE"], *VISUAL_STUDIO]
     if SYSTEM == "Windows":
         shutil.copyfile(LIBRARY / "loom_gpui.dll.lib", LIBRARY / "loom_gpui.lib")
         flags += ["-Xlinker", windows_resource(PACKAGE, scratch, information)]
@@ -392,7 +442,10 @@ def main():
     if options.test:
         with short_folder(scratch) as short:
             run("swift", "test", "--skip-build", *short, *flags, **folders)
-    print(mac.bundle(ROOT, output, resources(), options.configuration, options.services) if SYSTEM == "Darwin" else output / PROGRAM("Telegram"))
+    program = mac.bundle(ROOT, output, resources(), options.configuration, options.services) if SYSTEM == "Darwin" else output / PROGRAM("Telegram")
+    if not options.test:
+        unchanged.finish(last, before, [output, *native_builds(engine)], program)
+    print(program)
 
 
 if __name__ == "__main__":

@@ -113,15 +113,6 @@ public enum GalleryEntry: Comparable {
         return resolved as? TelegramMediaFile
     }
 
-    public var webpage: TelegramMediaWebpage? {
-        if case let .message(entry) = self {
-            let message = entry.message!
-            return (message.media.first ?? message.effectiveMedia.first) as? TelegramMediaWebpage
-        }
-        guard case let .instantMedia(media, _) = self else { return nil }
-        return media.media as? TelegramMediaWebpage
-    }
-
     func reference<T: Media>(for media: T) -> MediaReference<T> {
         switch self {
         case let .message(entry):
@@ -231,7 +222,7 @@ public class MGalleryItem {
     var hasRequested = false
 
     public var accessibilityIsVideo: Bool {
-        self is MGalleryVideoItem || self is MGalleryExternalVideoItem
+        self is MGalleryVideoItem
     }
 
     public var accessibilityText: String {

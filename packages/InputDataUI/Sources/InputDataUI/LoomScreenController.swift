@@ -140,7 +140,7 @@ public enum LoomScreenSource {
             } else if let text = bundledSource { resolver.exportDefault(id: id, source: text) }
         }
         step("export")
-        let (document, origin) = resolver.resolve(id: id, bundled: bundled)
+        let (document, origin) = resolver.resolve(id: id, bundled: bundled, opening: true)
         step("resolve")
         if case let .rejectedOverride(url, why) = origin { NSLog("Loom screen %@ ignores %@: %@", id, url.path, why) }
         if case let .userPreludeFallback(url, why) = origin { NSLog("Loom screen %@ shows its served document without %@: %@", id, url.path, why) }

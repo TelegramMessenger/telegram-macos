@@ -98,7 +98,6 @@ final class DraftStoreTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: drafts.root.path), [])
     }
 
-    #if os(Windows)
     func testFolderNamesThatWindowsWouldShortenAreRefused() throws {
         for path in ["documents/a./main.loom", "documents/a../main.loom", "documents/a/b./main.loom"] {
             assertRefused("denied", path) { try drafts.replace(id, files: [path: Data()]) }
@@ -106,7 +105,6 @@ final class DraftStoreTests: XCTestCase {
         }
         XCTAssertFalse(drafts.exists(id))
     }
-    #endif
 
     func testLinksDoNotLeadOutOfTheDraft() throws {
         let outside = base.appendingPathComponent("outside", isDirectory: true)

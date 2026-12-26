@@ -18,11 +18,11 @@ final class MapServerPictureTests: XCTestCase {
 
     override func setUp() {
         _ = Self.folder
-        MapPictureHooks.install(nil)
+        MapSnapshotMediaResource.server = nil
     }
 
     override func tearDown() {
-        MapPictureHooks.install(nil)
+        MapSnapshotMediaResource.server = nil
     }
 
     private func resource(width: Int32 = 640, height: Int32 = 240, zoom: Int32 = 15, point: MapSnapshotServerPoint?) -> MapSnapshotMediaResource {
@@ -86,7 +86,7 @@ final class MapServerPictureTests: XCTestCase {
     func testWithoutHooksAPlaceNeverCarriesAHash() {
         let map = TelegramMediaMap(latitude: 52.52, longitude: 13.405, heading: nil, accuracyRadius: nil, venue: nil)
         XCTAssertNil(MapSnapshotMediaResource(map: map, width: 640, height: 240, zoom: 15).serverPoint)
-        MapPictureHooks.install(MapPictureHooks(serverPoint: { _ in self.point }, serverPicture: { _, _, _ in .single(nil) }))
+        MapSnapshotMediaResource.server = ({ [point] _ in point }, { _, _, _ in .single(nil) })
         let installed = MapSnapshotMediaResource(map: map, width: 640, height: 240, zoom: 15)
         XCTAssertEqual(installed.serverPoint, point)
         XCTAssertEqual(installed.latitude, 52.52)

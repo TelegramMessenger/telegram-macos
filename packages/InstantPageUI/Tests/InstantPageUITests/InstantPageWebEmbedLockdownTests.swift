@@ -103,6 +103,12 @@ final class InstantPageWebEmbedLockdownTests: XCTestCase {
         XCTAssertEqual(allowed.embeds.count, 1)
         XCTAssertNil(allowed.blocks.first?.asRecord?["blocked"])
 
+        let previous = Platform.current, webViews = HeadlessWebViews()
+        defer { Platform.install(previous) }
+        Platform.install(Platform.headless(webViews: webViews))
+        webViews.opensLockedDownPages = false
+        XCTAssertEqual(build().blocks.first?.asRecord?["blocked"]?.isTruthy, true)
+
         let url = try XCTUnwrap(Bundle.module.url(forResource: "instantPage.article", withExtension: "loomb", subdirectory: "Loom"))
         let document = try Document(data: Data(contentsOf: url), limits: .bundled)
         let message = "Web embeds are blocked by your Lockdown Mode settings."

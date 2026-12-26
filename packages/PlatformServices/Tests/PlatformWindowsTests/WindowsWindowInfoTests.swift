@@ -4,19 +4,6 @@ import PlatformWindows
 import XCTest
 
 final class WindowsWindowInfoTests: XCTestCase {
-    private final class Displays: WindowsDisplaySource {
-        var monitors: [WindowsMonitor]
-        var changed: (() -> Void)?
-
-        init(_ monitors: [WindowsMonitor]) { self.monitors = monitors }
-        func currentMonitors() -> [WindowsMonitor] { monitors }
-
-        func observeDisplayChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
-            changed = handler
-            return PlatformBlockObservation {}
-        }
-    }
-
     private final class Windows: WindowsWindowSource {
         var details: [UInt: WindowsWindowDetails] = [:]
         var asked: [UInt] = []
@@ -29,15 +16,10 @@ final class WindowsWindowInfoTests: XCTestCase {
 
     private let windows = Windows()
 
-    private func monitor(_ path: String, left: Int, width: Int, height: Int, dpi: Int, primary: Bool = false) -> WindowsMonitor {
-        let bounds = WindowsRect(left: left, top: 0, right: left + width, bottom: height)
-        return WindowsMonitor(devicePath: path, bounds: bounds, workArea: bounds, dpi: dpi, refreshRate: 60, isPrimary: primary)
-    }
-
-    private func screens(_ displays: Displays? = nil) -> PlatformScreens {
-        WindowsScreens(source: displays ?? Displays([
-            monitor("main", left: 0, width: 1920, height: 1080, dpi: 96, primary: true),
-            monitor("side", left: 1920, width: 3840, height: 2160, dpi: 192),
+    private func screens(_ displays: TestWindowsDisplays? = nil) -> PlatformScreens {
+        WindowsScreens(source: displays ?? TestWindowsDisplays([
+            monitor("main", 0, 0, 1920, 1080, dpi: 96, primary: true),
+            monitor("side", 1920, 0, 3840, 2160, dpi: 192),
         ]), windows: windows)
     }
 
@@ -61,12 +43,11 @@ final class WindowsWindowInfoTests: XCTestCase {
     }
 
     func testFrameFollowsADisplayChange() {
-        let displays = Displays([monitor("main", left: 0, width: 1920, height: 1080, dpi: 96, primary: true)])
+        let displays = TestWindowsDisplays([monitor("main", 0, 0, 1920, 1080, dpi: 96, primary: true)])
         let current = screens(displays)
         show()
         XCTAssertEqual(current.windowInfo(number: 40)?.frame.size, CGSize(width: 800, height: 600))
-        displays.monitors = [monitor("main", left: 0, width: 1920, height: 1080, dpi: 192, primary: true)]
-        displays.changed?()
+        displays.emitChange([monitor("main", 0, 0, 1920, 1080, dpi: 192, primary: true)])
         XCTAssertEqual(current.windowInfo(number: 40)?.frame, CGRect(x: 50, y: 215, width: 400, height: 300))
     }
 
@@ -110,6 +91,6 @@ final class WindowsWindowInfoTests: XCTestCase {
     }
 
     func testScreensWithoutAWindowSourceHaveNoInfo() {
-        XCTAssertNil(WindowsScreens(source: Displays([])).windowInfo(number: 40))
+        XCTAssertNil(WindowsScreens(source: TestWindowsDisplays([])).windowInfo(number: 40))
     }
 }

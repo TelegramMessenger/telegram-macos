@@ -40,15 +40,16 @@ func fieldPresentation(options, measurement, minimum, maximum, placeholderLines)
 }
 
 func fieldGeometry(width, height, counterWidth, counterHeight, emojiWidth, trailing, bleed, inset) {
+    let besideEmoji = height <= 16 && emojiWidth > 0
     return [
         "editorWidth": max(0, width - trailing) + bleed,
-        "counterX": width - counterWidth, "counterY": height + inset - counterHeight,
+        "counterX": width - counterWidth - (besideEmoji ? trailing : 0), "counterY": height + inset - counterHeight,
         "emojiX": width - emojiWidth, "emojiY": inset - 3
     ]
 }
 
 func presentation(length, limit, height, plainGrowing) {
-    let visible = !plainGrowing && limit > 5 && height > 16 && length >= floor(limit / 3) * 2 && length != limit
+    let visible = !plainGrowing && limit > 5 && (height > 16 || length > limit) && length >= floor(limit / 3) * 2 && length != limit
     return visible ? ["text": str(limit - length), "color": length > limit ? "red" : "secondary"] : nil
 }
 

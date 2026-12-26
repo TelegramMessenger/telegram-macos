@@ -47,28 +47,23 @@ final class WindowsScreenSharingTests: XCTestCase, ScreenSharingChecks {
     private let readers = Listeners<() -> Void>()
     private lazy var sharing = WindowsScreenSharing(host: host, makeSurface: { [content, surface] in (content, surface) }, schedule: readers.add)
 
-    private func monitor(_ path: String, x: Int, width: Int = 1920, height: Int = 1080, isPrimary: Bool = false) -> WindowsMonitor {
-        let bounds = WindowsRect(left: x, top: 0, right: x + width, bottom: height)
-        return WindowsMonitor(devicePath: path, bounds: bounds, workArea: bounds, dpi: 96, refreshRate: 60, isPrimary: isPrimary)
-    }
-
     private func window(_ handle: UInt, process: Int32 = 2, width: Int = 800, height: Int = 600) -> WindowsShareWindow {
         WindowsShareWindow(window: WindowsWindowRecord(handle: handle, processIdentifier: process), className: "Notepad",
                            bounds: WindowsRect(left: -100, top: 50, right: width - 100, bottom: height + 50))
     }
 
     func testScreensKeepTheNumberOfTheirDisplayDeviceWhenOthersAreOff() {
-        let devices = [monitor("b", x: 1920), nil, monitor("a", x: 0, width: 2560, height: 1440, isPrimary: true), nil, nil, monitor("c", x: -1920)]
+        let devices = [monitor("b", 1920, 0, 1920, 1080), nil, monitor("a", 0, 0, 2560, 1440, primary: true), nil, nil, monitor("c", -1920, 0, 1920, 1080)]
         XCTAssertEqual(WindowsScreenSharing.screens(devices), [
             screen(2, "Screen 1", width: 2560, height: 1440), screen(5, "Screen 2"), screen(0, "Screen 3"),
         ])
-        XCTAssertEqual(WindowsScreenSharing.screens([nil, monitor("a", x: 0)]), [screen(1, "Screen")])
-        XCTAssertEqual(WindowsScreenSharing.screens([monitor("empty", x: 0, width: 0), monitor("a", x: 0)]), [screen(1, "Screen")])
+        XCTAssertEqual(WindowsScreenSharing.screens([nil, monitor("a", 0, 0, 1920, 1080)]), [screen(1, "Screen")])
+        XCTAssertEqual(WindowsScreenSharing.screens([monitor("empty", 0, 0, 0, 1080), monitor("a", 0, 0, 1920, 1080)]), [screen(1, "Screen")])
         XCTAssertEqual(WindowsScreenSharing.screens([nil, nil]), [])
     }
 
     func testScreensComeInTheOrderOfPlatformScreens() {
-        let monitors = [monitor("d", x: 3840), monitor("c", x: 1920), monitor("a", x: 0, width: 1000, isPrimary: true), monitor("b", x: -1280, width: 1280)]
+        let monitors = [monitor("d", 3840, 0, 1920, 1080), monitor("c", 1920, 0, 1920, 1080), monitor("a", 0, 0, 1000, 1080, primary: true), monitor("b", -1280, 0, 1280, 1080)]
         let layout = WindowsDisplayLayout(monitors)
         XCTAssertEqual(WindowsScreenSharing.screens(monitors).map(\.pixelWidth), layout.screens.map { Int($0.frame.width) })
         XCTAssertEqual(WindowsScreenSharing.screens(monitors).map(\.id), [2, 3, 1, 0].map { "desktop_capturer_screen_\($0)" })
@@ -121,7 +116,7 @@ final class WindowsScreenSharingTests: XCTestCase, ScreenSharingChecks {
     }
 
     func testTheListHasScreensFirstThenWindowsFromFrontToBack() {
-        host.monitors = [monitor("a", x: 0, isPrimary: true)]
+        host.monitors = [monitor("a", 0, 0, 1920, 1080, primary: true)]
         host.windows = [window(30), window(10, width: 400, height: 300), window(20), window(40, process: 1)]
         host.titles = [30: "Editor"]
         host.silent = [20]
@@ -138,10 +133,10 @@ final class WindowsScreenSharingTests: XCTestCase, ScreenSharingChecks {
         XCTAssertEqual(WindowsScreenSharing.keepingPlaces(of: known, in: []), [])
     }
 
-    func show(_ windows: [Window], monitor: Bool) {
+    func show(_ windows: [Window], monitor isShown: Bool) {
         host.windows = windows.map { window(UInt($0.number), width: $0.width) }
         for item in windows { host.titles[UInt(item.number)] = item.title }
-        host.monitors = monitor ? [nil, self.monitor("a", x: 0)] : []
+        host.monitors = isShown ? [nil, monitor("a", 0, 0, 1920, 1080)] : []
     }
 
     func onRead(_ check: @escaping () -> Void) { host.willList = check }

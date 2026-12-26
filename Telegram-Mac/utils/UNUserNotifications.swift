@@ -17,7 +17,7 @@ final class UNUserNotifications {
     private init(_ manager: SharedNotificationManager, _ lock: AppLock) {
         (self.manager, self.lock) = (manager, lock)
         var host = NotificationHost(account: { id in manager.activeAccounts.accounts.first { $0.0 == id }?.1 },
-                                    isKeyWindow: { appDelegate?.activeContext(for: $0)?.window.isKeyWindow },
+                                    isKeyWindow: Self.isKeyWindow,
                                     requestsAttention: { manager.requestUserAttention },
                                     open: { [weak self] in self?.open($0) })
         host.isLocked = { lock.refusesChanges }
@@ -79,7 +79,9 @@ final class UNUserNotifications {
         notifications.post(notification)
     }
 
-    func authorize(completion:@escaping(UNUserNotifications)->Void) {
-        notifications.authorize { [weak self] in self.map(completion) }
+    static func isKeyWindow(_ id: AccountRecordId?) -> Bool? { appDelegate?.activeContext(for: id)?.window.isKeyWindow }
+
+    func deliver(_ notification: PlatformNotificationRequest) {
+        notifications.whenAuthorized { [weak self] in self?.add(notification) }
     }
 }

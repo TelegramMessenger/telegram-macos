@@ -67,7 +67,7 @@ final class NativeMediaPlayer: UniversalVideoContentView {
                 enableSound: true,
                 baseRate: FastSettings.playingVideoRate,
                 volume: FastSettings.volumeRate,
-                playerNode: view
+                playerSurface: view.surface
             )
         } else {
             let player = MediaPlayer(postbox: postbox, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(reference.media.resource), streamable: reference.media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: true, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, fetchAutomatically: fetchAutomatically, appliesContentFilter: false)

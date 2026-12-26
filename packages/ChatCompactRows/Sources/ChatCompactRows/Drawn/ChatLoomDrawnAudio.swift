@@ -398,13 +398,13 @@ public struct ChatLoomDrawnAudio {
             "layout": .value(viewOnce ? .null : Self.videoLayoutFacts(file)),
             "player": .string(Self.roundPlayerSource(message) { live?.playerSource(stableId: message.stableId) }),
             "spoiler": .string(viewOnce ? (live?.images.secret(message: message, file: file) ?? "") : ""),
-            "pbl": .bool(item.presentation.shouldBlurService && !isLite(.blur)),
+            "pbl": .bool(stamp?.blur == true),
             "ring": .string(ChatLoomTextBubble.color(item.presentation.colors.background)),
             "mute": .string("icon.roundVideoMute"),
             "muteW": .number(muteSize.width), "muteH": .number(muteSize.height),
             "mx": .number(floor((size.width - Self.muteSide) / 2)), "muteSide": .number(Self.muteSide), "my": .number(10),
             "px": .number(pill.x),
-            "pph": .number(Self.pillTextHeight + 6), "pty": .number(item.presentation.scaleFactor == 2 ? 0.5 : 1),
+            "pph": .number(stamp?.frame.height ?? Self.pillTextHeight + 6), "pty": .number(item.presentation.scaleFactor == 2 ? 0.5 : 1),
             "tbg": .string(ChatLoomTextBubble.color(PlatformColor.blackTransparent)), "tfg": .string(ChatLoomTextBubble.color(.white)),
             "rc": .string(ChatLoomTextBubble.color(PlatformColor.white.withAlphaComponent(0.8)))
         ]

@@ -29,6 +29,7 @@ final class MediaGroupPreviewRowItem: PreviewSenderItem {
     private let tiles: [Tile]
     let items: [String: MediaPreviewRowItem]
     var height: CGFloat { dimensions.height }
+    var photoSide: Int32 { tiles.map(\.facts).filter(\.image).map { max($0.pixelWidth ?? 0, $0.pixelHeight ?? 0) }.max() ?? 0 }
 
     init(_ initialSize: CGSize, messages: [Message], urls: [URL], keyForURL: (URL) -> String, renderingPreviews: [URL: LoomPixelImage], spoilers: [Bool], payAmount: Int64?, edit: @escaping (URL) -> Void, paint: @escaping (URL) -> Void, delete: @escaping (URL) -> Void, context: any AccountContextProtocol) {
         let layout = GroupedLayout(messages)

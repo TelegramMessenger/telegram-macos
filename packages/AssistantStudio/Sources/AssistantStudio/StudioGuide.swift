@@ -32,6 +32,6 @@ public enum StudioGuide {
 
     public static var catalogJSON: String {
         let object: [String: Any] = ["group": StudioToolSpec.group, "tools": StudioToolSpec.all.map(\.catalogEntry)]
-        return String(decoding: (try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])) ?? Data(), as: UTF8.self) + "\n"
+        return String(decoding: StudioJSON.data(object), as: UTF8.self) + "\n"
     }
 }

@@ -147,7 +147,7 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
     private func record(_ view: PeerView, _ stories: [PeerId: PeerStoryStats], _ channelMembers: ChannelMemberListState,
                         _ activities: [PeerId: PeerInputActivity], _ editing: Bool, _ colors: PeerInfoRowTheme?,
                         _ removing: Set<PeerId>, _ appearance: Appearance) -> Value {
-        let palette = colors ?? .initialize(theme)
+        let palette = colors ?? .init()
         let group = peerViewMainPeer(view)
         self.group = group
         self.editing = editing

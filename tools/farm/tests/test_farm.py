@@ -171,6 +171,69 @@ class Farm(unittest.TestCase):
         self.assertEqual((ROOT / "asked").read_text(), f"origin/beta {host.XCODE}\n")
         builder.unlink()
 
+    def test_mac_library_inputs(self):
+        script = Path(__file__).resolve().parents[3] / "scripts/framework-inputs.sh"
+        with tempfile.TemporaryDirectory(dir=ROOT) as temp:
+            repo = Path(temp) / "repo"
+            path = "core-xprojects/ffmpeg"
+            project = repo / path
+            repository(repo, {f"{path}/build.sh": "make", f"{path}/ffmpeg_windows.py": "win", ".gitignore": "build/\n"})
+            original = git(repo, "rev-parse", f"HEAD:{path}")
+            folder = Path(temp) / "sets/old"
+            write(folder / "SET.txt", f"input {path} {original}\n")
+
+            def fits():
+                with mock.patch.object(pins, "PINS", Path(temp)):
+                    return pins.fitting_set(repo, "HEAD", {})[0]
+
+            def fingerprint():
+                return subprocess.check_output(["bash", "-ec", '. "$1"; framework_path_fingerprint "$2"', "test", script, project], text=True).strip()
+
+            before = fingerprint()
+            self.assertEqual(fits(), folder)
+            write(project / "ffmpeg_windows.py", "changed")
+            write(project / "test_ffmpeg.py", "new test")
+            self.assertEqual(fingerprint(), before)
+            git(repo, "add", ".")
+            git(repo, "commit", "-qm", "windows and tests")
+            self.assertEqual(fits(), folder)
+            self.assertEqual(fingerprint(), before)
+            old = original + ".e3b0c44298fc"
+            write(project / "build/.framework-stamp", f"input:{path}={old}\n")
+            self.assertEqual(fingerprint(), old)
+            write(project / "build.sh", "make again")
+            self.assertNotEqual(fingerprint(), old)
+            git(repo, "commit", "-qam", "mac build changes")
+            self.assertIsNone(fits())
+            self.assertNotEqual(fingerprint(), old)
+
+    def test_call_builders_and_patch(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as temp:
+            repo = Path(temp) / "repo"
+            path = "core-xprojects/calls"
+            repository(repo, {f"{path}/tde2e.patch": "mac"})
+            original = git(repo, "rev-parse", f"HEAD:{path}")
+            for name in ["opus.py", "calls.py", "calls_windows.py", "test_calls.py", "windows.cmake", "linux.cmake"]:
+                write(repo / path / name, "portable")
+            git(repo, "add", ".")
+            git(repo, "commit", "-qm", "portable scripts")
+            self.assertTrue(pins.same_inputs(repo, path, original, git(repo, "rev-parse", f"HEAD:{path}")))
+            write(repo / path / "tde2e.patch", "changed")
+            git(repo, "commit", "-qam", "change mac patch")
+            self.assertFalse(pins.same_inputs(repo, path, original, git(repo, "rev-parse", f"HEAD:{path}")))
+
+    def test_project_without_exclusions_keeps_its_stamp(self):
+        script = Path(__file__).resolve().parents[3] / "scripts/framework-inputs.sh"
+        with tempfile.TemporaryDirectory(dir=ROOT) as temp:
+            repo = Path(temp) / "repo"
+            path = "core-xprojects/tde2e"
+            repository(repo, {f"{path}/tde2e.sh": "make", f"{path}/vendor/test_sample.py": "nested"})
+            command = ["bash", "-ec", '. "$1"; framework_path_fingerprint "$2"', "test", script, repo / path]
+            expected = git(repo, "rev-parse", f"HEAD:{path}") + ".e3b0c44298fc"
+            self.assertEqual(subprocess.check_output(command, text=True).strip(), expected)
+            write(repo / path / "vendor/test_sample.py", "real input")
+            self.assertNotEqual(subprocess.check_output(command, text=True).strip(), expected)
+
     def test_a_new_set_replaces_only_what_differs(self):
         source, target = ROOT / "mirror/a", ROOT / "mirror/b"
         write(source / "same", "same")

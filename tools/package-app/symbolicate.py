@@ -127,8 +127,8 @@ def symbolizer():
 
 
 def places(tool, path, offsets, relative):
-    command = [tool, f"--obj={path}", *(["--relative-address"] if relative else []), *map(hex, offsets)]
-    text = subprocess.run(command, check=True, capture_output=True, encoding="utf-8", errors="replace").stdout
+    command = [tool, f"--obj={path}", *(["--relative-address"] if relative else [])]
+    text = subprocess.run(command, check=True, capture_output=True, encoding="utf-8", errors="replace", input="\n".join(map(hex, offsets)) + "\n").stdout
     blocks = [block.splitlines() for block in text.strip("\n").split("\n\n")]
     return [list(zip(block[::2], block[1::2])) for block in blocks]
 

@@ -40,14 +40,14 @@ component PickRow(gifts) {
 
 ScrollView {
     VStack(spacing: 0, alignment: .leading) {
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         List(spacing: 0) {
             for i in range(ceil(count(data.gifts) / 3.0)) key data.gifts[i * 3].id {
                 PickRow(gifts: slice(data.gifts, i * 3, i * 3 + 3)).id("gifts." + str(i))
-                SectionGap().frame(height: 10)
+                Spacer().frame(height: 10)
             }
         }.loadMore(token: [data.sorting, data.filter, count(data.gifts)])
-        SectionGap()
+        Spacer().frame(height: sectionGap)
     }.fillWidth()
 }
 

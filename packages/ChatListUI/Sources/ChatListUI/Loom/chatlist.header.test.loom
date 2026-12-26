@@ -190,6 +190,13 @@ test "An archive without a search field takes the skin bar height and centres it
     expect(element("search-pill").frame.y == 9)
 }
 
+test "Contacts in a sheet of a skin with leading titles keep a margin beside the title" {
+    set(metrics: ["width": 430, "height": 600, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(title: ["text": "Contacts", "status": false])
+    handle("configure", args: [["mode": "plain", "contacts": true, "skin": true, "tokens": ["headerTitleLeading": 1]]])
+    expect(element("header-title").frame.x == 24)
+}
+
 test "A skin can keep the one-row search on top and reveal the stories under it" {
     set(metrics: ["width": 328, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
     handle("configure", args: [["mode": "plain", "folders": true, "sidebar": true, "skin": true, "otherStories": true, "servers": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54, "storiesBelowSearch": 1]]])

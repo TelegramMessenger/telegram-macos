@@ -78,6 +78,30 @@ class CopyTests(FolderTests):
         self.assertEqual((self.root / "to/a.h").read_bytes(), b"header")
         self.assertEqual((self.root / "to/all/a.h").read_bytes(), b"header")
 
+    def test_a_chain_of_text_links_is_followed_to_its_end(self):
+        first = self.put("repo/chain/a.h", b"../mid/b.h")
+        second = self.put("repo/mid/b.h", b"../end/c.h")
+        self.put("repo/end/c.h", b"header")
+        files.copy(self.root / "repo/chain", self.root / "to", linked={first, second})
+        self.assertEqual((self.root / "to/a.h").read_bytes(), b"header")
+
+    def test_a_cycle_of_text_links_is_refused(self):
+        self.git("init", "-q")
+        for name, target in (("pair/a.h", b"b.h"), ("pair/b.h", b"a.h"), ("loop/a.h", b"a.h")):
+            path = self.put(name, target)
+            blob = self.git("hash-object", "-w", str(path))
+            self.git("update-index", "--add", "--cacheinfo", f"120000,{blob},{name}")
+        for folder in ("pair", "loop"):
+            with self.subTest(folder):
+                result = subprocess.run(
+                    [sys.executable, "-B", "-c",
+                     "import sys; from pathlib import Path; import files; root = Path(sys.argv[1]); "
+                     "files.copy(root / sys.argv[2], root / 'out' / sys.argv[2], linked=files.links(root, root))",
+                     str(self.root), folder],
+                    cwd=Path(files.__file__).parent, capture_output=True, text=True, timeout=5)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("ValueError: the text links form a cycle", result.stderr)
+
     def test_windows_import_does_not_need_the_ios_checkout(self):
         with patch.object(sys, "platform", "win32"), patch.object(files, "links") as links:
             runpy.run_path(stage.__file__)
@@ -116,6 +140,21 @@ class CopyTests(FolderTests):
         (self.root / "old/a").symlink_to(self.root / "mine")
         files.mirror(self.root / "new", self.root / "old")
         self.assertEqual((files.listed(self.root / "mine"), files.listed(self.root / "old")), ({"notes"}, {"a/b"}))
+
+    @unittest.skipIf(sys.platform == "win32", "links need a privilege on Windows")
+    def test_mirror_refuses_a_link_at_the_destination_root(self):
+        for name in ("mine", "missing"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory(dir=self.root) as scratch, patch.object(self, "root", Path(scratch)):
+                self.put("new/a.swift", b"new")
+                external = self.put("mine/notes", b"mine").parent
+                target = self.root / "old"
+                target.symlink_to(self.root / name, target_is_directory=True)
+                with self.assertRaisesRegex(ValueError, "symbolic link"):
+                    files.mirror(self.root / "new", target)
+                self.assertEqual(os.readlink(target), str(self.root / name))
+                self.assertEqual(files.listed(external), {"notes"})
+                self.assertEqual((external / "notes").read_bytes(), b"mine")
+                self.assertFalse((self.root / "missing").exists())
 
     def test_paths_past_the_windows_limit(self):
         name = "/".join(["long folder name" * 5] * 5) + "/a.swift"
@@ -325,6 +364,32 @@ class EngineTests(FolderTests):
         self.assertEqual(self.staged(), {*self.NAMES, "Package.swift", "cache/generated.stamp", "tree/Package.swift", "notes.txt"})
         self.assertEqual({(self.root / "out" / name).read_bytes() for name in (".build/debug/a.o", "native/target/release/a.a")}, {b"built"})
         self.assertEqual(files.read(self.root / "out/Package.swift"), stage.manifest())
+
+    @unittest.skipIf(sys.platform == "win32", "links need a privilege on Windows")
+    def test_stage_refuses_linked_mirror_roots_before_changing_the_previous_stage(self):
+        def snapshot(output):
+            return {path.relative_to(output): os.readlink(path) if path.is_symlink() else path.read_bytes() if path.is_file() else None for path in output.rglob("*")}
+
+        for name in (*stage.PARTS, "cache/base", "cache"):
+            for linked in ("mine", "missing"):
+                with self.subTest(name=name, destination=linked), tempfile.TemporaryDirectory(dir=self.root) as scratch, patch.object(self, "root", Path(scratch)):
+                    output = self.root / "out"
+                    external = self.put("mine/notes", b"mine").parent
+                    self.put("mine/base/draft.swift", b"draft")
+                    destination = self.root / linked
+                    self.stage(*self.NAMES, "Sources/TelegramCore/old.swift")
+                    self.put("out/native/target/release/a.a", b"built")
+                    target = output / name
+                    files.remove(target)
+                    target.symlink_to(destination, target_is_directory=True)
+                    before, outside = snapshot(output), snapshot(external)
+                    with self.assertRaisesRegex(SystemExit, "symbolic link") as refused:
+                        self.stage(*self.NAMES, "Sources/TelegramCore/new.swift")
+                    self.assertIn(str(target), str(refused.exception))
+                    self.assertEqual(snapshot(output), before)
+                    self.assertEqual(os.readlink(target), str(destination))
+                    self.assertEqual(snapshot(external), outside)
+                    self.assertFalse((self.root / "missing").exists())
 
     def test_folder_with_another_package_is_refused_untouched(self):
         for name, data in (("Package.swift", b"let package = Package(name: \"Mine\")\n"), ("Package.swift", files.read(stage.HERE / "Package.swift").encode()), ("Sources/main.swift", b"mine")):

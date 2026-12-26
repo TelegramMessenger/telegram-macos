@@ -41,17 +41,10 @@ public struct PeerPickerSettings: OptionSet {
     }
 }
 
-public struct PeerPickerBlock {
-    public let separator: String
-    public let peerIds: [PeerId]
-    public init(separator: String, peerIds: [PeerId]) {
-        self.separator = separator
-        self.peerIds = peerIds
-    }
-}
+public typealias PeerPickerBlock = (section: PeerPickerSection, peerIds: [PeerId])
 
-package enum PeerPickerSection: Equatable {
-    case block(String)
+public enum PeerPickerSection: String {
+    case you, birthdayToday, birthdayYesterday, birthdayTomorrow, userTypes, chats
     case frequent, contacts, globalPeers, memberContacts, memberGlobal, groupAdmins, groupMembers
 }
 
@@ -94,7 +87,7 @@ package enum PeerPickerRules {
             let ids = Set(block.peerIds)
             let found = all.filter { ids.contains($0.id) }
             guard !found.isEmpty else { continue }
-            rows.append(.section(.block(block.separator)))
+            rows.append(.section(block.section))
             for peer in found where !seen.contains(peer.id) { add(peer) }
         }
         let preselected = Set(defaultSelected)

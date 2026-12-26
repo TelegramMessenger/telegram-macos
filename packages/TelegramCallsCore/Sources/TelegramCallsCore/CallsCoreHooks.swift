@@ -35,7 +35,7 @@ public struct CallsCoreHooks {
     public static var shared = CallsCoreHooks()
     private let quitting = NotificationCenter.default.observe([Platform.current.application.notification(.willTerminate)], CallInstance.prepareToQuit)
 
-    public var presentScreenCapturePicker: (DevicesContext, Bool, (any AccountContextProtocol)?, @escaping (String, Bool) -> Void) -> PlatformWindow? = { _, _, _, _ in nil }
+    public var presentScreenCapturePicker: (VideoSourceMacMode, @escaping (DesktopCaptureSelection, Bool) -> Void, DevicesContext, Bool, (any AccountContextProtocol)?) -> (any DesktopCapturePicker)? = { _, _, _, _, _ in nil }
     public var notice: (PlatformWindow, String, [String], @escaping (String?) -> Void) -> Void = { _, _, _, _ in }
     public var makeVideoSource: (Signal<CallPicture, NoError>) -> AnyObject? = { _ in nil }
     public var streamPlayer: (any MediaPartsPlayer.Type)?

@@ -33,6 +33,7 @@ state skinProgress = false
 state skinDelay = nil
 state skinTarget = ""
 state skinOperation = ""
+state groupedStickers = nil
 
 func isMonochrome(parent) = parent == "monochrome" || parent == "monochromeDark"
 func monochromePending() = !data.triedMonochrome && !isMonochrome(data.parent)
@@ -255,6 +256,8 @@ on open(id) {
     } else if data.ready {
         if id == "theme_wallpaper" {
             ui.publish(id)
+        } else if id == "stickers" {
+            ui.open("stickers.installed")
         } else if id == "name_color" {
             ui.open("settings.selectcolor", [:], "push")
         } else if id == "theme_auto_night" {
@@ -391,17 +394,20 @@ component SkinPreview(card, thumbnail) {
     }
 }
 
+func darkModeRow() = ["kind": "switch", "id": "theme_night_mode", "title": l10n("Appearance.Settings.DarkMode"), "on": data.dark, "enabled": data.ready, "controlled": true]
+
 SettingsPage(sections: [
     ["id": "preview", "header": l10n("AppearanceSettings.ColorTheme.Header")],
     ["footer": isMonochrome(data.parent) ? l10n("Appearance.Settings.MonochromeInfo") : nil, "rows": [
-        ["kind": "switch", "id": "theme_night_mode", "title": l10n("Appearance.Settings.DarkMode"), "on": data.dark, "enabled": data.ready],
+        darkModeRow(),
         ["kind": "switch", "id": "theme_chat_mode", "title": l10n("Appearance.Settings.BubblesMode"), "on": data.bubbled, "enabled": data.ready],
         ["kind": "link", "id": "theme_wallpaper", "title": l10n("GeneralSettings.ChatBackground"), "hidden": !data.bubbled],
         ["kind": "nameColor", "id": "name_color"],
         ["kind": "switch", "id": "theme_monochrome_content", "title": l10n("Appearance.Settings.Monochrome"), "on": monochromeContent(), "enabled": data.ready, "hidden": !isMonochrome(data.parent)]]],
     ["id": "skins", "hidden": !skinsShown(), "header": l10n("Appearance.Skin.Header"), "error": skinError(), "footer": skinFooter() == "" ? nil : skinFooter()],
     ["id": "scale", "header": l10n("Appearance.Settings.InterfaceScale")],
-    ["id": "text", "header": l10n("AppearanceSettings.TextSize.Header")],
+    ["id": "text", "header": data.fixedFontSize ? nil : l10n("AppearanceSettings.TextSize.Header")],
+    ["hidden": !(groupedStickers ?? (accountInfoLayout == 1)), "rows": [["kind": "link", "id": "stickers", "title": l10n("AccountSettings.StickersAndEmoji")]]],
     ["header": l10n("Appearance.Settings.AutoNightHeader"), "rows": [["kind": "autoNight", "id": "theme_auto_night"]]],
     ["id": "dock", "hidden": !data.ready || count(data.dock) == 0, "header": l10n("AppearanceSettings.DockIcon")]
 ]) {
@@ -502,7 +508,7 @@ SettingsPage(sections: [
                             ShimmerBlock(radius: 18).frame(width: 36, height: 36)
                         }
                         Spacer()
-                    }.padding(h: pageInset, v: 12).fillWidth().id("theme_accent_list")
+                    }.padding(h: infoInset, v: 12).fillWidth().id("theme_accent_list")
                 }
             }
         } else if sec.id == "skins" {
@@ -553,11 +559,13 @@ SettingsPage(sections: [
                     RowNext()
                 }.tapOnPress().onTap { if data.ready { emit("select", "theme_font_family") } }.disabled(!data.ready).id("theme_font_family")
                     .accessibility(l10n("Appearance.Settings.Font"), role: "button", value: data.ready ? fontTitle(data.fontFamily) : "")
-                HStack(spacing: 0) {
-                    StepControl(value: sizeIndex(), steps: map(fontSizes(), s => ["label": str(s)]), markers: [11, 15], variant: .accessible).frame(height: 22).fillWidth().grow()
-                        .onChange { emit("select", "theme_text_size", newValue) }.id("theme_text_size")
-                        .accessibility(l10n("AppearanceSettings.TextSize.Header"), role: "slider", value: str(fontSizes()[sizeIndex()]))
-                }.padding(leading: rowInset, trailing: rowInset, bottom: 10).fillWidth()
+                if !data.fixedFontSize {
+                    HStack(spacing: 0) {
+                        StepControl(value: sizeIndex(), steps: map(fontSizes(), s => ["label": str(s)]), markers: [11, 15], variant: .accessible).frame(height: 22).fillWidth().grow()
+                            .onChange { emit("select", "theme_text_size", newValue) }.id("theme_text_size")
+                            .accessibility(l10n("AppearanceSettings.TextSize.Header"), role: "slider", value: str(fontSizes()[sizeIndex()]))
+                    }.padding(leading: rowInset, trailing: rowInset, bottom: 10).fillWidth()
+                }
             }.fillWidth().margin(h: pageInset)
         } else {
             let dockHeight = 70 + ceil(count(data.dock) / 4) * 70

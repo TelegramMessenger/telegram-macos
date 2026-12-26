@@ -297,7 +297,6 @@ public final class PeerListPane: LoomScreenLibrary {
         let resized = previous?.splitState != state.splitState || previous?.appear != state.appear
         self.state = state
         self.arguments = arguments
-        if let environment, searchView.awaitsSkin { searchView.attach(environment) }
         shell.configure(state, swiping: delta != nil, scrolledAway: scrolledAway)
         if previous?.mode != state.mode || previous?.isContacts != state.isContacts || previous?.forumPeer?.peer.title != state.forumPeer?.peer.title {
             updateHeading()

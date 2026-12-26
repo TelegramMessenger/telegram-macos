@@ -1,7 +1,7 @@
 import Foundation
 import PlatformServices
 
-public struct WindowsRect: Equatable {
+public struct WindowsRect: MonitorRect {
     public let left: Int
     public let top: Int
     public let right: Int
@@ -18,7 +18,7 @@ public struct WindowsRect: Equatable {
     public var height: Int { max(0, bottom - top) }
     public var isEmpty: Bool { width == 0 || height == 0 }
 
-    func intersection(_ other: WindowsRect) -> WindowsRect {
+    package func intersection(_ other: WindowsRect) -> WindowsRect {
         WindowsRect(left: max(left, other.left), top: max(top, other.top), right: min(right, other.right), bottom: min(bottom, other.bottom))
     }
 
@@ -31,24 +31,13 @@ public struct WindowsRect: Equatable {
     }
 }
 
-public struct WindowsMonitor: Equatable {
-    public let devicePath: String
-    public let bounds: WindowsRect
-    public let workArea: WindowsRect
-    public let scale: CGFloat
-    public let framesPerSecond: Int
-    public let isPrimary: Bool
-    public let color: DesktopDisplayColor
+public typealias WindowsMonitor = PlatformMonitor<WindowsRect>
 
-    public init(devicePath: String, bounds: WindowsRect, workArea: WindowsRect, dpi: Int, refreshRate: Double, isPrimary: Bool, color: DesktopDisplayColor = .unknown) {
-        let visible = workArea.intersection(bounds)
-        self.devicePath = devicePath
-        self.bounds = bounds
-        self.workArea = visible.isEmpty ? bounds : visible
-        self.scale = dpi > 0 ? CGFloat(dpi) / 96 : 1
-        self.framesPerSecond = WindowsMonitor.clampedRefreshRate(refreshRate)
-        self.isPrimary = isPrimary
-        self.color = color
+public extension PlatformMonitor where Rect == WindowsRect {
+    var devicePath: String { identifier }
+
+    init(devicePath: String, bounds: WindowsRect, workArea: WindowsRect, dpi: Int, refreshRate: Double, isPrimary: Bool, color: DesktopDisplayColor = .unknown) {
+        self.init(identifier: devicePath, bounds: bounds, workArea: workArea, scale: CGFloat(dpi) / 96, refreshRate: refreshRate, isPrimary: isPrimary, color: color)
     }
 }
 

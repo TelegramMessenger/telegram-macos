@@ -51,6 +51,20 @@ final class WebGameSessionTests: WebPageTestCase {
         withExtendedLifetime(page) {}
     }
 
+    func testAGameWithoutAPictureShowsTheErrorAndKeepsItsName() {
+        let page = makePage()
+        var states: [WebpageModalState] = []
+        let updates = page.externalState.start(next: { states.append($0) })
+        page.start(with: game, peer: nil)
+        for (host, error) in [(window.contentView, nil), (nil, .generic)] as [(PlatformHost?, RequestWebViewError?)] {
+            view.host = host
+            view.send(.failed(.other, isCommitted: false))
+            XCTAssertEqual(states.last?.error, error)
+        }
+        XCTAssertEqual(states.map(\.title), ["Lumberjack", "Lumberjack"])
+        updates.dispose()
+    }
+
     func testNavigationFollowsTheMiniAppAndLinkRules() {
         let page = makePage()
         XCTAssertEqual(decide(request("https://other.example", isLink: true)), true)

@@ -18,20 +18,17 @@ final class MacLocation: PlatformLocation {
 }
 
 private final class MacLocationRequest: NSObject, CLLocationManagerDelegate {
-    private let lock = NSLock()
-    private var completion: ((Result<PlatformLocationFix, PlatformLocationError>) -> Void)?
+    private let pending: PendingLocationRequest<Result<PlatformLocationFix, PlatformLocationError>>
     private var manager: CLLocationManager?
     private var requestedAuthorization = false
     private var requestedLocation = false
 
     init(_ completion: @escaping (Result<PlatformLocationFix, PlatformLocationError>) -> Void) {
-        self.completion = completion
+        pending = PendingLocationRequest(completion: completion)
     }
 
-    private var isActive: Bool { lock.withLock { completion != nil } }
-
     func start(accuracy: PlatformLocationAccuracy, isEnabled: () -> Bool, makeManager: () -> CLLocationManager) {
-        guard isActive else { return }
+        guard pending.isActive else { return }
         guard isEnabled() else { return finish(.failure(.disabled)) }
         let manager = makeManager()
         self.manager = manager
@@ -46,7 +43,7 @@ private final class MacLocationRequest: NSObject, CLLocationManagerDelegate {
     }
 
     func cancel() {
-        lock.withLock { completion = nil }
+        pending.cancel()
         DispatchQueue.main.async { self.stop() }
     }
 
@@ -57,16 +54,12 @@ private final class MacLocationRequest: NSObject, CLLocationManagerDelegate {
     }
 
     private func finish(_ result: Result<PlatformLocationFix, PlatformLocationError>) {
-        let completion: ((Result<PlatformLocationFix, PlatformLocationError>) -> Void)? = lock.withLock {
-            defer { self.completion = nil }
-            return self.completion
-        }
         stop()
-        completion?(result)
+        pending.finish(result)
     }
 
     func locationManager(_ manager: CLLocationManager, didChangeAuthorization status: CLAuthorizationStatus) {
-        guard self.manager === manager, isActive else { return }
+        guard self.manager === manager, pending.isActive else { return }
         switch status {
         case .authorizedAlways, .authorizedWhenInUse: break
         case .denied: return finish(.failure(.denied))

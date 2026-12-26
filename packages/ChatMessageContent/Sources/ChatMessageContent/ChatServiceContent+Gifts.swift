@@ -14,83 +14,31 @@ import TelegramUtils
 
 extension ChatServiceContent {
     mutating func giftText(_ action: TelegramMediaActionType) {
-        let message = self.message
-        let chatInteraction = self.chatInteraction
-        let context = self.context
-        let theme = self.theme
-        let grayTextColor = self.grayTextColor
-        let authorId = self.authorId
-        let authorName = self.authorName
-        let isIncoming = self.isIncoming
-        let composer = self.composer
         switch action {
         case let .starGift(gift, convertStars, text, entities, nameHidden, savedToProfile, convertedToStars, upgraded, canUpgrade, upgradeStars, isRefunded, isPrepaidUpgrade, _, peerId, senderId, savedId, _, giftMessageId, upgradeSeparate, auctionAcquired, toId, number):
-            var info: ChatTextSpans?
             let (authorPeer, authorTitle) = releasedGiftAuthor(gift.releasedBy, color: .white)
             guard let gift = gift.generic else { break }
 
             let toPeer = giftRecipient(useCurrentAccount: authorId != context.peerId)
-            let ownTitle = gift.title.map { title in number.map { "\(title) #\($0)" } ?? title }
-            let heading: String?
-            if message.id.peerId == context.peerId {
-                heading = ownTitle ?? L.notification.starGiftSelfTitle
-            } else if let senderId, let sender = message.peers[senderId] {
-                heading = giftSenderHeading(sender)
-            } else if let toId {
-                if toId == context.peerId {
-                    heading = ownTitle ?? L.notification.starGiftSelfTitle
-                } else {
-                    heading = message.peers[toId].map { L.chat.serviceStarGiftFrom($0.displayTitle) }
-                }
-            } else {
-                heading = giftSenderHeading(nil)
-            }
-            let header = LoomCoreTextBackend.Label(heading ?? "", font: .medium(theme.fontSize + 1), color: grayTextColor.cgColor)
-
-            if let text = text, !text.isEmpty {
+            var facts: [String: Value] = [
+                "own": .bool(message.id.peerId == context.peerId), "toAccount": .bool(toId == context.peerId), "recipient": .string(toPeer?._asPeer().compactDisplayTitle ?? ""),
+                "refunded": .bool(isRefunded), "unpacks": .bool((upgradeStars ?? 0) > 0 && !upgraded), "incoming": .bool(isIncoming), "saved": .bool(savedToProfile),
+                "converted": .bool(convertedToStars), "channel": .bool(peerId?.namespace == Namespaces.Peer.CloudChannel),
+                "peer": .string(message.peers[message.id.peerId]?.compactDisplayTitle ?? "")
+            ]
+            facts["title"] = gift.title.map(Value.string)
+            facts["number"] = number.map { .int(Int($0)) }
+            facts["stars"] = convertStars.map { .int(Int($0)) }
+            facts["to"] = toId.map { .string(message.peers[$0]?.displayTitle ?? "") }
+            let card = ChatServicePresentation.record("giftCard", giftSenderFacts(senderId).merging(facts) { $1 })
+            let header = LoomCoreTextBackend.Label(card?["heading"]?.asString ?? "", font: .medium(theme.fontSize + 1), color: grayTextColor.cgColor)
+            let info: ChatTextSpans?
+            if let text, !text.isEmpty {
                 info = giftNote(text, entities: entities, textColor: grayTextColor, linkColor: theme.colors.link)
-            } else if isRefunded {
-                info = ChatTextSpans(L.chat.serviceStarGiftRefunded, color: grayTextColor, font: .normal(theme.fontSize))
-            } else if let upgradeStars, upgradeStars > 0, !upgraded, message.id.peerId != context.peerId {
-                let text: String
-                if isIncoming {
-                    text = L.chat.serviceGiftUnpackIncoming
-                } else {
-                    text = L.chat.serviceGiftUnpackOutgoing(toPeer?._asPeer().compactDisplayTitle ?? "")
-                }
-                info = ChatTextSpans(text, color: grayTextColor, font: .normal(theme.fontSize))
-            } else if let convertStars {
-                let text: String
-
-                if message.id.peerId == context.peerId {
-                    text = L.notification.starsGiftSubtitleSelf
-                } else {
-                    let displayTitle = message.peers[message.id.peerId]?.compactDisplayTitle ?? ""
-                    let convertStarsString = L.star.listItemCount(Int(convertStars))
-
-                    switch (isIncoming, savedToProfile, convertedToStars) {
-                    case (true, true, _):
-                        text = L.stars.starGiftTextKeptOnPageIncoming
-                    case (true, false, true):
-                        text = L.stars.starGiftTextConvertedIncoming(convertStarsString)
-                    case (true, false, false):
-                        if peerId?.namespace == Namespaces.Peer.CloudChannel {
-                            text = L.stars.starGiftTextIncomingChannel(convertStarsString)
-                        } else {
-                            text = L.stars.starGiftTextIncoming(convertStarsString)
-                        }
-                    case (false, true, _):
-                        text = L.stars.starGiftTextKeptOnPageOutgoing(displayTitle)
-                    case (false, false, true):
-                        text = L.stars.starGiftTextConvertedOutgoing(displayTitle, convertStarsString)
-                    case (false, false, false):
-                        text = L.stars.starGiftTextOutgoing(displayTitle, convertStarsString)
-                    }
-                }
-                
-                info = ChatTextSpans(text, color: grayTextColor, font: .normal(theme.fontSize))
+            } else {
+                info = card?["info"]?.asString.map { ChatTextSpans($0, color: grayTextColor, font: .normal(theme.fontSize)) }
             }
-            
+
             let reference: StarGiftReference
             if let peerId, let giftMessageId {
                 reference = .message(messageId: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: giftMessageId))
@@ -156,7 +104,6 @@ extension ChatServiceContent {
                 var text: String = ""
                 if let messagePeer = message.peers[message.id.peerId] {
                     let peerName = senderId.flatMap { message.peers[$0]?.displayTitle } ?? messagePeer.compactDisplayTitle
-                    let _: [(Int, EnginePeer.Id?)] = [(0, messagePeer.id)]
                     if isCrafted {
                         text = L.chatService.craftedUniqueCollectible
                     } else if let resaleAmount {
@@ -222,21 +169,15 @@ extension ChatServiceContent {
 
                 let toPeer = giftRecipient(useCurrentAccount: isDirectOnchainGift ? isIncoming : authorId != context.peerId)
                 var info: ChatTextSpans?
-                let heading: String
-                if gift.flags.contains(.isBurned) {
-                    heading = L.chat.serviceGiftBurnedHeader
-                } else if isCrafted {
-                    heading = L.chatService.craftedGift
-                } else if message.id.peerId == context.account.peerId && !isDirectOnchainGift {
-                    heading = isUpgrade ? L.notification.starGiftUpgradedTitle : L.notification.starGiftPurchasedTitle
-                } else if isDirectOnchainGift {
-                    heading = isIncoming
-                        ? L.chat.serviceStarGiftFrom(sender?.displayTitle ?? authorName)
-                        : L.chat.serviceStarGiftFor(message.peers[message.id.peerId]?.compactDisplayTitle ?? "")
-                } else {
-                    heading = giftSenderHeading(explicitSender)
-                }
-                let header = LoomCoreTextBackend.Label(heading, font: .medium(theme.fontSize + 1), color: PlatformColor.white.withAlphaComponent(0.8).cgColor)
+                let isBurned = gift.flags.contains(.isBurned)
+                let facts: [String: Value] = [
+                    "burned": .bool(isBurned), "crafted": .bool(isCrafted), "direct": .bool(isDirectOnchainGift), "own": .bool(message.id.peerId == context.account.peerId),
+                    "upgrade": .bool(isUpgrade), "incoming": .bool(isIncoming), "from": .string(sender?.displayTitle ?? authorName),
+                    "peer": .string(message.peers[message.id.peerId]?.compactDisplayTitle ?? ""), "bought": .bool(isSavedOnchainPurchase),
+                    "offer": .bool(fromOffer && (!isSavedAssignment || resaleAmount != nil))
+                ]
+                let card = ChatServicePresentation.record("uniqueGiftCard", giftSenderFacts(senderId).merging(facts) { $1 })
+                let header = LoomCoreTextBackend.Label(card?["heading"]?.asString ?? "", font: .medium(theme.fontSize + 1), color: PlatformColor.white.withAlphaComponent(0.8).cgColor)
 
                 let giftMessage: GiftData.GiftMessage?
                 if let giftText, !giftText.isEmpty {
@@ -247,31 +188,14 @@ extension ChatServiceContent {
                 }
 
                 let attributes = giftMessage == nil ? GiftData.UniqueAttributes.giftAttributes(gift) : []
-                var backdropColor: PlatformColor?
-
-                for attribute in gift.attributes {
-                    switch attribute {
-                    case let .backdrop(_, _, _, outerColor, _, _, _):
-                        backdropColor = theme.contentFilter.apply(PlatformColor(UInt32(outerColor)))
-                    default:
-                        break
-                    }
+                let ribbon = card?["ribbon"]?.asString.map { text -> ChatServicePayloads.GiftData.Ribbon in
+                    let outer = gift.attributes.compactMap { attribute -> Int32? in
+                        if case let .backdrop(_, _, _, outerColor, _, _, _) = attribute { return outerColor }
+                        return nil
+                    }.last
+                    let backdrop = outer.map { GiftRibbonPalette.collectible(outer: theme.contentFilter.apply(PlatformColor(UInt32($0)))) }
+                    return .init(colors: card?["red"]?.isTruthy == true ? GiftRibbonPalette.chatRed : backdrop ?? GiftRibbonPalette.chatOverlay(isDark: false), text: text)
                 }
-
-                let ribbon: ChatServicePayloads.GiftData.Ribbon?
-                if gift.flags.contains(.isBurned) {
-                    ribbon = .init(colors: GiftRibbonPalette.chatRed, text: L.chat.serviceGiftRibbonBurned)
-                } else if fromOffer && (!isSavedAssignment || resaleAmount != nil) {
-                    if !isIncoming && !isSavedOnchainPurchase {
-                        ribbon = .init(colors: GiftRibbonPalette.chatRed, text: L.chat.serviceGiftRibbonSold)
-                    } else {
-                        ribbon = nil
-                    }
-                } else {
-                    ribbon = .init(colors: backdropColor.map(GiftRibbonPalette.collectible(outer:)) ?? GiftRibbonPalette.chatOverlay(isDark: false), text: L.chat.serviceGiftRibbonGift)
-                }
-
-                
                 var uniqueAttributes: GiftData.UniqueAttributes?
                 if !refunded {
                     uniqueAttributes = .init(header: LoomCoreTextBackend.Label("\(gift.title) #\(gift.number)", font: .medium(.header), color: PlatformColor.white.withAlphaComponent(0.8).cgColor), attributes: attributes)
@@ -286,8 +210,7 @@ extension ChatServiceContent {
 
             } else if refunded, let gift = gift.generic {
                 let toPeer = giftRecipient(useCurrentAccount: authorId != context.peerId)
-                let sender = senderId.flatMap { message.peers[$0] }
-                let header = LoomCoreTextBackend.Label(giftSenderHeading(sender), font: .medium(theme.fontSize + 1), color: grayTextColor.cgColor)
+                let header = LoomCoreTextBackend.Label(ChatServicePresentation.text("giftSender", giftSenderFacts(senderId)) ?? "", font: .medium(theme.fontSize + 1), color: grayTextColor.cgColor)
                 let info = ChatTextSpans(L.chat.serviceStarGiftRefunded, color: grayTextColor, font: .normal(theme.fontSize))
 
                 let details = Star_TransactionPurpose.GiftDetails(
@@ -301,28 +224,8 @@ extension ChatServiceContent {
 
                 self.giftData = .init(from: authorId ?? message.id.peerId, to: message.id.peerId, text: header, info: info, infoLineLimit: 4, source: .starGift(amount: 0, date: message.timestamp, from: senderId.flatMap { message.peers[$0].flatMap(EnginePeer.init)} ?? message.author.flatMap { .init($0) }, to: toPeer, details: details), ribbon: nil, uniqueAttributes: nil, giftMessage: nil, authorTitle: authorTitle, author: authorPeer, isPrepaidUpgrade: false)
             }
-        case let .starGiftPurchaseOfferDeclined(gift, amount, hasExpired):
-            if let gift = gift.unique {
-                let text: String
-                let giftString = "\(gift.title) #\(gift.number)"
-                let peerName = message.peers[message.id.peerId]?.compactDisplayTitle ?? ""
-                if hasExpired {
-                    if !isIncoming {
-                        text = L.chatService.giftOfferExpiredOutgoing(peerName, giftString, amount.fullyFormatted)
-                    } else {
-                        text = L.chatService.giftOfferExpiredIncoming(peerName, giftString, amount.fullyFormatted)
-                    }
-                } else {
-                    if !isIncoming {
-                        text = L.chatService.giftOfferRejectedOutgoing(peerName, giftString, amount.fullyFormatted)
-                    } else {
-                        text = L.chatService.giftOfferRejectedIncoming(peerName, giftString, amount.fullyFormatted)
-                    }
-                }
-                
-                composer.append(string: text, color: grayTextColor, font: .normal(.text))
-                                        
-            }
+        case .starGiftPurchaseOfferDeclined:
+            composer.append(string: serviceMessageText(message, context: context).0, color: grayTextColor, font: .normal(.text))
         case let .starGiftOnchainOffer(offer):
             let originalMessageId = StarGiftOnchainOfferCard(message: message)?.originalMessageId
             if let originalMessageId, !offer.flags.contains([.buyer, .accepted]) {
@@ -385,9 +288,9 @@ extension ChatServiceContent {
         return peer.flatMap(EnginePeer.init)
     }
 
-    private func giftSenderHeading(_ sender: Peer?) -> String {
-        if let sender { return L.chat.serviceStarGiftFrom(sender.displayTitle) }
-        if context.peerId == message.author?.id { return L.chat.serviceStarGiftFrom(authorName) }
-        return L.chat.serviceStarGiftFor(authorName)
+    private func giftSenderFacts(_ senderId: PeerId?) -> [String: Value] {
+        var facts: [String: Value] = ["byAccount": .bool(context.peerId == message.author?.id), "author": .string(authorName)]
+        facts["sender"] = senderId.flatMap { message.peers[$0] }.map { .string($0.displayTitle) }
+        return facts
     }
 }

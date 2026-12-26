@@ -21,6 +21,7 @@ The media files are encrypted too. Their key is in the encrypted database of the
 The program uses Telegram's test servers unless it gets `--production`.
 
 The window opens where it was closed, in the same size, maximized or full screen. The place is in `window.json` of the folder of the accounts and is kept when the window is closed, and on Linux also when the program gets `SIGTERM`. A start with `--size` leaves it alone. On Wayland only the size and the state come back, the compositor places the window. The window can't be made smaller than 380 x 550, as on the Mac.
+A crash leaves a marker in the folder and a report in `Telegram Crash Reports` in the data folder of the user ([crash reports](../../docs/CRASH_REPORTS.md#on-linux)); a clean end removes the marker.
 
 Shortcuts changed on the Keyboard Shortcuts page are kept for the next start: `KeyboardShortcutsCatalog.install()` gives the list and the store to both apps. Two keys that the Mac takes from its menu bar are in `StartMenuKeys`: Ctrl+Q ends the program and Ctrl+M minimises the window. F11 turns full screen on and off.
 
@@ -46,7 +47,7 @@ ObjectPath=/org/telegram/loom/SearchProvider
 Version=2
 ```
 
-`Bundle.main` reads the version and the build number from an `Info.plist` next to the program: `CFBundleShortVersionString`, `CFBundleVersion` and `SOURCE`. `build.py` writes it with the values of the Mac app: a debug build is `DEBUG`, a release build `STABLE`.
+`Bundle.main` reads the version and the build number from an `Info.plist` next to the program: `CFBundleShortVersionString`, `CFBundleVersion` and `SOURCE`. `build.py` writes it with the values of the Mac app: a debug build is `DEBUG`, a release build `STABLE`. The packages are compiled with the same name, so `#if STABLE` holds in a release build as on the Mac.
 
 ## Build and run
 
@@ -61,6 +62,8 @@ packages/TelegramHost/.build/debug/Telegram
 On Windows run the script with `python`. It prints where `Telegram.exe` is: SwiftPM can't make the link `.build/debug` there without extra rights. Take the Swift toolchain without assertions, as the engine's README says; the usual one stops while it compiles `TelegramCoreBackend`.
 
 The helpers are built only when their own sources, a library they link, their flags or the compiler changed. `build.py` builds them in one shared folder, `.build/helpers-build`, so what they have in common is compiled once, keeps them with a fingerprint in `.build/helpers` and copies them beside the app. For work on screens, `--only-app` takes them from there without building one, and stops with their names when some are missing or older than their sources.
+
+When nothing changed since the last build, `build.py` says so, prints where the program is and is done. It compares the size and the dates of every file in the checkout, the engine, the app of `--services` and `/usr/include`, the environment, the options, the versions of Swift and Rust, and everything the last build made, the program included. Any difference runs the whole build, also a file that was edited and put back, and so does `--test`. An update that none of these show, for example of Visual Studio, needs `.build/last-build.json` removed. The build after the very first one runs whole too, because the first one makes folders beside the sources.
 
 A PDF file shows its first page on Linux. On Windows only its text is read, and outside the Mac a GIF can't be sent as a film: nothing there writes one.
 

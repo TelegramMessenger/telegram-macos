@@ -1,6 +1,7 @@
 import Colors
 import Foundation
 import FoundationUtils
+import InAppSettings
 import InputDataUI
 import InputView
 import LoomCore
@@ -183,6 +184,28 @@ final class MessageFieldTests: XCTestCase {
         XCTAssertEqual(session.interactions.presentation.attributes, [.bold(0 ..< 7)])
         XCTAssertEqual(session.interactions.presentation.selectionRange, 0 ..< 7)
         XCTAssertEqual(session.string(), "one two")
+    }
+
+    func testAFormattingKeyChangesOnlyTheFieldWithTheKeyboardAndOnlyAsItsMenuDoes() throws {
+        let shortcuts = Shortcuts.shared, known = shortcuts.catalog
+        defer { shortcuts.setCatalog(known) }
+        shortcuts.setCatalog(ShortcutCatalog(actions: [("markdown_bold", KeyboardShortcut(.J, .command)), ("markdown_spoiler", KeyboardShortcut(.P, [.shift, .command]))].map {
+            ShortcutAction(id: $0, section: "markdown", title: "", scope: "input", editable: true, defaults: [$1])
+        }))
+        session.typeText("draft")
+        XCTAssertTrue(press("a", .command))
+        let note = InputEditingSession(size: CGSize(width: 300, height: 40))
+        window.root.addSubview(try XCTUnwrap(note.makeLoomSurface()))
+        note.interactions.simpleTransform = true
+        XCTAssertTrue(note.focus())
+        note.typeText("note")
+        XCTAssertTrue(press("j", .command))
+        XCTAssertEqual(note.interactions.presentation.attributes, [])
+        XCTAssertTrue(press("a", .command))
+        XCTAssertTrue(press("j", .command))
+        XCTAssertTrue(press("p", [.command, .shift]))
+        XCTAssertEqual(note.interactions.presentation.attributes, [.bold(0 ..< 4)])
+        XCTAssertEqual(session.interactions.presentation.attributes, [])
     }
 
     func testFormattedTextInsertedRightAfterSelectingReplacesTheSelection() {

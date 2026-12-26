@@ -73,9 +73,8 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     private var listSearches: [PeerMediaCollectionMode: any PeerMediaSearchable] = [:]
     private let tabsDisposable = MetaDisposable(), countersDisposable = MetaDisposable()
     var subtitleChanged: ((String?) -> Void)?
-    var isBarReal: Bool { isOwnPeer && !isProfileIntended }
+    var isBarReal: Bool { owner.hasRealBar(isDirectory: directory != nil) }
     var accountDirectory = false
-    private var isOwnPeer: Bool { peerId == context.peerId }
     private let peerDisposable = MetaDisposable(), deleteDisposable = MetaDisposable()
     private let selectionMessagesDisposable = MetaDisposable()
     private var peer: Peer?
@@ -408,17 +407,13 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     private func selectingChanged(_ selecting: Bool) {
         PeerMediaMyStories.binding(controllers[.stories])?.toggleSelection()
         PeerMediaMyStories.binding(controllers[.archiveStories])?.toggleSelection()
-        if let current = mode.flatMap({ controllers[$0] }), current.isLoaded(), let table = pageScrollable(current) {
+        if let current = mode.flatMap({ controllers[$0] }), current.isLoaded(), let table = current as? LoomScreenController {
             table.pageScrollToTop(animated: true, completion: { [weak self] _ in
                 self?.editing.set(selecting)
             })
         } else {
             editing.set(selecting)
         }
-    }
-
-    private func pageScrollable(_ controller: LoomScreenHost) -> LoomScreenController? {
-        controller as? LoomScreenController
     }
 
     func makeTabsBar(_ screen: LoomScreenController, directoryId: Int?) -> LoomSectionsBar {
@@ -502,7 +497,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     }
 
     var mainTable: LoomScreenController? {
-        shownProfileMode.flatMap { controllers[$0] }.flatMap(pageScrollable)
+        shownProfileMode.flatMap { controllers[$0] as? LoomScreenController }
     }
 
     var headerOverflow: CGFloat? {
@@ -533,14 +528,8 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
 
     private func prepareAttachedProfilePages() {
         for view in tabsBar?.attachedPageViews ?? [] {
-            guard let page = controllers.values.first(where: { $0.isLoaded() && $0.view === view }) else { continue }
-            prepareProfilePage(page)
-        }
-    }
-
-    private func prepareProfilePage(_ page: LoomScreenHost) {
-        if let table = pageScrollable(page) {
-            profileScroll.prepare(table)
+            guard let page = controllers.values.first(where: { $0.isLoaded() && $0.view === view }) as? LoomScreenController else { continue }
+            profileScroll.prepare(page)
         }
     }
 
@@ -552,7 +541,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         let previous = mode
         guard previous != next else { return }
         if let previous, let page = controllers[previous], page.isLoaded() {
-            pageScrollable(page)?.pageExternalScroll = nil
+            (page as? LoomScreenController)?.pageExternalScroll = nil
         }
         let change = peerMediaNavigation.changePage(from: previous, to: next, tabs: tabIds)
         currentMainPage?(mainTable, change.animated, change.updated)
@@ -632,7 +621,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
             }
         } else {
             for controller in controllers.values where controller.isLoaded() && controller.view.superview != nil {
-                if let table = pageScrollable(controller), table.pageOffset.y != -table.pageInsets.top {
+                if let table = controller as? LoomScreenController, table.pageOffset.y != -table.pageInsets.top {
                     table.pageScroll(toY: -table.pageInsets.top)
                 }
             }

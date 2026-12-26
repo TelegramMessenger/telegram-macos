@@ -1354,6 +1354,12 @@ test "Pinned replies retire independently across rapid direction changes" {
         "markupTitle": nil, "now": 10, "capture": ["opacity": 0.4]]), "previousLatest": false, "newer": true, "markupTitle": "Open", "now": 10.1]), 3).entering)
 }
 
+test "one column releases the info button even if the previous chat still offers its action" {
+    set(stripMetrics: ["searchFirst": 1, "tokens": ["peerSidebarWidth": 320]])
+    expect(headerButtons(["stripMetrics": stripMetrics, "back": true, "single": false, "search": true, "call": true, "info": true, "menu": true]) == ["search", "call", "infoPanel", "menu"])
+    expect(headerButtons(["stripMetrics": stripMetrics, "back": true, "single": true, "search": true, "call": true, "info": true, "menu": true]) == ["search", "call", "menu"])
+}
+
 test "wide chat profile toggle is opt in and routes separately from plugins" {
     expect(headerButtons(["search": true, "menu": true, "info": true, "stripMetrics": ["searchFirst": 1, "tokens": ["peerSidebarWidth": 320]]]) == ["search", "infoPanel", "menu"])
     expect(headerButtons(["search": true, "menu": true, "info": false, "stripMetrics": ["tokens": ["peerSidebarWidth": 320]]]) == ["search", "menu"])
@@ -2147,6 +2153,11 @@ test "Attachment special modes respect slow mode, the assistant and platform cap
     expect(!attachmentMenu(["slow": true, "edit": ["empty": true]], []).slowMode)
     expect(attachmentNormalRows(["photos": true], [])[0].id == "photos")
     expect(attachmentNormalRows(["videos": true], [])[0].id == "videos")
+    expect(attachmentNormalRows(["files": true, "folders": true, "photos": true], []) == [
+        ["id": "photos", "title": "Photo", "icon": "menu_shared_media"], ["id": "files", "title": "File", "icon": "menu_file"],
+        ["id": "folders", "title": "Folder", "icon": "menu_folder"], ["id": "picture", "title": "Camera", "icon": "menu_camera"]])
+    expect(count(attachmentNormalRows(["files": true], [])) == 1)
+    expect(attachmentNormalRows(["folders": true], []) == [])
     expect(attachmentNormalRows(["assistant": true, "giftMenu": true, "mainUser": true, "wallet": true, "walletSupported": true,
         "moneyRecipient": true, "peer": ["saved": true]], []) == [])
     expect(attachmentNormalRows(["scheduled": true, "wallet": true, "walletSupported": true, "moneyRecipient": true], []) == [])

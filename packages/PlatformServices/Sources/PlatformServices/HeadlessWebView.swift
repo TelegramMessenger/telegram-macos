@@ -3,6 +3,7 @@ import Foundation
 public final class HeadlessWebViews: PlatformWebViews {
     public private(set) var views: [HeadlessWebView] = []
     public private(set) var cacheClears = 0
+    public var opensLockedDownPages = true
     private let schemes: Set<String> = ["http", "https", "file", "about", "data", "blob", "javascript", "ftp", "ws", "wss"]
 
     public init() {}

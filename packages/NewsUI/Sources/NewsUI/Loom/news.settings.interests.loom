@@ -39,6 +39,6 @@ on interest(id) {
 }
 
 Screen {
-    SectionGap()
+    Spacer().frame(height: sectionGap)
     NewsSettingsInterestsCard(interests: topics() ?? (interestAttemptsExhausted ? ["failed": true] : nil), picked: picked)
 }

@@ -139,29 +139,30 @@ func hoursSpeech(p, value) {
 }
 
 func businessDayLayout(day, index, width, style, p) {
-    let name = businessField(day.day, 13, width, 1, style.text, 0, 8, 0, hoursSpeech(p, day.day))
-    let labels = map(day.hours, (hour, i) => businessField(hour, 13, width - name.width - 8, 1, style.label, 0, 0, i, hoursSpeech(p, hour)))
+    let name = businessField(day.day, 13, width, 1, style.ink == nil ? "text" : "white", 0, 8, 0, hoursSpeech(p, day.day))
+    let labels = map(day.hours, (hour, i) => businessField(hour, 13, width - name.width - 8, 1, style.ink ?? "secondary", 0, 0, i, hoursSpeech(p, hour)))
     let intervals = reduce(labels, ["bottom": 4, "rows": []], (result, line) =>
         ["bottom": result.bottom + 4 + line.height, "rows": result.rows + [[...line, "x": width - line.width, "y": result.bottom + 4]]])
     return ["id": index, "name": name, "lines": intervals.rows, "height": max(8 + name.height, intervals.bottom)]
 }
 
 func businessZone(p, style, right, width, y) {
-    let caption = businessField(p.zone, 11, width - 10, 1, style.accent, 5, 2, 0, nil)
+    let caption = businessField(p.zone, 11, width - 10, 1, style.ink == nil ? "accent" : "white", 5, 2, 0, nil)
     return ["label": caption, "axText": hoursSpeech(p, p.zone), "x": right - caption.width - 10, "y": y + 4,
         "width": caption.width + 10, "height": caption.height + 4]
 }
 
 func businessLayout(p, style) {
+    let arrow = style.arrow ?? 16
     let lead = style.leading ?? 14
     let trail = style.trailing ?? 14
     let width = max(1, style.width - lead - trail)
-    let column = max(1, width - style.arrow - 6)
-    let right = style.width - trail - style.arrow - 6
-    let title = businessField(lower(p.title), 13, width, 1, style.label, lead, 10, 0, nil)
+    let column = max(1, width - arrow - 6)
+    let right = style.width - trail - arrow - 6
+    let title = businessField(lower(p.title), 13, width, 1, style.ink ?? "secondary", lead, 10, 0, nil)
     let y = title.height + 14
-    let status = businessField(p.status, 14, width, 1, p.open ? style.open : style.closed, lead, y, 0, nil)
-    let today = businessField(p.today, 13, column - status.width - 8, nil, style.label, 0, y, 0, nil)
+    let status = businessField(p.status, 14, width, 1, style.ink == nil ? (p.open ? "green" : "red") : p.open ? "white" : style.ink, lead, y, 0, nil)
+    let today = businessField(p.today, 13, column - status.width - 8, nil, style.ink ?? "secondary", 0, y, 0, nil)
     let bottom = y + max(status.height, today.height)
     let zone = p.zone == nil ? nil : businessZone(p, style, right, column, bottom)
     let start = bottom + (zone == nil ? 0 : zone.height + 4)

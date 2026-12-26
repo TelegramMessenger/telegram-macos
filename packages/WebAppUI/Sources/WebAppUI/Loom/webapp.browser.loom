@@ -11,7 +11,7 @@ import "./webapp.peer.loom"
 
 state width = 400
 state session = ""
-state data = ["fullscreen": false, "shakeId": "", "shakeSeq": 0, "tabs": []] from webApps.tabs(session)
+state data = ["fullscreen": false, "blocksPages": false, "shakeId": "", "shakeSeq": 0, "tabs": []] from webApps.tabs(session)
 state pendingCloseId = ""
 state morePulse = 0
 state findOpen = false
@@ -288,7 +288,7 @@ BrowserFrame {
                 if current.loadingState == "error" || current.pageError {
                     VStack(spacing: 10, alignment: .center) {
                         Media("lottie:duck_webapp_error").frame(width: 150, height: 150).accessibility(role: "none")
-                        Label(text: l10n("WebBrowser.Error"), role: .rowValue).markdown("medium").textAlign(.center).padding(h: pageInset).fillWidth()
+                        Label(text: l10n(!data.blocksPages ? "WebBrowser.Error" : current.origin.kind == "tonsite" ? "Lockdown.Blocked.Links" : "Lockdown.Blocked.MiniApps"), role: .rowValue).markdown("medium").textAlign(.center).padding(h: infoInset).fillWidth()
                     }.offset(y: -30).id("error")
                 } else {
                     if current.pageReady {

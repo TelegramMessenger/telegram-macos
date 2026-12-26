@@ -50,6 +50,10 @@ public extension AppAction where Input == (PeerId, Int64, ChatInitialAction?), O
     static var chatOpenTopic: Self { .init("chat.openTopic") }
 }
 
+public extension AppAction where Input == (MessageId, StarGiftOnchainOfferDecision), Output == Void {
+    static var starsResolveOnchainGiftOffer: Self { .init("stars.resolveOnchainGiftOffer") }
+}
+
 public extension AppAction where Input == PeerId, Output == any ChatCustomContentsProtocol {
     static var chatWelcomeContents: Self { .init("chat.welcomeContents") }
 }

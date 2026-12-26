@@ -115,8 +115,8 @@ on slideSearch(current, next, query) {
     decision = query == "" || (current != -4 && next != -4)
 }
 
-on escapeSearch(mini, focused, query, tagged) {
-    decision = mini ? "ignore" : !focused ? "focus" : query != "" ? "close" : tagged ? "clear" : ""
+on escapeSearch(mini, focused, query, tagged, sheet) {
+    decision = sheet && !focused ? "" : mini && !sheet ? "ignore" : !focused ? "focus" : query != "" ? "close" : tagged ? "clear" : ""
 }
 
 on escapeList(mode, navigation, first, highlighted, mini) {

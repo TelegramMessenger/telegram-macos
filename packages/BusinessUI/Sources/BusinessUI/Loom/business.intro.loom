@@ -4,6 +4,7 @@ meta doneEnabled = "canSave"
 meta analytics = "settings.business.intro"
 meta ready = "ready"
 meta priority = "medium"
+meta host = "BusinessUI.BusinessPage"
 
 import account
 import ui
@@ -113,5 +114,5 @@ SettingsPage(ready: ready, sections: [
             }.onTap { ui.popover("stickerAnchor", "sticker", "picked") }
         }
     }
-    SectionGap()
+    Spacer().frame(height: sectionGap)
 }

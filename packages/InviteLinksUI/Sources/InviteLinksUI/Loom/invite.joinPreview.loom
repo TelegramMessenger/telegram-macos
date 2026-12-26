@@ -97,8 +97,8 @@ Screen {
         let status = l10n("Peer.Status.Member_other", memberCount, format.number(memberCount))
         VStack(spacing: 0) {
             Avatar(image: preview.avatar ?? "joinLinkPreview:group", size: 70)
-            Label(title, role: .row).textAlign(.center).padding(h: pageInset, top: 10)
-            Label(status, role: .secondary).textAlign(.center).padding(h: pageInset).margin(top: 1)
+            Label(title, role: .row).textAlign(.center).padding(h: infoInset, top: 10)
+            Label(status, role: .secondary).textAlign(.center).padding(h: infoInset).margin(top: 1)
         }.padding(top: 20, bottom: 10).fillWidth().pixelCenter().id("group")
             .accessibility(title + "\n" + status, role: "staticText")
         let participants = slice(preview.participants ?? [], 0, 3)

@@ -50,6 +50,21 @@ public enum DesktopCaptureSelection {
         case let .camera(camera): camera.device.capturesMuxedMedia
         }
     }
+
+    public func deliver(to select: @escaping (DesktopCaptureSelection) -> Void) {
+        switch self {
+        case .desktop: select(self)
+        case .camera: Platform.current.captureDevices.afterCameraPreviewChanges { select(self) }
+        }
+    }
+}
+
+public protocol DesktopCapturePicker: AnyObject {
+    var mode: VideoSourceMacMode { get }
+    func matchLevel(of window: PlatformWindow)
+    func orderFront()
+    func orderOut()
+    func updateDefaultMuted(_ defaultMuted: Bool)
 }
 
 public final class DesktopCaptureSources {

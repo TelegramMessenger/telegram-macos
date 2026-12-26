@@ -1148,6 +1148,15 @@ test "narrow calls keep the preview clear of controls and suppress stale frames 
     expect(element("video_remote").exists && !element("video_local").exists)
 }
 
+test "Screen stays lit while the screen is shared and its own picture stays hidden" {
+    scenario("video-small")
+    handle("callChanged", args: [mergeRecord(data, ["isScreenCapture": true, "outgoingVideoPaused": true])])
+    expect(first(where(callActionList(data), "active", true)).id == "screencast")
+    expect(!element("video_local").exists)
+    handle("callChanged", args: [mergeRecord(data, ["isScreenCapture": false, "camera": "inactive"])])
+    expect(count(where(callActionList(data), "active", true)) == 0)
+}
+
 test "a partial caption updates in place and a peer change clears the previous call" {
     scenario("video-small")
     set(captions: [["id": 7, "speaker": 1, "name": "Alice", "text": "Ready"]])

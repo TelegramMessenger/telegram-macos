@@ -315,7 +315,7 @@ component SceneHeader() {
                 .onLink { emit("headerLink", url) }
             RichLabel(spans: body, role: .text).accessibility(role: "").textAlign(.center).fillWidth()
                 .onLink { emit("headerLink", url) }
-        }.padding(h: pageInset, top: sticker ? 145 : 135, bottom: h.emojiId != nil ? 30 : 20).fillWidth().frame(maxWidth: standalone() ? 640 : nil).alignSelf(.center)
+        }.padding(h: infoInset, top: sticker ? 145 : 135, bottom: h.emojiId != nil ? 30 : 20).fillWidth().frame(maxWidth: standalone() ? 640 : nil).alignSelf(.center)
     }.fillWidth().id("header").accessibility(trim(title), role: "staticText", value: trim(accountStatus ? data.statusText ?? "" : plainInfo))
 }
 
@@ -398,7 +398,7 @@ component Content() {
     if !standalone() {
         Perks(list: premiumIds, colors: premiumPerkColors())
         if !data.isPremium {
-            RichLabel(spans: statusSpans(), role: .caption, tone: .muted).accessibility(role: "").padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).fillWidth()
+            RichLabel(spans: statusSpans(), role: .caption, tone: .muted).accessibility(role: "").padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset).fillWidth()
                 .id("status").onLink { emit("headerLink", url) }
         } else {
             SectionGap()
@@ -433,7 +433,7 @@ component AcceptButton() {
 component AcceptBar() {
     let bottom = atBottom()
     PageLayer(role: bottom ? "page" : "card") {
-        AcceptButton().margin(h: pageInset, top: 10, bottom: 10)
+        AcceptButton().margin(h: infoInset, top: 10, bottom: 10)
         Separator().opacity(bottom ? 0 : 1).animation(duration: 0.2, curve: "easeOut")
     }.frame(height: 60).fillWidth().animation(duration: 0.2, curve: "easeOut").id("acceptbar")
 }

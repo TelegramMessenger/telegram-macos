@@ -89,11 +89,6 @@ struct PlaneScale {
 }
 
 final class PortableVideoMessageRenderer {
-    private struct Input: Equatable {
-        let width, height: Int
-        let turn: PlatformVideoFrame.Turn
-    }
-
     private struct Cover {
         let place: Int
         let outside: Int32
@@ -132,7 +127,7 @@ final class PortableVideoMessageRenderer {
     let look: PlatformVideoFrame.Look
     private let channels: [Channel]
     private let planeFrameCount: Int
-    private var input: Input?
+    private var size = (width: 0, height: 0)
     private var scales: [PlaneScale] = []
 
     init?(_ frame: PlatformVideoFrame, side: Int, decoration: PlatformVideoMessageDecoration?) {
@@ -159,7 +154,7 @@ final class PortableVideoMessageRenderer {
 
     func render(_ frame: PlatformVideoFrame, decorationFrame: Int) -> PlatformVideoFrame? {
         guard min(frame.width, frame.height) >= 16, frame.look.matrix == look.matrix, frame.look.isFullRange == look.isFullRange else { return nil }
-        prepare(Input(width: frame.width, height: frame.height, turn: frame.look.turn))
+        prepare(frame.width, frame.height)
         let chroma = (width: (frame.width + 1) / 2, height: (frame.height + 1) / 2), luma = frame.width * frame.height
         let ranges = [0 ..< luma, luma ..< luma + chroma.width * chroma.height, luma + chroma.width * chroma.height ..< frame.planes.count]
         let picture = planeFrameCount > 0 ? max(0, decorationFrame) % planeFrameCount : 0
@@ -173,15 +168,15 @@ final class PortableVideoMessageRenderer {
         return PlatformVideoFrame(width: side, height: side, look: look, planes: planes)
     }
 
-    private func prepare(_ input: Input) {
-        guard self.input != input else { return }
-        self.input = input
-        let edge = Double(min(input.width, input.height))
+    private func prepare(_ width: Int, _ height: Int) {
+        guard size != (width, height) else { return }
+        size = (width, height)
+        let edge = Double(min(width, height))
         scales = [1, 2].map { part in
             func axis(_ length: Int) -> PlaneScale.Axis {
                 PlaneScale.Axis(from: (Double(length) - edge) / 2 / Double(part), length: edge / Double(part), of: (length + part - 1) / part, to: side / part)
             }
-            return PlaneScale(stride: (input.width + part - 1) / part, rows: axis(input.height), columns: axis(input.width))
+            return PlaneScale(stride: (width + part - 1) / part, rows: axis(height), columns: axis(width))
         }
     }
 

@@ -30,7 +30,7 @@ public class MapSnapshotMediaResource: TelegramMediaResource {
     }
 
     public convenience init(map: TelegramMediaMap, width: Int32, height: Int32, zoom: Int32) {
-        self.init(latitude: map.latitude, longitude: map.longitude, width: width, height: height, zoom: zoom, serverPoint: MapPictureHooks.current?.serverPoint(map))
+        self.init(latitude: map.latitude, longitude: map.longitude, width: width, height: height, zoom: zoom, serverPoint: Self.server?.point(map))
     }
     
     public var size: Int64? { nil }
@@ -117,35 +117,18 @@ extension MapSnapshotMediaResource {
     }
 }
 
-public struct MapPictureHooks {
-    public let serverPoint: (TelegramMediaMap) -> MapSnapshotServerPoint?
-    public let serverPicture: (Account, MapSnapshotMediaResource, MapSnapshotServerPoint) -> Signal<Data?, NoError>
-
-    public init(serverPoint: @escaping (TelegramMediaMap) -> MapSnapshotServerPoint?,
-                serverPicture: @escaping (Account, MapSnapshotMediaResource, MapSnapshotServerPoint) -> Signal<Data?, NoError>) {
-        self.serverPoint = serverPoint
-        self.serverPicture = serverPicture
-    }
-
-    private static let lock = NSLock()
-    private static var installed: MapPictureHooks?
-
-    public static var current: MapPictureHooks? {
-        lock.lock()
-        defer { lock.unlock() }
-        return installed
-    }
-
-    public static func install(_ hooks: MapPictureHooks?) {
-        lock.lock()
-        installed = hooks
-        lock.unlock()
+extension MapSnapshotMediaResource {
+    public typealias Server = (point: (TelegramMediaMap) -> MapSnapshotServerPoint?, picture: (Account, MapSnapshotMediaResource, MapSnapshotServerPoint) -> Signal<Data?, NoError>)
+    private static let provider = Atomic<Server?>(value: nil)
+    public static var server: Server? {
+        get { provider.with { $0 } }
+        set { _ = provider.swap(newValue) }
     }
 }
 
 private func mapSnapshotFile(_ data: Data) -> CachedMediaResourceRepresentationResult? {
     let tempFile = TempBox.shared.tempFile(fileName: "image.jpg")
-    if let _ = try? data.write(to: URL(fileURLWithPath: tempFile.path), options: .atomic) {
+    if let _ = try? PlatformFiles.store(data, to: URL(fileURLWithPath: tempFile.path)) {
         return .tempFile(tempFile)
     }
     TempBox.shared.dispose(tempFile)
@@ -200,6 +183,6 @@ public func fetchMapSnapshotResource(resource: MapSnapshotMediaResource) -> Sign
 }
 
 public func fetchMapSnapshotResource(account: Account, resource: MapSnapshotMediaResource) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
-    let hooks = MapPictureHooks.current
-    return fetchMapSnapshotResource(resource: resource, serverPicture: hooks.map { hooks in { hooks.serverPicture(account, $0, $1) } }, startSnapshot: Platform.current.mapSnapshots.jpeg)
+    let server = MapSnapshotMediaResource.server
+    return fetchMapSnapshotResource(resource: resource, serverPicture: server.map { server in { server.picture(account, $0, $1) } }, startSnapshot: Platform.current.mapSnapshots.jpeg)
 }

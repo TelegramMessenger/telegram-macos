@@ -533,7 +533,7 @@ public final class ChatVoiceTranscription: ChatVoiceDictation {
                                     "flag": ChatInputDictationText.flag(for: id).map(Value.string) ?? .null, "rank": .int(options.count)]))
         }
         options.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-        return ["recorded": true, "punctuation": .bool(ChatDictationPunctuation.automatic), "manual": .bool(selection != nil),
+        return ["recorded": true, "punctuation": Platform.current.speech.punctuates ? .bool(ChatDictationPunctuation.automatic) : .null, "manual": .bool(selection != nil),
                 "selected": selection.flatMap(Factory.resolveSelection).map(Value.string) ?? .null, "options": .list(options.map(\.record)),
                 "preferred": .list(preferred.map(Value.string)), "automatic": .list(automatic.map(Value.string))]
     }

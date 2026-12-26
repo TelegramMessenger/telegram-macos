@@ -119,7 +119,7 @@ component Status(text, color, rich) {
     if rich {
         UsernameStatusLink(text: text, tone: color)
     } else {
-        Label(text: text, role: "caption", tone: color).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
+        Label(text: text, role: "caption", tone: color).padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset)
     }
 }
 

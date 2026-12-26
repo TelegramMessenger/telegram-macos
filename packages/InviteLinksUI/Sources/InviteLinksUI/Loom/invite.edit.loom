@@ -10,6 +10,7 @@ meta height = 350
 meta returnKey = "primary"
 meta ready = "chat"
 meta analytics = "peer_info.invite_links.editor"
+meta host = "InviteLinksUI.InvitePage"
 
 import account
 import app

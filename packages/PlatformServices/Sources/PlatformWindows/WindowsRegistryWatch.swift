@@ -4,7 +4,7 @@ import PlatformServices
 import WinSDK
 
 final class WindowsRegistryWatch: @unchecked Sendable {
-    private let key: HKEY?, changes, stop: HANDLE?
+    let key: HKEY?, changes, stop: HANDLE?
 
     init?(_ path: String) {
         var opened: HKEY?

@@ -2,14 +2,9 @@ import Foundation
 import PlatformServices
 
 extension WindowsRect {
-    var windowBounds: PlatformWindowBounds {
+    package var windowBounds: PlatformWindowBounds {
         PlatformWindowBounds(left: Double(left), top: Double(top), right: Double(right), bottom: Double(bottom))
     }
-}
-
-extension WindowsMonitor: PlatformMonitor {
-    package var identifier: String { devicePath }
-    package var windowBounds: PlatformWindowBounds { bounds.windowBounds }
 }
 
 public struct WindowsDisplayLayout: DesktopDisplayLayout {
@@ -19,24 +14,19 @@ public struct WindowsDisplayLayout: DesktopDisplayLayout {
     public init(_ monitors: [WindowsMonitor]) {
         let monitors = WindowsMonitor.ordered(monitors, by: \.self)
         let origins = Self.separated(Self.origins(monitors), monitors)
-        let ids = WindowsMonitor.displayIDs(monitors)
         let height = monitors.first.map { CGFloat($0.bounds.height) / $0.scale } ?? 0
         self.monitors = monitors
-        screens = monitors.indices.map { index in
-            let monitor = monitors[index]
-            func frame(_ rect: WindowsRect) -> CGRect { Self.frame(rect, on: monitor, origin: origins[index], topY: height) }
-            return PlatformScreen(displayID: ids[index], frame: frame(monitor.bounds), visibleFrame: frame(monitor.workArea),
-                                  backingScaleFactor: monitor.scale, maximumFramesPerSecond: monitor.framesPerSecond,
-                                  maximumPotentialExtendedDynamicRangeColorComponentValue: monitor.color.headroom, colorSpace: monitor.color.space)
+        screens = WindowsMonitor.screens(monitors) { index, rect in
+            Self.frame(rect, on: monitors[index], origin: origins[index], topY: height)
         }
     }
 
     public func screen(for window: WindowsRect) -> PlatformScreen? {
-        PlatformWindowBounds.screenIndex(for: window.windowBounds, in: monitors).map { screens[$0] }
+        PlatformWindowBounds.screenIndex(for: window.windowBounds, in: monitors, bounds: \.windowBounds).map { screens[$0] }
     }
 
     public func frame(of window: WindowsRect) -> CGRect? {
-        PlatformWindowBounds.screenIndex(for: window.windowBounds, in: monitors).map { index in
+        PlatformWindowBounds.screenIndex(for: window.windowBounds, in: monitors, bounds: \.windowBounds).map { index in
             let screen = screens[index].frame
             return Self.frame(window, on: monitors[index], origin: NSMakePoint(NSMinX(screen), 0), topY: NSMaxY(screen))
         }

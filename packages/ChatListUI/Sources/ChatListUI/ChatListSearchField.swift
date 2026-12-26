@@ -13,7 +13,7 @@ public final class ChatListSearchField {
     let loom: LoomSearchField
     private lazy var chrome: LoomView = loom.makeLoomPresentation(document: Self.bundled)
     private var resolved: Document?
-    private(set) var awaitsSkin = true
+    private var changes: LoomOverrideWatcher.Subscription?
     private let _searchValue = ValuePromise(SearchState(state: .None, request: nil), ignoreRepeated: true)
     private weak var handlersWindow: HandlerWindow?
 
@@ -25,29 +25,26 @@ public final class ChatListSearchField {
 
     init(frame frameRect: NSRect) {
         self.loom = LoomSearchField(frame: frameRect, style: Self.currentStyle(), editorOnly: true)
-        loom.onWindowDeparture = { [weak self] in
-            self?.removeHandlers()
+        loom.onWindowDeparture = { [weak self] in self?.removeHandlers() }
+        loom.onState = { [weak self] state, request, animated in
+            guard let self else { return }
+            if state == .none { removeHandlers() }
+            publish(SearchState(state: state == .focus ? .Focus : .None, request: request, responder: loom.isResponder)) { $0.stateModified($1, animated) }
         }
-        loom.onState = { [weak self, weak loom] state, request, animated in
-            guard let self, let loom else { return }
-            let value = SearchState(state: state == .focus ? .Focus : .None, request: request, responder: loom.isResponder)
-            if state == .none { self.removeHandlers() }
-            self.searchInteractions?.stateModified(value, animated)
-            self._searchValue.set(value)
+        loom.onText = { [weak self] text in
+            guard let self else { return }
+            publish(SearchState(state: state, request: text, responder: loom.isResponder)) { $0.textModified($1) }
         }
-        loom.onText = { [weak self, weak loom] text in
-            guard let self, let loom else { return }
-            let value = SearchState(state: self.state, request: text, responder: loom.isResponder)
-            self.searchInteractions?.textModified(value)
-            self._searchValue.set(value)
+        loom.onResponder = { [weak self] responder in
+            guard let self else { return }
+            publish(SearchState(state: state, request: loom.query, responder: responder)) { $0.responderModified($1) }
+            if responder { installHandlers() } else { removeHandlers() }
         }
-        loom.onResponder = { [weak self, weak loom] responder in
-            guard let self, let loom else { return }
-            let value = SearchState(state: self.state, request: loom.query, responder: responder)
-            self.searchInteractions?.responderModified(value)
-            self._searchValue.set(value)
-            if responder { self.installHandlers() } else { self.removeHandlers() }
-        }
+    }
+
+    private func publish(_ value: SearchState, _ report: (SearchInteractions, SearchState) -> Void) {
+        if let searchInteractions { report(searchInteractions, value) }
+        _searchValue.set(value)
     }
 
     deinit {
@@ -65,7 +62,7 @@ public final class ChatListSearchField {
         let context = LoomSkinHost.style?(Self.documentID, environment.refreshTheme(), origin) ?? environment.context
         if resolved == document { chrome.update(theme: context) }
         else { chrome.update(context: context, document: document); resolved = document }
-        if case .userPreludeFallback = origin { awaitsSkin = true } else { awaitsSkin = false }
+        changes = changes ?? environment.resolver.directory.map(LoomOverrideWatcher.shared)?.observe(id: Self.documentID, prepare: {}) { [weak self] _ in self?.attach(environment) }
     }
 
     public var state: SearchFieldState {
@@ -78,14 +75,9 @@ public final class ChatListSearchField {
 
     public var input: LoomFocusTarget? { loom.textInput }
 
-    public var searchValue: Signal<SearchState, NoError> {
-        return _searchValue.get()
-    }
+    public var searchValue: Signal<SearchState, NoError> { _searchValue.get() }
 
-    public var isLoading: Bool {
-        get { loom.isLoading }
-        set { loom.isLoading = newValue }
-    }
+    public var isLoading: Bool { get { loom.isLoading } set { loom.isLoading = newValue } }
 
     var embeddedInPill: Bool = false {
         didSet {
@@ -123,11 +115,7 @@ public final class ChatListSearchField {
     }
 
     public func changeResponder(_ animated: Bool = true) -> Bool {
-        if state == .Focus {
-            cancelSearch()
-        } else {
-            change(state: .Focus, animated)
-        }
+        if state == .Focus { cancelSearch() } else { change(state: .Focus, animated) }
         return true
     }
 
@@ -145,14 +133,11 @@ public final class ChatListSearchField {
         }
         window.set(.RightArrow, nil, with: self, priority: .modal, arrowHandler)
         window.set(.LeftArrow, nil, with: self, priority: .modal, arrowHandler)
-        window.set(responder: { [weak loom] () -> LoomFocusTarget? in
-            return loom?.textInput
-        }, with: self, priority: .modal, ignoreKeys: [])
+        window.set(responder: { [weak loom] in loom?.textInput }, with: self, priority: .modal, ignoreKeys: [])
     }
 
     private func removeHandlers() {
-        guard let window = handlersWindow else { return }
-        window.removeAllHandlers(for: self)
+        handlersWindow?.removeAllHandlers(for: self)
         handlersWindow = nil
     }
 

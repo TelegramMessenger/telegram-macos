@@ -43,8 +43,9 @@ public extension HiddenChatsVisibility {
 }
 
 public extension AppAccountContext {
-    func loomTelegramReadBackend(visibility: Signal<HiddenChatsVisibility, NoError>) -> LoomTelegramEngineReadBackend {
-        LoomTelegramEngineReadBackend(engine: engine, accountManager: sharedContext.accountManager, visibility: visibility |> map(\.readVisibility))
+    func loomTelegramReads(_ chats: HiddenChatsContext) -> () -> LoomTelegramEngineReadBackend? {
+        let cursors = SearchCursorStore(), visibility = chats.visibility |> map(\.readVisibility)
+        return { [weak self] in self.map { LoomTelegramEngineReadBackend(engine: $0.engine, accountManager: $0.sharedContext.accountManager, visibility: visibility, searchCursors: cursors) } }
     }
 }
 
@@ -71,9 +72,6 @@ public extension LoomAppDataAccountHooks {
             holder.set((ChatListUI.createSupergroup(with: context, defaultText: title) |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue).start(next: { [weak screen, weak nav] id in if let id, let screen, nav?.previousController === screen { created(id) } }))
         }
         recommendation = PeerRecommendation.record
-        copyPollText = { text, entities in
-            if !copyPollTextWithEmoji(text, entities: entities) { Platform.current.pasteboard.copy(text) }
-        }
         sessionEnvironment = { combineLatest(appearanceSignal, renamedDeviceModel.get()) |> map { a, n in LoomSessionEnvironment(renamed: n, custom: ApiEnvironment.customDeviceModel, limit: ApiEnvironment.deviceModelMaxLength, monochrome: a.presentation.colors.parent.isMonochrome, language: a.language.languageCode) } }
         renameDevice = { [weak context] name, call in
             ApiEnvironment.customDeviceModel = name
@@ -101,12 +99,10 @@ public extension LoomAppDataAccountHooks {
         previewEmojiPack = { [weak context] ref, remove, confirm in
             context?.showStickerPacks([.emoji(ref)], mode: remove ? .groupRemove : .groupSet, confirmed: confirm)
         }
-        messagePreview = { [weak context] message in context.map { chatListPreviewText(context: $0, for: message).loomModel() } ?? .null }
         linkEntities = { text, entities in
             let length = text.length
             return LoomInputRichText.displayRecords(ChatTextInputState(inputText: text, selectionRange: length ..< length, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities))).messageTextEntities())
         }
-        businessCategory = { BusinessChatPicker.category($0) }
         members = { [weak context] in context?.peerChannelMemberCategoriesContextsManager.members($0, $1, $2) ?? .complete() }
         analytics = { [weak context] call in
             guard let context else { return { nil } }

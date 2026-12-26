@@ -2,7 +2,9 @@ import contextlib
 import io
 import json
 import os
+import platform
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -13,6 +15,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build
+import requirements
 import stamp
 from linked import LinkedSources
 
@@ -181,6 +184,56 @@ class BuildTests(unittest.TestCase):
             self.helpers()
         self.assertEqual(set(asked), {(build.CALL_ENGINE / build.architecture() / "lib").as_posix()})
 
+    def test_call_library_stamp_controls_helpers_that_read_client_calls_library(self):
+        self.write("packages/Films/Package.swift", 'let calls = ProcessInfo.processInfo.environment["CLIENT_CALLS_LIBRARY"]')
+        arch = build.architecture()
+        calls_stamp = self.root / f"core-xprojects/calls/build/{arch}/stamp"
+        self.write(f"core-xprojects/calls/build/{arch}/stamp", "engine-one")
+        self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+        self.assertEqual(self.helpers(), [])
+        self.check()
+        self.write(f"core-xprojects/calls/build/{arch}/stamp", "engine-two")
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.check()
+        self.assertEqual(self.helpers(), [])
+        calls_folder = re.escape(str(self.root / "core-xprojects/calls/build"))
+        calls_stamp.unlink()
+        with self.assertRaisesRegex(SystemExit, f"older: FilmService[.] Remove {calls_folder}, which nothing says what it was built from, and run build.py once without it"):
+            self.check()
+        self.built.clear()
+        build.tracked.cache_clear()
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            build.build_helpers(self.output, 4, self.ready)
+        self.assertEqual(self.built, ["FilmService"])
+        self.assertIn(f"FilmService were built again, and will be on every run, because nothing says what {self.root / 'core-xprojects/calls/build'} was built from. Remove it and run build.py once more", log.getvalue())
+        self.write(f"core-xprojects/calls/build/{arch}/unfinished", "")
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.] Run build.py once without it"):
+            self.check()
+
+    def test_active_architecture_stamp_decides_when_multiple_architectures_exist(self):
+        self.write("packages/Films/Package.swift", 'let calls = ProcessInfo.processInfo.environment["CLIENT_CALLS_LIBRARY"]')
+        self.write("core-xprojects/calls/build/arm64/stamp", "arm-one")
+        self.write("core-xprojects/calls/build/x64/stamp", "x64-one")
+        with patch.object(build, "architecture", return_value="x64"):
+            self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+            self.write("core-xprojects/calls/build/arm64/stamp", "arm-two")
+            self.assertEqual(self.helpers(), [])
+            self.check()
+            calls_folder = re.escape(str(self.root / "core-xprojects/calls/build"))
+            (self.root / "core-xprojects/calls/build/x64/stamp").unlink()
+            with self.assertRaisesRegex(SystemExit, f"older: FilmService[.] Remove {calls_folder}, which nothing says what it was built from, and run build.py once without it"):
+                self.check()
+            self.write("core-xprojects/calls/build/x64/stamp", "x64-one")
+            self.write("core-xprojects/calls/build/x64/unfinished", "")
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.] Run build.py once without it"):
+                self.check()
+            (self.root / "core-xprojects/calls/build/x64/unfinished").unlink()
+            self.write("core-xprojects/calls/build/arm64/unfinished", "")
+            self.check()
+            self.assertEqual(self.helpers(), [])
+
     def test_what_has_no_fingerprint_is_built_every_time(self):
         self.helpers()
         (self.root / "core-xprojects/films/build/x64/stamp").rename(self.root / "core-xprojects/films/build/x64/unfinished")
@@ -228,8 +281,9 @@ class BuildTests(unittest.TestCase):
 
     def test_only_the_app_names_a_native_folder_that_nothing_says_how_it_was_built(self):
         self.helpers()
-        (self.root / "core-xprojects/films/build/x64/stamp").unlink()
-        with self.assertRaisesRegex(SystemExit, "older: PhotoService[.] Remove .*core-xprojects/films/build, which nothing says what it was built from, and run build.py once without it"):
+        folder = self.root / "core-xprojects/films/build"
+        (folder / "x64/stamp").unlink()
+        with self.assertRaisesRegex(SystemExit, f"older: PhotoService[.] Remove {re.escape(str(folder))}, which nothing says what it was built from, and run build.py once without it"):
             self.check()
         self.write("core-xprojects/films/build/x64/unfinished", "")
         with self.assertRaisesRegex(SystemExit, "older: PhotoService[.] Run build.py once without it"):
@@ -501,14 +555,15 @@ class ResourceStagingTests(unittest.TestCase):
         (root / "packages/TelegramHost").mkdir(parents=True)
         return root
 
-    def start(self, root):
-        arguments = ["build.py", "--engine", str(self.root / "engine"), "--unchecked", "--scratch", str(self.output.parent)]
+    def start(self, root, *options, run=lambda *_, **__: None):
+        arguments = ["build.py", "--engine", str(self.root / "engine"), "--unchecked", "--scratch", str(self.output.parent), *options]
         with patch.object(sys, "argv", arguments), patch.multiple(build, ROOT=root, PACKAGE=root / "packages/TelegramHost",
                 OFFICIAL_SKINS=root / "skins/OfficialSkins", GRAMMARS=root / "submodules/libprisma/libprisma/grammars.dat",
-                SYSTEM="Linux", PROGRAM=str, run=lambda *_, **__: None, products=lambda *_, **__: self.output,
+                LIBRARY=root / "packages/Loom/target/release", SYSTEM_HEADERS=self.root / "headers", SYSTEM="Linux", PROGRAM=str, run=run, products=lambda *_, **__: self.output,
                 call_engine=lambda *_, **__: root / "calls/lib", rust_library=lambda *_, **__: True,
-                app_information=lambda *_, **__: {}, build_helpers=lambda *_, **__: None), contextlib.redirect_stdout(io.StringIO()):
+                app_information=lambda *_, **__: {"SOURCE": "DEBUG"}, build_helpers=lambda *_, **__: None), contextlib.redirect_stdout(io.StringIO()) as printed:
             build.main()
+        return printed.getvalue().splitlines()[-1]
 
     def check_resources(self, root, text):
         link, texts = self.output / "PhoneCountries.txt", self.output / "en.lproj"
@@ -614,7 +669,7 @@ class CallPreflightTests(unittest.TestCase):
         changed = {"CALL_ENGINE": self.root / "core-xprojects/calls/build", "FFMPEG": self.root / "core-xprojects/ffmpeg/build",
                    "GRAMMARS": self.root / "grammars.dat", "PACKAGE": self.root / "packages/TelegramHost", "PROGRAM": str,
                    "run": lambda *_, **__: None, "products": lambda *_, **__: self.output,
-                   "app_information": lambda *_, **__: {}, "build_helpers": lambda *_, **__: None}
+                   "app_information": lambda *_, **__: {"SOURCE": "DEBUG"}, "build_helpers": lambda *_, **__: None}
         for name, value in changed.items():
             patcher = patch.object(build, name, value)
             patcher.start()
@@ -643,6 +698,11 @@ class CallPreflightTests(unittest.TestCase):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(b"avformat")
 
+    def avutil(self, arch=None):
+        file = self.root / f"core-xprojects/ffmpeg/build/{arch or build.architecture()}/include/libavutil/avutil.h"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(b"avutil")
+
     def other(self):
         return "arm64" if build.architecture() == "x64" else "x64"
 
@@ -656,23 +716,27 @@ class CallPreflightTests(unittest.TestCase):
 
     def test_a_library_of_another_architecture_keeps_the_calls_unbuilt(self):
         self.library(self.other(), "call_engine.dll")
+        self.avutil()
         self.assertEqual(self.start("Windows"), "the preflight stops the build")
         self.assertEqual(self.checked, [([build.CALL_ENGINE], [])])
         self.assertEqual(self.began, [])
 
     def test_the_selected_architecture_decides_which_library_counts(self):
         self.library(build.architecture(), "call_engine.dll")
+        self.avutil(self.other())
         self.assertEqual(self.start("Windows", arch=self.other()), "the preflight stops the build")
         self.assertEqual(self.checked, [([build.CALL_ENGINE], [])])
         self.assertEqual(self.began, [])
 
     def test_without_any_library_the_preflight_reports_it_before_any_build(self):
+        self.avutil()
         self.assertEqual(self.start("Windows"), "the preflight stops the build")
         self.assertEqual(self.checked, [([build.CALL_ENGINE], [])])
         self.assertEqual(self.began, [])
 
     def test_a_matching_library_passes_the_preflight_and_the_build_begins(self):
         self.library(build.architecture(), "call_engine.dll")
+        self.avutil()
         self.assertEqual(self.start("Windows"), "the call engine build began")
         self.assertEqual(self.checked, [([], [])])
         self.assertEqual(self.began, [self.jobs])
@@ -680,6 +744,7 @@ class CallPreflightTests(unittest.TestCase):
     def test_libraries_of_both_architectures_pass_when_the_selected_one_is_there(self):
         self.library(build.architecture(), "call_engine.dll")
         self.library(self.other(), "call_engine.dll")
+        self.avutil()
         self.assertEqual(self.start("Windows"), "the call engine build began")
         self.assertEqual(self.checked, [([], [])])
         self.assertEqual(self.began, [self.jobs])
@@ -703,6 +768,14 @@ class CallPreflightTests(unittest.TestCase):
         self.assertEqual(self.checked, [([], []), ([build.CALL_ENGINE], [])])
         self.assertEqual(self.began, [self.jobs])
 
+    def test_on_linux_only_the_avformat_header_still_counts(self):
+        self.library(build.architecture(), "libcall_engine.so")
+        file = self.root / f"core-xprojects/ffmpeg/build/{build.architecture()}/include/libavutil/avutil.h"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(b"avutil")
+        self.assertEqual(self.start("Linux"), "the preflight stops the build")
+        self.assertEqual(self.checked, [([], [build.FFMPEG])])
+
     def test_mac_passes_the_preflight_without_any_call_engine(self):
         arguments = ["build.py", "--engine", str(self.root / "engine")]
         with patch.dict(os.environ), patch.object(sys, "argv", arguments), patch.object(build, "SYSTEM", "Darwin"), \
@@ -712,6 +785,346 @@ class CallPreflightTests(unittest.TestCase):
             build.main()
         self.assertEqual(self.checked, [([], [])])
         self.assertEqual(self.began, [])
+
+
+class FfmpegPreflightTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name).resolve()
+        self.output = self.root / "app"
+        self.output.mkdir(parents=True)
+        (self.root / "grammars.dat").write_text("words")
+        self.jobs, self.began, self.films, self.commands = 4, [], [], []
+        self.machine, self.present = "AMD64", {"git", "swift", "cargo", "plutil"}
+        self.engine = self.root / "engine"
+        for path in ("engine/Package.swift", "engine/native/Cargo.toml", "packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift", "submodules/tlottie/Cargo.toml", "submodules/tinyasr/Cargo.toml"):
+            self.write(path)
+        changed = {"ROOT": self.root, "CALL_ENGINE": self.root / "core-xprojects/calls/build", "FFMPEG": self.root / "core-xprojects/ffmpeg/build",
+                   "GRAMMARS": self.root / "grammars.dat", "PACKAGE": self.root / "packages/TelegramHost", "PROGRAM": str,
+                   "run": self.run_command, "products": lambda *_, **__: self.output, "app_information": lambda *_, **__: {"SOURCE": "DEBUG"},
+                   "build_helpers": lambda *_, **__: None, "check_helpers": self.check_helpers, "build_ffmpeg": self.build_ffmpeg}
+        for name, value in changed.items():
+            patcher = patch.object(build, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        for owner, name, value in ((build, "call_engine", self.call_engine),):
+            patcher = patch.object(owner, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def call_engine(self, jobs=None):
+        self.began.append(jobs)
+        raise SystemExit("the call engine build began")
+
+    def write(self, path):
+        file = self.root / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(b"fixture")
+
+    def run_command(self, *command, cwd=None, output=None, **environment):
+        self.commands.append(command[0])
+
+    def check_helpers(self, ready):
+        raise SystemExit("only-app went past the preflight")
+
+    def build_ffmpeg(self, jobs):
+        self.films.append(jobs)
+
+    def which(self, tool, path=None):
+        return str(self.root / "tools" / f"{tool}.exe") if tool in self.present else None
+
+    def answer(self, *command):
+        return {"swift": "Swift version 6.2", "cargo": "cargo 1.96.1"}.get(command[0], "1.0")
+
+    def arch(self):
+        return "x64" if self.machine == "AMD64" else "arm64"
+
+    def other(self):
+        return "arm64" if self.machine == "AMD64" else "x64"
+
+    def library(self, arch=None):
+        self.write(f"core-xprojects/calls/build/{arch or self.arch()}/lib/call_engine.dll")
+
+    def ffmpeg_header(self, arch=None):
+        self.write(f"core-xprojects/ffmpeg/build/{arch or self.arch()}/include/libavutil/avutil.h")
+
+    def telegram_ios(self):
+        (self.root / "submodules/telegram-ios/submodules").mkdir(parents=True, exist_ok=True)
+
+    def call_checkouts(self):
+        self.telegram_ios()
+        for path in ("submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls/tgcalls", "submodules/telegram-ios/third-party/td/td/CMakeLists.txt"):
+            self.write(path)
+
+    def start(self, *arguments):
+        with patch.object(sys, "argv", ["build.py", "--engine", str(self.engine), "--jobs", str(self.jobs), *arguments]), \
+             patch.object(build, "SYSTEM", "Windows"), patch.object(platform, "machine", lambda: self.machine), \
+             patch.object(shutil, "which", self.which), patch.object(requirements, "answer", self.answer), \
+             contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as stopped:
+            build.main()
+        return str(stopped.exception)
+
+    def test_missing_ffmpeg_and_its_tools_stop_the_build_before_it_starts(self):
+        self.library()
+        self.telegram_ios()
+        message = self.start()
+        self.assertEqual(message, "Telegram can't be built here yet:\n"
+                                  "- put make, meson, ninja, nasm on PATH, see core-xprojects/ffmpeg/README.md\n"
+                                  "--unchecked builds without this check")
+        self.assertEqual(self.commands, [])
+        self.assertEqual(self.began, [])
+        self.assertEqual(self.films, [])
+
+    def test_a_ready_ffmpeg_cache_needs_no_build_tools(self):
+        self.library()
+        self.ffmpeg_header()
+        self.assertEqual(self.start(), "the call engine build began")
+        self.assertEqual(self.began, [self.jobs])
+        self.assertEqual(self.films, [])
+
+    def test_interrupted_ffmpeg_cache_needs_tools_even_with_the_header(self):
+        self.library()
+        self.ffmpeg_header()
+        self.telegram_ios()
+        self.write(f"core-xprojects/ffmpeg/build/{self.arch()}/unfinished")
+        self.assertEqual(self.start(), "Telegram can't be built here yet:\n"
+                                       "- put make, meson, ninja, nasm on PATH, see core-xprojects/ffmpeg/README.md\n"
+                                       "--unchecked builds without this check")
+        self.assertEqual(self.commands, [])
+
+    def test_interrupted_ffmpeg_cache_with_tools_can_be_rebuilt_by_the_builder(self):
+        self.library()
+        self.telegram_ios()
+        self.write(f"core-xprojects/ffmpeg/build/{self.arch()}/unfinished")
+        self.present.update(("make", "meson", "ninja", "nasm"))
+        self.assertEqual(self.start(), "the call engine build began")
+
+    def test_an_ffmpeg_cache_of_another_architecture_does_not_count(self):
+        self.library()
+        self.ffmpeg_header(self.other())
+        self.telegram_ios()
+        self.assertEqual(self.start(), "Telegram can't be built here yet:\n"
+                                       "- put make, meson, ninja, nasm on PATH, see core-xprojects/ffmpeg/README.md\n"
+                                       "--unchecked builds without this check")
+        self.assertEqual(self.began, [])
+
+    def test_an_ffmpeg_marker_of_another_architecture_is_ignored_when_the_selected_one_is_ready(self):
+        self.library()
+        self.ffmpeg_header()
+        self.ffmpeg_header(self.other())
+        self.assertEqual(self.start(), "the call engine build began")
+        self.assertEqual(self.began, [self.jobs])
+
+    def test_only_the_call_tools_are_asked_when_only_calls_are_missing(self):
+        self.ffmpeg_header()
+        self.call_checkouts()
+        self.assertEqual(self.start(), "Telegram can't be built here yet:\n"
+                                       "- put cmake, make, meson, ninja, nasm on PATH, see core-xprojects/calls/README.md\n"
+                                       "--unchecked builds without this check")
+        self.assertEqual(self.began, [])
+
+    def test_both_missing_asks_for_every_tool_once(self):
+        self.call_checkouts()
+        self.assertEqual(self.start(), "Telegram can't be built here yet:\n"
+                                       "- put cmake, make, meson, ninja, nasm on PATH, see core-xprojects/calls/README.md and core-xprojects/ffmpeg/README.md\n"
+                                       "--unchecked builds without this check")
+        self.assertEqual(self.began, [])
+
+    def test_the_arm64_ffmpeg_build_does_not_ask_for_nasm(self):
+        self.machine = "ARM64"
+        self.library()
+        self.telegram_ios()
+        self.assertEqual(self.start(), "Telegram can't be built here yet:\n"
+                                       "- put make, meson, ninja on PATH, see core-xprojects/ffmpeg/README.md\n"
+                                       "--unchecked builds without this check")
+        self.assertEqual(self.began, [])
+
+    def test_the_arm64_call_build_does_not_ask_for_nasm(self):
+        self.machine = "ARM64"
+        self.ffmpeg_header()
+        self.call_checkouts()
+        self.assertEqual(self.start(), "Telegram can't be built here yet:\n"
+                                       "- put cmake, make, meson, ninja on PATH, see core-xprojects/calls/README.md\n"
+                                       "--unchecked builds without this check")
+        self.assertEqual(self.began, [])
+
+    def test_only_app_does_not_need_the_ffmpeg_tools(self):
+        self.library()
+        self.assertEqual(self.start("--only-app"), "only-app went past the preflight")
+        self.assertEqual(self.began, [])
+        self.assertEqual(self.films, [])
+
+    def test_only_app_still_needs_the_call_tools(self):
+        self.ffmpeg_header()
+        self.call_checkouts()
+        self.assertEqual(self.start("--only-app"), "Telegram can't be built here yet:\n"
+                                                    "- put cmake, make, meson, ninja, nasm on PATH, see core-xprojects/calls/README.md\n"
+                                                    "--unchecked builds without this check")
+        self.assertEqual(self.began, [])
+
+    def test_unchecked_skips_the_whole_preflight(self):
+        checked = []
+        with patch.object(requirements, "check", lambda *_, **__: checked.append(1)):
+            self.assertEqual(self.start("--unchecked"), "the call engine build began")
+        self.assertEqual(checked, [])
+        self.assertEqual(self.began, [self.jobs])
+
+    def test_a_ready_windows_checkout_passes_the_preflight_without_any_build_tool(self):
+        self.library()
+        self.ffmpeg_header()
+        with patch.object(platform, "machine", lambda: self.machine), patch.object(shutil, "which", self.which), \
+             patch.object(requirements, "answer", self.answer):
+            self.assertIsNone(requirements.check(self.root, "Windows", self.engine, [], []))
+
+
+class ChannelTests(unittest.TestCase):
+    def conditions(self, system, configuration):
+        arguments = ["build.py", "--engine", "engine", "--unchecked", "--configuration", configuration]
+        with patch.dict(os.environ), patch.object(sys, "argv", arguments), patch.object(shutil, "copyfile"), \
+                patch.multiple(build, SYSTEM=system, GRAMMARS=Path(__file__), call_engine=lambda *_: build.CALL_ENGINE, rust_library=lambda *_: True,
+                               windows_resource=lambda *_: "Telegram.res", short_folder=lambda _: contextlib.nullcontext([])), \
+                patch.object(build, "products", side_effect=InterruptedError), patch.object(build, "inputs", return_value=None), patch.object(build, "run") as run, self.assertRaises(InterruptedError):
+            build.main()
+        command = run.call_args.args
+        self.assertEqual(command[:2], ("swift", "build"))
+        return [flag for option, flag in zip(command, command[1:]) if option == "-Xswiftc"]
+
+    def test_the_packages_of_a_release_know_the_channel_and_those_of_a_debug_build_do_not(self):
+        for system in ("Linux", "Windows", "Darwin"):
+            with self.subTest(system=system):
+                self.assertIn("-DSTABLE", self.conditions(system, "release"))
+                self.assertNotIn("-DSTABLE", self.conditions(system, "debug"))
+
+
+class RecordTests(unittest.TestCase):
+    def test_a_record_holds_until_a_source_or_a_product_changes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source, product, record = Path(folder, "sources/Chat.swift"), Path(folder, "sources/products/Telegram"), Path(folder, "last-build.json")
+            product.parent.mkdir(parents=True)
+            source.write_text("one")
+            for file in (source, product):
+                product.write_text("made")
+                build.unchanged.finish(record, build.unchanged.inputs([source.parent], [product.parent]), [product.parent], product)
+                self.assertEqual(build.unchanged.program(record, build.unchanged.inputs([source.parent], [product.parent])), str(product))
+                file.write_text("another")
+                self.assertIsNone(build.unchanged.program(record, build.unchanged.inputs([source.parent], [product.parent])))
+
+
+@unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")
+class UnchangedTests(unittest.TestCase):
+    checkout, start = ResourceStagingTests.checkout, ResourceStagingTests.start
+
+    def setUp(self):
+        ResourceStagingTests.setUp(self)
+        self.tree, self.compiler, self.builds, self.during = self.checkout("checkout", "one"), "Swift 6", 0, lambda: None
+        self.source = self.write(self.tree / "packages/ChatUI/Sources/ChatUI/Chat.swift")
+        self.added = self.source.with_name("Added.swift")
+        (self.tree / "packages/Loom").symlink_to(self.root / "Loom")
+        for path in ("Loom/Sources/Loom/Loom.swift", "engine/Sources/Postbox/Postbox.swift", "headers/zlib.h", "checkout/core-xprojects/ffmpeg/build/libavcodec.a"):
+            self.write(self.root / path)
+        self.assertTrue(self.is_built())
+        self.check_builds_once()
+
+    def write(self, path, text="one"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def run_command(self, *command, **_):
+        if command[1] == "--version":
+            return self.compiler
+        if command[:2] == ("swift", "build"):
+            self.builds += 1
+            self.during()
+            self.write(self.output / "Telegram", self.source.read_text())
+            for made in ("core-xprojects/ffmpeg/build/libavcodec.a", "packages/Loom/target/release/libloom_gpui.so", "skins/OfficialSkins/default.tgskin"):
+                self.write(self.tree / made)
+
+    def is_built(self, *options):
+        before = self.builds
+        self.assertEqual(self.start(self.tree, *options, run=self.run_command), str(self.output / "Telegram"))
+        return self.builds > before
+
+    def check_builds_once(self, *options):
+        self.assertTrue(self.is_built(*options))
+        self.assertFalse(self.is_built(*options))
+
+    def same_size_and_date(self):
+        date = self.source.stat().st_mtime_ns
+        self.source.write_text(self.source.read_text()[::-1])
+        os.utime(self.source, ns=(date, date))
+
+    def test_whatever_a_build_reads_or_makes_is_built_again_once_it_changed(self):
+        recipe = self.write(self.tree / "core-xprojects/ffmpeg/build.sh")
+        self.check_builds_once()
+        changes = {
+            "source": lambda: self.write(self.source, "three"),
+            "source of the same size and date": self.same_size_and_date,
+            "new source": lambda: self.write(self.added),
+            "removed source": lambda: self.added.unlink(),
+            "source with another name beside a build folder": lambda: recipe.rename(recipe.with_name("make.sh")),
+            "package behind a link": lambda: self.write(self.root / "Loom/Sources/Loom/Loom.swift", "three"),
+            "engine": lambda: self.write(self.root / "engine/Sources/Postbox/Postbox.swift", "three"),
+            "header of the system": lambda: self.write(self.root / "headers/zlib.h", "three"),
+            "native library": lambda: self.write(self.tree / "core-xprojects/ffmpeg/build/libavcodec.a", "three"),
+            "compiler": lambda: setattr(self, "compiler", "Swift 7"),
+            "program": lambda: (self.output / "Telegram").unlink(),
+            "resource beside the program": lambda: (self.output / "PhoneCountries.txt").unlink(),
+            "record": lambda: self.write(self.output.parent / "last-build.json", "{"),
+        }
+        for name, change in changes.items():
+            with self.subTest(name):
+                change()
+                self.check_builds_once()
+
+    def test_options_and_the_environment_count_but_not_the_shell_that_calls(self):
+        for options in (["--configuration", "release"], ["--sample-account"], []):
+            self.check_builds_once(*options)
+        with patch.dict(os.environ, LOOM_PORTABLE="1"):
+            self.check_builds_once()
+        self.check_builds_once()
+        with patch.dict(os.environ, OLDPWD="/elsewhere", SSH_CLIENT="another"):
+            self.assertFalse(self.is_built())
+
+    def test_an_edit_that_came_and_went_while_it_was_building_is_built_again(self):
+        def edit():
+            self.write(self.source, "two")
+            self.write(self.source, "one")
+
+        for during in (edit, lambda: self.write(self.added).unlink()):
+            self.compiler += "."
+            self.during = during
+            self.assertTrue(self.is_built())
+            self.during = lambda: None
+            self.check_builds_once()
+
+    def test_a_failed_build_leaves_nothing_to_take(self):
+        def fail():
+            raise subprocess.CalledProcessError(1, "swift")
+
+        self.compiler, self.during = "Swift 7", fail
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.is_built()
+        self.compiler, self.during = "Swift 6", lambda: None
+        self.check_builds_once()
+
+    def test_tests_always_build(self):
+        self.assertTrue(self.is_built("--test"))
+        self.assertTrue(self.is_built("--test"))
+        self.check_builds_once()
+
+    def test_sources_that_cannot_be_read_are_built_every_time(self):
+        footprint = build.unchanged.footprint
+
+        def unreadable(folders, *left_out):
+            if self.tree in folders:
+                raise PermissionError
+            return footprint(folders, *left_out)
+
+        with patch.object(build.unchanged, "footprint", unreadable):
+            self.assertTrue(self.is_built())
+            self.assertTrue(self.is_built())
 
 
 if __name__ == "__main__":

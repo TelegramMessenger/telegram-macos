@@ -137,7 +137,7 @@ FillScreen(bottom: 0) {
     if data.ready {
         VStack(spacing: 0) {
             VStack(spacing: 0, alignment: .leading) {
-                SectionGap()
+                Spacer().frame(height: sectionGap)
                 Header(text: l10n("ChannelStats.Overview"))
                 StatisticsOverview(overview: channelOverview(data), titles: metricTitles()).id("overview")
                 for graph in channelGraphs(data.charts, data.loading) key graph.id {
@@ -154,7 +154,7 @@ FillScreen(bottom: 0) {
                                 }
                             }.frame(height: count(data.posts) * recentPostHeight)
                         }
-                        SectionGap()
+                        Spacer().frame(height: sectionGap)
                     }
                 }
             }.frame(width: "infinity", maxWidth: 640)

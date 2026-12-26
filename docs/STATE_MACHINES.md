@@ -1065,7 +1065,7 @@ The lifecycle is Idle (paused, no microphone) → Recording (`!paused`, micropho
 | `ready` (first picture and sound) | starting | recording, begins the first segment |
 | `pause` | recording | pausing, ends the segment once the writer is prepared; ignored while the first segment prepares |
 | `elapsed` reaches 60 s in all segments | recording | pausing, and `resume` is refused until a trim makes the movie shorter |
-| `deviceLost` (unplugged, session error, window closed) | recording | pausing; what was recorded is kept, the capture closes, `resume` is refused |
+| `deviceLost` (unplugged, session error, a picture that doesn't fit the movie, window closed) | recording | pausing; what was recorded is kept, the capture closes, `resume` is refused |
 | `deviceLost` | idle, starting | failed |
 | `deviceLost` | paused | paused, the capture closes |
 | `ended` | pausing | paused; several segments are joined first. A segment without frames is dropped |

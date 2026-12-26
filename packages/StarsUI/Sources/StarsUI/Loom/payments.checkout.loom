@@ -235,7 +235,7 @@ component DetailsRow(id, title, value) {
 }
 
 Screen {
-    SectionGap().frame(height: 10)
+    Spacer().frame(height: 10)
     InvoicePreviewCard(photo: photo, side: 108) {
         RichLabel(spans: invoicePreviewSpans(invoiceTitle, invoiceDescription, form.merchant)).accessibility(role: "").selectable().onLink { navigate.link(url) }
             .padding(trailing: photo == nil ? 0 : 14)

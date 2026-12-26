@@ -36,11 +36,4 @@ final class PeerMediaBlockRowItem: PeerInfoRowItem {
         directory?.dimension("height") ?? PeerInfoMediaLayout.pane(height: scrollHost?.bounds.height ?? initialSize.height, shown: isMediaVisible).dimension("height")
     }
 
-    override var accessibilityLabel: String? {
-        return isMediaVisible ? L.peerInfo.sharedMedia : nil
-    }
-
-    override var accessibilityIsSpacer: Bool {
-        return !isMediaVisible
-    }
 }

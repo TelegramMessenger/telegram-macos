@@ -49,3 +49,13 @@ test "A colour with little saturation is black, gray or white" {
     expect(nameKey(rgbComponents(8421504)) == "VoiceOver.Color.Gray")
     expect(nameKey(rgbComponents(16777215)) == "VoiceOver.Color.White")
 }
+
+test "Hue, saturation and brightness go both ways" {
+    expect(fixed(hsbList([1, 0, 0])[0], 3) == "0.000" && fixed(hsbList([1, 0, 0])[1], 3) == "1.000" && fixed(hsbList([1, 0, 0])[2], 3) == "1.000")
+    expect(fixed(hsbRedLast([1, 0, 0])[0], 3) == "1.000" && fixed(hsbRedLast([1, 0, 0])[1], 3) == "1.000" && fixed(hsbRedLast([1, 0, 0])[2], 3) == "1.000")
+    expect(fixed(hsbRedLast([0.5, 0.5, 0.5])[0], 3) == "0.000" && fixed(hsbRedLast([0.5, 0.5, 0.5])[1], 3) == "0.000" && fixed(hsbRedLast([0.5, 0.5, 0.5])[2], 3) == "0.500")
+    expect(fixed(hsbList([0, 0.5, 1])[0], 3) == "0.583" && fixed(hsbList([0, 0.5, 1])[1], 3) == "1.000" && fixed(hsbList([0, 0.5, 1])[2], 3) == "1.000")
+    expect(fixed(hsbList([0.5, 0.5, 0.5])[0], 3) == "0.000" && fixed(hsbList([0.5, 0.5, 0.5])[1], 3) == "0.000" && fixed(hsbList([0.5, 0.5, 0.5])[2], 3) == "0.500")
+    expect(hexColor(rgbFromHSB(0, 1, 1)) == "#ff0000" && hexColor(rgbFromHSB(1, 1, 1)) == "#ff0000")
+    expect(hexColor(rgbFromHSB(0.25, 0.5, 1)) == "#bfff80" && hexColor(rgbFromHSB(0.75, 1, 0.5)) == "#400080")
+}

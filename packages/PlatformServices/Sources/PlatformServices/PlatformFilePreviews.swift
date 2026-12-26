@@ -2,14 +2,15 @@ import Foundation
 
 public struct PlatformFilePreview {
     public let file: URL
+    public let original: URL
     public let title: String
     public let sourceFrame: () -> CGRect
     public let sourceImage: () -> PlatformImage?
     public let closed: () -> Void
 
-    public init(file: URL, title: String, sourceFrame: @escaping () -> CGRect = { CGRect() }, sourceImage: @escaping () -> PlatformImage? = { nil },
+    public init(file: URL, original: URL? = nil, title: String, sourceFrame: @escaping () -> CGRect = { CGRect() }, sourceImage: @escaping () -> PlatformImage? = { nil },
                 closed: @escaping () -> Void = {}) {
-        (self.file, self.title) = (file, title)
+        (self.file, self.original, self.title) = (file, original ?? file, title)
         (self.sourceFrame, self.sourceImage, self.closed) = (sourceFrame, sourceImage, closed)
     }
 }
@@ -19,11 +20,12 @@ public protocol PlatformFilePreviews: AnyObject {
     func hide()
 }
 
-package final class DesktopFilePreviews {
+public final class DesktopFilePreviews: PlatformFilePreviews {
+    public typealias Deliver = (@escaping () -> Void) -> Void
     package enum Location { case previewer(String), folder }
 
     private let workspace: PlatformWorkspace
-    private let deliver: (@escaping () -> Void) -> Void
+    private let deliver: Deliver
     private let location: (URL) -> Location?
     private let present: (String, String, @escaping (Bool) -> Void) -> Void
     private let dismiss: () -> Bool
@@ -32,7 +34,7 @@ package final class DesktopFilePreviews {
     private var request: UInt64 = 0
     private var isVisible = false
 
-    package init(workspace: PlatformWorkspace, deliver: @escaping (@escaping () -> Void) -> Void,
+    package init(workspace: PlatformWorkspace, deliver: @escaping Deliver,
                  observe: (@escaping (Bool) -> Void) -> PlatformObservation, dismiss: @escaping () -> Bool,
                  location: @escaping (URL) -> Location?, present: @escaping (String, String, @escaping (Bool) -> Void) -> Void) {
         (self.workspace, self.deliver, self.location, self.present, self.dismiss) = (workspace, deliver, location, present, dismiss)
@@ -43,14 +45,14 @@ package final class DesktopFilePreviews {
 
     deinit { observation?.cancel() }
 
-    package func show(_ preview: @escaping () -> PlatformFilePreview?) {
+    public func show(_ preview: @escaping () -> PlatformFilePreview?) {
         deliver { [weak self] in
             guard let self, let preview = preview() else { return }
             self.open(preview)
         }
     }
 
-    package func hide() {
+    public func hide() {
         deliver { [weak self] in self?.finish(hideWindow: true) }
     }
 
@@ -58,7 +60,7 @@ package final class DesktopFilePreviews {
         let place = location(preview.file)
         guard case let .previewer(path) = place else {
             finish(hideWindow: true)
-            return place == nil ? preview.closed() : workspace.activateFileViewerSelecting([preview.file])
+            return place == nil ? preview.closed() : workspace.activateFileViewerSelecting([preview.original])
         }
         finish()
         shown = preview
@@ -73,7 +75,7 @@ package final class DesktopFilePreviews {
         request += 1
         if !accepted {
             self.shown = nil
-            workspace.activateFileViewerSelecting([shown.file])
+            workspace.activateFileViewerSelecting([shown.original])
         }
     }
 

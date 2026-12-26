@@ -55,7 +55,7 @@ InfoColumn(bottom: 20, blocks: [
                 ["text": request[0]],
                 ["text": model.bot == nil ? "" : webAppPeerTitle(model.bot), "role": "detailStrong"],
                 ["text": count(request) > 1 ? request[1] : ""]
-            ]).textAlign(.center).padding(h: pageInset).fillWidth()
+            ]).textAlign(.center).padding(h: infoInset).fillWidth()
         }.fillWidth()
     }
     slot section(s) {

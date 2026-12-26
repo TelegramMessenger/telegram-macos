@@ -564,7 +564,7 @@ component SearchContent(row, active, lit) {
                 VStack(spacing: 0, alignment: .center) {
                     TintedLabel(text: text.title, font: 15, ink: "darkGrayText", weight: "medium").textAlign(.center)
                     TintedLabel(text: text.status, font: 13, ink: "darkGrayText").textAlign(.center)
-                }.padding(h: pageInset).fillWidth()
+                }.padding(h: infoInset).fillWidth()
             }.margin(top: max(0, max(row.height, viewportHeight) / 2 - 100))
         }.frame(height: max(row.height, viewportHeight)).fillWidth().id(row.id)
     } else if row.kind == "approve" {

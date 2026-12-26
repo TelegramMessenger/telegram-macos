@@ -1,3 +1,4 @@
+meta host = "PollResultsUI.PollVotersPage"
 meta presentation = "modal"
 meta closeButton = true
 meta analytics = "chat.poll_results"
@@ -210,10 +211,10 @@ on moreVoters(id) {
 
 FillScreen(bottom: 0) {
     if data != nil {
-        SectionGap().frame(height: 20)
+        Spacer().frame(height: 20)
         VStack(alignment: .leading) {
             PollText(spans: pollSpans(data.question.text, data.question.entities, true), size: 18, lines: 0, id: "question-text")
-        }.padding(h: pageInset, top: 4, bottom: 2).fillWidth().id("question").onMenu { emit("copyMenu", "question") }
+        }.padding(h: infoInset, top: 4, bottom: 2).fillWidth().id("question").onMenu { emit("copyMenu", "question") }
         List(spacing: 0) {
             for row in ballotRows(ballot, total) key row.id {
                 if row.kind == "gap" {
@@ -227,6 +228,6 @@ FillScreen(bottom: 0) {
                 }
             }
         }
-        SectionGap()
+        Spacer().frame(height: sectionGap)
     }
 }

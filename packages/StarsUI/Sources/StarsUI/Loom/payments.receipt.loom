@@ -52,7 +52,7 @@ component ReceiptDetail(detail) {
 Screen {
     if invoiceTitle != nil {
         let side = max(0, (width - 40) / 2 - 42)
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         InvoicePreviewCard(photo: photo, side: side, clipPhoto: true) {
             RichLabel(spans: invoicePreviewSpans(invoiceTitle, invoiceDescription, receipt?.botTitle)).accessibility(role: "").selectable().onLink { navigate.url(url) }.id("preview")
         }

@@ -50,7 +50,7 @@ Screen {
     if data.ready {
         let peersById = groupBy(resolvedPeers, "id")
         let channels = data.selected == "" ? data.channels : sortBy(data.channels, c => c.id == data.selected ? 0 : 1)
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         if data.selected != "" || count(channels) > 0 {
             Card(trailing: count(channels) > firstChannels ? 0 : 1) {
                 if data.selected != "" {
@@ -61,7 +61,7 @@ Screen {
                     }.onTap { emit("pick", "") }
                     if count(channels) > 0 { RowSeparator(inset: 41) }
                 }
-                for c, i in slice(channels, 0, firstChannels) key c.id {
+                for c, i in slice(channels, 0, min(firstChannels, 22)) key c.id {
                     if i > 0 { RowSeparator(inset: 40) }
                     ChannelRow(channel: c, peersById: peersById)
                 }

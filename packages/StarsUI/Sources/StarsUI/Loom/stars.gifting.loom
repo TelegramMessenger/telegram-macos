@@ -263,12 +263,12 @@ FillScreen(bottom: 10) {
             SectionGap()
             let info = filterId != "all" ? [["text": l10n("Gifting.StarGift.Info.Collectibles")]] : selfGift ? [["text": l10n("Gift.Options.GiftSelf.Text")]] : intro(l10n("Gifting.StarGift.Info", introPeerMarker))
             CatalogHeading(title: l10n(selfGift ? "Gifting.StarGift.Title.Buy" : "Gifting.StarGift.Title.Send"), text: info).aboveNatives().id("stars-heading")
-            SectionGap().frame(height: 10)
+            Spacer().frame(height: 10)
             FilterTabs()
 
             let shown = filterId == "mine" ? catalog.collectibles : catalogGifts(filterId)
             if count(shown) > 0 {
-                SectionGap().frame(height: 10)
+                Spacer().frame(height: 10)
                 let tile = max(0, floor((width - 32 - 20) / 3))
                 LazyGrid(columns: 3, spacing: 10, rowSpacing: 10) {
                     for g, i in shown key g.id {
@@ -284,7 +284,7 @@ FillScreen(bottom: 10) {
                         }.transition("bounce")
                     }
                 }.frame(width: tile * 3 + 20).margin(leading: 16)
-                SectionGap().frame(height: 10)
+                Spacer().frame(height: 10)
             }
         }
     }

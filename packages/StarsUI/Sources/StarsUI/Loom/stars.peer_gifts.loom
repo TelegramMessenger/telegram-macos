@@ -253,7 +253,7 @@ component CollectionStrip() {
                 }.onMove { emit("moveCollection", from, to) }
             }.justify(.center).frame(minWidth: max(0, width - (giftDirectory() ? 0 : 40)), height: stripHeight()).pixelCenter("round")
         }.frame(height: stripHeight()).fillWidth()
-    }.padding(h: pageInset).frame(height: stripHeight()).fillWidth()
+    }.padding(h: infoInset).frame(height: stripHeight()).fillWidth()
         .accessibility(l10n("VoiceOver.Common.Filter"), role: "groupWithChildren")
         .id("collections")
 }
@@ -301,11 +301,11 @@ ZStack(alignment: .bottom) {
     ScrollPage(role: directory ? "highlight" : data.inProfile || data.profileCardColor != nil ? "plain" : "page") {
         if data.ready {
             if count(data.collections) == 0 {
-                SectionGap().frame(height: 8)
+                Spacer().frame(height: 8)
             } else {
-                if !directory { SectionGap().frame(height: 1) }
+                if !directory { Spacer().frame(height: 1) }
                 CollectionStrip()
-                if !directory { SectionGap().frame(height: 12) }
+                if !directory { Spacer().frame(height: 12) }
             }
             if count(data.gifts) > 0 {
                 LazyGrid(columns: fit ? 1 : n, spacing: gap, rowSpacing: rowGap) {
@@ -314,7 +314,7 @@ ZStack(alignment: .bottom) {
                         GiftCard(g: card, width: tile, height: directory ? 119 : giftCardHeight(data.gifts[floor(i / n) * n])).transition("bounce")
                     }
                 }.frame(width: gridW).margin(leading: leading)
-                SectionGap().frame(height: 10)
+                Spacer().frame(height: 10)
             } else if data.loading == true {
                 let tileH = directory ? 119 : tile
                 let totalH = tileH * 2 + rowGap
@@ -331,7 +331,7 @@ ZStack(alignment: .bottom) {
             } else if hasAccess() && data.selectedCollection != -1 {
                 EmptyCollection().padding(top: 2)
             }
-            SectionGap()
+            Spacer().frame(height: sectionGap)
         }
     }.fillWidth()
     if showAddPanel {

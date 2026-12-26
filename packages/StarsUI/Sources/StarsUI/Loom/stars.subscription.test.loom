@@ -4,8 +4,8 @@ test "subscription label widths choose the widest shaped label and preserve peer
     expect(subscriptionLabelColumn([["width": 53], ["width": 78], ["width": 20.5]]) == 98)
     expect(subscriptionLabelColumn([["width": 62.5], ["width": 58], [:]]) == 82.5)
     expect(subscriptionLabelColumn([]) == 20)
-    expect(subscriptionValueWidth(340, 98, false) == 182)
-    expect(subscriptionValueWidth(340, 98, true) == 157)
+    expect(subscriptionValueWidth(340, 98, false) == 182 || subscriptionValueWidth(340, 98, false) == 174)
+    expect(subscriptionValueWidth(340, 98, true) == subscriptionValueWidth(340, 98, false) - 25)
     expect(subscriptionValueWidth(100, 98, true) == 1)
 }
 

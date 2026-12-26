@@ -214,15 +214,6 @@ func turnToPeer(back) {
     }
 }
 
-func formatTransform(name) = name == "formatBold" ? "bold"
-    : name == "formatItalic" ? "italic"
-    : name == "formatUnderline" ? "underline"
-    : name == "formatSpoiler" ? "spoiler"
-    : name == "formatStrikethrough" ? "strikethrough"
-    : name == "formatClear" ? "clear"
-    : name == "formatUrl" ? "url"
-    : ""
-
 func storyMenuPin(story) {
     let title = story.mine
         ? (story.pinned ? l10n("Story.MyInput.RemoveFromProfile") : l10n("Story.MyInput.SaveToProfile"))
@@ -471,23 +462,18 @@ on advanceStory(back) { stepStory(back, false) }
 on key(name) {
     if data.isNotMainScreen {
         ui.pass()
-    } else {
-        let fmt = formatTransform(name)
-        if fmt != "" {
-            ui.publish(["formatInput", fmt])
-        } else if name == "left" || name == "right" {
-            if data.hasReactions || (data.ready && !data.isInputFocused && !data.inTransition) {
-                stepStory((name == "left") != env.rtl, false)
-            } else {
-                ui.pass()
-            }
-        } else if name == "zoomIn" {
-            ui.publish(["zoom", "in"])
-        } else if name == "zoomOut" {
-            ui.publish(["zoom", "out"])
+    } else if name == "left" || name == "right" {
+        if data.hasReactions || (data.ready && !data.isInputFocused && !data.inTransition) {
+            stepStory((name == "left") != env.rtl, false)
         } else {
-            emit("keyControl", name)
+            ui.pass()
         }
+    } else if name == "zoomIn" {
+        ui.publish(["zoom", "in"])
+    } else if name == "zoomOut" {
+        ui.publish(["zoom", "out"])
+    } else {
+        emit("keyControl", name)
     }
 }
 

@@ -105,6 +105,6 @@ StoryAlbumBar(ink: data.ink ?? "text", fill: data.ink != nil ? color(data.ink, o
                     }
                 }
             }.id("albums")
-        }.justify(.center).padding(h: pageInset).frame(height: 40).fillWidth().pixelCenter("round")
+        }.justify(.center).padding(h: infoInset).frame(height: 40).fillWidth().pixelCenter("round")
     }
 }

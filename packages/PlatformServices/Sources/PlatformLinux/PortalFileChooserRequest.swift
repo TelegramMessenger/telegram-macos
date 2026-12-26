@@ -40,25 +40,17 @@ public struct PortalFileChooserRequest: Equatable {
     public let options: [String: PortalOption]
 
     public init(open request: PlatformOpenPanelRequest, host: PlatformPanelHost, token: String) {
-        let directory = request.canChooseDirectories && !request.canChooseFiles
-        var options = Self.options(host: host, token: token, folder: request.directoryURL, prompt: request.prompt)
+        let filter = DesktopFileRules.linux.filter(for: request)
+        var options = Self.options(host: host, token: token, folder: request.directoryURL, prompt: request.prompt, filter: filter)
         options["multiple"] = .flag(request.allowsMultipleSelection)
-        options["directory"] = .flag(directory)
-        if !directory, let filter = Self.filter(extensions: Self.literalExtensions(request.allowedFileExtensions), contentTypes: request.allowedContentTypeIdentifiers) {
-            options["filters"] = .filters([filter])
-        }
+        options["directory"] = .flag(request.choosesOnlyFolders)
         self.init(method: .open, host: host, title: request.message, options: options)
     }
 
     public init(save request: PlatformSavePanelRequest, host: PlatformPanelHost, token: String) {
-        let request = request.withoutBidiControls
-        var options = Self.options(host: host, token: token, folder: request.directoryURL, prompt: request.prompt)
-        let extensions = Self.literalExtensions(request.allowedFileExtensions)
-        if let candidate = Self.fileName(request.nameFieldStringValue, extensions: extensions),
-           let name = PlatformSavePanelRequest.ComponentLimit.linux.suggestion(candidate, extensions: extensions?.map(\.suffix) ?? []) {
-            options["current_name"] = .string(name)
-        }
-        options["filters"] = Self.filter(extensions: extensions, contentTypes: nil).map { .filters([$0]) }
+        let rules = DesktopFileRules.linux, filter = rules.filter(request.allowedFileExtensions)
+        var options = Self.options(host: host, token: token, folder: request.directoryURL, prompt: request.prompt, filter: filter)
+        options["current_name"] = rules.suggestedName(for: request).map(PortalOption.string)
         self.init(method: .save, host: host, title: request.message, options: options)
     }
 
@@ -69,7 +61,7 @@ public struct PortalFileChooserRequest: Equatable {
         } else {
             parent = ""
         }
-        self.title = title?.contains("\0") == true ? "" : title ?? ""
+        self.title = DesktopFileRules.label(title) ?? ""
         self.options = options
     }
 
@@ -82,7 +74,7 @@ public struct PortalFileChooserRequest: Equatable {
         return "/org/freedesktop/portal/desktop/request/\(name)/\(token)"
     }
 
-    private static func options(host: PlatformPanelHost, token: String, folder: URL?, prompt: String?) -> [String: PortalOption] {
+    private static func options(host: PlatformPanelHost, token: String, folder: URL?, prompt: String?, filter: DesktopFileFilter?) -> [String: PortalOption] {
         var options: [String: PortalOption] = ["handle_token": .string(token)]
         switch host {
         case .floating, .above: options["modal"] = .flag(false)
@@ -93,64 +85,26 @@ public struct PortalFileChooserRequest: Equatable {
            folder.path.hasPrefix("/"), !folder.absoluteString.contains("%00") {
             options["current_folder"] = .path(Array(folder.path.utf8) + [0])
         }
-        if let prompt = prompt, !prompt.contains("\0") {
-            options["accept_label"] = .string(prompt.replacingOccurrences(of: "_", with: "__"))
+        options["accept_label"] = DesktopFileRules.label(prompt).map { .string($0.replacingOccurrences(of: "_", with: "__")) }
+        options["filters"] = filter.map { filter in
+            let rules: [PortalFileFilter.Rule] = filter.mimeTypes.isEmpty ? filter.extensions.map { .glob(glob($0)) } : filter.mimeTypes.map { .mimeType($0) }
+            return .filters([PortalFileFilter(name: filter.name, rules: rules)])
         }
         return options
     }
-
-    private typealias LiteralExtension = (suffix: String, glob: String)
-
-    private static func literalExtensions(_ extensions: [String]?) -> [LiteralExtension]? {
-        let invalid = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/\\*?[]"))
-        var seen = Set<Data>()
-        return extensions?.compactMap { item in
-            let suffix = String(item.drop(while: { $0 == "." }))
-            guard !suffix.isEmpty, suffix.rangeOfCharacter(from: invalid) == nil, !suffix.unicodeScalars.contains(where: PlatformDownloadName.isBidiControl) else { return nil }
-            let glob = "*." + anyCase(suffix)
-            guard seen.insert(Data(glob.utf8)).inserted else { return nil }
-            return (suffix, glob)
-        }
-    }
-
-    private static let mimeTypes = ["public.image": "image/*", "public.movie": "video/*", "public.audio": "audio/*"]
 
     static func globs(for rule: PortalFileFilter.Rule) -> [String] {
         switch rule {
         case let .glob(pattern): return [pattern]
         case let .mimeType(type):
-            guard let identifier = mimeTypes.first(where: { $0.value == type })?.key else { return [] }
-            return mediaFileExtensions(for: identifier).map { "*." + anyCase($0) }
+            return DesktopFileRules.media.first { $0.mimeType == type }.map { mediaFileExtensions(for: $0.type).map(glob) } ?? []
         }
     }
 
-    private static func filter(extensions: [LiteralExtension]?, contentTypes: [String]?) -> PortalFileFilter? {
-        if let extensions = extensions {
-            guard !extensions.isEmpty else { return nil }
-            let name = extensions.map { "*." + $0.suffix }.joined(separator: ", ")
-            return PortalFileFilter(name: name, rules: extensions.map { .glob($0.glob) })
-        }
-        guard let contentTypes = contentTypes, !contentTypes.isEmpty else { return nil }
-        let types = contentTypes.compactMap { mimeTypes[$0] }
-        guard types.count == contentTypes.count else { return nil }
-        return PortalFileFilter(name: types.joined(separator: ", "), rules: types.map { .mimeType($0) })
-    }
-
-    private static func anyCase(_ text: String) -> String {
-        text.map { character in
+    private static func glob(_ suffix: String) -> String {
+        "*." + suffix.map { character in
             guard character.isASCII, character.isLetter else { return String(character) }
             return "[" + character.lowercased() + character.uppercased() + "]"
         }.joined()
-    }
-
-    private static func fileName(_ name: String, extensions: [LiteralExtension]?) -> String? {
-        guard !name.isEmpty, name != ".", name != ".." else { return nil }
-        let name = name.replacingOccurrences(of: "/", with: "_", options: .literal).replacingOccurrences(of: "\0", with: "_")
-        guard let extensions = extensions, let first = extensions.first?.suffix else { return name }
-        let matches = extensions.contains { item in
-            let ending = name.unicodeScalars.suffix(item.suffix.unicodeScalars.count + 1)
-            return ("*" + anyCase(String(ending))).utf8.elementsEqual(item.glob.utf8)
-        }
-        return matches ? name : name + "." + first
     }
 }

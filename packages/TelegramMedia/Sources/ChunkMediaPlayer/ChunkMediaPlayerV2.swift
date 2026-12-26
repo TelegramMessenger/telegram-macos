@@ -235,23 +235,6 @@ public final class ChunkMediaPlayerV2 {
     private var updateTimer: Foundation.Timer?
     private var updateTimerIsFast: Bool = false
     
-    public convenience init(
-        params: MediaDataReaderParams,
-        source: SourceDescription,
-        video: Bool,
-        playAutomatically: Bool = false,
-        enableSound: Bool,
-        baseRate: Double = 1.0,
-        volume: Float = 1.0,
-        playAndRecord: Bool = false,
-        keepAudioSessionWhilePaused: Bool = false,
-        onSeeked: (() -> Void)? = nil,
-        minimumPlayableDuration: Double = 1.0,
-        playerNode: MediaPlayerView
-    ) {
-        self.init(params: params, source: source, video: video, playAutomatically: playAutomatically, enableSound: enableSound, baseRate: baseRate, volume: volume, playAndRecord: playAndRecord, keepAudioSessionWhilePaused: keepAudioSessionWhilePaused, onSeeked: onSeeked, minimumPlayableDuration: minimumPlayableDuration, playerSurface: playerNode.surface)
-    }
-
     public init(
         params: MediaDataReaderParams,
         source: SourceDescription,

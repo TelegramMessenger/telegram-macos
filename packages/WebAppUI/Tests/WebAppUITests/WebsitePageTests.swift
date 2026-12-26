@@ -90,6 +90,7 @@ final class WebsitePageTests: WebPageTestCase {
 
     func testOnlyAMissingPageShowsTheErrorScreen() throws {
         try open()
+        view.host = window.contentView
         for (error, expected) in [(PlatformWebLoadError.hostNotFound, true), (.other, false), (.fileNotFound, true), (.cancelled, false), (.interrupted, true)] {
             view.send(.failed(error, isCommitted: false))
             XCTAssertEqual(state.error == .generic, expected, "\(error)")
@@ -98,6 +99,9 @@ final class WebsitePageTests: WebPageTestCase {
         XCTAssertEqual(state.error, .generic)
         view.send(.committed(nil))
         XCTAssertNil(state.error)
+        view.host = nil
+        view.send(.failed(.other, isCommitted: false))
+        XCTAssertEqual(state.error, .generic)
     }
 
     func testLinksFollowTheLinkRuleAndPopupsBecomeTabsOrLinks() throws {
@@ -147,8 +151,34 @@ final class WebsitePageTests: WebPageTestCase {
         _ = ask("https://t.me/auth?bot=3")
         view.serve(URL(string: "tonsite://foundation.ton/next")!)
         XCTAssertNil(session.consumeLogin(try XCTUnwrap(tokens.last)))
+        _ = ask("https://t.me/auth?bot=4")
         session.reply("oauth_result_confirmed", url: "https://t.me/?a=\"</script>")
         XCTAssertEqual(view.scripts.last?.hasSuffix(#"receiveEvent("oauth_result_confirmed", {"result_url":"https:\/\/t.me\/?a=\"<\/script>"})"#), true)
+    }
+
+    func testALoginRequestNamesTheOriginOfThePageThatAsked() throws {
+        let session = try open()
+        view.serve()
+        func ask(_ origin: PlatformWebOrigin?) throws -> String? {
+            let (asked, replies) = (tokens.count, view.scripts.count)
+            view.send(.message(PlatformWebMessage(body: ["eventName": "oauth_request", "url": "https://t.me/auth?bot=1"], isMainFrame: true, origin: origin)))
+            guard tokens.count > asked else {
+                XCTAssertEqual(view.scripts.count, replies)
+                return nil
+            }
+            let login = try XCTUnwrap(session.consumeLogin(XCTUnwrap(tokens.last)))
+            login.reply(.accepted(url: "https://t.me/ok"))
+            XCTAssertEqual(view.scripts.count, replies + 2)
+            XCTAssertTrue(view.scripts.suffix(2).allSatisfy { $0.hasPrefix("window.location.origin === \(WebAppBridgeSecurity.javaScriptString(login.origin ?? "")) && ") })
+            return login.origin
+        }
+        _ = view.load(PlatformWebRequest(URL(string: "https://next.example/slow")!))
+        XCTAssertEqual(view.url?.host, "next.example")
+        for (scheme, host, port, origin) in [("tonsite", "foundation.ton", nil, "tonsite://foundation.ton"), ("tonsite", "foundation.ton", 81, "tonsite://foundation.ton:81"), ("https", "Shop.Example", nil, "https://shop.example"),
+                                             ("https", "shop.example", 443, "https://shop.example"), ("http", "shop.example", 8080, "http://shop.example:8080"), ("file", "shop.example", nil, nil), ("tg", "resolve", nil, nil)] as [(String, String, Int?, String?)] {
+            XCTAssertEqual(try ask(PlatformWebOrigin(scheme: scheme, host: host, port: port)), origin)
+        }
+        XCTAssertNil(try ask(nil))
     }
 
     func testClosingTheTabReleasesThePage() throws {

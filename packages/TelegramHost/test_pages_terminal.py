@@ -53,11 +53,21 @@ if case == "page-crash":
     os._exit(17)
 for page in requests[:1] if case in ("partial", "between") else requests:
     say("page-opens " + page["id"])
+    if case == "noisy" and page["id"] == "a":
+        say("x" * 32000)
+        say("libEGL warning\\n" * 4000)
+        say("reading preferences failed")
+    if case == "flood" and page["id"] == "a":
+        while True:
+            say("libEGL warning\\n" * 100)
+            time.sleep(.001)
     say('page-shown {"answer":"no controls","controls":[]}')
     say("page-closed " + page["id"])
 if case == "between" and len(requests) > 1:
     os._exit(17)
 say("page-end")
+if case == "noisy":
+    say("trailing message\\n" * 20000)
 if case == "abnormal":
     os._exit(17)
 if case == "hang":
@@ -101,6 +111,19 @@ class TerminalExitTests(unittest.TestCase):
         self.assertIn("sample\t-\tno controls", result.stdout)
         self.assertEqual(statuses, [0, 0])
         self.assertEqual(finished, ["day", "night"])
+
+    def test_long_lines_and_output_after_the_end_do_not_hide_the_answer(self):
+        result, statuses, _ = self.run_survey("noisy", ("a", "b"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("a\t-\terror reading preferences failed\nb\t-\tno controls", result.stdout)
+        self.assertEqual(statuses, [0, 0])
+
+    def test_a_noisy_hang_restarts_at_the_next_page(self):
+        result, statuses, _ = self.run_survey("flood", ("a", "b"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("a\t-\thangs\nb\t-\tno controls", result.stdout)
+        self.assertEqual(len(statuses), 4)
+        self.assertEqual(statuses.count(0), 2)
 
     def test_nonzero_terminal_exit_is_not_a_successful_survey(self):
         result, statuses, _ = self.run_survey("abnormal")

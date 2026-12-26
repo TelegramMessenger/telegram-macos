@@ -117,13 +117,13 @@ FillScreen {
                         ["image": "icon.auctionBidCarryover", "title": l10n("Passkeys.TouchIDOption.Title"), "text": l10n("Passkeys.TouchIDOption.Text")],
                         ["image": "icon.auctionMissedBidders", "title": l10n("Passkeys.KeychainOption.Title"), "text": l10n("Passkeys.KeychainOption.Text")]
                     ])
-                }.pixelCenter("round").padding(h: pageInset, bottom: 20).fillWidth()
+                }.pixelCenter("round").padding(h: infoInset, bottom: 20).fillWidth()
             } else {
                 StickerHeaderContent(source: "lottie:keychain", size: 80, bottom: 10) {
                     RichLabel(spans: [["text": l10n("Passkeys.Title") + "\n"], ["text": l10n("Passkeys.Description"), "role": "detail", "tone": "muted"]], role: .titleMedium).textAlign(.center).padding(top: 10)
                 }.pixelCenter("round")
 
-                SectionGap().frame(height: 10)
+                Spacer().frame(height: 10)
                 Card(trailing: 0) {
                     List(spacing: 0) {
                         for item, index in items key item.id {

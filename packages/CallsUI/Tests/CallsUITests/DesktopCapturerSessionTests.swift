@@ -113,16 +113,19 @@ final class DesktopCapturerSessionTests: XCTestCase {
         Platform.current.captureDevices.afterCameraPreviewChanges { previewStopped = true }
 
         let delivered = expectation(description: "camera delivered")
-        var selection: (camera: String, microphone: Bool, previewStopped: Bool)?
-        session.complete(.record(["id": .string("camera:test-camera"), "microphone": .bool(true)])) { source, microphone in
-            if case let .camera(camera) = source { selection = (camera.uniqueKey(), microphone, previewStopped) }
-            delivered.fulfill()
+        var selection: (camera: String, previewStopped: Bool)?, microphone: Bool?
+        session.complete(.record(["id": .string("camera:test-camera"), "microphone": .bool(true)])) { source, isOn in
+            microphone = isOn
+            source.deliver { source in
+                if case let .camera(camera) = source { selection = (camera.uniqueKey(), previewStopped) }
+                delivered.fulfill()
+            }
         }
+        XCTAssertEqual(microphone, true)
         XCTAssertNil(selection, "The call camera started while the preview was still stopping")
 
         wait(for: [delivered], timeout: 5)
         XCTAssertEqual(selection?.camera, "test-camera")
-        XCTAssertEqual(selection?.microphone, true)
         XCTAssertEqual(selection?.previewStopped, true)
     }
 }

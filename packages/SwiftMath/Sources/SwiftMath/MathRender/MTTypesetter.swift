@@ -573,7 +573,7 @@ class MTTypesetter {
     // MARK: - Glyphs
     
     @inline(__always)
-    private func makeVerticalGlyph(_ baseGlyph: UInt16, withHeight height: CGFloat) -> MTDisplayDS {
+    private func makeVerticalGlyph(_ baseGlyph: UInt16, withHeight height: CGFloat) -> MTGlyphDisplay {
         var glyph = baseGlyph
         var ascent = CGFloat(0), descent = CGFloat(0), width = CGFloat(0)
         for variant in styleFont.getVerticalVariantsForGlyph(baseGlyph) {
@@ -587,7 +587,7 @@ class MTTypesetter {
             return assembly
         }
 
-        let display = MTGlyphDisplay(withGlpyh: glyph, range: NSMakeRange(NSNotFound, 0), font: styleFont)
+        let display = MTGlyphDisplay(glyph: glyph, range: NSMakeRange(NSNotFound, 0), font: styleFont)
         display.ascent = ascent
         display.descent = descent
         display.width = width
@@ -596,90 +596,65 @@ class MTTypesetter {
 
     static let maximumConstructedGlyphHeightInEms = CGFloat(64)
 
-    func constructGlyph(_ glyph:UInt16, withHeight requestedGlyphHeight:CGFloat) -> MTGlyphConstructionDisplay? {
-        guard requestedGlyphHeight.isFinite else {
-            return nil
-        }
-        let glyphHeight = min(requestedGlyphHeight, styleFont.fontSize * MTTypesetter.maximumConstructedGlyphHeightInEms)
-        let parts = styleFont.getVerticalGlyphAssembly(forGlyph: glyph)
-        if parts.count == 0 {
-            return nil
-        }
-        var glyphs = [UInt16](), offsets = [CGFloat]()
-        var height:CGFloat=0
-        self.constructGlyphWithParts(parts, glyphHeight:glyphHeight, glyphs:&glyphs, offsets:&offsets, height:&height)
-        let width = styleFont.metrics(of: glyphs[0]).advance;
-        let display = MTGlyphConstructionDisplay(withGlyphs: glyphs, offsets: offsets, font: styleFont)
-        display.width = width;
-        display.ascent = height;
-        display.descent = 0;   // it's upto the rendering to adjust the display up or down.
-        return display;
-    }
-    
-    func constructGlyphWithParts(_ parts:[GlyphPart], glyphHeight:CGFloat, glyphs:inout [UInt16], offsets:inout [CGFloat], height:inout CGFloat) {
-        // Loop forever until the glyph height is valid
-        for numExtenders in 0..<Int.max {
-            var glyphsRv = [UInt16]()
-            var offsetsRv = [CGFloat]()
-            
-            var prev:GlyphPart? = nil;
-            let minDistance = styleFont.minConnectorOverlap;
-            var minOffset = CGFloat(0)
-            var maxDelta = CGFloat.greatestFiniteMagnitude  // the maximum amount we can increase the offsets by
-            
+    func constructGlyph(_ glyph: UInt16, withHeight requestedHeight: CGFloat) -> MTGlyphDisplay? {
+        guard requestedHeight.isFinite else { return nil }
+        let font = styleFont
+        let target = min(requestedHeight, font.fontSize * Self.maximumConstructedGlyphHeightInEms)
+        let parts = font.getVerticalGlyphAssembly(forGlyph: glyph)
+        guard !parts.isEmpty else { return nil }
+        let overlap = font.minConnectorOverlap
+        var previousHeight: CGFloat = 0
+        for repeats in 0... {
+            var count = 0
+            var offset: CGFloat = 0
+            var maxGap = CGFloat.greatestFiniteMagnitude
+            var previous: GlyphPart?
+
+            func connect(_ lower: GlyphPart, to upper: GlyphPart, times: Int = 1) {
+                let step = lower.distance(to: upper)
+                offset += step * CGFloat(times)
+                maxGap = min(maxGap, lower.fullAdvance - overlap - step)
+            }
+
+            for part in parts where !part.isExtender || repeats > 0 {
+                if let previous { connect(previous, to: part) }
+                if part.isExtender && repeats > 1 { connect(part, to: part, times: repeats - 1) }
+                count += part.isExtender ? repeats : 1
+                previous = part
+            }
+            guard let last = previous else { continue }
+            let minHeight = offset + last.fullAdvance
+            let maxHeight = minHeight + maxGap * CGFloat(count - 1)
+            if target > minHeight && target > maxHeight {
+                if repeats > 2 && maxHeight <= previousHeight { return nil }
+                previousHeight = maxHeight
+                continue
+            }
+
+            let gap = target > minHeight ? Float(target - minHeight) / Float(count - 1) : 0
+            var glyphs: [UInt16] = []
+            var offsets: [CGPoint] = []
+            glyphs.reserveCapacity(count)
+            offsets.reserveCapacity(count)
+            previous = nil
+            offset = 0
             for part in parts {
-                var repeats = 1;
-                if part.isExtender {
-                    repeats = numExtenders;
-                }
-                // add the extender num extender times
-                for _ in 0 ..< repeats {
-                    glyphsRv.append(part.glyph)
-                    if prev != nil {
-                        let maxOverlap = min(prev!.endConnectorLength, part.startConnectorLength);
-                        // the minimum amount we can add to the offset
-                        let minOffsetDelta = prev!.fullAdvance - maxOverlap;
-                        // The maximum amount we can add to the offset.
-                        let maxOffsetDelta = prev!.fullAdvance - minDistance;
-                        // we can increase the offsets by at most max - min.
-                        maxDelta = min(maxDelta, maxOffsetDelta - minOffsetDelta);
-                        minOffset = minOffset + minOffsetDelta;
-                    }
-                    offsetsRv.append(CGFloat(Float(minOffset)))
-                    prev = part
+                for _ in 0..<(part.isExtender ? repeats : 1) {
+                    if let previous { offset += previous.distance(to: part) }
+                    let y = Float(offset) + Float(glyphs.count) * gap
+                    offsets.append(CGPoint(x: 0, y: CGFloat(y)))
+                    glyphs.append(part.glyph)
+                    previous = part
                 }
             }
-            
-            assert(glyphsRv.count == offsetsRv.count, "Offsets should match the glyphs");
-            if prev == nil {
-                continue;   // maybe only extenders
-            }
-            let minHeight = minOffset + prev!.fullAdvance
-            let maxHeight = minHeight + maxDelta * CGFloat(glyphsRv.count - 1)
-            if (minHeight >= glyphHeight) {
-                // we are done
-                glyphs = glyphsRv;
-                offsets = offsetsRv;
-                height = minHeight;
-                return;
-            } else if (glyphHeight <= maxHeight) {
-                // spread the delta equally between all the connectors
-                let delta = glyphHeight - minHeight;
-                let deltaIncrease = Float(delta) / Float(glyphsRv.count - 1)
-                var lastOffset = CGFloat(0)
-                for i in 0..<offsetsRv.count {
-                    lastOffset = CGFloat(Float(offsetsRv[i]) + Float(i)*deltaIncrease)
-                    offsetsRv[i] = lastOffset
-                }
-                // we are done
-                glyphs = glyphsRv
-                offsets = offsetsRv
-                height = lastOffset + prev!.fullAdvance;
-                return;
-            }
+            let display = MTGlyphDisplay(glyphs: glyphs, offsets: offsets, font: font)
+            display.width = font.metrics(of: display.glyph).advance
+            display.ascent = target > minHeight ? offsets[count - 1].y + last.fullAdvance : minHeight
+            return display
         }
+        return nil
     }
-    
+
     func findGlyphForCharacterAtIndex(_ index:String.Index, inString str:String) -> UInt16 {
         styleFont.typeface.glyph(for: str[index])
     }
@@ -710,7 +685,7 @@ class MTTypesetter {
             var ascent=CGFloat(0), descent=CGFloat(0)
             getBboxDetails(metrics.bounds, ascent: &ascent, descent: &descent)
             let shiftDown = 0.5*(ascent - descent) - styleFont.axisHeight;
-            let glyphDisplay = MTGlyphDisplay(withGlpyh: glyph, range: op.indexRange, font: styleFont)
+            let glyphDisplay = MTGlyphDisplay(glyph: glyph, range: op.indexRange, font: styleFont)
             glyphDisplay.ascent = ascent;
             glyphDisplay.descent = descent;
             glyphDisplay.width = metrics.advance;
@@ -885,11 +860,11 @@ class MTTypesetter {
             if case .vector = accent.kind, metrics.advance == 0,
                let visible = accentFont.getHorizontalVariantsForGlyph(selected).dropFirst().first {
                 metrics = accentFont.metrics(of: visible)
-                display = MTGlyphDisplay(withGlpyh: visible, range: accent.indexRange, font: accentFont)
+                display = MTGlyphDisplay(glyph: visible, range: accent.indexRange, font: accentFont)
                 display.ascent = NSMaxY(metrics.bounds)
                 display.descent = -NSMinY(metrics.bounds)
             } else {
-                display = MTGlyphDisplay(withGlpyh: selected, range: accent.indexRange, font: accentFont)
+                display = MTGlyphDisplay(glyph: selected, range: accent.indexRange, font: accentFont)
                 getBboxDetails(metrics.bounds, ascent: &display.ascent, descent: &display.descent)
             }
             display.width = metrics.advance

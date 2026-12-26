@@ -121,7 +121,7 @@ component Recipients(items, prefix) {
 
 FillScreen(bottom: 20) {
     if recipients.ready {
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         Card(trailing: 0) {
             HStack {
                 SearchInput(text: $query).id("search").fillWidth()
@@ -145,7 +145,7 @@ FillScreen(bottom: 20) {
                 SectionGap().frame(height: 12)
                 Recipients(items: map(matches, p => transferPeer(p, false, false)), prefix: "search.")
             } else if search.complete {
-                SectionGap().frame(height: 12)
+                Spacer().frame(height: 12)
                 SearchEmpty(query: search.query).id("empty")
             }
         }

@@ -385,7 +385,7 @@ component WalletReviewTable(table) {
             }.fillWidth()
             Rect().fill(.clear).border("separator", 1).cornerRadius(20).fillWidth().fillHeight()
         }.cornerRadius(20).clip().fillWidth().accessibility(table.spoken, role: "group")
-    }.padding(h: pageInset).fillWidth()
+    }.padding(h: infoInset).fillWidth()
 }
 component TonConnectTxIcon(kind) {
     if kind == "incoming" || kind == "outgoing" {

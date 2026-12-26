@@ -75,19 +75,10 @@ final class PeerInfoLocationRowItem: PeerInfoButtonRowItem {
             self.arguments = nil
         }
 
-        super.init(initialSize, stableId: stableId, viewType: viewType.withUpdatedInsets(businessCardInsets), action: open,
-                   customTheme: .init(cardLayout: PeerInfoCardAppearance.cardLayout))
+        super.init(initialSize, stableId: stableId, viewType: viewType.withUpdatedInsets(businessCardInsets), action: open)
     }
 
     override var height: CGFloat { documentHeight > 0 ? documentHeight : 70 }
-
-    override var accessibilityLabel: String? {
-        return title.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    override var accessibilityValue: String? {
-        return location.address.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
 }
 
 final class PeerInfoHoursRowItem: PeerInfoButtonRowItem {
@@ -102,8 +93,7 @@ final class PeerInfoHoursRowItem: PeerInfoButtonRowItem {
         self.revealed = revealed
         self.toggleDisplayZoneTime = toggleDisplayZoneTime
         schedule = businessHoursPresentation(businessHours, date: date, deviceZone: deviceZone, displayLocalTimezone: displayLocalTimezone, revealed: revealed)
-        super.init(initialSize, stableId: stableId, viewType: viewType.withUpdatedInsets(businessCardInsets), action: open,
-                   customTheme: .init(cardLayout: PeerInfoCardAppearance.cardLayout))
+        super.init(initialSize, stableId: stableId, viewType: viewType.withUpdatedInsets(businessCardInsets), action: open)
     }
 
     override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {
@@ -116,18 +106,14 @@ final class PeerInfoHoursRowItem: PeerInfoButtonRowItem {
         guard blockWidth != measuredWidth || ink != appearance else { return }
         measuredWidth = blockWidth
         appearance = ink
-        func color(_ value: PlatformColor) -> Value { .string(PeerInfoLoomRowsItem.hex(value)) }
         layout = PeerInfoStructure.record("layout", [
             "schedule": .record(schedule), "width": .double(blockWidth), "leading": .double(PeerInfoCardAppearance.valueLeading), "trailing": .double(PeerInfoCardAppearance.valueTrailing), "revealed": .bool(revealed),
-            "arrow": .double(theme.icons[.general_chevron_down].systemSize.width), "label": color(ink?.label ?? theme.colors.grayText), "text": color(ink == nil ? theme.colors.text : .white),
-            "accent": color(ink == nil ? theme.colors.accent : .white), "closed": color(ink?.label ?? theme.colors.redUI), "open": color(ink == nil ? theme.colors.greenUI : .white)
+            "ink": ink?.record["label"] ?? .null
         ], document: "peer.info.business-hours")
     }
 
     var displayZoneText: String? { schedule["zone"]?.asString }
     override var height: CGFloat { layout.dimension("height") }
-    override var accessibilityLabel: String? { layout["accessibilityLabel"]?.asString }
-    override var accessibilityValue: String? { schedule["accessibility"]?.asString }
 
     override func resizeAnchor(previous: HostedRowItem) -> HostedRowResizeAnchor? {
         guard let previous = previous as? PeerInfoHoursRowItem else { return nil }

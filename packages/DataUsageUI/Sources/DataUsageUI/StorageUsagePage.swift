@@ -203,6 +203,13 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
                 _ = resources.clearStorage(peerIds: [id], includeMessages: [], excludeMessages: []).start(completed: refresh)
                 update { $0.clearPeer(id) }
             }
+        case .storageUsageLimit, .storageUsageKeepMedia:
+            _ = updateCacheStorageSettingsInteractively(accountManager: context.sharedContext.accountManager) { settings in
+                var settings = settings
+                if case let .storageUsageLimit(gigabytes) = request.fields { settings.defaultCacheStorageLimitGigabytes = Int32(gigabytes) }
+                if case let .storageUsageKeepMedia(name, seconds) = request.fields, let category = Self.peerCategories.first(where: { $0.1 == name })?.0 { settings.categoryStorageTimeout[category] = Int32(seconds) }
+                return settings
+            }.startStandalone()
         default: break
         }
     }

@@ -356,7 +356,7 @@ component FloatingAssistantFooter() {
                 .accessibility(l10n("AIAssistant.Tab.FloatingAssistant"))
                 .onChange { emit("floatingChanged", newValue) }
                 .onTap { emit("floatingChanged", !tabPresentation.floatingShown) }
-        }.padding(h: pageInset).fillWidth().fillHeight().pixelCenter()
+        }.padding(h: infoInset).fillWidth().fillHeight().pixelCenter()
     }.frame(height: 48).fillWidth().transition("fade")
 }
 
@@ -364,9 +364,9 @@ component SidebarContent() {
     ZStack(alignment: .topLeading) {
         ScrollView {
             if !inTab {
-                SectionGap().frame(height: 8)
+                Spacer().frame(height: 8)
                 SidebarRow("shortcuts", text("Shortcuts"), "bolt", color: "accent").onTap { emit("shortcuts") }
-                SectionGap().frame(height: 8)
+                Spacer().frame(height: 8)
                 ContentPill(variant: .sidebarSearch) {
                     FilledSearchInput(text: $query, fill: "secondary@0").id("search").fillWidth()
                         .onChange { emit("search", newValue) }
@@ -379,13 +379,13 @@ component SidebarContent() {
                         if count(data.results) == 0 {
                             Label(text: text("NoChatsFound"), role: .small, tone: .secondary).padding(leading: 22, top: 4, trailing: 22, bottom: 6).id("tab-empty-search")
                         } else {
-                            for row in visibleRows(data.results, "results") key row.id { SidebarItem(row, "results") }
+                            List(spacing: 0) { for row in visibleRows(data.results, "results") key row.id { SidebarItem(row, "results") } }
                             ShowMore(data.results, "results")
                         }
                     }
                 } else {
                     let fresh = data.fresh != nil && data.fresh == data.current
-                    SectionGap().frame(height: 8)
+                    Spacer().frame(height: 8)
                     SidebarRow("new-chat", text("NewChat"), "square.and.pencil", color: fresh ? "text" : "accent", selected: fresh).onTap { emit("newChat", nil) }
                     for section, i in visibleSections() key section {
                         let rows = data.sections[section]
@@ -401,7 +401,7 @@ component SidebarContent() {
                                 SidebarItem(row, section)
                                 if section == "projects" && !closed(row.id) {
                                     let key = "project:" + row.id
-                                    for chat in visibleRows(row.chats, key) key chat.id { SidebarItem(chat, key, projectChat: true) }
+                                    List(spacing: 0) { for chat in visibleRows(row.chats, key) key chat.id { SidebarItem(chat, key, projectChat: true) } }
                                     ShowMore(row.chats, key)
                                 }
                             }
@@ -417,7 +417,7 @@ component SidebarContent() {
                             }
                         }
                     }
-                    SectionGap().frame(height: 8).id("sidebar-end")
+                    Spacer().frame(height: 8).id("sidebar-end")
                 }
             }
         }.fillWidth().fillHeight().id("sidebar-scroll")

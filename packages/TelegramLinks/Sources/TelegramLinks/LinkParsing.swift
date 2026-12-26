@@ -692,7 +692,7 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
         }
         return .nothing
     }
-    if options.hasContext, options.hasApplyProxy, let settings = webProxySettings(from: urlString) {
+    if options.hasContext, options.hasApplyProxy, let settings = parseWebProxySettingsLink(urlString) {
         return .socks(link: urlString, settings)
     }
     if let tonSite = parseTonSite(initialURL, urlString: urlString, options: options) { return tonSite }

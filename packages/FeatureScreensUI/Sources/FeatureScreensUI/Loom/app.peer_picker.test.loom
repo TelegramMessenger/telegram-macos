@@ -102,21 +102,21 @@ test "channel requirements handle header-only and full fixtures" {
 
 test "peer rows render saved messages, bot status, member counts and action buttons" {
     set(
-        initData: ["ready": true, "selected": [], "limit": 5, "okTitle": "Add", "preventsConcurrent": false, "isNewGroup": false, "maxGroupMembers": 0, "maxSupergroupMembers": 0],
+        initData: ["ready": true, "selected": [], "limit": 5],
         list: [
             "ready": true,
             "revision": 1,
             "items": [
-                ["id": "action:0:0", "kind": "actionButton", "title": "Invite via Link", "color": "accent", "icon": "selectPeersAction:0", "iconWidth": 24, "iconHeight": 24, "closes": true],
-                ["id": "sep:1:0", "kind": "separator", "title": "Contacts"],
-                ["id": "peer:1", "kind": "peer", "peerId": "1", "shortTitle": "Me", "title": "My Name", "avatar": "peer:1", "lookSaved": true, "account": true, "presence": nil, "presenceAccent": false, "addressName": nil, "bot": false, "channel": false, "grayAccent": false, "group": false, "ignoreStatus": false, "savedStatus": "Forward here", "savedStatusAccent": false, "subscribers": nil, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []],
-                ["id": "peer:2", "kind": "peer", "peerId": "2", "shortTitle": "Bot", "title": "Helper", "avatar": "peer:2", "emojiStatus": true, "verified": true, "presence": nil, "presenceAccent": false, "addressName": "helperbot", "bot": true, "channel": false, "grayAccent": false, "group": false, "ignoreStatus": false, "savedStatus": nil, "savedStatusAccent": false, "subscribers": nil, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []],
-                ["id": "peer:3", "kind": "peer", "peerId": "3", "shortTitle": "Group", "title": "Team", "avatar": "peer:3", "verified": true, "verificationIcon": true, "scam": true, "presence": nil, "presenceAccent": false, "addressName": nil, "bot": false, "channel": false, "grayAccent": false, "group": true, "ignoreStatus": false, "savedStatus": nil, "savedStatusAccent": false, "subscribers": 12345, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []]
+                ["id": "action:0:0", "kind": "actionButton", "action": "inviteViaLink"],
+                ["id": "sep:1:0", "kind": "separator", "section": "contacts"],
+                ["id": "peer:1", "kind": "peer", "peerId": "1", "shortTitle": "Me", "title": "My Name", "avatar": "peer:1", "lookSaved": true, "account": true, "presence": nil, "addressName": nil, "bot": false, "channel": false, "group": false, "ignoreStatus": false, "savedStatus": "Forward here", "subscribers": nil, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []],
+                ["id": "peer:2", "kind": "peer", "peerId": "2", "shortTitle": "Bot", "title": "Helper", "avatar": "peer:2", "emojiStatus": true, "verified": true, "presence": nil, "addressName": "helperbot", "bot": true, "channel": false, "group": false, "ignoreStatus": false, "savedStatus": nil, "subscribers": nil, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []],
+                ["id": "peer:3", "kind": "peer", "peerId": "3", "shortTitle": "Group", "title": "Team", "avatar": "peer:3", "verified": true, "verificationIcon": true, "scam": true, "presence": nil, "addressName": nil, "bot": false, "channel": false, "group": true, "ignoreStatus": false, "savedStatus": nil, "subscribers": 12345, "enabled": true, "selectLeft": false, "passLeft": false, "actions": []]
             ]
         ]
     )
     expect(element("action:0:0").exists)
-    expect(element("sep:1:0").exists)
+    expect(upper(element("sep:1:0").text) == "CONTACTS" && contains(element("action:0:0").text, "Invite to Group via Link"))
     expect(element("1").exists)
     expect(element("2").exists)
     expect(element("3").exists)
@@ -151,7 +151,7 @@ test "picker rows respect entry indices and preserve ties" {
 
 test "ready rows wait for preselected peers before accepting another recipient" {
     set(initialPeerIds: ["10"], initialPeers: nil,
-        initData: ["ready": true, "selected": [], "limit": 10, "okTitle": "Add"],
+        initData: ["ready": true, "selected": [], "limit": 10],
         list: ["ready": true, "items": [["id": "peer:11", "kind": "peer", "peerId": "11", "shortTitle": "Bob", "title": "Bob", "enabled": true]]])
     handle("appear")
     handle("change", args: ["list"])
@@ -167,7 +167,7 @@ test "initial peer ids load from peers.list and submit caches peers before confi
     set(
         initialPeerIds: ["10"],
         initialPeers: [["id": "10", "kind": "user", "firstName": "Alice", "lastName": "Smith", "title": "Alice Smith", "avatar": "peer:10"]],
-        initData: ["ready": true, "selected": [], "limit": 5, "okTitle": "Add", "preventsConcurrent": false, "isNewGroup": false, "maxGroupMembers": 0, "maxSupergroupMembers": 0]
+        initData: ["ready": true, "selected": [], "limit": 5]
     )
     handle("change", args: ["initData"])
     expect(count(selected) == 1)
@@ -206,11 +206,11 @@ test "a call shows the links that it was given, and none during a search" {
     scenario("callAdd")
     expect(count(callLinkRows(mergeRecord(state("list").facts, ["links": []]))) == 0)
     expect(count(callLinkRows(mergeRecord(state("list").facts, ["links": ["chat"]]))) == 1)
-    expect(callLinkRows(mergeRecord(state("list").facts, ["links": ["chat"]]))[0].title == "Copy Invite Link")
-    expect(callLinkRows(mergeRecord(state("list").facts, ["links": ["listener"]]))[0].title == "Copy Invite Link")
+    expect(pickerAction(callLinkRows(mergeRecord(state("list").facts, ["links": ["chat"]]))[0].action).title == "Copy Invite Link")
+    expect(pickerAction(callLinkRows(mergeRecord(state("list").facts, ["links": ["listener"]]))[0].action).title == "Copy Invite Link")
     expect(count(callLinkRows(state("list").facts)) == 2)
-    expect(callLinkRows(state("list").facts)[0].id == "link:0" && callLinkRows(state("list").facts)[0].title == "Copy Listener Link")
-    expect(callLinkRows(state("list").facts)[1].id == "link:1" && callLinkRows(state("list").facts)[1].title == "Copy Speaker Link")
+    expect(callLinkRows(state("list").facts)[0].id == "link:0" && pickerAction(callLinkRows(state("list").facts)[0].action).title == "Copy Listener Link")
+    expect(callLinkRows(state("list").facts)[1].id == "link:1" && pickerAction(callLinkRows(state("list").facts)[1].action).title == "Copy Speaker Link")
     expect(count(callLinkRows(mergeRecord(state("list").facts, ["request": "Ann"]))) == 0)
 }
 
@@ -248,9 +248,9 @@ test "call picker drops an already invited peer but keeps selections outside a s
 test "people pickers name what was not found, and say nothing before the answer" {
     set(query: "harbour", list: ["ready": true, "query": "harbour", "items": []])
     expect(!element("searchEmpty").exists)
-    set(list: ["ready": true, "query": "harbour", "items": [["id": "searchEmpty", "kind": "searchEmpty", "icon": "icon.emptySearch", "iconWidth": 60, "iconHeight": 60]]])
+    set(list: ["ready": true, "query": "harbour", "items": [["id": "searchEmpty", "kind": "searchEmpty"]]])
     expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
-    set(list: ["ready": true, "query": "", "items": [["id": "searchEmpty", "kind": "searchEmpty", "icon": "icon.emptySearch", "iconWidth": 60, "iconHeight": 60]]])
+    set(list: ["ready": true, "query": "", "items": [["id": "searchEmpty", "kind": "searchEmpty"]]])
     expect(element("searchEmpty").exists && element("searchEmpty").text == "")
 }
 
@@ -264,7 +264,7 @@ test "the call picker names the search that was answered, not the one being type
 test "multi-select toggles, resets search, enforces limit and removes tokens" {
     set(
         query: "al",
-        initData: ["ready": true, "selected": [], "limit": 2, "okTitle": "Add"],
+        initData: ["ready": true, "selected": [], "limit": 2],
         list: ["ready": true, "items": [
             ["id": "peer:1", "kind": "peer", "peerId": "1", "shortTitle": "", "title": "Deleted", "avatar": "peer:1", "enabled": true],
             ["id": "peer:2", "kind": "peer", "peerId": "2", "shortTitle": "Bob", "title": "Bob", "avatar": "peer:2", "enabled": true],
@@ -276,7 +276,7 @@ test "multi-select toggles, resets search, enforces limit and removes tokens" {
     tap("2")
     tap("3")
     expect(selectedIds() == ["1", "2"])
-    expectCall("ui.request", args: [["limitReached"]])
+    expectCall("ui.beep", count: 1)
     handle("removeToken", args: [1])
     expect(selectedIds() == ["2"] && !isSelected("1"))
     tap("2")
@@ -289,4 +289,65 @@ test "a pasted link searches for the person in it" {
     expectCall("ui.request", args: [["search", "@ada"]], count: 1)
     handle("searchChanged", args: ["Ada L"])
     expectCall("ui.request", args: [["search", "Ada L"]], count: 1)
+}
+
+test "sections, actions and last seen texts are named by the document" {
+    set(list: ["ready": true, "now": 1805106600 - dateParts(1805106600).tzOffset, "timeDifference": 0, "items": [
+        ["id": "a", "kind": "actionButton", "action": "addBirthday"],
+        ["id": "s", "kind": "separator", "section": "birthdayToday"],
+        ["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Ann", "enabled": true, "presence": ["status": "present", "timestamp": 1805106601 - dateParts(1805106600).tzOffset]],
+        ["id": "peer:2", "kind": "peer", "peerId": "2", "title": "Ben", "enabled": true, "presence": ["status": "present", "timestamp": 1805106480 - dateParts(1805106600).tzOffset]],
+        ["id": "peer:3", "kind": "peer", "peerId": "3", "title": "Cat", "enabled": true, "addressName": "cat"],
+        ["id": "peer:4", "kind": "peer", "peerId": "4", "title": "Dan", "enabled": true]
+    ]])
+    expect(contains(element("a").text, "Add Your Birthday"))
+    expect(upper(element("s").text) == "🎂 BIRTHDAY TODAY")
+    expect(pickerStatus(list.items[2], list) == ["text": "online", "online": true])
+    expect(pickerStatus(list.items[3], list) == ["text": "last seen 2 minutes ago", "online": false])
+    expect(pickerStatus(list.items[4], list) == ["text": "@cat", "online": true])
+    expect(pickerStatus(list.items[5], list) == ["text": "last seen recently", "online": false])
+    expect(pickerAction("copyLink") == ["title": "Copy Invite Link", "icon": "theme:Icon_InviteViaLink:accent", "closes": true])
+    expect(pickerAction("copyListenerLink") == ["title": "Copy Listener Link", "icon": "theme:Icon_VoiceChat_InviteListener:accent", "closes": true])
+    expect(pickerAction("copySpeakerLink") == ["title": "Copy Speaker Link", "icon": "theme:Icon_VoiceChat_InviteSpeaker:accent", "closes": true])
+    expect(sectionTitle("you") == "THIS IS YOU" && sectionTitle("birthdayYesterday") == "BIRTHDAY YESTERDAY" && sectionTitle("birthdayTomorrow") == "BIRTHDAY TOMORROW")
+    expect(sectionTitle("userTypes") == "USER TYPES" && sectionTitle("chats") == "CHATS" && sectionTitle("frequent") == "FREQUENT CONTACTS" && sectionTitle("globalPeers") != "")
+    expect(sectionTitle("memberContacts") != "" && sectionTitle("memberGlobal") != "" && sectionTitle("groupAdmins") != "" && sectionTitle("groupMembers") != "")
+}
+
+test "a request of a bot is named by what it asks for and tells the limit" {
+    set(purpose: "request.user", initData: ["ready": true, "selected": [], "limit": 1])
+    handle("appear")
+    expect(titleKey == "ChoosePeer.Title.User")
+    set(initData: ["ready": true, "selected": [["peerId": "9", "title": "Zoe", "avatar": ""]], "limit": 2])
+    handle("change", args: ["purpose"])
+    expect(titleKey == "ChoosePeer.Title.User.Multiple" && purposeTitle("request.bot") == "ChoosePeer.Title.Bot.Multiple" && purposeTitle("request.channel") == "ChoosePeer.Title.Channel")
+    set(initData: ["ready": true, "selected": [], "limit": 2], selected: [["peerId": "9", "tokenId": 9], ["peerId": "8", "tokenId": 8]], selectedMap: ["9": true, "8": true],
+        list: ["ready": true, "items": [["id": "peer:1", "kind": "peer", "peerId": "1", "shortTitle": "Ann", "title": "Ann", "enabled": true]]])
+    handle("togglePeer", args: ["1"])
+    expectCall("ui.info", args: ["Sorry, you can't select more than 2 users"], count: 1)
+    expectCall("ui.beep", count: 0)
+}
+
+test "inviting people to a bot asks once, tells why it failed and closes when it was sent" {
+    set(purpose: "bot.invite", bot: ["id": "77", "title": "Helper"], initData: ["ready": true, "selected": [], "limit": 5],
+        list: ["ready": true, "items": [["id": "peer:1", "kind": "peer", "peerId": "1", "shortTitle": "Ann", "title": "Ann", "avatar": "peer:1", "enabled": true]]])
+    handle("appear")
+    expect(titleKey == "Bot.InvitePicker.Title" && subtitle == "Choose up to 5 people to invite to Helper.")
+    expect(button.title == "Invite" && !button.enabled)
+    tap("1")
+    expect(button.enabled)
+    handle("primary")
+    handle("primary")
+    expectCall("peers.cache", args: [["1"]], count: 1)
+    expectCall("ui.request", args: [["inviteToBot", "invited", "77", ["1"]]], count: 1)
+    expect(confirming && !button.enabled)
+    handle("invited", args: ["tooManyUsers", ["1"]])
+    expectCall("ui.toast", args: ["You can invite up to 5 people at a time."], count: 1)
+    expect(!confirming && button.enabled && button.title == "Invite")
+    expect(inviteRefusal("invalidUsers") == "Choose different people to invite." && inviteRefusal("notOwner") == "Only the bot’s current owner can invite people.")
+    expect(inviteRefusal("alreadyStarted") == "The selected people already have an active chat with this bot." && inviteRefusal("rateLimited") == "Too many invitations. Try again later.")
+    expect(inviteRefusal("privacyRestricted") == "The selected people’s privacy settings prevent this invitation." && inviteRefusal("failed") == "Couldn’t send invitations. Try again later.")
+    handle("invited", args: ["", ["1"]])
+    expectCall("ui.toast", args: ["Invitation sent to at least one selected person."], count: 1)
+    expectCall("ui.done", args: [["1"]], count: 1)
 }

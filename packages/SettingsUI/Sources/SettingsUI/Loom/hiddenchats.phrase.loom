@@ -77,7 +77,7 @@ on open(id) {
 }
 
 SettingsScreen {
-    SectionGap()
+    Spacer().frame(height: sectionGap)
     Card {
         SecretInputRow(secret: "hiddenchats.phrase", id: "phrase", placeholder: change ? l10n("HiddenChats.Phrase.NewPlaceholder") : l10n("HiddenChats.Phrase.Placeholder"), limit: 255)
         RowSeparator()

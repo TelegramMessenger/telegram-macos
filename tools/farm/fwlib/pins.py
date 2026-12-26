@@ -12,6 +12,7 @@ import stat
 import time
 from pathlib import Path
 
+from .framework_inputs import same_inputs
 from .host import MAIN, PINS, XCODE, Failure, git, lock, out, remove, run, say
 
 REAL = ("packages/Loom", "tools/agent-harness")
@@ -43,7 +44,7 @@ def fitting_set(repo, commit, links):
     for file, rows in parsed:
         native = {row[1]: row for row in rows if row[0] == "native"}
         if all(links.get(p) == row[2] and (PINS / row[3]).exists() for p, row in native.items()) and \
-                all(have[row[1]] == row[2] for row in rows if row[0] == "input"):
+                all(same_inputs(repo, row[1], row[2], have[row[1]]) for row in rows if row[0] == "input"):
             return file.parent, native
     return None, {}
 

@@ -2,6 +2,12 @@
 
 Turn on **Allow AI Tools** in **Settings → General → Connect AI Tools** in a Debug or direct-download Release build of Telegram for macOS. From then on, while Telegram runs, paired local tools can change Telegram's own screens, edit folder projects, start a development run, check diagnostics and inspect a preview, whether or not the Loom Developer window is open. With the setting off nothing listens. The bridge is an app-level service (`LoomDeveloperTools` in SettingsUI): it starts at launch or when the setting turns on, and stops when the setting turns off, the account logs out or Telegram quits. It runs a headless Loom Developer workspace (projects, runner, pairings) that the window attaches to when it opens. The setting is kept per Telegram profile (`TG_ISOLATED_PROFILE`). The App Store build has no bridge.
 
+## Check a project offline
+
+Use the [screen driver build](dev-inspector.md#screen-driver) and start a local stdio server with `tools/loom/loom drive --mcp /path/to/project` or `tools/tgdev/tgdev drive --mcp /path/to/project`. On Windows use `python -I -B tools/loom/drive.py --mcp C:\path\to\project`. Choose your own project directory. This server exposes two tools and has no connection to a running account.
+
+Call `loom_drive` with `{"screen":"main.loom","steps":[{"press":"save"}],"motion":true}` to run a fixture, or `loom_survey` with `{"screens":["main.loom"],"cases":["small","night","rtl"]}`. A skin or add-on needs a runnable preview document. Use [the project MCP guide](../../../packages/Loom/Devkit/desktop/README.md#project-mcp) for the prelude, file limits and optional frames. Use the paired bridge below for work in the running app.
+
 ## Debug a screen
 
 Start with `loom_why({"screen":"input.text","element":"text","question":"why here"})` to trace the Create Skin field to its source and see which insets set its width. The [debugging guide](agent-debugging.md) includes headless examples for each tool.

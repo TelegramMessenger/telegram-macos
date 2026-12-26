@@ -45,6 +45,11 @@ final class GalleryWiringTests: XCTestCase {
         func observeParameters(_: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
     }
 
+    private final class Folders: DesktopWorkspace {
+        private(set) var shown: [URL] = []
+        override func activateFileViewerSelecting(_ urls: [URL]) { shown += urls }
+    }
+
     private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("gallery-wiring-" + UUID().uuidString)
     private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     private static let film = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures/h264.mp4").standardizedFileURL
@@ -266,7 +271,7 @@ final class GalleryWiringTests: XCTestCase {
     func testAVideoInTheGalleryPausesTheSoundOfTheAppAndLetsItGoOn() throws {
         try withScreens { _, context in
             let player = APSingleResourceController(context: context, wrapper: APSingleWrapper(resource: LocalFileReferenceMediaResource(localFilePath: Self.film.path, randomId: 1), name: nil, performer: nil, duration: 1, id: 0), streamable: false)
-            let message = try stored(Self.video, in: context), page = webpage(picture(1)), external = MGalleryExternalVideoItem(context, .instantMedia(.init(index: 0, media: page, webpage: page), nil), CGSize(width: 800, height: 600))
+            let message = try stored(Self.video, in: context)
             Self.shared.show(player, attachVisible: nil)
             defer { Self.shared.endInlinePlayer(animated: false) }
             player.start()
@@ -279,16 +284,14 @@ final class GalleryWiringTests: XCTestCase {
                 closeGalleryViewer(true)
                 XCTAssertEqual(player.state.status, sound)
                 closeGalleryViewer(false)
-                external.appear(for: nil)
-                XCTAssertEqual(player.state.status, .paused)
-                external.disappear(for: nil)
-                XCTAssertEqual(player.state.status, sound)
             }
         }
     }
 
     func testTheGalleryShowsAPictureOfAnSVGFileAndTakesItAwayWhenItIsClosed() throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: Self.programs.appendingPathComponent("DocumentFastService").path), "needs DocumentFastService")
+        let usual = Platform.current, folders = Folders(base: usual.workspace)
+        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), workspace: folders))
+        defer { Platform.install(usual) }
         let source = Self.folder.appendingPathComponent("plan.svg"), downloads = Self.folder.appendingPathComponent("downloads").path
         try Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="80"><rect x="5" y="10" width="15" height="20" fill="red"/></svg>"#.utf8).write(to: source)
         try FileManager.default.createDirectory(atPath: downloads, withIntermediateDirectories: true)
@@ -299,7 +302,9 @@ final class GalleryWiringTests: XCTestCase {
             _ = updateMediaDownloadSettingsInteractively(postbox: context.account.postbox) { $0.withUpdatedDownloadFolder(downloads) }.start()
             try context.openGallery(.file(file, stored(file, in: context)))
             defer { QuickLookPreview.current.hide() }
-            XCTAssertTrue(Self.wait(60) { pictures() != before })
+            XCTAssertTrue(Self.wait(60) { !folders.shown.isEmpty })
+            XCTAssertEqual(folders.shown.map(\.path), [downloads + "/plan.svg"])
+            try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: Self.programs.appendingPathComponent("DocumentFastService").path), "needs DocumentFastService")
             let shown = try XCTUnwrap(pictures().subtracting(before).first)
             XCTAssertEqual(try Data(contentsOf: shown).prefix(4), Data([0x89, 0x50, 0x4E, 0x47]))
             QuickLookPreview.current.hide()

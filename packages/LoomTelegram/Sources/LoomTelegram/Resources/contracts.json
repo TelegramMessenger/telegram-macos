@@ -1654,10 +1654,10 @@
     },
     "LinkPreviewProgress": {
       "family": "chat", "version": 1, "protected": false,
-      "summary": "The state over a link preview's picture: the download ring while status is remote or fetching, the service's play icon (e.play, {n, w, h} or nil) once it is local, and a spinner while e.spins says the external video loads. e holds the picture's frame (x, y, w, h) and i, its element id.",
+      "summary": "The state over a link preview's picture: the download ring while status is remote or fetching, and the service's play icon (e.play, {n, w, h} or nil) once it is local. e holds the picture's frame (x, y, w, h) and i, its element id.",
       "parameters": ["e", "status"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "e: [\"x\": 0, \"y\": 0, \"w\": 120, \"h\": 80, \"i\": \"progress\", \"spins\": false], status: \"fetching\""
+      "sample": "e: [\"x\": 0, \"y\": 0, \"w\": 120, \"h\": 80, \"i\": \"progress\"], status: \"fetching\""
     },
     "SecurityAlertText": {
       "family": "chat", "version": 1, "protected": false,

@@ -20,7 +20,6 @@ final class PeerMediaLoomRulesTests: XCTestCase {
     func testSelectionSurfaceUsesProfileMediaRowColours() {
         let rowTheme = PeerInfoRowTheme(
             backgroundColor: PlatformColor(red: 0.25, green: 0.5, blue: 0.75, alpha: 1),
-            secondaryColor: PlatformColor(0x0000ff),
             textColor: PlatformColor(red: 1, green: 0, blue: 0, alpha: 1),
             grayTextColor: PlatformColor(red: 0, green: 1, blue: 0, alpha: 1)
         )

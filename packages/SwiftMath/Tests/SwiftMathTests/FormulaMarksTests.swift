@@ -181,6 +181,26 @@ final class FormulaMarksTests: XCTestCase {
         ], size: CGSize(width: 23, height: 66))
     }
 
+    func testBraceAddsExtendersOnBothSidesOnlyBeyondTheConnectorLimit() throws {
+        let font = try XCTUnwrap(MTFont(fonts: FakeFormulaFonts(), size: 1000))
+        let typesetter = MTTypesetter(withFont: font, style: .display, cramped: false)
+        let brace = font.typeface.glyph(named: "braceleft")
+        for (height, expected): (CGFloat, [CGFloat]) in [
+            (5124, [0, 730, 1084, 1812, 3292, 3646, 4374]),
+            (5125, [0, 641.625, 907.25, 1172.875, 1812.5, 3204.125, 3469.75, 3735.375, 4375])
+        ] {
+            let display = try XCTUnwrap(typesetter.constructGlyph(brace, withHeight: height))
+            var marks: [PlatformFormulaMark] = []
+            display.appendMarks(to: &marks, origin: .zero, at: .zero)
+            guard case let .glyphs(ids, offsets, _, _, _) = marks.first else { return XCTFail() }
+            let extenders = Array(repeating: "braceleft.ex", count: (expected.count - 3) / 2)
+            let names = ["uni23A9"] + extenders + ["uni23A8"] + extenders + ["uni23A7"]
+            XCTAssertEqual(ids.map(font.typeface.name(of:)), names)
+            XCTAssertEqual(offsets.map(\.y), expected)
+            XCTAssertEqual(display.ascent, height)
+        }
+    }
+
     func testUnderlineIsBelowItsContent() throws {
         check(try formula("\\underline{1}"), [
             .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 8)),

@@ -72,14 +72,7 @@ final class SharedAccountContext: SharedAccountContextBase {
         self.appEncryptionValue = appEncryption
         super.init(accountManager: accountManager)
         #if !SHARE
-        LoomSkinHost.chromeChanged = { [weak self] in
-            guard let self else { return }
-            let wasGlass = System.liquidGlass
-            self.applyEffects()
-            if System.liquidGlass != wasGlass {
-                telegramUpdateTheme(theme.new(), animated: false)
-            }
-        }
+        followSkin()
         observeSettings()
         let supplementary = false
         #else

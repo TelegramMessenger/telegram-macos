@@ -81,7 +81,7 @@ final class ChunkPlayerIntegrationTests: XCTestCase {
         let view = MediaPlayerView(); view.frame = CGRect(x: 0, y: 0, width: 96, height: 64)
         let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.contentView = view; window.orderFront(nil); defer { window.close() }
-        let player = ChunkMediaPlayerV2(params: .init(), source: .externalParts(.single(.init(duration: duration, content: .parts([part])))), video: true, enableSound: false, playerNode: view)
+        let player = ChunkMediaPlayerV2(params: .init(), source: .externalParts(.single(.init(duration: duration, content: .parts([part])))), video: true, enableSound: false, playerSurface: view.surface)
         defer { player.pause() }
         try body(player, view, duration)
     }

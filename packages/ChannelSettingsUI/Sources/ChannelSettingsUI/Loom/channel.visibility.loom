@@ -240,7 +240,7 @@ on revokeLink() {
         busy = "revokeLink"
         try { await ui.request(["step", "revoke_link"]) } catch _ {}
         try {
-            await peers.revokeInviteLink(peerId, "")
+            await ui.request(["revokeLink", peerId])
         } catch err {
             if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
@@ -308,7 +308,7 @@ on reordered(from, to) {
 }
 
 component Note(text, role, top = 4, bottom = 7) {
-    Label(text: text, role: role).padding(leading: headerInset, top: top, bottom: bottom, trailing: pageInset)
+    Label(text: text, role: role).padding(leading: headerInset, top: top, bottom: bottom, trailing: infoInset)
 }
 
 component TypeOptions() {
@@ -344,7 +344,7 @@ component LimitBadge(free, ratio, gradient) {
         HStack(spacing: 10) {
             Icon(name: "theme:Icon_Premium_Limit_Link:white", size: 24)
             Label(text: free, role: .display, tone: .onColor).lineLimit(1)
-        }.padding(h: pageInset).frame(height: 40).pixelCenter("round")
+        }.padding(h: infoInset).frame(height: 40).pixelCenter("round")
     }
 }
 
@@ -390,7 +390,7 @@ component PublicLinkSection(groupBranch) {
         UsernameInput()
         if showStatus() {
             Label(text: validationText(check), role: .caption, tone: validationTone(check)).accessibility(role: "").markdown().onLink { emit("link", url) }
-                .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).id("status")
+                .padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset).id("status")
         }
         Footer(text: l10n(groupBranch || isGroup() ? "Channel.UsernameAboutGroup" : "Channel.UsernameAboutChannel"))
     }

@@ -92,7 +92,7 @@ on primary() {
 }
 
 component Description(text) {
-    Label(text, role: .footnote).padding(h: pageInset, top: 4, bottom: 2).fillWidth()
+    Label(text, role: .footnote).padding(h: infoInset, top: 4, bottom: 2).fillWidth()
 }
 
 ZStack(alignment: .topLeading) {
@@ -112,7 +112,7 @@ ZStack(alignment: .topLeading) {
                                 Label(text: str(128 - utf16(title)), role: .small, tone: utf16(title) > 128 ? "destructive" : "secondary")
                                     .padding(trailing: 16, bottom: 4).id("name_counter")
                             }
-                            Separator().padding(h: pageInset)
+                            Separator().padding(h: infoInset)
                         }.fillWidth()
 
                         ZStack(alignment: .bottom) {
@@ -127,10 +127,10 @@ ZStack(alignment: .topLeading) {
                                 let error = slugError()
                                 if error != "" {
                                     let key = error == "invalid" ? "EditTheme.SlugError.Format" : error == "occupied" ? "EditThame.Name.AlreadyTaken" : "EditTheme.SlugError.AlreadyExists"
-                                    Label(l10n(key), role: .destructive).padding(h: pageInset).offset(y: -6).id("slug_error")
+                                    Label(l10n(key), role: .destructive).padding(h: infoInset).offset(y: -6).id("slug_error")
                                 }
                             }.fillWidth()
-                            Separator().padding(h: pageInset)
+                            Separator().padding(h: infoInset)
                         }.fillWidth()
                         Description(text: l10n("EditTheme.SlugDesc"))
                     }.padding(bottom: 10).fillWidth()
@@ -146,7 +146,7 @@ ZStack(alignment: .topLeading) {
                             RowTitle(text: l10n(data.hasFile ? "EditTheme.SelectUpdatedFile" : "EditTheme.SelectFile"), color: "accent")
                             Spacer()
                             if operation == "palette" { RowSpinner() }
-                        }.padding(h: pageInset).pixelCenter().busy(operation == "palette")
+                        }.padding(h: infoInset).pixelCenter().busy(operation == "palette")
                         Description(text: l10n(data.hasFile ? "EditTheme.SelectUpdatedFileDesc" : "EditTheme.SelectFileDesc"))
                     }.padding(top: 10, bottom: 20).fillWidth()
                 }

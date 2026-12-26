@@ -62,7 +62,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             "search": .bool(!searchHidden), "customActions": customActionFacts(customActions),
             "preview": .bool(chatInteraction.mode == .preview), "pinnedMode": .bool(chatInteraction.mode == .pinned),
             "botForum": .bool((presentation.mainPeer as? TelegramUser)?.botInfo?.flags.contains(.hasForum) == true),
-            "thread": .bool(presentation.chatLocation.threadId != nil),
+            "thread": .bool(presentation.chatLocation.threadId != nil), "single": .bool(chatInteraction.interactionContext.layout == .single),
             "plugin": number(pluginHeader?.view.frame.width),
             "topic": .bool(avatarHidden), "titled": .bool(measuredTitle != nil),
             "companions": .int(loomCompanions.count),

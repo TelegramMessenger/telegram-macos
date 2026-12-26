@@ -28,7 +28,7 @@ component TonInfo(title, text) {
         }
         TintedRichLabel(spans: markdown.spans(text, ["bold": ["weight": "regular"], "link": ["size": 14, "weight": "medium"]]), font: 13)
             .textAlign(.center).onLink { emit("link", url) }.fillWidth().id("ton-text")
-    }.padding(h: pageInset, v: 10).fillWidth() }.fillWidth()
+    }.padding(h: infoInset, v: 10).fillWidth() }.fillWidth()
 }
 
 InfoSheet(card: true, bottom: 0, blocks: [
@@ -50,7 +50,7 @@ InfoSheet(card: true, bottom: 0, blocks: [
                 }.frame(width: 80, height: 80) }.clip().id("promo-icon")
             }.fillWidth().pixelCenter("round")
         } else {
-            TonInfo(title: l10n("Monetization.Intro.Info.Title", "#"), text: l10n("Monetization.Intro.Info.Text")).margin(h: pageInset)
+            TonInfo(title: l10n("Monetization.Intro.Info.Title", "#"), text: l10n("Monetization.Intro.Info.Text")).margin(h: infoInset)
         }
     }
 }

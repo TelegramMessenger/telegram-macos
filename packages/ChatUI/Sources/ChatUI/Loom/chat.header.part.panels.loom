@@ -92,7 +92,7 @@ component HeaderActions(p, width, ns) {
 component HeaderRestartTopic(ns) {
     ZStack {
         Label(text: l10n("ChatHeader.RestartTopic"), role: .primary).lineLimit(1).id(ns + "title")
-    }.pixelCenter("round").fillWidth().fillHeight().padding(h: pageInset)
+    }.pixelCenter("round").fillWidth().fillHeight().padding(h: infoInset)
         .pressOpacity(0.8)
         .id(ns + "restart-topic")
         .accessibility(l10n("ChatHeader.RestartTopic"), role: "button")

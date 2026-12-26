@@ -53,32 +53,14 @@ extension Peer {
         }
     }
 
-    public func isRestrictedChannel(_ contentSettings: ContentSettings) -> Bool {
-        if let restrictionInfo = self.restrictionInfo {
-            for rule in restrictionInfo.rules {
-                #if APP_STORE || STABLE || BETA
-                if rule.appliesTo(platform: "ios", contentSettings: contentSettings), rule.reason != "sensitive", !contentSettings.ignoreContentRestrictionReasons.contains(rule.reason) {
-                    return true
-                }
-                #endif
-            }
-        }
-        return false
-    }
-    
-    
     public func restrictionText(_ contentSettings: ContentSettings?) -> String? {
-        guard let restrictionInfo = self.restrictionInfo, self.isRestrictedChannel(contentSettings ?? .default) else { return nil }
-        for rule in restrictionInfo.rules {
-            if rule.appliesTo(platform: "ios", contentSettings: contentSettings ?? .default),
-               rule.reason != "sensitive",
-               contentSettings?.ignoreContentRestrictionReasons.contains(rule.reason) != true {
-                return rule.text
-            }
-        }
+        #if APP_STORE || STABLE || BETA
+        return restrictionText(platform: "ios", contentSettings: contentSettings ?? .default)
+        #else
         return nil
+        #endif
     }
-    
+
     public var botInfo: BotUserInfo? {
         return (self as? TelegramUser)?.botInfo
     }

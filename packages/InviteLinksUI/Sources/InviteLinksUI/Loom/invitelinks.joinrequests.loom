@@ -4,6 +4,7 @@ meta ready = "data"
 meta search = "searching"
 meta rightButton = "bar"
 meta priority = "medium"
+meta host = "InviteLinksUI.InvitePage"
 requires account, peerId
 
 import app
@@ -128,7 +129,7 @@ component RequestRow(request) {
 FillScreen(bottom: 0) {
     if data != nil && data.hasChat {
         if hasRequests() {
-            SectionGap().frame(height: searching ? 80 : 6)
+            Spacer().frame(height: searching ? 80 : 6)
             let requests = pendingRequests()
             let awaitingPage = count(requests) == 0 && moreMatches()
             if searchQuery() != "" && (matches?.query != query || !matches.loaded || awaitingPage) {
@@ -144,7 +145,7 @@ FillScreen(bottom: 0) {
                     }.fillWidth()
                 }.frame(maxWidth: 640).alignSelf(.center)
             }
-            SectionGap().frame(height: 12)
+            Spacer().frame(height: 12)
         } else if data.loaded {
             Label(text: l10n(data.broadcast ? "RequestJoin.List.Empty2.Channel" : "RequestJoin.List.Empty2.Group"), role: .secondary)
                 .textAlign(.center).padding(16).fillWidth().id("empty")

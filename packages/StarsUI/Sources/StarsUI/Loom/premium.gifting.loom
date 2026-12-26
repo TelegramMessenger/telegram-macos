@@ -252,7 +252,7 @@ ZStack(alignment: .topLeading) {
             GiftHeader()
             SectionGap()
             Label(text: recipientText(), role: .text).markdown().textAlign(.center)
-                .padding(h: pageInset, top: 3, bottom: 3).fillWidth().aboveNatives().id("recipient-message")
+                .padding(h: infoInset, top: 3, bottom: 3).fillWidth().aboveNatives().id("recipient-message")
             if !gifted { GiftBoosts().aboveNatives().id("gift-boosts") }
             SectionGap()
             if !gifted {

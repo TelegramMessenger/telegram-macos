@@ -6,15 +6,6 @@ import SwiftSignalKit
 import TelegramCallsCore
 import TelegramUtils
 
-extension DesktopCaptureSelection {
-    func deliver(to select: @escaping (DesktopCaptureSelection) -> Void) {
-        switch self {
-        case .desktop: select(self)
-        case .camera: Platform.current.captureDevices.afterCameraPreviewChanges { select(self) }
-        }
-    }
-}
-
 final class DesktopCaptureSession {
     private lazy var microphone = DesktopCapturerMicrophoneLayer()
     private struct Access: Equatable {
@@ -55,8 +46,6 @@ final class DesktopCaptureSession {
         subscribe()
         push()
     }
-
-    func setVisible(_ visible: Bool) { visibility.set(visible) }
 
     private func poll(every interval: Double, _ tick: @escaping (DesktopCaptureSession) -> Void) {
         let step = Signal<NoValue, NoError> { [weak self] subscriber in
@@ -170,20 +159,14 @@ final class DesktopCaptureSession {
     }
 
     func followVisibility(of window: HandlerWindow) {
-        disposables.add(window.exposure.start(next: { [weak self, weak window] _ in
-            if let window { self?.updateVisibility(of: window) }
-        }))
+        disposables.add(window.exposure.start(next: { [weak self] in self?.visibility.set($0) }))
     }
 
-    func updateVisibility(of window: PlatformWindow) {
-        self.setVisible(window.isExposed)
-    }
-
-    func complete(_ value: Value, select: @escaping (DesktopCaptureSelection, Bool) -> Void) {
+    func complete(_ value: Value, select: (DesktopCaptureSelection, Bool) -> Void) {
         guard case let .record(result) = value,
               let selected = result["id"]?.asString.flatMap(source),
               let microphone = result["microphone"] else { return }
-        selected.deliver { select($0, microphone.isTruthy) }
+        select(selected, microphone.isTruthy)
     }
 }
 

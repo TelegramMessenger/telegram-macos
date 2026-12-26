@@ -103,7 +103,7 @@ public final class AnalyticsMediaEditJourney: AnalyticsFlowJourney {
             pendingMode = nil
             pendingEntry = nil
             replacementCount += 1
-            flow?.set(replacementCount: Self.bucket(replacementCount))
+            flow?.set(replacementCount: replacementCount == 1 ? ._1 : replacementCount < 4 ? ._2_3 : ._4_plus)
             flow?.step(.applyReplacement)
         }
     }
@@ -140,7 +140,7 @@ public final class AnalyticsMediaEditJourney: AnalyticsFlowJourney {
             if retryPending {
                 retryPending = false
                 retryCount += 1
-                flow?.set(retryCount: Self.retryBucket(retryCount))
+                flow?.set(retryCount: retryCount == 1 ? ._1 : retryCount < 4 ? ._2_3 : ._4_plus)
                 flow?.step(.retry)
             }
             flow?.set(scheduled: scheduled)
@@ -222,24 +222,6 @@ public final class AnalyticsMediaEditJourney: AnalyticsFlowJourney {
         retryCount = 0
         allowsRetry = false
         editingActive = false
-    }
-
-    private static func bucket(_ count: Int) -> Spec.ReplacementCount {
-        switch count {
-        case 0: return ._0
-        case 1: return ._1
-        case 2...3: return ._2_3
-        default: return ._4_plus
-        }
-    }
-
-    private static func retryBucket(_ count: Int) -> Spec.RetryCount {
-        switch count {
-        case 0: return ._0
-        case 1: return ._1
-        case 2...3: return ._2_3
-        default: return ._4_plus
-        }
     }
 
     deinit {

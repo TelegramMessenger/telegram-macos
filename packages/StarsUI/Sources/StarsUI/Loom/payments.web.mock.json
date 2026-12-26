@@ -11,6 +11,11 @@
       "state": {
         "blocked": true
       }
+    },
+    "failed": {
+      "state": {
+        "failed": true
+      }
     }
   }
 }

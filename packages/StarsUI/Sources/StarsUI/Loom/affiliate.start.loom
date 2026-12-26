@@ -108,5 +108,5 @@ FormPage(ready: data.ready, sections: [
             }
         }
     }
-    SectionGap()
+    Spacer().frame(height: sectionGap)
 }

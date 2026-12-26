@@ -242,7 +242,7 @@ public enum LoomSkinHost {
     }
     private static func present(_ presentation: LoomRecord, stack: [LoomScreenHost], screen id: String, in window: HandlerWindow, animated: Bool? = nil) -> Bool {
         guard let root = stack.first, canPresentBox(in: window), let bounds = window.contentHost?.bounds else { return false }
-        root._frameRect = bounds
+        root._frameRect = bounds; root.loadViewIfNeeded()
         let navigation = LoomNavigationHost(root, window)
         navigation._frameRect = bounds; navigation.containerView.frame = bounds
         navigation.doSomethingOnEmptyBack = { [weak navigation] in navigation?.modal?.close() }
