@@ -13,6 +13,11 @@ final class PeerDisplayTests: XCTestCase {
         XCTAssertEqual(peerDisplayLetters(user(firstName: nil, lastName: "Example")), ["E"])
     }
 
+    func testThePhotosOfAPersonAreKeptForEachAccount() {
+        _ = updateCachedPeerPhotos(account: AccountRecordId(rawValue: 1), peerId: group, photos: [], cachedData: nil)
+        XCTAssertEqual([1, 2].map { cachedPeerPhotos(account: AccountRecordId(rawValue: $0), peerId: group) != nil }, [true, false])
+    }
+
     func testNamelessUsersUseTheLocalizedDeletedUserInitial() {
         let name = TelegramUtils.L.peer.deletedUser
         let expected = name.isEmpty ? [] : [name.prefix(1).uppercased()]

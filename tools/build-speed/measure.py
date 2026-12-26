@@ -103,7 +103,11 @@ def build(folder, output, extra, package):
 
 
 def count_swiftpm(text):
-    steps = re.findall(r"^\[\d+/\d+\] (Compiling|Emitting module|Linking) (\S+)(?: (\S+\.swift))?", text, re.M)
+    steps = re.findall(
+        r"^\[\d+/\d+\] (Compiling|Emitting module|Linking) (\S+)(?: (\S+\.swift))?[ \t]*\r?$",
+        text,
+        re.MULTILINE,
+    )
     built = [] if steps else re.findall(r"^\[\d+\s/\s\d+\] (\S+)$", text, re.M)
     if built:
         links = list(dict.fromkeys(name.removesuffix("-product") for name in built if name.endswith("-product")))

@@ -653,12 +653,12 @@ component SettingsRootHeader(title, modal = false, sidebar = false, smooth = fal
             }.frame(width: 32, height: 32).justify(.center).pressScale(1.03).margin(leading: 10, top: 6)
                 .onTap { emit("open", "dismissModal") }.id("close-settings").accessibility(l10n("Navigation.Close"), role: "button")
         } else if sidebar {
-            ZStack(alignment: .bottomLeading) { SettingsRootQrButton() }.padding(leading: 10, bottom: 1).frame(height: 40).fillWidth()
+            ZStack(alignment: .bottomLeading) { SettingsRootQrButton() }.padding(leading: 10, bottom: 3).frame(height: 40).fillWidth()
         }
         ZStack(alignment: .top) {
             AccountHeaderTitle(title: title, smooth: smooth).margin(top: 14).id("title")
         }.frame(height: 40).fillWidth()
-        ZStack(alignment: .bottomTrailing) { SettingsRootEditButton() }.padding(trailing: 10).frame(height: 40).fillWidth()
+        ZStack(alignment: .topTrailing) { SettingsRootEditButton().margin(top: 7) }.padding(trailing: 10).frame(height: 40).fillWidth()
         HStack(spacing: 0) {
             if !sidebar || modal { SettingsRootQrButton().margin(leading: 10) }
             ZStack {

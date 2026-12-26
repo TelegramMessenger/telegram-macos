@@ -41,6 +41,7 @@ state storyLoading = 0
 state tokens = [:]
 
 func isAllLoading(list) = count(list) > 0 && all(list, r => r.kind == "loading")
+func hasLocalRows(list) = any(list, r => r.rowSource == "local" || r.rowSource == "saved" || r.kind == "topic")
 func writingIdsOf(list) = map(slice(list, 0, 12), r => r.kind != "loading" && r.kind != "separator" ? r.id : "")
 
 func sizedRow(r) = r.kind == "separator" && tokens.searchSectionHeight != nil ? mergeRecord(r, ["height": tokens.searchSectionHeight])
@@ -55,7 +56,7 @@ func peerPhoto() = tokens.searchPhoto ?? 36
 
 func rebuildResults(keepPreviousOnLoading) {
     let built = sizedRows(logic.buildRows(raw, revealed, channelsRevealed, excludedAds, excludeAllAds))
-    if keepPreviousOnLoading && isAllLoading(built) && count(results) > 0 && !isAllLoading(results) {
+    if keepPreviousOnLoading && isAllLoading(built) && count(results) > 0 && !isAllLoading(results) && !hasLocalRows(results) {
         return
     }
     showingPrevious = false
@@ -103,11 +104,12 @@ func evalSnapshot(snapshot, keepsRows) {
     } else {
         built = sizedRows(logic.buildRows(snapshot, revealed, channelsRevealed, excludedAds, excludeAllAds))
     }
-    if keepsRows && isAllLoading(built) {
+    if keepsRows && isAllLoading(built) && !hasLocalRows(results) {
         emit("evalResult", true, [])
         return
     }
     showingPrevious = false
+    if !isAllLoading(built) { results = built }
     emit("evalResult", false, built)
 }
 

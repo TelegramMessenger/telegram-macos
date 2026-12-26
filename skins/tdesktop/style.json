@@ -135,6 +135,7 @@
     "callBarInset": 0,
     "bubbleRadius": 16,
     "bubbleRadiusSmall": 6,
+    "bubbleLinkUnderline": 0,
     "metaFontSize": 13,
     "nameFontWeight": 600,
     "groupNamePalette": 1,

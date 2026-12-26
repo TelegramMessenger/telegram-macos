@@ -104,6 +104,8 @@ enum L {
 
     enum statusBar {
         static var activate: String { Localization.translate(key: "StatusBar.Activate", hash: 0x5b4099d2c34aecfd) }
+        static var disableNotifications: String { Localization.translate(key: "StatusBar.DisableNotifications", hash: 0x20964a9fa878b23c) }
+        static var enableNotifications: String { Localization.translate(key: "StatusBar.EnableNotifications", hash: 0xc629c10b63c9cdf2) }
         static var hide: String { Localization.translate(key: "StatusBar.Hide", hash: 0x50bf7ff1b91ab585) }
         static var quit: String { Localization.translate(key: "StatusBar.Quit", hash: 0x7e10ac13536db748) }
     }

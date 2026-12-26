@@ -73,6 +73,20 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.assertIn("de.lproj", result.stderr)
         self.assertIn(":2: duplicate localization key 'ShareExtension.Label' already defined on line 1", result.stderr)
 
+    def test_a_text_with_the_name_of_a_plural_is_rejected(self):
+        plural = '"Poll.Votes_one" = "%d vote";\n"Poll.Votes_other" = "%d votes";\n'
+        for source, line in (
+            (plural + '"Poll.Votes" = "Votes";\n', 3),
+            ('"Poll.Votes" = "Votes";\n' + plural, 1),
+            (plural + '// l10n-accessor: title\n"Poll.Votes" = "Votes";\n', 4),
+        ):
+            with self.subTest(source=source):
+                self.catalog(source)
+                result = self.run_tool("gen", "--check", expected=1)
+                self.assertIn(f"Localizable.strings:{line}: 'Poll.Votes' is also the name of the plural 'Poll.Votes_other'", result.stderr)
+        self.catalog(plural + '"Poll.VotesTitle" = "Votes";\n')
+        self.run_tool("gen", "--check")
+
     def test_localization_hash_matches_prehashed_localization_constants(self):
         # the same keys and hashes are asserted against the runtime table in packages/Localization/Tests/LocalizationTests/PrehashedLocalizationTests.swift
         for key, expected in (

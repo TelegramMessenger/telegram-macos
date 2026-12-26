@@ -61,7 +61,7 @@ func buildPeerPhotoGalleryEntries(
 }
 
 func peerPhotosGalleryEntries(context: any AccountContextProtocol, peerId: PeerId, firstStableId: AnyHashable) -> Signal<(entries: [GalleryEntry], selected:Int, publicPhoto: TelegramMediaImage?), NoError> {
-    var isLoading: Bool = !hasCachedPeerPhotos(peerId: peerId)
+    var isLoading: Bool = cachedPeerPhotos(account: context.account.id, peerId: peerId) == nil
     let photosSignal: Signal<[TelegramPeerPhoto], NoError> = peerPhotos(context: context, peerId: peerId, force: true)
     let peerSignal: Signal<Peer, NoError> = context.account.postbox.loadedPeerWithId(peerId)
     let cachedDataSignal: Signal<CachedPeerData?, NoError> = getCachedDataView(peerId: peerId, postbox: context.account.postbox) |> take(1)

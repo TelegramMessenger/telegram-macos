@@ -109,7 +109,7 @@ component EdgeEffect(e) {
 func navLabel(id) = id == "scroller" ? l10n("VoiceOver.Common.ScrollToBottom") :
     id == "mentions" ? l10n("VoiceOver.Common.Mentions") :
     id == "reactions" ? l10n("VoiceOver.Common.UnreadReactions") :
-    l10n("VoiceOver.Chat.PollVotes")
+    l10n("VoiceOver.Common.PollVotes")
 
 func navSpokenCount(button) = button.count <= 0 ? "" :
     button.id != "scroller" ? formatCompactNumber(button.count) :

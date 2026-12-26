@@ -49,7 +49,7 @@ final class StartApp {
     private var memory: MemoryPressureMonitor?
     private var presence: AccountPresence?
     private let spotlights = SpotlightAccounts()
-    private var requestedChat: SpotlightIdentifier?
+    private lazy var searchRequests = SpotlightRequests(context: { [weak self] in self?.context })
     private var signIn: SignIn?
     private var isSaved = false
     private var session: StartContext?
@@ -182,7 +182,11 @@ final class StartApp {
             RestrictedAccountPage.isNeeded(for: account) |> map { (account, $0) }
         } |> deliverOnMainQueue).start(next: { [weak self] in self?.show($0, restricted: $1, first: screen, state: state) }))
         subscriptions.add((accounts.states |> deliverOnMainQueue).start(next: { [spotlights] in spotlights.show($0.accounts.map { $0.1 }, thumbnail: PlatformImage(theme.icons[.appUpdate])) }))
-        Platform.current.searchIndex.onRequest = { [weak self] in self?.open($0) }
+        Platform.current.searchIndex.onRequest = { [searchRequests, window] in
+            Platform.current.application.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            searchRequests.open($0)
+        }
         memory = MemoryPressureMonitor(accounts: { [weak shared] in shared })
         accounts.start()
         Queue.concurrentBackgroundQueue().async { [path = folder.url.path, warn] in
@@ -195,20 +199,6 @@ final class StartApp {
         }
         shared.lock.start(lock)
         notifications = StartNotifications(shared, window: window)
-    }
-
-    private func open(_ request: PlatformSearchRequest) {
-        Platform.current.application.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
-        guard !shared.lock.state.isLocked, case let .open(id, _) = request, let found = parseSpotlightIdentifier(id) else { return }
-        requestedChat = found
-        if context?.account.id == found.recordId { openRequestedChat() } else { shared.switchToAccount(id: found.recordId, action: nil) }
-    }
-
-    func openRequestedChat() {
-        guard let found = requestedChat, let context, context.account.id == found.recordId, main != nil else { return }
-        requestedChat = nil
-        if !open("chat.screen", state: ["peerId": .string(String(found.peerId.toInt64()))]) { warn("the chat of the search result can't be opened") }
     }
 
     private func hideContent(_ hidden: Bool) {
@@ -246,7 +236,7 @@ final class StartApp {
         navigation.view.isHidden = session != nil
         if main == nil { window.rootController = navigation }
         openWaitingLink()
-        openRequestedChat()
+        searchRequests.openWaiting()
         guard context != nil, let screen, !open(screen, state: state) else { return }
         unopened = screen
         warn("\(screen) can't be opened")

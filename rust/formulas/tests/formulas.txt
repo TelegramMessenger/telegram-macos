@@ -1,0 +1,196 @@
+\\big(\\Bigl[\\biggm|\\Biggr)
+\\hat{\\sum_i}
+\\quad
+\\displaystyle
+1+\\textcolor{red}{2}+3
+\\color{#ff0000}{1}=5
+\\color{blue}1+2
+\\colorbox{yellow}{12}=5
+1^{\\color{red}{2}}
+1^{2}
+\\frac{\\textcolor{red}{1}}{2}
+\\frac{1}{2}
+\\sqrt[\\color{red}{3}]{8}
+\\sqrt[3]{8}
+\\textcolor{red}{1}^2
+1^2
+\\pi*r^2
+\\pi *r^2
+\\alphaж
+\\alpha ж
+\\operatorname*{ab}_1
+\\operatorname* {ab}_1
+\\operatorname{ab}_1
+1\\not=2
+1\\neq 2
+1 \\not = 2
+1\\not<2
+1\\nless 2
+1\\not>2
+1\\ngtr 2
+1\\not\\leq 2
+1\\nleq 2
+1\\not\\ge 2
+1\\ngeq 2
+1\\not\\mid 2
+1\\nmid 2
+\\not\\exists 1
+\\nexists 1
+1\\not\\in 2
+1\\notin 2
+\\not
+\\not1
+\\not e
+\\not i
+\\not\\alpha
+\\(command){1}2
+1\\impliedby 2
+1\\Longleftarrow 2
+1\\bmod 2
+\\dbinom{1}{2}+\\tbinom{3}{4}
+\\binom{1}{2}+\\binom{3}{4}
+1\\thinspace 2
+1\\,2
+1\\(name) 2
+\\begin{matrix}(sum)\\\\3\\end{matrix}
+1&\\begin{matrix}2\\\\3\\end{matrix}\\cr 4&5
+&
+\\cr
+\\begin{matrix}{x\\\\y\\\\z\\end{matrix}
+\\begin{smallmatrix}-\\frac12\\\\\\frac34\\end{smallmatrix}
+\\begin{matrix}\\scriptstyle-\\frac12\\\\\\scriptstyle\\frac34\\end{matrix}
+\\begin{array}{cc}1&2\\\\3&4\\end{array}
+\\begin{matrix}1&2\\\\3&4\\end{matrix}
+\\left(\\begin{array}{ll}1&2\\\\33&4\\end{array}\\right)
+\\left(\\begin{matrix*}[l]1&2\\\\33&4\\end{matrix*}\\right)
+\\begin{array}{lr}1&1\\\\22&22\\end{array}
+\\begin{equation}1=2\\end{equation}
+\\begin{gather}1=2\\end{gather}
+\\begin{array}1\\end{array}
+\\begin{array}{p{1cm}}1\\end{array}
+\\overset{1}{2}
+\\stackrel{1}{2}
+\\underset{1}{2}
+\\xrightarrow{1}
+\\xleftarrow[2]{1}
+3^{\\overset{1}{2}}
+2=^13
+2\\\\3
+2\\overset{1}{=}3
+2\\underset{1}{=}3
+2\\xrightarrow{1}3
+2\\overset{1}{+}3
+2\\bmod 3
+1\\(space)2
+\\boxed{12}
+\\begin{cases}1&2\\\\[4pt]3&4\\end{cases}
+\\begin{cases}1&2\\\\3&4\\end{cases}
+\\begin{aligned}1&=2\\\\[-0.5 ex]3&=4\\end{aligned}
+\\begin{aligned}1&=2\\\\3&=4\\end{aligned}
+\\substack{1\\\\[.2em]2}
+\\substack{1\\\\2}
+\\begin{matrix}1\\\\[2]\\end{matrix}
+\\begin{matrix}1\\\\[2,3]\\end{matrix}
+1\\\\[4pt]2
+\\begin{matrix*}[2]\\end{matrix*}
+\\begin{pmatrix*}(argument)1\\\\222\\end{pmatrix*}
+\\begin{pmatrix}[r]\\end{pmatrix}
+\\sqrt [3]{8}
+\\text {if }1
+\\text{if }1
+\\sqrt 
+\\sqrt{}
+\\text{non-negative: a/b, c}
+\\text{a\nb~c}
+\\textrm{for all }1
+\\textbf{1 2}
+\\textbf{总和}=5
+\\mathrm{a b}
+\\operatorname{arg\\,max}1
+1\\ 2
+\\left(character)(1\\right)
+\\left(1\\right)
+\\text{(character)}
+a\\&b
+𝑎&𝑏
+\\text{R\\&D}
+R&D
+\\begin{matrix}\\&&2\\end{matrix}
+&2
+\\therefore 1\\because 2
+a\\:b
+a\\>b
+1,\\dots,2
+1,\\ldots,2
+1+\\dotsb+2
+1+\\cdots+2
+\\lvert 1\\rvert
+\\lVert 1\\rVert
+\\left\\lVert\\frac12\\right\\rVert
+\\left\\|\\frac12\\right\\|
+\\left\\lvert\\frac12\\right\\rvert
+\\left|\\frac12\\right|
+\\begin{align*}1&=2\\\\3&=4\\end{align*}
+\\begin{align}1&=2\\end{align}
+\\begin{aligned}1&=2\\end{aligned}
+\\begin{gather*}1\\\\2\\end{gather*}
+\\begin{gather}1\\\\2\\end{gather}
+\\piq́+2
+\\pi+2
+$$1+2$$
+\\[1+2\\]
+ \n\\[1+2\\]　
+$1+\\frac12$
+\\(1+\\frac12\\)
+	$1+\\frac12$ 
+\\textstyle 1+\\frac12
+{1\\choose 2}
+\\binom{1}{2}
+\\overline{\\overline{1-}^{2-}}_{3-}
+\\underline{\\hat{1-}^{2-}}_{3-}
+1^23^4-\\frac{1-}{2-}
+\\sqrt[3-]{1-}+\\left(-2-\\right)
+\\begin{matrix}-1&2-\\\\3-4&f'\\end{matrix}
+\\begin{aligned}a&xy\\\\b&zt^2\\end{aligned}
+\\hat{\\hat{\\sqrt[xy]{x}}}^2
+1\\frac{2}{34}
+\\frac{1+2}{3}
+1\\boxed{\\frac{2}{34}}
+1 \\atop 2
+\\sqrt[3]{1}
+\\sqrt[12+3]{x}
+1^2_3
+\\int_0^1x
+\\sum^{1^{2^3}}_{4_5}
+\\sum^1_2
+1\\overrightarrow{234}
+\\(command){123456}
+\\wide(command){123456}
+\\left(\\begin{matrix}1\\\\2\\\\3\\end{matrix}\\right.
+\\underline{1}
+\\frac{1}{33}
+\\sqrt{1}
+\\overrightarrow{123456}
+x^2
+x_1
+x^2_1
+\\frac{1}{3}
+1 \\atop 3
+\\overline{1}
+\\sum_{i=0}^{n} i^2
+\\int_0^\\infty e^{-x}dx
+\\left(\\frac{\\frac{a}{b}}{c}\\right)
+\\left/\\begin{matrix}1\\\\2\\\\3\\\\4\\\\5\\\\6\\\\7\\\\8\\\\9\\\\0\\end{matrix}\\right/
+E = mc^2
+\\frac{a + b}{c}
+\\frac{a
+\\nothing{b}
+E=mc^2
+$x^2$
+\\(a+b\\)
+see $E=mc^2$ now
+y^3
+a_b
+\\(x\\)
+\\(y\\)
+$$

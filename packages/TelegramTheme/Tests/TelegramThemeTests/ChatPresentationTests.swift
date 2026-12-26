@@ -35,6 +35,16 @@ final class ChatPresentationTests: XCTestCase {
         XCTAssertEqual(media.waveformForeground, presentation.colors.waveformForeground)
         XCTAssertIdentical(media.playThumb, presentation.icons[.chatMusicPlay])
     }
+
+    func testASkinShowsBubbleLinksWithoutALine() {
+        defer { MessageBubbleStyle.apply(.standard) }
+        let palette = PaletteFile.patched(dayClassicPalette, hexColors: ["linkBubble_outgoing": "#000000", "textBubble_outgoing": "#000000"])
+        let chat = TelegramChatColors(palette, true)
+        XCTAssertTrue(chat.bubble(true, true).strokeLinks)
+        MessageBubbleStyle.apply(MessageBubbleStyle(tokens: ["bubbleLinkUnderline": 0], tail: nil))
+        XCTAssertFalse(chat.bubble(true, true).strokeLinks)
+        XCTAssertTrue(chat.bubble(false, true).strokeLinks)
+    }
     private func bytes(_ image: LoomPixelImage) -> Data? {
         #if canImport(AppKit)
         return image.dataProvider?.data as Data?

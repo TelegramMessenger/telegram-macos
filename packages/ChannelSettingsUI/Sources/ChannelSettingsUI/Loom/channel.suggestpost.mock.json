@@ -4,6 +4,8 @@
   "scenarios": {
     "off": {"libraries": {"peers.peer": {"directMessages": false, "paidMessageStars": 500}}},
     "free": {"libraries": {"peers.peer": {"directMessages": true, "paidMessageStars": 0}}},
-    "loading": {"libraries": {"peers.peer": null}}
+    "loading": {"libraries": {"peers.peer": null}},
+    "saving": {"libraries": {"chats.setDirectMessages": {"value": null, "delayMs": 1000000}}},
+    "refused": {"libraries": {"chats.setDirectMessages": {"error": "failed"}}}
   }
 }

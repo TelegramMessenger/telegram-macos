@@ -44,8 +44,6 @@ final class EditingSessionEditorAPITests: XCTestCase {
 
         session.isEditable = false
         XCTAssertFalse(session.isEditable)
-        session.isSelectable = false
-        XCTAssertFalse(session.isSelectable)
         (session.layout.lineLimit, session.layout.truncatesTail) = (1, true)
         XCTAssertEqual(session.layout.lineLimit, 1)
         XCTAssertTrue(session.layout.truncatesTail)

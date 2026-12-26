@@ -174,15 +174,19 @@ final class DragSurfaceTests: XCTestCase {
         XCTAssertEqual(view.runtime.value(of: "clicks")?.asInt, 0)
     }
 
-    func testAvatarDefersTapAndFivePointDragConsumesWithoutClick() throws {
+    func testAvatarClickHoldAndFivePointDragAreExclusive() throws {
         let view = try view("""
         state clicks = 0
+        state previews = 0
         Rect().frame(width: 50, height: 50).background(.accent).id("avatar").onTap { clicks = clicks + 1 }
+            .onLongPress { previews = previews + 1 }
         """)
         let element = try XCTUnwrap(view.element(id: "avatar"))
         let surface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: element))
         let point = try XCTUnwrap(surface.frame).origin + CGPoint(x: 20, y: 20)
         let plugin = ChatListFolderLoomPointer()
+        var hold: DispatchWorkItem?
+        plugin.scheduleHold = { hold = $1 }
         var starts = 0
         var cancels = 0
         plugin.candidate = { _ in .init(avatar: surface, decorations: [], eligible: { true }, begin: { _, _ in
@@ -198,11 +202,20 @@ final class DragSurfaceTests: XCTestCase {
         XCTAssertEqual(view.runtime.value(of: "clicks")?.asInt, 1)
         XCTAssertTrue(plugin.mouseDown(view, at: point, event: event))
         XCTAssertTrue(plugin.mouseDragged(view, at: point + CGPoint(x: 5, y: 0)))
+        hold?.perform()
         XCTAssertEqual(starts, 1)
+        XCTAssertEqual(view.runtime.value(of: "previews")?.asInt, 0)
         XCTAssertTrue(plugin.mouseUp(view, at: point))
         XCTAssertEqual(view.runtime.value(of: "clicks")?.asInt, 1)
         plugin.detach(view)
         XCTAssertEqual(cancels, 1)
+        XCTAssertTrue(plugin.mouseDown(view, at: point, event: event))
+        try XCTUnwrap(hold).perform()
+        XCTAssertTrue(plugin.mouseDragged(view, at: point + CGPoint(x: 5, y: 0)))
+        XCTAssertTrue(plugin.mouseUp(view, at: point))
+        XCTAssertEqual(starts, 1)
+        XCTAssertEqual(view.runtime.value(of: "previews")?.asInt, 1)
+        XCTAssertEqual(view.runtime.value(of: "clicks")?.asInt, 1)
     }
 }
 

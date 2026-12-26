@@ -1,5 +1,6 @@
 meta analyticsPeer = "peerId"
 requires account, peerId
+meta host = "StatisticsUI.StatisticsPage"
 import "./statistics.overview.loom"
 title "ChannelStats.Title"
 meta analytics = "peer_info.stats"

@@ -61,14 +61,8 @@ func paidAvailable() = data.kind == "channel" && data.gigagroup != true && data.
 func slowAfterBoosts() = data.kind == "group" || (deferChanges && data.kind == "channel" && data.gigagroup != true)
 func boostsVisible() = sendRestricted(deferChanges ? slowSeconds() : data.kind == "channel" ? data.slowMode ?? 0 : 0)
 func kickedText() = (data.kickedCount ?? 0) > 0 ? str(data.kickedCount) : ""
-func commissionText() = str((data.commissionPermille ?? 850) / 10)
-func trimFraction(text) {
-    let dot = indexOf(text, ".")
-    let frac = dot < 0 ? "" : substring(text, dot + 1, min(count(text), dot + 3))
-    let clean = endsWith(frac, "0") ? (endsWith(substring(frac, 0, count(frac) - 1), "0") ? "" : substring(frac, 0, count(frac) - 1)) : frac
-    return dot < 0 ? text : (clean == "" ? substring(text, 0, dot) : substring(text, 0, dot) + "." + clean)
-}
-func paidMessageUsd(stars) = trimFraction(str((stars ?? 0) * 0.013 * (data.commissionPermille ?? 850) / 1000))
+func commissionText() = str((data.commissionPermille ?? 850) / 10) + "%"
+func paidMessageUsd(stars) = amounts.dollars((stars ?? 0) * 0.013 * (data.commissionPermille ?? 850) / 1000)
 func restrictionText(banFlags) = join(map(bannedKinds(banFlags, data.defaultFlags), kind => restrictionTitle(kind)), ", ")
 func exception(id) = find(data.exceptions ?? [], e => e.id == id)
 func exceptionRow(m) = ["id": m.peer.id, "title": peerInfo.title(m.peer), "banFlags": m.ban == nil ? 0 : m.ban.flags, "ban": m.ban]
@@ -289,7 +283,7 @@ SettingsPage(ready: data.ready, sections: [
                 }
             }
         } else if s.id == "price" {
-            Card { PreciseSliderRow(value: (price - 1) / (data.maxStars - 1), id: "price", markers: ["1", str(data.maxStars)], showValue: amounts.starsLabel(price)).id("price") }
+            Card { PreciseSliderRow(value: (price - 1) / (data.maxStars - 1), id: "price", markers: ["1", amounts.stars(data.maxStars, 0)], showValue: amounts.starsLabel(price)).id("price") }
             Footer(text: l10n("ChannelPermission.PaidMessages.Setup.Info", commissionText(), paidMessageUsd(price))).id("priceInfo")
         } else {
             Card {

@@ -98,7 +98,7 @@ func signed() = signOn(localSign, data.signed)
 
 SettingsPage(ready: isReady(data), sections: [
     ["id": "admins", "hidden": !hasAdmins()],
-    ["hidden": !data.canAdd, "gap": 0, "tight": true, "footer": isGroup(data) ? l10n("Admins.GroupDescription") : l10n("Admins.ChannelDescription"), "rows": [
+    ["hidden": !data.canAdd, "tight": true, "footer": isGroup(data) ? l10n("Admins.GroupDescription") : l10n("Admins.ChannelDescription"), "rows": [
         ["kind": "action", "id": "add", "title": l10n("Admins.AddAdmin")]]],
     ["hidden": !hasEvents(data), "tight": true, "footer": antispamShown(data) ? l10n("ChannelAdmins.AggressiveAntiSpam.Info") : nil, "rows": [
         ["kind": "link", "id": "events", "title": l10n("ChannelAdmins.RecentActions")],

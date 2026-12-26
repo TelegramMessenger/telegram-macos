@@ -33,6 +33,8 @@ func stars(value, nanos) {
     return total % 1 == 0 ? formatUnits(total, 0) : formatUnits(replace(fixed(total, 2), ".", ""), 2, 2, 2)
 }
 
+func dollars(value) = abs(value) < 0.01 ? "0" : formatUnits(replace(fixed(value, 9), ".", ""), 9, 2)
+
 func starsLabel(value) = replace(l10nPlural("Star.List.Item.Count", value), str(value), stars(value, 0))
 
 func plain(label) = (startsWith(label, "-") ? "-" : "") + join(map(split(label, decimalSeparator()), part => join(regexFindAll(part, "[0-9]+", 4096) ?? [], "")), ".")

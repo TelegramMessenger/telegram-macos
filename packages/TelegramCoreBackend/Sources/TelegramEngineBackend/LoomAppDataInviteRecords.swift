@@ -1,6 +1,4 @@
-import Foundation
 import LoomCore
-import LoomTelegramAPI
 import Postbox
 import TelegramCore
 
@@ -12,8 +10,8 @@ public enum LoomAppDataInviteRecords {
         switch peer {
         case let .user(user):
             let details: [String: Value] = [
-                "firstName": optionalString(user.firstName), "lastName": optionalString(user.lastName),
-                "phone": optionalString(user.phone), "anonymous": .bool(user.id.isAnonymousSavedMessages),
+                "firstName": .optionalString(user.firstName), "lastName": .optionalString(user.lastName),
+                "phone": .optionalString(user.phone), "anonymous": .bool(user.id.isAnonymousSavedMessages),
             ]
             if avatar != nil { result["user"] = .record(details) } else {
                 result["user"] = true
@@ -26,6 +24,4 @@ public enum LoomAppDataInviteRecords {
         }
         return .record(result)
     }
-
-    private static func optionalString(_ value: String?) -> Value { value.map(Value.string) ?? .null }
 }

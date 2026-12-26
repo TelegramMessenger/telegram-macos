@@ -24,6 +24,7 @@ state currency = "XTR"
 state restrictsTrading = false
 state amountText = ""
 state acceptedText = ""
+state exchanged = nil
 state duration = 172800
 state details = ["giftTitle": "", "giftNumber": nil, "peerTitle": "", "compactPeerTitle": "", "peerId": nil, "slug": "", "minOfferStars": nil, "debug": false]
 state minStarsConfig = nil from account.config("stars_stargift_resale_amount_min")
@@ -87,7 +88,10 @@ on input(id, raw) {
 
 on currencyPicked(code) {
     if code != currency && (code == "XTR" || (code == "TON" && !restrictsTrading)) {
-        if amountText != "" {
+        let typed = amountText
+        if typed == exchanged.to {
+            acceptedText = exchanged.from
+        } else if typed != "" {
             let value = amount(amountText, currency) ?? 0
             let converted = units(value, currency) * conversionRate(currency) / conversionRate(code)
             if code == "TON" {
@@ -97,6 +101,7 @@ on currencyPicked(code) {
                 acceptedText = str(floor(min(converted, 999999999999999999)))
             }
         }
+        exchanged = ["from": typed, "to": acceptedText]
         currency = code
         amountText = acceptedText
         button = buttonFor(amount(amountText, currency))
@@ -190,7 +195,7 @@ Screen {
         }.justify(.center).pixelCenter("round").fillWidth()
     }
     Spacer().frame(height: 10)
-    Header(text: l10n("StarGift.Offer.StarsToOffer"))
+    Header(text: currency == "TON" ? upper(l10n("StarGift.OnchainOffer.GramsToOffer")) : l10n("StarGift.Offer.StarsToOffer")).id("amountHeader")
     GiftOfferAmountFrame {
         let value = amount(amountText, currency) ?? 0
         let estimate = fiatEstimate(units(value, currency), rate(currency))
@@ -203,7 +208,7 @@ Screen {
             Label(text: estimate, role: .callout, tone: .secondary).lineLimit(1).priority(1).id("estimate")
         }
     }
-    Footer(text: l10n("StarGift.Offer.AmountHelp", giftLabel()))
+    Footer(text: currency == "TON" ? l10n("StarGift.OnchainOffer.OfferAmountExplanation") + "**" + giftLabel() + "**." : l10n("StarGift.Offer.AmountHelp", giftLabel())).id("amountHelp")
     SectionGap()
     Card {
         SelectorRow(title: l10n("StarGift.Offer.Duration"), value: durationLabel(duration), id: "duration")

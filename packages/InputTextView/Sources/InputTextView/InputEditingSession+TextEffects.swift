@@ -20,8 +20,6 @@ extension InputEditingSession {
 
     public var isEditorDark: Bool { inputView.isDark }
 
-    public var editorTextColor: PlatformColor? { inputView.textColor }
-
     public var caretColor: PlatformColor {
         get { inputView.caretColor }
         set { inputView.caretColor = newValue }
@@ -48,10 +46,6 @@ extension InputEditingSession {
         return layout.lines(in: range).map { PlatformTextFragment(range: $0.range, rect: $0.rect.offsetBy(dx: origin.x, dy: origin.y)) }
     }
 
-    public func characterIndex(at point: NSPoint) -> Int {
-        layout.index(at: NSPoint(x: point.x - inputView.textContainerOrigin.x, y: point.y - inputView.textContainerOrigin.y))
-    }
-
     public func ghost(of range: NSRange? = nil, in rect: NSRect, tint: PlatformColor? = nil, blurs: Bool = false, name: String? = nil) -> LoomTextGhost? {
         let origin = inputView.textContainerOrigin, scale = editorWindow?.backingScaleFactor ?? 2
         let range = range ?? characterRange(intersecting: rect)
@@ -61,7 +55,7 @@ extension InputEditingSession {
     }
 
     public func textColor(at index: Int) -> PlatformColor {
-        .attribute(textStorage.attribute(.foregroundColor, at: index, effectiveRange: nil)) ?? editorTextColor ?? .text
+        .attribute(textStorage.attribute(.foregroundColor, at: index, effectiveRange: nil)) ?? inputView.textColor ?? .text
     }
 
     public func textFont(at index: Int) -> LoomFont {

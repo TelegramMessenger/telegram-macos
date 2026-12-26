@@ -210,3 +210,10 @@ test "tapping the off enable switch enables proxy when enabled has no active ser
     expectCall("proxy.enable", count: 1)
     expectCall("proxy.disable", count: 0)
 }
+
+test "the lines between the servers are as long as the line above them" {
+    expect(element("line").exists == !element("disable").exists)
+    expect(!element("line").exists || element("line:p1").frame.x == element("line").frame.x && element("line:p1").frame.width == element("line").frame.width)
+    expect(!element("line").exists || element("line:p2").frame.x == element("line").frame.x && element("line:p2").frame.width == element("line").frame.width)
+    expect(!element("line:p3").exists)
+}

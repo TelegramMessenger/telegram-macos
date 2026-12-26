@@ -1,4 +1,3 @@
-import Foundation
 import LoomCore
 import LoomTelegramAPI
 import Postbox
@@ -10,16 +9,6 @@ extension LoomAppDataAccountBackend {
         engine.data.subscribe(EngineItem.Peer.SendPaidMessageStars(id: id))
         |> map { fee in LoomAppDataUpdate(fee.map { .record(["value": .integer($0.value), "nanos": .integer($0.nanos)]) } ?? .null) }
         |> distinctUntilChanged(isEqual: { $0.value == $1.value })
-    }
-    func starsRevenue(_ id: PeerId) -> AppDataSignal {
-        let revenue = engine.payments.peerStarsRevenueContext(peerId: id, ton: false)
-        return revenue.state |> map { state in
-            withExtendedLifetime(revenue) {}
-            guard let balances = state.stats?.balances else { return .emptyUpdate }
-            return LoomAppDataUpdate(.record(["available": .integer(balances.availableBalance.amount.value),
-                "current": .integer(balances.currentBalance.amount.value), "overall": .integer(balances.overallRevenue.amount.value),
-                "withdrawEnabled": .bool(balances.withdrawEnabled), "nextWithdrawalAt": .optionalInt(balances.nextWithdrawalTimestamp)]))
-        } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
     }
     func sendGiftOffer(_ requestWrite: LoomWriteRequest, _ call: LoomCall) {
         guard case .sendGiftOffer(let inputPeerId, let inputSlug, let inputCurrency, let inputAmount, let inputDuration, let inputFee) = requestWrite.fields else { return }

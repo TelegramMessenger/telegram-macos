@@ -68,11 +68,12 @@ test "forum includes topics, strips banReadMessages on completeRights and format
     expect(element("perm.262144").exists)
     expect(!element("convert").exists)
     expect(!element("restrictBoosters").exists)
-    expect(contains(element("priceInfo").text, "85.5"))
-    expect(contains(element("priceInfo").text, "5.55$"))
+    expect(contains(element("priceInfo").text, "85.5%"))
+    expect(contains(element("priceInfo").text, formatNumber(5.55) + "$"))
+    expect(paidMessageUsd(100000) == formatNumber(1111.5))
 
     handle("update", args: ["price", 1])
-    expect(contains(element("priceInfo").text, "111.15$"))
+    expect(contains(element("priceInfo").text, formatNumber(111.15) + "$"))
     expectCall("peers.setPaidMessagePrice", args: ["42", 10000])
 
     tap("perm.262144")
