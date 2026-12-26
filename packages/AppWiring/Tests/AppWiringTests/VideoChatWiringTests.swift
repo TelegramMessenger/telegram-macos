@@ -93,7 +93,7 @@ final class VideoChatWiringTests: WiringTestCase {
         XCTAssertTrue(AppActions.isRegistered(.callsCorePresentUpgradedConferenceCall))
 
         GroupCallScreenUIHooks.currentCall = { _ in CallSessionInternalId() }
-        context.hooks.joinConference(info, .link(slug: "team"))
+        _ = context.sharedContext.callHost.joinConference(context, info, .link(slug: "team")).startStandalone()
         waitUntil("The question for the call of the link") { questions == [nil] }
     }
 }

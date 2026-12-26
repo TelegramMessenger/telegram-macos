@@ -84,18 +84,6 @@ public extension LoomAppDataAccountHooks {
             let window = context.window, clear = L.peerInfo.confirmClear
             _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).start(next: { confirmLockdownDestructiveAction(for: window, title: clear, information: $0?._asPeer().compactDisplayTitle ?? "", action: clear, completion: done) })
         }
-        callEntry = CallHistory.entry
-        redial = { [weak context] peerId, messageId, conference in
-            context.map { CallHistory.redial(context: $0, peerId: peerId, messageId: messageId, conference: conference) } ?? .fail("failed")
-        }
-        callLogsDirectory = callLogsPath(account: account)
-        callIdentities = GroupCallIdentity.records
-        newConference = { [weak context] create in
-            if let context { showNewCallModal(context: context, create: create) }
-        }
-        joinConference = { [weak context] info, reference in
-            if let context { _ = context.sharedContext.callHost.joinConference(context, info, reference).startStandalone() }
-        }
         previewEmojiPack = { [weak context] ref, remove, confirm in
             context?.showStickerPacks([.emoji(ref)], mode: remove ? .groupRemove : .groupSet, confirmed: confirm)
         }

@@ -32,11 +32,11 @@ let deps: [(String, String)] = [
 let packages: [Package.Dependency] = [
     .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
     .package(name: "Loom", path: "../Loom"),
-    .package(name: "LoomTelegram", path: "../LoomTelegram"),
+    .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
 ]
 let products: [Target.Dependency] = [
-    .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
-    .product(name: "LoomCore", package: "Loom"),
+    .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"), .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
+    .product(name: "LoomCore", package: "Loom"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
     .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
 ]
 let screens: Target = .target(
