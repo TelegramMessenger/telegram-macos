@@ -70,6 +70,28 @@ final class PlatformMediaControlsTests: XCTestCase {
         second.cancel()
     }
 
+    func testCommandDeliveryKeepsItsSnapshotWhenHandlersChange() {
+        let handlers = PlatformMediaCommandHandlers()
+        var calls: [String] = []
+        var lifetime: PlatformObservation? = PlatformBlockObservation { XCTAssertEqual(handlers.count, 2) }
+        weak var released = lifetime
+        let first = handlers.add { [lifetime] _ in calls.append("first"); return lifetime != nil }
+        lifetime = nil
+        var added: PlatformObservation?
+        let second = handlers.add { _ in
+            calls.append("second")
+            first.cancel()
+            added = handlers.add { _ in calls.append("added"); return true }
+            return false
+        }
+        XCTAssertTrue(handlers.send(.play))
+        XCTAssertEqual(calls, ["second", "first"])
+        XCTAssertNil(released)
+        XCTAssertTrue(handlers.send(.pause))
+        XCTAssertEqual(calls, ["second", "first", "added"])
+        withExtendedLifetime(added) { second.cancel() }
+    }
+
     func testTheHeadlessPlatformKeepsWhatIsPublished() throws {
         let controls = try XCTUnwrap(Platform.headless(windows: HeadlessWindows()).mediaControls as? MemoryMediaControls)
         controls.publish(item())
