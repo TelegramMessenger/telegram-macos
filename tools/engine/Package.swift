@@ -11,7 +11,7 @@ let portable: [SwiftSetting] = [
     .swiftLanguageMode(.v5),
     .unsafeFlags(["-Xfrontend", "-import-module", "-Xfrontend", "PortableFoundation", "-suppress-warnings"]),
     .unsafeFlags(["-Xfrontend", "-sil-verify-none"], .when(platforms: [.windows], configuration: .release)),
-    .unsafeFlags(["-Xfrontend", "-disable-incremental-imports"], .when(platforms: [.linux, .windows], configuration: .debug)),
+    .unsafeFlags(["-Xfrontend", "-disable-incremental-imports"], .when(platforms: [.linux, .windows, .android], configuration: .debug)),
 ]
 
 let api: [SwiftSetting] = [
@@ -21,7 +21,7 @@ let api: [SwiftSetting] = [
     .define("TELEGRAM_PAGE_BLOCK_GROUP_API"),
 ]
 
-let commonCrypto = Target.Dependency.target(name: "CommonCrypto", condition: .when(platforms: [.windows, .linux]))
+let commonCrypto = Target.Dependency.target(name: "CommonCrypto", condition: .when(platforms: [.windows, .linux, .android]))
 
 func module(_ name: String, _ dependencies: [Target.Dependency] = [], resources: [Resource] = [], settings: [SwiftSetting] = []) -> Target {
     return .target(name: name, dependencies: dependencies + ["PortableFoundation"], path: "Sources/\(name)", resources: resources, swiftSettings: portable + settings)
@@ -33,6 +33,8 @@ let targets: [Target] = [
         .unsafeFlags(["-L\(nativeLibrary)"]),
         .linkedLibrary("client_native"),
         .linkedLibrary("asound", .when(platforms: [.linux])),
+        .linkedLibrary("aaudio", .when(platforms: [.android])),
+        .linkedLibrary("log", .when(platforms: [.android])),
         .linkedLibrary("ole32", .when(platforms: [.windows])),
         .linkedLibrary("propsys", .when(platforms: [.windows])),
         .linkedFramework("AudioToolbox", .when(platforms: [.macOS])),
@@ -61,7 +63,7 @@ let targets: [Target] = [
             .define("SQLITE_THREADSAFE", to: "1"),
             .define("SQLITE_TEMP_STORE", to: "2"),
             .define("SQLITE_ENABLE_FTS5", to: "1"),
-            .define("HAVE_USLEEP", to: "1", .when(platforms: [.linux, .macOS])),
+            .define("HAVE_USLEEP", to: "1", .when(platforms: [.linux, .macOS, .android])),
             .define("SQLITE_DEFAULT_MEMSTATUS", to: "0"),
             .define("SQLITE_OMIT_LOAD_EXTENSION", to: "1"),
             .define("SQLITE_OMIT_DECLTYPE", to: "1"),

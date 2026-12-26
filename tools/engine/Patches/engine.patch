@@ -891,6 +891,55 @@
      }
  
      func testOldCredentialWithoutTransactionFieldStillAuthenticates() throws {
+--- a/Sources/Postbox/Coding.swift
++++ b/Sources/Postbox/Coding.swift
+@@ -77,7 +77,7 @@
+     var freeWhenDone: Bool
+ 
+     public init(copyOf buffer: MemoryBuffer) {
+-        self.memory = malloc(buffer.length)
++        self.memory = malloc(buffer.length)!
+         memcpy(self.memory, buffer.memory, buffer.length)
+         self.capacity = buffer.length
+         self.length = buffer.length
+@@ -166,16 +166,16 @@
+     public var offset = 0
+     
+     public override init() {
+-        super.init(memory: malloc(32), capacity: 32, length: 0, freeWhenDone: true)
++        super.init(memory: malloc(32)!, capacity: 32, length: 0, freeWhenDone: true)
+     }
+     
+     public init(capacity: Int) {
+-        super.init(memory: malloc(capacity), capacity: capacity, length: 0, freeWhenDone: true)
++        super.init(memory: malloc(capacity)!, capacity: capacity, length: 0, freeWhenDone: true)
+     }
+     
+     public func makeReadBufferAndReset() -> ReadBuffer {
+         let buffer = ReadBuffer(memory: self.memory, length: self.offset, freeWhenDone: true)
+-        self.memory = malloc(32)
++        self.memory = malloc(32)!
+         self.capacity = 32
+         self.offset = 0
+         return buffer
+@@ -202,7 +202,7 @@
+                 }
+                 self.memory = malloc(self.capacity)!
+             } else {
+-                self.memory = realloc(self.memory, self.capacity)
++                self.memory = realloc(self.memory, self.capacity)!
+             }
+         }
+         memcpy(self.memory + self.offset, data + offset, length)
+@@ -220,7 +220,7 @@
+                 }
+                 self.memory = malloc(self.capacity)!
+             } else {
+-                self.memory = realloc(self.memory, self.capacity)
++                self.memory = realloc(self.memory, self.capacity)!
+             }
+         }
+         data.copyBytes(to: self.memory.advanced(by: offset).assumingMemoryBound(to: UInt8.self), count: length)
 --- a/Sources/Postbox/Database.swift
 +++ b/Sources/Postbox/Database.swift
 @@ -85,7 +85,7 @@
@@ -1038,6 +1087,24 @@
                                  continue loop
                              }
                              
+@@ -2587,7 +2611,7 @@
+     init(path: String) {
+         self.path = path
+         self.dirHandle = posix_opendir(path)
+-        self.pathBuffer = malloc(2048).assumingMemoryBound(to: Int8.self)
++        self.pathBuffer = malloc(2048)!.assumingMemoryBound(to: Int8.self)
+     }
+     
+     deinit {
+@@ -2652,7 +2676,7 @@
+     var result = ScanFilesResult()
+     
+     if let dp = posix_opendir(path) {
+-        let pathBuffer = malloc(2048).assumingMemoryBound(to: Int8.self)
++        let pathBuffer = malloc(2048)!.assumingMemoryBound(to: Int8.self)
+         defer {
+             free(pathBuffer)
+         }
 --- a/Sources/Postbox/MediaBoxContent.swift
 +++ b/Sources/Postbox/MediaBoxContent.swift
 @@ -236,7 +236,6 @@
@@ -1231,6 +1298,17 @@
          var timeinfo = posix_tm()
          posix_gmtime_r(&t, &timeinfo)
          self.year = timeinfo.tm_year
+--- a/Sources/Postbox/PeerNameIndexTable.swift
++++ b/Sources/Postbox/PeerNameIndexTable.swift
+@@ -115,7 +115,7 @@
+     }
+     
+     static func encodeArray(_ array: [PeerIdReverseIndexReference]) -> MemoryBuffer {
+-        let buffer = MemoryBuffer(memory: malloc(array.count * 8), capacity: array.count * 8, length: array.count * 8, freeWhenDone: true)
++        let buffer = MemoryBuffer(memory: malloc(array.count * 8)!, capacity: array.count * 8, length: array.count * 8, freeWhenDone: true)
+         let memory = buffer.memory.assumingMemoryBound(to: Int64.self)
+         var index = 0
+         for peerId in array {
 --- a/Sources/Postbox/SqliteValueBox.swift
 +++ b/Sources/Postbox/SqliteValueBox.swift
 @@ -91,7 +91,7 @@
@@ -1405,6 +1483,15 @@
      return tokens
 --- a/Sources/Postbox/TimeBasedCleanup.swift
 +++ b/Sources/Postbox/TimeBasedCleanup.swift
+@@ -171,7 +171,7 @@
+     var subdirectories: [String] = []
+     
+     if let dp = posix_opendir(path) {
+-        let pathBuffer = malloc(2048).assumingMemoryBound(to: Int8.self)
++        let pathBuffer = malloc(2048)!.assumingMemoryBound(to: Int8.self)
+         defer {
+             free(pathBuffer)
+         }
 @@ -420,19 +420,21 @@
                      }
                      
@@ -1443,6 +1530,25 @@
                  
                  print("TimeBasedCleanup: id: \(randomId) performSizeMapping: \(performSizeMapping)")
                  
+--- a/Sources/Postbox/ValueBoxKey.swift
++++ b/Sources/Postbox/ValueBoxKey.swift
+@@ -25,14 +25,14 @@
+     
+     public init(_ value: String) {
+         let data = value.data(using: .utf8, allowLossyConversion: true) ?? Data()
+-        self.memory = malloc(data.count)
++        self.memory = malloc(data.count)!
+         self.length = data.count
+         self.impl = ValueBoxKeyImpl(memory: self.memory)
+         data.copyBytes(to: self.memory.assumingMemoryBound(to: UInt8.self), count: data.count)
+     }
+     
+     public init(_ buffer: MemoryBuffer) {
+-        self.memory = malloc(buffer.length)
++        self.memory = malloc(buffer.length)!
+         self.length = buffer.length
+         self.impl = ValueBoxKeyImpl(memory: self.memory)
+         memcpy(self.memory, buffer.memory, buffer.length)
 --- a/Sources/SwiftSignalKit/Queue.swift
 +++ b/Sources/SwiftSignalKit/Queue.swift
 @@ -49,7 +49,7 @@

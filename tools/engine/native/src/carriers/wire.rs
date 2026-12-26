@@ -12,6 +12,7 @@ use std::{
 
 use mio::{Events, Interest, Poll, Registry, Token, Waker};
 use rustls::{ClientConfig, ClientConnection, pki_types::ServerName};
+#[cfg(not(target_os = "android"))]
 use rustls_platform_verifier::BuilderVerifierExt;
 
 const WAKE: usize = 0;
@@ -75,7 +76,11 @@ fn system_trust() -> Option<Arc<ClientConfig>> {
     static CONFIG: OnceLock<Arc<ClientConfig>> = OnceLock::new();
     if CONFIG.get().is_none() {
         let provider = Arc::new(rustls::crypto::ring::default_provider());
-        let builder = ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().ok()?.with_platform_verifier().ok()?;
+        let builder = ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().ok()?;
+        #[cfg(target_os = "android")]
+        let builder = builder.with_root_certificates(super::android_roots::system()?);
+        #[cfg(not(target_os = "android"))]
+        let builder = builder.with_platform_verifier().ok()?;
         let _ = CONFIG.set(Arc::new(builder.with_no_client_auth()));
     }
     CONFIG.get().cloned()

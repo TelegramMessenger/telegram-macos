@@ -1,6 +1,8 @@
 pub use mtproto_engine_ffi::*;
 
 mod address;
+#[cfg(target_os = "android")]
+mod android_sound;
 mod authenticated_encryption;
 mod bignum;
 pub mod carriers;
