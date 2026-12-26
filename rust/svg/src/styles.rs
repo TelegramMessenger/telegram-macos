@@ -131,10 +131,8 @@ impl<'a> Visitor<'a> for Styles<'a> {
         self.element = Some(name);
         self.sheets.truncate(self.start);
         self.units = 0;
-        let value = |name: &[u8]| {
-            let (_, value) = attributes.iter().find(|attribute| attribute.0 == name)?;
-            Some(decoded(value, true))
-        };
+        let value =
+            |name: &[u8]| Some(decoded(attributes.iter().find(|attribute| attribute.name == name)?.value, true));
         if name == b"g" && (self.pattern_depth > 0 || value(b"id").as_deref() == Some(b"GiftPatterns")) {
             self.pattern_depth += 1;
         }
