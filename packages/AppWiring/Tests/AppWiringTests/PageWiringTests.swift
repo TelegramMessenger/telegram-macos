@@ -214,6 +214,7 @@ final class PageWiringTests: WiringTestCase {
     func testGroupCallsAndFeaturesAreConnectedForEveryApp() {
         AppHooks.install { nil }
         XCTAssertTrue(AppActions.isRegistered(.featureShowSavedToDownloads))
+        XCTAssertTrue(GroupCallRoom.self is any LoomPageBackend.Type && GroupCallSettingsInput.self is any LoomPageBackend.Type)
         XCTAssertNil(GroupCallScreenUIHooks.findRichInput(LoomHostView(frame: .zero), "missing"))
         XCTAssertFalse(FeatureNavigationHooks.hasFeatureModal(.previewSender, nil))
     }

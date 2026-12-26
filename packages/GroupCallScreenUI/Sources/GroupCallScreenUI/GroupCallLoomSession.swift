@@ -125,9 +125,8 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     }
 
     func makeScreen() -> LoomScreenController? {
-        guard let environment = InputDataUIHooks.loomEnvironment(darkAppearance),
-              let register = (data.call.accountContext as? any LoomAppDataAccountProviding)?.loomAppData.callRoom else { return nil }
-        return LoomScreens.controller("calls.groupcall", environment: environment, account: data.call.accountContext, state: ["session": .string(open(register))], native: ["call": self]) as? LoomScreenController
+        guard let environment = InputDataUIHooks.loomEnvironment(darkAppearance) else { return nil }
+        return LoomScreens.controller("calls.groupcall", environment: environment, account: data.call.accountContext, native: ["call": self]) as? LoomScreenController
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
@@ -172,11 +171,11 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         case "playSound":
             if let sound = args.first?.asString { SoundEffectPlay.play(postbox: data.call.accountContext.account.postbox, name: sound) }
         case "showPeerMenu":
-            if args.count == 2, let id = peer(args) { self.showPeerMenu(id, rows: args[1]) }
+            if args.count == 2, let id = args[0].asString.flatMap(peer) { self.showPeerMenu(id, rows: args[1]) }
         case "openPeerInfo":
-            peer(args).map(self.openPeerInfo)
+            args.first?.asString.flatMap(peer).map(self.openPeerInfo)
         case "shareLink":
-            if args.count == 2, let link = args[0].asString { self.shareLink(link, peerIds: Set((args[1].asList ?? []).compactMap { self.peer([$0]) })) }
+            if args.count == 2, let link = args[0].asString { self.shareLink(link, peerIds: Set((args[1].asList ?? []).compactMap { $0.asString.flatMap(peer) })) }
         case "openMicrophoneSettings":
             Platform.current.workspace.openSettings(.microphone)
         case "composerOpened": composerOpened()

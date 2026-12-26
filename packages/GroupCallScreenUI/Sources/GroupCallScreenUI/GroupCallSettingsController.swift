@@ -6,6 +6,7 @@ import InAppSettings
 import InputDataUI
 import LoomUI
 import LoomCore
+import LoomTelegramAPI
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -14,15 +15,16 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 
-public final class GroupCallSettingsInput: LoomScreenLibrary {
-    public let call: PresentationGroupCall
-    public weak var captions: CallCaptionsSession?
-    public let settings: (Signal<Peer?, NoError>, Signal<Peer, NoError>) -> Signal<Value, NoError>
+public final class GroupCallSettingsInput: LoomScreenLibrary, LoomPageBackend {
+    private let call: PresentationGroupCall
+    private weak var captions: CallCaptionsSession?
+    private let settings: Signal<Value, NoError>
+    private let credentials = Promise<GroupCallStreamCredentials?>(nil)
+    private let streamPeer: PeerId?
     private let permission = ValuePromise<Bool?>(nil, ignoreRepeated: true)
     private let permissionDisposable: Disposable
     private var recorder: KeyboardGlobalHandler?
     private var recorded: PushToTalkValue?
-    private var release: (() -> Void)?
 
     init(call: PresentationGroupCall, captions: CallCaptionsSession?, facts: Signal<GroupCallFacts, NoError>, avatars: any LoomPeerAvatarSource) {
         self.call = call
@@ -30,11 +32,14 @@ public final class GroupCallSettingsInput: LoomScreenLibrary {
         let manager = call.sharedContext.accountManager
         let offset = call.accountContext.account.network.getApproximateRemoteTimestamp() - Int32(Date().timeIntervalSince1970)
         permissionDisposable = (KeyboardGlobalHandler.getPermission() |> deliverOnMainQueue).start(next: permission.set)
-        settings = { [permission] peer, account in
-            combineLatest(queue: prepareQueue, facts, Self.named(voiceCallSettings(manager)), peer, account, call.joinAsPeerIdValue, call.displayAsPeers, permission.get())
-            |> map { facts, named, peer, account, joinAs, list, permission -> (Value, [Peer]) in
-                let value = Self.record(facts: facts, settings: named.settings, shortcut: named.shortcut, peer: peer, accountPeer: account, joinAs: joinAs, list: list, permission: permission, timeOffset: offset)
-                return (value, [account] + (list ?? []).map { $0.peer._asPeer() })
+        let engine = call.engine, accountId = engine.account.peerId, chatId = call.peerId
+        streamPeer = call.peer?.groupAccess.isCreator == true ? chatId : nil
+        let people = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: accountId), TelegramEngine.EngineData.Item.Peer.Peer(id: chatId ?? accountId))
+        settings = combineLatest(queue: prepareQueue, facts, Self.named(voiceCallSettings(manager)), people, call.joinAsPeerIdValue, call.displayAsPeers, permission.get())
+            |> mapToSignal { facts, named, people, joinAs, list, permission -> Signal<(Value, [Peer]), NoError> in
+                guard let account = people.0?._asPeer() else { return .complete() }
+                let value = Self.record(facts: facts, settings: named.settings, shortcut: named.shortcut, peer: chatId == nil ? nil : people.1?._asPeer(), accountPeer: account, joinAs: joinAs, list: list, permission: permission, timeOffset: offset)
+                return .single((value, [account] + (list ?? []).map { $0.peer._asPeer() }))
             }
             |> distinctUntilChanged(isEqual: { $0.0 == $1.0 })
             |> deliverOnMainQueue
@@ -42,39 +47,18 @@ public final class GroupCallSettingsInput: LoomScreenLibrary {
                 avatars.update(peers)
                 return value
             }
-        }
+        if let streamPeer { credentials.set(.single(nil) |> then(engine.calls.getGroupCallStreamCredentials(peerId: streamPeer, isLiveStream: false, revokePreviousCredentials: false) |> map(Optional.init) |> `catch` { _ in .single(nil) })) }
     }
 
     deinit {
         permissionDisposable.dispose()
-        release?()
     }
 
     static func open(call: PresentationGroupCall, captions: CallCaptionsSession?, facts: Signal<GroupCallFacts, NoError>, window: PlatformWindow) {
         let presentation = darkAppearance, avatars = LoomPeerAvatars.make(account: call.accountContext.account)
         let input = GroupCallSettingsInput(call: call, captions: captions, facts: facts, avatars: avatars)
         guard let environment = InputDataUIHooks.loomEnvironment(presentation),
-              let provider = call.accountContext as? any LoomAppDataAccountProviding else { return }
-        let manager = call.sharedContext.accountManager
-        let session = provider.loomAppData.activeCall(peerId: call.peerId, creator: call.peer?.groupAccess.isCreator == true, settings: input.settings, captions: input.captionState, edit: { [weak input] edit in
-            guard let input else { return }
-            switch edit {
-            case let .title(title, force): call.updateTitle(title, force: force)
-            case let .identity(id): call.reconnect(as: id)
-            case let .comments(enabled): call.updateMessagesEnabled(isEnabled: enabled)
-            case let .record(on, title, orientation): call.setShouldBeRecording(on, title: on ? title : nil, videoOrientation: on ? orientation : nil)
-            case let .mute(muted): call.updateDefaultParticipantsAreMuted(isMuted: muted)
-            case let .input(value):
-                let mode: VoiceChatInputMode = value == "always" ? .always : value == "pushToTalk" ? .pushToTalk : .none
-                _ = updateVoiceCallSettingsSettingsInteractively(accountManager: manager) { $0.withUpdatedMode(mode) }.start()
-            case let .noise(enabled):
-                _ = updateVoiceCallSettingsSettingsInteractively(accountManager: manager) { $0.withUpdatedNoiseSuppression(enabled) }.start()
-            case let .captions(enabled): input.captions?.setEnabled(enabled, remember: true)
-            case .resetLink: call.resetListenerLink()
-            }
-        }, end: { call.sharedContext.endGroupCall(terminate: true) })
-        input.release = session.close
-        guard let modal = LoomScreens.modal("calls.groupsettings", environment: environment, account: call.accountContext, native: ["source": session.key, "input": input, "images": avatars, "presentation": presentation]) else { return }
+              let modal = LoomScreens.modal("calls.groupsettings", environment: environment, account: call.accountContext, native: ["input": input, "images": avatars, "presentation": presentation]) else { return }
         LoomScreens.present(modal, for: window)
     }
 
@@ -82,13 +66,50 @@ public final class GroupCallSettingsInput: LoomScreenLibrary {
         screen.onPublish = { [weak self, weak screen] in self?.shortcut($0, screen: screen) }
     }
 
-    public func close() { release?() }
-
-    public var captionState: Signal<Value, NoError> {
+    private var captionState: Signal<Value, NoError> {
         guard let captions else { return .never() }
         return combineLatest(captions.isAvailable, captions.state)
             |> map { Value.record(["available": .bool($0), "enabled": .bool($1.isEnabled)]) }
             |> distinctUntilChanged
+    }
+
+    public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        let values: Signal<Value, NoError>
+        switch read.operation {
+        case .groupSettings: values = settings
+        case .groupCaptions: values = captionState
+        case .groupCredentials: values = credentials.get() |> map { $0.map { LoomAppData.streamCredentials(url: $0.url, key: $0.streamKey) } ?? .null }
+        default: return nil
+        }
+        return (values |> deliverOnMainQueue).start(next: { emit(LoomAppDataUpdate($0)) }).dispose
+    }
+
+    public func perform(_ action: LoomActionRequest, _ request: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        func save(_ change: @escaping (VoiceCallSettings) -> VoiceCallSettings) { _ = updateVoiceCallSettingsSettingsInteractively(accountManager: call.sharedContext.accountManager, change).start() }
+        switch action.fields {
+        case let .setGroupTitle(title, force): call.updateTitle(title, force: force)
+        case let .joinGroupAs(id): Int64(id).map { call.reconnect(as: PeerId($0)) }
+        case let .setGroupComments(enabled): call.updateMessagesEnabled(isEnabled: enabled)
+        case let .recordGroup(on, title, portrait): call.setShouldBeRecording(on, title: on ? title : nil, videoOrientation: on ? portrait : nil)
+        case let .muteNewMembers(muted): call.updateDefaultParticipantsAreMuted(isMuted: muted)
+        case let .setInputMode(mode): save { $0.withUpdatedMode(mode == "always" ? .always : mode == "pushToTalk" ? .pushToTalk : .none) }
+        case let .setNoiseSuppression(enabled): save { $0.withUpdatedNoiseSuppression(enabled) }
+        case let .setGroupCaptions(enabled): captions?.setEnabled(enabled, remember: true)
+        case .resetGroupLink: call.resetListenerLink()
+        default: return false
+        }
+        return true
+    }
+
+    public func write(_ write: LoomWriteRequest, _ request: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        switch write.operation {
+        case .endGroup: request.complete(call.sharedContext.endGroupCall(terminate: true))
+        case .revokeGroupKey:
+            guard let streamPeer else { request.fail("peer"); break }
+            request.complete(call.engine.calls.getGroupCallStreamCredentials(peerId: streamPeer, isLiveStream: false, revokePreviousCredentials: true) |> afterNext { [credentials] in credentials.set(.single($0)) })
+        default: return false
+        }
+        return true
     }
 
     func shortcut(_ value: Value, screen: LoomScreenController?) {

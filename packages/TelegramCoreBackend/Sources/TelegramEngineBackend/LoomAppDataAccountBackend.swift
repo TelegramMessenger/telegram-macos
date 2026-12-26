@@ -226,7 +226,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     var sharedMediaSources: [String: SharedMediaSource] = [:], audioSources: [String: AudioSource] = [:], linkPreviews: [String: (String) -> AppValueSignal] = [:]
     var memberLists: [String: MemberList] = [:]
     private var articles: [String: (String, Value, @escaping (Value) -> Void) -> () -> Void] = [:]
-    var rooms: [String: Room] = [:], activeCalls: [String: ActiveCall] = [:]
     var storyEditors: [String: StoryEditor] = [:]
     private var commonGroups: [PeerId: GroupsInCommonContext] = [:]
     private var pollStats: [MessageId: PollStatsContext] = [:], requestLists: [PeerId: CommunityPeerLinkRequestsContext] = [:]
@@ -1122,20 +1121,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .agentConfiguration(let inputReload): return agentConfiguration(reload: inputReload != 0)
         case .agentModels(let inputProviderId, let inputQuery, let inputOffset, let inputRevision): return agentModels(provider: inputProviderId, query: inputQuery, offset: inputOffset, revision: Value.int(inputRevision))
         case .agentProviders(let inputReload): return agentProviders(reload: inputReload != 0)
-        case .room(let key, _), .roomLevels(let key), .roomConnection(let key):
-            guard let room = rooms[key] else { return nil }
-            if case .room(_, let count) = requestRead.fields { return observe { room.state(count, $0) } }
-            return observe(read == .roomLevels ? room.levels : room.connection)
-        case .groupSettings(let inputSession), .groupCaptions(let inputSession), .groupCredentials(let inputSession):
-            guard let active = activeCalls[inputSession] else { return nil }
-            if read == .groupCaptions { return updates(active.captions) }
-            if read == .groupCredentials {
-                return active.credentials.get() |> map { credentials in
-                    guard let credentials else { return .emptyUpdate }
-                    return LoomAppDataUpdate(LoomAppData.streamCredentials(url: credentials.url, key: credentials.streamKey))
-                }
-            }
-            return updates(active.settings)
         case .streamCredentials(let inputPeerId):
             guard let id = peerId((inputPeerId.map(Value.int) ?? .null)) else { return nil }
             return visible(id, engine.calls.getGroupCallStreamCredentials(peerId: id, isLiveStream: true, revokePreviousCredentials: false)
@@ -1845,8 +1830,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             let tabs: [String: TelegramProfileTab] = ["media": .media, "files": .files, "links": .links, "music": .music, "voice": .voice, "gifs": .gifs, "posts": .posts, "gifts": .gifts]
             guard let peer = profileMedia[inputSession]?.peer, let tab = tabs[inputTab] else { return }
             _ = engine.peers.setMainProfileTab(peerId: peer, tab: tab).startStandalone()
-        case .roomLeave(let inputSession, _), .roomToggleSpeaker(let inputSession), .roomStartVoiceChat(let inputSession), .roomToggleReminder(let inputSession, _), .roomStopRecording(let inputSession), .roomInvitePeer(let inputSession, _), .roomSendMessage(let inputSession, _, _), .roomLoadMore(let inputSession), .roomRaiseHand(let inputSession, _), .roomSendStripReaction(let inputSession, _, _), .roomMutePeer(let inputSession, _, _), .roomSetVolume(let inputSession, _, _, _), .roomRemoveFromCall(let inputSession, _), .roomDiscardInvite(let inputSession, _):
-            if let room = rooms[inputSession] { requestAction.performRoom(room.perform) }
         case .viewerMessage(let inputSession, let key), .viewerPeer(let inputSession, let key), .viewerLink(let inputSession, let key), .viewerDelete(let inputSession, let key), .viewerPin(let inputSession, let key), .viewerReact(let inputSession, let key), .viewerStealth(let inputSession, let key), .viewerArchive(let inputSession, let key), .viewerOpenPost(let inputSession, let key):
             openStories[inputSession]?.requests.start(action, key)
         case .webBiometry(let inputSession, let key), .webSetBiometry(let inputSession, let key), .webActiveAttachment(let inputSession, let key), .webRequestedButton(let inputSession, let key), .webReadStorage(let inputSession, let key), .webWriteStorage(let inputSession, let key), .webClearStorage(let inputSession, let key), .webCanSend(let inputSession, let key), .webAllowSend(let inputSession, let key), .webBlocked(let inputSession, let key), .webShareContact(let inputSession, let key), .webCustomMethod(let inputSession, let key), .webSendData(let inputSession, let key), .webEnableSensitive(let inputSession, let key):
@@ -1868,20 +1851,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .removeMember(let inputSession, let inputPeerId, let inputFailed): if let id = peerId(inputPeerId) { memberLists[inputSession]?.remove(id, { call.send(inputFailed, []) }) }
         case .setArticleSerif(let serif):
             _ = updateInstantViewAppearanceSettingsInteractively(postbox: engine.account.postbox) { $0.withUpdatedFontSerif(serif) }.startStandalone()
-        case .setGroupTitle(let session, _, _), .joinGroupAs(let session, _), .setGroupComments(let session, _), .recordGroup(let session, _, _, _), .muteNewMembers(let session, _), .setInputMode(let session, _), .setNoiseSuppression(let session, _), .setGroupCaptions(let session, _), .resetGroupLink(let session):
-            guard let active = activeCalls[session] else { return }
-            switch requestAction.fields {
-            case .setGroupTitle(_, let title, let force): active.edit(.title(title, force))
-            case .joinGroupAs(_, let key): if let id = peerId(.string(key)) { active.edit(.identity(id)) }
-            case .setGroupComments(_, let on): active.edit(.comments(on))
-            case .recordGroup(_, let on, let title, let portrait): active.edit(.record(on, title, portrait))
-            case .muteNewMembers(_, let muted): active.edit(.mute(muted))
-            case .setInputMode(_, let mode): active.edit(.input(mode))
-            case .setNoiseSuppression(_, let on): active.edit(.noise(on))
-            case .setGroupCaptions(_, let on): active.edit(.captions(on))
-            case .resetGroupLink: active.edit(.resetLink)
-            default: break
-            }
         case .renameDevice(let inputName): hooks.renameDevice(inputName, call)
         case .dismissPremiumPerk(let inputId): FastSettings.dismissPremiumPerk(inputId)
         case .logPremiumAccept: engine.accountData.addAppLogEvent(type: "promo_screen_accept")
@@ -2228,12 +2197,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 sale.refresh()
                 call.reply(.null)
             })
-        case .roomRemoveParticipant(let inputSession, let inputPeerId):
-            guard let room = rooms[inputSession], let id = room.peer, let member = peerId(inputPeerId) else { return call.fail("peer") }
-            if id.namespace == Namespaces.Peer.CloudChannel {
-                room.ban(id, member)
-                call.reply()
-            } else { complete(call, engine.peers.removePeerMember(peerId: id, memberId: member)) }
         case .saveSharedMedia(let inputSession, let inputId, let inputQuality):
             guard let save = sharedMediaSources[inputSession]?.save else { return call.reply("") }
             save(inputId, inputQuality) { call.reply(.string($0)) }
@@ -2279,13 +2242,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                      value: { peerId in peerId.map { .peerKey($0) } ?? .null })
         case .configureAgent(let inputProviderId, let inputKind, let inputId): configureAgent(provider: inputProviderId, kind: inputKind, id: inputId, call)
         case .connectAgent(let inputProviderId, let inputKey): connectAgent(provider: inputProviderId, key: inputKey, call)
-        case .endGroup(let inputSession):
-            guard let active = activeCalls[inputSession] else { return call.fail("call") }
-            complete(call, active.end())
-        case .revokeGroupKey(let inputSession):
-            guard let active = activeCalls[inputSession], let peerId = active.streamPeer else { return call.fail("peer") }
-            complete(call, engine.calls.getGroupCallStreamCredentials(peerId: peerId, isLiveStream: false, revokePreviousCredentials: true)
-                |> afterNext { active.credentials.set(.single($0)) })
         case .joinInvite(let inputHash): joinInvite(inputHash, call)
         case .resolve(let inputUsername):
             let visibility = hooks.visibility

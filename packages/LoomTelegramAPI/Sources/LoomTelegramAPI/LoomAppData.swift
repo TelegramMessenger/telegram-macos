@@ -660,7 +660,7 @@ public enum LoomAppData {
                 }
                 if read.route == .scoped { return backend.startScoped(request, call, update) }
                 if read.route == .credentials {
-                    return credentials.subscribe(backend, request: request, update: update)
+                    return credentials.subscribe(backend, request: request, call: call, update: update)
                 }
                 let deliver: (LoomAppDataUpdate) -> Void = { [weak backend] payload in
                     if let native = payload.native { backend?.present(native, for: call) }

@@ -3,11 +3,13 @@ import FoundationUtils
 import Foundation
 import InputDataUI
 import LoomCore
+import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 
 protocol GroupCallPicture: AnyObject {
@@ -16,11 +18,8 @@ protocol GroupCallPicture: AnyObject {
     var onMirrored: ((Bool) -> Void)? { get set }
 }
 
-public class GroupCallRoom {
+public class GroupCallRoom: LoomPageBackend {
     public typealias Update = (Value) -> Void
-    public typealias Watch = (@escaping Update) -> () -> Void
-    public typealias Binding = (String, () -> Void, ([PeerId]) -> Signal<[PeerId: Peer], NoError>, (PeerId) -> Signal<PeerView, NoError>)
-    public typealias Register = (PeerId?, @escaping (Int, @escaping Update) -> () -> Void, @escaping Watch, @escaping Watch, @escaping (String, [Value]) -> Void, @escaping (PeerId, PeerId) -> Void) -> Binding
 
     private let session: GroupCallSession
     public var disableSounds = false
@@ -35,7 +34,6 @@ public class GroupCallRoom {
     private var offered: [RecentReactionItem] = []
     private(set) var facts: GroupCallFacts?
     private(set) var newestMessages = 0
-    private(set) var binding: Binding?
     private(set) var isStopped = false
     private var isStarted = false
     var size = CGSize()
@@ -51,8 +49,6 @@ public class GroupCallRoom {
     private var published: Value?
 
     init(_ session: GroupCallSession) { self.session = session }
-
-    deinit { binding?.1() }
 
     var isReady: Bool { true }
     var isVisible: Signal<Bool, NoError> { .single(true) }
@@ -75,41 +71,52 @@ public class GroupCallRoom {
         _ = session.engine.peers.updateChannelMemberBannedRights(peerId: peer, memberId: member, rights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: 0)).start()
     }
 
-    func open(_ register: Register) -> String {
-        let binding = register(session.peerId, { [weak self] in self?.subscribe(messages: $0, update: $1) ?? {} }, { [weak self] in self?.subscribeLevels($0) ?? {} }, { [weak self] in self?.subscribeConnection($0) ?? {} },
-                               { [weak self] in self?.perform($0, $1) }, { [weak self] in self?.ban($0, $1) })
-        self.binding = binding
-        return binding.0
+    func peer(_ id: String) -> PeerId? { Int64(id).map { PeerId($0) } }
+
+    public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        let update: Update = { emit(LoomAppDataUpdate($0)) }
+        switch read.fields {
+        case let .room(messages): return subscribe(messages: messages, update: update)
+        case .roomLevels: return subscribeLevels(update)
+        case .roomConnection: return subscribeConnection(update)
+        default: return nil
+        }
     }
 
-    func peer(_ arguments: [Value]) -> PeerId? { arguments.first?.asString.flatMap(Int64.init).map { PeerId($0) } }
-
-    func perform(_ name: String, _ arguments: [Value]) {
-        switch name {
-        case "leave": leave(terminate: arguments.first?.isTruthy ?? false)
-        case "toggleSpeaker": toggleSpeaker()
-        case "raiseHand": arguments.first?.isTruthy == true ? session.raiseHand() : session.lowerHand()
-        case "startVoiceChat": session.startScheduled()
-        case "toggleReminder": session.toggleScheduledSubscription(arguments.first?.isTruthy ?? false)
-        case "stopRecording": session.setShouldBeRecording(false, title: nil, videoOrientation: nil)
-        case "invitePeer": peer(arguments).map { _ = session.invitePeer($0) }
-        case "mutePeer": if arguments.count == 2, let id = peer(arguments) { _ = session.updateMuteState(peerId: id, isMuted: arguments[1].isTruthy) }
-        case "setVolume":
-            if arguments.count == 3, let id = peer(arguments), let volume = arguments[1].asInt.flatMap(Int32.init(exactly:)) { session.setVolume(peerId: id, volume: volume, sync: arguments[2].isTruthy) }
-        case "removeFromCall": peer(arguments).map(session.removedPeer)
-        case "discardInvite": peer(arguments).map(session.kickPeer)
-        case "sendMessage":
-            let text = arguments.first?.asString ?? ""
-            session.sendMessage(text: text, entities: ChatTextRecords.messageEntities(text, arguments.count > 1 ? arguments[1] : .list([])), paidStars: nil)
-        case "loadMore": session.loadMore()
-        case "sendStripReaction":
-            guard case let .record(reaction)? = arguments.first else { return }
-            let rect = arguments.count > 1 ? arguments[1].asList?.compactMap(\.asDouble) ?? [] : []
+    public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        switch action.fields {
+        case let .roomLeave(terminate): leave(terminate: terminate)
+        case .roomToggleSpeaker: toggleSpeaker()
+        case let .roomRaiseHand(raised): raised ? session.raiseHand() : session.lowerHand()
+        case .roomStartVoiceChat: session.startScheduled()
+        case let .roomToggleReminder(subscribe): session.toggleScheduledSubscription(subscribe)
+        case .roomStopRecording: session.setShouldBeRecording(false, title: nil, videoOrientation: nil)
+        case let .roomInvitePeer(id): peer(id).map { _ = session.invitePeer($0) }
+        case let .roomMutePeer(id, muted): peer(id).map { _ = session.updateMuteState(peerId: $0, isMuted: muted) }
+        case let .roomSetVolume(id, volume, final): peer(id).map { session.setVolume(peerId: $0, volume: Int32(volume), sync: final) }
+        case let .roomRemoveFromCall(id): peer(id).map(session.removedPeer)
+        case let .roomDiscardInvite(id): peer(id).map(session.kickPeer)
+        case let .roomSendMessage(text, entities): session.sendMessage(text: text, entities: ChatTextRecords.messageEntities(text, .list(entities)), paidStars: nil)
+        case .roomLoadMore: session.loadMore()
+        case let .roomSendStripReaction(reaction, from):
+            guard case let .record(reaction) = reaction else { break }
+            let rect = from.asList?.compactMap(\.asDouble) ?? []
             let place = rect.count == 4 ? CGRect(x: rect[0], y: rect[1], width: rect[2], height: rect[3]) : nil
             let item = reaction["emoji"]?.asString.map(UpdateMessageReaction.builtin) ?? reaction["fileId"]?.asString.flatMap(Int64.init).map { .custom(fileId: $0, file: nil) }
             if let item { DispatchQueue.main.async { [weak self] in self?.send(item, from: place) } }
-        default: break
+        default: return false
         }
+        return true
+    }
+
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .roomRemoveParticipant(id) = write.fields else { return false }
+        guard let chat = session.peerId, let member = peer(id) else { call.fail("peer"); return true }
+        if chat.namespace == Namespaces.Peer.CloudChannel {
+            ban(chat, member)
+            call.reply()
+        } else { call.complete(session.engine.peers.removePeerMember(peerId: chat, memberId: member)) }
+        return true
     }
 
     func publish(_ value: Value) {
@@ -318,8 +325,7 @@ public class GroupCallRoom {
     }
 
     private func followState() {
-        guard let (_, _, invitedPeers, peerView) = binding else { return }
-        let session = session
+        let session = session, postbox = session.account.postbox
         actions.add((session.messagesState |> deliverOnMainQueue).start(next: { [messages] in messages.set($0.messages) }))
         actions.add((isVisible |> deliverOnMainQueue).start(next: { [weak session] in session?.setSuspendVideoChannelRequests(!$0) }))
 
@@ -337,15 +343,15 @@ public class GroupCallRoom {
         }))
 
         let invited: Signal<[(Peer, PresentationGroupCallInvitedPeer)], NoError> = session.invitedPeers |> mapToSignal { invited in
-            invitedPeers(invited.map(\.id)) |> map { peers in invited.compactMap { item in peers[item.id].map { ($0, item) } } }
+            postbox.transaction { transaction in invited.compactMap { item in transaction.getPeer(item.id).map { ($0, item) } } }
         }
         let account: Signal<(Peer, String?), NoError> = session.joinAsPeerIdValue |> mapToSignal { id in
-            peerView(id) |> mapToSignal { view -> Signal<(Peer, String?), NoError> in
+            postbox.peerView(id: id) |> mapToSignal { view -> Signal<(Peer, String?), NoError> in
                 guard let peer = peerViewMainPeer(view) else { return .complete() }
                 return .single((peer, (view.cachedData as? CachedChannelData)?.about ?? (view.cachedData as? CachedUserData)?.about))
             }
         }
-        let chat: Signal<PeerView?, NoError> = session.peerId.map { peerView($0) |> map(Optional.init) } ?? .single(nil)
+        let chat: Signal<PeerView?, NoError> = session.peerId.map { postbox.peerView(id: $0) |> map(Optional.init) } ?? .single(nil)
         let screen = combineLatest(queue: .mainQueue(), isFullScreen, shownVideos.get(), messages.get(), session.e2eEncryptionKeyHash)
         let facts = combineLatest(queue: .mainQueue(), session.state, session.isMuted, session.members, invited, session.summaryState, chat, account, screen) |> map { state, isMuted, members, invited, summary, chat, account, screen in
             GroupCallFacts(
