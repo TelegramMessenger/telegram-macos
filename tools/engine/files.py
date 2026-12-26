@@ -73,7 +73,11 @@ def links(repository, folder):
 
 
 def resolved(path, linked):
+    seen = set()
     while path in linked and path.is_file() and not path.is_symlink():
+        if path in seen:
+            raise ValueError(f"the text links form a cycle at {path}")
+        seen.add(path)
         path = Path(os.path.normpath(path.parent / path.read_text("utf-8")))
     return path
 

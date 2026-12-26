@@ -78,6 +78,30 @@ class CopyTests(FolderTests):
         self.assertEqual((self.root / "to/a.h").read_bytes(), b"header")
         self.assertEqual((self.root / "to/all/a.h").read_bytes(), b"header")
 
+    def test_a_chain_of_text_links_is_followed_to_its_end(self):
+        first = self.put("repo/chain/a.h", b"../mid/b.h")
+        second = self.put("repo/mid/b.h", b"../end/c.h")
+        self.put("repo/end/c.h", b"header")
+        files.copy(self.root / "repo/chain", self.root / "to", linked={first, second})
+        self.assertEqual((self.root / "to/a.h").read_bytes(), b"header")
+
+    def test_a_cycle_of_text_links_is_refused(self):
+        self.git("init", "-q")
+        for name, target in (("pair/a.h", b"b.h"), ("pair/b.h", b"a.h"), ("loop/a.h", b"a.h")):
+            path = self.put(name, target)
+            blob = self.git("hash-object", "-w", str(path))
+            self.git("update-index", "--add", "--cacheinfo", f"120000,{blob},{name}")
+        for folder in ("pair", "loop"):
+            with self.subTest(folder):
+                result = subprocess.run(
+                    [sys.executable, "-B", "-c",
+                     "import sys; from pathlib import Path; import files; root = Path(sys.argv[1]); "
+                     "files.copy(root / sys.argv[2], root / 'out' / sys.argv[2], linked=files.links(root, root))",
+                     str(self.root), folder],
+                    cwd=Path(files.__file__).parent, capture_output=True, text=True, timeout=5)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("ValueError: the text links form a cycle", result.stderr)
+
     def test_windows_import_does_not_need_the_ios_checkout(self):
         with patch.object(sys, "platform", "win32"), patch.object(files, "links") as links:
             runpy.run_path(stage.__file__)
