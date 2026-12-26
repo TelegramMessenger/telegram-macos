@@ -30,8 +30,7 @@ class InputMarkedPredictionReplaceTests: XCTestCase {
 
         let shorter = "Hi"
         let replacement = NSAttributedString(string: shorter, attributes: textView.typingAttributes)
-        input.addUndoItem(InputViewUndoItem(was: NSAttributedString(string: typed), be: replacement, wasRange: NSMakeRange((typed as NSString).length, 0), beRange: NSMakeRange(2, 0)))
-        input.updateTextContainerInset()
+        input.replaceContent(replacement, selectedRange: NSMakeRange(2, 0))
         textView.layoutManager?.ensureLayout(for: textView.textContainer!)
 
         XCTAssertEqual(accepted, 1)
@@ -71,7 +70,7 @@ class InputMarkedPredictionReplaceTests: XCTestCase {
         }
         defer { observer.cancel() }
 
-        input.addUndoItem(InputViewUndoItem(was: NSAttributedString(string: typed), be: NSAttributedString(string: ""), wasRange: NSMakeRange((typed as NSString).length, 0), beRange: NSMakeRange(0, 0)))
+        input.replaceContent(NSAttributedString(string: ""), selectedRange: NSMakeRange(0, 0))
 
         XCTAssertEqual(accepted, 1)
         XCTAssertEqual(textView.string, "")

@@ -7,9 +7,9 @@ let spaceUnit = 32
 on classify(inserted, units, bullets, dashes) {
     replacement = nil
     if bullets && inserted == " " && units == [hyphenUnit, spaceUnit] {
-        candidate = ["text": "• ", "ownUndo": false, "needsLineStart": true]
+        candidate = ["text": "• ", "needsLineStart": true]
     } else if dashes && inserted == "-" && units == [hyphenUnit, hyphenUnit] {
-        candidate = ["text": "—", "ownUndo": true, "needsLineStart": false]
+        candidate = ["text": "—", "needsLineStart": false]
     } else {
         candidate = nil
     }

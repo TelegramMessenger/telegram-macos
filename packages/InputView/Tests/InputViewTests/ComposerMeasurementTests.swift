@@ -58,17 +58,11 @@ class ComposerMeasurementTests: XCTestCase {
     }
 
     func testTextHeightAndLineCountMatchFreshInputViewDuringTypingDelegateAndResizes() {
-        final class MeasureDelegate: NSObject, ChatInputTextViewDelegate {
-            weak var input: ChatInputTextView?
-            let width: CGFloat
+        final class MeasureDelegate: TestInputHost {
+            let width: CGFloat = 186
             var observed: [(CGFloat, Int, CGFloat, Int)] = []
 
-            init(input: ChatInputTextView, width: CGFloat) {
-                self.input = input
-                self.width = width
-            }
-
-            func chatInputTextViewDidUpdateText() {
+            override func chatInputTextViewDidUpdateText() {
                 guard let input else { return }
                 let h = input.textHeightForWidth(width)
                 let lm = input.loomLayoutMeasurement(forWidth: width, countLines: true)
@@ -80,30 +74,11 @@ class ComposerMeasurementTests: XCTestCase {
                 observed.append((h, lm.lineCount, refHeight, refLines))
                 XCTAssertEqual(h, lm.height)
             }
-            func chatInputTextViewDidChangeSelection(dueToEditing: Bool) {}
-            func chatInputTextViewDidBeginEditing() {}
-            func chatInputTextViewDidFinishEditing() {}
-            func chatInputTextView(shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool { true }
-            func inputTextCanTransform() -> Bool { false }
-            func inputTextSimpleTransform() -> Bool { false }
-            func inputApplyTransform(_ reason: InputViewTransformReason) {}
-            func inputViewIsEnabled(_ event: PlatformInputEvent) -> Bool { true }
-            func inputViewProcessEnter(_ theEvent: PlatformInputEvent) -> Bool { false }
-            func inputViewMaybeClosed() -> Bool { false }
-            let acceptsPastedImages = false
-            func inputViewProcessPastepoard(_ pboard: PlatformPasteboard) -> Bool { false }
-            func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool { false }
-            func inputViewRevealSpoilers() {}
-            func inputViewResponderDidUpdate() {}
-            func inputTextCanTranslate() -> Bool { false }
-            func inputTextTranslateLockIcon() -> LoomImage? { nil }
-            func inputTextTranslateSelected() {}
-            func inputTextShowMenu(_ items: [PlatformTextMenuItem], commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool { false }
         }
 
-        let width: CGFloat = 186
+        let delegate = MeasureDelegate(), width = delegate.width
         let input = ChatInputTextView(frame: NSMakeRect(0, 0, width, 80))
-        let delegate = MeasureDelegate(input: input, width: width)
+        delegate.input = input
         input.delegate = delegate
         input.updateLayout(size: NSMakeSize(width, 80), textHeight: input.textHeightForWidth(width))
 

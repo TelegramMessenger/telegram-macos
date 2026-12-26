@@ -19,17 +19,6 @@ public extension ChatInputTextView {
     private static let rawTextRules = EditableQuoteRules()
 }
 
-public struct InputViewUndoItem {
-    let was: NSAttributedString
-    let be: NSAttributedString
-    let wasRange: NSRange
-    let beRange: NSRange
-
-    public init(was: NSAttributedString, be: NSAttributedString, wasRange: NSRange, beRange: NSRange) {
-        (self.was, self.be, self.wasRange, self.beRange) = (was, be, wasRange, beRange)
-    }
-}
-
 public enum InputViewTransformReason {
     case attribute(ChatTextInputStyle)
     case url
@@ -78,7 +67,6 @@ public final class ChatInputTextView: PlatformTextEditorHost {
         get { textView.allowsHistoryChanges }
         set { textView.allowsHistoryChanges = newValue }
     }
-    private weak var pendingHistoryDelegate: ChatInputTextViewDelegate?
     private var editedSinceSelectionChange = false
 
     public func removeAllUndoActions() {
@@ -249,9 +237,10 @@ public final class ChatInputTextView: PlatformTextEditorHost {
     }
 
     public func editorHistoryApplied() {
-        guard let delegate = pendingHistoryDelegate else { return }
-        pendingHistoryDelegate = nil
-        delegate.chatInputTextViewDidUpdateText()
+        updateAfterReplacement()
+        editorTextChanged()
+        editedSinceSelectionChange = false
+        reveal(NSRange(location: NSMaxRange(selectedRange), length: 0))
     }
 
     public func allowsEditorChange(in range: NSRange, replacement: String) -> Bool {
@@ -264,11 +253,10 @@ public final class ChatInputTextView: PlatformTextEditorHost {
         return InputTextTokenRanges.selection(proposed, from: current, tokens: tokens.ranges(in: textView.string))
     }
 
-    private func updateAfterUndo() {
+    private func updateAfterReplacement() {
         let width = scrollView.frame.width
         updateLayout(size: scrollView.frame.size, textHeight: textHeightForWidth(width))
         updatePlaceholder(animated: scrollView.window != nil)
-        if textView.isApplyingHistory { pendingHistoryDelegate = delegate }
     }
 
     private static let owners = NSMapTable<AnyObject, ChatInputTextView>.weakToWeakObjects()
@@ -279,6 +267,7 @@ public final class ChatInputTextView: PlatformTextEditorHost {
     }
 
     public func editorTextChanged() {
+        guard !textView.isApplyingHistory else { return }
         self.updatePlaceholder(animated: true)
 
         Platform.current.compositor.begin(animated: true)
@@ -977,28 +966,14 @@ extension ChatInputTextView {
         }
     }
 
-    public func addUndoItem(_ item: InputViewUndoItem) {
-        textView.registerUndo(named: NSLocalizedString("actions.add-item", comment: "Add Item")) { [weak self] in self?.removeUndoItem(item) }
-        apply(item.be, selectedRange: item.beRange)
-    }
-
-    func removeUndoItem(_ item: InputViewUndoItem) {
-        textView.registerUndo(named: NSLocalizedString("actions.remove-item", comment: "Remove Item")) { [weak self] in self?.addUndoItem(item) }
-        apply(item.was, selectedRange: item.wasRange)
-    }
-
-    private func apply(_ content: NSAttributedString, selectedRange: NSRange) {
-        self.replaceContent(content, selectedRange: selectedRange)
-        updateAfterUndo()
-        self.updateTextContainerInset()
-    }
-
-    private func replaceContent(_ content: NSAttributedString, selectedRange: NSRange) {
+    public func replaceContent(_ content: NSAttributedString, selectedRange: NSRange) {
         let wasReplacingContent = self.isReplacingContent
         self.isReplacingContent = true
-        defer { self.isReplacingContent = wasReplacingContent }
-        self.customTextStorage.setAttributedString(content)
+        self.textView.replaceQuietly(in: NSRange(location: 0, length: customTextStorage.length), with: content)
         self.textView.setSelectedRange(selectedRange)
+        self.isReplacingContent = wasReplacingContent
+        updateAfterReplacement()
+        self.updateTextContainerInset()
     }
 
     private static let editableCommands = EditableLoom.runtime("input.editable.commands")
@@ -1072,7 +1047,7 @@ extension ChatInputTextView {
         let currentText = self.textView.attributedString()
 
         if let (newText, newCursor) = continueBulletListIfNeeded(text: currentText, insertionPoint: selection.location, bulletEnabled: isAutomaticBulletListEnabled, numberedEnabled: isAutomaticNumberedListEnabled) {
-            self.addUndoItem(InputViewUndoItem(was: NSAttributedString(attributedString: currentText), be: newText, wasRange: selection, beRange: NSMakeRange(newCursor, 0)))
+            self.replaceContent(newText, selectedRange: NSMakeRange(newCursor, 0))
             self.delegate?.chatInputTextViewDidUpdateText()
             return true
         }
@@ -1105,14 +1080,7 @@ extension ChatInputTextView {
               let replacement = plan["text"]?.asString else { return }
 
         let attributes = textStorage.attributes(at: range.location, effectiveRange: nil)
-        let before = plan["ownUndo"]?.isTruthy == true ? NSAttributedString(attributedString: textStorage) : nil
-        textStorage.beginEditing()
-        textStorage.replaceCharacters(in: range, with: NSAttributedString(string: replacement, attributes: attributes))
-        textStorage.endEditing()
-        if let before {
-            let item = InputViewUndoItem(was: before, be: NSAttributedString(attributedString: textStorage), wasRange: selection, beRange: self.textView.selectedRange())
-            textView.registerUndo(named: nil) { [weak self] in self?.removeUndoItem(item) }
-        }
+        textView.replaceQuietly(in: range, with: NSAttributedString(string: replacement, attributes: attributes))
     }
 
     public func highlight(for aRange: NSRange) -> CGRect {
