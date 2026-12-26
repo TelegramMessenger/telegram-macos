@@ -65,3 +65,13 @@ test "a group reads its own boost levels and a channel reads the channel ones" {
     expectCall("account.config", args: ["group_wallpaper_level_min"])
     expectCall("account.config", args: ["group_custom_wallpaper_level_min"])
 }
+
+test "a boost puts its result in the title" {
+    scenario("boosted")
+    handle("appear")
+    expect(heading == "Help Upgrade This Channel")
+    handle("accept")
+    advance(25)
+    expect(status.boosted && status.count == 8)
+    expect(heading == "You Boosted The Channel")
+}

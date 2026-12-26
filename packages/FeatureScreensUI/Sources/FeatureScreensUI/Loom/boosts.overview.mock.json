@@ -3,6 +3,8 @@
     "facts": {"peer": {"id": "", "channelId": "", "title": "Design Weekly", "compactTitle": "", "group": false, "creator": false},
       "target": {"kind": "basic", "amount": 0}, "infoOnly": false, "onlyFeatures": false, "linkPrefix": "", "colorLevels": []}},
   "scenarios": {
+    "boosted": {"state": {"status": {"level": 2, "count": 7, "floor": 5, "next": 10, "boosted": false, "slots": [{"id": 3}]}},
+      "libraries": {"boosts.boost": {"value": {"level": 2, "count": 8, "floor": 5, "next": 10, "boosted": true, "slots": []}}}},
     "max": {"state": {"noAdsLevel": 10, "status": {"level": 10, "count": 64, "floor": 60, "next": null, "boosted": true, "slots": []}}}
   }
 }

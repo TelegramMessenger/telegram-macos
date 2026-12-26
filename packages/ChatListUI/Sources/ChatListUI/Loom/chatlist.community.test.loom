@@ -445,3 +445,23 @@ test "preview dates are written by the document from the message date and the cl
     expect(savedPeerDate(["messageDate": nil], ["now": 1797496072, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "")
     expect(savedPeerDate(["date": "11:40"], nil) == "11:40")
 }
+
+test "Escape empties the community search and puts its filter back" {
+    set(data: ["ready": true, "items": []])
+    handle("searchFocus", args: [true])
+    type("search", "news")
+    handle("searchFilter", args: ["photos"])
+    handle("searchSource", args: ["channels"])
+    expect(searching && query == "news" && filter == "photos")
+    handle("key", args: ["escape"])
+    expect(!searching && query == "")
+    expect(filter == "chats" && messageSource == "all" && page == 0)
+}
+
+test "leaving an empty community search puts its filter back" {
+    set(data: ["ready": true, "items": []])
+    handle("searchFocus", args: [true])
+    handle("searchFilter", args: ["photos"])
+    handle("searchFocus", args: [false])
+    expect(!searching && filter == "chats")
+}
