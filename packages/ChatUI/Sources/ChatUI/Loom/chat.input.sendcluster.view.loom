@@ -191,9 +191,12 @@ component ChatInputSendClusterPart(key, st) {
                     .accessibility(sendClusterVoiceLabel(vo.video), role: "button", help: l10n("VoiceOver.Chat.RecordModeHint"))
                     .accessibilityAction(l10n("VoiceOver.Chat.Record")) { emit("partRecord", key) }
                     .onTap { emit("partTap", key, "voice") }
-                    .onLongPress { emit("partLong", key, "voice") }
+                    .onLongPress {
+                        ui.tooltip(idp + "voice.tap", "", ["hovering": false])
+                        emit("partLong", key, "voice")
+                    }
                     .onMenu { emit("partMenu", key, "voice") }
-                    .onHover { if hovering && vo.on && !c.assistant { ui.tooltip(idp + "voice.tap", vo.video ? l10n("App.Tooltip.VideoRecord") : l10n("App.Tooltip.VoiceRecord"), ["alignment": "left"]) } }
+                    .onHover { if !hovering || (vo.on && !c.assistant) { ui.tooltip(idp + "voice.tap", vo.video ? l10n("App.Tooltip.VideoRecord") : l10n("App.Tooltip.VoiceRecord"), ["alignment": "left", "hovering": hovering]) } }
                     .onDrag { emit("partDrag", key, "voice", dx, dy, ended) }
                     .id(idp + "voice.tap")
             }

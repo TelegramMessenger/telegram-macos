@@ -58,11 +58,21 @@ enum UITestBootstrap {
     static func event(_ kind: PlatformEventKind, in window: PlatformWindow?, at point: CGPoint = .zero, key: KeyboardKey? = nil, _ text: String = "", _ modifiers: PlatformModifierFlags = []) -> PlatformInputEvent {
         #if os(macOS)
         let flags = NSEvent.ModifierFlags(rawValue: modifiers.rawValue), number = window?.windowNumber ?? 0
-        guard let key else { return NSEvent.mouseEvent(with: kind == .rightMouseDown ? .rightMouseDown : .leftMouseDown, location: point, modifierFlags: flags, timestamp: 0, windowNumber: number, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
+        let types: [PlatformEventKind: NSEvent.EventType] = [.rightMouseDown: .rightMouseDown, .mouseMoved: .mouseMoved, .mouseDragged: .leftMouseDragged, .mouseUp: .leftMouseUp]
+        guard let key else { return NSEvent.mouseEvent(with: types[kind] ?? .leftMouseDown, location: point, modifierFlags: flags, timestamp: 0, windowNumber: number, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
         return NSEvent.keyEvent(with: .keyDown, location: point, modifierFlags: flags, timestamp: 0, windowNumber: number, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: key.rawValue)!
         #else
         let held = [DesktopKeyModifiers.shift, .control, .alt, .meta].filter { modifiers.isSuperset(of: $0.platformFlags) }
         return DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: window, clickCount: 1, characters: text, charactersIgnoringModifiers: text, keyPress: key?.rawValue, modifiers: DesktopKeyModifiers(held), location: point)
+        #endif
+    }
+
+    static func mouse(_ kind: PlatformEventKind, at point: CGPoint, in window: Window) {
+        let event = event(kind, in: window, at: point)
+        #if os(macOS)
+        window.sendEvent(event.native()!)
+        #else
+        window.sendEvent(event)
         #endif
     }
 

@@ -3,6 +3,7 @@ import XCTest
 import InputDataUI
 import LoomCompiler
 import LoomCore
+import LoomTools
 import LoomUI
 
 final class LoomScreenResizeTests: XCTestCase {
