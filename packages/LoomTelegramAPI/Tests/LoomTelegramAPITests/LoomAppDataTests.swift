@@ -1257,7 +1257,7 @@ final class LoomAppDataTests: XCTestCase {
                 detected.append(candidate)
                 return candidate == "https://example.com/Path" ? candidate : nil
             },
-            translationCatalog: { ("de", [("en", "English"), ("de", "German")], ["en", "de"]) },
+            translationCatalog: { ("de", [("en", "English"), ("de", "German"), ("zh-CN", "Chinese (Simplified)"), ("zh-TW", "Chinese (Traditional)")], ["en", "de"]) },
             appendShortcut: { .string("\($0)+\($1)") }, sidebarSymbol: { name, _, _, _ in ["image": .string(name)] },
             newsPure: { name, args in
                 if name == "newsList.menu" { return args.first?.asInt.map { .list([.int($0)]) } ?? .list([]) }
@@ -1301,9 +1301,8 @@ final class LoomAppDataTests: XCTestCase {
         }
         XCTAssertEqual(libraries.callPure("messages.linkAddress", ["a.org"]), "https://a.org")
         XCTAssertEqual(libraries.callPure("newsSettings.defaultLanguage", []), "de")
-        if case let .record(first)? = libraries.callPure("newsSettings.languages", []).asList?.first {
-            XCTAssertEqual(first["code"], "de")
-        } else { XCTFail() }
+        let languages = [("de", "Deutsch"), ("zh-TW", "Chinesisch (traditionell)"), ("zh-CN", "Chinesisch (vereinfacht)"), ("en", "Englisch")]
+        XCTAssertEqual(libraries.callPure("newsSettings.languages", []), .list(languages.map { ["code": .string($0.0), "title": .string($0.1)] }))
         XCTAssertEqual(libraries.callPure("ai.appendShortcutStep", ["step", "done"]), "step+done")
         XCTAssertEqual(libraries.callPure("assistantSidebar.symbol", ["star", 16, 32, "accent"]), ["image": "star"])
     }
