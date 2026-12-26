@@ -1,9 +1,17 @@
 import Foundation
+import TelegramCore
 import TelegramLinks
 
 enum ProxyClipboardInput: Equatable {
     case telegram(String)
     case socks5(host: String, port: Int32, user: String?, password: String?)
+
+    var server: ProxyServerSettings? {
+        switch self {
+        case let .telegram(link): return proxySettings(from: link).0.flatMap { !$0.host.isEmpty && (1 ... 65535).contains($0.port) ? $0 : nil }
+        case let .socks5(host, port, user, password): return ProxyServerSettings(host: host, port: port, connection: .socks5(username: user, password: password))
+        }
+    }
 
     init?(_ clipboard: String) {
         guard clipboard.utf8.count <= 8192 else { return nil }

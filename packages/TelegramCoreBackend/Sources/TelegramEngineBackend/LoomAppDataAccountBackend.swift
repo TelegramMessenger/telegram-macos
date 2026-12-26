@@ -1061,9 +1061,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .inactiveChannels: return inactiveChannels(records)
         case .lockdownPrivacy(let inputLoad): return lockdownPrivacy.read(load: (inputLoad ?? false))
         case .termsOfService: return termsOfService()
-        case .proxyPing(let inputServer, let checks):
-            guard let server = Self.proxyServer(Value.record(inputServer)), checks > 0 else { return .single(.emptyUpdate) }
-            return proxyStatus(server) |> map { LoomAppDataUpdate($0) }
         case .checkPublicName, .checkUsername:
             let name: String, target: PeerId?
             switch requestRead.fields {
@@ -1898,9 +1895,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .dismissPremiumPerk(let inputId): FastSettings.dismissPremiumPerk(inputId)
         case .logPremiumAccept: engine.accountData.addAppLogEvent(type: "promo_screen_accept")
         case .deleteStyle: deleteStyle(requestAction, call)
-        case .addProxy(let inputServer):
-            guard let accountManager = hooks.accountManager, let server = Self.proxyServer(Value.record(inputServer)) else { return }
-            Self.connectProxy(server, accountManager: accountManager)
         case .selectPrivacyMode(let inputMode): hooks.privacyRule?.select(call, inputMode)
         case .privacyExceptions(let inputList, let inputTitle): hooks.privacyRule?.exceptions(call, inputList, inputTitle)
         case .savePrivacyRule(let inputSelection): hooks.privacyRule?.save(call, inputSelection)
@@ -2956,17 +2950,6 @@ extension LoomAppDataAccountBackend {
             "messagePeerId": info.messageId.map { .peerKey($0.peerId) } ?? .null,
             "messageId": info.messageId.map { .integer($0.id) } ?? .null, "date": .integer(info.date),
             "months": .integer(info.months), "usedDate": .optionalInt(info.usedDate), "isGiveaway": .bool(info.isGiveaway)]
-    }
-    private func proxyStatus(_ server: ProxyServerSettings) -> Signal<Value, NoError> {
-        if case .web = server.connection { return .single(["state": "unavailable"]) }
-        return .single(["state": "checking"]) |> then(engine.account.network.proxyStatus(server)
-        |> map { status -> Value in
-            switch status {
-            case .checking: return ["state": "checking"]
-            case .available(let seconds): return ["state": "available", "seconds": .double(seconds)]
-            case .notAvailable: return ["state": "unavailable"]
-            }
-        })
     }
 }
 

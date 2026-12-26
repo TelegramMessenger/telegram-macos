@@ -85,12 +85,6 @@ extension LoomAppDataAccountHooks {
     }
 }
 
-public extension LoomAppDataAppHooks.Proxy {
-    static var settings: Self {
-        .init(ProxyLoomScreens.observe, ProxyLoomScreens.preview, ProxyLoomScreens.resolve, ProxyLoomScreens.edit, ProxyLoomScreens.check, ProxyLoomScreens.clear, ProxyLoomScreens.link, ProxyLoomScreens.draft, proxySettings(from:))
-    }
-}
-
 private final class SettingsAutoremoveCallbackObject: ShareObject, ShareAutoDeletionPicker {
     private let callback: ([PeerId]) -> Signal<Never, NoError>
     let autoDeletionTimeout: Int32

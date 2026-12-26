@@ -47,3 +47,8 @@ test "a skin whose settings list has no row for data and storage finds it here" 
     tap("data")
     expectCall("ui.open", args: ["settings.data_storage"], count: 1)
 }
+
+test "the sections are as far apart as on the other pages" {
+    expect(element("spellWhileTyping").frame.y - element("liteMode").frame.y - element("liteMode").frame.height > 44)
+    expect(element("emojiReplacements").frame.y - element("smartQuotes").frame.y - element("smartQuotes").frame.height > 44)
+}

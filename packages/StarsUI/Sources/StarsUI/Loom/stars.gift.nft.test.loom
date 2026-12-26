@@ -951,7 +951,17 @@ test "collectible quick look uses the configured dialog and action" {
     fixture("external-quick-look")
     handle("appear")
     expect(dialogWidth == (integratedGift(data) ? 400 : 340))
+    expect(windowInset == (integratedGift(data) ? 20 : nil))
     expect(element("gift.primary").exists == integratedGift(data))
+}
+
+test "a line above the button shows that the collectible goes on below it" {
+    fixture("hosted-table")
+    set(data: [...data, "table": [...data.table, "giftText": ["text": "1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1", "entities": []]]])
+    expect(element("moreBelow").exists == integratedGift(data))
+    expect(!integratedGift(data) || element("moreBelow").frame.y < bodyScroll.height)
+    scroll(100000)
+    expect(!element("moreBelow").exists)
 }
 
 test "from right to left the currency icon is still placed from the left edge of the sale line" {
