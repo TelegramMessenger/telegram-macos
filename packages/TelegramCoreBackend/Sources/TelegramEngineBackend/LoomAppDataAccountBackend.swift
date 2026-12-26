@@ -1819,7 +1819,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 _ = engine.notices.dismissServerProvidedSuggestion(suggestion: suggestion.id).startStandalone()
             } else if Value.string(inputNotice) == "systemDeprecated", let manager = hooks.accountManager {
                 let until = Int32(clamping: Int(Date().timeIntervalSince1970) + 31 * 86400)
-                _ = updateInAppNotificationSettingsInteractively(accountManager: manager) { $0.withUpdatedDeprecatedNotice(until) }.startStandalone()
+                _ = updateInAppNotificationSettingsInteractively(accountManager: manager) { $0.with(\.deprecatedNotice, until) }.startStandalone()
             }
         case .reviewSession(let inputId, let inputAccept):
             guard let id = Int64(inputId), id != 0 else { return }
@@ -1884,7 +1884,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .refreshMemberStories(let inputSession, let inputPeerIds): memberLists[inputSession]?.refresh((inputPeerIds).compactMap(peerId))
         case .removeMember(let inputSession, let inputPeerId, let inputFailed): if let id = peerId(inputPeerId) { memberLists[inputSession]?.remove(id, { call.send(inputFailed, []) }) }
         case .setArticleSerif(let serif):
-            _ = updateInstantViewAppearanceSettingsInteractively(postbox: engine.account.postbox) { $0.withUpdatedFontSerif(serif) }.startStandalone()
+            _ = updateInstantViewAppearanceSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.fontSerif, serif) }.startStandalone()
         case .setGroupTitle(let session, _, _), .joinGroupAs(let session, _), .setGroupComments(let session, _), .recordGroup(let session, _, _, _), .muteNewMembers(let session, _), .setInputMode(let session, _), .setNoiseSuppression(let session, _), .setGroupCaptions(let session, _), .resetGroupLink(let session):
             guard let active = activeCalls[session] else { return }
             switch requestAction.fields {
@@ -1959,20 +1959,20 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setUsername(let inputName): _ = engine.peers.updateAddressName(domain: .account, name: (inputName ?? "")).startStandalone()
         case .setStickerSuggestion(let inputMode):
             guard let mode = Self.suggestionModes[inputMode] else { return }
-            _ = updateStickerSettingsInteractively(postbox: engine.account.postbox) { $0.withUpdatedEmojiStickerSuggestionMode(mode) }.startStandalone()
+            _ = updateStickerSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.emojiStickerSuggestionMode, mode) }.startStandalone()
         case .setStickerLoop(let inputEnabled):
-            _ = updateAutoplayMediaSettingsInteractively(postbox: engine.account.postbox) { $0.withUpdatedLoopAnimatedStickers(inputEnabled) }.startStandalone()
+            _ = updateAutoplayMediaSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.loopAnimatedStickers, inputEnabled) }.startStandalone()
         case .setPasscodeTimeout(let seconds):
             guard let accountManager = hooks.accountManager else { return }
-            _ = updatePasscodeSettings(accountManager, { $0.withUpdatedTimeout(seconds < 0 ? nil : Int32(seconds)) }).start()
+            _ = updatePasscodeSettings(accountManager, { $0.with(\.timeout, seconds < 0 ? nil : Int32(seconds)) }).start()
         case .setPasscodeTouchId(let inputOn):
             guard let accountManager = hooks.accountManager else { return }
-            _ = updateAdditionalSettingsInteractively(accountManager: accountManager, { $0.withUpdatedTouchId(inputOn) }).start()
+            _ = updateAdditionalSettingsInteractively(accountManager: accountManager, { $0.with(\.useTouchId, inputOn) }).start()
         case .resetNetworkUsage:
             networkUsageResets += 1
             networkUsageRevision.set(networkUsageResets)
         case .togglePackOrder:
-            _ = updateStickerSettingsInteractively(postbox: engine.account.postbox) { $0.withUpdatedDynamicPackOrder(!$0.dynamicPackOrder) }.startStandalone()
+            _ = updateStickerSettingsInteractively(postbox: engine.account.postbox) { $0.with(\.dynamicPackOrder, !$0.dynamicPackOrder) }.startStandalone()
         case .pageDialogs(let inputDirection): hooks.dialogs(call)?.page(inputDirection == "top")
         case .movePinned(let from, let to):
             guard let window = hooks.dialogs(call), let move = window.move(from, to) else { return }

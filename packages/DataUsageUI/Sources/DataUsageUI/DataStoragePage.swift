@@ -42,17 +42,17 @@ final class DataStoragePage: LoomBoundLibrary, LoomPageBackend {
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         switch action.fields {
         case .refreshDataStorageUsage: refreshUsage()
-        case let .setAutoDownload(on): updateDownloads { $0.withUpdatedAutomaticDownload(on) }
+        case let .setAutoDownload(on): updateDownloads { $0.with(\.automaticDownload, on) }
         case .resetAutoDownload: updateDownloads { $0.withDefaultAutomaticDownload() }
-        case let .setDownloadFolder(path): updateDownloads { $0.withUpdatedDownloadFolder(path) }
+        case let .setDownloadFolder(path): updateDownloads { $0.with(\.downloadFolder, path) }
         case let .toggleDownload(kind, field):
             updateDownloads(kind) {
-                field == "privateChats" ? $0.withUpdatedPrivateChats(!$0.privateChats) : field == "groupChats" ? $0.withUpdatedGroupChats(!$0.groupChats) : $0.withUpdatedChannels(!$0.channels)
+                field == "privateChats" ? $0.with(\.privateChats, !$0.privateChats) : field == "groupChats" ? $0.with(\.groupChats, !$0.groupChats) : $0.with(\.channels, !$0.channels)
             }
-        case let .setDownloadSize(kind, bytes): updateDownloads(kind) { $0.withUpdatedSizeLimit(Int32(clamping: bytes)) }
-        case let .setAutoplayGifs(on): updateAutoplay { $0.withUpdatedAutoplayGifs(on) }
-        case let .setAutoplayVideos(on): updateAutoplay { $0.withUpdatedAutoplayVideos(on) }
-        case let .setPreload(on): updateAutoplay { $0.withUpdatedAutoplayPreloadVideos(on) }
+        case let .setDownloadSize(kind, bytes): updateDownloads(kind) { $0.with(\.fileSize, Int32(clamping: bytes)) }
+        case let .setAutoplayGifs(on): updateAutoplay { $0.with(\.gifs, on) }
+        case let .setAutoplayVideos(on): updateAutoplay { $0.with(\.videos, on) }
+        case let .setPreload(on): updateAutoplay { $0.with(\.preloadVideos, on) }
         case let .setStorageExceptionTimeout(id, seconds):
             updateExceptions([id]) { list, ids in
                 for index in list.indices where ids.contains(list[index].key) { list[index] = .init(key: list[index].key, value: Int32(clamping: seconds)) }
@@ -96,9 +96,9 @@ final class DataStoragePage: LoomBoundLibrary, LoomPageBackend {
         updateDownloads { settings in
             let categories = settings.categories
             switch kind {
-            case "video": return settings.withUpdatedCategories(categories.withUpdatedVideo(change(categories.video)))
-            case "file": return settings.withUpdatedCategories(categories.withUpdatedFiles(change(categories.files)))
-            default: return settings.withUpdatedCategories(categories.withUpdatedPhoto(change(categories.photo)))
+            case "video": return settings.with(\.categories, categories.with(\.video, change(categories.video)))
+            case "file": return settings.with(\.categories, categories.with(\.files, change(categories.files)))
+            default: return settings.with(\.categories, categories.with(\.photo, change(categories.photo)))
             }
         }
     }

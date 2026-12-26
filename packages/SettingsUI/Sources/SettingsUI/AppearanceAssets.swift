@@ -271,7 +271,7 @@ public final class AppearanceAssets: LoomBoundLibrary {
 
     func selectDockIcon(_ id: String) {
         guard let icon = dockIcons[id] else { return }
-        _ = updateDockSettings(accountManager: accountManager, { $0.withUpdatedIcon(icon.file.fileName) }).startStandalone()
+        _ = updateDockSettings(accountManager: accountManager, { $0.with(\.iconSelected, icon.file.fileName) }).startStandalone()
     }
 
     func resetTheme() {

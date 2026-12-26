@@ -2089,7 +2089,7 @@ public enum StoryViewerLoomLibrary {
                     if !mine || self != nil { shareAction(story) }
                 case "statistics": statisticsAction(story)
                 case "quality":
-                    _ = updateBaseAppSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.withUpdatedStoriesQuaility(!highQuality) }.startStandalone()
+                    _ = updateBaseAppSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.with(\.highQualityStories, !highQuality) }.startStandalone()
                     self?.notice(highQuality ? "qualityLowered" : "qualityRaised")
                 case "premiumQuality":
                     context.showPremium(.stories_quality, features: true, theme: darkAppearance)

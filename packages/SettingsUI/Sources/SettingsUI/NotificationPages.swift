@@ -228,7 +228,7 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
     private func tone(_ target: LoomRecord) -> (current: Signal<PeerMessageSound, NoError>, save: (PeerMessageSound) -> Void)? {
         let peers = context.engine.peers, category = target["category"]?.asString ?? ""
         switch target["kind"]?.asString {
-        case "app": return (inApp |> map(\.tone), { [weak self] sound in self?.changeInApp { $0.withUpdatedTone(sound) } })
+        case "app": return (inApp |> map(\.tone), { [weak self] sound in self?.changeInApp { $0.with(\.tone, sound) } })
         case "reactions": return (global |> map(\.reactionSettings.sound), { [weak self] sound in self?.change { $0.reactionSettings.sound = sound } })
         case "category":
             let path = Self.sound(category)
@@ -314,17 +314,17 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
     }
 
     private func toggle(_ key: String) {
-        func toggleTag(_ tag: EnginePeerSummaryCounterTags) { changeInApp { $0.withUpdatedTotalUnreadCountIncludeTags($0.totalUnreadCountIncludeTags.symmetricDifference(tag)) } }
+        func toggleTag(_ tag: EnginePeerSummaryCounterTags) { changeInApp { $0.with(\.totalUnreadCountIncludeTags, $0.totalUnreadCountIncludeTags.symmetricDifference(tag)) } }
         switch key {
-        case "allAccounts": changeInApp { $0.withUpdatedNotifyAllAccounts(!$0.notifyAllAccounts) }
-        case "enabled": changeInApp { $0.withUpdatedEnables(!$0.enabled) }
-        case "previews": changeInApp { $0.withUpdatedDisplayPreviews(!$0.displayPreviews) }
-        case "attention": changeInApp { $0.withUpdatedRequestUserAttention(!$0.requestUserAttention) }
-        case "inFocus": changeInApp { $0.withUpdatedSnoof(!$0.showNotificationsOutOfFocus) }
-        case "badge": changeInApp { $0.withUpdatedBadgeEnabled(!$0.badgeEnabled) }
+        case "allAccounts": changeInApp { $0.with(\.notifyAllAccounts, !$0.notifyAllAccounts) }
+        case "enabled": changeInApp { $0.with(\.enabled, !$0.enabled) }
+        case "previews": changeInApp { $0.with(\.displayPreviews, !$0.displayPreviews) }
+        case "attention": changeInApp { $0.with(\.requestUserAttention, !$0.requestUserAttention) }
+        case "inFocus": changeInApp { $0.with(\.showNotificationsOutOfFocus, !$0.showNotificationsOutOfFocus) }
+        case "badge": changeInApp { $0.with(\.badgeEnabled, !$0.badgeEnabled) }
         case "groups": toggleTag(.group)
         case "channels": toggleTag(.channel)
-        case "countMessages": changeInApp { $0.withUpdatedTotalUnreadCountDisplayCategory($0.totalUnreadCountDisplayCategory == .messages ? .chats : .messages) }
+        case "countMessages": changeInApp { $0.with(\.totalUnreadCountDisplayCategory, $0.totalUnreadCountDisplayCategory == .messages ? .chats : .messages) }
         case "inAppSounds":
             FastSettings.toggleInAppSouds(!FastSettings.inAppSounds)
             exceptions.inAppSounds.set(FastSettings.inAppSounds)

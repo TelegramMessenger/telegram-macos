@@ -238,9 +238,9 @@ func installLocalAgentHooks() {
     registerForAccount(.localAgentStartDownload, whenUnavailable: .single(.noFile), localAgentStartDownload)
     registerForAccount(.localAgentRevealDownload, whenUnavailable: .single(false), localAgentRevealDownload)
     registerForAccount(.localAgentAppIconsRead, whenUnavailable: .single(([], false))) { context, _ in localAgentAppIconsRead(context) }
-    AppActions.register(.localAgentAppIconsWrite) { context, file in updateDockSettings(accountManager: context.sharedContext.accountManager) { $0.withUpdatedIcon(file) } }
+    AppActions.register(.localAgentAppIconsWrite) { context, file in updateDockSettings(accountManager: context.sharedContext.accountManager) { $0.with(\.iconSelected, file) } }
     AppActions.register(.localAgentDoNotTranslateRead) { context, _ in (baseAppSettings(accountManager: context.sharedContext.accountManager) |> take(1)) |> map(\.doNotTranslate) }
-    AppActions.register(.localAgentDoNotTranslateWrite) { context, languages in updateBaseAppSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.withUpdatedDoNotTranslate(languages) } }
+    AppActions.register(.localAgentDoNotTranslateWrite) { context, languages in updateBaseAppSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.with(\.doNotTranslate, languages) } }
     registerForAccount(.localAgentOpenMedia, whenUnavailable: .single(false), localAgentOpenMedia)
     registerForAccount(.localAgentOpenQrStudio) { context, peerId in
         focusAgentWindow(context)
@@ -611,20 +611,20 @@ private func localAgentSetAutoDownload(_ context: any AccountContextProtocol, en
         for rule in rules {
             func apply(_ peers: AutomaticMediaDownloadCategoryPeers) -> AutomaticMediaDownloadCategoryPeers {
                 var peers = peers
-                if let value = rule.privateChats { peers = peers.withUpdatedPrivateChats(value) }
-                if let value = rule.groups { peers = peers.withUpdatedGroupChats(value) }
-                if let value = rule.channels { peers = peers.withUpdatedChannels(value) }
-                if let megabytes = rule.maxMegabytes { peers = peers.withUpdatedSizeLimit(Int32(megabytes) * 1024 * 1024) }
+                if let value = rule.privateChats { peers = peers.with(\.privateChats, value) }
+                if let value = rule.groups { peers = peers.with(\.groupChats, value) }
+                if let value = rule.channels { peers = peers.with(\.channels, value) }
+                if let megabytes = rule.maxMegabytes { peers = peers.with(\.fileSize, Int32(megabytes) * 1024 * 1024) }
                 return peers
             }
             switch rule.media {
-            case "photos": categories = categories.withUpdatedPhoto(apply(categories.photo))
-            case "videos": categories = categories.withUpdatedVideo(apply(categories.video))
-            default: categories = categories.withUpdatedFiles(apply(categories.files))
+            case "photos": categories = categories.with(\.photo, apply(categories.photo))
+            case "videos": categories = categories.with(\.video, apply(categories.video))
+            default: categories = categories.with(\.files, apply(categories.files))
             }
         }
-        let updated = settings.withUpdatedCategories(categories)
-        return enabled.map { updated.withUpdatedAutomaticDownload($0) } ?? updated
+        let updated = settings.with(\.categories, categories)
+        return enabled.map { updated.with(\.automaticDownload, $0) } ?? updated
     }
 }
 
@@ -2112,21 +2112,21 @@ private func agentAppSettings() -> [LocalAgentAppSetting] {
         LocalAgentAppSetting(key: "stickers.suggest_by_emoji", group: "Stickers and emoji", title: "Suggest stickers by emoji", options: { suggestions.map(\.0) }, read: {
             stickerSettings(postbox: $0.account.postbox) |> take(1) |> map { settings -> Any in suggestions.first { $0.1 == settings.emojiStickerSuggestionMode }?.0 ?? "all" }
         }, write: { context, value in
-            updateStickerSettingsInteractively(postbox: context.account.postbox) { $0.withUpdatedEmojiStickerSuggestionMode(suggestions.first { $0.0 == "\(value)" }?.1 ?? .all) }
+            updateStickerSettingsInteractively(postbox: context.account.postbox) { $0.with(\.emojiStickerSuggestionMode, suggestions.first { $0.0 == "\(value)" }?.1 ?? .all) }
         }),
         LocalAgentAppSetting(key: "stickers.dynamic_order", group: "Stickers and emoji", title: "Sort sticker sets by last use", read: {
             stickerSettings(postbox: $0.account.postbox) |> take(1) |> map { $0.dynamicPackOrder as Any }
         }, write: { context, value in
-            updateStickerSettingsInteractively(postbox: context.account.postbox) { $0.withUpdatedDynamicPackOrder(value as? Bool ?? false) }
+            updateStickerSettingsInteractively(postbox: context.account.postbox) { $0.with(\.dynamicPackOrder, value as? Bool ?? false) }
         }),
-        autoplay("stickers.loop_animated", "Loop animated stickers", get: \.loopAnimatedStickers, set: { $0.withUpdatedLoopAnimatedStickers($1) }),
-        baseBool("emoji.suggest", "Stickers and emoji", "Suggest emoji while typing", get: \.predictEmoji, set: { $0.withUpdatedPredictEmoji($1) }),
-        baseBool("emoji.large", "Stickers and emoji", "Large emoji in messages", get: \.bigEmoji, set: { $0.withUpdatedBigEmoji($1) }),
-        autoplay("media.autoplay_gifs", "Autoplay GIFs", get: \.gifs, set: { $0.withUpdatedAutoplayGifs($1) }),
-        autoplay("media.autoplay_videos", "Autoplay videos", get: \.videos, set: { $0.withUpdatedAutoplayVideos($1) }),
-        autoplay("media.sound_on_hover", "Play video sound on hover", get: \.soundOnHover, set: { $0.withUpdatedAutoplaySoundOnHover($1) }),
-        autoplay("media.preload_videos", "Preload videos", get: \.preloadVideos, set: { $0.withUpdatedAutoplayPreloadVideos($1) }),
-        baseBool("media.high_quality_stories", "Media", "High-quality stories", get: \.highQualityStories, set: { $0.withUpdatedStoriesQuaility($1) }),
+        autoplay("stickers.loop_animated", "Loop animated stickers", get: \.loopAnimatedStickers, set: { $0.with(\.loopAnimatedStickers, $1) }),
+        baseBool("emoji.suggest", "Stickers and emoji", "Suggest emoji while typing", get: \.predictEmoji, set: { $0.with(\.predictEmoji, $1) }),
+        baseBool("emoji.large", "Stickers and emoji", "Large emoji in messages", get: \.bigEmoji, set: { $0.with(\.bigEmoji, $1) }),
+        autoplay("media.autoplay_gifs", "Autoplay GIFs", get: \.gifs, set: { $0.with(\.gifs, $1) }),
+        autoplay("media.autoplay_videos", "Autoplay videos", get: \.videos, set: { $0.with(\.videos, $1) }),
+        autoplay("media.sound_on_hover", "Play video sound on hover", get: \.soundOnHover, set: { $0.with(\.soundOnHover, $1) }),
+        autoplay("media.preload_videos", "Preload videos", get: \.preloadVideos, set: { $0.with(\.preloadVideos, $1) }),
+        baseBool("media.high_quality_stories", "Media", "High-quality stories", get: \.highQualityStories, set: { $0.with(\.highQualityStories, $1) }),
         device("calls.microphone", "Microphone", type: .audio, get: \.audioInputDeviceId, set: { $0.withUpdatedAudioInputDeviceId($1) }),
         device("calls.camera", "Camera", type: .video, get: \.cameraInputDeviceId, set: { $0.withUpdatedCameraInputDeviceId($1) }),
         LocalAgentAppSetting(key: "calls.noise_suppression", group: "Calls", title: "Noise suppression", read: {
@@ -2134,10 +2134,10 @@ private func agentAppSettings() -> [LocalAgentAppSetting] {
         }, write: { context, value in
             updateVoiceCallSettingsSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.withUpdatedNoiseSuppression(value as? Bool ?? true) }
         }),
-        baseBool("app.calls_tab", "App", "Show the Calls tab", get: \.showCallsTab, set: { $0.withUpdatedShowCallsTab($1) }),
-        baseBool("app.menu_bar_icon", "App", "Show the icon in the menu bar", get: \.statusBar, set: { $0.withUpdatedStatusBar($1) }),
-        baseBool("app.sidebar", "App", "Show the sidebar with stickers, GIFs and emoji", get: \.sidebar, set: { $0.withUpdatedSidebar($1) }),
-        baseBool("app.translate_bar", "App", "Offer to translate chats in other languages", get: \.translateChats, set: { $0.withUpdatedTranslateChannels($1) }),
+        baseBool("app.calls_tab", "App", "Show the Calls tab", get: \.showCallsTab, set: { $0.with(\.showCallsTab, $1) }),
+        baseBool("app.menu_bar_icon", "App", "Show the icon in the menu bar", get: \.statusBar, set: { $0.with(\.statusBar, $1) }),
+        baseBool("app.sidebar", "App", "Show the sidebar with stickers, GIFs and emoji", get: \.sidebar, set: { $0.with(\.sidebar, $1) }),
+        baseBool("app.translate_bar", "App", "Offer to translate chats in other languages", get: \.translateChats, set: { $0.with(\.translateChats, $1) }),
         archive("archive.new_chats", "Archive and mute new chats from people not in contacts", \.automaticallyArchiveAndMuteNonContacts),
         archive("archive.keep_unmuted", "Keep unmuted archived chats in the archive", \.keepArchivedUnmuted),
         archive("archive.keep_folders", "Keep archived chats from folders in the archive", \.keepArchivedFolders),
@@ -2153,7 +2153,7 @@ private func agentAppSettings() -> [LocalAgentAppSetting] {
         LocalAgentAppSetting(key: "app.preview_chats", group: "App", title: "Click a chat's unread badge to preview it without marking it as read", read: {
             additionalSettings(accountManager: $0.sharedContext.accountManager) |> take(1) |> map { $0.previewChats as Any }
         }, write: { context, value in
-            updateAdditionalSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.withUpdatedPreviewChats(value as? Bool ?? false) }
+            updateAdditionalSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.with(\.previewChats, value as? Bool ?? false) }
         }),
         fast("media.send_large_photos", "Media", "Send photos in high quality", get: { FastSettings.sendLargePhotos }, set: FastSettings.sendLargePhotos),
     ]

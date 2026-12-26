@@ -313,14 +313,14 @@ package enum LoomAppSettingsCatalog {
             lite("power.keys", .subset(liteKeys), read: { mode in .list(liteKeys.filter { key in mode.keys.contains(where: { $0.rawValue == key }) }.map(Value.string)) }, write: { mode, value in
                 guard case let .list(items) = value else { return }
                 mode.keys = items.compactMap { LiteModeKey(rawValue: $0.text) }
-            }), flag("emoji.suggest", { $0.predictEmoji }, { $0.withUpdatedPredictEmoji($1) }), flag("emoji.large", { $0.bigEmoji }, { $0.withUpdatedBigEmoji($1) }),
-            flag("media.high_quality_stories", { $0.highQualityStories }, { $0.withUpdatedStoriesQuaility($1) }),
-            flag("app.calls_tab", { $0.showCallsTab }, { $0.withUpdatedShowCallsTab($1) }),
-            flag("app.contacts_tab", { $0.showContactsTab }, { $0.withUpdatedShowContactsTab($1) }),
-            flag("app.menu_bar_icon", { $0.statusBar }, { $0.withUpdatedStatusBar($1) }), flag("app.sidebar", { $0.sidebar }, { $0.withUpdatedSidebar($1) }),
-            flag("app.translate_bar", { $0.translateChats }, { $0.withUpdatedTranslateChannels($1) }),
+            }), flag("emoji.suggest", { $0.predictEmoji }, { $0.with(\.predictEmoji, $1) }), flag("emoji.large", { $0.bigEmoji }, { $0.with(\.bigEmoji, $1) }),
+            flag("media.high_quality_stories", { $0.highQualityStories }, { $0.with(\.highQualityStories, $1) }),
+            flag("app.calls_tab", { $0.showCallsTab }, { $0.with(\.showCallsTab, $1) }),
+            flag("app.contacts_tab", { $0.showContactsTab }, { $0.with(\.showContactsTab, $1) }),
+            flag("app.menu_bar_icon", { $0.statusBar }, { $0.with(\.statusBar, $1) }), flag("app.sidebar", { $0.sidebar }, { $0.with(\.sidebar, $1) }),
+            flag("app.translate_bar", { $0.translateChats }, { $0.with(\.translateChats, $1) }),
             LoomAppSetting("app.preview_chats", .bool, observe: observing(additionalSettings(accountManager: accountManager) |> map { .bool($0.previewChats) }), write: { value in
-                _ = updateAdditionalSettingsInteractively(accountManager: accountManager) { $0.withUpdatedPreviewChats(value.isTruthy) }.startStandalone()
+                _ = updateAdditionalSettingsInteractively(accountManager: accountManager) { $0.with(\.previewChats, value.isTruthy) }.startStandalone()
             }),
             LoomAppSetting("app.interface_scale", .choice(FastSettings.interfaceScales.map(String.init)), observe: observing(FastSettings.interfaceScaleSignal |> map { .string(String($0)) }),
                            write: { if let percent = Int($0.text) { FastSettings.interfaceScale = percent } }),

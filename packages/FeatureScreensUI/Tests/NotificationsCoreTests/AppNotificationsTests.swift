@@ -179,7 +179,7 @@ final class AppNotificationsTests: XCTestCase {
 
     func testSwitchedOffPreviewsHideTheText() {
         var isSaved = false
-        _ = (updateInAppNotificationSettingsInteractively(accountManager: offline.manager) { $0.withUpdatedDisplayPreviews(false) } |> deliverOnMainQueue).start(completed: { isSaved = true })
+        _ = (updateInAppNotificationSettingsInteractively(accountManager: offline.manager) { $0.with(\.displayPreviews, false) } |> deliverOnMainQueue).start(completed: { isSaved = true })
         wait("the setting") { isSaved }
         server.send("Private", from: ann.id, id: 1)
         XCTAssertEqual(shown().map { [$0.title, $0.body] }, [["Ann", "New message"]])
