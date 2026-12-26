@@ -115,7 +115,7 @@ public func putToTemp(imageData: Data, compress: Bool = true, typeIdentifier: St
                 output = compressImageToJPEG(image, quality: 0.83).map { ($0, "public.jpeg") }
             } else {
                 let utType = typeIdentifier ?? type
-                output = Platform.current.imageData(image, typeIdentifier: utType).map { ($0, utType) }
+                output = Platform.current.imageData(image, typeIdentifier: utType).map { ($0, utType) } ?? Platform.current.pngData(image).map { ($0, "public.png") }
             }
         case .none:
             output = nil

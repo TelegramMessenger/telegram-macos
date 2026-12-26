@@ -37,6 +37,7 @@ import TelegramContext
 import TelegramCore
 import TelegramHelpers
 import TelegramMedia
+import TelegramMediaImages
 import TelegramMediaResources
 @testable import TelegramStart
 import TelegramUtils
@@ -971,6 +972,19 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait { LoomModals.controllers(in: window).count == 1 })
         LoomPopovers.closeAll(in: window)
         for modal in LoomModals.controllers(in: window) { modal.modal?.close() }
+    }
+
+    func testAPastedBitmapBecomesAPNG() throws {
+        try needs("ImageDecodeService")
+        let bitmap = try XCTUnwrap(Data(base64Encoded: "Qk1GAAAAAAAAADYAAAAoAAAAAgAAAAIAAAABABgAAAAAABAAAADEDgAAxA4AAAAAAAAAAAAAAAD/AAD/AAAAAP8AAP8AAA=="))
+        let path = try XCTUnwrap(Self.outcome(putToTemp(imageData: bitmap, compress: false, typeIdentifier: "com.microsoft.bmp")).value)
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        XCTAssertTrue(path.hasSuffix(".png"), path)
+        var pixels: [Data?] = []
+        for data in [try Data(contentsOf: URL(fileURLWithPath: path)), bitmap] { isolatedRaster(data: data) { pixels.append($0?.pixels?.premultipliedRGBA) } }
+        XCTAssertTrue(Self.wait { pixels.count == 2 })
+        XCTAssertNotNil(pixels.first ?? nil)
+        XCTAssertEqual(pixels.first, pixels.last)
     }
 
     func testTheOfflineAccountHoldsStickersEmojiAndGifs() throws {
