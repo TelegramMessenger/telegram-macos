@@ -121,6 +121,12 @@ test "the text of a red button takes the ink of red, every other one the ink of 
     expect(acceptInk(nil) == "accentText")
 }
 
+test "moving the actions into a question keeps its title in the same place" {
+    set(header: ["title": "Night Mode"], headerH: 56)
+    set(header: ["title": "Night Mode", "offset": element("modal.title").frame.y - element("modal.container").frame.y], footer: nil)
+    expect(element("modal.title").frame.y - element("modal.container").frame.y == header.offset)
+}
+
 test "a footer cancel replacing close keeps its side and an explicit cancel keeps its action" {
     set(footer: mergeRecord(footer, ["single": true]))
     handle("cancel")
