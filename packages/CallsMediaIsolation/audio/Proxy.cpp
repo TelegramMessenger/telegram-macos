@@ -2,9 +2,8 @@
 #include "Reconnect.hpp"
 #include "api/environment/environment.h"
 #include "api/make_ref_counted.h"
+#include "absl/strings/match.h"
 #include "rtc_base/logging.h"
-#include <CommonCrypto/CommonDigest.h>
-#import <Foundation/Foundation.h>
 #include <algorithm>
 #include <atomic>
 #include <map>
@@ -13,21 +12,8 @@
 
 namespace calls::audio {
 
-bool enabled() {
-    id value = [[NSUserDefaults standardUserDefaults] objectForKey:@"CallsRemoteOpusAudio"];
-    if ([value isKindOfClass:[NSNumber class]] || [value isKindOfClass:[NSString class]]) return [value boolValue];
-    return true;
-}
-
-using Digest = std::array<unsigned char, CC_SHA256_DIGEST_LENGTH>;
 static std::mutex failedMutex;
-static std::set<Digest> failedPayloads;
-
-static Digest digest(const uint8_t *bytes, size_t size) {
-    Digest value;
-    CC_SHA256(bytes, CC_LONG(size), value.data());
-    return value;
-}
+static auto &failedPayloads = *new std::set<Digest>();
 
 static bool failed(const Digest &value) {
     std::lock_guard<std::mutex> lock(failedMutex);
@@ -41,8 +27,8 @@ void quarantine(const Digest &value) {
 
 static constexpr int weightsFailureLimit = 2;
 static std::mutex failedWeightsMutex;
-static std::map<Digest, int> weightsFailures;
-static std::weak_ptr<const std::vector<uint8_t>> lastWeights;
+static auto &weightsFailures = *new std::map<Digest, int>();
+static auto &lastWeights = *new std::weak_ptr<const std::vector<uint8_t>>();
 static Digest lastWeightsKey;
 
 static bool weightsFailed(const Digest &value) {
@@ -87,8 +73,6 @@ ReconnectGate &reconnectGate() {
     static auto gate = new ReconnectGate();
     return *gate;
 }
-
-static uint64_t uptime() { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
 
 class Proxy final : public webrtc::AudioDecoder {
 public:
@@ -262,7 +246,7 @@ private:
         statsDecoded_ = 0;
     }
     Result inspect(const uint8_t *bytes, size_t size) const {
-        if ((size && !bytes) || size > maximumPacketBytes || [NSThread isMainThread]) return {};
+        if ((size && !bytes) || size > maximumPacketBytes || onMainThread()) return {};
         if (size && !failed(digest(bytes, size)) && cacheBytes_.size() == size && std::equal(cacheBytes_.begin(), cacheBytes_.end(), bytes)) return cache_;
         auto result = perform(Operation::inspect, bytes, size, 0);
         if (size && result.connected) {
@@ -299,7 +283,7 @@ private:
         return result.count;
     }
     Result perform(Operation operation, const uint8_t *bytes, size_t size, size_t requested, const Digest *source = nullptr) const {
-        if ([NSThread isMainThread] || size > maximumPacketBytes || (size && !bytes) || !validRequest(uint64_t(operation), requested)) return {};
+        if (onMainThread() || size > maximumPacketBytes || (size && !bytes) || !validRequest(uint64_t(operation), requested)) return {};
         Digest key{};
         if (size) {
             key = digest(bytes, size);
@@ -369,7 +353,7 @@ private:
         connectedAt_ = 0;
         stable_ = false;
         ++generation_;
-        transport_ = factory_ ? factory_() : makeXpcTransport(channels_, options_);
+        transport_ = factory_ ? factory_() : makeTransport(channels_, options_);
         return admission;
     }
     bool operationPending_ = false;
@@ -408,7 +392,7 @@ public:
     std::vector<webrtc::AudioCodecSpec> GetSupportedDecoders() override { return factory_->GetSupportedDecoders(); }
     bool IsSupportedDecoder(const webrtc::SdpAudioFormat &format) override { return factory_->IsSupportedDecoder(format); }
     std::unique_ptr<webrtc::AudioDecoder> Create(const webrtc::Environment &env, const webrtc::SdpAudioFormat &format, std::optional<webrtc::AudioCodecPairId> id) override {
-        if (strcasecmp(format.name.c_str(), "opus") != 0) return factory_->Create(env, format, id);
+        if (!absl::EqualsIgnoreCase(format.name, "opus")) return factory_->Create(env, format, id);
         if (!factory_->IsSupportedDecoder(format)) return nullptr;
         auto stereo = format.parameters.find("stereo");
         DecoderOptions options;

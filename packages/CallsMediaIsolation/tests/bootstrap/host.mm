@@ -102,7 +102,7 @@ static std::vector<std::vector<uint8_t>> encodeOpus(int count) {
 
 static void decodeAudio(const std::string &label, int packetsCount) {
     auto packets = encodeOpus(packetsCount);
-    auto transport = makeXpcTransport(1);
+    auto transport = makeTransport(1);
     auto start = now();
     while (!transport->ready() && now() - start < 3 * NSEC_PER_SEC) usleep(1000);
     DecoderSession reference(1);

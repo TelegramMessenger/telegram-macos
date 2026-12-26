@@ -4,7 +4,6 @@
 #include "modules/audio_mixer/default_output_rate_calculator.h"
 #include "api/make_ref_counted.h"
 #include <mutex>
-#include <pthread.h>
 
 namespace calls::audio {
 
@@ -52,7 +51,7 @@ public:
         }
     }
     void Mix(size_t channels, webrtc::AudioFrame *output) override {
-        if (pthread_main_np()) { output->Reset(); return; }
+        if (onMainThread()) { output->Reset(); return; }
         std::lock_guard<std::mutex> lock(mutex_);
         PlayoutScope scope;
         rates_.clear();

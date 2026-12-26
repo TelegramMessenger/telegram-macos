@@ -1,22 +1,21 @@
 #pragma once
 
+#include "CallsSystem.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <vector>
-#include <time.h>
 
 namespace calls::audio {
 
-inline uint64_t playoutNow() { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
 inline thread_local uint64_t currentPlayoutDeadline = 0;
 inline constexpr uint64_t playoutBudgetNs = 6000000;
-inline uint64_t operationDeadline() { return currentPlayoutDeadline ? currentPlayoutDeadline : playoutNow() + playoutBudgetNs; }
+inline uint64_t operationDeadline() { return currentPlayoutDeadline ? currentPlayoutDeadline : uptime() + playoutBudgetNs; }
 
 class PlayoutScope {
 public:
-    explicit PlayoutScope(uint64_t deadline = playoutNow() + playoutBudgetNs) : previous_(currentPlayoutDeadline) {
+    explicit PlayoutScope(uint64_t deadline = uptime() + playoutBudgetNs) : previous_(currentPlayoutDeadline) {
         currentPlayoutDeadline = previous_ ? std::min(previous_, deadline) : deadline;
     }
     ~PlayoutScope() { currentPlayoutDeadline = previous_; }

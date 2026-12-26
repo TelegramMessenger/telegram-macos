@@ -20,7 +20,7 @@ if [[ -f "$webrtc" && -f "$opus" ]]; then
     define_list=$(python3 -I "$directory/webrtc_defines.py" "$root")
     read -r -a defines <<< "$define_list"
     xcrun clang++ -std=c++20 -O2 -fobjc-arc -Wno-deprecated-builtins "${defines[@]}" -DCALLS_REMOTE_AUDIO_LAB=1 "${headers[@]}" \
-        "$directory/audio_tests.mm" "$package/audio/Proxy.mm" "$package/audio/XpcTransport.mm" "$package/audio/Playout.mm" "$package/audio/Mixer.mm" \
+        "$directory/audio_tests.mm" "$package/audio/Proxy.cpp" "$package/audio/MailboxTransport.cpp" "$package/audio/XpcTransport.mm" "$package/audio/Playout.cpp" "$package/audio/Mixer.cpp" \
         "$webrtc" "$opus" \
         -framework Foundation -framework AppKit -framework AudioToolbox -framework CoreAudio -framework CoreMedia -framework CoreVideo -framework VideoToolbox \
         -framework AVFoundation -framework Metal -framework MetalKit -framework QuartzCore -framework IOSurface -framework Security -framework SystemConfiguration \

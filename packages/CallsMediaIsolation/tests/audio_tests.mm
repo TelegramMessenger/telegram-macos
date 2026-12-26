@@ -149,7 +149,7 @@ static void waitReady(Transport &transport) {
 static void lateDecodeKeepsStreamOrder(xpc_endpoint_t live) {
     setLabEndpoint(live);
     auto packets = encode(12);
-    auto transport = makeXpcTransport(1);
+    auto transport = makeTransport(1);
     waitReady(*transport);
     for (int i = 0; i < 6; ++i) {
         PlayoutScope scope;
@@ -260,7 +260,7 @@ static void slowHelperKeepsConnection(xpc_endpoint_t live) {
     StallRun run;
     run.packets = encode(100);
     auto created = &run.created;
-    run.decoder = makeProxy(1, [created] { created->fetch_add(1); return makeXpcTransport(1); });
+    run.decoder = makeProxy(1, [created] { created->fetch_add(1); return makeTransport(1); });
     auto late = labLatePending();
     auto start = now();
     while (run.tick(0, 0) != Tick::decoded) {
@@ -287,7 +287,7 @@ static void repeatedStallsNeverOpenBreaker(xpc_endpoint_t live) {
     StallRun run;
     run.packets = encode(170);
     auto created = &run.created;
-    run.decoder = makeProxy(1, [created] { created->fetch_add(1); return makeXpcTransport(1); });
+    run.decoder = makeProxy(1, [created] { created->fetch_add(1); return makeTransport(1); });
     auto start = now();
     while (run.tick(0, 0) != Tick::decoded) {
         require(now() - start < 2 * NSEC_PER_SEC, "connects");
@@ -315,7 +315,7 @@ static void invalidatedConnectionRecoversQuickly(xpc_endpoint_t live) {
     auto created = &run.created;
     auto peers = livePeerCount();
     auto holds = liveHolds.load();
-    run.decoder = makeProxy(1, [created] { created->fetch_add(1); return makeXpcTransport(1); });
+    run.decoder = makeProxy(1, [created] { created->fetch_add(1); return makeTransport(1); });
     auto peer = waitForLivePeer(peers);
     require(peer != nullptr, "the helper accepted the decoder's connection");
     auto begin = now();
@@ -360,7 +360,7 @@ static void steadyDecodeUnderLoad(xpc_endpoint_t live, int hogs, bool timeshare)
     StallRun run;
     run.packets = encode(300);
     auto created = &run.created;
-    run.decoder = makeProxy(1, [created] { created->fetch_add(1); return makeXpcTransport(1); });
+    run.decoder = makeProxy(1, [created] { created->fetch_add(1); return makeTransport(1); });
     int pending = 0, failed = 0, streak = 0, longest = 0;
     auto start = now();
     for (size_t index = 0; index < 300; ++index) {
@@ -389,7 +389,7 @@ static void deadHelperBacksOff(xpc_endpoint_t dead, xpc_endpoint_t live) {
     require(gateBefore.decoders == 0 && gateBefore.failures == 0, "gate starts closed");
     std::atomic<int> created{0};
     std::vector<std::unique_ptr<webrtc::AudioDecoder>> decoders;
-    for (int i = 0; i < 11; ++i) decoders.push_back(makeProxy(1, [&created] { created.fetch_add(1); return makeXpcTransport(1); }));
+    for (int i = 0; i < 11; ++i) decoders.push_back(makeProxy(1, [&created] { created.fetch_add(1); return makeTransport(1); }));
     uint8_t packet[60] = {0x78};
     int held = 0;
     int dropped = 0;

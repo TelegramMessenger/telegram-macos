@@ -1,27 +1,20 @@
 #include "CallsAudioPlayout.hpp"
 #include "CallsAudioThread.hpp"
-#include "Wire.hpp"
+#include "Signal.hpp"
 #include <thread>
-#include <pthread.h>
 
 namespace calls::audio {
 
-#if CALLS_REMOTE_AUDIO_LAB
-static std::atomic<bool> realtimeWorkers{true};
-bool labPlayoutRealtime() { return realtimeWorkers.load(); }
-#endif
+static constexpr uint64_t oneSecond = 1000000000;
 
 struct PlayoutWorker::State {
     explicit State(std::function<void()> job) : job(std::move(job)) {
         if (!start.create() || !done.create()) std::terminate();
         thread = std::thread([this] {
-            [[maybe_unused]] bool realtime = configureAudioThread();
-#if CALLS_REMOTE_AUDIO_LAB
-            if (!realtime) realtimeWorkers.store(false);
-#endif
+            configureAudioThread();
             done.signal();
             for (;;) {
-                while (start.wait(NSEC_PER_SEC) != KERN_SUCCESS) {}
+                while (!start.wait(oneSecond)) {}
                 if (stop.load(std::memory_order_acquire)) return;
                 PlayoutScope scope(deadline.load(std::memory_order_acquire));
                 this->job();
@@ -29,7 +22,7 @@ struct PlayoutWorker::State {
                 done.signal();
             }
         });
-        while (done.wait(NSEC_PER_SEC) != KERN_SUCCESS) {}
+        while (!done.wait(oneSecond)) {}
     }
     ~State() {
         stop.store(true, std::memory_order_release);
@@ -67,7 +60,7 @@ std::unique_ptr<PlayoutWorker> PlayoutBatch::remove(const PlayoutWorker *worker)
 }
 
 bool PlayoutBatch::run() {
-    if (pthread_main_np()) return false;
+    if (onMainThread()) return false;
     if (workers_.empty()) return true;
     PlayoutScope scope;
     if (workers_.size() == 1) { workers_[0]->state_->job(); return true; }
@@ -80,7 +73,7 @@ bool PlayoutBatch::run() {
     }
     for (auto &worker : workers_) {
         auto state = worker->state_.get();
-        while (state->done.wait(NSEC_PER_SEC) != KERN_SUCCESS) {}
+        while (!state->done.wait(oneSecond)) {}
         while (!state->completed.load(std::memory_order_acquire)) {}
     }
     return true;
