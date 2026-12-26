@@ -12,6 +12,7 @@ from unittest.mock import patch
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE / "calls")]
 import calls
+import calls_windows
 import stamp
 
 
@@ -230,6 +231,57 @@ class StampTests(unittest.TestCase):
         self.assertEqual(run("two", "b"), whole)
         shutil.rmtree(output / "x64/build")
         self.assertEqual(run("two", "c"), whole)
+
+    def test_a_failed_calls_relink_is_marked_unfinished_and_retries_only_the_link(self):
+        for name, module, platform_name, patches in (
+            ("linux", calls, "linux", {"check": None, "values": {"machine": "x86_64", "target": "x"}, "clean_environment": {}, "link_headers": None, "prepare": None}),
+            ("windows", calls_windows, "win32", {"check": None, "visual_studio": {}, "clean_environment": {"PATH": ""}, "swift_first": "", "zlib": Path("z"), "prepare": None, "copy_headers": None, "pkg_config": "pkg"}),
+        ):
+            with self.subTest(system=name):
+                output, steps = self.folder / f"calls-{name}", []
+
+                def prepare_lib(folder, known, environment):
+                    (folder / "build/calls").mkdir(parents=True, exist_ok=True)
+                    (folder / "lib").mkdir(parents=True, exist_ok=True)
+                    (folder / "lib/call_engine").write_text("ok")
+
+                def run(libraries, engine, fail_link=False):
+                    steps.clear()
+                    def build_calls(folder, known, environment):
+                        steps.append("link")
+                        if fail_link:
+                            (folder / "lib/call_engine").write_text("broken")
+                            raise SystemExit("check failed")
+                        prepare_lib(folder, known, environment)
+
+                    with contextlib.ExitStack() as stack:
+                        stack.enter_context(patch.dict(os.environ))
+                        stack.enter_context(patch.object(module.sys, "platform", platform_name))
+                        stack.enter_context(patch.object(module.sys, "argv", [f"{name}.py", str(output), "--arch", "x64", "--jobs", "1"]))
+                        stack.enter_context(patch.object(module, "digests", return_value=(libraries, engine)))
+                        stack.enter_context(patch.object(module, "build", side_effect=lambda recipe, *_: steps.append(recipe)))
+                        stack.enter_context(patch.object(module, "build_calls", side_effect=build_calls))
+                        for attr, value in patches.items():
+                            stack.enter_context(patch.object(module, attr, return_value=value))
+                        if name == "windows":
+                            stack.enter_context(patch.object(module.shutil, "copy"))
+                        stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+                        if fail_link:
+                            with self.assertRaisesRegex(SystemExit, "check failed"):
+                                module.main()
+                        else:
+                            module.main()
+                    return list(steps)
+
+                whole = [*module.RECIPES, "link"]
+                self.assertEqual(run("one", "a"), whole)
+                self.assertEqual(run("one", "b", fail_link=True), ["link"])
+                self.assertTrue((output / "x64" / stamp.UNFINISHED).is_file())
+                self.assertFalse(stamp.is_current(output / "x64", output / "x64/SHA256SUMS", "one", "a"))
+                self.assertEqual(run("one", "a"), ["link"])
+                self.assertFalse((output / "x64" / stamp.UNFINISHED).exists())
+                self.assertEqual(stamp.saved(output / "x64"), ["one", "a"])
+                self.assertEqual(run("one", "a"), [])
 
     def test_every_library_names_sources_that_git_knows(self):
         for names, own in ((tuple(calls.RECIPES), calls.own_files(calls.WINDOWS_ONLY)), (calls.FFMPEG, [calls.HERE / "calls.py"])):
