@@ -320,6 +320,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 Platform.current.application.terminate()
                 return
             }
+            if ApiEnvironment.isolatedTestProfile == nil {
+                Platform.current.searchIndex.prepareSpotlight(erasing: isLocalWipePending(rootPath: rootPath))
+            }
             localWipe = performPendingLocalWipe(rootPath: rootPath, deleteDeviceKey: deleteDatabaseDeviceKeyIfSupported)
             releaseLocalWipeLock(lock)
             if localWipe == .failed {
@@ -1011,6 +1014,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         let result = runCrashRecovery(update: crashRecoveryUpdate())
         Logger.shared.log("CrashRecovery", "result: \(result)")
         if result == .resetLocalData {
+            if ApiEnvironment.isolatedTestProfile == nil { Platform.current.searchIndex.prepareSpotlight(erasing: true) }
             try? FileManager.default.removeItem(atPath: containerPath)
             try? FileManager.default.createDirectory(atPath: containerPath, withIntermediateDirectories: true, attributes: nil)
             setupLogger(containerPath: containerPath)
