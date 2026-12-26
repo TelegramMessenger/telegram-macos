@@ -32,6 +32,16 @@ class MTDisplay {
 class MTDisplayDS : MTDisplay {
     
     var shiftDown: CGFloat = 0
+
+    override var ascent:CGFloat {
+        set { super.ascent = newValue }
+        get { super.ascent - self.shiftDown }
+    }
+
+    override var descent:CGFloat {
+        set { super.descent = newValue }
+        get { super.descent + self.shiftDown }
+    }
     
 }
 
@@ -288,16 +298,6 @@ class MTGlyphDisplay : MTDisplayDS {
     override func marks(at origin: CGPoint) -> [PlatformFormulaMark] {
         [.glyphs([self.glyph], offsets: [CGPoint()], size: self.font.fontSize, stretch: self.scaleX, at: point(from: origin, y: -self.shiftDown))]
     }
-
-    override var ascent:CGFloat {
-        set { super.ascent = newValue }
-        get { super.ascent - self.shiftDown }
-    }
-
-    override var descent:CGFloat {
-        set { super.descent = newValue }
-        get { super.descent + self.shiftDown }
-    }
 }
 
 // MARK: - MTGlyphConstructionDisplay
@@ -316,16 +316,6 @@ class MTGlyphConstructionDisplay:MTDisplayDS {
     
     override func marks(at origin: CGPoint) -> [PlatformFormulaMark] {
         [.glyphs(self.glyphs, offsets: self.offsets.map { CGPoint(x: 0, y: $0) }, size: self.font.fontSize, stretch: 1, at: point(from: origin, y: -self.shiftDown))]
-    }
-    
-    override var ascent:CGFloat {
-        set { super.ascent = newValue }
-        get { super.ascent - self.shiftDown }
-    }
-
-    override var descent:CGFloat {
-        set { super.descent = newValue }
-        get { super.descent + self.shiftDown }
     }
     
 }
