@@ -59,8 +59,6 @@ public extension AppHooks {
         WallpaperHooks.install(WallpaperHooks(makeChatPreview: { context in
             let interaction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context, disableSelectAbility: true)
             return ChatLoomAppearancePreview(interaction: interaction, layout: .wallpaper)
-        }, animatedEmojies: { context, emojis in
-            return context.diceCache.animatedEmojies(for: emojis)
         }))
         installStars()
         installSelectColors()

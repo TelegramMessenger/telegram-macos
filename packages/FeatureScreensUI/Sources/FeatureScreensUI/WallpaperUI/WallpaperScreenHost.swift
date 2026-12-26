@@ -1,4 +1,5 @@
 import Foundation
+import ChatMessageContent
 import ColorPalette
 import FoundationUtils
 import InputDataUI
@@ -47,7 +48,8 @@ final class ChannelWallpapersHost: LoomImageSource, LoomBoundLibrary {
     func observe(installed: Signal<TelegramWallpaper?, NoError>, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         update(record(loaded: false))
         let themes = accountChatThemes(for: context) |> mapToSignal { [context] themes in
-            WallpaperHooks.shared.animatedEmojies(context, Set(themes.map { $0.0.id })) |> map { (themes, $0) }
+            let emojis = (context as? DiceCacheContextProviding)?.diceCache.animatedEmojies(for: Set(themes.map { $0.0.id })) ?? .single([:])
+            return emojis |> map { (themes, $0) }
         }
         return (combineLatest(themes, installed) |> deliverOnMainQueue).start(next: { [weak self] themesAndStickers, installed in
             guard let self else { return }

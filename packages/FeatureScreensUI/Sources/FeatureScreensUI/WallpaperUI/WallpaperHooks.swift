@@ -1,7 +1,5 @@
 import Foundation
 import Postbox
-import TelegramCore
-import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
 import LoomUI
@@ -14,10 +12,9 @@ public protocol WallpaperChatPreview: AnyObject {
 
 public struct WallpaperHooks {
     public let makeChatPreview: (any AccountContextProtocol) -> (any WallpaperChatPreview)?
-    public let animatedEmojies: (any AccountContextProtocol, Set<String>) -> Signal<[String: StickerPackItem], NoError>
-    public init(makeChatPreview: @escaping (any AccountContextProtocol) -> (any WallpaperChatPreview)?,
-                animatedEmojies: @escaping (any AccountContextProtocol, Set<String>) -> Signal<[String: StickerPackItem], NoError> = { _, _ in .single([:]) }) {
-        (self.makeChatPreview, self.animatedEmojies) = (makeChatPreview, animatedEmojies)
+
+    public init(makeChatPreview: @escaping (any AccountContextProtocol) -> (any WallpaperChatPreview)?) {
+        self.makeChatPreview = makeChatPreview
     }
 
     public private(set) static var shared = placeholder
