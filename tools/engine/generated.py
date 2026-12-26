@@ -198,8 +198,7 @@ def source_stamp(inputs, output):
     digest = hashlib.sha256(inputs.encode())
     root = extended(output)
     for name in sorted(listed(root)):
-        size = (root / name).stat().st_size
-        digest.update(f"\0{name}\0{size}".encode())
+        digest.update(name.encode() + b"\0" + hashlib.sha256((root / name).read_bytes()).digest())
     return digest.hexdigest()
 
 
