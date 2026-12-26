@@ -3,6 +3,7 @@ import LoomCore
 import LoomUI
 import ChatHistoryModel
 import ChatModeTypes
+import InputDataUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -11,6 +12,14 @@ import TelegramUtils
 import HostedRows
 import PlatformServices
 import Foundation
+
+public func openAppUpdate(_ context: any AccountContextProtocol) {
+    #if APP_STORE
+    LinkHooks.openExternalLink(itunesAppLink, false)
+    #else
+    LoomScreens.present("settings.appupdate", context: context, state: ["modal": true, "check": true])
+    #endif
+}
 
 final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
     static let verticalInset: CGFloat = 4
@@ -87,20 +96,12 @@ final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
     func drawnBubbleFrame(rowWidth: CGFloat) -> CGRect { cardFrame }
 
     func updateApp() {
-        Self.openAppUpdate()
+        openAppUpdate(chatInteraction.interactionContext)
     }
 
-    static func openAppUpdate() {
-        #if APP_STORE
-        LinkHooks.openExternalLink(itunesAppLink, false)
-        #else
-        ChatHistoryUIHooks.checkForUpdates()
-        #endif
-    }
-
-    static func updateLink(color: PlatformColor, font: LoomFont) -> ChatTextSpans {
+    static func updateLink(_ context: any AccountContextProtocol, color: PlatformColor, font: LoomFont) -> ChatTextSpans {
         let title = L.chat.unsupportedUpdate
-        return ChatTextSpans(segments: [.init(title, link: inAppLink.callback(title, { _ in openAppUpdate() }))], color: color, font: font)
+        return ChatTextSpans(segments: [.init(title, link: inAppLink.callback(title, { _ in openAppUpdate(context) }))], color: color, font: font)
     }
 
     override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {

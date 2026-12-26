@@ -53,7 +53,7 @@ enum SettingsRootAction {
         case "proxy": return source.proxy.servers > 0 ? .proxy : nil
         case "privacy": return .privacy(source.privacy, source.twoStep)
         case "filters": return .filters
-        case "update": return source.opensUpdate ? .update : nil
+        case "update": return source.accountPicker.support ? nil : .update
         case "premium": return source.showsPremium ? .premium : nil
         case "business": return source.showsPremium ? .business : nil
         case "gift": return source.showsPremium ? .gift : nil
@@ -190,7 +190,7 @@ extension SettingsRootLoom {
                 presentController(controller, main: true)
             }
         case .update:
-            if SettingsHooks.appUpdateState() != nil, let controller = LoomScreens.controller("settings.appupdate", context: context) as? LoomScreenHost {
+            if let controller = LoomScreens.controller("settings.appupdate", context: context) as? LoomScreenHost {
                 presentController(controller, main: true)
             }
         case .premium, .business:

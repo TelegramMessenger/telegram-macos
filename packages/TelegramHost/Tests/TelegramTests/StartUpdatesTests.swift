@@ -1,5 +1,9 @@
 import AppUpdates
+import AppWiring
+import FeatureScreensUI
 import Foundation
+import LoomSignalBridge
+import PlatformServices
 @testable import TelegramStart
 import XCTest
 
@@ -19,6 +23,17 @@ final class StartUpdatesTests: XCTestCase {
         XCTAssertNil(source("http://example.org/feed.xml"))
         XCTAssertNil(source("https://example.org/feed.xml", key: "c2hvcnQ="))
         XCTAssertNil(source("https://example.org/feed.xml", build: nil))
+    }
+
+    func testABuildWithoutAFeedOpensTheSiteForTheDownload() {
+        let previous = Platform.current, workspace = StartNotificationsTests.LockedWorkspace(), window = PortableWindow(size: CGSize(width: 1, height: 1)), updates = StartUpdates([:]) {}
+        Platform.install(Platform.headless(workspace: workspace))
+        defer { Platform.install(previous) }
+        installLinks(AppLinks(window: { window }))
+        updates.perform(.checkUpdate)
+        XCTAssertEqual(workspace.opened, [])
+        updates.perform(.downloadUpdate)
+        XCTAssertEqual(workspace.opened, [websiteURL])
     }
 
     func testTheDocumentsGetEveryStateOfAnUpdate() {

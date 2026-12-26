@@ -22,25 +22,6 @@ func installSettingsUIHooks() {
     }
 }
 
-func loomAppUpdateState() -> Signal<Value?, NoError>? {
-    #if APP_STORE
-    return nil
-    #else
-    return appUpdateStateSignal |> map { state in
-        switch state.loadingState {
-        case .loading:
-            return .record(["status": "downloading", "percent": .int(state.loadingState.downloadPercent)])
-        case let .readyToInstall(item), let .unarchiving(item):
-            return .record(["status": "version", "displayVersion": .string(item.displayVersionString), "buildVersion": .string(item.versionString)])
-        case .failed:
-            return .record(["status": "failed"])
-        default:
-            return .record(["status": "idle"])
-        }
-    }
-    #endif
-}
-
 private var keyboardShortcutsMenuSync: Disposable?
 private var keyboardShortcutsLaunchObserver: NSObjectProtocol?
 

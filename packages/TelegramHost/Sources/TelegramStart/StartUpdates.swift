@@ -1,4 +1,6 @@
 import AppUpdates
+import AppWiring
+import FeatureScreensUI
 import Foundation
 import LoomTelegramAPI
 import SwiftSignalKit
@@ -66,6 +68,7 @@ final class StartUpdates {
 
     func perform(_ action: LoomAppDataAction) {
         switch action {
+        case .downloadUpdate where source == nil: execute(inapp: .external(link: websiteURL.absoluteString, false))
         case .checkUpdate, .downloadUpdate: updater?.check()
         case .installUpdate, .installUpdateWithNotes:
             guard isReady, !isInstalling else { return }

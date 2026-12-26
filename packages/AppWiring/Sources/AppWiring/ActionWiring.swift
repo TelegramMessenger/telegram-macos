@@ -76,7 +76,7 @@ public enum AppHooks {
         DateUtils.setDateLocalizationFunc { _NSLocalizedString($0) }
     }
 
-    public static func install(account: @escaping () -> (any AppAccountContext)?, appUpdateState: @escaping () -> Signal<Value?, NoError>? = { nil }) {
+    public static func install(account: @escaping () -> (any AppAccountContext)?) {
         TelegramThemeHooks.prepareChange = ThemeDissolve.prepare(in:animated:intoDark:bubbled:)
         connectPeerMedia()
         connectPeerPicker()
@@ -96,7 +96,7 @@ public enum AppHooks {
         }
         AppActions.register(.entertainmentMakeChatInteraction) { ChatInteraction(chatLocation: .peer($1), context: $0) }
         installNews()
-        installSettings(appUpdateState: appUpdateState)
+        installSettings()
         register(.articleData, or: nil) { context, article in
             context.loomAppData.article(InstantPageStoredState.self) { [weak article] source, widths, update in
                 article?.subscribe(source, widths: widths, update: update) ?? {}

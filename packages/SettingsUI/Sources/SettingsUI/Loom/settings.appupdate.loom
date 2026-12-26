@@ -10,6 +10,7 @@ import app
 import sizes from "telegram:sizes"
 
 state modal = false
+state check = false
 state update = ["status": "checking", "error": "", "downloadedBytes": 0, "totalBytes": 0, "version": "", "text": ""] from app.update()
 
 func noteLines(text) = filter(map(split(text ?? "", "\n") ?? [], l => trim(l)), l => l != "")
@@ -17,6 +18,7 @@ func noteLines(text) = filter(map(split(text ?? "", "\n") ?? [], l => trim(l)), 
 func downloadProgress() = sizes.precise(update.downloadedBytes) + " / " + sizes.text(update.totalBytes)
 
 on ignoreReturn() {}
+on appear() { if check { app.checkUpdate() } }
 
 on open(id) {
     if id == "check" { app.checkUpdate() }
@@ -28,10 +30,10 @@ func showsChangelog() = update.version != "" && update.status != "failed" && upd
 
 SettingsPage(sections: [
     ["id": "failed"],
-    ["gap": 0, "hidden": !contains(["uptodate", "checking", "available", "downloading", "unarchiving", "ready"], update.status), "footer": update.status == "uptodate" ? l10n("AppUpdate.Uptodate") : nil, "bold": false, "rows": [
+    ["gap": 0, "hidden": !contains(["unavailable", "uptodate", "checking", "available", "downloading", "unarchiving", "ready"], update.status), "footer": update.status == "uptodate" ? l10n("AppUpdate.Uptodate") : nil, "bold": false, "rows": [
         ["kind": "action", "id": "check", "title": l10n("AppUpdate.CheckForUpdates"), "hidden": update.status != "uptodate"],
         ["kind": "action", "id": "checking", "title": l10n("AppUpdate.RetrievingInfo"), "color": "secondary", "pending": true, "hidden": update.status != "checking"],
-        ["kind": "action", "id": "download", "title": l10n("AppUpdate.DownloadUpdate"), "hidden": update.status != "available"],
+        ["kind": "action", "id": "download", "title": l10n("AppUpdate.DownloadUpdate"), "hidden": !contains(["unavailable", "available"], update.status)],
         ["kind": "action", "id": "downloading", "title": l10n("AppUpdate.Downloading") + "  " + downloadProgress(), "color": "secondary", "pending": true, "hidden": update.status != "downloading"],
         ["kind": "action", "id": "unarchiving", "title": l10n("AppUpdate.Unarchiving"), "color": "secondary", "pending": true, "hidden": update.status != "unarchiving"],
         ["kind": "action", "id": "install", "title": l10n("Update.UpdateTelegram"), "hidden": update.status != "ready"]
