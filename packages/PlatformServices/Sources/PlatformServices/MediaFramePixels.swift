@@ -122,10 +122,12 @@ extension PlatformVideoFrame {
     }
 
     public init?(_ image: PlatformImage, look: Look = Look()) {
-        let width = image.width, height = image.height
-        guard Self.bytes(width: width, height: height) > 0, let pixels = image.pixels?.converted(to: .sRGB) else { return nil }
-        let bytes = [UInt8](pixels.premultipliedRGBA)
-        guard bytes.count == width * height * 4 else { return nil }
+        guard let pixels = image.pixels?.converted(to: .sRGB) else { return nil }
+        self.init(width: image.width, height: image.height, look: look, pixels: [UInt8](pixels.premultipliedRGBA))
+    }
+
+    public init?(width: Int, height: Int, look: Look = Look(), pixels bytes: [UInt8], blueFirst: Bool = false) {
+        guard Self.bytes(width: width, height: height) > 0, bytes.count == width * height * 4 else { return nil }
         let weights = MediaColorWeights(look)
         let luma = [weights.red, weights.green, weights.blue].map { MediaColorWeights.fixed($0 * weights.luma) }
         let share = [weights.red, weights.green, weights.blue].map(MediaColorWeights.fixed)
@@ -134,14 +136,14 @@ extension PlatformVideoFrame {
         var planes = [UInt8](repeating: 0, count: Self.bytes(width: width, height: height))
         for y in stride(from: 0, to: height, by: 2) {
             Self.split(bytes, y * width, min(y + 1, height - 1) * width, width: width, to: &planes, blue: u + y / 2 * row, red: v + y / 2 * row,
-                       luma: (luma[0], luma[1], luma[2], weights.base), share: (share[0], share[1], share[2]), scales: (across, down))
+                       luma: (luma[0], luma[1], luma[2], weights.base), share: (share[0], share[1], share[2]), scales: (across, down), places: blueFirst ? (2, 0) : (0, 2))
         }
         self.init(width: width, height: height, look: look, planes: planes)
     }
 
     @inline(__always)
     private static func split(_ bytes: [UInt8], _ upper: Int, _ lower: Int, width: Int, to planes: inout [UInt8], blue: Int, red: Int,
-                              luma: (Int, Int, Int, Int), share: (Int, Int, Int), scales: (Int, Int)) {
+                              luma: (Int, Int, Int, Int), share: (Int, Int, Int), scales: (Int, Int), places: (red: Int, blue: Int)) {
         func component(_ value: Int, _ gray: Int, _ scale: Int) -> UInt8 {
             let product = (value << 16 &- gray) &* scale
             return UInt8(truncatingIfNeeded: min(255, max(0, 128 &+ (product &+ 1 << 33 &+ product >> 63) >> 34)))
@@ -151,7 +153,7 @@ extension PlatformVideoFrame {
             let x = pair &* 2, side = min(x &+ 1, width &- 1)
             var r = 0, g = 0, b = 0
             func add(_ place: Int) {
-                let start = place &* 4, i = Int(bytes[start]), j = Int(bytes[start &+ 1]), k = Int(bytes[start &+ 2])
+                let start = place &* 4, i = Int(bytes[start &+ places.red]), j = Int(bytes[start &+ 1]), k = Int(bytes[start &+ places.blue])
                 planes[place] = UInt8(truncatingIfNeeded: min(255, luma.3 &+ (i &* luma.0 &+ j &* luma.1 &+ k &* luma.2 &+ 32768) >> 16))
                 r &+= i
                 g &+= j
