@@ -42,16 +42,15 @@ public enum PlatformPhotoJPEG {
             redSecond.refineCoefficients(of: red, from: 1, through: 63, shift: 0, buffer: &buffer)
         }
 
-        var file = Data([0xff, 0xd8])
-        segment(0xe0, Array("JFIF\0".utf8) + [1, 1, 0, 0, 1, 0, 1, 0, 0], in: &file)
-        segment(0xdb, [0] + tables.luminance, in: &file)
-        segment(0xdb, [1] + tables.chrominance, in: &file)
-        segment(0xc2, [8] + imageWord(height) + imageWord(width) + [3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1], in: &file)
+        var file = Data.jpegHeader
+        file.appendJPEGSegment(0xdb, [0] + tables.luminance)
+        file.appendJPEGSegment(0xdb, [1] + tables.chrominance)
+        file.appendJPEGSegment(0xc2, [8] + imageWord(height) + imageWord(width) + [3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1])
         func write(_ scan: inout PhotoJPEGScan, _ header: [UInt8], tables: [(source: Int, id: UInt8)]) {
             scan.flushRun()
             let codes = tables.map { scan.table($0.source, id: $0.id) }
-            for code in codes { segment(0xc4, code.definition, in: &file) }
-            segment(0xda, header, in: &file)
+            for code in codes { file.appendJPEGSegment(0xc4, code.definition) }
+            file.appendJPEGSegment(0xda, header)
             scan.write(codes, to: &file)
         }
         var averages = PhotoJPEGScan()
@@ -70,9 +69,5 @@ public enum PlatformPhotoJPEG {
         write(&third, [1, 1, 0, 1, 63, 0x10], tables: [(0, 0x10)])
         file.append(contentsOf: [0xff, 0xd9])
         return file
-    }
-
-    private static func segment(_ marker: UInt8, _ payload: [UInt8], in file: inout Data) {
-        file.append(contentsOf: [0xff, marker] + imageWord(payload.count + 2) + payload)
     }
 }
