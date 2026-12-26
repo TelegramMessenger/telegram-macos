@@ -4,7 +4,7 @@ import LoomTelegramAPI
 import Postbox
 import TelegramCore
 
-package enum LoomAppDataInviteRecords {
+public enum LoomAppDataInviteRecords {
     #if DEBUG
     package static let subscriptionPeriod: Int32 = 300
     #else
@@ -85,7 +85,7 @@ package enum LoomAppDataInviteRecords {
         ]
     }
 
-    package static func peerName(_ peer: EnginePeer, id: Int64, avatar: String?, fields: [String: Value] = [:]) -> Value {
+    public static func peerName(_ peer: EnginePeer, id: Int64, avatar: String?, fields: [String: Value] = [:]) -> Value {
         var result = fields
         result["id"] = .string(String(id))
         if let avatar { result["avatar"] = .string(avatar) }

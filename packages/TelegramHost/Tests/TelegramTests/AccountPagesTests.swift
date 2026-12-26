@@ -204,13 +204,17 @@ final class AccountPagesTests: AccountPageTestCase {
         XCTAssertTrue(shows("title", ["Alice Cooper", "Bob Marley"]))
     }
 
-    func testACommunityOpensWithItsChatsAndLeavesOutTheHiddenOnes() throws {
+    private func storeTown() throws {
         let community = TelegramCommunity(id: Self.town, accessHash: nil, title: "Lab town", photo: [], creationDate: 0, participationStatus: .member, flags: [.isCreator], collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil)
         let links = CachedCommunityData(about: nil, photo: nil, linkedPeers: [Self.alice, Self.bob].map { .init(peerId: $0, visible: true, canViewHistory: true) }, adminsCount: nil, pendingRequests: nil, peerStatusSettings: nil)
         try edit {
             $0.updatePeersInternal([community]) { $1 }
             $0.updatePeerCachedData(peerIds: [Self.town]) { _, _ in links }
         }
+    }
+
+    func testACommunityOpensWithItsChatsAndLeavesOutTheHiddenOnes() throws {
+        try storeTown()
         AppActions.perform(.featureShowCommunityView, try context, Self.town)
         let profile = try opened("community.view")
         XCTAssertTrue(Self.wait { (field("chats", value("community", in: profile))?.asList ?? []).map { field("title", $0)?.text ?? "" }.sorted() == ["Alice Cooper", "Bob Marley"] })
@@ -218,15 +222,29 @@ final class AccountPagesTests: AccountPageTestCase {
         let page = try page("chatlist.community", state: ["communityId": .string(text(Self.town))])
         XCTAssertTrue(Self.wait { texts("items", "title", in: page).sorted() == ["Alice Cooper", "Bob Marley"] })
         XCTAssertEqual(field("title", value("data", in: page)), "Lab town")
-        let dialogs = try XCTUnwrap(try hooks().communityDialogs(LoomCall(origin: page.loomView) { _, _ in }))
-        XCTAssertEqual(dialogs.id, Self.town)
-        XCTAssertTrue(dialogs.admin())
-        XCTAssertEqual(dialogs.peer(Self.bob)?.id, Self.bob)
+        XCTAssertEqual(field("isCreator", value("data", in: page)), true)
 
         try hide([Self.alice])
         XCTAssertTrue(Self.wait { texts("items", "title", in: page) == ["Bob Marley"] })
         try hide([])
         XCTAssertTrue(Self.wait { texts("items", "title", in: page).count == 2 })
+    }
+
+    func testTheSettingsOfACommunityListItsChatsAndOfferAnother() throws {
+        try storeTown()
+        let page = try page("community.edit", state: ["communityId": .string(text(Self.town))])
+        func links() -> [String] { (field("links", field("cached", value("data", in: page)))?.asList ?? []).map { field("id", $0)?.text ?? "" }.sorted() }
+        XCTAssertTrue(Self.wait { links() == [text(Self.alice), text(Self.bob)].sorted() })
+        XCTAssertEqual(field("title", field("community", value("data", in: page))), "Lab town")
+        XCTAssertEqual(field("upload", value("data", in: page)), .null)
+
+        try press("add_chat", in: page)
+        _ = try opened("app.peer_picker")
+
+        try hide([Self.town])
+        XCTAssertTrue(Self.wait { value("data", in: page) == .null })
+        try hide([])
+        XCTAssertTrue(Self.wait { links().count == 2 })
     }
 
     func testThePageOfASharedFolderListsItsLinksAndStopsAtTheLimit() throws {

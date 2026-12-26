@@ -57,10 +57,6 @@ extension LoomAppDataAccountHooks {
             guard let context else { return }
             LoomScreens.present("input.password", context: context, state: ["promptTitle": .record(["text": .string(title)]), "description": .string(desc)], native: ["check": { check($0) |> mapError { switch $0 { case .wrong: "wrong" case .generic: "" case let .custom(m): m } } } as (String) -> Signal<Never, String>], window: call.hostWindow ?? context.hostWindow)
         }
-        pickCommunityChat = { [weak context] title, excluded, event, call in
-            guard let context else { return EmptyDisposable }
-            return (LoomPeerPicker.present(window: context.hostWindow, context: context, title: title, source: .communityChats(excludePeerIds: excluded), limit: 1) |> take(1) |> deliverOnMainQueue).start(next: { if let id = $0.first { call.send(event, [.string(String(id.toInt64()))]) } })
-        }
         passwordFlow = { call in
             guard let screen = call.ownerScreen, ["settings.twostep", "settings.twostep.entry", "settings.twostep.reset"].contains(screen.screenId) else { return nil }
             let passwords = screen.hostObject("twoStep.credentials") { LoomPasswordFlow.Credentials() }

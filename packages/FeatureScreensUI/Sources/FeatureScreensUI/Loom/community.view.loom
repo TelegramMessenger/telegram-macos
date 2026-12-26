@@ -7,6 +7,7 @@ meta height = 500
 meta analytics = "community"
 meta ready = "community"
 meta titleState = "heading"
+meta host = "FeatureScreensUI.CommunityHost"
 requires account, communityId
 
 import "./feature.shared.loom"
