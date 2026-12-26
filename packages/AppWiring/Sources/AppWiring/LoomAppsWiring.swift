@@ -43,10 +43,8 @@ public enum TelegramLoomApps {
         self.context = context
         let visibility = HiddenChatsContext.context(for: context.account)
         let root = URL(fileURLWithPath: context.account.basePath).appendingPathComponent("loom-apps", isDirectory: true)
-        let hooks = LoomAppsHooks(readBackend: { [weak context] in
-            guard let context, !locked else { return nil }
-            return context.loomTelegramReadBackend(visibility: visibility.visibility)
-        }, writeBackend: { [weak context] in
+        let reads = context.loomTelegramReads(visibility)
+        let hooks = LoomAppsHooks(readBackend: { locked ? nil : reads() }, writeBackend: { [weak context] in
             guard let context, !locked else { return nil }
             return LoomTelegramEngineWriteBackend(engine: context.engine)
         }, confirmer: { manifest in
@@ -110,17 +108,14 @@ public enum TelegramLoomApps {
     static func isVisible(_ peer: TelegramReadPeerID, _ visibility: HiddenChatsContext) -> Bool {
         guard visibility.isLoaded, !visibility.current.isPrivate,
               peer.namespace != Namespaces.Peer.SecretChat._internalGetInt32Value() else { return false }
-        let peerId = PeerId(namespace: ._internalFromInt32Value(peer.namespace), id: ._internalFromInt64Value(peer.id))
-        return visibility.current.isVisible(peerId)
+        return visibility.current.isVisible(peerID(peer))
     }
 
     private static func openChat(_ peer: String, _ message: String?, visibility: HiddenChatsContext) -> Bool {
         guard let context, !locked, let parsed = TelegramReadPeerID(peer), isVisible(parsed, visibility) else { return false }
-        let peerId = PeerId(namespace: ._internalFromInt32Value(parsed.namespace), id: ._internalFromInt64Value(parsed.id))
-        let navigation = context.bindings.rootNavigation()
+        let peerId = peerID(parsed), navigation = context.bindings.rootNavigation()
         if let message, let target = TelegramReadMessageID(message), target.peer == parsed {
-            let messageId = MessageId(peerId: peerId, namespace: target.namespace, id: target.id)
-            context.openChat(.peer(peerId), in: navigation, focus: .init(messageId: messageId, string: nil))
+            context.openChat(.peer(peerId), in: navigation, focus: .init(messageId: messageID(target), string: nil))
         } else {
             context.openChat(.peer(peerId), in: navigation)
         }

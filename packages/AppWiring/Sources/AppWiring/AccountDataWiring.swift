@@ -43,8 +43,9 @@ public extension HiddenChatsVisibility {
 }
 
 public extension AppAccountContext {
-    func loomTelegramReadBackend(visibility: Signal<HiddenChatsVisibility, NoError>) -> LoomTelegramEngineReadBackend {
-        LoomTelegramEngineReadBackend(engine: engine, accountManager: sharedContext.accountManager, visibility: visibility |> map(\.readVisibility))
+    func loomTelegramReads(_ chats: HiddenChatsContext) -> () -> LoomTelegramEngineReadBackend? {
+        let cursors = SearchCursorStore(), visibility = chats.visibility |> map(\.readVisibility)
+        return { [weak self] in self.map { LoomTelegramEngineReadBackend(engine: $0.engine, accountManager: $0.sharedContext.accountManager, visibility: visibility, searchCursors: cursors) } }
     }
 }
 

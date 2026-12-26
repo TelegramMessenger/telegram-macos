@@ -1153,7 +1153,7 @@ final class AccountMediaTests: XCTestCase {
 
     func testAPluginSeesNoSecretChatNoHiddenChatAndNothingInTheHiddenSpace() throws {
         let context = pluginContext().context, runtime = try plugins(context).runtime, friend = TelegramLoomPlugins.pluginPeer(Self.friend), chats = HiddenChatsContext.context(for: Self.account), space = HiddenSpace()
-        let backend = context.loomTelegramReadBackend(visibility: chats.visibility), arguments = try XCTUnwrap(TelegramReadArguments(validating: .chatsLastMessages, values: [.string(friend.id), 2]))
+        let backend = try XCTUnwrap(context.loomTelegramReads(chats)()), arguments = try XCTUnwrap(TelegramReadArguments(validating: .chatsLastMessages, values: [.string(friend.id), 2]))
         func messages() -> Int? {
             Self.outcome(Signal<Int, NoError> { subscriber in
                 ActionDisposable(action: backend.start(.chatsLastMessages, arguments: arguments, emit: { subscriber.putNext($0.asList?.count ?? 0) }, complete: { subscriber.putCompletion() }))

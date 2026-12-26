@@ -1,8 +1,10 @@
 import AccountTestSupport
 import AppWiring
 import ChatListUI
+import HiddenChats
 @testable import InputDataUI
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import NetworkPrimitives
 import Postbox
@@ -80,6 +82,28 @@ final class FirstChatsTests: XCTestCase {
     func testTheChatsAppearAfterASignInInThisRun() throws { try signIn(archive: nil) }
 
     func testTheChatsAppearWhenTheServerCannotListTheArchive() throws { try signIn(archive: MTRpcError(errorCode: 500, errorDescription: "RPC_CALL_FAIL")) }
+
+    func testTheNextPageOfASearchHoldsTheOlderMessagesAndAnUnknownCursorNone() throws {
+        let server = Server { name in
+            guard name.contains("messages.searchGlobal") else { return nil }
+            let found = (name.contains("offsetId: 0") ? [9, 8] : [7, 6]).map { Self.message($0, from: 2, "Hello") }
+            return Api.messages.Messages.messagesSlice(.init(flags: 0, count: 4, nextRate: nil, offsetIdOffset: nil, searchFlood: nil, messages: found, topics: [], chats: [], users: [Self.user(2, "Alice")]))
+        }
+        let opened = try StartFolder(folder, warn: { _ in }), shared = StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true)
+        Self.loggers.append(.shared)
+        let account = try OfflineAccount.open(at: folder.path + "/search", server: server).account, environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        let context = StartContext(account, shared: shared, window: window, environment: environment), chats = HiddenChatsContext.context(for: account), reads = context.loomTelegramReads(chats)
+        defer { context.cleanup() }
+        func search(_ cursor: Value, _ backend: TelegramReadBackend?) throws -> (ids: [Value?], next: Value?) {
+            let backend = try XCTUnwrap(backend), arguments = try XCTUnwrap(TelegramReadArguments(validating: .searchMessages, values: ["Hello", "all", .null, 20, cursor]))
+            let page = recordFields(value(Signal { subscriber in ActionDisposable(action: backend.start(.searchMessages, arguments: arguments, emit: subscriber.putNext, complete: {})) }) { $0 != .null })
+            return (try XCTUnwrap(page["messages"]?.asList).map { recordFields($0)["id"] }, page["nextCursor"])
+        }
+        let first = try search(.null, reads()), next = try XCTUnwrap(first.next)
+        XCTAssertEqual(first.ids, ["message:0:2:0:9", "message:0:2:0:8"])
+        XCTAssertEqual(try search(next, reads()).ids, ["message:0:2:0:7", "message:0:2:0:6"])
+        XCTAssertEqual(try search(next, context.loomTelegramReads(chats)()).ids, [])
+    }
 
     private func signIn(archive: MTRpcError?) throws {
         let state = Api.updates.State.state(.init(pts: 10, qts: 0, date: Int32(Date().timeIntervalSince1970), seq: 1, unreadCount: 0)), users = [Self.user(1, "Person"), Self.user(2, "Alice")]
