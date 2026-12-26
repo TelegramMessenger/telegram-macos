@@ -5,11 +5,6 @@ final class P256KeyAgreementTests: XCTestCase {
     private let order = "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551"
     private let prime = "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff"
 
-    private func bytes(_ text: String) -> [UInt8] {
-        let digits = text.compactMap(\.hexDigitValue)
-        return stride(from: 0, to: digits.count, by: 2).map { UInt8(digits[$0] * 16 + digits[$0 + 1]) }
-    }
-
     private func check(_ scalar: String, _ x: String, _ y: String, _ peerX: String, _ peerY: String, _ secret: String, line: UInt = #line) throws {
         let key = try XCTUnwrap(P256KeyAgreement(scalar: bytes(scalar)), line: line)
         XCTAssertEqual(key.x, bytes(x), line: line)
