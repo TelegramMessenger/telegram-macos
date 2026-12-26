@@ -22,17 +22,6 @@ final class BoundedInflateTests: XCTestCase {
         return Data(bytes)
     }
 
-    private static func crc32(_ data: Data) -> UInt32 {
-        var crc: UInt32 = 0xFFFF_FFFF
-        for byte in data {
-            crc ^= UInt32(byte)
-            for _ in 0 ..< 8 {
-                crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB8_8320 : (crc >> 1)
-            }
-        }
-        return ~crc
-    }
-
     private static func adler32(_ data: Data) -> UInt32 {
         var a: UInt32 = 1
         var b: UInt32 = 0
@@ -82,7 +71,7 @@ final class BoundedInflateTests: XCTestCase {
     private static func storedGzip(_ data: Data) -> Data {
         var out = Data([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3])
         out.append(storedRaw(data))
-        let checksum = crc32(data)
+        let checksum = BoundedInflate.crc32(data)
         let size = UInt32(truncatingIfNeeded: data.count)
         for shift in stride(from: 0, through: 24, by: 8) {
             out.append(UInt8(truncatingIfNeeded: checksum >> shift))

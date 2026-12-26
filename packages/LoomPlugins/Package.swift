@@ -3,6 +3,7 @@ import PackageDescription
 
 let core: [Target] = [
     .target(name: "LoomPluginsCore", dependencies: [
+        .product(name: "BoundedInflate", package: "BoundedInflate"),
         .product(name: "ContentDigest", package: "BoundedInflate"),
         .product(name: "PlatformServices", package: "PlatformServices"),
         .product(name: "LoomCore", package: "Loom"),

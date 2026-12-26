@@ -49,6 +49,7 @@ let package = Package(
             name: "LoomUpdatesTests",
             dependencies: [
                 "LoomUpdates",
+                .product(name: "BoundedInflate", package: "BoundedInflate"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
             ],
