@@ -41,9 +41,7 @@ public class DockSettings: Codable, ValueEquatable {
 }
 
 public func dockSettings(accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<DockSettings, NoError> {
-    return accountManager.sharedData(keys: [ApplicationSharedPreferencesKeys.dockSettings]) |> map { prefs in
-        return prefs.entries[ApplicationSharedPreferencesKeys.dockSettings]?.get(DockSettings.self) ?? DockSettings.defaultSettings
-    }
+    return accountManager.observeSetting(ApplicationSharedPreferencesKeys.dockSettings, default: DockSettings.defaultSettings)
 }
 
 public func updateDockSettings(accountManager: AccountManager<TelegramAccountManagerTypes>, _ f: @escaping (DockSettings) -> DockSettings) -> Signal<Void, NoError> {

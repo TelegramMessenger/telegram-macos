@@ -36,7 +36,5 @@ public func updateInstantViewAppearanceSettingsInteractively(postbox: Postbox, _
 }
 
 public func ivAppearance(postbox: Postbox) -> Signal<InstantViewAppearance, NoError> {
-    return postbox.preferencesView(keys: [ApplicationSpecificPreferencesKeys.instantViewAppearance]) |> map { preferences in
-        return preferences.values[ApplicationSpecificPreferencesKeys.instantViewAppearance]?.get(InstantViewAppearance.self) ?? InstantViewAppearance.defaultSettings
-    }
+    return postbox.observeSetting(ApplicationSpecificPreferencesKeys.instantViewAppearance, default: InstantViewAppearance.defaultSettings)
 }

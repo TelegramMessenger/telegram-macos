@@ -73,7 +73,5 @@ public func updateAutoplayMediaSettingsInteractively(postbox: Postbox, _ f: @esc
 
 
 public func autoplayMediaSettings(postbox: Postbox) -> Signal<AutoplayMediaPreferences, NoError> {
-    return postbox.preferencesView(keys: [ApplicationSpecificPreferencesKeys.autoplayMedia]) |> map { views in
-        return views.values[ApplicationSpecificPreferencesKeys.autoplayMedia]?.get(AutoplayMediaPreferences.self) ?? AutoplayMediaPreferences.defaultSettings
-    }
+    return postbox.observeSetting(ApplicationSpecificPreferencesKeys.autoplayMedia, default: AutoplayMediaPreferences.defaultSettings)
 }
