@@ -11,7 +11,10 @@ state expanded = false
 state visible = false
 
 on change(slot) {
-    if slot == "status" { visible = status != nil }
+    if slot == "status" {
+        visible = status != nil
+        emit("shown")
+    }
 }
 
 func statusText() = status.state == "updating" ? l10n("ConnectionStatus.Updating") : status.state == "waitingForNetwork" ? l10n("ConnectionStatus.WaitingForNetwork") : status.proxy == true ? l10n("ConnectionStatus.ConnectingToProxy") : l10n("ConnectionStatus.Connecting")
