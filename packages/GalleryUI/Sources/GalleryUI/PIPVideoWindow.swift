@@ -109,7 +109,7 @@ private final class PictureInPictureSession {
         guard quarter != isQuarterTurn else { return }
         isQuarterTurn = quarter
         videoSize = CGSize(width: videoSize.height, height: videoSize.width)
-        guard panel.isVisible, let screen = Platform.current.screens.main else { return }
+        guard panel.isVisible, let screen = panel.monitor else { return }
         updateSizeLimits(for: screen)
         panel.glide(to: pipRotatedFrame(panel.frame))
     }
@@ -172,8 +172,7 @@ private final class PictureInPictureSession {
     }
 
     private func takeCorner() {
-        let screens = Platform.current.screens
-        if let screen = screens.screen(for: viewer.window.screenFrame(viewer.window.frame)) ?? screens.main {
+        if let screen = viewer.window.monitor {
             let limit = min(screen.frame.width * 0.3, 250)
             let initialSize = videoSize.aspectFilled(CGSize(width: limit, height: limit))
             updateSizeLimits(for: screen)

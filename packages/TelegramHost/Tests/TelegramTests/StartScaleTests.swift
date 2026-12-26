@@ -88,12 +88,5 @@ extension XCTestCase {
         XCTAssertEqual(process.terminationStatus, 0, "the app failed in its own process")
     }
 
-    func wait(until isReady: () -> Bool) -> Bool {
-        let limit = Date(timeIntervalSinceNow: 60)
-        while !isReady() {
-            guard Date() < limit else { return false }
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
-        }
-        return true
-    }
+    func wait(until isReady: () -> Bool) -> Bool { Self.wait(until: isReady) }
 }

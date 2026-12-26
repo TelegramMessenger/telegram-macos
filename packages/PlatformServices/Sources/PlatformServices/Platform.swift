@@ -332,6 +332,7 @@ public extension PlatformWindow {
     var isFullScreen: Bool { false }
     var isMovable: Bool { get { false } set {} }
     func screenFrame(_ frame: CGRect) -> CGRect { frame }
+    var monitor: PlatformScreen? { Platform.current.screens.screen(for: screenFrame(frame)) ?? Platform.current.screens.main }
     func setTitle(_ title: String) {}
 }
 

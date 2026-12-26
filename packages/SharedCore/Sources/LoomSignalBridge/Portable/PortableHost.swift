@@ -317,10 +317,7 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
 
     public func sendEvent(_ event: PlatformInputEvent) { event.loomEvent.map { _ = send($0) } }
     public override var canBecomeKey: Bool { _canBecomeKey }
-    public override var visibleScreenFrame: CGRect? {
-        let screens = Platform.current.screens
-        return super.visibleScreenFrame ?? (screens.screen(for: screenFrame(frame)) ?? screens.main).map { screenFrame($0.visibleFrame) }
-    }
+    public override var visibleScreenFrame: CGRect? { super.visibleScreenFrame ?? monitor.map { screenFrame($0.visibleFrame) } }
 
     public func screenFrame(_ frame: CGRect) -> CGRect {
         guard let top = Platform.current.screens.primary?.frame.maxY else { return frame }

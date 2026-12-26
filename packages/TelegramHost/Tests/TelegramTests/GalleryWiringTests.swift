@@ -48,6 +48,7 @@ final class GalleryWiringTests: XCTestCase {
     private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("gallery-wiring-" + UUID().uuidString)
     private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     private let windows = HeadlessWindows()
+    private var item: MGalleryVideoItem?
     private func screens(_ screens: PlatformScreen...) -> PlatformServicing {
         Platform.headless(windows: windows, isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), screens: PlatformScreensStore(initial: screens, readLayout: { screens }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} }), input: WindowInput.start())
     }
@@ -240,7 +241,8 @@ final class GalleryWiringTests: XCTestCase {
             let window = try open(Self.video, context, on: screens)
             window.origin = CGPoint(x: 1920, y: 0)
             defer { closePipVideo() }
-            let video = try XCTUnwrap((viewer?.pager.items.first as? MGalleryVideoItem)?.singleView() as? SVideoView)
+            item = viewer?.pager.items.first as? MGalleryVideoItem
+            let video = try XCTUnwrap(item?.singleView() as? SVideoView)
             video.interactions?.togglePictureInPicture()
             let film = try XCTUnwrap(screens.shown.last as? PortableWindow)
             XCTAssertFalse(film === window)
@@ -261,6 +263,15 @@ final class GalleryWiringTests: XCTestCase {
             video.interactions?.togglePictureInPicture()
             XCTAssertFalse(film.isVisible || hasPictureInPicture)
             XCTAssertNotNil(viewer)
+        }
+    }
+
+    func testAFilmTurnedOnItsSideKeepsTheLimitsOfItsOwnMonitor() throws {
+        try withFilm { film, _ in
+            let upright = film.limits.maximum
+            item?.rotate.set(.right)
+            XCTAssertTrue(Self.wait(5) { film.limits.maximum != upright })
+            XCTAssertEqual(film.limits.maximum.height, 720, accuracy: 1)
         }
     }
 
