@@ -58,11 +58,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
 | 10 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 11 | [@savvax](https://github.com/savvax) | 3694 | Legend | 72 | 33 | 297 |
-| 12 | [@adirov](https://github.com/adirov) | 3295 | Legend | 51 | 28 | 413 |
-| 13 | [@prorok210](https://github.com/prorok210) | 3284 | Legend | 69 | 27 | 665 |
+| 12 | [@prorok210](https://github.com/prorok210) | 3359 | Legend | 70 | 28 | 665 |
+| 13 | [@adirov](https://github.com/adirov) | 3295 | Legend | 51 | 28 | 413 |
 | 14 | [@Jevga22](https://github.com/Jevga22) | 2943 | Legend | 70 | 25 | 57 |
-| 15 | [@scarexx](https://github.com/scarexx) | 2820 | Legend | 92 | 28 | 154 |
-| 16 | [@vezmenov](https://github.com/vezmenov) | 2806 | Legend | 75 | 14 | 154 |
+| 15 | [@vezmenov](https://github.com/vezmenov) | 2844 | Legend | 76 | 14 | 154 |
+| 16 | [@scarexx](https://github.com/scarexx) | 2820 | Legend | 92 | 28 | 154 |
 | 17 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2770 | Legend | 166 | 41 | 452 |
 | 18 | [@shttrkk](https://github.com/shttrkk) | 2636 | Legend | 68 | 23 | 165 |
 | 19 | [@fizicore](https://github.com/fizicore) | 2524 | Legend | 50 | 28 | 51 |
