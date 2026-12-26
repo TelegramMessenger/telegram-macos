@@ -22,3 +22,21 @@ test "reversing to the live avatar starts with the shown opacities" {
     expect(state("result").values[2] == 0.6)
     expect(state("result").values[3] == 0.2)
 }
+
+test "the picture of a tile keeps its proportions while the story closes into it" {
+    handle("timeline", args: [[[150, 300, 300, 600, 0.1, 1], [100, 200, 130, 200, 0.2, 0.3], [40, 60, 70, 95, 0, 0]], [300, 600],
+                              ["snapshot": true, "destination": true, "opening": false, "start": 1, "initial": [0, 1, 1, 0], "source": [70, 95]]])
+    expect(state("result").frames[2].snapshot == [0, 0, 70, 95])
+    expect(abs(state("result").frames[1].snapshot[2] / state("result").frames[1].snapshot[3] - 70 / 95) < 0.0001)
+    expect(state("result").frames[1].snapshot[2] >= 130 && state("result").frames[1].snapshot[3] >= 200)
+}
+
+test "the story is gone from the gap around a round picture when it lands" {
+    handle("timeline", args: [[[150, 300, 300, 600, 0.1, 1], [35, 45, 60, 70, 1, 0.06], [30, 40, 50, 50, 1, 0]], [300, 600],
+                              ["snapshot": true, "destination": true, "opening": false, "start": 1, "initial": [0, 1, 1, 0], "source": [50, 50]]])
+    handle("playback", args: [state("result").frames, [0, 0.8, 1], 0.4, 3, true, [0.5, 0.5], [0, 0], 1])
+    expect(state("result").content.opacity[0] == 1 && state("result").content.opacity[1] < 0.05 && state("result").content.opacity[2] == 0)
+    expect(state("result").snapshot.opacity[1] > 0.9 && state("result").snapshot.opacity[2] == 1)
+    handle("timeline", args: [[[30, 40, 50, 50, 1, 0], [150, 300, 300, 600, 0.1, 1]], [300, 600], ["snapshot": false, "opening": true, "start": 0]])
+    expect(state("result").frames[0].shown == 1)
+}
