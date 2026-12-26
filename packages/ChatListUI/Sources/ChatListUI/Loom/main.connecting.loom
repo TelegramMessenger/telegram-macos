@@ -43,8 +43,8 @@ ZStack(alignment: .topLeading) {
                             Label(text: statusText(), role: .headline).lineLimit(1).id("text")
                         }.frame(width: max(0, pillWidth() - 52), height: 40, alignment: .leading)
                     }
-                }.frame(width: max(0, pillWidth() - 52), height: 40, alignment: .topLeading).clip().id("text-clip")
-            }.padding(leading: 10, trailing: expanded ? 14 : 2).frame(width: pillWidth(), height: 40)
+                }.frame(width: max(0, pillWidth() - 52), height: 40, alignment: .topLeading).clip().animation(duration: 0.3, curve: "spring").id("text-clip")
+            }.padding(leading: 10, trailing: expanded ? 14 : 2).frame(width: pillWidth(), height: 40).animation(duration: 0.3, curve: "spring")
             BusyIndicator(variant: .connection)
                 .margin(leading: 10, top: 10).id("progress")
         }
