@@ -173,11 +173,7 @@ final class PhotoshopPictureTests: XCTestCase {
     }
 
     func testDamagedFilesAreRefusedOrDrawnWithoutHarm() {
-        var state: UInt64 = 41
-        func next(_ limit: Int) -> Int {
-            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-            return Int(state >> 33) % limit
-        }
+        let next = makeDamageTestRandom(seed: 41)
         for (mode, count) in [(3, 4), (1, 2), (2, 1), (4, 5), (9, 3)] {
             for isPacked in [false, true] {
                 let planes = (0 ..< count).map { plane in (0 ..< 8).map { UInt8($0 * 9 + plane) } }
