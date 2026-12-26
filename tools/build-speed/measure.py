@@ -92,14 +92,13 @@ def command_for(folder, extra, package=None):
     ] + extra + ["build"]
 
 
-def build(folder, log, extra, package):
+def build(folder, output, extra, package):
     command = command_for(folder, extra, package)
     directory = os.path.join(REPO, "packages", package) if package else REPO
     if MAC and os.path.exists(BUILDLOCK):
         command = [BUILDLOCK] + command
     start = time.time()
-    with open(log, "w") as f:
-        status = subprocess.call(command, cwd=directory, stdout=f, stderr=subprocess.STDOUT)
+    status = subprocess.call(command, cwd=directory, stdout=output, stderr=subprocess.STDOUT)
     return status, time.time() - start
 
 
@@ -158,8 +157,18 @@ def count_xcode(text):
 def run(label, folder, out, extra, package, saved=None):
     try:
         slug = re.sub(r"[^A-Za-z0-9]+", "-", label).strip("-")
-        log = os.path.join(out, "log-%s.txt" % slug)
-        status, wall = build(folder, log, extra, package)
+        stem = os.path.join(out, "log-%s" % slug)
+        log = stem + ".txt"
+        number = 1
+        while True:
+            try:
+                output = open(log, "x")
+                break
+            except FileExistsError:
+                number += 1
+                log = f"{stem}-{number}.txt"
+        with output:
+            status, wall = build(folder, output, extra, package)
     finally:
         if saved:
             restore(*saved)

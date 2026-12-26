@@ -1,7 +1,12 @@
+import json
 import os
+import shlex
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -74,7 +79,8 @@ class MeasureTests(unittest.TestCase):
     @patch.object(measure, "MAC", True)
     @patch.object(measure.subprocess, "call", return_value=0)
     def test_package_build_resolves_derived_data_before_changing_directory(self, call):
-        measure.build("dd", os.devnull, [], "LoomWidgets")
+        with open(os.devnull, "w") as log:
+            measure.build("dd", log, [], "LoomWidgets")
         command = call.call_args.args[0]
         self.assertEqual(call.call_args.kwargs["cwd"], os.path.join(measure.REPO, "packages", "LoomWidgets"))
         self.assertEqual(command[command.index("-scheme") + 1], "LoomWidgets")
@@ -121,6 +127,105 @@ Ld /Derived\ Data/My\ App normal (in target 'My App')
     def test_a_build_that_did_nothing_counts_nothing(self):
         counted = measure.count_swiftpm("Build complete! (0.52s)\n")
         self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]), (0, 0, []))
+
+
+class LogHistoryTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.out = self.root / "output logs"
+        self.out.mkdir()
+        self.script = self.root / "tools/build-speed/measure.py"
+        self.script.parent.mkdir(parents=True)
+        shutil.copyfile(measure.__file__, self.script)
+        driver = self.root / "packages/TelegramHost/build.py"
+        driver.parent.mkdir(parents=True)
+        driver.write_text("""import os
+import sys
+from pathlib import Path
+
+target = os.environ["MEASURE_TEST_TARGET"]
+probe = Path("Probe.swift")
+if probe.exists():
+    target += "Edited" if "_ = 0" in probe.read_text() else "Restored"
+if sys.platform == "darwin":
+    print(f"Ld /tmp/{target}.o normal (in target '{target}')")
+else:
+    print(f"[1/1] Linking {target}")
+sys.exit(int(os.environ["MEASURE_TEST_STATUS"]))
+""", encoding="utf-8")
+        if sys.platform == "darwin":
+            wrapper = self.root / "scripts/xcodebuild-debug.sh"
+            wrapper.parent.mkdir()
+            wrapper.write_text("#!/bin/sh\nexec " + shlex.quote(sys.executable) + " " +
+                               shlex.quote(str(driver)) + ' "$@"\n')
+            wrapper.chmod(0o755)
+
+    def measure_cli(self, target, *args, status=0):
+        folder_arg = "--dd" if sys.platform == "darwin" else "--engine"
+        process = subprocess.run(
+            [sys.executable, "-B", str(self.script), *args, folder_arg, str(self.root),
+             "--out", str(self.out)],
+            env=dict(os.environ, MEASURE_TEST_TARGET=target, MEASURE_TEST_STATUS=str(status)),
+            capture_output=True, text=True,
+        )
+        if status == 0:
+            self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+
+    def rows(self):
+        return [json.loads(line) for line in (self.out / "results.jsonl").read_text().splitlines()]
+
+    def assert_history(self, labels, targets, statuses=None):
+        rows = self.rows()
+        self.assertEqual([row["label"] for row in rows], labels)
+        self.assertEqual([row["status"] for row in rows], statuses or [0] * len(labels))
+        self.assertEqual(len({row["log"] for row in rows}), len(rows))
+        for row, target in zip(rows, targets):
+            expected = (f"Ld /tmp/{target}.o normal (in target '{target}')\n"
+                        if sys.platform == "darwin" else f"[1/1] Linking {target}\n")
+            self.assertEqual(Path(row["log"]).read_text(), expected)
+            self.assertEqual(row["relinked"], [target + ".o" if sys.platform == "darwin" else target])
+
+    def test_repeated_runs_keep_original_log(self):
+        self.measure_cli("First", "noop")
+        first_log = Path(self.rows()[0]["log"])
+        self.assertEqual(first_log.name, "log-noop-edit-1.txt")
+        first_bytes = first_log.read_bytes()
+        self.measure_cli("Second", "noop")
+        self.measure_cli("Third", "noop")
+        self.assertEqual(first_log.read_bytes(), first_bytes)
+        self.assert_history(["noop edit 1"] * 3, ["First", "Second", "Third"])
+
+    def test_colliding_normalized_labels_keep_both_logs(self):
+        self.measure_cli("First", "noop", "--label", "two words")
+        self.measure_cli("Second", "noop", "--label", "two-words")
+        self.assert_history(["noop two words edit 1", "noop two-words edit 1"], ["First", "Second"])
+
+    def test_preexisting_log_is_not_overwritten(self):
+        old_log = self.out / "log-noop-edit-1.txt"
+        old_log.write_bytes(b"existing raw log\n")
+        numbered = self.out / "log-noop-edit-1-2.txt"
+        numbered.write_bytes(b"another saved log\n")
+        self.measure_cli("New", "noop")
+        self.assertEqual(old_log.read_bytes(), b"existing raw log\n")
+        self.assertEqual(numbered.read_bytes(), b"another saved log\n")
+        self.assert_history(["noop edit 1"], ["New"])
+
+    def test_edit_and_undo_logs_are_retained_when_repeated(self):
+        probe = self.root / "Probe.swift"
+        original = b"func probe() {\r\n}\r\n"
+        probe.write_bytes(original)
+        for target in ("First", "Second"):
+            self.measure_cli(target, "body", "--site", "Probe.swift", "func probe() {")
+            self.assertEqual(probe.read_bytes(), original)
+        self.assert_history(["body edit 1", "body undo 1"] * 2,
+                            ["FirstEdited", "FirstRestored", "SecondEdited", "SecondRestored"])
+
+    def test_unsuccessful_build_log_is_retained_after_retry(self):
+        self.measure_cli("Failed", "noop", status=5)
+        self.measure_cli("Retry", "noop")
+        self.assert_history(["noop edit 1"] * 2, ["Failed", "Retry"], [5, 0])
 
 
 if __name__ == "__main__":
