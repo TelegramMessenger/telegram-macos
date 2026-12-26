@@ -109,7 +109,6 @@ public enum LoomSkinHost {
     public static var split: LoomRecord?
     public static var style: ((String, LoomUIContext, LoomScreenOrigin) -> LoomUIContext)?
     public private(set) static var generation = 0
-    private static var chromeSubscription: LoomOverrideWatcher.Subscription?
     static private(set) var menuResolver: LoomScreenResolver?
     public static let pushPresentationKey = "*"
     private static let boxKinds: Set<String> = ["modal", "layer"]
@@ -266,8 +265,14 @@ public enum LoomSkinHost {
         LoomScreens.present(navigation, for: window, style: LoomModalStyle(animation, animated: animate))
         return true
     }
-    public static func observeChrome(_ directory: URL) {
-        chromeSubscription = LoomOverrideWatcher.shared(directory).observe(id: "modal.chrome", prepare: {}) { _ in LoomModals.refreshLayerChrome() }
+    public static func installChrome(_ resolver: LoomScreenResolver, _ watcher: LoomOverrideWatcher) -> [LoomOverrideWatcher.Subscription] {
+        LoomModals.skinned = { chromeDocument($0, screen: $1, resolver: resolver) }
+        NavigationBarStyle.makeContext = NavigationBarStyle.makeContext.map { make in { let context = make(); return style?("navigation.bar", context, .bundled) ?? context } }
+        NavigationBarStyle.skinned = { bundled, controller in
+            let screen = controller as? LoomScreenController
+            return screen?.meta["sensitive"]?.isTruthy == true ? bundled : navigationDocument(bundled, screen: screen?.screenId, resolver: resolver)
+        }
+        return [watcher.observe(id: "modal.chrome", prepare: {}) { _ in LoomModals.refreshLayerChrome() }, watcher.observe(id: "navigation.bar", prepare: {}) { _ in NavigationBarStyle.refresh() }]
     }
     public static func refresh(_ resolver: LoomScreenResolver, show: (() -> Void)? = nil) {
         menuResolver = official && tokens["menuIconGap"] != nil && implemented.contains("MenuRowFrame") ? resolver : nil
