@@ -62,6 +62,11 @@ public final class ChatMediaSendFlight: ChatSendFlight {
         launch(source, mediaId: mediaId)
     }
 
+    public func launch(from view: LoomView, rect: CGRect) {
+        guard let source = ChatMediaSendFlightSource(view: view, rect: rect, sourceLayer: view.layer, isOwnLayer: true, capture: view.snapshotPicture(in: rect)) else { return }
+        launch(source)
+    }
+
     func cancel() {
         LoomFlights.cancel(ChatSendFlightIds.media, in: view?.view.window, animated: false)
     }

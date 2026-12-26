@@ -21,11 +21,9 @@ test "overlapping avatars keep the leading peer on top and a saved tag stays mea
 }
 
 
-test "drafted chip computes its insets and names from raw reaction data" {
+test "drafted chip computes its names from raw reaction data" {
     set(chips: [["id": "peer", "x": 5, "y": 2, "w": 65, "h": 27, "ix": 6, "iw": 20, "inner": 4,
                  "textHeight": 16, "avatarSize": 20, "avatarHeight": 20, "alt": "👍", "peerNames": ["Ana", "Lee"], "selected": true]])
-    expect(drawnReactionGeometry(chips[0]) == ["iconY": 3, "textX": 30, "textY": 5, "textWidth": 35, "avatarY": 3])
-    expect(drawnReactionAvatarX(["index": 1], drawnReactionGeometry(chips[0])) == 42)
     expect(drawnReactionTip(chips[0]) == "Ana, Lee")
     expect(drawnReactionLabel(chips[0]) == "👍, Ana, Lee")
     expect(drawnReactionValue(chips[0]) == "Selected")

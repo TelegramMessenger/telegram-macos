@@ -59,7 +59,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 11 | [@savvax](https://github.com/savvax) | 3694 | Legend | 72 | 33 | 297 |
 | 12 | [@prorok210](https://github.com/prorok210) | 3045 | Legend | 64 | 25 | 665 |
-| 13 | [@adirov](https://github.com/adirov) | 2906 | Legend | 44 | 24 | 413 |
+| 13 | [@adirov](https://github.com/adirov) | 2981 | Legend | 45 | 25 | 413 |
 | 14 | [@Jevga22](https://github.com/Jevga22) | 2842 | Legend | 67 | 25 | 57 |
 | 15 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2770 | Legend | 166 | 41 | 452 |
 | 16 | [@scarexx](https://github.com/scarexx) | 2582 | Legend | 87 | 25 | 154 |

@@ -1,6 +1,6 @@
 import XCTest
 import InputView
-@testable import ChatUI
+@testable import ChatCore
 
 final class ChatAgentMarkupStateTests: XCTestCase {
     func testTheModelsTaggedAnswerKeepsFormattingOnTheSameWords() throws {

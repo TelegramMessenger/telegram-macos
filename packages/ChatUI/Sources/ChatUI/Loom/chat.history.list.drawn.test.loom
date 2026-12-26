@@ -31,12 +31,6 @@ test "Group checks follow the media corner or the file thumbnail" {
     expect(checkInset(22, 19, nil, 1.5) == 1.5)
 }
 
-test "topic icons retain static artwork and choose a tint only for animated templates" {
-    expect(topicEmojiMedia(["animated": false, "template": true, "image": "topic-still"]) == nil)
-    expect(topicEmojiMedia(["animated": true, "template": false, "media": "chatservice-topic-icon:3:9223372036854775807:4280295456"]) == "chatservice-topic-icon:3:9223372036854775807:4280295456:original")
-    expect(topicEmojiMedia(["animated": true, "template": true, "media": "chatservice-topic-icon:3:9223372036854775807:4280295456"]) == "chatservice-topic-icon:3:9223372036854775807:4280295456:template")
-}
-
 test "Voice playback derives its icon, pixel-aligned progress and elapsed text" {
     expect(audioVoicePresentation(["play": "play", "pause": "pause"], ["transfer": ["state": "local"], "playback": ["state": "playing", "time": 7.2, "progress": 0.3375, "width": 120, "scale": 2]]).w == 40.5)
     expect(audioVoicePresentation(["play": "play", "pause": "pause"], ["transfer": ["state": "local"], "playback": ["state": "playing", "time": 7.2, "progress": 0.3375, "width": 120, "scale": 2]]).ic == "pause")

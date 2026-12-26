@@ -8,24 +8,6 @@ func enhancePillSize(label) {
     return ["w": ceil(12 + 16 + 5 + size[0] + 8 + 1 + 11 * 2 + 4.5 - 2), "h": enhancePillHeight, "lw": size[0], "lh": size[1]]
 }
 
-func dictationDefaultStyles() = [
-    ["id": "formal", "title": "Formal"], ["id": "short", "title": "Short"],
-    ["id": "savage", "title": "Savage"], ["id": "biblical", "title": "Biblical"],
-    ["id": "posh", "title": "Posh"]
-]
-
-func dictationStyleRows(styles, selected, hasContext) {
-    let options = hasContext ? (count(styles) == 0 ? dictationDefaultStyles() : styles) : []
-    let fix = ["style": "fix", "title": l10n("Chat.Input.Dictation.Enhance.Fix"), "checked": selected == "fix", "icon": "menu_edit"]
-    let editor = ["editor": true, "title": l10n("Chat.Input.Dictation.Enhance.Editor"), "icon": "menu_translate"]
-    let divider = ["separator": true]
-    let rows = map(options, style => [
-        "style": style.id, "title": style.title, "checked": style.id == selected,
-        "emoji": style.fileId != "0" ? style.fileId : nil
-    ])
-    return count(rows) == 0 ? [fix, divider, editor] : [fix, divider] + rows + [divider, editor]
-}
-
 func enhanceFlow(f) {
     let pill = f.pill
     let target = f.target

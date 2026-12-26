@@ -8,11 +8,6 @@ import PreviewSenderRules
 @testable import PreviewSenderUI
 
 final class PreviewSenderArchiveReadinessTests: XCTestCase {
-    override func tearDown() {
-        PreviewSenderChatHooks.install(PreviewSenderChatHooks())
-        super.tearDown()
-    }
-
     func testArchiveWaitsForARenderAndHoldsOnlyTheFilesLeftInThePreview() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let files = ["kept.txt", "edited.mp4"].map(folder.appendingPathComponent)
@@ -27,14 +22,11 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
             for path in [folder.path, both.path, one.path] { try? FileManager.default.removeItem(atPath: path) }
         }
         let started = Atomic<[String: [String]]>(value: [:])
-        var hooks = PreviewSenderChatHooks()
-        hooks.archiveResourceReady = { resource in
+        let readiness = PreviewSenderArchiveReadiness(archive: { resource in
             let names = (try? FileManager.default.contentsOfDirectory(atPath: resource.path).sorted()) ?? []
             _ = started.modify { $0.merging([resource.path: names]) { $1 } }
             return .single(.ready)
-        }
-        PreviewSenderChatHooks.install(hooks)
-        let readiness = PreviewSenderArchiveReadiness()
+        })
         defer { readiness.dispose() }
         func ready(_ path: String, _ files: [URL], within seconds: TimeInterval) -> Bool {
             let resource = LocalFileArchiveMediaResource(randomId: Int64(path.hashValue), path: path)
@@ -66,11 +58,8 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         }
         let archive = previewArchive(id: UInt32.random(in: .min ... .max), files: files)
         defer { for path in [root.path, archive.path] { try? manager.removeItem(atPath: path) } }
-        var hooks = PreviewSenderChatHooks()
-        hooks.archiveResourceReady = { _ in .single(.ready) }
-        PreviewSenderChatHooks.install(hooks)
         for _ in 0 ..< 2 {
-            let resource = LocalFileArchiveMediaResource(randomId: Int64(archive.path.hashValue), path: archive.path), readiness = PreviewSenderArchiveReadiness()
+            let resource = LocalFileArchiveMediaResource(randomId: Int64(archive.path.hashValue), path: archive.path), readiness = PreviewSenderArchiveReadiness(archive: { _ in .single(.ready) })
             defer { readiness.dispose() }
             readiness.observe([resource], files: files)
             let deadline = Date().addingTimeInterval(10)
@@ -90,10 +79,7 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         defer { try? FileManager.default.removeItem(atPath: archive.path) }
         let resource = LocalFileArchiveMediaResource(randomId: Int64(archive.path.hashValue), path: archive.path)
         for (files, answer, expected) in [([missing], .ready, .failed), ([], .failed, .failed), ([], .tooLarge, .tooLarge)] as [([URL], PreviewSenderArchiveState, PreviewSenderArchiveState)] {
-            var hooks = PreviewSenderChatHooks()
-            hooks.archiveResourceReady = { _ in .single(answer) }
-            PreviewSenderChatHooks.install(hooks)
-            let readiness = PreviewSenderArchiveReadiness()
+            let readiness = PreviewSenderArchiveReadiness(archive: { _ in .single(answer) })
             defer { readiness.dispose() }
             XCTAssertEqual(readiness.state(resource.id), .waiting)
             readiness.observe([resource], files: files)
@@ -105,15 +91,11 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
 
     func testAShownFailureIsTriedAgainOnceForEachSendAndARepairedFolderIsReady() {
         let tries = Atomic(value: 0), removed = Atomic(value: 0), answer = Atomic<PreviewSenderArchiveState>(value: .failed)
-        var hooks = PreviewSenderChatHooks()
-        hooks.archiveResourceReady = { _ in
+        let readiness = PreviewSenderArchiveReadiness(archive: { _ in
             _ = tries.modify { $0 + 1 }
             return .single(.waiting) |> then(.single(answer.with { $0 }) |> delay(0.05, queue: .concurrentDefaultQueue()))
-        }
-        hooks.removeArchiveResource = { _ in _ = removed.modify { $0 + 1 } }
-        PreviewSenderChatHooks.install(hooks)
+        }, remove: { _ in _ = removed.modify { $0 + 1 } })
         let resource = LocalFileArchiveMediaResource(randomId: 1, path: "/tmp/archive-retry"), other = LocalFileArchiveMediaResource(randomId: 2, path: "/tmp/archive-other")
-        let readiness = PreviewSenderArchiveReadiness()
         defer { readiness.dispose() }
         var finished = 0
         readiness.retryFinished = { finished += 1 }
@@ -159,11 +141,8 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         let resources = (1 ... 2).map { LocalFileArchiveMediaResource(randomId: $0, path: "/tmp/archive-try-\($0)") }
         for resource in resources { pipes[resource.id] = ValuePipe() }
         let signals = pipes.mapValues { $0.signal() }
-        var hooks = PreviewSenderChatHooks()
-        hooks.archiveResourceReady = { signals[$0.id]! }
-        PreviewSenderChatHooks.install(hooks)
         for (end, isFirstEnough) in [(PreviewSenderArchiveState.failed, true), (.tooLarge, true), (.ready, false)] {
-            let readiness = PreviewSenderArchiveReadiness()
+            let readiness = PreviewSenderArchiveReadiness(archive: { signals[$0.id]! })
             defer { readiness.dispose() }
             var finished = 0
             readiness.retryFinished = { finished += 1 }
@@ -201,10 +180,7 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         for (name, target) in links { try manager.createSymbolicLink(atPath: picked.appendingPathComponent(name).path, withDestinationPath: target) }
         let files = links.map { picked.appendingPathComponent($0.0) }, archive = previewArchive(id: UInt32.random(in: .min ... .max), files: files)
         defer { for path in [root.path, archive.path] { try? manager.removeItem(atPath: path) } }
-        var hooks = PreviewSenderChatHooks()
-        hooks.archiveResourceReady = { _ in .single(.ready) }
-        PreviewSenderChatHooks.install(hooks)
-        let resource = LocalFileArchiveMediaResource(randomId: Int64(archive.path.hashValue), path: archive.path), readiness = PreviewSenderArchiveReadiness()
+        let resource = LocalFileArchiveMediaResource(randomId: Int64(archive.path.hashValue), path: archive.path), readiness = PreviewSenderArchiveReadiness(archive: { _ in .single(.ready) })
         defer { readiness.dispose() }
         readiness.observe([resource], files: files)
         let deadline = Date().addingTimeInterval(10)
@@ -221,10 +197,9 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         let archiverQueue = Queue(name: "ArchiverContext")
         let finishedArchives = Atomic(value: 0)
         let resources = (0 ..< 8).map { LocalFileArchiveMediaResource(randomId: Int64($0), path: "/tmp/archive-\($0)") }
-        let readiness = PreviewSenderArchiveReadiness()
+        var readiness: PreviewSenderArchiveReadiness!
         let reads = Atomic(value: 0)
-        var hooks = PreviewSenderChatHooks()
-        hooks.archiveResourceReady = { archive in
+        readiness = PreviewSenderArchiveReadiness(archive: { archive in
             Signal { subscriber in
                 archiverQueue.async {
                     let last = finishedArchives.with { $0 == resources.count - 1 }
@@ -243,8 +218,7 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
                 }
                 return EmptyDisposable
             }
-        }
-        PreviewSenderChatHooks.install(hooks)
+        })
 
         readiness.observe(resources)
 

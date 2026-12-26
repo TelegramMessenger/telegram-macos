@@ -1,14 +1,3 @@
-func drawnReactionCenter(height, chip) = floor((chip.h - height) / 2)
-
-func drawnReactionGeometry(chip) {
-    let contentX = chip.tx ?? (chip.ix + chip.iw + (chip.inner ?? 0))
-    return ["iconY": chip.iy ?? drawnReactionCenter(chip.iw, chip),
-            "textX": contentX, "textY": chip.ty ?? drawnReactionCenter(chip.textHeight ?? 0, chip),
-            "textWidth": chip.tw ?? max(0, chip.w - contentX),
-            "avatarY": chip.avatarY ?? drawnReactionCenter(chip.avatarHeight ?? chip.avatarSize ?? 0, chip)]
-}
-
-func drawnReactionAvatarX(avatar, geometry) = avatar.x ?? (geometry.textX + avatar.index * 12)
 func drawnReactionTip(chip) = chip.tip ?? (count(chip.peerNames ?? []) > 0 ? join(chip.peerNames, ", ") : formatNumber(chip.total, 0))
 func drawnReactionLabel(chip) = chip.label ?? join(filter([chip.stars ? l10n("VoiceOver.Common.Stars") : chip.alt, drawnReactionTip(chip)], item => item != nil && item != ""), ", ")
 func drawnReactionValue(chip) = chip.value ?? (chip.selected ? l10n("VoiceOver.Common.Selected") : "")

@@ -2472,11 +2472,11 @@ test "skin tokens size the desktop bar composer" {
     expect(composerVerticalInset(["composer": "bar", "tokens": ["composerHeight": 46, "composerEdge": 4, "composerIconOpacity": 100]], 12) == 6 && composerVerticalInset(["composer": "bar"], 12) == 12 && composerVerticalInset([:], 12) == 12)
     expect(composerHeight(40, false, nil, 100, 12, composerVerticalInset(["composer": "bar", "tokens": ["composerHeight": 46, "composerEdge": 4, "composerIconOpacity": 100]], 12)).height == 46)
     set(stripMetrics: ["composer": "bar", "tokens": ["composerHeight": 46, "composerEdge": 4, "composerIconOpacity": 100]])
-    expect(barIconOpacity("icon") == 1 && barIconOpacity("send") == 1)
+    expect(composerIconOpacity(stripMetrics) == 1)
     set(stripMetrics: ["composer": "bar"])
-    expect(barIconOpacity("fieldbuttons") == 0.4 && barIconOpacity("send") == 1)
+    expect(composerIconOpacity(stripMetrics) == 0.4)
     set(stripMetrics: [:])
-    expect(barIconOpacity("icon") == 1)
+    expect(composerIconOpacity(stripMetrics) == 1)
     expect(composerRule(["composer": "bar", "tokens": ["composerRule": 2]]) == 2 && composerRule(["tokens": ["composerRule": 2]]) == 0)
     set(fieldButtons: [...fieldButtons, "width": 52])
     handle("measureComposer", args: [["w": 600, "attach": 40, "kind": "normal", "draft": 0]])
@@ -3243,16 +3243,11 @@ test "Only a click with Option on the send button asks for the time" {
     expect(sendClusterSchedules(["option"]) && sendClusterSchedules(["shift", "option"]))
 }
 
-test "Accessibility labels and hover prompts follow send, dictation and record modes" {
+test "Accessibility labels follow send, dictation and record modes" {
     expect(sendClusterSendLabel(false, false) == "Send")
     expect(sendClusterSendLabel(false, true) == "Done")
     expect(sendClusterSendLabel(true, false) == "Done")
     expect(sendClusterVoiceLabel(true) != sendClusterVoiceLabel(false))
-    expect(sendClusterTooltip("send", true, false, false) == "Done")
-    expect(sendClusterTooltip("send", false, false, false) == nil)
-    expect(sendClusterTooltip("voice", false, true, false) == nil)
-    expect(sendClusterTooltip("voice", false, false, false) != sendClusterTooltip("voice", false, false, true))
-    expect(sendClusterTooltip("stop", true, false, false) == nil)
     expect(sendClusterSparkles("send", true, false, false, false))
     expect(!sendClusterSparkles("send", true, true, false, false))
     expect(!sendClusterSparkles("send", true, false, true, false))

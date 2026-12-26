@@ -622,7 +622,7 @@ test "the proxy row reads connected only while online and connecting for every o
 test "the version line and the proxy row follow raw facts" {
     set(expandedPreferences: true)
     set(data: ["ready": true, "g": 1, "proxy": ["servers": 0, "enabled": true, "status": "online"], "monochrome": false], appInfo: ["version": "13.5.0", "build": "283867", "channel": "Beta"])
-    expect(versionText() == "13.5.0.283867 Beta" && !showsProxy() && !element("proxy").exists)
+    expect(versionText() == "13.5.0.283867 Beta" && !element("proxy").exists)
     set(data: ["ready": true, "g": 1, "proxy": ["servers": 2, "enabled": false, "status": "connecting"], "monochrome": true], appInfo: nil)
     expect(versionText() == "" && element("proxy").exists)
 }
@@ -649,11 +649,10 @@ test "row icons are theme images, gray in a monochrome theme, and only bot pictu
     expect(rowIcon("money") == nil && rowIcon("bot:7:file") == nil && rowIcon("") == nil)
     set(data: ["ready": true, "g": 3, "monochrome": false])
     expect(icon("money") == "icon.settingsMoney" && icon("notificationsDenied") == "theme:Icon_MessageSentFailed" && icon("profileColor") == "theme:Icon_ChannelFeature_CoverColor:accent")
-    expect(icon("bot:cap") == "theme:Icon_Settings_BotCap" && icon("bot:7:file") == "settingsRoot:3:bot:7:file" && icon("dictator") == "icon.dictator" && !greysHostedIcon("dictator"))
+    expect(icon("bot:cap") == "theme:Icon_Settings_BotCap" && icon("bot:7:file") == "settingsRoot:3:bot:7:file" && icon("dictator") == "icon.dictator")
     set(data: ["ready": true, "g": 3, "monochrome": true, "dictator": ["installed": true]])
     expect(icon("money") == "gray:icon.settingsMoney" && icon("notificationsDenied") == "gray:theme:Icon_MessageSentFailed" && icon("profileColor") == "theme:Icon_ChannelFeature_CoverColor:accent")
     expect(icon("dictator") == "icon.dictator:installed" && icon("bot:7:file") == "settingsRoot:3:bot:7:file")
-    expect(greysHostedIcon("dictator") && !greysHostedIcon("bot:7:file") && !greysHostedIcon("money"))
 }
 
 test "a bot waits for its own picture, and one without a picture shows the cap at once" {

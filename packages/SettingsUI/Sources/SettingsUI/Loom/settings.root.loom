@@ -117,7 +117,6 @@ func proxyText(proxy) = !proxy.enabled ? l10n("AccountSettings.Proxy.Disabled")
 
 func versionText() = appInfo == nil || (appInfo.channel ?? "") == "" ? "" : "\(appInfo.version).\(appInfo.build) \(appInfo.channel)"
 func roundedCards() = fills == nil || fills[0] != fills[1]
-func showsProxy() = (data.proxy?.servers ?? 0) > 0
 
 func starsText(stars) {
     let units = parseInt(stars.units)
@@ -143,9 +142,6 @@ func accountAdditionAction() {
     return count(accounts) == data.accountPicker.normalLimit && !any(accounts, account => account.premium)
         ? "showAccountLimit" : "beginAddingAccount"
 }
-
-func promptsForAccountProtection() = data.accountProtection == nil ? data.show2Fa
-    : data.accountProtection.setupRequested && data.accountProtection.passwordNotConfigured
 
 func updateText(update) = update.status == "downloading" ? "\(update.percent)%"
     : update.status == "version" ? "\(update.displayVersion).\(update.buildVersion)"
@@ -174,7 +170,6 @@ func icon(name) = rowIcon(name) ?? (name == "money" ? toned("icon.settingsMoney"
     : name == "notificationsDenied" ? toned("theme:Icon_MessageSentFailed")
     : name == "dictator" ? "icon.dictator" + (data.dictator?.installed ? ":installed" : "")
     : "settingsRoot:\(data.g):\(name)")
-func greysHostedIcon(name) = name == "dictator" && data.monochrome
 
 func updateRecentOrder(previous, stored) {
     let ids = unique(stored)

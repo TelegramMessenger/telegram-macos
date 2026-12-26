@@ -36,31 +36,3 @@ test "Short landing target" {
     expect(!element("enhance.root").exists)
 }
 
-test "Dictation style defaults retain their original order and no custom artwork" {
-    expect(dictationStyleRows([], "fix", true)[0].checked)
-    expect(dictationStyleRows([], "fix", true)[0].icon == "menu_edit")
-    expect(dictationStyleRows([], "fix", true)[2].style == "formal")
-    expect(dictationStyleRows([], "fix", true)[3].style == "short")
-    expect(dictationStyleRows([], "fix", true)[4].style == "savage")
-    expect(dictationStyleRows([], "fix", true)[5].style == "biblical")
-    expect(dictationStyleRows([], "fix", true)[6].style == "posh")
-    expect(count(where(dictationStyleRows([], "fix", true), "separator", true)) == 2)
-    expect(count(where(dictationStyleRows([], "fix", true), "emoji", nil)) == 9)
-    expect(dictationStyleRows([], "fix", true)[8].editor && dictationStyleRows([], "fix", true)[8].icon == "menu_translate")
-}
-
-test "Dictation styles preserve cloud order and the selected large emoji identifier" {
-    expect(dictationStyleRows([["id": "custom_5", "title": "Custom", "fileId": "9223372036854775807"],
-         ["id": "short", "title": "Brief", "fileId": "0"], ["id": "formal", "title": "Formal"]], "custom_5", true)[2] ==
-         ["style": "custom_5", "title": "Custom", "checked": true, "emoji": "9223372036854775807"])
-    expect(dictationStyleRows([["id": "custom_5", "title": "Custom", "fileId": "9223372036854775807"],
-         ["id": "short", "title": "Brief", "fileId": "0"], ["id": "formal", "title": "Formal"]], "custom_5", true)[3] ==
-         ["style": "short", "title": "Brief", "checked": false, "emoji": nil])
-    expect(dictationStyleRows([["id": "short", "title": "Brief"], ["id": "formal", "title": "Formal"]], "", true)[3].style == "formal")
-}
-
-test "Dictation styles without context retain only Fix and the editor" {
-    expect(count(dictationStyleRows([["id": "formal", "title": "Formal", "fileId": "123"]], "formal", false)) == 3)
-    expect(dictationStyleRows([], "formal", false)[0].style == "fix" && !dictationStyleRows([], "formal", false)[0].checked)
-    expect(dictationStyleRows([], "formal", false)[1].separator && dictationStyleRows([], "formal", false)[2].editor)
-}
