@@ -1,3 +1,4 @@
+import ChatCore
 import Foundation
 import TelegramCore
 import Postbox
@@ -22,7 +23,7 @@ enum ChatGiveawayGiftLink {
                         
                         let transaction = StarsContext.State.Transaction(flags: [.isGift], id: transactionId, count: .init(amount: .init(value: amount, nanos: 0), currency: .stars), date: message.timestamp, peer: .peer(.init(peer)), title: nil, description: nil, photo: nil, transactionDate: nil, transactionUrl: nil, paidMessageId: nil, giveawayMessageId: giveawayMessageId, media: [], subscriptionPeriod: nil, starGift: nil, floodskipNumber: nil, starrefCommissionPermille: nil, starrefPeerId: nil, starrefAmount: nil, paidMessageCount: nil, premiumGiftMonths: nil, adsProceedsFromDate: nil, adsProceedsToDate: nil)
                         
-                        ChatNavigationHooks.shared.showGiftTransaction(context, .init(peer), transaction, .payment, nil)
+                        showGiftTransaction(transaction, from: .init(peer), context: context)
                     }
                 default:
                     break

@@ -1382,7 +1382,7 @@ public final class ChatInteraction {
 
     public func openWebviewFromMenu(buttonText: String, url: String) {
         if let bot = peer {
-            ChatNavigationHooks.shared.openBrowserTab(context, .webapp(bot: .init(bot), peerId: peerId, buttonText: buttonText, url: url, payload: nil, threadId: nil, replyTo: nil, fromMenu: true))
+            ChatNavigationHooks.shared.openBrowserTab(context, .webapp(bot: .init(bot), peerId: peerId, buttonText: buttonText, url: url, payload: nil, threadId: nil, replyTo: nil, fromMenu: true), nil)
         }
     }
     
@@ -1405,7 +1405,7 @@ public final class ChatInteraction {
             tab = .webapp(bot: .init(bot), peerId: peerId, buttonText: buttonText, url: url, payload: nil, threadId: presentation.chatLocation.threadId,
                           replyTo: presentation.interfaceState.replyMessageId?.messageId, fromMenu: false)
         }
-        ChatNavigationHooks.shared.openBrowserTab(context, tab)
+        ChatNavigationHooks.shared.openBrowserTab(context, tab, nil)
     }
     
     func allowMessageButtonAction(_ message: Message) -> Bool {
@@ -1549,14 +1549,13 @@ public final class ChatInteraction {
                     let spec = ChatPresentationDocument.actions.record("suggestPublish", facts)
 
                     if attribute.timestamp == nil {
-                        let infoText = spec?["info"]?.asString ?? ""
-                        let immediate = ChatDateSelectorMode.Action(string: spec?["now"]?.asString ?? "", callback: { approve() })
                         showDateSelector(
                             context: context,
-                            mode: .dateAction(title: spec?["acceptTitle"]?.asString ?? "", doneTitleKey: "Chat.SuggestPost.Publish.DateConfirm", action: immediate),
+                            mode: .publishDate(title: spec?["acceptTitle"]?.asString ?? "", doneTitleKey: "Chat.SuggestPost.Publish.DateConfirm", info: spec?["info"]?.asString ?? "", action: spec?["now"]?.asString ?? "", callback: {
+                                schedulingAnalyticsContext.withChatPresentation { approve() }
+                            }),
                             analyticsContext: schedulingAnalyticsContext,
-                            selectedAt: { date, _ in approve(timestamp: Int32(date.timeIntervalSince1970)) },
-                            infoText: infoText
+                            selectedAt: { date, _ in approve(timestamp: Int32(date.timeIntervalSince1970)) }
                         )
                     } else {
                         LoomAppUI.ask(spec?["confirmText"]?.asString ?? "", title: spec?["confirmTitle"]?.asString, ok: spec?["confirmOk"]?.asString, for: context.window) { answer in if answer.ok { approve() } }

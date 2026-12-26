@@ -1,3 +1,4 @@
+import ChatModeTypes
 import Foundation
 import LoomCore
 import InputDataUI
@@ -10,9 +11,11 @@ private final class PollDraft: LoomScreenLibrary {
     deinit { close() }
 }
 
-public extension NewPollSource {
-    func modal(_ chatInteraction: any NewPollChatInteraction, isQuiz: Bool? = nil) -> LoomScreenModal? {
+public extension ChatPollSource {
+    func modal(_ chatInteraction: any NewPollChatInteraction) -> LoomScreenModal? {
         guard let context = chatInteraction.pollContext as? any LoomAppDataAccountProviding else { return nil }
+        var isQuiz: Bool?
+        if case let .setup(quiz) = self { isQuiz = quiz }
         let media = PollMediaBindings(chatInteraction: chatInteraction, source: self)
         let preset: Value = ["isChannel": .bool(chatInteraction.pollMainPeer?.isChannel ?? false), "isQuiz": isQuiz.map(Value.bool) ?? .null]
         let draft = context.loomAppData.pollComposer(peerId: chatInteraction.pollPeerId, preset: preset, attachments: media.attachments.get(),

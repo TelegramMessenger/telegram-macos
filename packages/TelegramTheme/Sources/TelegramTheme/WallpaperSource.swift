@@ -10,14 +10,14 @@ public enum WallpaperSource {
     case none
     case custom(TelegramWallpaper?)
 
-    var keepsImageAspect: Bool {
+    public var keepsImageAspect: Bool {
         switch self {
         case .none, .gallery, .link: return true
         case .chat, .message, .custom: return false
         }
     }
 
-    func cloudWallpaperToInstall(_ wallpaper: Wallpaper) -> TelegramWallpaper? {
+    public func cloudWallpaperToInstall(_ wallpaper: Wallpaper) -> TelegramWallpaper? {
         let original: TelegramWallpaper
         switch self {
         case let .gallery(value), let .link(value): original = value
