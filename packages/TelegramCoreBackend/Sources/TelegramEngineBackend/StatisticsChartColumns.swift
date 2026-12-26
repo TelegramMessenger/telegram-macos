@@ -8,6 +8,13 @@ enum StatisticsChartColumns {
         "orange": "#FF9500", "violet": "#AF52DE", "emerald": "#50E3C2", "pink": "#FF2D55", "indigo": "#5E5CE6",
     ]
 
+    static func data(_ json: String) throws -> (x: [Double], series: [Value]) {
+        guard let object = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return try data(object)
+    }
+
     static func data(_ object: [String: Any]) throws -> (x: [Double], series: [Value]) {
         guard let columns = object["columns"] as? [[Any]], let count = columns.first?.count, count > 1,
               let types = object["types"] as? [String: String], let names = object["names"] as? [String: String],

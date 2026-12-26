@@ -73,7 +73,6 @@ public struct LoomAppDataAccountHooks {
     public var chatThemes: (LoomCall) -> ChatThemes? = { _ in nil }
     public var moderation: (LoomCall) -> Moderation? = { _ in nil }
     public var composeRich: (LoomCall) -> Composition? = { _ in nil }
-    public var makePollChart: () -> (StatsGraph?) -> Value = { { _ in .null } }
     public var callEntry: (Message, [Message], Peer, String, [String]) -> Value = { _, _, _, _, _ in .null }
     public var redial: (PeerId, MessageId, GroupCallInfo?) -> Signal<Void, String> = { _, _, _ in .fail("failed") }
     public var newConference: (@escaping () -> Signal<EngineCreatedGroupCall, CreateConferenceCallError>) -> Void = { _ in Self.unset("newConference", nil) }
@@ -176,7 +175,6 @@ public struct LoomAppDataAccountHooks {
     public var messagePreview: (Message) -> Value = { .record(["text": .string($0.text), "marks": .list([])]) }
     public var linkEntities: (String, [MessageTextEntity]) -> Value = { _, _ in .list([]) }
     public var businessCategory: (String) -> (peer: Peer, title: String)? = { _ in nil }
-    public var chartData: (String) throws -> LoomAppDataChartData = { _ in throw CocoaError(.fileReadCorruptFile) }
     public var messageText: (Message) -> String = { $0.text }, presentImages: (LoomAppDataImages, LoomCall) -> Void = { _, _ in }
     public typealias ThemePreview = (LoomCall, @escaping (Value) -> Void) -> () -> Void
     public typealias PrivacyRule = (observe: ThemePreview, select: (LoomCall, String) -> Void, exceptions: (LoomCall, String, String) -> Void, save: (LoomCall, LoomRecord) -> Void)
@@ -3045,15 +3043,16 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         }
     }
     private func pollTimeline(_ id: MessageId) -> AppDataSignal {
-        scoped(\.pollStats[id], { PollStatsContext(account: $0.engine.account, messageId: id) }) { backend, context in
-            let chart = backend.hooks.makePollChart()
+        scoped(\.pollStats[id], { PollStatsContext(account: $0.engine.account, messageId: id) }) { _, context in
+            let charts = LoomAppDataChartStore()
             return (context.state |> map { $0.stats?.votesGraph } |> distinctUntilChanged |> deliverOnMainQueue) |> map { graph in
                 let state: Value = switch graph {
                 case nil: .null
                 case .OnDemand?: "onDemand"
                 default: "available"
                 }
-                return LoomAppDataUpdate(["graphState": state, "chart": chart(graph)])
+                let chart = graph.map { charts.record("votes", $0, kind: .lines, seriesCount: 2) } ?? charts.skeleton("votes", seriesCount: 2)
+                return LoomAppDataUpdate(["graphState": state, "chart": chart])
             }
         }
     }

@@ -156,7 +156,7 @@ StatsChart(chart: graph.chart, detail: chartDetails[graph.id])
 
 Composes `Chart`, `ChartPreview`, and `ChartLegend` in a statistics card. The legend has zero height for one series. Loaded cards have a 250 pt plot, a 48 pt preview, and a 10 pt gap before the legend. Skeletons reserve `308 + legendHeight` points. Error cards reserve 338 points.
 
-The chart record supplies `id`, `state`, `source` (the graph revision), `type`, `options`, `range`, `x`, and `series` for loaded graphs. The channel screen handles `statsChartZoom(source, x)` by requesting the current graph's detail from `channelStatistics.loadChartDetail`. It keeps the response keyed by chart ID and uses it only while the source revision matches. `statsChartZoomOut(id)` clears that detail. Both the chart and its preview use the selected dataset, and restore the overview window on zoom out. The overview tiles are drawn in `statistics.overview.loom` from the records of `StatisticsLoomCharts.overview` / `overviewSkeleton`.
+The chart record supplies `id`, `state`, `source` (the graph revision), `type`, `options`, `range`, `x`, and `series` for loaded graphs. The channel screen handles `statsChartZoom(source, x)` by requesting the current graph's detail from `channelStatistics.loadChartDetail`. It keeps the response keyed by chart ID and uses it only while the source revision matches. `statsChartZoomOut(id)` clears that detail. Both the chart and its preview use the selected dataset, and restore the overview window on zoom out. The overview tiles are drawn in `statistics.overview.loom` from the statistics record of the page.
 
 ## 3. Compact Columnar Data Model
 
@@ -177,7 +177,7 @@ Charts use columnar arrays instead of per-point records so 10k+ points stay comp
 }
 ```
 
-- `StatisticsLoomCharts` uses GraphCore's throwing `ChartsCollection(from:)` parser on the host. It publishes the collection's Unix seconds or hour-of-day coordinates and one numeric list per series as Loom `Value.list` buffers. A repeated graph reuses its record and array storage.
+- `LoomAppDataChartStore` reads a graph with `StatisticsChartColumns` on the host. It publishes the collection's Unix seconds or hour-of-day coordinates and one numeric list per series as Loom `Value.list` buffers. A repeated graph reuses its record and array storage.
 - The renderer handles up to 256 series. It normalizes non-finite samples, orders X coordinates with their matching series values, and bounds extreme finite coordinates before plotting. The legend reads series metadata alone.
 - `ChartDataCache` fingerprints the underlying storage pointers of `x` and `series` so range drags, hover scrubs, and legend toggles hit cache in O(1) with zero array re-extraction.
 - For series with `N > 256`, `ChartSeries` builds a 64-element block min/max table (`blockMins`, `blockMaxs`) once on load, so a visible Y-range query can scan block extrema and the partial blocks at its ends.

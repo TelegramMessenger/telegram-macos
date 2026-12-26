@@ -1,7 +1,7 @@
 import Foundation
 import LoomCore
 import XCTest
-@testable import StatisticsCharts
+@testable import TelegramEngineBackend
 
 final class StatisticsChartColumnsTests: XCTestCase {
     private func graph(_ color: String = "#112233") -> [String: Any] {
@@ -31,8 +31,7 @@ final class StatisticsChartColumnsTests: XCTestCase {
         let json = """
         {"columns": [["x", 0, 23], ["a", 0.1, 1234567.89]], "types": {"x": "x", "a": "line"}, "names": {"a": "Views"}, "colors": {"a": "#112233"}}
         """
-        let input = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
-        let series = try StatisticsChartColumns.data(input).series
+        let series = try StatisticsChartColumns.data(json).series
         XCTAssertEqual(series, [.record(["id": "y0", "name": "Views", "color": "#112233", "values": .list([.double(0.1), .double(1234567.89)])])])
     }
 

@@ -25,7 +25,6 @@ import Postbox
 import PreviewSenderUI
 import QrStudioUI
 import StarsUI
-import StatisticsUI
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramContext
@@ -109,13 +108,6 @@ public extension LoomAppDataAccountHooks {
         recommendation = PeerRecommendation.record
         copyPollText = { text, entities in
             if !copyPollTextWithEmoji(text, entities: entities) { Platform.current.pasteboard.copy(text) }
-        }
-        makePollChart = {
-            let charts = StatisticsLoomCharts()
-            return { graph in
-                guard let graph else { return charts.set("votes", .skeleton(seriesCount: 2)) }
-                return charts.update("votes", graph: graph, type: .lines)
-            }
         }
         sessionEnvironment = { combineLatest(appearanceSignal, renamedDeviceModel.get()) |> map { a, n in LoomSessionEnvironment(renamed: n, custom: ApiEnvironment.customDeviceModel, limit: ApiEnvironment.deviceModelMaxLength, monochrome: a.presentation.colors.parent.isMonochrome, language: a.language.languageCode) } }
         renameDevice = { [weak context] name, call in
@@ -211,7 +203,6 @@ public extension LoomAppDataAccountHooks {
                 _ = hidden.unhide([peerId]).startStandalone()
             } else if action == .deleteSaved { AppActions.perform(.chatCloseDeletedSavedChat, context, peerId.toInt64()) }
         }
-        chartData = { let d = try StatisticsLoomCharts.data($0); return LoomAppDataChartData(x: d.x, series: d.series) }
         messageText = { pullText(from: $0).string as String }
         peerPhotos = { [weak context] id in context.map { TelegramUtils.peerPhotos(context: $0, peerId: id) } ?? .single([]) }
         presentAvatarVideo = { video, call in guard let screen = call.ownerScreen else { return }; LoomMediaPlayerLayer.attach(source: video.source, resourceId: video.resource.id.stringRepresentation, makePlayer: { let ref: MediaResourceReference = PeerReference(video.peer).map { .avatar(peer: $0, resource: video.resource) } ?? .standalone(resource: video.resource); let p = MediaPlayer(postbox: account.postbox, userLocation: .peer(video.peer.id), userContentType: .avatar, reference: ref, streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true); p.actionAtEnd = .loop(nil); if let ts = video.startTimestamp { p.seek(timestamp: ts) }; return p }, to: screen, current: screen.layers) { screen.layers = $0 } }

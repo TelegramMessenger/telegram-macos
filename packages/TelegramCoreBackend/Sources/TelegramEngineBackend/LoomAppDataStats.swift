@@ -20,11 +20,6 @@ public struct LoomAppDataNatives {
     public init(items: [Any]) { self.items = items }
 }
 
-public struct LoomAppDataChartData {
-    public let x: [Double], series: [Value]
-    public init(x: [Double], series: [Value]) { (self.x, self.series) = (x, series) }
-}
-
 final class LoomAppDataChartStore {
     enum Kind: String {
         case lines, twoAxis, pie, area, bars, step, twoAxisStep, hourlyStep, twoAxisHourlyStep, twoAxis5MinStep, currency
@@ -33,7 +28,6 @@ final class LoomAppDataChartStore {
     typealias Load = (StatsGraph, Int64) -> Signal<StatsGraph?, NoError>
 
     private struct Entry { let graph: StatsGraph?, kind: Kind, currency: String, rate: Double, record: Value, source: String, load: Load? }
-    private let parse: (String) throws -> LoomAppDataChartData
     private var entries: [String: Entry] = [:]
     private static var version = 0
     private var requested: [String: String] = [:]
@@ -44,7 +38,6 @@ final class LoomAppDataChartStore {
         } else { requested[id] = nil }
         return record(id, graph, kind: kind, seriesCount: id == "growthGraph" ? 1 : 2, detail: detail)
     }
-    init(parse: @escaping (String) throws -> LoomAppDataChartData) { self.parse = parse }
     func skeleton(_ id: String, seriesCount: Int) -> Value { store(id, ["state": "skeleton", "seriesCount": .int(seriesCount)], graph: nil, kind: .lines) }
     func clear(_ id: String) { entries[id] = nil }
     func record(_ id: String, _ graph: StatsGraph, kind: Kind, seriesCount: Int, currency: String = "", rate: Double = 1, detail: Load? = nil) -> Value {
@@ -52,7 +45,7 @@ final class LoomAppDataChartStore {
         if let current = entries[id], current.graph == graph, current.kind == kind, current.currency == currency, current.rate == rate, (current.load == nil) == (load == nil) { return current.record }
         switch graph {
         case let .Loaded(_, data):
-            do { return store(id, fields(try parse(data), kind: kind, currency: currency, rate: rate, zoomable: load != nil, zoomed: false), graph: graph, kind: kind, currency: currency, rate: rate, load: load) } catch {
+            do { return store(id, fields(try StatisticsChartColumns.data(data), kind: kind, currency: currency, rate: rate, zoomable: load != nil, zoomed: false), graph: graph, kind: kind, currency: currency, rate: rate, load: load) } catch {
                 return store(id, ["state": "error", "error": .string(error.localizedDescription)], graph: graph, kind: kind)
             }
         case .OnDemand: return store(id, ["state": "skeleton", "seriesCount": .int(seriesCount)], graph: graph, kind: kind, currency: currency, rate: rate, load: load)
@@ -62,16 +55,16 @@ final class LoomAppDataChartStore {
             return ["id": .string(id), "state": "empty"]
         }
     }
-    private func fields(_ data: LoomAppDataChartData, kind: Kind, currency: String = "", rate: Double = 1, zoomable: Bool, zoomed: Bool) -> [String: Value] {
+    private func fields(_ data: (x: [Double], series: [Value]), kind: Kind, currency: String = "", rate: Double = 1, zoomable: Bool, zoomed: Bool) -> [String: Value] {
         ["state": "chart", "kind": .string(kind.rawValue), "series": .list(data.series), "x": .list(data.x.map(Value.double)),
          "currency": .string(currency), "rate": .double(rate), "zoomable": .bool(zoomable), "zoomed": .bool(zoomed)]
     }
     func unavailable(_ id: String) -> Value { store(id, ["state": "unavailable"], graph: nil, kind: .lines) }
     func detail(source: String, x: Int64) -> Signal<Value?, NoError>? {
         guard let (id, entry) = entries.first(where: { $0.value.source == source }), let graph = entry.graph, let load = entry.load else { return nil }
-        let parse = parse, kind = entry.kind, currency = entry.currency, rate = entry.rate
+        let kind = entry.kind, currency = entry.currency, rate = entry.rate
         return load(graph, x) |> take(1) |> map { [weak self] detail -> Value? in
-            guard let self, case let .some(.Loaded(_, data)) = detail, let parsed = try? parse(data) else { return nil }
+            guard let self, case let .some(.Loaded(_, data)) = detail, let parsed = try? StatisticsChartColumns.data(data) else { return nil }
             var fields = self.fields(parsed, kind: kind, currency: currency, rate: rate, zoomable: false, zoomed: true)
             fields["id"] = .string(id)
             fields["source"] = .string(source)
@@ -93,10 +86,10 @@ final class LoomAppDataChartStore {
 extension LoomAppDataAccountBackend {
     static func statsValue(_ value: StatsValue) -> Value { .record(["current": .double(value.current), "previous": .double(value.previous)]) }
     func groupStats(_ id: PeerId) -> AppDataSignal {
-        let account = engine.account, engine = engine, parse = hooks.chartData
+        let account = engine.account, engine = engine
         return Signal { subscriber in
             let context = GroupStatsContext(postbox: account.postbox, network: account.network, accountPeerId: account.peerId, peerId: id)
-            let charts = LoomAppDataChartStore(parse: parse)
+            let charts = LoomAppDataChartStore()
             let sources: [(id: String, graph: KeyPath<GroupStats, StatsGraph>, kind: LoomAppDataChartStore.Kind, load: () -> Void)] = [
                 ("growthGraph", \.growthGraph, .lines, context.loadGrowthGraph), ("membersGraph", \.membersGraph, .lines, context.loadMembersGraph),
                 ("newMembersBySourceGraph", \.newMembersBySourceGraph, .bars, context.loadNewMembersBySourceGraph),
@@ -183,9 +176,9 @@ extension LoomAppDataAccountBackend {
         call.onCancel((hooks.pending(detail |> deliverOnMainQueue, call) |> take(1)).start(next: { value in if let value { call.reply(value) } else { call.fail("failed") } }).dispose)
     }
     func channelStats(_ id: PeerId) -> AppDataSignal {
-        let account = engine.account, engine = engine, parse = hooks.chartData, text = hooks.messageText
+        let account = engine.account, engine = engine, text = hooks.messageText
         return Signal { [weak self] subscriber in
-            let context = ChannelStatsContext(postbox: account.postbox, network: account.network, peerId: id), charts = LoomAppDataChartStore(parse: parse)
+            let context = ChannelStatsContext(postbox: account.postbox, network: account.network, peerId: id), charts = LoomAppDataChartStore()
             self?.keep(charts)
             let storyList = PeerStoryListContext(account: account, peerId: id, isArchived: false, folderId: nil)
             storyList.loadMore()
@@ -309,7 +302,7 @@ extension LoomAppDataAccountBackend {
     func postStats(_ id: String) -> AppDataSignal? {
         let parts = id.split(separator: ":").map(String.init)
         guard parts.count >= 3, let peer = Int64(parts[1]).map(PeerId.init) else { return nil }
-        let account = engine.account, engine = engine, parse = hooks.chartData
+        let account = engine.account, engine = engine
         let stats: Signal<(any LoomAppDataPostStats)?, NoError>, load: LoomAppDataChartStore.Load, views: Signal<(views: Int, shares: Int)?, NoError>
         let subject: StoryStatsPublicForwardsContext.Subject
         var keep: [AnyObject] = []
@@ -326,7 +319,7 @@ extension LoomAppDataAccountBackend {
             subject = .story(peerId: peer, id: story)
         } else { return nil }
         return scoped(\.postForwards[id], { _ in StoryStatsPublicForwardsContext(account: account, subject: subject) }) { _, forwardsContext in
-            let charts = LoomAppDataChartStore(parse: parse)
+            let charts = LoomAppDataChartStore()
             let forwards = Signal<StoryStatsPublicForwardsContext.State, NoError>.single(.Loading) |> then(forwardsContext.state) |> deliverOnMainQueue
             let ready = forwards |> map { $0.hasLoadedOnce } |> distinctUntilChanged
             let loading: Value = .record(["ready": false, "forwards": .list([]), "charts": .list(["interactions", "reactions"].map { id in
