@@ -14,7 +14,7 @@ func galleryBufferingStatus(postbox: Postbox, reference: FileMediaReference) -> 
         |> deliverOnMainQueue
 }
 
-protocol GalleryMediaBackend: AnyObject {
+public protocol GalleryMediaBackend: AnyObject {
     var status: Signal<MediaPlayerStatus, NoError> { get }
     func play()
     func pause()
@@ -27,16 +27,16 @@ protocol GalleryMediaBackend: AnyObject {
 }
 
 extension MediaPlayer: GalleryMediaBackend {
-    func seek(_ timestamp: Double) { seek(timestamp: timestamp) }
-    func seek(_ timestamp: Double, play: Bool) { seek(timestamp: timestamp, play: play) }
-    func setActionAtEnd(_ value: MediaPlayerActionAtEnd) { actionAtEnd = value }
+    public func seek(_ timestamp: Double) { seek(timestamp: timestamp) }
+    public func seek(_ timestamp: Double, play: Bool) { seek(timestamp: timestamp, play: play) }
+    public func setActionAtEnd(_ value: MediaPlayerActionAtEnd) { actionAtEnd = value }
 }
 
 extension ChunkMediaPlayerV2: GalleryMediaBackend {
-    func seek(_ timestamp: Double) { seek(timestamp: timestamp, play: nil) }
-    func seek(_ timestamp: Double, play: Bool) { seek(timestamp: timestamp, play: play) }
-    func setActionAtEnd(_ value: MediaPlayerActionAtEnd) { actionAtEnd = value.chunkAction }
-    func setVolume(_ value: Float) { setVolume(volume: value) }
+    public func seek(_ timestamp: Double) { seek(timestamp: timestamp, play: nil) }
+    public func seek(_ timestamp: Double, play: Bool) { seek(timestamp: timestamp, play: play) }
+    public func setActionAtEnd(_ value: MediaPlayerActionAtEnd) { actionAtEnd = value.chunkAction }
+    public func setVolume(_ value: Float) { setVolume(volume: value) }
 }
 
 final class NativeMediaPlayer: UniversalVideoContentView {
