@@ -2,26 +2,16 @@ import Foundation
 @testable import Svg
 import XCTest
 
-final class SvgEffectTests: XCTestCase {
-    private static let letters = ["00000000": ".", "ff0000ff": "R", "00ff00ff": "G", "0000ffff": "B", "000000ff": "K", "ffffffff": "W", "80000080": "r", "00008080": "b", "00000080": "k"]
+final class SvgEffectTests: SvgPixelTestCase {
     private static let plain = " color-interpolation-filters=\"sRGB\""
-
-    private func file(_ body: String, _ frame: String = "viewBox=\"0 0 6 4\"") -> Data {
-        Data("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" \(frame)>\(body)</svg>".utf8)
-    }
 
     private func colors(_ body: String, frame: String = "viewBox=\"0 0 6 4\"", reader: SvgPictureReader? = nil, line: UInt = #line) throws -> [[String]] {
         let image = try XCTUnwrap(SvgColorPicture(file(body, frame), fonts: { _ in [BlockFont()] }, reader: reader)?.image(scale: 1), String(body.prefix(200)), line: line)
-        return (0 ..< image.height).map { row in
-            (0 ..< image.width).map { column in
-                let start = row * image.bytesPerRow + column * 4
-                return [2, 1, 0, 3].map { String(Int(image.pixels[start + $0]) + 256, radix: 16).dropFirst() }.joined()
-            }
-        }
+        return rgbaPixels(image)
     }
 
     private func check(_ body: String, _ rows: [String], reader: SvgPictureReader? = nil, line: UInt = #line) throws {
-        XCTAssertEqual(try colors(body, reader: reader, line: line).map { $0.map { Self.letters[$0] ?? "<\($0)>" }.joined() }, rows, body, line: line)
+        XCTAssertEqual(try pixelRows(colors(body, reader: reader, line: line), using: Self.letters), rows, body, line: line)
     }
 
     private func color(_ body: String, line: UInt = #line) throws -> String { try colors(body, frame: "viewBox=\"0 0 1 1\"", line: line)[0][0] }
