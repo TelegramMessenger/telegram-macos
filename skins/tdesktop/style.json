@@ -137,6 +137,7 @@
     "bubbleRadiusSmall": 6,
     "metaFontSize": 13,
     "nameFontWeight": 600,
+    "groupNamePalette": 1,
     "statusViewsGap": 6,
     "statusIconRise": 1,
     "composerHeight": 46,
