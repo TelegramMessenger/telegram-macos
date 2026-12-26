@@ -182,11 +182,15 @@ def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers"):
     for script, name, sources, inside in HELPER_LIBRARIES:
         rust_library(script, name, sources, inside=inside)
     build_ffmpeg(jobs)
+    anyway = []
     for (package, name), known in fingerprints().items():
         if not is_ready(ready / name, name, known):
             build_helper(package, name, ready / name, jobs)
             stamp.finish(ready / name, known)
+            anyway += [] if known else [name]
     place_helpers(output, ready)
+    if UNRECORDED and anyway:
+        print(f"{', '.join(anyway)} were built again, and will be on every run, because nothing says what {', '.join(map(str, sorted(UNRECORDED)))} was built from. Remove it and run build.py once more", flush=True)
 
 
 def place_helpers(output, ready):
