@@ -179,6 +179,7 @@ public:
     int SampleRateHz() const override { return 48000; }
     size_t Channels() const override { return channels_; }
     void GeneratePlc(size_t requested, webrtc::BufferT<int16_t> *pcm) override {
+        if (!options_.generatePlc) return;
         auto result = perform(Operation::plc, nullptr, 0, requested);
         if (result.connected && result.count > 0 && size_t(result.count) >= requested * channels_ && result.count <= int(maximumFrames) * channels_ && result.count % channels_ == 0) pcm->AppendData(result.pcm.data(), size_t(result.count));
     }

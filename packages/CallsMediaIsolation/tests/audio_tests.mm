@@ -437,6 +437,7 @@ static void deadHelperBacksOff(xpc_endpoint_t dead, xpc_endpoint_t live) {
 }
 
 struct Script {
+    std::atomic<int> concealments{0};
     std::atomic<int> resets{0};
     std::atomic<int> decodes{0};
     std::atomic<int> pendingAt{-1};
@@ -474,6 +475,7 @@ public:
             result.count = 960;
             for (int i = 0; i < 960; ++i) result.pcm[i] = int16_t(4000 * std::sin(i * 2 * M_PI / 96));
         } else if (operation == Operation::plc) {
+            script_->concealments.fetch_add(1);
             result.count = int(requested);
         } else if (operation == Operation::reset) {
             script_->resets.fetch_add(1);
@@ -496,6 +498,18 @@ public:
 private:
     std::shared_ptr<Script> script_;
 };
+
+static void concealmentAsksOnlyWhenTheHelperMakesIt() {
+    for (bool generatePlc : {false, true}) {
+        auto script = std::make_shared<Script>();
+        DecoderOptions options;
+        options.generatePlc = generatePlc;
+        auto decoder = makeProxy(1, [script] { return std::make_unique<ScriptedTransport>(script); }, options);
+        webrtc::BufferT<int16_t> pcm;
+        decoder->GeneratePlc(480, &pcm);
+        require(script->concealments.load() == int(generatePlc) && pcm.size() == (generatePlc ? 480u : 0u), "the helper is asked only when the trial is on");
+    }
+}
 
 static void missedDecodeDoesNotResetDecoder() {
     auto script = std::make_shared<Script>();
@@ -1248,6 +1262,7 @@ int main() {
         tests.push_back({"invalidated connection recovers after a short backoff", [live] { invalidatedConnectionRecoversQuickly(live); }});
         tests.push_back({"dead helper backs off and holds packets", [dead, live] { deadHelperBacksOff(dead, live); }});
         tests.push_back({"NetEq missed decode keeps decoder state", missedDecodeDoesNotResetDecoder});
+        tests.push_back({"concealment asks the helper only when it makes it", concealmentAsksOnlyWhenTheHelperMakesIt});
         tests.push_back({"NetEq does not count held frames", heldFramesAreNotCounted});
         tests.push_back({"mixer fans out once per tick and survives churn", mixerFansOutOncePerTick});
         tests.push_back({"video deadline scales with pixel count", videoDeadlineScalesWithPixels});
