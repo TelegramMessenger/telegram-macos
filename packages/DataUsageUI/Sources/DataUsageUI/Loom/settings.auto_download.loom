@@ -1,3 +1,4 @@
+meta host = "DataUsageUI.DataStoragePage"
 meta titleState = "heading"
 meta navigationTitleState = "heading"
 meta ready = "data"

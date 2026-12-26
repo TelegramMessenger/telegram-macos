@@ -77,7 +77,6 @@ public struct LoomAppDataAccountHooks {
     public var redial: (PeerId, MessageId, GroupCallInfo?) -> Signal<Void, String> = { _, _, _ in .fail("failed") }
     public var newConference: (@escaping () -> Signal<EngineCreatedGroupCall, CreateConferenceCallError>) -> Void = { _ in Self.unset("newConference", nil) }
     public var recommendation: (EnginePeer, Int32?) -> Value = { _, _ in .null }
-    public var copyPollText: (String, [MessageTextEntity]) -> Void = { _, _ in }
     public var callIdentities: ([FoundPeer], Peer, Peer) -> Value = { _, _, _ in .null }
     public var joinConference: (GroupCallInfo, InternalGroupCallReference) -> Void = { _, _ in Self.unset("joinConference", nil) }
     public var callLogsDirectory: String?
@@ -223,7 +222,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     private lazy var lockdownPrivacy = LoomAppDataLockdownPrivacy(engine: engine)
     private lazy var night = hooks.accountManager.map { LoomAppDataNight($0, modeChanged: hooks.nightModeChanged) }
     private let networkUsageRevision = ValuePromise<Int>(0, ignoreRepeated: true), archivedRefresh = ValuePromise<Int>(0, ignoreRepeated: true)
-    package var dataStorageStore = LoomDataStorageState()
+    private let sensitiveUpdate = MetaDisposable()
     var monetizationStores: [PeerId: LoomMonetizationStore] = [:]
     private var networkUsageResets = 0, archivedRevision = 0
     private let archivedInfos = Atomic<[Int64: StickerPackCollectionInfo]>(value: [:])
@@ -239,7 +238,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     var rooms: [String: Room] = [:], activeCalls: [String: ActiveCall] = [:], pollComposers: [String: PollComposer] = [:]
     var storyEditors: [String: StoryEditor] = [:], callHistory: RecentCalls?
     private var commonGroups: [PeerId: GroupsInCommonContext] = [:]
-    var voterPages: [MessageId: PollVoterPages] = [:]
     private var pollStats: [MessageId: PollStatsContext] = [:], requestLists: [PeerId: CommunityPeerLinkRequestsContext] = [:]
     private(set) var chartStores: [Weak<LoomAppDataChartStore>] = []
     func keep(_ charts: LoomAppDataChartStore) { chartStores = chartStores.filter { $0.value != nil } + [Weak(charts)] }
@@ -971,10 +969,9 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .groupsInCommon(let inputPeerId): return visiblePeer(Value.string(inputPeerId), groupsInCommon)
         case .pollPreset(let inputSession): return pollComposers[inputSession].map { .single(LoomAppDataUpdate($0.preset)) }
         case .pollAttachments(let inputSession): return pollComposers[inputSession].map { updates($0.attachments) }
-        case .pollVoters(let inputPeerId, let number), .pollTimeline(let inputPeerId, let number), .message(let inputPeerId, let number):
+        case .pollTimeline(let inputPeerId, let number), .message(let inputPeerId, let number):
             guard let peer = peerId(inputPeerId) else { return nil }
             let id = cloudMessage(peer, number)
-            if read == .pollVoters { return visible(peer, pollVoters(id)) }
             if read == .pollTimeline { return visible(peer, pollTimeline(id)) }
             return visible(peer, engine.data.subscribe(EngineItem.Messages.Message(id: id)) |> map { LoomAppDataUpdate($0.map(records.message) ?? .null) })
         case .history(let inputPeerId, let inputLimit, let inputCursor):
@@ -1065,13 +1062,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             |> map { list, settings, language, peer, rtl in
                 LoomAppDataUpdate(LoomAppDataRecords.languages(list, settings, language, premium: peer?.isPremium ?? false, rtl: rtl))
             }
-        case .downloadSettings(let kind):
-            let postbox = engine.account.postbox
-            return combineLatest(automaticDownloadSettings(postbox: postbox), autoplayMediaSettings(postbox: postbox)) |> map { settings, autoplay in
-                let value = settings.categories.loomCategory(kind)
-                return LoomAppDataUpdate(.record(["ready": true, "privateChats": .bool(value.privateChats), "groupChats": .bool(value.groupChats),
-                    "channels": .bool(value.channels), "fileSize": .optionalInt(value.fileSize), "preload": .bool(autoplay.preloadVideos)]))
-            }
         case .blockedPeers:
             guard let blocked = hooks.context?.blockedPeersContext else { return nil }
             return combineLatest(blocked.state, hooks.visibility) |> map { state, visibility in
@@ -1095,7 +1085,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }
         case .myBoosts: return myBoosts(records)
         case .inactiveChannels: return inactiveChannels(records)
-        case .storageExceptions: return storageExceptions(records)
         case .lockdownPrivacy(let inputLoad): return lockdownPrivacy.read(load: (inputLoad ?? false))
         case .termsOfService: return termsOfService()
         case .proxyPing(let inputServer, let checks):
@@ -1130,7 +1119,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 LoomAppDataUpdate(LoomAppDataRecords.networkUsage(since: stats.resetWifiTimestamp, wifi: [
                     ("messages", stats.generic.wifi), ("photos", stats.image.wifi), ("videos", stats.video.wifi), ("audio", stats.audio.wifi), ("files", stats.file.wifi)]))
             }
-        case .dataStorage: return dataStorageState()
         case .linkPreview(let inputSession, let inputUrl): return linkPreviews[inputSession].map { updates($0(inputUrl)) }
         case .game(let inputSource): return gameSources[inputSource]?.updates
         case .profileMedia(let inputSession):
@@ -1559,6 +1547,25 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
          "shipping": shipping(value.shippingOption), "credentialsTitle": .string(value.credentialsTitle),
          "requested": requested(value.invoice.requestedFields), "info": .record(customer(value.info))]
     }
+    private func setDataSensitive(_ requestWrite: LoomWriteRequest, _ call: LoomCall) {
+        guard case let .setDataSensitive(on, confirmed) = requestWrite.fields else { return }
+        if !on || confirmed == true {
+            sensitiveUpdate.set(updateRemoteContentSettingsConfiguration(postbox: engine.account.postbox, network: engine.account.network, sensitiveContentEnabled: on).start())
+            return call.reply(["kind": "done"])
+        }
+        if let last = FastSettings.lastAgeVerification, last + 86400 > Date().timeIntervalSince1970 {
+            return call.reply(["kind": "verifyAgain", "until": .int(Int(last + 86400)), "now": .int(Int(Date().timeIntervalSince1970))])
+        }
+        call.waiveTimeout()
+        call.onCancel((engine.data.get(EngineItem.Configuration.App()) |> deliverOnMainQueue).start(next: { config in
+            if config.data?["need_age_video_verification"] as? Bool == true {
+                call.reply(["kind": "verify", "country": .string(config.data?["verify_age_country"] as? String ?? "")])
+            } else {
+                call.reply(["kind": "confirm"])
+            }
+        }).dispose)
+    }
+
     public func visible(_ id: PeerId, _ signal: AppDataSignal) -> AppDataSignal {
         guard id != engine.account.peerId else { return signal }
         return hooks.visibility |> map { $0.isVisible(id) } |> distinctUntilChanged |> mapToSignal { isVisible in isVisible ? signal : .single(.emptyUpdate) }
@@ -1771,9 +1778,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         if hooks.features?.perform(requestAction, call, self) == true { return }
         switch action.handler {
         case .performChatTheme: return performChatTheme(requestAction, call)
-        case .dataStorageAction: return dataStorageAction(requestAction)
         case .monetizationAction: return monetizationAction(requestAction, call)
-        case .storageCacheSettingAction: return storageCacheSettingAction(requestAction)
         case .performBusiness: return performBusiness(requestAction, call)
         case .transferChannel: return transferChannel(requestAction, call)
         case .direct: break
@@ -1921,9 +1926,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }
         case .uploadPollMedia(let inputSession, _), .removePollMedia(let inputSession, _), .rewritePoll(let inputSession, _, _), .sendPoll(let inputSession, _, _), .addPollOption(let inputSession, _), .cancelPollRewrite(let inputSession):
             pollComposers[inputSession]?.perform(requestAction, call)
-        case .loadPollVoters(let inputPeerId, let id, let inputOption), .copyPollText(let inputPeerId, let id, let inputOption):
-            guard let peerId = peerId(inputPeerId), let pages = voterPages[cloudMessage(peerId, id)] else { return }
-            if action == .loadPollVoters { pages.load(inputOption) } else { pages.copy(inputOption, using: hooks.copyPollText) }
         case .loadPollTimeline(let inputPeerId, let id): if let peerId = peerId(inputPeerId) { pollStats[cloudMessage(peerId, id)]?.loadVotesGraph() }
         case .loadPostForwards(let inputId): postForwards[inputId]?.loadMore()
         case .newConference: newConference()
@@ -1979,7 +1981,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .renameDevice(let inputName): hooks.renameDevice(inputName, call)
         case .dismissPremiumPerk(let inputId): FastSettings.dismissPremiumPerk(inputId)
         case .logPremiumAccept: engine.accountData.addAppLogEvent(type: "promo_screen_accept")
-        case .setStorageExceptionTimeout, .removeStorageExceptions, .addStorageExceptions: storageAction(requestAction)
         case .deleteStyle: deleteStyle(requestAction, call)
         case .addProxy(let inputServer):
             guard let accountManager = hooks.accountManager, let server = Self.proxyServer(Value.record(inputServer)) else { return }
@@ -2092,25 +2093,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 var ignored = settings.doNotTranslate
                 if case let .toggleIgnoredLanguage(code) = requestAction.fields, !ignored.insert(code).inserted { ignored.remove(code) }
                 return settings.withUpdatedDoNotTranslate(ignored)
-            }.startStandalone()
-        case .setPreload(let inputOn):
-            _ = updateAutoplayMediaSettingsInteractively(postbox: engine.account.postbox) { $0.withUpdatedAutoplayPreloadVideos(inputOn) }.startStandalone()
-        case .toggleDownload(let kind, _), .setDownloadSize(let kind, _):
-            _ = updateMediaDownloadSettingsInteractively(postbox: engine.account.postbox) { settings in
-                let categories = settings.categories, previous = categories.loomCategory(kind), value: AutomaticMediaDownloadCategoryPeers
-                switch requestAction.fields {
-                case .toggleDownload(_, "privateChats"): value = previous.withUpdatedPrivateChats(!previous.privateChats)
-                case .toggleDownload(_, "groupChats"): value = previous.withUpdatedGroupChats(!previous.groupChats)
-                case .toggleDownload(_, "channels"): value = previous.withUpdatedChannels(!previous.channels)
-                case .setDownloadSize(_, let bytes): value = previous.withUpdatedSizeLimit(Int32(clamping: bytes))
-                default: return settings
-                }
-                switch kind {
-                case "video": return settings.withUpdatedCategories(categories.withUpdatedVideo(value))
-                case "file": return settings.withUpdatedCategories(categories.withUpdatedFiles(value))
-                case "photo": return settings.withUpdatedCategories(categories.withUpdatedPhoto(value))
-                default: return settings
-                }
             }.startStandalone()
         case .loadBlockedPeers: hooks.context?.blockedPeersContext.loadMore()
         case .sendInviteLink: sendInviteLink(requestAction)
@@ -2949,16 +2931,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .markRead: _ = engine.messages.togglePeersUnreadMarkInteractively(peerIds: [id], setToValue: false).startStandalone()
         case .block(_, let inputOn): hooks.block(id, inputOn, call)
         default: return
-        }
-    }
-}
-
-private extension AutomaticMediaDownloadCategories {
-    func loomCategory(_ kind: String) -> AutomaticMediaDownloadCategoryPeers {
-        switch kind {
-        case "video": return video
-        case "file": return files
-        default: return photo
         }
     }
 }

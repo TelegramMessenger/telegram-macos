@@ -1,3 +1,4 @@
+meta host = "PollResultsUI.PollVotersPage"
 meta presentation = "modal"
 meta closeButton = true
 meta analytics = "chat.poll_results"
