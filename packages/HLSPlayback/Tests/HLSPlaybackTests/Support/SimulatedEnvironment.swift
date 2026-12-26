@@ -507,6 +507,16 @@ final class ControllerHarness {
         self.controller.start()
     }
 
+    func switchLevelDuringAppend(file: StaticString = #filePath, line: UInt = #line) {
+        environment.appendDelay = 0.5
+        start(cache: (level: 2, seconds: 20.0))
+        XCTAssertEqual(environment.appends.count, 1, file: file, line: line)
+        controller.setManualLevel(3)
+        environment.advance(by: 0.6)
+
+        XCTAssertTrue(environment.removedKeys.contains(HLSSegmentKey(level: 2, index: 0)), file: file, line: line)
+    }
+
     func setPlaylists(_ levels: Int...) {
         for level in levels {
             self.controller.setPlaylist(self.playlists[level], level: level)
