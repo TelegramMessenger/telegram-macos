@@ -69,8 +69,28 @@ final class ThemeSettingsCodingTests: XCTestCase {
         }
     }
 
-    private func roundTrip(_ settings: ThemePaletteSettings) -> ThemePaletteSettings? {
-        return PreferencesEntry(settings)?.get(ThemePaletteSettings.self)
+    private func roundTrip<T: Codable>(_ settings: T) -> T? {
+        return PreferencesEntry(settings)?.get(T.self)
+    }
+
+    func testOptionalObjectsKeepExplicitNullAndStoredBytes() throws {
+        for present in [false, true] {
+            let cloud = present ? TelegramTheme(id: 7, accessHash: 1, slug: "cloud", emoticon: nil, title: "Cloud", file: nil, settings: nil, isCreator: false, isDefault: false, installCount: nil) : nil
+            let wallpaper = AssociatedWallpaper(cloud: present ? .color(0x123456) : nil, wallpaper: .color(0x654321))
+            func check<T: Codable>(_ value: T, _ keys: [String]) throws {
+                let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any])
+                for key in keys {
+                    XCTAssertTrue(present ? json[key] is [String: Any] : json[key] is NSNull, key)
+                }
+                XCTAssertEqual(PreferencesEntry(try XCTUnwrap(roundTrip(value))), PreferencesEntry(value))
+            }
+            try check(wallpaper, ["c"])
+            try check(ThemeWallpaper(wallpaper: .color(1), associated: present ? wallpaper : nil), ["aw"])
+            try check(DefaultTheme(local: .dayClassic, cloud: cloud.map { DefaultCloudTheme(cloud: $0, palette: dayClassicPalette, wallpaper: wallpaper) }), ["dc"])
+            try check(LocalWallapper(name: .dayClassic, accentColor: 0x123456, wallpaper: wallpaper, associated: present ? wallpaper : nil, cloud: cloud), ["cloud", "as"])
+            try check(LocalAccentColor(name: .dayClassic, color: PaletteAccentColor(PlatformColor(0xff5500)), cloud: cloud), ["cloud"])
+            try check(ThemePaletteSettings.defaultTheme.withUpdatedCloudTheme(cloud), ["cloudTheme"])
+        }
     }
 
     func testFilterAndFontSurviveThePostboxEncoder() {
