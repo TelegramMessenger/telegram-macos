@@ -281,6 +281,27 @@ class PagesTests(unittest.TestCase):
         self.assertIn("| `c` | yes | empty without its caller |", text)
         self.assertIn("| App actions that nobody registers | `a.unset` |", text)
 
+    def test_empty_text_leaves_do_not_hide_missing_data(self):
+        def event(name, kinds, texts, silent=(), answered=()):
+            return "page-shown " + json.dumps({"id": name, "count": len(texts), "kinds": kinds,
+                                               "texts": texts, "silent": list(silent), "answered": list(answered), "missing": []})
+        cases = {
+            "a": ({"vstack": 1, "text": 1}, [], ["app.rows"], []),
+            "b": ({"text": 1}, [], [], ["app.rows"]),
+            "c": ({"text": 1}, [], [], []),
+            "d": ({"text": 1, "image": 1}, [], ["app.rows"], []),
+            "e": ({"text": 1, "spinner": 1}, [], ["app.rows"], []),
+            "f": ({"text": 1}, ["Ready"], [], []),
+        }
+        results = self.follow(*(line for name, args in cases.items() for line in
+                                ("page-opens " + name, event(name, *args), "page-closed " + name)), "page-end")[0].results
+        table = pages.table({name: {"id": name} for name in cases}, {}, {"day": results, "night": results}, {}, Code())
+        for name, expected in zip(cases, ("**empty**, nothing from `app.rows`", "**empty**, though `app.rows` answered",
+                                           "empty without its caller", "no text", "only a spinner, nothing from `app.rows`", "one text: “Ready”")):
+            with self.subTest(page=name):
+                self.assertIn(f"| `{name}` | yes | {expected} |", table)
+        self.assertIn("2 are empty although they ask for data, and 1 are parts", table)
+
     def test_the_summary_counts_each_appearance_with_different_outcomes(self):
         day = self.follow(*(line for name in "abcde" for line in ("page-opens " + name, shown(name), "page-closed " + name)), "page-end")[0].results
         night = self.follow("page-opens a", shown("a", 0, ["app.list"], ["account.add"]), "page-closed a",
