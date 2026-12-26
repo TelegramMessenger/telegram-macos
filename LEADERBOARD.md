@@ -49,7 +49,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 17183 | Legend | 214 | 126 | 4727 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 15424 | Legend | 768 | 121 | 3479 |
-| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 8633 | Legend | 121 | 71 | 2367 |
+| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 8648 | Legend | 122 | 71 | 2367 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7649 | Legend | 353 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7258 | Legend | 175 | 46 | 1923 |
@@ -137,7 +137,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 88 | [@MAKSIM496](https://github.com/MAKSIM496) | 428 | Core | 48 | 2 | – |
 | 89 | [@ballisarium](https://github.com/ballisarium) | 418 | Core | 17 | 1 | – |
 | 90 | [@oviron](https://github.com/oviron) | 393 | Core | 25 | 4 | 9 |
-| 91 | [@expl9dE](https://github.com/expl9dE) | 370 | Core | 25 | 0 | 3 |
+| 91 | [@expl9dE](https://github.com/expl9dE) | 374 | Core | 26 | 0 | 3 |
 | 92 | [@0443n](https://github.com/0443n) | 365 | Core | 15 | 2 | 15 |
 | 93 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 94 | [@LDY55](https://github.com/LDY55) | 349 | Core | 19 | 1 | 84 |
