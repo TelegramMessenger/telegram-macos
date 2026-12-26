@@ -47,32 +47,32 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 17107 | Legend | 214 | 126 | 4651 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 17145 | Legend | 214 | 126 | 4689 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 15258 | Legend | 765 | 121 | 3404 |
-| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 8519 | Legend | 121 | 71 | 2253 |
+| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 8633 | Legend | 121 | 71 | 2367 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7649 | Legend | 353 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7258 | Legend | 175 | 46 | 1923 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5208 | Legend | 387 | 32 | 319 |
 | 8 | [@amrual](https://github.com/amrual) | 4184 | Legend | 57 | 14 | 2178 |
-| 9 | [@markovvii](https://github.com/markovvii) | 4082 | Legend | 72 | 38 | 372 |
+| 9 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
 | 10 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 11 | [@savvax](https://github.com/savvax) | 3694 | Legend | 72 | 33 | 297 |
 | 12 | [@adirov](https://github.com/adirov) | 3132 | Legend | 48 | 26 | 413 |
 | 13 | [@prorok210](https://github.com/prorok210) | 3045 | Legend | 64 | 25 | 665 |
 | 14 | [@Jevga22](https://github.com/Jevga22) | 2842 | Legend | 67 | 25 | 57 |
 | 15 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2770 | Legend | 166 | 41 | 452 |
-| 16 | [@scarexx](https://github.com/scarexx) | 2582 | Legend | 87 | 25 | 154 |
+| 16 | [@scarexx](https://github.com/scarexx) | 2620 | Legend | 88 | 25 | 154 |
 | 17 | [@korolevpavel](https://github.com/korolevpavel) | 2406 | Legend | 121 | 6 | 214 |
 | 18 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
-| 19 | [@vezmenov](https://github.com/vezmenov) | 2232 | Legend | 61 | 11 | 154 |
+| 19 | [@vezmenov](https://github.com/vezmenov) | 2270 | Legend | 62 | 11 | 154 |
 | 20 | [@fizicore](https://github.com/fizicore) | 2211 | Legend | 44 | 23 | 51 |
 | 21 | [@shttrkk](https://github.com/shttrkk) | 2173 | Legend | 61 | 20 | 79 |
 | 22 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 23 | [@Ampermetorka](https://github.com/Ampermetorka) | 2063 | Legend | 41 | 20 | 76 |
 | 24 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 25 | [@Breakdownx](https://github.com/Breakdownx) | 1994 | Legend | 56 | 20 | 56 |
-| 26 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1952 | Legend | 77 | 11 | 329 |
+| 26 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1977 | Legend | 78 | 11 | 329 |
 | 27 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 28 | [@Zhelobov](https://github.com/Zhelobov) | 1793 | Legend | 70 | 42 | 9 |
 | 29 | [@null00x](https://github.com/null00x) | 1746 | Legend | 33 | 17 | 391 |
