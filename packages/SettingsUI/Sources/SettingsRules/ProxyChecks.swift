@@ -26,6 +26,7 @@ public struct ProxyCheckPlan {
     public init() {}
 
     public var servers: Set<ProxyServerSettings> { Set(settings.servers).union(settings.effectiveActiveServer.map { [$0] } ?? []) }
+    fileprivate var retryServer: ProxyServerSettings? { isConnected ? nil : settings.effectiveActiveServer }
 
     private var isConnected: Bool {
         switch connection {
@@ -47,7 +48,7 @@ public struct ProxyCheckPlan {
     }
 
     public mutating func retry() -> Set<ProxyServerSettings> {
-        guard let active = settings.effectiveActiveServer, !isConnected, running.insert(active).inserted else { return [] }
+        guard let active = retryServer, running.insert(active).inserted else { return [] }
         return [active]
     }
 
@@ -71,20 +72,18 @@ public struct ProxyCheckPlan {
 
 public final class ProxyCheckWatch {
     public typealias Check = (ProxyServerSettings) -> Signal<ProxyCheckResult, NoError>
-    public static var engine: ((Network) -> Check)? = {
-        #if ENGINE_PROXY_CHECK
-        return engineCheck
-        #else
-        return nil
-        #endif
-    }()
+    #if ENGINE_PROXY_CHECK
+    public static var engine: ((Network) -> Check)? = engineCheck
+    #else
+    public static var engine: ((Network) -> Check)?
+    #endif
 
     private var plan = ProxyCheckPlan()
     private let check: Check
     private let changed: (ProxyCheckPlan) -> Void
     private let facts = MetaDisposable()
     private var checks: [ProxyServerSettings: Disposable] = [:]
-    private var pulse: SwiftSignalKit.Timer?
+    private(set) var pulse: SwiftSignalKit.Timer?
 
     public init(_ settings: Signal<ProxySettings, NoError>, _ connection: Signal<ConnectionStatus, NoError>, every pause: Double = 5,
                 check: @escaping Check, changed: @escaping (ProxyCheckPlan) -> Void) {
@@ -92,17 +91,18 @@ public final class ProxyCheckWatch {
         facts.set((combineLatest(settings, connection) |> deliverOnMainQueue).start(next: { [weak self] settings, connection in
             guard let self else { return }
             self.run(self.plan.update(settings, connection))
+            guard self.plan.retryServer != nil else { self.pulse = nil; return }
+            guard self.pulse == nil else { return }
+            self.pulse = SwiftSignalKit.Timer(timeout: pause, repeat: true, completion: { [weak self] in
+                guard let self else { return }
+                let due = self.plan.retry()
+                if !due.isEmpty { self.run(due) }
+            }, queue: .mainQueue())
+            self.pulse?.start()
         }))
-        pulse = SwiftSignalKit.Timer(timeout: pause, repeat: true, completion: { [weak self] in
-            guard let self else { return }
-            let due = self.plan.retry()
-            if !due.isEmpty { self.run(due) }
-        }, queue: .mainQueue())
-        pulse?.start()
     }
 
     deinit {
-        pulse?.invalidate()
         facts.dispose()
         checks.values.forEach { $0.dispose() }
     }
