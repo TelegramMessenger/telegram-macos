@@ -38,8 +38,8 @@ extension LoomAppDataAccountBackend {
     }
 }
 
-package extension PeerId { var avatarName: String { "peer:\(toInt64())" } }
-package extension TelegramMediaFile { var stickerName: String { "sticker:\(fileId.id)" } }
+public extension PeerId { var avatarName: String { "peer:\(toInt64())" } }
+public extension TelegramMediaFile { var stickerName: String { "sticker:\(fileId.id)" } }
 
 struct LoomAppDataRecords {
     let accountPeerId: PeerId

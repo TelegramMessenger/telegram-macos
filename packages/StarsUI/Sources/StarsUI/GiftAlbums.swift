@@ -3,30 +3,14 @@ import LoomCore
 import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
-
-public protocol LoomGiftAlbumHost: AnyObject {
-    typealias Gift = ProfileGiftsContext.State.StarGift
-    var peerId: PeerId { get }
-    var profile: ProfileGiftsContext? { get }
-    var limit: Int32 { get }
-    var refresh: (() -> Void)? { get set }
-    var select: ((Int32) -> Void)? { get set }
-    var album: Int32 { get set }
-    var appearance: Signal<Void, NoError> { get }
-    func bind(_ call: LoomCall)
-    func creator(_ peer: EnginePeer?) -> Bool
-    func artwork(_ peer: EnginePeer?, _ items: [StarGiftCollection], _ keys: Set<String>, _ options: LoomRecord) -> LoomRecord
-    func card(_ gift: Gift, _ key: String) -> Value
-    func edit(_ id: Int32, _ apply: @escaping ([Gift], [Gift]) -> Void)
-    func openGift(_ option: Gift, _ giftKey: String, _ toPeer: EnginePeer, _ folder: ProfileGiftsContext, _ call: LoomCall)
-    func wear(_ option: Gift, _ peer: EnginePeer)
-    func transfer(_ option: Gift, _ folder: ProfileGiftsContext, _ call: LoomCall, _ send: @escaping (Bool, PeerId) -> Signal<Never, TransferStarGiftError>?)
-}
+import TelegramEngineBackend
+import TelegramTheme
 
 final class GiftAlbums {
     private let engine: TelegramEngine
-    private let host: any LoomGiftAlbumHost
+    private let page: GiftAlbumAssets
     private let emit: (LoomAppDataUpdate) -> Void
     private let all: ProfileGiftsContext
     private let albums: ProfileGiftsCollectionsContext
@@ -37,20 +21,18 @@ final class GiftAlbums {
     private var states: [Int32: ProfileGiftsContext.State] = [:]
     private var folders: [Int32: ProfileGiftsContext] = [:]
     private var shown: [String: ProfileGiftsContext.State.StarGift] = [:]
-    var active: ProfileGiftsContext { folders[host.album] ?? all }
+    private var active: ProfileGiftsContext { folders[page.album] ?? all }
 
-    init(_ engine: TelegramEngine, _ host: any LoomGiftAlbumHost, _ emit: @escaping (LoomAppDataUpdate) -> Void) {
-        (self.engine, self.host, self.emit) = (engine, host, emit)
-        all = host.profile ?? ProfileGiftsContext(account: engine.account, peerId: host.peerId)
-        albums = ProfileGiftsCollectionsContext(account: engine.account, peerId: host.peerId, allGiftsContext: all)
+    init(_ page: GiftAlbumAssets, _ emit: @escaping (LoomAppDataUpdate) -> Void) {
+        (engine, self.page, self.emit) = (page.context.engine, page, emit)
+        all = page.profile ?? ProfileGiftsContext(account: engine.account, peerId: page.peerId)
+        albums = ProfileGiftsCollectionsContext(account: engine.account, peerId: page.peerId, allGiftsContext: all)
     }
 
     func start() {
-        host.select = { [weak self] id in self?.select(id) }
-        host.refresh = { [weak self] in self?.publish() }
-        let user = engine.data.subscribe(EngineItem.Peer.Peer(id: host.peerId))
+        let user = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: page.peerId))
         jobs.add(subscriptions)
-        jobs.add(combineLatest(queue: .mainQueue(), all.state, user, albums.state, host.appearance).startStrict(next: { [weak self] gifts, peer, list, _ in
+        jobs.add(combineLatest(queue: .mainQueue(), all.state, user, albums.state, appearanceSignal).startStrict(next: { [weak self] gifts, peer, list, _ in
             guard let self else { return }
             states[-1] = gifts
             self.peer = peer
@@ -70,22 +52,22 @@ final class GiftAlbums {
                     publish()
                 }), forKey: id)
             }
-            select(host.album)
+            select(page.album)
         }))
     }
 
     func stop() { jobs.dispose() }
     deinit { stop() }
 
-    private func select(_ id: Int32) {
-        let adding = id == .max && !items.isEmpty && items.count < host.limit && (peer?.id == engine.account.peerId || host.creator(peer))
-        host.album = folders[id] != nil || adding ? id : -1
+    func select(_ id: Int32) {
+        let adding = id == .max && !items.isEmpty && items.count < page.limit && (peer?.id == engine.account.peerId || page.creator(peer))
+        page.album = folders[id] != nil || adding ? id : -1
         publish()
     }
 
-    private func publish() {
+    func publish() {
         guard let root = states[-1] else { return }
-        let selected = host.album
+        let selected = page.album
         let state = states[selected] ?? root
         let gifts = selected == .max ? [] : (states[selected]?.filteredGifts ?? [])
         shown.removeAll(keepingCapacity: true)
@@ -97,7 +79,7 @@ final class GiftAlbums {
             }
             let key = "\(id)_\(gift.date)_\(index)"
             shown[key] = gift
-            guard case let .record(card) = host.card(gift, key) else { return .null }
+            guard case let .record(card) = page.card(gift, key) else { return .null }
             let unique: Bool
             if case .unique = gift.gift { unique = true } else { unique = false }
             return .record(card.merging(["hasReference": .bool(gift.reference != nil), "isUnique": .bool(unique),
@@ -108,7 +90,7 @@ final class GiftAlbums {
         let options: LoomRecord = ["own": .bool(mine), "notify": root.notificationsEnabled.map(Value.bool) ?? .null,
             "selectedCollection": .integer(selected), "sorting": .string(state.sorting == .value ? "value" : "date"),
             "filter": peer == nil ? .null : .record(LoomRecord(filter))]
-        let fields = host.artwork(peer, items, Set(shown.keys), options)
+        let fields = page.artwork(peer, items, Set(shown.keys), options)
         let collections: [Value] = items.map { item in
             ["id": .integer(item.id), "title": .string(item.title), "hasIcon": .bool(item.icon != nil),
              "giftCount": .optionalInt(states[item.id]?.gifts.count)]
@@ -119,15 +101,16 @@ final class GiftAlbums {
         let loading: Bool
         if case .loading = state.dataState { loading = true } else { loading = false }
         emit(LoomAppDataUpdate(.record(fields.merging([
-            "ready": true, "loading": .bool(loading), "ownProfile": .bool(mine), "creator": .bool(host.creator(peer)),
+            "ready": true, "loading": .bool(loading), "ownProfile": .bool(mine), "creator": .bool(page.creator(peer)),
             "addressName": .optionalString(peer?.addressName), "selectedCollection": .integer(selected),
-            "count": .integer(root.count ?? 0), "collectionsLimit": .integer(host.limit), "allGiftCount": .int(root.gifts.count),
+            "count": .integer(root.count ?? 0), "collectionsLimit": .integer(page.limit), "allGiftCount": .int(root.gifts.count),
             "collections": .list(collections), "wornGiftId": worn, "gifts": .list(cards)
         ]))))
     }
 
-    func perform(_ requestAction: LoomActionRequest, _ call: LoomCall) {
-        switch requestAction.fields {
+    func perform(_ action: LoomActionRequest, _ call: LoomCall) -> Bool {
+        switch action.fields {
+        case .loadInventory, .sortInventory, .filterInventory: LoomAppDataAccountBackend.arrange(active, action)
         case .selectCollection(let number):
             let id = Int32(clamping: number)
             select(id)
@@ -135,7 +118,7 @@ final class GiftAlbums {
             let gift = inputGiftKey.flatMap { shown[$0] }
             jobs.add((albums.createCollection(title: key, starGifts: gift.map { [$0] } ?? []) |> deliverOnMainQueue).start(next: { [weak self] created in
                 guard let self, let id = created?.id else { return }
-                host.album = id
+                page.album = id
                 publish()
             }))
         case .renameCollection(let number, let inputTitle):
@@ -146,42 +129,41 @@ final class GiftAlbums {
             jobs.add(albums.deleteCollection(id: id).start())
         case .reorderCollections(let inputOrder):
             let order = (inputOrder).compactMap { $0.asInt.flatMap(Int32.init(exactly:)) }
-            guard Set(order) == Set(folders.keys), order.count == folders.count else { return }
+            guard Set(order) == Set(folders.keys), order.count == folders.count else { break }
             jobs.add(albums.reorderCollections(order: order).start())
         case .editGiftCollection(let number):
             let id = Int32(clamping: number)
-
-            host.edit(id) { [weak self] added, removed in
+            page.edit(id) { [weak self] added, removed in
                 guard let self else { return }
                 var changes: [ProfileGiftsCollectionsContext.UpdateAction] = []
                 if !added.isEmpty { changes.append(.addGifts(added)) }
                 if !removed.isEmpty { changes.append(.removeGifts(removed.compactMap(\.reference))) }
-                jobs.add(albums.updateCollection(id: id, actions: changes).startStrict(next: { [weak self] _ in self?.host.profile?.reload() }))
+                jobs.add(albums.updateCollection(id: id, actions: changes).startStrict(next: { [weak self] _ in self?.page.profile?.reload() }))
             }
         case .toggleMembership(let number, let inputGiftKey):
             let id = Int32(clamping: number)
-
-            guard let gift = shown[inputGiftKey], let ref = gift.reference else { return }
+            guard let gift = shown[inputGiftKey], let ref = gift.reference else { break }
             if gift.collectionIds?.contains(id) == true { jobs.add(albums.removeGifts(id: id, gifts: [ref]).start()) }
             else { jobs.add(albums.addGifts(id: id, gifts: [gift]).start()) }
         case .setNotifications(let enabled):
-            guard let peer else { return }
+            guard let peer else { break }
             _ = engine.payments.toggleStarGiftsNotifications(peerId: peer.id, enabled: enabled).startStandalone()
             states[-1]?.notificationsEnabled = enabled
             publish()
-        case .receivedGift(let key): if let gift = shown[key], let peer { host.openGift(gift, key, peer, active, call) }
-        case .toggleWear(let key): if let gift = shown[key], let peer { host.wear(gift, peer) }
+        case .receivedGift(let key): if let gift = shown[key], let peer { page.openGift(gift, key, peer, active, call) }
+        case .toggleWear(let key): if let gift = shown[key], let peer { page.wear(gift, peer) }
         case .toggleSaved(let key):
             if let key, let gift = shown[key], let ref = gift.reference { active.updateStarGiftAddedToProfile(reference: ref, added: !gift.savedToProfile) }
         case .presentTransfer(let key):
-            guard let gift = shown[key], let ref = gift.reference else { return }
-            host.transfer(gift, active, call) { [weak self] in self?.active.transferStarGift(prepaid: $0, reference: ref, peerId: $1) }
+            guard let gift = shown[key], let ref = gift.reference else { break }
+            page.transfer(gift, active, call) { [weak self] in self?.active.transferStarGift(prepaid: $0, reference: ref, peerId: $1) }
         case .togglePin(let key):
-            guard let gift = shown[key], let ref = gift.reference else { return }
+            guard let gift = shown[key], let ref = gift.reference else { break }
             var pinned = states[-1]?.gifts.filter(\.pinnedToTop).compactMap(\.reference) ?? []
             if gift.pinnedToTop { pinned.removeAll { $0 == ref } } else { pinned.insert(ref, at: 0) }
             active.updatePinnedToTopStarGifts(references: Array(pinned.prefix(6)))
-        default: break
+        default: return false
         }
+        return true
     }
 }

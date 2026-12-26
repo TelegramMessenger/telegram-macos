@@ -11,29 +11,23 @@ import InputDataUI
 import LoomCore
 import InputView
 import SceneEffects
-
-public typealias GiftCheckout = (
-    peer: (PeerId) -> Signal<EnginePeer?, NoError>,
-    form: (BotPaymentInvoiceSource) -> Signal<BotPaymentForm, BotPaymentFormRequestError>,
-    balance: (Bool) -> Signal<StarsAmount, NoError>,
-    pay: (Int64, BotPaymentInvoiceSource) -> Signal<SendBotPaymentResult, SendBotPaymentFormError>,
-    purchased: (StarGift.UniqueGift, ProfileGiftsContext?, ResaleGiftsContext?) -> Void
-)
+import TelegramEngineBackend
 
 enum GiftResalePurchase {
-    static func start(_ checkout: GiftCheckout, context: any AccountContextProtocol, gift: StarGift.UniqueGift, toPeerId: PeerId, window: PlatformWindow, morphSource: (() -> PlatformHost?)?, giftsContext: ProfileGiftsContext?, resaleContext: ResaleGiftsContext?, disposables: DisposableSet, call: LoomCall, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?, onFinish: @escaping () -> Void) {
-        let peerSignal = checkout.peer(toPeerId) |> deliverOnMainQueue
+    static func start(context: any AccountContextProtocol, gift: StarGift.UniqueGift, toPeerId: PeerId, window: PlatformWindow, morphSource: (() -> PlatformHost?)?, giftsContext: ProfileGiftsContext?, resaleContext: ResaleGiftsContext?, disposables: DisposableSet, call: LoomCall, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?, onFinish: @escaping () -> Void) {
+        let payments = context.engine.payments
+        let peerSignal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: toPeerId)) |> deliverOnMainQueue
         let starsFormSignal: Signal<BotPaymentForm?, BotPaymentFormRequestError>
         if gift.resellForTonOnly {
             starsFormSignal = .single(nil)
         } else {
-            starsFormSignal = checkout.form(.starGiftResale(slug: gift.slug, toPeerId: toPeerId, ton: false, hideName: true, text: nil, entities: nil)) |> map(Optional.init)
+            starsFormSignal = payments.fetchBotPaymentForm(source: .starGiftResale(slug: gift.slug, toPeerId: toPeerId, ton: false, hideName: true, text: nil, entities: nil), themeParams: nil) |> map(Optional.init)
         }
         let tonFormSignal: Signal<BotPaymentForm?, BotPaymentFormRequestError>
         if StarsHooks.shared.restrictGiftResaleToStars {
             tonFormSignal = .single(nil)
         } else {
-            tonFormSignal = checkout.form(.starGiftResale(slug: gift.slug, toPeerId: toPeerId, ton: true, hideName: true, text: nil, entities: nil)) |> map(Optional.init)
+            tonFormSignal = payments.fetchBotPaymentForm(source: .starGiftResale(slug: gift.slug, toPeerId: toPeerId, ton: true, hideName: true, text: nil, entities: nil), themeParams: nil) |> map(Optional.init)
         }
         call.send("resaleState", ["lookup", .null])
         let forms = combineLatest(peerSignal |> castError(BotPaymentFormRequestError.self), starsFormSignal, tonFormSignal) |> take(1) |> deliverOnMainQueue
@@ -41,14 +35,14 @@ enum GiftResalePurchase {
             call.send("resaleState", ["idle", .null])
             guard let peer, let window, let form = starsForm ?? tonForm else { return }
             LoomModalMorphContext.withSource(morphSource) {
-                confirm(checkout, context: context, gift: gift, peer: peer, toPeerId: toPeerId, starsForm: form, tonForm: tonForm ?? form, window: window, giftsContext: giftsContext, resaleContext: resaleContext, disposables: disposables, call: call, onPurchase: onPurchase, onFinish: onFinish)
+                confirm(context: context, gift: gift, peer: peer, toPeerId: toPeerId, starsForm: form, tonForm: tonForm ?? form, window: window, giftsContext: giftsContext, resaleContext: resaleContext, disposables: disposables, call: call, onPurchase: onPurchase, onFinish: onFinish)
             }
         }, error: { _ in
             call.send("resaleState", ["failed", .null])
         }))
     }
 
-    private static func confirm(_ checkout: GiftCheckout, context: any AccountContextProtocol, gift: StarGift.UniqueGift, peer: EnginePeer, toPeerId: PeerId, starsForm: BotPaymentForm, tonForm: BotPaymentForm, window: PlatformWindow, giftsContext: ProfileGiftsContext?, resaleContext: ResaleGiftsContext?, disposables: DisposableSet, call: LoomCall, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?, onFinish: @escaping () -> Void) {
+    private static func confirm(context: any AccountContextProtocol, gift: StarGift.UniqueGift, peer: EnginePeer, toPeerId: PeerId, starsForm: BotPaymentForm, tonForm: BotPaymentForm, window: PlatformWindow, giftsContext: ProfileGiftsContext?, resaleContext: ResaleGiftsContext?, disposables: DisposableSet, call: LoomCall, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?, onFinish: @escaping () -> Void) {
         var buyForSelected: CurrencyAmount.Currency = gift.resellForTonOnly ? .ton : .stars
         var modifyData: ((ModalAlertData) -> Void)? = nil
 
@@ -107,8 +101,8 @@ enum GiftResalePurchase {
                 }))
             }
 
-            let balanceSignal = checkout.balance(buyForSelected == .ton)
-            _ = (balanceSignal |> deliverOnMainQueue).startStandalone(next: { myBalance in
+            let balance = LoomAppDataAccountHooks.balance(buyForSelected == .ton ? context.tonContext : context.starsContext) |> take(1) |> map { $0?.balance ?? .zero }
+            _ = (balance |> deliverOnMainQueue).startStandalone(next: { myBalance in
                 if fullAmount > myBalance.value {
                     releasePayment()
                     if buyForSelected == .ton {
@@ -122,12 +116,16 @@ enum GiftResalePurchase {
 
                 func performPayment(_ formId: Int64, _ paidAmount: Int64) {
                     let resellAmount = CurrencyAmount(amount: StarsAmount(value: paidAmount, nanos: 0), currency: buyForSelected).fullyFormatted
-                    let payment = checkout.pay(formId, source) |> take(1) |> deliverOnMainQueue
+                    let payment = context.engine.payments.sendStarsPaymentForm(formId: formId, source: source) |> take(1) |> deliverOnMainQueue
                     _ = payment.startStandalone(next: { result in
                         releasePayment()
                         switch result {
                         case let .done(_, _, purchasedGift):
-                            checkout.purchased(gift, giftsContext, resaleContext)
+                            _ = (LoomAppDataAccountHooks.balance(context.starsContext, force: true) |> take(1)).startStandalone()
+                            context.tonContext.load(force: true)
+                            context.starsSubscriptionsContext.load(force: true)
+                            giftsContext?.removeStarGift(gift: .unique(gift))
+                            resaleContext?.removeStarGift(gift: .unique(gift))
                             if peer.id == context.peerId {
                                 PlayConfetti(for: window, stars: true)
                                 LoomAppUI.toast(L.star.nftGiftBuySuccessSelf(gift.title, resellAmount), for: window)
@@ -151,7 +149,7 @@ enum GiftResalePurchase {
                     })
                 }
 
-                let lookup = checkout.form(source) |> take(1) |> deliverOnMainQueue
+                let lookup = context.engine.payments.fetchBotPaymentForm(source: source, themeParams: nil) |> take(1) |> deliverOnMainQueue
                 _ = lookup.startStandalone(next: { freshForm in
                     let freshAmount = freshForm.invoice.prices.first?.amount ?? 0
                     if freshAmount > fullAmount {

@@ -81,7 +81,7 @@ final class LoomRefusedSignInTests: XCTestCase {
                                              submit[key] = submitted
                                              return nil
                                          }, countries: { _ in .list([]) })
-        backend = LoomAppDataAuthBackend(account: account, accountManager: manager, activeAccounts: .single((nil, [])), otherAccountPhoneNumbers: (nil, []), switchToAccount: { _ in }, hooks: hooks)
+        backend = LoomAppDataAuthBackend(account: account, accountManager: manager, activeAccounts: .single((nil, [])), otherAccounts: [], switchToAccount: { _ in }, hooks: hooks)
         for step in ["phone", "code", "password"] { try observe(step, LoomReadRequest(.authStep, [.string(step)])) }
         try observe("state", LoomReadRequest(.authState, []))
         try perform(.authCancelQr)
