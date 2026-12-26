@@ -33,7 +33,7 @@ public final class ChatResizableSpans {
             measured = (width, nil)
             return
         }
-        measured = (width, ChatHostSelectableText(host: spans.decorated(layout.host), value: spans, interactions: TextViewInteractions(),
+        measured = (width, ChatHostSelectableText(host: spans.decorated(layout.host), value: spans,
                                                   mayItems: mayItems, alwaysStaticItems: alwaysStaticItems))
     }
 }
@@ -43,7 +43,13 @@ public final class ChatHostSelectableText: ChatLaidOutText {
     var richDrawingEntry: ChatLoomDrawnRichTextHost.Entry?
     public let value: ChatTextValue
     public var spans: ChatTextSpans? { value as? ChatTextSpans }
-    public let interactions: TextViewInteractions
+    private(set) var storedInteractions: TextViewInteractions?
+    public var interactions: TextViewInteractions {
+        if let storedInteractions { return storedInteractions }
+        let value = TextViewInteractions()
+        storedInteractions = value
+        return value
+    }
     public let mayItems: Bool
     public let alwaysStaticItems: Bool
     fileprivate var relink: Relink?
@@ -117,12 +123,12 @@ public final class ChatHostSelectableText: ChatLaidOutText {
                   alwaysStaticItems: alwaysStaticItems, selectText: selectText)
     }
 
-    public init(host: LoomHostTextLayout, value: ChatTextValue, interactions: TextViewInteractions, mayItems: Bool = true, alwaysStaticItems: Bool = false,
+    public init(host: LoomHostTextLayout, value: ChatTextValue, interactions: TextViewInteractions? = nil, mayItems: Bool = true, alwaysStaticItems: Bool = false,
                 selectText: PlatformColor? = nil) {
         self.selectText = selectText ?? presentation.colors.selectText
         self.host = host
         self.value = value
-        self.interactions = interactions
+        storedInteractions = interactions
         self.mayItems = mayItems
         self.alwaysStaticItems = alwaysStaticItems
     }

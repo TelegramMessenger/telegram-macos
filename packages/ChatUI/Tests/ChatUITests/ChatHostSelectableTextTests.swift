@@ -1,3 +1,5 @@
+import ChatModeTypes
+@testable import ChatDrawnRows
 import Colors
 import Foundation
 import InlineStickerLayer
@@ -8,6 +10,14 @@ import XCTest
 @testable import ChatUI
 
 final class ChatHostSelectableTextTests: XCTestCase {
+    func testTimestampCreatesInteractionsOnDemand() throws {
+        let spans = ChatTextSpans("12:45", color: .black, font: .systemFont(ofSize: 13))
+        let time = try XCTUnwrap(ChatCompactTextItem.timestamp(spans, selectText: .black))
+        XCTAssertEqual(time.value.string, "12:45")
+        XCTAssertNil(time.storedInteractions)
+        XCTAssertTrue(time.interactions === time.interactions)
+    }
+
     private func pair(_ string: String, link: NSRange? = nil, date: NSRange? = nil, width: CGFloat = 220) throws -> (TelegramTextLayout, ChatHostSelectableText) {
         let text = NSMutableAttributedString(attributedString: .initialize(string: string, color: .black, font: .systemFont(ofSize: 14)))
         if let link { text.add(link: "https://example.org/path", for: link, color: .black) }
