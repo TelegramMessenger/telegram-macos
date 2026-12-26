@@ -72,8 +72,8 @@ final class ChatEmptyPeerOverlay {
         links.removeAll(keepingCapacity: true)
         let body = item.measureText(width: measuredWidth)
         let bodyRecord = textRecord(body, id: "empty-peer-text", context: context, palette: view.theme.identity)
-        let link = item.linkText.map { textRecord($0, id: "empty-peer-link", context: nil, palette: view.theme.identity) }
-        let intro = item.introInfo.flatMap { introRecord($0, palette: view.theme.identity) }
+        let link = item.linkText.map { textRecord($0, id: "empty-peer-link", context: nil, palette: view.theme.identity) } ?? .null
+        let intro = item.introInfo.flatMap { introRecord($0, palette: view.theme.identity) } ?? .null
         let media = item.image.flatMap { media -> Value? in
             let size = ChatLayoutUtils.contentSize(for: media, with: Metrics.mediaContentWidth)
             if let photo = media as? TelegramMediaImage {
@@ -83,7 +83,7 @@ final class ChatEmptyPeerOverlay {
                 return assetRecord(.video(file), key: "video:\(file.fileId):\(file.resource.id.stringRepresentation):\(size)", size: size)
             }
             return nil
-        }
+        } ?? .null
         let art = item.managedBotColors.map { colors in
             func icon(_ name: TelegramThemeImage) -> Value {
                 let icon = themeImage(name)
@@ -97,7 +97,7 @@ final class ChatEmptyPeerOverlay {
         } ?? stand.map { image, side in
             let size = CGSize(width: side, height: image.backingSize.aspectFitted(CGSize(width: side, height: side)).height)
             return assetRecord(.image(image), key: "art:\(ObjectIdentifier(image))", size: size)
-        }
+        } ?? .null
         let sticker = item.sticker.map { file -> Value in
             let target = CGSize(width: Metrics.stickerSide, height: Metrics.stickerSide)
             let size = file.dimensions?.size.aspectFitted(target) ?? target
@@ -106,12 +106,12 @@ final class ChatEmptyPeerOverlay {
                 EmptyPeerStickerLayer(InlineStickerItemLayer(account: context.account, file: file, size: size), context: context)
             }
             return dimensions(size, ["source": .string(token)])
-        }
+        } ?? .null
         return .record([
             "scale": .double(System.backingScale),
             "body": bodyRecord,
-            "link": link ?? .null, "intro": intro ?? .null, "premium": .bool(item.premiumRequired),
-            "media": media ?? .null, "stand": art ?? .null, "sticker": sticker ?? .null,
+            "link": link, "intro": intro, "premium": .bool(item.premiumRequired),
+            "media": media, "stand": art, "sticker": sticker,
             "padding": .double(Metrics.containerPadding), "minimumWidth": .double(Metrics.containerMinWidth),
             "obstructionGap": .double(ChatEmptyPeerItem.obstructionGap),
             "vertical": .bool(item.chatInteraction.presentation.monoforumState == .vertical),
