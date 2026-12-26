@@ -649,7 +649,7 @@ extension LoomModals {
             if let press = bindings.closingPress {
                 (owner as? LoomDocumentModal)?.rootView.redirectsMouse = true
                 for type in [PlatformEventKind.mouseDown, .rightMouseDown, .scroll] {
-                    window.set(type, with: owner, priority: .supreme) { if $0.momentumScrollPhase == .none { press() }; return .rejected }
+                    window.set(type, with: owner, priority: .supreme) { if $0.kind != .scroll || $0.momentumScrollPhase == .none && ($0.scrollingDeltaX != 0 || $0.scrollingDeltaY != 0) { press() }; return .rejected }
                 }
             }
         }
