@@ -52,7 +52,7 @@ final class GalleryVideoPlayback {
     private var captions: VideoCaptionSession?
     private var previewSeq: Int = 0
     private var currentStatus: MediaPlayerStatus?
-    private var viewportSize: NSSize = NSMakeSize(640, 360)
+    var viewportSize = CGSize(width: 640, height: 360)
     private var lastControlsPanelRect: (rect: NSRect, viewport: NSSize)?
     private var reports: [String: (Value) -> Void] = [:]
     private var adMenuToken: UUID?
@@ -214,10 +214,6 @@ final class GalleryVideoPlayback {
             return cached.rect.contains(local)
         }
         return false
-    }
-
-    func setViewportSize(_ size: NSSize) {
-        viewportSize = size
     }
 
     func setIsStreamable(_ value: Bool) {

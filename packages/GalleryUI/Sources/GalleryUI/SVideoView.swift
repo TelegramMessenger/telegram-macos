@@ -186,12 +186,12 @@ public class SVideoView: LoomHostView {
             if overlayView.frame != size.bounds { overlayView.frame = size.bounds }
             (overlayController as? LoomScreenController)?.viewDidResized(size)
         }
-        videoPlayback?.setViewportSize(size)
+        videoPlayback?.viewportSize = size
     }
 
     func send(_ event: String, _ facts: Value) { videoPlayback?.send(event, facts) }
 
-    public func setMode(_ mode: PictureInPictureControlMode) { videoPlayback?.setPipMode(mode == .pip) }
+    func setPipMode(_ isPipMode: Bool) { videoPlayback?.setPipMode(isPipMode) }
     public func set(isInPictureInPicture: Bool) { videoPlayback?.setStyle(.isPip, enabled: isInPictureInPicture) }
 
     public func set(isInFullScreen: Bool) {
@@ -241,7 +241,6 @@ public class SVideoView: LoomHostView {
         let overlay = frameStepOverlay ?? makeMediaOverlay()
         frameStepOverlay = overlay
         overlay.layer?.contents = rotation.preview(image)
-        overlay.frame = playerVisualFrame
     }
 
     public func hideFrameStepOverlay() {
