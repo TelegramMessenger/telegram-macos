@@ -356,7 +356,7 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
             }
             return
         }
-        let timer = Timer(timeInterval: WidgetRenderSession.idleTrimDelay, repeats: true) { [weak self] timer in
+        let timer = PlatformTimer.runLoop(after: WidgetRenderSession.idleTrimDelay, repeats: true) { [weak self] timer in
             self?.idleTrimFired(timer)
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -393,7 +393,7 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
             return
         }
         timer?.invalidate()
-        let timer = Timer(timeInterval: due - now, repeats: false) { [weak self] _ in
+        let timer = PlatformTimer.runLoop(after: due - now, repeats: false) { [weak self] _ in
             guard let self = self else {
                 return
             }
@@ -456,7 +456,7 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
         guard visibleSessions.isEmpty else {
             return
         }
-        let timer = Timer(timeInterval: purgeDelay, repeats: false) { _ in
+        let timer = PlatformTimer.runLoop(after: purgeDelay, repeats: false) { _ in
             if visibleSessions.isEmpty {
                 purgeCaches()
             }
@@ -553,7 +553,7 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
                 }
                 session.ring?.invalidate()
             } else {
-                let timer = Timer(timeInterval: WidgetRenderSession.trimDelay, repeats: false) { [weak session] _ in
+                let timer = PlatformTimer.runLoop(after: WidgetRenderSession.trimDelay, repeats: false) { [weak session] _ in
                     guard let session = session, !session.visible, let ring = session.ring, !ring.isEmpty else {
                         return
                     }

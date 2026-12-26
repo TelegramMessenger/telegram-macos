@@ -19,7 +19,8 @@
     "search-index": 0,
     "application": 0,
     "input": 0,
-    "settings": 12
+    "settings": 12,
+    "timers": 0
   },
   "files": {
     "packages/ChatModeTypes/Sources/ChatModeTypes/HTMLDocumentBubbles.swift": {"settings": 1},

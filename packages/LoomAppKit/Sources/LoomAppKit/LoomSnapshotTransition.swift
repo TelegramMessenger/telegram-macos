@@ -90,7 +90,7 @@ open class LoomSnapshotTransition<Program: LoomSnapshotProgram> {
             }
         }
         Platform.current.compositor.commit()
-        timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] _ in self?.tick() }
+        timer = PlatformTimer.runLoop(after: 1 / 60, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(timer!, forMode: .common)
     }
 

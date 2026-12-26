@@ -246,7 +246,7 @@ public enum ChatLoomDrawnCountdown {
         guard let value = read() else { return }
         entries[ObjectIdentifier(item)] = Entry(item: item, id: id, value: value, read: read)
         guard value.live, ticker == nil else { return }
-        let timer = Foundation.Timer(timeInterval: 1, repeats: true) { _ in
+        let timer = PlatformTimer.runLoop(after: 1, repeats: true) { _ in
             Self.fire()
         }
         RunLoop.main.add(timer, forMode: .common)

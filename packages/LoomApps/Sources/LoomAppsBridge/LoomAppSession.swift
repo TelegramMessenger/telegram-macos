@@ -275,7 +275,7 @@ public final class LoomAppSession {
 
     private func startWatching() {
         reloadTimer?.invalidate()
-        let timer = Timer(timeInterval: Self.reloadInterval, repeats: true) { [weak self] _ in
+        let timer = Timer(fire: Date(timeIntervalSinceNow: Self.reloadInterval), interval: Self.reloadInterval, repeats: true) { [weak self] _ in
             guard let self else { return }
             let current = self.store.stamp(self.id)
             if current != self.stamp { self.reload() }

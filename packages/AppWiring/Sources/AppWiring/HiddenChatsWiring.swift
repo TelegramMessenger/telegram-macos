@@ -219,7 +219,7 @@ public final class HiddenChatsCoordinator {
 
     private func startIdleTimer() {
         self.idleTimer?.invalidate()
-        let timer = Foundation.Timer(timeInterval: 30, repeats: true, block: { [weak self] _ in
+        let timer = PlatformTimer.runLoop(after: 30, repeats: true, block: { [weak self] _ in
             let input = Platform.current.input
             if min(input.idleTime, input.interactionIdleTime) >= HiddenChatsCoordinator.idleLimit {
                 self?.leaveAll()

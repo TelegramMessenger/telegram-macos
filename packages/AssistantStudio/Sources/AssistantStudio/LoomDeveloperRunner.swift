@@ -3,6 +3,7 @@ import LoomCore
 import LoomDeveloperBridge
 import LoomPlugins
 import LoomUI
+import PlatformServices
 
 public protocol LoomDeveloperRunHost: AnyObject {
     var registry: LoomPluginRegistry? { get }
@@ -392,7 +393,7 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
 
     private func startWatching() {
         guard timer == nil, runningKey != nil else { return }
-        let timer = Timer(timeInterval: pollInterval, repeats: true) { [weak self] _ in self?.reloadIfChanged() }
+        let timer = PlatformTimer.runLoop(after: pollInterval, repeats: true) { [weak self] _ in self?.reloadIfChanged() }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
