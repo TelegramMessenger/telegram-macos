@@ -317,7 +317,16 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
 
     public func sendEvent(_ event: PlatformInputEvent) { event.loomEvent.map { _ = send($0) } }
     public override var canBecomeKey: Bool { _canBecomeKey }
-    public override var visibleScreenFrame: CGRect? { super.visibleScreenFrame ?? Platform.current.screens.main?.visibleFrame }
+    public override var visibleScreenFrame: CGRect? {
+        let screens = Platform.current.screens
+        return super.visibleScreenFrame ?? (screens.screen(for: screenFrame(frame)) ?? screens.main).map { screenFrame($0.visibleFrame) }
+    }
+
+    public func screenFrame(_ frame: CGRect) -> CGRect {
+        guard let top = Platform.current.screens.primary?.frame.maxY else { return frame }
+        return CGRect(x: frame.minX, y: top - frame.maxY, width: frame.width, height: frame.height)
+    }
+
     public var contentHost: PlatformHost? { root }
     public func hasFocus(in host: PlatformHost) -> Bool {
         guard let host = host as? LoomHostView, let view = focusTarget as? LoomHostView ?? input?.view else { return false }

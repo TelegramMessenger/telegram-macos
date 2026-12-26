@@ -94,6 +94,16 @@ final class PortableAuxiliaryWindowTests: XCTestCase {
         XCTAssertEqual([window.minimumContentSize, window.maximumContentSize, window.aspectRatio], sizes)
     }
 
+    func testEveryWindowKnowsWhichOfTwoMonitorsItIsOn() {
+        let areas = [CGRect(x: 0, y: 0, width: 1920, height: 1040), CGRect(x: 1920, y: 0, width: 1280, height: 680)], window = PortableWindow(size: frame.size)
+        let screens = [CGRect(x: 0, y: 40, width: 1920, height: 1040), CGRect(x: 1920, y: 400, width: 1280, height: 680)].map { PlatformScreen(displayID: nil, frame: CGRect(x: $0.minX, y: $0.minY - 40, width: $0.width, height: $0.height + 40), visibleFrame: $0, backingScaleFactor: 1) }
+        Platform.install(Platform.headless(screens: PlatformScreensStore(initial: screens, readLayout: { screens }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} })))
+        for (corner, area) in [(CGPoint(x: 30, y: 40), areas[0]), (CGPoint(x: 2000, y: 40), areas[1]), (CGPoint(x: 9000, y: 40), areas[0])] {
+            window.origin = corner
+            XCTAssertEqual(window.visibleScreenFrame, area)
+        }
+    }
+
     func testAFilmThatShrinksAwayKeepsItsFrame() throws {
         let window = try make(.media), next = CGRect(x: 1, y: 2, width: 200, height: 100)
         window.glide(to: CGRect(x: 190, y: 130, width: 0, height: 0))

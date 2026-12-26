@@ -51,16 +51,16 @@ public final class LoomPluginPanels {
     public func open(_ contribution: LoomPluginContribution, session: LoomPluginSession, docked preferDock: Bool = false) throws -> UUID {
         guard panels.count < 12, let parent else { throw LoomPluginError.budget("Close a panel before opening another") }
         let key = contribution.pluginID + ":" + contribution.entryID
-        let screen = parent.visibleScreenFrame ?? parent.frame.insetBy(dx: -400, dy: -400)
-        let fallback = CGRect(x: parent.frame.maxX - 360 - CGFloat(panels.count * 18),
-                              y: parent.frame.maxY - 460 - CGFloat(panels.count * 18), width: 340, height: 420)
+        let home = parent.screenFrame(parent.frame), screen = parent.visibleScreenFrame.map(parent.screenFrame) ?? home.insetBy(dx: -400, dy: -400)
+        let fallback = CGRect(x: home.maxX - 360 - CGFloat(panels.count * 18),
+                              y: home.maxY - 460 - CGFloat(panels.count * 18), width: 340, height: 420)
         var placement = placements[key] ?? LoomPluginPanelPlacement(frame: fallback)
         placement.frame = LoomPluginPanelPlacement.fit(placement.frame, within: screen)
         let frame = placement.frame
         guard let view = session.makeView(theme: theme(), frame: CGRect(x: 0, y: 0, width: frame.width, height: frame.height - 72)) else {
             throw LoomPluginError.unavailable("The plugin document could not be opened")
         }
-        guard let window = makeWindow(.panel, placement.frame, session.manifest.name) else {
+        guard let window = makeWindow(.panel, parent.screenFrame(placement.frame), session.manifest.name) else {
             throw LoomPluginError.unavailable("The plugin panel could not be opened")
         }
         let panel = LoomPluginPanel(key: key, contribution: contribution, session: session, window: window,
@@ -192,7 +192,7 @@ public final class LoomPluginPanels {
         guard let parent, !panel.placement.docked else { return }
         let point = Platform.current.input.mouseLocation
         if parent.frame.contains(point), point.x >= parent.frame.maxX - 64, setDocked(panel.id, true) { return }
-        guard let screen = panel.window.visibleScreenFrame else { return }
+        guard let screen = panel.window.visibleScreenFrame.map(panel.window.screenFrame) else { return }
         var frame = panel.placement.frame
         if abs(frame.minX - screen.minX) < 24 { frame.origin.x = screen.minX }
         if abs(screen.maxX - frame.maxX) < 24 { frame.origin.x = screen.maxX - frame.width }
@@ -306,7 +306,7 @@ private final class LoomPluginPanel {
             }
             let minimum = window.contentRect(forFrameRect: CGRect(x: 0, y: 0, width: 250, height: 200)).size
             window.minimumContentSize = CGSize(width: minimum.width, height: placement.collapsed ? 50 : minimum.height)
-            window.setFrame(frame)
+            window.setFrame(window.screenFrame(frame))
         }
     }
 
@@ -316,7 +316,7 @@ private final class LoomPluginPanel {
 
     private func frameChanged() {
         guard !managingFrame, !placement.docked else { return }
-        let frame = window.frame
+        let frame = window.screenFrame(window.frame)
         if placement.collapsed {
             placement.frame.origin = CGPoint(x: frame.minX, y: frame.maxY - placement.frame.height)
             placement.frame.size.width = frame.width
@@ -388,7 +388,7 @@ private final class PluginPanelBody {
         }
         let dragHost = floating?.host ?? root
         dragHost.onHostPrimaryPointer = { [weak self] event, point in
-            guard let self, let event = event as? PlatformInputEvent, event.kind == .mouseDown else { return false }
+            guard let self, let event = event as? PlatformInputEvent ?? Platform.current.input.currentEvent, event.kind == .mouseDown else { return false }
             if self.floating == nil {
                 guard let title = self.root.element(id: "titleDrag"), self.root.rect(of: title).contains(point) else { return false }
             }

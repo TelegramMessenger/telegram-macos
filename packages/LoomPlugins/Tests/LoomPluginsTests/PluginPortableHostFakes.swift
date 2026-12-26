@@ -23,6 +23,7 @@ final class PluginMemoryWindow: PlatformAuxiliaryWindow, LoomHostWindow {
     var onFrameChange: (() -> Void)?
     var onResizeEnd: (() -> Void)?
     var hasSheet = false
+    static var top: CGFloat?
     var isExposed = true
     let windowNumber: Int
     private static var count = 0
@@ -38,6 +39,7 @@ final class PluginMemoryWindow: PlatformAuxiliaryWindow, LoomHostWindow {
     var visibleScreenFrame: CGRect? { CGRect(x: 0, y: 0, width: 1600, height: 1000) }
     var contentHost: PlatformHost? { content }
     var pointerLocation: CGPoint { .zero }
+    func screenFrame(_ frame: CGRect) -> CGRect { Self.top.map { CGRect(x: frame.minX, y: $0 - frame.maxY, width: frame.width, height: frame.height) } ?? frame }
     func hasFocus(in host: PlatformHost) -> Bool { false }
     func orderFrontRegardless() { isVisible = true }
     func setCaptureExclusion(_ rect: CGRect?) -> Bool { false }

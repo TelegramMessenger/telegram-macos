@@ -84,7 +84,7 @@ final class DesktopWindows {
             guard let index = candidates.firstIndex(where: { $0.windowNumber == number }) else { return nil }
             candidates = candidates[(index + 1)...]
         }
-        return candidates.first { $0.isVisible && !$0.ignoresMouseEvents && $0.frame.normalized.covers(point) && state(of: $0).isVisible }
+        return candidates.first { $0.isVisible && !$0.ignoresMouseEvents && $0.frame.normalized.covers(point) && ($0.staysOnTop ? surroundings(false) : around).isVisible }
     }
 
     func above(_ window: PlatformWindow) -> [PlatformTrackedWindow] {

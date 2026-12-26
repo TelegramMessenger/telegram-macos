@@ -167,6 +167,21 @@ final class PluginPortableHostTests: XCTestCase {
     }
     #endif
 
+    func testAPanelKeepsItsUpperEdgeWhereWindowsCountFromTheTop() throws {
+        PluginMemoryWindow.top = 1000
+        defer { PluginMemoryWindow.top = nil }
+        var root: LoomView?
+        let h = try harness { content, _ in root = content ?? root; return true }, panel = try item(h, .floatingPanel)
+        XCTAssertTrue(try h.interface.panels.setDocked(h.interface.panels.open(panel, session: h.runtime.open(panel, context: .floatingPanel(nil)), docked: true), false))
+        let window = try XCTUnwrap(h.windows.all.first), open = window.frame, emit = try XCTUnwrap(root?.onEmit)
+        XCTAssertEqual(open.minY, h.parent.frame.minY + 40)
+        emit("collapse", [])
+        XCTAssertEqual([window.frame.minY, window.frame.height], [open.minY, 70])
+        window.setFrame(window.frame.offsetBy(dx: 0, dy: 50))
+        emit("collapse", [])
+        XCTAssertEqual(window.frame, open.offsetBy(dx: 0, dy: 50))
+    }
+
     func testConfirmationAcceptsOnlyAHardwareClickOrKeyDuringDirectInput() throws {
         let h = try harness()
         var closes = 0
@@ -221,20 +236,20 @@ final class PluginPortableHostTests: XCTestCase {
     }
 
     #if canImport(AppKit)
-    private func overlay(_ h: Harness, in container: LoomView, compositor: PluginTestCompositor) throws -> LoomPluginOverlayView {
+    private func overlay(_ h: Harness, _ compositor: PluginTestCompositor) throws -> (LoomView, LoomPluginOverlayView) {
+        let container = LoomPluginInterface.overlay(theme: .light)
+        container.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
         h.interface.overlays.configure = {
             $0.windowVisible = { _ in true }
             $0.reducesMotion = { false }
             $0.compositor = compositor
         }
-        return try XCTUnwrap(h.interface.overlays.attach(.window, to: container))
+        return (container, try XCTUnwrap(h.interface.overlays.attach(.window, to: container)))
     }
 
     func testOverlayStaysInsideItsContainerAndOffProtectedAreas() throws {
         let h = try harness(), compositor = PluginTestCompositor()
-        let container = LoomPluginInterface.overlay(theme: .light)
-        container.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
-        let overlay = try overlay(h, in: container, compositor: compositor)
+        let (container, overlay) = try overlay(h, compositor)
         XCTAssertEqual(overlay.host.frame, container.bounds)
         XCTAssertEqual(overlay.items.first?.view.frame, overlay.host.bounds)
         XCTAssertFalse(overlay.host.acceptsFirstResponder)
@@ -257,9 +272,7 @@ final class PluginPortableHostTests: XCTestCase {
     func testOverlayHidesWhereProtectedAreasCannotBeMasked() throws {
         let h = try harness(), compositor = PluginTestCompositor()
         compositor.supportsExclusion = false
-        let container = LoomPluginInterface.overlay(theme: .light)
-        container.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
-        let overlay = try overlay(h, in: container, compositor: compositor)
+        let (container, overlay) = try overlay(h, compositor)
         XCTAssertFalse(overlay.host.isHidden)
         overlay.exclude([CGRect(x: 0, y: 0, width: 40, height: 30)])
         XCTAssertTrue(overlay.host.isHidden)

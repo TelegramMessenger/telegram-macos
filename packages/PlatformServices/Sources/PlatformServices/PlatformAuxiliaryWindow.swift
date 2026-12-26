@@ -18,7 +18,6 @@ public protocol PlatformAuxiliaryWindow: PlatformWindow {
     var isManagedBySystem: Bool { get }
     func frameRect(forContentRect rect: CGRect) -> CGRect
     func contentRect(forFrameRect rect: CGRect) -> CGRect
-    func screenFrame(_ frame: CGRect) -> CGRect
     func setFrame(_ frame: CGRect)
     func glide(to frame: CGRect)
     func show(makingKey: Bool)
@@ -30,7 +29,6 @@ public protocol PlatformAuxiliaryWindow: PlatformWindow {
 public extension PlatformAuxiliaryWindow {
     var aspectRatio: CGSize { get { CGSize() } set {} }
     var isManagedBySystem: Bool { false }
-    func screenFrame(_ frame: CGRect) -> CGRect { frame }
     func glide(to frame: CGRect) { setFrame(frame) }
 }
 
