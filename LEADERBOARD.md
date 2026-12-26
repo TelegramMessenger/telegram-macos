@@ -153,11 +153,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 104 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 105 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
 | 106 | [@egorprh](https://github.com/egorprh) | 218 | Regular | 20 | 0 | – |
-| 107 | [@viteax](https://github.com/viteax) | 215 | Regular | 12 | 2 | 10 |
-| 108 | [@maximlafe](https://github.com/maximlafe) | 210 | Regular | 8 | 0 | 3 |
-| 109 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
-| 110 | [@07MAXQ](https://github.com/07MAXQ) | 187 | Regular | 12 | 0 | – |
-| 111 | [@melonqww](https://github.com/melonqww) | 178 | Regular | 5 | 2 | – |
+| 107 | [@melonqww](https://github.com/melonqww) | 216 | Regular | 6 | 2 | – |
+| 108 | [@viteax](https://github.com/viteax) | 215 | Regular | 12 | 2 | 10 |
+| 109 | [@maximlafe](https://github.com/maximlafe) | 210 | Regular | 8 | 0 | 3 |
+| 110 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
+| 111 | [@07MAXQ](https://github.com/07MAXQ) | 187 | Regular | 12 | 0 | – |
 | 112 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 113 | [@gistrec](https://github.com/gistrec) | 174 | Regular | 5 | 1 | 75 |
 | 114 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
