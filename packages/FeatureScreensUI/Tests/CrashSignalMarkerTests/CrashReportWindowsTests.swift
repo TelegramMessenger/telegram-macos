@@ -46,6 +46,7 @@ extension CrashSignalMarkerTests {
         for (kind, signal, type, codes) in [
             ("null", "SIGSEGV", "0xc0000005", "0x0000000000000001, 0x0000000000000010"), ("trap", "SIGILL", "0xc000001d", ""), ("breakpoint", "SIGTRAP", "0x80000003", ""),
             ("abort", "SIGABRT", "0x00000000", ""), ("overflow", "SIGSEGV", "0xc00000fd", ""), ("heap", "SIGSEGV", "0xc0000005", "0x0000000000000001, 0x0000000000000010"),
+            ("damaged", "SIGABRT", "0xc0000374", ""), ("invalid", "SIGABRT", "0xc0000409", ""),
         ] {
             for threads in [0, 1] {
                 let message = "\(kind) \(threads)", plain = try crash(kind, threads: threads, "plain"), crashed = try reported(kind, threads: threads)
@@ -59,7 +60,7 @@ extension CrashSignalMarkerTests {
                 XCTAssertEqual(Set(report.threads.map(\.id)).count, report.threads.count)
                 XCTAssertTrue(report.threads.dropFirst().allSatisfy { !$0.frames.isEmpty && $0.triggered == nil && $0.name != "crash-report" }, message)
                 XCTAssertGreaterThanOrEqual(report.threads.count, 1 + threads + (kind == "heap" ? 1 : 0), message)
-                try checkStack(report, crashed.places, from: kind == "overflow" ? "overflow" : "crash", message: message)
+                try checkStack(report, crashed.places, from: crashed.places[kind] == nil ? "crash" : kind, message: message)
             }
         }
     }
@@ -81,7 +82,7 @@ extension CrashSignalMarkerTests {
     }
 
     func testCrashesOnSeveralThreadsLeaveOneWholeReport() throws {
-        for kind in ["null", "abort", "tables"] {
+        for kind in ["null", "abort", "tables", "damaged", "invalid"] {
             let reports = try (0 ..< 8).compactMap { _ in try reported(kind, threads: 4).report }
             XCTAssertGreaterThanOrEqual(reports.count, kind == "abort" ? 7 : 8, kind)
             for report in reports {
@@ -109,7 +110,7 @@ extension CrashSignalMarkerTests {
     }
 
     func testOnlyAnArmedMarkerLeavesAReport() throws {
-        for kind in ["null", "abort"] {
+        for kind in ["null", "abort", "damaged", "invalid"] {
             XCTAssertNil(try reported(kind, "arm disarmed").report)
             XCTAssertNotNil(try reported(kind, "arm disarmed again").report)
         }
