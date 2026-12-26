@@ -15,18 +15,18 @@ def git(folder, *arguments, text=None):
     return subprocess.run(["git", "-C", str(folder), *arguments], input=text, check=True, stdout=subprocess.PIPE).stdout
 
 
-def contents(path):
+def contents(path, exclude=LEFT_OUT):
     path = Path(path)
     folder, chosen = (path, ".") if path.is_dir() else (path.parent, f":(literal){path.name}")
-    entries = [entry.split(b"\t", 1) for entry in git(folder, "ls-files", "-s", "-z", "--", chosen, *LEFT_OUT).split(b"\0") if entry]
+    entries = [entry.split(b"\t", 1) for entry in git(folder, "ls-files", "-s", "-z", "--", chosen, *exclude).split(b"\0") if entry]
     found = {os.fsdecode(name): kind.split()[1].decode() for kind, name in entries}
     nested = {os.fsdecode(name) for kind, name in entries if kind.startswith(b"160000")}
-    changed = {os.fsdecode(name) for name in git(folder, "ls-files", "-m", "-o", "--exclude-standard", "-z", "--", chosen, *LEFT_OUT).split(b"\0") if name}
+    changed = {os.fsdecode(name) for name in git(folder, "ls-files", "-m", "-o", "--exclude-standard", "-z", "--", chosen, *exclude).split(b"\0") if name}
     for name in nested | changed:
         place = folder / name
         if place.is_dir() and not place.is_symlink():
             if (place / ".git").exists():
-                found[name] = contents(place)
+                found[name] = contents(place, exclude)
         elif not place.is_file():
             found.pop(name, None)
     written = sorted(name for name in changed if (folder / name).is_file())
