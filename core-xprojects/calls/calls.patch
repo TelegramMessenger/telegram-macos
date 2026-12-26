@@ -67,6 +67,26 @@
  }
  
  VideoType PipeWireRawFormatToVideoType(uint32_t id) {
+--- a/tg_owt/src/modules/video_capture/video_capture_impl.cc
++++ b/tg_owt/src/modules/video_capture/video_capture_impl.cc
+@@ -232,6 +232,17 @@
+     return -1;
+   }
+ 
++  if (frameInfo.videoType == VideoType::kMJPEG) {
++    const auto limit = [](uint8_t* value, int count, int scale, int offset) {
++      for (const uint8_t* end = value + count; value != end; ++value) {
++        *value = static_cast<uint8_t>((*value * scale + offset) >> 8);
++      }
++    };
++    limit(buffer->MutableDataY(), buffer->StrideY() * buffer->height(), 220, 4204);
++    limit(buffer->MutableDataU(), buffer->StrideU() * buffer->ChromaHeight(), 225, 4096);
++    limit(buffer->MutableDataV(), buffer->StrideV() * buffer->ChromaHeight(), 225, 4096);
++  }
++
+   VideoFrame captureFrame =
+       VideoFrame::Builder()
+           .set_video_frame_buffer(buffer)
 --- a/tg_owt/src/rtc_base/ssl_stream_adapter.h
 +++ b/tg_owt/src/rtc_base/ssl_stream_adapter.h
 @@ -129,7 +129,7 @@

@@ -184,10 +184,11 @@ The versions and checksums of OpenSSL, Opus and FFmpeg are read from the build s
 
 Everything is compiled by clang 18 in release mode against libstdc++, which the app links too. `RECIPES` in `calls.py` has the flags of every library.
 
-`calls.patch` changes twelve lines in seven files of WebRTC:
+`calls.patch` changes a few lines in eight files of WebRTC:
 
 - `payload_type_picker.cc`, `rtp_config.cc`, `ssl_stream_adapter.h` and the two files of `echo_detector` use what only libc++ allows. WebRTC is built with libc++ upstream.
 - `pipewire_session.cc` calls `spa_pod_type_size`, which the PipeWire 1.0 of Ubuntu 24.04 doesn't have.
+- `video_capture_impl.cc` brings the frame of a camera that sends JPEG to limited range (16 to 235). JPEG has the full range, the other formats don't, and nothing marks the frame.
 - `crypto_openssl11.cpp` calls `FIPS_mode`, which OpenSSL 3 doesn't have. The build for macOS makes the same change.
 
 In six files of tgcalls it switches on what the Mac has: the sound decoders of every kind of call and all picture decoders go through `packages/CallsMediaIsolation`, so that what the other side sends is decoded in a helper process. `probe` and `group_probe` decode in their own process, the latter with `call_engine_decode_here()`. Before that, `group_probe` checks that both group engines hand every sound decoder over: nobody answers, and no voice is heard. `engine_probe` quits in the middle of such calls, as the app does.
