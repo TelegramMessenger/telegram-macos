@@ -757,13 +757,12 @@ class App:
         self.oldest = description.get("oldest")
         self.setup = description.get("setup")
         self.programs = [PROGRAM(name) for name in description["programs"]]
-        self.prebuilt, self.files, self.helpers = [], [], []
+        self.prebuilt, self.files = [], []
         if self.script:
             self.engine = tree / description["engine"]
             self.resources = self.window = None
             helpers = load(self.script).HELPERS
             self.programs += [PROGRAM(name) for names in helpers.values() for name in names]
-            self.helpers = [tree / ".build/helpers-build/release"]
             return
         self.window = description["window"]
         self.crates = description["crates"]
@@ -835,11 +834,10 @@ class App:
             shutil.copytree(self.tree / self.resources, output / self.resources)
         for name, source in self.licenses.items():
             (output / name).write_bytes(licence_text(self.tree, source))
-        for folder in (products, *self.helpers):
-            for pattern in ("*.bundle", "*.resources", "Assets.xcassets"):
-                for bundle in folder.glob(pattern):
-                    if not (output / bundle.name).exists():
-                        shutil.copytree(bundle, output / bundle.name)
+        for pattern in ("*.bundle", "*.resources", "Assets.xcassets"):
+            for bundle in products.glob(pattern):
+                if not (output / bundle.name).exists():
+                    shutil.copytree(bundle, output / bundle.name)
         if self.script:
             self.copy_helper_files(output)
             copy_links(products, self.tree / ".build", output)
