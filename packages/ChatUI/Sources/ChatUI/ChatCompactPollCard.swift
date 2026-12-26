@@ -161,7 +161,7 @@ struct ChatCompactPollCard {
         let rules = ChatPollRules(poll, vote: .init(picked: state.identifiers, isSending: state.isLoading), isPending: ChatPollActions.isPending(message), isBotQuiz: isBotQuiz)
         let options = rules.options.map { option in
             OptionSource(option: option.source, name: ChatCardText(option.text, color: textColor, font: .normal(.text), entities: option.source.entities,
-                                                                   associatedMedia: message.associatedMedia, isPremium: context.isPremium),
+                                                                   associatedMedia: message.associatedMedia),
                          percent: option.share, realPercent: Float(option.percent ?? 0), voteCount: option.voteCount, isSelected: option.isSelected, isCorrect: option.isCorrect,
                          isMultipleSelected: option.isPicked, isLoading: state.isLoading && option.isPicked,
                          hideResults: rules.hidesResults && rules.isVoted, recentVoters: option.recentVoters, media: option.source.media)
@@ -188,7 +188,7 @@ struct ChatCompactPollCard {
                                             isIncoming: isIncoming, isBubbled: isBubbled)
         }
         let title = ChatCardText(poll.text, color: textColor, font: .medium(.text), entities: poll.textEntities,
-                                                   associatedMedia: message.associatedMedia, isPremium: context.isPremium)
+                                                   associatedMedia: message.associatedMedia)
         var description: ChatCompactCaption.Text?
         if !message.text.isEmpty {
             description = ChatCompactCaption.text(message, entry: entry, interaction: interaction, presentation: presentation, incoming: isIncoming, bubbled: isBubbled)

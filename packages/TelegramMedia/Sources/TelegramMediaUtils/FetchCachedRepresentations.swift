@@ -54,7 +54,7 @@ func lottieRaster(from zippedData: Data, size: CGSize, scale: CGFloat, maxUnzip:
     }
 }
 
-public func makeLottieImage(from zippedData: Data, key _: String, size: CGSize = CGSize(width: 512, height: 512), scale: CGFloat = 2, maxUnzip: UInt32 = 8 * 1024 * 1024) -> LoomImage? {
+public func makeLottieImage(from zippedData: Data, size: CGSize = CGSize(width: 512, height: 512), scale: CGFloat = 2, maxUnzip: UInt32 = 8 * 1024 * 1024) -> LoomImage? {
     lottieRaster(from: zippedData, size: size, scale: scale, maxUnzip: maxUnzip).map { LoomImage($0, size: size) }
 }
 

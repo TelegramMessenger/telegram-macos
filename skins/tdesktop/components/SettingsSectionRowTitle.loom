@@ -1,3 +1,3 @@
 component SettingsSectionRowTitle(title, isSelected = false, color = "accentIcon", compact = false) {
-    Text(title).font(.row).color(isSelected ? "accentText" : (color == "text" ? "rowText" : color)).lineLimit(1).padding(top: 2)
+    Text(title).font(.row).color(color == "text" ? "rowText" : color).lineLimit(1).padding(top: 2)
 }

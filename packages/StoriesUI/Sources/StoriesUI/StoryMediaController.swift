@@ -6,16 +6,14 @@ import TelegramCore
 import SwiftSignalKit
 import Postbox
 import TelegramContext
-import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 import InputDataUI
 import AppAnalytics
 import LoomCore
 import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
-
-
 
 private struct State: Equatable {
     static let allStories: Int64 = -1
@@ -59,7 +57,7 @@ private struct State: Equatable {
     }
 }
 
-public final class StoryMediaSession: LoomBoundLibrary {
+public final class StoryMediaSession: LoomAppDataHost, LoomBoundLibrary {
     private let context: any AccountContextProtocol
     private let isEmbeddedInProfile: Bool
     private weak var screen: LoomScreenController?
@@ -120,97 +118,78 @@ public final class StoryMediaSession: LoomBoundLibrary {
     private var barController: LoomScreenController?
     private var albumsController: LoomScreenController?
     private let grid: StoryGridImages
-    private var source: LoomAppDataAccountBackend.StoryMediaData?
-
     private var isMy: Bool { peerId == context.peerId || isArchived }
     private var maxPinLimit: Int32 { context.appConfiguration.getGeneralValue("stories_pinned_to_top_count_max", orElse: 3) }
     private var foldersLimit: Int32 { context.appConfiguration.getGeneralValue("stories_albums_limit", orElse: 16) }
 
-    private func mediaSession() -> String? {
-        if let source { return source.key }
-        let isArchived = self.isArchived
-        let accountPeerId = context.peerId
-        let isChannel = peerId.namespace == Namespaces.Peer.CloudChannel
-        let pinLimit = self.maxPinLimit
-        let albumsLimit = Int(foldersLimit)
-        let panel = statePromise.get() |> map { state in
-            StoryMediaInput.panelRecord(selection: state.selected?.map(\.id) ?? [], archived: isArchived, onStage: state.onStage, access: state.access(accountPeerId), selectedCollection: state.selectedCollection, itemCount: state.state?.items.count, pinnedIds: state.mainState?.pinnedIds ?? [], pinLimit: Int(pinLimit), isChannel: isChannel, ink: state.profileTheme?.text, tint: state.profileTheme?.background)
-        } |> distinctUntilChanged
-        let bar = statePromise.get() |> map {
-            StoryMediaInput.barRecord(selecting: $0.selected != nil, archived: isArchived, itemCount: $0.state?.items.count)
-        } |> distinctUntilChanged
-        let albums = statePromise.get() |> map { state in
-            var collections: [StoryMediaInput.Collection] = []
-            if !state.folders.isEmpty {
-                collections.append(.all(selected: state.selectedCollection == State.allStories))
-                for folder in state.folders {
-                    collections.append(.album(id: folder.id, title: folder.title, selected: state.selectedCollection == folder.id))
-                }
-            }
-            return StoryMediaInput.albumsRecord(collections: collections, access: state.access(accountPeerId), albumsLimit: albumsLimit, hasAddress: state.peer?.addressName != nil, ink: state.profileTheme?.text)
-        } |> distinctUntilChanged
-
-        let standalone = self.standalone
-        let isMy = self.isMy
-        let isEmbeddedInProfile = self.isEmbeddedInProfile
-        let grid = self.grid
-        let gridSignal = combineLatest(queue: .mainQueue(), statePromise.get(), appearanceSignal) |> map { state, appearance -> StoryMediaInput.Grid in
-            let list = state.state
-            var input = StoryMediaInput.Grid()
-            input.items = list?.items ?? []
-            input.pinnedIds = list?.pinnedIds ?? []
-            input.mainPinnedIds = state.mainState?.pinnedIds ?? []
-            input.pinLimit = Int(pinLimit)
-            input.isChannel = isChannel
-            input.peerReference = list?.peerReference
-            input.selected = state.selected
-            input.standalone = standalone
-            input.archive = isArchived
-            input.isMy = isMy
-            input.albums = !standalone && !state.folders.isEmpty
-            input.album = state.selectedFolder != nil
-            input.transparent = !standalone && (isEmbeddedInProfile || state.profileTheme != nil)
-            input.plain = theme.colors.listBackground == theme.colors.background
-            input.theme = state.profileTheme
-            input.loading = list.map { !$0.isCacheRead || ($0.items.isEmpty && $0.isLoading) } ?? true
-            return input
-        } |> distinctUntilChanged |> map { $0.record(grid.selection($0.theme)) }
-        source = (context as? any LoomAppDataAccountProviding)?.loomAppData.storyMedia(peerId: peerId, archived: isArchived, panel: panel, bar: bar, albums: albums, grid: gridSignal, tiles: grid.tiles.update,
-            pending: pendingStory.get(), setPinned: { [weak self] in self?.applyPinStories($0, deselect: $1, done: $2) },
-            archiveSelected: { [weak self] in self?.archiveSelectedStories(done: $0) },
-            deleteToken: { [weak self] in
-                guard let self, self.storyMutation.acceptsRequests else { return nil }
-                return self.deleteStoriesConfirmationGeneration.uuidString
-            }, deleteSelection: { [weak self] ids, token in
-                guard let self, self.deleteStoriesConfirmationGeneration.uuidString == token else { return }
-                self.deleteSelectedStories(ids: ids)
-            }, mutationToken: { [weak self] in
-                guard let self, self.collectionMutation.canStart, self.window != nil else { return nil }
-                return self.collectionMutationGeneration.uuidString
-            }, deleteAlbum: { [weak self] id, token in
-                guard let self, self.collectionMutationGeneration.uuidString == token, self.album(id) != nil else { return }
-                self.removeCollection(id: id)
-            }, reorderAlbums: { [weak self] in self?.reorderCollections(from: $0, to: $1) },
-            storyAction: { [weak self] action, key, done in
-                guard let self, let item = self.grid.tiles.items[key] else { return }
-                switch action {
-                case "archive": self.applyProfileStories([item.storyItem.id: item.storyItem], pin: !item.storyItem.isPinned, selected: nil, done: done)
-                case "delete": self.applyDeleteStories([item.storyItem.id], completion: nil)
-                default: break
-                }
-            }, list: { [weak self] in
-                guard let self else { return nil }
-                let selected = self.stateValue.with { $0.selectedCollection }
-                return selected == State.allStories ? self.listContext : self.collectionsContexts[selected]
-            })
-        return source?.key
+    public func observe(_ request: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
+        let states = statePromise.get(), own = context.peerId, archived = isArchived, isChannel = peerId.namespace == Namespaces.Peer.CloudChannel
+        switch request.operation {
+        case .mediaPending: return (pendingStory.get() |> deliverOnMainQueue).start(next: update).dispose
+        case .mediaPanel:
+            let pinLimit = Value.integer(maxPinLimit), albumsLimit = Value.integer(foldersLimit)
+            return (states |> map { state -> Value in
+                ["selecting": .bool(state.selected != nil), "selection": .list((state.selected ?? []).map { .int(Int($0.id)) }), "archived": .bool(archived), "onStage": .bool(state.onStage),
+                 "access": .bool(state.access(own)), "selected": .int(Int(state.selectedCollection)), "itemCount": state.state.map { .int($0.items.count) } ?? .null,
+                 "pinnedIds": .list((state.mainState?.pinnedIds ?? []).map { .int(Int($0)) }), "pinLimit": pinLimit, "isChannel": .bool(isChannel), "albumsLimit": albumsLimit,
+                 "folders": .list(state.folders.map { ["id": .int(Int($0.id)), "title": .string($0.title)] }), "hasAddress": .bool(state.peer?.addressName != nil),
+                 "ink": state.profileTheme.map { .string($0.text) } ?? .null, "tint": state.profileTheme.map { .string($0.background) } ?? .null]
+            } |> distinctUntilChanged |> deliverOnMainQueue).start(next: update).dispose
+        default:
+            let standalone = self.standalone, isMy = self.isMy, embedded = isEmbeddedInProfile, grid = self.grid, pinLimit = Int(maxPinLimit)
+            return (combineLatest(queue: .mainQueue(), states, appearanceSignal) |> map { state, _ -> StoryMediaInput in
+                let list = state.state
+                var input = StoryMediaInput()
+                input.items = list?.items ?? []
+                input.pinnedIds = list?.pinnedIds ?? []
+                input.mainPinnedIds = state.mainState?.pinnedIds ?? []
+                input.pinLimit = pinLimit
+                input.isChannel = isChannel
+                input.peerReference = list?.peerReference
+                input.selected = state.selected
+                input.standalone = standalone
+                input.archive = archived
+                input.isMy = isMy
+                input.albums = !standalone && !state.folders.isEmpty
+                input.album = state.selectedFolder != nil
+                input.transparent = !standalone && (embedded || state.profileTheme != nil)
+                input.plain = theme.colors.listBackground == theme.colors.background
+                input.theme = state.profileTheme
+                input.loading = list.map { !$0.isCacheRead || ($0.items.isEmpty && $0.isLoading) } ?? true
+                return input
+            } |> distinctUntilChanged).start(next: { update($0.record(grid, owner: own)) }).dispose
+        }
     }
 
-    private func listen(to controller: LoomScreenController) {
-        controller.onPublish = { [weak self, weak controller] in self?.perform($0, on: controller) }
+    public func perform(_ request: LoomActionRequest, call: LoomCall) {
+        func ids(_ values: [Int]) -> [Int32] { values.compactMap(Int32.init(exactly:)) }
+        switch request.fields {
+        case .mediaLoadMore: currentContext.loadMore(completion: nil)
+        case let .mediaSetPinned(event, pinned, deselect): applyPinStories(ids(pinned), deselect: ids(deselect)) { call.send(event, []) }
+        case .mediaArchiveSelected: archiveSelectedStories { call.send("archived", []) }
+        case let .mediaPrepareDeleteStories(selection):
+            if storyMutation.acceptsRequests { call.send("deleteReady", [.list(selection.map(Value.int)), .string(deleteStoriesConfirmationGeneration.uuidString)]) }
+        case let .mediaDeleteStories(selection, token): if deleteStoriesConfirmationGeneration.uuidString == token { deleteSelectedStories(ids: ids(selection)) }
+        case let .mediaPrepareDelete(id): if collectionMutation.canStart, window != nil { call.send("deleteReady", [.int(id), .string(collectionMutationGeneration.uuidString)]) }
+        case let .mediaDeleteAlbum(id, token): if collectionMutationGeneration.uuidString == token, album(Int64(id)) != nil { removeCollection(id: Int64(id)) }
+        case let .mediaReorderAlbums(from, to): reorderCollections(from: Int64(from), to: Int64(to))
+        case let .mediaStoryAction(action, key):
+            guard let story = grid.tiles.items[key]?.storyItem else { return }
+            if action == "archive" { applyProfileStories([story.id: story], pin: !story.isPinned, selected: nil) { call.send("archived", []) } } else { applyDeleteStories([story.id], completion: nil) }
+        default: break
+        }
     }
 
-    private func perform(_ command: Value, on controller: LoomScreenController?) {
+    private func part(_ id: String, frame: CGRect? = nil) -> LoomScreenController? {
+        guard let page = LoomScreens.controller(id, context: context) as? LoomScreenController else { return nil }
+        _ = page.hostObject("storyMedia") { StoryMediaPart(self) }
+        page.onPublish = { [weak self, weak page] in self?.perform($0, on: page) }
+        page.isEmbeddedPage = true
+        page.loadViewIfNeeded(frame ?? CGRect(x: 0, y: 0, width: page.meta["width"]?.asDouble ?? 0, height: page.meta["height"]?.asDouble ?? 0))
+        return page
+    }
+
+    func perform(_ command: Value, on controller: LoomScreenController?) {
         guard case let .record(fields) = command, let action = fields["action"]?.asString else { return }
         let id = fields["id"]?.asInt.map(Int64.init)
         let key = fields["key"]?.asString ?? ""
@@ -342,12 +321,12 @@ public final class StoryMediaSession: LoomBoundLibrary {
     private func notice(_ kind: String) { _ = screen?.handle("notice", [.string(kind)]) }
 
     private func createCollection(title: String, story: PeerStoryListContext.State.Item?) -> Signal<Bool, NoError>? {
-        guard let source, let peerListContext, window != nil, !title.isEmpty else { return nil }
+        guard let peerListContext, window != nil, !title.isEmpty else { return nil }
         if let story, story.id.peerId != peerId || story.id.id != story.storyItem.id {
             return nil
         }
         return Self.completion { completion in
-            source.addFolder(peerListContext, title, story.map { [$0.storyItem] } ?? [], completion)
+            peerListContext.addFolder(title: title, items: story.map { [$0.storyItem] } ?? [], completion: completion)
         } |> deliverOnMainQueue |> map { [weak self] (id: Int64?) -> Bool in
             guard let id else { return false }
             self?.updateState { $0.selectedCollection = id }
@@ -356,9 +335,9 @@ public final class StoryMediaSession: LoomBoundLibrary {
     }
 
     private func renameCollection(id: Int64, title: String, done: @escaping () -> Void) -> Signal<Bool, NoError>? {
-        guard let source, let peerListContext, window != nil else { return nil }
+        guard let peerListContext, window != nil else { return nil }
         return Self.completion { completion in
-            source.renameFolder(peerListContext, id, title, completion)
+            peerListContext.renameFolder(id: id, title: title, completion: completion)
         } |> deliverOnMainQueue |> map { success -> Bool in
             if success { done() }
             return success
@@ -366,34 +345,31 @@ public final class StoryMediaSession: LoomBoundLibrary {
     }
 
     private func removeCollection(id: Int64) {
-        guard let source, collectionMutation.canStart, let peerListContext, window != nil else { return }
+        guard collectionMutation.canStart, let peerListContext, window != nil else { return }
         runBoolCollectionMutation(pending: pendingAction("deleteAlbum", album: id), request: { completion in
-            source.removeFolder(peerListContext, id, completion)
+            peerListContext.removeFolder(id: id, completion: completion)
         })
     }
 
     private func updateCollectionStories(id: Int64, added: [EngineStoryItem], removed: [Int32], pending: @escaping (Bool) -> Void, done: @escaping () -> Void = {}) {
-        guard let source, collectionMutation.canStart, let folderContext = collectionsContexts[id], window != nil, !added.isEmpty || !removed.isEmpty else { return }
+        guard collectionMutation.canStart, let folderContext = collectionsContexts[id], window != nil, !added.isEmpty || !removed.isEmpty else { return }
         runBoolCollectionMutation(pending: pending, request: { completion in
-            source.updateFolder(folderContext, id, added, removed, completion)
+            folderContext.updateFolderStories(id: id, added: added, removed: removed, completion: completion)
         }, done: done)
     }
 
     private func reorderCollections(from: Int64, to: Int64) {
-        guard let source, collectionMutation.canStart, let peerListContext, window != nil else { return }
+        guard collectionMutation.canStart, let peerListContext, window != nil else { return }
         let state = stateValue.with { $0 }
         guard state.access(context.peerId), from != to else { return }
         var ids = state.folders.map(\.id)
         guard let index = ids.firstIndex(of: from), let target = ids.firstIndex(of: to) else { return }
         ids.move(at: index, to: target)
-        runBoolCollectionMutation(pending: pendingAction("reorderAlbums", album: from), request: { source.reorder(peerListContext, ids, $0) })
+        runBoolCollectionMutation(pending: pendingAction("reorderAlbums", album: from), request: { peerListContext.reorderFolders(ids: ids, completion: $0) })
     }
 
     private func makeBar() -> LoomNativeControl? {
-        guard let session = source?.key, let bar = LoomScreens.controller("stories.media.bar", context: context, state: ["session": .string(session)]) as? LoomScreenController else { return nil }
-        listen(to: bar)
-        bar.isEmbeddedPage = true
-        bar.loadViewIfNeeded(CGRect(x: 0, y: 0, width: bar.meta["width"]?.asDouble ?? 0, height: bar.meta["height"]?.asDouble ?? 0))
+        guard let bar = part("stories.media.bar") else { return nil }
         barController = bar
         return LoomDocumentModalView.HostedControl(view: bar.view)
     }
@@ -427,7 +403,7 @@ public final class StoryMediaSession: LoomBoundLibrary {
     public convenience init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let peerId: PeerId = arguments.native("peerId") else { return nil }
         let archived = arguments.state["archived"]?.isTruthy == true
-        let list: StoryListContext = arguments.native("list") ?? PeerStoryListContext(account: context.account, peerId: peerId, isArchived: archived, folderId: nil)
+        let list: StoryListContext = arguments.native("list", as: StoryListContext.self) ?? PeerStoryListContext(account: context.account, peerId: peerId, isArchived: archived, folderId: nil)
         self.init(context: context, peerId: peerId, listContext: list, standalone: arguments.native("standalone") ?? false, isArchived: archived, isEmbeddedInProfile: arguments.native("embedded") ?? false)
     }
 
@@ -443,7 +419,6 @@ public final class StoryMediaSession: LoomBoundLibrary {
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
-        guard let session = mediaSession() else { return }
         let libraries = LoomLibraries([LoomTelegramLibraries.storyGrid])
         libraries.bindAction("storyGrid.perform") { [weak self] (command: Value, _: LoomCall) in self?.perform(command, on: self?.screen) }
         screen.media = { [weak self] element, _ in
@@ -452,24 +427,18 @@ public final class StoryMediaSession: LoomBoundLibrary {
             case "storyMedia:panel":
                 return self.panel.map { LoomDocumentModalView.HostedControl(view: $0.view) }
             case "storyMedia:albums":
-                if self.albumsController == nil {
-                    if let page = LoomScreens.controller("stories.media.albums", context: self.context, state: ["session": .string(session)]) as? LoomScreenController {
-                        self.listen(to: page); page.isEmbeddedPage = true
-                        page.loadViewIfNeeded(element.frame)
-                        self.albumsController = page
-                    }
-                }
+                if self.albumsController == nil { self.albumsController = self.part("stories.media.albums", frame: element.frame) }
                 return self.albumsController.map { LoomDocumentModalView.HostedControl(view: $0.view) }
             default: return nil
             }
         }
         (screen.environment, screen.libraries, screen.images) = (screen.environment.map(grid.environment), libraries, grid.source)
-        screen.state["session"] = .string(session)
         screen.state["own"] = .bool(peerId == context.peerId)
     }
 
     public func attach(_ page: LoomScreenController) {
         screen = page
+        _ = page.hostObject("storyMedia") { self }
         page.isEmbeddedPage = !standalone
         page.scrollElasticity = .none
         page.analyticsScreen = isArchived ? (standalone ? .storiesArchive : .peerInfoMediaArchivedStories) : .peerInfoMediaStories
@@ -493,16 +462,14 @@ public final class StoryMediaSession: LoomBoundLibrary {
     }
 
     private func mount(_ page: LoomScreenController) {
-        guard panel == nil, let source else { return }
-        let session = source.key
+        guard panel == nil else { return }
         page.loomView?.onWindowChange = { [weak self] change in
             if case let .attachment(window) = change { self?.updateState { $0.onStage = window != nil } }
         }
-        panel = LoomScreens.controller("stories.media.panel", context: context, state: ["session": .string(session)]) as? LoomScreenController
-        if let panel { listen(to: panel); panel.isEmbeddedPage = true; panel.loadViewIfNeeded(.zero) }
+        panel = part("stories.media.panel", frame: .zero)
         updateState { $0.onStage = page.view.window != nil }
 
-        let combinedState = combineLatest(queue: .mainQueue(), listContext.state |> deliverOnMainQueue, source.peer)
+        let combinedState = combineLatest(queue: .mainQueue(), listContext.state |> deliverOnMainQueue, context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)))
         actionsDisposable.add(combinedState.start(next: { [weak self] state, peer in
             self?.applyStoryMediaListUpdate(state: state, peer: peer)
         }))
@@ -555,8 +522,8 @@ public final class StoryMediaSession: LoomBoundLibrary {
     }
 
     private func applyProfileStories(_ stories: [Int32: EngineStoryItem], pin: Bool, selected: Set<StoryId>?, done: @escaping () -> Void) {
-        guard let source, !stories.isEmpty else { return }
-        storyMutation.run(source.archive(stories, pin), pending: pendingAction("archive", story: selected == nil ? stories.keys.first : nil), failed: { [weak self] in self?.notice("error") }) { [weak self] operation in
+        guard !stories.isEmpty else { return }
+        storyMutation.run(context.engine.messages.updateStoriesArePinned(peerId: peerId, ids: stories, isPinned: pin), pending: pendingAction("archive", story: selected == nil ? stories.keys.first : nil), failed: { [weak self] in self?.notice("error") }) { [weak self] operation in
             guard let self else { return }
             if let selected {
                 self.updateState { current in
@@ -576,14 +543,14 @@ public final class StoryMediaSession: LoomBoundLibrary {
 
     private func applyPinStories(_ ids: [Int32], deselect: [Int32], done: @escaping () -> Void) {
         let peerId = self.peerId
-        guard let source, storyMutation.canStart, self.stateValue.with({ $0.mainState }) != nil else { return }
+        guard storyMutation.canStart, self.stateValue.with({ $0.mainState }) != nil else { return }
         let selected: Set<StoryId>? = deselect.isEmpty ? nil : Set(deselect.map { StoryId(peerId: peerId, id: $0) })
         if let selected {
             guard let current = self.stateValue.with({ $0.selected }), current.allSatisfy({ $0.peerId == peerId }), selected.isSubset(of: current) else { return }
         }
         let previous = stateValue.with { $0.mainState?.pinnedIds ?? [] }
         let story = selected == nil ? Set(ids).symmetricDifference(previous).first : nil
-        storyMutation.run(source.pin(ids), pending: pendingAction("pin", story: story), failed: { [weak self] in self?.notice("error") }) { [weak self] operation in
+        storyMutation.run(context.engine.messages.updatePinnedToTopStories(peerId: peerId, ids: ids), pending: pendingAction("pin", story: story), failed: { [weak self] in self?.notice("error") }) { [weak self] operation in
             guard let self else { return }
             self.updateState { current in
                 for collectionId in current.collectionStates.keys {
@@ -603,8 +570,8 @@ public final class StoryMediaSession: LoomBoundLibrary {
     }
 
     private func applyDeleteStories(_ ids: [Int32], completion: (() -> Void)?) {
-        guard let source, !ids.isEmpty else { return }
-        storyMutation.run(source.delete(ids), pending: pendingAction("delete", story: completion == nil ? ids.first : nil), failed: { [weak self] in self?.notice("error") }) { [weak self] _ in
+        guard !ids.isEmpty else { return }
+        storyMutation.run(context.engine.messages.deleteStories(peerId: peerId, ids: ids), pending: pendingAction("delete", story: completion == nil ? ids.first : nil), failed: { [weak self] in self?.notice("error") }) { [weak self] _ in
             self?.notice("deleted")
             completion?()
         }
@@ -666,7 +633,6 @@ public final class StoryMediaSession: LoomBoundLibrary {
     }
 
     private func applyStoryMediaListUpdate(state: StoryListContextState, peer: EnginePeer?) {
-        guard let source else { return }
         let isArchived = self.isArchived
         let previousFolders = self.stateValue.with { $0.folders }
 
@@ -686,7 +652,7 @@ public final class StoryMediaSession: LoomBoundLibrary {
         }
         if !isArchived, previousFolders != state.availableFolders {
 
-            let previewsSignal = source.previews() |> deliverOnPrepareQueue
+            let previewsSignal = PeerStoryListContext.folderPreviews(peerId: peerId, account: context.account) |> deliverOnPrepareQueue
             self.actionsDisposable.add(previewsSignal.startStrict(next: { [weak self] value in
                 self?.updateState { current in
                     current.previews = .init(peer: value.peer, folder: value.1.map {
@@ -701,7 +667,7 @@ public final class StoryMediaSession: LoomBoundLibrary {
         var validKeys = Set<Int64>()
         for collection in state.availableFolders {
             if collectionsContexts[collection.id] == nil {
-                let value = source.folder(collection.id)
+                let value = PeerStoryListContext(account: context.account, peerId: peerId, isArchived: isArchived, folderId: collection.id)
                 collectionsContexts[collection.id] = value
                 collectionsDisposable.set(value.state.start(next: { [weak self] state in
                     self?.updateState { $0.collectionStates[collection.id] = state }
@@ -725,10 +691,16 @@ public final class StoryMediaSession: LoomBoundLibrary {
     }
 
     deinit {
-        source?.close()
         collectionMutation.dispose()
         collectionsDisposable.dispose()
         storyMutation.dispose()
         actionsDisposable.dispose()
     }
+}
+
+private final class StoryMediaPart: LoomAppDataHost {
+    private weak var page: StoryMediaSession?
+    init(_ page: StoryMediaSession) { self.page = page }
+    func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void { page?.observe(request, call: call, update: update) ?? {} }
+    func perform(_ request: LoomActionRequest, call: LoomCall) { page?.perform(request, call: call) }
 }

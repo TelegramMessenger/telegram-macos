@@ -58,6 +58,7 @@ final class PeerMediaNavigationTests: XCTestCase {
 
     func testEscapeClearsTheSelectionBeforeItReachesAStory() throws {
         let navigation = try ProfileDocument.navigation()
+        XCTAssertEqual(navigation.escape(selecting: false, showingStoryPage: false, searching: true), .closeSearch)
         XCTAssertEqual(navigation.escape(selecting: true, showingStoryPage: true), .clearSelection)
         XCTAssertEqual(navigation.escape(selecting: false, showingStoryPage: true), .storyPage)
         XCTAssertEqual(navigation.escape(selecting: false, showingStoryPage: false), .pass)

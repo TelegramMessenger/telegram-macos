@@ -532,7 +532,7 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
     private func galleryParameters(_ message: Message, media: Media, show: @escaping (Message) -> Void) -> ChatMediaGalleryParameters {
         let parameters = ChatMediaGalleryParameters(showMedia: show, showMessage: { [weak chatInteraction] message in
             chatInteraction?.focusMessageId(nil, .init(messageId: message.id, string: nil), .CenterEmpty)
-        }, isWebpage: false, presentation: .make(for: message, account: context.account, renderType: renderType, theme: presentation),
+        }, presentation: .make(for: message, account: context.account, renderType: renderType, theme: presentation),
            media: media, automaticDownload: entry.additionalData.automaticDownload.settings.isDownloable(message),
            autoplayMedia: entry.autoplayMedia, isRevealed: entry.isRevealed)
         parameters.chatLocationInput = chatInteraction.chatLocationInput

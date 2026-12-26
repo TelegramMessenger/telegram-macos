@@ -39,7 +39,7 @@ private func message(_ id: Int32, in peer: Peer, from author: Peer? = nil, threa
 final class OpenChat {
     let context: LoomMediaTestContext
     let window = UITestBootstrap.keyWindow(size: CGSize(width: 600, height: 800))
-    private let navigation: LoomNavigationHost
+    let navigation: LoomNavigationHost
     private var page: LoomScreenController?
 
     init(_ base: MediaModeTestContext) {
@@ -68,6 +68,12 @@ final class OpenChat {
         write { $0.deleteMessages(ids.map { MessageId(peerId: peer.id, namespace: namespace, id: $0) }, forEachMedia: nil) }
     }
 
+    func setTopic(_ id: Int64, _ title: String, in forum: Peer, closed: Bool = false) {
+        let data = MessageHistoryThreadData(creationDate: 1, isOwnedByMe: false, author: boris.id, info: .init(title: title, icon: nil, iconColor: 0), incomingUnreadCount: 0, isMarkedUnread: false, maxIncomingReadId: 60,
+                                            maxKnownMessageId: 60, maxOutgoingReadId: 60, isClosed: closed, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
+        write { $0.setMessageHistoryThreadInfo(peerId: forum.id, threadId: id, info: StoredMessageHistoryThreadInfo(data)!) }
+    }
+
     func update(_ peers: [Peer]) { write { $0.updatePeersInternal(peers, update: { $1 }) } }
 
     func seed(_ peers: [Peer], _ messages: [StoreMessage], unread: Int32 = 0, hole: ClosedRange<Int32>? = nil) {
@@ -93,14 +99,14 @@ final class OpenChat {
         settle()
     }
 
-    func push(_ peer: Peer, topic: Int64? = nil, mode: ChatMode = .history) {
+    func push(_ peer: Peer, topic: Int64? = nil, mode: ChatMode = .history, animated: Bool = false) {
         let location = topic.map { id in
             ChatLocation.thread(ChatReplyThreadMessage(peerId: peer.id, threadId: id, channelMessageId: nil, isChannelPost: false, isForumPost: true, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil,
                                                        maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: .init(), initialAnchor: .automatic, isNotAvailable: false))
         } ?? .peer(peer.id)
         let page = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, native: ["location": location, "mode": mode]) as! LoomScreenController
         self.page = page
-        navigation.push(page, false)
+        navigation.push(page, animated)
     }
 
     func close() {
@@ -150,6 +156,11 @@ final class OpenChat {
         history.surfaceDidScroll()
     }
 
+    func scrollAndSettle(by delta: CGFloat) {
+        scroll(by: delta)
+        settle()
+    }
+
     func resize(width: CGFloat, height: CGFloat) {
         window.resize(to: CGSize(width: width, height: height))
         navigation.view.setFrameSize(NSSize(width: width, height: height))
@@ -196,13 +207,22 @@ extension ChatHistoryMediaModeTests {
         return chat
     }
 
-    func openHistory(_ count: Int32 = 400, unread: Int32 = 0) throws -> OpenChat { try openAnna(count, unread: unread) }
-
-    private func openAnna(_ count: Int32 = 400, unread: Int32 = 0) throws -> OpenChat {
+    func openAnna(_ count: Int32 = 400, unread: Int32 = 0) throws -> OpenChat {
         let chat = try makeChat()
         chat.seed([anna], (1 ... count).map { message($0, in: anna, flags: $0 % 3 == 0 ? [] : .Incoming) }, unread: unread)
         chat.open(anna)
         return chat
+    }
+
+    func testTheFieldForALongTextFollowsTheWindow() throws {
+        let chat = try openAnna(3)
+        chat.type((1 ... 60).map(String.init).joined(separator: "\n"), in: anna)
+        let heights = [800, 1400, 800].map { height in
+            chat.resize(width: 600, height: height)
+            return chat.chat.genericView.inputView.textFieldContainer.frame.height
+        }
+        XCTAssertEqual(heights[2], heights[0])
+        XCTAssertGreaterThan(heights[1], heights[0] + 200)
     }
 
     func testChatPagesToTheStartInPlaceAndReturnsToTheNewest() throws {
@@ -292,8 +312,7 @@ extension ChatHistoryMediaModeTests {
 
     func testChatKeepsTheOldestRowsInPlaceWhenMessagesArrive() throws {
         let chat = try openAnna(50)
-        chat.scroll(by: 100_000)
-        chat.settle()
+        chat.scrollAndSettle(by: 100_000)
         let shown = chat.shown, top = chat.top(1)
         for id in 51 ... 53 as ClosedRange<Int32> {
             chat.add([message(id, in: anna)])
@@ -306,14 +325,34 @@ extension ChatHistoryMediaModeTests {
     func testChatJumpsRightAfterReturningToTheNewest() throws {
         let chat = try openAnna(120)
         for _ in 0 ..< 3 {
-            chat.scroll(by: 100_000)
-            chat.settle()
+            chat.scrollAndSettle(by: 100_000)
         }
         chat.chat.scrollup()
         XCTAssertTrue(chat.reach { !chat.history.isAnimateScrolling && chat.shown.last == 120 }, "\(chat.shown) \(chat.history.isAnimateScrolling)")
         chat.jump(to: 21, in: anna)
         chat.settle()
         XCTAssertTrue(chat.shown.contains(21), "\(chat.shown)")
+    }
+
+    func testASearchOpenedDuringTheSlideKeepsTheCaret() throws {
+        let chat = try openAnna(45), profile = LoomScreenHost()
+        profile.readyOnce()
+        for (returning, searching) in [(true, false), (true, true), (false, false), (false, true)] {
+            if returning {
+                chat.window.makeFirstResponder(nil)
+                chat.navigation.push(profile, false)
+                chat.navigation.back(animated: true)
+            } else {
+                chat.close()
+                chat.push(anna, animated: true)
+            }
+            chat.chat.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: searching)) }
+            for sliding in [true, false] {
+                XCTAssertTrue(chat.reach(within: 3) { chat.navigation.isLocked == sliding && chat.window.hasEditableTextResponder })
+                chat.reach(within: 0.1) { false }
+                XCTAssertEqual(chat.chat.isTextFocusOutsideInput, searching, "returning \(returning), sliding \(sliding)")
+            }
+        }
     }
 
     func testChatFillsATallWindow() throws {
@@ -375,8 +414,7 @@ extension ChatHistoryMediaModeTests {
     func testAJumpToADateArrivesWhenAMessageComesOnTheWay() throws {
         let chat = try openAnna(45), date = ChatFocusTarget(messageId: MessageId(peerId: anna.id, namespace: cloud, id: 20), string: nil)
         let places = [false, true].map { arrives in
-            chat.scroll(by: -100_000)
-            chat.settle()
+            chat.scrollAndSettle(by: -100_000)
             chat.chat.chatInteraction.focusMessageId(nil, date, .top(id: 0, innerId: nil, animated: true, focus: .init(focus: false), inset: chat.history.contentInsets.top + 40))
             if arrives { chat.add([message(46, in: anna)]) }
             chat.settle()
@@ -390,8 +428,7 @@ extension ChatHistoryMediaModeTests {
         let chat = try openAnna(45)
         for (index, distance) in ([300, 700, 1200] as [CGFloat]).enumerated() {
             let id = Int32(46 + index)
-            chat.scroll(by: distance)
-            chat.settle()
+            chat.scrollAndSettle(by: distance)
             let anchor = try XCTUnwrap(chat.shown.first), top = chat.top(anchor)
             chat.add([message(id, in: anna)])
             XCTAssertTrue(chat.reach { chat.ids.last == id }, "\(index)")
@@ -407,8 +444,7 @@ extension ChatHistoryMediaModeTests {
     func testAPageMoveArrivesWhenARowChanges() throws {
         let chat = try openAnna(45)
         func page(changing: Bool) -> CGFloat {
-            chat.scroll(by: -100_000)
-            chat.settle()
+            chat.scrollAndSettle(by: -100_000)
             chat.history.scrollPage(up: true)
             if changing {
                 XCTAssertTrue(chat.reach { chat.distanceToNewest > 20 })
@@ -439,8 +475,7 @@ extension ChatHistoryMediaModeTests {
             chat.settle()
             XCTAssertGreaterThan(chat.distanceToNewest, 200, "\(index)")
             XCTAssertFalse(chat.isPinned, "\(index)")
-            chat.scroll(by: -100_000)
-            chat.settle()
+            chat.scrollAndSettle(by: -100_000)
         }
     }
 
@@ -483,8 +518,7 @@ extension ChatHistoryMediaModeTests {
 
     func testChatKeepsAScrolledPlaceThroughEditsDeletesAndArrivals() throws {
         let chat = try openAnna()
-        chat.scroll(by: 900)
-        chat.settle()
+        chat.scrollAndSettle(by: 900)
         let anchor = chat.shown[chat.shown.count / 2], top = chat.top(anchor), above = chat.shown[0] - 1
         let changes: [(OpenChat) -> Void] = [
             { chat in chat.write { $0.updateMessage(MessageId(peerId: anna.id, namespace: cloud, id: above), update: { _ in .update(message(above, in: anna, text: String(repeating: "Many more lines. ", count: 40))) }) } },
@@ -509,8 +543,7 @@ extension ChatHistoryMediaModeTests {
         chat.seed([anna], (Array(1 ... 340) + Array(361 ... 400)).map { message($0, in: anna) }, hole: 341 ... 360)
         chat.open(anna)
         XCTAssertEqual(chat.ids, Array(361 ... 400))
-        chat.scroll(by: 100_000)
-        chat.settle()
+        chat.scrollAndSettle(by: 100_000)
         let anchor = try XCTUnwrap(chat.shown.last), top = chat.top(anchor)
         chat.write { transaction in
             _ = transaction.addMessages((341 ... 360).map { message($0, in: anna) }, location: .Random)
@@ -545,19 +578,12 @@ extension ChatHistoryMediaModeTests {
     func testForumWithoutAPickedTopicWritesToGeneralUntilItCloses() throws {
         let chat = try makeChat(), forum = channel(54, .group(.init(flags: [])), flags: [.isForum, .displayForumAsTabs])
         chat.seed([forum, boris], (1 ... 60).map { message($0, in: forum, from: boris, thread: Int64($0 % 2 + 1)) })
-        func setGeneral(closed: Bool) {
-            chat.write { transaction in
-                let data = MessageHistoryThreadData(creationDate: 1, isOwnedByMe: false, author: boris.id, info: .init(title: "General", icon: nil, iconColor: 0), incomingUnreadCount: 0, isMarkedUnread: false, maxIncomingReadId: 60,
-                                                    maxKnownMessageId: 60, maxOutgoingReadId: 60, isClosed: closed, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
-                transaction.setMessageHistoryThreadInfo(peerId: forum.id, threadId: 1, info: StoredMessageHistoryThreadInfo(data)!)
-            }
-        }
-        setGeneral(closed: false)
+        chat.setTopic(1, "General", in: forum)
         chat.open(forum)
         XCTAssertEqual(chat.state.state, .normal)
-        setGeneral(closed: true)
+        chat.setTopic(1, "General", in: forum, closed: true)
         XCTAssertTrue(chat.reach(within: 2) { chat.state.state != .normal })
-        setGeneral(closed: false)
+        chat.setTopic(1, "General", in: forum)
         XCTAssertTrue(chat.reach(within: 2) { chat.state.state == .normal })
         chat.chat.chatInteraction.update { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: "To General")) }
         chat.chat.chatInteraction.sendMessage(false, nil, nil)
@@ -593,14 +619,8 @@ extension ChatHistoryMediaModeTests {
         func forum(_ flags: TelegramChannelFlags) -> TelegramChannel { channel(54, .group(.init(flags: [])), flags: flags.union(.isForum), rights: .all) }
         let tabbed = forum(.displayForumAsTabs)
         chat.seed([tabbed, boris], (1 ... 60).map { message($0, in: tabbed, from: boris, thread: Int64($0 % 2 + 1)) })
-        chat.write { transaction in
-            transaction.setPeerThreadCombinedState(peerId: tabbed.id, state: StoredPeerThreadCombinedState(PeerThreadCombinedState(validIndexBoundary: .init(timestamp: 0, threadId: 0, messageId: 1))))
-            for topic in [Int64(1), 2] {
-                let data = MessageHistoryThreadData(creationDate: 1, isOwnedByMe: false, author: boris.id, info: .init(title: "Topic \(topic)", icon: nil, iconColor: 0), incomingUnreadCount: 0, isMarkedUnread: false, maxIncomingReadId: 60,
-                                                    maxKnownMessageId: 60, maxOutgoingReadId: 60, isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
-                transaction.setMessageHistoryThreadInfo(peerId: tabbed.id, threadId: topic, info: StoredMessageHistoryThreadInfo(data)!)
-            }
-        }
+        chat.write { $0.setPeerThreadCombinedState(peerId: tabbed.id, state: StoredPeerThreadCombinedState(PeerThreadCombinedState(validIndexBoundary: .init(timestamp: 0, threadId: 0, messageId: 1)))) }
+        for topic in [Int64(1), 2] { chat.setTopic(topic, "Topic \(topic)", in: tabbed) }
         chat.open(tabbed)
         XCTAssertTrue(chat.reach { chat.state.monoforumTopics.count == 2 })
         chat.update([forum([])])
@@ -697,8 +717,7 @@ extension ChatHistoryMediaModeTests {
         chat.open(reader)
         func inserted() -> [UInt8] { chat.history.list.compactMap { ($0 as? ChatHistoryMessageRow)?.message?.adAttribute?.opaqueId.first } }
         for _ in 0 ..< 12 where inserted().count < 2 {
-            chat.scroll(by: 700)
-            chat.settle()
+            chat.scrollAndSettle(by: 700)
         }
         let before = inserted()
         XCTAssertGreaterThan(before.count, 1)

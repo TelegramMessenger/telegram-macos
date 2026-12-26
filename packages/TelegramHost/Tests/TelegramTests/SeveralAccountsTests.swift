@@ -168,7 +168,7 @@ final class SeveralAccountsTests: OfflineAccountsTestCase {
         try signIn(1)
         shared.beginNewAuth(testingEnvironment: false)
         try signIn(2)
-        let usual = Platform.current, usualScale = System.backingScale, pictures = LoomPictureBackends.current, missing = LoomScreenConfiguration.missingLibrary
+        let usual = Platform.current, usualScale = System.backingScale, missing = LoomScreenConfiguration.missingLibrary
         Platform.install(Platform.headless())
         System.updateScaleFactor(2)
         LoomPictureBackends.current = BlankInkBackend()
@@ -176,7 +176,6 @@ final class SeveralAccountsTests: OfflineAccountsTestCase {
         defer {
             Platform.install(usual)
             System.updateScaleFactor(usualScale)
-            LoomPictureBackends.current = pictures
             LoomScreenConfiguration.missingLibrary = missing
         }
         let environment = LoomUIEnvironment { [libraries] in libraries!.context() }
@@ -225,7 +224,7 @@ final class SeveralAccountsTests: OfflineAccountsTestCase {
         addTeardownBlock { Platform.install(usual) }
         InputDataUIHooks.install(mainWindow: { [window] in window }, loomEnvironment: { _ in environment })
         TelegramPeerAvatars.install()
-        installCalls(shared: { host }, accountContext: { $0 == account.id ? context : nil }, activeWindow: { [window] in window })
+        installCalls()
         AppHooks.install { nil }
         AppHooks.installChat()
         let calling = ChatNavigationHooks.startPhoneCall(context, person(9), false)

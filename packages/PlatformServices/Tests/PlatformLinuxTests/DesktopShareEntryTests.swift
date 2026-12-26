@@ -39,21 +39,6 @@ final class DesktopShareEntryTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: root + "/data/applications")[.posixPermissions] as? Int, 0o700)
     }
 
-    func testItIsWrittenOnceAndStaysGoneWhenAPersonRemovesIt() throws {
-        XCTAssertTrue(make().writeOnce())
-        XCTAssertTrue(FileManager.default.fileExists(atPath: marker))
-        try FileManager.default.removeItem(atPath: entry)
-        XCTAssertFalse(make().writeOnce())
-        XCTAssertFalse(FileManager.default.fileExists(atPath: entry))
-    }
-
-    func testAnEntryOfThatNameThatSomebodyElseMadeIsLeftAlone() throws {
-        try FileManager.default.createDirectory(atPath: root + "/data/applications", withIntermediateDirectories: true)
-        try Data("theirs".utf8).write(to: URL(fileURLWithPath: entry))
-        XCTAssertFalse(make().writeOnce())
-        XCTAssertEqual(try read(entry), "theirs")
-    }
-
     func testNothingIsWrittenInASandboxOrForAPathTheFormatCannotHold() throws {
         var snap = make()
         snap.environment["SNAP"] = "/snap/telegram/1"

@@ -142,13 +142,13 @@ extension ChatHistoryMediaModeTests {
             var opened: [StoryId] = []
             interaction.showStory = { _, id, _ in opened.append(id) }
             let liveMsg = storyMsg(chat: alice, mention: true, stored: true)
-            let item = try XCTUnwrap(ChatCompactStoryMentionItem.makeMention(CGSize(width: 460, height: 0), entry: cardEntry(liveMsg), interaction: interaction, presentation: theme))
+            let item = try XCTUnwrap(ChatCompactStoryMentionItem.makeMention(CGSize(width: 460, height: 0), entry: bubbleTestEntry(liveMsg, isRead: false), interaction: interaction, presentation: theme))
             XCTAssertTrue(item.viewClass() == HostedRowView.self && item.backdorColor == .clear && item.info.attributedString.string == "Alice mentioned you in a story")
             XCTAssertEqual(try XCTUnwrap(item.drawnCard(width: 460)).kind, .story)
             XCTAssertTrue(item.open())
             XCTAssertEqual(opened, [StoryId(peerId: alice.id, id: 5)])
             for (mention, stored, expired) in [(true, true, true), (true, false, false), (false, true, false)] {
-                XCTAssertNil(ChatCompactStoryMentionItem.makeMention(CGSize(width: 460, height: 0), entry: cardEntry(storyMsg(chat: alice, mention: mention, stored: stored, expired: expired)), interaction: interaction, presentation: theme))
+                XCTAssertNil(ChatCompactStoryMentionItem.makeMention(CGSize(width: 460, height: 0), entry: bubbleTestEntry(storyMsg(chat: alice, mention: mention, stored: stored, expired: expired), isRead: false), interaction: interaction, presentation: theme))
             }
 
             func ringLayers(_ read: Int32?) throws -> [(frame: CGRect, seen: PlatformColor?)] {
@@ -162,15 +162,15 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(seen.first?.seen, theme.colors.isDark ? theme.colors.grayText.withAlphaComponent(0.5) : PlatformColor(rgb: 0xD8D8E1))
 
             let fwdMsg = storyMsg(chat: storyUser(42, "Alice"), mention: false, stored: true, forwardedFrom: storyUser(43, "Carol"))
-            let fwdSrc = try XCTUnwrap(ChatCompactForward.source(fwdMsg, entry: cardEntry(fwdMsg), interaction: interaction, presentation: theme, incoming: true))
+            let fwdSrc = try XCTUnwrap(ChatCompactForward.source(fwdMsg, entry: bubbleTestEntry(fwdMsg, isRead: false), interaction: interaction, presentation: theme, incoming: true))
             XCTAssertTrue(fwdSrc.text.string.contains("Alice") && !fwdSrc.text.string.contains("Carol"))
 
             let shared = storyMsg(chat: chat, mention: false, stored: false)
             XCTAssertFalse(ChatCompactTextEntry.isLoadingStory(shared, context: context))
-            XCTAssertNil(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: cardEntry(shared), interaction: interaction, presentation: theme, channelCommentButton: nil))
+            XCTAssertNil(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: bubbleTestEntry(shared, isRead: false), interaction: interaction, presentation: theme, channelCommentButton: nil))
             ChatCompactTextEntry.loadingStoryProbe = { _ in true }
             defer { ChatCompactTextEntry.loadingStoryProbe = nil }
-            let loadingItem = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: cardEntry(shared), interaction: interaction, presentation: theme, channelCommentButton: nil))
+            let loadingItem = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: bubbleTestEntry(shared, isRead: false), interaction: interaction, presentation: theme, channelCommentButton: nil))
             XCTAssertEqual(loadingItem.accessibilityLabel, "Loading...")
             for width in [700, 200] as [CGFloat] {
                 _ = loadingItem.makeSize(width, oldWidth: 0)
@@ -182,7 +182,7 @@ extension ChatHistoryMediaModeTests {
                 let shimmer = try XCTUnwrap(bubble.extras.rich.first { $0.id == "textShimmer" })
                 XCTAssertTrue(bubble.hidesBody && bubble.extras.shimmer == nil && shimmer.custom == "wpShimmer" && shimmer.overlay && shimmer.frame == bubble.extras.boxes.first?.frame)
             }
-            XCTAssertNil(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: cardEntry(storyMsg(chat: chat, mention: true, stored: false)), interaction: interaction, presentation: theme, channelCommentButton: nil))
+            XCTAssertNil(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: bubbleTestEntry(storyMsg(chat: chat, mention: true, stored: false), isRead: false), interaction: interaction, presentation: theme, channelCommentButton: nil))
             let listItem = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 700, height: 0), entry: .MessageEntry(shared, shared.index, false, .list, .Full(rank: nil, rankType: .none, header: .normal), nil, .init()), interaction: interaction, presentation: theme, channelCommentButton: nil))
             _ = listItem.makeSize(700, oldWidth: 0)
             XCTAssertTrue(listItem.isList && listItem.isIncoming && listItem.geometry?.contentSize.height == 320)

@@ -13,14 +13,13 @@ final class KeyframesSinceTests: XCTestCase {
     }
 
     func testSinceAnchorsTheTimelineAtAHostMediaTimeAndARealisedViewJoinsIt() throws {
-        let doc = try LoomCompiler.compile("""
+        let view = try testView("""
         state t0 = 0
         state on = true
         ZStack {
             if on { Rect().background(.accent).frame(width: 10, height: 2).keyframes(rotation: [0, 360], duration: 1.5, repeat: true, since: t0).id("spin") }
         }
-        """, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: 40, height: 40))
+        """, 40, 40)
         let start = CACurrentMediaTime() - 0.6
         view.runtime.set("t0", .double(start))
         view.updateNow()
@@ -37,9 +36,7 @@ final class KeyframesSinceTests: XCTestCase {
     }
 
     func testWithoutSinceTheTimelineStillStartsAtTheCommit() throws {
-        let doc = try LoomCompiler.compile("ZStack { Rect().frame(width: 10, height: 2).keyframes(opacity: [0, 1], duration: 1).id(\"spin\") }", prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: 40, height: 40))
-        view.updateNow()
+        let view = try drawnTestView("ZStack { Rect().frame(width: 10, height: 2).keyframes(opacity: [0, 1], duration: 1).id(\"spin\") }", 40, 40)
         let a = try XCTUnwrap(try spin(view).animation(forKey: "loom.kf.opacity"))
         XCTAssertEqual(a.beginTime, 0)
         XCTAssertNil(LoomKeyframes.parse(Value.record(["opacity": Value.list([.int(0), .int(1)]), "since": Value.int(0)] as [String: Value]))?.since)

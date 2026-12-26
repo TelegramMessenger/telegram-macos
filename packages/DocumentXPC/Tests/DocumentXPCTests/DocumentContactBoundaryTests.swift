@@ -1,6 +1,7 @@
+import DocumentContactCore
+import DocumentImportCore
 import XCTest
 @testable import DocumentXPC
-@testable import DocumentServer
 
 final class DocumentContactBoundaryTests: XCTestCase {
     func testContactRejectsExcessiveFieldCountsAndLengths() {
@@ -25,12 +26,12 @@ final class DocumentContactBoundaryTests: XCTestCase {
     func testNativeContactRejectsTooManyFields() {
         let emails = (0..<65).map { "EMAIL;TYPE=HOME:a\($0)@example.org\r\n" }.joined()
         let data = Data(("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nFN:Alice Example\r\n" + emails + "END:VCARD\r\n").utf8)
-        XCTAssertNil(DocumentNativeParser.parseContact(data))
+        XCTAssertNil(DocumentImporter.contact(data))
     }
 
     func testNativeNamesAndTypedReplyRoundTrip() throws {
         let data = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;Jane;Dr.;Jr.\r\nFN:Dr. Alice Jane Example Jr.\r\nTEL;TYPE=CELL:+14155552671\r\nEMAIL;TYPE=HOME:alice@example.org\r\nURL;TYPE=HOME:https://example.org\r\nORG:Example\r\nEND:VCARD\r\n".utf8)
-        let contact = try XCTUnwrap(DocumentNativeParser.parseContact(data))
+        let contact = try XCTUnwrap(DocumentImporter.contact(data))
         let reply = try XCTUnwrap(DocumentWire.encode(contact))
         let decoded = try XCTUnwrap(DocumentWire.decode(DocumentContact.self, data: reply))
         XCTAssertEqual(decoded.givenName, "Alice")
@@ -81,35 +82,12 @@ final class DocumentContactBoundaryTests: XCTestCase {
 
     func testContactCapsDataAndCardCountsBeforeFieldConversion() {
         var formats = 0
-        let data = Data(repeating: 65, count: DocumentLimits.maximumContactBytes + 1)
-        XCTAssertNil(DocumentContactParser.parse(data) { _ in formats += 1; return nil })
         let card = "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nFN:Alice Example\r\nTEL;TYPE=CELL:+14155552671\r\nEND:VCARD\r\n"
-        XCTAssertNil(DocumentContactParser.parse(Data(String(repeating: card, count: 17).utf8)) { _ in formats += 1; return nil })
+        let padded = { (count: Int) in Data(card.utf8) + Data(repeating: 10, count: count - card.utf8.count) }
+        XCTAssertNotNil(DocumentVCardParser.contact(padded(DocumentLimits.maximumContactBytes)) { $0 })
+        XCTAssertNil(DocumentVCardParser.contact(padded(DocumentLimits.maximumContactBytes + 1)) { _ in formats += 1; return nil })
+        XCTAssertNil(DocumentVCardParser.contact(Data(String(repeating: card, count: 17).utf8)) { _ in formats += 1; return nil })
         XCTAssertEqual(formats, 0)
-        XCTAssertNil(DocumentNativeParser.parseContact(Data()))
-    }
-
-    func testPhoneFormatterCachesWithinInputOutputAndAggregateBounds() {
-        var calls = 0
-        let cached = DocumentContactPhoneFormatter { calls += 1; return "+" + $0 }
-        for _ in 0..<50 { XCTAssertEqual(cached.format("14155552671")?.formatted, "+14155552671") }
-        XCTAssertEqual(calls, 1)
-
-        var rejected = 0
-        let bounded = DocumentContactPhoneFormatter { _ in rejected += 1; return String(repeating: "x", count: 4097) }
-        XCTAssertNil(bounded.format(String(repeating: "😀", count: 2049)))
-        XCTAssertEqual(rejected, 0)
-        XCTAssertNil(bounded.format("1"))
-        XCTAssertNil(bounded.format("1"))
-        XCTAssertEqual(rejected, 2)
-
-        var evicted = 0
-        let small = DocumentContactPhoneFormatter(capacity: 2, maximumUnits: 4) { evicted += 1; return $0 }
-        for input in ["1", "2", "1"] { XCTAssertNotNil(small.format(input)) }
-        XCTAssertEqual(evicted, 2)
-        for input in ["3", "2"] { XCTAssertNotNil(small.format(input)) }
-        XCTAssertEqual(evicted, 4)
-        for _ in 0..<2 { XCTAssertNotNil(small.format("12345")) }
-        XCTAssertEqual(evicted, 6)
+        XCTAssertNil(DocumentImporter.contact(Data()))
     }
 }

@@ -25,7 +25,7 @@ set(platform_options -w /clang:-fno-strict-aliasing /Zc:__cplusplus)
 set(contract_option /clang:-ffp-contract=fast)
 set(platform_libraries
     zlibstatic advapi32 avrt bcrypt crypt32 d3d11 dmoguids dwmapi dxgi gdi32 iphlpapi msdmo ole32 oleaut32
-    psapi secur32 shcore shell32 strmiids user32 userenv version winmm wmcodecdspuuid ws2_32
+    psapi secur32 setupapi shcore shell32 strmiids user32 userenv version winmm wmcodecdspuuid ws2_32
 )
 set(engine_link_options /Brepro /OPT:REF)
 set(parts_options -w /Zc:__cplusplus)

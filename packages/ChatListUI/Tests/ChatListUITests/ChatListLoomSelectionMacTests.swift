@@ -7,7 +7,7 @@ import XCTest
 
 final class ChatListLoomSelectionMacTests: XCTestCase {
     func testUploadProgressKeepsItsLayerAndItsAnimation() throws {
-        UITestBootstrap.install()
+        TestTheme.scaledOnce
         let peer = ChatListLoomBench.sampleUsers(1)[0]
         let list = try KeyboardList(selected: 1, height: 280), view = list.view
         list.show(.uploadingFile(progress: 1), of: peer)

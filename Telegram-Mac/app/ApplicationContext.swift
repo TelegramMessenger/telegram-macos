@@ -171,7 +171,6 @@ final class AuthorizedApplicationContext: NSObject {
         NotificationCenter.default.addObserver(self, selector: #selector(handleFullScreenDidChange(_:)), name: NSWindow.didExitFullScreenNotification, object: window)
         NotificationCenter.default.addObserver(self, selector: #selector(handleScaleLayout), name: LoomWindowScale.didLayout, object: window)
         NotificationCenter.default.addObserver(self, selector: #selector(handleSidebarWindowResize(_:)), name: NSWindow.didResizeNotification, object: window)
-        NotificationCenter.default.addObserver(self, selector: #selector(handleSkinChanged), name: LoomSkinHost.changed, object: nil)
     }
 
     private func installShortcuts(_ context: AccountContext, window: Window) {
@@ -303,10 +302,6 @@ final class AuthorizedApplicationContext: NSObject {
         applyWindowChrome(forState: split.state.legacy)
         panes.updateTrailing()
         split.layoutSubtreeIfNeeded()
-    }
-
-    @objc private func handleSkinChanged() {
-        LoomSkinHost.rebuildPresentation(in: window, navigation: rightController, host: leftController.presentationHost)
     }
 
     private func scheduleWindowChrome() {

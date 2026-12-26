@@ -47,9 +47,7 @@ public struct ChatListFoldersSettings: Codable {
 }
 
 public func chatListFolderSettings(_ postbox: Postbox) -> Signal<ChatListFoldersSettings, NoError> {
-    return postbox.preferencesView(keys:  [ApplicationSpecificPreferencesKeys.chatListSettings]) |> map { view in
-        return view.values[ApplicationSpecificPreferencesKeys.chatListSettings]?.get(ChatListFoldersSettings.self) ?? ChatListFoldersSettings.defaultValue
-    }
+    return postbox.observeSetting(ApplicationSpecificPreferencesKeys.chatListSettings, default: ChatListFoldersSettings.defaultValue)
 }
 
 public func updateChatListFolderSettings(_ postbox: Postbox, _ f: @escaping(ChatListFoldersSettings) -> ChatListFoldersSettings) -> Signal<Never, NoError> {

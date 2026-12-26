@@ -13,7 +13,6 @@ import ChatListUI
 import PrivateCallScreen
 import InputDataUI
 import LoomUI
-import SettingsUI
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -69,27 +68,12 @@ final class MainShellSession: AppShell<AccountContext> {
 
     override func didInstallTabs() { refreshPluginTabs() }
     override func updateContactsTab(_ isVisible: Bool) {}
-    override func isChatPane(_ page: LoomScreenHost) -> Bool {
-        super.isChatPane(page) || isEmptyChatPane(page)
-    }
-
-    override func controller(for tab: MainTab) -> LoomScreenHost? {
-        switch tab {
-        case .contacts where showsAIAssistantTab: aiAssistantTab ?? contacts
-        default: super.controller(for: tab)
-        }
-    }
+    override func isChatPane(_ page: LoomScreenHost) -> Bool { super.isChatPane(page) || isEmptyChatPane(page) }
+    override func controller(for tab: MainTab) -> LoomScreenHost? { tab == .contacts && showsAIAssistantTab ? aiAssistantTab ?? contacts : super.controller(for: tab) }
 
     override func makeTab(_ tab: MainTab) -> TabAnimatedItem? {
         if tab == .contacts, showsAIAssistantTab, let aiAssistantTab { return makeAIAssistantTab(aiAssistantTab) }
         return super.makeTab(tab)
-    }
-
-    override func performSettingsAction(_ action: String) {
-        switch action {
-        case "toggleDark": toggleDarkMode(context: context)
-        default: super.performSettingsAction(action)
-        }
     }
 
     override func themeChanged() {

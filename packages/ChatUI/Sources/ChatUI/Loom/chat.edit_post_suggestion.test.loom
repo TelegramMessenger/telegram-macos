@@ -173,3 +173,14 @@ test "the publication date uses the precise month pattern without a year" {
     expect(dateLabel(1768478400) == "Jan 15 at " + shortTime(dateParts(1768478400).hour, dateParts(1768478400).minute))
     expect(dateLabel(1797249600) == "Dec 14 at " + shortTime(dateParts(1797249600).hour, dateParts(1797249600).minute))
 }
+
+test "the balance leaves room for the currency logo on the left" {
+    scenario("offer")
+    expect(element("balance-amount").frame.x > element("balance").frame.x + 20)
+}
+
+test "from right to left the balance leaves room for the currency logo on the right" {
+    scenario("rtl")
+    set(channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 20000, "nanos": 0], tonFunds: ["ready": true, "balance": 0])
+    expect(element("balance-amount").frame.x + element("balance-amount").frame.width < element("balance").frame.x + element("balance").frame.width - 20)
+}

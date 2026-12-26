@@ -202,7 +202,7 @@ public protocol ChatLoomDrawnRowHost: ChatLoomDrawnCardList {
     func drawnRowItem(for key: Int) -> (any ChatHistoryMessageRow)?
     func drawnRowSize(for key: Int) -> CGSize?
     func drawnImageName(_ image: LoomPixelImage) -> String?
-    func drawnHasTextSelection(key: Int, item: any ChatHistoryMessageRow) -> Bool
+    func drawnHasTextSelection(key: Int) -> Bool
     func drawnText(key: Int, layout: ChatDrawnSelectableText) -> ChatLoomDrawnRowInteraction.HoverText?
     func drawnReleaseImage(_ name: String)
     var drawnOwner: ChatLoomDrawnRows? { get }
@@ -1534,7 +1534,7 @@ public final class ChatLoomDrawnRowNative {
             if let tiles = tileChecks(item) { fields["tk"] = tiles }
         }
         var selection = ""
-        if host?.drawnHasTextSelection(key: key, item: item) == true, let target = host?.drawnTarget(key: key) {
+        if host?.drawnHasTextSelection(key: key) == true, let target = host?.drawnTarget(key: key) {
             for text in target.selectables where text.layout.selectedRange.range.location != NSNotFound {
                 let layout = text.layout
                 let rects = layout.drawnSelectionRects(size: text.frame.size)

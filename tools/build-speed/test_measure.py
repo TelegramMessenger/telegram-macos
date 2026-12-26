@@ -1,5 +1,6 @@
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -20,8 +21,29 @@ LOG = """[0/2] Write swift-version.txt
 class MeasureTests(unittest.TestCase):
     def test_every_probe_has_its_place_once(self):
         for module, (path, anchor) in measure.PROBE_SITES.items():
-            self.assertEqual(measure.read(path).decode("utf-8").count(anchor), 1, module)
+            text = measure.read(path).decode("utf-8").replace("\r\n", "\n")
+            self.assertEqual(text.count(anchor), 1, module)
         self.assertTrue(measure.read(measure.LOOM_PROBE))
+
+    def test_swift_edits_preserve_line_endings(self):
+        anchor = measure.PROBE_SITES["TelegramTheme"][1]
+        source = f"func refresh() {{\n{anchor}\n}}\n"
+        edits = {
+            "body": source.replace(anchor, anchor + "\n        _ = 0"),
+            "public": source + "\npublic let buildSpeedProbeTelegramTheme = 0\n",
+            "internal": source + "\nlet buildSpeedProbeTelegramTheme = 0\n",
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "Probe.swift")
+            for newline in ("\n", "\r\n"):
+                before = source.replace("\n", newline).encode()
+                for scenario, expected in edits.items():
+                    with self.subTest(newline=newline, scenario=scenario):
+                        measure.write(path, before)
+                        saved = measure.apply_edit(scenario, "TelegramTheme", (path, anchor))
+                        self.assertEqual(measure.read(path), expected.replace("\n", newline).encode())
+                        measure.write(*saved)
+                        self.assertEqual(measure.read(path), before)
 
     def test_an_edit_changes_the_file_and_is_taken_back(self):
         path, _ = measure.PROBE_SITES["SettingsUI"]

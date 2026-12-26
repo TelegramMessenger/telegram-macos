@@ -117,6 +117,8 @@ def rebase(tree, onto):
 
 
 def push(arguments):
+    if arguments:
+        raise Failure("usage: fw push, without arguments")
     slot = slots.current()
     tree = slot.tree
     if git(tree, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=all").stdout.strip():
@@ -230,10 +232,16 @@ COMMANDS = {"shell": shell, "pins": shared, "start": start, "sync": sync, "build
             "push": push, "run": agent, "status": status, "end": end, "reap": reap, "install": install}
 
 
+HELP = ("-h", "--help", "help")
+
+
 def main(arguments):
     if not arguments or arguments[0] not in COMMANDS:
         print(__doc__.strip())
-        raise SystemExit(0 if not arguments or arguments[0] in ("-h", "--help", "help") else 2)
+        raise SystemExit(0 if not arguments or arguments[0] in HELP else 2)
+    if arguments[1:2] and arguments[1] in HELP:
+        print(__doc__.strip())
+        return
     try:
         COMMANDS[arguments[0]](arguments[1:])
     except Failure as problem:

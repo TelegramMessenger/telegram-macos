@@ -31,9 +31,9 @@ extension ChatHistoryMediaModeTests {
                                     peers: SimpleDictionary([peer.id: peer]), associatedStories: [storyId: CodableEntry(data: Data())])
             }
             let story = expiredStory()
-            XCTAssertTrue(story.isExpiredStory && ChatCompactTextEntry.eligible(cardEntry(story), interaction: interaction, context: context))
-            XCTAssertFalse(ChatCompactTextEntry.eligible(cardEntry(expiredStory(mention: true)), interaction: interaction, context: context))
-            let storyItem = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: cardEntry(story), interaction: interaction, presentation: theme, channelCommentButton: nil))
+            XCTAssertTrue(story.isExpiredStory && ChatCompactTextEntry.eligible(bubbleTestEntry(story, isRead: false), interaction: interaction, context: context))
+            XCTAssertFalse(ChatCompactTextEntry.eligible(bubbleTestEntry(expiredStory(mention: true), isRead: false), interaction: interaction, context: context))
+            let storyItem = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: bubbleTestEntry(story, isRead: false), interaction: interaction, presentation: theme, channelCommentButton: nil))
             _ = storyItem.makeSize(460, oldWidth: 0)
             XCTAssertNil(storyItem.body)
             XCTAssertTrue(storyItem.compactReply?.model is ExpiredStoryReplyModel)
@@ -42,7 +42,7 @@ extension ChatHistoryMediaModeTests {
             let bubble = try XCTUnwrap(storyItem.textRowLayout(width: 460, textOffset: 0))
             XCTAssertTrue(bubble.hidesBody && bubble.extras.texts.filter { $0.role == .body }.isEmpty)
 
-            let replyToExpired = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: cardEntry(plainTextMessage(chat: peer, id: 2, text: "Replying", replyTo: story)), interaction: interaction, presentation: theme, channelCommentButton: nil))
+            let replyToExpired = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: bubbleTestEntry(plainTextMessage(chat: peer, id: 2, text: "Replying", replyTo: story), isRead: false), interaction: interaction, presentation: theme, channelCommentButton: nil))
             _ = replyToExpired.makeSize(460, oldWidth: 0)
             XCTAssertTrue(replyToExpired.compactReply?.model is ExpiredStoryReplyModel && replyToExpired.body != nil && replyToExpired.linkText === replyToExpired.body)
         }
@@ -208,8 +208,8 @@ extension ChatHistoryMediaModeTests {
 
             let appended = "\n\nRecent sessions of user #tq8479455915 were logged out."
             let hash = (appended as NSString).range(of: "#tq8479455915")
-            let pageOnly = try XCTUnwrap(prepareRows([cardEntry(richMsg(id: 301, text: ""))], interaction: interaction, width: 460).first as? ChatCompactTextItem)
-            let edited = try XCTUnwrap(prepareRows([cardEntry(richMsg(id: 302, text: appended, extra: [TextEntitiesMessageAttribute(entities: [.init(range: hash.location ..< NSMaxRange(hash), type: .Hashtag)]), EditedMessageAttribute(date: 1_800_000_100, isHidden: false)]))], interaction: interaction, width: 460).first as? ChatCompactTextItem)
+            let pageOnly = try XCTUnwrap(prepareRows([bubbleTestEntry(richMsg(id: 301, text: ""), isRead: false)], interaction: interaction, width: 460).first as? ChatCompactTextItem)
+            let edited = try XCTUnwrap(prepareRows([bubbleTestEntry(richMsg(id: 302, text: appended, extra: [TextEntitiesMessageAttribute(entities: [.init(range: hash.location ..< NSMaxRange(hash), type: .Hashtag)]), EditedMessageAttribute(date: 1_800_000_100, isHidden: false)]), isRead: false)], interaction: interaction, width: 460).first as? ChatCompactTextItem)
             XCTAssertNil(pageOnly.richTrailingTextTop)
             let pageBubble = try XCTUnwrap(pageOnly.textRowLayout(width: 460, textOffset: 0))
             let editedBubble = try XCTUnwrap(edited.textRowLayout(width: 460, textOffset: 0))

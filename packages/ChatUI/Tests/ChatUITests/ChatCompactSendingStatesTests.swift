@@ -2,6 +2,7 @@ import Foundation
 import ChatHistoryModel
 import Postbox
 import TelegramCore
+import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors; import Localization
@@ -60,11 +61,15 @@ extension ChatHistoryMediaModeTests {
     func testOutgoingMediaAlbumDiceLocationAndCardSendingStates() throws {
         try cardContext { _, peer, interaction in
             let size = CGSize(width: 460, height: 0)
+            let zip = localTestFile(12, mime: "application/zip", attributes: [.FileName(fileName: "Telegram Archive.zip")])
+            let archive = zip.withUpdatedResource(LocalFileArchiveMediaResource(randomId: 12, path: "/archive"))
+            let upload = deliveryMessage(flags: [.Unsent], chat: peer, media: [archive])
+            XCTAssertNotNil(ChatCompactAttachmentItem.make(size, entry: bubbleTestEntry(upload, isRead: false), interaction: interaction, presentation: theme))
             for round in [true, false] {
                 for (flags, sending, failed) in deliveryCases {
                     let ns = flags.isEmpty ? Namespaces.Message.Cloud : Namespaces.Message.Local
                     let msg = deliveryMessage(namespace: ns, flags: flags, chat: peer, media: [deliveryAudioFile(11, round: round)])
-                    let item = try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: cardEntry(msg), interaction: interaction, presentation: theme), "round \(round) \(flags)")
+                    let item = try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: bubbleTestEntry(msg, isRead: false), interaction: interaction, presentation: theme), "round \(round) \(flags)")
                     _ = item.makeSize(460, oldWidth: 0)
                     checkDelivery(item, sending: item.sending, failed: item.isFailed, delivery: item.delivery, expected: (sending, failed), label: "round \(round)")
                     if sending || failed { XCTAssertTrue(item.statusMarks.isEmpty) }
@@ -73,7 +78,7 @@ extension ChatHistoryMediaModeTests {
 
             let info = MessageGroupInfo(stableId: 7)
             for (flags, sending, failed) in deliveryCases.prefix(2) {
-                let entries = [21, 22].map { cardEntry(deliveryMessage(id: Int32($0), flags: flags, chat: peer, media: [deliveryAudioFile(Int64($0), round: false)], group: info)) }
+                let entries = [21, 22].map { bubbleTestEntry(deliveryMessage(id: Int32($0), flags: flags, chat: peer, media: [deliveryAudioFile(Int64($0), round: false)], group: info), isRead: false) }
                 let item = try XCTUnwrap(ChatCompactGroupedAudioItem.make(size, entry: .groupedPhotos(entries, groupInfo: info), interaction: interaction, presentation: theme), "album \(flags)")
                 _ = item.makeSize(460, oldWidth: 0)
                 checkDelivery(item, sending: item.sending, failed: item.isFailed, delivery: item.delivery, expected: (sending, failed))
@@ -83,7 +88,7 @@ extension ChatHistoryMediaModeTests {
             for item in media {
                 for (flags, sending, failed) in deliveryCases {
                     let ns = flags.isEmpty ? Namespaces.Message.Cloud : Namespaces.Message.Local
-                    let entry = cardEntry(deliveryMessage(id: 31, namespace: ns, flags: flags, chat: peer, media: [item]))
+                    let entry = bubbleTestEntry(deliveryMessage(id: 31, namespace: ns, flags: flags, chat: peer, media: [item]), isRead: false)
                     let row: ChatCompactStickerLocationRow = try XCTUnwrap(item is TelegramMediaDice
                         ? ChatCompactStickerItem.make(size, entry: entry, interaction: interaction, presentation: theme)
                         : ChatCompactLocationItem.make(size, entry: entry, interaction: interaction, presentation: theme), "\(item) \(flags)")
@@ -127,6 +132,8 @@ extension ChatHistoryMediaModeTests {
                 let msg = deliveryMessage(id: 1, namespace: ns, chat: regular, media: [contact])
                 XCTAssertTrue(ChatCompactCardItem.eligible(highlightedEntry(msg), interaction: scheduled), "ns \(ns)")
             }
+            let pending = deliveryMessage(namespace: Namespaces.Message.ScheduledLocal, flags: [.Unsent], chat: regular, media: []).withUpdatedText("Later")
+            XCTAssertTrue(ChatCompactTextEntry.eligible(highlightedEntry(pending), interaction: scheduled, context: context))
             let schedCloud = deliveryMessage(id: 3, namespace: Namespaces.Message.ScheduledCloud, chat: regular, media: [contact])
             XCTAssertFalse(ChatCompactCardItem.eligible(highlightedEntry(schedCloud), interaction: history))
 

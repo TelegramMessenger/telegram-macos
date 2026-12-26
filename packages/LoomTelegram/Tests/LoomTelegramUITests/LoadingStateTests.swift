@@ -6,10 +6,7 @@ import LoomTelegram
 
 final class LoadingStateTests: WindowTestCase {
     func makeView(_ source: String, size: CGSize = CGSize(width: 400, height: 600)) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: CGRect(origin: .zero, size: size))
-        view.updateNow()
-        return view
+        try drawnTestView(source, size.width, size.height)
     }
 
     func elements(_ view: LoomView, _ kind: NodeKind) -> [Element] {

@@ -6,10 +6,7 @@ import LoomTelegram
 
 final class SegmentsTests: XCTestCase {
     func view(_ source: String, width: CGFloat = 640) throws -> LoomView {
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
-        let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: width, height: 300))
-        view.updateNow()
-        return view
+        try drawnTestView(source, width)
     }
 
     func testSlotWidthsFollowFilledGlassSegmentView() {

@@ -459,10 +459,11 @@ final class PortableHosts: HostProvider {
     func lineFragments(of paragraph: LoomTextKitParagraph) -> [(frame: CGRect, text: String)] { paragraph.container.lineFragments }
     func widgetSurface(_ view: LoomView) -> LoomView & PlatformWidgetSurface { view }
     func tooltip(_ rects: [CGRect], in view: LoomView, text: @escaping () -> String) -> AnyObject { view.hostTooltips(rects, text) }
-    func dragFile(_ path: String, from view: LoomView, owner: AnyObject, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject {
-        _ = view.dragFiles([path])
-        DispatchQueue.main.async(execute: ended)
-        return owner
+    func dragFile(_ path: String, from view: LoomView, owner: AnyObject, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject? {
+        guard view.dragFiles([path], picture: (image, frame)) else { return nil }
+        let completion = DispatchWorkItem(block: ended)
+        DispatchQueue.main.async(execute: completion)
+        return completion
     }
 
     func overlay(_ layer: LoomHostLayer, on host: PlatformHost) -> Bool {
@@ -610,9 +611,7 @@ final class PortableHosts: HostProvider {
     func acceptDrops(_ handler: PlatformDropHandler, on view: LoomView) -> AnyObject? { PortableDropTarget(handler, on: view) }
     func dragToken(_ token: String, _ type: PlatformPasteboardType, from view: LoomView, owner: AnyObject, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
                    moved: @escaping (CGPoint) -> Void, ended: @escaping (CGPoint, CGRect?) -> Void) -> AnyObject? {
-        if let drag = PortableDrag(token, type, from: view, owner: owner, at: event.locationInWindow, frame: frame, image: image, size: size, moved: moved, ended: ended) { return drag }
-        ended(event.locationInWindow, nil)
-        return owner
+        PortableDrag(token, type, from: view, owner: owner, at: event.locationInWindow, frame: frame, image: image, size: size, moved: moved, ended: ended)
     }
 
     private static let bridge: Void = {

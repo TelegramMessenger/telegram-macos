@@ -12,7 +12,7 @@ import stat
 import time
 from pathlib import Path
 
-from .host import MAIN, PINS, Failure, git, lock, out, remove, run, say
+from .host import MAIN, PINS, XCODE, Failure, git, lock, out, remove, run, say
 
 REAL = ("packages/Loom", "tools/agent-harness")
 WAITS = 150
@@ -68,7 +68,7 @@ def sources(repo, commit):
             continue
         say(f"building the shared libraries for {commit[:10]} once ({'libraries' if not folder else ', '.join(missing)}); others wait")
         git(MAIN, "fetch", "-q", "--no-recurse-submodules", "origin", check=False)
-        done = run(PINS / "refresh-pins.sh", commit, check=False)
+        done = run(PINS / "refresh-pins.sh", commit, check=False, env=dict(os.environ, DEVELOPER_DIR=XCODE))
         if done.returncode:
             raise Failure(f"refresh-pins.sh failed: {(done.stdout + done.stderr)[-800:]}")
     found = {p: (PINS / native[p][3] if p in native else plain[p]).resolve() for p in plain}

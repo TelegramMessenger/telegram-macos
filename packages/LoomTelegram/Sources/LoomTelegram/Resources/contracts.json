@@ -5367,13 +5367,6 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "radius: nil"
     },
-    "EmojiAmountText": {
-      "family": "stars", "version": 1, "protected": false,
-      "summary": "A currency emoji slot followed by an amount, for balances next to a currency logo.",
-      "parameters": ["amount"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "amount: nil"
-    },
     "InputCard": {
       "family": "control", "version": 1, "protected": false,
       "summary": "Inline input container with spacing for a label or leading icon.",
@@ -5626,6 +5619,13 @@
       "parameters": ["total", "unseen", "close = false", "live = false", "forum = false", "loading = false", "active = false", "size = 50"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "total: 5, unseen: 2, close: false, live: false, forum: false, loading: false, active: false, size: 50"
+    },
+    "ChatListTrayIcon": {
+      "family": "chatList", "version": 1, "protected": false,
+      "summary": "The tray logo with a white count on red, drawn against both light and dark taskbars.",
+      "parameters": ["image", "label", "fontSize", "badgeWidth"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "image: \"icon\", label: \"12\", fontSize: 12, badgeWidth: 19"
     },
     "ChatListStatusIcon": {
       "family": "chatList", "version": 1, "protected": false,

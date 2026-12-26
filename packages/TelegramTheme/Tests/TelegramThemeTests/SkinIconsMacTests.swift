@@ -15,7 +15,7 @@ extension SkinIconsTests {
         setIconColorSpace(space)
         defer { setIconColorSpace(nil) }
         ThemeIconRoles.apply([:], icons: try set(["composeNewChat": square]))
-        for icons in [generateIcons(from: dayClassicPalette, bubbled: false), generateBundledIcons(from: dayClassicPalette, bubbled: false)] {
+        for icons in [generateIcons(from: dayClassicPalette), generateBundledIcons(from: dayClassicPalette)] {
             XCTAssertEqual(icons[.composeNewChat].colorSpace, space)
         }
     }

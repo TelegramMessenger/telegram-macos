@@ -9,3 +9,14 @@ test "a Fragment listing opens its link" {
     handle("listing", args: ["https://fragment.com/gifts"])
     expectCall("navigate.link", args: ["https://fragment.com/gifts"], count: 1)
 }
+
+test "the dates and prices of a sold gift start at the same place" {
+    expect(element("last_sale_value").frame.x == element("initial_sale_value").frame.x)
+    expect(element("last_price_value").frame.x == element("initial_sale_value").frame.x)
+    expect(element("minimum_price_value").frame.x == element("initial_sale_value").frame.x)
+}
+
+test "the average price starts where the date above it starts" {
+    scenario("average")
+    expect(element("average_price_value").frame.x == element("initial_sale_value").frame.x)
+}

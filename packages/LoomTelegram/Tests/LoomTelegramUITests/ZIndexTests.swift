@@ -7,10 +7,7 @@ import LoomTelegram
 
 final class ZIndexTests: XCTestCase {
     private func make(_ source: String, size: NSSize = NSSize(width: 200, height: 300)) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(origin: .zero, size: size))
-        view.updateNow()
-        return view
+        try drawnTestView(source, size.width, size.height)
     }
 
     private func layer(_ view: LoomView, _ id: String) throws -> CALayer {

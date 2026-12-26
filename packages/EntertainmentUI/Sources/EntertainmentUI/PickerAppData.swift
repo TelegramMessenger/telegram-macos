@@ -26,7 +26,7 @@ enum PickerEmojiData {
     ]
 
     static func keywords(_ context: any AccountContextProtocol, query: String, complete: Bool = false) -> Signal<[String], NoError> {
-        InputSources.shared.searchEmoji(postbox: context.account.postbox, engine: context.engine, sharedContext: context.sharedContext, query: query, completeMatch: complete, checkPrediction: false)
+        InputSources.shared.searchEmoji(engine: context.engine, sharedContext: context.sharedContext, query: query, completeMatch: complete, checkPrediction: false)
     }
 
     static func observeKeywords(_ context: any AccountContextProtocol, query: String, update: @escaping (Value) -> Void) -> () -> Void {

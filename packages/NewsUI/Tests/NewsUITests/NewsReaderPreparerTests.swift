@@ -4,6 +4,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
+import UITestSupport
 import XCTest
 import NewsRules
 @testable import NewsUI
@@ -26,7 +27,7 @@ final class NewsReaderPreparerTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        NewsTestTheme.install()
+        TestTheme.once
         made = []
     }
 

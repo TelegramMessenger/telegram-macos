@@ -90,7 +90,7 @@ final class HLSVideoNativeContentView: UniversalVideoContentView {
 
         self.view.preventsCapture = preventsCapture
         self.player = ChunkMediaPlayerV2(
-            params: ChunkMediaPlayerV2.MediaDataReaderParams(useV2Reader: true, appliesContentFilter: false),
+            params: ChunkMediaPlayerV2.MediaDataReaderParams(appliesContentFilter: false),
             source: .custom(self.playerSource),
             video: true,
             enableSound: true,
@@ -337,7 +337,7 @@ final class HLSVideoNativeContentView: UniversalVideoContentView {
     }
 
     func togglePlayPause() {
-        self.player.togglePlayPause(faded: false)
+        self.player.togglePlayPause()
     }
 
     func setVolume(_ value: Float) {

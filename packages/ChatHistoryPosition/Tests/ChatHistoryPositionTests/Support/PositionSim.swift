@@ -69,8 +69,8 @@ final class PositionSim {
     }
 
     func snapshot(at time: PositionTime) -> Snapshot {
-        Snapshot(time: time, frame: Int64(frame), modelOffsetPx: modelOffsetPx, presentedOffsetPx: Px(presentedOffsetPx.rounded()),
-                 top: presentedTop(), input: isInputActive ? .tracking(.wheel) : .idle, overscrollPx: 0, isVisible: isVisible)
+        Snapshot(time: time, modelOffsetPx: modelOffsetPx, presentedOffsetPx: Px(presentedOffsetPx.rounded()),
+                 top: presentedTop(), isVisible: isVisible)
     }
 
     func presentedTop() -> PresentedPoint? {

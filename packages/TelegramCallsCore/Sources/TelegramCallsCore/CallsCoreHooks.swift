@@ -13,48 +13,30 @@ public extension AppAction where Input == (any SharedAccountContextProtocol, Pre
     static var callsCorePresentUpgradedConferenceCall: Self { .init("callsCore.presentUpgradedConferenceCall") }
 }
 
+public protocol CallHost: SharedAccountContextProtocol {
+    var devicesContext: DevicesContext { get }
+    var activeWindow: PlatformWindow? { get }
+    var currentGroupCall: (any GroupCallContextProtocol)? { get }
+    func getCrossAccountCallSession() -> PCallSession?
+    func accountContext(for id: AccountRecordId) -> (any AccountContextProtocol)?
+    func showCall(with call: PCallSession)
+    func removeCall(_ call: PCallSession)
+    func joinConference(_ context: any AccountContextProtocol, _ info: GroupCallInfo, _ reference: InternalGroupCallReference) -> Signal<any GroupCallContextProtocol, NoError>
+}
+
+public extension SharedAccountContextProtocol {
+    var callHost: any CallHost {
+        guard let host = self as? any CallHost else { preconditionFailure("calls need a CallHost") }
+        return host
+    }
+}
+
 public struct CallsCoreHooks {
-    public let presentScreenCapturePicker: (DevicesContext, Bool, (any AccountContextProtocol)?, @escaping (String, Bool) -> Void) -> PlatformWindow?
-    public let showCall: (PCallSession) -> Void
-    public let removeCall: (PCallSession) -> Void
-    public let accountContext: (AccountRecordId) -> (any AccountContextProtocol)?
-    public let activeWindow: () -> PlatformWindow?
-    public let devicesContext: (any SharedAccountContextProtocol) -> DevicesContext
-    public let notice: (PlatformWindow, String, [String], @escaping (String?) -> Void) -> Void
-    public let makeVideoSource: (Signal<CallPicture, NoError>) -> AnyObject?
-    public let streamPlayer: (any MediaPartsPlayer.Type)?
+    public static var shared = CallsCoreHooks()
+    private let quitting = NotificationCenter.default.observe([Platform.current.application.notification(.willTerminate)], CallInstance.prepareToQuit)
 
-    public init(presentScreenCapturePicker: @escaping (DevicesContext, Bool, (any AccountContextProtocol)?, @escaping (String, Bool) -> Void) -> PlatformWindow?,
-                showCall: @escaping (PCallSession) -> Void,
-                removeCall: @escaping (PCallSession) -> Void,
-                accountContext: @escaping (AccountRecordId) -> (any AccountContextProtocol)?,
-                activeWindow: @escaping () -> PlatformWindow?,
-                devicesContext: @escaping (any SharedAccountContextProtocol) -> DevicesContext,
-                notice: @escaping (PlatformWindow, String, [String], @escaping (String?) -> Void) -> Void,
-                makeVideoSource: @escaping (Signal<CallPicture, NoError>) -> AnyObject? = { _ in nil },
-                streamPlayer: (any MediaPartsPlayer.Type)? = nil) {
-        self.presentScreenCapturePicker = presentScreenCapturePicker
-        self.showCall = showCall
-        self.removeCall = removeCall
-        self.accountContext = accountContext
-        self.activeWindow = activeWindow
-        self.devicesContext = devicesContext
-        self.notice = notice
-        self.makeVideoSource = makeVideoSource
-        self.streamPlayer = streamPlayer
-    }
-
-    private static var value: CallsCoreHooks?, quitting: PlatformObservation?
-
-    public static var shared: CallsCoreHooks {
-        guard let value = value else {
-            preconditionFailure("CallsCoreHooks not installed")
-        }
-        return value
-    }
-
-    public static func install(_ hooks: CallsCoreHooks) {
-        value = hooks
-        quitting = NotificationCenter.default.observe([Platform.current.application.notification(.willTerminate)], CallInstance.prepareToQuit)
-    }
+    public var presentScreenCapturePicker: (DevicesContext, Bool, (any AccountContextProtocol)?, @escaping (String, Bool) -> Void) -> PlatformWindow? = { _, _, _, _ in nil }
+    public var notice: (PlatformWindow, String, [String], @escaping (String?) -> Void) -> Void = { _, _, _, _ in }
+    public var makeVideoSource: (Signal<CallPicture, NoError>) -> AnyObject? = { _ in nil }
+    public var streamPlayer: (any MediaPartsPlayer.Type)?
 }

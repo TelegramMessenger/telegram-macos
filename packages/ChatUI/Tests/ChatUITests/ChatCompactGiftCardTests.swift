@@ -203,14 +203,14 @@ extension ChatHistoryMediaModeTests {
             let action = TelegramMediaAction(action: .customText(text: "post_suggest:0:0:XTR", entities: [], additionalAttributes: nil))
             let message = cardMessage(id: 21, chat: peer, media: [action])
             let size = CGSize(width: 460, height: 0)
-            let original = try XCTUnwrap(ChatCompactServiceCardItem.make(size, entry: cardEntry(message), interaction: interaction, presentation: theme))
+            let original = try XCTUnwrap(ChatCompactServiceCardItem.make(size, entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme))
             let url = "https://example.com/suggested-post"
             func page(_ instant: InstantPage? = nil) -> TelegramMediaWebpage {
                 TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 1), content: .Loaded(.init(url: url, displayUrl: url, hash: 1, type: nil, websiteName: "Example", title: "Ordinary", text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: instant)))
             }
             func makeFallback(_ media: [Media]) -> ChatCompactServiceCardItem {
                 let mixed = message.withUpdatedMedia([action as Media] + media)
-                return ChatCompactServiceCardItem(size, entry: cardEntry(mixed), interaction: interaction, presentation: theme, message: mixed, header: original.header, channelCommentButton: nil)
+                return ChatCompactServiceCardItem(size, entry: bubbleTestEntry(mixed, isRead: false), interaction: interaction, presentation: theme, message: mixed, header: original.header, channelCommentButton: nil)
             }
             let ordinary = page()
             let item = makeFallback([ordinary])

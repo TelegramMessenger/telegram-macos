@@ -15,21 +15,14 @@ struct BlockFont: SvgFont {
     }
 }
 
-final class SvgLettersTests: XCTestCase {
-    private static let names = ["00000000": ".", "ff0000ff": "R", "00ff00ff": "G", "0000ffff": "B", "000000ff": "K", "ffffffff": "W", "80000080": "r"]
-
+final class SvgLettersTests: SvgPixelTestCase {
     private func picture(_ body: String, _ frame: String = "viewBox=\"0 0 8 4\" font-size=\"1\"", fonts: @escaping SvgFonts = { _ in [BlockFont()] }) -> SvgColorPicture? {
         SvgColorPicture(Data("<svg xmlns=\"http://www.w3.org/2000/svg\" \(frame)>\(body)</svg>".utf8), fonts: fonts)
     }
 
     private func rows(_ picture: SvgColorPicture?) throws -> [String] {
         let image = try XCTUnwrap(picture?.image(scale: 1))
-        return (0 ..< image.height).map { row in
-            (0 ..< image.width).map { column in
-                let start = row * image.bytesPerRow + column * 4, color = [2, 1, 0, 3].map { String(Int(image.pixels[start + $0]) + 256, radix: 16).dropFirst() }.joined()
-                return Self.names[color] ?? "<\(color)>"
-            }.joined()
-        }
+        return pixelRows(rgbaPixels(image), using: Self.textLetters)
     }
 
     private func check(_ body: String, _ expected: [String], line: UInt = #line) throws { XCTAssertEqual(try rows(picture(body)), expected, body, line: line) }

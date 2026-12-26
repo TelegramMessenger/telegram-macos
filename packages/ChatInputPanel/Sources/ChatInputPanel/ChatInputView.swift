@@ -15,7 +15,7 @@ import TelegramTheme
 import TelegramUtils
 import InAppSettings
 import ChatHistoryModel
-import Foundation; import InputTextView
+import Foundation; import InputTextView; import Strings
 import InputDataUI
 import AppAnalytics
 import ChatModeTypes
@@ -219,9 +219,8 @@ public final class ChatInputView {
 
     public init(frame frameRect: NSRect, chatInteraction: ChatInteraction, scene: ChatComposerScene) {
         self.chatInteraction = chatInteraction
-        let textInteractions = TextView_Interactions()
-        self.textInteractions = textInteractions
-        guard let composer = ChatInputDocumentComposer(frame: NSMakeRect(0, 0, NSWidth(frameRect), NSHeight(frameRect)), chatInteraction: chatInteraction, textInteractions: textInteractions) else {
+        textInteractions = TextView_Interactions()
+        guard let composer = ChatInputDocumentComposer(frame: NSRect(origin: .zero, size: frameRect.size), chatInteraction: chatInteraction, textInteractions: textInteractions) else {
             fatalError("ChatInputView: the Loom composer needs a LoomUI context")
         }
         guard let document = ChatInputDocumentHost(scene: scene, frame: frameRect, textView: composer.textView) else {
@@ -361,45 +360,40 @@ public final class ChatInputView {
     private func updateRichDraftKeyHandlers() {
         removeRichDraftKeyHandlers()
         guard chatInteraction.presentation.textRestriction == nil else { return }
-        let window: HandlerWindow = chatInteraction.interactionContext.window
-        let isInlineEditable: Bool
-        if #available(macOS 12, *) { isInlineEditable = chatInteraction.richTextDraft != nil } else { isInlineEditable = false }
+        func handle(_ key: KeyboardKey, _ modifiers: PlatformModifierFlags? = nil, _ action: @escaping (ChatInputView, PlatformInputEvent) -> KeyHandlerResult) {
+            chatInteraction.interactionContext.window.set(key, modifiers, with: richDraftKeys, priority: .high) { [weak self] event in self.map { action($0, event) } ?? .rejected }
+        }
 
         if chatInteraction.richTextDraft != nil {
-            window.set(.Return, nil, with: richDraftKeys, priority: .high) { [weak self] event in
-                guard let self, self.chatInteraction.richTextDraft != nil else { return .rejected }
-                let silentResult = self.processRichDraftSilentSendShortcut(event)
-                if silentResult != .rejected { return silentResult }
-                if FastSettings.checkSendingAbility(for: event) {
-                    self.chatInteraction.sendMessage(false, nil, self.chatInteraction.presentation.messageEffect)
-                    return .invoked
-                }
-                return .rejected
+            handle(.Return) { input, event in
+                guard input.chatInteraction.richTextDraft != nil else { return .rejected }
+                let silentResult = input.processRichDraftSilentSendShortcut(event)
+                guard silentResult == .rejected, FastSettings.checkSendingAbility(for: event) else { return silentResult }
+                input.chatInteraction.sendMessage(false, nil, input.chatInteraction.presentation.messageEffect)
+                return .invoked
             }
-
-            if isInlineEditable {
-                window.set(.Z, .command, with: richDraftKeys, priority: .high) { [weak self] _ in
-                    self?.container.richDraftPreview?.undoInline()
+            if #available(macOS 12, *) {
+                handle(.Z, .command) { input, _ in
+                    input.container.richDraftPreview?.undoInline()
                     return .invoked
                 }
-                window.set(.Z, [.command, .shift], with: richDraftKeys, priority: .high) { [weak self] _ in
-                    self?.container.richDraftPreview?.redoInline()
+                handle(.Z, [.command, .shift]) { input, _ in
+                    input.container.richDraftPreview?.redoInline()
                     return .invoked
                 }
             } else {
-                window.set(.Delete, nil, with: richDraftKeys, priority: .high) { [weak self] _ in
-                    guard let self, let draft = self.chatInteraction.richTextDraft else { return .rejected }
-                    self.deletedRichDraft = (draft, self.chatInteraction.captureAnalyticsContext())
-                    self.chatInteraction.setRichTextDraft(nil)
+                handle(.Delete) { input, _ in
+                    guard let draft = input.chatInteraction.richTextDraft else { return .rejected }
+                    input.deletedRichDraft = (draft, input.chatInteraction.captureAnalyticsContext())
+                    input.chatInteraction.setRichTextDraft(nil)
                     return .invoked
                 }
             }
         } else if deletedRichDraft != nil {
-            window.set(.Z, .command, with: richDraftKeys, priority: .high) { [weak self] _ in
-                guard let self, let draft = self.deletedRichDraft,
-                      self.chatInteraction.presentation.effectiveInput.inputText.isEmpty else { return .rejected }
-                self.deletedRichDraft = nil
-                self.chatInteraction.setRichTextDraft(draft.page, analyticsContext: draft.origin)
+            handle(.Z, .command) { input, _ in
+                guard let draft = input.deletedRichDraft, input.chatInteraction.presentation.effectiveInput.inputText.isEmpty else { return .rejected }
+                input.deletedRichDraft = nil
+                input.chatInteraction.setRichTextDraft(draft.page, analyticsContext: draft.origin)
                 return .invoked
             }
         }
@@ -462,6 +456,8 @@ public final class ChatInputView {
     }
 
     public func height(for width: CGFloat) -> CGFloat {
+        let limit = ChatInputRootPlanner.shared.resolve("editorHeight", [loomD(view.frame.height), loomD(backingScaleFactor)], document: document)
+        if let maximum = limit["max"]?.asDouble { textInteractions.max_height = CGFloat(maximum) }
         let plan = container.height(for: width, keyboard: replyMarkupLoom?.isAttached == true ? container.keyboardHeight.map(loomD) ?? .null : .null)
         bottomHeight = plan.bottom
         return plan.height
@@ -620,7 +616,7 @@ public final class ChatInputView {
             updateRichDraftKeyHandlers()
         }
         if plan["refreshInput"] == .bool(true) {
-            applyInput(value, prevState: oldValue, animated: animated, updatesLoomActions: false)
+            updateInput(value, prevState: oldValue, animated: animated, updatesLoomActions: false)
         }
         if plan["refreshPlugin"] == .bool(true) { refreshPluginAccessory() }
         if plan["refreshPlaceholder"] == .bool(true) { updatePlaceholder() }
@@ -963,11 +959,7 @@ public final class ChatInputView {
         if textView.selectedRange != range { textView.select(range) }
     }
 
-    public func updateInput(_ state: ChatPresentationInterfaceState, prevState: ChatPresentationInterfaceState, animated: Bool = true) {
-        applyInput(state, prevState: prevState, animated: animated, updatesLoomActions: true)
-    }
-
-    private func applyInput(_ state: ChatPresentationInterfaceState, prevState: ChatPresentationInterfaceState, animated: Bool, updatesLoomActions: Bool) {
+    public func updateInput(_ state: ChatPresentationInterfaceState, prevState: ChatPresentationInterfaceState, animated: Bool = true, updatesLoomActions: Bool = true) {
         let plan = ChatInputRootPlanner.shared.resolve("editorState", [
             .string(Self.stateKind(state.state, reporting: state.reportMode != nil)), .bool(Self.emptyBlock(state.state)), .bool(isTranscribing), .bool(state.textRestriction != nil)
         ], document: document)
@@ -1047,8 +1039,6 @@ public final class ChatInputView {
         container.setSize(size)
         container.bottomHeight = bottomHeight
         container.updateLayout(motion: motion)
-        let plan = ChatInputRootPlanner.shared.resolve("editorHeight", [loomD(view.frame.height), loomD(backingScaleFactor)], document: document)
-        if let maximum = plan["max"]?.asDouble { textInteractions.max_height = CGFloat(maximum) }
     }
 
     public func updateFloatingColumnAnchor(_ anchor: NSPoint?, motion: Value) {
@@ -1086,8 +1076,6 @@ public final class ChatInputView {
             "custom": .bool(value.chatMode.customChatContents is ChatCustomComposer), "stars": value.sendPaidMessageStars.map { .int(Int($0.value)) } ?? .null
         ]
     }
-
-    public func makeFirstResponder() { window?.makeFirstResponder(responder) }
 
     deinit {
         messageEffectArtworkDisposable.dispose()

@@ -11,8 +11,7 @@ enum NewsEmptyAction: String {
 }
 
 final class NewsArguments {
-    let postContentCache: NewsPostContentCache
-    let service: any NewsFeedService
+    let postContentCache = NewsPostContentCache()
     var expandText: (NewsPost) -> Void = { _ in }
     var undoFeedbackMorph: (NewsPost) -> Void = { _ in }
     var toggleDisplayMode: (NewsPost) -> Void = { _ in }
@@ -29,10 +28,8 @@ final class NewsArguments {
     let undoFeedback: (NewsPost) -> Void
     let chooseFeedback: (NewsPost, NewsPostFeedbackChoice) -> Void
 
-    init(context: any AccountContextProtocol, service: any NewsFeedService, open: @escaping (NewsPost) -> Void, openPeer: @escaping (NewsPost) -> Void, removeFromNews: @escaping (Peer) -> Void, copyLink: @escaping (String) -> Void, toggleInterest: @escaping (Int32) -> Void, performEmptyAction: @escaping (NewsEmptyAction) -> Void, swipeAction: @escaping (NewsPost, NewsPostSwipeAction) -> Void, undoFeedback: @escaping (NewsPost) -> Void, chooseFeedback: @escaping (NewsPost, NewsPostFeedbackChoice) -> Void) {
+    init(context: any AccountContextProtocol, open: @escaping (NewsPost) -> Void, openPeer: @escaping (NewsPost) -> Void, removeFromNews: @escaping (Peer) -> Void, copyLink: @escaping (String) -> Void, toggleInterest: @escaping (Int32) -> Void, performEmptyAction: @escaping (NewsEmptyAction) -> Void, swipeAction: @escaping (NewsPost, NewsPostSwipeAction) -> Void, undoFeedback: @escaping (NewsPost) -> Void, chooseFeedback: @escaping (NewsPost, NewsPostFeedbackChoice) -> Void) {
         self.context = context
-        self.service = service
-        self.postContentCache = NewsPostContentCache(service: service)
         self.open = open
         self.openPeer = openPeer
         self.removeFromNews = removeFromNews

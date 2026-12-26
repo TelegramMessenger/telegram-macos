@@ -17,16 +17,16 @@ let package = Package(
         .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "Strings", path: "../Strings"),
         .package(name: "Svg", path: "../Svg"),
         .package(name: "SwiftMath", path: "../SwiftMath"),
-        .package(name: "libphonenumber", path: "../../submodules/telegram-ios/submodules/libphonenumber"),
     ],
     targets: [
         .target(name: "DocumentRecords"),
         .target(name: "DocumentMessages", dependencies: ["DocumentRecords"]),
         .target(name: "DocumentContactCore", dependencies: ["DocumentRecords"]),
         .target(name: "DocumentTextCore", dependencies: ["DocumentRecords", .product(name: "TextDetection", package: "LoomTelegramAPI")]),
-        .target(name: "DocumentImportCore", dependencies: ["DocumentMessages", "DocumentRecords", "DocumentContactCore", "DocumentTextCore"]),
+        .target(name: "DocumentImportCore", dependencies: ["DocumentMessages", "DocumentRecords", "DocumentContactCore", "DocumentTextCore", .product(name: "PhoneNumbers", package: "Strings")]),
         .target(name: "DocumentClientCore", dependencies: ["DocumentRecords", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "DocumentXPC", dependencies: [
             "DocumentClientCore",
@@ -39,13 +39,13 @@ let package = Package(
             .product(name: "PlatformServices", package: "PlatformServices")
         ], exclude: ["Portable"], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("IOSurface")]),
         .target(name: "DocumentNative", linkerSettings: [.linkedFramework("CoreServices"), .linkedFramework("CoreVideo")]),
-        .target(name: "DocumentServer", dependencies: ["DocumentXPC", "DocumentMessages", "DocumentContactCore", "DocumentImportCore", "DocumentNative", "DocumentTextCore", .product(name: "MacPixels", package: "PlatformMac"), .product(name: "PlatformDocumentMac", package: "PlatformMac"), .product(name: "PlatformFormulaMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), "Svg", "SwiftMath", "libphonenumber", .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.linkedFramework("CoreVideo"), .linkedFramework("Accelerate")]),
+        .target(name: "DocumentServer", dependencies: ["DocumentXPC", "DocumentMessages", "DocumentImportCore", "DocumentNative", "DocumentTextCore", .product(name: "MacPixels", package: "PlatformMac"), .product(name: "PlatformDocumentMac", package: "PlatformMac"), .product(name: "PlatformFormulaMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), "Svg", "SwiftMath", .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.linkedFramework("CoreVideo"), .linkedFramework("Accelerate")]),
         .testTarget(name: "DocumentRecordsTests", dependencies: ["DocumentRecords", "DocumentContactCore"]),
         .testTarget(name: "DocumentClientCoreTests", dependencies: ["DocumentClientCore", "DocumentRecords", .product(name: "PlatformServices", package: "PlatformServices")]),
         .testTarget(name: "DocumentTextCoreTests", dependencies: ["DocumentTextCore", "DocumentRecords"]),
         .testTarget(name: "DocumentMessagesTests", dependencies: ["DocumentMessages", "DocumentRecords"]),
         .testTarget(name: "DocumentImportCoreTests", dependencies: ["DocumentImportCore", "DocumentMessages", "DocumentRecords"]),
-        .testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentContactCore", "DocumentImportCore", "DocumentTextCore", "DocumentServer", "DocumentNative", "libphonenumber", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "IsolatedBulk", package: "PlatformMac"), .product(name: "MacPixels", package: "PlatformMac"), .product(name: "PlatformDocumentMac", package: "PlatformMac"), .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")]),
+        .testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentContactCore", "DocumentImportCore", "DocumentTextCore", "DocumentServer", "DocumentNative", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "IsolatedBulk", package: "PlatformMac"), .product(name: "MacPixels", package: "PlatformMac"), .product(name: "PlatformDocumentMac", package: "PlatformMac"), .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")]),
     ],
     cxxLanguageStandard: .cxx20
 )
@@ -62,10 +62,9 @@ let otherRecognition = "WindowsRecognitionService.swift", otherTests: [String] =
 #else
 let otherRecognition = "LinuxRecognitionService.swift", otherTests = ["LinuxRecognitionTests.swift"]
 #endif
-package.dependencies.removeAll { ["PlatformMac", "libphonenumber"].contains($0.name) }
+package.dependencies.removeAll { $0.name == "PlatformMac" }
 package.dependencies.append(.package(name: "Loom", path: "../Loom"))
 package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
-package.dependencies.append(.package(name: "Strings", path: "../Strings"))
 package.targets.removeAll { macOnly.contains($0.name) }
 for target in package.targets where target.name == "DocumentXPC" {
     target.linkerSettings = nil
@@ -80,7 +79,7 @@ package.targets.append(.target(name: "DocumentPDF", dependencies: ["Svg", .produ
 package.targets.append(.testTarget(name: "DocumentPDFTests", dependencies: ["DocumentPDF", "Svg"]))
 package.targets.append(.target(name: "DocumentPortableServer", dependencies: [
     "DocumentIcons",
-    "DocumentImportCore", "DocumentMessages", "DocumentPDF", "DocumentRecords", "DocumentTextCore", "DocumentXPC", "Svg", "SwiftMath", platform, .product(name: "LoomWireBytes", package: "Loom"), .product(name: "PhoneNumbers", package: "Strings")
+    "DocumentImportCore", "DocumentMessages", "DocumentPDF", "DocumentRecords", "DocumentTextCore", "DocumentXPC", "Svg", "SwiftMath", platform, .product(name: "LoomWireBytes", package: "Loom")
 ] + wallpaperDependencies))
 package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 package.products += services.map { .executable(name: $0, targets: [$0]) }
@@ -108,7 +107,7 @@ let portableOnly = true
 #endif
 
 if portableOnly {
-    package.dependencies.removeAll { !["BoundedInflate", "LoomTelegramAPI", "PlatformServices"].contains($0.name) }
+    package.dependencies.removeAll { !["BoundedInflate", "LoomTelegramAPI", "PlatformServices", "Strings"].contains($0.name) }
     package.targets.removeAll { ["DocumentXPC", "DocumentNative", "DocumentServer", "DocumentXPCTests"].contains($0.name) }
     package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 }

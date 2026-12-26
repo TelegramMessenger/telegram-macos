@@ -70,7 +70,7 @@ package = Package(
         .target(
             name: "ChatListUI",
             dependencies: [
-                .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
+                .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"), .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
                 "ChatListRules",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "LoomAssetClient", package: "Loom"),
@@ -94,7 +94,7 @@ package = Package(
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "ChatHistoryModel", package: "ChatHistoryModel"),
                 .product(name: "LocalAnimations", package: "LocalAnimations", condition: nil),
-                .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil), .product(name: "ThemeTestSupport", package: "TelegramTheme"),
+                .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil), .product(name: "ThemeTestSupport", package: "TelegramTheme"), .product(name: "UITestSupport", package: "TelegramUtils"),
                 .product(name: "TelegramMedia", package: "TelegramMedia"),
                 .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
                 .product(name: "LockdownMode", package: "LockdownMode"),

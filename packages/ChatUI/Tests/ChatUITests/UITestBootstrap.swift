@@ -4,15 +4,13 @@ import LoomAppKit
 #else
 import LoomNavigation
 #endif
+@_exported import UITestSupport
 import Foundation
 import InstantPageRendering
 import LoomSignalBridge; import FoundationUtils; import Colors
 import LoomCore
 import LoomUI
 import PlatformServices
-import ColorPalette
-import ThemeSettings
-import TelegramTheme
 import ThemeTestSupport
 import ChatUI
 import XCTest
@@ -20,50 +18,9 @@ import InAppSettings
 @testable import InputDataUI
 @testable import LockdownMode
 
-#if canImport(AppKit)
-typealias TestWindow = Window
-#else
-typealias TestWindow = PortableWindow
-#endif
-
-#if canImport(AppKit)
-final class PointerWindow: Window {
-    var pointer = CGPoint.zero
-    override var mouseLocationOutsideOfEventStream: CGPoint { pointer }
-}
-#endif
-
-extension TestWindow {
-    func mouseEvent(_ kind: PlatformEventKind, at point: CGPoint, clicks: Int = 1, modifiers: PlatformModifierFlags = []) -> PlatformInputEvent {
-        #if canImport(AppKit)
-        let type = NSEvent.EventType(rawValue: UInt(kind.mask.trailingZeroBitCount))!
-        return NSEvent.mouseEvent(with: type, location: point, modifierFlags: NSEvent.ModifierFlags(rawValue: modifiers.rawValue), timestamp: 0, windowNumber: windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!
-        #else
-        return DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: self, clickCount: clicks, modifiers: UITestBootstrap.desktopModifiers(modifiers), location: point)
-        #endif
-    }
-
-    func mouse(_ kind: PlatformEventKind, at point: CGPoint, clicks: Int = 1, modifiers: PlatformModifierFlags = []) {
-        let event = mouseEvent(kind, at: point, clicks: clicks, modifiers: modifiers)
-        #if canImport(AppKit)
-        (self as? PointerWindow)?.pointer = point
-        sendEvent(event.native()!)
-        #else
-        sendEvent(event)
-        #endif
-    }
-}
-
 enum UITestBootstrap {
-    static func window(size: CGSize = .zero, deferred: Bool = true) -> TestWindow {
-        #if canImport(AppKit)
-        let window = Window(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: deferred)
-        window.isReleasedWhenClosed = false
-        return window
-        #else
-        return PortableWindow(size: size)
-        #endif
-    }
+    static func window(size: CGSize = .zero, deferred: Bool = true) -> TestWindow { .make(size, deferred: deferred) }
+    static func pointerWindow(size: CGSize) -> TestWindow { .make(size, titled: true) }
 
     static func keyWindow(size: CGSize) -> TestWindow {
         #if canImport(AppKit)
@@ -79,28 +36,12 @@ enum UITestBootstrap {
         return window
     }
 
-    static func pointerWindow(size: CGSize) -> TestWindow {
-        #if canImport(AppKit)
-        let window = PointerWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .titled, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        return window
-        #else
-        return PortableWindow(size: size)
-        #endif
-    }
-
-    #if !canImport(AppKit)
-    static func desktopModifiers(_ modifiers: PlatformModifierFlags) -> DesktopKeyModifiers {
-        DesktopKeyModifiers([DesktopKeyModifiers.shift, .control, .alt, .meta].filter { modifiers.isSuperset(of: $0.platformFlags) })
-    }
-    #endif
-
     static func key(_ code: UInt16, _ modifiers: PlatformModifierFlags, characters: String = "\r", isDown: Bool = true, in window: TestWindow? = nil) -> PlatformInputEvent {
         #if canImport(AppKit)
         return NSEvent.keyEvent(with: isDown ? .keyDown : .keyUp, location: .zero, modifierFlags: NSEvent.ModifierFlags(rawValue: modifiers.rawValue), timestamp: 0, windowNumber: window?.windowNumber ?? 0, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
         #else
         let kind = isDown ? PlatformEventKind.keyDown : .keyUp
-        return DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: window, characters: characters, charactersIgnoringModifiers: characters, keyPress: code, modifiers: desktopModifiers(modifiers), location: .zero)
+        return DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: window, characters: characters, charactersIgnoringModifiers: characters, keyPress: code, modifiers: .holding(modifiers), location: .zero)
         #endif
     }
 
@@ -126,21 +67,16 @@ enum UITestBootstrap {
         #else
         LoomPictureBackends.current = BlankInkBackend()
         Hosts.prepare()
-        installTextQueries()
+        TestText.installMeasurement()
         LoomNavigation.LoomHostMotion.onNeedsFrame = { needsFrame = true }
         XCTestObservationCenter.shared.addTestObserver(FrameRequests())
         #endif
-        System.updateScaleFactor(2)
-        System.liquidGlass = false
         LoomController.onReady = { $0.ready.set(.single(true)) }
         LoomController.onKeyWindowChange = { $0.isKeyWindow.set(.single($1)) }
         ChatUIHooks.install()
         InputDataUIHooks.install(mainWindow: { inputWindow })
-        for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand", "Icon_CopyCode"] {
-            TestImages.install(name)
-        }
-        let telegramTheme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
-        telegramUpdateTheme(telegramTheme, window: nil, animated: false)
+        TestImages.installSearchAndQuote()
+        TestTheme.scaledOnce
     }()
 
     #if !canImport(AppKit)
@@ -148,15 +84,6 @@ enum UITestBootstrap {
 
     private final class FrameRequests: NSObject, XCTestObservation {
         func testCaseDidFinish(_ testCase: XCTestCase) { needsFrame = false }
-    }
-
-    private static func installTextQueries() {
-        guard let texts = LoomUIContext(theme: .light, localize: { $0 }).makeEnvironment() as? LoomSpanTextLayout else { preconditionFailure("The tests can't measure text") }
-        for name in ["text.measure", "text.size"] {
-            LoomStandardLibrary.environmentQueries[name] = { arguments, environment in
-                LoomTextMeasure.hostMeasurement(name, arguments, layout: environment as? LoomSpanTextLayout ?? texts) ?? .null
-            }
-        }
     }
     #endif
 

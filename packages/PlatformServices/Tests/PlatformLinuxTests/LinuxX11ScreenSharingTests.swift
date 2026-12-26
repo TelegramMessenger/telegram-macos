@@ -1,6 +1,7 @@
 import Foundation
 @testable import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class LinuxX11ScreenSharingTests: XCTestCase {
@@ -22,13 +23,6 @@ final class LinuxX11ScreenSharingTests: XCTestCase {
         }
     }
 
-    private final class Surface: PlatformVideoSurface {
-        var shown: [PlatformVideoFrame] = []
-        var clears = 0
-        func show(_ frame: PlatformVideoFrame) { shown.append(frame) }
-        func clear() { clears += 1 }
-    }
-
     private let system = System()
     private var read: (() -> Void)?
     private var reading = 0
@@ -38,7 +32,7 @@ final class LinuxX11ScreenSharingTests: XCTestCase {
         return PlatformBlockObservation { self?.reading -= 1 }
     })
 
-    private let surface = Surface()
+    private let surface = StandInScreen()
     private let content = NSObject()
     private let settings = PlatformSharePreviewSettings(maximumWidth: 270, maximumHeight: 180, framesPerSecond: 0.5, showsCursor: false)
     private var takePicture: (() -> Void)?

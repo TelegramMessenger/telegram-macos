@@ -107,7 +107,7 @@ extension PeerInfoSession {
             arguments.updateBlocked(peer: user, !isBlocked, true)
         case "privacyPolicy":
             if let url = BotProfileWidgetPolicy.privacyPolicyURL(cached?.botInfo?.privacyPolicyUrl) {
-                confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { confirmed in
+                confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { confirmed in
                     if confirmed { Platform.current.workspace.open(url) }
                 }
             } else {

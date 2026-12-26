@@ -40,7 +40,7 @@ public enum ChatLoomDrawnRichActions {
         if let image = media as? TelegramMediaImage {
             signal = chatMessagePhotoStatus(account: context.account, photo: image, approximateSynchronousValue: true)
         } else if let file = media as? TelegramMediaFile {
-            signal = chatMessageFileStatus(context: context, message: parent, file: file, approximateSynchronousValue: true)
+            signal = chatMessageFileStatus(context: context, message: parent, file: file)
         } else {
             return nil
         }

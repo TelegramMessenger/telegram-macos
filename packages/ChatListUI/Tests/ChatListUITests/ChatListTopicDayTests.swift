@@ -7,7 +7,7 @@ import XCTest
 
 final class ChatListTopicDayTests: XCTestCase {
     func testATopicShowsTheLocalDayOfItsLastMessage() throws {
-        UITestBootstrap.install()
+        TestTheme.scaledOnce
         let context = SearchCaptionTestContext(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)))
         let midnight = Int32(Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_780_000_000)).timeIntervalSince1970)
         for timestamp in [midnight - 1, midnight, 0, .max] {

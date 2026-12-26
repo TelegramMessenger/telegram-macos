@@ -1,15 +1,9 @@
 import Foundation
 @testable import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class PortableVideoEditingTests: XCTestCase {
-    private final class Screen: PlatformVideoSurface {
-        var fills = false
-        func show(_ frame: PlatformVideoFrame) {}
-        func clear() {}
-        func setAspectFill(_ fill: Bool) { fills = fill }
-    }
-
     private final class Playback: PlatformMoviePlayback {
         let url: URL
         var time = 0.0
@@ -30,7 +24,7 @@ final class PortableVideoEditingTests: XCTestCase {
     private static let sides: [[CGFloat]] = [[1, 0, 0, 1], [0, 1, -1, 0], [-1, 0, 0, -1], [0, -1, 1, 0], [-1, 0, 0, 1], [1, 0, 0, -1], [0, 1, 1, 0], [0, -1, -1, 0]]
     private static let turns: [AffineTransform] = sides.map { AffineTransform(m11: $0[0], m12: $0[1], m21: $0[2], m22: $0[3], tX: 0, tY: 0) }
     private let movies = FixtureMovies()
-    private let screen = Screen()
+    private let screen = StandInScreen()
     private var playback: Playback?
     private var send: ((PlatformMoviePlaybackEvent) -> Void)?
     private var plans: [() -> Void] = []
@@ -217,7 +211,7 @@ final class PortableVideoEditingTests: XCTestCase {
     func testTheSessionPlaysItsRangeWithoutSound() throws {
         let session = try XCTUnwrap(session(film())), film = try XCTUnwrap(playback)
         XCTAssertEqual(film.url, FixtureMovies.url("film"))
-        XCTAssertTrue(screen.fills)
+        XCTAssertEqual(screen.fills, true)
         XCTAssertTrue(session.playbackLayer() === screen)
         XCTAssertTrue(session.configurePlayback(composition: try XCTUnwrap(session.composition(size: CGSize(width: 16, height: 8), transform: AffineTransform()))))
         send?(.ready(duration: 2))

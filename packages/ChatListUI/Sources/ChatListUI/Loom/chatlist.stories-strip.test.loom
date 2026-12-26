@@ -90,8 +90,10 @@ test "archived supergroup" {
 }
 
 test "story captions preserve upload activity, accessibility, and pixel-aligned offsets" {
-    set(progress: 0.4, backingScale: 2, systemScale: 1)
-    expect(storyTitleY(["avatarY": 2.5, "avatarSize": 44]) == 51)
+    set(progress: 1, backingScale: 2, systemScale: 1)
+    expect(storyTitleY(["avatarY": 2.5, "avatarSize": 44]) == 53)
+    set(progress: 0.4)
+    expect(abs(storyTitleY(["avatarY": 2.5, "avatarSize": 44]) - 51.1) < 0.001)
     expect(storyLabel(["title": "My Story", "opensComposer": true]) == "My Story, Add Story")
     expect(storyLabel(["title": "Maya"]) == "Maya, Story")
     expect(storyLabel(["title": "My Story", "opensComposer": true, "uploadPercent": "75%"]) == "My Story")
@@ -131,6 +133,16 @@ test "a closed strip shows three people without the own story" {
     expect(placedStory(stories[1], 1, 6, [1, 4], 300, 30, 0, 0).avatarX == 2)
     expect(placedStory(stories[1], 1, 6, [1, 4], 300, 30, 0, 0).avatarY == 2)
     expect(placedStory(stories[1], 1, 6, [1, 4], 300, 30, 0, 0).avatarSize == 20)
+}
+
+test "a picture stays in the middle of its ring and moves evenly while the strip opens" {
+    scenario("crowd")
+    set(systemScale: 1)
+    expect(abs(placedStory(stories[2], 2, 4, [1, 4], 300, 40.8, 0.3, 0).avatarX + placedStory(stories[2], 2, 4, [1, 4], 300, 40.8, 0.3, 0).avatarSize / 2 - placedStory(stories[2], 2, 4, [1, 4], 300, 40.8, 0.3, 0).width / 2) < 0.001)
+    expect(abs(placedStory(stories[2], 2, 4, [1, 4], 300, 53.4, 0.65, 0).avatarX + placedStory(stories[2], 2, 4, [1, 4], 300, 53.4, 0.65, 0).avatarSize / 2 - placedStory(stories[2], 2, 4, [1, 4], 300, 53.4, 0.65, 0).width / 2) < 0.001)
+    expect(abs(placedStory(stories[2], 2, 4, [1, 4], 300, 64.2, 0.95, 0).avatarX + placedStory(stories[2], 2, 4, [1, 4], 300, 64.2, 0.95, 0).avatarSize / 2 - placedStory(stories[2], 2, 4, [1, 4], 300, 64.2, 0.95, 0).width / 2) < 0.001)
+    expect(placedStory(stories[2], 2, 4, [1, 4], 300, 53.4, 0.65, 0).avatarY == placedStory(stories[2], 2, 4, [1, 4], 300, 53.4, 0.65, 0).avatarX)
+    expect(abs(placedStory(stories[2], 2, 4, [1, 4], 300, 55.2, 0.7, 0).x - 2 * placedStory(stories[2], 2, 4, [1, 4], 300, 54.3, 0.675, 0).x + placedStory(stories[2], 2, 4, [1, 4], 300, 53.4, 0.65, 0).x) < 0.1)
 }
 
 test "only stories near the viewport are made" {

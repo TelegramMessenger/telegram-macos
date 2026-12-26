@@ -2,6 +2,7 @@ import XCTest
 @testable import PlatformServices
 
 final class PlatformStatusMenuTests: XCTestCase {
+    private let status = Item()
     private final class Item: PlatformStatusItem {
         var onMenuAction: ((String) -> Void)?
         var onMenuOpen: (() -> [PlatformStatusMenuItem])?
@@ -83,8 +84,7 @@ final class PlatformStatusMenuTests: XCTestCase {
 
     func testAnOpenedMenuIsBuiltAgainAndItsRowsRun() {
         var accounts = ["A", "B"]
-        let status = Item()
-        let menu = PlatformStatusItemMenu(slot: PlatformStatusItemSlot { status }) { [unowned self] in self.content(accounts, primary: "A") }
+        let menu = PlatformStatusItemMenu(slot: PlatformStatusItemSlot { [status] in status }) { [unowned self] in self.content(accounts, primary: "A") }
         XCTAssertTrue(menu.show(true))
         XCTAssertFalse(menu.show(true))
         status.onMenuAction?("quit")
@@ -101,8 +101,7 @@ final class PlatformStatusMenuTests: XCTestCase {
 
     func testARowThatIsGoneDoesNothing() {
         var call: [PlatformStatusMenuRow]? = [row("Mute"), row("Leave")]
-        let status = Item()
-        let menu = PlatformStatusItemMenu(slot: PlatformStatusItemSlot { status }) { [unowned self] in
+        let menu = PlatformStatusItemMenu(slot: PlatformStatusItemSlot { [status] in status }) { [unowned self] in
             call.map(PlatformStatusMenu.init(call:)) ?? self.content(["A"], primary: "A")
         }
         menu.show(true)
@@ -121,8 +120,7 @@ final class PlatformStatusMenuTests: XCTestCase {
 
     func testAnAccountKeepsItsIDWhenThePrimaryChanges() {
         var primary = "A"
-        let status = Item()
-        let menu = PlatformStatusItemMenu(slot: PlatformStatusItemSlot { status }) { [unowned self] in self.content(["A", "B"], primary: primary) }
+        let menu = PlatformStatusItemMenu(slot: PlatformStatusItemSlot { [status] in status }) { [unowned self] in self.content(["A", "B"], primary: primary) }
         menu.show(true)
         menu.refresh()
         let first = status.menus[0].filter { !$0.isSeparator }.prefix(2)
@@ -136,8 +134,7 @@ final class PlatformStatusMenuTests: XCTestCase {
 
     func testRefreshPushesTheMenuToAShownItem() {
         var built = 0
-        let status = Item()
-        let menu = PlatformStatusItemMenu(slot: PlatformStatusItemSlot { status }) { [unowned self] in
+        let menu = PlatformStatusItemMenu(slot: PlatformStatusItemSlot { [status] in status }) { [unowned self] in
             built += 1
             return built < 3 ? self.content(["A", "B"], primary: "B") : nil
         }

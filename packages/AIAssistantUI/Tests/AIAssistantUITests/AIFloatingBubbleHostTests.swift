@@ -3,8 +3,7 @@ import AppKit
 import FoundationUtils; import Colors; import PlatformServices; import LoomCore
 import LoomUI
 import InputDataUI
-import ColorPalette
-import TelegramTheme
+import UITestSupport
 @testable import AIAssistantUI
 
 private final class ScaledWindow: NSWindow {
@@ -14,7 +13,7 @@ private final class ScaledWindow: NSWindow {
 
 final class AIFloatingBubbleHostTests: XCTestCase {
     private func makeBubble() throws -> (AIFloatingBubbleView, LoomView, NSView) {
-        AIFloatingTestTheme.installIfNeeded()
+        _ = TestTheme.systemGlassOnce
         let environment = LoomUIEnvironment(overrideTrust: .app) {
             LoomUIContext(theme: .light, localize: { $0 })
         }
@@ -126,13 +125,5 @@ final class AIFloatingBubbleHostTests: XCTestCase {
             }
             XCTAssertEqual(shapes.count, 4)
         }
-    }
-}
-
-enum AIFloatingTestTheme {
-    static func installIfNeeded() {
-        _ = NSApplication.shared
-        guard !(presentation is TelegramPresentationTheme) else { return }
-        telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init()), animated: false)
     }
 }

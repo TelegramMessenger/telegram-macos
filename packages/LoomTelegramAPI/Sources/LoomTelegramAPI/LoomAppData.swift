@@ -554,8 +554,8 @@ public enum LoomAppData {
         libraries.implement("newsList.menu") { newsPure("newsList.menu", $0) }
         libraries.implement("newsHome.unreadCounts") { newsPure("newsHome.unreadCounts", $0) }
         libraries.implement("newsSettings.languages") { _ in
-            let catalog = translationCatalog(), locale = Locale(identifier: catalog.language)
-            let items = catalog.codes.map { ($0.code, locale.localizedString(forLanguageCode: $0.code).map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? $0.name) }
+            let catalog = translationCatalog(), locale = Locale(identifier: catalog.language), scripts = ["zh-CN": "zh-Hans", "zh-TW": "zh-Hant"]
+            let items = catalog.codes.map { ($0.code, locale.localizedString(forIdentifier: scripts[$0.code] ?? $0.code).map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? $0.name) }
             return .list(items.sorted { ($0.0 == catalog.language) != ($1.0 == catalog.language) ? $0.0 == catalog.language : $0.1.localizedCaseInsensitiveCompare($1.1) == .orderedAscending }.map { ["code": .string($0.0), "title": .string($0.1)] })
         }
         libraries.implement("newsSettings.defaultLanguage") { _ in let c = translationCatalog(); return .string(c.supported.contains(c.language) ? c.language : "en") }

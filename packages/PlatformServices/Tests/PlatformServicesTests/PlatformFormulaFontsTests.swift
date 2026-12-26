@@ -284,6 +284,13 @@ final class PlatformFormulaFontsTests: XCTestCase {
         XCTAssertEqual((0...2).map { font?.metrics(of: $0, size: 1000).advance }, [500, 500, 0])
     }
 
+    func testCharsetRangesMustFillExactlyTheRemainingGlyphs() {
+        let font = OpenTypeFormulaFont(file([14], glyphs: 3, charset: [2, 0, 228, 0, 1]))
+        XCTAssertEqual((0...2).map { font?.name(of: $0) }, [".notdef", "zcaron", "exclamsmall"])
+        XCTAssertNil(OpenTypeFormulaFont(file([14], glyphs: 3, charset: [2, 0, 228, 0, 2])))
+        XCTAssertEqual(OpenTypeFormulaFont(file([14], glyphs: 3, charset: [2, 0, 1, 0, 0, 0, 1, 0, 0]))?.glyph(named: "space"), 1)
+    }
+
     func testACharacterOutsideTheGlyphsIsRejected() {
         XCTAssertEqual(font([14], characters: [(0x41, 0x41, 0)])?.glyph(for: "A"), 0)
         XCTAssertNil(font([14], characters: [(0x41, 0x41, 1)]))
@@ -342,7 +349,7 @@ final class PlatformFormulaFontsTests: XCTestCase {
         OpenTypeFormulaFont(file(charstring, subroutines: subroutines, characters: characters))
     }
 
-    private func file(_ charstring: [UInt8], subroutines: [[UInt8]] = [], characters: [(Int, Int, Int)] = [], glyphs: Int = 1, area: [Int]? = nil) -> [UInt8] {
+    private func file(_ charstring: [UInt8], subroutines: [[UInt8]] = [], characters: [(Int, Int, Int)] = [], glyphs: Int = 1, area: [Int]? = nil, charset custom: [UInt8]? = nil) -> [UInt8] {
         let number = { (value: Int, size: Int) -> [UInt8] in (0..<size).reversed().map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
         let index = { (items: [[UInt8]]) -> [UInt8] in
             guard !items.isEmpty else { return [0, 0] }
@@ -350,7 +357,8 @@ final class PlatformFormulaFontsTests: XCTestCase {
             return number(items.count, 2) + [2] + ([1] + ends).flatMap { number($0, 2) } + items.joined()
         }
         let offset = { (value: Int) -> [UInt8] in [29] + number(value, 4) }
-        let programs = index(Array(repeating: charstring, count: glyphs)), charset = [2] + (glyphs > 1 ? number(1, 2) + number(glyphs - 2, 2) : []), body = 38
+        let programs = index(Array(repeating: charstring, count: glyphs)), body = 38
+        let charset: [UInt8] = custom ?? ([2] + (glyphs > 1 ? number(1, 2) + number(glyphs - 2, 2) : []))
         let area = area ?? [2, body + charset.count + programs.count]
         var top = offset(body) + [15]
         top += offset(body + charset.count) + [17]

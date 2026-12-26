@@ -31,7 +31,7 @@ extension ChatHistoryMediaModeTests {
         let presentation = theme.new()
         func row(_ id: Int) throws -> ChatCompactTextItem {
             let message = group.message(Int32(id), incoming: id % 3 != 0, text: "History message \(id) with text that wraps in a narrow window")
-            let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: cardEntry(message), interaction: group.interaction, presentation: presentation, channelCommentButton: false))
+            let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: bubbleTestEntry(message, isRead: false), interaction: group.interaction, presentation: presentation, channelCommentButton: false))
             _ = item.makeSize(frame.width)
             return item
         }
@@ -52,7 +52,7 @@ extension ChatHistoryMediaModeTests {
             let quote = EngineMessageReplyQuote(text: "Saturday", offset: 8, entities: [], media: nil)
             let reply = plainTextMessage(chat: peer, id: 2, text: "See you then", replyTo: original)
                 .withUpdatedAttributes([ReplyMessageAttribute(messageId: original.id, threadMessageId: nil, quote: quote, isQuote: true, innerSubject: nil)])
-            let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: cardEntry(reply), interaction: interaction, presentation: theme, channelCommentButton: false))
+            let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: bubbleTestEntry(reply, isRead: false), interaction: interaction, presentation: theme, channelCommentButton: false))
             _ = item.makeSize(frame.width)
             host.model.merge(with: ChatHistoryTransition(deleted: [], inserted: [(0, item)], updated: [], state: .down(false)))
             view.updateNow()
@@ -218,7 +218,7 @@ extension ChatHistoryMediaModeTests {
         }
 
         let rows = try messages.map { message -> ChatCompactTextItem in
-            let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: cardEntry(message), interaction: group.interaction, presentation: presentation, channelCommentButton: false))
+            let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: bubbleTestEntry(message, isRead: false), interaction: group.interaction, presentation: presentation, channelCommentButton: false))
             _ = item.makeSize(initialWidth)
             return item
         }
@@ -275,7 +275,7 @@ extension ChatHistoryMediaModeTests {
         var changedHeights = 0
         for (index, item) in model.list.enumerated() {
             XCTAssertEqual(item.oldWidth, finalWidth)
-            let fresh = try XCTUnwrap(ChatCompactTextItem(NSSize(width: finalWidth, height: height), entry: cardEntry(messages[index]), interaction: group.interaction, presentation: presentation, channelCommentButton: false))
+            let fresh = try XCTUnwrap(ChatCompactTextItem(NSSize(width: finalWidth, height: height), entry: bubbleTestEntry(messages[index], isRead: false), interaction: group.interaction, presentation: presentation, channelCommentButton: false))
             _ = fresh.makeSize(finalWidth)
             XCTAssertEqual(item.height, fresh.height, accuracy: 0.01)
             if abs(item.height - initialHeights[index]) > 0.5 {

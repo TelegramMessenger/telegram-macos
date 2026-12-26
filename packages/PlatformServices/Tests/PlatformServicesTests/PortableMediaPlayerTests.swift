@@ -1,21 +1,14 @@
 import Foundation
 @testable import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class PortableMediaPlayerTests: XCTestCase {
-    private final class Surface: PlatformVideoSurface {
-        var frame: PlatformVideoFrame?
-        var fills = true
-        func show(_ frame: PlatformVideoFrame) { self.frame = frame }
-        func clear() { frame = nil }
-        func setAspectFill(_ fill: Bool) { fills = fill }
-    }
-
     private final class Movie: PlatformMoviePlayback {
         let url: URL
         let screen: PlatformVideoSurface
         let send: (PlatformMoviePlaybackEvent) -> Void
-        private let clock: Clock
+        private let clock: StandInClock
         private var position = 0.0, startedAt: Double?, end: PlatformObservation?
         private(set) var duration = 0.0
         private(set) var seeks: [Double] = []
@@ -24,10 +17,10 @@ final class PortableMediaPlayerTests: XCTestCase {
         var completions: [(Bool) -> Void] = []
         var seeksAtOnce = true
 
-        init(_ url: URL, _ screen: PlatformVideoSurface, _ clock: Clock, _ send: @escaping (PlatformMoviePlaybackEvent) -> Void) { (self.url, self.screen, self.clock, self.send) = (url, screen, clock, send) }
+        init(_ url: URL, _ screen: PlatformVideoSurface, _ clock: StandInClock, _ send: @escaping (PlatformMoviePlaybackEvent) -> Void) { (self.url, self.screen, self.clock, self.send) = (url, screen, clock, send) }
 
         var isRunning: Bool { startedAt != nil }
-        var time: Double { min(duration, position + (startedAt.map { clock.time - $0 } ?? 0)) }
+        var time: Double { min(duration, position + (startedAt.map { clock.now - $0 } ?? 0)) }
 
         func getReady(_ duration: Double = 10) {
             self.duration = duration
@@ -36,7 +29,7 @@ final class PortableMediaPlayerTests: XCTestCase {
 
         func play() {
             guard startedAt == nil else { return }
-            startedAt = clock.time
+            startedAt = clock.now
             end = clock.schedule(duration - position) { [weak self] in
                 self?.pause()
                 self?.send(.ended)
@@ -59,33 +52,8 @@ final class PortableMediaPlayerTests: XCTestCase {
         func close() { isClosed = true }
     }
 
-    private final class Clock {
-        private(set) var time = 0.0
-        private var plans: [(id: Int, due: Double, work: () -> Void)] = []
-        private var last = 0
-
-        var isIdle: Bool { plans.isEmpty }
-
-        func schedule(_ delay: Double, _ work: @escaping () -> Void) -> PlatformObservation {
-            last += 1
-            let id = last
-            plans.append((id, time + delay, work))
-            return PlatformBlockObservation { [weak self] in self?.plans.removeAll { $0.id == id } }
-        }
-
-        func run(_ seconds: Double) {
-            let end = time + seconds
-            while let next = plans.min(by: { ($0.due, $0.id) < ($1.due, $1.id) }), next.due <= end + 1e-9 {
-                plans.removeAll { $0.id == next.id }
-                time = max(time, next.due)
-                next.work()
-            }
-            time = end
-        }
-    }
-
     private final class Bench {
-        let clock = Clock(), surface = Surface(), queue = DispatchQueue(label: "media-player-bench")
+        let clock = StandInClock(), surface = StandInScreen(), queue = DispatchQueue(label: "media-player-bench")
         var movies: [Movie] = []
         var refuses = false
         private(set) lazy var player: PortableMediaPlayer = make()
@@ -137,7 +105,7 @@ final class PortableMediaPlayerTests: XCTestCase {
         XCTAssertFalse(bench.player.isPlaying)
         bench.clock.run(1)
         XCTAssertEqual(bench.ends, 1)
-        XCTAssertTrue(bench.clock.isIdle)
+        XCTAssertTrue(bench.clock.timers.isEmpty)
     }
 
     func testAFilmThatIsStillOpeningStartsWhenItIsReady() {
@@ -261,7 +229,7 @@ final class PortableMediaPlayerTests: XCTestCase {
         XCTAssertFalse(bench.player.isLoaded || bench.player.isPlaying)
         XCTAssertTrue(bench.movie.isClosed)
         XCTAssertEqual(bench.ends, 0)
-        XCTAssertTrue(bench.clock.isIdle)
+        XCTAssertTrue(bench.clock.timers.isEmpty)
     }
 
     func testObserversHearTheTimeWhileItPlaysAndAfterAJump() {
@@ -289,7 +257,7 @@ final class PortableMediaPlayerTests: XCTestCase {
         XCTAssertEqual(times.count, 6)
         quick.cancel()
         bench.player.pause()
-        XCTAssertTrue(bench.clock.isIdle)
+        XCTAssertTrue(bench.clock.timers.isEmpty)
     }
 
     func testEveryChangeOfThePlayStateIsReportedOnce() throws {
@@ -384,7 +352,7 @@ final class PortableMediaPlayerTests: XCTestCase {
         bench.clock.run(8)
         XCTAssertEqual(count, 3)
         XCTAssertFalse(bench.player.isLoaded)
-        XCTAssertTrue(bench.clock.isIdle)
+        XCTAssertTrue(bench.clock.timers.isEmpty)
     }
 
     func testAnObserverThatIsCancelledByAnotherHearsNothingMore() {
@@ -473,9 +441,9 @@ final class PortableMediaPlayerTests: XCTestCase {
         let bench = Bench()
         XCTAssertTrue(bench.player.videoLayer === bench.surface)
         bench.player.setAspectFill(false)
-        XCTAssertFalse(bench.surface.fills)
+        XCTAssertEqual(bench.surface.fills, false)
         bench.player.videoGravity = .resizeAspectFill
-        XCTAssertTrue(bench.surface.fills)
+        XCTAssertEqual(bench.surface.fills, true)
     }
 
     func testAPlayerThatIsGoneClosesItsFilm() {
@@ -522,7 +490,7 @@ final class PortableMediaPlayerTests: XCTestCase {
         XCTAssertEqual(bench.movies.count, 1)
         loop = nil
         bench.clock.run(5)
-        XCTAssertTrue(bench.clock.isIdle)
+        XCTAssertTrue(bench.clock.timers.isEmpty)
     }
 
     func testALoopWithoutARangePlaysTheWholeFilm() {

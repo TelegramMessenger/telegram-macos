@@ -16,6 +16,8 @@ import FoundationUtils
 import TelegramCore
 import TelegramTheme
 import ThemeSettings
+import ThemeTestSupport
+import UITestSupport
 import XCTest
 @testable import GroupCallScreenUI
 
@@ -25,14 +27,9 @@ final class GroupCallCompactionTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
         System.updateScaleFactor(2)
-        let pixel = LoomRaster.image(in: NSSize(width: 4, height: 4).bounds, scale: System.backingScale, flipped: true, space: deviceColorSpace, draw: { _ in })!
-        for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand"] where NSImage(named: name) == nil {
-            let named = NSImage(cgImage: pixel, size: NSSize(width: 4, height: 4))
-            named.setName(name)
-        }
+        ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand"].filter { NSImage(named: $0) == nil }.forEach(TestImages.install)
 #endif
-        let appTheme = generateTheme(palette: darkPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
-        telegramUpdateTheme(appTheme, window: nil, animated: false)
+        TestTheme.install(darkPalette)
     }()
 
     override func setUp() {

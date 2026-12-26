@@ -199,7 +199,7 @@ final class MediaPlayerSurfaceTests: XCTestCase {
     }
 
     func testOpeningFrameRemainsCurrentUntilAudioStarts() throws {
-        let renderer = MediaPlayerAudioRenderer(playAndRecord: false, forceAudioToSpeaker: false, baseRate: 1, volume: 0, updatedRate: {}, audioPaused: {})
+        let renderer = MediaPlayerAudioRenderer(baseRate: 1, volume: 0, updatedRate: {})
         defer { renderer.stop() }
         let start = CMTime(value: 7, timescale: 1)
         renderer.start()

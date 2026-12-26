@@ -1,6 +1,7 @@
 import Foundation
 import FoundationUtils
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
@@ -18,10 +19,10 @@ enum NewsSearchResults: Equatable {
     }
 }
 
-func newsSearchResults(service: any NewsFeedService, query: String, limit: Int32, delay interval: Double) -> Signal<NewsSearchResults, NoError> {
+func newsSearchResults(context: any AccountContextProtocol, query: String, limit: Int32, delay interval: Double) -> Signal<NewsSearchResults, NoError> {
     return (Signal<[EngineFeedEntry]?, NoError>.complete()
     |> delay(interval, queue: .mainQueue())
-    |> then(service.search(query: query, limit: limit)))
+    |> then(context.engine.feed.searchForYouPosts(query: query, limit: limit)))
     |> mapToSignal { entries -> Signal<NewsSearchResults, NoError> in
         guard let entries else {
             return .single(.failed(query: query))
@@ -29,7 +30,7 @@ func newsSearchResults(service: any NewsFeedService, query: String, limit: Int32
         if entries.isEmpty {
             return .single(.posts(query: query, posts: []))
         }
-        return newsSearchPosts(service: service, entries: entries)
+        return newsSearchPosts(context: context, entries: entries)
         |> map { .posts(query: query, posts: $0) }
     }
 }

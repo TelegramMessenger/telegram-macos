@@ -11,6 +11,7 @@ import LoomUI
 import PlatformServices
 import Postbox
 import SwiftSignalKit
+import TelegramCallsCore
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
@@ -20,7 +21,7 @@ import ThemeTestSupport
 import XCTest
 @testable import InputDataUI
 
-final class WiredShared: AppShared, SharedAccountContextProtocol {
+final class WiredShared: AppShared, CallHost {
     private(set) var switched: [AccountRecordId] = []
     var appEncryptionValue: AppEncryptionParameters { fatalError() }
     var callStatusBarMenuItems: (() -> [ContextMenuItem])?

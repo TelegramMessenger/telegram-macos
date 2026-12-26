@@ -82,7 +82,7 @@ extension ChatLoomDrawnWebpage {
                 let badge = CGRect(x: rect.maxX - badgeSize.width - durationInset, y: rect.maxY - badgeSize.height - durationInset,
                                    width: badgeSize.width, height: badgeSize.height)
                 let badgeName = store("\(imagePrefix)dur:\(token):\(duration.size.width)x\(duration.size.height):\(content.duration ?? 0)", .duration(duration))
-                guard chrome.element(.source("wpDuration", badgeName, badge, mode: "stretch")) else { return false }
+                guard chrome.element(.source("wpDuration", badgeName, badge)) else { return false }
             }
             if let count = layout.mediaCount, layout.groupLayout == nil {
                 guard ChatLoomDrawnWebpageMedia.addCount(count, image: rect, to: &chrome) else { return false }
@@ -96,7 +96,7 @@ extension ChatLoomDrawnWebpage {
             guard ChatLoomDrawnChrome.valid(rect) else { return false }
             let context = layout.context
             let signal: (CGFloat) -> Signal<ImageDataTransformation, NoError> = { scale in
-                crossplatformPreview(accountContext: context, palette: palette, wallpaper: wallpaper, mode: .thumbnail, scale: scale)
+                crossplatformPreview(accountContext: context, palette: palette, wallpaper: wallpaper, scale: scale)
             }
             let name = store("\(imagePrefix)theme:\(token):\(content.hash):\(argumentsToken(arguments))", .transform(signal: signal, arguments: arguments))
             guard chrome.element(.source("wpImage", name, rect, mode: "stretch")) else { return false }
@@ -135,7 +135,7 @@ extension ChatLoomDrawnWebpage {
         return false
     }
 
-    static func add(_ layout: WPLayout, frame: CGRect, message: Message, host: ChatLoomWebpageHost, scale _: CGFloat, drawsPattern: Bool = true, to chrome: inout ChatLoomDrawnChrome) -> Bool {
+    static func add(_ layout: WPLayout, frame: CGRect, message: Message, host: ChatLoomWebpageHost, drawsPattern: Bool = true, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard ChatLoomDrawnChrome.valid(frame) else { return false }
         let activity = layout.presentation.activity
         guard let bar = ChatLoomReplyBar(colors: activity, frame: CGRect(x: 0, y: 0, width: 3, height: frame.height)) else { return false }
@@ -274,7 +274,7 @@ extension ChatLoomDrawnWebpageMedia {
             return addRoundVideo(file, parameters: parameters, parent: previewParent(layout.parent), account: account, rect: rect, token: token,
                                  player: autoplays(parameters, parent: layout.parent) ? "round.\(token)" : nil, to: &chrome)
         case let .voice(file, parameters):
-            guard addVoice(file, parameters: parameters, layout: layout, rect: rect, token: token, to: &chrome) else { return false }
+            guard addVoice(file, parameters: parameters, layout: layout, rect: rect, to: &chrome) else { return false }
         case let .document(file, parameters):
             guard addDocument(file, parameters: parameters, layout: layout, rect: rect, token: token, to: &chrome) else { return false }
         case let .music(file, parameters):
@@ -360,11 +360,11 @@ extension ChatLoomDrawnWebpageMedia {
     }
 
     static func addDocument(_ file: TelegramMediaFile, parameters: ChatFileLayoutParameters, layout: WPMediaLayout, rect: CGRect, token: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
-        addDocument(file, parameters: parameters, parent: layout.parent, context: layout.context, approximate: layout.approximateSynchronousValue,
+        addDocument(file, parameters: parameters, parent: layout.parent, context: layout.context,
                     rect: rect, token: token, slot: "wp", id: "wp", to: &chrome)
     }
 
-    static func addDocument(_ file: TelegramMediaFile, parameters: ChatFileLayoutParameters, parent: Message, context: any AccountContextProtocol, approximate: Bool,
+    static func addDocument(_ file: TelegramMediaFile, parameters: ChatFileLayoutParameters, parent: Message, context: any AccountContextProtocol,
                             rect: CGRect, token: String, slot: String, id: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let name = parameters.name else { return false }
         let hasThumb = !file.previewRepresentations.isEmpty
@@ -383,9 +383,8 @@ extension ChatLoomDrawnWebpageMedia {
         }
         let nameFrame = CGRect(x: rect.minX + leftInset, y: rect.minY + (hasThumb ? center - name.size.height - 2 : 1), width: name.size.width, height: name.size.height)
         guard ChatLoomDrawnChrome.valid(nameFrame),
-              chrome.element(.source(id + "FileName", textNodeName(name, token: "fname:\(token)"), nameFrame, mode: "stretch")) else { return false }
-        return ChatLoomDrawnRichMediaStatus.addFile(file, parameters: parameters, message: parent, slot: slot, rect: rect, id: id + "File",
-                                                    approximate: approximate, to: &chrome)
+              chrome.element(.source(id + "FileName", textNodeName(name, token: "fname:\(token)"), nameFrame)) else { return false }
+        return ChatLoomDrawnRichMediaStatus.addFile(file, parameters: parameters, message: parent, slot: slot, rect: rect, id: id + "File", to: &chrome)
     }
 
     static func addGroup(_ layout: WPArticleLayout, group: GroupedLayout, origin: CGPoint, token: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
@@ -456,7 +455,7 @@ extension ChatLoomDrawnWebpageMedia {
                     guard ChatLoomDrawnRichMediaStatus.addVoice(file, parameters: voice, message: parent, slot: slot, rect: frame,
                                                                 id: "wpGroupVoice\(index)", to: &chrome) else { return false }
                 } else if let document = parameters as? ChatFileLayoutParameters {
-                    guard addDocument(file, parameters: document, parent: parent, context: layout.context, approximate: layout.approximateSynchronousValue,
+                    guard addDocument(file, parameters: document, parent: parent, context: layout.context,
                                       rect: frame, token: itemToken, slot: slot, id: "wpGroup\(index)", to: &chrome) else { return false }
                 } else {
                     return false

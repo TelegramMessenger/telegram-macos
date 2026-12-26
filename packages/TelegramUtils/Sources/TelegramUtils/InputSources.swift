@@ -20,7 +20,7 @@ public final class InputSources {
         return _inputSource.get() |> distinctUntilChanged
     }
 
-    public func searchEmoji(postbox _: Postbox, engine: TelegramEngine, sharedContext: any SharedAccountContextProtocol, query: String, completeMatch: Bool, checkPrediction: Bool) -> Signal<[String], NoError> {
+    public func searchEmoji(engine: TelegramEngine, sharedContext: any SharedAccountContextProtocol, query: String, completeMatch: Bool, checkPrediction: Bool) -> Signal<[String], NoError> {
         combineLatest(value, baseAppSettings(accountManager: sharedContext.accountManager)) |> mapToSignal { sources, settings in
             guard settings.predictEmoji || !checkPrediction else { return .single([]) }
             let query = normalizedEmojiKeywordQuery(query)

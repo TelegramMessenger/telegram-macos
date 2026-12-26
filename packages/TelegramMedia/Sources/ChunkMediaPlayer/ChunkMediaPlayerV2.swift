@@ -38,7 +38,7 @@ public final class ChunkMediaPlayerV2 {
             public let userContentType: MediaResourceUserContentType
             public let fetchAutomatically: Bool
             
-            public init(postbox: Postbox, size: Int64, reference: MediaResourceReference, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, statsCategory _: MediaResourceStatsCategory, fetchAutomatically: Bool) {
+            public init(postbox: Postbox, size: Int64, reference: MediaResourceReference, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, fetchAutomatically: Bool) {
                 self.postbox = postbox
                 self.size = size
                 self.reference = reference
@@ -56,7 +56,7 @@ public final class ChunkMediaPlayerV2 {
     public struct MediaDataReaderParams {
         public var appliesContentFilter: Bool
         
-        public init(useV2Reader _: Bool, appliesContentFilter: Bool = true) {
+        public init(appliesContentFilter: Bool = true) {
             self.appliesContentFilter = appliesContentFilter
         }
     }
@@ -282,7 +282,7 @@ public final class ChunkMediaPlayerV2 {
             self.source = ChunkMediaPlayerExternalSourceImpl(partsState: partsState)
         case let .directFetch(resource):
             self.source = ChunkMediaPlayerExternalSourceImpl(partsState: .never())
-            let player = MediaPlayer(postbox: resource.postbox, userLocation: resource.userLocation, userContentType: resource.userContentType, reference: resource.reference, streamable: true, video: video, preferSoftwareDecoding: false, playAutomatically: playAutomatically, enableSound: enableSound, baseRate: baseRate, volume: volume, fetchAutomatically: resource.fetchAutomatically, playAndRecord: playAndRecord, keepAudioSessionWhilePaused: keepAudioSessionWhilePaused, isolateDecoder: true, resourceSize: resource.size)
+            let player = MediaPlayer(postbox: resource.postbox, userLocation: resource.userLocation, userContentType: resource.userContentType, reference: resource.reference, streamable: true, video: video, preferSoftwareDecoding: false, playAutomatically: playAutomatically, enableSound: enableSound, baseRate: baseRate, volume: volume, fetchAutomatically: resource.fetchAutomatically, playAndRecord: playAndRecord, resourceSize: resource.size)
             self.isolatedDirectPlayer = player
             self.sampleSynchronizer = nil
             player.attachPlayerSurface(playerNode)
@@ -739,7 +739,7 @@ public final class ChunkMediaPlayerV2 {
         self.updateInternalState()
     }
 
-    public func togglePlayPause(faded _: Bool) {
+    public func togglePlayPause() {
         guard !hasFailed else { return }
         if let player = isolatedDirectPlayer { player.togglePlayPause(); return }
         if !self.isPlaying && self.stoppedAtEnd {

@@ -56,7 +56,7 @@ extension ChatController {
                 self?.chatInteraction.update { current in
                     current.updatedSearchMode(.init(inSearch: true))
                 }
-                self?.genericView.applySearchResponder()
+                self?.genericView.header.applySearchResponder()
             }
             actions["createTopic"] = { [weak self] in
                 self?.chatInteraction.updateChatLocationThread(Message.newTopicThreadId)
@@ -317,7 +317,7 @@ extension ChatController {
                 if data.isMonoforumPost || data.peerId == context.peerId {
                     peerId = PeerId(data.threadId)
                 } else {
-                    threadInfo = ThreadInfo(message: data, isChannelPost: false, isMonoforumPost: data.isMonoforumPost, isEmpty: false, contextHolder: chatLocationContextHolder)
+                    threadInfo = ThreadInfo(message: data, isChannelPost: false, isMonoforumPost: data.isMonoforumPost, contextHolder: chatLocationContextHolder)
                 }
             }
             navigationController?.modal?.close()

@@ -217,9 +217,7 @@ public func updateInAppNotificationSettingsInteractively(accountManager: Account
 }
 
 public func appNotificationSettings(accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<InAppNotificationSettings, NoError> {
-    return accountManager.sharedData(keys: [ApplicationSharedPreferencesKeys.inAppNotificationSettings]) |> map { view in
-        return view.entries[ApplicationSharedPreferencesKeys.inAppNotificationSettings]?.get(InAppNotificationSettings.self) ?? InAppNotificationSettings.defaultSettings
-    }
+    return accountManager.observeSetting(ApplicationSharedPreferencesKeys.inAppNotificationSettings, default: InAppNotificationSettings.defaultSettings)
 }
 public func globalNotificationSettings(postbox: Postbox) -> Signal<GlobalNotificationSettingsSet, NoError> {
     return postbox.preferencesView(keys: [PreferencesKeys.globalNotifications]) |> map { view in

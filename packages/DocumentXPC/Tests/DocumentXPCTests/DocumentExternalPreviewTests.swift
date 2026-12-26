@@ -89,7 +89,7 @@ final class DocumentExternalPreviewTests: XCTestCase {
         XCTAssertFalse(validate(header + [4, 0, 0, 128, 127, 0, 0, 0, 0]))
         for bytes in [Data(), Data(repeating: 255, count: 8), Data([1, 0, 0, 0, 1, 0, 0, 0, 255])] {
             let input = DocumentFaviconInput(data: bytes, size: CGSize(width: 90, height: 90), scale: 2, allowSVG: true)
-            XCTAssertNil(DocumentNativeParser.parse(data: DocumentWire.encode(input) ?? Data(), kind: .preparedSVG))
+            XCTAssertNil(DocumentParser.reply(to: .preparedSVG, data: DocumentWire.encode(input) ?? Data()))
         }
     }
 

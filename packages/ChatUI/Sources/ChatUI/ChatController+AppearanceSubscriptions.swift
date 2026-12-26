@@ -9,14 +9,10 @@ extension ChatController {
         let context = self.context
         let peerId = self.chatLocation.peerId
 
-        if !context.window.hasEditableTextResponder {
-            self.genericView.inputView.makeFirstResponder()
-        }
-
         if let window = window {
             selectTextController.initializeHandlers(for: window, chatInteraction:chatInteraction)
         }
-        _ = context.window.makeFirstResponder(genericView.inputView.textView.responder)
+        if !hasCaretInOtherField { _ = context.window.makeFirstResponder(genericView.inputView.textView.responder) }
 
         let subscriptions = DisposableSet()
         run(.appearance, subscriptions)

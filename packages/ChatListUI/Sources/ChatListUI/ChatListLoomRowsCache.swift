@@ -111,24 +111,7 @@ extension ChatListLoomRows {
         let pending: Bool
         let hideContent: Bool
         let autohide: Autohide?
-        let delta: Delta?
-
-        init(head: [Value], pinned: [Value], rest: [Value], pinnedKeys: [String], entries: [String: AppearanceWrapperEntry<UIChatListEntry>], legacy: [String: ChatListRow], peers: [Peer], keys: [String], preload: [ChatHistoryPreloadItem], refreshAt: Double, pending: Bool, hideContent: Bool, autohide: Autohide?, delta: Delta? = nil) {
-            self.head = head
-            self.pinned = pinned
-            self.rest = rest
-            self.pinnedKeys = pinnedKeys
-            self.entries = entries
-            self.legacy = legacy
-            self.peers = peers
-            self.keys = keys
-            self.preload = preload
-            self.refreshAt = refreshAt
-            self.pending = pending
-            self.hideContent = hideContent
-            self.autohide = autohide
-            self.delta = delta
-        }
+        var delta: Delta?
     }
 
     struct Autohide: Equatable {

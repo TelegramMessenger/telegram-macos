@@ -5,14 +5,13 @@
 @_exported import LoomSignalBridge
 typealias Window = PortableWindow
 #endif
-import ColorPalette
+import ThemeTestSupport
+import UITestSupport
 import InAppSettings
 import Colors
 import LoomCore
 import LoomUI
 import PlatformServices
-import TelegramTheme
-import ThemeSettings
 
 #if canImport(AppKit)
 typealias LoomHostedView = NSView
@@ -29,45 +28,18 @@ let wheelNotch = DesktopInputEvent(typeMask: PlatformEventKind.scroll.mask, kind
 #endif
 
 enum UITestBootstrap {
-    #if canImport(AppKit)
-    private static var retained: [NSImage] = []
-    #endif
     private static let installed: Void = {
         #if canImport(AppKit)
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
-        #endif
-        System.updateScaleFactor(2)
-        System.liquidGlass = false
-        #if canImport(AppKit)
-        for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand", "Icon_CopyCode"] {
-            let image = stub(name)
-            _ = image.setName(name)
-            retained.append(image)
-        }
+        TestImages.installSearchAndQuote()
         #else
-        let texts = LoomUIContext(theme: .light, localize: { $0 }).makeEnvironment() as? LoomSpanTextLayout
-        for name in ["text.measure", "text.size"] {
-            LoomStandardLibrary.environmentQueries[name] = { args, environment in
-                (environment as? LoomSpanTextLayout ?? texts).flatMap { LoomTextMeasure.hostMeasurement(name, args, layout: $0) } ?? .null
-            }
-        }
+        TestText.installMeasurement()
         #endif
-        telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), window: nil, animated: false)
+        TestTheme.scaledOnce
     }()
 
     static func install() { _ = installed }
-
-    #if canImport(AppKit)
-    private static func stub(_ name: String) -> NSImage {
-        let offset = CGFloat((name.unicodeScalars.reduce(5381) { ($0 &* 33) &+ Int($1.value) } & 0x7fffffff) % 12)
-        return NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
-            PlatformColor.black.nsColor.setFill()
-            NSRect(x: offset, y: 0, width: 4, height: rect.height).fill()
-            return true
-        }
-    }
-    #endif
 
     static func window(_ size: CGSize) -> Window {
         #if canImport(AppKit)

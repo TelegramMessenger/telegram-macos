@@ -65,7 +65,6 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
     private var readerPane: (() -> NSSize?)?
 
     private lazy var unloadTimer = NewsDeadlineTimer { [weak self] in self?.unload() }
-    public convenience init(_ context: Context) { self.init(context, service: makeNewsFeedService(context: context)) }
 
     public func makeStandaloneFeed() -> NewsPaneSession {
         let feed = NewsPaneSession(context)
@@ -75,9 +74,9 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
         return feed
     }
 
-    init(_ context: Context, service: any NewsFeedService) {
+    public init(_ context: Context) {
         self.context = context
-        model = NewsFeedModel(context: context, service: service)
+        model = NewsFeedModel(context: context)
     }
 
     deinit { keyWindow.dispose() }

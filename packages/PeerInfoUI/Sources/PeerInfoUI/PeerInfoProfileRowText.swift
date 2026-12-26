@@ -101,8 +101,7 @@ final class PeerInfoSectionTextItem: PeerInfoRowItem {
     static func makeValueLayout(_ content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape) -> (layout: LoomHostTextLayout?, codeHeaders: [CodeHeader]) {
         let caption = LoomCaptionSurface.Presentation()
         caption.spoilersVisible = true
-        let surface = LoomCaptionSurface(content: content, shape: shape, presentation: caption,
-                                         usesNativeBlockArtwork: true, includesLinks: true)
+        let surface = LoomCaptionSurface(content: content, shape: shape, presentation: caption, includesLinks: true)
         return surface.value(content, shape: shape, emojiId: InlineStickerItem.loomEmojiId)
     }
 }

@@ -5,13 +5,14 @@ import LoomCore
 import LoomUI
 import TelegramTheme
 import LoomAppKit; import Colors
+import UITestSupport
 import XCTest
 @testable import LockdownDialogs
 @testable import LockdownMode
 
 final class LockdownConfirmationSliderTests: XCTestCase {
     func testThumbInkMatchesTheLegacyHSBBlend() throws {
-        AlertsTestTheme.installIfNeeded()
+        _ = TestTheme.systemGlassOnce
         let loom = LoomTheme(colors: ["accent": theme.colors.accent.cgColor, "redUI": theme.colors.redUI.cgColor], isDark: false)
         let start = try XCTUnwrap(theme.colors.accent.nsColor.usingColorSpace(.sRGB))
         let end = try XCTUnwrap(theme.colors.redUI.nsColor.usingColorSpace(.sRGB))
@@ -40,7 +41,7 @@ final class LockdownConfirmationSliderTests: XCTestCase {
     }
 
     func testLockdownModeTurnsOffOnlyAfterItsConfirmation() throws {
-        AlertsTestTheme.installIfNeeded()
+        _ = TestTheme.systemGlassOnce
         let suite = "LockdownDialogsTests-\(UUID().uuidString)", stored = LockdownMode.defaults
         LockdownMode.defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { LockdownMode.defaults.removePersistentDomain(forName: suite); LockdownMode.defaults = stored }

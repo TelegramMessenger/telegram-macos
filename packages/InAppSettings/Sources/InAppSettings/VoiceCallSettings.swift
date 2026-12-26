@@ -165,7 +165,5 @@ public func updateVoiceCallSettingsSettingsInteractively(accountManager: Account
 
 
 public func voiceCallSettings(_ accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<VoiceCallSettings, NoError>  {
-    return accountManager.sharedData(keys: [ApplicationSharedPreferencesKeys.voiceCallSettings]) |> map { view in
-        return view.entries[ApplicationSharedPreferencesKeys.voiceCallSettings]?.get(VoiceCallSettings.self) ?? VoiceCallSettings.defaultSettings
-    }
+    return accountManager.observeSetting(ApplicationSharedPreferencesKeys.voiceCallSettings, default: VoiceCallSettings.defaultSettings)
 }

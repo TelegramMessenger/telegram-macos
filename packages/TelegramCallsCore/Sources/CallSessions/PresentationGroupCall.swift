@@ -191,7 +191,7 @@ public final class AccountGroupCallContextCacheImpl {
 
         private let leaveDisposables = DisposableSet()
         
-        public func get(account: Account, engine: TelegramEngine, peerId: PeerId, isChannel _: Bool, call: EngineGroupCallDescription, isMuted: Bool, e2eContext: ConferenceCallE2EContext?) -> AccountGroupCallContextImpl.Proxy {
+        public func get(account: Account, engine: TelegramEngine, peerId: PeerId, call: EngineGroupCallDescription, isMuted: Bool, e2eContext: ConferenceCallE2EContext?) -> AccountGroupCallContextImpl.Proxy {
             let key = Key(account: ObjectIdentifier(account), call: call.id)
             let result: Record
             if let current = self.contexts[key] {
@@ -709,7 +709,7 @@ open class GroupCallSession {
         
         if let initialCall = initialCall, let peerId {
             let temporaryParticipantsContext = AccountGroupCallContextCacheImpl.shared.impl.syncWith({ impl in
-                impl.get(account: account, engine: engine, peerId: peerId, isChannel: isChannel, call: initialCall.description, isMuted: initialOutput.isMuted, e2eContext: self.e2eContext)
+                impl.get(account: account, engine: engine, peerId: peerId, call: initialCall.description, isMuted: initialOutput.isMuted, e2eContext: self.e2eContext)
             })
             self.switchToTemporaryParticipantsContext(sourceContext: temporaryParticipantsContext.context.participantsContext, oldMyPeerId: self.joinAsPeerId)
         } else {

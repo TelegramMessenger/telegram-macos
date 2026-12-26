@@ -6,6 +6,7 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
+import UITestSupport
 import XCTest
 #if os(macOS)
 import LoomAppKit
@@ -31,7 +32,7 @@ final class LockdownSettingsTests: XCTestCase {
     private lazy var settings = LockdownDialogsLoomScreens.settings(restrict: { [unowned self] in restricted.append(LockdownMode.effectiveRule(for: .rareImageFormats)) }) { [unowned self] _ in window }
 
     override func setUpWithError() throws {
-        AlertsTestTheme.installIfNeeded()
+        _ = TestTheme.systemGlassOnce
         InputDataUIHooks.install(mainWindow: { [unowned self] in window }, loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: .telegram(theme.colors, nextIcon: nil), localize: { $0 }) } })
         LockdownMode.defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         LockdownMode.setRule(.allow, for: .rareImageFormats)

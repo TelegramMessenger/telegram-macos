@@ -20,7 +20,7 @@ public struct InstantPageMathRenderResult {
     public let size: CGSize
     public let ascent: CGFloat
     public let descent: CGFloat
-    public init(image: LoomImage, size: CGSize, width _: CGFloat, ascent: CGFloat, descent: CGFloat) {
+    public init(image: LoomImage, size: CGSize, ascent: CGFloat, descent: CGFloat) {
         self.image = image
         self.size = size
         self.ascent = ascent
@@ -54,6 +54,6 @@ private func makeInstantPageMathAttachment(latex: String, fontSize: CGFloat, tex
     let formula = authoring ? MTMathRenderer.renderForAuthoring(latex: latex, fontSize: fontSize, mode: mode)
         : MTMathRenderer.render(latex: latex, fontSize: fontSize, mode: mode)
     guard let formula, let pixels = formula.drawing.raster(scale: System.backingScale, color: textColor.sRGB)?.cgImage else { return nil }
-    return InstantPageMathAttachment(rendered: InstantPageMathRenderResult(image: LoomImage(pixels, size: formula.size), size: formula.size, width: formula.width,
+    return InstantPageMathAttachment(rendered: InstantPageMathRenderResult(image: LoomImage(pixels, size: formula.size), size: formula.size,
                                                                            ascent: formula.ascent, descent: formula.descent))
 }

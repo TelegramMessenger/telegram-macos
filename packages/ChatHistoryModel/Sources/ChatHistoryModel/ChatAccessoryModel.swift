@@ -159,7 +159,7 @@ open class ChatAccessoryModel {
     public var measuredHistoryHeader: ChatAccessoryHistoryText? { header?.measured }
     public var measuredHistoryMessage: ChatAccessoryHistoryText? { message?.measured }
 
-    public init(context: any AccountContextProtocol, presentation: ChatAccessoryPresentation? = nil, drawLine: Bool = true, usesHistoryText _: Bool = false) {
+    public init(context: any AccountContextProtocol, presentation: ChatAccessoryPresentation? = nil, drawLine: Bool = true) {
         self.context = context
         self.drawLine = drawLine
         _presentation = presentation

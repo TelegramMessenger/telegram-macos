@@ -11,9 +11,7 @@ final class CaptureProtectionTests: WindowTestCase {
     }
 
     func makeView(_ source: String) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), context: LoomUIContext(theme: .light, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: 300, height: 200))
-        return mountTestView(view, windows: &windows)
+        try mountTestView(testView(source, 300, 200, context: plainContext()), windows: &windows)
     }
 
     func waitForMask(_ l: CALayer) throws -> LoomCaptureMask {
@@ -89,9 +87,7 @@ final class CaptureProtectionTests: WindowTestCase {
     }
 
     func testProtectedElementIsNeverFlattened() throws {
-        let doc = try LoomCompiler.compile("VStack { Text(\"a\"); Rect().frame(width: 10, height: 10).preventsCapture() }", prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), context: LoomUIContext(theme: .light, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: 300, height: 200))
-        view.updateNow()
+        let view = try drawnTestView("VStack { Text(\"a\"); Rect().frame(width: 10, height: 10).preventsCapture() }", 300, 200, context: plainContext())
         func find(_ l: CALayer) -> Bool { l.mask is LoomCaptureMask.Placeholder || l.mask is LoomCaptureMask || (l.sublayers ?? []).contains(where: find) }
         XCTAssertTrue(find(try XCTUnwrap(view.layer)))
     }

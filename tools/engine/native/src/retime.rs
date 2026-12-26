@@ -1,7 +1,7 @@
 use std::{collections::VecDeque, f32::consts::TAU};
 
-const SLOWEST: f64 = 0.25;
-const FASTEST: f64 = 4.;
+pub(crate) const SLOWEST: f64 = 0.2;
+pub(crate) const FASTEST: f64 = 4.;
 
 pub(crate) struct Retime {
     channels: usize,
@@ -151,12 +151,12 @@ mod tests {
             fed += wanted;
             let _ = retime.stretched(speed, 480, &mut output);
         }
-        (output, fed)
+        (output, fed - retime.queued())
     }
 
     #[test]
     fn a_tone_keeps_its_pitch_and_takes_the_time_of_the_speed() {
-        for speed in [0.5, 0.8, 1.25, 1.5, 2., 3.] {
+        for speed in [0.2, 0.5, 0.8, 1.25, 1.5, 2., 3.] {
             let (output, fed) = run(speed, 4, 440., 2);
             let seconds = output.len() as f64 / 2. / 48_000.;
             assert!((seconds - 4.).abs() < 0.02, "{speed}: {seconds}");
@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn the_input_asked_for_is_enough_for_the_output_asked_for() {
-        for speed in [0.25, 0.7, 1., 1.3, 4.] {
+        for speed in [SLOWEST, 0.7, 1., 1.3, FASTEST] {
             let mut retime = Retime::new(44_100, 2);
             let mut output = Vec::new();
             for round in 0..60 {

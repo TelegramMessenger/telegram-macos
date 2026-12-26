@@ -7,9 +7,7 @@ import LoomTelegram
 
 final class HardEdgesTests: XCTestCase {
     func testHardEdgesTurnsEdgeAntialiasingOffOnTheViewsOwnLayerOnly() throws {
-        let doc = try LoomCompiler.compile("ZStack(alignment: .topLeading) { Rect().background(.accent).frame(width: 40, height: 20).hardEdges().id(\"hard\") Rect().background(.accent).frame(width: 40, height: 20).animation(duration: 0.2).id(\"soft\") }", prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: 100, height: 100))
-        view.updateNow()
+        let view = try drawnTestView("ZStack(alignment: .topLeading) { Rect().background(.accent).frame(width: 40, height: 20).hardEdges().id(\"hard\") Rect().background(.accent).frame(width: 40, height: 20).animation(duration: 0.2).id(\"soft\") }", 100, 100)
         var hard: Element?, soft: Element?
         view.runtime.root.forEachDescendant { e in
             if e.style.hardEdges { hard = e } else if e.kind == .rect { soft = e }
@@ -22,7 +20,7 @@ final class HardEdgesTests: XCTestCase {
     }
 
     func testImagesAndCheckboxesHaveNoEdgeAntialiasingLikeLegacyBackingLayers() throws {
-        let doc = try LoomCompiler.compile("""
+        let view = try testView("""
         state show = true
         state on = false
         VStack {
@@ -32,8 +30,7 @@ final class HardEdgesTests: XCTestCase {
             }
             Rect().background(.accent).frame(width: 40, height: 20).animation(duration: 0.2)
         }
-        """, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: 200, height: 200))
+        """, 200, 200)
         func layers() -> [CALayer] {
             view.updateNow()
             var out: [CALayer] = []

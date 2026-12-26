@@ -1,13 +1,17 @@
+import os
 import re
 import shlex
 import sys
 import tempfile
 import unittest
+from contextlib import ExitStack
+from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ffmpeg_windows as windows
+import calls_windows
 
 
 class FFmpegWindowsTests(unittest.TestCase):
@@ -91,7 +95,7 @@ class FFmpegWindowsTests(unittest.TestCase):
                     patch.object(windows, "TREES", {"ffmpeg": source}), patch.object(windows, "digests", return_value=("known",)), \
                     patch.object(windows, "visual_studio"), patch.object(windows, "clean_environment", return_value={"PATH": ""}), \
                     patch.object(windows, "compilers", return_value={}), patch.object(windows, "recipes", return_value={"ffmpeg": []}), \
-                    patch.object(windows.shutil, "which", return_value="tool"), patch.object(windows, "build", build), patch("builtins.print"):
+                    patch.object(windows.shutil, "which", return_value=str(root / "tool")), patch.object(windows, "build", build), patch("builtins.print"), patch.dict(os.environ):
                 with patch.object(windows.shutil, "copy", copy_then_stop), self.assertRaises(InterruptedError):
                     windows.main()
                 self.assertTrue((output / "include/libavutil/avutil.h").is_file())
@@ -105,12 +109,131 @@ class FFmpegWindowsTests(unittest.TestCase):
                 self.assertEqual(windows.stamp.saved(output), ["known"])
                 self.assertEqual((output / "include/libavutil/zz_after.h").read_text(), "another header")
 
+    def toolchain(self, folder, arch, *, swift=True, missing_swift_tool=None, target="aarch64-pc-windows-msvc"):
+        studio, swift_bin, git = (folder.resolve() / name for name in ("VisualStudio", "Swift", "Git"))
+        for directory in (studio, swift_bin, git / "cmd", git / "usr/bin"):
+            directory.mkdir(parents=True)
+        for directory, names in ((studio, windows.TOOLS), (swift_bin, ("swiftc", "clang", "clang-cl")), (git / "cmd", ("git",)), (git / "usr/bin", ("perl", "sh"))):
+            if directory == swift_bin and not swift:
+                continue
+            for name in names:
+                if directory != swift_bin or name != missing_swift_tool:
+                    (directory / (name + ".exe")).touch()
+        path = ";".join(str(directory) for directory in (studio, swift_bin, git / "cmd"))
+        output = folder / "output"
+        commands, builds = [], []
+        def which(name, path=None):
+            for directory in (path or os.environ["PATH"]).split(";"):
+                found = Path(directory) / (name + ".exe")
+                if found.is_file():
+                    return str(found)
+            return None
+        def probe(name, flag, *, env, **options):
+            self.assertFalse(builds)
+            commands.append((name, flag, env["PATH"], os.environ["PATH"]))
+            return SimpleNamespace(stdout=target if name == "clang" else f"Target: {target}\n")
+        def build(name, destination, known, env, actual_arch):
+            compilers = [Path(which(tool, env["PATH"])).parent for tool in ("clang", "clang-cl")]
+            builds.append((name, actual_arch, env["PATH"], os.environ["PATH"], compilers))
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        for replacement in (
+            patch.object(sys, "platform", "win32"),
+            patch.object(sys, "argv", ["ffmpeg_windows.py", str(output), "--arch", arch, "--jobs", "1"]),
+            patch.object(os, "pathsep", ";"),
+            patch.dict(os.environ, {"PATH": str(studio)}),
+            patch.object(windows, "visual_studio", return_value={"PATH": path}),
+            patch.object(windows, "digests", return_value=("new",)),
+            patch.object(calls_windows, "unix_path", return_value="/repo/perl"),
+            patch.object(calls_windows, "run", side_effect=probe),
+            patch.object(windows.shutil, "which", side_effect=which),
+            patch.object(windows, "build", side_effect=build),
+            patch("builtins.print"),
+        ):
+            stack.enter_context(replacement)
+        return stack, output, swift_bin, git / "usr/bin", commands, builds
+
+    def test_fresh_build_selects_swift_tools_and_native_arm64_before_building(self):
+        for arch in ("x64", "arm64"):
+            with self.subTest(arch=arch), tempfile.TemporaryDirectory() as folder:
+                stack, output, swift, unix, commands, builds = self.toolchain(Path(folder), arch)
+                with stack:
+                    windows.main()
+                    self.assertEqual(len(builds), 5)
+                    self.assertEqual({name for name, *_ in builds}, set(windows.RECIPES))
+                    self.assertTrue(all(actual_arch == arch for _, actual_arch, *_ in builds))
+                    self.assertTrue(all(compilers == [swift, swift] for *_, compilers in builds), builds)
+                    for _, _, child, parent, _ in builds:
+                        self.assertEqual(child, parent)
+                        self.assertEqual(Path(child.split(";")[0]), swift)
+                        self.assertIn(str(unix), child.split(";"))
+                    expected = [("clang", "-dumpmachine"), ("clang-cl", "--version")] if arch == "arm64" else []
+                    self.assertEqual([(name, flag) for name, flag, *_ in commands], expected)
+                    self.assertTrue(all(child == parent == builds[0][2] for _, _, child, parent in commands))
+
+    def test_missing_swift_fails_before_replacing_the_previous_build(self):
+        with tempfile.TemporaryDirectory() as folder:
+            stack, output, _, _, commands, builds = self.toolchain(Path(folder), "x64", swift=False)
+            with stack:
+                output.mkdir()
+                (output / windows.stamp.NAME).write_text("old")
+                (output / "keep").write_text("old files")
+                with self.assertRaisesRegex(SystemExit, "Swift for Windows toolchain"):
+                    windows.main()
+                self.assertEqual((output / "keep").read_text(), "old files")
+                self.assertEqual(windows.stamp.saved(output), ["old"])
+                self.assertEqual(commands, [])
+                self.assertEqual(builds, [])
+
+    def test_incomplete_swift_clang_pair_never_falls_back_to_visual_studio(self):
+        for arch in ("x64", "arm64"):
+            for missing in ("clang", "clang-cl"):
+                with self.subTest(arch=arch, missing=missing), tempfile.TemporaryDirectory() as folder:
+                    stack, output, _, _, commands, builds = self.toolchain(Path(folder), arch, missing_swift_tool=missing)
+                    with stack:
+                        output.mkdir()
+                        (output / windows.stamp.NAME).write_text("old")
+                        (output / "keep").write_text("old files")
+                        with self.assertRaisesRegex(SystemExit, "clang and clang-cl from the Swift for Windows toolchain"):
+                            windows.main()
+                        self.assertEqual((output / "keep").read_text(), "old files")
+                        self.assertEqual(windows.stamp.saved(output), ["old"])
+                        self.assertEqual(commands, [])
+                        self.assertEqual(builds, [])
+
+    def test_wrong_arm64_target_fails_before_replacing_the_previous_build(self):
+        with tempfile.TemporaryDirectory() as folder:
+            stack, output, _, _, commands, builds = self.toolchain(Path(folder), "arm64", target="x86_64-pc-windows-msvc")
+            with stack:
+                output.mkdir()
+                (output / windows.stamp.NAME).write_text("old")
+                (output / "keep").write_text("old files")
+                with self.assertRaisesRegex(SystemExit, "native ARM64 Swift clang and clang-cl"):
+                    windows.main()
+                self.assertEqual((output / "keep").read_text(), "old files")
+                self.assertEqual(windows.stamp.saved(output), ["old"])
+                self.assertEqual(len(commands), 2)
+                self.assertEqual(builds, [])
+
+    def test_current_build_does_not_query_or_require_a_toolchain(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "output"
+            header = output / "include/libavutil/avutil.h"
+            header.parent.mkdir(parents=True)
+            header.touch()
+            (output / windows.stamp.NAME).write_text("known")
+            with patch.object(sys, "platform", "win32"), patch.object(sys, "argv", ["ffmpeg_windows.py", str(output), "--arch", "arm64"]), \
+                    patch.object(windows, "digests", return_value=("known",)), patch.object(windows, "visual_studio") as studio:
+                windows.main()
+                studio.assert_not_called()
+            self.assertEqual(windows.stamp.saved(output), ["known"])
+
     def test_a_folder_outside_the_windows_code_page_can_hold_the_build(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder).resolve() / "\u041d"
             with patch.object(windows.sys, "platform", "win32"), patch.object(windows.sys, "argv", ["ffmpeg_windows.py", str(output), "--arch", "x64"]), \
                     patch.object(windows, "visual_studio"), patch.object(windows, "clean_environment", return_value={"PATH": ""}), \
-                    patch.object(windows.shutil, "which", return_value="tool"), patch.object(windows, "build"), patch("builtins.print"), \
+                    patch.object(windows.shutil, "which", return_value=str(output.parent / "tool")), patch.object(windows, "build"), patch("builtins.print"), patch.dict(os.environ), \
                     patch("io.text_encoding", lambda encoding, stacklevel=2: encoding or "cp1252"):
                 windows.main()
             self.assertIn(output.as_posix(), (output / "pkg-config").read_text(encoding="utf-8"))

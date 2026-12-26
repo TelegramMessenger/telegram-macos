@@ -114,7 +114,7 @@ extension ChatHistoryMediaModeTests {
         var replies: [MessageId] = []
         chat.interaction.setupReplyMessage = { message, _ in if let message { replies.append(message.id) } }
         for (index, (message, allowed)) in cases.enumerated() {
-            let entry = cardEntry(message), label = "case \(index)"
+            let entry = bubbleTestEntry(message, isRead: false), label = "case \(index)"
             let row = ChatLoomHistoryItems.message(CGSize(width: 460, height: 0), entry: entry, interaction: chat.interaction, presentation: theme)
             let actions = try XCTUnwrap(row as? ChatHistoryMessageRow, label).historyRowActions
             if !(message.media.first is TelegramMediaPoll) { XCTAssertEqual(row.accessibilityCustomActions?.contains { $0.name == L.voiceOver.messageContextReply }, allowed, label) }

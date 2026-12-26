@@ -1,5 +1,6 @@
 import Foundation
 @testable import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class PortableVideoMessageCaptureTests: XCTestCase {
@@ -7,7 +8,7 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
         let queue = DispatchQueue(label: "video-message-bench")
         let devices: StoryCameraBench.Devices
         let permissions: HeadlessCapturePermissions
-        let layer = StoryCameraBench.Surface()
+        let layer = StandInScreen()
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mp4").path
         var time: Int64 = 1_000_000_000
         var session: HeadlessCameraSession?
@@ -309,7 +310,7 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
     }
 
     func testMoviesJoinOnlyWhatMakesSense() {
-        let devices = StoryCameraBench.Devices([]), layer = StoryCameraBench.Surface(), queue = DispatchQueue(label: "movies")
+        let devices = StoryCameraBench.Devices([]), layer = StandInScreen(), queue = DispatchQueue(label: "movies")
         var joined: [[String]] = [], results: [Double?] = []
         let movies = PortableVideoMessageMovies(makeLayer: { layer }, devices: devices, permissions: HeadlessCapturePermissions(statuses: [:]), makeSession: { _ in nil }, makeWriter: { _, _ in nil },
                                                 join: { paths, range, path, completion in

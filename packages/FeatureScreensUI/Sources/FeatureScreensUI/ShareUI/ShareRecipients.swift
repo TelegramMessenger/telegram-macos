@@ -258,7 +258,7 @@ extension ShareHost {
                 update(self.itemsPayload(rows: sorted.map(self.aiRow)))
             }).dispose
         }
-        let predicateSig: Signal<ChatListFilterPredicate?, NoError> = (SidebarLoomScreens.host(context).filterPredicates(call) ?? .single({ _ in nil })) |> take(1) |> map { $0(filter) }
+        let predicateSig: Signal<ChatListFilterPredicate?, NoError> = ((context as? SidebarUIEnvironment).map { visibleFolderPredicates($0, account: context.account) } ?? .single({ _ in nil })) |> take(1) |> map { $0(filter) }
         let topIds = (share.additionTopItems?.items ?? []).map(\.peer.id)
         let fullSignal = combineLatest(predicateSig, visibility |> take(1))
             |> mapToSignal { [engine = context.engine] predicate, visibility in

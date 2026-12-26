@@ -163,7 +163,7 @@ def check(path, arch="x64"):
 def swift_first(path):
     swift = shutil.which("swiftc", path=path)
     if not swift or not Path(swift).is_absolute():
-        sys.exit("put the Swift for Windows toolchain on PATH before building the calls")
+        sys.exit("put the Swift for Windows toolchain on PATH before building")
     folder = Path(swift).parent
     if all(Path(shutil.which(name, path=path) or "").parent == folder for name in ("clang", "clang-cl")):
         return path

@@ -18,6 +18,7 @@ import LockdownDialogs
 import LoomCompiler
 import LoomCore
 import LoomNavigation
+import LoomTelegramAPI
 import LoomUI
 import LottiePlayer
 import PlatformServices
@@ -300,16 +301,14 @@ final class PageWiringTests: WiringTestCase {
         let singer = EnginePeer(TelegramUser(id: playing.peerId, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
         let song = makeCustomEmojiFile(id: 9, alt: "", pack: nil)
         let player = APProfileSavedController(context: playing, peer: singer, profileMusicContext: ProfileSavedMusicContext(account: playing.account, peerId: singer.id), selectedFile: song)
-        let scope = try XCTUnwrap(AudioPlaylistScope(LoomScreenArguments(account: playing, native: ["player": player, "profile": (singer, song)])))
-        let call = try call(from: playing)
-        _ = call.ownerScreen?.hostObject("audioPlaylist") { scope }
-        let search = FeatureLoomScreens.audioPlaylistHost(own).searchArtist
+        let page = try XCTUnwrap(AudioPlaylistPage(LoomScreenArguments(account: own, native: ["player": player, "profile": (singer, song)]))), call = try call(from: own)
+        func search(_ artist: String) throws { page.perform(try XCTUnwrap(LoomActionRequest(.audioPlaylistSearchArtist, [.string(artist)])), call: call) }
 
-        search(call, "Daft Punk")
+        try search("Daft Punk")
         playing.bindings = AccountContextBindings(rootNavigation: { [navigation] in navigation }, mainController: { LoomScreenHost() })
-        search(call, "Boards of Canada")
+        try search("Boards of Canada")
         own.bindings = playing.bindings
-        search(call, "Ignored")
+        try search("Ignored")
         XCTAssertEqual(shells.map { $0.searches.map(\.text) }, [["Daft Punk"], ["Boards of Canada"]])
         XCTAssertTrue(shells.allSatisfy { $0.searches.allSatisfy(\.animated) })
     }

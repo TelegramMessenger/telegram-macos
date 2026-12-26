@@ -29,9 +29,8 @@ extension LoomAppDataRead: AppDataOperation {
             guard case let .record(request) = rawRequest, let peer = request["peer"], let generation = request["generation"], case let .int(index) = generation, index >= 0,
                   peer == "" || LoomAppDataRead.peer.normalized([peer]) != nil else { return nil }
             return [["peer": peer, "generation": generation]]
-        case .audienceNames(let rawSession, let rawAudiences):
-            guard LoomAppDataRead.viewerStats.normalized([rawSession]) != nil,
-                  case let .record(groups) = rawAudiences, groups.keys.allSatisfy({ ["everyone", "contacts", "friends", "selected"].contains($0) }),
+        case .audienceNames(let rawAudiences):
+            guard case let .record(groups) = rawAudiences, groups.keys.allSatisfy({ ["everyone", "contacts", "friends", "selected"].contains($0) }),
                   groups.values.allSatisfy({ LoomAppData.peerIds($0, limit: 100_000) != nil }) else { return nil }
             return args
         case .limitUsage(_, let rawGroup):

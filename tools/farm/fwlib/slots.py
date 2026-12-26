@@ -10,9 +10,8 @@ import time
 from pathlib import Path
 
 from . import pins, vm
-from .host import CONFIG, HANDOVER, HOME, MAIN, SLOTS, STATE, TOOL, Failure, born, empty, free_gb, git, lock, out, remove, run, say, size_gb
+from .host import CONFIG, HANDOVER, HOME, MAIN, SLOTS, STATE, TOOL, XCODE, Failure, born, empty, free_gb, git, lock, out, remove, run, say, size_gb
 
-XCODE = "/Applications/Xcode.app/Contents/Developer"
 SAVE_FILE, SAVE_ALL = 50 << 20, 1 << 30
 DERIVED = HOME / "Library/Developer/Xcode/DerivedData"
 SHARED = [DERIVED / "ModuleCache.noindex", DERIVED / "SDKExplicitPrecompiledModules", HOME / "Library/Caches/org.swift.swiftpm/repositories",

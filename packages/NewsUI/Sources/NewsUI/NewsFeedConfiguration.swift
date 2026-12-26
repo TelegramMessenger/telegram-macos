@@ -1,4 +1,5 @@
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 
 let newsFeedAppConfigurationKey = "news_feed"
@@ -128,4 +129,17 @@ final class NewsFeedAccessCoordinator {
             effects.startFeeds()
         }
     }
+}
+
+public func isNewsFeedEnabled(context: any AccountContextProtocol) -> Bool {
+    return isNewsFeedEnabled(appConfiguration: context.appConfiguration, isPremium: context.isPremium)
+}
+
+public func newsFeedEnabled(context: any AccountContextProtocol) -> Signal<Bool, NoError> {
+    let live = newsFeedEnabled(engine: context.engine, peerId: context.peerId)
+    let current: Signal<Bool, NoError> = deferred {
+        return .single(isNewsFeedEnabled(context: context))
+    }
+    return (current |> then(live))
+    |> distinctUntilChanged
 }

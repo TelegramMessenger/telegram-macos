@@ -107,8 +107,8 @@ let package = Package(
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
-                .product(name: "TelegramUtils", package: "TelegramUtils"),
-                .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "InputView", package: "InputView"),
+                .product(name: "TelegramUtils", package: "TelegramUtils"), .product(name: "UITestSupport", package: "TelegramUtils"),
+                .product(name: "InputView", package: "InputView"),
             ],
             path: "Tests/ChatHistoryModelTests"),
     ]

@@ -23,7 +23,7 @@ func resolveChatMessageFileStatus(messageId: MessageId, file: TelegramMediaFile,
     return fetchStatus(category, messageId, file.resource)
 }
 
-public func chatMessageFileStatus(context: any AccountContextProtocol, message: Message, file: TelegramMediaFile, approximateSynchronousValue _: Bool = false, useVideoThumb: Bool = false) -> Signal<MediaResourceStatus, NoError> {
+public func chatMessageFileStatus(context: any AccountContextProtocol, message: Message, file: TelegramMediaFile, useVideoThumb: Bool = false) -> Signal<MediaResourceStatus, NoError> {
     return resolveChatMessageFileStatus(messageId: message.id, file: file, useVideoThumb: useVideoThumb) { category, messageId, resource in
         fetchStatus(context: context, category: category, messageId: messageId, resource: resource)
     }

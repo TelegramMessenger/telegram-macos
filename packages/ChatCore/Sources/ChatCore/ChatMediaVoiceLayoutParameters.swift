@@ -133,7 +133,7 @@ public class ChatMediaVoiceLayoutParameters : ChatMediaLayoutParameters {
     
     public var transcribeData: TranscribeData?
     
-    public init(showPlayer:@escaping(APController) -> Void, waveform:AudioWaveform?, duration: Double, isMarked _:Bool, isWebpage: Bool, resource: TelegramMediaResource, presentation: ChatMediaPresentation, media: Media, automaticDownload: Bool) {
+    public init(showPlayer:@escaping(APController) -> Void, waveform:AudioWaveform?, duration: Double, isWebpage: Bool, resource: TelegramMediaResource, presentation: ChatMediaPresentation, media: Media, automaticDownload: Bool) {
         self.showPlayer = showPlayer
         self.waveform = waveform
         self.isWebpage = isWebpage

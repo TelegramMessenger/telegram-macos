@@ -20,4 +20,31 @@ final class PlatformAllocatorTests: XCTestCase {
         XCTAssertEqual(last.count, 1000)
         #endif
     }
+
+    func testManyThreadsShareFewPoolsOfMemory() throws {
+        #if !os(Linux)
+        throw XCTSkip("only glibc keeps a pool of memory for each thread")
+        #else
+        guard ProcessInfo.processInfo.environment["FEW_POOLS"] != nil else {
+            setenv("FEW_POOLS", "4", 1)
+            let program = URL(fileURLWithPath: try FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/exe"))
+            let alone = try Process.run(program, arguments: ["PlatformLinuxTests.PlatformAllocatorTests/testManyThreadsShareFewPoolsOfMemory"])
+            alone.waitUntilExit()
+            return XCTAssertEqual(alone.terminationStatus, 0)
+        }
+        PlatformAllocator.shareFewPools()
+        let started = DispatchSemaphore(value: 0), end = DispatchSemaphore(value: 0)
+        for _ in 0 ..< 40 {
+            Thread.detachNewThread {
+                withExtendedLifetime([UInt8](repeating: 1, count: 1000)) { _ = (started.signal(), end.wait()) }
+            }
+        }
+        for _ in 0 ..< 40 { started.wait() }
+        let areas = try String(contentsOfFile: "/proc/self/maps", encoding: .utf8).split(separator: "\n").map { $0.split { " -".contains($0) } }
+        let ends = Set(areas.compactMap { UInt64($0[1], radix: 16) })
+        let pools = areas.compactMap { UInt64($0[0], radix: 16) }.filter { $0 % (64 << 20) == 0 && ends.contains($0 + (64 << 20)) }
+        for _ in 0 ..< 40 { end.signal() }
+        XCTAssertLessThanOrEqual(pools.count, 4)
+        #endif
+    }
 }

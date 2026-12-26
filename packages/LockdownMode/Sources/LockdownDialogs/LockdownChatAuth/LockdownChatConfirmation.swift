@@ -65,6 +65,6 @@ func authorizeLockdownChat(context: any AccountContextProtocol, peerId: PeerId, 
         let title = isBot ? L.lockdown.confirmOpenBotChatTitle : L.lockdown.chatConfirmationOpenNonContactChatTitle
         let information = isBot ? L.lockdown.confirmIsBot(name) : L.lockdown.chatConfirmationNonContactInfo(name)
         let blockedInformation = isBot ? L.lockdown.blockedBots : L.lockdown.blockedNonContactChats
-        confirmLockdownCategory(for: context.window, category: category, scope: isBot ? .extended : scope, title: title, information: information, action: L.lockdown.chatConfirmationOpenChat, blockedInformation: blockedInformation, useLoomCaption: true, completion: completion)
+        confirmLockdownCategory(for: context.window, category: category, scope: isBot ? .extended : scope, title: title, information: information, action: L.lockdown.chatConfirmationOpenChat, blockedInformation: blockedInformation, completion: completion)
     })
 }

@@ -9,12 +9,12 @@ final class CallVersionTests: XCTestCase {
     private let knownVersions: Set<String> = ["7.0.0", "8.0.0", "9.0.0", "10.0.0", "11.0.0", "12.0.0", "13.0.0", "14.0.0"]
 
     func testRegisteredVersionsAreKnown() {
-        let versions = Set(OngoingCallContext.versions(includeExperimental: true, includeReference: true).map { $0.version })
+        let versions = Set(OngoingCallContext.versions(includeReference: true).map { $0.version })
         XCTAssertEqual(versions, knownVersions, "tgcalls changed its versions: check whether new implementations honor mediaDevicesConfig and update referenceImplementationVersions")
     }
 
     func testReferenceVersionsAreRegistered() {
-        let versions = Set(OngoingCallContext.versions(includeExperimental: true, includeReference: true).map { $0.version })
+        let versions = Set(OngoingCallContext.versions(includeReference: true).map { $0.version })
         XCTAssertTrue(OngoingCallContext.referenceImplementationVersions.isSubset(of: versions))
     }
 
@@ -30,7 +30,7 @@ final class CallVersionTests: XCTestCase {
     }
 
     func testEveryVersionSupportsVideo() {
-        for entry in OngoingCallContext.versions(includeExperimental: true, includeReference: true) {
+        for entry in OngoingCallContext.versions(includeReference: true) {
             XCTAssertTrue(entry.supportsVideo, entry.version)
         }
     }

@@ -34,12 +34,12 @@ struct AudioTrackFacts: Encodable {
     init(_ song: APSongItem, controller: APController, peerId: PeerId?, volume: Float) {
         switch song.entry {
         case let .song(message): (trackId, profileCover, hasList, canOpen, sentAt) = (LoomMediaImages.key(message.id), false, true, peerId == controller.context.peerId, Int(message.timestamp))
-        case let .savedMusic(reference, _): (trackId, profileCover, hasList, canOpen, sentAt) = (AudioPlaylistScope.profileKey(reference.media), true, true, false, 0)
+        case let .savedMusic(reference, _): (trackId, profileCover, hasList, canOpen, sentAt) = (AudioPlaylistPage.profileKey(reference.media), true, true, false, 0)
         case .single: (trackId, profileCover, hasList, canOpen, sentAt) = ("", false, false, false, 0)
         }
         (title, artist) = (song.songName, song.performerName)
         cover = profileCover ? trackId : song.coverResource?.id.stringRepresentation
-        saveId = AudioPlaylistScope.savedReference(song).map { String($0.media.fileId.id) }
+        saveId = AudioPlaylistPage.savedReference(song).map { String($0.media.fileId.id) }
         (voice, roundVideo) = (song.mediaFile?.isVoice == true, song.mediaFile?.isInstantVideo == true)
         (music, rate) = (isMusicPlaybackControllerType(type(of: controller)), effectivePlayingRate(for: controller))
         (stopped, canPause, paused) = (song.state == .stoped, controller.state.status == .playing, controller.state.status == .paused)
@@ -65,58 +65,6 @@ struct AudioTimelineFacts: Encodable {
         }
     }
     static func known(_ value: Double?) -> Double? { value.flatMap { abs($0) < 1e15 ? $0 : nil } }
-}
-
-final class AudioPlaylistScope {
-    let context: any AccountContextProtocol, player: APController
-    let chat: (peerId: PeerId, index: MessageIndex, messages: [Message], filter: ((Message) -> Bool)?)?
-    let profile: (peer: EnginePeer, selected: TelegramMediaFile, music: ProfileSavedMusicContext)?
-    var messageLookup: (String) -> Message? = { _ in nil }
-    var profileReferenceLookup: (String) -> FileMediaReference? = { _ in nil }
-    init?(_ arguments: LoomScreenArguments) {
-        guard let context = arguments.context, let player: APController = arguments.native("player") else { return nil }
-        let opened: (EnginePeer, TelegramMediaFile)? = arguments.native("profile")
-        (self.context, self.player) = (context, player)
-        if let player = player as? APChatMusicController, case let .song(message)? = player.currentSong?.entry {
-            (chat, profile) = ((message.id.peerId, MessageIndex(message), player.messages, player.messageFilter), nil)
-        } else if let player = player as? APProfileSavedController, let (peer, file) = opened ?? player.currentSong?.mediaFile.map({ (player.peer, $0) }) {
-            (chat, profile) = (nil, (peer, file, player.profileMusicContext))
-        } else { return nil }
-    }
-    static func profileKey(_ file: TelegramMediaFile) -> String { "\(file.fileId.namespace)_\(file.fileId.id)" }
-    static func savedReference(_ song: APSongItem) -> FileMediaReference? {
-        switch song.entry {
-        case let .song(message): return audioMessageFile(message).map { .message(message: MessageReference(message), media: $0) }
-        case let .savedMusic(reference, _): return reference
-        case .single: return nil
-        }
-    }
-    static func artworkReference(_ reference: FileMediaReference) -> FileMediaReference {
-        let file = reference.media
-        let preview: TelegramMediaImageRepresentation
-        if let largest = largestImageRepresentation(file.previewRepresentations) { preview = largest } else {
-            let (title, performer) = file.musicText
-            let resource = ExternalMusicAlbumArtResource(title: title, performer: performer, isThumbnail: false)
-            preview = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 512, height: 512), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
-        }
-        return reference.withMedia(file.withUpdatedPreviewRepresentations([preview]))
-    }
-    static func profilePalette(_ peer: Peer, context: any AccountContextProtocol) -> Value {
-        struct ProfilePalette: Encodable {
-            struct Gift: Encodable { let inner, outer: UInt32, pattern: String }
-            let main, secondary, nameMain, nameSecondary: UInt32?
-            let background, status: String?
-            var gift: Gift?
-        }
-        let colors = peer.profileColor.map { context.peerNameColors.getProfile($0) }
-        let name = peer.emojiStatus.flatMap { _ in peer.nameColor?.profileColors(context) }
-        var palette = ProfilePalette(main: colors?.main.rgb, secondary: colors?.secondary?.rgb, nameMain: name?.main.rgb, nameSecondary: name?.secondary?.rgb,
-                                     background: peer.profileBackgroundEmojiId.map { String($0) }, status: peer.emojiStatus.map { String($0.fileId) })
-        if let status = peer.emojiStatus, case let .starGift(_, _, _, _, pattern, inner, outer, _, _) = status.content {
-            palette.gift = ProfilePalette.Gift(inner: UInt32(bitPattern: inner), outer: UInt32(bitPattern: outer), pattern: String(pattern))
-        }
-        return (try? LoomValueEncoder.encode(palette)) ?? .null
-    }
 }
 
 final class AudioPlaybackObserver: APDelegate {

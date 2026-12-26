@@ -162,7 +162,7 @@ public class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
     }
 
     public var historyRowActions: ChatHistoryRowActions {
-        ChatHistoryRowActions(stableId: stableId, timeDifference: context.timeDifference, isSelectable: isSelectable, sending: false, isFailed: false,
+        ChatHistoryRowActions(isSelectable: isSelectable, sending: false, isFailed: false,
                               resendFailed: { _ in },
                               reply: { [weak self] in self?.reply() ?? false },
                               edit: { false },

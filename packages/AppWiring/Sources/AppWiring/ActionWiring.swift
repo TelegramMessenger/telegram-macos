@@ -9,9 +9,9 @@ import EntertainmentUI
 import GroupCallScreenUI
 import InstantPageUI
 import FeatureNavigation
+import GalleryUI
 import FeatureScreensUI
 import Foundation
-import GalleryUI
 import FoundationUtils
 import HTMLBubbles
 import InputDataUI
@@ -27,6 +27,7 @@ import Postbox
 import PreviewSenderUI
 import QrStudioUI
 import SceneEffects
+import StoriesUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -46,7 +47,7 @@ public enum AppHooks {
             LoomScreens.present(preview, for: chatInteraction.context.window, source: .region(region))
         }
         ChatUIHooks.pushPeerInfo = { source, context, peerId, thread, stories, media, album, origin in pushProfile(context, peerId, from: source, thread: thread, stories: stories, media: media, album: album, origin: origin) }
-        ChatUIHooks.showSingleStory = { context, id, initial, missing, origin in (context as? any AppAccountContext)?.showStory(id, from: initial, analyticsContext: origin, waiting: ambientInlineWait(context.window), missing: missing) }
+        ChatUIHooks.showSingleStory = { StoryViewerLoomLibrary.showSingleStory(context: $0, storyId: $1, initialId: $2, emptyCallback: $3, analyticsContext: $4, waiting: ambientInlineWait($0.window)) }
         ChatUIHooks.addForumMembers = { selectForumMembers(context: $0, peerId: $1) }
         ChatUIHooks.makeForumSidebarRows = { makeTopicRows($0, select: $1) }
         ChatUIHooks.editForumTopic = { peerId, data, threadId, context in ForumUI.editTopic(peerId, data: data, threadId: threadId, context: context) }
@@ -94,7 +95,7 @@ public enum AppHooks {
         installMedia(account)
         connectHistory()
         connectModeration()
-        AppActions.register(.featureShowSavedToDownloads) { _ = showSaveModal(for: $1.0, context: $0, animation: .success_saved, shouldBlur: false, kind: $1.1, onReveal: $1.2, delay: 3.0).start() }
+        AppActions.register(.featureShowSavedToDownloads) { _ = showSaveModal(for: $1.0, context: $0, animation: .success_saved, kind: $1.1, onReveal: $1.2, delay: 3.0).start() }
         AppActions.register(.chatInterfaceNewsFeedEnabled) { context, _ in newsFeedEnabled(context: context) }
         register(.linkPreview, or: nil) { context, preview in
             context.loomAppData.linkPreview(existing: preview.existingURL) { [weak preview] url, webpage in

@@ -6,9 +6,9 @@ component GiftNftOnSalePill(caption, pillWidth, h) {
                 .offsetX(6).offsetY(caption.top).accessibility(role: "none")
             if caption.icon != nil {
                 Icon(name: caption.icon.name).frame(width: caption.icon.width, height: caption.icon.height)
-                    .offsetX(caption.icon.x).offsetY(caption.icon.y)
+                    .offsetX(caption.icon.x).offsetY(caption.icon.y).id("onSaleIcon")
             }
-        }.frame(width: pillWidth, height: h.onSalePillHeight)
+        }.frame(width: pillWidth, height: h.onSalePillHeight).layoutDirection(.leftToRight)
     }.spacing(0).justify(.center).pixelCenter("round")
         .frame(width: pillWidth, height: h.onSalePillHeight)
         .background("#00000044|#00000059")

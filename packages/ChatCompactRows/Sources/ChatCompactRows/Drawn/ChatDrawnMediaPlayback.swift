@@ -16,14 +16,13 @@ final class ChatVideoChunkedAutoplayPlayer: ChatDrawnVideoAutoplayPlayer {
 
     init(postbox: Postbox, fileReference: FileMediaReference, volume: Float, surface: MediaPlayerSurface) {
         player = ChunkMediaPlayerV2(
-            params: ChunkMediaPlayerV2.MediaDataReaderParams(useV2Reader: true),
+            params: ChunkMediaPlayerV2.MediaDataReaderParams(),
             source: .directFetch(ChunkMediaPlayerV2.SourceDescription.ResourceDescription(
                 postbox: postbox,
                 size: fileReference.media.size ?? 0,
                 reference: fileReference.resourceReference(fileReference.media.resource),
                 userLocation: fileReference.userLocation,
                 userContentType: fileReference.userContentType,
-                statsCategory: statsCategoryForFileWithAttributes(fileReference.media.attributes),
                 fetchAutomatically: false
             )),
             video: true,

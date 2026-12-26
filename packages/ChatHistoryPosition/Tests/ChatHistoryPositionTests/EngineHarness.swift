@@ -4,8 +4,8 @@ import ChatHistoryPosition
 extension Snapshot {
     static func testSnapshot(time: Double = 1_000, frame: Int64 = 0, offset: Px = 0, presented: Px? = nil,
                              input: InputPhase = .idle, visible: Bool = true) -> Snapshot {
-        Snapshot(time: PositionTime(seconds: time), frame: frame, modelOffsetPx: offset, presentedOffsetPx: presented ?? offset,
-                 top: nil, input: input, overscrollPx: 0, isVisible: visible)
+        Snapshot(time: PositionTime(seconds: time), modelOffsetPx: offset, presentedOffsetPx: presented ?? offset,
+                 top: nil, isVisible: visible)
     }
 }
 

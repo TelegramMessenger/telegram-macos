@@ -41,7 +41,7 @@ final class GroupCallStatusBar: LoomRuntimeDelegate {
     init(sharedContext: any SharedAccountContextProtocol, pick: @escaping (String) -> Void) {
         self.sharedContext = sharedContext
         self.pick = pick
-        runtime = LoomRuntime(document: Self.document, environment: LoomStrings.shared, trust: .app)
+        runtime = LoomRuntime(document: Self.document, environment: LoomStrings.shared, initialState: ["steady": .bool(PlatformTray.isUsed)], trust: .app)
         runtime.delegate = self
     }
 
@@ -82,6 +82,7 @@ final class GroupCallStatusBar: LoomRuntimeDelegate {
     }
 
     private func restoreStatusIcon() {
+        if PlatformTray.isUsed { sharedContext.updateStatusBarImage(nil, isTemplate: false) }
         GroupCallScreenUIHooks.forceUpdateStatusBarIconByDockTile(sharedContext)
     }
 }

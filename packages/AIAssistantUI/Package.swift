@@ -87,7 +87,7 @@ package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
-                .product(name: "TelegramTheme", package: "TelegramTheme"),
+                .product(name: "UITestSupport", package: "TelegramUtils"),
             ],
             path: "Tests/AIAssistantUITests")
     ]

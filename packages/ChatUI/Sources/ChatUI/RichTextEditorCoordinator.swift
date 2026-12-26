@@ -283,7 +283,7 @@ final class RichTextEditorCoordinator {
             let parent = Message(media, stableId: .random(in: .min ... .max),
                                  messageId: MessageId(peerId: PeerId(0), namespace: Namespaces.Message.Local, id: 0))
             let presentation = ChatMediaPresentation.make(for: parent, account: context.account, renderType: .bubble, theme: theme)
-            let parameters = ChatMediaGalleryParameters(showMedia: { _ in }, showMessage: { _ in }, isWebpage: true,
+            let parameters = ChatMediaGalleryParameters(showMedia: { _ in }, showMessage: { _ in },
                                                         presentation: presentation, media: media, automaticDownload: true)
             parameters.forceSpoiler = spoilers.indices.contains(index) && spoilers[index]
             return (parent, parameters)

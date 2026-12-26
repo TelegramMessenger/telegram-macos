@@ -701,6 +701,19 @@ component FolderDropBand(band, turn, width, height) {
             }.frame(width: width, height: height)
         }
 }
+component ChatListTrayIcon(image, label, fontSize, badgeWidth) {
+    ZStack(alignment: .topLeading) {
+        Rect().fill("#229ED9").cornerRadius(11).frame(width: 22, height: 22)
+        Image(image).tint("#FFFFFF").frame(width: 16, height: 16).offset(x: 3, y: 3)
+        if label != "" {
+            ZStack {
+                Rect().fill("#D71336").cornerRadius(7).frame(width: badgeWidth, height: 14)
+                Text(label).font(size: fontSize, weight: .bold).color("#FFFFFF").lineLimit(1).textAlign(.center)
+                    .frame(width: badgeWidth, height: 14)
+            }.frame(width: badgeWidth, height: 14).offset(x: 24 - badgeWidth, y: 10)
+        }
+    }.frame(width: 24, height: 24).layoutDirection(.leftToRight)
+}
 component ChatListStatusIcon(image, ink, width, height, icon, badge = nil) {
     ZStack(alignment: .topLeading) {
         if badge != nil {

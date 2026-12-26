@@ -2,23 +2,19 @@
 import AppKit
 import LoomAppKit
 #endif
+import ThemeTestSupport
+import UITestSupport
 import Colors
-import ColorPalette
-import ThemeSettings
-import InAppSettings
-import TelegramTheme
 import LoomCore
 import LoomUI
 
 enum UITestBootstrap {
     private static let installed: Void = {
-        System.updateScaleFactor(2)
         _ = TestStrings.loaded
         #if canImport(AppKit)
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
-        System.liquidGlass = false
-        TestImages.registerNamedImages()
+        TestImages.installSearchAndQuote()
         #else
         LoomStandardLibrary.environmentQueries["text.measure"] = { args, _ in
             let width = Double(args.first?.text.count ?? 0) * 7
@@ -33,8 +29,7 @@ enum UITestBootstrap {
             return .list(clusters)
         }
         #endif
-        let telegramTheme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
-        telegramUpdateTheme(telegramTheme, window: nil, animated: false)
+        TestTheme.scaledOnce
     }()
 
     static func install() {

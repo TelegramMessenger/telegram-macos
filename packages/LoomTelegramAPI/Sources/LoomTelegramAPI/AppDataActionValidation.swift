@@ -61,25 +61,22 @@ extension LoomAppDataAction: AppDataOperation {
                   case let .record(option) = rawOption, let id = option["id"]?.asString, !id.isEmpty,
                   case .string? = option["text"] else { return nil }
             return args
-        case .savePostPreferences(let rawSession, let rawEvent, let rawPrivacy, let rawCaption, let rawEntities, let rawPeriod, let rawAlbums):
+        case .savePostPreferences(let rawPrivacy, let rawCaption, let rawEntities, let rawPeriod, let rawAlbums):
             let posting = self == .postStory
-            guard args.count == (posting ? 7 : 2), LoomAppDataRead.viewerStats.normalized([rawSession]) != nil,
-                  case let .record(fields) = (posting ? rawPrivacy : rawEvent),
+            guard args.count == (posting ? 5 : 1), case let .record(fields) = rawPrivacy,
                   let sender = fields["sendAs"], sender == .string("") || LoomAppData.peerId(sender) != nil,
                   ["everyone", "contacts", "friends", "selected"].contains(fields["selected"]?.asString ?? ""),
                   case .bool? = fields["screenshots"], case .bool? = fields["pin"],
                   let groups = fields["audiences"], case let .record(lists) = groups, lists.count == 4,
-                  LoomAppDataRead.audienceNames.normalized([rawSession, groups]) != nil else { return nil }
+                  LoomAppDataRead.audienceNames.normalized([groups]) != nil else { return nil }
             if posting {
-                guard rawEvent == .string("submitted"), case .string = rawCaption, case .list = rawEntities,
+                guard case .string = rawCaption, case .list = rawEntities,
                       case let .int(period) = rawPeriod, (1...168).contains(period),
                       let albums = rawAlbums.asList, albums.allSatisfy({ Int64($0.text) != nil }) else { return nil }
             }
             return args
-        case .submitAlbumStories(let rawSource, let rawEvent, let rawAdd, let rawRemove):
-            guard LoomAppDataRead.albumStories.normalized([rawSource]) != nil,
-                  let event = LoomAppData.text(rawEvent, limit: 128), !event.isEmpty,
-                  let add = rawAdd.asList, let remove = rawRemove.asList else { return nil }
+        case .submitAlbumStories(let rawAdd, let rawRemove):
+            guard let add = rawAdd.asList, let remove = rawRemove.asList else { return nil }
             var seen = Set<String>()
             guard (add + remove).allSatisfy({ item in
                 guard let id = LoomAppData.text(item, limit: 128), !id.isEmpty else { return false }

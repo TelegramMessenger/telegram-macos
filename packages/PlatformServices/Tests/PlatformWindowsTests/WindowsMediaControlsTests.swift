@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import PlatformWindows
 import XCTest
 
@@ -52,21 +53,14 @@ final class WindowsMediaControlsTests: XCTestCase {
 
     private let everything = "playback display buttons timeline"
     private let host = LegacyHost()
-    private var clock = 100.0
-    private var timers: [Int: (at: Double, action: () -> Void)] = [:]
-    private var lastTimer = 0
+    private let clock = StandInClock(now: 100)
     private var controls: WindowsMediaControls!
     private var observation: PlatformObservation?
     private var received: [PlatformMediaCommand] = []
 
     override func setUp() {
         super.setUp()
-        controls = WindowsMediaControls(host: host, now: { [unowned self] in self.clock }, schedule: { [unowned self] delay, action in
-            self.lastTimer += 1
-            let id = self.lastTimer
-            self.timers[id] = (self.clock + delay, action)
-            return PlatformBlockObservation { [weak self] in self?.timers[id] = nil }
-        })
+        controls = WindowsMediaControls(host: host, now: { [clock] in clock.now }, schedule: { [clock] in clock.schedule($0, $1) })
         observation = controls.observeCommands { [unowned self] in
             self.received.append($0)
             return true
@@ -91,16 +85,6 @@ final class WindowsMediaControlsTests: XCTestCase {
         received = []
         host.handler?(event)
         return received
-    }
-
-    private func wait(_ seconds: Double) {
-        let end = clock + seconds
-        while let (id, timer) = timers.filter({ $0.value.at <= end }).min(by: { $0.value.at < $1.value.at }) {
-            clock = timer.at
-            timers[id] = nil
-            timer.action()
-        }
-        clock = end
     }
 
     func testTheFirstItemShowsEverything() throws {
@@ -139,81 +123,81 @@ final class WindowsMediaControlsTests: XCTestCase {
     func testTheTimelineIsRefreshedWhilePlaying() {
         publish(duration: 12, rate: 1)
         _ = host.takeCalls()
-        wait(4.9)
+        clock.run(4.9)
         XCTAssertEqual(host.takeCalls(), [])
-        wait(0.2)
+        clock.run(0.2)
         XCTAssertEqual(host.takeCalls(), ["timeline"])
         XCTAssertEqual(host.state?.timeline.position, 50_000_000)
-        wait(60)
+        clock.run(60)
         XCTAssertEqual(host.takeCalls(), ["timeline", "timeline"])
         XCTAssertEqual(host.state?.timeline.position, 120_000_000)
-        XCTAssertTrue(timers.isEmpty)
+        XCTAssertTrue(clock.timers.isEmpty)
     }
 
     func testAButtonChangeDoesNotPutOffTheRefresh() {
         publish()
-        wait(4)
+        clock.run(4)
         controls.setAvailable(.nextTrack)
         _ = host.takeCalls()
-        wait(1)
+        clock.run(1)
         XCTAssertEqual(host.takeCalls(), ["timeline"])
-        XCTAssertEqual(timers.count, 1)
+        XCTAssertEqual(clock.timers.count, 1)
     }
 
     func testNothingIsRefreshedWhilePausedBufferingOrWithoutALength() {
         for (state, duration, rate) in [(.paused, 60, 0), (.playing, 60, 0), (.playing, .infinity, 1)] as [(PlatformNowPlaying.State, Double, Double)] {
             publish(state: state, duration: duration, elapsed: 10, rate: rate)
-            XCTAssertTrue(timers.isEmpty, "\(state) \(duration)")
+            XCTAssertTrue(clock.timers.isEmpty, "\(state) \(duration)")
         }
         publish()
-        XCTAssertEqual(timers.count, 1)
+        XCTAssertEqual(clock.timers.count, 1)
         controls.publish(nil)
-        XCTAssertTrue(timers.isEmpty)
+        XCTAssertTrue(clock.timers.isEmpty)
     }
 
     func testTheTimelineStaysAtTheEndUntilReplay() {
         for duration in [0.0, 60.0] {
             publish(duration: duration, elapsed: duration)
             _ = host.takeCalls()
-            wait(1)
+            clock.run(1)
             publish(duration: duration, elapsed: duration)
             XCTAssertEqual(host.takeCalls(), [])
-            wait(1)
+            clock.run(1)
             controls.setAvailable([.nextTrack])
             XCTAssertEqual(host.takeCalls(), ["buttons"])
-            XCTAssertTrue(timers.isEmpty)
+            XCTAssertTrue(clock.timers.isEmpty)
             controls.setAvailable([])
         }
         publish(elapsed: 0)
         XCTAssertEqual(host.takeCalls(), ["buttons", "timeline"])
-        XCTAssertEqual(timers.count, 1)
+        XCTAssertEqual(clock.timers.count, 1)
     }
 
     func testReplayingAShortTrackRestartsTimelineUpdates() {
         publish(duration: 0.4, elapsed: 0.4)
-        XCTAssertTrue(timers.isEmpty)
+        XCTAssertTrue(clock.timers.isEmpty)
         _ = host.takeCalls()
         publish(duration: 0.4, elapsed: 0)
         XCTAssertEqual(host.takeCalls(), ["timeline"])
         XCTAssertEqual(host.state?.timeline.position, 0)
-        XCTAssertEqual(timers.count, 1)
-        wait(5)
+        XCTAssertEqual(clock.timers.count, 1)
+        clock.run(5)
         XCTAssertEqual(host.state?.timeline.position, 4_000_000)
-        XCTAssertTrue(timers.isEmpty)
+        XCTAssertTrue(clock.timers.isEmpty)
     }
 
     func testFrequentPositionUpdatesKeepTheScheduledRefreshAndLatestPosition() {
         publish(duration: 180)
         for tick in 1...1200 {
             let time = Double(tick) * 0.05
-            wait(100 + time - clock)
+            clock.run(100 + time - clock.now)
             publish(duration: 180, elapsed: time + 0.05)
         }
-        XCTAssertEqual(lastTimer, 13)
-        XCTAssertEqual(timers.count, 1)
+        XCTAssertEqual(clock.started, 13)
+        XCTAssertEqual(clock.timers.count, 1)
         XCTAssertEqual(host.state?.timeline.position, 600_500_000)
         publish(state: .paused, duration: 180, elapsed: 60.05, rate: 0)
-        XCTAssertTrue(timers.isEmpty)
+        XCTAssertTrue(clock.timers.isEmpty)
         XCTAssertEqual(host.state?.status, .paused)
     }
 
@@ -257,31 +241,31 @@ final class WindowsMediaControlsTests: XCTestCase {
 
     func testCancelledCallbackDoesNotReplaceTheCurrentTimer() {
         publish()
-        let stale = timers.values.first?.action
+        let stale = clock.timers.first?.action
         XCTAssertNotNil(stale)
-        clock += 1
+        clock.now += 1
         publish("New", elapsed: 10)
-        XCTAssertEqual(lastTimer, 2)
-        XCTAssertEqual(Set(timers.keys), [2])
+        XCTAssertEqual(clock.started, 2)
+        XCTAssertEqual(clock.timers.map(\.id), [2])
         stale?()
-        XCTAssertEqual(lastTimer, 2)
-        XCTAssertEqual(Set(timers.keys), [2])
+        XCTAssertEqual(clock.started, 2)
+        XCTAssertEqual(clock.timers.map(\.id), [2])
         XCTAssertEqual(host.state?.display.title, "New")
-        wait(5)
+        clock.run(5)
         XCTAssertEqual(host.state?.timeline.position, 150_000_000)
     }
 
     func testOnlyJumpsMoveTheTimeline() {
         publish()
         _ = host.takeCalls()
-        clock += 3
+        clock.now += 3
         publish(elapsed: 3.3)
         XCTAssertEqual(host.takeCalls(), [])
         publish(elapsed: 30)
         XCTAssertEqual(host.takeCalls(), ["timeline"])
         XCTAssertEqual(host.state?.timeline.position, 300_000_000)
         publish(elapsed: 30, rate: 0)
-        clock += 4
+        clock.now += 4
         publish(elapsed: 30)
         XCTAssertEqual(host.takeCalls(), ["timeline", "timeline"])
         XCTAssertEqual(host.state?.timeline.position, 300_000_000)
@@ -320,7 +304,7 @@ final class WindowsMediaControlsTests: XCTestCase {
         publish()
         XCTAssertEqual(host.takeCalls(), [everything])
         XCTAssertEqual(send(.button(0)), [])
-        XCTAssertTrue(timers.isEmpty)
+        XCTAssertTrue(clock.timers.isEmpty)
         host.accepts = true
         publish()
         XCTAssertEqual(host.takeCalls(), [everything])
@@ -429,28 +413,28 @@ final class WindowsMediaControlsTests: XCTestCase {
     func testLostControlsStayInactiveUntilTheHostReturns() {
         publish()
         _ = host.takeCalls()
-        let staleRefresh = timers.values.first?.action
+        let staleRefresh = clock.timers.first?.action
         XCTAssertNotNil(staleRefresh)
         host.handler?(.controlsLost)
-        XCTAssertTrue(timers.isEmpty)
+        XCTAssertTrue(clock.timers.isEmpty)
         staleRefresh?()
         publish("Next")
         controls.setAvailable([.nextTrack])
-        wait(10)
+        clock.run(10)
         XCTAssertEqual(send(.button(0)), [])
         XCTAssertTrue(host.takeCalls().isEmpty)
         host.handler?(.controlsAvailable)
         XCTAssertEqual(host.takeCalls(), [everything])
         XCTAssertEqual(host.state?.display.title, "Next")
         XCTAssertEqual(host.state?.isNextEnabled, true)
-        XCTAssertEqual(timers.count, 1)
+        XCTAssertEqual(clock.timers.count, 1)
     }
 
     func testReleasingTheControlsClearsTheItemAndTheTimer() {
         publish()
         controls = nil
         XCTAssertNil(host.handler)
-        XCTAssertTrue(timers.isEmpty)
+        XCTAssertTrue(clock.timers.isEmpty)
         XCTAssertEqual(host.clearCount, 1)
     }
 

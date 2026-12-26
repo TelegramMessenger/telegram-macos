@@ -94,6 +94,21 @@ public struct Updated_ChatTextInputState: Equatable {
     }
 
     public func replacing(_ range: Range<Int>, with fragment: Updated_ChatTextInputState) -> Updated_ChatTextInputState {
+        replace(range, with: fragment, inheritingAt: nil, where: { _ in false })
+    }
+
+    public func replacingCharacters(in range: Range<Int>, with text: String) -> Updated_ChatTextInputState {
+        let range = range.clamped(to: 0 ..< length)
+        guard !text.isEmpty else { return replacing(range, with: Updated_ChatTextInputState()) }
+        let source = !range.isEmpty || range.lowerBound == 0 ? range.lowerBound : range.lowerBound - 1
+        return replacing(range, with: Updated_ChatTextInputState(string: text), inheritingAt: source) { _ in true }
+    }
+
+    public func replacing(_ range: Range<Int>, with fragment: Updated_ChatTextInputState, inheritingAt source: Int, where inherits: (ChatTextInputAttribute) -> Bool) -> Updated_ChatTextInputState {
+        replace(range, with: fragment, inheritingAt: fragment.length > 0 ? source : nil, where: inherits)
+    }
+
+    private func replace(_ range: Range<Int>, with fragment: Updated_ChatTextInputState, inheritingAt source: Int?, where inherits: (ChatTextInputAttribute) -> Bool) -> Updated_ChatTextInputState {
         let range = range.clamped(to: 0 ..< length)
         let inserted = fragment.length
         let delta = inserted - range.count
@@ -101,7 +116,10 @@ public struct Updated_ChatTextInputState: Equatable {
         result.reserveCapacity(attributes.count + fragment.attributes.count)
         for attribute in attributes {
             let bounds = attribute.range
-            if bounds.upperBound <= range.lowerBound {
+            if let source, bounds.contains(source), inherits(attribute) {
+                let upper = bounds.upperBound > range.upperBound ? bounds.upperBound + delta : range.lowerBound + inserted
+                result.append(attribute.updateRange(min(bounds.lowerBound, range.lowerBound) ..< upper))
+            } else if bounds.upperBound <= range.lowerBound {
                 result.append(attribute)
             } else if bounds.lowerBound >= range.upperBound {
                 result.append(attribute.updateRange(bounds.lowerBound + delta ..< bounds.upperBound + delta))
@@ -117,46 +135,6 @@ public struct Updated_ChatTextInputState: Equatable {
                     if hasRight {
                         result.append(attribute.updateRange(range.upperBound + delta ..< bounds.upperBound + delta))
                     }
-                }
-            }
-        }
-        for attribute in fragment.attributes {
-            result.append(attribute.updateRange(attribute.range.lowerBound + range.lowerBound ..< attribute.range.upperBound + range.lowerBound))
-        }
-        let text = string.replacingUnits(in: range, with: fragment.string)
-        let end = range.lowerBound + inserted
-        return Updated_ChatTextInputState(string: text, attributes: result, selectionRange: end ..< end)
-    }
-
-    public func replacingCharacters(in range: Range<Int>, with text: String) -> Updated_ChatTextInputState {
-        let range = range.clamped(to: 0 ..< length)
-        guard !text.isEmpty else { return replacing(range, with: Updated_ChatTextInputState()) }
-        let source = !range.isEmpty || range.lowerBound == 0 ? range.lowerBound : range.lowerBound - 1
-        return replacing(range, with: Updated_ChatTextInputState(string: text), inheritingAt: source) { _ in true }
-    }
-
-    public func replacing(_ range: Range<Int>, with fragment: Updated_ChatTextInputState, inheritingAt source: Int, where inherits: (ChatTextInputAttribute) -> Bool) -> Updated_ChatTextInputState {
-        let range = range.clamped(to: 0 ..< length)
-        let inserted = fragment.length
-        guard inserted > 0 else { return replacing(range, with: fragment) }
-        let delta = inserted - range.count
-        var result: [ChatTextInputAttribute] = []
-        result.reserveCapacity(attributes.count + fragment.attributes.count)
-        for attribute in attributes {
-            let bounds = attribute.range
-            if bounds.contains(source) && inherits(attribute) {
-                let upper = bounds.upperBound > range.upperBound ? bounds.upperBound + delta : range.lowerBound + inserted
-                result.append(attribute.updateRange(min(bounds.lowerBound, range.lowerBound) ..< upper))
-            } else if bounds.upperBound <= range.lowerBound {
-                result.append(attribute)
-            } else if bounds.lowerBound >= range.upperBound {
-                result.append(attribute.updateRange(bounds.lowerBound + delta ..< bounds.upperBound + delta))
-            } else {
-                if bounds.lowerBound < range.lowerBound {
-                    result.append(attribute.updateRange(bounds.lowerBound ..< range.lowerBound))
-                }
-                if bounds.upperBound > range.upperBound {
-                    result.append(attribute.updateRange(range.upperBound + delta ..< bounds.upperBound + delta))
                 }
             }
         }

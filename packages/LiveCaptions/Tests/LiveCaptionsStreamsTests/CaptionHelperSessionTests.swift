@@ -2,34 +2,8 @@ import XCTest
 import LiveCaptionsContract
 @testable import LiveCaptionsStreams
 
-private final class ScriptedDecoder: CaptionStreamDecoder {
-    let started = DispatchSemaphore(value: 0)
-    var hold: DispatchSemaphore?
-    var output: Data?
-    private(set) var received: [[Float]] = []
-
-    func pushRaw(_ samples: [Float]) -> Data {
-        started.signal()
-        hold?.wait()
-        received.append(samples)
-        return output ?? Data(#"[{"type":"partial","open":[{"text":"\#(received.count)"}]},{"type":"unknown"}]"#.utf8)
-    }
-
-    func finishRaw() -> Data { Data(#"[{"type":"commit","words":[{"text":"done","start":0.5,"end":1}]}]"#.utf8) }
-}
-
-private final class ScriptedModels: CaptionStreamModels {
-    let languages = ["en", "ru"]
-    var decoders: [ScriptedDecoder] = []
-
-    func openDecoder(languages: [String]) -> CaptionStreamDecoder? {
-        decoders.append(ScriptedDecoder())
-        return decoders.last
-    }
-}
-
 final class CaptionHelperSessionTests: XCTestCase {
-    private let models = ScriptedModels()
+    private let models = CaptionTestModels(.transcript)
     private var loads: [([UInt8], [UInt8], Int)] = []
     private let loading = DispatchQueue(label: "loading")
     private lazy var session = CaptionHelperSession(streams: CaptionStreams { [unowned self] recognizer, voiceDetector, threads in

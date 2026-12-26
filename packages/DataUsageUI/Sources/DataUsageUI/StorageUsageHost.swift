@@ -13,124 +13,7 @@ import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 
-final class StorageUsageScope: LoomScreenLibrary {
-    let sessionKey: ObjectIdentifier, peerId: PeerId?, parentKey: ObjectIdentifier?, tag: String?
-    init(sessionKey: ObjectIdentifier, peerId: PeerId? = nil, parentKey: ObjectIdentifier? = nil, tag: String? = nil) {
-        (self.sessionKey, self.peerId, self.parentKey, self.tag) = (sessionKey, peerId, parentKey, tag)
-    }
-}
-
-final class StorageUsagePager: LoomBoundLibrary {
-    private let context: any AccountContextProtocol, peerId: PeerId?, parentKey: ObjectIdentifier?
-    private weak var outer: LoomScreenController?
-    private(set) var scope: StorageUsageScope?
-    private var pages: [String: LoomScreenController] = [:], shownPages: [String: Int] = [:]
-
-    init?(_ arguments: LoomScreenArguments) {
-        guard let context = arguments.context else { return nil }
-        (self.context, self.peerId, self.parentKey) = (context, arguments.native("peerId"), arguments.native("parentSessionKey"))
-    }
-
-    func bind(_ screen: inout LoomScreenConfiguration) { screen.media = { [weak self] in self?.media($0, $1) } }
-
-    func attach(_ screen: LoomScreenController) {
-        outer = screen
-        scope = StorageUsageScope(sessionKey: ObjectIdentifier(screen), peerId: peerId, parentKey: parentKey)
-    }
-
-    func media(_ element: Element, _: @escaping (Value) -> Void) -> LoomNativeControl? {
-        guard let outer, let tab = StorageUsageTabRoute.tab(from: element.style.image) else { return nil }
-        if pages[tab] == nil {
-            var native: [String: Any] = ["scope": StorageUsageScope(sessionKey: ObjectIdentifier(outer), tag: tab == "peers" ? nil : tab), "tab": tab]
-            if tab != "peers" { native["bridge"] = StorageUsageMediaBridge(context: context, tag: tab) }
-            guard let page = LoomScreens.controller(tab == "peers" ? "storage.chats" : "storage.medialist", context: context, native: native) as? LoomScreenController else { return nil }
-            page.isEmbeddedPage = true; page.scrollElasticity = .none
-            page.pageExternalScroll = { [weak outer, weak page] event in
-                guard let outer, let page else { return false }
-                return StorageUsageSegmentsControl.handOff(event, page: page, outer: outer)
-            }
-            pages[tab] = page
-        }
-        guard let page = pages[tab] else { return nil }
-        if !page.isLoaded() { page.loadViewIfNeeded(CGRect(origin: .zero, size: element.frame.size)) }
-        return StorageUsageSegmentsControl(page: page, shown: { [weak self] shown in self?.setShown(tab, shown) })
-    }
-
-    private func setShown(_ tab: String, _ shown: Bool) {
-        guard let page = pages[tab] else { return }
-        let step = StorageUsageShownCounter.step(current: shownPages[tab] ?? 0, shown: shown)
-        shownPages[tab] = step.next
-        switch step.transition {
-        case .appear: page.viewWillAppear(false); page.viewDidAppear(false)
-        case .disappear: page.viewWillDisappear(false); page.viewDidDisappear(false)
-        case .none: break
-        }
-    }
-}
-
-final class StorageUsageMediaBridge: LoomScreenLibrary {
-    private let images: LoomMediaImages
-    private let context: any AccountContextProtocol, tag: String
-    private var messages: [String: Message] = [:], thumbnails: Set<String> = []
-
-    init(context: any AccountContextProtocol, tag: String) {
-        (self.context, self.tag) = (context, tag)
-        self.images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
-    }
-
-    func bind(_ screen: inout LoomScreenConfiguration) { (screen.layers, screen.images) = ({ [weak self] in self?.layer(for: $0) }, images) }
-
-    private func layer(for element: Element) -> (any LoomHostedLayer)? {
-        guard let key = StorageUsageTabRoute.videoKey(from: element.style.image), let message = messages[key],
-              let file = message.anyMedia as? TelegramMediaFile, file.isInstantVideo else { return nil }
-        return StorageUsageInstantVideo(account: context.account, message: message, file: file)
-    }
-
-    func sync(_ items: [(key: String, thumbKey: String, message: Message, name: String, hasArt: Bool)]) {
-        var nextMessages: [String: Message] = [:], nextThumbs: Set<String> = [], changed: [String: LoomMediaImages.Item] = [:]
-        for item in items {
-            nextMessages[item.key] = item.message
-            if item.hasArt {
-                nextThumbs.insert(item.thumbKey)
-                if !thumbnails.contains(item.thumbKey) || messages[item.key] != item.message {
-                    changed[item.thumbKey] = Self.thumbnail(message: item.message, name: item.name, tag: tag, context: context)
-                }
-            }
-        }
-        messages = nextMessages
-        images.remove(Array(thumbnails.subtracting(nextThumbs)))
-        images.update(changed)
-        thumbnails = nextThumbs
-    }
-
-    private static func thumbnail(message: Message, name: String, tag: String, context: any AccountContextProtocol) -> LoomMediaImages.Item? {
-        let account = context.account
-        guard tag == "media" else { return .messageThumbnail(account: account, message: message, fileName: name, autoFetchFullSize: false) }
-        let layout = MediaGridItem(message: message, context: context)
-        if layout.isSpoiler {
-            let reference: ImageMediaReference
-            if let image = layout.imageMedia { reference = image }
-            else if let file = layout.fileMedia?.media { reference = layout.makeImageReference(TelegramMediaImage(imageId: file.fileId, representations: file.previewRepresentations, immediateThumbnailData: file.immediateThumbnailData, reference: nil, partialReference: nil, flags: [])) }
-            else { return nil }
-            return .init(media: reference.media, dimensions: nil, usesSharedCache: false, signal: { chatSecretPhoto(account: account, imageReference: reference, scale: $0, synchronousLoad: false) })
-        }
-        if let reference = layout.imageMedia, let dims = largestImageRepresentation(reference.media.representations)?.dimensions.size {
-            return .init(media: reference.media, dimensions: dims, signal: { layout.isSecret ? chatSecretPhoto(account: account, imageReference: reference, scale: $0) : mediaGridMessagePhoto(account: account, imageReference: reference, scale: $0) })
-        }
-        if let reference = layout.fileMedia {
-            let file = reference.media, dims = file.previewRepresentations.last?.dimensions.size ?? file.imageSize
-            if layout.isSecret { return .init(media: file, dimensions: dims, signal: { chatSecretMessageVideo(account: account, fileReference: reference, scale: $0) }) }
-            if file.previewRepresentations.isEmpty {
-                let blur = TelegramMediaImage(imageId: file.fileId, representations: [], immediateThumbnailData: file.immediateThumbnailData, reference: nil, partialReference: nil, flags: [])
-                return .init(media: blur, dimensions: dims, signal: { mediaGridMessagePhoto(account: account, imageReference: layout.makeImageReference(blur), scale: $0) })
-            }
-            return .init(media: file, dimensions: dims, signal: { chatMessageVideo(account: account, fileReference: reference, scale: $0) })
-        }
-        return nil
-    }
-}
-
-private final class StorageUsageSegmentsControl: LoomNativePlaybackControl, LoomHostProvider {
+final class StorageUsageSegmentsControl: LoomNativePlaybackControl, LoomHostProvider {
     private static let topInset: CGFloat = 64
     private let page: LoomScreenController, shown: (Bool) -> Void
     private var playable = false
@@ -153,7 +36,7 @@ private final class StorageUsageSegmentsControl: LoomNativePlaybackControl, Loom
         }
     }
 }
-private final class StorageUsageInstantVideo: LoomLayerProvider {
+final class StorageUsageInstantVideo: LoomLayerProvider {
     let nativeContent: LoomHostLayer = SimpleLayer(), playsMedia = true, playbackVisibleAncestorID: String?
     private let player = GIFPlayer(), disposable = MetaDisposable()
     private let thumbnail: Signal<ImageDataTransformation, NoError>

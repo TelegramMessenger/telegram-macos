@@ -1,6 +1,7 @@
 import Foundation
 import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class DesktopSessionEventsTests: XCTestCase {
@@ -41,17 +42,7 @@ final class DesktopSessionEventsTests: XCTestCase {
 }
 
 final class FakeSessionBus: DesktopSessionBus {
-    private var handlers: [Int: (DesktopSessionSignal, @escaping () -> Void) -> Void] = [:]
-    private var lastID = 0
-
-    func emit(_ signal: DesktopSessionSignal, handled: @escaping () -> Void = {}) {
-        handlers.sorted { $0.key < $1.key }.forEach { $0.value(signal, handled) }
-    }
-
-    func observe(_ handler: @escaping (DesktopSessionSignal, @escaping () -> Void) -> Void) -> PlatformObservation {
-        lastID += 1
-        let id = lastID
-        handlers[id] = handler
-        return PlatformBlockObservation { [weak self] in self?.handlers[id] = nil }
-    }
+    private let listeners = Listeners<(DesktopSessionSignal, @escaping () -> Void) -> Void>()
+    func emit(_ signal: DesktopSessionSignal, handled: @escaping () -> Void = {}) { listeners.all.forEach { $0(signal, handled) } }
+    func observe(_ handler: @escaping (DesktopSessionSignal, @escaping () -> Void) -> Void) -> PlatformObservation { listeners.add(handler) }
 }

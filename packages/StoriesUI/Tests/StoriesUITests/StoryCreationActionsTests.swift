@@ -3,12 +3,14 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import StoryRules
+import UITestSupport
+import LoomSignalBridge
 import XCTest
 @testable import StoriesUI
 
 final class StoryCreationActionsTests: XCTestCase {
     func testCreationActionsPublishCameraAndCollageState() throws {
-        StoriesTestTheme.install()
+        Hosts.prepare(); TestTheme.once
         let bundle = StoryCreationSurface.make(context: nil)
         XCTAssertEqual(bundle.libraries.unimplemented, [])
         let libraries = LoomTelegramLibraries.registry()
@@ -72,7 +74,7 @@ final class StoryCreationActionsTests: XCTestCase {
     }
 
     func testACollageBeingFilledShowsItsFirstRowOnTop() throws {
-        StoriesTestTheme.install()
+        Hosts.prepare(); TestTheme.once
         let size = CGSize(width: 270, height: 480), bounds = CGRect(origin: .zero, size: size)
         for rows in ["1-1", "1-2", "2-1", "2-2", "1-1-1"] {
             let bundle = StoryCreationSurface.make(context: nil)

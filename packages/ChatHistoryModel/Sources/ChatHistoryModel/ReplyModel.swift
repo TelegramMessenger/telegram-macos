@@ -150,7 +150,7 @@ public class ReplyModel: ChatAccessoryModel {
     private let quote: EngineMessageReplyQuote?
     private let innerSubject: EngineMessageReplyInnerSubject?
 
-    public init(message: Message?, replyMessageId: MessageId, context: any AccountContextProtocol, replyMessage: Message? = nil, quote: EngineMessageReplyQuote? = nil, innerSubject: EngineMessageReplyInnerSubject? = nil, isPinned: Bool = false, presentation: ChatAccessoryPresentation? = nil, headerAsName: Bool = false, customHeader: String? = nil, drawLine: Bool = true, dismissReply: (() -> Void)? = nil, translate: ChatLiveTranslateContext.State.Result? = nil, forceClassic: Bool = false, plainHeader: Bool = false, usesHistoryText: Bool = false) {
+    public init(message: Message?, replyMessageId: MessageId, context: any AccountContextProtocol, replyMessage: Message? = nil, quote: EngineMessageReplyQuote? = nil, innerSubject: EngineMessageReplyInnerSubject? = nil, isPinned: Bool = false, presentation: ChatAccessoryPresentation? = nil, headerAsName: Bool = false, customHeader: String? = nil, drawLine: Bool = true, dismissReply: (() -> Void)? = nil, translate: ChatLiveTranslateContext.State.Result? = nil, forceClassic: Bool = false, plainHeader: Bool = false) {
         self.parent = message
         self.replyMessageId = replyMessageId
         self.isPinned = isPinned
@@ -162,7 +162,7 @@ public class ReplyModel: ChatAccessoryModel {
         self.plainHeader = plainHeader
         self.quote = quote
         self.innerSubject = innerSubject
-        super.init(context: context, presentation: presentation, drawLine: drawLine, usesHistoryText: usesHistoryText)
+        super.init(context: context, presentation: presentation, drawLine: drawLine)
 
         if let replyMessage {
             make(with: replyMessage)
@@ -225,14 +225,14 @@ public class ReplyModel: ChatAccessoryModel {
             } else if let quote {
                 let quoteText = messageReplyQuoteText(quote)
                 if quoteText.text.isEmpty, let media = quote.media {
-                    let preview = chatListPreviewText(context: context, for: Message(media, stableId: 0, messageId: replyMessageId), isPremium: context.isPremium, isReplied: true)
+                    let preview = chatListPreviewText(context: context, for: Message(media, stableId: 0, messageId: replyMessageId), isReplied: true)
                     text = ChatTextSpans(preview: preview, color: enabled, keepsFaces: false)
                 } else {
                     text = replyQuote(quoteText)
                 }
             } else {
                 let subject = innerSubject ?? parent?.replyAttribute?.innerSubject
-                var preview = chatListPreviewText(context: context, for: message, isPremium: context.isPremium, isReplied: true, innerSubject: subject)
+                var preview = chatListPreviewText(context: context, for: message, isReplied: true, innerSubject: subject)
                 if !isRestricted, let poll = message.media.first as? TelegramMediaPoll {
                     let isIncoming = parent?.isIncoming(context.account, presentation.app.bubbled) ?? true
                     if case .pollOption = subject {
@@ -287,11 +287,11 @@ public class StoryReplyModel: ChatAccessoryModel {
     private let story: Stories.StoredItem
     private let storyId: StoryId
 
-    public init(message: Message, storyId: StoryId, story: Stories.StoredItem, context: any AccountContextProtocol, presentation: ChatAccessoryPresentation? = nil, usesHistoryText: Bool = false) {
+    public init(message: Message, storyId: StoryId, story: Stories.StoredItem, context: any AccountContextProtocol, presentation: ChatAccessoryPresentation? = nil) {
         self.msg = message
         self.storyId = storyId
         self.story = story
-        super.init(context: context, presentation: presentation, drawLine: true, usesHistoryText: usesHistoryText)
+        super.init(context: context, presentation: presentation, drawLine: true)
         make(message: message)
     }
 
@@ -330,9 +330,9 @@ public class StoryReplyModel: ChatAccessoryModel {
 public class SummarizeReplyModel: ChatAccessoryModel {
     public let dismiss: () -> Void
 
-    public init(messageId _: MessageId, context: any AccountContextProtocol, presentation: ChatAccessoryPresentation? = nil, usesHistoryText: Bool = false, dismiss: @escaping () -> Void) {
+    public init(context: any AccountContextProtocol, presentation: ChatAccessoryPresentation? = nil, dismiss: @escaping () -> Void) {
         self.dismiss = dismiss
-        super.init(context: context, presentation: presentation, drawLine: true, usesHistoryText: usesHistoryText)
+        super.init(context: context, presentation: presentation, drawLine: true)
         isSummarize = true
         setReplyText(header: ChatTextSpans(L.aiSummary.title, color: self.presentation.colors.main, font: .medium(.text)),
                      message: ChatTextSpans(L.aiSummary.clickToSeeOriginal, color: self.presentation.colors.main.withAlphaComponent(0.8), font: .normal(.text)))
@@ -343,9 +343,9 @@ public class SummarizeReplyModel: ChatAccessoryModel {
 public class ExpiredStoryReplyModel: ChatAccessoryModel {
     private let storyId: StoryId
 
-    public init(message: Message, storyId: StoryId, bubbled _: Bool, context: any AccountContextProtocol, presentation: ChatAccessoryPresentation? = nil, usesHistoryText: Bool = false) {
+    public init(message: Message, storyId: StoryId, context: any AccountContextProtocol, presentation: ChatAccessoryPresentation? = nil) {
         self.storyId = storyId
-        super.init(context: context, presentation: presentation, drawLine: true, usesHistoryText: usesHistoryText)
+        super.init(context: context, presentation: presentation, drawLine: true)
         make(message: message)
     }
 

@@ -3,6 +3,7 @@ meta done = "Navigation.Done"
 meta analytics = "community.settings"
 meta ready = "data"
 meta priority = "medium"
+meta host = "FeatureScreensUI.CommunityHost"
 requires account, communityId
 
 import "./feature.shared.loom"

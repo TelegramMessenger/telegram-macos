@@ -165,8 +165,7 @@ final class ChatCompactWidgetMediaItem: ChatCompactMediaItem, HTMLTwidgetRow {
             if let rawId = telegramPeerIdLink(url) {
                 let peerId = PeerId(rawId)
                 confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle,
-                                        information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks,
-                                        useLoomCaption: true) { [weak self] confirmed in
+                                        information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { [weak self] confirmed in
                     if confirmed { self?.chatInteraction.openInfo(peerId, peerId.namespace != Namespaces.Peer.CloudUser, nil, nil) }
                 }
                 return

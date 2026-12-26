@@ -4,6 +4,7 @@ import LoomCore
 import FoundationUtils; import Colors; import PlatformServices
 import LoomUI
 import InputDataUI
+import UITestSupport
 @testable import AIAssistantUI
 
 final class AIFloatingPanelHostTests: XCTestCase {
@@ -18,7 +19,7 @@ final class AIFloatingPanelHostTests: XCTestCase {
     }
 
     private func makePanel() throws -> (AIFloatingPanelView, NSView) {
-        AIFloatingTestTheme.installIfNeeded()
+        _ = TestTheme.systemGlassOnce
         let environment = LoomUIEnvironment(overrideTrust: .app) {
             LoomUIContext(theme: .light, localize: { $0 })
         }
@@ -261,7 +262,7 @@ final class AIFloatingPanelHostTests: XCTestCase {
     }
 
     func testTheHighlightFollowsItsTargetAndLeavesAfterItsFade() throws {
-        AIFloatingTestTheme.installIfNeeded()
+        _ = TestTheme.systemGlassOnce
         let environment = LoomUIEnvironment(overrideTrust: .app) { LoomUIContext(theme: .light, localize: { $0 }) }
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 600), styleMask: .borderless, backing: .buffered, defer: true)
         let content = try XCTUnwrap(window.contentView)

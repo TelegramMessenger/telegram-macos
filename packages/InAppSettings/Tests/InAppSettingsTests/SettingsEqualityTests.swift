@@ -1,8 +1,24 @@
 import Postbox
+import SwiftSignalKit
 import XCTest
 @testable import InAppSettings
 
 final class SettingsEqualityTests: XCTestCase {
+    func testObservedSettingsKeepDefaultsKeysAndUpdates() throws {
+        let key = ApplicationSpecificPreferencesKeys.stickerSettings, unrelated = ApplicationSpecificPreferencesKeys.autoplayMedia
+        let initial = StickerSettings.defaultSettings, updated = initial.withUpdatedDynamicPackOrder(false)
+        let value = try XCTUnwrap(PreferencesEntry(updated)), invalid = try XCTUnwrap(PreferencesEntry(AdditionalSettings.defaultSettings))
+        let entries = ValuePromise<[ValueBoxKey: PreferencesEntry]>([:])
+        var observed: [StickerSettings] = []
+        let subscription = readObservedSetting(entries.get(), key: key, default: initial, entries: { $0 }).start(next: { observed.append($0) })
+        entries.set([unrelated: value])
+        entries.set([key: value])
+        entries.set([key: invalid])
+        entries.set([:])
+        subscription.dispose()
+        XCTAssertEqual(observed, [initial, initial, updated, initial, initial])
+    }
+
     func testMediaDownloadCategoryPeers() {
         let peers = AutomaticMediaDownloadCategoryPeers(privateChats: true, groupChats: true, channels: true, fileSize: 1024)
         XCTAssertEqual(peers, AutomaticMediaDownloadCategoryPeers(privateChats: true, groupChats: true, channels: true, fileSize: 1024))

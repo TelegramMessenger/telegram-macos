@@ -76,7 +76,7 @@ extension ChatHistoryMediaModeTests {
         for (i, sample) in samples.enumerated() {
             let rm = makeMsg(Int32(300 + i), sample.0, media: sample.1), pm = makeMsg(Int32(400 + i), "Reply")
             let cached = ReplyModel(message: pm, replyMessageId: rm.id, context: context, replyMessage: rm, quote: sample.2, presentation: presentation)
-            let history = ReplyModel(message: pm, replyMessageId: rm.id, context: context, replyMessage: rm, quote: sample.2, presentation: presentation, usesHistoryText: true)
+            let history = ReplyModel(message: pm, replyMessageId: rm.id, context: context, replyMessage: rm, quote: sample.2, presentation: presentation)
             cached.isSideAccessory = sample.3; history.isSideAccessory = sample.3
             for (width, fit) in [(CGFloat(360), true), (260, false), (120, false), (300, true), (420, false)] {
                 cached.measureSize(width, sizeToFit: fit); history.measureSize(width, sizeToFit: fit)

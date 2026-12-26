@@ -14,6 +14,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 @testable import PeerInfoUI
+import UITestSupport
 
 final class StubHostedRow: HostedRowItem {
     var value: CGFloat
@@ -94,82 +95,9 @@ enum PeerInfoEditPageRuntime {
     }
 }
 
-class EntryTestContext: AccountContextProtocol, SharedAccountContextProtocol {
-    var sharedContext: EntryTestContext { self }
-    var account: Account { fatalError() }
-    private let testWindow: PlatformWindow?
-    private let fixturePeerId: PeerId?
-    var hostWindow: PlatformWindow { testWindow! }
-    init(window: PlatformWindow? = nil, fixturePeerId: PeerId? = nil) { self.testWindow = window; self.fixturePeerId = fixturePeerId }
-    var engine: TelegramEngine { fatalError() }
-    var peerId: PeerId { fixturePeerId! }
-    var myPeer: Peer? { fatalError() }
-    var isPremium: Bool { fatalError() }
-    var isSupport: Bool { fatalError() }
-    var isExternal: Bool { fatalError() }
-    var timeDifference: TimeInterval { fatalError() }
-    var appConfiguration: AppConfiguration { .defaultValue }
-    var limitConfiguration: LimitsConfiguration { fatalError() }
-    var peerNameColors: PeerNameColors { fatalError() }
-    var meUrlPrefix: String { "https://t.me/" }
-    var meUrlDisplayPrefix: String { fatalError() }
-    var meUrlHost: String { fatalError() }
-    var layout: SplitViewState { fatalError() }
+class EntryTestContext: TestAccountContext {
     var clock: Int32 = 1_800_000_000
-    var timestamp: Int32 { clock }
-    var contentSettings: ContentSettings { fatalError() }
-    var isCurrent: Bool { fatalError() }
-    var recentlyUserPeerIds: Signal<[PeerId], NoError> { fatalError() }
-    var cancelGlobalSearch: ValuePromise<Bool> { fatalError() }
-    var bindings: AccountContextBindings { fatalError() }
-    var isFrozen: Bool { fatalError() }; var cloudThemeList: Signal<[TelegramTheme], NoError> { fatalError() }
-    var peerChannelMemberCategoriesContextsManager: PeerChannelMemberCategoriesContextsManager { fatalError() }
-    var premiumLimits: PremiumLimitConfig { fatalError() }
-    var premiumOrder: PremiumPromoOrder { fatalError() }
-    var globalPeerHandler: Promise<ChatLocation?> { fatalError() }
-    var globalForumId: ValuePromise<PeerId?> { fatalError() }
-    var globalLocationId: ChatLocation? { fatalError() }
-    var autoplayMedia: AutoplayMediaPreferences { fatalError() }
-    var layoutValue: Signal<SplitViewState, NoError> { fatalError() }
-    var isInGlobalSearch: Bool { get { fatalError() } set { fatalError() } }
-    var stickerSettings: StickerSettings { fatalError() }
-    var emojiGameInfo: EmojiGameInfo { fatalError() }
-    func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> ChatLocationInput { fatalError() }
-    var audioTranscriptionTrial: AudioTranscription.TrialState { fatalError() }
-    func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<MessageId?, NoError> { fatalError() }
-    func chatLocationUnreadCount(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<Int, NoError> { fatalError() }
-    func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex) { fatalError() }
-    func addRecentlyUsedPeer(peerId: PeerId) { fatalError() }
-    var giftAuctionsManager: GiftAuctionsManager { fatalError() }
-    var debug: Bool { fatalError() }
-    var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) { fatalError() }
-    func currencyContext(_ currency: CurrencyAmount.Currency) -> StarsContext { fatalError() }
-    var temporaryPassword: String? { fatalError() }
-    func setTemporaryPwd(_ password: String) -> Void { fatalError() }
-    func resetTemporaryPwd() { fatalError() }
-    func isLite(_ key: LiteModeKey) -> Bool { fatalError() }
-    var premiumIsBlocked: Bool { fatalError() }
-    var contentConfig: ContentSettingsConfiguration { get { fatalError() } set { fatalError() } }
-    var inAppPurchaseManager: any InAppPurchaseManagerProtocol { fatalError() }
-    var starsContext: StarsContext { fatalError() }
-    var tonContext: StarsContext { fatalError() }
-    var starsSubscriptionsContext: StarsSubscriptionsContext { fatalError() }
-    var activeSessionsContext: ActiveSessionsContext { fatalError() }
-    var blockedPeersContext: BlockedPeersContext { fatalError() }
-    var webSessions: WebSessionsContext { fatalError() }
-    var isKeyWindow: Signal<Bool, NoError> { fatalError() }
-    var accountManager: AccountManager<TelegramAccountManagerTypes> { fatalError() }
-    var appEncryptionValue: AppEncryptionParameters { fatalError() }
-    var activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?), NoError> { fatalError() }
-    var activeAccountsWithInfo: Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo]), NoError> { fatalError() }
-    var baseSettings: BaseApplicationSettings { .defaultSettings }
-    var baseApplicationSettings: Signal<BaseApplicationSettings, NoError> { fatalError() }
-    func beginNewAuth(testingEnvironment: Bool) { fatalError() }
-    func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) { fatalError() }
-    var hasActiveCall: Bool { fatalError() }
-    var callStatusBarMenuItems: (() -> [ContextMenuItem])? { get { fatalError() } set { fatalError() } }
-    func dropCrossCall() { fatalError() }
-    func endCurrentCall() -> Signal<Bool, NoError> { fatalError() }
-    func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> { fatalError() }
-    func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) { fatalError() }
+    init(window: PlatformWindow? = nil, fixturePeerId: PeerId? = nil) { super.init(peerId: fixturePeerId, window: window, strict: true) }
+    override var timestamp: Int32 { clock }
+    override var meUrlPrefix: String { "https://t.me/" }
 }

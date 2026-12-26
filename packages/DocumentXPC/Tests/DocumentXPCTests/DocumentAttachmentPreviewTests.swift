@@ -1,5 +1,6 @@
 import XCTest
 import AppKit
+import DocumentImportCore
 @testable import DocumentXPC
 @testable import DocumentServer
 
@@ -64,7 +65,7 @@ final class DocumentAttachmentPreviewTests: XCTestCase {
     func testLargeAttachmentAllowanceDoesNotExpandContactParsing() {
         var data = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Alice\r\nEND:VCARD\r\n".utf8)
         data.append(Data(repeating: 10, count: 8 * 1024 * 1024))
-        XCTAssertNil(DocumentNativeParser.parseContact(data))
+        XCTAssertNil(DocumentImporter.contact(data))
     }
 
     func testTenMiBPDFAttachmentPreservesUploadAndCaption() throws {

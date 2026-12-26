@@ -22,6 +22,8 @@ package = Package(name: "PeerModerationUI", products: [rulesProduct], targets: r
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("HostedRows", "../HostedRows"),
+    ("HiddenChats", "../HiddenChats"),
+    ("LoomTelegramAPI", "../LoomTelegramAPI"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),

@@ -76,20 +76,7 @@ final class WelcomeMessageSetupChatContents: ChatCustomContentsProtocol {
         }
 
         func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError> {
-            let messages = self.currentHistoryView?.entries.map(\.message) ?? []
-            var filtered = messages.filter { ids.contains($0.id) }
-
-            if album {
-                let groupingKeys = Set(filtered.compactMap(\.groupingKey))
-                let filteredIds = Set(filtered.map(\.id))
-                filtered.append(contentsOf: messages.filter {
-                    guard let groupingKey = $0.groupingKey else {
-                        return false
-                    }
-                    return groupingKeys.contains(groupingKey) && !filteredIds.contains($0.id)
-                })
-            }
-            return .single(filtered)
+            .single(customChatMessages(self.currentHistoryView?.entries.map(\.message) ?? [], ids: ids, album: album, id: \.id, grouping: \.groupingKey))
         }
     }
 

@@ -504,12 +504,12 @@ final class NewsPostRowItem: NewsRow {
         let (message, selectedMedia) = media[index]
         let eventTime = Int32(clamping: Int64(Date().timeIntervalSince1970))
         let post = self.post
-        let service = arguments.service
+        let context = self.context
         let transition = NewsGalleryTransition(source: source, ids: media.indices.map { AnyHashable(ChatHistoryEntryId.mediaId($0, message)) })
         NewsGalleryTransition.current = transition
         context.openGallery(.media(media.map { $0.1 }, index: index, parent: message, closed: { durationMs in
             if let kind = EngineFeedMediaKind(media: selectedMedia) {
-                post.report(.openMedia(kind), service: service, messageId: message.id, durationMs: durationMs, eventTime: eventTime)
+                post.report(.openMedia(kind), context: context, messageId: message.id, durationMs: durationMs, eventTime: eventTime)
             }
         }), from: transition)
     }
@@ -551,12 +551,12 @@ final class NewsPostRowItem: NewsRow {
             _ = (context.engine.data.get(EngineDataMap(ids.map { TelegramEngine.EngineData.Item.Messages.Message(id: $0) })) |> deliverOnMainQueue).startStandalone(next: { values in
                 let messages = ids.compactMap { (values[$0] ?? nil)?._asMessage() }
                 guard let first = messages.first, !messages.contains(where: { $0.isCopyProtected() }) else { return }
-                LoomScreens.present("share.modal", context: context, native: ["request": ShareRequest.messages(first, group: messages) { post.report(.forward(.copyLink), service: arguments.service) }])
+                LoomScreens.present("share.modal", context: context, native: ["request": ShareRequest.messages(first, group: messages) { post.report(.forward(.copyLink), context: context) }])
             })
         case "shareExternally":
             guard !post.message.isCopyProtected(), let url = link.flatMap(URL.init(string:)), let anchor, let window = anchor.hostWindow else { return }
-            Platform.current.sharing.showPicker(items: [.url(url)], relativeTo: anchor.rect(anchor.bounds, toHost: nil), in: window, preferredEdge: .maxY) { shared in
-                if shared { post.report(.forward(.external), service: arguments.service) }
+            Platform.current.sharing.showPicker(items: [.url(url)], relativeTo: anchor.rect(anchor.bounds, toHost: nil), in: window, preferredEdge: .maxY) { [context] shared in
+                if shared { post.report(.forward(.external), context: context) }
             }
         case "interesting":
             perform(.interesting)
@@ -572,7 +572,7 @@ final class NewsPostRowItem: NewsRow {
             arguments.hideFromForYou(post)
         case "copyLink":
             guard let link else { return }
-            post.report(.forward(.copyLink), service: arguments.service)
+            post.report(.forward(.copyLink), context: context)
             arguments.copyLink(link)
         case "removeFromNews":
             arguments.removeFromNews(post.peer)

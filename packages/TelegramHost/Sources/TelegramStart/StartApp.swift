@@ -108,7 +108,7 @@ final class StartApp {
         chats.register()
         StartChat.install(chats)
         StartMapPictures.install()
-        installCalls(shared: { [shared] in shared }, accountContext: StartContext.current(for:), activeWindow: { [window] in window })
+        installCalls()
         HiddenChatsCoordinator.shared.install(rootPath: folder.url.path, accountManager: shared.accountManager, isPasscodeLocked: shared.isPasscodeLocked, context: { [weak self] in self?.context },
                                               showEmptyPage: { [weak self] in self?.main?.showEmptyPage(isPrivate: $0) }, closeWindows: { [chats] in chats.close(peerIds: $0, accountId: $1) })
         KeyboardShortcutsCatalog.install()
@@ -222,6 +222,8 @@ final class StartApp {
         (main, restricted) = (nil, nil)
         if let session {
             session.cleanup()
+            Platform.current.application.dockBadgeLabel = nil
+            shared.updateStatusBarImage(nil, isTemplate: true)
             LoomPopovers.closeAll(in: window)
             for modal in LoomModals.controllers(in: window) where modal !== signIn?.modal && !shared.lock.isLockScreen(modal) { modal.modal?.close() }
             LoomMenuPresenter.closeAll()

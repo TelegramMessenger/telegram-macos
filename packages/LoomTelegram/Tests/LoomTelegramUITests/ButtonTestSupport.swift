@@ -20,6 +20,12 @@ extension WindowTestCase {
         windows.append(window)
     }
 
+    func mountTitled(_ view: LoomView) -> LoomView {
+        mountWindow(view, titled: true)
+        view.updateNow()
+        return view
+    }
+
     func closeLastTestWindow() { windows.removeLast().close() }
 }
 

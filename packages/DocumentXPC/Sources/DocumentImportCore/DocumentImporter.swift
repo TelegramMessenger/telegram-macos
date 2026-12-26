@@ -3,19 +3,14 @@ import DocumentMessages
 import DocumentRecords
 import DocumentTextCore
 import Foundation
+import PhoneNumbers
 
-public struct DocumentImporter {
-    private let formatPhone: (String) -> String?
-
-    public init(formatPhone: @escaping (String) -> String?) {
-        self.formatPhone = formatPhone
-    }
-
-    public func reply(to data: Data) -> Data {
+public enum DocumentImporter {
+    public static func reply(to data: Data) -> Data {
         DocumentImportRequest(data).map(reply)?.encode() ?? DocumentImportReply.rejected.encode()
     }
 
-    public func reply(to request: DocumentImportRequest) -> DocumentImportReply {
+    public static func reply(to request: DocumentImportRequest) -> DocumentImportReply {
         guard request.isValid else { return .rejected }
         switch request {
         case let .text(data, format, lockdown) where format.isInlineMarkdown:
@@ -30,8 +25,12 @@ public struct DocumentImporter {
         case .text:
             return .rejected
         case let .contact(data):
-            return DocumentVCardParser.contact(data, formatPhone: formatPhone).map(DocumentImportReply.contact) ?? .rejected
+            return contact(data).map(DocumentImportReply.contact) ?? .rejected
         }
+    }
+
+    public static func contact(_ data: Data) -> DocumentContact? {
+        DocumentVCardParser.contact(data) { PhoneNumber($0)?.international ?? $0 }
     }
 
     private static func flatRTFDText(_ data: Data) throws -> Data? {

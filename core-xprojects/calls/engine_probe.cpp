@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "call_engine.h"
+#include "../../packages/TelegramCallsCore/Sources/CCallEngine/call_camera.h"
 
 using std::chrono::milliseconds;
 using std::chrono::steady_clock;
@@ -67,6 +68,18 @@ static bool succeeds(int (*action)(int), int value) {
 }
 #endif
 
+static bool findsCameras() {
+    const std::vector<std::string> ids = {
+        R"(\\?\usb#vid_046d&pid_0825&mi_00#6&1A2B3C4D&0&0000#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\global)",
+        R"(\\?\usb#vid_046d&pid_0825&mi_00#6&1A2B3C4D&1&0000#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\global)",
+        "OBS Virtual Camera",
+    };
+    const std::string second = R"(\\?\usb#vid_046d&pid_0825&mi_00#6&1a2b3c4d&1&0000)";
+    const std::string gone = R"(\\?\usb#vid_046d&pid_0825&mi_00#6&1a2b3c4d&1)";
+    return call_engine::cameraID(second, ids) == ids[1] && call_engine::cameraID(ids[2], ids) == ids[2]
+        && call_engine::cameraID(gone, ids) == gone && call_engine::cameraID("", ids).empty() && call_engine::cameraID(second, {}) == second;
+}
+
 int main(int count, char **arguments) {
 #ifdef _WIN32
     program = arguments[0];
@@ -77,6 +90,10 @@ int main(int count, char **arguments) {
         std::exit(limit < 60000 || isConnected ? 0 : 1);
     }
 #endif
+    if (!findsCameras()) {
+        std::cerr << "the chosen camera isn't found" << std::endl;
+        return 1;
+    }
     if (!succeeds([](int limit) { return connect(milliseconds(limit)) ? 0 : 1; }, 60000)) {
         std::cerr << "two calls don't connect" << std::endl;
         return 1;

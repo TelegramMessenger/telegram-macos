@@ -1,4 +1,5 @@
 import Foundation
+import UITestSupport
 import XCTest
 import Postbox
 @testable import TelegramCore
@@ -22,7 +23,7 @@ final class MessageEntryAdditionalDataTests: XCTestCase {
     }
 
     func testARevealedSpoilerMakesANewRowForThatMessageOnly() {
-        _ = installTestThemeOnce
+        TestTheme.once
         let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
         func message(_ id: Int32) -> Message {
             Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1000 + id, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "a secret", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])

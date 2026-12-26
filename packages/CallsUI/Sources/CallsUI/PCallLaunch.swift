@@ -15,7 +15,7 @@ public func phoneCall(context: any AccountContextProtocol, peerId: PeerId, ignor
 }
 
 func phoneCall(account: Account, sharedContext: any SharedAccountContextProtocol, window: PlatformWindow?, peerId: PeerId, ignoreSame: Bool = false, isVideo: Bool = false) -> Signal<PCallResult, NoError> {
-    let alertWindow = window ?? CallsCoreHooks.shared.activeWindow()
+    let alertWindow = window ?? sharedContext.callHost.activeWindow
     let permissions: Signal<(Bool, Bool?), NoError> = combineLatest(queue: .mainQueue(), requestMicrophonePermission(), isVideo ? (requestCameraPermission() |> map(Optional.init)) : .single(nil))
     let isVideoPossible = account.postbox.transaction { transaction -> Bool in
         let appConfig = transaction.getPreferencesEntry(key: PreferencesKeys.appConfiguration)?.get(AppConfiguration.self) ?? AppConfiguration.defaultValue
@@ -33,15 +33,15 @@ func phoneCall(account: Account, sharedContext: any SharedAccountContextProtocol
         return getPrivateCallSessionData(account, accountManager: sharedContext.accountManager, peerId: peerId)
             |> deliverOnMainQueue
             |> mapToSignal { data -> Signal<PCallResult, NoError> in
-                let hooks = PhoneCallUIHooks.shared
-                let (currentCall, currentGroupCall) = (hooks.getCrossAccountCallSession(sharedContext), hooks.getCrossAccountGroupCall(sharedContext))
+                let host = sharedContext.callHost
+                let (currentCall, currentGroupCall) = (host.getCrossAccountCallSession(), host.currentGroupCall)
                 let isRecall = ignoreSame && currentGroupCall == nil && currentCall?.peerId == peerId && currentCall?.account.id == account.id
-                let canClaimCallSlot = { !sharedContext.hasActiveCall || (isRecall && hooks.getCrossAccountCallSession(sharedContext) === currentCall && hooks.getCrossAccountGroupCall(sharedContext) == nil) }
+                let canClaimCallSlot = { !sharedContext.hasActiveCall || (isRecall && host.getCrossAccountCallSession() === currentCall && host.currentGroupCall == nil) }
                 return makeNewCallConfirmation(sharedContext: sharedContext, account: account, window: alertWindow, newPeerId: peerId, newCallType: .call, ignoreSame: isRecall)
                     |> filter { $0 }
                     |> mapToSignal { _ -> Signal<Bool, NoError> in
                         if canClaimCallSlot() { return .single(true) }
-                        guard hooks.getCrossAccountCallSession(sharedContext) === currentCall, hooks.getCrossAccountGroupCall(sharedContext) === currentGroupCall else { return .complete() }
+                        guard host.getCrossAccountCallSession() === currentCall, host.currentGroupCall === currentGroupCall else { return .complete() }
                         return sharedContext.endCurrentCall()
                     }
                     |> filter { $0 } |> take(1) |> deliverOnMainQueue
@@ -72,9 +72,9 @@ public func makeNewCallConfirmation(accountContext: any AccountContextProtocol, 
 func makeNewCallConfirmation(sharedContext: any SharedAccountContextProtocol, account: Account, window: PlatformWindow?, newPeerId: PeerId?, newCallType: CallConfirmationType, ignoreSame: Bool = false) -> Signal<Bool, NoError> {
     guard sharedContext.hasActiveCall else { return .single(true) }
     let (currentPeerId, currentAccount, currentCallType): (PeerId?, Account, CallConfirmationType)
-    if let session = PhoneCallUIHooks.shared.getCrossAccountCallSession(sharedContext) {
+    if let session = sharedContext.callHost.getCrossAccountCallSession() {
         (currentPeerId, currentAccount, currentCallType) = (session.peerId, session.account, .call)
-    } else if let groupCall = PhoneCallUIHooks.shared.getCrossAccountGroupCall(sharedContext) {
+    } else if let groupCall = sharedContext.callHost.currentGroupCall {
         (currentPeerId, currentAccount, currentCallType) = (groupCall.call.peerId, groupCall.call.account, .voiceChat)
     } else {
         fatalError("wtf")
@@ -83,7 +83,7 @@ func makeNewCallConfirmation(sharedContext: any SharedAccountContextProtocol, ac
     let from: Signal<Peer?, NoError> = currentPeerId.map { id in currentAccount.postbox.transaction { $0.getPeer(id) } } ?? .single(nil)
     let to: Signal<Peer?, NoError> = newPeerId.map { id in account.postbox.transaction { $0.getPeer(id) } } ?? .single(nil)
     return combineLatest(from, to) |> deliverOnMainQueue |> mapToSignal { fromPeer, toPeer in
-        guard let window = window ?? CallsCoreHooks.shared.activeWindow() else { return .single(false) }
+        guard let window = window ?? sharedContext.callHost.activeWindow else { return .single(false) }
         let arguments: [Value] = [.string(currentCallType.rawValue), .string(newCallType.rawValue), .string(fromPeer?.displayTitle ?? ""), .string(toPeer?.displayTitle ?? "")]
         return Signal<Bool, NoError> { subscriber in
             CallNotices.show("replaceCall", arguments, for: window, onResult: { if $0 == .bool(true) { subscriber.putNext(true) } }, onClose: { subscriber.putCompletion() })

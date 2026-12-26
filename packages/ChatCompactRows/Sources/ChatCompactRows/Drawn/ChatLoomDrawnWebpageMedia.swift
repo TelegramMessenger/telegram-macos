@@ -323,7 +323,7 @@ public enum ChatLoomDrawnWebpageMedia {
         return CGRect(x: voiceLeftInset, y: center - voiceWaveformHeight - 2, width: parameters.waveformWidth, height: voiceWaveformHeight)
     }
 
-    public static func addVoice(_ file: TelegramMediaFile, parameters: ChatMediaVoiceLayoutParameters, layout: WPLayout, rect: CGRect, token _: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
+    public static func addVoice(_ file: TelegramMediaFile, parameters: ChatMediaVoiceLayoutParameters, layout: WPLayout, rect: CGRect, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard ChatLoomDrawnRichMediaStatus.addVoice(file, parameters: parameters, message: layout.parent, slot: "wp", rect: rect, id: "wpVoice", to: &chrome) else { return false }
         chrome.anchor("webpage:media", rect)
         return true
@@ -406,7 +406,7 @@ public enum ChatLoomDrawnWebpageMedia {
                                                       item: item, updatesVideoProgress: true) {
             Signal { subscriber in
                 let disposables = DisposableSet()
-                disposables.add(ChatLoomDrawnRichMediaStatus.fileSignal(file, message: parent, context: context, approximate: true, archives: false)
+                disposables.add(ChatLoomDrawnRichMediaStatus.fileSignal(file, message: parent, context: context, archives: false)
                     .start(next: subscriber.putNext, completed: subscriber.putCompletion))
                 for fetch in ChatLoomVisualBubble.fetches(file, parent: parent, parameters: parameters, context: context) {
                     disposables.add(fetch())

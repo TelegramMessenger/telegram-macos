@@ -2,6 +2,7 @@ import DesktopTestFixtures
 import Foundation
 @testable import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class DesktopNotificationCenterTests: XCTestCase {
@@ -605,7 +606,7 @@ final class DesktopNotificationCenterTests: XCTestCase {
         let center = DesktopNotificationCenter(bus: daemon, isolate: { $0() }, deliver: { $0() }, sounds: { sounds }, soundPause: pause)
         for (index, name) in names.enumerated() { center.post(PlatformNotificationRequest(identifier: "m\(index)", title: "", body: "", soundName: name), completion: nil) }
         XCTAssertEqual(daemon.calls.count, names.count)
-        return sounds.played
+        return sounds.log
     }
 
     private func delivered() -> [String] { labels(center.delivered) }
@@ -618,19 +619,11 @@ final class DesktopNotificationCenterTests: XCTestCase {
     }
 }
 
-private final class PlayedSounds: PlatformSounds, PlatformSound {
-    private(set) var played: [String] = []
+private final class PlayedSounds: StandInSounds {
     private var opened = ""
-    var volume: Float = 1
-
-    func isAudible(_ output: PlatformSoundOutput) -> Bool { true }
-    func beep() {}
-    func playSystemSound(contentsOf url: URL) -> Bool { false }
-    func sound(named name: String) -> PlatformSound? { open(name) }
-    func sound(contentsOf url: URL, byReference: Bool) -> PlatformSound? { open(url.path) }
-    func sound(data: Data) -> PlatformSound? { nil }
-    func play() -> Bool { played.append(opened); return true }
-    func stop() -> Bool { true }
+    override func sound(named name: String) -> PlatformSound? { open(name) }
+    override func sound(contentsOf url: URL, byReference: Bool) -> PlatformSound? { open(url.path) }
+    override func play() -> Bool { log.append(opened); return true }
 
     private func open(_ sound: String) -> PlatformSound {
         opened = sound
@@ -647,18 +640,14 @@ private final class FakeDaemon: DesktopNotificationBus {
     private(set) var calls: [DesktopNotificationCall] = []
     private(set) var shown: [UInt32: String] = [:]
     private var lastID: UInt32 = 0
-    private var handlers: [UUID: (DesktopNotificationSignal) -> Void] = [:]
+    private let listeners = Listeners<(DesktopNotificationSignal) -> Void>()
     private var questions: [([String]?) -> Void] = []
     private var answers: [Int: () -> Void] = [:]
     private var heldAnswers = 0
 
-    var observers: Int { handlers.count }
+    var observers: Int { listeners.count }
 
-    func observe(_ handler: @escaping (DesktopNotificationSignal) -> Void) -> PlatformObservation {
-        let id = UUID()
-        handlers[id] = handler
-        return PlatformBlockObservation { [weak self] in self?.handlers[id] = nil }
-    }
+    func observe(_ handler: @escaping (DesktopNotificationSignal) -> Void) -> PlatformObservation { listeners.add(handler) }
 
     func capabilities(_ reply: @escaping ([String]?) -> Void) {
         if holdsCapabilities { questions.append(reply) } else { reply(names) }
@@ -682,7 +671,7 @@ private final class FakeDaemon: DesktopNotificationBus {
 
     func isInhibited(_ reply: @escaping (Bool?) -> Void) { reply(isInhibited) }
 
-    func emit(_ signal: DesktopNotificationSignal) { Array(handlers.values).forEach { $0(signal) } }
+    func emit(_ signal: DesktopNotificationSignal) { listeners.all.forEach { $0(signal) } }
     func answer(_ index: Int) { answers.removeValue(forKey: index)?() }
     func answerCapabilities() { answerCapabilities(names) }
     func answerCapabilities(_ names: [String]?) { questions.removeFirst()(names) }

@@ -24,11 +24,16 @@ final class WindowsWebViewsTests: XCTestCase {
             completion(answers[method])
         }
 
-        func start(_ id: UInt64, _ url: String, _ kind: WindowsWebNavigation.Kind = .newDocument, isRedirect: Bool = false, hasBody: Bool = false) -> Bool {
-            client?.allows(WindowsWebNavigation(id: id, url: url, kind: kind, isUserInitiated: kind == .newDocument, isRedirect: isRedirect, hasBody: hasBody)) ?? false
+        func start(_ id: UInt64, _ url: String, _ kind: WindowsWebNavigation.Kind = .newDocument, isRedirect: Bool = false, hasBody: Bool = false, isMainFrame: Bool = true) -> Bool {
+            let navigation = WindowsWebNavigation(id: id, url: url, kind: kind, isUserInitiated: kind == .newDocument, isRedirect: isRedirect, hasBody: hasBody)
+            return (isMainFrame ? client?.allows(navigation) : client?.allowsFrame(navigation)) ?? false
         }
 
         func send(_ event: WindowsWebEvent) { client?.receive(event) }
+
+        func name(_ notLink: String, isMainFrame: Bool = true) {
+            send(.message("{\"notLink\": \"\(notLink)\"}", source: "https://a.test/one", isMainFrame: isMainFrame))
+        }
 
         func show(_ id: UInt64, _ url: String) {
             _ = start(id, url)
@@ -56,6 +61,20 @@ final class WindowsWebViewsTests: XCTestCase {
     private typealias Browser = TestBrowser<FakeHost>
 
     private let one = "https://a.test/one", two = "https://a.test/two", three = "https://b.test/three"
+
+    private func shown() -> Browser {
+        let browser = Browser()
+        browser.page.show(1, one)
+        _ = browser.take()
+        return browser
+    }
+
+    @discardableResult private func begin(_ id: UInt64, _ url: String, in browser: Browser) -> PlatformWebLoad? {
+        let load = browser.load(url)
+        XCTAssertTrue(browser.page.start(id, url))
+        _ = browser.take()
+        return load
+    }
 
     private static func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.4)) }
 
@@ -107,9 +126,7 @@ final class WindowsWebViewsTests: XCTestCase {
     }
 
     func testARefusedRootAddressDoesNotCommit() {
-        let browser = Browser()
-        browser.page.show(1, one)
-        _ = browser.take()
+        let browser = shown()
         browser.answer = { _ in false }
         _ = browser.load("https://a.test?q")
         XCTAssertFalse(browser.page.start(2, "https://a.test/?q"))
@@ -133,16 +150,14 @@ final class WindowsWebViewsTests: XCTestCase {
 
     func testAnAnswerWithAnErrorStatusStillFinishes() {
         let browser = Browser()
-        _ = browser.load(one)
-        XCTAssertTrue(browser.page.start(1, one))
+        begin(1, one, in: browser)
         browser.page.send(.committed(1))
         browser.page.send(.completed(1, status: 0))
         XCTAssertEqual(browser.take().suffix(2), ["committed", "finished"])
     }
 
     func testAClickedLinkIsAskedAboutWhileTheOldAddressStands() {
-        let browser = Browser()
-        browser.page.show(1, one)
+        let browser = shown()
         browser.page.send(.title("One"))
         _ = browser.take()
         var asked: URL?
@@ -153,10 +168,35 @@ final class WindowsWebViewsTests: XCTestCase {
         XCTAssertEqual(browser.take(), ["decide \(two) mainFrame link", "address \(two)", "started", "title ", "committed"])
     }
 
+    func testAScriptOrAFormAfterAClickIsNotALink() {
+        for isMainFrame in [true, false] {
+            let browser = shown(), page = browser.page, target = isMainFrame ? "mainFrame" : "subframe"
+            let decisions = { browser.take().filter { $0.hasPrefix("decide") } }
+            page.name(two, isMainFrame: isMainFrame)
+            page.name(three, isMainFrame: isMainFrame)
+            XCTAssertTrue(page.start(2, three, isMainFrame: isMainFrame))
+            page.name(one, isMainFrame: false)
+            XCTAssertTrue(page.start(5, one, isMainFrame: false) && page.start(2, two, isRedirect: true, isMainFrame: isMainFrame))
+            XCTAssertTrue(page.start(3, three, hasBody: true, isMainFrame: isMainFrame) && page.start(3, two, isRedirect: true, isMainFrame: isMainFrame))
+            XCTAssertEqual(decisions(), ["\(three) \(target)", "\(one) subframe", "\(two) \(target)", "\(three) \(target)", "\(two) \(target)"].map { "decide " + $0 })
+            XCTAssertTrue(page.start(4, three, isMainFrame: isMainFrame) && page.start(4, two, isRedirect: true, isMainFrame: isMainFrame))
+            XCTAssertEqual(decisions(), [three, two].map { "decide \($0) \(target) link" })
+            XCTAssertTrue(browser.messages.isEmpty)
+        }
+    }
+
+    func testWhatThePageDoesNotNameStaysALink() {
+        for prepare in [{ $0.name(self.three); $0.name(self.two) }, { $0.name(self.three); $0.name("") }, { $0.name(self.three, isMainFrame: false) },
+                        { _ = $0.start(2, self.two); $0.name(self.three); $0.send(.committed(2)) }] as [(FakePage) -> Void] {
+            let browser = shown()
+            prepare(browser.page)
+            XCTAssertTrue(browser.page.start(3, three))
+            XCTAssertTrue(browser.take().contains("decide \(three) mainFrame link"))
+        }
+    }
+
     func testReloadAndHistoryAreNotLinks() {
-        let browser = Browser()
-        browser.page.show(1, one)
-        _ = browser.take()
+        let browser = shown()
         XCTAssertTrue(browser.page.start(2, one, .reload))
         browser.page.send(.committed(2))
         browser.page.send(.completed(2, status: nil))
@@ -166,9 +206,7 @@ final class WindowsWebViewsTests: XCTestCase {
     }
 
     func testARefusedFirstHopBringsTheOldAddressBack() {
-        let browser = Browser()
-        browser.page.show(1, one)
-        _ = browser.take()
+        let browser = shown()
         browser.answer = { _ in false }
         _ = browser.load(two)
         XCTAssertFalse(browser.page.start(2, two))
@@ -179,9 +217,7 @@ final class WindowsWebViewsTests: XCTestCase {
 
     func testARedirectIsAskedAboutAndKeepsTheToken() {
         let browser = Browser()
-        let load = browser.load(one)
-        XCTAssertTrue(browser.page.start(1, one))
-        _ = browser.take()
+        let load = begin(1, one, in: browser)
         XCTAssertTrue(browser.page.start(1, three, isRedirect: true))
         browser.page.send(.committed(1))
         XCTAssertEqual(browser.take(), ["address \(three)", "decide \(three) mainFrame", "redirected", "committed"])
@@ -190,11 +226,8 @@ final class WindowsWebViewsTests: XCTestCase {
     }
 
     func testARefusedRedirectIsInterruptedOnce() {
-        let browser = Browser()
-        browser.page.show(1, one)
-        _ = browser.load(two)
-        XCTAssertTrue(browser.page.start(2, two))
-        _ = browser.take()
+        let browser = shown()
+        begin(2, two, in: browser)
         browser.answer = { _ in false }
         XCTAssertFalse(browser.page.start(2, three, isRedirect: true))
         browser.page.send(.completed(2, status: 14))
@@ -218,8 +251,7 @@ final class WindowsWebViewsTests: XCTestCase {
     }
 
     func testAnApprovalCountsForItsAddressOnly() {
-        let browser = Browser()
-        browser.page.show(1, one)
+        let browser = shown()
         browser.answer = { _ in nil }
         XCTAssertFalse(browser.page.start(2, two))
         browser.questions[0](true)
@@ -231,8 +263,7 @@ final class WindowsWebViewsTests: XCTestCase {
     }
 
     func testALateYesCantRepeatASentForm() {
-        let browser = Browser()
-        browser.page.show(1, one)
+        let browser = shown()
         browser.answer = { _ in nil }
         XCTAssertFalse(browser.page.start(2, two, hasBody: true))
         browser.questions[0](true)
@@ -241,8 +272,7 @@ final class WindowsWebViewsTests: XCTestCase {
     }
 
     func testADroppedOrOutdatedQuestionLoadsNothing() {
-        let browser = Browser()
-        browser.page.show(1, one)
+        let browser = shown()
         browser.answer = { _ in nil }
         XCTAssertFalse(browser.page.start(2, two))
         browser.questions.removeAll()
@@ -253,10 +283,8 @@ final class WindowsWebViewsTests: XCTestCase {
     }
 
     func testStoppingAnOpenRedirectQuestionCancelsTheLoad() {
-        let browser = Browser()
-        browser.page.show(1, one)
-        _ = browser.load(two)
-        XCTAssertTrue(browser.page.start(2, two))
+        let browser = shown()
+        begin(2, two, in: browser)
         browser.answer = { _ in nil }
         XCTAssertFalse(browser.page.start(2, three, isRedirect: true))
         _ = browser.take()
@@ -266,11 +294,8 @@ final class WindowsWebViewsTests: XCTestCase {
     }
 
     func testStopBringsTheOldAddressBackAndCancels() {
-        let browser = Browser()
-        browser.page.show(1, one)
-        _ = browser.load(two)
-        XCTAssertTrue(browser.page.start(2, two))
-        _ = browser.take()
+        let browser = shown()
+        begin(2, two, in: browser)
         browser.view.stopLoading()
         browser.page.send(.completed(2, status: 9))
         XCTAssertEqual(browser.take(), ["address \(one)", "failed cancelled"])
@@ -278,8 +303,7 @@ final class WindowsWebViewsTests: XCTestCase {
 
     func testStoppingAShownPageKeepsItsAddress() {
         let browser = Browser()
-        _ = browser.load(one)
-        XCTAssertTrue(browser.page.start(1, one))
+        begin(1, one, in: browser)
         browser.page.send(.committed(1))
         _ = browser.take()
         browser.view.stopLoading()
@@ -290,9 +314,7 @@ final class WindowsWebViewsTests: XCTestCase {
 
     func testASecondLoadCancelsTheFirst() {
         let browser = Browser()
-        _ = browser.load(one)
-        XCTAssertTrue(browser.page.start(1, one))
-        _ = browser.take()
+        begin(1, one, in: browser)
         let second = browser.load(two)
         browser.page.send(.completed(1, status: 9))
         XCTAssertTrue(browser.page.start(2, two))
@@ -303,8 +325,7 @@ final class WindowsWebViewsTests: XCTestCase {
     }
 
     func testADownloadIsInterruptedAndALostConnectionIsNot() {
-        let browser = Browser()
-        browser.page.show(1, one)
+        let browser = shown()
         XCTAssertTrue(browser.page.start(2, two))
         _ = browser.take()
         browser.page.send(.completed(2, status: 9))
@@ -320,16 +341,13 @@ final class WindowsWebViewsTests: XCTestCase {
 
     func testAnUnknownHostIsReportedAsSuch() {
         let browser = Browser()
-        _ = browser.load(one)
-        XCTAssertTrue(browser.page.start(1, one))
+        begin(1, one, in: browser)
         browser.page.send(.completed(1, status: 13))
         XCTAssertEqual(browser.take().last, "failed hostNotFound")
     }
 
     func testAPageMayChangeItsOwnAddress() {
-        let browser = Browser()
-        browser.page.show(1, one)
-        _ = browser.take()
+        let browser = shown()
         browser.page.send(.address("\(one)#part"))
         XCTAssertEqual(browser.take(), ["address \(one)#part"])
         _ = browser.load("\(one)#next")
@@ -437,6 +455,8 @@ final class WindowsWebViewsTests: XCTestCase {
         XCTAssertEqual(options.scripts.count, 3)
         XCTAssertTrue(options.scripts[0].contains(#"["a\"b"]"#))
         XCTAssertTrue(options.scripts[0].contains("delete window.chrome.webview"))
+        XCTAssertTrue(options.scripts[0].contains("if (event.destination.sameDocument) return;"))
+        XCTAssertEqual(options.scripts[0].components(separatedBy: "text({__proto__: null, ").count, 3)
         XCTAssertEqual(options.scripts[1], "one()")
         XCTAssertTrue(options.scripts[2].hasPrefix("if (window === window.top)") && options.scripts[2].contains("DOMContentLoaded"))
         let secret = Browser(PlatformWebViewSetup(messageName: "a", store: .ephemeral)).page.options
@@ -454,8 +474,7 @@ final class WindowsWebViewsTests: XCTestCase {
 
     func testACrashEndsTheLoad() {
         let browser = Browser()
-        _ = browser.load(one)
-        XCTAssertTrue(browser.page.start(1, one))
+        begin(1, one, in: browser)
         browser.page.send(.crashed)
         browser.page.send(.completed(1, status: 9))
         Self.settle()
@@ -484,8 +503,7 @@ final class WindowsWebViewsTests: XCTestCase {
     }
 
     func testAClosedViewSendsNothingAndRefusesEverything() {
-        let browser = Browser()
-        browser.page.show(1, one)
+        let browser = shown()
         browser.answer = { _ in nil }
         XCTAssertFalse(browser.page.start(2, two))
         _ = browser.take()

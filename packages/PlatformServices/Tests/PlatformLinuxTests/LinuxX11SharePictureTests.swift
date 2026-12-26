@@ -1,6 +1,7 @@
 import Foundation
 @testable import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class LinuxX11SharePictureTests: XCTestCase {
@@ -152,12 +153,6 @@ final class LinuxX11SharePictureTests: XCTestCase {
         }
     }
 
-    private final class Surface: PlatformVideoSurface {
-        var didShow: (PlatformVideoFrame) -> Void = { _ in }
-        func show(_ frame: PlatformVideoFrame) { didShow(frame) }
-        func clear() {}
-    }
-
     private let server = Server()
     private var settings = PlatformSharePreviewSettings(maximumWidth: 270, maximumHeight: 180, framesPerSecond: 0.5, showsCursor: false)
 
@@ -301,7 +296,7 @@ final class LinuxX11SharePictureTests: XCTestCase {
     func testClosingThePickerDuringAReadStopsBeforeTheNextStrip() throws {
         server.extensions["RANDR"] = nil
         server.roots = [500: Drawable(width: 1600, height: 1000)]
-        let surface = Surface(), closed = expectation(description: "The connection is closed")
+        let surface = StandInScreen(), closed = expectation(description: "The connection is closed")
         var tick: (() -> Void)?
         let sharing = LinuxX11ScreenSharing(system: LinuxX11ShareServer { [server] in server.connect() },
             makeSurface: { (NSObject(), surface) }, takePictures: { _, action in
@@ -352,7 +347,7 @@ final class LinuxX11SharePictureTests: XCTestCase {
     }
 
     func testAPreviewReadsOffTheMainThreadAndClosesItsConnection() throws {
-        let surface = Surface(), shown = expectation(description: "A picture is shown"), closed = expectation(description: "The connection is closed")
+        let surface = StandInScreen(), shown = expectation(description: "A picture is shown"), closed = expectation(description: "The connection is closed")
         server.windows[7] = Drawable(width: 540, height: 540, blue: 9)
         server.willConnect = { XCTAssertFalse(Thread.isMainThread) }
         server.didClose = { closed.fulfill() }

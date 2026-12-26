@@ -16,7 +16,6 @@ final class RestrictedAccountTests: OfflineAccountsTestCase {
     private static var start: StartApp!
 
     private let usual = Platform.current
-    private let previousBackend = LoomPictureBackends.current
 
     private var page: LoomScreenController? { shown("sessions.restricted") }
     private var chats: Account? {
@@ -40,7 +39,6 @@ final class RestrictedAccountTests: OfflineAccountsTestCase {
 
     override func tearDownWithError() throws {
         Platform.install(usual)
-        LoomPictureBackends.current = previousBackend
         try? FileManager.default.removeItem(at: folder)
     }
 

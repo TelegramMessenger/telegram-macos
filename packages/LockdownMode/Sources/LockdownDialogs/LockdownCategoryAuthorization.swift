@@ -3,7 +3,7 @@ import LockdownMode
 import PlatformServices
 import SwiftSignalKit
 
-public func confirmLockdownCategory(for window: PlatformWindow, category: LockdownMode.Category, scope: LockdownMode.Scope = .baseline, title: String, information: String, action: String, blockedInformation: String, useLoomCaption _: Bool = true, completion: @escaping (Bool) -> Void) {
+public func confirmLockdownCategory(for window: PlatformWindow, category: LockdownMode.Category, scope: LockdownMode.Scope = .baseline, title: String, information: String, action: String, blockedInformation: String, completion: @escaping (Bool) -> Void) {
     LockdownMode.authorize(category, scope: scope, confirm: { answer in
         presentLockdownActionConfirmation(for: window, title: title, information: information, action: action, completion: answer)
     }, blocked: {
@@ -12,7 +12,7 @@ public func confirmLockdownCategory(for window: PlatformWindow, category: Lockdo
 }
 
 public func confirmLockdownDestructiveAction(for window: PlatformWindow, scope: LockdownMode.Scope = .extended, title: String, information: String, action: String, useLoomCaption: Bool = true, completion: @escaping (Bool) -> Void) {
-    confirmLockdownCategory(for: window, category: .destructiveActions, scope: scope, title: title, information: information, action: action, blockedInformation: L.lockdown.blockedDestructiveActions, useLoomCaption: useLoomCaption, completion: completion)
+    confirmLockdownCategory(for: window, category: .destructiveActions, scope: scope, title: title, information: information, action: action, blockedInformation: L.lockdown.blockedDestructiveActions, completion: completion)
 }
 
 public func confirmLockdownDestructiveActionSignal(for window: PlatformWindow, scope: LockdownMode.Scope = .extended, title: String, information: String, action: String) -> Signal<Bool, NoError> {

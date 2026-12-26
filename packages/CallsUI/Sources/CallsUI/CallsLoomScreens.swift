@@ -1,5 +1,6 @@
 import Foundation
 import CallVideoLayer
+import FeatureNavigation
 import InputDataUI
 import TelegramUtils
 import SwiftSignalKit
@@ -13,6 +14,7 @@ import TelegramTheme
 
 public enum CallsLoomScreens {
     public static func register() {
+        AppActions.register(.featureMakeGroupCallAvatarMenuItem) { GroupCallAvatarMenuItem($1, context: $0) }
         LoomNativeSlots.register("call.video") { (source: AnyObject) in
             if let pictures = source as? CallVideoPictures {
                 let (video, slot) = PictureCallVideo.make(pictures)
@@ -64,7 +66,7 @@ public func conferencePreview(context: any AccountContextProtocol, summary: Grou
         return .record(fields)
     }
     return LoomScreens.modal("calls.joinconference", context: context, state: ["hasInviter": .bool(context.myPeer != nil), "participants": .list(records)], native: ["avatarPeers": participants.map { $0._asPeer() }], onResult: {
-        if $0 == .bool(true) { _ = PhoneCallUIHooks.shared.joinConference(context, summary.info, .link(slug: slug)).startStandalone() }
+        if $0 == .bool(true) { _ = context.sharedContext.callHost.joinConference(context, summary.info, .link(slug: slug)).startStandalone() }
     })
 }
 

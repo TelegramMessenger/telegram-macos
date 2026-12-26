@@ -26,6 +26,8 @@ package = Package(
 } else {
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
+    ("HiddenChats", "../HiddenChats"),
+    ("LoomTelegramAPI", "../LoomTelegramAPI"),
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
     ("TelegramContext", "../TelegramContext"),

@@ -84,6 +84,7 @@ let screens: [Target] = [
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "TelegramUtils", package: "TelegramUtils"), .product(name: "InputView", package: "InputView"),
+            .product(name: "ThemeTestSupport", package: "TelegramTheme"), .product(name: "UITestSupport", package: "TelegramUtils"),
         ] + bridge + macTests,
         path: "Tests/PeerInfoUITests",
         exclude: portableOnly ? macOnlyTests : []),

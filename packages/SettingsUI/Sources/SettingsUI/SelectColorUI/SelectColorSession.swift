@@ -649,7 +649,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             update(nil, false)
             return nil
         }
-        let holder = InlineStickerItemLayer(account: context.account, file: file, size: CGSize(width: 18, height: 18), playPolicy: context.isLite(.emoji) ? .framesCount(1) : .playCount(1), shimmerColor: .init(color: .clear, circle: false), contentDidUpdate: { image in
+        let holder = InlineStickerItemLayer(account: context.account, file: file, size: CGSize(width: 18, height: 18), playPolicy: context.isLite(.emoji) ? .framesCount(1) : .playCount(1), shimmerColor: .init(color: .clear), contentDidUpdate: { image in
             update(image, false)
         })
         holder.superview = hostView

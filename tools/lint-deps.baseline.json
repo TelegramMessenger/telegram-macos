@@ -41,8 +41,7 @@
   },
   "share_product": {},
   "core_member": {
-    "DocumentServer": ["Svg", "libphonenumber"],
-    "DocumentXPCTests": ["libphonenumber"]
+    "DocumentServer": ["Svg"]
   },
   "duplicate": {},
   "cycle": {},
@@ -106,7 +105,7 @@
     "ColorPalette": ["PlatformServices", "Strings"],
     "CurrencyFormat": ["Localization"],
     "DataUsageUI": ["AppAnalytics", "ChatModeTypes", "InputDataUI", "LoomAppKit", "LoomCore", "LoomUI", "SharedCore", "TelegramContext", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"],
-    "DocumentServer": ["BoundedInflateNative", "BoundedMemory", "Svg", "SwiftMath", "libphonenumber"],
+    "DocumentServer": ["BoundedInflateNative", "BoundedMemory", "Svg", "SwiftMath"],
     "DocumentXPC": ["BoundedMemory"],
     "EntertainmentUI": ["AppAnalytics", "ChatModeTypes", "ChatPermissions", "FeatureNavigation", "InlineStickerLayer", "InputDataUI", "InputView", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "LottiePlayer", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "FeatureNavigation": ["AppAnalytics", "InputDataUI", "LoomAppKit", "LoomUI", "SharedCore", "TelegramContext", "TelegramTheme"],
@@ -168,7 +167,7 @@
     "RichTextEditorViews": ["LoomCore", "LoomUI", "PlatformServices", "ThemeInk"],
     "SceneEffects": ["InputDataUI", "LoomAppKit", "LoomCore", "LoomUI", "MetalEngine", "SharedCore", "TelegramContext", "TelegramTheme"],
     "SettingsUI": ["ApiCredentials", "AppAnalytics", "AssistantStudio", "ChatModeTypes", "FeatureNavigation", "InlineStickerLayer", "InputDataUI", "LockdownDialogs", "LockdownMode", "LoomAppKit", "LoomAssetClient", "LoomAssetWire", "LoomCompiler", "LoomCompilerXPC", "LoomCore", "LoomDeveloperBridge", "LoomPlugins", "LoomTelegram", "LoomTelegramAPI", "LoomTools", "LoomUI", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
-    "SharedCore": ["BuildConfig", "ColorPalette", "Colors", "Crc32", "CryptoUtils", "CurrencyFormat", "DarwinDirStat", "Emoji", "EncryptionProvider", "FlatBuffers", "FlatSerialization", "FoundationUtils", "IdentifiedEquatable", "ImageDecodeXPC", "InAppSettings", "LeanRuntime", "LeanSyncCoreC", "LegacyReachability", "Localization", "ManagedFile", "MediaPreuploadRegistry", "MurMurHash32", "NetworkLogging", "NumberPluralization", "ObjcUtils", "OpenSSLEncryption", "PasscodeCore", "Postbox", "RangeSet", "Reachability", "StringTransliteration", "Strings", "Svg", "SwiftSignalKit", "TelegramApi", "TelegramCore", "TelegramIconsTheme", "TelegramMediaResources", "ThemeSettings", "WebProxyTransport", "libphonenumber", "sqlcipher"],
+    "SharedCore": ["BuildConfig", "ColorPalette", "Colors", "Crc32", "CryptoUtils", "CurrencyFormat", "DarwinDirStat", "Emoji", "EncryptionProvider", "FlatBuffers", "FlatSerialization", "FoundationUtils", "IdentifiedEquatable", "ImageDecodeXPC", "InAppSettings", "LeanRuntime", "LeanSyncCoreC", "LegacyReachability", "Localization", "ManagedFile", "MediaPreuploadRegistry", "MurMurHash32", "NetworkLogging", "NumberPluralization", "ObjcUtils", "OpenSSLEncryption", "PasscodeCore", "Postbox", "RangeSet", "Reachability", "StringTransliteration", "Strings", "Svg", "SwiftSignalKit", "TelegramApi", "TelegramCore", "TelegramIconsTheme", "TelegramMediaResources", "ThemeSettings", "WebProxyTransport", "sqlcipher"],
     "StarsUI": ["AppAnalytics", "ChatModeTypes", "FeatureNavigation", "InlineStickerLayer", "InputDataUI", "InputTextView", "InputView", "LockdownDialogs", "LockdownMode", "LoomAppKit", "LoomAssetClient", "LoomCore", "LoomTelegram", "LoomUI", "SceneEffects", "SharedCore", "TelegramContext", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils", "UniqueGiftBackground"],
     "StatisticsUI": ["AppAnalytics", "InputDataUI", "LoomCore", "LoomUI", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "StoriesUI": ["AppAnalytics", "ChatHistoryModel", "ChatModeTypes", "ChatPermissions", "FeatureNavigation", "InlineStickerLayer", "InputDataUI", "InputTextView", "InputView", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"],

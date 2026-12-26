@@ -1,6 +1,7 @@
 import Dispatch
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import PlatformWindows
 import XCTest
 
@@ -56,24 +57,7 @@ final class WindowsSessionEventsTests: XCTestCase {
 }
 
 private final class FakeSessionBus: WindowsSessionBus {
-    private let lock = NSLock()
-    private var handlers: [UInt64: (WindowsSessionSignal, @escaping () -> Void) -> Void] = [:]
-    private var nextID: UInt64 = 0
-
-    func observe(_ handler: @escaping (WindowsSessionSignal, @escaping () -> Void) -> Void) -> PlatformObservation {
-        let id: UInt64 = lock.withLock {
-            nextID += 1
-            handlers[nextID] = handler
-            return nextID
-        }
-        return PlatformBlockObservation { [weak self] in
-            guard let self else { return }
-            _ = self.lock.withLock { self.handlers.removeValue(forKey: id) }
-        }
-    }
-
-    func emit(_ signal: WindowsSessionSignal, handled: @escaping () -> Void = {}) {
-        let current = lock.withLock { Array(handlers.values) }
-        current.forEach { $0(signal, handled) }
-    }
+    private let listeners = Listeners<(WindowsSessionSignal, @escaping () -> Void) -> Void>()
+    func observe(_ handler: @escaping (WindowsSessionSignal, @escaping () -> Void) -> Void) -> PlatformObservation { listeners.add(handler) }
+    func emit(_ signal: WindowsSessionSignal, handled: @escaping () -> Void = {}) { listeners.all.forEach { $0(signal, handled) } }
 }

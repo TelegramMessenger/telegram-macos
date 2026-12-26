@@ -38,7 +38,7 @@ public func getGroupCallPanelData(context: any AccountContextProtocol, peerId: P
                 return Signal { subscriber in
                     let disposable = MetaDisposable()
                     AccountGroupCallContextCacheImpl.shared.impl.syncWith { impl in
-                        let cached = impl.get(account: context.account, engine: context.engine, peerId: peerId, isChannel: isChannel, call: .init(activeCall), isMuted: true, e2eContext: nil)
+                        let cached = impl.get(account: context.account, engine: context.engine, peerId: peerId, call: .init(activeCall), isMuted: true, e2eContext: nil)
                         disposable.set((cached.context.panelData |> deliverOnMainQueue).start(next: { panelData in
                             cached.keep()
                             subscriber.putNext(panelData)

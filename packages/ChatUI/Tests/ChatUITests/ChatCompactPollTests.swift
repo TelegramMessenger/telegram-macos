@@ -192,7 +192,7 @@ extension ChatHistoryMediaModeTests {
                     XCTAssertTrue(str.string.contains("\nAnswer secret") && str.string.hasSuffix(" end"))
                     var linked: [String] = []
                     str.enumerateAttribute(.link, in: NSRange(location: 0, length: str.length), options: []) { value, range, _ in if value != nil { linked.append((str.string as NSString).substring(with: range)) } }
-                    XCTAssertEqual(linked, ["see"])
+                    XCTAssertEqual(linked, ["see", "https://telegram.org"])
                 }
             }
             XCTAssertEqual(toggled.count, 2)

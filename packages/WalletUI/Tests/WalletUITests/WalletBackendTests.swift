@@ -143,7 +143,7 @@ final class WalletBackendTests: WalletUITestCase {
         XCTAssertTrue(wallet.stateValue.pendingTransfers.isEmpty)
     }
 
-    func testAStakeThatIsNotConfirmedIsCancelled() throws {
+    private func stake() throws -> WalletSigning {
         wallet.output.publish(state: WalletSamples.state())
         try wait { self.wallet.stateValue.walletAddress != nil }
         let answers = LoomCall { [unowned self] _, values in stakingAnswers.append(values) }
@@ -151,6 +151,18 @@ final class WalletBackendTests: WalletUITestCase {
         backend.submitStake(wallet, signing, answers, withdraw: false, amount: 5, all: false)
         XCTAssertTrue(signing.busy)
         try wait { !self.questions.isEmpty }
+        return signing
+    }
+
+    func testAStakeEndsWithItsPage() throws {
+        weak var signing = try stake()
+        XCTAssertNil(signing)
+        questions[0].answer(false)
+        XCTAssertEqual(stakingAnswers, [])
+    }
+
+    func testAStakeThatIsNotConfirmedIsCancelled() throws {
+        let signing = try stake()
         questions[0].answer(false)
         try wait { !self.stakingAnswers.isEmpty }
         XCTAssertFalse(signing.busy)

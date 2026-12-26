@@ -57,3 +57,11 @@ test "another session goes after a yes" {
     handle("primary")
     expectCall("session.terminate", args: ["17"], count: 1)
 }
+
+test "the location of a session can be clicked only where it can be looked up" {
+    scenario("other")
+    tap("location-preview")
+    expectCall("app.previewLocation", args: ["Netherlands North Holland"], count: 1)
+    set(details: [...state("details"), "canPreviewLocation": false])
+    expect(element("location").exists && !element("location-preview").exists)
+}

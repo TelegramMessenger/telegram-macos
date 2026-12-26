@@ -20,7 +20,7 @@ component NftValueSaleRow(entry, labelWidth, separator) {
                         .onTap { if entry.help != nil { emit("priceHelp", entry.help) } }.margin(leading: 6)
                 }
                 Spacer()
-            }.pixelCenter("round").padding(leading: 10, trailing: 20)
+            }.pixelCenter("round").padding(leading: 10, trailing: 20).fillWidth()
         }.pixelCenter("round").frame(minHeight: 40).fillWidth()
         if separator {
             VStack(spacing: 0) { Spacer(); Separator().frame(height: 1) }.fillWidth().fillHeight()

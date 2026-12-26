@@ -125,7 +125,7 @@ let package = Package(
             .product(name: "ChatCompactRows", package: "ChatCompactRows"),
             .product(name: "FeatureNavigation", package: "FeatureNavigation"), .product(name: "HiddenChats", package: "HiddenChats"),
             .product(name: "ChatPermissions", package: "ChatModeTypes"),
-            .product(name: "PeerPresenceRefresh", package: "TelegramUtils"),
+            .product(name: "PeerPresenceRefresh", package: "TelegramUtils"), .product(name: "UITestSupport", package: "TelegramUtils"),
             .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
             .product(name: "LottiePlayer", package: "LottiePlayer"),
             .product(name: "MediaRecorder", package: "MediaRecorder"),

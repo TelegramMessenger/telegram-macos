@@ -65,12 +65,6 @@ final class EditableEmojiOverlay {
         }
     }
 
-    func containsMedia(at point: CGPoint) -> Bool {
-        guard !attachments.isEmpty, viewport.frame.contains(point) else { return false }
-        let local = CGPoint(x: point.x - viewport.frame.minX, y: point.y - viewport.frame.minY)
-        return attachments.values.contains { $0.attachmentLayer.frame.contains(local) }
-    }
-
     func place(at frame: CGRect, curve: LoomCurve? = nil) {
         let oldFrame = viewport.frame
         if oldFrame != frame {

@@ -1,6 +1,7 @@
 import Foundation
 import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class LinuxApplicationTests: XCTestCase {
@@ -55,8 +56,8 @@ final class LinuxApplicationTests: XCTestCase {
         launcher.update(nil)
         let signal = try XCTUnwrap(messages.first)
         XCTAssertEqual(Array(signal.prefix(12)), [108, 4, 1, 1, 84, 0, 0, 0, 52, 18, 0, 0])
-        XCTAssertTrue(signal.contains(Data("com.canonical.Unity.LauncherEntry\0".utf8)))
-        XCTAssertTrue(signal.contains(Data("sa{sv}\0".utf8)))
+        XCTAssertNotNil(signal.range(of: Data("com.canonical.Unity.LauncherEntry\0".utf8)))
+        XCTAssertNotNil(signal.range(of: Data("sa{sv}\0".utf8)))
         var properties = Data([5, 0, 0, 0])
         properties.append(contentsOf: "count\0\u{1}x\0\0\0\0".utf8)
         properties.append(contentsOf: [1, 0, 0, 0, 1, 0, 0, 0, 13, 0, 0, 0])
@@ -68,55 +69,28 @@ final class LinuxApplicationTests: XCTestCase {
 
     private final class Window: PlatformNamedWindow { let name = "chat" }
 
-    final class Host: LinuxApplicationHost {
+    final class Host: StandInApplicationHost, LinuxApplicationHost {
         var loop: ((Host, LinuxApplication) -> Void)?
-        var events: [() -> Void] = []
-        var windows: [AnyObject] = [Window()]
-        var quits = 0
         var activations: [Bool] = []
-        var policy = PlatformActivationPolicy.regular
-        var badge: String? { didSet { writes += 1 } }
         var writes = 0
-        var icon: PlatformApplicationIcon?
-        var status: PlatformStatusItem?
-        var isRightToLeft = false
-        var effectiveAppearance = PlatformAppearance.dark
-        var accentColor: PlatformDeviceRGBA?
-        var appearanceChanged: (() -> Void)?
+        var badge: String? { didSet { writes += 1 } }
         var windowChanged: ((PlatformWindowEvent) -> Void)?
+        init() {
+            super.init(name: "Linux", appearance: .dark)
+            windows = [Window()]
+        }
         func run(_ application: LinuxApplication) { loop?(self, application) }
-        func quit() { quits += 1 }
-        func dispatchModalEvent(for window: AnyObject) -> Bool {
-            guard !events.isEmpty else { return false }
-            events.removeFirst()()
-            return true
-        }
-        func sendAction(named name: String, from sender: AnyObject?) -> Bool { sender === windows.first }
         func activate(force: Bool) { activations.append(force) }
-        func hide() { windows.removeAll() }
-        func setActivationPolicy(_ policy: PlatformActivationPolicy) { self.policy = policy }
+        override func hide() { windows.removeAll() }
         func requestAttention(critical: Bool) -> Int { critical ? 2 : 1 }
-        func makeStatusItem() -> PlatformStatusItem? { status }
-        func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation {
-            appearanceChanged = handler
-            return PlatformBlockObservation { [weak self] in self?.appearanceChanged = nil }
-        }
         func windowState(_ window: AnyObject) -> PlatformWindowState {
             PlatformWindowState(isKey: window === windows.first, isVisible: windows.contains { $0 === window })
-        }
-        func windowHit(at point: CGPoint) -> PlatformWindowHit? {
-            windows.first.map { PlatformWindowHit(window: $0, point: point) }
         }
         func observeWindow(_ window: AnyObject, events: [PlatformWindowEvent], handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
             windowChanged = { if events.contains($0) { handler($0) } }
             return PlatformBlockObservation { [weak self] in self?.windowChanged = nil }
         }
-        func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
-        func relaunchAfterExit() throws { quits += 1 }
-        let deviceModelName = "Linux"
-        func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor {
-            PlatformColor(red: appearance == .dark ? 0 : 1, green: 0, blue: 0)
-        }
+        override func relaunchAfterExit() throws { quits += 1 }
     }
 
     func testDesktopRequests() {

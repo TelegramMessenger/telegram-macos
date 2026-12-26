@@ -19,56 +19,26 @@ final class WindowsSendToTests: XCTestCase {
         WindowsSendTo(folder: folder ?? sendTo, program: program, marker: marker).installOnce()
     }
 
-    private func u16(_ data: Data, _ at: Int) -> Int { Int(data[at]) | Int(data[at + 1]) << 8 }
-    private func u32(_ data: Data, _ at: Int) -> Int { u16(data, at) | u16(data, at + 2) << 16 }
-
-    private func strings(_ link: Data) -> [String] {
-        var at = 0x4C + u32(link, 0x4C), found: [String] = []
-        for _ in 0 ..< 4 {
-            let count = u16(link, at)
-            found.append(String(decoding: stride(from: at + 2, to: at + 2 + count * 2, by: 2).map { UInt16(u16(link, $0)) }, as: UTF16.self))
-            at += 2 + count * 2
-        }
-        XCTAssertEqual(u32(link, at), 0)
-        XCTAssertEqual(link.count, at + 4)
-        return found
+    #if os(Windows)
+    func testWindowsStartsTheProgramWithTheOptionAndTheFile() throws {
+        let folder = root.appendingPathComponent("Телеграм & 100% #1"), program = folder.appendingPathComponent("Telegram.cmd"), shell = Process()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        try Data("@echo %1 %2>\"%~dp0got\"".utf8).write(to: program)
+        try Data().write(to: URL(fileURLWithPath: marker))
+        try XCTUnwrap("--share".data(using: .utf16LittleEndian)).write(to: URL(fileURLWithPath: shortcut))
+        XCTAssertTrue(install(program.path), "the shortcut of an earlier version is written again")
+        shell.executableURL = URL(fileURLWithPath: #"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"#)
+        shell.arguments = ["-NoProfile", "-NonInteractive", "-Command", "Start-Process -Wait -WindowStyle Hidden '\(shortcut)' picture.png"]
+        try shell.run()
+        shell.waitUntilExit()
+        XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("got"), encoding: .utf8), "--share picture.png\r\n")
     }
-
-    func testTheShortcutIsAShellLinkWithTheProgramAndTheOption() throws {
-        XCTAssertTrue(install(#"C:\Users\Анна\Telegram\Telegram.exe"#))
-        let link = try Data(contentsOf: URL(fileURLWithPath: shortcut))
-        XCTAssertEqual(u32(link, 0), 0x4C)
-        XCTAssertEqual(Array(link[4 ..< 20]), [0x01, 0x14, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46])
-        XCTAssertEqual(u32(link, 20) & 0xFF, 0b1111_0110, "link info, name, folder, arguments, icon, unicode")
-        let info = 0x4C, size = u32(link, info), header = u32(link, info + 4)
-        XCTAssertEqual(header, 0x24)
-        XCTAssertEqual(u32(link, info + 8), 1)
-        let wide = info + u32(link, info + 28), path = String(decoding: stride(from: wide, to: info + size, by: 2).map { UInt16(u16(link, $0)) }.prefix { $0 != 0 }, as: UTF16.self)
-        XCTAssertEqual(path, #"C:\Users\Анна\Telegram\Telegram.exe"#)
-        let ansi = info + u32(link, info + 16), end = link[ansi...].firstIndex(of: 0) ?? 0
-        XCTAssertEqual(String(decoding: link[ansi ..< end], as: UTF8.self), #"C:\Users\????\Telegram\Telegram.exe"#)
-        XCTAssertEqual(strings(link), ["Send the files to Telegram", #"C:\Users\Анна\Telegram"#, "--share", #"C:\Users\Анна\Telegram\Telegram.exe"#])
-    }
-
-    func testItIsWrittenOnceAndStaysGoneWhenAPersonRemovesIt() throws {
-        XCTAssertTrue(install())
-        XCTAssertTrue(FileManager.default.fileExists(atPath: marker))
-        try FileManager.default.removeItem(atPath: shortcut)
-        XCTAssertFalse(install())
-        XCTAssertFalse(FileManager.default.fileExists(atPath: shortcut))
-    }
-
-    func testAShortcutOfSomebodyElseIsLeftAlone() throws {
-        try Data("theirs".utf8).write(to: URL(fileURLWithPath: shortcut))
-        XCTAssertFalse(install())
-        XCTAssertEqual(try String(contentsOfFile: shortcut, encoding: .utf8), "theirs")
-        try FileManager.default.removeItem(atPath: shortcut)
-        XCTAssertFalse(install(), "the choice is made once")
-    }
+    #endif
 
     func testWithoutAFolderOrAPathNothingIsWrittenAndItIsTriedAgainNextTime() throws {
         XCTAssertFalse(install(folder: root.appendingPathComponent("missing").path))
         XCTAssertFalse(install("Telegram.exe"))
+        XCTAssertFalse(install(#"C:\"# + String(repeating: "a", count: 256) + #"\Telegram.exe"#))
         XCTAssertFalse(WindowsSendTo(folder: nil, program: #"C:\Telegram.exe"#, marker: marker).installOnce())
         XCTAssertFalse(FileManager.default.fileExists(atPath: marker))
         XCTAssertFalse(FileManager.default.fileExists(atPath: shortcut))

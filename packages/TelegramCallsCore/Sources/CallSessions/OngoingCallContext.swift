@@ -93,7 +93,7 @@ public final class OngoingCallContext {
         referenceImplementationVersions.contains(version)
     }
 
-    public static func versions(includeExperimental _: Bool, includeReference: Bool) -> [(version: String, supportsVideo: Bool)] {
+    public static func versions(includeReference: Bool) -> [(version: String, supportsVideo: Bool)] {
         CallInstance.versions.map { (version: $0, supportsVideo: true) }
     }
 

@@ -7,8 +7,7 @@ import XCTest
 
 final class RevealTests: WindowTestCase {
     private func makeView(_ source: String, height: CGFloat = 300, native: Bool = false) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: 400, height: height))
+        let view = try testView(source, 400, height)
         view.hostedViewsFollowScroll = native
         return mountTestView(view, windows: &windows, offscreen: .orderedFront)
     }

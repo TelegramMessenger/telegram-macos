@@ -7,14 +7,7 @@ import LoomTelegram
 
 final class PreciseSliderTests: WindowTestCase {
     private func makeView(_ source: String, width: CGFloat = 401, height: CGFloat = 300) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: width, height: height))
-        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        windows.append(window)
-        view.updateNow()
-        return view
+        try mountTitled(testView(source, width, height))
     }
 
     private func mouse(_ type: NSEvent.EventType, _ view: LoomView, _ e: Element, at fraction: CGFloat) -> NSEvent {

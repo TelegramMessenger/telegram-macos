@@ -1,4 +1,5 @@
 title "PasscodeController.Install.Title"
+meta host = "FeatureScreensUI.PasscodeFormHost"
 meta title = l10n(modeTitle(mode))
 meta analytics = isWalletMode() ? "wallet.protection" : "settings.privacy.passcode.setup"
 meta backAnimation = "push"

@@ -86,7 +86,7 @@ public struct DocumentPreviewDispatcher<Surface> {
 
     private func native(_ kind: DocumentNativeKind, data: Data) -> Reply {
         switch kind {
-        case .contact, .phone:
+        case .contact:
             return .unavailable
         case .wallpaper:
             guard let wallpaper else { return .unavailable }

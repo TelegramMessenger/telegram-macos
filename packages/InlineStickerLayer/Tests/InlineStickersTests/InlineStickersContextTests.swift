@@ -23,7 +23,7 @@ final class InlineStickersContextTests: XCTestCase {
         }
         var results = [TelegramMediaFile?]()
         let normal = context.load(fileId: 73).start(next: { results.append($0) })
-        let status = context.load(fileId: 73, checkStatus: true).start(next: { results.append($0) })
+        let status = context.load(fileId: 73).start(next: { results.append($0) })
         XCTAssertEqual(requests, 1)
         normal.dispose()
         XCTAssertEqual(cancellations, 0)
@@ -47,7 +47,7 @@ final class InlineStickersContextTests: XCTestCase {
         var results = [Int64?]()
         for (instant, status) in [(100.0, true), (129.99, false), (130.0, false), (130.01, true)] {
             time = instant
-            context.load(fileId: 73, checkStatus: status).start(next: { results.append($0?.fileId.id) }).dispose()
+            context.load(fileId: 73).start(next: { results.append($0?.fileId.id) }).dispose()
         }
         XCTAssertEqual(requests, 2)
         XCTAssertEqual(results, [nil, nil, 73, 73])

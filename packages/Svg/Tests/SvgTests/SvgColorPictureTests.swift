@@ -2,21 +2,10 @@ import Foundation
 @testable import Svg
 import XCTest
 
-final class SvgColorPictureTests: XCTestCase {
-    private static let letters = ["00000000": ".", "ff0000ff": "R", "00ff00ff": "G", "0000ffff": "B", "000000ff": "K", "ffffffff": "W", "80000080": "r", "00008080": "b", "00000080": "k"]
-
-    private func file(_ body: String, _ frame: String = "viewBox=\"0 0 6 4\"") -> Data {
-        Data("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" \(frame)>\(body)</svg>".utf8)
-    }
-
+final class SvgColorPictureTests: SvgPixelTestCase {
     private func colors(_ image: SvgRasterImage?) throws -> [[String]] {
         let image = try XCTUnwrap(image)
-        return (0 ..< image.height).map { row in
-            (0 ..< image.width).map { column in
-                let start = row * image.bytesPerRow + column * 4
-                return [2, 1, 0, 3].map { String(Int(image.pixels[start + $0]) + 256, radix: 16).dropFirst() }.joined()
-            }
-        }
+        return rgbaPixels(image)
     }
 
     private func check(_ body: String, _ rows: [String], frame: String = "viewBox=\"0 0 6 4\"", line: UInt = #line) throws {
@@ -24,7 +13,7 @@ final class SvgColorPictureTests: XCTestCase {
     }
 
     private func check(_ data: Data, _ rows: [String], line: UInt = #line) throws {
-        let drawn = try colors(SvgColorPicture(data)?.image(scale: 1)).map { $0.map { Self.letters[$0] ?? "<\($0)>" }.joined() }
+        let drawn = try pixelRows(colors(SvgColorPicture(data)?.image(scale: 1)), using: Self.letters)
         XCTAssertEqual(drawn, rows, String(decoding: data.prefix(400), as: UTF8.self), line: line)
     }
 
@@ -43,6 +32,8 @@ final class SvgColorPictureTests: XCTestCase {
         try check(##"<rect x="50%" y="25%" width="50%" height="50%"/>"##, ["......", "...KKK", "...KKK", "......"])
         try check(##"<rect x="5" width="-4" height="4"/><rect y="4" width="6" height="-4"/><circle r="-9"/><ellipse rx="-9" ry="-9"/><ellipse rx="0" ry="9"/>"##, [String](repeating: "......", count: 4))
         try check(##"<ellipse cx="3" cy="2" rx="9" fill="blue"/><rect width="2" height="4" rx="-1" fill="red"/>"##, [String](repeating: "RRBBBB", count: 4))
+        try check(##"<circle cx="3" cy="2" rx="9" ry="9" fill="red"/><ellipse cx="3" cy="2" r="9" fill="blue"/>"##, [String](repeating: "......", count: 4))
+        try check(##"<circle cx="3" cy="2" r="9" rx="0" ry="0" fill="blue"/><ellipse cx="3" cy="2" rx="0" ry="9" r="9" fill="red"/>"##, [String](repeating: "BBBBBB", count: 4))
         for path in ["M3 4C3 9 3 9 3 2T6 2V4z", "M3 4Q3 9 3 2S6 2 6 2V4z"] { try check("<path d=\"\(path)\"/>", ["......", "......", "...KKK", "...KKK"]) }
     }
 

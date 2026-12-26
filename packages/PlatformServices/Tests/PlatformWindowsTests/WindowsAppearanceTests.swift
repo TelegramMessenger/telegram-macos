@@ -1,31 +1,12 @@
-import XCTest
 import PlatformServices
+import PlatformTestSupport
 @testable import PlatformWindows
+import XCTest
 
-private final class FakeWindowsSettingsSource: WindowsSettingsSource {
-    var snapshot: WindowsSystemSettingsSnapshot
-    private var handler: (() -> Void)?
-    private(set) var cancelledCount = 0
-
-    init(_ snapshot: WindowsSystemSettingsSnapshot = WindowsSystemSettingsSnapshot()) {
-        self.snapshot = snapshot
-    }
-
-    func currentSettings() -> WindowsSystemSettingsSnapshot {
-        snapshot
-    }
-
-    func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
-        self.handler = handler
-        return PlatformBlockObservation { [weak self] in
-            self?.handler = nil
-            self?.cancelledCount += 1
-        }
-    }
-
-    func emitChange() {
-        handler?()
-    }
+final class SettingsSource: StandInSource<WindowsSystemSettingsSnapshot>, WindowsSettingsSource {
+    override init(_ state: WindowsSystemSettingsSnapshot = WindowsSystemSettingsSnapshot()) { super.init(state) }
+    func currentSettings() -> WindowsSystemSettingsSnapshot { read() }
+    func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation { observe(handler) }
 }
 
 final class WindowsAppearanceTests: XCTestCase {
@@ -80,7 +61,7 @@ final class WindowsAppearanceTests: XCTestCase {
     }
 
     func testIndependentDeduplicatedNotificationsAndCancellation() {
-        let source = FakeWindowsSettingsSource(WindowsSystemSettingsSnapshot(
+        let source = SettingsSource(WindowsSystemSettingsSnapshot(
             appsUseLightTheme: 1,
             accentColorABGR: 0xffd47800,
             clientAreaAnimation: true,
@@ -107,7 +88,7 @@ final class WindowsAppearanceTests: XCTestCase {
         XCTAssertEqual(appearanceCalls, 0)
         XCTAssertEqual(displayCalls, 0)
 
-        source.snapshot.appsUseLightTheme = 0
+        source.state.appsUseLightTheme = 0
         source.emitChange()
         source.emitChange()
         XCTAssertEqual(center.effectiveAppearance, .dark)
@@ -115,14 +96,14 @@ final class WindowsAppearanceTests: XCTestCase {
         XCTAssertEqual(secondAppearanceCalls, 0)
         XCTAssertEqual(displayCalls, 0)
 
-        source.snapshot.clientAreaAnimation = false
+        source.state.clientAreaAnimation = false
         source.emitChange()
         source.emitChange()
         XCTAssertTrue(center.reduceMotion)
         XCTAssertEqual(appearanceCalls, 1)
         XCTAssertEqual(displayCalls, 1)
 
-        source.snapshot.enableTransparency = 0
+        source.state.enableTransparency = 0
         source.emitChange()
         XCTAssertTrue(center.reduceTransparency)
         XCTAssertEqual(displayCalls, 2)
@@ -130,18 +111,18 @@ final class WindowsAppearanceTests: XCTestCase {
         appearanceToken.cancel()
         displayToken.cancel()
 
-        source.snapshot.accentColorABGR = 0xff0000ff
-        source.snapshot.clientAreaAnimation = true
+        source.state.accentColorABGR = 0xff0000ff
+        source.state.clientAreaAnimation = true
         source.emitChange()
         XCTAssertEqual(appearanceCalls, 1)
         XCTAssertEqual(displayCalls, 2)
     }
 
     func testDeinitCancelsSourceObservation() {
-        let source = FakeWindowsSettingsSource()
+        let source = SettingsSource()
         var center: WindowsAppearanceCenter? = WindowsAppearanceCenter(source: source, deliver: { $0() })
         XCTAssertEqual(center?.effectiveAppearance, .light)
         center = nil
-        XCTAssertEqual(source.cancelledCount, 1)
+        XCTAssertEqual(source.cancelled, 1)
     }
 }

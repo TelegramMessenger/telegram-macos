@@ -39,7 +39,7 @@ final class MainTabStillIconTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        UITestBootstrap.install()
+        TestTheme.scaledOnce
         makeLottieRenderer = { _, _, _ in nil }
     }
 

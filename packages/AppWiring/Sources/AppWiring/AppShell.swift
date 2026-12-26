@@ -5,6 +5,7 @@ import InputDataUI
 import LoomUI
 import NewsUI
 import PeerInfoUI
+import SettingsUI
 import SwiftSignalKit
 
 open class AppShell<Context: AppAccountContext>: MainShellCore<Context> {
@@ -39,6 +40,7 @@ open class AppShell<Context: AppAccountContext>: MainShellCore<Context> {
     }
 
     open override func layoutChanged() { updateNewsReader() }
+    open override func performSettingsAction(_ action: String) { action == "toggleDark" ? toggleDarkMode(context: context) : super.performSettingsAction(action) }
     open override func keepsTab(_ tab: LoomScreenHost?) -> Bool { super.keepsTab(tab) || tab === news.controller }
     open override func isChatPane(_ page: LoomScreenHost) -> Bool {
         super.isChatPane(page) || ChatController<Context>.binding(page) != nil || PeerInfoSession<Context>.binding(page) != nil

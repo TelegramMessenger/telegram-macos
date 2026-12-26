@@ -1,9 +1,11 @@
 import Foundation
 import AppAnalytics
 import FeatureNavigation
+import HiddenChats
 import InputDataUI
 import LoomCore
 import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
 import PlatformServices
 import SwiftSignalKit
@@ -14,12 +16,11 @@ import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 
-final class StorySearch: LoomBoundLibrary {
+final class StorySearch: LoomAppDataHost, LoomBoundLibrary {
     private let context: any AccountContextProtocol, analytics: AnalyticsContext, presentation: TelegramPresentationTheme
     private var title: String?, coordinate: PlatformCoordinate?
     private let tiles: StoryTileImages, avatars: any LoomPeerAvatarSource
-    private let search: (key: String, list: SearchStoryListContext, close: () -> Void)
-    private let lifetime: StorySourceLifetime
+    private let list: SearchStoryListContext, lifetime = StorySourceLifetime()
     private weak var screen: LoomScreenController?
 
     init?(_ arguments: LoomScreenArguments) {
@@ -36,9 +37,8 @@ final class StorySearch: LoomBoundLibrary {
         case .mediaArea: break
         }
         let tiles = StoryTileImages(account: context.account, thumbnails: thumbnails, avatars: avatars)
-        guard let search = (context as? any LoomAppDataAccountProviding)?.loomAppData.storySearch(source: source, existing: arguments.native("list"), tiles: tiles.update) else { return nil }
         (self.context, self.presentation, analytics, self.tiles, self.avatars) = (context, presentation, origin, tiles, avatars)
-        (self.search, lifetime) = (search, StorySourceLifetime(close: search.close))
+        list = arguments.native("list") ?? SearchStoryListContext(account: context.account, source: source)
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
@@ -50,12 +50,12 @@ final class StorySearch: LoomBoundLibrary {
             guard element.style.image == "stories-search:map", let coordinate else { return nil }
             return storySearchMap(coordinate: coordinate, appearance: presentation.colors.appearance)
         }
-        screen.state["source"] = .string(search.key)
         screen.state["coordinate"] = coordinate.map { .record(["latitude": .double($0.latitude), "longitude": .double($0.longitude)]) }
     }
 
     func attach(_ screen: LoomScreenController) {
         self.screen = screen
+        _ = screen.hostObject("storySearch") { self }
         screen.analyticsContext = analytics
         screen.hostModal?.analyticsContext = analytics
         if let coordinate { lifetime.requests = storyVenue(coordinate, screen: screen) }
@@ -63,13 +63,23 @@ final class StorySearch: LoomBoundLibrary {
 
     func close() { lifetime.stop() }
 
+    func observe(_: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
+        let own = Value.string(String(context.peerId.toInt64()))
+        return combineLatest(queue: .mainQueue(), list.state, HiddenChatsContext.context(for: context.account).visibility).start(next: { [tiles] page, visibility in
+            update(["ready": true, "loading": .bool(page.isLoading), "hasCache": .bool(page.hasCache), "hasMore": .bool(page.loadMoreToken != nil),
+                    "totalCount": .int(page.totalCount), "accountPeerId": own, "items": tiles.rows(page.items.filter { visibility.isVisible($0.id.peerId) })])
+        }).dispose
+    }
+
+    func perform(_: LoomActionRequest, call _: LoomCall) { list.loadMore(completion: nil) }
+
     private func open(_ id: String) {
         guard let story = tiles.items[id]?.id else { return }
         let initial = StoryInitialIndex(peerId: story.peerId, id: story.id, messageId: nil, transitionSlot: { [weak view = screen?.loomView] peerId, _, storyId in
             guard let view, let storyId else { return nil }
             return StoryTiles.transitionSlot(view, peerId, storyId)
         })
-        StoriesAppActions.showListStoryObserved(context, search.list, context.peerId, initial, analyticsContext: analytics)
+        StoriesAppActions.showListStoryObserved(context, list, context.peerId, initial, analyticsContext: analytics)
     }
 }
 

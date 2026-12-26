@@ -57,7 +57,7 @@ enum ChatLoomDrawnNewsPreview {
               let backdrop = ChatLoomBubbleBackdrop.list(width: size.width, height: size.height) else { return nil }
         var chrome = ChatLoomDrawnChrome(rowItem: nil, rowContext: nil, width: size.width, textOffset: 0, backdrop: backdrop, content: CGRect(origin: .zero, size: size),
                                          stamp: .zero, time: nil, state: nil, read: nil, fillMode: ChatLoomTextBubble.stretchFill, families: [])
-        guard ChatLoomDrawnWebpage.add(layout, frame: CGRect(origin: .zero, size: size), message: message, host: host, scale: scale, to: &chrome) else { return nil }
+        guard ChatLoomDrawnWebpage.add(layout, frame: CGRect(origin: .zero, size: size), message: message, host: host, to: &chrome) else { return nil }
         if layout.isFullImageSize, let media = chrome.extras.anchors.last(where: { $0.id == "webpage:media" })?.frame,
            let icon = ExternalVideoLoader.playIcon(layout.content) {
             guard chrome.element(ChatLoomDrawnGeneratedImages.element("wpPlay", icon, media.focus(icon.backingSize).offsetBy(dx: media.minX, dy: media.minY))) else { return nil }

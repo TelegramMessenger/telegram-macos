@@ -1486,9 +1486,9 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             let empty = ChatLoomDrawnChrome(rowItem: self, rowContext: context, width: width, textOffset: textOffset, backdrop: backdrop, content: content, stamp: stamp,
                                             time: nil, state: nil, read: nil, fillMode: fillMode, families: [])
             var drawn = empty
-            if !ChatLoomDrawnWebpage.add(webpageLayout, frame: rect, message: message, host: self, scale: presentation.scaleFactor, to: &drawn) {
+            if !ChatLoomDrawnWebpage.add(webpageLayout, frame: rect, message: message, host: self, to: &drawn) {
                 drawn = empty
-                if !ChatLoomDrawnWebpage.add(webpageLayout, frame: rect, message: message, host: self, scale: presentation.scaleFactor, drawsPattern: false, to: &drawn) {
+                if !ChatLoomDrawnWebpage.add(webpageLayout, frame: rect, message: message, host: self, drawsPattern: false, to: &drawn) {
                     drawn = empty
                 }
             }

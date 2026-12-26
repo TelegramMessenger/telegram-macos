@@ -69,7 +69,7 @@ package = Package(
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "PlatformServices", package: "PlatformServices"),
-        ] + (drawsPictures ? [.product(name: "LoomDesktopHost", package: "LoomDesktop")] : []),
+        ] + (drawsPictures ? [.product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "LoomRenderer", package: "Loom")] : []),
         exclude: portableOnly ? macOnlyTests : [], swiftSettings: portableOnly ? [.define(drawsPictures ? "DRAWS_PICTURES" : "SKIPS_PICTURES")] : []),
     ]
 )

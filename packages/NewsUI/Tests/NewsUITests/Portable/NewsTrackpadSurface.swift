@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+@testable import LoomCore
 @testable import LoomUI
 
 final class NewsTrackpadSurface: LoomViewSurface {

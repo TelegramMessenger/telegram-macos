@@ -228,8 +228,7 @@ struct SvgDocument {
             switch name {
             case "path": path(attributes)
             case "rect": rect(attributes)
-            case "circle": circle(attributes)
-            case "ellipse": ellipse(attributes)
+            case "circle", "ellipse": ellipse(attributes, circle: name == "circle")
             case "line": line(attributes)
             default: polygon(attributes, isClosed: name == "polygon")
             }
@@ -485,34 +484,23 @@ extension SvgDocument {
         addShape()
     }
 
-    private mutating func circle(_ attributes: [Attribute]) {
-        var x: Float = 0, y: Float = 0, r: Float = 0
-        for attribute in attributes {
-            apply(attribute)
-            switch attribute.name {
-            case "cx": x = pixels(attribute.value, from: view.x, of: view.width)
-            case "cy": y = pixels(attribute.value, from: view.y, of: view.height)
-            case "r": r = radius(attribute.value, of: diagonal)
-            default: break
-            }
-        }
-        if r > 0 { oval(x, y, r, r) }
-    }
-
-    private mutating func ellipse(_ attributes: [Attribute]) {
+    private mutating func ellipse(_ attributes: [Attribute], circle: Bool) {
         var x: Float = 0, y: Float = 0, rx: Float = -1, ry: Float = -1
         for attribute in attributes {
             apply(attribute)
             switch attribute.name {
             case "cx": x = pixels(attribute.value, from: view.x, of: view.width)
             case "cy": y = pixels(attribute.value, from: view.y, of: view.height)
-            case "rx": rx = radius(attribute.value, of: view.width)
-            case "ry": ry = radius(attribute.value, of: view.height)
+            case "r" where circle:
+                rx = radius(attribute.value, of: diagonal)
+                ry = rx
+            case "rx" where !circle: rx = radius(attribute.value, of: view.width)
+            case "ry" where !circle: ry = radius(attribute.value, of: view.height)
             default: break
             }
         }
-        if isStrict, rx < 0 { rx = ry }
-        if isStrict, ry < 0 { ry = rx }
+        if !circle, isStrict, rx < 0 { rx = ry }
+        if !circle, isStrict, ry < 0 { ry = rx }
         if rx > 0, ry > 0 { oval(x, y, rx, ry) }
     }
 

@@ -13,7 +13,7 @@ extension ChatHistoryMediaModeTests {
             let frame = CGRect(x: 0, y: 0, width: 460, height: 400)
             func row(_ id: Int32, _ text: String, button: Bool = false) throws -> ChatCompactTextItem {
                 let message = plainTextMessage(chat: peer, id: id, text: text).withUpdatedAttributes(button ? [resizeMarkup(actionTitle: "Details", inline: true)] : [])
-                let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: cardEntry(message), interaction: interaction, presentation: theme, channelCommentButton: false))
+                let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme, channelCommentButton: false))
                 _ = item.makeSize(frame.width)
                 return item
             }

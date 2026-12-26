@@ -1,41 +1,13 @@
 import Foundation
 import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class LinuxScreensTests: XCTestCase {
-    private final class DisplaySource: LinuxDisplaySource {
-        var monitors: [LinuxMonitor]
-        var monitorsAtSubscription: [LinuxMonitor]?
-        var monitorsDuringRead: [LinuxMonitor]?
-        private var handlers: [() -> Void] = []
-        var cancelledObservations = 0
-
-        init(_ monitors: [LinuxMonitor]) {
-            self.monitors = monitors
-        }
-
-        func currentMonitors() -> [LinuxMonitor] {
-            let snapshot = monitors
-            if let monitorsDuringRead {
-                self.monitorsDuringRead = nil
-                monitors = monitorsDuringRead
-                emitChange()
-            }
-            return snapshot
-        }
-
-        func observeDisplayChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
-            if let monitorsAtSubscription { monitors = monitorsAtSubscription }
-            handlers.append(handler)
-            return PlatformBlockObservation { [weak self] in
-                self?.cancelledObservations += 1
-            }
-        }
-
-        func emitChange() {
-            handlers.forEach { $0() }
-        }
+    private final class DisplaySource: StandInSource<[LinuxMonitor]>, LinuxDisplaySource {
+        func currentMonitors() -> [LinuxMonitor] { read() }
+        func observeDisplayChanges(_ handler: @escaping () -> Void) -> PlatformObservation { observe(handler) }
     }
 
     func testOrdersPrimaryFirstFlipsCoordinatesAndClipsWorkArea() {
@@ -85,7 +57,7 @@ final class LinuxScreensTests: XCTestCase {
         let primary = LinuxMonitor(name: "DP-1", geometry: LinuxRect(x: 1920, y: 200, width: 2560, height: 1440),
                                    workArea: LinuxRect(x: 1920, y: 232, width: 2560, height: 1408), scale: 1.5, isPrimary: true)
         let left = LinuxMonitor(name: "DP-2", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080), scale: 2)
-        source.monitorsAtSubscription = [left, primary]
+        source.beforeObserving = { [unowned source] in source.state = [left, primary] }
         let screens = LinuxScreens(source: source)
         XCTAssertEqual(screens.main?.frame, CGRect(x: 0, y: 0, width: 2560, height: 1440))
         XCTAssertEqual(screens.main?.visibleFrame, CGRect(x: 0, y: 0, width: 2560, height: 1408))
@@ -104,7 +76,7 @@ final class LinuxScreensTests: XCTestCase {
         XCTAssertEqual(screens.screen(for: spanning)?.backingScaleFactor, 2)
         XCTAssertNil(screens.windowInfo(number: 40))
 
-        source.monitors = [primary]
+        source.state = [primary]
         source.emitChange()
         XCTAssertNil(screens.frame(of: onSide))
         XCTAssertEqual(screens.screen(for: spanning)?.backingScaleFactor, 1)
@@ -118,8 +90,8 @@ final class LinuxScreensTests: XCTestCase {
             let screens = LinuxScreens(source: source)
             var counts: [Int] = []
             let observation = screens.observeParameters { counts.append(screens.all.count) }
-            source.monitors = [laptop, external]
-            source.monitorsDuringRead = [laptop]
+            source.state = [laptop, external]
+            source.duringRead = { [unowned source] in source.emitChange([laptop]) }
             source.emitChange()
             XCTAssertEqual(screens.all, LinuxDisplayLayout([laptop]).screens)
             XCTAssertNil(screens.screen(for: CGRect(x: 2200, y: 120, width: 640, height: 480)))
@@ -141,21 +113,21 @@ final class LinuxScreensTests: XCTestCase {
             source.emitChange()
             XCTAssertEqual(calls, 0)
 
-            source.monitors = [LinuxMonitor(name: "eDP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080), scale: 2, isPrimary: true)]
+            source.state = [LinuxMonitor(name: "eDP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080), scale: 2, isPrimary: true)]
             source.emitChange()
             XCTAssertEqual(calls, 1)
             XCTAssertEqual(screens.main?.backingScaleFactor, 2)
             XCTAssertEqual(screens.main?.frame.size, CGSize(width: 1920, height: 1080))
 
             obs.cancel()
-            source.monitors = []
+            source.state = []
             source.emitChange()
             XCTAssertEqual(calls, 1)
             XCTAssertNil(screens.main)
-            XCTAssertEqual(source.cancelledObservations, 0)
+            XCTAssertEqual(source.cancelled, 0)
         }
 
-        XCTAssertEqual(source.cancelledObservations, 1)
+        XCTAssertEqual(source.cancelled, 1)
     }
 
     func testCancellingObserverCanReleaseAnotherObservation() {
@@ -170,7 +142,7 @@ final class LinuxScreensTests: XCTestCase {
             cancelled.signal()
         }
         guard cancelled.wait(timeout: .now() + 2) == .success else { return XCTFail("Nested cancellation blocked") }
-        source.monitors = [LinuxMonitor(name: "DP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080))]
+        source.state = [LinuxMonitor(name: "DP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080))]
         screens.refresh()
     }
 
@@ -188,7 +160,7 @@ final class LinuxScreensTests: XCTestCase {
         XCTAssertNil(screens.main?.colorSpace)
         var updates = 0
         let observation = screens.observeParameters { updates += 1 }
-        source.monitors = [LinuxMonitor(name: "DP-1", geometry: geometry, isPrimary: true, color: .composited(peakLuminance: 800, whiteLuminance: 200))]
+        source.state = [LinuxMonitor(name: "DP-1", geometry: geometry, isPrimary: true, color: .composited(peakLuminance: 800, whiteLuminance: 200))]
         source.emitChange()
         XCTAssertEqual(updates, 1)
         XCTAssertEqual(screens.main?.maximumPotentialExtendedDynamicRangeColorComponentValue, 4)

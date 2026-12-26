@@ -9,7 +9,7 @@ let headerTargets: [Target] = [
     .target(name: "CaptureRegions"),
     .testTarget(name: "CaptureRegionsTests", dependencies: ["CaptureRegions"]),
     .target(name: "CaptureExclusion", dependencies: ["CaptureRegions", .product(name: "LoomGeometry", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices")]),
-    .testTarget(name: "CaptureExclusionTests", dependencies: ["CaptureExclusion", .product(name: "PlatformServices", package: "PlatformServices")]),
+    .testTarget(name: "CaptureExclusionTests", dependencies: ["CaptureExclusion", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformTestSupport", package: "PlatformServices")]),
 ]
 
 #if os(macOS)

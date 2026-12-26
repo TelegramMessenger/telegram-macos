@@ -88,8 +88,25 @@ public enum QrCard {
         LoomModals.controllers(in: window).contains { ($0 as? LoomScreenModal)?.screen.screenId == "qr.studio" }
     }
 
-    public final class Session: LoomCardSurface, LoomScreenLibrary {
+    public final class Session: LoomCardSurface, LoomScreenLibrary, LoomPageBackend {
         private enum TaskKey { case export, appearance }
+        private struct SharePreferences: Codable {
+            let kind: Int32, colorId: Int32?, emojiUnicode: [String], emojiFileIds: [Int64], giftId: Int64?
+            let codeRemoveFee: Bool?, codeExpires: Bool?, themeId: String?, backdropId: Int32?
+            let gift: StarGift.UniqueGift?, giftReference: StarGiftReference?
+
+            var record: Value {
+                let symbols = zip(emojiUnicode, emojiFileIds).prefix(6).compactMap { text, id -> Value? in
+                    if !text.isEmpty { return LoomShareStyle.Symbol.text(text).value }
+                    return id == 0 ? nil : LoomShareStyle.Symbol.custom(id).value
+                }
+                return ["kind": .string(kind == 1 ? "emoji" : kind == 2 && giftId != nil ? "gift" : "color"),
+                        "colorId": colorId.map { .int(Int($0)) } ?? .null, "backdropId": backdropId.map { .int(Int($0)) } ?? .null,
+                        "emoji": .list(symbols), "giftId": giftId.map { .string(String($0)) } ?? .null,
+                        "removeFee": .bool(codeRemoveFee == true), "expires": .bool(codeExpires == true)]
+            }
+        }
+
         private var link = ""
         private var hasExemption = false
 
@@ -130,6 +147,13 @@ public enum QrCard {
         private var isLookLoaded = false
         private var customEmojiFiles: [Int64: TelegramMediaFile] = [:]
         private var unicodeEmojiFiles: [String: TelegramMediaFile] = [:]
+        private var shareInventory: ProfileGiftsContext?
+        private var inventoryGifts: [Int64: Gift] = [:]
+        private var localGift: Gift?, remoteGift: Gift?
+        private var shareStyleKey: String?
+        private var stagedStyle: LoomShareStyle?
+        private var syncedShareTheme: Value = .null
+        private let shareSaveTask = MetaDisposable()
         private var areGiftsLoaded = false
         private var isEmojiPlaceholder = false
         private var isRevealed = false
@@ -205,18 +229,18 @@ public enum QrCard {
             }
             self.removeTiltMonitor()
             self.displayLink?.invalidate()
+            self.shareSaveTask.dispose()
             for task in self.tasks.values { task.dispose() }
         }
 
         let canEdit: Bool
         public typealias Gift = (StarGift.UniqueGift, StarGiftReference?)
-        public var artwork: (PeerId, Bool, () -> Bool,
-            (LoomShareStyle, [Gift], [TelegramShareThemeBackdrop], [Int64: TelegramMediaFile], [String: StickerPackItem]) -> Void) {
-            (peer.id, canEdit, { self.context.isPremium }, render)
+
+        private func shareGift(_ id: Int64) -> Gift? {
+            inventoryGifts[id] ?? (localGift?.0.id == id ? localGift : remoteGift?.0.id == id ? remoteGift : nil)
         }
 
-        private func render(_ style: LoomShareStyle, _ gifts: [Gift], _ colors: [TelegramShareThemeBackdrop],
-                            _ files: [Int64: TelegramMediaFile], _ unicode: [String: StickerPackItem]) {
+        private func applyShareStyle(_ style: LoomShareStyle) {
             if !didApplyCodeSettings {
                 didApplyCodeSettings = true
                 codeState.removeFee = style.removeFee
@@ -226,14 +250,7 @@ public enum QrCard {
                     codeState.pourFrom = 0
                 }
             }
-            if unicodeEmojiFiles.isEmpty && !unicode.isEmpty {
-                unicodeEmojiFiles = unicode.mapValues { $0.file._parse() }
-                _ = availableEmoji.swap(QrStudioEmojiNames(unicode.keys))
-            }
-            look.backdrops = colors.map {
-                .backdrop(id: $0.id, center: qrStudioRGB($0.centerColor), edge: qrStudioRGB($0.edgeColor), pattern: qrStudioRGB($0.patternColor), text: qrStudioRGB($0.textColor))
-            }
-            look.gifts = gifts.compactMap { qrStudioGift($0.0, reference: $0.1) }
+            look.gifts = style.gifts.compactMap(shareGift).compactMap { qrStudioGift($0.0, reference: $0.1) }
             look.giftId = style.giftId
             look.colorId = style.colorId
             look.backdropId = style.backdropId
@@ -243,7 +260,7 @@ public enum QrCard {
                 switch symbol {
                 case let .text(text): return unicodeEmojiItem(text)
                 case let .custom(id):
-                    guard let file = customEmojiFiles[id] ?? files[id], !canEdit || context.isPremium || !file.isPremiumEmoji else { return nil }
+                    guard let file = customEmojiFiles[id], !canEdit || context.isPremium || !file.isPremiumEmoji else { return nil }
                     return QrStudioEmojiItem(file: file, unicode: nil)
                 }
             }
@@ -254,6 +271,195 @@ public enum QrCard {
             isRevealed = style.ready
             publish(animated: animated)
         }
+
+        private func stageShareStyle(_ style: LoomShareStyle) {
+            guard shareStyleKey != nil else { return }
+            stagedStyle = style
+            applyShareStyle(style)
+            if canEdit {
+                shareSaveTask.set((Signal<Void, NoError>.single(()) |> delay(0.5, queue: .mainQueue())).start(next: { [weak self] in self?.persistShareStyle() }))
+            }
+        }
+
+        private func persistShareStyle() {
+            guard let key = shareStyleKey, let style = stagedStyle, canEdit else { return }
+            let selected = style.giftId.flatMap(shareGift)
+            let record = SharePreferences(kind: style.kind == "emoji" ? 1 : style.kind == "gift" ? 2 : 0, colorId: style.colorId,
+                emojiUnicode: style.emoji.map { if case let .text(text) = $0 { return text }; return "" },
+                emojiFileIds: style.emoji.map { if case let .custom(id) = $0 { return id }; return 0 },
+                giftId: style.giftId, codeRemoveFee: style.removeFee, codeExpires: style.expires, themeId: style.themeId,
+                backdropId: style.backdropId, gift: selected?.0, giftReference: selected?.1)
+            if let data = try? JSONEncoder().encode(record) { UserDefaults.settings.set(data, forKey: key) }
+        }
+
+        private func saveShareStyle() {
+            guard let style = stagedStyle, canEdit else { return }
+            shareSaveTask.set(nil)
+            persistShareStyle()
+            guard style.ready else { return }
+            let update: TelegramShareThemeUpdate
+            let target: Value
+            if style.kind == "gift" {
+                guard let id = style.giftId, style.gifts.contains(id), let (item, ref) = shareGift(id) else { return }
+                update = .gift(gift: item, reference: ref ?? .slug(slug: item.slug))
+                target = Self.shareThemeRecord(.gift(.unique(item)))
+            } else {
+                let reactions = style.kind == "emoji" ? style.emoji.compactMap { symbol -> MessageReaction.Reaction? in
+                    switch symbol {
+                    case let .text(text): return .builtin(text)
+                    case let .custom(id): return context.isPremium ? .custom(id) : nil
+                    }
+                } : []
+                let backdrop = style.themeId == nil ? style.backdropId : nil
+                if reactions.isEmpty && backdrop == nil {
+                    update = .default
+                    target = Self.shareThemeRecord(.default)
+                } else {
+                    let values = reactions.isEmpty ? nil : reactions
+                    update = .emojiBackdrop(emojis: values, backdropId: backdrop)
+                    target = Self.shareThemeRecord(.emojiBackdrop(emojis: values, backdropId: backdrop))
+                }
+            }
+            guard syncedShareTheme != target else { return }
+            syncedShareTheme = target
+            _ = (context.engine.peers.setShareTheme(peerId: peer.id, theme: update) |> deliverOnMainQueue).start(error: { [weak self] _ in
+                if self?.syncedShareTheme == target { self?.syncedShareTheme = .null }
+            })
+        }
+
+        private static func shareThemeRecord(_ theme: TelegramShareTheme?) -> Value {
+            switch theme {
+            case .none: return .null
+            case let .gift(.unique(gift)): return ["kind": "gift", "id": .string(String(gift.id)), "slug": .string(gift.slug)]
+            case let .emojiBackdrop(emoji, backdrop):
+                let items = (emoji ?? []).compactMap { reaction -> Value? in
+                    switch reaction {
+                    case let .builtin(text): return LoomShareStyle.Symbol.text(text).value
+                    case let .custom(fileId): return LoomShareStyle.Symbol.custom(fileId).value
+                    case .stars: return nil
+                    }
+                }
+                return ["kind": "emoji", "emoji": .list(items), "backdropId": backdrop.map { .int(Int($0)) } ?? .null]
+            default: return ["kind": "default"]
+            }
+        }
+
+        public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+            let engine = context.engine
+            switch read.fields {
+            case let .shareStyle(peerValue):
+                guard let raw = Int64(peerValue), PeerId(raw) == peer.id else { emit(LoomAppDataUpdate(.null)); return {} }
+                let id = peer.id
+                let owner = engine.account.peerId
+                let key = owner == id ? "qrStudioLook_\(id.toInt64())" : "qrStudioLook_\(owner.toInt64())_\(id.toInt64())"
+                let saved = canEdit ? UserDefaults.settings.data(forKey: key).flatMap { try? JSONDecoder().decode(SharePreferences.self, from: $0) } : nil
+                shareStyleKey = key
+                if let item = saved?.gift, item.id == saved?.giftId { localGift = (item, saved?.giftReference) }
+                let jobs = DisposableSet(), resolve = MetaDisposable()
+                jobs.add(resolve)
+                var current: Value = .null, colors: Value = .null, received = false, pending = false, revision = 0
+                func publishStyle() {
+                    revision += 1
+                    emit(LoomAppDataUpdate(["theme": current, "backdrops": colors, "received": .bool(received),
+                        "local": saved?.record ?? .null, "cachedGift": localGift.map { .string(String($0.0.id)) } ?? .null,
+                        "unicodeReady": .bool(!unicodeEmojiFiles.isEmpty), "pending": .bool(pending), "revision": .int(revision)]))
+                }
+                let localIds = Set((saved?.emojiFileIds ?? []).prefix(6).filter { $0 != 0 })
+                func load(_ ids: Set<Int64>) {
+                    guard !ids.isEmpty else { publishStyle(); return }
+                    pending = true
+                    publishStyle()
+                    let files = Array(ids)
+                    let initial = engine.stickers.resolveInlineStickersLocal(fileIds: files) |> take(1)
+                    let stream = initial |> mapToSignal { cached -> Signal<([Int64: TelegramMediaFile], Bool), NoError> in
+                        let missing = files.filter { cached[$0] == nil }
+                        guard !missing.isEmpty else { return .single((cached, false)) }
+                        return .single((cached, true)) |> then(engine.stickers.resolveInlineStickers(fileIds: missing) |> take(1) |> map { ($0, false) })
+                    }
+                    resolve.set((stream |> deliverOnMainQueue).start(next: { [weak self] items, loading in
+                        self?.customEmojiFiles.merge(items, uniquingKeysWith: { _, new in new })
+                        pending = loading
+                        publishStyle()
+                    }))
+                }
+                load(localIds)
+                let unicode: Signal<[String: TelegramMediaFile], NoError> = engine.stickers.loadedStickerPack(reference: .animatedEmoji, forceActualized: false) |> map { result -> [String: TelegramMediaFile] in
+                    guard case let .result(_, items, _) = result else { return [:] }
+                    return Dictionary(items.compactMap { item -> (String, TelegramMediaFile)? in
+                        guard let key = item.getStringRepresentationsOfIndexKeys().first?.withoutColorizer else { return nil }
+                        return (key, item.file._parse())
+                    }, uniquingKeysWith: { _, new in new })
+                } |> filter { !$0.isEmpty } |> take(1) |> deliverOnMainQueue
+                jobs.add(unicode.start(next: { [weak self] items in
+                    guard let self else { return }
+                    if self.unicodeEmojiFiles.isEmpty {
+                        self.unicodeEmojiFiles = items
+                        _ = self.availableEmoji.swap(QrStudioEmojiNames(items.keys))
+                    }
+                    publishStyle()
+                }))
+                jobs.add((engine.peers.getShareTheme(peerId: id) |> deliverOnMainQueue).start(next: { [weak self] theme in
+                    received = true
+                    current = Self.shareThemeRecord(theme)
+                    self?.syncedShareTheme = current
+                    if case let .gift(.unique(item))? = theme { self?.remoteGift = (item, nil) }
+                    if case let .emojiBackdrop(items, _)? = theme {
+                        load(localIds.union((items ?? []).prefix(6).compactMap { if case let .custom(id) = $0 { return id }; return nil }))
+                    } else { publishStyle() }
+                }))
+                jobs.add((engine.peers.shareThemeBackdrops() |> deliverOnMainQueue).start(next: { [weak self] items in
+                    self?.look.backdrops = items.map {
+                        .backdrop(id: $0.id, center: qrStudioRGB($0.centerColor), edge: qrStudioRGB($0.edgeColor), pattern: qrStudioRGB($0.patternColor), text: qrStudioRGB($0.textColor))
+                    }
+                    colors = .list(items.map { item in
+                        ["id": .int(Int(item.id)), "name": .string(item.name), "center": .int(Int(item.centerColor)),
+                         "edge": .int(Int(item.edgeColor)), "pattern": .int(Int(item.patternColor)), "text": .int(Int(item.textColor))]
+                    })
+                    publishStyle()
+                }))
+                return { [self] in
+                    jobs.dispose()
+                    saveShareStyle()
+                }
+            case let .inventory(peerValue):
+                guard canEdit, let raw = Int64(peerValue), PeerId(raw) == peer.id else { return nil }
+                let inventory = LoomShareArtwork.takeGifts(engine, peer.id)
+                shareInventory = inventory
+                let subscription = (inventory.state |> deliverOnMainQueue).start(next: { [weak self] state in
+                    guard case .ready = state.dataState else { return }
+                    let gifts = state.filteredGifts.compactMap { gift -> Gift? in
+                        guard case let .unique(item) = gift.gift else { return nil }
+                        return (item, gift.reference)
+                    }
+                    self?.inventoryGifts = Dictionary(gifts.map { ($0.0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                    emit(LoomAppDataUpdate(["ready": true, "gifts": .list(gifts.map { ["id": .string(String($0.0.id)), "slug": .string($0.0.slug)] })]))
+                })
+                return { [weak self] in
+                    subscription.dispose()
+                    if self?.shareInventory === inventory { self?.shareInventory = nil }
+                }
+            default:
+                return nil
+            }
+        }
+
+        public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+            switch action.fields {
+            case let .stageShareStyle(inputStyle):
+                if let style = LoomShareStyle(Value.record(inputStyle)) { stageShareStyle(style) }
+                return true
+            case .saveShareStyle:
+                saveShareStyle()
+                return true
+            case .loadInventory:
+                shareInventory?.loadMore()
+                return true
+            default:
+                return false
+            }
+        }
+
+        public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
 
         public func observe(_ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
             sendEvent = call.send

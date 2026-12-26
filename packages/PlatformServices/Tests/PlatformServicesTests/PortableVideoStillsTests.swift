@@ -1,14 +1,9 @@
 import Foundation
 @testable import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class PortableVideoStillsTests: XCTestCase {
-    private final class Screen: PlatformVideoSurface {
-        func show(_ frame: PlatformVideoFrame) {}
-        func clear() {}
-        func setAspectFill(_ fill: Bool) {}
-    }
-
     private final class Counted: PlatformMediaDecoding {
         private final class Reader: PlatformMediaPictureReader {
             let source: PlatformMediaPictureReader
@@ -40,7 +35,7 @@ final class PortableVideoStillsTests: XCTestCase {
 
     private func session(_ movie: FixtureMovies.Movie) throws -> PortableVideoEditSession {
         decoder.movies.movies["film"] = movie
-        let player = PortableMediaPlayer(surface: Screen(), queue: .main, open: { _, _, _, _ in nil }, schedule: { _, _ in PlatformBlockObservation {} })
+        let player = PortableMediaPlayer(surface: StandInScreen(), queue: .main, open: { _, _, _, _ in nil }, schedule: { _, _ in PlatformBlockObservation {} })
         return try XCTUnwrap(PortableVideoEditSession(url: FixtureMovies.url("film"), decoder: decoder, pictures: HeadlessPictures(), player: player))
     }
 

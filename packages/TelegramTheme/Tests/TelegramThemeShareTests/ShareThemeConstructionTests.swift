@@ -179,7 +179,7 @@ final class ShareThemeConstructionTests: XCTestCase {
             (.avatar_star_badge_large_gray, [.iconStarCurrencyBigSize, .iconStarOutlineBigSize], source.precomposed().width),
         ]
         for palette in [dayClassicPalette, darkPalette, monochromePalette] {
-            let icons = generateIcons(from: palette, bubbled: true)
+            let icons = generateIcons(from: palette)
             for (key, assets, size) in variants {
                 requested.removeAll()
                 let icon = icons[key]
@@ -218,7 +218,7 @@ final class ShareThemeConstructionTests: XCTestCase {
         var requested: [TelegramThemeImage] = []
         installThemeHooks(imageLoaded: { requested.append($0) }, liteMode: { .standart })
         defer { installThemeHooks { .standart } }
-        let icons = generateIcons(from: dayClassicPalette, bubbled: true)
+        let icons = generateIcons(from: dayClassicPalette)
         let cases: [(TelegramIconsTheme.Key, [TelegramThemeImage], CGSize)] = [
             (.locationPin, [.iconLocationPin], CGSize(width: 40, height: 40)),
             (.locationMapPin, [.iconLocationPin], CGSize(width: 40, height: 46)),

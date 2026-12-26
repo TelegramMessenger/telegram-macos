@@ -9,7 +9,7 @@ public struct PeerMediaPendingTab<Tab: PeerMediaTab>: Equatable {
     var facts: Value { .record(["id": mode.loomMode, "deadline": .double(until)]) }
 }
 
-public enum PeerMediaProfileEscape: String { case clearSelection, storyPage, pass }
+public enum PeerMediaProfileEscape: String { case clearSelection, closeSearch, storyPage, pass }
 
 public struct PeerMediaNavigation<Tab: PeerMediaTab> {
     private let decide: (String, Value) -> Value
@@ -47,8 +47,8 @@ public struct PeerMediaNavigation<Tab: PeerMediaTab> {
         return (plan["animated"] == .bool(true), plan["updated"] == .bool(true))
     }
 
-    public func escape(selecting: Bool, showingStoryPage: Bool) -> PeerMediaProfileEscape {
-        decide("escape", .record(["selecting": .bool(selecting), "story": .bool(showingStoryPage)])).asString.flatMap(PeerMediaProfileEscape.init) ?? .pass
+    public func escape(selecting: Bool, showingStoryPage: Bool, searching: Bool = false) -> PeerMediaProfileEscape {
+        decide("escape", .record(["selecting": .bool(selecting), "story": .bool(showingStoryPage), "searching": .bool(searching)])).asString.flatMap(PeerMediaProfileEscape.init) ?? .pass
     }
 }
 

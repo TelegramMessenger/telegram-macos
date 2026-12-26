@@ -16,7 +16,7 @@ extension ChatController {
 
         chatInteraction.runReactionEffect = { [weak self] value, messageId, isLarge in
             guard let self, self.page?.isOnScreen == true, let content = context.window.contentHost else { return }
-            self.emojiEffects.addReactionAnimation(value, index: nil, messageId: messageId, animationSize: NSMakeSize(80, 80), isLarge: isLarge, viewFrame: context.window.frame.size.bounds, for: content)
+            self.emojiEffects.addReactionAnimation(value, messageId: messageId, animationSize: NSMakeSize(80, 80), isLarge: isLarge, viewFrame: context.window.frame.size.bounds, for: content)
         }
     }
 }

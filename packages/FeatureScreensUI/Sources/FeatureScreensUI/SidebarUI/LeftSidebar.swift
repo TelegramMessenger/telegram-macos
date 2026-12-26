@@ -1,4 +1,5 @@
 import PlatformServices
+import AppAnalytics
 import Foundation
 import HiddenChats
 import InAppSettings
@@ -6,17 +7,20 @@ import InputDataUI
 import InlineStickerLayer
 import LocalAnimations
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 import FoundationUtils
 
-final class LeftSidebarSession {
+final class LeftSidebarSession: LoomAppDataHost {
     weak var environment: SidebarUIEnvironment?
+    weak var context: (any AccountContextProtocol)?
     var state = SidebarState(tabs: [], selectedFilterId: -1)
     init(environment: SidebarUIEnvironment? = nil) { self.environment = environment }
 
@@ -33,6 +37,31 @@ final class LeftSidebarSession {
         return (filter, view.convert(view.renderedFrame(row), to: nil))
     }
     func entry(_ id: Int32) -> ChatListFilter? { state.tabs.first { $0.sidebarId == id } }
+    func select(_ id: Int32, alreadyOpen: Bool) {
+        guard let filter = entry(id) else { return }
+        if !alreadyOpen { Analytics.shared.send(AnalyticsEvents.chatListFolderSelect(folderKind: filter == .allChats ? .allChats : .custom, via: .click)) }
+        environment?.navigateToFilter(id)
+    }
+
+    func perform(_ request: LoomActionRequest, call _: LoomCall) {
+        guard let context, let environment else { return }
+        switch request.fields {
+        case .foldersSidebarSelect(let id, let alreadyOpen): Int32(id).map { select($0, alreadyOpen: alreadyOpen) }
+        case .foldersSidebarPerform(let id, let action):
+            guard let filter = Int32(id).flatMap(entry), let action = SidebarMenuAction(rawValue: action) else { return }
+            performFilterMenuAction(action, filter: filter, context: context, environment: environment)
+        case .foldersSidebarMove(let from, let to): _ = context.engine.peers.updateChatListFiltersInteractively { movingFolder(in: $0, from: from, to: to) }.start()
+        case .foldersSidebarEdit:
+            guard (context.bindings.rootNavigation().controller as? LoomScreenController)?.screenId != "settings.folders" else { return }
+            performFilterMenuAction(.editFolders, filter: .allChats, context: context, environment: environment)
+        default: break
+        }
+    }
+    func write(_ request: LoomWriteRequest, call: LoomCall) {
+        guard case let .foldersSidebarAllMuted(id) = request.fields, let context, let data = Int32(id).flatMap(entry)?.data else { return call.reply(false) }
+        let visible = data.includePeers.peers.filter(HiddenChatsContext.context(for: context.account).current.allowsActivity(from:))
+        call.onCancel((PeerMuteRules.allMuted(context.account.postbox, peerIds: visible, serverNow: PeerMuteRules.serverNow(timeDifference: context.timeDifference)) |> deliverOnMainQueue).start(next: { call.reply(.bool($0)) }).dispose)
+    }
 }
 
 private struct SidebarRowRecord: Encodable {
@@ -81,25 +110,16 @@ public func filterContextMenuItems(_ filter: ChatListFilter, unreadCount: Int?, 
 }
 
 func performFilterMenuAction(_ action: SidebarMenuAction, filter: ChatListFilter, context: any AccountContextProtocol, environment: SidebarUIEnvironment) {
-    var data = filter.data
+    let data = filter.data
     switch action {
     case .edit:
         LoomScreens.open("settings.folders.folder", context: context, native: ["environment": environment, "filter": filter], presentation: .push)
     case .editFolders: LoomScreens.open("settings.folders", context: context, native: ["environment": environment], presentation: .push)
     case .addChats:
-        guard let current = data else { return }
-        let visibility = HiddenChatsContext.context(for: context.account).current
-        let limit = context.limit(.folderChats)
-        let selected = Set(current.includePeers.peers.filter(visibility.allowsActivity)), pickerLimit = max(limit - (current.includePeers.peers.count - selected.count), 1)
-        environment.selectPeers(defaultSelectedIds: selected, categories: [], limit: pickerLimit, limitReachedText: L.chatList.filterIncludeLimitReachedNew(limit)) { peerIds in
+        guard let data else { return }
+        environment.pickFolderPeers(data, context: context) { update in
             context.engine.peers.updateChatListFiltersInteractively { filters in
-                guard var updated = data else { return filters }
-                let currentVisibility = HiddenChatsContext.context(for: context.account).current
-                updated = sidebarMenuAddingPeers(updated, peerIds: peerIds, limit: limit, keepsUnlisted: { !currentVisibility.isVisible($0) })
-                data = updated
-                var filters = filters
-                if let index = filters.firstIndex(where: { $0.sidebarId == filter.sidebarId }) { filters[index] = filter.withUpdatedData(updated) }
-                return filters
+                filters.map { stored in stored.sidebarId == filter.sidebarId ? stored.data.map { stored.withUpdatedData(update($0)) } ?? stored : stored }
             } |> ignoreValues
         }
     case .markRead: readAllInFilter(filter, context: context, environment: environment)
@@ -137,7 +157,7 @@ public final class LeftSidebar {
     public init?(_ context: any AccountContextProtocol, environment: SidebarUIEnvironment, filterData: Signal<SidebarState, NoError>, badges: Signal<ChatListFilterBadges, NoError>, frame: NSRect) {
         guard let provider = context as? LoomUIContextProviding else { return nil }
         let images = LoomPickedImages(limit: 1, fallback: Self.folderImages(context, fallback: provider.loomImages))
-        session.environment = environment
+        (session.environment, session.context) = (environment, context)
         guard let screen = LoomScreens.make(.bundled(id: "sidebar.folders", bundle: .module), environment: provider.loomUI, account: context as AnyObject, images: images) as? LoomScreenController else { return nil }
         self.controller = screen
         _ = screen.hostObject("foldersSidebar") { session }

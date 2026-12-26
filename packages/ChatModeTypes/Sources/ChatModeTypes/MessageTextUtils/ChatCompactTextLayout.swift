@@ -9,7 +9,7 @@ public enum ChatCompactTextLayout {
         public var isDomainLink: (Any, String?) -> Bool
         public var highlight: (range: NSRange, color: LoomColor)?
 
-        public init(strokeLinks: Bool, isDomainLink: @escaping (Any, String?) -> Bool, vouchedKeys _: Set<String>, highlight: (range: NSRange, color: LoomColor)? = nil) {
+        public init(strokeLinks: Bool, isDomainLink: @escaping (Any, String?) -> Bool, highlight: (range: NSRange, color: LoomColor)? = nil) {
             self.strokeLinks = strokeLinks
             self.isDomainLink = isDomainLink
             self.highlight = highlight

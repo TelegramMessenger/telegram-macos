@@ -2,6 +2,7 @@ import Foundation
 import LoomCore
 import Postbox
 import TelegramCallsCore
+import TelegramContext
 import TelegramCore
 import FoundationUtils
 import XCTest
@@ -35,11 +36,11 @@ final class CallsCompactBehaviorTests: XCTestCase {
         XCTAssertEqual(callErrorFacts(.generic).kind, "generic")
         XCTAssertEqual(callErrorFacts(.disconnected).kind, "disconnected")
 
-        PhoneCallUIHooks.install(PhoneCallUIHooks(getCrossAccountCallSession: { _ in nil }, getCrossAccountGroupCall: { _ in nil }, joinConference: { _, _, _ in .complete() }, isPasscodeLocked: { false }))
-        XCTAssertFalse(callActionBlockedByPasscodeLock(nil))
-        PhoneCallUIHooks.install(PhoneCallUIHooks(getCrossAccountCallSession: { _ in nil }, getCrossAccountGroupCall: { _ in nil }, joinConference: { _, _, _ in .complete() }, isPasscodeLocked: { true }))
-        XCTAssertTrue(callActionBlockedByPasscodeLock(nil))
-        PhoneCallUIHooks.install(.placeholder)
+        var lock = AppLockState()
+        lock.isScreenLocked = true
+        XCTAssertFalse(callActionBlockedByPasscodeLock(lock, nil))
+        lock.isPasscodeLocked = true
+        XCTAssertTrue(callActionBlockedByPasscodeLock(lock, nil))
     }
 
     func testTheCallBarGetsTheRawPhaseReasonAndNames() {

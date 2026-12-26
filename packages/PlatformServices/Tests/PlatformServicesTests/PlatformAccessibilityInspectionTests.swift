@@ -1,3 +1,4 @@
+import PlatformTestSupport
 import XCTest
 @testable import PlatformServices
 
@@ -31,30 +32,15 @@ final class PlatformAccessibilityInspectionTests: XCTestCase {
         func focusChanged(_ focused: Bool) { focus.append(focused) }
     }
 
-    private final class Host: PlatformHost {
-        var frame = CGRect(x: 0, y: 0, width: 400, height: 300)
-        var exposedBounds = CGRect(x: 0, y: 0, width: 400, height: 300)
-        var isHidden = false
-        var alphaValue: CGFloat = 1
-        let isFlipped = true
-        let parentHost: PlatformHost?
-        var window: PlatformWindow?
+    private final class Host: StandInHost {
+        private var exposed = CGRect(x: 0, y: 0, width: 400, height: 300)
+        override var exposedBounds: CGRect { get { exposed } set { exposed = newValue } }
+        override var isConcealed: Bool { isHidden || parentHost?.isConcealed == true }
+        override var hostWindow: PlatformWindow? { get { super.hostWindow ?? parentHost?.hostWindow } set { super.hostWindow = newValue } }
 
-        init(in parent: PlatformHost? = nil, window: PlatformWindow? = nil) { (parentHost, self.window) = (parent, window) }
-
-        var bounds: CGRect { frame }
-        var isConcealed: Bool { isHidden || parentHost?.isConcealed == true }
-        var hostWindow: PlatformWindow? { window ?? parentHost?.hostWindow }
-        var subhosts: [PlatformHost] { [] }
-        func isWithin(_ ancestor: PlatformHost) -> Bool { self === ancestor || parentHost?.isWithin(ancestor) == true }
-        func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { point }
-        func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint { point }
-        func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect { rect }
-        func rect(_ rect: CGRect, fromHost source: PlatformHost?) -> CGRect { rect }
-        func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {}
-        func removeFromSuperview() {}
-        func deliver(_ event: PlatformInputEvent) {}
-        func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
+        init(in parent: PlatformHost? = nil, window: PlatformWindow? = nil) {
+            super.init(frame: CGRect(x: 0, y: 0, width: 400, height: 300), parent: parent, window: window)
+        }
     }
 
     private let window = HeadlessWindow(CGRect(x: 100, y: 100, width: 400, height: 300))
@@ -173,7 +159,7 @@ final class PlatformAccessibilityInspectionTests: XCTestCase {
         let host = Host(), row = Node(in: host)
         XCTAssertFalse(try inspect(row).isOnScreen)
         XCTAssertFalse(try inspect(Node(in: row)).isOnScreen)
-        host.window = window
+        host.hostWindow = window
         XCTAssertTrue(try inspect(row).isOnScreen)
         XCTAssertTrue(try inspect(Node()).isOnScreen)
     }

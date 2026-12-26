@@ -1,23 +1,18 @@
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class SoundEffectsTests: XCTestCase {
-    private final class Sounds: PlatformSounds, PlatformSound {
+    private final class Sounds: StandInSounds {
         let acceptsSystemSounds: Bool
         var audible: [PlatformSoundOutput] = []
-        func isAudible(_ output: PlatformSoundOutput) -> Bool { audible.contains(output) }
-        var volume: Float = 1
-        var log: [String] = []
-
         init(acceptsSystemSounds: Bool) { self.acceptsSystemSounds = acceptsSystemSounds }
 
-        func beep() { log.append("beep") }
-        func playSystemSound(contentsOf url: URL) -> Bool { log.append("system \(url.lastPathComponent)"); return acceptsSystemSounds }
-        func sound(named name: String) -> PlatformSound? { nil }
-        func sound(contentsOf url: URL, byReference: Bool) -> PlatformSound? { log.append("player \(url.lastPathComponent)"); return self }
-        func sound(data: Data) -> PlatformSound? { nil }
-        func play() -> Bool { log.append("play \(volume)"); return true }
-        func stop() -> Bool { true }
+        override func isAudible(_ output: PlatformSoundOutput) -> Bool { audible.contains(output) }
+        override func beep() { log.append("beep") }
+        override func playSystemSound(contentsOf url: URL) -> Bool { log.append("system \(url.lastPathComponent)"); return acceptsSystemSounds }
+        override func sound(contentsOf url: URL, byReference: Bool) -> PlatformSound? { log.append("player \(url.lastPathComponent)"); return self }
+        override func play() -> Bool { log.append("play \(volume)"); return true }
     }
 
     private let system = PlatformSoundOutput.system, output = PlatformSoundOutput.playback

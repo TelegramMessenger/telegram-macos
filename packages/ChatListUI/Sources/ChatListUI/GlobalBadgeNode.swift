@@ -41,22 +41,23 @@ func chatsBadgeCount(_ account: Account, sharedContext: any SharedAccountContext
 }
 
 public func forceUpdateStatusBarIconByDockTile(sharedContext: any SharedAccountContextProtocol) {
-    if let count = Int(Platform.current.application.dockBadgeLabel ?? "0") {
-        var light = Platform.current.application.effectiveAppearance == .light
-        if #available(OSX 11.0, *) {
+    Queue.mainQueue().async {
+        let application = Platform.current.application
+        guard let count = Int(application.dockBadgeLabel ?? "0") else { return }
+        var light = application.effectiveAppearance == .light
+        if #available(macOS 11, *) {
             light = false
         }
-        Queue.mainQueue().async {
-            sharedContext.updateStatusBarImage(statusBarIcon(count, light: light, scale: System.backingScale), isTemplate: true)
-        }
+        sharedContext.updateStatusBarImage(statusBarIcon(count, light: light, scale: System.backingScale), isTemplate: true)
     }
 }
 
 func statusBarIcon(_ unreadCount: Int, light: Bool, scale: CGFloat) -> LoomPixelImage? {
+    let desktop = PlatformTray.isUsed
     let icon = themeImage(.statusIcon)
     let images = LoomSnapshotImages()
     images.set(icon.precomposed(.white, scale: scale), for: "icon")
     return LoomArtwork.image("chatlist.status-icon", bundle: .module,
-        state: ["unread": .int(unreadCount), "light": .bool(light), "scale": .double(Double(scale)), "icon": .list([.double(icon.size.width), .double(icon.size.height)])],
+        state: ["desktop": .bool(desktop), "unread": .int(unreadCount), "light": .bool(light), "scale": .double(Double(scale)), "icon": .list([.double(icon.size.width), .double(icon.size.height)])],
         images: images, scale: scale, space: .device)
 }

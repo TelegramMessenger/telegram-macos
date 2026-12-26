@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class DesktopWindowsTests: XCTestCase {
@@ -50,31 +51,21 @@ final class DesktopWindowsTests: XCTestCase {
 
     private final class Native {}
 
-    private final class Host: DesktopApplicationHost {
+    private final class Host: StandInApplicationHost, DesktopApplicationHost {
+        var badge: String?
         let native = Native()
-        lazy var windows: [AnyObject] = [native]
         var state = PlatformWindowState(isKey: true, isVisible: true, isOrderedIn: true)
         var nativeHandler: ((PlatformWindowEvent) -> Void)?
-        var badge: String?
-        var icon: PlatformApplicationIcon?
-        let isRightToLeft = false, effectiveAppearance = PlatformAppearance.light, deviceModelName = ""
-        let accentColor: PlatformDeviceRGBA? = nil
-        func quit() {}
-        func dispatchModalEvent(for window: AnyObject) -> Bool { false }
-        func sendAction(named name: String, from sender: AnyObject?) -> Bool { false }
-        func hide() {}
-        func setActivationPolicy(_ policy: PlatformActivationPolicy) {}
-        func makeStatusItem() -> PlatformStatusItem? { nil }
-        func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
+        init() {
+            super.init()
+            windows = [native]
+        }
+        override func windowHit(at point: CGPoint) -> PlatformWindowHit? { nil }
         func windowState(_ window: AnyObject) -> PlatformWindowState { window === native ? state : PlatformWindowState() }
-        func windowHit(at point: CGPoint) -> PlatformWindowHit? { nil }
         func observeWindow(_ window: AnyObject, events: [PlatformWindowEvent], handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
             if window === native { nativeHandler = handler }
             return PlatformBlockObservation {}
         }
-        func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
-        func relaunchAfterExit() throws {}
-        func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor { PlatformColor(red: 0, green: 0, blue: 0) }
     }
 
     private final class Application: DesktopApplication, PlatformApplication {

@@ -3,6 +3,7 @@ import AppKit
 #else
 import Foundation
 #endif
+import UITestSupport
 import XCTest
 import LoomCore
 import FoundationUtils; import TelegramTheme; import Colors
@@ -53,7 +54,7 @@ private final class ChevronRowItem: HostedRowItem {
 final class HostedRowsTests: XCTestCase {
     override func setUp() {
         super.setUp()
-        HostedRowsTestBootstrap.install()
+        TestTheme.scaledOnce
     }
 
     func testWidthFollowsTheOwnerThenTheLastMeasuredWidth() {

@@ -21,14 +21,13 @@ import timer from "telegram:timer"
 
 state coordinate = nil
 state venue = nil
-state source = ""
-state results = ["ready": false, "loading": true, "hasCache": false, "hasMore": false, "totalCount": 0, "items": []] from stories.searchItems(source)
+state results = ["ready": false, "loading": true, "hasCache": false, "hasMore": false, "totalCount": 0, "items": []] from stories.searchItems()
 state share = ["image": "theme:Icon_StoryShare:accent", "label": "VoiceOver.Common.Share", "hidden": true]
 state subtitle = ""
 
 on appear() {
     share["hidden"] = coordinate == nil
-    stories.loadSearchItems(source)
+    stories.loadSearchItems()
 }
 
 on change(name) {
@@ -36,7 +35,7 @@ on change(name) {
 }
 
 on scrollEnd() {
-    if results.hasMore && !results.loading { stories.loadSearchItems(source) }
+    if results.hasMore && !results.loading { stories.loadSearchItems() }
 }
 
 on rightButton() {
@@ -112,7 +111,7 @@ component StoryResultsFooter(height, loading, message, action) {
             if action != "" {
                 Spacer().frame(height: message != "" ? 13 : 15)
                 TextButton(title: action, color: "accentText", background: "accent", radius: 10, width: 260, height: 40, scale: 1.03)
-                    .id("loadMore").onTap { stories.loadSearchItems(source) }
+                    .id("loadMore").onTap { stories.loadSearchItems() }
             }
         }.justify(.center).frame(height: height).fillWidth().pixelCenter("round")
     }

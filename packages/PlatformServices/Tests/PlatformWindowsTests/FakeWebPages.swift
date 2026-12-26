@@ -1,24 +1,7 @@
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import PlatformWindows
-
-final class FakeWebPageHost: PlatformHost {
-    var frame = CGRect.zero, isHidden = false, alphaValue: CGFloat = 1, hostWindow: PlatformWindow?
-    var bounds: CGRect { frame }
-    var exposedBounds: CGRect { frame }
-    let isConcealed = false, isFlipped = true, parentHost: PlatformHost? = nil, subhosts: [PlatformHost] = []
-    func isWithin(_ ancestor: PlatformHost) -> Bool { false }
-    func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { point }
-    func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint { point }
-    func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect { rect }
-    func rect(_ rect: CGRect, fromHost source: PlatformHost?) -> CGRect { rect }
-    func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {}
-    func removeFromSuperview() {}
-    func deliver(_ event: PlatformInputEvent) {}
-    func host(at point: CGPoint) -> PlatformHost? { nil }
-    func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-    func observeHostWindow(_ changed: @escaping (PlatformWindow?) -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-}
 
 final class FakeWebPage: WindowsWebPage {
     let options: WindowsWebOptions, host: PlatformHost?
@@ -53,7 +36,7 @@ final class FakeWebPage: WindowsWebPage {
 }
 
 final class FakeWebBrowser: WindowsWebHost {
-    var pages: [FakeWebPage] = [], host: PlatformHost? = FakeWebPageHost()
+    var pages: [FakeWebPage] = [], host: PlatformHost? = StandInHost()
     let defaultAnswer: String?, recordCalls: Bool
 
     init(answer: String? = nil, recordCalls: Bool = false) {

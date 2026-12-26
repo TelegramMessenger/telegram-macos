@@ -1,5 +1,5 @@
 requires account
-meta host = "FeatureScreensUI.AudioPlaylistScope"
+meta host = "FeatureScreensUI.AudioPlaylistPage"
 title "Telegram.PlayerListController"
 meta assistantTitle = "VoiceOver.Common.Playlist"
 meta presentation = inlinePanel ? "popover" : "modal"

@@ -2,6 +2,7 @@ import Dispatch
 import Foundation
 import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class LinuxSystemProxyTests: XCTestCase {
@@ -56,25 +57,6 @@ final class LinuxSystemProxyTests: XCTestCase {
         }
     }
 
-    private final class Box<Value>: @unchecked Sendable {
-        private let lock = NSLock()
-        private var value: Value
-
-        init(_ value: Value) {
-            self.value = value
-        }
-
-        var get: Value { lock.withLock { value } }
-
-        func set(_ newValue: Value) {
-            lock.withLock { value = newValue }
-        }
-
-        func mutate(_ body: (inout Value) -> Void) {
-            lock.withLock { body(&value) }
-        }
-    }
-
     private final class WeakBox<Value: AnyObject> {
         weak var value: Value?
 
@@ -105,6 +87,10 @@ final class LinuxSystemProxyTests: XCTestCase {
         makeProxy(env: env).resolve(for: makeURL(urlText))
     }
 
+    private let proxy = SystemProxyResolution.socks5(SystemProxyEndpoint(host: "proxy", port: 1080))
+
+    private func env(_ noProxy: String) -> [String: String] { ["https_proxy": "socks5://proxy:1080", "http_proxy": "socks5://proxy:1080", "no_proxy": noProxy] }
+
     private func portalResult(_ entries: [String]) -> SystemProxyResolution {
         makeProxy(bus: FakeBus.immediate(.proxies(entries))).resolve(for: makeURL("https://example.com/"))
     }
@@ -117,20 +103,20 @@ final class LinuxSystemProxyTests: XCTestCase {
         timeout: TimeInterval = 1
     ) -> (result: SystemProxyResolution?, calls: Int, onQueue: Bool) {
         let done = expectation(description: "resolve")
-        let calls = Box(0)
-        let result = Box<SystemProxyResolution?>(nil)
-        let onQueue = Box(false)
+        let calls = Locked(0)
+        let result = Locked<SystemProxyResolution?>(nil)
+        let onQueue = Locked(false)
         proxy.resolve(for: url) { value in
-            calls.mutate { $0 += 1 }
-            result.set(value)
+            calls.change { $0 += 1 }
+            result.value = value
             if let key {
-                onQueue.set(DispatchQueue.getSpecific(key: key) == true)
+                onQueue.value = DispatchQueue.getSpecific(key: key) == true
             }
             done.fulfill()
         }
         wait(for: [done], timeout: timeout)
         queue.sync {}
-        return (result.get, calls.get, onQueue.get)
+        return (result.value, calls.value, onQueue.value)
     }
 
     private func startCaptured(
@@ -153,23 +139,23 @@ final class LinuxSystemProxyTests: XCTestCase {
         let proxy = makeProxy(bus: FakeBus.immediate(.proxies(["direct://"])), queue: queue)
         let url = makeURL("https://example.com/")
         let done = expectation(description: "resolve")
-        let calls = Box(0)
-        let result = Box<SystemProxyResolution?>(nil)
-        let onQueue = Box(false)
+        let calls = Locked(0)
+        let result = Locked<SystemProxyResolution?>(nil)
+        let onQueue = Locked(false)
         queue.sync {
             proxy.resolve(for: url) { value in
-                calls.mutate { $0 += 1 }
-                result.set(value)
-                onQueue.set(DispatchQueue.getSpecific(key: key) == true)
+                calls.change { $0 += 1 }
+                result.value = value
+                onQueue.value = DispatchQueue.getSpecific(key: key) == true
                 done.fulfill()
             }
-            XCTAssertEqual(calls.get, 0)
+            XCTAssertEqual(calls.value, 0)
         }
         wait(for: [done], timeout: 1)
         queue.sync {}
-        XCTAssertEqual(calls.get, 1)
-        XCTAssertEqual(result.get, .direct)
-        XCTAssertTrue(onQueue.get)
+        XCTAssertEqual(calls.value, 1)
+        XCTAssertEqual(result.value, .direct)
+        XCTAssertTrue(onQueue.value)
     }
 
     func testAsyncSecondReplyAndLateReplyAreIgnored() {
@@ -186,23 +172,23 @@ final class LinuxSystemProxyTests: XCTestCase {
         let never = FakeBus.never()
         let lateProxy = makeProxy(bus: never, env: ["https_proxy": "socks5://env:1080"], limit: 0.05, queue: queue)
         let done = expectation(description: "timeout")
-        let calls = Box(0)
-        let result = Box<SystemProxyResolution?>(nil)
+        let calls = Locked(0)
+        let result = Locked<SystemProxyResolution?>(nil)
         let start = Date()
         lateProxy.resolve(for: makeURL("https://example.com/")) { value in
-            calls.mutate { $0 += 1 }
-            result.set(value)
+            calls.change { $0 += 1 }
+            result.value = value
             done.fulfill()
         }
         wait(for: [done], timeout: 1)
         XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(start), 0.03)
         queue.sync {}
-        XCTAssertEqual(result.get, .unavailable)
-        XCTAssertEqual(calls.get, 1)
+        XCTAssertEqual(result.value, .unavailable)
+        XCTAssertEqual(calls.value, 1)
         never.replyLatest(.proxies(["socks5://late:1080"]))
         queue.sync {}
-        XCTAssertEqual(result.get, .unavailable)
-        XCTAssertEqual(calls.get, 1)
+        XCTAssertEqual(result.value, .unavailable)
+        XCTAssertEqual(calls.value, 1)
     }
 
     func testAsyncReleasesCompletionAfterAnswerAndAfterTimeout() {
@@ -269,12 +255,12 @@ final class LinuxSystemProxyTests: XCTestCase {
         let queue = DispatchQueue(label: "async-no-host")
         let key = DispatchSpecificKey<Bool>()
         queue.setSpecific(key: key, value: true)
-        let envCalls = Box(0)
+        let envCalls = Locked(0)
         let bus = FakeBus.immediate(.proxies(["socks5://unused:1080"]))
         let proxy = LinuxSystemProxy(
             bus: bus,
             environment: {
-                envCalls.mutate { $0 += 1 }
+                envCalls.change { $0 += 1 }
                 return ["https_proxy": "socks5://env:1080"]
             },
             limit: 0.05,
@@ -285,7 +271,7 @@ final class LinuxSystemProxyTests: XCTestCase {
         XCTAssertEqual(outcome.calls, 1)
         XCTAssertTrue(outcome.onQueue)
         XCTAssertEqual(bus.recordedURIs, [])
-        XCTAssertEqual(envCalls.get, 0)
+        XCTAssertEqual(envCalls.value, 0)
     }
 
     func testSyncAnswersSynchronouslyInsideLookUpProxies() {
@@ -322,13 +308,13 @@ final class LinuxSystemProxyTests: XCTestCase {
         let bus = FakeBus.background(.proxies(["direct://"]), on: DispatchQueue(label: "sync-other"))
         let proxy = makeProxy(bus: bus, limit: 0.5, queue: queue)
         let done = expectation(description: "sync")
-        let result = Box<SystemProxyResolution?>(nil)
+        let result = Locked<SystemProxyResolution?>(nil)
         queue.async {
-            result.set(proxy.resolve(for: self.makeURL("https://example.com/")))
+            result.value = proxy.resolve(for: self.makeURL("https://example.com/"))
             done.fulfill()
         }
         wait(for: [done], timeout: 1)
-        XCTAssertEqual(result.get, .direct)
+        XCTAssertEqual(result.value, .direct)
     }
 
     func testSyncBusNilAndMissingUseEnvironment() {
@@ -449,11 +435,11 @@ final class LinuxSystemProxyTests: XCTestCase {
 
     func testURLWithoutHostIsDirectWithoutBus() {
         let bus = FakeBus.immediate(.failed)
-        let envCalls = Box(0)
+        let envCalls = Locked(0)
         let proxy = LinuxSystemProxy(
             bus: bus,
             environment: {
-                envCalls.mutate { $0 += 1 }
+                envCalls.change { $0 += 1 }
                 return [:]
             },
             limit: 0.05,
@@ -461,7 +447,7 @@ final class LinuxSystemProxyTests: XCTestCase {
         )
         XCTAssertEqual(proxy.resolve(for: makeURL("file:///tmp/file")), .direct)
         XCTAssertEqual(bus.recordedURIs, [])
-        XCTAssertEqual(envCalls.get, 0)
+        XCTAssertEqual(envCalls.value, 0)
         XCTAssertEqual(proxy.resolve(for: makeURL("mailto:user@example.com")), .direct)
         XCTAssertEqual(bus.recordedURIs, [])
     }
@@ -630,13 +616,6 @@ final class LinuxSystemProxyTests: XCTestCase {
     }
 
     func testNoProxyNameMatching() {
-        let base = ["https_proxy": "socks5://proxy:1080"]
-        func env(_ noProxy: String) -> [String: String] {
-            var values = base
-            values["no_proxy"] = noProxy
-            return values
-        }
-        let proxy = SystemProxyResolution.socks5(SystemProxyEndpoint(host: "proxy", port: 1080))
         for rule in ["example.com", ".example.com", "EXAMPLE.COM."] {
             XCTAssertEqual(resolveWithEnv("https://example.com/", env: env(rule)), .direct, rule)
             XCTAssertEqual(resolveWithEnv("https://a.example.com/", env: env(rule)), .direct, rule)
@@ -653,13 +632,6 @@ final class LinuxSystemProxyTests: XCTestCase {
     }
 
     func testNoProxyIPAddressMatching() {
-        let base = ["https_proxy": "socks5://proxy:1080"]
-        func env(_ noProxy: String) -> [String: String] {
-            var values = base
-            values["no_proxy"] = noProxy
-            return values
-        }
-        let proxy = SystemProxyResolution.socks5(SystemProxyEndpoint(host: "proxy", port: 1080))
         XCTAssertEqual(resolveWithEnv("https://127.0.0.1/", env: env("127.0.0.1")), .direct)
         XCTAssertEqual(resolveWithEnv("https://127.0.0.2/", env: env("127.0.0.1")), proxy)
         XCTAssertEqual(resolveWithEnv("https://[0:0:0:0:0:0:0:1]/", env: env("::1")), .direct)
@@ -674,16 +646,6 @@ final class LinuxSystemProxyTests: XCTestCase {
     }
 
     func testNoProxyCIDRAndPorts() {
-        let base = [
-            "https_proxy": "socks5://proxy:1080",
-            "http_proxy": "socks5://proxy:1080",
-        ]
-        func env(_ noProxy: String) -> [String: String] {
-            var values = base
-            values["no_proxy"] = noProxy
-            return values
-        }
-        let proxy = SystemProxyResolution.socks5(SystemProxyEndpoint(host: "proxy", port: 1080))
         XCTAssertEqual(resolveWithEnv("https://10.1.2.3/", env: env("10.0.0.0/8")), .direct)
         XCTAssertEqual(resolveWithEnv("https://10.255.255.255/", env: env("10.0.0.0/8")), .direct)
         XCTAssertEqual(resolveWithEnv("https://11.0.0.1/", env: env("10.0.0.0/8")), proxy)

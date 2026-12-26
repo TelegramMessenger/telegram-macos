@@ -112,7 +112,7 @@ test "archiving reports the removal and unarchiving reports the save on any page
     set(data: ["archive": true, "isChannel": false, "items": []])
     expect(storyItems(["id": "a", "storyId": 7, "albums": [], "albumsLimit": 0, "inProfile": true, "pinned": false])[0].title == "Archive")
     handle("storyPick", args: [storyItems(["id": "a", "storyId": 7, "albums": [], "albumsLimit": 0, "inProfile": true, "pinned": false])[0].id])
-    expectCall("stories.mediaStoryAction", args: ["", "archive", "a"], count: 1)
+    expectCall("stories.mediaStoryAction", args: ["archive", "a"], count: 1)
     handle("archived")
     expectCall("ui.toast", args: ["Story removed from your profile.", "Stories Removed"], count: 1)
     set(data: ["archive": false, "isChannel": false, "items": []])

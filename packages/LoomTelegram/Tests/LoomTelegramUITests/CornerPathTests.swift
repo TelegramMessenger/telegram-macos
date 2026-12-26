@@ -7,9 +7,7 @@ import LoomTelegram
 
 final class CornerPathTests: XCTestCase {
     private func layer(_ source: String) throws -> LoomLayer {
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
-        let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 300, height: 300))
-        view.updateNow()
+        let view = try drawnTestView(source, 300, 300)
         var found: Element?
         view.runtime.root.forEachDescendant { if found == nil, $0.style.id == "card" { found = $0 } }
         return try XCTUnwrap(found?.renderObject as? LoomLayer)

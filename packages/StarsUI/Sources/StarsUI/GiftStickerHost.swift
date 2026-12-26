@@ -292,7 +292,7 @@ public final class GiftStickerHost: LoomHostedPlaybackLayer, LoomLayerProvider {
         }
         guard !sameFile || sticker?.frame.size != size else { return }
         sticker?.removeFromSuperlayer()
-        let current = InlineStickerItemLayer(account: account, file: file, size: size, playPolicy: playPolicy, shimmerColor: .init(color: .clear, circle: false))
+        let current = InlineStickerItemLayer(account: account, file: file, size: size, playPolicy: playPolicy, shimmerColor: .init(color: .clear))
         current.superview = view as? PlatformHost
         didReportReady = false
         current.triggerNextState = { [weak current, weak self] state in

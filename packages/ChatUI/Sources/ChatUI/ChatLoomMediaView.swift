@@ -294,9 +294,8 @@ final class ChatLoomMediaArtwork {
                 fields["thumb"] = .string(thumb)
             }
         case .music:
-            let metadata = file.musicMetadata
-            fields["trackTitle"] = metadata.0.map(Value.string) ?? .null
-            fields["performer"] = metadata.1.map(Value.string) ?? .null
+            let (title, performer) = file.musicText
+            (fields["trackTitle"], fields["performer"]) = (.string(title), .string(performer))
             fields["icon"] = .string(icons.admit([presentation.playThumb])?.first ?? "")
         default:
             fields["icon"] = .string(icons.admit([presentation.playThumb])?.first ?? "")
@@ -336,15 +335,6 @@ final class ChatLoomMediaArtwork {
 }
 
 private extension TelegramMediaFile {
-    var musicMetadata: (String?, String?) {
-        for attribute in attributes {
-            if case let .Audio(_, _, title, performer, _) = attribute {
-                return (title, performer)
-            }
-        }
-        return (nil, nil)
-    }
-
     var voiceWaveform: AudioWaveform? {
         for attribute in attributes {
             if case let .Audio(_, _, _, _, waveform) = attribute, let waveform {

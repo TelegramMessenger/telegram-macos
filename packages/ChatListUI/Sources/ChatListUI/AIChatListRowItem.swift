@@ -8,16 +8,10 @@ import LocalAnimations
 
 final class AIChatListRowItem: ChatListRowItem {
     let aiChat: ChatListAIChatItem
-    private let aiContext: any AccountContextProtocol
 
     init(_ initialSize: NSSize, context: any AccountContextProtocol, stableId: UIChatListEntryId, item: ChatListAIChatItem, appearMode: PeerListState.AppearMode, hideContent: Bool) {
         self.aiChat = item
-        self.aiContext = context
         super.init(initialSize, context: context, stableId: stableId, mode: .chat, messages: AIChatListRowItem.previewMessages(item), index: nil, readState: AIChatListRowItem.readState(item), pinnedType: .none, renderedPeer: EngineRenderedPeer(peer: item.peer), appearMode: appearMode, hideContent: hideContent)
-    }
-
-    override var hasRevealState: Bool {
-        return false
     }
 
     override var hasCustomMenu: Bool {
@@ -35,7 +29,7 @@ final class AIChatListRowItem: ChatListRowItem {
     }
 
     private var actions: [(title: String, image: String?, handler: () -> Void)] {
-        let context = aiContext
+        let context = self.context
         let id = aiChat.id
         var actions: [(title: String, image: String?, handler: () -> Void)] = []
         actions.append((L.aiChatList.rowItemProfile, MenuAnimation.menu_open_profile.rawValue, {

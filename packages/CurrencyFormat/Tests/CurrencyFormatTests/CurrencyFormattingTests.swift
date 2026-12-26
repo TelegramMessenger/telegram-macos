@@ -21,6 +21,9 @@ final class CurrencyFormattingTests: XCTestCase {
     func testTonAmountsFollowTheSystemRegion() {
         let decimal = SystemLanguage.formats.decimalSeparator ?? ".", grouping = SystemLanguage.formats.groupingSeparator ?? ","
         XCTAssertEqual(formatTonAmountText(1_234_500_000_000), "1\(grouping)234\(decimal)5")
+        XCTAssertEqual(formatFiatValue(-0.25, currencySymbol: "$"), "$-0\(decimal)25")
+        XCTAssertEqual(formatFiatValue(-0.00012, currencySymbol: "$"), "$-0\(decimal)00012")
+        XCTAssertEqual(formatFiatValue(1234, currencySymbol: "$", maxDecimalPositions: 0), "$1\(grouping)234")
     }
 
     func testZerosAtTheEndCanBeLeftOut() {

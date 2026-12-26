@@ -27,7 +27,7 @@ class Requirements(unittest.TestCase):
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             (self.root / name).touch()
 
-    def check(self, system="Linux", engine="engine", programs=lambda name: name, libraries=lambda name: True, release=None):
+    def check(self, system="Linux", engine="engine", programs=lambda name: name, libraries=lambda name: True, release=None, rebuild=True):
         def answer(*command):
             if command[0] == "pkg-config":
                 return "" if libraries(command[-1]) else None
@@ -35,7 +35,8 @@ class Requirements(unittest.TestCase):
 
         with mock.patch.object(requirements.shutil, "which", programs), mock.patch.object(requirements, "answer", answer), mock.patch.object(requirements, "distribution", lambda: release or {}):
             try:
-                requirements.check(self.root, system, self.root / engine, [self.root / "calls"], [self.root / "ffmpeg"])
+                calls, ffmpeg = ([self.root / "calls"], [self.root / "ffmpeg"]) if rebuild else ([], [])
+                requirements.check(self.root, system, self.root / engine, calls, ffmpeg)
             except SystemExit as stop:
                 return str(stop)
         return ""
@@ -43,6 +44,15 @@ class Requirements(unittest.TestCase):
     def test_a_complete_machine_is_not_stopped(self):
         for system in ("Linux", "Windows", "Darwin"):
             self.assertEqual(self.check(system), "")
+
+    def test_plutil_is_required_even_when_native_libraries_are_ready(self):
+        for system in ("Linux", "Windows", "Darwin"):
+            for rebuild in (False, True):
+                with self.subTest(system=system, rebuild=rebuild):
+                    self.assertEqual(self.check(system, rebuild=rebuild), "")
+                    message = self.check(system, programs=lambda name: None if name == "plutil" else name, rebuild=rebuild)
+                    self.assertIn("plutil is not on PATH", message)
+                    self.assertIn("binary property list", message)
 
     def test_everything_that_is_missing_is_named_at_once(self):
         message = self.check(engine="nowhere", programs=lambda name: None, libraries=lambda name: False)

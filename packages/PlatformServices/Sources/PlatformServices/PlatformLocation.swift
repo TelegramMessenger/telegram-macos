@@ -122,13 +122,12 @@ public final class HeadlessLocation: PlatformLocation {
 }
 
 package final class PendingLocationRequest<Value>: PlatformObservation {
-    private var started = false
     private let onMain: (@escaping () -> Void) -> Void
     private let lock = NSLock()
     private var completion: ((Value) -> Void)?
     private var observations: [PlatformObservation]? = []
 
-    package init(onMain: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }, completion: @escaping (Value) -> Void) {
+    package init(onMain: @escaping (@escaping () -> Void) -> Void, completion: @escaping (Value) -> Void) {
         self.onMain = onMain
         self.completion = completion
     }
@@ -139,14 +138,6 @@ package final class PendingLocationRequest<Value>: PlatformObservation {
 
     package var isActive: Bool {
         lock.withLock { observations != nil }
-    }
-
-    package func beginNextStage() -> Bool {
-        lock.withLock {
-            guard observations != nil, !started else { return false }
-            started = true
-            return true
-        }
     }
 
     @discardableResult

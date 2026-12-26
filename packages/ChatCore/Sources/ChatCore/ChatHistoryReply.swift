@@ -78,7 +78,7 @@ public enum ChatHistoryReply {
     }
 
     public static func make(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
-                     incoming: Bool, bubbled: Bool, hasBubble: Bool, includesSummary: Bool, usesHistoryText: Bool = false) -> ChatAccessoryModel? {
+                     incoming: Bool, bubbled: Bool, hasBubble: Bool, includesSummary: Bool) -> ChatAccessoryModel? {
         let route = ChatReplyAccessoryPolicy.entry(includesSummary: includesSummary, hasSummary: entry.additionalData.summarize != nil,
                                                    hasReference: hasReference(message))
         if route == .checkStandaloneStory && !isExpiredStoryMessage(message) { return nil }
@@ -90,20 +90,20 @@ public enum ChatHistoryReply {
                                                                incoming: incoming, bubbled: bubbled, hasBubble: hasBubble, background: background)
         }
         if route == .summary {
-            return makeSummary(message.id, interaction: interaction, presentation: accessoryPresentation(), isSide: bubbled && !hasBubble, usesHistoryText: usesHistoryText)
+            return makeSummary(message.id, interaction: interaction, presentation: accessoryPresentation(), isSide: bubbled && !hasBubble)
         }
-        return make(message, entry: entry, interaction: interaction, bubbled: bubbled, hasBubble: hasBubble, usesHistoryText: usesHistoryText, presentation: accessoryPresentation)
+        return make(message, entry: entry, interaction: interaction, bubbled: bubbled, hasBubble: hasBubble, presentation: accessoryPresentation)
     }
 
-    static func makeSummary(_ messageId: MessageId, interaction: ChatInteraction, presentation: ChatAccessoryPresentation, isSide: Bool, usesHistoryText: Bool) -> SummarizeReplyModel {
-        let model = SummarizeReplyModel(messageId: messageId, context: interaction.interactionContext, presentation: presentation, usesHistoryText: usesHistoryText, dismiss: { [weak interaction] in
+    static func makeSummary(_ messageId: MessageId, interaction: ChatInteraction, presentation: ChatAccessoryPresentation, isSide: Bool) -> SummarizeReplyModel {
+        let model = SummarizeReplyModel(context: interaction.interactionContext, presentation: presentation, dismiss: { [weak interaction] in
             interaction?.clearSummarize(messageId)
         })
         model.isSideAccessory = isSide
         return model
     }
 
-    public static func make(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, bubbled: Bool, hasBubble: Bool, usesHistoryText: Bool = false,
+    public static func make(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, bubbled: Bool, hasBubble: Bool,
                      presentation: () -> ChatAccessoryPresentation) -> ChatAccessoryModel? {
         let context = interaction.interactionContext
         let threadId = interaction.chatLocation.threadId
@@ -113,14 +113,14 @@ public enum ChatHistoryReply {
         let isSide = bubbled && !hasBubble
 
         func loading(story: Bool, quote: EngineMessageReplyQuote? = nil) -> ChatLoadingReferenceModel {
-            let model = ChatLoadingReferenceModel(context: context, story: story, quote: quote, presentation: presentation(), usesHistoryText: usesHistoryText)
+            let model = ChatLoadingReferenceModel(context: context, story: story, quote: quote, presentation: presentation())
             model.isSideAccessory = isSide
             return model
         }
 
         func expired(_ storyId: StoryId) -> ExpiredStoryReplyModel {
-            let model = ExpiredStoryReplyModel(message: message, storyId: storyId, bubbled: bubbled, context: context,
-                                              presentation: presentation(), usesHistoryText: usesHistoryText)
+            let model = ExpiredStoryReplyModel(message: message, storyId: storyId, context: context,
+                                              presentation: presentation())
             model.isSideAccessory = isSide
             return model
         }
@@ -139,7 +139,7 @@ public enum ChatHistoryReply {
                     if let resolved {
                         let model = ReplyModel(message: message, replyMessageId: reply.messageId, context: context,
                                                replyMessage: resolved, quote: quote, presentation: presentation(),
-                                               translate: replyTranslate, plainHeader: plainHeader, usesHistoryText: usesHistoryText)
+                                               translate: replyTranslate, plainHeader: plainHeader)
                         model.isSideAccessory = isSide
                         replyModel = model
                     }
@@ -161,7 +161,7 @@ public enum ChatHistoryReply {
                 case .story:
                     if let story {
                         let model = StoryReplyModel(message: message, storyId: reply.storyId, story: story, context: context,
-                                                    presentation: presentation(), usesHistoryText: usesHistoryText)
+                                                    presentation: presentation())
                         model.isSideAccessory = isSide
                         replyModel = model
                     }
@@ -172,7 +172,7 @@ public enum ChatHistoryReply {
                 let resolved = replyModel == nil ? message.replyAttribute.flatMap { message.associatedMessages[$0.messageId] } : nil
                 if ChatReplyAccessoryPolicy.quote(hasModel: replyModel != nil, resolved: resolved != nil) == .quote {
                     replyModel = ReplyModel(message: message, replyMessageId: message.id, context: context, replyMessage: message,
-                                            quote: reply.quote, presentation: presentation(), customHeader: reply.authorName, usesHistoryText: usesHistoryText)
+                                            quote: reply.quote, presentation: presentation(), customHeader: reply.authorName)
                 }
             default:
                 break
@@ -219,7 +219,7 @@ public final class ChatCompactReply {
     public init?(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
           incoming: Bool, bubbled: Bool, hasBubble: Bool, includesSummary: Bool = false) {
         guard let model = ChatHistoryReply.make(message, entry: entry, interaction: interaction, presentation: presentation,
-                                                 incoming: incoming, bubbled: bubbled, hasBubble: hasBubble, includesSummary: includesSummary, usesHistoryText: true) else { return nil }
+                                                 incoming: incoming, bubbled: bubbled, hasBubble: hasBubble, includesSummary: includesSummary) else { return nil }
         model.plate = ChatAccessoryPlate(metrics: ChatHistoryMetrics.current.replyLayout)
         self.model = model
         self.hasBubble = hasBubble

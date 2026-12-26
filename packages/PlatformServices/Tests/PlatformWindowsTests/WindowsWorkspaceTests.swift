@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import PlatformWindows
 import XCTest
 
@@ -380,30 +381,20 @@ private final class FakeWorkspaceSessionBus: WindowsSessionBus {
     func emit(_ signal: WindowsSessionSignal) { handler?(signal, {}) }
 }
 
-class FakeBaseWorkspace: PlatformWorkspace {
+class FakeBaseWorkspace: StandInWorkspace, PlatformWorkspace {
     var observedEvents: [PlatformWorkspaceEvent] = []
     var downloaded: [URL] = []
-    func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? { nil }
-    var frontmostApplication: PlatformRunningApplication? { nil }
-    func open(_ url: URL) -> Bool { false }
-    func open(_ urls: [URL], withApplicationAt application: URL) {}
-    func openFile(_ path: String) -> Bool { false }
-    func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { false }
-    func activateFileViewerSelecting(_ urls: [URL]) {}
-    func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? { nil }
-    func urlForApplication(toOpen url: URL) -> URL? { nil }
     var iconRequests: [String] = []
-    func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { iconRequests.append(path); return nil }
-    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? { iconRequests.append(fileExtension); return nil }
+    override func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { iconRequests.append(path); return nil }
+    override func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? { iconRequests.append(fileExtension); return nil }
     var thumbnailRequests: [URL] = []
     func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) { thumbnailRequests.append(url); completion(nil) }
-    func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { completion?([:], nil) }
-    func markDownloaded(_ file: URL) { downloaded.append(file) }
-    func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {}
+    override func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { completion?([:], nil) }
+    override func markDownloaded(_ file: URL) { downloaded.append(file) }
     var defaultSchemes: [String] = []
     func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) { defaultSchemes.append(scheme) }
-    func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
+    override func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
         observedEvents.append(event)
-        return PlatformBlockObservation {}
+        return super.observe(event, handler)
     }
 }

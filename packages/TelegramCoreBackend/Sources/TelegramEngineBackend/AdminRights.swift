@@ -97,3 +97,18 @@ public extension AddChannelMemberError {
         }
     }
 }
+
+public extension UpdateChannelAdminRightsError {
+    var code: String {
+        switch self {
+        case .notMemberCannotInvite: "notMemberCannotInvite"
+        case .userBlocked: "userBlocked"
+        case .adminsTooMuch, .generic, .addMemberError(.bot): "generic"
+        case let .addMemberError(error): error.code
+        }
+    }
+}
+
+public extension ConvertGroupToSupergroupError {
+    var code: String { self == .tooManyChannels ? "convert.tooManyChannels" : "convert.generic" }
+}
