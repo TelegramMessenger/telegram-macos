@@ -13,6 +13,8 @@ let deps: [(String, String)] = [
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("AppAnalytics", "../AppAnalytics"),
     ("InputTextView", "../InputTextView"),
+    ("LocalAnimations", "../LocalAnimations"),
+    ("TelegramMediaImages", "../TelegramMediaImages"),
 ]
 
 let package = Package(

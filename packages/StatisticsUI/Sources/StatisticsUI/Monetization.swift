@@ -3,6 +3,7 @@ import LoomTelegramAPI
 import PeerDisplayName
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 
@@ -110,10 +111,10 @@ final class Monetization {
         let restricted = engine.data.subscribe(EngineItem.Peer.AdsRestricted(id: id))
         let config = engine.data.subscribe(EngineItem.Configuration.App())
         return combineLatest(status, restricted, config) |> deliverOnMainQueue |> map { [self] status, restricted, config in
-            let level = Int32((config.data?["channel_restrict_sponsored_level_min"] as? Double) ?? 50)
+            let level = config.channelRestrictAdsLevel
             allowedToggle = status.0.map { $0.level >= level } == true ? !restricted : nil
             return LoomAppDataUpdate(["restricted": .bool(restricted), "level": .int(Int(level)),
-                                      "boostLevel": status.0 != nil && status.1 != nil ? .int(status.0!.level) : .null])
+                                      "boostLevel": .optionalInt(status.1 == nil ? nil : status.0?.level)])
         }
     }
 
@@ -176,7 +177,7 @@ final class Monetization {
                 "amountValue": .integer(amount.value), "amountNanos": .integer(amount.nanos),
                 "isTon": .bool(native.count.currency == .ton), "image": .string(image), "paidMedia": .bool(paidMedia),
                 "mediaPurchase": .bool(!native.media.isEmpty), "gift": .bool(native.starGift != nil),
-                "giftPreview": .bool(preview != nil), "preview": preview.map { .string(String($0.fileId.id)) } ?? .null,
+                "preview": preview.map { .string(String($0.fileId.id)) } ?? .null,
                 "giftResale": .bool(native.flags.contains(.isStarGiftResale)), "giftBid": .bool(native.flags.contains(.isStarGiftAuctionBid)),
                 "refund": .bool(native.flags.contains(.isRefund)), "sentGift": .bool(native.flags.contains(.isGift)),
                 "reaction": .bool(native.flags.contains(.isReaction)), "prize": .bool(native.giveawayMessageId != nil),

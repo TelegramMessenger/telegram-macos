@@ -1,5 +1,7 @@
 import ChatModeTypes
-import FeatureNavigation; import Foundation
+import FeatureNavigation
+import Foundation
+import LocalAnimations
 import InputDataUI
 import InputTextView
 import LoomCore
@@ -11,14 +13,10 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramMediaResources
 import TelegramUtils
 
 final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
-    private static let paidReactionFile: TelegramMediaFile = {
-        let resource = LocalBundleResource(name: "premium_reaction_6", ext: "tgs")
-        return TelegramMediaFile(fileId: MediaId(namespace: 0, id: MediaId.Id(resource.name.hashValue)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .Animated, .FileName(fileName: "telegram-animoji.tgs")], alternativeRepresentations: [])
-    }()
+    private static let paidReactionFile = LocalAnimatedSticker.premium_reaction_6.file
 
     private let context: any AccountContextProtocol
     private let peerId: PeerId
@@ -47,7 +45,7 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
         }
         let allowed: PeerAllowedReactions? = opening.native("allowed")
         if opening.id == "peerinfo.reactions" {
-            screen.images = ReactionsLoomImages(context: context)
+            screen.images = reactionImages(context: context, fallback: screen.images)
             screen.state["hasPicker"] = .bool(context.reactions.available != nil)
             if case let .limited(reactions)? = allowed { screen.state["limited"] = .list(reactions.map { .string(reactionId($0)) }) }
             if case .empty? = allowed { screen.state["disabled"] = true }

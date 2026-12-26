@@ -1,3 +1,4 @@
+import ChatModeTypes
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
@@ -54,7 +55,7 @@ public final class StatisticsPage: LoomBoundLibrary, LoomPageBackend {
         switch read.fields {
         case let .groupStats(key): source = visible(key, groupStats)
         case let .channelBoosts(key): source = visible(key) { channelBoosts($0, backend) }
-        case let .channelStats(key): source = visible(key) { channelStats($0, backend.hooks.messageText) }
+        case let .channelStats(key): source = visible(key, channelStats)
         case let .postStats(id): source = id == post ? postStats(id) : nil
         case let .starMonetization(key): source = revenue(key) { $0.stars(backend.hooks) }
         case let .monetizationRevenue(key, ton): source = revenue(key) { $0.revenue(backend.hooks, onlyTon: ton ?? false) }
@@ -182,7 +183,7 @@ extension StatisticsPage {
         }
         return .record(LoomRecord(fields))
     }
-    func channelStats(_ id: PeerId, _ text: @escaping (Message) -> String) -> AppDataSignal {
+    func channelStats(_ id: PeerId) -> AppDataSignal {
         let account = engine.account, engine = engine
         return deferred { [weak self] in
             let context = engine.loomReadChannelStatsContext(id), charts = LoomAppDataChartStore()
@@ -230,7 +231,7 @@ extension StatisticsPage {
                 for message in messages {
                     guard let counts = interactions[.message(id: message.id)] else { continue }
                     let views = message.attributes.lazy.compactMap { ($0 as? ViewCountMessageAttribute)?.count }.first ?? 0
-                    append("message:\(message.id.peerId.toInt64()):\(message.id.namespace):\(message.id.id)", counts, message.timestamp, views, .string(text(message)), Self.thumbnail(message))
+                    append("message:\(message.id.peerId.toInt64()):\(message.id.namespace):\(message.id.id)", counts, message.timestamp, views, .string(pullText(from: message).string as String), Self.thumbnail(message))
                 }
                 if let peer {
                     for story in stories {
@@ -308,13 +309,10 @@ extension StatisticsPage {
             return combineLatest(graph("interactions", data.interactions, data.delta * 1000, delta: data.delta), graph("reactions", data.reactions, data.delta))
             |> map { (.int(data.views), data.shares, [$0, $1].compactMap { $0 }) }
         }
-        var stored = Set<PeerId>()
-        let signal = combineLatest(queue: .mainQueue(), content, forwards) |> map { [engine] content, forwards -> LoomAppDataUpdate in
+        let signal = combineLatest(queue: .mainQueue(), content, forwards) |> map { content, forwards -> LoomAppDataUpdate in
             guard let (views, totalShares, chartRows) = content else { return LoomAppDataUpdate(loading) }
             var ids = Set<String>()
-            let records = forwards.forwards.map(Self.forwardRecord)
-            let rows = records.filter { ids.insert($0.id).inserted }
-            engine.storeForwardPeers(records.flatMap(\.participants).filter { stored.insert($0.id).inserted })
+            let rows = forwards.forwards.map(Self.forwardRecord).filter { ids.insert($0.id).inserted }
             return LoomAppDataUpdate(.record(["ready": true, "views": views, "publicShares": .integer(forwards.count), "privateShares": .int(Self.privateShares(total: totalShares, publicShares: Int(forwards.count))),
                 "loadingMore": .bool(forwards.isLoadingMore), "canLoadMore": .bool(forwards.canLoadMore),
                 "charts": .list(chartRows), "forwards": .list(rows.map(\.value)),
@@ -324,8 +322,8 @@ extension StatisticsPage {
     }
     static func privateShares(total: Int, publicShares: Int) -> Int { max(0, total - publicShares) }
 
-    static func forwardRecord(_ forward: StoryStatsPublicForwardsContext.State.Forward) -> (id: String, peer: Peer?, participants: [Peer], value: Value) {
-        let id: String, peer: Peer?, participants: [Peer], timestamp: Int32, views, shares: Int, reactions: Int, kind: String
+    static func forwardRecord(_ forward: StoryStatsPublicForwardsContext.State.Forward) -> (id: String, peer: Peer?, value: Value) {
+        let id: String, peer: Peer?, timestamp: Int32, views, shares: Int, reactions: Int, kind: String
         var live = false
         switch forward {
         case let .message(message):
@@ -333,15 +331,13 @@ extension StatisticsPage {
             (id, peer) = ("message:\(message.id.peerId.toInt64()):\(message.id.namespace):\(message.id.id)", post.effectiveAuthor)
             (timestamp, views, shares) = (message.timestamp, post.attributes.lazy.compactMap { ($0 as? ViewCountMessageAttribute)?.count }.first ?? 0, post.attributes.lazy.compactMap { ($0 as? ForwardCountMessageAttribute)?.count }.first ?? 0)
             reactions = post.attributes.lazy.compactMap { $0 as? ReactionsMessageAttribute }.first?.reactions.reduce(0) { $0 + Int($1.count) } ?? 0
-            participants = message.peers.map { $0.1 }
             kind = "message"
         case let .story(author, story):
             (id, peer, timestamp, views) = ("story:\(author.id.toInt64()):\(story.id)", author._asPeer(), story.timestamp, story.views?.seenCount ?? 0)
             (shares, reactions, kind) = (story.views?.forwardCount ?? 0, story.views?.reactedCount ?? 0, "story")
-            participants = [author._asPeer()]
             live = Self.live(story)
         }
-        return (id, peer, participants, .record(["id": .string(id), "peer": .string(peer.map { String($0.id.toInt64()) } ?? ""),
+        return (id, peer, .record(["id": .string(id), "peer": .string(peer.map { String($0.id.toInt64()) } ?? ""),
                                    "title": .string(peer.map { PeerDisplayRule.named($0) } ?? ""), "date": .int(Int(timestamp)),
                                    "avatar": .string(peer?.id.avatarName ?? ""), "kind": .string(kind), "live": .bool(live),
                                    "views": .int(views), "shares": .int(shares), "reactions": .int(reactions)]))

@@ -158,7 +158,7 @@ public struct LoomAppDataAccountHooks {
     public var features: (any LoomBackendFeatures)?
     public var walletProtection: Signal<(enabled: Bool, biometricsEnabled: Bool)?, NoError> = .single(nil)
     public var linkEntities: (String, [MessageTextEntity]) -> Value = { _, _ in .list([]) }
-    public var messageText: (Message) -> String = { $0.text }, presentImages: (LoomAppDataImages, LoomCall) -> Void = { _, _ in }
+    public var presentImages: (LoomAppDataImages, LoomCall) -> Void = { _, _ in }
     public typealias ThemePreview = (LoomCall, @escaping (Value) -> Void) -> () -> Void
     public typealias PrivacyRule = (observe: ThemePreview, select: (LoomCall, String) -> Void, exceptions: (LoomCall, String, String) -> Void, save: (LoomCall, LoomRecord) -> Void)
     func page(_ call: LoomCall) -> (any LoomPageBackend)? { hostObject("page", call) as? any LoomPageBackend }

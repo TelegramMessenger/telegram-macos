@@ -250,10 +250,3 @@ extension TelegramEngine {
     func loomProfileViews(keys: [PostboxViewKey]) -> Signal<CombinedView, NoError> { account.postbox.combinedView(keys: keys) }
     func loomProfileView(peerId: PeerId) -> Signal<PeerView, NoError> { account.postbox.peerView(id: peerId) }
 }
-
-extension TelegramEngine {
-    public func storeForwardPeers(_ peers: [Peer]) {
-        guard !peers.isEmpty else { return }
-        _ = account.postbox.transaction { updatePeersCustom(transaction: $0, peers: peers) { $1 } }.startStandalone()
-    }
-}

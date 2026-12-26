@@ -80,9 +80,9 @@ final class PageWiringTests: WiringTestCase {
         defer { context.cleanup() }
         let backend = context.loomAppData
         backend.setStatisticsAdsRestricted(true, for: id)
-        waitUntil("The first ads request reached the server") { server.requests.with { $0 } == 1 }
+        waitUntil("The first ads request reached the server") { server.requestCount == 1 }
         backend.setStatisticsAdsRestricted(false, for: id)
-        waitUntil("The second ads request replaced the first") { server.requests.with { $0 } == 2 && server.cancellations.with { $0 } == 1 }
+        waitUntil("The second ads request replaced the first") { server.requestCount == 2 && server.cancellations.with { $0 } == 1 }
     }
 
     private func channelAccount(_ id: PeerId, server: OfflineServer) throws -> WiredAccount {
@@ -108,14 +108,14 @@ final class PageWiringTests: WiringTestCase {
         let profile = load(try XCTUnwrap(LoomScreens.controller("peerinfo.reactions", context: context, state: ["peer": peer]) as? LoomScreenController))
         defer { profile.didRemovedFromStack() }
         settle()
-        XCTAssertEqual(server.requests.with { $0 }, 0)
+        XCTAssertEqual(server.requestCount, 0)
         func openPage() throws -> LoomScreenController {
             load(try XCTUnwrap(LoomScreens.modal("channel.reactions", context: context, state: ["peerId": peer])).screen)
         }
         let page = try openPage()
-        waitUntil("The Reactions page requests the channel boost level") { server.requests.with { $0 } == 1 }
+        waitUntil("The Reactions page requests the channel boost level") { server.requestCount == 1 }
         let closing = try openPage()
-        waitUntil("A second page has its own request") { server.requests.with { $0 } == 2 }
+        waitUntil("A second page has its own request") { server.requestCount == 2 }
         closing.didRemovedFromStack()
         waitUntil("Closing one page cancels only its request") { server.cancellations.with { $0 } == 1 }
         let request = try XCTUnwrap(server.pending.with { $0.first })
@@ -456,11 +456,11 @@ private final class PendingPageServer: OfflineServer {
     let method: String
     let pending = Atomic<[NetworkEngineRequest]>(value: [])
     init(_ method: String) { self.method = method }
-    let requests = Atomic(value: 0), cancellations = Atomic(value: 0)
+    let cancellations = Atomic(value: 0)
+    var requestCount: Int { pending.with(\.count) }
     override func add(_ request: NetworkEngineRequest) -> Disposable {
         guard request.shortMetadata.description.contains(method) else { return EmptyDisposable }
         _ = pending.modify { $0 + [request] }
-        _ = requests.modify { $0 + 1 }
         return ActionDisposable { [cancellations] in _ = cancellations.modify { $0 + 1 } }
     }
 }
