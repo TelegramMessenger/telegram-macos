@@ -141,3 +141,14 @@ test "exclude over limit, processing, unavailable and default layout selections"
     handle("menu", args: [["messageMenuLayout": true, "scheduled": true, "selection": ["count": 0, "sendNow": true, "reschedule": true, "photos": 0]]])
     expect(count(where(items, "id", "selectionReschedule")) == 0)
 }
+
+test "Copy shortcut belongs to Copy Media when a captioned photo is available" {
+    expect(thirdBlock(["textLayout": true, "textCopyAllowed": true, "knownPlainPeer": true, "media": ["kind": "image", "complete": true]]) == [
+        ["title": "Copy Text", "icon": "menu_copy", "id": "copyLayout"],
+        ["title": "Copy Media", "icon": "menu_copy_media", "id": "copyMedia", "key": "⌘C"],
+        ["title": "Save As...", "icon": "menu_save_as", "id": "saveImage", "key": "⌘S"]
+    ])
+    expect(thirdBlock(["media": ["kind": "image", "complete": true]])[0].key == "⌘C")
+    expect(thirdBlock(["textLayout": true, "textCopyAllowed": true, "knownPlainPeer": true])[0].key == "⌘C")
+    expect(thirdBlock(["textLayout": true, "textCopyAllowed": true, "knownPlainPeer": true, "media": ["kind": "image", "complete": false]])[0].key == "⌘C")
+}

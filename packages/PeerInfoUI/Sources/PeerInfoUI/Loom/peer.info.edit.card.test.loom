@@ -1,0 +1,8 @@
+test "Group and channel fields use their management limits" {
+    expect(editTextLimit(["id": "firstName"]) == 64)
+    expect(editTextLimit(["id": "lastName"]) == 64)
+    expect(editTextLimit(["id": "lastName", "peerKind": "bot"]) == 255)
+    expect(editTextLimit(["id": "title", "peerKind": "group"]) == 128)
+    expect(editTextLimit(["id": "title", "peerKind": "channel"]) == 128)
+    expect(editTextLimit(["id": "about"]) == 255)
+}
