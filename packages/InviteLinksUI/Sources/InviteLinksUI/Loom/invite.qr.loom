@@ -23,6 +23,11 @@ func menuItems() = [
 
 func image(cap) = "qr:" + cap + ":" + link
 
+on key(name, modifiers, repeated) {
+    if name != "return" || count(modifiers ?? []) > 0 { ui.pass() }
+    else if !repeated { emit("primary") }
+}
+
 on primary() {
     app.shareImage(image("logo"), 768, 768, link)
     ui.done(nil)

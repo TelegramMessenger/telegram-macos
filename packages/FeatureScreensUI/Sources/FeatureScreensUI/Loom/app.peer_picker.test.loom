@@ -1,3 +1,62 @@
+test "the search field keeps editing keys and an empty result cannot confirm" {
+    set(initialized: true, query: "Bo", list: ["ready": true, "query": "Bo", "items": []])
+    handle("key", args: ["home"])
+    handle("key", args: ["end"])
+    handle("key", args: ["down", ["cmd"]])
+    expectCall("ui.pass", count: 3)
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    expect(highlighted == "" && count(selected) == 0)
+    expectCall("peers.cache", count: 0)
+}
+
+test "arrows skip disabled people and Return checks the highlighted person before confirming" {
+    set(initialized: true, initData: ["ready": true, "limit": 3], list: ["ready": true, "items": [
+        ["kind": "separator", "id": "contacts"],
+        ["kind": "peer", "id": "a", "peerId": "1", "enabled": true],
+        ["kind": "peer", "id": "b", "peerId": "2", "enabled": false],
+        ["kind": "peer", "id": "c", "peerId": "3", "enabled": true]
+    ]])
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    expect(selectedIds() == ["3"])
+    handle("key", args: ["return", [], true])
+    expectCall("peers.cache", count: 0)
+    handle("key", args: ["return"])
+    expectCall("peers.cache", args: [["3"]], count: 1)
+}
+
+test "navigation follows enabled people across page boundaries" {
+    set(initialized: true, initData: ["ready": true, "limit": 1], list: ["ready": true, "items": [
+        ["kind": "peer", "id": "a", "peerId": "1", "enabled": true],
+        ["kind": "peer", "id": "b", "peerId": "2", "enabled": true]
+    ]])
+    handle("key", args: ["end"])
+    expect(highlighted == "2")
+    handle("key", args: ["pageUp"])
+    expect(highlighted == "1")
+    handle("key", args: ["pageDown"])
+    expect(highlighted == "2")
+    handle("key", args: ["up"])
+    expect(highlighted == "1")
+    handle("key", args: ["return"])
+    expectCall("peers.cache", args: [["1"]], count: 1)
+}
+
+test "a new search cannot confirm old tokens or pick a stale result" {
+    set(initialized: true, initData: ["ready": true, "limit": 3], list: ["ready": true, "query": "Al", "items": [
+        ["kind": "peer", "id": "a", "peerId": "1", "enabled": true]
+    ]], query: "Al")
+    handle("key", args: ["return"])
+    expect(selectedIds() == ["1"] && query == "")
+    handle("searchChanged", args: ["Bob"])
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    expect(selectedIds() == ["1"])
+    expectCall("peers.cache", count: 0)
+}
+
 test "user requirements match base fixtures in search and empty states" {
     set(list: [
         "ready": true,

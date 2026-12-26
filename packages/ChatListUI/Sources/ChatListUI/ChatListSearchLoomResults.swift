@@ -50,7 +50,6 @@ struct ChatListSearchEvaluated {
     let placements: [String: ChatListSearchLoomResults.Placement]
     let adPlacements: [String: Data]
     let selectable: [String]
-    let highlightable: [String]
 }
 
 enum ChatListSearchRaw {
@@ -287,9 +286,8 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     private var placements: [String: Placement] = [:]
     private var adPlacements: [String: Data] = [:]
     private var selectable: [String] = []
-    private var highlightable: [String] = []
     private var lastSelected = ""
-    private var highlighted = ""
+    private var highlighted: String { screen?.loomView?.runtime.value(of: "highlighted")?.asString ?? "" }
     private var impressions: [String: Data] = [:]
     private var visibilityWatch: PlatformWindowWatch?
     private var skinObserver: NSObjectProtocol?
@@ -515,7 +513,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
 
     func evaluateOnPrepareQueue(_ payload: ChatListSearchPayload) -> ChatListSearchEvaluated {
         guard let state = worker.with({ $0 }) else {
-            return ChatListSearchEvaluated(payload: payload, records: [], showingPrevious: false, placements: [:], adPlacements: [:], selectable: [], highlightable: [])
+            return ChatListSearchEvaluated(payload: payload, records: [], showingPrevious: false, placements: [:], adPlacements: [:], selectable: [])
         }
         state.lastShowingPrevious = false
         state.lastBuilt = []
@@ -542,7 +540,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     private static func extractEvaluated(from state: WorkerState, payload: ChatListSearchPayload) -> ChatListSearchEvaluated {
         if state.lastShowingPrevious {
             state.lastBuilt = []
-            return ChatListSearchEvaluated(payload: payload, records: [], showingPrevious: true, placements: [:], adPlacements: [:], selectable: [], highlightable: [])
+            return ChatListSearchEvaluated(payload: payload, records: [], showingPrevious: true, placements: [:], adPlacements: [:], selectable: [])
         }
         var built: [Value] = []
         swap(&built, &state.lastBuilt)
@@ -612,8 +610,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
             if isSelectable { nextSelectable.append(key) }
         }
         state.prevRows = nextPrev
-        let highlightable = nextSelectable.filter { $0 != "popular" }
-        return ChatListSearchEvaluated(payload: payload, records: stamped, showingPrevious: false, placements: next, adPlacements: nextAds, selectable: nextSelectable, highlightable: highlightable)
+        return ChatListSearchEvaluated(payload: payload, records: stamped, showingPrevious: false, placements: next, adPlacements: nextAds, selectable: nextSelectable)
     }
 
     func showRowMenu(_ menu: ChatListRowMenu, event: PlatformInputEvent) {
@@ -665,7 +662,6 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
             placements.removeAll()
             avatars.replacePeers([Peer]())
             selectable.removeAll()
-            highlightable.removeAll()
             clearSelection()
             screen?.loomView?.publish("results", .list([]))
         }
@@ -717,7 +713,6 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         placements = evaluated.placements
         adPlacements = evaluated.adPlacements
         selectable = evaluated.selectable
-        highlightable = evaluated.highlightable
         impressions = impressions.filter { adPlacements[$0.key] == $0.value }
         if placements[highlighted] == nil { clearHighlight() }
         if placements[lastSelected] == nil || (!keepSelection && location == nil) { clearSelection() }
@@ -839,10 +834,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         wasNearEnd = nearEnd
     }
 
-    func clearHighlight() {
-        highlighted = ""
-        screen?.loomView?.publish("highlighted", .string(""))
-    }
+    func clearHighlight() { screen?.loomView?.publish("highlighted", .string("")) }
 
     func clearSelection() { select("") }
 
@@ -856,14 +848,10 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         view.scroll(scroll, by: -scroll.scrollOffset.y)
     }
 
-    func moveHighlight(_ direction: Int) {
-        guard !showingPreviousResults else { return }
-        let next = nextKey(in: highlightable, after: highlighted, direction: direction, wraps: false)
-        let key = next == lastSelected ? nextKey(in: highlightable, after: lastSelected, direction: direction, wraps: false) : next
-        guard let key else { return }
-        highlighted = key
-        screen?.loomView?.publish("highlighted", .string(key))
-        screen?.loomView?.revealWhenReady(id: key, flash: false)
+    func moveHighlight(_ name: String) {
+        guard !showingPreviousResults, let screen else { return }
+        _ = screen.handle("moveResult", [.string(name), .list(selectable.map(Value.string))])
+        if !highlighted.isEmpty { screen.loomView?.revealWhenReady(id: highlighted, flash: false) }
     }
 
     func keyboardSelection(direction: Int? = nil, wraps: Bool = false, first: Bool = true) -> Placement? {
@@ -872,17 +860,15 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
             if direction < 0 && lastSelected.isEmpty {
                 return wraps ? nil : selectable.last.flatMap { placements[$0] }
             }
-            return nextKey(in: selectable, after: lastSelected, direction: direction, wraps: wraps && direction > 0).flatMap { placements[$0] }
+            guard let index = selectable.firstIndex(of: lastSelected) else {
+                return direction > 0 ? selectable.first.flatMap { placements[$0] } : nil
+            }
+            let next = index + direction
+            if selectable.indices.contains(next) { return placements[selectable[next]] }
+            return wraps && direction > 0 ? selectable.first.flatMap { placements[$0] } : nil
         }
         if let placement = placements[highlighted] { return placement }
         return first ? selectable.first.flatMap { placements[$0] } : nil
-    }
-
-    private func nextKey(in selectable: [String], after key: String, direction: Int, wraps: Bool) -> String? {
-        guard let index = selectable.firstIndex(of: key) else { return direction > 0 ? selectable.first : nil }
-        let next = index + direction
-        if selectable.indices.contains(next) { return selectable[next] }
-        return wraps ? (direction > 0 ? selectable.first : selectable.last) : nil
     }
 
     private func messageContent(key: String, token: Int, size: CGSize) -> Value {

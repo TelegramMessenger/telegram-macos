@@ -1,3 +1,12 @@
+func pickerStep(name, editing, height, rowHeight) {
+    let page = max(1, floor(height / rowHeight))
+    return name == "down" || (!editing && name == "home") ? 1
+        : name == "up" || (!editing && name == "end") ? -1
+        : name == "pageDown" ? page : name == "pageUp" ? -page : 0
+}
+
+func pickerIndex(i, delta, n) = clamp((i >= 0 ? i : delta > 0 ? -1 : n) + delta, 0, n - 1)
+
 func featureMenuEntry(title, id, icon) = ["title": title, "id": id, "icon": icon]
 func featureMenuDanger(title, id, icon) = ["title": title, "id": id, "icon": icon, "destructive": true]
 func featureMenuSep() = ["separator": true]

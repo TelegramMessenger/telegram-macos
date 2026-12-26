@@ -1,3 +1,28 @@
+test "paging the loaded results skips the active chat and stops at each end" {
+    set(viewportHeight: 100, selected: "b", highlighted: "a", results: [
+        ["id": "a", "height": 50], ["id": "c", "height": 50], ["id": "d", "height": 50]
+    ])
+    handle("moveResult", args: ["pageDown", ["a", "b", "c", "d"]])
+    expect(highlighted == "d")
+    handle("moveResult", args: ["pageDown", ["a", "b", "c", "d"]])
+    expect(highlighted == "d")
+    handle("moveResult", args: ["pageUp", ["a", "b", "c", "d"]])
+    expect(highlighted == "a")
+    set(viewportHeight: 85)
+    handle("moveResult", args: ["pageDown", ["a", "b", "c", "d"]])
+    expect(highlighted == "c")
+}
+
+test "arrows skip popular and the open chat and stop at the ends" {
+    handle("moveResult", args: ["up", ["popular", "a"]])
+    expect(highlighted == "")
+    set(selected: "b")
+    handle("moveResult", args: ["down", ["popular", "b", "c"]])
+    expect(highlighted == "c")
+    handle("moveResult", args: ["up", ["popular", "b", "c"]])
+    expect(highlighted == "c")
+}
+
 test "a keyed result refreshes its caption and action token" {
     set(results: [["id": "global.42", "kind": "peer", "height": 50, "title": "Results", "status": "10 subscribers", "token": 1]])
     expect(contains(element("global.42").text, "10 subscribers"))

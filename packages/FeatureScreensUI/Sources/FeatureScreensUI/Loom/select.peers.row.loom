@@ -159,11 +159,13 @@ component BotRequestEmpty(item) {
     }.padding(top: 20).fillWidth().id(item.id)
 }
 
-component PickerEntryList(items, selectedMap, single = false, query = "") {
+component PickerEntryList(items, selectedMap, single = false, query = "", highlighted = "") {
     List(spacing: 0) {
         for item in items key item.id {
             if item.kind == "peer" {
-                PeerEntryRow(item: item, selectedMap: selectedMap, single: single)
+                Surface(role: item.peerId == highlighted && item.enabled ? "selection" : "plain") {
+                    PeerEntryRow(item: item, selectedMap: selectedMap, single: single)
+                }
             } else if item.kind == "requirements" {
                 VStack(spacing: 0, alignment: .leading) {
                     Separator()

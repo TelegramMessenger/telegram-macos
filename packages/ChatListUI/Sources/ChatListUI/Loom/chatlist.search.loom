@@ -69,6 +69,18 @@ on reappear() { emit("enter") }
 on willDisappear() { emit("leave") }
 on scrollToTop() { emit("top") }
 
+on moveResult(name, ids) {
+    let choices = filter(ids, id => id != "popular" && id != selected)
+    let n = count(choices)
+    let i = indexOf(choices, highlighted)
+    if n == 0 || (i < 0 && name == "up") { return }
+    let down = name == "down" || name == "pageDown"
+    let start = i >= 0 ? i : down ? -1 : n
+    let row = first(results, r => r.id == (i >= 0 ? highlighted : choices[down ? 0 : n - 1]))
+    let step = name == "down" || name == "up" ? 1 : max(1, floor(viewportHeight / max(1, row.height)))
+    highlighted = choices[clamp(start + (down ? step : -step), 0, n - 1)]
+}
+
 on setResults(list) {
     received = true
     if isAllLoading(results) && count(list) > 0 && !isAllLoading(list) {
