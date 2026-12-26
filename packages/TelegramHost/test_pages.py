@@ -246,6 +246,32 @@ class PagesTests(unittest.TestCase):
         self.assertEqual(pages.reason(program.results["a"], {}, []), "no: `Feature.Host` is not in the program")
         self.assertEqual(pages.reason(program.results["b"], {}, ["gift"]), "no: needs `gift` from its caller")
 
+    def test_program_summary_keeps_startup_findings_across_restarts_themes_and_retries(self):
+        def start(program, batch):
+            if len(batch) == 3:
+                lines = ["first warning", 'page-ready {"actions":["a.set"],"unavailable":["share"]}', "page-opens a"]
+            else:
+                warning = program.theme + " warning" if len(batch) == 2 else "retry warning"
+                lines = [warning, 'page-ready {"actions":[],"unavailable":["open"]}']
+                for page in batch:
+                    name = page["id"]
+                    count = 1 if name == "b" and program.theme == "night" else 2
+                    lines.extend(["page-opens " + name, shown(name, count), "page-closed " + name])
+                lines.append("page-end")
+            return program.follow(None, Pipe(*lines), batch)
+
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "pages.md"
+            arguments = ["pages.py", "--program", "Telegram", "--jobs", "1", "--output", str(output)]
+            with patch.object(sys, "argv", arguments), patch.object(pages, "Code", Code), \
+                    patch.object(pages, "registry", return_value={name: {"id": name} for name in "abc"}), \
+                    patch.object(pages, "documents", return_value={}), patch.object(pages.Program, "start", start):
+                pages.main()
+            report = output.read_text(encoding="utf-8")
+        self.assertIn("| Said at the start | day warning; first warning; night warning; retry warning |", report)
+        self.assertIn("| Actions of `navigate.*` that only show a message | `open`, `share` |", report)
+        self.assertIn("| App actions that nobody registers | `a.unset` |", report)
+
     def test_the_table_separates_gaps_from_what_the_caller_gives(self):
         lines = ["page-opens a", shown("a", missing=["app.row", "account.add"]), "page-action a.unset", "page-closed a", "page-opens b", shown("b", 0, ["app.list"]), "page-closed b", "page-opens c", shown("c", 0), "page-closed c", "page-end"]
         results = self.follow(*lines)[0].results
