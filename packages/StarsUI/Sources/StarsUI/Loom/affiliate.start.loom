@@ -28,7 +28,7 @@ func position(permille) = max(0, min(1000, ceil((permille - lowest()) * 1000 / (
 func minPosition() = position(data.minCommission)
 func commission() = data.commission ?? (data.hasProgram ? minPosition() : position(100))
 func permille() = floor(lowest() + commission() * (highest() - lowest()) / 1000)
-func percent() = floor(permille() / 10)
+func durationCaption() = upper(affiliateDuration(data.duration))
 func pendingEnd() = source != nil && source.program != nil && source.program.endDate != nil && source.program.endDate > 0 && source.program.endDate >= floor(app.now()) ? source.program.endDate : nil
 func prepare(p) = ["ready": true, "minCommission": p == nil ? 0 : p.commission, "duration": p == nil ? 3 : p.months ?? affiliateLifetime(),
     "minDuration": p == nil ? 0 : p.months ?? affiliateLifetime(), "hasProgram": p != nil, "ending": p != nil && p.endDate != nil]
@@ -49,7 +49,7 @@ on done() {
         pending = ["commission": permille(), "months": data.duration]
         ui.confirmTable("applyConfirmed", l10n("AffiliateSetup.AlertApply.Title"), l10n("AffiliateSetup.AlertApply.Text"),
             l10n(data.hasProgram ? "AffiliateSetup.Update" : "AffiliateSetup.Start"), l10n("Modal.Cancel"), [
-                ["label": l10n("AffiliateSetup.AlertApply.SectionCommission"), "value": "\(fixed(pending.commission / 10, 1))%"],
+                ["label": l10n("AffiliateSetup.AlertApply.SectionCommission"), "value": affiliateCommission(pending.commission)],
                 ["label": l10n("AffiliateSetup.AlertApply.SectionDuration"), "value": affiliateDuration(pending.months)]])
     }
 }
@@ -88,7 +88,7 @@ FormPage(ready: data.ready, sections: [
     ["footer": l10n("AffiliateSetup.ExistingPrograms.Footer"), "rows": [["kind": "link", "id": "view_existing", "title": l10n("AffiliateSetup.ExistingPrograms.Action")]]],
     ["hidden": !data.hasProgram || data.ending, "rows": [["kind": "action", "id": "end", "title": l10n("AffiliateSetup.EndAction"), "color": "red"]]]
 ]) {
-    slot row(r) { PreciseSliderRow(value: commission() / 1000, id: "commission", markers: ["\(lowest() / 10)%", "\(highest() / 10)%"], showValue: "\(percent())%") }
+    slot row(r) { PreciseSliderRow(value: commission() / 1000, id: "commission", markers: [affiliateCommission(lowest()), affiliateCommission(highest())], showValue: affiliateCommission(permille())) }
     slot section(s) {
         if s.id == "intro" {
             AffiliateCoinHero(title: l10n("AffiliateSetup.TitleNew"), subtitle: l10n("AffiliateSetup.Header.Info"))
@@ -101,7 +101,7 @@ FormPage(ready: data.ready, sections: [
             HStack(spacing: 0, alignment: .bottom) {
                 ListSectionCaption(text: l10n("Affiliate.Duration"))
                 Spacer()
-                Label(text: l10n("Affiliate.DurationOneYear"), role: .small, tone: .muted).offset(y: 2)
+                Label(text: durationCaption(), role: .small, tone: .muted).offset(y: 2)
             }.padding(leading: headerInset, top: 4, bottom: 7, trailing: 34)
             Card(trailing: 0) {
                 StepSliderRow(value: findIndex(durations(), v => v == data.duration), steps: map(durations(), v => durationTitle(v)), id: "duration")

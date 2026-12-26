@@ -445,7 +445,7 @@ final class PeerMediaPhotosHistory {
         let processing = message.pendingProcessingAttribute != nil
         let saved = message.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile
         let facts = Photo(id: key, messageId: message.id.id, timestamp: message.timestamp, month: month(message.timestamp), spoiler: hasSpoiler,
-            secret: message.containsSecretMedia, image: dimensions != nil, missingPreview: file?.previewRepresentations.isEmpty == true,
+            secret: message.containsSecretMedia, image: dimensions != nil,
             sensitive: item.isSensitive, forward: canForwardMessage(message, chatInteraction: chatInteraction),
             delete: canDeleteMessage(message, account: context.account, chatLocation: chatInteraction.chatLocation, mode: .history) && !isRichSharedMediaItem(message),
             copyProtected: isCopyProtected, processing: processing, animated: file?.isAnimated, video: file?.isVideo,
@@ -461,7 +461,7 @@ final class PeerMediaPhotosHistory {
     private struct Photo: Encodable {
         let id: String
         let messageId, timestamp, month: Int32
-        let spoiler, secret, image, missingPreview, sensitive, forward, delete, copyProtected, processing: Bool
+        let spoiler, secret, image, sensitive, forward, delete, copyProtected, processing: Bool
         let animated, video, streamable: Bool?
         let imageVideo: Bool
         let seconds: Int?

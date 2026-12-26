@@ -241,7 +241,7 @@ component Duration(item) {
     MediaTileDuration(text: videoDuration(item.seconds), streamable: item.streamable).margin(leading: 5, top: 5).zIndex(1).id("duration.\(item.id)")
 }
 
-func needsPlaceholder(item) = !item.spoiler && !item.secret && (item.image || item.missingPreview)
+func needsPlaceholder(item) = !item.spoiler && !item.secret && (item.image || item.seconds != nil)
 func sensitiveLabel(item, enabled) = item.sensitive && !enabled ? l10n("Chat.SensitiveContent") : nil
 
 func thumbnail(item) = (item.seconds != nil || item.image) && !(item.animated && item.video)
@@ -249,8 +249,8 @@ func thumbnail(item) = (item.seconds != nil || item.image) && !(item.animated &&
 
 component Tile(item, tile, art, labels, preview = thumbnail(item)) {
     ZStack(alignment: .topLeading) {
+        if needsPlaceholder(item) { ContentTile(variant: .placeholder) {}.frame(width: art, height: tile).id("placeholder.\(item.id)") }
         if preview {
-            if needsPlaceholder(item) { ContentTile(variant: .placeholder) {}.frame(width: art, height: tile) }
             if item.spoilerWidth != nil {
                 if item.spoilerWidth != item.spoilerHeight {
                     Picture(name: "media:\(item.id)").contentMode("fill").frame(width: tile, height: tile)
