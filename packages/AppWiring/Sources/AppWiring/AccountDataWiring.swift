@@ -123,7 +123,6 @@ public extension LoomAppDataAccountHooks {
             ApiEnvironment.customDeviceModel = name
             if let saved = ApiEnvironment.customDeviceModel ?? ApiEnvironment.systemDeviceModel { call.ownerScreen?.afterDisappear = { [weak context] in renamedDeviceModel.set(saved); context?.activeSessionsContext.loadMore() } }
         }
-        displayEntities = LoomInputRichText.displayRecords
         textEntities = { text, entities in ChatTextRecords.messageEntities(text, entities) }
         entityRecords = { entities, media in ChatTextRecords.records(entities, associatedMedia: media) }
         confirmClearHistory = { [weak context] peerId, _, done in

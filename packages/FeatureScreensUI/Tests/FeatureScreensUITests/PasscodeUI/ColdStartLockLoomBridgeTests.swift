@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import XCTest
 @testable import LoomCore
@@ -291,8 +292,7 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         }
         InputDataUIHooks.install(InputDataUIHooks(mainWindow: { window }, loomEnvironment: { _ in environment }))
         defer { if let hooks { InputDataUIHooks.install(hooks) } }
-        let logs = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-        Logger.setSharedLogger(Logger(rootPath: logs, basePath: logs))
+        _ = OfflineAccount.environment
         let session = ColdStartLock(status: .wrongPasscode, passcode: .set, checkNextValue: { _ in .wrongPasscode }, retry: { .wrongPasscode }, passcodeState: { .set }, logoutImpl: { .single(false) })
         let lock = try XCTUnwrap(LoomScreens.modal("passcode.coldstart", environment: environment, native: ["lock": session]))
         LoomScreens.present(lock, for: window, style: .overlay)

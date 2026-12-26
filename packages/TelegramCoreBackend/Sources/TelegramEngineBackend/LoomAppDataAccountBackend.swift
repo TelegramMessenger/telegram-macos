@@ -86,7 +86,6 @@ public struct LoomAppDataAccountHooks {
     public var renameDevice: (String, LoomCall) -> Void = { Self.unset("renameDevice", $1) }
     public var pickAutoremoveChats: (Int32, @escaping ([PeerId]) -> Signal<Never, NoError>) -> Void = { _, _ in }
     public package(set) var present: ([Peer], LoomCall) -> Void = { _, _ in }
-    public var displayEntities: ([MessageTextEntity]) -> Value = { _ in .list([]) }
 
     public static func balance(_ context: StarsContext?, force: Bool = false) -> Signal<StarsContext.State?, NoError> {
         guard let context else { return .single(nil) }
@@ -262,9 +261,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     private lazy var notificationTones = LoomAppDataNotifications(engine: engine, hooks: hooks)
     private lazy var lockdownPrivacy = LoomAppDataLockdownPrivacy(engine: engine)
     private lazy var night = hooks.accountManager.map { LoomAppDataNight($0, modeChanged: hooks.nightModeChanged) }
-    let translateSessions = LoomSessionTable<LoomTranslateSession>()
-    let locationSessions = LoomSessionTable<LoomLocationSession>()
-    let shareSessions = LoomSessionTable<LoomShareSession>()
     private let networkUsageRevision = ValuePromise<Int>(0, ignoreRepeated: true), archivedRefresh = ValuePromise<Int>(0, ignoreRepeated: true)
     package var dataStorageStore = LoomDataStorageState(), storageUsageStore = LoomStorageUsageStore()
     let audioPlaylistStore = LoomAudioPlaylistStore()
@@ -634,8 +630,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         if read == .foldersList { return startFoldersList(call, emit) }
         if read == .channelWallpapersState { return startChannelWallpapers(call, emit) }
         if read == .wallpaperGallery { return startWallpaperPicker(call, emit) }
-        if read.handler == .locationPicker { return startLocationPicker(requestRead, call, emit) }
-        if read.handler == .share { return startShare(requestRead, call, emit) }
         if read == .wallpaperPreviewState { return startWallpaperPreview(call, emit) }
         if read == .giveawayPremiumOptions { return startGiveawayPremiumOptions(call, emit) }
         if read == .giveawayStarOptions { return startGiveawayStarOptions(call, emit) }
@@ -1933,9 +1927,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         if newsSettingsPerform(requestAction, call) || newsFeedPerform(requestAction, call) || hooks.features?.perform(requestAction, call, self) == true { return }
         switch action.handler {
         case .performChatTheme: return performChatTheme(requestAction, call)
-        case .performTranslate: return performTranslate(requestAction, call)
-        case .performLocationPicker: return performLocationPicker(requestAction, call)
-        case .performShare: return performShare(requestAction, call)
         case .dataStorageAction: return dataStorageAction(requestAction)
         case .monetizationAction: return monetizationAction(requestAction, call)
         case .storageCacheSettingAction: return storageCacheSettingAction(requestAction)

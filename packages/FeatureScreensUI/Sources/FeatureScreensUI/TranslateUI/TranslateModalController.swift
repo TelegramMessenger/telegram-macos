@@ -18,6 +18,7 @@ import RichTextEditorCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 
@@ -27,21 +28,24 @@ private func richKey(_ element: Element) -> String? {
     return key == "original" || key.hasPrefix("translated_") ? key : nil
 }
 
-private func inputState(_ text: String, _ entities: [MessageTextEntity]) -> ChatTextInputState {
+func inputState(_ text: String, _ entities: [MessageTextEntity]) -> ChatTextInputState {
     let end = text.utf16.count
     return ChatTextInputState(inputText: text, selectionRange: end ..< end, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities)))
 }
 
-final class TranslateHost: LoomTranslateHost, LoomBoundLibrary {
+final class TranslateHost: LoomBoundLibrary, LoomPageBackend {
     let context: any AccountContextProtocol, origin: AnalyticsContext
-    let translateInputMode, translateIsRichMessage: Bool
-    let translateConfigMode = "enabled", translateText: String
-    let translateEntities: [Any], translateBlocks: [(String, [Any])]
-    let translateMessageId: (peerId: Int64, namespace: Int32, id: Int32)?, translateAlwaysUsePeerId: Int64?, translateRichPage: Any?
+    let inputMode, isRichMessage: Bool, text: String, entities: [MessageTextEntity], blocks: [(String, [MessageTextEntity])]
+    let messageId: MessageId?, settingsPeerId: PeerId?, richPage: InstantPage?
+    let tasks = DisposableSet(), request = MetaDisposable(), reload = MetaDisposable()
+    var styles: [String: CloudStyle] = [:], restoredStyle: CloudStyle.Reference?, cache: [RequestKey: Output] = [:], output: Output?
+    var currentRevision = 0, saveRevision = 0
+    lazy var translateBlock: TranslateBlock = { [context] in TranslateHost.translate(context.engine, $0, $1, from: $2, to: $3, tone: $4) }
     private let draft: ChatTextInputState?, onUse: ((ChatTextInputState) -> Void)?, onSend: ((ChatTextInputState) -> Void)?
     private let onUseRich: (([Block]) -> Void)?, onToneChanged: ((TranslationTone) -> Void)?, entireChat: (() -> Void)?
-    private var translatedPage: InstantPage? { didSet { if oldValue != translatedPage { richLayoutCache = richLayoutCache.filter { $0.key == "original" } } } }
-    private var collapsedHeight: CGFloat = 0, minimumWidth: CGFloat = 0, canCopy: Bool
+    var translatedPage: InstantPage? { didSet { if oldValue != translatedPage { richLayoutCache = richLayoutCache.filter { $0.key == "original" } } } }
+    private var collapsedHeight: CGFloat = 0, minimumWidth: CGFloat = 0
+    var canCopy: Bool
     private let state: [String: Value]
     private var richLayoutCache: [String: (width: CGFloat, theme: ObjectIdentifier, layout: TranslateRichLayout)] = [:]
 
@@ -53,14 +57,13 @@ final class TranslateHost: LoomTranslateHost, LoomBoundLibrary {
         (draft, onUse, onSend, onUseRich) = (arguments.native("draft"), arguments.native("onUse"), arguments.native("onSend"), arguments.native("onUseRich"))
         (onToneChanged, entireChat) = (arguments.native("onToneChanged"), arguments.native("translateEntireChat"))
         let filtered = onUse == nil ? entities : entities.filter { if case .FormattedDate = $0.type { return false }; return true }
-        (translateInputMode, translateIsRichMessage, translateText, translateRichPage, canCopy, translateEntities) = (onUse != nil || onUseRich != nil, arguments.state["rich"]?.isTruthy == true, text, page, messageId == nil, filtered)
+        (inputMode, isRichMessage, self.text, richPage, canCopy, self.entities) = (onUse != nil || onUseRich != nil, arguments.state["rich"]?.isTruthy == true, text, page, messageId == nil, filtered)
         let input = inputState(text, filtered); var inset = 0
-        translateBlocks = cut_long_message(text, 1024).map { value in defer { inset += value.length }; return (value, input.subInputState(from: NSMakeRange(inset, value.length)).messageTextEntities()) }
-        translateMessageId = messageId.map { ($0.peerId.toInt64(), $0.namespace, $0.id) }
-        translateAlwaysUsePeerId = alwaysUsePeerId?.toInt64()
-        let language = translateInputMode ? UserDefaults.settings.string(forKey: "translate_input_last_to_lang") ?? toLang : toLang
+        blocks = cut_long_message(text, 1024).map { value in defer { inset += value.length }; return (value, input.subInputState(from: NSMakeRange(inset, value.length)).messageTextEntities()) }
+        (self.messageId, settingsPeerId) = (messageId, alwaysUsePeerId)
+        let language = inputMode ? UserDefaults.settings.string(forKey: "translate_input_last_to_lang") ?? toLang : toLang
         state = ["seed": [
-            "isInputMode": .bool(translateInputMode), "dismissOnly": arguments.state["dismissOnly"] ?? false, "hasSend": .bool(onSend != nil),
+            "isInputMode": .bool(inputMode), "dismissOnly": arguments.state["dismissOnly"] ?? false, "hasSend": .bool(onSend != nil),
             "hasTranslateEntireChat": .bool(entireChat != nil), "isRich": .bool(page != nil), "canCopy": .bool(messageId == nil),
             "fromCode": arguments.state["from"] ?? "", "toCode": .string(Translate.normalizeLanguageCode(language)), "text": .string(text),
             "entities": LoomInputRichText.displayRecords(filtered), "fromRevealed": arguments.state["fromRevealed"] ?? false,
@@ -68,9 +71,15 @@ final class TranslateHost: LoomTranslateHost, LoomBoundLibrary {
         ], "usesStandaloneOriginalReveal": .bool(arguments.state["standalone"]?.isTruthy == true && entities.isEmpty && page == nil)]
     }
 
+    deinit {
+        tasks.dispose()
+        request.dispose()
+        reload.dispose()
+    }
+
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state.merge(state) { $1 }
-        screen.meta["analytics"] = translateInputMode ? "chat.ai_editor" : "chat.translation"
+        screen.meta["analytics"] = inputMode ? "chat.ai_editor" : "chat.translation"
         screen.media = { [weak self] element, _ in
             guard let self, richKey(element) != nil, let surface = ArticlePreview() else { return nil }
             surface.view.layer?.masksToBounds = true
@@ -81,73 +90,50 @@ final class TranslateHost: LoomTranslateHost, LoomBoundLibrary {
     }
 
     func attach(_ screen: LoomScreenController) {
-        _ = screen.hostObject("translate.host") { self }
+        _ = screen.hostObject("page") { self }
         origin.apply(to: screen)
     }
 
-    func translatePrepare(width: Double, collapsed: Double, minimum: Double) -> Double? {
-        (collapsedHeight, minimumWidth) = (CGFloat(collapsed), CGFloat(minimum))
-        return (translateRichPage as? InstantPage).map { Double(layoutRich(key: "original", page: $0, width: CGFloat(width)).fullHeight) }
-    }
-    func translateSetPage(_ page: Any?) { translatedPage = page as? InstantPage }
-    func translateDisplayEntities(_ entities: [Any]) -> Value { LoomInputRichText.displayRecords(entities.compactMap { $0 as? MessageTextEntity }) }
-    func translatePlainPreview(_ page: Any) -> (String, [Any]) { (page as? InstantPage).map { richTextPlainPreview(from: $0) } ?? ("", []) }
-    func translateObserveSettings(_ update: @escaping (String, String?, Bool, Any?, Value) -> Void) -> () -> Void {
-        guard let id = translateAlwaysUsePeerId.map(PeerId.init) else { return {} }
-        return (ChatAIEditorSettings.observe(engine: context.engine, peerId: id) |> take(1) |> deliverOnMainQueue).start(next: { s in
-            let kind = switch s?.kind { case .style: "style"; case .translate: "translate"; case .fix: "fix"; case nil: "" }
-            let record: Value = switch s?.style {
-            case let .standard(n): ["kind": "standard", "id": .string(n)]
-            case let .custom(i, _): ["kind": "custom", "id": .string("custom_\(i)")]
-            case let .slug(sl): ["kind": "slug", "slug": .string(sl)]
-            case nil: .null
-            }
-            update(kind, s?.language, s?.emojify == true, s?.style, record)
-        }).dispose
-    }
-    func translateClearSettings() { if let id = translateAlwaysUsePeerId.map(PeerId.init) { ChatAIEditorSettings.save(nil, postbox: context.account.postbox, peerId: id) } }
-    func translateCloudStyle(mode: String, language: String, emojify: Bool, ref: Any?) -> Any? {
-        let r = ref as? TelegramComposeAIMessageMode.CloudStyle.Reference
-        let s: ChatAIEditorSettings? = switch mode {
-        case "translate": .init(kind: .translate, language: language, emojify: emojify, style: r)
-        case "style": .init(kind: .style, emojify: emojify, style: r)
-        case "fix": .init(kind: .fix)
-        default: nil
+    func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        switch action.fields {
+        case let .translateBegin(width, collapsed, minimum):
+            (collapsedHeight, minimumWidth) = (CGFloat(collapsed), CGFloat(minimum))
+            call.send("prepared", [richPage.map { .double(Double(layoutRich(key: "original", page: $0, width: CGFloat(width)).fullHeight)) } ?? .null])
+            begin(call)
+        case let .translateRemember(language): if inputMode { UserDefaults.settings.set(language, forKey: "translate_input_last_to_lang") }
+        case let .translateTone(id): origin.withPresentation { onToneChanged?(TranslationTone(rawValue: id) ?? .neutral) }
+        case let .translateSave(mode, language, style, emoji): save(mode, language, reference(style), emoji, call)
+        case let .translateRequest(revision, mode, source, language, style, prompt, emoji):
+            run(revision, RequestKey(mode: mode, source: source, language: language, style: reference(style), prompt: prompt, emoji: emoji), TranslationTone(rawValue: style) ?? .neutral, call)
+        case .translateCopy: if canCopy, let output { origin.withPresentation { _ = copyRichTextToClipboard(inputState(output.text, output.entities)) } }
+        case .translateEntireChat: origin.withPresentation { entireChat?() }
+        case let .translateApply(send): if let output { apply(output, send) }
+        case .translateOpenCocoon: context.openFeaturePage("cocoon", analytics: origin)
+        case let .translateEditStyle(id): editStyle(id, call)
+        case let .translateDeleteStyle(id, forAll):
+            guard case let .custom(style)? = styles[id]?.content else { break }
+            let messages = context.engine.messages
+            let deletion = forAll && style.isCreator ? messages.deleteAITextStyle(id: style.id, accessHash: style.accessHash) : messages.unsaveAITextStyle(id: style.id, accessHash: style.accessHash)
+            _ = origin.preservingPresentation(deletion).startStandalone()
+            styles[id] = nil
+        default: return false
         }
-        return s?.cloudStyle
+        return true
     }
-    func translateAlternative(text: String, from: String?, to: String, done: @escaping (String?, String?) -> Void) -> () -> Void {
-        Translate.translateText(text: text, from: from, to: to).start(next: { done($0.detect, $0.result) }, error: { _ in done(nil, nil) }).dispose
-    }
-    func translateCopy(text: String, entities: [Any]) { origin.withPresentation { _ = copyRichTextToClipboard(inputState(text, entities.compactMap { $0 as? MessageTextEntity })) } }
-    func translateApply(send: Bool, text: String, entities: [Any], page: Any?) {
-        let marks = entities.compactMap { $0 as? MessageTextEntity }, original = translateEntities.compactMap { $0 as? MessageTextEntity }
-        TranslateAnalytics.withPresentation(context, peerId: translateMessageId.map { PeerId($0.peerId) }, inherited: origin) { current in
-            if !send, let onUseRich { if let page = page as? InstantPage { onUseRich(coreBlocks(fromOutgoing: richTextOutgoing(from: page).blocks)) } } else {
-                let result = text == translateText && marks == original ? draft ?? inputState(text, marks) : inputState(text, marks)
+
+    func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? { nil }
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
+
+    private func apply(_ output: Output, _ send: Bool) {
+        TranslateAnalytics.withPresentation(context, peerId: messageId?.peerId, inherited: origin) { current in
+            if !send, let onUseRich { if let page = output.page { onUseRich(coreBlocks(fromOutgoing: richTextOutgoing(from: page).blocks)) } } else {
+                let state = inputState(output.text, output.entities), result = output.text == text && output.entities == entities ? draft ?? state : state
                 (send ? onSend : onUse)?(current.isExcluded || current.scope?.isValid != true ? result.excludingAnalytics : result)
             }
         }
     }
-    func translateTone(_ tone: String) { origin.withPresentation { onToneChanged?(TranslationTone(rawValue: tone) ?? .neutral) } }
-    func translateEntireChat() { origin.withPresentation { entireChat?() } }
-    func translateOpenCocoon() { context.openFeaturePage("cocoon", analytics: origin) }
-    func translateEditStyle(_ style: Any?, done: @escaping (Int64?, Bool) -> Void) {
-        origin.withPresentation { [context, origin] in
-            var state: [String: Value] = [:]
-            if case let .custom(custom)? = (style as? TelegramComposeAIMessageMode.CloudStyle)?.content {
-                state = ["styleId": .string(String(custom.id)), "accessHash": .string(String(custom.accessHash)), "name": .string(custom.title), "instructions": .string(custom.prompt ?? ""),
-                         "displayAuthor": .bool(custom.authorId != nil), "fileId": .string(custom.emojiFileId.map(String.init) ?? "")]
-            }
-            state["isEditing"] = .bool(style is TelegramComposeAIMessageMode.CloudStyle)
-            LoomScreens.present("ai.style.edit", context: context, state: state, native: ["analyticsContext": TranslateAnalytics.capture(context, inherited: origin)], onResult: { result in
-                guard case let .record(fields) = result, fields["saved"] == .bool(true) else { return }
-                TranslateAnalytics.withPresentation(context, inherited: origin) { _ in done(fields["id"].flatMap { Int64($0.text) }, fields["deleted"] == .bool(true)) }
-            })
-        }
-    }
     fileprivate func richPreview(_ element: Element, width: CGFloat) -> (layout: TranslateRichLayout, height: CGFloat, canCopy: Bool)? {
-        guard let key = richKey(element), let page = key == "original" ? (translateRichPage as? InstantPage) : translatedPage else { return nil }
+        guard let key = richKey(element), let page = key == "original" ? richPage : translatedPage else { return nil }
         let layout = layoutRich(key: key, page: page, width: width)
         return (layout, key == "original" && element.style.maxHeight != nil ? min(layout.fullHeight, layout.collapsedHeight) : layout.fullHeight, canCopy)
     }

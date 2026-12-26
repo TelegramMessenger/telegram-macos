@@ -6,9 +6,11 @@ import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
 import PlatformServices
+import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 
 public enum SelectLocationDestination: Equatable {
     case chat, select, business(PlatformCoordinate?), story(PlatformCoordinate?)
@@ -18,21 +20,24 @@ public enum SelectLocationDestination: Equatable {
     }
 }
 
-private func mapVenue(_ v: LoomLocationVenue) -> MapVenue? {
-    v.title.map { MapVenue(title: $0, address: v.address, provider: v.provider, id: v.venueId, type: v.type) }
-}
-
-private func storyArea(_ v: LoomLocationVenue) -> MediaArea.Venue {
-    let address = v.country.map { MapGeoAddress(country: $0, state: v.state, city: v.city, street: v.street) }
-    return MediaArea.Venue(latitude: v.latitude, longitude: v.longitude, venue: mapVenue(v), address: address, queryId: v.queryId, resultId: v.resultId)
-}
-
-final class LocationPickerHost: LoomLocationPickerHost, LoomBoundLibrary {
-    let locationPeerId: Int64, locationIsStory: Bool
-    private let destination: SelectLocationDestination, origin: AnalyticsContext, confirm: (@escaping () -> Void) -> Void
+final class LocationPickerHost: LoomBoundLibrary, LoomPageBackend {
+    let context: any AccountContextProtocol, chatId: PeerId
+    let destination: SelectLocationDestination, origin: AnalyticsContext, confirm: (@escaping () -> Void) -> Void
     private let select: (TelegramMediaMap) -> Void, story: ((MediaArea.Venue, String, String?) -> Void)?
-    private var venues: [String: LoomLocationVenue] = [:], exactChoice: LoomLocationVenue?, cityChoice: LoomLocationVenue?
-    private var storyResult: (venue: LoomLocationVenue, country: String?)?
+    var venues: [String: MediaArea.Venue] = [:], exactChoice: MediaArea.Venue?, cityChoice: MediaArea.Venue?
+    var storyResult: (venue: MediaArea.Venue, country: String?)?
+    var results: [String: ChatContextResultCollection] = [:], resolvedChoices: [String: (exact: StoryChoice?, city: StoryChoice?)] = [:]
+    let storyRequest = MetaDisposable()
+    lazy var bot: Promise<PeerId?> = {
+        let bot = Promise<PeerId?>()
+        bot.set(.single(nil) |> then(context.engine.peers.resolvePeerByName(name: "foursquare", referrer: nil) |> mapToSignal { result in
+            switch result {
+            case .progress: .never()
+            case let .result(peer): .single(peer?.id)
+            }
+        }))
+        return bot
+    }()
     private weak var mapView: LocationMapControl?
     private var pendingFocus: LocationMapControl.Focus?
 
@@ -42,7 +47,7 @@ final class LocationPickerHost: LoomLocationPickerHost, LoomBoundLibrary {
         destination = arguments.native("destination") ?? (arguments.state["destination"] == "select" ? .select : .chat)
         let peerId = destination == .chat ? (interaction?.peerId ?? context.peerId) : context.peerId
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: arguments.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
-        (self.origin, locationPeerId, locationIsStory) = (origin, (interaction?.peerId ?? context.peerId).toInt64(), destination.isStory)
+        (self.context, self.origin, chatId) = (context, origin, interaction?.peerId ?? context.peerId)
         confirm = { invoke in
             guard let interaction else { return invoke() }
             LocationAppActions.confirmSend(interaction, analyticsContext: Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: origin), invoke: invoke)
@@ -52,6 +57,8 @@ final class LocationPickerHost: LoomLocationPickerHost, LoomBoundLibrary {
         }
         story = arguments.native("story")
     }
+
+    deinit { storyRequest.dispose() }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["destination"] = .string(destination.loomName)
@@ -69,7 +76,7 @@ final class LocationPickerHost: LoomLocationPickerHost, LoomBoundLibrary {
     }
 
     func attach(_ screen: LoomScreenController) {
-        _ = screen.hostObject("locationPicker.host") { self }
+        _ = screen.hostObject("page") { self }
         origin.apply(to: screen)
     }
 
@@ -80,29 +87,35 @@ final class LocationPickerHost: LoomLocationPickerHost, LoomBoundLibrary {
             let picked: (latitude: Double, longitude: Double, venue: MapVenue?)
             if let venueId = fields["venue"].flatMap({ $0 == .null ? nil : $0.text }) {
                 guard let v = venues[venueId] else { return }
-                picked = (v.latitude, v.longitude, mapVenue(v))
+                picked = (v.latitude, v.longitude, v.venue)
             } else if case let .record(point)? = fields["location"], let latitude = point["latitude"]?.asDouble, let longitude = point["longitude"]?.asDouble,
                       let c = PlatformCoordinate(latitude: latitude, longitude: longitude) { picked = (c.latitude, c.longitude, nil) } else { return }
             select(TelegramMediaMap(latitude: picked.latitude, longitude: picked.longitude, heading: nil, accuracyRadius: nil, venue: picked.venue, liveBroadcastingTimeout: nil, liveProximityNotificationRadius: nil))
         case "story":
             guard let story, let r = storyResult, let title = fields["title"]?.asString else { return }
-            DispatchQueue.main.async { story(storyArea(r.venue), title, r.country) }
+            DispatchQueue.main.async { story(r.venue, title, r.country) }
         case "choice":
             let choice = fields["id"]?.text == "exact" ? exactChoice : (fields["id"]?.text == "city" ? cityChoice : nil)
             guard let story, let choice, let title = fields["title"]?.asString else { return }
-            DispatchQueue.main.async { story(storyArea(choice), title, choice.country) }
+            DispatchQueue.main.async { story(choice, title, choice.address?.country) }
         default: break
         }
     }
-    func locationFocus(latitude: Double?, longitude: Double?, span: Double, animated: Bool) {
-        let focus = (latitude.flatMap { lat in longitude.flatMap { PlatformCoordinate(latitude: lat, longitude: $0) } }, span, animated)
-        if let mapView { mapView.focus(focus) } else { pendingFocus = focus }
+
+    func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        switch action.fields {
+        case let .locationFocus(target, span, animated):
+            let focus = (locationPoint(target), span, animated)
+            if let mapView { mapView.focus(focus) } else { pendingFocus = focus }
+        case let .locationZoom(factor): mapView?.zoom(factor)
+        case let .locationConfirm(event, venue): confirm { call.send(event, [venue.map(Value.string) ?? .null]) }
+        case let .locationStoryVenue(event, location, venue): pickStoryVenue(event, location, venue, call)
+        default: return false
+        }
+        return true
     }
-    func locationZoom(factor: Double) { mapView?.zoom(factor) }
-    func locationConfirmSend(_ invoke: @escaping () -> Void) { confirm(invoke) }
-    func locationMergeVenues(_ venues: [String: LoomLocationVenue]) { self.venues.merge(venues) { $1 } }
-    func locationSetChoices(exact: LoomLocationVenue?, city: LoomLocationVenue?) { (exactChoice, cityChoice) = (exact, city) }
-    func locationSetStoryResult(_ result: LoomLocationVenue, country: String?) { storyResult = (result, country) }
+
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
 }
 
 final class LocationMapControl: LoomHostedControl {

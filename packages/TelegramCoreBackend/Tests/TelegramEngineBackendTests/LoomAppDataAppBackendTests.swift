@@ -406,22 +406,6 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         XCTAssertEqual(copies, ["13.6.283798 Beta|Copied", "plain|"])
     }
 
-    func testShareSlowModeUsesTheServerClock() {
-        XCTAssertEqual(LoomShareSession.shareTimestamp(1_000, 120), 1_120)
-        XCTAssertEqual(LoomShareSession.shareTimestamp(1_000, -30), 970)
-    }
-
-    func testShareSlowModeSkipsBoostersWhoRemovedRestrictions() {
-        let group = PickerPeers.channel(1, "Group", group: true, groupFlags: [.slowModeEnabled])
-        func blocker(required: Int32?, applied: Int32?) -> String? {
-            let cached = CachedChannelData().withUpdatedBoostsToUnrestrict(required).withUpdatedAppliedBoosts(applied)
-            return LoomShareSession.slowModeFailure([(group, cached)], unsentIds: [group.id], hasComment: true, timestamp: 0)?.blocker
-        }
-        XCTAssertNil(blocker(required: 2, applied: 2))
-        XCTAssertEqual(blocker(required: 2, applied: 1), "pendingMessages")
-        XCTAssertEqual(blocker(required: nil, applied: 2), "pendingMessages")
-    }
-
     func testTheUpdaterReadsAndActsThroughTheHooks() throws {
         let backend = backend()
         let updates = read(backend, .update) { self.update.set(LoomAppUpdate(status: "downloading", downloadedBytes: 10, totalBytes: 40, version: "Version 13.7", text: "Fixed")) }
