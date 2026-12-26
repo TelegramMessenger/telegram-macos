@@ -46,11 +46,14 @@ def architecture():
     return ARCHITECTURES.get(machine) or sys.exit(f"Unsupported call engine architecture: {machine}")
 
 
+def call_library():
+    return CALL_ENGINE / architecture() / "lib" / ("call_engine.dll" if SYSTEM == "Windows" else "libcall_engine.so")
+
+
 def call_engine(jobs=None):
-    arch = architecture()
-    library = CALL_ENGINE / arch / "lib" / ("call_engine.dll" if SYSTEM == "Windows" else "libcall_engine.so")
+    library = call_library()
     if jobs or not (library.parents[1] / "SHA256SUMS").is_file():
-        run(sys.executable, "-B", CALLS.with_name("calls_windows.py") if SYSTEM == "Windows" else CALLS, CALL_ENGINE, "--jobs", jobs or os.cpu_count() or 1, "--arch", arch)
+        run(sys.executable, "-B", CALLS.with_name("calls_windows.py") if SYSTEM == "Windows" else CALLS, CALL_ENGINE, "--jobs", jobs or os.cpu_count() or 1, "--arch", architecture())
     if not library.is_file():
         sys.exit(f"Call engine library not found: {library}")
     return library.parent
@@ -274,7 +277,7 @@ def main():
     options = parser.parse_args()
     if SYSTEM not in ("Linux", "Windows", "Darwin"):
         sys.exit("The window of this app is ready on Linux, Windows and macOS only")
-    unbuilt_calls = [CALL_ENGINE] if SYSTEM != "Darwin" and not any(CALL_ENGINE.glob("*/lib/call_engine.dll" if SYSTEM == "Windows" else "*/lib/libcall_engine.so")) else []
+    unbuilt_calls = [CALL_ENGINE] if SYSTEM != "Darwin" and not call_library().is_file() else []
     unbuilt_ffmpeg = [FFMPEG] if SYSTEM == "Linux" and not any(FFMPEG.glob("*/include/libavformat/avformat.h")) else []
     if not options.unchecked:
         requirements.check(ROOT, SYSTEM, options.engine, unbuilt_calls, unbuilt_ffmpeg)
