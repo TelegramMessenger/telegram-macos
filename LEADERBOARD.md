@@ -62,10 +62,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@adirov](https://github.com/adirov) | 3355 | Legend | 53 | 29 | 413 |
 | 14 | [@Jevga22](https://github.com/Jevga22) | 3057 | Legend | 73 | 25 | 57 |
 | 15 | [@scarexx](https://github.com/scarexx) | 3045 | Legend | 96 | 31 | 154 |
-| 16 | [@vezmenov](https://github.com/vezmenov) | 2957 | Legend | 78 | 15 | 154 |
+| 16 | [@vezmenov](https://github.com/vezmenov) | 2972 | Legend | 79 | 15 | 154 |
 | 17 | [@shttrkk](https://github.com/shttrkk) | 2874 | Legend | 72 | 26 | 165 |
 | 18 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2770 | Legend | 166 | 41 | 452 |
-| 19 | [@fizicore](https://github.com/fizicore) | 2674 | Legend | 52 | 30 | 51 |
+| 19 | [@fizicore](https://github.com/fizicore) | 2749 | Legend | 53 | 31 | 51 |
 | 20 | [@korolevpavel](https://github.com/korolevpavel) | 2444 | Legend | 122 | 6 | 214 |
 | 21 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 22 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 2201 | Legend | 86 | 12 | 329 |
