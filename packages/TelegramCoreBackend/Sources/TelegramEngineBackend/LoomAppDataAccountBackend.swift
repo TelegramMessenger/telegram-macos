@@ -199,9 +199,9 @@ public struct LoomAppDataAccountHooks {
     package var hostObject: (String, LoomCall) -> AnyObject? = { _, _ in nil }, joinRequests: (LoomCall) -> PeerInvitationImportersContext? = { _ in nil }
     package var secretText: (String, LoomCall) -> String = { _, _ in "" }
     package var pendingUpgrade: (Signal<PeerId?, ConvertGroupToSupergroupError>) -> Signal<PeerId?, ConvertGroupToSupergroupError> = { $0 }
-    package var pending: (Signal<Value?, NoError>, LoomCall) -> Signal<Value?, NoError> = { signal, _ in signal }
+    public var pending: (Signal<Value?, NoError>, LoomCall) -> Signal<Value?, NoError> = { signal, _ in signal }
     package var openPrivacyLimited: (PeerId, [PeerId], [TelegramForbiddenInvitePeer]) -> Void = { _, _, _ in Self.unset("openPrivacyLimited", nil) }
-    package var requestPassword: (String, String, LoomCall, @escaping (String) -> Signal<Never, LoomPasswordCheckError>) -> Void = { _, _, call, _ in Self.unset("requestPassword", call) }
+    public var requestPassword: (String, String, LoomCall, @escaping (String) -> Signal<Never, LoomPasswordCheckError>) -> Void = { _, _, call, _ in Self.unset("requestPassword", call) }
     package var passwordFlow: (LoomCall) -> LoomPasswordFlow? = { _ in nil }
     public init(visibility: Signal<LoomTelegramReadVisibility, NoError>) { self.visibility = visibility }
     var ton: Signal<StarsContext.State?, NoError> { Self.balance(context?.tonContext) }
@@ -224,7 +224,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     private lazy var night = hooks.accountManager.map { LoomAppDataNight($0, modeChanged: hooks.nightModeChanged) }
     private let networkUsageRevision = ValuePromise<Int>(0, ignoreRepeated: true), archivedRefresh = ValuePromise<Int>(0, ignoreRepeated: true)
     package var dataStorageStore = LoomDataStorageState()
-    var monetizationStores: [PeerId: LoomMonetizationStore] = [:]
     private var networkUsageResets = 0, archivedRevision = 0
     private let archivedInfos = Atomic<[Int64: StickerPackCollectionInfo]>(value: [:])
     private let stickerPackInfos = Atomic<[Int64: (info: StickerPackCollectionInfo, value: Value)]>(value: [:])
@@ -234,15 +233,13 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     var webPages: [String: LiveSession] = [:], browsers: [String: Browser] = [:], pendingWebApps: [String: () -> Void] = [:]
     var transfers: [String: TransferSource] = [:]
     var sharedMediaSources: [String: SharedMediaSource] = [:], audioSources: [String: AudioSource] = [:], linkPreviews: [String: (String) -> AppValueSignal] = [:]
-    var memberLists: [String: MemberList] = [:], boosterLists: [PeerId: ChannelBoostersContext] = [:], postForwards: [String: StoryStatsPublicForwardsContext] = [:]
+    var memberLists: [String: MemberList] = [:]
     private var articles: [String: (String, Value, @escaping (Value) -> Void) -> () -> Void] = [:]
     var rooms: [String: Room] = [:], activeCalls: [String: ActiveCall] = [:], pollComposers: [String: PollComposer] = [:]
     var storyEditors: [String: StoryEditor] = [:], callHistory: RecentCalls?
     private var commonGroups: [PeerId: GroupsInCommonContext] = [:]
     var voterPages: [MessageId: PollVoterPages] = [:]
     private var pollStats: [MessageId: PollStatsContext] = [:], requestLists: [PeerId: CommunityPeerLinkRequestsContext] = [:]
-    private(set) var chartStores: [Weak<LoomAppDataChartStore>] = []
-    func keep(_ charts: LoomAppDataChartStore) { chartStores = chartStores.filter { $0.value != nil } + [Weak(charts)] }
     let calendarStore = LoomAppDataCalendarStore()
     var joinRequestLists: [String: PeerInvitationImportersContext] = [:], inviteLinkStores: [String: LoomAppDataWeakInviteLinkStore] = [:]
     var affiliateStores: [String: LoomAppDataWeakAffiliateStore] = [:], shownInactiveChannels: [PeerId: EnginePeer] = [:]
@@ -423,7 +420,13 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         }
     }
     private let savedOrder = MetaDisposable()
-    deinit { savedOrder.dispose() }
+    private let statisticsAds = DisposableDict<PeerId>()
+    deinit { savedOrder.dispose(); statisticsAds.dispose() }
+
+    public func setStatisticsAdsRestricted(_ restricted: Bool, for id: PeerId) {
+        statisticsAds.set(engine.peers.updateChannelRestrictAdMessages(peerId: id, restricted: restricted).start(), forKey: id)
+    }
+
     public func setting(_ key: String) -> LoomAppSetting? { nil }
     public func linkPreview(existing: String?, prepare: @escaping (String, TelegramMediaWebpage?) -> AppValueSignal) -> (key: String, close: () -> Void) {
         return register(\.linkPreviews, { [engine] url in
@@ -564,7 +567,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         }
         return BotPaymentRequestedInfo(name: fields["name"]?.asString, phone: fields["phone"]?.asString, email: fields["email"]?.asString, shippingAddress: address)
     }
-    private func peerId(_ value: String) -> PeerId? { LoomAppDataRecords.peerId(value) }
+    public func peerId(_ value: String) -> PeerId? { LoomAppDataRecords.peerId(value) }
     private func peerId(_ value: Value) -> PeerId? { LoomAppDataRecords.peerId(value) }
     private func signal(_ requestRead: LoomReadRequest) -> AppDataSignal? {
         let read = requestRead.operation
@@ -813,13 +816,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 } }
                 return LoomAppDataUpdate(["ready": true, "requiresUsername": .bool(required), "channels": .list(channels)], native: peers.map { $0._asPeer() })
             }
-        case .groupStats(let inputPeerId): return visiblePeer(Value.string(inputPeerId), groupStats)
-        case .channelBoosts(let inputPeer): return visiblePeer(inputPeer) { channelBoosts($0, records) }
-        case .channelStats(let inputPeer): return visiblePeer(Value.string(inputPeer), channelStats)
-        case .starMonetization(let inputPeer): return visiblePeer(Value.string(inputPeer), starMonetization)
-        case .monetizationRevenue(let inputPeer, let inputOnlyTon): return visiblePeer(inputPeer) { monetizationRevenue($0, onlyTon: (inputOnlyTon ?? false)) }
-        case .monetizationAdControls(let inputPeer, let inputActive): return visiblePeer(inputPeer) { monetizationAdControls($0, active: (inputActive ?? false)) }
-        case .postStats(let inputId): return postStats(inputId)
         case .recommendedApps: return engine.peers.recommendedAppPeerIds() |> map { LoomAppDataUpdate(.list(($0 ?? []).map { .peerKey($0) })) }
         case .starsSubscription(let inputId): return starsSubscription(inputId, records)
         case .botUsername(let inputUsername, _):
@@ -1407,7 +1403,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .peerList, .inviteLink: return invites(requestRead, records)
         case .limitUsage(let inputKind, let inputGroup): return limitUsage(inputKind, group: inputGroup.asInt ?? 0)
         case .messageFee(let inputId): return visiblePeer(inputId, messageFee)
-        case .starsRevenue(let inputId): return visiblePeer(inputId, starsRevenue)
         case .affiliatePrograms(let inputId, let inputDemo): return visiblePeer(inputId) { affiliatePrograms($0, demo: inputDemo, records) }
         case .affiliateProgram(let inputId, let inputBotId):
             guard let id = peerId(inputId), let bot = peerId(inputBotId) else { return nil }
@@ -1558,6 +1553,9 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
          "currency": .string(value.invoice.currency), "prices": prices(value.invoice.prices), "tip": .optionalInt(value.tipAmount),
          "shipping": shipping(value.shippingOption), "credentialsTitle": .string(value.credentialsTitle),
          "requested": requested(value.invoice.requestedFields), "info": .record(customer(value.info))]
+    }
+    public func peerRecord(_ peer: EnginePeer) -> Value {
+        LoomAppDataRecords(accountPeerId: engine.account.peerId, entityRecords: hooks.entityRecords).peer(peer, presence: nil)
     }
     public func visible(_ id: PeerId, _ signal: AppDataSignal) -> AppDataSignal {
         guard id != engine.account.peerId else { return signal }
@@ -1772,7 +1770,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         switch action.handler {
         case .performChatTheme: return performChatTheme(requestAction, call)
         case .dataStorageAction: return dataStorageAction(requestAction)
-        case .monetizationAction: return monetizationAction(requestAction, call)
         case .storageCacheSettingAction: return storageCacheSettingAction(requestAction)
         case .performBusiness: return performBusiness(requestAction, call)
         case .transferChannel: return transferChannel(requestAction, call)
@@ -1925,7 +1922,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             guard let peerId = peerId(inputPeerId), let pages = voterPages[cloudMessage(peerId, id)] else { return }
             if action == .loadPollVoters { pages.load(inputOption) } else { pages.copy(inputOption, using: hooks.copyPollText) }
         case .loadPollTimeline(let inputPeerId, let id): if let peerId = peerId(inputPeerId) { pollStats[cloudMessage(peerId, id)]?.loadVotesGraph() }
-        case .loadPostForwards(let inputId): postForwards[inputId]?.loadMore()
         case .newConference: newConference()
         case .deleteRecentCalls(let inputMessageIds, let inputForEveryone):
             guard let history = callHistory else { return }
@@ -2121,7 +2117,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setNewsInterests(let inputIds): _ = engine.feed.setInterestCategories(ids: inputIds.map(Int32.init(clamping:))).startStandalone()
         case .dismissLanguageSuggestion(let inputCode):
             _ = engine.localization.markSuggestedLocalizationAsSeenInteractively(languageCode: inputCode).startStandalone()
-        case .toggleManagingBot(let inputId), .removeManagingBot(let inputId), .setDefaultRights(let inputId, _), .setBoostsToUnrestrict(let inputId, _), .setPaidMessagePrice(let inputId, _), .moreCommunityRequests(let inputId), .moreBoosters(let inputId), .reviewCommunityRequest(let inputId, _, _), .reviewAllCommunityRequests(let inputId, _), .moreJoinRequests(let inputId, _), .reviewJoinRequest(let inputId, _, _), .reviewAllJoinRequests(let inputId, _), .moreInviteImporters(let inputId, _, _), .moreInviteLinks(let inputId, _), .moreAffiliatePrograms(let inputId, _), .leaveAffiliateProgram(let inputId, _), .setStarRefProgram(let inputId, _, _), .openPeer(let inputId), .openBotApp(let inputId), .openMessage(let inputId, _), .mute(let inputId, _), .archive(let inputId, _), .pin(let inputId, _), .markRead(let inputId), .block(let inputId, _):
+        case .toggleManagingBot(let inputId), .removeManagingBot(let inputId), .setDefaultRights(let inputId, _), .setBoostsToUnrestrict(let inputId, _), .setPaidMessagePrice(let inputId, _), .moreCommunityRequests(let inputId), .reviewCommunityRequest(let inputId, _, _), .reviewAllCommunityRequests(let inputId, _), .moreJoinRequests(let inputId, _), .reviewJoinRequest(let inputId, _, _), .reviewAllJoinRequests(let inputId, _), .moreInviteImporters(let inputId, _, _), .moreInviteLinks(let inputId, _), .moreAffiliatePrograms(let inputId, _), .leaveAffiliateProgram(let inputId, _), .setStarRefProgram(let inputId, _, _), .openPeer(let inputId), .openBotApp(let inputId), .openMessage(let inputId, _), .mute(let inputId, _), .archive(let inputId, _), .pin(let inputId, _), .markRead(let inputId), .block(let inputId, _):
             if let id = peerId(inputId) { whenVisible(id) { [weak self] in self?.perform(on: id, requestAction, call) } }
         default: break
         }
@@ -2258,7 +2254,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 if case let .limitReached(limit) = error { return String(limit) }
                 return "failed"
             })
-        case .chartDetail: chartDetail(requestWrite, call)
         case .giftLock(let key):
             guard let origin = call.origin, let gift = giftCatalogs[ObjectIdentifier(origin)]?.available[key], let assets = hooks.giftCatalog(call) else { return call.fail("cancelled") }
             guard LoomServerClock.giftIsLocked(until: gift.lockedUntilDate, now: hooks.serverNow) else { return call.reply("available") }
@@ -2458,7 +2453,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .boost: applyFreeBoost(requestWrite, call)
         case .addBotAdmin: addBotAdmin(requestWrite, call)
         case .setDataSensitive: setDataSensitive(requestWrite, call)
-        case .checkStarsWithdrawal: checkStarsWithdrawal(call)
         case .createBusinessLink: createBusinessLink(call)
         case .locateNight:
             guard let night else { return call.fail("unavailable") }
@@ -2911,7 +2905,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .moreAffiliatePrograms(_, let inputSort): moreAffiliatePrograms(id, sort: inputSort)
         case .leaveAffiliateProgram(_, let inputUrl): leaveAffiliateProgram(id, url: inputUrl)
         case .setStarRefProgram: setStarRefProgram(id, requestAction)
-        case .moreBoosters: boosterLists[id]?.loadMore()
         case .reviewJoinRequest(_, let inputPeerId, let inputApprove):
             if let target = peerId(inputPeerId) { joinRequestLists[Self.joinRequestsKey(id, "")]?.update(target, action: inputApprove ? .approve : .deny) }
         case .reviewAllJoinRequests(_, let inputApprove): joinRequestLists[Self.joinRequestsKey(id, "")]?.updateAll(action: inputApprove ? .approve : .deny)

@@ -117,8 +117,8 @@ extension TelegramEngine {
             }
         }
     }
-    func loomReadChannelStatsContext(_ peerId: PeerId) -> ChannelStatsContext { ChannelStatsContext(postbox: account.postbox, network: account.network, peerId: peerId) }
-    func loomReadGroupStatsContext(_ peerId: PeerId) -> GroupStatsContext {
+    public func loomReadChannelStatsContext(_ peerId: PeerId) -> ChannelStatsContext { ChannelStatsContext(postbox: account.postbox, network: account.network, peerId: peerId) }
+    public func loomReadGroupStatsContext(_ peerId: PeerId) -> GroupStatsContext {
         GroupStatsContext(postbox: account.postbox, network: account.network, accountPeerId: account.peerId, peerId: peerId)
     }
     func loomReadActiveStories(_ peerId: PeerId, includeReadState: Bool = true) -> Signal<([EngineStoryItem], Int32), NoError> {
@@ -249,4 +249,11 @@ extension TelegramEngine {
     func storedStoryId(_ id: StoryId) -> Signal<StoryId?, NoError> { account.postbox.transaction { $0.getStory(id: id)?.get(Stories.StoredItem.self) == nil ? nil : id } }
     func loomProfileViews(keys: [PostboxViewKey]) -> Signal<CombinedView, NoError> { account.postbox.combinedView(keys: keys) }
     func loomProfileView(peerId: PeerId) -> Signal<PeerView, NoError> { account.postbox.peerView(id: peerId) }
+}
+
+extension TelegramEngine {
+    public func storeForwardPeers(_ peers: [Peer]) {
+        guard !peers.isEmpty else { return }
+        _ = account.postbox.transaction { updatePeersCustom(transaction: $0, peers: peers) { $1 } }.startStandalone()
+    }
 }
