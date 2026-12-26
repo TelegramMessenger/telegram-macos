@@ -58,7 +58,7 @@
   "packages/ChatUI:tests": 25214,
   "packages/ColorPalette:sources": 1917,
   "packages/ColorPalette:tests": 1237,
-  "packages/CurrencyFormat:sources": 275,
+  "packages/CurrencyFormat:sources": 266,
   "packages/CurrencyFormat:tests": 110,
   "packages/DataUsageUI:sources": 632,
   "packages/DataUsageUI:tests": 406,
