@@ -8,17 +8,15 @@ class MTAtomTokenizer {
     let font: MTFont
     let style: MTLineStyle
     let cramped: Bool
-    let maxWidth: CGFloat
     let widthCalculator: MTElementWidthCalculator
     let displayRenderer: MTDisplayPreRenderer
 
     // MARK: - Initialization
 
-    init(font: MTFont, style: MTLineStyle, cramped: Bool = false, maxWidth: CGFloat = 0) {
+    init(font: MTFont, style: MTLineStyle, cramped: Bool = false) {
         self.font = font
         self.style = style
         self.cramped = cramped
-        self.maxWidth = maxWidth
         self.widthCalculator = MTElementWidthCalculator(font: font, style: style)
         self.displayRenderer = MTDisplayPreRenderer(font: font, style: style, cramped: cramped)
     }
@@ -46,7 +44,7 @@ class MTAtomTokenizer {
             // Create a tokenizer with the current style for this atom
             let atomTokenizer: MTAtomTokenizer
             if currentStyle != self.style {
-                atomTokenizer = MTAtomTokenizer(font: font, style: currentStyle, cramped: cramped, maxWidth: maxWidth)
+                atomTokenizer = MTAtomTokenizer(font: font, style: currentStyle, cramped: cramped)
             } else {
                 atomTokenizer = self
             }
@@ -92,16 +90,16 @@ class MTAtomTokenizer {
 
         case .open:
             return textElement(atom, text: atom.nucleus, ascent: font.fontSize * 0.6,
-                               breaks: (true, false, MTBreakPenalty.acceptable, MTBreakPenalty.bad))
+                               breaks: (true, false, MTBreakPenalty.bad))
 
         case .close:
             return textElement(atom, text: atom.nucleus, ascent: font.fontSize * 0.6,
-                               breaks: (false, true, MTBreakPenalty.bad, MTBreakPenalty.acceptable))
+                               breaks: (false, true, MTBreakPenalty.acceptable))
 
         case .punctuation:
             let text = atom.nucleus
             let rules = text.count == 1 ? punctuationBreakRules(text[text.startIndex])
-                : (false, true, MTBreakPenalty.bad, MTBreakPenalty.good)
+                : (false, true, MTBreakPenalty.good)
             return textElement(atom, text: text, ascent: font.fontSize * 0.5, breaks: rules)
 
         case .fraction:
@@ -124,10 +122,10 @@ class MTAtomTokenizer {
             return tokenizeDisplay(atom) { $0.makeOverline(atom as? MTOverLine) }
 
         case .table:
-            return tokenizeDisplay(atom, maxWidth: maxWidth, penalty: MTBreakPenalty.moderate) { $0.makeTable(atom as? MTMathTable) }
+            return tokenizeDisplay(atom, penalty: MTBreakPenalty.moderate) { $0.makeTable(atom as? MTMathTable) }
 
         case .inner:
-            return tokenizeDisplay(atom, indivisible: false) { $0.makeLeftRight(atom as? MTInner) }
+            return tokenizeDisplay(atom) { $0.makeLeftRight(atom as? MTInner) }
 
         case .space:
             return tokenizeSpace(atom)
@@ -151,7 +149,6 @@ class MTAtomTokenizer {
         // Determine break rules
         var isBreakBefore = true
         var isBreakAfter = true
-        var penaltyBefore = MTBreakPenalty.good
         var penaltyAfter = MTBreakPenalty.good
 
         let isTextAtom = atom.fontStyle == .roman
@@ -161,13 +158,7 @@ class MTAtomTokenizer {
             // First apply punctuation rules for single-character text
             // This handles cases where punctuation appears in roman text rather than as separate punctuation atoms
             if text.count == 1, let char = text.first {
-                let (punctBreakBefore, punctBreakAfter, punctPenaltyBefore, punctPenaltyAfter) = punctuationBreakRules(char)
-
-                // Apply punctuation rules
-                isBreakBefore = punctBreakBefore
-                penaltyBefore = punctPenaltyBefore
-                isBreakAfter = punctBreakAfter
-                penaltyAfter = punctPenaltyAfter
+                (isBreakBefore, isBreakAfter, penaltyAfter) = punctuationBreakRules(char)
             }
 
             // Then apply word boundary logic - this ANDs with punctuation rules
@@ -180,7 +171,6 @@ class MTAtomTokenizer {
                     // Previous is a text accent - don't break if current is a letter
                     if text.first?.isLetter == true {
                         isBreakBefore = false
-                        penaltyBefore = MTBreakPenalty.never
                     }
                 }
             }
@@ -199,28 +189,23 @@ class MTAtomTokenizer {
             }
         }
 
-        return textElement(atom, text: text, breaks: (isBreakBefore, isBreakAfter, penaltyBefore, penaltyAfter))
+        return textElement(atom, text: text, breaks: (isBreakBefore, isBreakAfter, penaltyAfter))
     }
 
-    private typealias BreakRules = (isBreakBefore: Bool, isBreakAfter: Bool, penaltyBefore: Int, penaltyAfter: Int)
+    private typealias BreakRules = (isBreakBefore: Bool, isBreakAfter: Bool, penaltyAfter: Int)
 
     private func textElement(_ atom: MTMathAtom, text: String, ascent: CGFloat? = nil, breaks: BreakRules) -> MTBreakableElement {
         let ascent = ascent ?? font.mathTable?.axisHeight ?? font.fontSize * 0.5
-        let descent = font.fontSize * 0.2
         return MTBreakableElement(
             content: .text(text),
             width: widthCalculator.measureText(text),
-            height: ascent + descent,
             ascent: ascent,
-            descent: descent,
             isBreakBefore: breaks.isBreakBefore,
             isBreakAfter: breaks.isBreakAfter,
-            penaltyBefore: breaks.penaltyBefore,
             penaltyAfter: breaks.penaltyAfter,
             groupId: nil,
             originalAtom: atom,
-            indexRange: atom.indexRange,
-            indivisible: false
+            indexRange: atom.indexRange
         )
     }
 
@@ -261,7 +246,7 @@ class MTAtomTokenizer {
         nextAtom: MTMathAtom?
     ) -> BreakRules {
 
-        let (punctBreakBefore, punctBreakAfter, punctPenaltyBefore, punctPenaltyAfter) = punctuationBreakRules(char)
+        let (punctBreakBefore, punctBreakAfter, punctPenaltyAfter) = punctuationBreakRules(char)
 
         func joinsLetters(_ neighbor: Character) -> Bool {
             char.isLetter && neighbor.isLetter && !isCJKCharacter(char) && !isCJKCharacter(neighbor)
@@ -301,7 +286,6 @@ class MTAtomTokenizer {
         }
 
         return (punctBreakBefore && !joinsPrevious, punctBreakAfter && !joinsNext,
-                joinsPrevious ? MTBreakPenalty.never : punctPenaltyBefore,
                 joinsNext ? MTBreakPenalty.never : punctPenaltyAfter)
     }
 
@@ -404,26 +388,26 @@ class MTAtomTokenizer {
         case .openingPunctuation:
             // Opening punctuation: can break before, NEVER after
             // Examples: ( [ { " ' « 「『
-            return (true, false, MTBreakPenalty.good, MTBreakPenalty.never)
+            return (true, false, MTBreakPenalty.never)
 
         case .closingPunctuation:
             // Closing punctuation: NEVER before, can break after
             // Examples: ) ] } " ' » 」』
-            return (false, true, MTBreakPenalty.never, MTBreakPenalty.good)
+            return (false, true, MTBreakPenalty.good)
 
         case .sentenceEnding:
             // Sentence-ending punctuation: NEVER before, good break after
             // Examples: . , ; : ! ? 。、
-            return (false, true, MTBreakPenalty.never, MTBreakPenalty.best)
+            return (false, true, MTBreakPenalty.best)
 
         case .cjkSmallKana:
             // CJK small kana and iteration marks: NEVER before, can break after
             // Examples: っゃゅょゎ ゝゞ ー
-            return (false, true, MTBreakPenalty.never, MTBreakPenalty.good)
+            return (false, true, MTBreakPenalty.good)
 
         case .neutral:
             // Other punctuation: use default rules
-            return (true, true, MTBreakPenalty.good, MTBreakPenalty.good)
+            return (true, true, MTBreakPenalty.good)
         }
     }
 
@@ -437,8 +421,6 @@ class MTAtomTokenizer {
         // Calculate width with operator spacing
         let width = widthCalculator.measureOperator(op, type: atom.type)
         let ascent = isInvisibleSeparator ? 0 : font.fontSize * 0.5
-        let descent = isInvisibleSeparator ? 0 : font.fontSize * 0.2
-        let height = ascent + descent
         let content: MTElementContent = isInvisibleSeparator
             ? .space(width)
             : .operator(op, type: atom.type)
@@ -446,17 +428,13 @@ class MTAtomTokenizer {
         return MTBreakableElement(
             content: content,
             width: width,
-            height: height,
             ascent: ascent,
-            descent: descent,
             isBreakBefore: !isInvisibleSeparator,
             isBreakAfter: !isInvisibleSeparator,
-            penaltyBefore: isInvisibleSeparator ? MTBreakPenalty.never : MTBreakPenalty.best,
             penaltyAfter: isInvisibleSeparator ? MTBreakPenalty.never : MTBreakPenalty.best,
             groupId: nil,
             originalAtom: atom,
-            indexRange: atom.indexRange,
-            indivisible: isInvisibleSeparator
+            indexRange: atom.indexRange
         )
     }
 
@@ -472,17 +450,13 @@ class MTAtomTokenizer {
             modifiedBase = MTBreakableElement(
                 content: baseElement.content,
                 width: baseElement.width,
-                height: baseElement.height,
                 ascent: baseElement.ascent,
-                descent: baseElement.descent,
                 isBreakBefore: baseElement.isBreakBefore,
                 isBreakAfter: false,  // Cannot break after base - must include scripts
-                penaltyBefore: baseElement.penaltyBefore,
                 penaltyAfter: MTBreakPenalty.never,
                 groupId: atomIndex,
                 originalAtom: baseElement.originalAtom,
-                indexRange: baseElement.indexRange,
-                indivisible: baseElement.indivisible
+                indexRange: baseElement.indexRange
             )
             elements.append(modifiedBase)
         }
@@ -493,17 +467,13 @@ class MTAtomTokenizer {
                 let scriptElement = MTBreakableElement(
                     content: .script(scriptDisplay, isSuper: true),
                     width: scriptDisplay.width,
-                    height: scriptDisplay.ascent + scriptDisplay.descent,
                     ascent: scriptDisplay.ascent,
-                    descent: scriptDisplay.descent,
                     isBreakBefore: false,  // Must stay with base
                     isBreakAfter: atom.subScript == nil,  // Can break after if last script
-                    penaltyBefore: MTBreakPenalty.never,
                     penaltyAfter: atom.subScript == nil ? MTBreakPenalty.good : MTBreakPenalty.never,
                     groupId: atomIndex,
                     originalAtom: atom,
-                    indexRange: atom.indexRange,
-                    indivisible: true
+                    indexRange: atom.indexRange
                 )
                 elements.append(scriptElement)
             }
@@ -515,17 +485,13 @@ class MTAtomTokenizer {
                 let scriptElement = MTBreakableElement(
                     content: .script(scriptDisplay, isSuper: false),
                     width: scriptDisplay.width,
-                    height: scriptDisplay.ascent + scriptDisplay.descent,
                     ascent: scriptDisplay.ascent,
-                    descent: scriptDisplay.descent,
                     isBreakBefore: false,  // Must stay with base
                     isBreakAfter: true,  // Can break after subscript (it's always last)
-                    penaltyBefore: MTBreakPenalty.never,
                     penaltyAfter: MTBreakPenalty.good,
                     groupId: atomIndex,
                     originalAtom: atom,
-                    indexRange: atom.indexRange,
-                    indivisible: true
+                    indexRange: atom.indexRange
                 )
                 elements.append(scriptElement)
             }
@@ -561,7 +527,7 @@ class MTAtomTokenizer {
             op.subScript = nil
         }
 
-        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
+        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped)
         guard let operatorDisplay = typesetter.makeLargeOp(op) else {
             // Restore scripts before returning
             op.superScript = originalSuperScript
@@ -604,28 +570,23 @@ class MTAtomTokenizer {
         return MTBreakableElement(
             content: .display(finalDisplay),
             width: finalWidth,
-            height: finalDisplay.ascent + finalDisplay.descent,
             ascent: finalDisplay.ascent,
-            descent: finalDisplay.descent,
             isBreakBefore: true,
             isBreakAfter: true,
-            penaltyBefore: MTBreakPenalty.good,
             penaltyAfter: MTBreakPenalty.good,
             groupId: nil,
             originalAtom: op,
-            indexRange: op.indexRange,
-            indivisible: true
+            indexRange: op.indexRange
         )
     }
 
     private func tokenizeAccent(_ accent: MTAccent, prevAtom: MTMathAtom?, atomIndex: Int, allAtoms: [MTMathAtom]) -> MTBreakableElement? {
-        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false)
+        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped)
         guard let display = typesetter.makeAccent(accent) else { return nil }
 
         // Determine break rules - accents in text mode should respect word boundaries
         var isBreakBefore = true
         var isBreakAfter = true
-        var penaltyBefore = MTBreakPenalty.good
         var penaltyAfter = MTBreakPenalty.good
 
         // Check if this accent is in a text context (the accented character is roman text)
@@ -638,7 +599,6 @@ class MTAtomTokenizer {
                 let prevIsTextLetter = isTextLetterAtom(prevAtom)
                 if prevIsTextLetter {
                     isBreakBefore = false
-                    penaltyBefore = MTBreakPenalty.never
                 }
             }
 
@@ -656,17 +616,13 @@ class MTAtomTokenizer {
         return MTBreakableElement(
             content: .display(display),
             width: display.width,
-            height: display.ascent + display.descent,
             ascent: display.ascent,
-            descent: display.descent,
             isBreakBefore: isBreakBefore,
             isBreakAfter: isBreakAfter,
-            penaltyBefore: penaltyBefore,
             penaltyAfter: penaltyAfter,
             groupId: nil,
             originalAtom: accent,
-            indexRange: accent.indexRange,
-            indivisible: true
+            indexRange: accent.indexRange
         )
     }
 
@@ -693,28 +649,22 @@ class MTAtomTokenizer {
 
     private func tokenizeDisplay(
         _ atom: MTMathAtom,
-        maxWidth: CGFloat = 0,
         penalty: Int = MTBreakPenalty.good,
-        indivisible: Bool = true,
         makeDisplay: (MTTypesetter) -> MTDisplay?
     ) -> MTBreakableElement? {
-        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped, spaced: false, maxWidth: maxWidth)
+        let typesetter = MTTypesetter(withFont: font, style: style, cramped: cramped)
         guard let display = makeDisplay(typesetter) else { return nil }
 
         return MTBreakableElement(
             content: .display(display),
             width: display.width,
-            height: display.ascent + display.descent,
             ascent: display.ascent,
-            descent: display.descent,
             isBreakBefore: true,
             isBreakAfter: true,
-            penaltyBefore: penalty,
             penaltyAfter: penalty,
             groupId: nil,
             originalAtom: atom,
-            indexRange: atom.indexRange,
-            indivisible: indivisible
+            indexRange: atom.indexRange
         )
     }
 
@@ -726,17 +676,13 @@ class MTAtomTokenizer {
         return MTBreakableElement(
             content: .space(width),
             width: width,
-            height: 0,
             ascent: 0,
-            descent: 0,
             isBreakBefore: false,
             isBreakAfter: false,
-            penaltyBefore: MTBreakPenalty.never,
             penaltyAfter: MTBreakPenalty.never,
             groupId: nil,
             originalAtom: atom,
-            indexRange: atom.indexRange,
-            indivisible: true
+            indexRange: atom.indexRange
         )
     }
 }

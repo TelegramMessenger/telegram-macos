@@ -97,6 +97,15 @@ final class FormulaReadingTests: XCTestCase {
         }
     }
 
+    func testLongSumsStayOnOneBaselinePerMatrixRow() throws {
+        let sum = String(repeating: "1+", count: 40) + "2"
+        let parts = try texts("\\begin{matrix}\(sum)\\\\3\\end{matrix}")
+        XCTAssertEqual(parts.map(\.text).joined(), sum + "3")
+        let first = try XCTUnwrap(parts.first)
+        XCTAssertTrue(parts.dropLast().allSatisfy { $0.y == first.y })
+        XCTAssertLessThan(try XCTUnwrap(parts.last).y, first.y)
+    }
+
     func testAnArrayAlignsEveryColumnByItsLetter() throws {
         try check("\\begin{array}{cc}1&2\\\\3&4\\end{array}", drawnAs: "\\begin{matrix}1&2\\\\3&4\\end{matrix}")
         try check("\\left(\\begin{array}{ll}1&2\\\\33&4\\end{array}\\right)", drawnAs: "\\left(\\begin{matrix*}[l]1&2\\\\33&4\\end{matrix*}\\right)")
