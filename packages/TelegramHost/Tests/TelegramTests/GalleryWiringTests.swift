@@ -154,6 +154,8 @@ final class GalleryWiringTests: XCTestCase {
             try context.openGallery(.message(stored(webpage(pictures[1], article), in: context)))
             XCTAssertTrue(Self.wait(10) { viewer?.pager.items.count == 3 }, "\(viewer?.pager.items.count ?? 0) pages")
             XCTAssertEqual(viewer?.pager.items.dropFirst().map(\.entry.mediaId), [pictures[2].imageId, pictures[0].imageId])
+            context.cleanup()
+            XCTAssertNil(viewer)
         }
     }
 

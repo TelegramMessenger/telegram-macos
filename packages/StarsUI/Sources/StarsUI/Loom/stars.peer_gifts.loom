@@ -288,7 +288,7 @@ component EmptyCollection() {
 ZStack(alignment: .bottom) {
     let directory = giftDirectory()
     let n = directory && count(data.gifts) > 0 ? min(count(data.gifts), perRow(width)) : perRow(width)
-    let sideInset = directory ? 12 : data.inProfile ? 0 : 10
+    let sideInset = directory ? 12 : data.inProfile ? ceil(width / (count(data.gifts) == 1 ? 1 : n) * 0.015) : 10
     let gap = directory ? 11 : 10
     let rowGap = directory ? 9 : 10
     let available = width - sideInset * 2

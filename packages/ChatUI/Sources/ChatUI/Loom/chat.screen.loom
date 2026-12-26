@@ -61,6 +61,7 @@ meta ready = "hostReady"
 meta readyWithoutTimeout = true
 meta navigationOptionsState = "navigation"
 meta removeAfterDisappearState = "removeOnExit"
+meta extendsBehindNavigationHeaders = true
 meta host = "ChatUI.ChatPage"
 requires account
 
@@ -627,8 +628,8 @@ func screenPlacement(g) {
         "pinned": pinned == nil ? nil : screenFrame(pinned[0], pinned[1] + g.overflow, pinned[2], pinned[3]),
         "monoforum": g.vertical ? screenFrame(panelInset(g), columnTop, topicColumnWidth(g), inputY - (panelInset(g) == 0 ? 0 : 10) - columnTop) : nil,
         "selector": g.themeSelector ? screenFrame(0, g.h - selectorHeight(), g.w, selectorHeight()) : nil,
-        "stick": panelsTop(g) + panelsH + (panelsH > 0 && panelInset(g) > 0 ? 10 : 0),
-        "content": panelsTop(g) + (g.hasHistory ? panelsH : 0),
+        "stick": panelsY + panelsH + (panelsH > 0 && panelInset(g) > 0 ? 10 : 0),
+        "content": panelsY + (g.hasHistory ? panelsH : 0),
         "scrollInset": occupied + composerScrollClearance(g.stripMetrics) + chipsReach(g.chipsHeight)
     ]
 }
@@ -3574,7 +3575,7 @@ ZStack(alignment: .topLeading) {
         if columnHeld {
             ZStack(alignment: .topLeading) {
                 if column {
-                    ZStack(alignment: .topLeading) { TopicsColumn(m: [...tabs, "w": topics[2], "h": topics[3]]) }
+                    ZStack(alignment: .topLeading) { TopicsColumn(m: [...tabs, "w": topics[2], "h": topics[3], "d": placing.d, "c": placing.c]) }
                         .frame(width: topics[2], height: topics[3])
                         .margin(leading: topics[0], top: topics[1])
                         .transition((columnEnters ? topicsEntry() : "none") + "|" + topicsSlide())

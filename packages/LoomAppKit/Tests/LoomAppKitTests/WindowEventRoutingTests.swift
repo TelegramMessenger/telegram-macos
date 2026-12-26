@@ -176,11 +176,16 @@ final class WindowEventRoutingTests: XCTestCase {
         window.sendEvent(try mouse(.leftMouseDown, in: window, point: buttonPoint))
         window.sendEvent(try mouse(.leftMouseDown, in: window, modifiers: .control, point: emptyHeader))
         window.sendEvent(try mouse(.leftMouseDown, in: window, point: NSPoint(x: 60, y: 10)))
-        window.sendEvent(try mouse(.leftMouseDown, in: window, point: emptyHeader, clickCount: 2))
+        defer { UserDefaults.settings.removeObject(forKey: "AppleActionOnDoubleClick") }
+        for action in ["None", "Maximize"] {
+            UserDefaults.settings.set(action, forKey: "AppleActionOnDoubleClick")
+            window.sendEvent(try mouse(.leftMouseDown, in: window, point: emptyHeader, clickCount: 2))
+        }
+        XCTAssertEqual(window.zooms, 1)
         window.isMovable = false
         window.sendEvent(try mouse(.leftMouseDown, in: window, point: emptyHeader))
         XCTAssertEqual(window.dragStarts, [emptyHeader])
-        XCTAssertEqual(contentEvents, Array(repeating: .mouseDown, count: 5))
+        XCTAssertEqual(contentEvents, Array(repeating: .mouseDown, count: 4))
 
         window.isMovable = true
         header.setFrameSize(NSSize(width: 35, height: 60))
@@ -191,13 +196,13 @@ final class WindowEventRoutingTests: XCTestCase {
         window.sendEvent(try mouse(.leftMouseDown, in: window, point: resizedHeader))
 
         XCTAssertEqual(window.dragStarts, [emptyHeader, resizedHeader])
-        XCTAssertEqual(contentEvents, Array(repeating: .mouseDown, count: 7))
+        XCTAssertEqual(contentEvents, Array(repeating: .mouseDown, count: 6))
         if let additionalContentHit {
             header.isHidden = false
             XCTAssertTrue(content.hitTest(additionalContentHit) === header.subviews.first)
             window.sendEvent(try mouse(.leftMouseDown, in: window, point: additionalContentHit))
             XCTAssertEqual(window.dragStarts, [emptyHeader, resizedHeader])
-            XCTAssertEqual(contentEvents, Array(repeating: .mouseDown, count: 8))
+            XCTAssertEqual(contentEvents, Array(repeating: .mouseDown, count: 7))
         }
     }
 
@@ -211,11 +216,10 @@ final class WindowEventRoutingTests: XCTestCase {
     }
 
     private final class DragWindow: Window {
-        private(set) var dragStarts: [NSPoint] = []
+        private(set) var dragStarts: [NSPoint] = [], zooms = 0
 
-        override func performDrag(with event: NSEvent) {
-            dragStarts.append(event.locationInWindow)
-        }
+        override func performDrag(with event: NSEvent) { dragStarts.append(event.locationInWindow) }
+        override func performZoom(_ sender: Any?) { zooms += 1 }
     }
 
     private func makeWindow() -> Window {

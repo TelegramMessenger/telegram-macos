@@ -80,12 +80,12 @@ test "a public chat has no approval section" {
 }
 
 test "the fee in dollars and the counts are formatted in the document" {
-    expect(usdText(500) == "~$6.5/month")
+    expect(usdText(500) == "~$" + formatNumber(6.5) + "/month")
     expect(usdText(1000) == "~$13/month")
-    expect(usdText(1) == "~$0.01/month")
-    expect(usdText(2500) == "~$32.5/month")
+    expect(usdText(1) == "~$" + formatNumber(0.01) + "/month")
+    expect(usdText(100000) == "~$" + formatNumber(1300) + "/month")
     expect(usdText(77) == "~$1/month")
-    expect(usdText(123) == "~$1.59/month")
+    expect(usdText(123) == "~$" + formatNumber(1.59) + "/month")
     expect(countTitle(2147483647) == "∞")
     expect(countTitle(1500) == "1.5K")
     expect(countTitle(10) == "10")

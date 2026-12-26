@@ -159,6 +159,20 @@ test "Skin tokens size the one-row header, and a proxy sits inside the search pi
     expect(!element("header-proxy").exists && element("header-search").frame.width == 255)
 }
 
+test "An open mini app keeps the one-row header and puts its button inside the search pill" {
+    set(metrics: ["width": 328, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(title: ["text": "Chats", "status": false])
+    set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
+    handle("configure", args: [["mode": "plain", "skin": true, "apps": true, "otherStories": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54]]])
+    expect(state("panels").navigation == 54 && !element("header-title").exists && element("search-pill").frame.y == 9)
+    expect(element("header-apps").frame.x == 283 && element("header-apps").frame.y == 11 && element("header-stories").frame.x == 221)
+    tap("header-apps")
+    expectEvent("activate", args: ["apps"], count: 1)
+    handle("configure", args: [["mode": "plain", "skin": true, "apps": true, "servers": true, "otherStories": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54]]])
+    expect(element("header-proxy").frame.x == 283 && element("header-apps").frame.x == 253 && element("header-stories").frame.x == 191)
+    expect(element("header-search").frame.width == 119)
+}
+
 test "buttons report what they do" {
     handle("configure", args: [["mode": "plain", "skin": true, "apps": true, "servers": true]])
     set(metrics: ["width": 320, "height": 700, "buttons": 72, "sidebar": 0, "header": 72, "left": 72, "scale": 2])

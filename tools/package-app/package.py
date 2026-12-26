@@ -732,6 +732,7 @@ def smoke(package, program, arguments):
         if SYSTEM == "Windows":
             environment["PATH"] = os.pathsep.join(map(str, (system_folder(), system_folder().parent)))
         elif SYSTEM == "Linux":
+            environment.pop("LD_LIBRARY_PATH", None)
             for key, prefix in (("XDG_DATA_HOME", "xdg-data-"), ("XDG_CONFIG_HOME", "xdg-config-")):
                 environment[key] = tempfile.mkdtemp(prefix=prefix, dir=folder)
         shot = folder / "shot.png"

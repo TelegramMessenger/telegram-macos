@@ -44,7 +44,12 @@ test "locked sharing opens its premium perk without confirming" {
 test "Grams uses the sticker and truncates the rate" {
     scenario("grams")
     expect(element("sticker").exists && !element("footer").exists)
-    expect(rateText(2.737) == "2.73" && rateText(2.009) == "2" && rateText(1.209) == "1.2")
+    set(rate: 2.737)
+    expect(contains(introduction().description, formatNumber(2.73) + " USD"))
+    set(rate: 1234.567)
+    expect(contains(introduction().description, formatNumber(1234.56) + " USD"))
+    set(rate: 2.009)
+    expect(contains(introduction().description, " 2 USD"))
     tap("dismiss")
     expectCall("ui.done", args: [])
 }

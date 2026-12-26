@@ -12,7 +12,7 @@ component ContentTile(variant = "thumbnail") {
             Icon(name: "theme:Icon_Craft_AddSlot", size: 32).color("#FFFFFF").contentMode("fill").opacity(0.5)
         }.frame(width: 66, height: 66).border("#FFFFFF4D", 1.5, dash: [6, 4]).cornerRadius(16)
     } else if variant == "placeholder" {
-        Rect().fill(.black)
+        Rect().fill(.track)
     } else {
         ZStack(alignment: .topLeading) { content }.cornerRadius(4, curve: "continuous").clip()
     }
@@ -347,8 +347,14 @@ component WorkspaceFloatingSurface(kind = "inspector") {
     }
 }
 component QrStudioSheetPanel(tint, dark = false) {
-    ZStack(alignment: .top) { content }
-        .glass(radius: 27, tint: tint, tintAlpha: 0.72, appearance: dark ? "dark" : "light", shadow: false, border: false)
+    ZStack(alignment: .top) {
+        ZStack {}
+            .fillWidth()
+            .fillHeight()
+            .glass(radius: 27, tint: tint, tintAlpha: 0.72, appearance: dark ? "dark" : "light", shadow: false, border: false)
+            .margin(bottom: -27)
+        content
+    }
         .cornerRadius(topLeading: 27, topTrailing: 27, bottomLeading: 20, bottomTrailing: 20)
         .clip()
 }
@@ -489,7 +495,7 @@ component QrStudioWipe(part, side, plan, ink, pastel) {
         } else {
             ZStack(alignment: .topLeading) {
                 Rect().gradient(colors: colors, stops: hot ? [0, 0.35, 1] : nil, start: [0.5, start], end: [0.5, end])
-                    .frame(width: side, height: side * 3).offset(y: plan.offset)
+                    .frame(width: side, height: side * 3).margin(top: plan.offset)
                     .keyframes(y: plan.motion, duration: plan.duration, curve: "linear")
             }.frame(width: side, height: side).mask(path: ember ? last(plan.ember) : nil)
                 .keyframes(path: ember ? plan.ember : [], duration: plan.duration, curve: "linear")

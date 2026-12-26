@@ -117,8 +117,8 @@ extension TelegramEngine {
             }
         }
     }
-    func loomReadChannelStatsContext(_ peerId: PeerId) -> ChannelStatsContext { ChannelStatsContext(postbox: account.postbox, network: account.network, peerId: peerId) }
-    func loomReadGroupStatsContext(_ peerId: PeerId) -> GroupStatsContext {
+    public func loomReadChannelStatsContext(_ peerId: PeerId) -> ChannelStatsContext { ChannelStatsContext(postbox: account.postbox, network: account.network, peerId: peerId) }
+    public func loomReadGroupStatsContext(_ peerId: PeerId) -> GroupStatsContext {
         GroupStatsContext(postbox: account.postbox, network: account.network, accountPeerId: account.peerId, peerId: peerId)
     }
     func loomReadActiveStories(_ peerId: PeerId, includeReadState: Bool = true) -> Signal<([EngineStoryItem], Int32), NoError> {

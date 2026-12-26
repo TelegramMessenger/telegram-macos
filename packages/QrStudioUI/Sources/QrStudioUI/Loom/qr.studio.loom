@@ -1001,37 +1001,41 @@ QrStudioCanvas(color: data.baseColor) {
 
                 if activeTab == "gift" {
                     if giftCount == 0 && data.giftsLoaded {
-                        VStack(spacing: 0, alignment: .center) {
-                            Spacer()
-                            Media("qrStudio.noGifts")
-                                .frame(width: 100, height: 100)
-                                .accessibility(role: "none")
-                            Spacer().frame(height: 12)
-                            TintedLabel(text: l10n("QrStudio.GiftsTabView.EmptyTitle"), font: 20, ink: panelText(), weight: "semibold")
-                                .textAlign(.center)
-                                .padding(h: 16)
+                        ScrollView {
+                            VStack(spacing: 0, alignment: .center) {
+                                Spacer().frame(height: 8)
+                                Media("qrStudio.noGifts")
+                                    .frame(width: 80, height: 80)
+                                    .accessibility(role: "none")
+                                Spacer().frame(height: 12)
+                                TintedLabel(text: l10n("QrStudio.GiftsTabView.EmptyTitle"), font: 20, ink: panelText(), weight: "semibold")
+                                    .textAlign(.center)
+                                    .padding(h: 16)
+                                    .fillWidth()
+                                Spacer().frame(height: 6)
+                                TintedLabel(text: l10n("QrStudio.GiftsTabView.EmptyText"), font: 15, ink: panelSecondary())
+                                    .textAlign(.center)
+                                    .padding(h: 16)
+                                    .fillWidth()
+                                Spacer().frame(height: 18)
+                                TextButton(
+                                    title: l10n("QrStudio.GiftsTabView.Browse"),
+                                    size: 15,
+                                    weight: "semibold",
+                                    color: "#ffffff",
+                                    background: panelAccent(),
+                                    radius: 20,
+                                    height: 40,
+                                    padH: 44,
+                                    textOffsetY: 2,
+                                    scale: 1.03
+                                )
+                                    .id("browse-gifts")
+                                    .accessibility(l10n("QrStudio.GiftsTabView.Browse"), role: "button")
+                                    .onTap { ui.modal("stars.gifting", ["recipient": sharePeer], "") }
+                                Spacer().frame(height: 12)
+                            }
                                 .fillWidth()
-                            Spacer().frame(height: 6)
-                            TintedLabel(text: l10n("QrStudio.GiftsTabView.EmptyText"), font: 15, ink: panelSecondary())
-                                .textAlign(.center)
-                                .padding(h: 16)
-                                .fillWidth()
-                            Spacer().frame(height: 18)
-                            TextButton(
-                                title: l10n("QrStudio.GiftsTabView.Browse"),
-                                size: 15,
-                                weight: "semibold",
-                                color: "#ffffff",
-                                background: panelAccent(),
-                                radius: 20,
-                                height: 40,
-                                padH: 44,
-                                scale: 1.03
-                            )
-                                .id("browse-gifts")
-                                .accessibility(l10n("QrStudio.GiftsTabView.Browse"), role: "button")
-                                .onTap { ui.modal("stars.gifting", ["recipient": sharePeer], "") }
-                            Spacer()
                         }
                             .fillWidth()
                             .grow()

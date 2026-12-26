@@ -268,7 +268,6 @@ public final class MacTextEditor: HostedTextEditor, PlatformTextEditor {
     public var caretColor: PlatformColor { didSet { if editor.caretColor != caretColor.nsColor { editor.caretColor = caretColor.nsColor } } }
     public var selectionColor: PlatformColor { didSet { if editor.selectionColor != selectionColor.nsColor { editor.selectionColor = selectionColor.nsColor } } }
     public var backgroundColor = PlatformColor(NSColor.clear) { didSet { if editor.backgroundColor != backgroundColor.nsColor { editor.backgroundColor = backgroundColor.nsColor } } }
-    public var isSelectable = true
     public var showsFocusRing: Bool {
         get { view.focusRingType != .none }
         set { view.focusRingType = newValue ? .default : .none }

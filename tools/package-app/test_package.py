@@ -1311,9 +1311,10 @@ class CleanPathTests(unittest.TestCase):
             paths = {"XDG_DATA_HOME": str(root / "data"), "XDG_CONFIG_HOME": str(root / "config")}
             (root / "Telegram-test").mkdir()
             run.return_value.returncode = 1
-            with patch.dict(os.environ, inherited | paths), self.assertRaises(SystemExit):
+            with patch.dict(os.environ, inherited | paths | {"LD_LIBRARY_PATH": str(root / "libraries")}), self.assertRaises(SystemExit):
                 package.smoke(root / "Telegram-test", "Telegram", [])
             environment = run.call_args.kwargs["env"]
+            self.assertIsNone(environment.get("LD_LIBRARY_PATH"))
             for key, value in inherited.items():
                 self.assertEqual(environment[key], value)
             self.assertNotEqual(environment["XDG_DATA_HOME"], environment["XDG_CONFIG_HOME"])

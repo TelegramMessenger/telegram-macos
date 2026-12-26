@@ -163,13 +163,10 @@ extension DocumentEditor {
     func applySelectionReplace(globalFrom: Int, globalTo: Int, text: String) {
         let from = leafRegion(containingGlobal: clampGlobal(min(globalFrom, globalTo)))?.region
         if let from, let to = leafRegion(containingGlobal: clampGlobal(max(globalFrom, globalTo)))?.region {
-            let fromSecondary = regionIsOffTheTopLevelEngine(from)
-            if from.globalStart == to.globalStart {
-                if fromSecondary {
-                    applyLeafReplace(globalFrom: globalFrom, globalTo: globalTo, text: text)
-                    return
-                }
-            } else if fromSecondary || regionIsOffTheTopLevelEngine(to) {
+            if from.globalStart == to.globalStart, regionIsOffTheTopLevelEngine(from) {
+                applyLeafReplace(globalFrom: globalFrom, globalTo: globalTo, text: text)
+                return
+            } else if from.globalStart != to.globalStart, regionIsOffTheTopLevelEngine(from) || regionIsOffTheTopLevelEngine(to) {
                 applyMultiRegionClear(globalFrom: globalFrom, globalTo: globalTo, text: text)
                 return
             }
@@ -372,23 +369,19 @@ extension DocumentEditor {
         let lo = clampGlobal(min(globalFrom, globalTo))
         let hi = clampGlobal(max(globalFrom, globalTo))
         guard lo < hi else { return }
-        let anchorRegion = leafRegion(containingGlobal: lo)
-        let text = anchorRegion.map { insertionText(text, for: $0.region) } ?? text
-        let insertAttrs = anchorRegion.map { typingAttributeDict(region: $0.region, atLocal: $0.local) } ?? [:]
         let touched: [(region: LeafTextRegion, rLo: Int, rHi: Int)] = allLeafRegions().compactMap { r in
             let a = max(lo, r.globalStart), b = min(hi, r.globalStart + r.length)
             guard a < b else { return nil }
             return (r, a - r.globalStart, b - r.globalStart)
         }
-        var insertedIntoAnchor = false
+        let anchorRegion = leafRegion(containingGlobal: lo) ?? touched.first.map { (region: $0.region, local: $0.rLo) }
+        let text = anchorRegion.map { insertionText(text, for: $0.region) } ?? text
+        let insertAttrs = anchorRegion.map { typingAttributeDict(region: $0.region, atLocal: $0.local) } ?? [:]
         for t in touched {
             let isAnchor = (anchorRegion?.region.layout) === t.region.layout
-            let s = isAnchor ? text : ""
-            let attrs: [NSAttributedString.Key: Any] = isAnchor ? insertAttrs : [:]
-            t.region.layout.replace(start: t.rLo, end: t.rHi, text: s, attributes: attrs)
-            if isAnchor { insertedIntoAnchor = true }
+            t.region.layout.replace(start: t.rLo, end: t.rHi, text: isAnchor ? text : "", attributes: isAnchor ? insertAttrs : [:])
         }
-        if !insertedIntoAnchor, !text.isEmpty, let a = anchorRegion {
+        if !text.isEmpty, let a = anchorRegion, !touched.contains(where: { $0.region.layout === a.region.layout }) {
             a.region.layout.replace(start: a.local, end: a.local, text: text, attributes: insertAttrs)
         }
         recomputeSpans()

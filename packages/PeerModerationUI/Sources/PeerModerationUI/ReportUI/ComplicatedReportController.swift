@@ -7,30 +7,21 @@ import LoomTelegram
 import SwiftSignalKit
 import TelegramContext
 
-public struct ComplicatedReport : Equatable {
-    public enum Subject : Equatable {
+struct ComplicatedReport: Equatable {
+    enum Subject: Equatable {
         case list([Report])
         case comment(optional: Bool, id: Data)
     }
-    public struct Report : Equatable {
-        public var string: String
-        public var id: Data
-        public var inner: ComplicatedReport?
-        public init(string: String, id: Data, inner: ComplicatedReport? = nil) {
-            self.string = string
-            self.id = id
-            self.inner = inner
-        }
+    struct Report: Equatable {
+        var string: String
+        var id: Data
+        var inner: ComplicatedReport?
     }
-    public var subject: Subject
-    public var title: String
-    public init(subject: Subject, title: String) {
-        self.subject = subject
-        self.title = title
-    }
+    var subject: Subject
+    var title: String
 }
 
-public func showComplicatedReport(context: any AccountContextProtocol, title: String, info: String?, header: String, data: ComplicatedReport, report: @escaping (ComplicatedReport.Report) -> Signal<ComplicatedReport?, NoError>, window: PlatformWindow? = nil) {
+func showComplicatedReport(context: any AccountContextProtocol, title: String, info: String?, header: String, data: ComplicatedReport, report: @escaping (ComplicatedReport.Report) -> Signal<ComplicatedReport?, NoError>, window: PlatformWindow? = nil) {
     _ = LoomScreens.present(
         "report.complicated",
         context: context,

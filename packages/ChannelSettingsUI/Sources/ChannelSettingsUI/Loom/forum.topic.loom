@@ -171,42 +171,49 @@ on done() {
 
 ZStack(alignment: .topLeading) {
     FillScreen(bottom: 0) {
-        Spacer().frame(height: sectionGap)
-        Header(text: l10n(purpose == "create" ? "ForumTopic.New.TopicName" : "ForumTopic.Edit.TopicName"))
-        Card {
-            ZStack(alignment: .topLeading) {
-                HStack(spacing: 0) {
-                    InputRow(text: $name, id: "name", placeholder: l10n("ForumTopic.Name.Placeholder"), limit: typedName.titleLimit(), counter: true)
-                }.padding(leading: 32).fillWidth()
-                ZStack {
-                    if previousIcon != nil {
-                        TintedMedia(name: "forumTopic:out:" + previousIcon.spec, ink: previousIcon.ink)
-                            .frame(width: 30, height: 30)
-                            .opacity(0)
-                            .keyframes(opacity: [1, 0], duration: iconDuration, curve: "easeOut", restart: iconAppearRun)
-                            .accessibility(role: "none")
-                    }
-                    TintedMedia(name: "forumTopic:icon:" + iconSpec(), ink: iconInk(icon.kind))
-                        .frame(width: 30, height: 30).geometry($iconBox).id("topicIcon")
-                        .opacity(flight == nil ? 1 : 0)
-                        .keyframes(opacity: previousIcon != nil && flight == nil ? [0, 1] : [],
-                            scale: previousIcon != nil && flight == nil ? motion.springSamples(0.1, 1, 13.416407864998739, 0.6559, 121, 0.8560375970676437) : [],
-                            duration: iconDuration, opacityCurve: "easeOut", restart: iconAppearRun)
-                }.padding(leading: 12, top: 4)
-            }.fillWidth()
-        }
-        SectionGap()
-        Header(text: l10n(purpose == "create" ? "ForumTopic.New.TopicIcon" : "ForumTopic.Edit.TopicIcon"))
-        if general {
-            Card { SwitchRow(title: l10n("ForumTopic.Edit.General.Show"), on: !hidden, id: "hidden", enabled: canManage()) }
-            Footer(text: l10n("ForumTopic.Edit.General.Info"))
+        SettingsColumn {
+            Spacer().frame(height: sectionGap)
+            Header(text: l10n(purpose == "create" ? "ForumTopic.New.TopicName" : "ForumTopic.Edit.TopicName"))
+            Card {
+                ZStack(alignment: .topLeading) {
+                    HStack(spacing: 0) {
+                        InputRow(text: $name, id: "name", placeholder: l10n("ForumTopic.Name.Placeholder"), limit: typedName.titleLimit(), counter: true)
+                    }.padding(leading: 32).fillWidth()
+                    ZStack {
+                        if previousIcon != nil {
+                            TintedMedia(name: "forumTopic:out:" + previousIcon.spec, ink: previousIcon.ink)
+                                .frame(width: 30, height: 30)
+                                .opacity(0)
+                                .keyframes(opacity: [1, 0], duration: iconDuration, curve: "easeOut", restart: iconAppearRun)
+                                .accessibility(role: "none")
+                        }
+                        TintedMedia(name: "forumTopic:icon:" + iconSpec(), ink: iconInk(icon.kind))
+                            .frame(width: 30, height: 30).geometry($iconBox).id("topicIcon")
+                            .opacity(flight == nil ? 1 : 0)
+                            .keyframes(opacity: previousIcon != nil && flight == nil ? [0, 1] : [],
+                                scale: previousIcon != nil && flight == nil ? motion.springSamples(0.1, 1, 13.416407864998739, 0.6559, 121, 0.8560375970676437) : [],
+                                duration: iconDuration, opacityCurve: "easeOut", restart: iconAppearRun)
+                    }.padding(leading: 12, top: 4)
+                }.fillWidth()
+            }
             SectionGap()
-        } else {
-            VStack(spacing: 0) {
-                Surface(role: "card", shape: "card") {
-                    Media("forumTopic:picker").fillWidth().fillHeight().onChange { emit("pick", newValue) }
-                }.clip().fillWidth().fillHeight()
-            }.padding(leading: pageInset, bottom: sectionGap, trailing: pageInset).fillWidth().fillHeight()
+            Header(text: l10n(purpose == "create" ? "ForumTopic.New.TopicIcon" : "ForumTopic.Edit.TopicIcon"))
+            if general {
+                Card { SwitchRow(title: l10n("ForumTopic.Edit.General.Show"), on: !hidden, id: "hidden", enabled: canManage()) }
+                Footer(text: l10n("ForumTopic.Edit.General.Info"))
+                SectionGap()
+            }
+        }
+        if !general {
+            VStack(spacing: 0, alignment: .leading) {
+                VStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        Surface(role: "card", shape: "card") {
+                            Media("forumTopic:picker").fillWidth().fillHeight().onChange { emit("pick", newValue) }
+                        }.clip().fillWidth().fillHeight()
+                    }.padding(leading: pageInset, bottom: sectionGap, trailing: pageInset).fillWidth().fillHeight()
+                }.frame(maxWidth: 640).alignSelf(.center).fillHeight()
+            }.fillWidth().pixelCenter().fillHeight()
         }
     }
     if flight != nil {

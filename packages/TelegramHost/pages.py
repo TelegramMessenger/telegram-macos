@@ -13,6 +13,7 @@ import time
 from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from functools import cache
 from itertools import chain
 from pathlib import Path
 
@@ -27,6 +28,7 @@ NOISE = re.compile(r"OfflineAccountSeed|^\s*$|libEGL|MESA|dconf|^Current stack t
 STARTUP = 90
 PRESSES = 60
 SURROUNDINGS = {"motion", "theme", "time"}
+MAC = re.compile(r"\b(?:Macs?|macOS|Dock|Finder|Safari|Keychain|Touch ID|App ?Store|System Settings)\b|iCloud|macos\.telegram")
 
 
 def documents():
@@ -130,6 +132,8 @@ def clean(line):
 
 
 class PageLog:
+    limit = 4
+
     def __init__(self, lines=()):
         self.fatal = self.binding = self.error = None
         self.errors = set()
@@ -147,7 +151,7 @@ class PageLog:
             self.error = line
         if "is bound to" not in line and not re.search(r"Fatal error|\*\*\* ", line):
             self.errors.add(line)
-            if len(self.errors) > 4:
+            if len(self.errors) > self.limit:
                 self.errors.remove(max(self.errors))
 
 
@@ -195,7 +199,7 @@ class Program:
         with tempfile.TemporaryDirectory(prefix="telegram-pages-", ignore_cleanup_errors=True) as folder:
             self.folder, folder = folder, Path(folder)
             (folder / "sample").mkdir()
-            (folder / "pages").write_text("".join(json.dumps(page) + "\n" for page in pages), encoding="utf-8")
+            (folder / "pages").write_text("".join(json.dumps(page) + "\n" for page in pages), encoding="utf-8", newline="\n")
             command = [self.path, "--root", folder / "root", "--sample", folder / "sample", "--pages", folder / "pages", f"--{self.theme}", "--shot", folder / "shot.png"]
             command += ["--press-pages"] if "click" in pages[0] else ["--wait", "1000000"]
             environment = {"SWIFT_BACKTRACE": "enable=no"} | {name: str(folder) for name in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME")}
@@ -309,7 +313,7 @@ def shows(page):
         return ""
     kinds, texts = page["kinds"], page["count"]
     if texts:
-        return f"{texts} texts" if texts > 1 else f"one text: “{page['texts'][0]}”"
+        return f"{texts} texts" if texts > 1 else f"one text: “{page['texts'][0][:60]}”"
     silent, answered = ([name for name in page[key] if name.split(".")[0] not in SURROUNDINGS] for key in ("silent", "answered"))
     waits = f", nothing from {names(silent)}" if silent else ""
     if any(kinds.get(kind) for kind in ("spinner", "infiniteProgress")):
@@ -325,11 +329,26 @@ def differs(day, night):
     return day["end"] == night["end"] == "opened" and any(day.get(key) != night.get(key) for key in ("kinds", "count", "missing", "silent", "actions"))
 
 
-def row(page, header, source, code):
-    errors = sorted(page["log"].errors) if page["end"] != "crashes" else []
-    places = {name: code.place(name)[0] for name in page.get("missing", [])}
+def diagnostics(page):
+    if "diagnostics" in page:
+        return page["diagnostics"]
+    return page["actions"], page["log"].errors if page["end"] != "crashes" else set()
+
+
+def merge_results(results, incoming):
+    for name, page in incoming.items():
+        if name in results:
+            actions, errors = diagnostics(results[name])
+            current_actions, current_errors = diagnostics(page)
+            page["diagnostics"] = actions | current_actions, set(sorted(errors | current_errors)[:PageLog.limit])
+        results[name] = page
+
+
+def row(page, header, source, code, locate=None):
+    actions, errors = diagnostics(page)
+    places = {name: (locate or code.place)(name)[0] for name in page.get("missing", [])}
     given = sorted(name for name, place in places.items() if place == "caller")
-    return reason(page, header, source, code), shows(page), sorted(set(places) - set(given)), given, sorted(page["actions"]), errors
+    return reason(page, header, source, code), shows(page), sorted(set(places) - set(given)), given, sorted(actions), sorted(errors)
 
 
 def cell(text):
@@ -345,10 +364,16 @@ def some(items):
 
 
 def table(pages, sources, runs, facts, code):
+    @cache
+    def locate(function):
+        return code.place(function)
+
     lines, counts, functions, absent = [], {theme: Counter() for theme in runs}, defaultdict(set), defaultdict(set)
-    separate = False
+    separate, mac = False, defaultdict(set)
     for name, header in pages.items():
-        rows = {theme: row(results[name], header, sources.get(name, ""), code) for theme, results in runs.items()}
+        rows = {theme: row(results[name], header, sources.get(name, ""), code, locate) for theme, results in runs.items()}
+        for text in {text for results in runs.values() for text in results[name].get("texts", []) if MAC.search(text)}:
+            mac[text].add(name)
         same = len({repr(value) for value in rows.values()}) == 1
         separate |= not same
         for index, (theme, (opened, shown, missing, given, actions, errors)) in enumerate(rows.items()):
@@ -375,8 +400,11 @@ def table(pages, sources, runs, facts, code):
     head += [f"| `{library}` | {some(used)} |" for library, used in sorted(absent.items(), key=lambda item: (-len(item[1]), item[0]))]
     head += ["", "| Function that is not available | Where it is | Pages |", "|---|---|---|"]
     for function, used in sorted(functions.items(), key=lambda item: (-len(item[1]), item[0])):
-        place, file = code.place(function)
+        place, file = locate(function)
         head.append(f"| `{function}` | {where[place].format(file)} | {some(used)} |")
+    if sys.platform != "darwin":
+        head += ["", "| Text that speaks of the Mac | Its pages |", "|---|---|"]
+        head += [f"| {cell(text)} | {some(used)} |" for text, used in sorted(mac.items())]
     head += ["", "| The program as a whole | |", "|---|---|",
              f"| Said at the start | {cell('; '.join(facts.get('start', [])))} |",
              f"| Actions of `navigate.*` that only show a message | {names(sorted(facts.get('unavailable', [])))} |",
@@ -477,7 +505,7 @@ def main():
             for theme, parts in started.items():
                 for part in parts:
                     run = part.result()
-                    runs[theme].update(run.results)
+                    merge_results(runs[theme], run.results)
                     merge_facts(facts, run.facts)
             wanted = [page for page in wanted if differs(*(results[page["id"]] for results in runs.values()))]
             if not wanted:

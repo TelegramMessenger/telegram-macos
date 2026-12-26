@@ -78,9 +78,9 @@ class BuildTests(unittest.TestCase):
         for dependency in answer["dependencies"]:
             dependency["path"] = str((folder / dependency["path"]).resolve())
         for target in answer["targets"]:
-            resource = folder / target["path"] / "asset.txt"
-            if resource.is_file():
-                target["resources"] = [{"path": str(resource)}]
+            resources = sorted((folder / target["path"]).glob("*.txt"))
+            if resources:
+                target["resources"] = [{"path": str(resource)} for resource in resources]
         return answer
 
     def run_command(self, *command, cwd=None, output=None, **environment):
@@ -452,12 +452,69 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(len(list(self.ready.rglob(file.parent.name))), 1)
         self.assertEqual(self.helpers(), [])
 
+    def test_windows_replaces_only_the_helpers_previous_files_in_a_reused_output(self):
+        self.shared_windows_build()
+        bundle = "Photos_PhotoCore.resources"
+        extra = self.output / bundle / "app.txt"
+        extra.write_text("app")
+        for folder in (self.root / "shared/bin" / bundle, self.root / "packages/Photos/Sources/PhotoCore"):
+            (folder / "asset.txt").rename(folder / "new.txt")
+        self.assertEqual(self.helpers(), ["PhotoService"])
+        self.assertFalse((self.output / bundle / "asset.txt").exists())
+        self.assertEqual((self.output / bundle / "new.txt").read_text(), "one")
+        self.assertEqual(extra.read_text(), "app")
+        self.assertEqual((self.output / "Films_FilmService.bundle/asset.txt").read_text(), "film")
+
+    def test_windows_tracks_helper_copies_per_output_and_keeps_replaced_files(self):
+        self.shared_windows_build()
+        other = self.root / "release"
+        other.mkdir()
+        build.place_helpers(other, self.ready)
+        asset = Path("Photos_PhotoCore.resources/asset.txt")
+        (other / asset).write_text("app replacement")
+        (self.ready / "bundles" / asset).unlink()
+        build.place_helpers(other, self.ready)
+        build.place_helpers(self.output, self.ready)
+        self.assertEqual((other / asset).read_text(), "app replacement")
+        self.assertFalse((self.output / asset).exists())
+
+    def test_windows_rejects_a_bundle_cache_from_before_target_filtering(self):
+        self.shared_windows_build()
+        bundles = self.ready / "bundles"
+        self.write("bin/helpers/bundles/Old_Target.resources/asset.txt", "old")
+        programs = sorted((package, name, stamp.saved(self.ready / name)) for package, names in build.HELPERS.items() for name in names)
+        members = sorted(str(file.relative_to(bundles)) for folder in build.resource_bundles(bundles) for file in (folder, *folder.rglob("*")))
+        stamp.finish(bundles, stamp.digest([], programs, members))
+        with self.assertRaises(SystemExit):
+            self.check()
+        self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+        self.assertFalse((bundles / "Old_Target.resources").exists())
+        self.check()
+
+    def test_windows_retires_the_last_resource_on_a_partial_rebuild(self):
+        self.shared_windows_build()
+        film = "Films_FilmService.bundle"
+        (self.root / "packages/Films/Sources/FilmService/asset.txt").unlink()
+        # The shared SwiftPM products still include the obsolete film bundle.
+        shutil.rmtree(self.root / "shared/bin/Photos_PhotoCore.resources")
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.assertFalse((self.ready / "bundles" / film).exists())
+        self.assertFalse((self.output / film).exists())
+        shutil.rmtree(self.root / "shared/bin")
+        shutil.rmtree(self.output)
+        self.output.mkdir()
+        self.check()
+        build.place_helpers(self.output, self.ready)
+        self.assertFalse((self.output / film).exists())
+        self.assertEqual((self.output / "Photos_PhotoCore.resources/asset.txt").read_text(), "one")
+
     def test_windows_drops_a_removed_resource_after_rebuilding_all_helpers(self):
         self.shared_windows_build()
         (self.root / "packages/Films/Sources/FilmService/asset.txt").unlink()
         shutil.rmtree(self.root / "shared/bin/Films_FilmService.bundle")
         self.write("packages/Loom/Sources/Bytes/code.swift", "two")
         self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+        self.assertFalse((self.output / "Films_FilmService.bundle").exists())
         shutil.rmtree(self.output)
         self.output.mkdir()
         self.check()
@@ -514,6 +571,7 @@ class BuildTests(unittest.TestCase):
 
     def test_the_resources_of_a_program_come_with_it(self):
         with patch.object(build, "SYSTEM", "Windows"), patch.object(build, "copy_swift_runtime", lambda output: None), patch.object(build, "short_folder", return_value=contextlib.nullcontext([])):
+            self.write("packages/Films/Sources/FilmService/asset.txt", "one")
             self.write("packages/Films/bin/Films_FilmService.bundle/words.txt", "one")
             self.helpers()
             copied = self.output / "Films_FilmService.bundle/words.txt"

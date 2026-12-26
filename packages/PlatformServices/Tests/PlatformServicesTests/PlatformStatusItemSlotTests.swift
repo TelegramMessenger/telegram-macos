@@ -5,26 +5,15 @@ final class PlatformStatusItemSlotTests: XCTestCase {
     private let recorder = Recorder()
     private lazy var slot = recorder.slot()
     private final class Recorder {
-        final class Item: PlatformStatusItem {
-            let id: Int
-            let recorder: Recorder
-
-            init(id: Int, recorder: Recorder) {
-                self.id = id
-                self.recorder = recorder
-            }
-
-            func remove() { recorder.events.append("remove \(id)") }
-        }
-
         var events: [String] = []
         var supported = true
 
         func slot() -> PlatformStatusItemSlot {
             PlatformStatusItemSlot { [unowned self] in
                 guard self.supported else { return nil }
-                self.events.append("create \(self.events.count / 2 + 1)")
-                return Item(id: self.events.count / 2 + 1, recorder: self)
+                let id = self.events.count / 2 + 1
+                self.events.append("create \(id)")
+                return StatusItemFixture { self.events.append("remove \(id)") }
             }
         }
     }

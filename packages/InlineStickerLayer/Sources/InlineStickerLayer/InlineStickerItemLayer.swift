@@ -378,9 +378,9 @@ public final class InlineStickerItemLayer : SimpleLayer {
         })
     }
 
-    public init(account: Account, file: TelegramMediaFile, size: CGSize, playPolicy: LottiePlayPolicy = .loop, aspectFilled: Bool = false, getColors:((TelegramMediaFile)->[LottieColor])? = nil, shimmerColor: Shimmer = Shimmer(), textColor: PlatformColor = theme.colors.accent, ignorePreview: Bool = false, synchronyous: Bool = false, isSelected: Bool = false, uniqueStarAnimation: PlatformColor? = nil, contentDidUpdate:((LoomPixelImage)->Void)? = nil, fetchMode: FetchMode = .always) {
+    public init(account: Account, file: TelegramMediaFile, size: CGSize, playPolicy: LottiePlayPolicy = .loop, aspectFilled: Bool = false, fitContents: Bool = false, getColors:((TelegramMediaFile)->[LottieColor])? = nil, shimmerColor: Shimmer = Shimmer(), textColor: PlatformColor = theme.colors.accent, ignorePreview: Bool = false, synchronyous: Bool = false, isSelected: Bool = false, uniqueStarAnimation: PlatformColor? = nil, contentDidUpdate:((LoomPixelImage)->Void)? = nil, fetchMode: FetchMode = .always) {
         self.aspectFilled = aspectFilled
-        self.fitContents = false
+        self.fitContents = fitContents
         self.account = account
         self.playPolicy = playPolicy
         self.getColors = getColors

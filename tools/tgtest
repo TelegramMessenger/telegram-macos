@@ -204,6 +204,9 @@ def run_package(package, classes, workers, serial, retry, scratch):
         if not executed:
             print("%s: no requested tests executed" % name)
             return False
+    elif not results:
+        print("%s: no reported test cases, see %s" % (name, log_path))
+        return False
     if not failed:
         return True
     if not retry:

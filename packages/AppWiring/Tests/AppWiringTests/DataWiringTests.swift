@@ -101,6 +101,30 @@ final class DataWiringTests: WiringTestCase {
         stop()
     }
 
+    func testTheProxyPagesAddChangeAndRemoveAServer() throws {
+        let context = try account(), arguments = LoomScreenArguments(account: context), page = try XCTUnwrap(ProxyConnections(arguments)), offer = try XCTUnwrap(ProxyOffer(arguments))
+        var settings: [Value?] = [], rows: [LoomRecord] = [], saved = 0
+        let call = LoomCall(trust: .app) { name, _ in saved += name == "saved" ? 1 : 0 }
+        func fields(_ value: Value) -> LoomRecord { if case let .record(fields) = value { fields } else { [:] } }
+        let stops = [page.observe(try XCTUnwrap(LoomReadRequest(.proxySettings, [])), call: call) { value in settings = ["enabled", "calls"].map { fields(value)[$0] } },
+                     page.observe(try XCTUnwrap(LoomReadRequest(.proxyServers, [])), call: call) { rows = fields($0)["saved"]?.asList?.map(fields) ?? [] }]
+        defer { stops.forEach { $0() } }
+        func perform(_ host: any LoomAppDataHost, _ action: LoomAppDataAction, _ values: [Value]) throws { host.perform(try XCTUnwrap(LoomActionRequest(action, values)), call: call) }
+        func shows(_ ports: [Value], active: Value?) -> Bool { rows.map { $0["port"] } == ports && rows.first { $0["active"] == true }?["port"] == active }
+        try perform(offer, .addProxy, [["kind": "socks5", "host": "127.0.0.1", "port": 1]])
+        waitUntil("The server of a link is added and used") { shows([1], active: 1) && settings == [true, false] }
+        for (old, port) in [(nil, "2"), (ProxyServerSettings(host: "127.0.0.1", port: 1, connection: .socks5(username: nil, password: nil)), "3")] as [(ProxyServerSettings?, String)] {
+            let editor = try XCTUnwrap(ProxyEditorDraft(LoomScreenArguments(account: context, native: old.map { ["settings": $0] } ?? [:])))
+            try perform(editor, .saveProxy, ["socks5", "127.0.0.1", .string(port), .null, false])
+        }
+        waitUntil("A new server is used, a changed one keeps its place") { shows([3, 2], active: 2) && saved == 2 }
+        try perform(page, .connectProxy, [try XCTUnwrap(rows[0]["id"])])
+        waitUntil("The chosen server is used") { shows([3, 2], active: 3) }
+        try perform(page, .removeProxy, [try XCTUnwrap(rows[0]["id"])])
+        try perform(page, .proxyForCalls, [true])
+        waitUntil("Without the server in use the proxy is off") { shows([2], active: nil) && settings == [false, true] }
+    }
+
     func testTheLanguagePageShowsAndChangesWhatIsStored() throws {
         let context = try account(), mirrored = FastSettings.rightToLeftInterfaceEnabled
         defer { FastSettings.rightToLeftInterfaceEnabled = mirrored }

@@ -55,7 +55,7 @@ final class GalleryVideoPlayback {
     private var viewportSize: NSSize = NSMakeSize(640, 360)
     private var lastControlsPanelRect: (rect: NSRect, viewport: NSSize)?
     private var pipWindowDragOrigin: NSPoint?
-    private var reports: [String: (Value) -> Void] = [:]
+    private let adReport = MetaDisposable()
     private var adMenuToken: UUID?
 
     weak var loomView: LoomView?
@@ -80,6 +80,7 @@ final class GalleryVideoPlayback {
     deinit {
         adMaxTimer?.invalidate()
         adClockTimer?.invalidate()
+        adReport.dispose()
     }
 
     func attach(_ view: LoomView?) {
@@ -183,12 +184,12 @@ final class GalleryVideoPlayback {
             let origin = pipWindowDragOrigin ?? window.frame.origin
             window.setFrameOrigin(NSPoint(x: origin.x + CGFloat(dx), y: origin.y - CGFloat(dy)))
             pipWindowDragOrigin = args[2].isTruthy ? nil : origin
-        case "reportPage":
-            guard args.count == 2, let generation = args[0].asInt, adMenuClock.isCurrentAd(generation) else { return }
-            presentReport(args[1])
-        case "reportOption":
-            guard args.count == 2 else { return }
-            reports.removeValue(forKey: args[0].text)?(args[1])
+        case "reportAd":
+            guard let message = adMessage, let id = message.adAttribute?.opaqueId, let view = loomView else { return }
+            let arguments = adArguments
+            let report = AppActions.perform(.featureReportAd, context, ({ [weak self] in self?.currentWindow() }, id, { arguments?.removeAd(message, false, false) })) ?? .complete()
+            view.publish("reportingAd", .bool(true))
+            adReport.set((report |> afterDisposed { [weak view] in view?.publish("reportingAd", .bool(false)) }).start())
         default: break
         }
     }
@@ -290,6 +291,7 @@ final class GalleryVideoPlayback {
     func setAd(message: Message?, arguments: SVideoAdsArguments?) {
         adMaxTimer?.invalidate()
         adMaxTimer = nil
+        adReport.set(nil)
         adMessage = message
         adArguments = arguments
         guard let message else {
@@ -444,43 +446,6 @@ final class GalleryVideoPlayback {
         var changes = changes
         changes["adClock"] = .double(now)
         set(changes)
-    }
-
-    private static func reportPage(_ value: Value, title: String) -> SponsoredReportPage? {
-        guard case let .record(page) = value, case let .list(options) = page["options"] else { return nil }
-        return SponsoredReportPage(title: title, options: options.compactMap { option in
-            guard case let .record(item) = option, let text = item["text"]?.asString,
-                  let id = item["id"]?.asString, let bytes = Data(base64Encoded: id) else { return nil }
-            return SponsoredReportOption(text: text, id: bytes)
-        })
-    }
-
-    private func presentReport(_ value: Value) {
-        guard let message = adMessage, let id = message.adAttribute?.opaqueId.base64EncodedString(), let window = currentWindow(),
-              case let .record(fields) = value, let title = fields["title"]?.asString,
-              let page = Self.reportPage(value, title: L.chatMessage.sponsoredReportOptionTitle) else { return }
-        let arguments = adArguments
-        AppActions.perform(.featureShowSponsoredReport, context, (
-            window, title, L.chatMessage.sponsoredReportLearnMore, L.chatMessage.sponsoredReport, page,
-            { [weak self] report in
-                Signal<SponsoredReportPage?, NoError> { [weak self] subscriber in
-                    guard let self, let view = self.loomView else { subscriber.putCompletion(); return EmptyDisposable }
-                    let request = UUID().uuidString
-                    self.reports[request] = { result in
-                        if result == "reported" {
-                            LoomAppUI.toast(L.chatMessage.sponsoredReportSuccess, for: window)
-                            arguments?.removeAd(message, false, false)
-                        }
-                        subscriber.putNext(Self.reportPage(result, title: report.text))
-                        subscriber.putCompletion()
-                    }
-                    _ = view.handle("reportOption", [.string(request), .string(id), .string(report.id.base64EncodedString())])
-                    return ActionDisposable { [weak self] in
-                        Queue.mainQueue().async { [weak self] in self?.reports.removeValue(forKey: request) }
-                    }
-                } |> runOn(.mainQueue())
-            }
-        ))
     }
 
     private func currentWindow() -> PlatformWindow? {

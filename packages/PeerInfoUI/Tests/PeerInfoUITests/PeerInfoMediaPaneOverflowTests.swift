@@ -50,15 +50,8 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
         func top(_ view: LoomHostedView) -> CGFloat { view.convert(view.bounds, to: pageView).minY }
         let paneTop = top(block.paneView)
         XCTAssertEqual(paneTop, 300, accuracy: 0.5)
-        var visibleTop = -CGFloat.infinity
-        var current: LoomHostedView? = block.paneView
-        while let ancestor = current, ancestor !== pageView {
-            if ancestor.clipsContent {
-                visibleTop = max(visibleTop, top(ancestor))
-            }
-            current = ancestor.superview
-        }
-        XCTAssertLessThanOrEqual(visibleTop, paneTop - 64)
+        let ancestors = sequence(first: block.paneView, next: { $0.superview }).prefix { $0 !== pageView }
+        XCTAssertTrue(ancestors.allSatisfy { !$0.clipsContent || top($0) <= paneTop - 64 })
     }
 
     func testPinnedPaneStaysPinnedWhenARowAboveItChangesHeight() throws {
@@ -71,7 +64,15 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
         page.peerInfoMerge(peerInfoInsert([row, pane]))
         try XCTUnwrap(page.screen?.loomView).updateNow()
         func paneTop() -> CGFloat { page.rectOf(index: 1).minY - page.liveDocumentOffset.y }
+        let inner = block.screen, wheel = try XCTUnwrap(wheelNotch.platformEvent)
+        inner.set("rows", .list([.record(["id": .int(1), "media": .string("long"), "height": .int(3000)])]))
+        inner.loomView?.updateNow()
+        block.currentMainPage?(inner, false, false)
+        XCTAssertEqual(page.screen?.pageExternalScroll?(wheel), false)
         page.peerInfoScroll(toY: 236)
+        let before = inner.pageOffset.y
+        XCTAssertEqual(page.screen?.pageExternalScroll?(wheel), true)
+        XCTAssertGreaterThan(inner.pageOffset.y, before)
         XCTAssertEqual(paneTop(), 64, accuracy: 0.5)
         var seen: [CGFloat] = []
         page.addScroll(listener: TableScrollListener { _ in seen.append(paneTop()) })
@@ -84,8 +85,7 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
             page.peerInfoMerge(PeerInfoTransition(deleted: [], inserted: [], updated: [(0, StubHostedRow(1, height: height, width: 480))]))
             XCTAssertEqual(paneTop(), 64, accuracy: 0.5, "merge \(height)")
         }
-        XCTAssertFalse(seen.isEmpty)
-        XCTAssertTrue(seen.allSatisfy { abs($0 - 64) < 0.5 }, "\(seen)")
+        XCTAssertTrue(!seen.isEmpty && seen.allSatisfy { abs($0 - 64) < 0.5 }, "\(seen)")
         page.peerInfoScroll(toY: 100)
         page.peerInfoMerge(PeerInfoTransition(deleted: [], inserted: [], updated: [(0, StubHostedRow(1, height: 400, width: 480))]))
         XCTAssertEqual(page.liveDocumentOffset.y, 100, accuracy: 0.5)

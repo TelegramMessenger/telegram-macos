@@ -91,15 +91,17 @@ final class PeerInfoPageMediaPaneControl: LoomHostProvider {
                 }
             }
         }
-        table?.pageExternalScroll = { [weak self, weak table] event in
-            guard let self, let page = self.page, let block = self.block else { return false }
-            let inner = table.map { $0.pageOffset.y + $0.pageInsets.top } ?? 0
-            let scroll = PeerMediaPaneScroll(isPinned: self.isPinned, innerOffset: inner, delta: event.scrollingDeltaY, holdsPane: block.unableToHide)
-            self.scrollingInner = scroll.target == .inner
-            guard scroll.target == .outer else { return false }
-            if scroll.pinsOuter { self.pin() }
-            page.peerInfoScrollWheel(event)
-            return true
-        }
+        table?.pageExternalScroll = { [weak self, weak table] in self?.handsOver($0, table, to: .outer) == true }
+        page?.screen?.pageExternalScroll = { [weak self, weak table] in self?.handsOver($0, table, to: .inner) == true }
+    }
+
+    private func handsOver(_ event: PlatformInputEvent, _ table: LoomScreenController?, to target: PeerMediaPaneScroll.Target) -> Bool {
+        guard let page, let block, let table, !paneScreen.view.isHidden else { return false }
+        let scroll = PeerMediaPaneScroll(isPinned: isPinned, innerOffset: table.pageOffset.y + table.pageInsets.top, delta: event.scrollingDeltaY, holdsPane: block.unableToHide)
+        scrollingInner = scroll.target == .inner
+        if scroll.pinsOuter { pin() }
+        guard scroll.target == target else { return false }
+        (target == .inner ? table : page.screen)?.pageScrollWheel(with: event)
+        return true
     }
 }

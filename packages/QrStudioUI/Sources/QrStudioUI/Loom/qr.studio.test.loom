@@ -23,6 +23,21 @@ test "card and sheet dimensions match base fixtures across screen heights" {
     expect(element("sheet").frame.height == 352)
 }
 
+test "without gifts the whole button is in the panel and a low window scrolls to it" {
+    set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "telegram", "screenHeight": 740, "baseColor": "#1c1d1e", "isLight": false, "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "fillColors": [], "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "selectedThemeId": "", "paletteKind": "", "paletteId": nil, "backdropId": nil, "hasThemeId": false, "giftId": "", "themes": [], "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false])
+    tap("tab-gift")
+    advance(600)
+    expect(element("sheet").frame.y + element("sheet").frame.height - element("browse-gifts").frame.y - 40 >= 12)
+    expect(element("browse-gifts").frame.height == 40)
+    set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "username": "telegram", "screenHeight": 560, "baseColor": "#1c1d1e", "isLight": false, "ink": "#050506", "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863], "panelIsDark": false, "cardBounce": 0, "cardAnimates": false, "scale": 2, "usernameSpans": [], "usernameX": 0, "usernameY": 0, "usernameW": 0, "usernameH": 0, "usernameSlot": 0, "fillColors": [], "codeRemoveFee": false, "codeExpires": false, "lookKind": "color", "selectedThemeId": "", "paletteKind": "", "paletteId": nil, "backdropId": nil, "hasThemeId": false, "giftId": "", "themes": [], "palettes": [], "giftsLoaded": true, "gifts": [], "temporary": false])
+    advance(600)
+    expect(element("browse-gifts").frame.height == 40)
+    expect(element("browse-gifts").visible == false)
+    scroll(to: 400, id: "gifts-empty")
+    expect(element("browse-gifts").visible)
+    expect(element("sheet").frame.y + element("sheet").frame.height - element("browse-gifts").frame.y - 40 >= 0)
+}
+
 test "paid and expiring labels share geometry with the burn artwork" {
     set(data: ["ready": true, "canEdit": true, "hasPaidPrice": true, "screenHeight": 740])
     set(fee: ["price": 50, "removeFee": false, "expires": false, "remaining": 0, "scale": 2, "isLight": false])

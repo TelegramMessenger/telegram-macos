@@ -1,0 +1,63 @@
+use std::fmt::Write as _;
+use telegram_images::pdf_scan::{self, Filter, PdfStreamScan};
+
+pub fn fnv(bytes: &[u8]) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &byte in bytes {
+        hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{hash:x}")
+}
+
+pub fn decode(text: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len() / 2);
+    let mut rest = text.as_bytes();
+    while !rest.is_empty() {
+        if rest[0] == b'z' {
+            let end = rest.iter().position(|&byte| byte == b'.').unwrap();
+            let count: usize = std::str::from_utf8(&rest[1..end]).unwrap().parse().unwrap();
+            out.resize(out.len() + count, 0);
+            rest = &rest[end + 1..];
+        } else {
+            out.push(u8::from_str_radix(std::str::from_utf8(&rest[..2]).unwrap(), 16).unwrap());
+            rest = &rest[2..];
+        }
+    }
+    out
+}
+
+fn scan_line(data: &[u8]) -> String {
+    let hides = u8::from(pdf_scan::hides_filter(data));
+    let Some(scan) = PdfStreamScan::parse(data) else { return format!("!{hides}") };
+    let mut hidden = data.to_vec();
+    scan.hide(&mut hidden);
+    let mut out = format!("{hides} {}:{}", hidden.len(), fnv(&hidden));
+    for &structure in &scan.structures {
+        let filter = match structure.filter {
+            Filter::None => "n",
+            Filter::Flate => "f",
+            Filter::Other => "o",
+        };
+        let length = structure.length.map_or_else(|| "-".to_string(), |length| length.to_string());
+        let _ = write!(out, " {}:{filter}:{length}:{}", structure.start, pdf_scan::encoded_bytes(structure, data));
+    }
+    out.push_str(" |");
+    let step = (data.len() / 61).max(1);
+    let mut from = 0;
+    while from < data.len() {
+        let to = data.len().min(from + step);
+        if scan.hides(from..to) {
+            let _ = write!(out, "{from} ");
+        }
+        from += step;
+    }
+    out
+}
+
+pub fn answer(line: &str) -> String {
+    let parts: Vec<&str> = line.split(' ').collect();
+    match parts[0] {
+        "scan" => scan_line(&decode(parts[1])),
+        other => panic!("mode {other}"),
+    }
+}

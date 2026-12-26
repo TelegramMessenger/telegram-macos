@@ -111,7 +111,6 @@ enum LoomAppDataInstall {
                 return ["assistantTab": assistantTab, "plugins": plugins, "loomDeveloper": DeveloperLoomTools.showsInGeneralSettings]
             },
             sendKeyChanged: { Analytics.shared.send(AnalyticsEvents.settingsChange(.chatSendWith($0 == "cmd_enter" ? .cmdEnter : .enter))) },
-            proxy: .settings,
             skins: AppData.skins,
             speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked, lockdown: LockdownDialogsLoomScreens.settings { AppCall.window($0) },
             confirmSlider: LockdownDialogsLoomScreens.sliderHooks, modelViewer: ModelPreviewLoomScreens.perform

@@ -1,3 +1,4 @@
+import EmojiCatalog
 import Foundation
 import LoomCore
 import LoomTelegramAPI
@@ -46,6 +47,25 @@ struct LoomAppDataRecords {
         guard let packed = Int64(value), (0..<(1 << 59)).contains(packed) else { return nil }
         return PeerId(packed)
     }
+    static func stickerPack(_ info: StickerPackCollectionInfo, topItem: StickerPackItem?, stored: Int32, installed: Bool?, files: inout [TelegramMediaFile]) -> Value {
+        var thumbnailName = ""
+        if let file = info.thumbnailFile(topItem: topItem) {
+            files.append(file)
+            thumbnailName = file.stickerName
+        }
+        var fields: [String: Value] = [
+            "id": .string(String(info.id.id)),
+            "title": .string(info.title),
+            "shortName": .string(info.shortName),
+            "count": .int(Int(info.count == 0 ? stored : info.count)),
+            "stored": .int(Int(stored)),
+            "thumbnail": .string(thumbnailName),
+            "official": .bool(info.flags.contains(.isOfficial)),
+        ]
+        if let installed { fields["installed"] = .bool(installed) }
+        return .record(LoomRecord(fields))
+    }
+
     func namedPeer(_ peer: EnginePeer, id: Int64, fields: [String: Value] = [:]) -> Value { LoomAppDataInviteRecords.peerName(peer, id: id, avatar: peer.id.avatarName, fields: fields) }
     static func name(_ peer: EnginePeer?) -> Value { peer.map { LoomAppDataInviteRecords.peerName($0, id: $0.id.toInt64(), avatar: nil, fields: [:]) } ?? .null }
     func peer(_ peer: EnginePeer, presence: EnginePeer.Presence?, contact: Bool = false, enrich: (inout LoomRecord) -> Void = { _ in }) -> Value {
@@ -167,10 +187,13 @@ struct LoomAppDataRecords {
         }
         return .record(fields)
     }
+    static func usernameItems(_ names: [TelegramPeerUsername]) -> Value {
+        .list(names.map { item in
+            ["username": .string(item.username), "active": .bool(item.flags.contains(.isActive)), "editable": .bool(item.flags.contains(.isEditable))]
+        })
+    }
     static func usernames(_ peer: EnginePeer) -> Value {
-        .record(["username": .optionalString(peer.addressName), "items": .list(peer.usernames.map { item in
-                .record(["username": .string(item.username), "active": .bool(item.flags.contains(.isActive)), "editable": .bool(item.flags.contains(.isEditable))])
-            })])
+        ["username": .optionalString(peer.addressName), "items": usernameItems(peer.usernames)]
     }
     static func starRating(_ data: CachedUserData?) -> Value {
         guard let data, let rating = data.starRating else { return .null }
@@ -277,12 +300,6 @@ struct LoomAppDataRecords {
             "flag": .string(country.hidden ? "" : flag), "countryCodes": .list(country.countryCodes.map { code in
                 .record(["code": .string(code.code), "patterns": .list(code.patterns.map(Value.string)), "prefixes": .list(code.prefixes.map(Value.string))])
             })])
-    }
-    static func stickerPackThumbnail(_ info: StickerPackCollectionInfo, topItem: StickerPackItem?, preview: Bool = false) -> TelegramMediaFile? {
-        LoomStickerPackRecords.thumbnail(info, topItem: topItem, preview: preview)
-    }
-    static func stickerPack(_ info: StickerPackCollectionInfo, topItem: StickerPackItem?, stored: Int32, installed: Bool?, files: inout [TelegramMediaFile]) -> Value {
-        LoomStickerPackRecords.pack(info, topItem: topItem, stored: stored, installed: installed, name: \.stickerName, files: &files)
     }
     static func json(_ value: Any?, depth: Int) -> Value {
         guard depth < 8, let value else { return .null }

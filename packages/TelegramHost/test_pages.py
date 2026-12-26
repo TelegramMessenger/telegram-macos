@@ -307,17 +307,50 @@ final class Other {
                 lines.append("page-end")
             return program.follow(None, Pipe(*lines), batch)
 
+        report = self.page_report("abc", start)
+        self.assertIn("| Said at the start | day warning; first warning; night warning; retry warning |", report)
+        self.assertIn("| Actions of `navigate.*` that only show a message | `open`, `share` |", report)
+        self.assertIn("| App actions that nobody registers | `a.unset` |", report)
+
+    def page_report(self, names, start):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "pages.md"
             arguments = ["pages.py", "--program", "Telegram", "--jobs", "1", "--output", str(output)]
             with patch.object(sys, "argv", arguments), patch.object(pages, "Code", Code), \
-                    patch.object(pages, "registry", return_value={name: {"id": name} for name in "abc"}), \
+                    patch.object(pages, "registry", return_value={name: {"id": name} for name in names}), \
                     patch.object(pages, "documents", return_value={}), patch.object(pages.Program, "start", start):
                 pages.main()
-            report = output.read_text(encoding="utf-8")
-        self.assertIn("| Said at the start | day warning; first warning; night warning; retry warning |", report)
-        self.assertIn("| Actions of `navigate.*` that only show a message | `open`, `share` |", report)
-        self.assertIn("| App actions that nobody registers | `a.unset` |", report)
+            return output.read_text(encoding="utf-8")
+
+    def test_retry_keeps_findings_by_theme_but_compares_only_the_latest_attempt(self):
+        attempts = {"day": 0, "night": 0}
+
+        def start(program, batch):
+            attempts[program.theme] += 1
+            first = attempts[program.theme] == 1 and program.theme == "day"
+            lines = ["page-opens a"]
+            if first:
+                lines += ["page-action ui.missing", "error failed to refresh"]
+            lines += [shown("a", 0 if first else 1), "page-closed a", "page-end"]
+            return program.follow(None, Pipe(*lines), batch)
+
+        report = self.page_report("a", start)
+        self.assertEqual(attempts, {"day": 2, "night": 2})
+        self.assertIn("| `a` (day) | yes | one text: “A” |  |  | `ui.missing` | error failed to refresh |", report)
+        self.assertIn("| `a` (night) | yes | one text: “A” |  |  |  |  |", report)
+
+    def test_three_attempts_keep_unique_actions_and_the_first_four_sorted_errors(self):
+        attempts = iter(("b", "c", "a"))
+
+        def start(program, batch):
+            lines = ["page-opens a"]
+            if program.theme == "day":
+                key = next(attempts)
+                lines += ["page-action shared", "page-action " + key, "error d", "error z", "error " + key]
+            return program.follow(None, Pipe(*lines, shown("a"), "page-closed a", "page-end"), batch)
+
+        report = self.page_report("a", start)
+        self.assertIn("| `a` (day) | yes | 2 texts |  |  | `a`, `b`, `c`, `shared` | error a; error b; error c; error d |", report)
 
     def test_the_table_separates_gaps_from_what_the_caller_gives(self):
         lines = ["page-opens a", shown("a", missing=["app.row", "account.add"]), "page-action a.unset", "page-closed a", "page-opens b", shown("b", 0, ["app.list"]), "page-closed b", "page-opens c", shown("c", 0), "page-closed c", "page-end"]
@@ -327,6 +360,38 @@ final class Other {
         self.assertIn("| `b` | yes | **empty**, nothing from `app.list` |", text)
         self.assertIn("| `c` | yes | empty without its caller |", text)
         self.assertIn("| App actions that nobody registers | `a.unset` |", text)
+
+    def test_the_table_looks_up_each_function_once_per_report(self):
+        def results(extra):
+            return self.follow("page-opens a", shown("a", missing=["app.row", "mac.row", "app.row", *extra]), "page-closed a",
+                               "page-opens b", shown("b", missing=["mac.row", "other.row"]), "page-closed b", "page-end")[0].results
+
+        headers = {name: {"id": name} for name in "ab"}
+        runs = {"day": results(["new.row"]), "night": results([])}
+        places = {"app.row": ("caller", "ChatUI"), "mac.row": ("mac", "Install.swift"),
+                  "other.row": ("package", "OtherUI"), "new.row": ("nowhere", "")}
+        code = Code()
+        with patch.object(code, "place", side_effect=places.__getitem__) as lookup:
+            text = pages.table(headers, {}, runs, {}, code)
+            self.assertIn("| `a` (day) | yes | 2 texts | `mac.row`, `new.row` | `app.row` |", text)
+            self.assertIn("| `a` (night) | yes | 2 texts | `mac.row` | `app.row` |", text)
+            self.assertIn("| `mac.row` | only in the Mac app: `Install.swift` | 2: `a`, `b` |", text)
+            self.assertIn("| `other.row` | `OtherUI`, which this program doesn't link | 1: `b` |", text)
+            self.assertIn("| `new.row` | nowhere | 1: `a` |", text)
+            self.assertCountEqual([call.args[0] for call in lookup.call_args_list], places)
+            lookup.reset_mock()
+            places["new.row"] = ("caller", "NewUI")
+            text = pages.table(headers, {}, runs, {}, code)
+            self.assertIn("| `a` (day) | yes | 2 texts | `mac.row` | `app.row`, `new.row` |", text)
+            self.assertNotIn("| `new.row` | nowhere |", text)
+            self.assertCountEqual([call.args[0] for call in lookup.call_args_list], places)
+
+    def test_pages_without_missing_functions_need_no_lookup(self):
+        code = SimpleNamespace(unset=Code().unset)
+        results = self.follow("page-opens a", shown("a"), "page-closed a", "page-end")[0].results
+        self.assertIn("| `a` | yes | 2 texts |", pages.table({"a": {}}, {}, {"day": results}, {}, code))
+        del results["a"]["missing"]
+        self.assertEqual(pages.row(results["a"], {}, "", code)[2:4], ([], []))
 
     def test_empty_text_leaves_do_not_hide_missing_data(self):
         def event(name, kinds, texts, silent=(), answered=()):
@@ -348,6 +413,31 @@ final class Other {
             with self.subTest(page=name):
                 self.assertIn(f"| `{name}` | yes | {expected} |", table)
         self.assertIn("2 are empty although they ask for data, and 1 are parts", table)
+
+    def test_the_table_names_the_texts_that_speak_of_the_mac(self):
+        def results(**texts):
+            shows = {name: json.dumps({"kinds": {"text": len(found)}, "count": len(found), "texts": found, "silent": [], "answered": []}) for name, found in texts.items()}
+            return self.follow(*(line for name, page in shows.items() for line in ("page-opens " + name, "page-shown " + page, "page-closed " + name)), "page-end")[0].results
+        long = "Your passkey is kept on this computer, and not in a place far away from here. " * 2 + "Look in your iCloud"
+        runs = {"day": results(a=["Unlock with Touch ID", "Machine"], b=[long]), "night": results(a=["Unlock with Touch ID", "Machine"], b=["Unlock with Touch ID"])}
+        for system, named in (("win32", True), ("linux", True), ("darwin", False)):
+            with self.subTest(system=system), patch.object(pages.sys, "platform", system):
+                text = pages.table({name: {"id": name} for name in "ab"}, {}, runs, {}, Code())
+                self.assertEqual("| Unlock with Touch ID | 2: `a`, `b` |" in text, named)
+                self.assertEqual(f"| {long} | 1: `b` |" in text, named)
+                self.assertNotIn("| Machine |", text)
+                self.assertNotIn(long + "”", text)
+
+    def test_the_list_of_pages_has_one_line_for_each_page_on_every_system(self):
+        requests, lists = [{"id": "a"}, {"id": "b"}], []
+
+        def launch(command, **_):
+            lists.append(Path(command[command.index("--pages") + 1]).read_bytes())
+            return SimpleNamespace(stderr=[], poll=lambda: 0, wait=lambda timeout=None: 0)
+        program = pages.Program("Telegram", "day", requests, 30)
+        with patch.object(pages.subprocess, "Popen", side_effect=launch), patch.object(program, "follow", return_value=0):
+            program.start(requests)
+        self.assertEqual(lists, [b'{"id": "a"}\n{"id": "b"}\n'])
 
     def test_the_summary_counts_each_appearance_with_different_outcomes(self):
         day = self.follow(*(line for name in "abcde" for line in ("page-opens " + name, shown(name), "page-closed " + name)), "page-end")[0].results

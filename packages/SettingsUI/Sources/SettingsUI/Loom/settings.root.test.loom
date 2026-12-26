@@ -364,6 +364,12 @@ test "keeps the QR button working in every folder sidebar layout" {
     expectCall("settingsRoot.open", args: ["headerQr"])
 }
 
+test "Edit and the QR button beside the title stand level with it" {
+    expect(abs(element("account-edit").frame.y + element("account-edit").frame.height / 2 - element("title").frame.y - element("title").frame.height / 2) < 1)
+    set(folders: ["sidebar": true, "count": 2, "firstIsAllChats": true])
+    expect(element("settings-search-toggle").exists || abs(element("account-qr-code").frame.y + element("account-qr-code").frame.height / 2 - element("title").frame.y - element("title").frame.height / 2) < 1)
+}
+
 test "opens the Passport notice when the account has Passport settings" {
     set(expandedPreferences: true)
     set(data: ["ready": true, "g": 1, "accounts": [], "header": ["user": ["firstName": "Ada"]], "hasPassport": true, "language": "English"])

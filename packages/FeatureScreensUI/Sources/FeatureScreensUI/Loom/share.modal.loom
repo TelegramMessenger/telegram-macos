@@ -374,10 +374,12 @@ on primary() {
     emit("doSubmit", "normal", 0, "sendButton")
 }
 
-on key(name, modifiers) {
+on key(name, modifiers, repeated) {
     let height = viewportHeight - headerHeight() - (showCaption() ? 50 : 0) - (preview ? 104 : 0)
     let step = pickerStep(name, query != "" || searchText != "" || tokenText != "", height, recipientHeight)
-    if step == 0 || count(modifiers ?? []) > 0 || (focusedField == "comment" && name != "down" && name != "up") {
+    if name == "return" && focusedField == "tokenField" && (query != "" || highlightedRow() != nil) {
+        if !repeated { emit("returnPressed") }
+    } else if step == 0 || count(modifiers ?? []) > 0 || (focusedField == "comment" && name != "down" && name != "up") {
         ui.pass()
     } else {
         if name == "home" || name == "end" { highlighted = "" }

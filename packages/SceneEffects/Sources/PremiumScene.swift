@@ -37,7 +37,7 @@ public final class PremiumScene: LoomHostProvider, LoomNativeAnimatedControl {
         guard let screen = LoomEmbeddedScreen(.bundled(id: "scene.premium." + document, bundle: .module), environment: environment, account: account,
                                               frame: CGRect(origin: .zero, size: element.frame.size),
                                               state: ["look": .string(name), "playback": .record(LoomRecord(options)), "replay": options["replay"] ?? .int(0), "canvas": options["canvasScale"] ?? .int(1),
-                                                      "opened": .double(ProcessInfo.processInfo.systemUptime)], prefetchImages: false) else { return nil }
+                                                      "opened": .double(LoomHostClock.now)], prefetchImages: false) else { return nil }
         self.screen = screen
         playback = options
         interactive = options["interactive"]?.isTruthy == true

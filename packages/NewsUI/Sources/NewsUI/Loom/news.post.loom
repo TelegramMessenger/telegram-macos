@@ -10,7 +10,7 @@ func newsBlockTransition(row) = row.reader ? "|fade/0.04" : newsFadeTransition(r
 func newsFeedTabTitles() = [l10n("News.Controller.ForYou"), l10n("News.Controller.Added")]
 func newsModeIcon(expanded) = expanded ? "theme:NewsCompact:text" : "theme:NewsExpanded:text"
 func newsModeLabel(expanded) = expanded ? l10n("News.Controller.Compact") : l10n("News.Controller.Expanded")
-func newsActiveIcon(icon, active) = active ? icon + "Active" : icon
+func newsActionIcon(name, active, color) = "theme:\(name):\(active ? color : "grayIcon")"
 func newsBurstPop(burst, id) = burst && id == "interesting" ? [1, 1.35, 0.9, 1] : []
 func newsBurstShake(burst, id) = burst && id == "notInterested" ? [0, -14, 11, -7, 4, 0] : []
 
@@ -253,7 +253,7 @@ component NewsPostBurst(row, b) {
 component NewsPostBarSegment(row, bar, id, icon, label, title, active, color, pad = 12) {
     let burst = newsBurstMatches(bar, id)
     ZStack(alignment: .topLeading) {
-        NewsBarButton(icon: newsActiveIcon(icon, active), tint: color, title: title, pad: pad, pop: newsBurstPop(burst, id), shake: newsBurstShake(burst, id), since: burst ? bar.burst.at : 0)
+        NewsBarButton(icon: newsActionIcon(icon, active, color), tint: color, title: title, pad: pad, pop: newsBurstPop(burst, id), shake: newsBurstShake(burst, id), since: burst ? bar.burst.at : 0)
             .accessibility(label, role: "button", value: active ? "1" : "0")
             .onTap {
                 if id == "forward" { emit("postMenu", ["forward", row.key]) } else { emit("newsSwipe", row.key, id) }
@@ -269,12 +269,12 @@ component NewsPostActions(row, bar, open = false) {
     let tr = "fade/0.18|fade/0.12"
     NewsReactionStrip {
         if bar.feedback && (open || !bar.share) {
-            NewsPostBarSegment(row: row, bar: bar, id: "interesting", icon: "theme:msg_emoji_like:grayIcon", label: l10n("News.PostRowItem.Interesting"), title: nil, active: bar.liked, color: "accent", pad: 9).transition(tr)
-            NewsPostBarSegment(row: row, bar: bar, id: "notInterested", icon: "theme:msg_emoji_dislike:grayIcon", label: l10n("News.PostRowItem.NotInterested"), title: nil, active: newsDislikeActive(row, bar), color: "red", pad: 9).transition(tr)
+            NewsPostBarSegment(row: row, bar: bar, id: "interesting", icon: "msg_emoji_like", label: l10n("News.PostRowItem.Interesting"), title: nil, active: bar.liked, color: "accent", pad: 9).transition(tr)
+            NewsPostBarSegment(row: row, bar: bar, id: "notInterested", icon: "msg_emoji_dislike", label: l10n("News.PostRowItem.NotInterested"), title: nil, active: newsDislikeActive(row, bar), color: "red", pad: 9).transition(tr)
             if bar.share { ColorFill(color: "separator").frame(width: 1, height: 14).transition(tr) }
         }
         if bar.share {
-            NewsPostBarSegment(row: row, bar: bar, id: "forward", icon: "theme:Icon_MessageActionPanelForward:grayIcon", label: l10n("Message.Context.Forward"), title: open ? bar.forwards : nil, active: false, color: "accent", pad: open ? 9 : 7)
+            NewsPostBarSegment(row: row, bar: bar, id: "forward", icon: "Icon_MessageActionPanelForward", label: l10n("Message.Context.Forward"), title: open ? bar.forwards : nil, active: false, color: "accent", pad: open ? 9 : 7)
         }
     }.animation(0.22)
         .onHover { emit("newsBarHover", row.key, hovering) }
@@ -294,7 +294,7 @@ component NewsPostActionItem(row, x, id, icon, count, active, color, label, tapp
     ZStack(alignment: .topLeading) {
         HStack(spacing: 4, alignment: .center) {
             ZStack(alignment: .center) {
-                Picture(name: newsActiveIcon(icon, active)).contentMode("fit").frame(width: 17, height: 17).crossfade(0.2)
+                Picture(name: newsActionIcon(icon, active, color)).contentMode("fit").frame(width: 17, height: 17).crossfade(0.2)
                     .keyframes(scale: newsBurstPop(burst, id), rotation: newsBurstShake(burst, id), duration: 0.5, since: burst ? x.bar.burst.at : 0, curve: "easeOut")
             }.frame(width: 17, height: 30)
             if count != nil {
@@ -325,17 +325,17 @@ component NewsPostActionRow(row, x, a) {
     let views = newsCompactCount(a.views)
     HStack(spacing: 20, alignment: .center) {
         if a.comments {
-            NewsPostActionItem(row: row, x: x, id: "comments", icon: "theme:Icon_ChannelComments_Bubble:grayIcon", count: newsCompactCount(a.commentCount), active: false, color: "accent", label: l10n("VoiceOver.Common.More"))
+            NewsPostActionItem(row: row, x: x, id: "comments", icon: "Icon_ChannelComments_Bubble", count: newsCompactCount(a.commentCount), active: false, color: "accent", label: l10n("VoiceOver.Common.More"))
         }
         if a.forward {
-            NewsPostActionItem(row: row, x: x, id: "forward", icon: "theme:Icon_MessageActionPanelForward:grayIcon", count: newsCompactCount(a.forwards), active: false, color: "green", label: l10n("Message.Context.Forward"))
+            NewsPostActionItem(row: row, x: x, id: "forward", icon: "Icon_MessageActionPanelForward", count: newsCompactCount(a.forwards), active: false, color: "green", label: l10n("Message.Context.Forward"))
         }
         if views != nil {
-            NewsPostActionItem(row: row, x: x, id: "views", icon: "theme:menu_statistics:grayIcon", count: views, active: false, color: "accent", label: views, tappable: false)
+            NewsPostActionItem(row: row, x: x, id: "views", icon: "menu_statistics", count: views, active: false, color: "accent", label: views, tappable: false)
         }
         if a.feedback {
-            NewsPostActionItem(row: row, x: x, id: "interesting", icon: "theme:msg_emoji_like:grayIcon", count: nil, active: a.liked, color: "accent", label: l10n("News.PostRowItem.Interesting"))
-            NewsPostActionItem(row: row, x: x, id: "notInterested", icon: "theme:msg_emoji_dislike:grayIcon", count: nil, active: newsDislikeActive(row, x.bar), color: "red", label: l10n("News.PostRowItem.NotInterested"))
+            NewsPostActionItem(row: row, x: x, id: "interesting", icon: "msg_emoji_like", count: nil, active: a.liked, color: "accent", label: l10n("News.PostRowItem.Interesting"))
+            NewsPostActionItem(row: row, x: x, id: "notInterested", icon: "msg_emoji_dislike", count: nil, active: newsDislikeActive(row, x.bar), color: "red", label: l10n("News.PostRowItem.NotInterested"))
         }
         Spacer()
     }.frame(width: x.columnW + 12, height: 30).margin(leading: 52, top: a.y - 3).id("news_post_actions_\(row.key)")

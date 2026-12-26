@@ -49,7 +49,7 @@ final class StartShared: AppShared, SharedAccountContextProtocol {
         }))
     }
 
-    func refreshTray() { tray.refresh() }
+    func refreshTray() { tray.platform.refresh() }
 
     func followDeviceName() { deviceName.set(followDeviceModel(activeAccounts) { $0.withUpdatedDeviceModelName($1) }) }
 
@@ -57,7 +57,7 @@ final class StartShared: AppShared, SharedAccountContextProtocol {
     func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) { tray.update(image, isTemplate: isTemplate) }
     override func baseSettingsChanged() {
         super.baseSettingsChanged()
-        tray.show(baseSettings.statusBar)
+        tray.platform.show(baseSettings.statusBar)
     }
 }
 

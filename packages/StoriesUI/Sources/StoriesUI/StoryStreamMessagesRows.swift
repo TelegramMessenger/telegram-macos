@@ -137,7 +137,7 @@ final class StoryStreamRowFactory {
         return .record([
             "id": .string(id), "title": .string(title.prefixWithDots(30)),
             "date": .int(Int(message.date)), "lifetime": .int(Int(message.lifetime)), "now": .int(Int(now)),
-            "scale": .double(System.backingScale), "live": .bool(message.id.space == .remote), "t0": .double(ProcessInfo.processInfo.systemUptime),
+            "scale": .double(System.backingScale), "live": .bool(message.id.space == .remote), "t0": .double(LoomHostClock.now),
             "color": .string(StoryStreamHex.rgba(color, alpha: 1)), "tint": .string(StoryStreamHex.rgba(color, alpha: 0.2)),
             "members": .string(StoryStreamHex.rgba(GroupCallTheme.membersColor, alpha: 0.5)),
             "av": avatar(message), "label": .string(title), "value": stars(amount)

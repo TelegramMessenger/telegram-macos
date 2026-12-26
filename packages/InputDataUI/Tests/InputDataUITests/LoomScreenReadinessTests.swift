@@ -12,22 +12,23 @@ final class LoomScreenReadinessTests: XCTestCase {
             nodes: [Node(kind: .text, props: [Prop(.text, .constant(.string("Notifications")))])],
             meta: ["ready": .string("prefs"), "readyWithoutTimeout": .bool(true)]
         )
-        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        return try LoomScreenController(.binary(document.encoded()), environment: environment)
+        return try LoomScreenController(.binary(document.encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
     }
 
     func testModalPresentsInTheTurnAfterReadinessUnlessClosed() throws {
         let window = UITestBootstrap.window(800, 600)
+        func takes(_ point: CGPoint) -> Bool { UITestBootstrap.event(.mouseDown, in: window, at: point).loomEvent.map { window.router.pointer($0, blocksSwipe: { false }) } == true }
         defer { window.close() }
         for closes in [false, true] {
-            let screen = try makeScreen(), modal = LoomScreenModal(screen)
+            let screen = try makeScreen(), modal = LoomScreenModal(screen), place = window.pointerLocation
             LoomScreens.present(modal, for: window, style: .sheet.animated(false))
+            XCTAssertTrue(takes(place) && !takes(CGPoint(x: place.x + 30, y: place.y)))
             screen.set("prefs", .bool(true))
             screen.loomView?.updateNow()
             XCTAssertNil(screen.view.window)
             if closes { modal.modal?.dismiss(.noneDelayed(duration: 0)) }
             RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-            XCTAssertEqual(screen.view.window == nil, closes)
+            XCTAssertTrue((screen.view.window == nil) == closes && !takes(place))
             modal.modal?.dismiss(.noneDelayed(duration: 0))
         }
     }
@@ -37,14 +38,12 @@ final class LoomScreenReadinessTests: XCTestCase {
         var ready = false
         let disposable = screen.ready.get().start(next: { ready = $0 })
         defer { disposable.dispose() }
-
         screen.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 300, height: 400))
         XCTAssertFalse(ready)
         let timeoutPassed = expectation(description: "Default readiness timeout passed")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { timeoutPassed.fulfill() }
         wait(for: [timeoutPassed], timeout: 2.0)
         XCTAssertFalse(ready)
-
         screen.set("prefs", .bool(true))
         screen.loomView?.updateNow()
         XCTAssertTrue(ready)

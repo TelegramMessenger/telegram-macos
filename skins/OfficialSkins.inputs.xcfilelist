@@ -463,6 +463,7 @@ $(SRCROOT)/skins/tdesktop/icons/accountCamera.svg
 $(SRCROOT)/skins/tdesktop/icons/accountColors.svg
 $(SRCROOT)/skins/tdesktop/icons/accountUsername.svg
 $(SRCROOT)/skins/tdesktop/icons/account_qr.svg
+$(SRCROOT)/skins/tdesktop/icons/arrowshape.turn.up.right.fill.svg
 $(SRCROOT)/skins/tdesktop/icons/call_direction.svg
 $(SRCROOT)/skins/tdesktop/icons/chatActions.svg
 $(SRCROOT)/skins/tdesktop/icons/chat_header_translate_actions.svg

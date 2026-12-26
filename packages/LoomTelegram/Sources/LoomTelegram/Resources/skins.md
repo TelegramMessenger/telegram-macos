@@ -160,6 +160,7 @@ The integer keys in `style.tokens` follow these ranges.
 | alertWidth, alertOptionsWidth | 280–480, 280–560 | Width of an alert, 280 and 350 by default; density doesn't scale them. `alerts.modal` measures its buttons and options and takes at least alertWidth, wider for long buttons, and up to alertOptionsWidth for long options |
 | bubbleRadius | 0–24 | Message bubble corner radius, 16 by default |
 | bubbleRadiusSmall | 0–24 | Corner radius on the side where a bubble touches a grouped neighbour, at most bubbleRadius, 8 by default |
+| bubbleLinkUnderline | 0–1 | 0 shows links in message bubbles without a line under them. A link in the same colour as the text keeps its line. 1 by default |
 | metaFontSize | 9–16 | Size of the time, edited mark, views and admin rank in bubbles, 11 by default |
 | nameFontWeight | 400–700 | Weight of the author name and the "via @bot" line at the top of a bubble: 400 regular, 500 medium (the default, from `chat.history.fonts`), 600 semibold, 700 bold |
 | bubblePadding | 4–24 | Horizontal text padding inside a message bubble, 11 by default |
