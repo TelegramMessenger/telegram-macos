@@ -23,17 +23,13 @@ final class GalleryPictureInPictureTests: XCTestCase {
 
     #if os(macOS)
     private final class FilmContext: TestAccountContext {
-        let chats: PrivateChats
+        let chats = try! PrivateChats()
         override var account: Account { chats.engine.account }
         override var engine: TelegramEngine { chats.engine }
-        init(_ chats: PrivateChats) {
-            self.chats = chats
-            super.init(window: TestWindow.make(CGSize(width: 400, height: 300)))
-        }
     }
 
     func testTheSmallWindowStartsWhereTheFilmWasAndTakesTheCorner() throws {
-        let chats = try PrivateChats(), context = FilmContext(chats)
+        let context = FilmContext(window: TestWindow.make(CGSize(width: 400, height: 300))), chats = context.chats
         defer { closeGalleryViewer(false); chats.close() }
         openGallery(context: context, .photos(context.peerId, stableId: 1), from: nil, nil)
         let gallery = try XCTUnwrap(viewer), panel = try XCTUnwrap(Platform.current.application.makeAuxiliaryWindow(.media, contentRect: .zero, title: ""))
