@@ -3,6 +3,7 @@ import Foundation
 import LottiePlayer
 import MediaPlayerAudio
 import PlatformServices
+import PlatformTestSupport
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -94,29 +95,6 @@ final class MediaPlayerWithoutOutputTests: XCTestCase {
         let picture = Picture()
         try playToTheEnd(seconds: 3, picture: picture)
         XCTAssertGreaterThanOrEqual(picture.shownUntil, 3)
-    }
-
-    private final class SleepWorkspace: DesktopWorkspace {
-        private let lock = NSLock()
-        private var handlers: [UUID: (PlatformWorkspaceEvent, () -> Void)] = [:]
-
-        init() { super.init(base: Platform.headless().workspace) }
-
-        func count(_ event: PlatformWorkspaceEvent) -> Int {
-            lock.withLock { handlers.values.filter { $0.0 == event }.count }
-        }
-
-        func fire(_ event: PlatformWorkspaceEvent) {
-            lock.withLock { handlers.values.filter { $0.0 == event }.map(\.1) }.forEach { $0() }
-        }
-
-        override func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
-            let id = UUID()
-            lock.withLock { handlers[id] = (event, handler) }
-            return PlatformBlockObservation { [weak self] in
-                _ = self?.lock.withLock { self?.handlers.removeValue(forKey: id) }
-            }
-        }
     }
 
     private func makePlayer(queue: Queue, status: ValuePromise<MediaPlayerStatus>, storage: Postbox, enableSound: Bool, video: Bool = true) -> MediaPlayerContext {

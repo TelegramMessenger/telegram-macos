@@ -10,7 +10,6 @@ import Darwin
 import CRT
 import WinSDK
 #endif
-import PlatformServices
 
 func setTestEnvironment(_ name: String, _ value: String?) {
     #if os(Windows)
@@ -18,43 +17,6 @@ func setTestEnvironment(_ name: String, _ value: String?) {
     #else
     if let value { setenv(name, value, 1) } else { unsetenv(name) }
     #endif
-}
-
-final class LocalTestNetwork: PlatformNetwork {
-    private(set) var handlers: [PlatformSessionHandlers] = []
-    private(set) var configurations: [URLSessionConfiguration] = []
-
-    func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
-        Platform.headless().network.observePath(on: queue, handler)
-    }
-
-    func session(_ configuration: URLSessionConfiguration, handlers: PlatformSessionHandlers) -> URLSession? {
-        self.handlers.append(handlers)
-        configurations.append(configuration)
-        return URLSession(configuration: configuration, delegate: Delegate(handlers), delegateQueue: .main)
-    }
-
-    private final class Delegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-        private let handlers: PlatformSessionHandlers
-
-        init(_ handlers: PlatformSessionHandlers) { self.handlers = handlers }
-
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            completionHandler(handlers.redirect(request))
-        }
-
-        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
-                        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-            completionHandler(handlers.respond(response) ? .allow : .cancel)
-        }
-
-        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-            if !handlers.receive(data) { dataTask.cancel() }
-        }
-
-        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) { handlers.complete(error) }
-    }
 }
 
 final class LocalTestServer: @unchecked Sendable {

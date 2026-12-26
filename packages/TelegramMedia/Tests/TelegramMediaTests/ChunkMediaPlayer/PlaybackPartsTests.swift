@@ -1,6 +1,7 @@
 import MediaDecodeXPC
 import MediaPlayerCore
 import PlatformServices
+import PlatformTestSupport
 import Postbox
 import SwiftSignalKit
 import XCTest

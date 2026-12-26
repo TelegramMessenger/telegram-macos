@@ -4,6 +4,7 @@ import FoundationNetworking
 #endif
 import LoomCore
 import PlatformServices
+import PlatformTestSupport
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -143,36 +144,4 @@ final class CardTokenTests: XCTestCase {
         let sent = try JSONSerialization.jsonObject(with: Data(try XCTUnwrap(Site.bodies.first).utf8)) as? [String: [String: String]]
         XCTAssertEqual(sent, ["card": ["number": "4242424242424242", "expiration_month": "03", "expiration_year": "30", "security_code": "123"]])
     }
-}
-
-private final class SessionNetwork: PlatformNetwork {
-    func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
-        PlatformBlockObservation {}
-    }
-
-    func session(_ configuration: URLSessionConfiguration, handlers: PlatformSessionHandlers) -> URLSession? {
-        URLSession(configuration: configuration, delegate: SessionDelegate(handlers), delegateQueue: .main)
-    }
-}
-
-private final class SessionDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    private let handlers: PlatformSessionHandlers
-
-    init(_ handlers: PlatformSessionHandlers) { self.handlers = handlers }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(handlers.redirect(request))
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
-                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        completionHandler(handlers.respond(response) ? .allow : .cancel)
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        if !handlers.receive(data) { dataTask.cancel() }
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) { handlers.complete(error) }
 }

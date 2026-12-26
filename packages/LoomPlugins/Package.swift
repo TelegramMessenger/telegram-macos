@@ -29,6 +29,7 @@ let core: [Target] = [
         "LoomPluginsTestSupport",
         .product(name: "ContentDigest", package: "BoundedInflate"),
         .product(name: "PlatformServices", package: "PlatformServices"),
+        .product(name: "PlatformTestSupport", package: "PlatformServices"),
         .product(name: "LoomAssetClient", package: "Loom"),
         .product(name: "LoomAssetCore", package: "Loom"),
         .product(name: "LoomAssetHelper", package: "LoomCompilerXPC"),

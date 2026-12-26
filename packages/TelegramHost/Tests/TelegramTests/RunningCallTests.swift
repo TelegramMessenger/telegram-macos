@@ -14,7 +14,7 @@ import TelegramMedia
 import ThemeTestSupport
 import XCTest
 
-final class RunningCallTests: XCTestCase, LoomWindowPresenter {
+final class RunningCallTests: AccountPageTestCase, LoomWindowPresenter {
     private static var start: TelegramStart?
     private var shown: [LoomPresentedWindow] = []
 
@@ -24,22 +24,7 @@ final class RunningCallTests: XCTestCase, LoomWindowPresenter {
     func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
     func setTitle(_ window: LoomPresentedWindow, _ title: String) {}
 
-    private func settles(_ isReady: () -> Bool) -> Bool {
-        let limit = Date(timeIntervalSinceNow: 60)
-        while !isReady() {
-            guard Date() < limit else { return false }
-            LoomHostMotion.advance(to: LoomHostMotion.now() + 1)
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
-        }
-        return true
-    }
-
-    private func value<Value>(_ signal: Signal<Value, NoError>) -> Value? {
-        var value: Value?
-        let reads = (signal |> take(1) |> deliverOnMainQueue).start(next: { value = $0 })
-        defer { reads.dispose() }
-        return settles { value != nil } ? value : nil
-    }
+    private func settles(_ isReady: () -> Bool) -> Bool { Self.wait(until: isReady) }
 
     private func signIn(_ shared: StartShared) throws -> AccountRecordId {
         shared.beginNewAuth(testingEnvironment: true)

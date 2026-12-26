@@ -6,6 +6,7 @@ import FoundationNetworking
 #endif
 @testable import FoundationUtils
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 private final class UpdateServer: URLProtocol {
@@ -27,35 +28,15 @@ private final class UpdateServer: URLProtocol {
     override func stopLoading() {}
 }
 
-private final class ServerNetwork: PlatformNetwork {
-    func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation { Platform.headless().network.observePath(on: queue, handler) }
-
-    func session(_ configuration: URLSessionConfiguration, handlers: PlatformSessionHandlers) -> URLSession? {
+private final class ServerNetwork: SessionNetwork {
+    override func session(_ configuration: URLSessionConfiguration, handlers: PlatformSessionHandlers) -> URLSession? {
         configuration.protocolClasses = [UpdateServer.self]
         #if canImport(FoundationNetworking)
         return PortableNetworkSession.make(configuration, handlers: handlers)
         #else
-        return URLSession(configuration: configuration, delegate: Delegate(handlers), delegateQueue: .main)
+        return super.session(configuration, handlers: handlers)
         #endif
     }
-
-    #if !canImport(FoundationNetworking)
-    private final class Delegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-        private let handlers: PlatformSessionHandlers
-
-        init(_ handlers: PlatformSessionHandlers) { self.handlers = handlers }
-
-        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-            completionHandler(handlers.respond(response) ? .allow : .cancel)
-        }
-
-        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-            if !handlers.receive(data) { dataTask.cancel() }
-        }
-
-        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) { handlers.complete(error) }
-    }
-    #endif
 }
 
 final class AppUpdatesTests: XCTestCase {

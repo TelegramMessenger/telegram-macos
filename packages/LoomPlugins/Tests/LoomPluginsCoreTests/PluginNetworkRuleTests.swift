@@ -5,11 +5,12 @@ import FoundationNetworking
 import LoomAssetCore
 import LoomCore
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 @testable import LoomPluginsCore
 
 final class PluginNetworkRuleTests: XCTestCase {
-    private let network = LocalTestNetwork()
+    private let network = SessionNetwork()
 
     override func setUp() {
         super.setUp()

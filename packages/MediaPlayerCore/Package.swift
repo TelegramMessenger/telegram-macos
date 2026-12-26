@@ -73,6 +73,7 @@ package = Package(
                 "MediaPlayerCore",
                 "MediaPlayerAudio", .product(name: "AccountTestSupport", package: "TelegramContext"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "PlatformTestSupport", package: "PlatformServices"),
                 .product(name: "LottiePlayer", package: "LottiePlayer"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
