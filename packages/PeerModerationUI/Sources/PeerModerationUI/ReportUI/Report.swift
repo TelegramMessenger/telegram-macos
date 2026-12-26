@@ -51,3 +51,50 @@ func complicatedReportPage(_ request: Signal<ReportContentResult, ReportContentE
         return .single(nil)
     }
 }
+
+enum AdReportEnd {
+    case sent, alreadySent, premiumRequired, refused
+}
+
+public func reportAd(context: any AccountContextProtocol, window: @escaping () -> PlatformWindow?, opaqueId: Data, accepted: @escaping () -> Void) -> Signal<Never, NoError> {
+    return adReport(title: L.chatMessage.sponsoredReportOptionTitle, request: { context.engine.messages.reportAdMessage(opaqueId: opaqueId, option: $0) }, show: { heading, page, report in
+        guard let window = window() else { return }
+        showComplicatedReport(context: context, title: heading, info: L.chatMessage.sponsoredReportLearnMore, header: L.chatMessage.sponsoredReport, data: page, report: report, window: window)
+    }, finished: { end in
+        if end == .sent { accepted() }
+        guard let window = window() else { return }
+        switch end {
+        case .sent:
+            LoomAppUI.toast(L.chatMessage.sponsoredReportSuccess, for: window)
+        case .alreadySent:
+            LoomAppUI.toast(L.chatMessage.sponsoredReportAready, for: window)
+        case .premiumRequired:
+            context.showPremium(.no_ads, features: true, in: window)
+        case .refused:
+            LoomAppUI.info(L.unscoped.unknownError, for: window)
+        }
+    })
+}
+
+func adReport(title: String, request: @escaping (Data?) -> Signal<ReportAdMessageResult, ReportAdMessageError>, show: @escaping (String, ComplicatedReport, @escaping (ComplicatedReport.Report) -> Signal<ComplicatedReport?, NoError>) -> Void, finished: @escaping (AdReportEnd) -> Void) -> Signal<Never, NoError> {
+    func answer(to choice: ComplicatedReport.Report?) -> Signal<(heading: String, page: ComplicatedReport)?, NoError> {
+        return request(choice?.id) |> deliverOnMainQueue |> map { result in
+            switch result {
+            case let .options(heading, options):
+                return (heading, .init(subject: .list(options.map { .init(string: $0.text, id: $0.option) }), title: choice?.string ?? title))
+            case .reported:
+                finished(choice == nil ? .alreadySent : .sent)
+            case .adsHidden:
+                break
+            }
+            return nil
+        } |> `catch` { error in
+            finished(error == .premiumRequired ? .premiumRequired : .refused)
+            return .single(nil)
+        }
+    }
+    return answer(to: nil) |> mapToSignal { first in
+        if let first { show(first.heading, first.page) { answer(to: $0) |> map { $0?.page } } }
+        return .complete()
+    }
+}

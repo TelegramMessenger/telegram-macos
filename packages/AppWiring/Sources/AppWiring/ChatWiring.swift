@@ -39,7 +39,8 @@ extension AppHooks {
         var loadingReports = Set<Data>()
         ChatNavigationHooks.reportSponsoredAd = { context, opaqueId, removeAd in
             guard loadingReports.insert(opaqueId).inserted else { return }
-            reportSponsoredAd(context: context, opaqueId: opaqueId, removeAd: removeAd, window: context.window) { loadingReports.remove(opaqueId) }
+            let report = reportAd(context: context, window: { context.window }, opaqueId: opaqueId, accepted: removeAd)
+            _ = pendingToast(report |> afterDisposed { loadingReports.remove(opaqueId) }, for: context.window).startStandalone()
         }
         ChatNavigationHooks.openBrowserTab = { BrowserStateContext.get($0).open(tab: $1, analyticsContext: $2) }
         ChatNavigationHooks.setPeerPhoto = setPeerPhotoFromPanel
@@ -159,42 +160,6 @@ private func setPeerPhotoFromPanel(context: any AccountContextProtocol, peerId: 
         guard let path = paths?.first else { return }
         isolatedImage(contentsOf: URL(fileURLWithPath: path)) { image in
             editAvatar(context: context, peerId: peerId, path: path, image: image)
-        }
-    })
-}
-
-private func reportSponsoredAd(context: any AccountContextProtocol, opaqueId: Data, removeAd: @escaping () -> Void, window: PlatformWindow, finished: @escaping () -> Void) {
-    func listData(_ options: [ReportAdMessageResult.Option], title: String) -> ComplicatedReport {
-        .init(subject: .list(options.map { .init(string: $0.text, id: $0.option) }), title: title)
-    }
-    let options = context.engine.messages.reportAdMessage(opaqueId: opaqueId, option: nil) |> deliverOnMainQueue |> afterDisposed(finished)
-    _ = pendingToast(options, for: window).startStandalone(next: { result in
-        switch result {
-        case .reported:
-            LoomAppUI.toast(L.chatMessage.sponsoredReportAready, for: window)
-        case .adsHidden:
-            break
-        case let .options(title, options):
-            showComplicatedReport(context: context, title: title, info: L.chatMessage.sponsoredReportLearnMore, header: L.chatMessage.sponsoredReport, data: listData(options, title: L.chatMessage.sponsoredReportOptionTitle), report: { report in
-                context.engine.messages.reportAdMessage(opaqueId: opaqueId, option: report.id) |> `catch` { _ in
-                    .single(.reported)
-                } |> deliverOnMainQueue |> map { result in
-                    switch result {
-                    case let .options(_, options):
-                        return listData(options, title: report.string)
-                    case .reported:
-                        LoomAppUI.toast(L.chatMessage.sponsoredReportSuccess, for: window)
-                        removeAd()
-                        return nil
-                    case .adsHidden:
-                        return nil
-                    }
-                }
-            })
-        }
-    }, error: { error in
-        if case .premiumRequired = error {
-            context.showPremium(.no_ads, features: true, in: window)
         }
     })
 }
