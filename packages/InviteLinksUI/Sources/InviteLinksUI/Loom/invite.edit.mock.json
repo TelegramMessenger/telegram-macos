@@ -4,6 +4,7 @@
   "libraries": {
     "peers.peer": {"id": "100", "kind": "group", "title": "Friends", "username": ""},
     "account.config": 2500,
+    "app.now": {"value": 1765800000},
     "time.now": {"value": 1765800000}
   },
   "scenarios": {

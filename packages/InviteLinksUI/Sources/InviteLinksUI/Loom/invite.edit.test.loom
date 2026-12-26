@@ -91,6 +91,15 @@ test "a new link sends absolute expiry and nil for no limits" {
     expect(creation(false, 2147483647) == ["title": nil, "expireDate": 1765803600, "usageLimit": nil, "requestNeeded": false, "stars": nil])
 }
 
+test "the expiry counts from the press and not from the last tick of the clock" {
+    set(chat: ["id": "100", "username": ""], clock: 1765799950, expires: 3600, name: "")
+    handle("primary")
+    expectCall("peers.createInviteLink", args: ["100", ["title": nil, "expireDate": 1765803600, "usageLimit": nil, "requestNeeded": false, "stars": nil]], count: 1)
+    set(clock: 1765799950)
+    handle("datePicked", args: [1765807200])
+    expect(expires == 7200)
+}
+
 test "a custom expiry stays at the chosen time until the link is saved" {
     set(clock: 1765800000)
     handle("datePicked", args: [1765807200])

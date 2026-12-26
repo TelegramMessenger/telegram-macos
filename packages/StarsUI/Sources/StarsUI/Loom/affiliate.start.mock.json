@@ -11,6 +11,11 @@
     },
     "prepared": true
   },
+  "libraries": {
+    "app.now": {
+      "value": 1000
+    }
+  },
   "scenarios": {
     "program": {
       "state": {
