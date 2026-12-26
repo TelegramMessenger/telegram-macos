@@ -1,6 +1,6 @@
 # Porting from telegram-ios
 
-How to port a feature, a screen, an animation or a piece of logic from telegram-ios to Telegram for macOS: where the iOS code is, what each iOS concept becomes here, how to translate animation constants exactly, what to check in the logic, and how to avoid porting iOS bugs. `tools/tgdocs/tgdocs ios "<feature, string key or iOS type>"` does the lookups below in one command; `tgdocs how "port a feature from iOS"` prints the short recipe.
+How to port a feature, a screen, an animation or a piece of logic from telegram-ios to this client for macOS, Linux and Windows: where the iOS code is, what each iOS concept becomes here, how to translate animation constants exactly, what to check in the logic, and how to avoid porting iOS bugs. `tools/tgdocs/tgdocs ios "<feature, string key or iOS type>"` does the lookups below in one command; `tgdocs how "port a feature from iOS"` prints the short recipe.
 
 ## The iOS checkout
 

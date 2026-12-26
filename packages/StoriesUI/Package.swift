@@ -34,7 +34,7 @@ let engineModules: [Target.Dependency] = ["Postbox", "RangeSet", "SwiftSignalKit
 let engineTests: [Target.Dependency] = [.product(name: "NetworkPrimitives", package: "TelegramEngine")]
 let content: [Target.Dependency] = portableOnly ? [.product(name: "Strings", package: "Strings"), .product(name: "FoundationUtils", package: "FoundationUtils")] + engineModules : [.product(name: "SharedCore", package: "SharedCore")]
 let screenPackages = [
-    "SharedCore", "InlineStickerLayer", "TelegramTheme", "TelegramContext", "TelegramUtils", "InputDataUI", "FeatureNavigation", "HiddenChats", "AppAnalytics", "InputTextView", "MediaPlayerCore",
+    "SharedCore", "InlineStickerLayer", "TelegramTheme", "TelegramContext", "TelegramUtils", "InputDataUI", "LoomTelegramAPI", "FeatureNavigation", "HiddenChats", "AppAnalytics", "InputTextView", "MediaPlayerCore",
     "LottiePlayer", "TelegramMediaImages", "TelegramMedia", "ChatCore", "ChatModeTypes", "ChatHistoryModel", "TelegramCallsCore",
     "ChatCompactRows", "ChatInputPanel", "ChatMessageContent", "MediaRecorder", "TelegramHelpers",
 ]
@@ -64,7 +64,7 @@ let screens: [Target] = [
     .testTarget(
         name: "StoriesUITests",
         dependencies: [
-            "StoriesUI", "StoryContent", .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
+            "StoriesUI", "StoryContent", .product(name: "UITestSupport", package: "TelegramUtils"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"),
         ] + (["FeatureNavigation", "ChatCore", "SharedCore", "TelegramContext", "ChatModeTypes", "InputDataUI", "TelegramTheme", "InputTextView"] + (portableOnly ? [] : ["LoomAppKit"]))
             .map { .product(name: $0, package: $0) },

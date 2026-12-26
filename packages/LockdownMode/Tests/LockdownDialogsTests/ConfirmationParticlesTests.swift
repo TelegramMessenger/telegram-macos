@@ -1,3 +1,4 @@
+import UITestSupport
 import XCTest
 @testable import LockdownDialogs
 
@@ -97,7 +98,7 @@ final class ConfirmationParticlesTests: XCTestCase {
     }
 
     func testConfirmationStaysUsableWithoutDrawingParticles() {
-        AlertsTestTheme.installIfNeeded()
+        _ = TestTheme.systemGlassOnce
         let slider = ConfirmationSlider()
         var landed: [CGFloat] = []
         slider.slide(to: 1, duration: 0.3) { landed.append(1) }

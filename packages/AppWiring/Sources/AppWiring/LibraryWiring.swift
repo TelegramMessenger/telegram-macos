@@ -289,7 +289,7 @@ public enum AppLibrary {
         }
         windowAction("navigate.link") { window, args, _ in
             guard let url = URL(string: args[0].text), openableLinkSchemes.contains(url.scheme?.lowercased() ?? "") else { return }
-            confirmLockdownCategory(for: window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: args[0].text, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) {
+            confirmLockdownCategory(for: window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: args[0].text, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) {
                 if $0 { Platform.current.workspace.open(url) }
             }
         }

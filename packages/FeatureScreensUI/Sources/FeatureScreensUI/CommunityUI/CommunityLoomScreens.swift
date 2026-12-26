@@ -1,11 +1,21 @@
+import ChatModeTypes
 import FeatureNavigation
+import FoundationUtils
+import ImageDecodeXPC
 import InputDataUI
+import Localization
 import LoomCore
+import LoomTelegramAPI
+import LoomUI
+import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
+import TelegramMediaImages
+import TelegramScreenBackend
+import TelegramUtils
 
 public func showCommunityView(_ context: any AccountContextProtocol, communityId: PeerId) {
     _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: communityId)) |> deliverOnMainQueue).start(next: { peer in
@@ -28,15 +38,16 @@ private func communityMemberCount(_ cachedData: CachedPeerData?) -> Int32? {
     return nil
 }
 
-private func communityViewSnapshot(context: any AccountContextProtocol, communityId: PeerId, refresh: Bool) -> Signal<CommunityViewSnapshot, NoError> {
+private func communityViewSnapshot(context: any AccountContextProtocol, communityId: PeerId, refresh: Bool, editing: Bool = false) -> Signal<CommunityViewSnapshot, NoError> {
     if refresh { context.account.viewTracker.forceUpdateCachedPeerData(peerId: communityId) }
     let peer = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: communityId))
     let cached = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.CachedData(id: communityId)) |> map { $0 as? CachedCommunityData }
     let linked = cached |> map { $0?.linkedPeers.map(\.peerId) ?? [] } |> distinctUntilChanged |> mapToSignal { ids -> Signal<([PeerId: EnginePeer], [PeerId: Int32], [PeerId: CommunityViewPreview]), NoError> in
         guard !ids.isEmpty else { return .single(([:], [:], [:])) }
+        if editing { ids.forEach { context.account.viewTracker.forceUpdateCachedPeerData(peerId: $0) } }
         let peers = context.engine.data.subscribe(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init)))
         let data = context.engine.data.subscribe(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.CachedData.init)))
-        let previews = combineLatest(ids.map { id in
+        let previews = editing ? .single([:]) : combineLatest(ids.map { id in
             combineLatest(context.engine.communityMessages(id), context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: id)), context.account.viewTracker.unseenPersonalMessagesAndReactionCount(peerId: id, threadId: nil))
                 |> map { CommunityViewPreview(messages: $0, readCounters: $1, unseen: $2) }
         }) |> map { Dictionary(zip(ids, $0), uniquingKeysWith: { first, _ in first }) }
@@ -44,10 +55,209 @@ private func communityViewSnapshot(context: any AccountContextProtocol, communit
     }
     let requests = CommunityMemberCountRequests()
     return combineLatest(peer, cached, linked) |> beforeNext { _, data, linked in
-        guard refresh else { return }
+        guard refresh, !editing else { return }
         requests.next(data, peers: linked.0).forEach { context.account.viewTracker.forceUpdateCachedPeerData(peerId: $0) }
     } |> map { peer, data, linked in
         let community: TelegramCommunity? = if case let .community(value) = peer { value } else { nil }
         return CommunityViewSnapshot(community: community, cachedData: data, peers: linked.0, memberCounts: linked.1, previews: linked.2)
+    }
+}
+
+final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
+    private final class Upload {
+        let state = ValuePromise<Value>(.null, ignoreRepeated: true), task = MetaDisposable()
+    }
+    private static var uploads: [String: Upload] = [:]
+    private let context: any AccountContextProtocol, id: PeerId, key: String, upload: Upload, picker = MetaDisposable()
+    private var links: [PeerId] = []
+
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let id = arguments.state["communityId"].flatMap(PeerId.init(loomArgument:)) else { return nil }
+        (self.context, self.id, key) = (context, id, "\(context.account.id.int64):\(id.toInt64())")
+        upload = Self.uploads[key] ?? Upload()
+    }
+
+    deinit { picker.dispose() }
+
+    func attach(_ screen: LoomScreenController) { _ = screen.hostObject("page") { self } }
+
+    func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        let values: Signal<LoomAppDataUpdate, NoError>
+        switch read.fields {
+        case .communityView:
+            values = communityViewSnapshot(context: context, communityId: id, refresh: true) |> deliverOnMainQueue |> map { [weak self] in self?.overview($0) ?? .emptyUpdate }
+        case .communityEdit:
+            let limit = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { ($0.data?["community_peers_limit"] as? Double).map(Int.init) ?? 100 }
+            values = combineLatest(queue: .mainQueue(), communityViewSnapshot(context: context, communityId: id, refresh: true, editing: true), upload.state.get(), limit)
+                |> map { [weak self] in self?.settings($0, $1, limit: $2) ?? .emptyUpdate }
+        default: return nil
+        }
+        return (backend.visible(id, values) |> deliverOnMainQueue).start(next: emit).dispose
+    }
+
+    func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        let step: () -> Void
+        switch action.fields {
+        case .refreshCommunity: step = { [context, id] in context.account.viewTracker.forceUpdateCachedPeerData(peerId: id) }
+        case let .pickCommunityChat(_, title, event): step = { [weak self] in self?.pickChat(title, event, call) }
+        case let .pickCommunityPhoto(_, event): step = { [weak self] in self?.pickPhoto(event, call) }
+        case .cancelCommunityPhoto: step = { [upload, key] in upload.task.set(nil); Self.finish(upload, key) }
+        default: return false
+        }
+        backend.whenVisible(id, step)
+        return true
+    }
+
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        let peers = context.engine.peers, id = id, step: () -> Void
+        switch write.fields {
+        case let .setCommunityCollapsed(_, collapsed): step = { backend.complete(call, peers.toggleCommunityCollapsedInDialogs(communityId: id, collapsed: collapsed)) }
+        case let .setCommunityLink(_, peerId, visible):
+            guard let target = PeerId(loomArgument: .string(peerId)) else { call.fail("invalid"); return true }
+            step = { [context] in
+                backend.complete(call, peers.toggleCommunityPeerLink(communityId: id, peerId: target, action: visible.map { .link(visible: $0) } ?? .unlink) |> afterCompleted {
+                    context.account.viewTracker.forceUpdateCachedPeerData(peerId: id)
+                })
+            }
+        case let .saveCommunity(_, title, adminsOnly): step = { [weak self] in self?.save(title, adminsOnly, call) }
+        case .deleteCommunity:
+            step = { [context] in
+                backend.complete(call, context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> castError(DeleteChannelError.self) |> mapToSignal { peer -> Signal<Void, DeleteChannelError> in
+                    guard case let .community(community)? = peer, community.flags.contains(.isCreator) else { return .fail(.generic) }
+                    return peers.deleteChannel(peerId: id) |> afterCompleted { _ = peers.joinedCommunities().start() }
+                })
+            }
+        default: return false
+        }
+        call.waiveTimeout()
+        backend.whenVisible(id, otherwise: { call.fail("hidden") }, step)
+        return true
+    }
+
+    private func overview(_ data: CommunityViewSnapshot) -> LoomAppDataUpdate {
+        let community = data.community
+        links = data.cachedData?.linkedPeers.map(\.peerId) ?? []
+        let chats: [Value] = (data.cachedData?.linkedPeers ?? []).map { link in
+            guard let peer = data.peers[link.peerId] else { return .null }
+            let preview = data.previews[link.peerId], messages = preview?.messages ?? []
+            let timestamp = messages.first?.timestamp
+            let date = timestamp.map { DateUtils.string(forMessageListDate: Int32(clamping: Int64(Double($0) - context.timeDifference))) }
+            var participation: Int32?
+            if case let .channel(channel) = peer { participation = channel.participationStatus.rawValue }
+            let botWebApp: Bool? = if case let .user(u) = peer { u.botInfo?.flags.contains(.hasWebApp) } else { nil }
+            let title = peer._asPeer().displayTitle
+            let best = messages.first(where: { !$0.text.isEmpty }) ?? messages.first
+            return [
+                "id": .peerKey(peer.id), "title": .string(title), "participation": .optionalInt(participation),
+                "botHasWebApp": botWebApp.map(Value.bool) ?? .null, "addressName": .optionalString(peer.addressName),
+                "canViewHistory": .bool(link.canViewHistory), "visible": link.visible.map(Value.bool) ?? .null,
+                "members": .optionalInt(data.memberCounts[peer.id]), "preview": best.map {
+                    chatListPreviewText(context: context, for: $0, messagesCount: messages.count, renderedPeer: EngineRenderedPeer(peer: peer)).trimmed().loomModel(icons: true)
+                } ?? .null,
+                "timestamp": .optionalInt(timestamp), "date": .optionalString(date),
+                "unread": .optionalInt(preview?.readCounters.count), "markedUnread": preview.map { .bool($0.readCounters.markedUnread) } ?? .null,
+                "muted": preview.map { .bool($0.readCounters.isMuted) } ?? .null,
+            ]
+        }
+        return LoomAppDataUpdate([
+            "title": .optionalString(community?.title), "admin": community.map { .bool($0.hasPermission(.manageLinkedPeers)) } ?? .null,
+            "collapsed": community?.collapsedInDialogs.map(Value.bool) ?? .null, "pending": .optionalInt(data.cachedData?.pendingRequests),
+            "chats": .list(chats),
+        ], native: data.peers.values.map { $0._asPeer() })
+    }
+
+    private func settings(_ data: CommunityViewSnapshot, _ upload: Value, limit: Int) -> LoomAppDataUpdate {
+        let community = data.community
+        links = data.cachedData?.linkedPeers.map(\.peerId) ?? []
+        return LoomAppDataUpdate([
+            "community": community.map { c -> Value in [
+                "id": .peerKey(c.id), "title": .string(c.title), "photoCount": .int(c.photo.count),
+                "adminRights": .optionalInt(c.adminRights?.rights.rawValue), "isCreator": .bool(c.flags.contains(.isCreator)),
+                "banManageLinkedPeers": (c.defaultBannedRights?.flags.contains(.banManageLinkedPeers)).map(Value.bool) ?? .null,
+            ] } ?? .null,
+            "cached": data.cachedData.map { d -> Value in [
+                "adminsCount": .optionalInt(d.adminsCount), "pendingRequests": .optionalInt(d.pendingRequests), "kickedCount": .optionalInt(d.kickedCount),
+                "links": .list(d.linkedPeers.compactMap { link in
+                    guard let peer = data.peers[link.peerId] else { return nil }
+                    return LoomAppDataInviteRecords.peerName(peer, id: peer.id.toInt64(), avatar: peer.id.avatarName, fields: [
+                        "visible": link.visible.map(Value.bool) ?? .null, "memberCount": .optionalInt(data.memberCounts[peer.id]),
+                    ])
+                }),
+            ] } ?? .null,
+            "upload": upload, "limit": .int(limit), "localizationRevision": .int(ObjectIdentifier(appCurrentLanguage).hashValue),
+        ], native: data.peers.values.map { $0._asPeer() } + [community].compactMap { $0 })
+    }
+
+    private func save(_ title: String?, _ adminsOnly: Bool?, _ call: LoomCall) {
+        let engine = context.engine, id = id
+        let signal = engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> mapToSignal { peer -> Signal<Bool, NoError> in
+            guard case let .community(community)? = peer else { return .single(false) }
+            let titleResult: Signal<Bool, NoError> = if let title, title != community.title {
+                ((engine.peers.updatePeerTitle(peerId: id, title: title) |> mapToSignal { _ in Signal<Bool, UpdatePeerTitleError>.complete() } |> then(.single(true))) |> `catch` { _ in .single(false) })
+            } else { .single(true) }
+            return titleResult |> mapToSignal { success -> Signal<Bool, NoError> in
+                guard success, let adminsOnly else { return .single(success) }
+                var flags = community.defaultBannedRights?.flags ?? []
+                if adminsOnly { flags.insert(.banManageLinkedPeers) } else { flags.remove(.banManageLinkedPeers) }
+                let rights = TelegramChatBannedRights(flags: flags, untilDate: community.defaultBannedRights?.untilDate ?? Int32.max)
+                let confirmed = engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> map { updated in
+                    guard case let .community(value)? = updated else { return false }
+                    return (value.defaultBannedRights?.flags.contains(.banManageLinkedPeers) == true) == adminsOnly
+                }
+                return (engine.peers.updateDefaultChannelMemberBannedRights(peerId: id, rights: rights) |> map { (_: Never) -> Bool in }) |> then(confirmed)
+            }
+        }
+        call.onCancel((signal |> deliverOnMainQueue).start(next: { ok in if ok { call.reply() } else { call.fail("failed") } }).dispose)
+    }
+
+    private func pickChat(_ title: String, _ event: String, _ call: LoomCall) {
+        let picked = LoomPeerPicker.present(window: context.hostWindow, context: context, title: title, source: .communityChats(excludePeerIds: links), limit: 1)
+        picker.set((picked |> take(1) |> deliverOnMainQueue).start(next: { if let id = $0.first { call.send(event, [.peerKey(id)]) } }))
+    }
+
+    private static func finish(_ upload: Upload, _ key: String) {
+        upload.state.set(.null)
+        uploads[key] = nil
+    }
+
+    private func pickPhoto(_ event: String, _ call: LoomCall) {
+        let context = context, id = id, upload = upload, key = key
+        let images = call.ownerScreen.map { screen -> LoomPickedImages in
+            if let images = screen.images as? LoomPickedImages { return images }
+            let images = LoomPickedImages(fallback: screen.images)
+            screen.images = images
+            return images
+        }
+        let failed = { Self.finish(upload, key); call.send(event, []) }
+        FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, canChooseDirectories: false, for: context.window) { paths in
+            guard let path = paths?.first else { return }
+            let prepared = isolatedImageSignal(URL(fileURLWithPath: path)) |> mapToSignal { image -> Signal<String?, NoError> in
+                image.map { (putToTemp(image: $0, compress: true) |> map(Optional.some) |> then(.single(nil))) |> take(1) } ?? .single(nil)
+            }
+            upload.task.set((prepared |> deliverOnMainQueue).start(next: { path in
+                guard let path else { return failed() }
+                let url = URL(fileURLWithPath: path)
+                isolatedEditorImage(contentsOf: url) { image in
+                    guard let image else { removeFile(at: path); return failed() }
+                    LoomScreens.open("avatar.editimage", context: context, state: ["avatar": true], native: ["url": url, "image": image], style: .alert, onClose: { removeFile(at: path) }) { result in
+                        guard let url = result.fileURL else { return }
+                        var picture: String?
+                        let clean = { if let picture { images?.remove(picture) }; picture = nil; Self.finish(upload, key) }
+                        let sent = isolatedImageSignal(url) |> deliverOnMainQueue |> map { image -> EngineMediaResource in
+                            picture = image.flatMap { images?.add($0) }
+                            upload.state.set(["progress": 0, "image": .optionalString(picture)])
+                            return EngineMediaResource(LocalFileReferenceMediaResource(localFilePath: url.path, randomId: Int64.random(in: .min ... .max)))
+                        } |> castError(UploadPeerPhotoError.self) |> mapToSignal { resource in
+                            context.engine.peers.updatePeerPhoto(peerId: id, photo: context.engine.peers.uploadedPeerPhoto(resource: resource), mapResourceToAvatarSizes: {
+                                mapResourceToAvatarSizes(engine: context.engine, resource: $0, representations: $1)
+                            })
+                        }
+                        Self.uploads[key] = upload
+                        upload.task.set((sent |> deliverOnMainQueue).start(next: { if case let .progress(progress) = $0 { upload.state.set(["progress": .double(Double(progress)), "image": .optionalString(picture)]) } else { clean() } },
+                                                                          error: { _ in clean(); failed() }, completed: clean))
+                    }
+                }
+            }))
+        }
     }
 }

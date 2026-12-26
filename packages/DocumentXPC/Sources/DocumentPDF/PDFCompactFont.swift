@@ -131,19 +131,7 @@ final class PDFCompactFont {
 
     private func readKinds(_ start: Int) -> [Int] {
         guard start > 2 else { return Array(0 ..< (start == 0 ? min(229, charstrings.count) : 1)) }
-        var kinds = [0], at = start + 1
-        guard let format = file.uint(start, 1) else { return kinds }
-        while kinds.count < charstrings.count, let first = file.uint(at, 2) {
-            at += 2
-            guard format > 0 else {
-                kinds.append(first)
-                continue
-            }
-            guard let left = file.uint(at, format == 1 ? 1 : 2) else { break }
-            at += format == 1 ? 1 : 2
-            kinds += first ... first + min(left, charstrings.count - kinds.count)
-        }
-        return kinds
+        return file.cffCharset(at: start, glyphs: charstrings.count)
     }
 
     private func readCodes(_ start: Int) {

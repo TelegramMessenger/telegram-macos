@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class DesktopWindowWatchTests: XCTestCase {
@@ -15,33 +16,10 @@ final class DesktopWindowWatchTests: XCTestCase {
 
     private final class WindowToken {}
 
-    private final class WatchHost: DesktopWindowWatchHost {
-        var watches: [ObjectIdentifier: DesktopWindowWatching] = [:]
-        var windows: [AnyObject] = []
+    private final class WatchHost: StandInApplicationHost, DesktopWindowWatchHost {
         var badge: String?
-        var icon: PlatformApplicationIcon?
-        let isRightToLeft = false
-        let effectiveAppearance = PlatformAppearance.light
-        let accentColor: PlatformDeviceRGBA? = nil
-        let deviceModelName = "Desktop"
-
-        func desktopWindowWatch(for window: AnyObject) -> DesktopWindowWatching? {
-            watches[ObjectIdentifier(window)]
-        }
-
-        func quit() {}
-        func dispatchModalEvent(for window: AnyObject) -> Bool { false }
-        func sendAction(named name: String, from sender: AnyObject?) -> Bool { false }
-        func hide() {}
-        func setActivationPolicy(_ policy: PlatformActivationPolicy) {}
-        func makeStatusItem() -> PlatformStatusItem? { nil }
-        func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-        func windowHit(at point: CGPoint) -> PlatformWindowHit? { nil }
-        func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
-        func relaunchAfterExit() throws {}
-        func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor {
-            PlatformColor(red: 0, green: 0, blue: 0)
-        }
+        var watches: [ObjectIdentifier: DesktopWindowWatching] = [:]
+        func desktopWindowWatch(for window: AnyObject) -> DesktopWindowWatching? { watches[ObjectIdentifier(window)] }
     }
 
     func testSnapshotDerivationAndOrderedEventDispatch() {

@@ -157,7 +157,7 @@ extension ChatController {
                 self.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) }
                 return .invoked
             case .focusSearch:
-                self.genericView.applySearchResponder()
+                self.genericView.header.applySearchResponder()
                 return .invoked
             default:
                 return choice.keyResult

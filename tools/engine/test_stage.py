@@ -9,6 +9,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -394,9 +395,10 @@ let package = Package(name: "Rebuild", targets: [.target(name: "Engine", swiftSe
         self.put("Sources/App/Text.swift", b"import Engine\nfunc text(_ peer: Peer) -> String { peer.name }\n")
         self.put("Sources/App/main.swift", b"import Engine\nprint(text(Peer()))\n")
         self.assertEqual(self.output(), "old")
-        kept = [path.read_bytes() for path in self.root.rglob("App*.priors")]
+        kept = [path.read_bytes() for path in self.root.rglob("*.priors") if "App" in path.relative_to(self.root).as_posix()]
         self.assertTrue(kept)
         self.assertFalse(any(b"Unused" in data for data in kept))
+        time.sleep(1.1)
         self.put("Sources/Engine/Engine.swift", (engine % ("    public var id = 7\n", "new")).encode())
         self.assertEqual(self.output(), "new")
 
@@ -425,6 +427,17 @@ class SchemeTests(FolderTests):
             self.put("sources/TelegramApi/swift_scheme.tl", data)
             self.generate()
         self.assertEqual(self.seen, [b"a = A;\nb = B;\n", b"c = C;\n"])
+
+    def test_api_cache_rejects_same_size_modified_output(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        output = self.generate()
+        path = output / "Api.swift"
+        path.write_bytes(b"bad")
+        self.generate()
+        self.assertEqual(path.read_bytes(), b"api")
+        self.assertEqual(len(self.seen), 2)
+        self.generate()
+        self.assertEqual(len(self.seen), 2)
 
     def test_generator_without_output_is_retried(self):
         self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
@@ -521,6 +534,27 @@ class GeneratedTests(FolderTests):
                     self.put(f"cache/generated/{name}")
                     generated.generated_sources(self.root, cache)
                     self.assertTrue((output / name).read_bytes())
+
+    def test_generated_cache_rejects_same_size_modified_output(self):
+        cache = self.root / "cache"
+        cache.mkdir()
+
+        def flat(models, cache, output):
+            (output / "Model_generated.swift").write_bytes(b"flat")
+
+        def generate(output):
+            (output / "Core.swift").write_bytes(b"core")
+
+        with patch.object(generated, "flat_serialization", flat), patch.object(generated, "SyncCore") as core:
+            core.return_value.generate.side_effect = generate
+            output = generated.generated_sources(self.root, cache)
+            path = output / "Core.swift"
+            path.write_bytes(b"bad!")
+            generated.generated_sources(self.root, cache)
+            self.assertEqual(path.read_bytes(), b"core")
+            self.assertEqual(core.call_count, 2)
+            generated.generated_sources(self.root, cache)
+            self.assertEqual(core.call_count, 2)
 
     def test_inputs_are_the_same_with_either_newline(self):
         self.put("unix/a.lean", b"a\nb\n")

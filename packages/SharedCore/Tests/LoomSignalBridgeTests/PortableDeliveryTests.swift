@@ -48,6 +48,12 @@ final class PortableDeliveryTests: XCTestCase {
         let session: LoomLayoutSession
         var inputCaptureHint: String?
         var points: [CGPoint] = [], scrolls = true
+        var preview: (image: LoomPixelImage, frame: CGRect)?
+
+        func dragFiles(_ paths: [String], picture: (image: LoomPixelImage, frame: CGRect)?) -> Bool {
+            preview = picture
+            return paths == ["photo.jpg"]
+        }
 
         init(_ request: LoomViewSurfaceRequest) {
             session = LoomLayoutSession(document: request.document, state: request.state, measurer: Measurer(), environment: request.environment,
@@ -71,6 +77,28 @@ final class PortableDeliveryTests: XCTestCase {
         let window = PortableWindow(size: CGSize(width: 100, height: 100))
         window.makeKeyAndOrderFront(nil)
         return window
+    }
+
+    func testFileDragPassesThePictureWithoutKeepingItsOwner() throws {
+        LoomView.makeSurface = { ScrollingSurface($0) }
+        defer { LoomView.makeSurface = nil }
+        let window = makeWindow(), view = try makeView(in: window.root), down = event(.mouseDown, in: window)
+        let image = try XCTUnwrap(LoomPixelImage(width: 1, height: 1, bytesPerRow: 4, pixels: [0, 0, 0, 255]))
+        weak var owner: NSObject?
+        func start(_ path: String) -> AnyObject? {
+            let source = NSObject()
+            owner = source
+            return Hosts.current.dragFile(path, from: view, owner: source, event: down, frame: view.bounds, image: image, ended: {})
+        }
+        let session = try XCTUnwrap(start("photo.jpg"))
+        withExtendedLifetime(session) { XCTAssertNil(owner) }
+        let preview = (view.surface as? ScrollingSurface)?.preview
+        XCTAssertEqual(preview?.image.width, image.width)
+        XCTAssertEqual(preview?.frame, view.bounds)
+        XCTAssertNil(start("missing"))
+        view.removeFromSuperview()
+        XCTAssertNil(Hosts.current.dragToken("chat", PlatformPasteboardType("chat"), from: view, owner: view, event: down, frame: view.bounds, image: image,
+                                           size: view.bounds.size, moved: { _ in }, ended: { _, _ in }))
     }
 
     func testAPressAViewHandsOnReachesItsParentOnce() throws {

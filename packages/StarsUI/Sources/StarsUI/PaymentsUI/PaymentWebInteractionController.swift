@@ -167,7 +167,7 @@ final class PaymentWebPage {
                 decision(false)
                 return
             }
-            confirmLockdownCategory(for: window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { confirmed in
+            confirmLockdownCategory(for: window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { confirmed in
                 if confirmed, LockdownMode.effectiveRule(for: .webPayments, scope: .extended) != .never {
                     proceed()
                 } else {

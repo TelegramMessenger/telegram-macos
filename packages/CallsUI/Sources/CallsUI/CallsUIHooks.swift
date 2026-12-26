@@ -12,30 +12,12 @@ import InputDataUI
 import TelegramUtils
 import LoomCore
 
-public protocol PhoneCallScreenHost: SharedAccountContextProtocol {
+public protocol PhoneCallScreenHost: CallHost {
     var peerCall: PeerCallScreen? { get set }
 }
 
-public struct PhoneCallUIHooks {
-    public let getCrossAccountCallSession: (any SharedAccountContextProtocol) -> PCallSession?
-    public let getCrossAccountGroupCall: (any SharedAccountContextProtocol) -> (any GroupCallContextProtocol)?
-    public let joinConference: (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Signal<any GroupCallContextProtocol, NoError>
-    public let isPasscodeLocked: () -> Bool
-
-    public init(getCrossAccountCallSession: @escaping (any SharedAccountContextProtocol) -> PCallSession?, getCrossAccountGroupCall: @escaping (any SharedAccountContextProtocol) -> (any GroupCallContextProtocol)?, joinConference: @escaping (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Signal<any GroupCallContextProtocol, NoError>, isPasscodeLocked: @escaping () -> Bool = { false }) {
-        (self.getCrossAccountCallSession, self.getCrossAccountGroupCall, self.joinConference, self.isPasscodeLocked) = (getCrossAccountCallSession, getCrossAccountGroupCall, joinConference, isPasscodeLocked)
-    }
-
-    public static let placeholder = PhoneCallUIHooks(getCrossAccountCallSession: { _ in nil }, getCrossAccountGroupCall: { _ in nil }, joinConference: { _, _, _ in .complete() })
-    public private(set) static var shared = placeholder
-    public static func install(_ hooks: PhoneCallUIHooks) {
-        shared = hooks
-        AppActions.register(.featureMakeGroupCallAvatarMenuItem) { GroupCallAvatarMenuItem($1, context: $0) }
-    }
-}
-
-public func callActionBlockedByPasscodeLock(_ window: PlatformWindow?) -> Bool {
-    guard PhoneCallUIHooks.shared.isPasscodeLocked() else { return false }
+public func callActionBlockedByPasscodeLock(_ lock: AppLockState, _ window: PlatformWindow?) -> Bool {
+    guard lock.isPasscodeLocked else { return false }
     if let window { CallNotices.show("passcodeLocked", for: window) }
     return true
 }

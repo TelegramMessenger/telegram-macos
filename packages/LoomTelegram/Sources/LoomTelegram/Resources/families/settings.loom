@@ -603,7 +603,7 @@ component DottedScaleSlider(value, maximum, preview, avatar, author, reply, mess
     ZStack {
         Slider(current, min: 0, max: maximum, lineWidth: 2, step: 1)
             .linear(["align": "center", "live": false]).tint(.accent).background(.secondary)
-            .frame(height: 22).fillWidth().cursor("pointingHand")
+            .padding(h: 16).frame(height: 22).fillWidth().cursor("pointingHand")
             .onScrub {
                 if phase == "start" { emit("scalePreview", current) }
                 else if phase == "move" && value != nil { emit("scalePreview", round(value)) }
@@ -617,14 +617,12 @@ component DottedScaleSlider(value, maximum, preview, avatar, author, reply, mess
                     Circle().fill(i / 6 <= fraction ? "accent" : "secondary").frame(width: 4, height: 4)
                 }.frame(width: 10, height: 10).background(.card)
             }
-        }.fillWidth().margin(h: -5).hitThrough().accessibility(role: "none")
-        HStack(spacing: 0) {
+        }.fillWidth().margin(h: 11).hitThrough().accessibility(role: "none")
+        HStack(spacing: 0, alignment: .center) {
             if fraction > 0 { Rect().fill(.clear).frame(height: 1).grow(fraction) }
-            ZStack {
-                Rect().frame(width: 32, height: 20).background(.white).cornerRadius(10).border(.separator, 0.5)
-            }.frame(width: 0, height: 22).alignsOverflow()
+            Rect().frame(width: 32, height: 20).background(.white).cornerRadius(10).border(.separator, 0.5)
             if fraction < 1 { Rect().fill(.clear).frame(height: 1).grow(1 - fraction) }
-        }.fillWidth().pixelCenter("shares").hitThrough().accessibility(role: "none")
+        }.frame(height: 22).fillWidth().pixelCenter("shares").hitThrough().accessibility(role: "none")
         if preview > 0 {
             let scale = preview / 100
             ZStack(alignment: .bottom) {

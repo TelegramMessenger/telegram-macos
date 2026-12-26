@@ -157,7 +157,7 @@ class Farm(unittest.TestCase):
         have, builder = host.PINS / "sets/1", host.PINS / "refresh-pins.sh"
         away = ROOT / "away"
         have.rename(away)
-        write(builder, f'#!/bin/bash\necho "$1" >> {ROOT}/asked\nmv {away} {have}\n')
+        write(builder, f'#!/bin/bash\necho "$1 $DEVELOPER_DIR" >> {ROOT}/asked\nmv {away} {have}\n')
         builder.chmod(0o755)
         commit = git(host.MAIN, "rev-parse", "HEAD")
         with mock.patch.dict(os.environ, FW_SANDBOX="1"), mock.patch.object(pins.time, "sleep") as sleep:
@@ -165,9 +165,10 @@ class Farm(unittest.TestCase):
             self.assertRaises(host.Failure, pins.sources, host.MAIN, commit)
             with mock.patch.dict(os.environ):
                 os.environ.pop("FW_SANDBOX")
+                os.environ.pop("DEVELOPER_DIR", None)
                 main.reap([])
             self.assertIn("submodules/telegram-ios", pins.sources(host.MAIN, commit))
-        self.assertEqual((ROOT / "asked").read_text(), "origin/beta\n")
+        self.assertEqual((ROOT / "asked").read_text(), f"origin/beta {host.XCODE}\n")
         builder.unlink()
 
     def test_a_new_set_replaces_only_what_differs(self):
@@ -257,6 +258,15 @@ class Farm(unittest.TestCase):
         self.assertLess(time.time() - began, 10)
 
     @unittest.skipIf(os.environ.get("FW_SANDBOX"), "no sandbox inside a sandbox")
+    def test_a_question_for_help_never_pushes(self):
+        with mock.patch.object(main.slots, "current", side_effect=AssertionError("it ran")), mock.patch("builtins.print") as shown:
+            for command in main.COMMANDS:
+                main.main([command, "--help"])
+            self.assertEqual(shown.call_count, len(main.COMMANDS))
+            with self.assertRaises(SystemExit) as refused:
+                main.main(["push", "beta"])
+        self.assertEqual(refused.exception.code, 1)
+
     def test_the_sandbox_allows_only_the_lanes_own_folders(self):
         slot = slots.start("boxed", pid=os.getpid())
         outside = ROOT / "projects/litter"

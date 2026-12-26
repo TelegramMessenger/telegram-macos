@@ -19,12 +19,12 @@ public final class ChatLoadingReferenceModel: ChatAccessoryModel {
     private let quote: EngineMessageReplyQuote?
     public let displaysQuote: Bool
 
-    public init(context: any AccountContextProtocol, story: Bool, quote: EngineMessageReplyQuote? = nil, presentation: ChatAccessoryPresentation? = nil, usesHistoryText: Bool = false) {
+    public init(context: any AccountContextProtocol, story: Bool, quote: EngineMessageReplyQuote? = nil, presentation: ChatAccessoryPresentation? = nil) {
         self.story = story
         self.quote = quote
         let quoteText = quote.map(messageReplyQuoteText)
         self.displaysQuote = quoteText.map { !$0.text.isEmpty } ?? false
-        super.init(context: context, presentation: presentation, drawLine: true, usesHistoryText: usesHistoryText)
+        super.init(context: context, presentation: presentation, drawLine: true)
         let blank = ChatTextSpans(" ", color: .clear, font: .normal(13))
         if let quoteText, displaysQuote {
             setReplyText(header: blank, message: replyQuote(quoteText), messageLineLimit: 8)

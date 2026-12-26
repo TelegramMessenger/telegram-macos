@@ -27,9 +27,8 @@ test "a view from the story's day reads today at its time, an older one its full
 }
 
 test "a viewer menu action stays on the active list" {
-    set(source: "audience")
     handle("viewerMenuPicked", args: [["peerId": "42", "action": "hide"]])
-    expectCall("stories.updateViewer", args: ["audience", "42", "hide", "viewerUpdated"], count: 1)
+    expectCall("stories.updateViewer", args: ["42", "hide"], count: 1)
 }
 
 test "a delayed completion does not hide another viewer's spinner" {

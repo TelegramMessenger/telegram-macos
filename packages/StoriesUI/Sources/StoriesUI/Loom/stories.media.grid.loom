@@ -17,7 +17,6 @@ import ui
 import timer from "telegram:timer"
 import "./stories.spoken.loom"
 
-state session = ""
 state width = 600
 state viewportHeight = 0
 state gridOffset = 0
@@ -55,10 +54,10 @@ on panelVisibility(visible) {
     }
 }
 
-state mutation = nil from stories.mediaPending(session)
+state mutation = nil from stories.mediaPending()
 state pendingDelete = ""
 state savedToProfile = false
-state data = ["standalone": false, "transparent": true, "albums": false, "isMy": false, "archive": false, "album": false, "isChannel": false, "pinnedIds": [], "pinLimit": 3, "selecting": false, "selected": [:], "loading": false, "plain": false, "theme": nil, "items": []] from stories.mediaGrid(session)
+state data = ["standalone": false, "transparent": true, "albums": false, "isMy": false, "archive": false, "album": false, "isChannel": false, "pinnedIds": [], "pinLimit": 3, "selecting": false, "selected": [:], "loading": false, "plain": false, "theme": nil, "items": []] from stories.mediaGrid()
 
 func card() = min(600, width - 40)
 
@@ -118,7 +117,7 @@ func tilePrivacy(item) = !item.own || item.audience == nil || data.selecting ? n
 func togglePinned(ids, id) = contains(ids, id) ? filter(ids, x => x != id) : ids + [id]
 
 on scrollEnd() {
-    stories.mediaLoadMore(session)
+    stories.mediaLoadMore()
 }
 
 func albumItems(menu) = (count(menu.albums) < menu.albumsLimit ? [storyMenuEntry(l10n("StoryMedia.Album.ContextMenu.NewAlbum"), ["new", menu.id], "menu_folder_add"), storyMenuSep()] : [])
@@ -143,7 +142,7 @@ on storyPick(pick) {
         ui.confirm("deleteConfirmed", nil, l10n("Story.Confirm.Delete"), l10n("Modal.Delete"))
     } else if pick[0] == "archive" {
         savedToProfile = pick[2]
-        stories.mediaStoryAction(session, "archive", pick[1])
+        stories.mediaStoryAction("archive", pick[1])
     } else {
         storyGrid.perform(["action": pick[0], "key": pick[1]])
     }
@@ -151,7 +150,7 @@ on storyPick(pick) {
 
 on deleteConfirmed() {
     if pendingDelete != "" {
-        stories.mediaStoryAction(session, "delete", pendingDelete)
+        stories.mediaStoryAction("delete", pendingDelete)
         pendingDelete = ""
     }
 }
@@ -161,7 +160,7 @@ on togglePin(id) {
     if count(next) > data.pinLimit {
         ui.toast(l10n("StoryMedia.Tooltip.Limit_other", data.pinLimit))
     } else {
-        stories.mediaSetPinned(session, contains(data.pinnedIds, id) ? "unpinned" : "pinned", next, [])
+        stories.mediaSetPinned(contains(data.pinnedIds, id) ? "unpinned" : "pinned", next, [])
     }
 }
 

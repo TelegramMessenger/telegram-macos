@@ -309,10 +309,10 @@ public struct InstantPageV2ButtonRowItem {
 }
 
 public extension TelegramMediaWebpage {
-    convenience init(page: InstantPage) {
+    convenience init(page: InstantPage, image: TelegramMediaImage? = nil) {
         self.init(webpageId: MediaId(namespace: 0, id: 0), content: .Loaded(TelegramMediaWebpageLoadedContent(
             url: "", displayUrl: "", hash: 0, type: nil, websiteName: nil, title: nil, text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil,
-            author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: page)))
+            author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: image, file: nil, story: nil, attributes: [], instantPage: page)))
     }
 }
 

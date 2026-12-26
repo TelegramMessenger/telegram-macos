@@ -121,13 +121,12 @@ final class SidebarUITests: XCTestCase {
         FeatureScreensTestTheme.install()
         let navigation = SidebarTestEnvironment(), work = filter(2), shared = filter(3, shared: true)
         var reported: [Bool] = []
-        let host = SidebarLoomScreens.host(FeatureTestAccountContext())
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = LoomTelegramLibraries.registry()
         context.libraries.implementAction("foldersSidebar.select") { args, call in
-            guard args.count == 2, case let .bool(selected) = args[1], let id = Int32(args[0].text), let filter = host.sidebarEntry(call, id) else { return XCTFail("\(args)") }
+            guard args.count == 2, case let .bool(selected) = args[1], let id = Int32(args[0].text), let session: LeftSidebarSession = call.ownerScreen?.hostObject("foldersSidebar"), session.entry(id) != nil else { return XCTFail("\(args)") }
             reported.append(selected)
-            host.sidebarSelect(filter, selected, call)
+            session.select(id, alreadyOpen: selected)
         }
         let screen = try LoomScreenController(.bundled(id: "sidebar.folders", bundle: .module), environment: LoomUIEnvironment { context })
         let session = screen.hostObject("foldersSidebar") { LeftSidebarSession(environment: navigation) }

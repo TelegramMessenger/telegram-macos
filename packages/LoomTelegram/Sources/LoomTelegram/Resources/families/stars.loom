@@ -776,7 +776,7 @@ component NftValueSaleRow(entry, labelWidth, separator) {
                             .margin(leading: 6)
                     }
                     Spacer()
-                }.pixelCenter("round").padding(leading: 10, trailing: 20)
+                }.pixelCenter("round").padding(leading: 10, trailing: 20).fillWidth()
             }.pixelCenter("round").frame(minHeight: 40).fillWidth()
             if separator {
                 VStack(spacing: 0) { Spacer(); Separator().frame(height: 1) }.fillWidth().fillHeight()
@@ -1178,7 +1178,7 @@ component SelfAuctionAvailabilityBar(sold, fraction, left, spans) {
             }
         }
     }.frame(height: 30).fillWidth().background(.track).cornerRadius(10, curve: "continuous").clip()
-        .accessibility(left, value: right).padding(h: pageInset).id("availability")
+        .accessibility(left, value: right).margin(h: pageInset).id("availability")
     RichLabel(spans: spans, role: .caption, tone: .muted).accessibility(role: "").padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
         .id("auction-info").onLink { emit("availabilityLink", url) }
 }
@@ -1251,9 +1251,9 @@ component GiftNftOnSalePill(caption, pillWidth, h) {
                 .offsetX(6).offsetY(caption.top).accessibility(role: "none")
             if caption.icon != nil {
                 Icon(name: caption.icon.name).frame(width: caption.icon.width, height: caption.icon.height)
-                    .offsetX(caption.icon.x).offsetY(caption.icon.y)
+                    .offsetX(caption.icon.x).offsetY(caption.icon.y).id("onSaleIcon")
             }
-        }.frame(width: pillWidth, height: h.onSalePillHeight)
+        }.frame(width: pillWidth, height: h.onSalePillHeight).layoutDirection(.leftToRight)
     }.spacing(0).justify(.center).pixelCenter("round")
         .frame(width: pillWidth, height: h.onSalePillHeight)
         .glass(radius: h.onSalePillHeight / 2, tint: h.glassTint != "" ? h.glassTint + "@0.55" : nil, tintAlpha: 0.2, appearance: "dark", shadow: false, customTint: true, interactive: true)
@@ -1465,12 +1465,6 @@ component GiftSellHeaderArtwork(header) {
             Media(header.sticker).frame(width: 50, height: 50).offset(x: 5, y: 5).accessibility(role: "none")
         }
     }.frame(width: 60, height: 60).cornerRadius(10, curve: "continuous").clip().id("gift")
-}
-component EmojiAmountText(amount) {
-    Text {
-        Span("🤡").emoji("slot")
-        Span("  " + amount)
-    }.font(size: 13).color(.text)
 }
 component GiftPreviewButtonCapsule(width, dark, animated) {
     ZStack(alignment: .topLeading) {

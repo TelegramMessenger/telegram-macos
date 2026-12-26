@@ -18,6 +18,7 @@ MAIN, PINS = PROJECTS / "telegrammacos", PROJECTS / "pins"
 TOOL = Path(__file__).resolve().parent.parent
 DEFAULTS = {"slots": 1, "slot_gb": 35, "shared_gb": 12, "free_gb": 50, "builds": 1, "jobs": 6, "token": "~/projects/claude-token.sh"}
 CONFIG = dict(DEFAULTS, **json.loads((TOOL / "hosts.json").read_text()).get(os.environ.get("FW_HOST") or HOME.name, {}))
+XCODE = "/Applications/Xcode.app/Contents/Developer"
 PATHS = f"{HOME}/.local/bin:/opt/homebrew/bin:{HOME}/.cargo/bin"
 
 

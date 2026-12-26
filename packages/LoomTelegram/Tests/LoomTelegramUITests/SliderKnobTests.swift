@@ -13,11 +13,7 @@ final class SliderKnobTests: WindowTestCase {
     """
 
     private func makeView(_ source: String) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: CGRect(x: 0, y: 0, width: 240, height: 40))
-        mountWindow(view, titled: true)
-        view.updateNow()
-        return view
+        try mountTitled(testView(source, 240, 40))
     }
 
     private func slider(_ view: LoomView) throws -> (Element, BarLayer) {

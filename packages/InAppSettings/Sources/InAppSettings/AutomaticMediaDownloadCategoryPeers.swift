@@ -155,7 +155,5 @@ public func updateMediaDownloadSettingsInteractively(postbox: Postbox, _ f: @esc
 }
 
 public func automaticDownloadSettings(postbox: Postbox) -> Signal<AutomaticMediaDownloadSettings, NoError> {
-    return postbox.preferencesView(keys: [ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings]) |> map { value in
-        return value.values[ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings]?.get(AutomaticMediaDownloadSettings.self) ?? .defaultSettings
-    }
+    return postbox.observeSetting(ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings, default: AutomaticMediaDownloadSettings.defaultSettings)
 }

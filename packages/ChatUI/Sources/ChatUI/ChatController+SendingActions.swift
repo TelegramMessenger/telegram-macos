@@ -514,7 +514,7 @@ extension ChatController {
                                                 return .complete()
                                             }
 
-                                            return Sender.forwardMessages(messageIds: messages.map { $0.id }, context: context, peerId: peerId, replyId: destinationReply, threadId: destinationThreadId, hideNames: hideNames, hideCaptions: hideCaptions, silent: silent, atDate: atDate, sendAsPeerId: currentSendAsPeerId) |> afterNext { ids in
+                                            return Sender.forwardMessages(messageIds: messages.map { $0.id }, context: context, peerId: peerId, threadId: destinationThreadId, hideNames: hideNames, hideCaptions: hideCaptions, silent: silent, atDate: atDate, sendAsPeerId: currentSendAsPeerId) |> afterNext { ids in
                                                 resultGroup?.complete(index: hasText ? 1 : 0, buildResult: { chatAnalyticsEnqueueResult(ids) })
                                             } |> ignoreValues
                                         }))
@@ -710,7 +710,7 @@ extension ChatController {
             |> map { result -> ChatTextInputState? in
                 guard case let .plain(text, entities) = result.text, !text.trimmed.isEmpty else { return nil }
                 let count = (text as NSString).length
-                var attributes = chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities), associatedMedia: draft.inlineMedia)
+                var attributes = chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities))
                 if draft.hasExcludedAnalytics {
                     attributes.append(.analyticsExcluded(0..<count))
                 }

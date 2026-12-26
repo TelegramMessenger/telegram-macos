@@ -11,9 +11,7 @@ final class Transitions3DTests: WindowTestCase {
     }
 
     private func makeView(_ source: String) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), context: LoomUIContext(theme: .light, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: 300, height: 200))
-        return mountTestView(view, windows: &windows)
+        try mountTestView(testView(source, 300, 200, context: plainContext()), windows: &windows)
     }
 
     private let card = """

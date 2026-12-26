@@ -1171,8 +1171,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func updateActiveContexts() {
-        let records = [self.currentApplicationContext?.context.account.id].compactMap { $0 } + (supportAccountContextValue?.accountIds ?? [])
-        BrowserStateContext.focus(records)
+        BrowserStateContext.focus([currentApplicationContext?.context.account.id].compactMap { $0 } + (supportAccountContextValue?.accountIds ?? []))
     }
 
     func applicationDidResignActive(_ notification: Notification) {

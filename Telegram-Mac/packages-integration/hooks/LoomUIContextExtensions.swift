@@ -118,7 +118,7 @@ enum LoomAppDataInstall {
             proxy: .settings,
             skins: AppData.skins,
             speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked, lockdown: LockdownDialogsLoomScreens.settings { AppCall.window($0) },
-            confirmSlider: LockdownDialogsLoomScreens.sliderHooks, passcodeMeasure: PasscodeLoomScreens.measure, modelViewer: ModelPreviewLoomScreens.perform
+            confirmSlider: LockdownDialogsLoomScreens.sliderHooks, modelViewer: ModelPreviewLoomScreens.perform
         ))
         appBackend = backend; return backend
     }
@@ -132,7 +132,7 @@ extension AccountContext {
         var hooks = LoomAppDataAccountHooks(wallet: wallet, context: self, visibility: LoomAppDataAccountHooks.visibility(account))
         hooks.connect(self)
         hooks.walletProtection = PasscodeCredentialHooks.shared.walletProtection() |> map { $0.map { (enabled: $0.enabled, biometricsEnabled: $0.biometricsEnabled) } }
-        hooks.aiUI = ({ [weak self] c, e in if let self { AIAssistantLoomScreens.openAgentCreator(context: self, call: c, event: e) } }, { [weak self] c, e, n, m in if let self { AIAssistantLoomScreens.createGroup(context: self, call: c, event: e, name: n, members: m) } }, { [weak self] c, d in if let self { AIAssistantLoomScreens.pickChat(context: self, call: c, completion: d) } }, { [weak self] c, a, d in if let self { AIAssistantLoomScreens.pickEmoji(context: self, call: c, anchorId: a, completion: d) } }, { [weak self] l in if let self { DictatorReleaseLink.open?(self, l) } }, { [weak self] in if let self { AIAssistantLoomScreens.clearHistory(context: self) } }, { AIAssistantService.openHarness(connect: $0) }, AIAssistantLoomScreens.shortcutsBinding, AIAssistantLoomScreens.profileBinding, { [weak self] in self?.diceCache.animatedEmojies(for: $0) ?? .single([:]) }, AIAssistantLoomScreens.saveAgentEditor, AIAssistantLoomScreens.sidebarBinding)
+        hooks.aiUI = ({ [weak self] c, e in if let self { AIAssistantLoomScreens.openAgentCreator(context: self, call: c, event: e) } }, { [weak self] c, e, n, m in if let self { AIAssistantLoomScreens.createGroup(context: self, call: c, event: e, name: n, members: m) } }, { [weak self] c, d in if let self { AIAssistantLoomScreens.pickChat(context: self, call: c, completion: d) } }, { [weak self] c, a, d in if let self { AIAssistantLoomScreens.pickEmoji(context: self, call: c, anchorId: a, completion: d) } }, { [weak self] l in if let self { DictatorReleaseLink.open?(self, l) } }, { [weak self] in if let self { AIAssistantLoomScreens.clearHistory(context: self) } }, { AIAssistantService.openHarness(connect: $0) }, AIAssistantLoomScreens.shortcutsBinding, { [weak self] in self?.diceCache.animatedEmojies(for: $0) ?? .single([:]) }, AIAssistantLoomScreens.saveAgentEditor, AIAssistantLoomScreens.sidebarBinding)
         hooks.walletBalance = { [weak self] in
             guard #available(macOS 10.15, *), let wallet = self?.walletContext else { return .single(nil) }
             return refreshedWalletBalance(wallet)

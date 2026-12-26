@@ -375,7 +375,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         needsLayout = true
     }
 
-    public func updateSearchButton(hidden: Bool, animated _: Bool) {
+    public func updateSearchButton(hidden: Bool) {
         if searchHidden != hidden {
             searchHidden = hidden
             needsLayout = true

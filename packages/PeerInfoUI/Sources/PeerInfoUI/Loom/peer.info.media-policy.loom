@@ -32,7 +32,7 @@ export func mediaPageChange(d) {
     return ["animated": switched, "updated": switched && contains(d.ids, d.previous)]
 }
 
-export func mediaEscape(d) = d.selecting ? "clearSelection" : d.story ? "storyPage" : "pass"
+export func mediaEscape(d) = d.selecting ? "clearSelection" : d.searching ? "closeSearch" : d.story ? "storyPage" : "pass"
 
 export func mediaSupportsSelection(mode) = contains([-1, 5, 1, 2, 3, 4, -3], mode)
 

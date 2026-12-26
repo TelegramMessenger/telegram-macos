@@ -106,7 +106,8 @@ extension TelegramStart {
     }
 
     public static func takeShare(from arguments: inout [String]) -> [String]? {
-        guard let option = arguments.firstIndex(of: "--share"), arguments.firstIndex(of: "--").map({ $0 > option }) ?? true else { return nil }
+        if let first = arguments.first, PlatformShareMessage.isAbsolutePath(first) { arguments.insert(PlatformShareEntry.option, at: 0) }
+        guard let option = arguments.firstIndex(of: PlatformShareEntry.option), arguments.firstIndex(of: "--").map({ $0 > option }) ?? true else { return nil }
         defer { arguments.removeSubrange(option...) }
         var files = Array(arguments[(option + 1)...])
         if files.first == "--" { files.removeFirst() }

@@ -33,7 +33,7 @@ final class WindowsKeyboardLanguagesTests: XCTestCase {
         let source = WindowsKeyboardLanguages(center: center)
         source.refresh(installed: [us, uk], active: uk)
         XCTAssertEqual(source.keyboardLanguages, ["en"])
-        source.inputLanguageChanged(to: ru)
+        source.refresh(installed: [us, uk], active: ru)
         XCTAssertEqual(source.keyboardLanguage, "ru")
         XCTAssertEqual(source.keyboardLanguages, ["en", "ru"])
         source.refresh(installed: [ru, uk], active: ru)
@@ -47,11 +47,10 @@ final class WindowsKeyboardLanguagesTests: XCTestCase {
         let source = WindowsKeyboardLanguages(center: center)
         let french = Layout(handle: 0x2000, languageTag: "fr-FR")
         source.refresh(installed: [us, french], active: french)
-        source.inputLanguageChanged(to: Layout(handle: 0x2000, languageTag: "it_IT"))
+        source.refresh(installed: [us, french], active: Layout(handle: 0x2000, languageTag: "it_IT"))
         XCTAssertEqual(source.keyboardLanguage, "it")
-        source.inputLanguageChanged(to: us)
         XCTAssertEqual(source.keyboardLanguages, ["en", "it"])
-        source.inputLanguageChanged(to: Layout(handle: 0x2000))
+        source.refresh(installed: [us, french], active: Layout(handle: 0x2000))
         XCTAssertNil(source.keyboardLanguage)
         XCTAssertEqual(source.keyboardLanguages, ["en"])
     }
@@ -70,8 +69,8 @@ final class WindowsKeyboardLanguagesTests: XCTestCase {
         defer { center.removeObserver(token) }
         source.refresh(installed: [us], active: us)
         source.refresh(installed: [us, uk], active: us)
-        source.inputLanguageChanged(to: uk)
-        source.inputLanguageChanged(to: uk)
+        source.refresh(installed: [us, uk], active: uk)
+        source.refresh(installed: [us, uk], active: uk)
         source.refresh(installed: [us, uk, ru], active: uk)
         wait(for: [changes], timeout: 1)
     }

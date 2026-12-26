@@ -14,7 +14,7 @@ public struct ChatStickerPresentation {
     public let restriction: String?
     public let canSchedule: Bool
 
-    public init(hasPeer _: Bool, restriction: String?, canSchedule: Bool, animated _: Bool) {
+    public init(restriction: String?, canSchedule: Bool) {
         self.restriction = restriction
         self.canSchedule = canSchedule
     }

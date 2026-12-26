@@ -3,14 +3,25 @@
       width="125" 
       height="125">
   
-  <h2 align="center">Telegram for macOS</h2>
+  <h2 align="center">Telegram for macOS, Linux and Windows</h2>
 </div>
 
 ![Telegram macOS screenshot](images/tg.png)
 
-[**Telegram**](https://telegram.org) is a messaging app with a focus on speed and security. It’s superfast, simple, and free! This repo contains the official source code for [Telegram for macOS](https://macos.telegram.org/).
+[**Telegram**](https://telegram.org) is a messaging app with a focus on speed and security. It’s superfast, simple, and free! This repo contains the official source code for [Telegram for macOS](https://macos.telegram.org/), which is now a cross-platform client: the same app runs on macOS, Linux and Windows.
+
+## Platforms
+
+| System | State |
+|---|---|
+| macOS 10.13 or newer | Released, see [Get it](#get-it) |
+| Linux, Windows | In development. Build it from source, there is no official download yet: [packages/TelegramHost](packages/TelegramHost/README.md) |
+
+All three share one implementation. The features are Swift packages, and the screens are written in [Loom](https://github.com/TelegramMessenger/Loom), a declarative UI language and engine. Each system adds only what exists there: windows, notifications, the clipboard, the key store. This is a separate app from [Telegram Desktop](https://github.com/telegramdesktop/tdesktop).
 
 ## Get it
+
+These downloads are for macOS.
 
 [![Download on the Mac App Store](images/mas_badge.png)](https://itunes.apple.com/us/app/telegram/id747648890?mt=12)
 
@@ -38,7 +49,7 @@ You can report bug or suggestions feature for Telegram for macOS on [Telegram’
 You can help translate Telegram for macOS on [Telegram’s translations platform](https://translations.telegram.org). Pick your language, then look for the macOS translation set.
 
 ## Permissions
-Telegram strives to protect your privacy.  This app asks for as few permissions as possible:
+Telegram strives to protect your privacy.  This app asks for as few permissions as possible. On macOS these are:
 
 * **Microphone**: You can send voice messages and make audio calls with Telegram.
 * **Camera**: You can set your profile picture using your Mac’s iSight camera.
@@ -52,7 +63,7 @@ Telegram strives to protect your privacy.  This app asks for as few permissions 
 With [Shortcuts](https://github.com/macosswift/telegram/wiki) you can learn how easy is navigate using your devices.
 
 ## License
-Telegram for macOS is licensed under the GNU Public License, version 2.0. See [LICENSE](LICENSE) for more information.
+This app is licensed under the GNU Public License, version 2.0. See [LICENSE](LICENSE) for more information.
 
 ## Forking
 You can fork this application and make something awesome! Make sure that your fork follows these five requirements:
@@ -66,11 +77,17 @@ You can fork this application and make something awesome! Make sure that your fo
 ## Working on the code
 
 - [docs/START_HERE.md](docs/START_HERE.md) explains the architecture: the app's UI is written in Loom, a declarative UI language and engine (`packages/Loom`), and almost every feature lives in a Swift package under `packages/`.
-- Linux and Windows: [packages/TelegramHost/README.md](packages/TelegramHost/README.md) says how to build the app there, on Linux from a fresh clone.
+- New code works on macOS, Linux and Windows from its first commit. The rules are in [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md), the layers in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - [docs/HOW_TO.md](docs/HOW_TO.md) has step-by-step recipes (add a screen, a setting, a string, an XPC service; fix a crash from a report; port a feature from telegram-ios).
 - `tools/tgdocs/tgdocs` searches all of it from the terminal: `tgdocs search "<words>"`, `tgdocs module <Package>`, `tgdocs where "<UI text, screen id or type>"`. [AGENTS.md](AGENTS.md) holds the rules for coding agents and humans alike.
 
 ## How to Build
+
+### Linux and Windows
+
+[packages/TelegramHost/README.md](packages/TelegramHost/README.md) has the steps for both systems, on Linux [from a fresh clone](packages/TelegramHost/README.md#from-a-fresh-clone-on-linux). `packages/TelegramHost/build.py` names everything that is missing on the machine before it starts.
+
+### macOS
 
 Quick start (full details, requirements and troubleshooting are in [INSTALL.md](INSTALL.md)):
 

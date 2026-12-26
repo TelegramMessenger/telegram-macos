@@ -13,7 +13,7 @@ import TelegramMedia
 
 final class MGalleryGIFContainerView {
     private static let policy = GalleryInteractionPolicy()
-    private(set) var player = MediaPlayerView(backgroundThread: true)
+    private(set) var player = MediaPlayerView()
 
     let binding = MetaDisposable()
     var rotation: GalleryTurn? {
@@ -24,7 +24,7 @@ final class MGalleryGIFContainerView {
 
     func replacePlayerView() -> MediaPlayerView {
         let previous = player
-        let player = MediaPlayerView(backgroundThread: true)
+        let player = MediaPlayerView()
         player.layerContentsRedrawPolicy = .duringViewResize
         self.player = player
         previous.superview?.replaceSubview(previous, with: player)

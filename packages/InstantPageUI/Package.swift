@@ -89,7 +89,7 @@ let package = Package(
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LockdownMode", package: "LockdownMode"),
                 .product(name: "InstantPageRendering", package: "InstantPageRendering"),
-                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "SharedCore", package: "SharedCore"), .product(name: "UITestSupport", package: "TelegramUtils"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "TelegramMedia", package: "TelegramMedia"),

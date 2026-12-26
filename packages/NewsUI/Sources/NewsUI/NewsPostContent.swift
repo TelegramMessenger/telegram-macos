@@ -218,22 +218,16 @@ final class NewsPostContentCache {
         return content
     }
 
-    private let service: any NewsFeedService
-
-    init(service: any NewsFeedService) {
-        self.service = service
-    }
-
     func content(context: any AccountContextProtocol, post: NewsPost, column: CGFloat, fontSize: CGFloat) -> (body: NewsNativePostContent?, preview: NewsNativePostContent?, owner: AnyObject?) {
         if let entry = entries[post.identity], entry.matches(post, column: column, fontSize: fontSize) {
             return (entry.body, entry.preview, entry)
         }
         let pages = post.message.media.filter { $0 is TelegramMediaWebpage }
         let message = NewsPostContentCache.bodyMessage(NewsPostContentCache.translated(post.message, to: post.translateTo))
-        let report: (MessageId, EngineFeedAction) -> Void = { [service = self.service] id, action in
-            post.report(action, service: service, messageId: id)
+        let report: (MessageId, EngineFeedAction) -> Void = { id, action in
+            post.report(action, context: context, messageId: id)
         }
-        let openPeer: (PeerId, MessageId?) -> Void = { [service = self.service] peerId, target in
+        let openPeer: (PeerId, MessageId?) -> Void = { peerId, target in
             let origin = post.message.id
             let destination = NewsEmbeddedPostDestination(
                 peerId: peerId, messageId: target, origin: origin, recommendation: post.recommendation(for: origin)
@@ -243,7 +237,7 @@ final class NewsPostContentCache {
                 context.openNews(id.peerId, recommendation, peerId == origin.peerId ? post.translationVisit : nil, at: id)
             case let .channel(id, recommendation, reportOpen):
                 if reportOpen {
-                    post.report(.openChannel, service: service, messageId: origin)
+                    post.report(.openChannel, context: context, messageId: origin)
                 }
                 context.openNews(id, recommendation, peerId == origin.peerId ? post.translationVisit : nil)
             }

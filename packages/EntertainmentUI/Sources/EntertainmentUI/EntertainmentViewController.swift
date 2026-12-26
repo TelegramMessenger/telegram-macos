@@ -67,7 +67,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     private var window: HandlerWindow? { panelScreen?.window }
     private let pageReady = MetaDisposable()
 
-    public static func binding(_ host: AnyObject) -> EntertainmentPanel? {
+    public static func binding(_ host: AnyObject?) -> EntertainmentPanel? {
         (host as? LoomScreenController)?.host()
     }
 
@@ -504,11 +504,11 @@ extension EntertainmentPanel {
 
     private static let tabIds: [EntertainmentState: String] = [.emoji: "emoji", .stickers: "stickers", .gifs: "gifs"]
 
-    private static let planDocument: Document = {
+    private static let planEvaluator: LoomDocumentEvaluator = {
         guard let document = try? LoomScreenSource.bundled(id: "entertainment.panel.plan", bundle: .module).bundledDocument() else {
             preconditionFailure("Missing bundled entertainment panel plan")
         }
-        return document
+        return LoomDocumentEvaluator(id: "entertainment.panel.plan", document: document, trust: .app)
     }()
 
     struct TabPlan {
@@ -521,9 +521,8 @@ extension EntertainmentPanel {
     }
 
     static func tabPlan(stored: EntertainmentState, hostMode: String) -> TabPlan {
-        let runtime = LoomRuntime(document: planDocument, trust: .app)
         var plan: LoomRecord?
-        if runtime.handle("planTabs", [tabIds[stored].map(Value.string) ?? .null, .string(hostMode)]), case let .record(record)? = runtime.value(of: "tabPlan") {
+        if case let .record(record)? = planEvaluator.value("planTabs", [tabIds[stored].map(Value.string) ?? .null, .string(hostMode)], slot: "tabPlan") {
             plan = record
         }
         func states(_ key: String) -> [EntertainmentState] { (plan?[key]?.asList ?? []).compactMap { state($0.asString) } }
@@ -542,9 +541,7 @@ extension EntertainmentPanel {
     }
 
     static func geometry(windowHeight: CGFloat = 0) -> Geometry? {
-        let runtime = LoomRuntime(document: planDocument, trust: .app)
-        guard runtime.handle("planPanelGeometry", [.double(Double(windowHeight))]),
-              case let .record(plan)? = runtime.value(of: "panelGeometry"),
+        guard case let .record(plan)? = planEvaluator.value("planPanelGeometry", [.double(Double(windowHeight))], slot: "panelGeometry"),
               case let .record(size)? = plan["size"], case let .record(sidebar)? = plan["sidebar"],
               case let .record(insets)? = sidebar["insets"] else { return nil }
         func number(_ value: Value?) -> CGFloat { CGFloat(value?.asFiniteDouble ?? 0) }
@@ -554,9 +551,7 @@ extension EntertainmentPanel {
     }
 
     static func warmMaterial(_ settings: ShellSettings) -> String? {
-        let runtime = LoomRuntime(document: planDocument, trust: .app)
-        guard runtime.handle("planWarmup", [settings.value]) else { return nil }
-        return runtime.value(of: "warmMaterial")?.asString
+        planEvaluator.value("planWarmup", [settings.value], slot: "warmMaterial")?.asString
     }
 
     static func state(_ id: String?) -> EntertainmentState? {

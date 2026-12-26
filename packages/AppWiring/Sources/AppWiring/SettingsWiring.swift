@@ -78,8 +78,6 @@ extension LoomAppDataAccountHooks {
         }
         choosePalette = AppearanceThemeDraft.choosePalette
         messagePrivacy = MessageFeeExceptions.commit
-        toneTooLarge = { [weak context] size, _ in if let context { SettingsNotices.show("info", ["toneSize", .int(size)], context: context) } }
-        notificationAuthorization = (AppActions.perform(.notificationAuthorizationStatus, context) ?? .single(.authorized)) |> map { String(describing: $0) }
         pickAutoremoveChats = { [weak context] timeout, apply in
             guard let context else { return }
             LoomScreens.present("share.modal", context: context, native: ["share": SettingsAutoremoveCallbackObject(context, currentValue: timeout, callback: apply)], window: context.window)

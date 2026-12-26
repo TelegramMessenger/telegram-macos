@@ -33,6 +33,19 @@ final class FormulaMarksTests: XCTestCase {
         ], size: CGSize(width: 39, height: 46))
     }
 
+    func testBoxInsetsTheFractionAndPaintsItsBorderLast() throws {
+        check(try formula(#"1\boxed{\frac{2}{34}}"#), [
+            .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 24.52)),
+            .text("2", size: 20, at: .zero, origin: CGPoint(x: 21.8, y: 38.06)),
+            .text("34", size: 20, at: .zero, origin: CGPoint(x: 16.8, y: 10.8)),
+            .line(from: CGPoint(x: 16.8, y: 29.52), to: CGPoint(x: 36.8, y: 29.52), thickness: 0.8, round: false),
+            .line(from: CGPoint(x: 10.4, y: 0.4), to: CGPoint(x: 43.2, y: 0.4), thickness: 0.8, round: false),
+            .line(from: CGPoint(x: 43.2, y: 0.4), to: CGPoint(x: 43.2, y: 58.46), thickness: 0.8, round: false),
+            .line(from: CGPoint(x: 43.2, y: 58.46), to: CGPoint(x: 10.4, y: 58.46), thickness: 0.8, round: false),
+            .line(from: CGPoint(x: 10.4, y: 58.46), to: CGPoint(x: 10.4, y: 0.4), thickness: 0.8, round: false),
+        ], size: CGSize(width: 44, height: 59))
+    }
+
     func testStackWithoutARuleHasNoBar() throws {
         check(try formula("1 \\atop 2"), [
             .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 31.26)),
@@ -56,7 +69,8 @@ final class FormulaMarksTests: XCTestCase {
         weak var lastVariable: MTMathAtom?
         let line: MTMathListDisplay
         do {
-            let list = try XCTUnwrap(MTMathListBuilder.buildForAuthoring(fromString: "1+xy")?.finalized)
+            let list = try XCTUnwrap(MTMathListBuilder.buildForAuthoring(fromString: "1+xy"))
+            list.finalize()
             digit = list.atoms.first
             lastVariable = list.atoms.last
             line = try XCTUnwrap(MTTypesetter.createLineForMathList(list, font: font, style: .display, cramped: false))
@@ -67,6 +81,14 @@ final class FormulaMarksTests: XCTestCase {
         let runs = line.subDisplays.compactMap { $0 as? MTCTLineDisplay }
         XCTAssertEqual(runs.map(\.text), ["1", "+", "𝑥𝑦"])
         XCTAssertEqual(runs.map(\.range), [NSMakeRange(0, 1), NSMakeRange(1, 1), NSMakeRange(2, 2)])
+    }
+
+    func testRadicalDegreeKeepsSourceRangesAfterCombiningDigits() throws {
+        let font = try XCTUnwrap(MTFont(fonts: FakeFormulaFonts(), size: 20))
+        let list = try XCTUnwrap(MTMathListBuilder.buildForAuthoring(fromString: #"\sqrt[12+3]{x}"#))
+        let line = MTTypesetter.createLineForMathList(list, font: font, style: .display)
+        let radical = try XCTUnwrap(line?.subDisplays.first as? MTRadicalDisplay)
+        XCTAssertEqual(radical.degree?.subDisplays.map(\.range), [NSMakeRange(0, 2), NSMakeRange(2, 1), NSMakeRange(3, 1)])
     }
 
     func testScriptsUseTheSmallerSizeAtTheRightEdge() throws {
@@ -112,6 +134,39 @@ final class FormulaMarksTests: XCTestCase {
             .text("234", size: 20, at: .zero, origin: CGPoint(x: 10, y: 4)),
             .glyphs([formula.drawing.font.glyph(named: "uni27F6")], offsets: [.zero], size: 20, stretch: 5.0 / 3, at: CGPoint(x: 10, y: 18)),
         ], size: CGSize(width: 40, height: 24))
+    }
+
+    func testVectorStaysShortWhileArrowsStretchInTheirOwnDirection() throws {
+        let fonts = Platform.headless().formulaFonts
+        let arrows = [
+            ("vec", "uni20D7.h1"), ("overleftarrow", "uni27F5"),
+            ("overrightarrow", "uni27F6"), ("overleftrightarrow", "uni27F7")
+        ]
+        for (command, name) in arrows {
+            let latex = "\\\(command){123456}"
+            let drawing = try XCTUnwrap(MTMathRenderer.render(latex: latex, fontSize: 20, fonts: fonts)).drawing
+            guard case let .glyphs(ids, _, _, stretch, point) = drawing.marks.last else { return XCTFail(latex) }
+            XCTAssertEqual(ids.map(drawing.font.name(of:)), [name], latex)
+            if command == "vec" {
+                XCTAssertEqual(stretch, 1)
+                XCTAssertGreaterThan(point.x, 0)
+            } else {
+                XCTAssertGreaterThan(stretch, 1, latex)
+                XCTAssertEqual(point.x, 0, latex)
+            }
+        }
+    }
+
+    func testOnlyWideHatsAndTildesStretchOverLongBases() throws {
+        for (command, name) in [("hat", "circumflex"), ("tilde", "tilde")] {
+            let regular = try formula("\\\(command){123456}")
+            let wide = try formula("\\wide\(command){123456}")
+            guard case let .glyphs(_, _, _, fixed, _) = regular.drawing.marks.last,
+                  case let .glyphs(ids, _, _, stretched, _) = wide.drawing.marks.last else { return XCTFail(command) }
+            XCTAssertEqual(ids.map(wide.drawing.font.name(of:)), [name], command)
+            XCTAssertEqual(fixed, 1, command)
+            XCTAssertEqual(stretched, 6.2, accuracy: 0.0001, command)
+        }
     }
 
     func testTallDelimiterIsAssembledFromItsParts() throws {

@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import PlatformWindows
 #if canImport(FoundationXML)
 import FoundationXML
@@ -47,18 +48,14 @@ final class FakeToasts: WindowsToastBus {
     private(set) var posted: [WindowsToast] = []
     private(set) var shown: [WindowsToast] = []
     private(set) var questions = 0
-    private var handlers: [UUID: (String, String?) -> Void] = [:]
+    private let listeners = Listeners<(String, String?) -> Void>()
 
     var isUnrestricted: Bool { questions += 1; return unrestricted }
-    var observers: Int { handlers.count }
+    var observers: Int { listeners.count }
     var titles: [String] { shown.map { ToastDocument($0.xml)?.texts.first ?? "" } }
     var silent: [Bool] { shown.map { ToastDocument($0.xml)?.attributes("audio") == [["silent": "true"]] } }
 
-    func observe(_ activated: @escaping (String, String?) -> Void) -> PlatformObservation {
-        let id = UUID()
-        handlers[id] = activated
-        return PlatformBlockObservation { [weak self] in self?.handlers[id] = nil }
-    }
+    func observe(_ activated: @escaping (String, String?) -> Void) -> PlatformObservation { listeners.add(activated) }
 
     func show(_ toast: WindowsToast) throws {
         guard !refuses else { throw Failure.refused }
@@ -93,7 +90,7 @@ final class FakeToasts: WindowsToastBus {
         emit(arguments, input)
     }
 
-    func emit(_ arguments: String, _ input: String? = nil) { Array(handlers.values).forEach { $0(arguments, input) } }
+    func emit(_ arguments: String, _ input: String? = nil) { listeners.all.forEach { $0(arguments, input) } }
 }
 
 final class PlainToasts: WindowsToastBus {

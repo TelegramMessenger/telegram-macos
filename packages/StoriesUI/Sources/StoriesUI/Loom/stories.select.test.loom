@@ -26,7 +26,7 @@ test "tapping tiles toggles membership and submit hands the changes in first-tap
     tap("s4")
     tap("s4")
     handle("primary")
-    expectCall("stories.selectAlbumItems", args: ["fixture", "submitted", ["s4", "s1"], ["s2"]])
+    expectCall("stories.selectAlbumItems", args: [["s4", "s1"], ["s2"]])
     handle("submitted", args: ["done"])
     expectCall("ui.done", count: 1)
     tap("s1")

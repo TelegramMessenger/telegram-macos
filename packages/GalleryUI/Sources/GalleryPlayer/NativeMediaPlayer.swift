@@ -33,7 +33,7 @@ extension MediaPlayer: GalleryMediaBackend {
 }
 
 extension ChunkMediaPlayerV2: GalleryMediaBackend {
-    func togglePlayPause() { togglePlayPause(faded: false) }
+    func togglePlayPause() { togglePlayPause() }
     func seek(_ timestamp: Double) { seek(timestamp: timestamp, play: nil) }
     func seek(_ timestamp: Double, play: Bool) { seek(timestamp: timestamp, play: play) }
     func setActionAtEnd(_ value: MediaPlayerActionAtEnd) { actionAtEnd = value.chunkAction }
@@ -55,14 +55,13 @@ final class NativeMediaPlayer: UniversalVideoContentView {
         let backend: GalleryMediaBackend
         if chunked {
             backend = ChunkMediaPlayerV2(
-                params: ChunkMediaPlayerV2.MediaDataReaderParams(useV2Reader: true, appliesContentFilter: false),
+                params: ChunkMediaPlayerV2.MediaDataReaderParams(appliesContentFilter: false),
                 source: .directFetch(ChunkMediaPlayerV2.SourceDescription.ResourceDescription(
                     postbox: postbox,
                     size: reference.media.size ?? 0,
                     reference: reference.resourceReference(reference.media.resource),
                     userLocation: reference.userLocation,
                     userContentType: reference.userContentType,
-                    statsCategory: statsCategoryForFileWithAttributes(reference.media.attributes),
                     fetchAutomatically: fetchAutomatically
                 )),
                 video: true,

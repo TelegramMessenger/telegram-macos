@@ -41,7 +41,7 @@ extension ChatHistoryMediaModeTests {
                 let buttons = [blank, "1/2", "Next"].map { ReplyMarkupButton(title: $0, titleWhenForwarded: nil, action: .url("https://example.com"), style: nil) }
                 let message = cardMessage(chat: peer, media: []).withUpdatedAuthor(peer).withUpdatedFlags([.Incoming]).withUpdatedText("Results")
                     .withUpdatedAttributes([ReplyMarkupMessageAttribute(rows: [.init(buttons: buttons)], flags: [.inline], placeholder: nil)])
-                guard let row = prepareRows([cardEntry(message)], interaction: interaction).first as? ChatCompactTextItem,
+                guard let row = prepareRows([bubbleTestEntry(message, isRead: false)], interaction: interaction).first as? ChatCompactTextItem,
                       let layout = row.textRowLayout(width: 460, textOffset: 0) else { return true }
                 return !(0..<3).allSatisfy { column in layout.extras.anchors.contains { $0.id == "markup:0:\(column)" } }
                     || !layout.extras.parts.allSatisfy { ChatLoomTextBubble.hostLayout($0.text.layout, drawingSize: $0.text.drawingSize, paletteIdentity: 0) != nil }
@@ -92,7 +92,7 @@ extension ChatHistoryMediaModeTests {
                 .details(title: .concat([.plain("More "), .url(text: .plain("docs"), url: "https://telegram.org/docs", webpageId: nil)]), blocks: [.paragraph(.plain("Inside"))], expanded: true)
             ], media: [:], isComplete: true, rtl: false, url: "", views: nil)
             let mixedMsg = cardMessage(id: 202, chat: peer, media: []).withUpdatedAuthor(peer).withUpdatedFlags([.Incoming]).withUpdatedAttributes([RichTextMessageAttribute(instantPage: mixedPage, fullInstantPage: nil)])
-            let mixedItem = try XCTUnwrap(prepareRows([cardEntry(mixedMsg)], interaction: interaction, width: 460).first as? ChatCompactTextItem)
+            let mixedItem = try XCTUnwrap(prepareRows([bubbleTestEntry(mixedMsg, isRead: false)], interaction: interaction, width: 460).first as? ChatCompactTextItem)
             let mixedBubble = try XCTUnwrap(mixedItem.textRowLayout(width: 460, textOffset: 0))
             let btnAnchor = try XCTUnwrap(mixedBubble.extras.anchors.first { $0.id == "richtext:button:0" })
             let cbTarget = ChatLoomDrawnRowTarget(key: 1, item: mixedItem, actions: .compactMessage(mixedItem, message: mixedMsg), row: CGRect(x: 0, y: 0, width: 460, height: mixedItem.height), dx: 0, bubble: mixedBubble.backdrop.frame, time: nil, texts: [], body: nil, selectables: [], regions: mixedBubble.extras.regions, anchors: mixedBubble.extras.anchors)
@@ -116,7 +116,7 @@ extension ChatHistoryMediaModeTests {
             let number = "+15550123456"
             let protPage = InstantPage(blocks: [.paragraph(.plain("Protected")), .paragraph(.url(text: .plain("Call"), url: "tel:" + number, webpageId: nil))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
             let protMsg = cardMessage(id: 203, chat: peer, media: []).withUpdatedAuthor(peer).withUpdatedFlags([.Incoming, .CopyProtected]).withUpdatedAttributes([RichTextMessageAttribute(instantPage: protPage, fullInstantPage: nil)])
-            let protRow = try XCTUnwrap(prepareRows([cardEntry(protMsg)], interaction: interaction, width: 460).first as? ChatCompactTextItem)
+            let protRow = try XCTUnwrap(prepareRows([bubbleTestEntry(protMsg, isRead: false)], interaction: interaction, width: 460).first as? ChatCompactTextItem)
             let protBubble = try XCTUnwrap(protRow.textRowLayout(width: 460, textOffset: 0))
             XCTAssertTrue(protBubble.extras.texts.allSatisfy { !$0.selectable })
             let protLink = try XCTUnwrap(protBubble.extras.texts.first { $0.richText?.links.isEmpty == false })

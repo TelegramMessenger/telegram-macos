@@ -5,7 +5,7 @@ import SwiftSignalKit
 import TelegramContext
 import PlatformServices
 
-public func showSaveModal(for window: PlatformWindow, context: any AccountContextProtocol, animation: LocalAnimatedSticker, shouldBlur _: Bool = true, kind: String? = nil, onReveal: @escaping () -> Void = {}, delay duration: Double) -> Signal<Void, NoError> {
+public func showSaveModal(for window: PlatformWindow, context: any AccountContextProtocol, animation: LocalAnimatedSticker, kind: String? = nil, onReveal: @escaping () -> Void = {}, delay duration: Double) -> Signal<Void, NoError> {
     return Signal<Void, NoError> { [weak window] subscriber in
         var closeNotice: () -> Void = {}
         guard let window, let controller = LoomScreens.controller(

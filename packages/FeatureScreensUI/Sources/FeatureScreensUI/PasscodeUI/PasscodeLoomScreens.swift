@@ -3,47 +3,53 @@ import BuildConfig
 import Foundation
 import InputDataUI
 import LoomCore
+import LoomTelegramAPI
 import FoundationUtils; import TelegramTheme
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 
-public enum PasscodeLoomScreens {
-    public typealias FormHooks = (checkNew: (String, Bool, LoomCall) -> Void, verifyCurrent: (String, LoomCall) -> Void, apply: (String, Bool, LoomCall) -> Void)
-    public static func measure(_ call: LoomCall) -> Int {
-        PasscodeStrengthEstimator.level((call.origin as? LoomView)?.secretField("passcode.new").text ?? "")
-    }
-    public static func form(_ call: LoomCall) -> FormHooks? {
-        guard let screen = call.ownerScreen, let context = screen.account as? any AccountContextProtocol, let runtime = (call.origin as? LoomView)?.runtime,
-              let mode = PasscodeMode(id: runtime.value(of: "mode")?.asString, enabled: runtime.value(of: "enabled")?.isTruthy == true) else { return nil }
-        let host = screen.hostObject("passcode") { PasscodeFormHost(sharedContext: context.sharedContext, mode: mode, installsForWallet: runtime.value(of: "installsForWallet")?.isTruthy == true) }
-        return (host.checkNew, host.verifyCurrent, host.apply)
-    }
-}
-
-private final class PasscodeFormHost {
-    private let sharedContext: any SharedAccountContextProtocol, mode: PasscodeMode, installsForWallet: Bool, rootPath: String
+final class PasscodeFormHost: LoomBoundLibrary, LoomAppDataHost {
+    private let sharedContext: any SharedAccountContextProtocol, rootPath: String
     private let verification = PasscodeVerification()
-    init(sharedContext: any SharedAccountContextProtocol, mode: PasscodeMode, installsForWallet: Bool) {
-        (self.sharedContext, self.mode, self.installsForWallet) = (sharedContext, mode, installsForWallet)
-        self.rootPath = (sharedContext.accountManager.basePath as NSString).deletingLastPathComponent
+
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.account as? any AccountContextProtocol else { return nil }
+        sharedContext = context.sharedContext
+        rootPath = (context.sharedContext.accountManager.basePath as NSString).deletingLastPathComponent
     }
+
+    func perform(_ request: LoomActionRequest, call: LoomCall) {
+        if request.operation == .measurePasscode {
+            call.send("measured", [.int(PasscodeStrengthEstimator.level(secret(call, "passcode.new")))])
+            return
+        }
+        guard let runtime = (call.origin as? LoomView)?.runtime,
+              let mode = PasscodeMode(id: runtime.value(of: "mode")?.asString, enabled: runtime.value(of: "enabled")?.isTruthy == true) else { return }
+        switch request.fields {
+        case let .checkNewPasscode(event, walletResetConfirmed): checkNew(event, walletResetConfirmed, call)
+        case let .verifyCurrentPasscode(event): verifyCurrent(event, call)
+        case let .applyPasscode(event, walletResetConfirmed): apply(event, walletResetConfirmed, mode, installsForWallet: runtime.value(of: "installsForWallet")?.isTruthy == true, call)
+        default: break
+        }
+    }
+
     private func secret(_ call: LoomCall, _ name: String) -> String { (call.origin as? LoomView)?.secretField(name).text ?? "" }
-    func checkNew(_ event: String, _ walletResetConfirmed: Bool, _ call: LoomCall) {
+    private func checkNew(_ event: String, _ walletResetConfirmed: Bool, _ call: LoomCall) {
         let code = secret(call, "passcode.new"), again = secret(call, "passcode.again")
         call.send(event, [.bool(code.isEmpty), .bool(again.isEmpty), .bool(code != again), .bool(code == AppEncryptionParameters.defaultKey()), .bool(walletResetConfirmed)])
     }
-    func verifyCurrent(_ event: String, _ call: LoomCall) {
+    private func verifyCurrent(_ event: String, _ call: LoomCall) {
         let current = secret(call, "passcode.current"), rootPath = self.rootPath
         if !verification.run({
             guard !current.isEmpty, current != AppEncryptionParameters.defaultKey() else { return false }
             let encryption = AppEncryptionParameters(path: rootPath); encryption.applyPasscode(current); return encryption.decrypt() != nil
         }, completion: { call.send(event, [.bool($0)]) }) { call.send(event, [.bool(false)]) }
     }
-    func apply(_ event: String, _ walletResetConfirmed: Bool, _ call: LoomCall) {
+    private func apply(_ event: String, _ walletResetConfirmed: Bool, _ mode: PasscodeMode, installsForWallet: Bool, _ call: LoomCall) {
         let current = secret(call, "passcode.current"), replacement = secret(call, "passcode.new"), hooks = PasscodeCredentialHooks.shared
-        let sharedContext = self.sharedContext, mode = self.mode, installsForWallet = self.installsForWallet
+        let sharedContext = self.sharedContext
         let operation: (@escaping PasscodeCredentialSyncCompletion) -> Void = switch mode {
         case .install: { hooks.passcodeInstalled(replacement, $0) }
         case .change: { hooks.passcodeChanged(current, replacement, $0) }

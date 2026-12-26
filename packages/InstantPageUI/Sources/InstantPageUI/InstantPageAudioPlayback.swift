@@ -62,7 +62,7 @@ final class InstantPageAudioPlayback: APDelegate {
             return
         }
         guard let wrapper = Self.wrapper(for: media) else { return }
-        let audio = APSingleResourceController(context: context, wrapper: wrapper, streamable: true, instantView: true)
+        let audio = APSingleResourceController(context: context, wrapper: wrapper, streamable: true)
         adopt(audio, id: id, wrapper: wrapper, owned: true)
         audio.start()
     }

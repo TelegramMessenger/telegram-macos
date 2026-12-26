@@ -1,6 +1,7 @@
 import Foundation
 import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class DesktopPasteboardTests: XCTestCase {
@@ -525,15 +526,11 @@ private final class FakeClipboard: DesktopClipboardBus {
     var refuses = false
     var unavailable: String?
     var duringRead: (() -> Void)?
-    private var handlers: [UUID: ([String]) -> Void] = [:]
+    private let owners = Listeners<([String]) -> Void>()
 
-    var observers: Int { handlers.count }
+    var observers: Int { owners.count }
 
-    func observeOtherOwners(_ handler: @escaping ([String]) -> Void) -> PlatformObservation {
-        let id = UUID()
-        handlers[id] = handler
-        return PlatformBlockObservation { [weak self] in self?.handlers[id] = nil }
-    }
+    func observeOtherOwners(_ handler: @escaping ([String]) -> Void) -> PlatformObservation { owners.add(handler) }
 
     func read(_ format: String, limit: Int) -> Data? {
         reads.append(format)
@@ -561,7 +558,7 @@ private final class FakeClipboard: DesktopClipboardBus {
     func copyElsewhere(_ contents: [String: Data]) {
         self.contents = contents
         formats = contents.keys.sorted()
-        Array(handlers.values).forEach { $0(formats) }
+        owners.all.forEach { $0(formats) }
     }
 
     func text(_ format: String) -> String? { contents[format].map { String(decoding: $0, as: UTF8.self) } }

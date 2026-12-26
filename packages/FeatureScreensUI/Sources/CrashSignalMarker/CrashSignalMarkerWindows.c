@@ -5,6 +5,7 @@
 #include "CrashFileWindows.h"
 #include "CrashReportWindows.h"
 #include <signal.h>
+#include <stdlib.h>
 #include <string.h>
 
 #pragma comment(lib, "ntdll")
@@ -14,12 +15,15 @@ __declspec(dllimport) const char *dispatch_queue_get_label(void *queue);
 
 enum { breakpointSignal = 5, threadNameInformation = 38, setThreadNameException = 0x406d1388 };
 
+static const DWORD heapCorruption = 0xc0000374, fastFail = 0xc0000409;
+
 typedef void (__cdecl *AbortHandler)(int);
 
 static CrashFile crashMarkerFile;
 static char crashMarkerBundleVersion[64];
 static LPTOP_LEVEL_EXCEPTION_FILTER previousCrashFilter;
 static AbortHandler previousAbortHandler;
+static _invalid_parameter_handler previousInvalidParameterHandler;
 static volatile ULONGLONG crashClockStart;
 static volatile LONG crashMarkerArmed;
 static volatile LONG crashMarkerWritten;
@@ -143,6 +147,25 @@ static LONG WINAPI handleCrashException(EXCEPTION_POINTERS *exception) {
     return previousCrashFilter != NULL ? previousCrashFilter(exception) : EXCEPTION_CONTINUE_SEARCH;
 }
 
+static LONG CALLBACK handleHeapCorruption(EXCEPTION_POINTERS *exception) {
+    if (exception->ExceptionRecord->ExceptionCode == heapCorruption) {
+        writeCrashMarker(SIGABRT, exception);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+static void __cdecl handleInvalidParameter(const wchar_t *expression, const wchar_t *function, const wchar_t *file, unsigned int line, uintptr_t reserved) {
+    if (previousInvalidParameterHandler != NULL) {
+        previousInvalidParameterHandler(expression, function, file, line, reserved);
+        return;
+    }
+    EXCEPTION_RECORD record = { .ExceptionCode = fastFail };
+    CONTEXT context;
+    RtlCaptureContext(&context);
+    writeCrashMarker(SIGABRT, &(EXCEPTION_POINTERS){ &record, &context });
+    __fastfail(FAST_FAIL_INVALID_ARG);
+}
+
 static void __cdecl handleAbort(int signalNumber) {
     if (crashMarkerArmed) {
         signal(SIGABRT, handleAbort);
@@ -175,6 +198,8 @@ void armCrashSignalMarker(const char * _Nonnull markerPath, const char * _Nonnul
     letSwiftInstallItsCrashFilter();
     previousCrashFilter = SetUnhandledExceptionFilter(handleCrashException);
     previousAbortHandler = signal(SIGABRT, handleAbort);
+    previousInvalidParameterHandler = _set_invalid_parameter_handler(handleInvalidParameter);
+    AddVectoredExceptionHandler(0, handleHeapCorruption);
 }
 
 void disarmCrashSignalMarker(void) {

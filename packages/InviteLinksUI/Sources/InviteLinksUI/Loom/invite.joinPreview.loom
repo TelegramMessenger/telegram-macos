@@ -75,8 +75,9 @@ on close() {
 func joinFinished(result) {
     let status = result.status
     if phase == "joining" {
-        if status == "joined" || status == "webView" {
+        if status == "joined" || status == "webView" || status == "requestSent" {
             phase = "finished"
+            if status == "requestSent" { ui.toast(l10n("RequestJoin.Sent")) }
             ui.done(result)
         } else {
             phase = "preview"
@@ -84,7 +85,7 @@ func joinFinished(result) {
             if status == "tooMuchJoined" { ui.publish(result) }
             if status == "tooMuchUsers" { ui.info(l10n("Group.UsersTooMuchError")) }
             if status == "flood" { ui.info(l10n("JoinLink.FloodError")) }
-            if status == "requestSent" || status == "generic" { ui.info(l10n("UnknownError")) }
+            if status == "generic" { ui.info(l10n("UnknownError")) }
         }
     }
 }

@@ -18,9 +18,8 @@ test "the venue line spells the measured distance in the locale or falls back to
 }
 
 test "opening requests the current list" {
-    set(source: "search")
     handle("appear")
-    expectCall("stories.loadSearchItems", args: ["search"], count: 1)
+    expectCall("stories.loadSearchItems", count: 1)
 }
 
 test "the length of a video doesn't cover its author" {

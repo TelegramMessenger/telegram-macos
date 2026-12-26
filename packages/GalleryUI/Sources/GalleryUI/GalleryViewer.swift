@@ -948,7 +948,7 @@ public class GalleryViewer {
                         self?.close(false)
                     }
                     let window = self.window
-                    _ = saveNotice(after: copyToDownloads(file, postbox: context.account.postbox, saveAnyway: true), success: showSaveModal(for: window, context: context, animation: LocalAnimatedSticker.success_saved, shouldBlur: false, kind: kind, onReveal: reveal, delay: 3.0), failure: {
+                    _ = saveNotice(after: copyToDownloads(file, postbox: context.account.postbox, saveAnyway: true), success: showSaveModal(for: window, context: context, animation: LocalAnimatedSticker.success_saved, kind: kind, onReveal: reveal, delay: 3.0), failure: {
                         LoomAppUI.toast(L.unscoped.unknownError, for: window)
                     }).start()
                     return

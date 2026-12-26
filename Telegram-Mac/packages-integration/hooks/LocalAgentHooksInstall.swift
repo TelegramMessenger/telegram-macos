@@ -435,7 +435,7 @@ private func localAgentConfirm(_ context: any AccountContextProtocol, confirmati
             return
         }
         Platform.current.application.activate(ignoringOtherApps: true)
-        confirmLockdownCategory(for: context.window, category: category, scope: scope, title: confirmation.title, information: confirmation.text, action: confirmation.actionTitle, blockedInformation: L.lockdown.blockedAssistantAction, useLoomCaption: true, completion: { answer($0 ? .approved : .declined) })
+        confirmLockdownCategory(for: context.window, category: category, scope: scope, title: confirmation.title, information: confirmation.text, action: confirmation.actionTitle, blockedInformation: L.lockdown.blockedAssistantAction, completion: { answer($0 ? .approved : .declined) })
         return
     }
     if !confirmation.botWebsite, AIAssistantChats.shared(context: context).confirm(confirmation, mainChat: {

@@ -293,10 +293,6 @@ public class ChatListRowItem: ChatListRow {
         ChatListRowItem.toggleTopic(context: context, peerId: peerId, threadId: threadId, isClosed: isClosedTopic)
     }
     
-    public var hasRevealState: Bool {
-        return canArchive || (groupId != .root && !isCollapsed)
-    }
-    
     public var canArchive: Bool {
         if groupId != .root {
             return false
@@ -676,7 +672,7 @@ public class ChatListRowItem: ChatListRow {
         }
 
         if forumTopicItems.isEmpty {
-            let messageText = ChatListLockdownPreview.text(chatListPreviewText(context: context, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: draft, folder: false, applyUserName: false, isPremium: context.isPremium), message: message, draft: draft)
+            let messageText = ChatListLockdownPreview.text(chatListPreviewText(context: context, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: draft, folder: false, applyUserName: false), message: message, draft: draft)
             let preview = messageText.previewPrefix(lines: 2).trimmed()
             if !preview.isEmpty {
                 searchCaptions?.preview = preview
@@ -1263,11 +1259,14 @@ public class ChatListRowItem: ChatListRow {
         })
     }
 
+    static func previewFrame(in size: CGSize) -> CGRect {
+        CGRect(x: 0, y: 0, width: min(400, size.width), height: min(500, size.height))
+    }
+
     private static func showPreview(context: any AccountContextProtocol, chatLocation: ChatLocation, holder: Atomic<ChatLocationContextHolder?>?) {
         guard let controller = LoomScreens.controller("chat.screen", context: context, native: ["location": chatLocation, "mode": ChatMode.preview, "holder": holder as Any]) as? LoomScreenController else { return }
         let navigation:LoomNavigationHost = LoomNavigationHost(controller, context.window)
-        navigation._frameRect = NSMakeRect(0, 0, 400, 500)
-        
+        navigation._frameRect = previewFrame(in: context.window.contentHost?.bounds.size ?? context.window.frame.size)
         LoomScreens.present(navigation, for: context.window, replacesSameClass: true, ordersFront: true)
     }
     
@@ -1280,7 +1279,7 @@ extension ChatListRowItem {
 
     public static func dialogFields(peer: Peer?, peerId: PeerId, messages: [Message], renderedPeer: EngineRenderedPeer, pinned: Bool, muted: Bool, context: any AccountContextProtocol) -> LoomRecord {
         let message = messages.first
-        let content = chatListPreviewText(context: context, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, isPremium: context.isPremium)
+        let content = chatListPreviewText(context: context, for: message, messagesCount: messages.count, renderedPeer: renderedPeer)
         let preview = ChatListLoomRows.previewText(ChatListLockdownPreview.text(content, message: message))
         let spans = ChatListLoomRows.previewSpans(preview, still: context.isLite(.emoji))
         var text = preview.text

@@ -1,4 +1,5 @@
 requires account, peerId
+meta host = "FeatureScreensUI.ChannelAdminsPage"
 title "PeerInfo.Administrators"
 meta done = "Navigation.Edit"
 meta doneState = "bar"

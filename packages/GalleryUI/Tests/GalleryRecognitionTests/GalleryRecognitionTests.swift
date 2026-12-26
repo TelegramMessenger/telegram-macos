@@ -1,5 +1,4 @@
 import AccountTestSupport
-import ColorPalette
 import Colors
 import DocumentXPC
 import Foundation
@@ -14,7 +13,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
-import ThemeSettings
+import UITestSupport
 import XCTest
 #if os(macOS)
 import AppKit
@@ -38,13 +37,9 @@ final class GalleryRecognitionTests: XCTestCase {
     private let window = PortableWindow(size: CGSize(width: 400, height: 400))
     #endif
 
-    private static let installsTheme: Void = {
-        telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper()), animated: false)
-    }()
-
     override func setUp() {
         super.setUp()
-        Self.installsTheme
+        _ = TestTheme.systemGlassOnce
         let platform = Platform.current, toast = LoomToast.presentProvider, presenter = LoomAppMenuHooks.customPresenter
         restore = [{ Platform.install(platform) }, { LoomToast.presentProvider = toast }, { LoomAppMenuHooks.customPresenter = presenter }]
         Platform.install(Platform.headless(isolatedHelpers: helpers.backend, pasteboard: pasteboard, input: DesktopInput(host: mouse)))

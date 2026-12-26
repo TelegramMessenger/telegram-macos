@@ -1,5 +1,6 @@
 import LoomCore
 import LoomTelegramAPI
+import PlatformServices
 import TelegramCore
 
 public struct LoomSessionEnvironment {
@@ -19,6 +20,6 @@ public struct LoomSessionEnvironment {
         LoomAppData.sessionDetails(device: s.deviceModel, renamedDevice: s.isCurrent ? renamed : nil, customName: custom, limit: limit, monochrome: monochrome,
             app: s.appName, apiId: s.apiId, version: s.appVersion, platform: s.platform, system: s.systemVersion, official: s.flags.contains(.isOfficial),
             ip: s.ip, country: s.country, region: s.region, secret: s.flags.contains(.acceptsSecretChats), calls: s.flags.contains(.acceptsIncomingCalls),
-            activityDate: s.activityDate, creationDate: s.creationDate, languageCode: language, simBindPrimary: s.flags.contains(.simBindPrimary))
+            activityDate: s.activityDate, creationDate: s.creationDate, languageCode: language, simBindPrimary: s.flags.contains(.simBindPrimary), canPreviewLocation: Platform.current.geocoder.isSupported)
     }
 }

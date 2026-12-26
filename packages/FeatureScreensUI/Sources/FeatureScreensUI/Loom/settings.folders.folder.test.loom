@@ -32,7 +32,7 @@ test "show more reveals the hidden chats" {
 
 test "the avatar button removes an included chat" {
     tap("inc.101.remove")
-    expectCall("folderEditor.removeInclude", args: ["101"], count: 1)
+    expectCall("folderEditor.edit", args: [["removed": "101"]], count: 1)
     tap("exc.201")
     expectCall("folderEditor.openPeer", args: ["201"], count: 1)
 }
@@ -41,13 +41,13 @@ test "Tab goes from one chat to the next and never stops on the hidden remove bu
     focus("inc.101")
     key("tab")
     key("space")
-    expectCall("folderEditor.removeInclude", count: 0)
+    expectCall("folderEditor.edit", count: 0)
     expectCall("folderEditor.openPeer", args: ["102"], count: 1)
 }
 
 test "a Premium folder accepts a colour from the palette" {
     tap("color.3")
-    expectCall("folderEditor.setColor", args: [3], count: 1)
+    expectCall("folderEditor.edit", args: [["color": 3]], count: 1)
     expectCall("ui.alert", count: 0)
 }
 
@@ -55,7 +55,7 @@ test "a colour without Premium asks to upgrade" {
     scenario("loadingLinks")
     tap("color.3")
     expectCall("ui.alert", count: 1)
-    expectCall("folderEditor.setColor", count: 0)
+    expectCall("folderEditor.edit", count: 0)
 }
 
 test "a shared folder has no excluded chats section" {
@@ -68,7 +68,7 @@ test "a shared folder has no excluded chats section" {
 
 test "folder name controls keep their separate actions" {
     tap("toggleNameAnimation")
-    expectCall("folderEditor.toggleNameAnimation", count: 1)
+    expectCall("folderEditor.edit", args: [["title": "Work", "entities": [], "animated": false]], count: 1)
     tap("folderIcon")
     expectCall("folderEditor.pickIcon", args: ["folderIcon"], count: 1)
 }
@@ -80,4 +80,53 @@ test "a changed folder counts as unsaved until Done is pressed" {
     expect(!hasDraft())
     set(data: [...data, "changed": false], saving: false)
     expect(!hasDraft())
+}
+
+test "all chats prefers unread over unmuted" {
+    expect(defaultTitle(includeCategories + ["excludeRead", "excludeMuted"], 0) == "Unread")
+    expect(defaultTitle(includeCategories + ["excludeMuted"], 0) == "Unmuted")
+    expect(defaultTitle(includeCategories, 0) == "")
+}
+
+test "one category supplies a name and mixed categories leave the title alone" {
+    expect(defaultTitle(["groups", "excludeRead"], 0) == "Groups")
+    expect(defaultTitle(["nonContacts"], 0) == "Non-Contacts")
+    expect(defaultTitle(["contacts"], 0) == "Contacts")
+    expect(defaultTitle(["channels"], 0) == "Channels")
+    expect(defaultTitle(["bots"], 0) == "Bots")
+    expect(defaultTitle(["groups", "bots"], 0) == "")
+    expect(defaultTitle([], 0) == "")
+    expect(defaultTitle(["groups"], 1) == "")
+}
+
+test "a new folder takes the name of its category until a person types one" {
+    scenario("new")
+    set(data: [...data, "categoryPeers": ["groups": ["id": "3", "categoryName": "groups"]]])
+    handle("syncData")
+    expect(title == "Groups")
+    expectCall("folderEditor.edit", args: [["title": "Groups", "entities": [], "animated": true]], count: 1)
+    set(data: [...data, "title": "Groups"])
+    handle("syncData")
+    expectCall("folderEditor.edit", count: 1)
+    handle("input", args: ["name", "Team", []])
+    expectCall("folderEditor.edit", args: [["title": "Team", "entities": [], "animated": true]], count: 1)
+    set(data: [...data, "title": "Team", "categoryPeers": ["bots": ["id": "5", "categoryName": "bots"]]])
+    handle("syncData")
+    expectCall("folderEditor.edit", count: 2)
+}
+
+test "a stored folder keeps its name whatever it holds" {
+    set(data: [...data, "includePeerCount": 0, "includePeers": []])
+    handle("syncData")
+    expect(title == "Work")
+    expectCall("folderEditor.edit", count: 0)
+}
+
+test "removing a chat type keeps the others" {
+    tap("inc.cat.contacts.remove")
+    expectCall("folderEditor.edit", args: [["categories": ["excludeMuted"]]], count: 1)
+    handle("removePeer", args: ["exclude", "cat.muted"])
+    expectCall("folderEditor.edit", args: [["categories": ["contacts"]]], count: 1)
+    handle("removePeer", args: ["exclude", "201"])
+    expectCall("folderEditor.edit", args: [["removed": "201"]], count: 1)
 }

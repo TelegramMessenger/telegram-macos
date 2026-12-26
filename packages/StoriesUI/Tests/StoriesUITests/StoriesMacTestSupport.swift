@@ -1,9 +1,11 @@
 import Cocoa
 import Colors
 import LoomAppKit
+import LoomSignalBridge
+import UITestSupport
 import XCTest
 
-extension StoriesTestTheme {
+enum StoriesTestTheme {
     static let image: NSImage = {
         let image = NSImage(size: NSSize(width: 24, height: 24))
         image.lockFocus()
@@ -15,7 +17,7 @@ extension StoriesTestTheme {
 
     static func installWithApplication() {
         _ = NSApplication.shared
-        install()
+        Hosts.prepare(); TestTheme.once
     }
 }
 

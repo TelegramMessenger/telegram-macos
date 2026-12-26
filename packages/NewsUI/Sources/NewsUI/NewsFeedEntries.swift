@@ -110,25 +110,15 @@ private enum NewsFeedPresentation {
 }
 
 enum NewsFeedRowsPresentation {
-    private static let document = try? LoomScreenSource.bundled(id: "news.feed.rows", bundle: .module).bundledDocument()
+    private static let evaluator = LoomDocumentEvaluator(id: "news.feed.rows",
+        document: try? LoomScreenSource.bundled(id: "news.feed.rows", bundle: .module).bundledDocument(), trust: .app)
 
     private static func resolve(_ event: String, _ arguments: [Value]) -> [Value] {
-        guard let document else {
-            assertionFailure("Missing News row projection")
-            return []
-        }
-        let runtime = LoomRuntime(document: document, trust: .app)
-        runtime.handle(event, arguments)
-        return runtime.value(of: "rows")?.asList ?? []
+        evaluator.value(event, arguments, slot: "rows")?.asList ?? []
     }
 
     static func search(_ posts: [NewsPost], presentation: NewsSearchPresentation, query: String, previousQuery: String?) -> LoomRecord {
-        guard let document else {
-            assertionFailure("Missing News row projection")
-            return [:]
-        }
-        let runtime = LoomRuntime(document: document, trust: .app)
-        runtime.handle("search", [
+        guard case let .record(plan)? = evaluator.value("search", [
             .list(posts.map { .string($0.identity) }),
             .record([
                 "scope": .int(presentation.scope), "mode": .int(presentation.mode.rawValue),
@@ -137,8 +127,7 @@ enum NewsFeedRowsPresentation {
                 "locked": .bool(presentation.locksDisplayMode),
             ]),
             .string(query), previousQuery.map(Value.string) ?? .null,
-        ])
-        guard case let .record(plan) = runtime.value(of: "searchPlan") else { return [:] }
+        ], slot: "searchPlan") else { return [:] }
         return plan
     }
 

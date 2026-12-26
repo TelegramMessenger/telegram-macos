@@ -16,8 +16,13 @@ import ChatModeTypes
 final class ChatListLoomRowsTests: XCTestCase {
     override func setUp() {
         super.setUp()
-        UITestBootstrap.install()
+        TestTheme.scaledOnce
         installChatListActions()
+    }
+
+    func testPreviewFitsTheScaledChatWindow() {
+        XCTAssertEqual(ChatListRowItem.previewFrame(in: CGSize(width: 625, height: 418)).size, CGSize(width: 400, height: 418))
+        XCTAssertEqual(ChatListRowItem.previewFrame(in: CGSize(width: 900, height: 700)).size, CGSize(width: 400, height: 500))
     }
 
     func testActivityBatchKeepsTheResolvedTextPaletteAndAnimation() throws {

@@ -1,19 +1,9 @@
 import Foundation
 import PlatformServices
 
-public struct LinuxRect: Equatable {
-    public let x: Double
-    public let y: Double
-    public let width: Double
-    public let height: Double
+public typealias LinuxRect = DesktopShareRect
 
-    public init(x: Double, y: Double, width: Double, height: Double) {
-        self.x = x.isFinite ? x : 0
-        self.y = y.isFinite ? y : 0
-        self.width = width.isFinite ? max(0, width) : 0
-        self.height = height.isFinite ? max(0, height) : 0
-    }
-
+extension LinuxRect {
     public var isEmpty: Bool {
         width <= 0 || height <= 0
     }

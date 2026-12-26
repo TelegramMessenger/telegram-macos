@@ -2,19 +2,12 @@ import Foundation
 @testable import Svg
 import XCTest
 
-final class SvgMarkersTests: XCTestCase {
-    private static let names = ["00000000": ".", "ff0000ff": "R", "00ff00ff": "G", "0000ffff": "B", "000000ff": "K", "80000080": "r"]
-
+final class SvgMarkersTests: SvgPixelTestCase {
     private func check(_ body: String, _ expected: [String], _ marker: String = "markerWidth=\"2\" markerHeight=\"1\"", _ content: String = "<rect width=\"9\" height=\"9\" fill=\"red\"/>", line: UInt = #line) throws {
         let units = marker.contains("Units") ? "" : "markerUnits=\"userSpaceOnUse\""
         let file = Data("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 6 4\" fill=\"none\"><marker id=\"m\" \(units) \(marker)>\(content)</marker>\(body)</svg>".utf8)
         let image = try XCTUnwrap(SvgColorPicture(file)?.image(scale: 1), body, line: line)
-        XCTAssertEqual((0 ..< image.height).map { row in
-            (0 ..< image.width).map { column in
-                let start = row * image.bytesPerRow + column * 4, color = [2, 1, 0, 3].map { String(Int(image.pixels[start + $0]) + 256, radix: 16).dropFirst() }.joined()
-                return Self.names[color] ?? "<\(color)>"
-            }.joined()
-        }, expected, body + marker, line: line)
+        XCTAssertEqual(pixelRows(rgbaPixels(image), using: Self.markerLetters), expected, body + marker, line: line)
     }
 
     func testMarkersAreAtTheCornersOfALine() throws {

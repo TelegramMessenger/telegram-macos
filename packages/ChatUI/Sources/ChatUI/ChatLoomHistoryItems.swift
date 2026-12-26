@@ -42,22 +42,13 @@ enum ChatLoomHistoryItems {
         return ChatCompactEmbeddedCardItem.Layout(x: x, width: width, padding: padding)
     }
 
+    private static let evaluator = LoomDocumentEvaluator(id: "chat.history.row-routing", document: document, trust: .app)
+
     private static func embeddedCardLayout(_ width: CGFloat, bubbled: Bool, assistant: Bool) -> ChatCompactEmbeddedCardItem.Layout? {
-        let storage = Thread.current.threadDictionary
-        let key = "ChatUI.EmbeddedCardLayout"
-        let runtime: LoomRuntime
-        if let existing = storage[key] as? LoomRuntime {
-            runtime = existing
-        } else {
-            guard let document else { return nil }
-            runtime = LoomRuntime(document: document, trust: .app)
-            storage[key] = runtime
-        }
-        guard runtime.handle("embeddedCardLayout", [
+        embeddedCardLayout(evaluator.value("embeddedCardLayout", [
             .double(width), .bool(bubbled), .bool(assistant),
             .double(ChatCompactRowGeometry.leftInset), .double(ChatCompactRowGeometry.listAvatarColumn)
-        ]) else { return nil }
-        return embeddedCardLayout(runtime.value(of: "embeddedCard"))
+        ], slot: "embeddedCard"))
     }
 
     static func message(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> HostedRowItem {

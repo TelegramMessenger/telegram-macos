@@ -29,7 +29,7 @@ public class ChatFileLayoutParameters : ChatMediaGalleryParameters {
         
         
         labels = Self.labels(file: file, presentation: presentation, isIncoming: isIncoming, isChatRelated: isChatRelated, isCopyProtected: isCopyProtected)
-        super.init(isWebpage: false, presentation: presentation, media: media, automaticDownload: automaticDownload, autoplayMedia: autoplayMedia, isRevealed: isRevealed)
+        super.init(presentation: presentation, media: media, automaticDownload: automaticDownload, autoplayMedia: autoplayMedia, isRevealed: isRevealed)
         
     }
     public static func labels(file: TelegramMediaFile, presentation: ChatMediaPresentation, isIncoming: Bool, isChatRelated: Bool, isCopyProtected: Bool) -> (uploading: ChatTextSpans, downloading: ChatTextSpans, finder: ChatTextSpans, download: ChatTextSpans) {

@@ -2,6 +2,7 @@ import CaptureExclusion
 import Dispatch
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class CaptureExclusionManagerTests: XCTestCase {
@@ -17,39 +18,16 @@ final class CaptureExclusionManagerTests: XCTestCase {
         }
     }
 
-    private final class Host: PlatformHost {
-        var frame = CGRect(x: 12.5, y: 8, width: 70, height: 24)
-        var hostWindow: PlatformWindow?
-        var parentHost: PlatformHost?
+    private final class Host: StandInHost {
         var offset = CGPoint(x: 32, y: 16)
-        var changed: (() -> Void)?
         init(_ window: Window? = nil) {
-            hostWindow = window
-            if window != nil { parentHost = Host() }
+            super.init(frame: CGRect(x: 12.5, y: 8, width: 70, height: 24), isFlipped: false, parent: window == nil ? nil : Host(), window: window)
         }
 
-        func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect {
+        override func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect {
             XCTAssertNil(target)
             return rect.offsetBy(dx: offset.x, dy: offset.y)
         }
-
-        func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation {
-            self.changed = changed
-            return PlatformBlockObservation { [weak self] in self?.changed = nil }
-        }
-
-        let bounds = CGRect.zero, exposedBounds = CGRect.zero
-        let isConcealed = false, isFlipped = false
-        let subhosts: [PlatformHost] = []
-        var alphaValue: CGFloat = 1
-        var isHidden = false
-        func isWithin(_ ancestor: PlatformHost) -> Bool { false }
-        func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { point }
-        func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint { point }
-        func rect(_ rect: CGRect, fromHost source: PlatformHost?) -> CGRect { rect }
-        func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {}
-        func removeFromSuperview() {}
-        func deliver(_ event: PlatformInputEvent) {}
     }
 
     private let manager = CaptureExclusionManager()
@@ -76,13 +54,13 @@ final class CaptureExclusionManagerTests: XCTestCase {
         window.resize(to: 310)
         view.hostWindow = window
         parent.offset.y = 26
-        view.changed?()
+        view.layoutChanged?()
         XCTAssertTrue(window.updates.isEmpty)
         flushUpdates()
         XCTAssertEqual(window.updates, [region(192), region(232), region(252)])
         XCTAssertTrue(other.updates.isEmpty)
         manager.removeExclusion(token, for: window)
-        XCTAssertNil(view.changed)
+        XCTAssertNil(view.layoutChanged)
     }
 
     func testOneResizePerWindowAndNoCallbackFromRemovedRegistration() throws {
@@ -90,7 +68,7 @@ final class CaptureExclusionManagerTests: XCTestCase {
         right.frame.origin.x = 112.5
         let first = manager.addExclusion(for: window, view: left)
         let second = manager.addExclusion(for: window, view: right)
-        let delayed = try XCTUnwrap(left.changed)
+        let delayed = try XCTUnwrap(left.layoutChanged)
         window.resize(to: 280)
         manager.removeExclusion(first, for: window)
         delayed()
@@ -99,8 +77,8 @@ final class CaptureExclusionManagerTests: XCTestCase {
         flushUpdates()
         XCTAssertEqual(window.updates, [region(192), region(192, width: 170), region(232, width: 170),
                                         region(232, x: 144.5), region(252, x: 144.5), nil])
-        XCTAssertNil(left.changed)
-        XCTAssertNil(right.changed)
+        XCTAssertNil(left.layoutChanged)
+        XCTAssertNil(right.layoutChanged)
     }
 
     func testRegistrationBeforeAttachmentAndCleanupOnReusedWindow() {
@@ -111,7 +89,7 @@ final class CaptureExclusionManagerTests: XCTestCase {
         manager.removeExclusion(token, for: other)
         window.resize(to: 280)
         manager.cleanup()
-        XCTAssertNil(view.changed)
+        XCTAssertNil(view.layoutChanged)
         _ = manager.addExclusion(for: window, view: view)
         window.resize(to: 300)
         manager.cleanup()
@@ -119,6 +97,6 @@ final class CaptureExclusionManagerTests: XCTestCase {
         flushUpdates()
         XCTAssertEqual(window.updates, [region(232), nil, region(232), region(252), nil])
         XCTAssertTrue(other.updates.isEmpty)
-        XCTAssertNil(view.changed)
+        XCTAssertNil(view.layoutChanged)
     }
 }

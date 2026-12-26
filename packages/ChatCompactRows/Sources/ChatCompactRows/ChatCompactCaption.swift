@@ -260,6 +260,6 @@ public enum ChatCompactCaption {
             .map { (range: NSRange($0, in: caption.string), color: presentation.colors.accentIcon.withAlphaComponent(0.5).cgColor) }
         guard highlight != nil || !caption.isPlain else { return nil }
         return .init(strokeLinks: presentation.chat.bubble(incoming, bubbled).strokeLinks, isDomainLink: interactions.isDomainLink,
-                     vouchedKeys: ChatLoomTextBubble.AttributeKeys.vouched([.links, .entities]), highlight: highlight)
+                     highlight: highlight)
     }
 }

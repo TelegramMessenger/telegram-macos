@@ -4,6 +4,7 @@ import ChatModeTypes
 import ColorPalette
 import Foundation
 import InAppSettings
+import InputDataUI
 import LoomCore
 import LoomUI
 import NetworkPrimitives
@@ -88,6 +89,16 @@ final class SettingsRootDataTests: XCTestCase {
         data.refresh()
         wait { values.last == 30 }
         XCTAssertEqual(values, [10, 15, 30])
+    }
+
+    func testTheCardsOfTheThemesShowThePicturesOfTheApp() throws {
+        var asked: [String] = []
+        let app = LoomClosureImageSource(prefix: "theme:") { asked.append($0); return nil }
+        let thumbnails = LoomThemeThumbnails(context: try openContext(), presentation: theme, fallback: app)
+        for name in ["theme:Icon_ThemePreview_Dino", "theme:Icon_ThemeBubble", "theme:Day"] {
+            _ = thumbnails.loadImage(name, size: CGSize(width: 24, height: 24), scale: 2, update: { _, _ in })
+        }
+        XCTAssertEqual(asked, ["theme:Icon_ThemePreview_Dino", "theme:Icon_ThemeBubble"])
     }
 
     private func wait(line: UInt = #line, _ condition: () -> Bool) {

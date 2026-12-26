@@ -18,8 +18,8 @@ func localTestPhoto(_ id: Int64) -> TelegramMediaImage {
     return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
 }
 
-func bubbleTestEntry(_ message: Message) -> ChatHistoryEntry {
-    .MessageEntry(message, message.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
+func bubbleTestEntry(_ message: Message, isRead: Bool = true) -> ChatHistoryEntry {
+    .MessageEntry(message, message.index, isRead, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
 }
 
 func installChatHistoryTestHooks(forwardObject: @escaping () -> ChatHistoryForwardMessagesObject = { fatalError() }) {
@@ -50,20 +50,12 @@ extension ChatHistoryMediaModeTests {
         var all = SimpleDictionary<PeerId, Peer>()
         all[chat.id] = chat
         for peer in peers { all[peer.id] = peer }
-        var attributes: [MessageAttribute] = []
-        var associated = SimpleDictionary<MessageId, Message>()
-        if let replyTo {
-            attributes.append(ReplyMessageAttribute(messageId: replyTo.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil))
-            associated[replyTo.id] = replyTo
-        }
+        let reply = replyTo.map { ReplyMessageAttribute(messageId: $0.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil) }
+        let associated = SimpleDictionary(replyTo.map { [$0.id: $0] } ?? [:])
         return makeChatTestMessage(
             stableId: UInt32(id), id: MessageId(peerId: chat.id, namespace: namespace, id: id), timestamp: 1_800_000_000,
-            attributes: attributes, media: media, peers: all, associatedMessages: associated
+            attributes: reply.map { [$0] } ?? [], media: media, peers: all, associatedMessages: associated
         )
-    }
-
-    func cardEntry(_ message: Message) -> ChatHistoryEntry {
-        .MessageEntry(message, message.index, false, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
     }
 
     func withContext(_ body: (MediaModeTestContext) throws -> Void) throws {

@@ -1,4 +1,5 @@
 import Foundation
+import UITestSupport
 import XCTest
 import LoomCompiler
 import LoomCore
@@ -35,7 +36,7 @@ final class NewsFeedReader {
 
     init(rows: [NewsFixtureRow], swipeArea: Bool, height: CGFloat = 755) throws {
         let start = ProcessInfo.processInfo.systemUptime
-        NewsTestTheme.install()
+        TestTheme.once
         let list = NewsFeedList(scope: 0, scrollId: "feed0", surface: NewsLoomSurface())
         let libraries = LoomTelegramLibraries.registry()
         libraries.declare(LoomLibrary(name: "newsFixture", summary: "", functions: [LoomFunction("height", ["key"], kind: .pure, summary: "")]))

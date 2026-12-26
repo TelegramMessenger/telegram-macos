@@ -494,7 +494,7 @@ extension ChatLoomDrawnPoll {
         guard ChatLoomDrawnChrome.valid(frame) else { return false }
         if let webpage = explanation.webpage {
             guard let host = chrome.rowItem as? ChatLoomWebpageHost,
-                  ChatLoomDrawnWebpage.add(webpage, frame: frame, message: message, host: host, scale: scale, to: &chrome) else { return false }
+                  ChatLoomDrawnWebpage.add(webpage, frame: frame, message: message, host: host, to: &chrome) else { return false }
             chrome.families.insert(.webpage)
         } else if let text = explanation.text {
             guard let bar = ChatLoomReplyBar(colors: activity, frame: CGRect(x: 0, y: 0, width: 3, height: frame.height)),

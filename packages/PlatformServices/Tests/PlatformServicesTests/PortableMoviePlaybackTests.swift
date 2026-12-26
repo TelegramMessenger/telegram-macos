@@ -1,14 +1,7 @@
 import Foundation
+import PlatformTestSupport
 import XCTest
 @testable import PlatformServices
-
-private final class Box<Value> {
-    private let lock = NSLock()
-    private var stored: Value
-    init(_ value: Value) { stored = value }
-    var value: Value { lock.withLock { stored } }
-    func change(_ body: (inout Value) -> Void) { lock.withLock { body(&stored) } }
-}
 
 private final class FakeMovie: PlatformMediaDecoding {
     var frames = 15
@@ -17,13 +10,13 @@ private final class FakeMovie: PlatformMediaDecoding {
     var transform = AffineTransform()
     var isDamaged = false
     var failsAfter: Int?
-    let readers = Box(0), reads = Box(0)
+    let readers = Locked(0), reads = Locked(0)
 
     private final class Pictures: PlatformMediaPictureReader {
         let frames: Int
         let rate: Int
         let failsAfter: Int?
-        let readers: Box<Int>, reads: Box<Int>
+        let readers: Locked<Int>, reads: Locked<Int>
         var index = 0
 
         init(_ movie: FakeMovie) {
@@ -50,7 +43,7 @@ private final class FakeMovie: PlatformMediaDecoding {
 
     private final class Sounds: PlatformMediaSoundReader {
         let total: Int
-        let readers: Box<Int>
+        let readers: Locked<Int>
         var position = 0
 
         init(_ movie: FakeMovie) {
@@ -86,10 +79,10 @@ private final class FakeMovie: PlatformMediaDecoding {
 }
 
 private final class Screen: PlatformVideoSurface {
-    let shown = Box<[Int]>([])
-    let times = Box<[TimeInterval]>([])
-    let turn = Box(PlatformVideoFrame.Turn.none)
-    let isSeen = Box(true), clears = Box(0)
+    let shown = Locked<[Int]>([])
+    let times = Locked<[TimeInterval]>([])
+    let turn = Locked(PlatformVideoFrame.Turn.none)
+    let isSeen = Locked(true), clears = Locked(0)
     var isShown: Bool { isSeen.value }
 
     func show(_ frame: PlatformVideoFrame) {
@@ -103,8 +96,8 @@ private final class Screen: PlatformVideoSurface {
 
 private final class Speaker {
     let audio = HeadlessAudio()
-    let heard = Box(0)
-    let gain = Box<Float>(0)
+    let heard = Locked(0)
+    let gain = Locked<Float>(0)
     private let timer = PlatformTimer(queue: DispatchQueue(label: "test.speaker"))
 
     init() {
@@ -121,7 +114,7 @@ private final class Speaker {
 private final class Run {
     let screen = Screen()
     let speaker = Speaker()
-    let events = Box<[PlatformMoviePlaybackEvent]>([])
+    let events = Locked<[PlatformMoviePlaybackEvent]>([])
     let playback: PortableMoviePlayback
 
     init(_ movie: FakeMovie, audio: PlatformAudio? = nil) {
@@ -254,7 +247,7 @@ final class PortableMoviePlaybackTests: XCTestCase {
         movie.soundSeconds = 0.5
         let run = Run(movie)
         until { run.events.value.count == 1 }
-        let done = Box<Bool?>(nil)
+        let done = Locked<Bool?>(nil)
         run.playback.seek(to: 0.3, tolerance: 0) { success in done.change { $0 = success } }
         until { done.value != nil }
         XCTAssertEqual(done.value, true)

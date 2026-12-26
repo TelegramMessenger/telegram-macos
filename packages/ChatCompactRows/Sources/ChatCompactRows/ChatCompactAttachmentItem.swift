@@ -11,7 +11,6 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
 import HostedRows
@@ -146,7 +145,6 @@ public final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompact
             return nil
         }
         guard !file.isMusic, !file.isVideo, !file.isAnimated, !ChatCompactChrome.showsSticker(file, in: message),
-              !(file.resource is LocalFileArchiveMediaResource),
               file.fileName?.isEmpty != true else { return nil }
         return .file
     }
@@ -257,7 +255,7 @@ public final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompact
         guard let date = listChrome?.date ?? ChatHostSelectableText(stamp, width: 500, alignment: .leading, mode: .singleLine, alwaysStaticItems: true) else { return nil }
         let neighbors = ChatCompactChrome.neighbors(attachment, interaction: interaction, itemType: itemType)
         let mediaPresentation = ChatMediaPresentation.make(for: attachment, account: context.account, renderType: entry.renderType, theme: presentation)
-        let parameters = ChatCompactAttachmentParameters(isWebpage: false, presentation: mediaPresentation, media: file,
+        let parameters = ChatCompactAttachmentParameters(presentation: mediaPresentation, media: file,
                                                           automaticDownload: entry.additionalData.automaticDownload.settings.isDownloable(attachment),
                                                           autoplayMedia: entry.autoplayMedia)
         parameters.chatLocationInput = interaction.chatLocationInput

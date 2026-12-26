@@ -493,7 +493,7 @@ public enum ChatLoomDrawnRichMediaStatus {
             }
         } else if let file = media as? TelegramMediaFile {
             snapshot = ChatLoomDrawnRichStatus.snapshot("hidden:\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)", item: item) {
-                chatMessageFileStatus(context: context, message: message, file: file, approximateSynchronousValue: approximate) |> map { ChatLoomDrawnRichSnapshot($0) }
+                chatMessageFileStatus(context: context, message: message, file: file) |> map { ChatLoomDrawnRichSnapshot($0) }
             }
         } else {
             return true
@@ -513,9 +513,8 @@ public enum ChatLoomDrawnRichMediaStatus {
         return chrome.element(dark(id, radial, frame: frame))
     }
 
-    public static func fileSignal(_ file: TelegramMediaFile, message: Message, context: any AccountContextProtocol, approximate: Bool, archives: Bool) -> Signal<ChatLoomDrawnRichSnapshot, NoError> {
-        let status = chatMessageFileStatus(context: context, message: message, file: file,
-                                           approximateSynchronousValue: approximate && !ChatLoomDrawnRichActions.isPending(message))
+    public static func fileSignal(_ file: TelegramMediaFile, message: Message, context: any AccountContextProtocol, archives: Bool) -> Signal<ChatLoomDrawnRichSnapshot, NoError> {
+        let status = chatMessageFileStatus(context: context, message: message, file: file)
         return fileStatus(status, message: message, context: context, archive: archives ? file.resource as? LocalFileArchiveMediaResource : nil)
     }
 
@@ -549,11 +548,11 @@ public enum ChatLoomDrawnRichMediaStatus {
     }
 
     public static func addFile(_ file: TelegramMediaFile, parameters: ChatFileLayoutParameters, message: Message, slot: String, rect: CGRect,
-                        id: String, approximate: Bool, to chrome: inout ChatLoomDrawnChrome) -> Bool {
+                        id: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let item = chrome.rowItem, let context = chrome.rowContext else { return false }
         let archives = file.resource is LocalFileArchiveMediaResource
         guard let snapshot = ChatLoomDrawnRichStatus.snapshot("file:\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)", item: item, signal: {
-            fileSignal(file, message: message, context: context, approximate: approximate, archives: archives)
+            fileSignal(file, message: message, context: context, archives: archives)
         }) else { return true }
         let status = snapshot.status
         let presentation = parameters.presentation

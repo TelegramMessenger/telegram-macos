@@ -158,7 +158,7 @@ open class ChatMediaLayoutParameters : Equatable {
                 duration = Double(audioDuration)
             }
             
-            return ChatMediaVoiceLayoutParameters(showPlayer:showPlayer, waveform:waveform, duration: duration, isMarked: true, isWebpage: isWebpage || isLogInteraction, resource: media.resource, presentation: presentation, media: media, automaticDownload: automaticDownload)
+            return ChatMediaVoiceLayoutParameters(showPlayer:showPlayer, waveform:waveform, duration: duration, isWebpage: isWebpage || isLogInteraction, resource: media.resource, presentation: presentation, media: media, automaticDownload: automaticDownload)
         } else if media.isMusic && !isFile {
             var audioTitle:String?
             var audioPerformer:String?
@@ -196,7 +196,7 @@ open class ChatMediaLayoutParameters : Equatable {
 }
 
 open class ChatMediaGalleryParameters : ChatMediaLayoutParameters {
-    public init(showMedia:@escaping(Message)->Void = { _ in }, showMessage:@escaping(Message)->Void = { _ in }, isWebpage _: Bool, presentation: ChatMediaPresentation = .Empty, media: Media, automaticDownload: Bool, autoplayMedia: AutoplayMediaPreferences = AutoplayMediaPreferences.defaultSettings, isRevealed: Bool? = nil) {
+    public init(showMedia:@escaping(Message)->Void = { _ in }, showMessage:@escaping(Message)->Void = { _ in }, presentation: ChatMediaPresentation = .Empty, media: Media, automaticDownload: Bool, autoplayMedia: AutoplayMediaPreferences = AutoplayMediaPreferences.defaultSettings, isRevealed: Bool? = nil) {
         super.init(presentation: presentation, media: media, automaticDownload: automaticDownload, autoplayMedia: autoplayMedia, isRevealed: isRevealed)
         self.showMedia = showMedia
         self.showMessage = showMessage

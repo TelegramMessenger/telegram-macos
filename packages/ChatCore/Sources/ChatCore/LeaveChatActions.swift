@@ -12,7 +12,7 @@ import InputDataUI
 import LockdownDialogs
 import LoomCore
 
-public func removeChatInteractively<Context: AccountContextProtocol>(context: Context, peerId:PeerId, threadId: Int64? = nil, userId _: PeerId? = nil, deleteGroup: Bool = false, forceRemoveGlobally: Bool = false, offerDeleteForAll: Bool = false) -> Signal<Bool, NoError> {
+public func removeChatInteractively<Context: AccountContextProtocol>(context: Context, peerId:PeerId, threadId: Int64? = nil, deleteGroup: Bool = false, forceRemoveGlobally: Bool = false, offerDeleteForAll: Bool = false) -> Signal<Bool, NoError> {
     return context.engine.data.get(TelegramEngine.EngineData.Item.Peer.MainPeer(id: peerId))
         |> deliverOnMainQueue
         |> mapToSignal { mainPeer -> Signal<Bool, NoError> in

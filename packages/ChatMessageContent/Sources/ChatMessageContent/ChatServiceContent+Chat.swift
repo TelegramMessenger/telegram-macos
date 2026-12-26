@@ -136,7 +136,7 @@ extension ChatServiceContent {
                 "author": author, "byAccount": byAccount, "peer": .string(peerName), "hasImage": .bool(image != nil)
             ]) else { return }
             if let image {
-                suggestPhotoData = .init(from: authorId ?? message.id.peerId, to: message.id.peerId, text: text, isIncoming: !byAccount.isTruthy, image: image)
+                suggestPhotoData = .init(text: text, isIncoming: !byAccount.isTruthy, image: image)
             } else {
                 appendLinkingAuthor(text, color: grayTextColor, font: font)
             }
@@ -147,7 +147,7 @@ extension ChatServiceContent {
             ]) {
                 appendLinkingAuthor(text, color: grayTextColor, font: font)
             }
-            wallpaperData = .init(wallpaper: wallpaper.uiWallpaper(nil), peerId: message.id.peerId, isIncoming: !byAccount.isTruthy, forBoth: forBoth, installed: entry.additionalData.cachedData?.wallpaper)
+            wallpaperData = .init(wallpaper: wallpaper.uiWallpaper(nil), isIncoming: !byAccount.isTruthy, installed: entry.additionalData.cachedData?.wallpaper)
         case .setSameChatWallpaper:
             if let text = ChatServicePresentation.text("wallpaper", [
                 "author": author, "byAccount": byAccount, "same": .bool(true), "forBoth": .bool(false)

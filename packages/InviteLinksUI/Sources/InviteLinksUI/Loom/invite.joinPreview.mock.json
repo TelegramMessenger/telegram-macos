@@ -119,6 +119,15 @@
           }
         }
       }
+    },
+    "requestSent": {
+      "libraries": {
+        "peers.joinInvite": {
+          "value": {
+            "status": "requestSent"
+          }
+        }
+      }
     }
   }
 }

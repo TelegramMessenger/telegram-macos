@@ -1,27 +1,22 @@
 @testable import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class PortalDisplayAwakeTests: XCTestCase {
     private final class FakeBus: PortalInhibitBus {
         var asked: [(token: String, reason: String, reply: (String?) -> Void)] = []
-        var losses: [Int: () -> Void] = [:]
+        let losses = Listeners<() -> Void>()
         var closed: [String] = []
         var unavailable = false
-        private var observed = 0
 
         func inhibitIdle(token: String, reason: String, reply: @escaping (String?) -> Void) {
             asked.append((token, reason, reply))
             if unavailable { reply(nil) }
         }
-        func onServiceLoss(_ handler: @escaping () -> Void) -> PlatformObservation {
-            observed += 1
-            let id = observed
-            losses[id] = handler
-            return PlatformBlockObservation { [weak self] in self?.losses[id] = nil }
-        }
+        func onServiceLoss(_ handler: @escaping () -> Void) -> PlatformObservation { losses.add(handler) }
         func close(handle: String) { closed.append(handle) }
-        func loseService() { losses.values.forEach { $0() } }
+        func loseService() { losses.all.forEach { $0() } }
     }
 
     private let bus = FakeBus()

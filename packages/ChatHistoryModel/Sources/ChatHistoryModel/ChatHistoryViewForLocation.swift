@@ -312,7 +312,7 @@ public struct ThreadInfo {
     public var isMonoforumPost: Bool
     public var contextHolder: Atomic<ChatLocationContextHolder?>
 
-    public init(message: ChatReplyThreadMessage, isChannelPost: Bool, isMonoforumPost: Bool, isEmpty _: Bool = false, contextHolder: Atomic<ChatLocationContextHolder?>) {
+    public init(message: ChatReplyThreadMessage, isChannelPost: Bool, isMonoforumPost: Bool, contextHolder: Atomic<ChatLocationContextHolder?>) {
         self.message = message
         self.isChannelPost = isChannelPost
         self.isMonoforumPost = isMonoforumPost
@@ -333,7 +333,7 @@ public func fetchAndPreloadReplyThreadInfo(context: any AccountContextProtocol, 
     return context.engine.messages.fetchChannelReplyThreadMessage(messageId: messageId, atMessageId: atMessageId?.id)
     |> mapToSignal { replyThreadMessage -> Signal<ThreadInfo, FetchChannelReplyThreadMessageError> in
         let holder = Atomic<ChatLocationContextHolder?>(value: nil)
-        let info = ThreadInfo(message: replyThreadMessage, isChannelPost: replyThreadMessage.isChannelPost, isMonoforumPost: replyThreadMessage.isMonoforumPost, isEmpty: false, contextHolder: holder)
+        let info = ThreadInfo(message: replyThreadMessage, isChannelPost: replyThreadMessage.isChannelPost, isMonoforumPost: replyThreadMessage.isMonoforumPost, contextHolder: holder)
         guard preload, !replyThreadMessage.isNotAvailable else { return .single(info) }
         let input: ChatHistoryLocation
         switch replyThreadMessage.initialAnchor {

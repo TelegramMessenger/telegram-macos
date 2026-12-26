@@ -58,7 +58,7 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "UITestSupport", package: "TelegramUtils"),
             ],
             path: "Tests/LockdownDialogsTests"),
     ]
@@ -71,7 +71,7 @@ if portableOnly && hasEngine {
     package.targets.first { $0.name == "LockdownDialogs" }?.dependencies.append(.product(name: "LoomSignalBridge", package: "SharedCore"))
     package.targets.append(.testTarget(
         name: "LockdownDialogsTests",
-        dependencies: ["LockdownDialogs", "LockdownMode", .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "TelegramTheme", package: "TelegramTheme")],
+        dependencies: ["LockdownDialogs", "LockdownMode", .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "UITestSupport", package: "TelegramUtils")],
         path: "Tests/LockdownDialogsTests",
         exclude: ["ConfirmationParticleRenderingTests.swift", "LockdownConfirmationSliderTests.swift"]))
 } else if portableOnly {

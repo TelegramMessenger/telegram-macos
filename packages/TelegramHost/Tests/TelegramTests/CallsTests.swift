@@ -32,7 +32,7 @@ private final class CallStage: LoomWindowPresenter {
         TelegramPeerAvatars.install()
         let context = StartContext(account, shared: shared, window: window, environment: environment), pages = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
         context.bindings = AccountContextBindings(rootNavigation: { pages })
-        installCalls(shared: { shared }, accountContext: { $0 == account.id ? context : nil }, activeWindow: { window })
+        installCalls()
         calls = IncomingCalls(shared) { [loading] _ in loading.get() }
         self.context = context
         LoomPresentedWindow.presenter = self
@@ -120,6 +120,7 @@ extension AccountMediaTests {
     func testAnIncomingCallRingsInOneWindowIsAnsweredAndLeavesNothingAfterItsEnd() throws {
         let stage = openStage(), host = Self.shared!
         stage.loading.set(true)
+        XCTAssertNotNil(CallsCoreHooks.shared.makeVideoSource(.never()))
         let id = try ring(from: Self.friend)
         finishEarlierSteps()
         XCTAssertFalse(host.hasActiveCall)

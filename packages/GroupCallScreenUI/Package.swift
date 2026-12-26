@@ -66,7 +66,7 @@ var package = Package(
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "TelegramCallsCore", package: "TelegramCallsCore"),
                 .product(name: "LottiePlayer", package: "LottiePlayer"),
-                .product(name: "TelegramUtils", package: "TelegramUtils"),
+                .product(name: "TelegramUtils", package: "TelegramUtils"), .product(name: "UITestSupport", package: "TelegramUtils"), .product(name: "ThemeTestSupport", package: "TelegramTheme"),
                 .product(name: "RepliesPeerIds", package: "TelegramUtils"),
                 .product(name: "HiddenChats", package: "HiddenChats"),
                 .product(name: "LoomCore", package: "Loom"),

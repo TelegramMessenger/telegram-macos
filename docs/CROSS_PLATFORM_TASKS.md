@@ -2540,7 +2540,7 @@ In `makeAccent`, the wide and stretchy-arrow paths repeat 30 nonblank lines from
 
 `tokenizeUnderline`, `tokenizeOverline`, `tokenizeTable` and `tokenizeInner` repeat the same display measurements and source bookkeeping.
 
-**Files** [`packages/SwiftMath/Sources/SwiftMath/MathRender/Tokenization/MTAtomTokenizer.swift`](../packages/SwiftMath/Sources/SwiftMath/MathRender/Tokenization/MTAtomTokenizer.swift)
+**Files** [`packages/SwiftMath/Sources/SwiftMath/MathRender/MTTypesetter+Line.swift`](../packages/SwiftMath/Sources/SwiftMath/MathRender/MTTypesetter+Line.swift)
 
 **Expected reduction** About 44 Swift lines.
 

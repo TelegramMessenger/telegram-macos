@@ -79,10 +79,11 @@ enum MTMathAtomType: Int, CustomStringConvertible, Comparable {
         }
     }
 
-    func isNotBinaryOperator() -> Bool {
-        switch self {
-            case .binaryOperator, .relation, .open, .punctuation, .largeOperator: return true
-            default: return false
+    func isUnary(after previous: MTMathAtomType?) -> Bool {
+        guard self == .binaryOperator else { return self == .unaryOperator }
+        switch previous {
+        case nil, .binaryOperator, .relation, .open, .punctuation, .largeOperator: return true
+        default: return false
         }
     }
     
@@ -185,16 +186,11 @@ class MTMathAtom: CustomStringConvertible {
     /** The font style to be used for the atom. */
     var fontStyle: MTFontStyle = .defaultStyle
     
-    init(_ atom: MTMathAtom?, finalizing: Bool = false) {
-        guard let atom = atom else { return }
-        self.type = atom.type
-        self.nucleus = atom.nucleus
-        self.subScript = MTMathList(atom.subScript, finalizing: finalizing)
-        self.superScript = MTMathList(atom.superScript, finalizing: finalizing)
-        self.indexRange = atom.indexRange
-        self.fontStyle = atom.fontStyle
+    fileprivate func finalizeChildren() {
+        subScript?.finalize()
+        superScript?.finalize()
     }
-    
+
     init() { }
     
     /// Factory function to create an atom with a given type and value.
@@ -203,38 +199,6 @@ class MTMathAtom: CustomStringConvertible {
     init(type:MTMathAtomType, value:String) {
         self.type = type
         self.nucleus = type == .radical ? "" : value
-    }
-    
-    /// Returns a copy of `self`.
-    func copy() -> MTMathAtom {
-        copy(finalizing: false)
-    }
-
-    private func copy(finalizing: Bool) -> MTMathAtom {
-        switch self.type {
-            case .largeOperator:
-                return MTLargeOperator(self as? MTLargeOperator, finalizing: finalizing)
-            case .fraction:
-                return MTFraction(self as? MTFraction, finalizing: finalizing)
-            case .radical:
-                return MTRadical(self as? MTRadical, finalizing: finalizing)
-            case .style:
-                return MTMathStyle(self as? MTMathStyle, finalizing: finalizing)
-            case .inner:
-                return MTInner(self as? MTInner, finalizing: finalizing)
-            case .underline:
-                return MTUnderLine(self as? MTUnderLine, finalizing: finalizing)
-            case .overline:
-                return MTOverLine(self as? MTOverLine, finalizing: finalizing)
-            case .accent:
-                return MTAccent(self as? MTAccent, finalizing: finalizing)
-            case .space:
-                return MTMathSpace(self as? MTMathSpace, finalizing: finalizing)
-            case .table:
-                return MTMathTable(self as! MTMathTable, finalizing: finalizing)
-            default:
-                return MTMathAtom(self, finalizing: finalizing)
-        }
     }
     
     fileprivate var baseDescription: String { nucleus }
@@ -248,11 +212,6 @@ class MTMathAtom: CustomStringConvertible {
             string += "_{\(subScript.description)}"
         }
         return string
-    }
-    
-    /// Returns a finalized copy of the atom
-    var finalized: MTMathAtom {
-        copy(finalizing: true)
     }
     
     // Fuse the given atom with this one by combining their nucleii.
@@ -279,11 +238,6 @@ class MTMathAtom: CustomStringConvertible {
     
 }
 
-func isNotBinaryOperator(_ prevNode:MTMathAtom?) -> Bool {
-    guard let prevNode = prevNode else { return true }
-    return prevNode.type.isNotBinaryOperator()
-}
-
 // MARK: - MTFraction
 
 class MTFraction: MTMathAtom {
@@ -296,20 +250,12 @@ class MTFraction: MTMathAtom {
     var isContinuedFraction: Bool = false
     var alignment: String = "c"
     
-    init(_ frac: MTFraction?, finalizing: Bool = false) {
-        super.init(frac, finalizing: finalizing)
-        self.type = .fraction
-        if let frac = frac {
-            self.numerator = MTMathList(frac.numerator, finalizing: finalizing)
-            self.denominator = MTMathList(frac.denominator, finalizing: finalizing)
-            self.hasRule = frac.hasRule
-            self.leftDelimiter = frac.leftDelimiter
-            self.rightDelimiter = frac.rightDelimiter
-            self.isContinuedFraction = frac.isContinuedFraction
-            self.alignment = frac.alignment
-        }
+    fileprivate override func finalizeChildren() {
+        super.finalizeChildren()
+        numerator?.finalize()
+        denominator?.finalize()
     }
-    
+
     init(hasRule rule:Bool = true) {
         super.init()
         self.type = .fraction
@@ -335,16 +281,22 @@ class MTFraction: MTMathAtom {
 class MTRadical: MTMathAtom {
     var radicand:  MTMathList?
     
-    var degree:  MTMathList?
-    
-    init(_ rad: MTRadical?, finalizing: Bool = false) {
-        super.init(rad, finalizing: finalizing)
-        self.type = .radical
-        self.radicand = MTMathList(rad?.radicand, finalizing: finalizing)
-        self.degree = MTMathList(rad?.degree, finalizing: finalizing)
-        self.nucleus = ""
+    var degree: MTMathList?
+    private var renderedDegree: MTMathListDisplay?
+
+    func degreeDisplay(font: MTFont) -> MTMathListDisplay? {
+        if let degree {
+            renderedDegree = MTTypesetter.createLineForMathList(degree, font: font, style: .script)
+            self.degree = nil
+        }
+        return renderedDegree
     }
     
+    fileprivate override func finalizeChildren() {
+        super.finalizeChildren()
+        radicand?.finalize()
+    }
+
     override init() {
         super.init()
         self.type = .radical
@@ -375,12 +327,9 @@ class MTLargeOperator: MTMathAtom {
     var base: MTMathList?
     var spacing: CGFloat = 0
     
-    init(_ op: MTLargeOperator?, finalizing: Bool = false) {
-        super.init(op, finalizing: finalizing)
-        self.type = .largeOperator
-        self.limits = op!.limits
-        self.base = MTMathList(op!.base, finalizing: finalizing)
-        self.spacing = op!.spacing
+    fileprivate override func finalizeChildren() {
+        super.finalizeChildren()
+        base?.finalize()
     }
 
     init(base: MTMathList, spacing: CGFloat) {
@@ -423,15 +372,11 @@ class MTInner: MTMathAtom {
 
     var delimiterHeight: CGFloat?
 
-    init(_ inner: MTInner?, finalizing: Bool = false) {
-        super.init(inner, finalizing: finalizing)
-        self.type = .inner
-        self.innerList = MTMathList(inner?.innerList, finalizing: finalizing)
-        self.leftBoundary = MTMathAtom(inner?.leftBoundary)
-        self.rightBoundary = MTMathAtom(inner?.rightBoundary)
-        self.delimiterHeight = inner?.delimiterHeight
+    fileprivate override func finalizeChildren() {
+        super.finalizeChildren()
+        innerList?.finalize()
     }
-    
+
     override init() {
         super.init()
         self.type = .inner
@@ -455,12 +400,10 @@ class MTInner: MTMathAtom {
 class MTOverLine: MTMathAtom {
     var innerList:  MTMathList?
     
-    init(_ over: MTOverLine?, finalizing: Bool = false) {
-        super.init(over)
-        self.type = .overline
-        self.innerList = MTMathList(over!.innerList, finalizing: finalizing)
+    fileprivate override func finalizeChildren() {
+        innerList?.finalize()
     }
-    
+
     override init() {
         super.init()
         self.type = .overline
@@ -473,13 +416,11 @@ class MTUnderLine: MTMathAtom {
     var innerList:  MTMathList?
     var isBoxed = false
     
-    init(_ under: MTUnderLine?, finalizing: Bool = false) {
-        super.init(under, finalizing: finalizing)
-        self.type = .underline
-        self.innerList = MTMathList(under?.innerList, finalizing: finalizing)
-        self.isBoxed = under?.isBoxed ?? false
+    fileprivate override func finalizeChildren() {
+        super.finalizeChildren()
+        innerList?.finalize()
     }
-    
+
     override init() {
         super.init()
         self.type = .underline
@@ -489,26 +430,30 @@ class MTUnderLine: MTMathAtom {
 // MARK: - MTAccent
 
 class MTAccent: MTMathAtom {
-    var innerList:  MTMathList?
-    /// Indicates if this accent should use stretchy arrow behavior (for \overrightarrow, etc.)
-    /// vs short accent behavior (for \vec). Only applies to arrow accents.
-    var isStretchy: Bool = false
-    /// Indicates if this accent should use wide stretching behavior (for \widehat, \widetilde)
-    /// vs regular fixed-size accent behavior (for \hat, \tilde).
-    var isWide: Bool = false
-
-    init(_ accent: MTAccent?, finalizing: Bool = false) {
-        super.init(accent, finalizing: finalizing)
-        self.type = .accent
-        self.innerList = MTMathList(accent?.innerList, finalizing: finalizing)
-        self.isStretchy = accent?.isStretchy ?? false
-        self.isWide = accent?.isWide ?? false
+    enum Kind {
+        case regular
+        case vector(String)
+        case arrow(String)
+        case wide(String)
     }
 
-    init(value: String) {
-        super.init()
-        self.type = .accent
-        self.nucleus = value
+    let kind: Kind
+    var innerList: MTMathList?
+
+    var singleBase: MTMathAtom? {
+        guard let atoms = innerList?.atoms, atoms.count == 1, let atom = atoms.first,
+              atom.nucleus.count == 1, atom.subScript == nil, atom.superScript == nil else { return nil }
+        return atom
+    }
+
+    fileprivate override func finalizeChildren() {
+        super.finalizeChildren()
+        innerList?.finalize()
+    }
+
+    init(value: String, kind: Kind) {
+        self.kind = kind
+        super.init(type: .accent, value: value)
     }
 }
 
@@ -522,12 +467,6 @@ class MTMathSpace: MTMathAtom {
     
     /// Creates a new `MTMathSpace` with the given spacing.
     /// - parameter space: The amount of space in mu units.
-    init(_ space: MTMathSpace?, finalizing: Bool = false) {
-        super.init(space, finalizing: finalizing)
-        self.type = .space
-        self.space = space?.space ?? 0
-    }
-    
     init(space:CGFloat) {
         super.init()
         self.type = .space
@@ -559,12 +498,6 @@ enum MTLineStyle:Int, Comparable {
 class MTMathStyle: MTMathAtom {
     var style: MTLineStyle = .display
     
-    init(_ style: MTMathStyle?, finalizing: Bool = false) {
-        super.init(style, finalizing: finalizing)
-        self.type = .style
-        self.style = style!.style
-    }
-    
     init(style:MTLineStyle) {
         super.init()
         self.type = .style
@@ -575,10 +508,10 @@ class MTMathStyle: MTMathAtom {
 /**
     Alignment for a column of MTMathTable
  */
-enum MTColumnAlignment {
-    case left
-    case center
-    case right
+enum MTColumnAlignment: Character {
+    case left = "l"
+    case center = "c"
+    case right = "r"
 }
 
 // MARK: - MTMathTable
@@ -593,160 +526,71 @@ enum MTColumnAlignment {
  column will be aligned.
  */
 class MTMathTable: MTMathAtom {
+    var cellStyle: MTLineStyle?
     var alignments = [MTColumnAlignment]()
-    var cells = [[MTMathList]]()
-    var environment = ""
+    let cells: [[MTMathList]]
+    let numColumns: Int
     var interColumnSpacing: CGFloat = 0
     var interRowAdditionalSpacing: CGFloat = 0
     
-    init(environment: String?) {
-        super.init()
-        self.type = .table
-        self.environment = environment ?? ""
-    }
-    
-    init(_ table: MTMathTable, finalizing: Bool = false) {
-        super.init(table, finalizing: finalizing)
-        self.type = .table
-        self.alignments = table.alignments
-        self.interRowAdditionalSpacing = table.interRowAdditionalSpacing
-        self.interColumnSpacing = table.interColumnSpacing
-        self.environment = table.environment
-        var cellCopy = [[MTMathList]]()
-        for row in table.cells {
-            var newRow = [MTMathList]()
-            for col in row {
-                newRow.append(MTMathList(col)!)
-            }
-            cellCopy.append(newRow)
-        }
-        self.cells = cellCopy
-    }
-    
-    override init() {
+    init(cells: [[MTMathList]], numColumns: Int) {
+        self.cells = cells
+        self.numColumns = numColumns
         super.init()
         self.type = .table
     }
-    
-    /// Set the alignment of a particular column. The table is automatically resized to
-    /// contain this column and any new columns added have their alignment set to center.
-    func set(alignment: MTColumnAlignment, forColumn col: Int) {
-        if self.alignments.count <= col {
-            for _ in self.alignments.count...col {
-                self.alignments.append(MTColumnAlignment.center)
-            }
-        }
-        
-        self.alignments[col] = alignment
+
+    func get(alignmentForColumn column: Int) -> MTColumnAlignment {
+        alignments.indices.contains(column) ? alignments[column] : .center
     }
-    
-    /// Gets the alignment for a given column. If the alignment is not specified it defaults
-    /// to center.
-    func get(alignmentForColumn col: Int) -> MTColumnAlignment {
-        if self.alignments.count <= col {
-            return MTColumnAlignment.center
-        } else {
-            return self.alignments[col]
-        }
-    }
-    
-    var numColumns: Int {
-        var numberOfCols = 0
-        for row in self.cells {
-            numberOfCols = max(numberOfCols, row.count)
-        }
-        return numberOfCols
-    }
-    
+
     var numRows: Int { self.cells.count }
 }
 
 // MARK: - MTMathList
 
-/** A representation of a list of math objects.
-
-    This list can be constructed directly or built with
-    the help of the MTMathListBuilder. It is not required that the mathematics represented make sense
-    (i.e. this can represent something like "x 2 = +". This list can be used for display using MTLine
-    or can be a list of tokens to be used by a parser after finalizedMathList is called.
- 
-    Note: This class is for **advanced** usage only.
- */
 class MTMathList: CustomStringConvertible {
 
     var description: String { self.atoms.description }
     
-    init?(_ list:MTMathList?, finalizing: Bool = false) {
-        guard let list = list else { return nil }
-        if finalizing {
-            self.atoms = list.finalized.atoms
-            return
-        }
-        for atom in list.atoms {
-            self.atoms.append(atom.copy())
-        }
-    }
-
-    /// A list of MathAtoms
     var atoms = [MTMathAtom]()
-    
-    /// Create a new math list as a final expression and update atoms
-    /// by combining like atoms that occur together and converting unary operators to binary operators.
-    /// This function does not modify the current MTMathList
-    var finalized: MTMathList {
-        let finalizedList = MTMathList()
-        let zeroRange = NSMakeRange(0, 0)
-        
-        var prevNode: MTMathAtom? = nil
-        for atom in self.atoms {
-            let newNode = atom.finalized
-            
-            if NSEqualRanges(zeroRange, atom.indexRange) {
-                // CRITICAL FIX: Check if prevNode has a valid range location before using it
-                // If location is NSNotFound, treat as if there's no prevNode
-                // This prevents negative overflow when creating NSMakeRange
-                let index: Int
-                if prevNode == nil || prevNode!.indexRange.location == NSNotFound {
-                    index = 0
-                } else {
-                    // Additional safety: check for potential overflow
-                    let location = prevNode!.indexRange.location
-                    let length = prevNode!.indexRange.length
-                    // If either value is suspicious (negative or too large), reset to 0
-                    if location < 0 || length < 0 || location > Int.max - length {
-                        index = 0
-                    } else {
-                        index = location + length
-                    }
-                }
-                newNode.indexRange = NSMakeRange(index, 1)
-            }
-            
-            switch newNode.type {
+
+    func finalize() {
+        var previous: MTMathAtom?
+        var count = 0
+        for index in atoms.indices {
+            let atom = atoms[index]
+            atom.finalizeChildren()
+            atom.indexRange = NSRange(location: index, length: 1)
+
+            switch atom.type {
             case .binaryOperator:
-                if isNotBinaryOperator(prevNode)  {
-                    newNode.type = .unaryOperator
+                if atom.type.isUnary(after: previous?.type) {
+                    atom.type = .unaryOperator
                 }
             case .relation, .punctuation, .close:
-                if prevNode != nil && prevNode!.type == .binaryOperator {
-                    prevNode!.type = .unaryOperator
+                if previous?.type == .binaryOperator {
+                    previous?.type = .unaryOperator
                 }
             case .number:
-                if prevNode != nil && prevNode!.type == .number && prevNode!.subScript == nil && prevNode!.superScript == nil {
-                    prevNode!.fuse(with: newNode)
-                    continue // skip the current node, we are done here.
+                if let previous, previous.type == .number, previous.subScript == nil, previous.superScript == nil {
+                    previous.fuse(with: atom)
+                    continue
                 }
             default: break
             }
-            finalizedList.add(newNode)
-            prevNode = newNode
+            if count != index {
+                atoms[count] = atom
+            }
+            count += 1
+            previous = atom
         }
-        if prevNode != nil && prevNode!.type == .binaryOperator {
-            prevNode!.type = .unaryOperator
+        atoms.removeLast(atoms.count - count)
+        if previous?.type == .binaryOperator {
+            previous?.type = .unaryOperator
         }
-        return finalizedList
     }
-    
+
     init(atoms: [MTMathAtom]) {
         self.atoms.append(contentsOf: atoms)
     }

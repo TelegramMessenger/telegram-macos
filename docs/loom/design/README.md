@@ -1,6 +1,6 @@
-# Telegram macOS design guidelines (Loom)
+# Design guidelines (Loom)
 
-How current Telegram macOS screens look, and which Loom components produce that look. Build new UI from these parts so every screen feels like the same app.
+How the current screens look on macOS, Linux and Windows, and which Loom components produce that look. Build new UI from these parts so every screen feels like the same app.
 
 **Start with [guidelines.md](guidelines.md)**: the owner's accepted and rejected designs as checkable rules (layout, motion, glass), the anti-patterns with fixes, before/after pictures and the self-review checklist. [snippets.md](snippets.md) has 14 compiled recipes. Where this page and the guidelines disagree, the guidelines are newer.
 

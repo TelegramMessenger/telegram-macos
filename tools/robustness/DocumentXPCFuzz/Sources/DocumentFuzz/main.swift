@@ -5,6 +5,7 @@ import DocumentMessages
 import DocumentRecords
 import FuzzDriver
 import IsolatedBulk
+import MacPixels
 import PlatformServices
 @testable import DocumentXPC
 @testable import DocumentServer
@@ -22,15 +23,15 @@ func split(_ payload: Data) -> (Data, Data) {
     return (Data(rest.prefix(cut)), Data(rest.dropFirst(cut)))
 }
 
-let surfaces: [IOSurface] = {
-    var result: [IOSurface] = []
+let surfaces: [any DocumentSurface] = {
+    var result: [any DocumentSurface] = []
     for (width, height) in [(4, 4), (16, 8), (64, 64), (100, 50)] {
         if let surface = DocumentLimits.makeSurface(width: width, height: height) { result.append(surface) }
     }
     return result
 }()
 
-let replyKinds: [(DocumentRequest.Kind, IOSurface?)] = [
+let replyKinds: [(DocumentRequest.Kind, (any DocumentSurface)?)] = [
     (.warmUp(.pdf), nil), (.receivedPDF, nil), (.naturalPDF(page: 0, includeText: true), nil), (.text(.inlineMarkdown, nil), nil), (.native(.contact), nil),
     (.recognize(.text, reportsProgress: false), surfaces.first), (.liftSubject(nil), surfaces.first),
 ]
@@ -54,14 +55,14 @@ func target(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
             let (message, extra) = split(payload)
             for surface in [nil] + surfaces.map(Optional.some) {
                 for operation in DocumentOperation.allCases {
-                    let request = DocumentRequest(IsolatedMessage(message, attachments: IsolatedAttachments(ioSurfaces: [surface].compactMap { $0 })), as: operation.id)
+                    let request = DocumentRequest(IsolatedMessage(message, attachments: IsolatedAttachments(surfaces: [surface].compactMap { $0 })), as: operation.id)
                     _ = request?.message
                 }
             }
             for (kind, surface) in replyKinds {
                 let request = DocumentRequest(kind, data: extra, surface: surface)
                 for picture in surfaces {
-                    _ = DocumentReply.accepts(IsolatedMessage(message, attachments: IsolatedAttachments(ioSurfaces: [picture])), to: request)
+                    _ = DocumentReply.accepts(IsolatedMessage(message, attachments: IsolatedAttachments(surfaces: [picture])), to: request)
                 }
                 _ = DocumentReply.accepts(IsolatedMessage(message), to: request)
             }
@@ -140,13 +141,9 @@ func makeSeeds(_ directory: String) {
     write(22, Data([0, 0, 0, 32]) + pdf, into: directory, name: "pdf-render")
     let metadata = DocumentPDFMetadata(text: "seed text", pageCount: 2, pageSize: CGSize(width: 72, height: 72), renderedSize: CGSize(width: 4, height: 4), imageSize: CGSize(width: 72, height: 72))
     write(0, DocumentWire.encode(metadata), into: directory, name: "pdf-meta")
-    let natural = DocumentNaturalWire.encode(metadata: metadata) { context in
-        context.setFillColor(gray: 0.5, alpha: 0.5)
-        context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
-        return true
-    }
-    write(7, natural, into: directory, name: "natural")
-    if let context = CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 16, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), let image = context.makeImage() {
+    if let context = CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 16, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), let picture = context.makeImage() {
+        let image = PlatformImage(picture)
+        write(7, DocumentNaturalWire.encode(metadata: metadata, image: image), into: directory, name: "natural")
         if let parts = DocumentReceivedPDFWire.encodeSurface(metadata: metadata, image: image) {
             write(9, prefixed(parts.metadata), into: directory, name: "received-surface")
             write(8, prefixed(DocumentReply.picture(parts.metadata, surface: parts.surface).data), into: directory, name: "received-reply")

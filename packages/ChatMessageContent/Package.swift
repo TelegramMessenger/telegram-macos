@@ -77,8 +77,7 @@ let package = Package(
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "InstantPageRendering", package: "InstantPageRendering"),
             .product(name: "SharedCore", package: "SharedCore"),
-            .product(name: "TelegramTheme", package: "TelegramTheme"),
-            .product(name: "TelegramUtils", package: "TelegramUtils"),
+            .product(name: "TelegramUtils", package: "TelegramUtils"), .product(name: "UITestSupport", package: "TelegramUtils"),
         ], exclude: portableOnly ? ["InstantPageOverlayTests.swift"] : []),
     ])
 )

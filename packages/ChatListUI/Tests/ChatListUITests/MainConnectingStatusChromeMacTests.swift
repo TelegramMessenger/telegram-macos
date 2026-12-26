@@ -7,7 +7,7 @@ import XCTest
 
 final class MainConnectionPillMacTests: XCTestCase {
     func testSpinnerAnimatesInsideThePillWheneverItIsShown() throws {
-        UITestBootstrap.install()
+        TestTheme.scaledOnce
         let environment = LoomUIEnvironment {
             LoomUIContext(theme: .light, localize: { $0 })
         }

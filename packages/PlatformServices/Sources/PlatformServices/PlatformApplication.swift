@@ -56,7 +56,7 @@ public struct PlatformStatusMenuItem: Equatable {
     public let title: String
     public let isEnabled: Bool
     public let isChecked: Bool
-    public let isSeparator: Bool
+    public private(set) var isSeparator = false
     public let children: [PlatformStatusMenuItem]
     public let image: PlatformStatusMenuImage?
 
@@ -66,24 +66,15 @@ public struct PlatformStatusMenuItem: Equatable {
         self.title = title
         self.isEnabled = isEnabled
         self.isChecked = isChecked
-        self.isSeparator = false
         self.children = children
     }
 
-    public static let separator = PlatformStatusMenuItem(separatorWithID: "")
-
-    private init(separatorWithID id: String) {
-        self.id = id
-        self.title = ""
-        self.isEnabled = false
-        self.isChecked = false
-        self.isSeparator = true
-        self.children = []
-        self.image = nil
-    }
+    public static let separator = separator(id: "")
 
     public static func separator(id: String) -> PlatformStatusMenuItem {
-        PlatformStatusMenuItem(separatorWithID: id)
+        var item = PlatformStatusMenuItem(id: id, title: "", isEnabled: false)
+        item.isSeparator = true
+        return item
     }
 }
 

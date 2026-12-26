@@ -12,6 +12,13 @@
 #include <linux/videodev2.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
+#elif defined(WEBRTC_WIN)
+#include "call_camera.h"
+#include "rtc_base/string_utils.h"
+
+#include <ks.h>
+#include <ksmedia.h>
+#include <setupapi.h>
 #endif
 
 namespace call_engine {
@@ -26,6 +33,34 @@ int32_t turns(webrtc::VideoRotation rotation) {
         default: return 0;
     }
 }
+
+#ifdef WEBRTC_WIN
+std::string registeredName(const std::string &device) {
+    const auto key = LR"(SOFTWARE\Classes\CLSID\{860BB310-5D01-11d0-BD3B-00A0C911CE86}\Instance\)" + webrtc::ToUtf16(device);
+    wchar_t name[256] = {};
+    DWORD size = sizeof(name);
+    const auto result = RegGetValueW(HKEY_LOCAL_MACHINE, key.c_str(), L"FriendlyName", RRF_RT_REG_SZ, nullptr, name, &size);
+    return result == ERROR_SUCCESS ? webrtc::ToUtf8(name) : device;
+}
+
+std::vector<std::string> cameraLinks() {
+    const GUID source = {STATIC_KSCATEGORY_CAPTURE}, video = {STATIC_KSCATEGORY_VIDEO};
+    const HDEVINFO devices = SetupDiGetClassDevsW(&source, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+    std::vector<std::string> links;
+    SP_DEVICE_INTERFACE_DATA device = {sizeof(device)}, picture = {sizeof(picture)};
+    for (DWORD number = 0; SetupDiEnumDeviceInterfaces(devices, nullptr, &source, number, &device); ++number) {
+        union {
+            SP_DEVICE_INTERFACE_DETAIL_DATA_W detail;
+            wchar_t space[512];
+        } link = {{sizeof(link.detail)}};
+        if (SetupDiGetDeviceInterfaceAlias(devices, &device, &video, &picture) && SetupDiGetDeviceInterfaceDetailW(devices, &device, &link.detail, sizeof(link), nullptr, nullptr)) {
+            links.push_back(webrtc::ToUtf8(link.detail.DevicePath));
+        }
+    }
+    SetupDiDestroyDeviceInfoList(devices);
+    return links;
+}
+#endif
 
 std::string engineCamera(const std::string &device) {
 #ifdef WEBRTC_LINUX
@@ -55,6 +90,8 @@ std::string engineCamera(const std::string &device) {
             return std::string(bus, strnlen(bus, sizeof(found.bus_info)));
         }
     }
+#elif defined(WEBRTC_WIN)
+    return cameraID(registeredName(device), cameraLinks());
 #endif
     return device;
 }

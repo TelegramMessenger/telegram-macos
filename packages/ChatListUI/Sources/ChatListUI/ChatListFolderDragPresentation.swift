@@ -42,12 +42,11 @@ struct ChatListFolderDragMotion {
         case reappearing
     }
 
-    private static let runtime: Atomic<LoomRuntime> = {
-        let source = LoomScreenSource.bundled(id: "chatlist.folder-drag-motion", bundle: .module)
-        guard let document = try? source.bundledDocument() else {
+    private static let evaluator: LoomDocumentEvaluator = {
+        guard let document = try? LoomScreenSource.bundled(id: "chatlist.folder-drag-motion", bundle: .module).bundledDocument() else {
             preconditionFailure("Missing folder drag motion")
         }
-        return Atomic(value: LoomRuntime(document: document, trust: .app))
+        return LoomDocumentEvaluator(id: "chatlist.folder-drag-motion", document: document, trust: .app)
     }()
 
     let frame: NSRect
@@ -84,10 +83,7 @@ struct ChatListFolderDragMotion {
     }
 
     private static func result(_ event: String, _ values: Value...) -> Value {
-        runtime.with { runtime in
-            runtime.handle(event, values)
-            return runtime.value(of: "result") ?? .null
-        }
+        evaluator.value(event, values, slot: "result") ?? .null
     }
 
     private static func rectValue(_ rect: CGRect) -> Value {

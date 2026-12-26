@@ -7,8 +7,7 @@ meta height = 50
 meta background = "clear"
 meta acceptsFocus = false
 
-state session = ""
-state data = ["selecting": false, "archived": false, "itemCount": 0] from stories.mediaBar(session)
+state data = ["selecting": false, "archived": false, "itemCount": 0] from stories.mediaPanel()
 
 func archiveItem() = storyMenuEntry(l10n("StoryMedia.Context.Archive"), "archive", "menu_archive")
 func selectItem() = storyMenuEntry(l10n(data.selecting ? "StoryMedia.Done" : "StoryMedia.Select"), "select", "menu_select_multiple")

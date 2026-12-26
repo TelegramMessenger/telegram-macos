@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class DesktopLocalShortcutsTests: XCTestCase {

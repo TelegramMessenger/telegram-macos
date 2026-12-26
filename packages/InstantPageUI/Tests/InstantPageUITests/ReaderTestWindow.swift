@@ -1,10 +1,9 @@
-import ColorPalette
 import Colors
 import Foundation
 import FoundationUtils
 import LoomUI
-import TelegramTheme
 @testable import InstantPageUI
+import UITestSupport
 #if os(macOS)
 import Cocoa
 
@@ -34,5 +33,5 @@ func installReaderTheme() {
     #if os(macOS)
     _ = NSApplication.shared
     #endif
-    telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init(), liquidGlass: false), animated: false)
+    TestTheme.install()
 }

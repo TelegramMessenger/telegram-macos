@@ -9,12 +9,14 @@
 import Foundation
 import PlatformServices
 
-class MTDisplay {
-    func marks(at origin: CGPoint) -> [PlatformFormulaMark] { [] }
-
-    func point(from origin: CGPoint, x: CGFloat = 0, y: CGFloat = 0) -> CGPoint {
-        CGPoint(x: origin.x + self.position.x + x, y: origin.y + self.position.y + y)
+private extension CGPoint {
+    func offset(by position: CGPoint, x: CGFloat = 0, y: CGFloat = 0) -> CGPoint {
+        CGPoint(x: self.x + position.x + x, y: self.y + position.y + y)
     }
+}
+
+class MTDisplay {
+    func appendMarks(to marks: inout [PlatformFormulaMark], origin: CGPoint, at position: CGPoint) {}
 
     /// The distance from the axis to the top of the display
     var ascent:CGFloat = 0
@@ -48,9 +50,12 @@ class MTDisplayDS : MTDisplay {
 class MTCTLineDisplay : MTDisplay {
     
     let text: String
+    let advance: CGFloat
     private let fontSize: CGFloat
 
     init(text: String, position: CGPoint, range: NSRange, font: MTFont) {
+        let metrics = font.metrics(of: text)
+        self.advance = text.isEmpty ? 0 : metrics.advance
         self.text = text
         self.fontSize = font.fontSize
         super.init()
@@ -63,13 +68,12 @@ class MTCTLineDisplay : MTDisplay {
         // - Visual width = actual glyph extent (right edge of glyph path bounds)
         // Some glyphs (especially italic/oblique accented characters) extend beyond their advance width.
         // Using max() ensures we account for overhang while maintaining proper spacing for normal glyphs.
-        let metrics = font.metrics(of: text)
         getBboxDetails(metrics.bounds, ascent: &ascent, descent: &descent)
         self.width = max(metrics.advance, NSMaxX(metrics.bounds))
     }
     
-    override func marks(at origin: CGPoint) -> [PlatformFormulaMark] {
-        [.text(self.text, size: self.fontSize, at: self.position, origin: origin)]
+    override func appendMarks(to marks: inout [PlatformFormulaMark], origin: CGPoint, at position: CGPoint) {
+        marks.append(.text(text, size: fontSize, at: position, origin: origin))
     }
     
 }
@@ -88,9 +92,11 @@ class MTMathListDisplay : MTDisplay {
         self.recomputeDimensions()
     }
   
-    override func marks(at origin: CGPoint) -> [PlatformFormulaMark] {
-        let inner = point(from: origin)
-        return self.subDisplays.flatMap { $0.marks(at: inner) }
+    override func appendMarks(to marks: inout [PlatformFormulaMark], origin: CGPoint, at position: CGPoint) {
+        let inner = origin.offset(by: position)
+        for display in subDisplays {
+            display.appendMarks(to: &marks, origin: inner, at: display.position)
+        }
     }
 
     func recomputeDimensions() {
@@ -124,18 +130,18 @@ class MTMathListDisplay : MTDisplay {
 /// Rendering of an MTFraction as an MTDisplay
 class MTFractionDisplay : MTDisplay {
     
-    fileprivate(set) var numerator:MTMathListDisplay?
-    fileprivate(set) var denominator:MTMathListDisplay?
-    
-    var numeratorUp:CGFloat=0 { didSet { self.updateNumeratorPosition() } }
-    var denominatorDown:CGFloat=0 { didSet { self.updateDenominatorPosition() } }
+    private let numerator: MTMathListDisplay
+    private let denominator: MTMathListDisplay
+
+    var numeratorUp: CGFloat = 0
+    var denominatorDown: CGFloat = 0
     var linePosition:CGFloat=0
     var lineThickness:CGFloat=0
     
-    init(withNumerator numerator:MTMathListDisplay?, denominator:MTMathListDisplay?, position:CGPoint, range:NSRange) {
+    init(withNumerator numerator: MTMathListDisplay, denominator: MTMathListDisplay, position: CGPoint, range: NSRange) {
+        self.numerator = numerator
+        self.denominator = denominator
         super.init()
-        self.numerator = numerator;
-        self.denominator = denominator;
         self.position = position;
 
         if range.length == 0 {
@@ -150,47 +156,30 @@ class MTFractionDisplay : MTDisplay {
 
     override var ascent:CGFloat {
         set { super.ascent = newValue }
-        get { (numerator?.ascent ?? 0) + self.numeratorUp }
+        get { numerator.ascent + self.numeratorUp }
     }
 
     override var descent:CGFloat {
         set { super.descent = newValue }
-        get { (denominator?.descent ?? 0) + self.denominatorDown }
+        get { denominator.descent + self.denominatorDown }
     }
 
     override var width:CGFloat {
         set { super.width = newValue }
-        get { max(numerator?.width ?? 0, denominator?.width ?? 0) }
+        get { max(numerator.width, denominator.width) }
     }
 
-    func updateDenominatorPosition() {
-        guard denominator != nil else { return }
-        denominator!.position = CGPoint(x: self.position.x + (self.width - denominator!.width)/2, y: self.position.y - self.denominatorDown)
-    }
-
-    func updateNumeratorPosition() {
-        guard numerator != nil else { return }
-        numerator!.position = CGPoint(x: self.position.x + (self.width - numerator!.width)/2, y: self.position.y + self.numeratorUp)
-    }
-
-    override var position: CGPoint {
-        set {
-            super.position = newValue
-            self.updateDenominatorPosition()
-            self.updateNumeratorPosition()
+    override func appendMarks(to marks: inout [PlatformFormulaMark], origin: CGPoint, at position: CGPoint) {
+        let top = CGPoint(x: position.x + (width - numerator.width) / 2, y: position.y + numeratorUp)
+        let bottom = CGPoint(x: position.x + (width - denominator.width) / 2, y: position.y - denominatorDown)
+        numerator.appendMarks(to: &marks, origin: origin, at: top)
+        denominator.appendMarks(to: &marks, origin: origin, at: bottom)
+        if lineThickness > 0 {
+            let start = origin.offset(by: position, y: linePosition)
+            let end = origin.offset(by: position, x: width, y: linePosition)
+            marks.append(.line(from: start, to: end, thickness: lineThickness, round: false))
         }
-        get { super.position }
     }
-    
-    override func marks(at origin: CGPoint) -> [PlatformFormulaMark] {
-        var marks = numerator?.marks(at: origin) ?? []
-        marks += denominator?.marks(at: origin) ?? []
-        if self.lineThickness > 0 {
-            marks.append(.line(from: point(from: origin, y: self.linePosition), to: point(from: origin, x: self.width, y: self.linePosition), thickness: self.lineThickness, round: false))
-        }
-        return marks
-    }
-    
 }
 
 // MARK: - MTRadicalDisplay
@@ -198,76 +187,42 @@ class MTFractionDisplay : MTDisplay {
 /// Rendering of an MTRadical as an MTDisplay
 class MTRadicalDisplay : MTDisplay {
     
-    fileprivate(set) var radicand:MTMathListDisplay?
-    fileprivate(set) var degree:MTMathListDisplay?
-    
-    override var position: CGPoint {
-        set {
-            super.position = newValue
-            self.updateRadicandPosition()
-        }
-        get { super.position }
-    }
-    
-    private var _radicalGlyph:MTDisplay?
-    private var _radicalShift:CGFloat=0
-    
+    private let radicand: MTMathListDisplay
+    private let radicalGlyph: MTDisplay
+    private(set) var degree: MTMathListDisplay?
+    private var radicalShift: CGFloat = 0
+
     var topKern:CGFloat=0
     var lineThickness:CGFloat=0
     
-    init(withRadicand radicand:MTMathListDisplay?, glyph:MTDisplay, position:CGPoint, range:NSRange) {
-        super.init()
+    init(withRadicand radicand: MTMathListDisplay, glyph: MTDisplay, position: CGPoint, range: NSRange) {
         self.radicand = radicand
-        _radicalGlyph = glyph
-        _radicalShift = 0
-
+        radicalGlyph = glyph
+        super.init()
         self.position = position
         self.range = range
     }
 
     func setDegree(_ degree:MTMathListDisplay, fontMetrics:MTFontMathTable?) {
-        // sets up the degree of the radical
-        var kernBefore = fontMetrics!.radicalKernBeforeDegree;
-        let kernAfter = fontMetrics!.radicalKernAfterDegree;
-        let raise = fontMetrics!.radicalDegreeBottomRaisePercent * (self.ascent - self.descent);
+        let kernBefore = fontMetrics!.radicalKernBeforeDegree
+        let shift = kernBefore + degree.width + fontMetrics!.radicalKernAfterDegree
+        let raise = fontMetrics!.radicalDegreeBottomRaisePercent * (ascent - descent)
+        self.degree = degree
+        radicalShift = max(0, shift)
+        degree.position = CGPoint(x: position.x + (kernBefore - min(0, shift)), y: position.y + raise)
+        width = radicalShift + radicalGlyph.width + radicand.width
+    }
 
-        // The layout is:
-        // kernBefore, raise, degree, kernAfter, radical
-        self.degree = degree;
-
-        // the radical is now shifted by kernBefore + degree.width + kernAfter
-        _radicalShift = kernBefore + degree.width + kernAfter;
-        if _radicalShift < 0 {
-            // we can't have the radical shift backwards, so instead we increase the kernBefore such
-            // that _radicalShift will be 0.
-            kernBefore -= _radicalShift;
-            _radicalShift = 0;
+    override func appendMarks(to marks: inout [PlatformFormulaMark], origin: CGPoint, at position: CGPoint) {
+        let content = CGPoint(x: position.x + radicalShift + radicalGlyph.width, y: position.y)
+        radicand.appendMarks(to: &marks, origin: origin, at: content)
+        if let degree {
+            degree.appendMarks(to: &marks, origin: origin, at: degree.position)
         }
-        
-        // Note: position of degree is relative to parent.
-        degree.position = CGPoint(x: self.position.x + kernBefore, y: self.position.y + raise);
-        // Update the width by the _radicalShift
-        self.width = _radicalShift + _radicalGlyph!.width + self.radicand!.width;
-        // update the position of the radicand
-        self.updateRadicandPosition()
-    }
-
-    func updateRadicandPosition() {
-        // The position of the radicand includes the position of the MTRadicalDisplay
-        // This is to make the positioning of the radical consistent with fractions and
-        // have the cursor position finding algorithm work correctly.
-        // move the radicand by the width of the radical sign
-        self.radicand!.position = CGPoint(x: self.position.x + _radicalShift + _radicalGlyph!.width, y: self.position.y);
-    }
-
-    override func marks(at origin: CGPoint) -> [PlatformFormulaMark] {
-        var marks = self.radicand?.marks(at: origin) ?? []
-        marks += self.degree?.marks(at: origin) ?? []
-        marks += _radicalGlyph!.marks(at: point(from: origin, x: _radicalShift))
-        let lineStart = point(from: origin, x: _radicalShift + _radicalGlyph!.width, y: self.ascent - topKern - self.lineThickness / 2)
-        let lineEnd = CGPoint(x: lineStart.x + self.radicand!.width, y: lineStart.y)
-        marks.append(.line(from: lineStart, to: lineEnd, thickness: self.lineThickness, round: true))
-        return marks
+        radicalGlyph.appendMarks(to: &marks, origin: origin.offset(by: position, x: radicalShift), at: radicalGlyph.position)
+        let lineStart = origin.offset(by: position, x: radicalShift + radicalGlyph.width, y: ascent - topKern - lineThickness / 2)
+        let lineEnd = CGPoint(x: lineStart.x + radicand.width, y: lineStart.y)
+        marks.append(.line(from: lineStart, to: lineEnd, thickness: lineThickness, round: true))
     }
 }
 
@@ -288,8 +243,9 @@ class MTGlyphDisplay : MTDisplayDS {
         self.range = range
     }
 
-    override func marks(at origin: CGPoint) -> [PlatformFormulaMark] {
-        [.glyphs([self.glyph], offsets: [CGPoint()], size: self.font.fontSize, stretch: self.scaleX, at: point(from: origin, y: -self.shiftDown))]
+    override func appendMarks(to marks: inout [PlatformFormulaMark], origin: CGPoint, at position: CGPoint) {
+        let point = origin.offset(by: position, y: -shiftDown)
+        marks.append(.glyphs([glyph], offsets: [CGPoint()], size: font.fontSize, stretch: scaleX, at: point))
     }
 }
 
@@ -307,8 +263,9 @@ class MTGlyphConstructionDisplay:MTDisplayDS {
         self.font = font
     }
     
-    override func marks(at origin: CGPoint) -> [PlatformFormulaMark] {
-        [.glyphs(self.glyphs, offsets: self.offsets.map { CGPoint(x: 0, y: $0) }, size: self.font.fontSize, stretch: 1, at: point(from: origin, y: -self.shiftDown))]
+    override func appendMarks(to marks: inout [PlatformFormulaMark], origin: CGPoint, at position: CGPoint) {
+        let point = origin.offset(by: position, y: -shiftDown)
+        marks.append(.glyphs(glyphs, offsets: offsets.map { CGPoint(x: 0, y: $0) }, size: font.fontSize, stretch: 1, at: point))
     }
     
 }
@@ -328,8 +285,8 @@ class MTLargeOpLimitsDisplay : MTDisplay {
     var lowerLimit:MTMathListDisplay?
     
     var limitShift:CGFloat=0
-    var upperLimitGap:CGFloat=0 { didSet { self.updateUpperLimitPosition() } }
-    var lowerLimitGap:CGFloat=0 { didSet { self.updateLowerLimitPosition() } }
+    var upperLimitGap: CGFloat = 0
+    var lowerLimitGap: CGFloat = 0
     var extraPadding:CGFloat=0
 
     var nucleus:MTDisplay?
@@ -372,50 +329,21 @@ class MTLargeOpLimitsDisplay : MTDisplay {
         }
     }
     
-    override var position: CGPoint {
-        set {
-            super.position = newValue
-            self.updateLowerLimitPosition()
-            self.updateUpperLimitPosition()
-            self.updateNucleusPosition()
+    override func appendMarks(to marks: inout [PlatformFormulaMark], origin: CGPoint, at position: CGPoint) {
+        guard let nucleus else { return }
+        if let upperLimit {
+            let top = CGPoint(x: position.x + limitShift + (width - upperLimit.width) / 2,
+                              y: position.y + nucleus.ascent + upperLimitGap + upperLimit.descent)
+            upperLimit.appendMarks(to: &marks, origin: origin, at: top)
         }
-        get { super.position }
-    }
-
-    func updateLowerLimitPosition() {
-        if self.lowerLimit != nil {
-            // The position of the lower limit includes the position of the MTLargeOpLimitsDisplay
-            // This is to make the positioning of the radical consistent with fractions and radicals
-            // Move the starting point to below the nucleus leaving a gap of _lowerLimitGap and subtract
-            // the ascent to to get the baseline. Also center and shift it to the left by _limitShift.
-            self.lowerLimit!.position = CGPoint(x: self.position.x - limitShift + (self.width - lowerLimit!.width)/2,
-                                               y: self.position.y - nucleus!.descent - lowerLimitGap - self.lowerLimit!.ascent);
+        if let lowerLimit {
+            let bottom = CGPoint(x: position.x - limitShift + (width - lowerLimit.width) / 2,
+                                 y: position.y - nucleus.descent - lowerLimitGap - lowerLimit.ascent)
+            lowerLimit.appendMarks(to: &marks, origin: origin, at: bottom)
         }
+        let center = CGPoint(x: position.x + (width - nucleus.width) / 2, y: position.y)
+        nucleus.appendMarks(to: &marks, origin: origin, at: center)
     }
-
-    func updateUpperLimitPosition() {
-        if self.upperLimit != nil {
-            // The position of the upper limit includes the position of the MTLargeOpLimitsDisplay
-            // This is to make the positioning of the radical consistent with fractions and radicals
-            // Move the starting point to above the nucleus leaving a gap of _upperLimitGap and add
-            // the descent to to get the baseline. Also center and shift it to the right by _limitShift.
-            self.upperLimit!.position = CGPoint(x: self.position.x + limitShift + (self.width - self.upperLimit!.width)/2,
-                                               y: self.position.y + nucleus!.ascent + upperLimitGap + self.upperLimit!.descent);
-        }
-    }
-
-    func updateNucleusPosition() {
-        // Center the nucleus
-        nucleus?.position = CGPoint(x: self.position.x + (self.width - nucleus!.width)/2, y: self.position.y);
-    }
-    
-    override func marks(at origin: CGPoint) -> [PlatformFormulaMark] {
-        var marks = self.upperLimit?.marks(at: origin) ?? []
-        marks += self.lowerLimit?.marks(at: origin) ?? []
-        marks += nucleus?.marks(at: origin) ?? []
-        return marks
-    }
-    
 }
 
 // MARK: - MTLineDisplay
@@ -423,39 +351,23 @@ class MTLargeOpLimitsDisplay : MTDisplay {
 /// Rendering of an list with an overline or underline
 class MTLineDisplay : MTDisplay {
     
-    /** A display representing the inner list that is underlined. Its position is relative
-     to the parent is not treated as a sub-display.
-     */
-    var inner:MTMathListDisplay?
-    var lineShiftUp:CGFloat=0
-    var lineThickness:CGFloat=0
-    
-    init(withInner inner:MTMathListDisplay?, position:CGPoint, range:NSRange) {
+    let inner: MTMathListDisplay
+    var lineShiftUp: CGFloat = 0
+    var lineThickness: CGFloat = 0
+
+    init(withInner inner: MTMathListDisplay, position: CGPoint, range: NSRange) {
+        self.inner = inner
         super.init()
-        self.inner = inner;
-        
-        self.position = position;
-        self.range = range;
-    }
-    
-    override var position: CGPoint {
-        set {
-            super.position = newValue
-            self.updateInnerPosition()
-        }
-        get { super.position }
+        self.position = position
+        self.range = range
     }
 
-    override func marks(at origin: CGPoint) -> [PlatformFormulaMark] {
-        var marks = self.inner?.marks(at: origin) ?? []
-        marks.append(.line(from: point(from: origin, y: self.lineShiftUp), to: point(from: origin, x: self.inner!.width, y: self.lineShiftUp), thickness: self.lineThickness, round: false))
-        return marks
+    override func appendMarks(to marks: inout [PlatformFormulaMark], origin: CGPoint, at position: CGPoint) {
+        inner.appendMarks(to: &marks, origin: origin, at: position)
+        let start = origin.offset(by: position, y: lineShiftUp)
+        let end = origin.offset(by: position, x: inner.width, y: lineShiftUp)
+        marks.append(.line(from: start, to: end, thickness: lineThickness, round: false))
     }
-
-    func updateInnerPosition() {
-        self.inner?.position = self.position
-    }
-    
 }
 
 final class MTBoxDisplay: MTLineDisplay {
@@ -468,19 +380,16 @@ final class MTBoxDisplay: MTLineDisplay {
         ascent = inner.ascent + padding + thickness
         descent = inner.descent + padding + thickness
         width = inner.width + 2 * (padding + thickness)
-        updateInnerPosition()
     }
 
-    override func updateInnerPosition() {
-        inner?.position = CGPoint(x: position.x + padding + lineThickness, y: position.y)
-    }
-
-    override func marks(at origin: CGPoint) -> [PlatformFormulaMark] {
+    override func appendMarks(to marks: inout [PlatformFormulaMark], origin: CGPoint, at position: CGPoint) {
+        let content = CGPoint(x: position.x + padding + lineThickness, y: position.y)
+        inner.appendMarks(to: &marks, origin: origin, at: content)
         let half = lineThickness / 2
         let corners = [(half, half - descent), (width - half, half - descent), (width - half, ascent - half), (half, ascent - half)]
-            .map { point(from: origin, x: $0.0, y: $0.1) }
-        return (inner?.marks(at: origin) ?? []) + corners.indices.map {
-            .line(from: corners[$0], to: corners[($0 + 1) % corners.count], thickness: lineThickness, round: false)
+            .map { origin.offset(by: position, x: $0.0, y: $0.1) }
+        for i in corners.indices {
+            marks.append(.line(from: corners[i], to: corners[(i + 1) % corners.count], thickness: lineThickness, round: false))
         }
     }
 }
@@ -490,39 +399,18 @@ final class MTBoxDisplay: MTLineDisplay {
 /// Rendering an accent as a display
 class MTAccentDisplay : MTDisplay {
     
-    /** A display representing the inner list that is accented. Its position is relative
-     to the parent is not treated as a sub-display.
-     */
-    var accentee:MTMathListDisplay?
-    
-    /** A display representing the accent. Its position is relative to the current display.
-     */
-    var accent:MTGlyphDisplay?
-    
-    init(withAccent glyph:MTGlyphDisplay?, accentee:MTMathListDisplay?, range:NSRange) {
-        super.init()
+    private let accentee: MTMathListDisplay
+    private let accent: MTGlyphDisplay
+
+    init(withAccent glyph: MTGlyphDisplay, accentee: MTMathListDisplay, range: NSRange) {
         self.accent = glyph
         self.accentee = accentee
-        self.accentee?.position = CGPoint()
+        super.init()
         self.range = range
     }
-    
-    override var position: CGPoint {
-        set {
-            super.position = newValue
-            self.updateAccenteePosition()
-        }
-        get { super.position }
-    }
 
-    func updateAccenteePosition() {
-        self.accentee?.position = self.position
+    override func appendMarks(to marks: inout [PlatformFormulaMark], origin: CGPoint, at position: CGPoint) {
+        accentee.appendMarks(to: &marks, origin: origin, at: position)
+        accent.appendMarks(to: &marks, origin: origin.offset(by: position), at: accent.position)
     }
-
-    override func marks(at origin: CGPoint) -> [PlatformFormulaMark] {
-        var marks = self.accentee?.marks(at: origin) ?? []
-        marks += self.accent?.marks(at: point(from: origin)) ?? []
-        return marks
-    }
-    
 }

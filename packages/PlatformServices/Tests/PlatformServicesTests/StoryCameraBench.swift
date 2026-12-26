@@ -1,5 +1,6 @@
 import Foundation
 @testable import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class StoryCameraBench {
@@ -35,12 +36,6 @@ final class StoryCameraBench {
             willOpenMicrophone()
             return try sound.startMicrophone(uniqueID: uniqueID, on: queue, handler)
         }
-    }
-
-    final class Surface: PlatformVideoSurface {
-        var frame: PlatformVideoFrame?
-        func show(_ frame: PlatformVideoFrame) { self.frame = frame }
-        func clear() { frame = nil }
     }
 
     final class Writer: PlatformMovieWriter {
@@ -82,7 +77,7 @@ final class StoryCameraBench {
     let queue = DispatchQueue(label: "story-camera-bench")
     let devices: Devices
     let permissions = HeadlessCapturePermissions(statuses: [.video: .granted, .audio: .granted])
-    let surface = Surface()
+    let surface = StandInScreen()
     let layer = NSObject()
     var time: Int64 = 1_000_000_000
     var sessions: [(id: String, session: HeadlessCameraSession)] = []

@@ -1,6 +1,7 @@
 import Foundation
 import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class LinuxTimeZoneTests: XCTestCase {
@@ -45,74 +46,66 @@ final class LinuxTimeZoneTests: XCTestCase {
         }
     }
 
-    private final class Recorder {
-        var events: [String] = []
-        let lock = NSLock()
-
-        func add(_ event: String) { lock.withLock { events.append(event) } }
-        var all: [String] { lock.withLock { events } }
-    }
-
-    private func zone(bus: LinuxTimeZoneBus? = nil, files: Files? = nil, recorder: Recorder) -> LinuxTimeZone {
+    private func zone(bus: LinuxTimeZoneBus? = nil, files: Files? = nil, recorder: Locked<[String]>) -> LinuxTimeZone {
         LinuxTimeZone(zoneFile: localtime, bus: bus, watch: files.map { $0.watch }, apply: { recorder.add("apply") }, notify: { recorder.add("notify") },
                       schedule: { _, action in action(); return PlatformBlockObservation {} }, deliver: { $0() })
     }
 
     func testTheSignalOfTheBusRefreshesFoundationAndThenPostsTheNotificationOnce() throws {
-        let recorder = Recorder(), bus = Bus()
+        let recorder = Locked<[String]>([]), bus = Bus()
         let watcher = zone(bus: bus.bus, recorder: recorder)
         try link("Tokyo")
         bus.handler?(.properties(changed: ["Timezone"], invalidated: []))
-        XCTAssertEqual(recorder.all, ["apply", "notify"])
+        XCTAssertEqual(recorder.value, ["apply", "notify"])
         bus.handler?(.properties(changed: ["Timezone"], invalidated: []))
-        XCTAssertEqual(recorder.all, ["apply", "notify"])
+        XCTAssertEqual(recorder.value, ["apply", "notify"])
         withExtendedLifetime(watcher) {}
     }
 
     func testOtherPropertiesAndAnUnchangedFileDoNothing() throws {
-        let recorder = Recorder(), bus = Bus()
+        let recorder = Locked<[String]>([]), bus = Bus()
         let watcher = zone(bus: bus.bus, recorder: recorder)
         try link("Tokyo")
         bus.handler?(.properties(changed: ["NTP", "LocalRTC"], invalidated: ["CanNTP"]))
-        XCTAssertEqual(recorder.all, [])
+        XCTAssertEqual(recorder.value, [])
         bus.handler?(.owner)
-        XCTAssertEqual(recorder.all, ["apply", "notify"])
+        XCTAssertEqual(recorder.value, ["apply", "notify"])
         bus.handler?(.owner)
-        XCTAssertEqual(recorder.all, ["apply", "notify"])
+        XCTAssertEqual(recorder.value, ["apply", "notify"])
         withExtendedLifetime(watcher) {}
     }
 
     func testTheFileOfTheZoneIsFollowedWhenThereIsNoBus() throws {
-        let recorder = Recorder(), files = Files()
+        let recorder = Locked<[String]>([]), files = Files()
         let watcher = zone(files: files, recorder: recorder)
         XCTAssertEqual(files.directories, [directory.path])
         files.handler?()
-        XCTAssertEqual(recorder.all, [])
+        XCTAssertEqual(recorder.value, [])
         try link("Moscow")
         files.handler?()
-        XCTAssertEqual(recorder.all, ["apply", "notify"])
+        XCTAssertEqual(recorder.value, ["apply", "notify"])
         try link("Tokyo")
         files.handler?()
         try link("New_York")
         files.handler?()
-        XCTAssertEqual(recorder.all, ["apply", "notify", "apply", "notify", "apply", "notify"])
+        XCTAssertEqual(recorder.value, ["apply", "notify", "apply", "notify", "apply", "notify"])
         withExtendedLifetime(watcher) {}
     }
 
     func testAZoneFileThatIsAnotherFileWithTheSameNameCountsAsChanged() throws {
-        let recorder = Recorder(), files = Files()
+        let recorder = Locked<[String]>([]), files = Files()
         try FileManager.default.removeItem(atPath: localtime)
         try Data("one".utf8).write(to: URL(fileURLWithPath: localtime))
         let watcher = zone(files: files, recorder: recorder)
         try FileManager.default.removeItem(atPath: localtime)
         try Data("another zone".utf8).write(to: URL(fileURLWithPath: localtime))
         files.handler?()
-        XCTAssertEqual(recorder.all, ["apply", "notify"])
+        XCTAssertEqual(recorder.value, ["apply", "notify"])
         withExtendedLifetime(watcher) {}
     }
 
     func testAFlurryOfSignalsIsOneRefreshAfterTheSettleTime() throws {
-        let recorder = Recorder(), files = Files()
+        let recorder = Locked<[String]>([]), files = Files()
         var scheduled: [() -> Void] = [], cancelled = 0
         let watcher = LinuxTimeZone(zoneFile: localtime, bus: nil, watch: files.watch, apply: { recorder.add("apply") }, notify: { recorder.add("notify") },
                                     schedule: { delay, action in
@@ -122,17 +115,17 @@ final class LinuxTimeZoneTests: XCTestCase {
                                     }, deliver: { $0() })
         try link("Tokyo")
         for _ in 0 ..< 5 { files.handler?() }
-        XCTAssertEqual(recorder.all, [])
+        XCTAssertEqual(recorder.value, [])
         XCTAssertEqual(cancelled, 4)
         scheduled.first?()
-        XCTAssertEqual(recorder.all, [])
+        XCTAssertEqual(recorder.value, [])
         scheduled.last?()
-        XCTAssertEqual(recorder.all, ["apply", "notify"])
+        XCTAssertEqual(recorder.value, ["apply", "notify"])
         withExtendedLifetime(watcher) {}
     }
 
     func testTheFolderChangeKeepsItsWaitWhenTheBusFinishesSchedulingLast() throws {
-        let recorder = Recorder(), bus = Bus(), files = Files()
+        let recorder = Locked<[String]>([]), bus = Bus(), files = Files()
         var scheduled: [() -> Void] = [], cancelled: [Int] = []
         let watcher = LinuxTimeZone(zoneFile: localtime, bus: bus.bus, watch: files.watch, apply: { recorder.add("apply") }, notify: { recorder.add("notify") },
                                     schedule: { _, action in
@@ -145,15 +138,15 @@ final class LinuxTimeZoneTests: XCTestCase {
         bus.handler?(.owner)
         XCTAssertEqual(cancelled, [0])
         scheduled.first?()
-        XCTAssertEqual(recorder.all, [])
+        XCTAssertEqual(recorder.value, [])
         scheduled.last?()
-        XCTAssertEqual(recorder.all, ["apply", "notify"])
+        XCTAssertEqual(recorder.value, ["apply", "notify"])
         watcher.stop()
         XCTAssertEqual(cancelled, [0, 1])
     }
 
     func testAStoppedWatcherSeesNothing() throws {
-        let recorder = Recorder(), files = Files(), bus = Bus()
+        let recorder = Locked<[String]>([]), files = Files(), bus = Bus()
         let watcher = zone(bus: bus.bus, files: files, recorder: recorder)
         watcher.stop()
         XCTAssertNil(files.handler)
@@ -161,19 +154,19 @@ final class LinuxTimeZoneTests: XCTestCase {
         try link("Tokyo")
         files.handler?()
         bus.handler?(.owner)
-        XCTAssertEqual(recorder.all, [])
+        XCTAssertEqual(recorder.value, [])
     }
 
     func testTheNotificationIsPostedOnTheDeliveryQueueAfterTheRefresh() throws {
-        let recorder = Recorder(), files = Files()
+        let recorder = Locked<[String]>([]), files = Files()
         var delivered: [() -> Void] = []
         let watcher = LinuxTimeZone(zoneFile: localtime, bus: nil, watch: files.watch, apply: { recorder.add("apply") }, notify: { recorder.add("notify") },
                                     schedule: { _, action in action(); return PlatformBlockObservation {} }, deliver: { delivered.append($0) })
         try link("Tokyo")
         files.handler?()
-        XCTAssertEqual(recorder.all, [])
+        XCTAssertEqual(recorder.value, [])
         delivered.forEach { $0() }
-        XCTAssertEqual(recorder.all, ["apply", "notify"])
+        XCTAssertEqual(recorder.value, ["apply", "notify"])
         withExtendedLifetime(watcher) {}
     }
 
@@ -198,15 +191,15 @@ final class LinuxTimeZoneTests: XCTestCase {
 
     #if os(Linux)
     func testARealFolderIsFollowedWhenTheZoneIsReplacedByRename() throws {
-        let recorder = Recorder(), done = expectation(description: "refreshed")
+        let recorder = Locked<[String]>([]), done = expectation(description: "refreshed")
         let watcher = LinuxTimeZone(zoneFile: localtime, bus: nil, watch: LinuxTimeZone.watch, apply: { recorder.add("apply") }, notify: { recorder.add("notify"); done.fulfill() }, deliver: { $0() })
         try link("Tokyo")
         wait(for: [done], timeout: 5)
-        XCTAssertEqual(recorder.all, ["apply", "notify"])
+        XCTAssertEqual(recorder.value, ["apply", "notify"])
         let quiet = expectation(description: "quiet")
         DispatchQueue.global().asyncAfter(deadline: .now() + 1) { quiet.fulfill() }
         wait(for: [quiet], timeout: 5)
-        XCTAssertEqual(recorder.all, ["apply", "notify"])
+        XCTAssertEqual(recorder.value, ["apply", "notify"])
         withExtendedLifetime(watcher) {}
     }
     #endif

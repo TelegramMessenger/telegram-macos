@@ -54,7 +54,7 @@ final class StartShared: AppShared, SharedAccountContextProtocol {
     func followDeviceName() { deviceName.set(followDeviceModel(activeAccounts) { $0.withUpdatedDeviceModelName($1) }) }
 
     override var openWindows: [any AppAccountContext] { StartContext.current.map { [$0] } ?? [] }
-    func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) { tray.refreshTooltip() }
+    func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) { tray.update(image, isTemplate: isTemplate) }
     override func baseSettingsChanged() {
         super.baseSettingsChanged()
         tray.show(baseSettings.statusBar)

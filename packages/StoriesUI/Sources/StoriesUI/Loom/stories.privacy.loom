@@ -26,14 +26,13 @@ state previewAuthor = nil
 state previewImage = ""
 
 state ready = false
-state session = ""
-state saved = nil from stories.postPreferences(session)
+state saved = nil from stories.postPreferences()
 state limits = nil from account.limits()
-state account = nil from stories.postingAccount(session)
+state account = nil from stories.postingAccount()
 state privacy = ["selected": "everyone", "sendAs": "", "screenshots": true, "pin": true]
 state audiences = [:]
-state names = [:] from stories.audienceNames(session, audiences)
-state albums = [:] from stories.albums(session, mode == "create" && ready ? albumPeer : "")
+state names = [:] from stories.audienceNames(audiences)
+state albums = [:] from stories.albums(mode == "create" && ready ? albumPeer : "")
 state pickedAlbums = []
 state albumPeer = ""
 state expanded = false
@@ -100,7 +99,7 @@ on initialize() {
     button = ["title": buttonTitle(), "enabled": ready && !(creating() && pending == "submit")]
 }
 
-on preferences() { if posting() && initialSender == "" { stories.savePostPreferences(session, preferences(privacy.sendAs)) } }
+on preferences() { if posting() && initialSender == "" { stories.savePostPreferences(preferences(privacy.sendAs)) } }
 
 on open(id) {
     if id == "reveal" { expanded = true }
@@ -113,7 +112,7 @@ on senderPicked(id) {
             emit("setSender", id)
         } else {
             pending = "sender"
-            stories.checkSender(session, "senderChecked", id)
+            stories.checkSender(id)
         }
     }
 }
@@ -121,7 +120,7 @@ on senderPicked(id) {
 on senderChecked(id, result) {
     if pending == "sender" {
         if result == "boost" {
-            try { await stories.showSenderBoost(session, id) } catch err {
+            try { await stories.showSenderBoost(id) } catch err {
                 if err != "cancelled" { ui.info(l10n("UnknownError")) }
             }
         }
@@ -170,7 +169,7 @@ on link(target) {
     if target == "select_people" && pending == "" {
         pending = "loadBlocked"
         try {
-            let ids = await stories.blockedAudience(session)
+            let ids = await stories.blockedAudience()
             pending = ""
             emit("pick", "blocked", ids)
         } catch err {
@@ -191,7 +190,7 @@ on peoplePicked(ids) {
             if list == "friends" || list == "blocked" {
                 pending = "save." + list
                 try {
-                    await stories.saveAudience(session, list, updated)
+                    await stories.saveAudience(list, updated)
                 } catch err {
                     if err != "cancelled" { ui.info(l10n("UnknownError")) }
                 }
@@ -230,7 +229,7 @@ on send() {
             button = ["title": buttonTitle(), "enabled": !creating()]
             let submission = preferences(personal() ? "" : senderId())
             let folders = privacy.pin ? filter(pickedAlbums, id => any(availableAlbums(), album => album.id == id)) : []
-            stories.post(session, "submitted", submission, caption, entities, period, folders)
+            stories.post(submission, caption, entities, period, folders)
         }
     }
 }
@@ -261,7 +260,7 @@ on submitted(result, remaining) {
 }
 
 on close() {
-    stories.cancelPost(session)
+    stories.cancelPost()
     ui.done(false)
 }
 

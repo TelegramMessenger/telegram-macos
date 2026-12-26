@@ -37,7 +37,7 @@ final class NewsWindowActivityTests: XCTestCase {
 
         init(_ window: AnyObject) {
             activity = NewsWindowActivity(window)
-            tracking = NewsReadTracking(window: activity, service: SilentNewsFeedService(), surface: .feed)
+            tracking = NewsReadTracking(window: activity, surface: .feed, report: { _, _ in })
             activity.observe(focus: { [weak self] in self?.track("focus") }, occlusion: { [weak self] in self?.track("occlusion") })
         }
 
@@ -94,22 +94,4 @@ final class NewsWindowActivityTests: XCTestCase {
         XCTAssertEqual(windows.observationCount(of: first), 0)
         XCTAssertEqual(windows.observationCount, 1)
     }
-}
-
-private final class SilentNewsFeedService: NewsFeedService {
-    func makeForYouFeed() -> ForYouFeedContext { fatalError() }
-    func makeAddedFeed() -> AddedFeedContext { fatalError() }
-    func hidingHiddenChats(_ state: Signal<AddedFeedContext.State, NoError>) -> Signal<AddedFeedContext.State, NoError> { state }
-    func resolveMessages(ids: [MessageId]) -> Signal<NewsResolvedMessages, NoError> { .never() }
-    func search(query: String, limit: Int32) -> Signal<[EngineFeedEntry]?, NoError> { .never() }
-    func interestCategories() -> Signal<EngineInterestCategories?, NoError> { .never() }
-    func setInterestCategories(ids: [Int32]) -> Signal<Never, NoError> { .never() }
-    func vote(_ vote: NewsPostVote, messageId: MessageId) -> Signal<Bool, NoError> { .never() }
-    func reportEvent(_ action: EngineFeedAction, messageId: MessageId, surface: EngineFeedSurface, attribution: EngineFeedAttribution?, durationMs: Int32?, eventTime: Int32) {}
-    func reportReadMetrics(peerId: PeerId, metrics: [TelegramMessageReadMetric]) -> Signal<Never, NoError> { .never() }
-    func feedSettings() -> Signal<EngineFeedSettings?, NoError> { .never() }
-    func refreshFeedSettings() {}
-    func setSelectedTab(openAdded: Bool) {}
-    func translatePosts(ids: [MessageId], toLanguage: String) -> Signal<Never, NoError> { .never() }
-    func setChannelHidden(peerId: PeerId, hidden: Bool) -> Signal<Never, EngineFeedSettingsError> { .never() }
 }

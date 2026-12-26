@@ -44,8 +44,10 @@ let deps: [(String, String)] = [
     ("LocalAgent", "../../tools/agent-harness/Packages/LocalAgent"),
     ("LockdownMode", "../LockdownMode"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
+    ("LoomTelegramAPI", "../LoomTelegramAPI"),
     ("LoomWidgets", "../LoomWidgets"),
     ("NeuralActivityViews", "../NeuralActivityViews"),
+    ("TelegramCoreBackend", "../TelegramCoreBackend"),
 ]
 
 package = Package(
@@ -87,7 +89,7 @@ package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
-                .product(name: "TelegramTheme", package: "TelegramTheme"),
+                .product(name: "UITestSupport", package: "TelegramUtils"),
             ],
             path: "Tests/AIAssistantUITests")
     ]

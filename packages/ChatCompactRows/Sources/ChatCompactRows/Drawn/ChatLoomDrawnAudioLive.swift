@@ -753,7 +753,7 @@ public final class ChatLoomDrawnAudioImages: LoomImageSource {
                 return nil
             }
             LoomImagePipeline.background {
-                let image = spec.glyph.data.flatMap { makeLottieImage(from: $0, key: spec.glyph.rawValue, size: size, scale: scale) }
+                let image = spec.glyph.data.flatMap { makeLottieImage(from: $0, size: size, scale: scale) }
                 deliver(image.map { $0.precomposed(spec.color?.cgColor, scale: scale) }, true)
             }
             return nil
@@ -999,7 +999,7 @@ final class ChatLoomRoundVideoLayer: LoomHostedArtwork {
             }))
             return
         }
-        let signal = chatMessageFileStatus(context: context, message: message, file: file, approximateSynchronousValue: false)
+        let signal = chatMessageFileStatus(context: context, message: message, file: file)
         statusDisposable.set((combineLatest(signal, context.account.postbox.mediaBox.resourceData(file.resource)) |> deliverOnResourceQueue |> map { status, resource -> AVGifData? in
             if resource.complete { return AVGifData.dataFrom(resource.storagePath) }
             return status == .Local ? AVGifData.dataFrom((file.resource as? LocalFileReferenceMediaResource)?.localFilePath) : nil

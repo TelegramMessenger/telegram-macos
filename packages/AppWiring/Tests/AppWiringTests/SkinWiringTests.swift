@@ -44,6 +44,8 @@ final class SkinWiringTests: WiringTestCase {
         let environment = LoomUIEnvironment(overrides: folder, requireSignatures: true) { LoomUIContext(theme: .light, localize: { $0 }) }
         let updates = AppScreenUpdates(resolver: environment.resolver, stamp: AppStamp([:]), source: nil, verify: { _, _, _ in false }) { nil }
         updates.installWithSkins()
+        XCTAssertNotNil(LoomModals.skinned)
+        XCTAssertNotNil(NavigationBarStyle.skinned)
         updates.launch()
         var catalogs: [Value] = []
         let stop = AppData.skins.0 { catalogs.append($0) }

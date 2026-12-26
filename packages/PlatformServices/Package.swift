@@ -19,6 +19,7 @@ let package = Package(
         .library(name: "PlatformLinux", targets: ["PlatformLinux"]),
         .library(name: "PlatformWindows", targets: ["PlatformWindows"]),
         .library(name: "IsolatedServiceFixtures", targets: ["IsolatedServiceFixtures"]),
+        .library(name: "PlatformTestSupport", targets: ["PlatformTestSupport"]),
         .library(name: "SecurityKeyFixtures", targets: ["SecurityKeyFixtures"]),
     ],
     dependencies: [
@@ -46,11 +47,12 @@ let package = Package(
         .target(name: "IsolatedServiceFixtures", path: "Tests/IsolatedServiceFixtures"),
         .target(name: "FontFixtures", path: "Tests/FontFixtures"),
         .target(name: "DesktopTestFixtures", dependencies: ["PlatformServices"], path: "Tests/DesktopTestFixtures"),
+        .target(name: "PlatformTestSupport", dependencies: ["PlatformServices"], path: "Tests/PlatformTestSupport"),
         .target(name: "CallSoundFixtures", dependencies: ["PlatformServices"], path: "Tests/CallSoundFixtures"),
         .target(name: "SecurityKeyFixtures", dependencies: ["PlatformLinux", "PlatformServices", .product(name: "ContentDigest", package: "BoundedInflate")], path: "Tests/SecurityKeyFixtures"),
-        .testTarget(name: "PlatformServicesTests", dependencies: ["CallSoundFixtures", "FontFixtures", "IsolatedServiceFixtures", "PathRaster", "PlatformServices"]),
-        .testTarget(name: "PlatformLinuxTests", dependencies: ["CallSoundFixtures", "DesktopTestFixtures", "FontFixtures", "PlatformLinux", "PlatformServices", "SecurityKeyFixtures", .product(name: "ContentDigest", package: "BoundedInflate")], exclude: ["Fixtures"]),
-        .testTarget(name: "PlatformWindowsTests", dependencies: ["CallSoundFixtures", "DesktopTestFixtures", "FontFixtures", "PlatformServices", "PlatformWindows"]),
+        .testTarget(name: "PlatformServicesTests", dependencies: ["CallSoundFixtures", "FontFixtures", "IsolatedServiceFixtures", "PathRaster", "PlatformServices", "PlatformTestSupport"]),
+        .testTarget(name: "PlatformLinuxTests", dependencies: ["CallSoundFixtures", "DesktopTestFixtures", "FontFixtures", "PlatformLinux", "PlatformServices", "PlatformTestSupport", "SecurityKeyFixtures", .product(name: "ContentDigest", package: "BoundedInflate")], exclude: ["Fixtures"]),
+        .testTarget(name: "PlatformWindowsTests", dependencies: ["CallSoundFixtures", "DesktopTestFixtures", "FontFixtures", "PlatformServices", "PlatformTestSupport", "PlatformWindows"]),
     ]
 )
 

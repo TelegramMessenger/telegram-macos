@@ -1,14 +1,103 @@
+import AppAnalytics
 import AppWiring
 import ChatCore
+import ChatUI
 import FeatureNavigation
+import InputDataUI
+import LoomCore
+import LoomTelegramAPI
 import Postbox
-import StoriesUI
+@testable import StoriesUI
 import SwiftSignalKit
 import TelegramContext
+import TelegramCore
 import TelegramHelpers
+import TelegramMediaImages
 import XCTest
 
+private final class OwnStories: StoryListContext {
+    let state: Signal<StoryListContextState, NoError>
+    var loads = 0
+
+    init(_ owner: PeerId) {
+        let items = [Int32(1), 3].map { id in
+            let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: Int64(id)), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            return StoryListContextState.Item(id: StoryId(peerId: owner, id: id), storyItem: EngineStoryItem(
+                id: id, timestamp: 1_700_000_000, expirationTimestamp: .max, media: EngineMedia(photo), alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: nil, privacy: nil,
+                isPinned: false, isExpired: false, isPublic: true, isPending: false, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: true, myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: []), peer: nil)
+        }
+        state = .single(StoryListContextState(peerReference: .user(id: owner.id._internalGetInt64Value(), accessHash: 1), items: items, availableLanguages: [], availableFolders: [.init(id: 9, title: "Trips")],
+                                              pinnedIds: [1], totalCount: 2, loadMoreToken: nil, isCached: false, hasCache: false, allEntityFiles: [:], isLoading: false))
+    }
+
+    func loadMore(completion: (() -> Void)?) { loads += 1 }
+}
+
 final class StoriesWiringTests: WiringTestCase {
+    func testThePageOfStoriesShowsItsSelectionAndAlbumsAndLoadsMore() throws {
+        let context = try account(), stories = OwnStories(context.peerId), call = LoomCall(trust: .app) { _, _ in }
+        AppHooks.install { nil }
+        let owner = TelegramUser(id: context.peerId, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        _ = context.account.postbox.transaction { $0.updatePeersInternal([owner], update: { $1 }) }.start()
+        let page = try XCTUnwrap(LoomScreens.controller("stories.media.grid", context: context, native: ["peerId": context.peerId, "list": stories]) as? LoomScreenController)
+        page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 600, height: 600))
+        page.onEvent?("attach", [])
+        let session = try XCTUnwrap(page.hostObject("storyMedia") as StoryMediaSession?)
+        var panel: LoomRecord = [:], items: [String] = []
+        let stops = [session.observe(try XCTUnwrap(LoomReadRequest(.mediaPanel, [])), call: call) { if case let .record(value) = $0 { panel = value } },
+                     session.observe(try XCTUnwrap(LoomReadRequest(.mediaGrid, [])), call: call) {
+                         guard case let .record(value) = $0 else { return }
+                         items = (value["items"]?.asList ?? []).compactMap { if case let .record(row) = $0 { row["id"]?.asString } else { nil } }
+                     }]
+        waitUntil("The stories are listed") { items.count == 2 && panel["access"] == true }
+        XCTAssertEqual(["selecting", "selection", "pinnedIds", "itemCount", "archived", "selected"].map { panel[$0] }, [false, [], [1], 2, false, -1])
+        XCTAssertEqual(panel["folders"], [["id": 9, "title": "Trips"]])
+        for item in items { session.perform(["action": "toggleStory", "key": .string(item)], on: page) }
+        waitUntil("Both stories are selected") { Set(panel["selection"]?.asList?.compactMap(\.asInt) ?? []) == [1, 3] }
+        XCTAssertEqual(panel["selecting"], true)
+        session.perform(["action": "selectAlbum", "id": 9], on: page)
+        waitUntil("The album is picked") { panel["selected"] == 9 }
+        session.perform(["action": "selectAlbum", "id": -1], on: page)
+        session.perform(try XCTUnwrap(LoomActionRequest(.mediaLoadMore, [])), call: call)
+        XCTAssertEqual(stories.loads, 1)
+        stops.forEach { $0() }
+    }
+
+    private func makeVideoStoryItem(peerId: PeerId, id: Int32, duration: Double, timestamp: Int32) -> StoryListContextState.Item {
+        let resource = LocalFileMediaResource(fileId: Int64(id))
+        let file = TelegramMediaFile(
+            fileId: MediaId(namespace: 0, id: MediaId.Id(id)), partialReference: nil, resource: resource,
+            previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 1024,
+            attributes: [.Video(duration: duration, size: PixelDimensions(width: 720, height: 1280), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)],
+            alternativeRepresentations: []
+        )
+        let story = EngineStoryItem(
+            id: id, timestamp: timestamp, expirationTimestamp: timestamp + 86400, media: .file(file),
+            alternativeMediaList: [], mediaAreas: [], text: "", entities: [],
+            views: .init(seenCount: Int(id * 3), reactedCount: 0, forwardCount: 0, seenPeers: [], reactions: [], hasList: false),
+            privacy: .init(base: .everyone, additionallyIncludePeers: []),
+            isPinned: false, isExpired: false, isPublic: true, isPending: false, isCloseFriends: false, isContacts: false,
+            isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: true,
+            myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: nil
+        )
+        return StoryListContextState.Item(id: StoryId(peerId: peerId, id: id), storyItem: story, peer: nil)
+    }
+
+    func testTheGridOfStoriesLeavesOutRepeatedItemsAndHandsOverRawOnes() throws {
+        let account = try self.account().account, peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(101)), peer = PeerReference.user(id: 101, accessHash: 12345)
+        func first() -> StoryListContextState.Item { makeVideoStoryItem(peerId: peerId, id: 1, duration: 15, timestamp: 1_700_000_000) }
+        let second = makeVideoStoryItem(peerId: peerId, id: 2, duration: 3665, timestamp: 1_700_000_060)
+        let revision = makeVideoStoryItem(peerId: peerId, id: 1, duration: 45, timestamp: 1_700_000_100)
+        func rows(_ list: [StoryListContextState.Item], pinned: [Int32]) -> [LoomRecord] {
+            let tiles = StoryTileImages(account: account, thumbnails: LoomMediaImages())
+            return (tiles.rows(list, album: peer, grid: (peerId, pinned)).asList ?? []).compactMap { if case let .record(row) = $0 { row } else { nil } }
+        }
+        XCTAssertEqual(rows([first(), revision, first()], pinned: []).map { $0["seconds"] }, [15, 45])
+        let tiles = rows([first(), second, first()], pinned: [2]), fields = ["art", "seenCount", "pinned", "own", "audience", "seconds", "timestamp"]
+        XCTAssertEqual(tiles.count, 2)
+        XCTAssertEqual(fields.map { tiles.last?[$0] }, [.string("storyTile:\(peerId.toInt64())_0_2"), 6, true, true, "everyone", 3665, 1_700_000_060])
+    }
+
     func testEveryAppAnswersTheViewerPostingAndTheArchive() throws {
         AppHooks.install { nil }
         XCTAssertNotNil(StoriesHooks.restoreStoryCanvas)
@@ -16,6 +105,14 @@ final class StoriesWiringTests: WiringTestCase {
         XCTAssertTrue(AppActions.isRegistered(.featurePreloadStoryMedia))
         XCTAssertTrue(AppActions.isRegistered(.featureShowStoryCreator))
         XCTAssertTrue(AppActions.isRegistered(.featurePushArchivedStories))
+    }
+
+    func testAStoryInAChatIsLookedUpAndAMissingOneIsReported() throws {
+        let context = try account()
+        AppHooks.installChat()
+        var missing = 0
+        ChatUIHooks.showSingleStory(context, StoryId(peerId: PeerId(7), id: 9), nil, { missing += 1 }, Analytics.shared.unresolvedContext())
+        waitUntil("the missing story is reported") { missing == 1 }
     }
 
     func testTheEmojiRuleOfTheMacRunsInTheViewer() {

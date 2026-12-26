@@ -237,7 +237,7 @@ public final class EmojiScreenEffect {
         }
     }
     
-    public func addReactionAnimation(_ value: MessageReaction.Reaction, index _: Int?, messageId: MessageId, animationSize initialAnimationSize: NSSize, isLarge: Bool = false, viewFrame: NSRect, for parentView: PlatformHost) {
+    public func addReactionAnimation(_ value: MessageReaction.Reaction, messageId: MessageId, animationSize initialAnimationSize: NSSize, isLarge: Bool = false, viewFrame: NSRect, for parentView: PlatformHost) {
         
         let context = self.context
         

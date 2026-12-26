@@ -136,7 +136,7 @@ public enum ChatMessageEntities {
             case "remind":
                 showDateSelector(context: context, defaultDate: Date(timeIntervalSince1970: TimeInterval(date)), mode: .schedule(context.peerId), selectedAt: { date, repeatPeriod in
                     if let message {
-                        _ = Sender.forwardMessages(messageIds: [message.id], context: context, peerId: context.peerId, replyId: nil, threadId: nil, atDate: date, repeatPeriod: repeatPeriod).start()
+                        _ = Sender.forwardMessages(messageIds: [message.id], context: context, peerId: context.peerId, threadId: nil, atDate: date, repeatPeriod: repeatPeriod).start()
                     }
                     context.openChat(.peer(context.peerId), mode: .scheduled)
                 })

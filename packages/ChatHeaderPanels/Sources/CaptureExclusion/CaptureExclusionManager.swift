@@ -23,7 +23,7 @@ public final class CaptureExclusionManager {
         }
         if resizeObservers[key] == nil {
             let center = NotificationCenter.default, resize = Platform.current.application.notification(.windowDidResize)
-            let observer = center.addObserver(forName: resize, object: window, queue: nil) { _ in refresh() }
+            let observer = center.addObserver(forName: resize, object: nil, queue: nil) { [weak window] in if $0.object as AnyObject? === window { refresh() } }
             resizeObservers[key] = PlatformBlockObservation { center.removeObserver(observer) }
         }
         let observation = view.observeLayout { [weak self] in

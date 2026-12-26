@@ -14,10 +14,12 @@ let package = Package(
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "AppAnalytics", path: "../AppAnalytics"), .package(name: "SceneEffects", path: "../SceneEffects"), .package(name: "LottiePlayer", path: "../LottiePlayer"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
         .package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices"),
     ],
     targets: [
         .target(name: "FeatureNavigation", dependencies: [
+            .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
             .product(name: "SharedCore", package: "SharedCore"),
             .product(name: "InputDataUI", package: "InputDataUI"),
             .product(name: "TelegramContext", package: "TelegramContext"),

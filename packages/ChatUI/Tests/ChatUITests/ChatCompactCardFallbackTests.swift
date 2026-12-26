@@ -45,7 +45,7 @@ extension ChatHistoryMediaModeTests {
 
             let original = cardMessage(id: 5, chat: peer, media: [])
             for photo in [nil, [TelegramMediaFileAttribute.ImageSize(size: PixelDimensions(width: 640, height: 400))]] as [[TelegramMediaFileAttribute]?] {
-                let item = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: cardEntry(cardMessage(id: 6, chat: peer, media: [invoice("A pair", photo: photo)], replyTo: original)), interaction: interaction, presentation: theme))
+                let item = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(cardMessage(id: 6, chat: peer, media: [invoice("A pair", photo: photo)], replyTo: original), isRead: false), interaction: interaction, presentation: theme))
                 _ = item.makeSize(460, oldWidth: 0)
                 XCTAssertTrue(item.compactReply != nil && item.geometry?.drawable == true && (item.geometry?.height ?? 0) > 0)
             }
@@ -63,7 +63,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(gCard.channels.allSatisfy { $0.text.layoutSize.width <= gCard.contentSize.width - 46 + 0.5 })
             let results = TelegramMediaGiveawayResults(flags: [], launchMessageId: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), additionalChannelsCount: 0, winnersPeerIds: [long.id, missingId], winnersCount: 2, unclaimedCount: 0, prize: .premium(months: 3), untilDate: 1_900_000_000, prizeDescription: nil)
             XCTAssertEqual(try XCTUnwrap(ChatCompactGiveawayCard.make(try XCTUnwrap(ChatCompactGiveawayCard.source(cardMessage(id: 2, chat: peer, media: [results], peers: [long]), interaction: interaction, presentation: theme, isIncoming: false)), blockWidth: 400)).channels.count, 1)
-            let gReply = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: cardEntry(cardMessage(id: 6, chat: peer, media: [giveaway], replyTo: original)), interaction: interaction, presentation: theme))
+            let gReply = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(cardMessage(id: 6, chat: peer, media: [giveaway], replyTo: original), isRead: false), interaction: interaction, presentation: theme))
             _ = gReply.makeSize(460, oldWidth: 0)
             XCTAssertTrue(gReply.compactReply != nil && gReply.geometry?.drawable == true && (gReply.geometry?.height ?? 0) > 0)
 

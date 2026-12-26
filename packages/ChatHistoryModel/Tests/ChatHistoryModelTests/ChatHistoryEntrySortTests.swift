@@ -1,15 +1,9 @@
 import Foundation; import LoomUI
+import UITestSupport
 import XCTest
 import Postbox
 import TelegramCore
-import ColorPalette
-import ThemeSettings
-import TelegramTheme
 @testable import ChatHistoryModel
-
-let installTestThemeOnce: Void = {
-    telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), window: nil, animated: false)
-}()
 
 final class ChatHistoryEntrySortTests: XCTestCase {
     private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(41))
@@ -64,7 +58,7 @@ final class ChatHistoryEntrySortTests: XCTestCase {
     }
 
     func testMessageEntriesPreservesUnreadOrderAndPerMessageAdditionalData() {
-        _ = installTestThemeOnce
+        TestTheme.once
         var history: [MessageHistoryEntry] = []
         for i in 1 ... 30 {
             let id = MessageId(peerId: self.peerId, namespace: Namespaces.Message.Cloud, id: Int32(i))

@@ -43,7 +43,7 @@ public final class PresentationGroupCall: GroupCallSession {
     public init(accountContext context: any AccountContextProtocol, initialCall: (description: EngineGroupCallDescription, reference: InternalGroupCallReference)?, internalId: CallSessionInternalId, peerId: PeerId?, isChannel: Bool, invite: String?,
                 joinAsPeerId: PeerId?, initialInfo: GroupCallInfo?, isStream: Bool, streamPeerId: PeerId?, keyPair: TelegramKeyPair?, conferenceSourceId: CallSessionInternalId?, isConference: Bool, initialOutput: GroupCallInitialOutput, isLiveStream: Bool) {
         accountContext = context
-        let devices = CallsCoreHooks.shared.devicesContext(context.sharedContext)
+        let devices = context.sharedContext.callHost.devicesContext
         let streamPlayer = CallsCoreHooks.shared.streamPlayer
         super.init(platform: GroupCallPlatform(
             engine: context.engine, configuration: { context.appConfiguration },

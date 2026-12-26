@@ -15,9 +15,7 @@ final class InfiniteProgressReviveTests: WindowTestCase {
     }
 
     func testSpinnerAnimationsComeBackWhenTheViewEntersAWindow() throws {
-        let doc = try LoomCompiler.compile("VStack { InfiniteProgress(nil, lineWidth: 2).frame(width: 20, height: 20).id(\"progress\") }", prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), context: LoomUIContext(theme: .light, localize: { $0 }), frame: NSRect(x: 0, y: 0, width: 100, height: 100))
-        view.updateNow()
+        let view = try drawnTestView("VStack { InfiniteProgress(nil, lineWidth: 2).frame(width: 20, height: 20).id(\"progress\") }", 100, 100, context: plainContext())
         let progress = try XCTUnwrap(view.layer.flatMap(shape(in:)))
         XCTAssertNotNil(progress.animation(forKey: "progressRotation"))
         progress.removeAllAnimations()
@@ -30,9 +28,7 @@ final class InfiniteProgressReviveTests: WindowTestCase {
     }
 
     func testDeterminateProgressOnlyRestartsTheRotation() throws {
-        let doc = try LoomCompiler.compile("VStack { InfiniteProgress(0.5, lineWidth: 2).frame(width: 20, height: 20) }", prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), context: LoomUIContext(theme: .light, localize: { $0 }), frame: NSRect(x: 0, y: 0, width: 100, height: 100))
-        view.updateNow()
+        let view = try drawnTestView("VStack { InfiniteProgress(0.5, lineWidth: 2).frame(width: 20, height: 20) }", 100, 100, context: plainContext())
         let progress = try XCTUnwrap(view.layer.flatMap(shape(in:)))
         progress.removeAllAnimations()
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.borderless], backing: .buffered, defer: true)

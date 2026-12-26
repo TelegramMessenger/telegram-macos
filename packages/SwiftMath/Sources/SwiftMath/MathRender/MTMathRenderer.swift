@@ -51,9 +51,9 @@ public enum MTMathRenderer {
             return nil
         }
         let size = CGSize(width: width, height: height)
-        displayList.position = CGPoint(x: 0.0, y: displayList.descent)
-
-        let drawing = PlatformFormulaDrawing(font: font.typeface, size: size, marks: displayList.marks(at: CGPoint()))
+        var marks: [PlatformFormulaMark] = []
+        displayList.appendMarks(to: &marks, origin: CGPoint(), at: CGPoint(x: 0, y: displayList.descent))
+        let drawing = PlatformFormulaDrawing(font: font.typeface, size: size, marks: marks)
         return MTMathRenderedFormula(drawing: drawing, width: displayList.width, ascent: displayList.ascent, descent: displayList.descent)
     }
 }

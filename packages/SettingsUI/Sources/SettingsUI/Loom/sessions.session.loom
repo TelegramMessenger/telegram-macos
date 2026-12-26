@@ -206,7 +206,7 @@ FormPage(ready: details != nil, sections: [
         ["kind": "info", "id": "application", "title": l10n("SessionPreview.App"), "value": shared.joined(details.app, details.version), "option": "icon.session.application"],
         ["kind": "info", "id": "os", "title": l10n("SessionPreview.SystemVersion"), "value": details.system, "hidden": trim(details.system) == "", "option": "icon.session.system"],
         ["kind": "info", "id": "ip", "title": l10n("SessionPreview.IpAddress"), "value": ip(), "hidden": ip() == "", "option": "icon.session.ip"],
-        ["kind": "info", "id": "location", "title": l10n("SessionPreview.Location"), "value": address(), "hidden": address() == "", "option": "location"]
+        ["kind": "info", "id": "location", "title": l10n("SessionPreview.Location"), "value": address(), "hidden": address() == "", "option": details.canPreviewLocation ? "location" : "icon.session.location"]
     ]],
     ["hidden": groupedDeviceInfo, "header": l10n("SessionModal.Controller.DeviceHeader"), "rows": [
         ["kind": "detail", "id": "application", "title": l10n("SessionPreview.App"), "value": details.app],
@@ -226,7 +226,7 @@ FormPage(ready: details != nil, sections: [
 ]) {
     slot row(r) {
         if r.kind == "info" {
-            if r.id == "location" {
+            if r.option == "location" {
                 PressRow {
                     DeviceInfoValue(title: r.title, value: r.value, icon: r.option)
                 }.onTap { emit("location", r.value) }.id("location-preview").accessibility(l10n("LocationPreview.Title"), role: "button", value: r.value)
@@ -235,7 +235,7 @@ FormPage(ready: details != nil, sections: [
             }
         } else if r.id == "application" {
             SessionDetail(title: r.title, value: r.value, id: r.id, accessory: details.official ? "official" : "", help: details.official ? l10n("SessionModal.Controller.OfficialApp") : "")
-        } else if r.id == "location" {
+        } else if r.id == "location" && details.canPreviewLocation {
             SessionDetail(title: r.title, value: r.value, id: r.id, accessory: "location", help: locating ? l10n("VoiceOver.Common.Loading") : l10n("LocationPreview.Title"), loading: locating)
         } else if r.id == "version" || r.id == "os" {
             SessionDetail(title: r.title, value: r.value, id: r.id, lines: 1)

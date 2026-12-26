@@ -1,6 +1,6 @@
 use crate::{
     linux_microphone::{ANSWER, Server, addresses, connect, is_denied},
-    retime::Retime,
+    retime::{FASTEST, Retime, SLOWEST},
     sound::lock,
 };
 use pulseaudio::protocol::{self, Command, Prop, ProtocolError, SubscriptionEventFacility, SubscriptionEventType, SubscriptionMask};
@@ -389,7 +389,7 @@ pub fn client_output_speed(id: u32, speed: f64) {
     if let Some(output) = find(id) {
         let mut stream = lock(&output.stream);
         if speed.is_finite() {
-            stream.speed = speed.clamp(0.25, 4.);
+            stream.speed = speed.clamp(SLOWEST, FASTEST);
         }
     }
 }

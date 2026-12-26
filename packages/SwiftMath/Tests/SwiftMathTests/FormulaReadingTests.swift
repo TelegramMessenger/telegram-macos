@@ -11,19 +11,40 @@ final class FormulaReadingTests: XCTestCase {
         XCTAssertEqual(delimiters.map { $0.delimiterHeight }, [1, 1.4, 1.8, 2.2])
     }
 
-    func testTextAndDelimitersKeepTheirBreakRules() throws {
+    func testTextAndDelimitersKeepTheirPositionsAndSourceRanges() throws {
         let font = try XCTUnwrap(MTFont(fonts: FakeFormulaFonts(), size: 20))
         let word = MTMathAtom(type: .ordinary, value: "ab")
         word.fontStyle = .roman
-        let tokens = MTAtomTokenizer(font: font, style: .text).tokenize([
+        let list = MTMathList(atoms: [
             MTMathAtom(type: .open, value: "("), word, MTMathAtom(type: .close, value: ")"),
             MTMathAtom(type: .punctuation, value: ","), MTMathAtom(type: .variable, value: "x")
         ])
-        XCTAssertEqual(tokens.map(\.ascent), [12, 5, 5, 12, 10, 5])
-        XCTAssertEqual(tokens.map(\.isBreakBefore), [true, true, false, false, false, true])
-        XCTAssertEqual(tokens.map(\.isBreakAfter), [false, false, true, true, true, true])
-        XCTAssertEqual(tokens.map(\.penaltyAfter), [MTBreakPenalty.bad, MTBreakPenalty.never, MTBreakPenalty.good,
-                                                  MTBreakPenalty.acceptable, MTBreakPenalty.best, MTBreakPenalty.good])
+        let line = try XCTUnwrap(MTTypesetter.createLineForMathList(list, font: font, style: .text))
+        let runs = line.subDisplays.compactMap { $0 as? MTCTLineDisplay }
+        XCTAssertEqual(runs.map(\.text), ["(", "a", "b", ")", ",", "𝑥"])
+        XCTAssertEqual(runs.map(\.position), [0, 10, 20, 30, 40, 50].map { CGPoint(x: $0, y: 0) })
+        XCTAssertEqual(runs.map(\.range), [0, 1, 1, 2, 3, 4].map { NSMakeRange($0, 1) })
+    }
+
+    func testItalicOverhangExtendsTheDrawingButNotTheAdvance() throws {
+        let fonts = Platform.headless().formulaFonts
+        let letter = try XCTUnwrap(MTMathRenderer.render(latex: "f", fontSize: 20, fonts: fonts))
+        XCTAssertEqual(letter.width, 11.04, accuracy: 0.001)
+        let sum = try XCTUnwrap(MTMathRenderer.render(latex: "f+1", fontSize: 20, fonts: fonts))
+        guard case let .text("+", _, point, _) = sum.drawing.marks.dropFirst().first else { return XCTFail() }
+        XCTAssertEqual(point.x, 9.8 + 40.0 / 9, accuracy: 0.001)
+    }
+
+    func testCenteredLimitsKeepTheAccentAlignedWithTheOperator() throws {
+        let fonts = Platform.headless().formulaFonts
+        let sum = try XCTUnwrap(MTMathRenderer.render(latex: #"\hat{\sum_i}"#, fontSize: 20, fonts: fonts))
+        guard case let .glyphs(_, _, _, _, point) = sum.drawing.marks.last else { return XCTFail() }
+        XCTAssertEqual(point.x, -2.64, accuracy: 0.001)
+    }
+
+    func testSpaceAloneMakesAnEmptyLineButStyleAloneDoesNot() throws {
+        XCTAssertTrue(try marks(#"\quad"#).isEmpty)
+        XCTAssertNil(MTMathRenderer.render(latex: #"\displaystyle"#, fontSize: 20, fonts: FakeFormulaFonts()))
     }
 
     private func marks(_ latex: String, file: StaticString = #filePath, line: UInt = #line) throws -> [PlatformFormulaMark] {
@@ -112,6 +133,43 @@ final class FormulaReadingTests: XCTestCase {
         let first = try XCTUnwrap(parts.first)
         XCTAssertTrue(parts.dropLast().allSatisfy { $0.y == first.y })
         XCTAssertLessThan(try XCTUnwrap(parts.last).y, first.y)
+    }
+
+    func testNestedMatrixKeepsTheOuterRowAndColumn() throws {
+        let cells = try texts(#"1&\begin{matrix}2\\3\end{matrix}\cr 4&5"#)
+        XCTAssertEqual(cells.map(\.text), ["1", "2", "3", "4", "5"])
+        guard cells.count == 5 else { return }
+        XCTAssertEqual(cells[0].x, cells[3].x)
+        XCTAssertEqual(cells[1].x, cells[4].x)
+        XCTAssertGreaterThan(cells[1].y, cells[2].y)
+        XCTAssertGreaterThan(cells[2].y, cells[3].y)
+        XCTAssertEqual(cells[3].y, cells[4].y)
+    }
+
+    func testRaggedTablesAreBoundedByTheirWidestRow() {
+        let wide = String(repeating: "&", count: 399)
+        for wideFirst in [true, false] {
+            for rows in [250, 251] {
+                let breaks = String(repeating: #"\cr"#, count: rows - 1)
+                let body = wideFirst ? wide + breaks : breaks + wide + "1"
+                var error: NSError?
+                let table = MTMathListBuilder.build(fromString: body, error: &error)
+                XCTAssertEqual(table != nil, rows == 250)
+                XCTAssertEqual(error?.code, rows == 250 ? nil : MTParseErrors.tableTooLarge.rawValue)
+            }
+        }
+    }
+
+    func testRejectsTwoRowBreaksInsideOneCell() {
+        var error: NSError?
+        let input = #"\begin{matrix}{x\\y\\z\end{matrix}"#
+        XCTAssertNil(MTMathListBuilder.build(fromString: input, error: &error))
+        XCTAssertEqual(error?.code, MTParseErrors.invalidTableState.rawValue)
+    }
+
+    func testSmallMatrixStartsEachCellInScriptStyle() throws {
+        try check(#"\begin{smallmatrix}-\frac12\\\frac34\end{smallmatrix}"#,
+                  drawnAs: #"\begin{matrix}\scriptstyle-\frac12\\\scriptstyle\frac34\end{matrix}"#)
     }
 
     func testAnArrayAlignsEveryColumnByItsLetter() throws {
@@ -290,16 +348,25 @@ final class FormulaReadingTests: XCTestCase {
         }
     }
 
+    func testAlignedCellsKeepTheirOwnTextAndScripts() throws {
+        XCTAssertEqual(try line(#"\begin{aligned}a&xy\\b&zt^2\end{aligned}"#), "𝑎𝑥𝑦𝑏𝑧𝑡2")
+    }
+
+    func testRedrawingAnAccentDoesNotRepeatLettersInTheRootDegree() throws {
+        XCTAssertEqual(try line(#"\hat{\hat{\sqrt[xy]{x}}}^2"#), "𝑥𝑥𝑦2")
+    }
+
     func testFinalizingANestedFormulaTakesTimeInProportionToItsDepth() {
         func time(depth: Int) -> UInt64 {
-            let formula = (0 ..< depth).reduce(MTMathList(atom: MTMathAtom(type: .number, value: "1"))) { inner, _ in
-                let fraction = MTFraction()
-                fraction.numerator = inner
-                return MTMathList(atom: fraction)
-            }
             return (0 ..< 7).map { _ in
+                let formula = (0 ..< depth).reduce(MTMathList(atom: MTMathAtom(type: .number, value: "1"))) { inner, _ in
+                    let fraction = MTFraction()
+                    fraction.numerator = inner
+                    return MTMathList(atom: fraction)
+                }
                 let start = DispatchTime.now().uptimeNanoseconds
-                XCTAssertEqual(formula.finalized.atoms.count, 1)
+                formula.finalize()
+                XCTAssertEqual(formula.atoms.count, 1)
                 return DispatchTime.now().uptimeNanoseconds - start
             }.min()!
         }

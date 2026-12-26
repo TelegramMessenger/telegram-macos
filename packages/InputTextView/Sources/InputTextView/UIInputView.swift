@@ -246,7 +246,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     }
 
     private func refreshInputView() {
-        refreshTextInputAttributes(self.view.textView, theme: inputTheme, spoilersRevealed: revealSpoilers, availableEmojis: Set())
+        refreshTextInputAttributes(self.view.textView, theme: inputTheme, spoilersRevealed: revealSpoilers)
        // refreshChatTextInputTypingAttributes(self.view.textView, theme: inputTheme)
     }
     
@@ -580,7 +580,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         let onlySelection = updateSelection && selection != view.selectedRange && sameText && current.attributes == liveAttributes
         if !onlySelection {
             let attributedText = current.storageText(fontSize: inputTheme.fontSize, textColor: inputTheme.textColor, accentTextColor: inputTheme.accentColor, spoilersRevealed: revealSpoilers, reusing: live)
-            let textViewAttributed = textAttributedStringForStateText(live, fontSize: inputTheme.fontSize, textColor: inputTheme.textColor, accentTextColor: inputTheme.accentColor, spoilersRevealed: revealSpoilers, availableEmojis: Set())
+            let textViewAttributed = textAttributedStringForStateText(live, fontSize: inputTheme.fontSize, textColor: inputTheme.textColor, accentTextColor: inputTheme.accentColor, spoilersRevealed: revealSpoilers)
             if !sameText || current.attributes != liveAttributes {
                 let range = NSRange(current.selectionRange.clamped(to: 0 ..< attributedText.length))
                 view.addUndoItem(InputViewUndoItem(was: textViewAttributed, be: attributedText, wasRange: view.selectedRange, beRange: range))

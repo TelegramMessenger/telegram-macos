@@ -7,9 +7,7 @@ import LoomTelegram
 
 final class SelectorRowTests: WindowTestCase {
     func makeView(_ source: String) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: CGRect(x: 0, y: 0, width: 400, height: 300))
-        return mountTestView(view, windows: &windows)
+        try mountTestView(testView(source), windows: &windows)
     }
 
     func testArrowFollowsTheArrowParameter() throws {

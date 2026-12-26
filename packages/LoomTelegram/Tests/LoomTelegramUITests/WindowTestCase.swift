@@ -76,8 +76,7 @@ func text(_ view: LoomView, prefix: String) -> Element {
 }
 
 func makeWindowedView(_ source: String) throws -> (LoomView, NSWindow) {
-    let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
-    let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+    let view = try testView(source)
     let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
     window.contentView = view
     view.updateNow()

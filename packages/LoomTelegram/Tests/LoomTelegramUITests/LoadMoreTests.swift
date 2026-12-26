@@ -29,10 +29,7 @@ final class LoadMoreTests: WindowTestCase {
     }
 
     private func makeView(_ source: String) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let context = LoomUIContext(theme: .light, localize: { $0 })
-        let view = LoomView(document: try Document(data: doc.encoded()), context: context, frame: CGRect(x: 0, y: 0, width: 400, height: 400))
-        return mountTestView(view, windows: &windows)
+        try mountTestView(testView(source, 400, 400, context: plainContext()), windows: &windows)
     }
 
     private func calls(_ view: LoomView) -> Int { Int(view.runtime.value(of: "calls")?.asDouble ?? -1) }

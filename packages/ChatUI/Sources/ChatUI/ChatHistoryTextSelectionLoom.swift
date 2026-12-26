@@ -30,21 +30,11 @@ struct ChatHistoryTextSelectionLoom {
         case remove, restore
     }
 
-    private static let document = try? LoomScreenSource.bundled(id: "chat.history.text-selection", bundle: .module).bundledDocument()
+    private static let evaluator = LoomDocumentEvaluator(id: "chat.history.text-selection",
+        document: try? LoomScreenSource.bundled(id: "chat.history.text-selection", bundle: .module).bundledDocument(), trust: .app)
 
     private static func request(_ event: String, _ arguments: [Value]) -> Value? {
-        let storage = Thread.current.threadDictionary
-        let key = "ChatUI.HistoryTextSelection"
-        let runtime: LoomRuntime
-        if let existing = storage[key] as? LoomRuntime {
-            runtime = existing
-        } else {
-            guard let document else { return nil }
-            runtime = LoomRuntime(document: document, trust: .app)
-            storage[key] = runtime
-        }
-        guard runtime.handle(event, arguments) else { return nil }
-        return runtime.value(of: "output")
+        evaluator.value(event, arguments, slot: "output")
     }
 
     static func drag(started: Bool, anchor: Bool, popover: Bool, selecting: Bool, clickCount: Int, confirmed: Bool, crossedThreshold: Bool, pressure: Bool) -> DragStep? {

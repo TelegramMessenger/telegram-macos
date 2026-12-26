@@ -155,7 +155,7 @@ public final class CrashRecoveryWindowController {
         return websiteURL
     }
     private func openExternal(_ url: URL, completion: @escaping () -> Void = {}) {
-        confirmLockdownCategory(for: window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { confirmed in
+        confirmLockdownCategory(for: window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { confirmed in
             if confirmed {
                 Platform.current.workspace.open(url)
                 completion()

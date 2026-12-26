@@ -6,10 +6,7 @@ import LoomTelegram
 
 final class DatePickerTests: WindowTestCase {
     func view(_ source: String) throws -> LoomView {
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
-        let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 300, height: 100))
-        view.updateNow()
-        return view
+        try drawnTestView(source, 300, 100)
     }
 
     func testDatePickerIsAGlassPillThatTapsOnMouseDown() throws {

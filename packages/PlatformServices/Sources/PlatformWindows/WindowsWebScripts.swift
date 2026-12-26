@@ -10,11 +10,18 @@ enum WindowsWebScripts {
             const send = channel.postMessage.bind(channel), text = JSON.stringify, origin = String(self.origin);
             delete window.chrome.webview;
             const postMessage = body => {
-                const fields = {};
+                const fields = {__proto__: null};
                 if (body !== null && typeof body === "object" && !Array.isArray(body))
                     for (const key of Object.keys(body)) if (typeof body[key] === "string") fields[key] = body[key];
-                send(text({origin, fields}));
+                send(text({__proto__: null, origin, fields}));
             };
+            window.navigation?.addEventListener("navigate", event => {
+                if (event.destination.sameDocument) return;
+                const source = event.sourceElement, name = source?.localName;
+                const isForm = !!event.formData || name === "form" || !!source?.form;
+                const isLink = name === "a" || name === "area" || event.userInitiated && !isForm;
+                send(text({__proto__: null, notLink: isLink ? "" : event.destination.url}));
+            });
             const handlers = Object.freeze({[\(literal(name))]: Object.freeze({postMessage})});
             Object.defineProperty(window, "webkit", {value: Object.freeze({messageHandlers: handlers})});
         })();

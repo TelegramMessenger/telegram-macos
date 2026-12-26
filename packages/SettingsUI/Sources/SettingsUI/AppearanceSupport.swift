@@ -81,13 +81,8 @@ public func toggleDarkMode(context: any AccountContextProtocol) {
 }
 
 func requestDarkModeToggle(context: any AccountContextProtocol, confirm: @escaping () -> Void) {
-    let nightSettings = autoNightSettings(accountManager: context.sharedContext.accountManager) |> take(1) |> deliverOnMainQueue
-    _ = nightSettings.start(next: { settings in
-        if settings.systemBased || settings.schedule != nil {
-            confirm()
-        } else {
-            applyDarkModeToggle(context: context, disableAutoNight: false)
-        }
+    _ = (autoNightSettings(accountManager: context.sharedContext.accountManager) |> take(1) |> deliverOnMainQueue).start(next: { settings in
+        settings.systemBased || settings.schedule != nil ? confirm() : applyDarkModeToggle(context: context, disableAutoNight: false)
     })
 }
 

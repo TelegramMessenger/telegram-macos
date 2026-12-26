@@ -100,9 +100,7 @@ final class ContextMenuTests: XCTestCase {
         ]
         Menu(items: items)
         """
-        let doc = try Document(data: LoomCompiler.compile(menuSource, prelude: LoomPrelude.telegram).encoded())
-        let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 240, height: 100))
-        view.updateNow()
+        let view = try drawnTestView(menuSource, 240, 100)
         var withImageX: CGFloat?
         var plainItemX: CGFloat?
         view.runtime.root.forEachDescendant { e in

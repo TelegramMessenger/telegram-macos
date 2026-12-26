@@ -96,8 +96,7 @@ final class SelectionShapeTests: WindowTestCase {
             Footer(text: "First words here\\nSecond part with a link end", selectable: true)
         }
         """
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
-        let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+        let view = try testView(source)
         mountWindow(view, titled: true)
         view.updateNow()
         var footer: Element?

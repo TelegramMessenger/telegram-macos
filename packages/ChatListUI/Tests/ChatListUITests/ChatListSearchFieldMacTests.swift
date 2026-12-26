@@ -33,7 +33,7 @@ final class ChatListSearchFieldMacTests: XCTestCase {
     }
 
     func testTheMagnifierKeepsItsPointSizeAtEveryBackingScale() {
-        UITestBootstrap.install()
+        TestTheme.scaledOnce
         for scale in [1, 2] as [CGFloat] {
             let style = ChatListSearchField.style(theme.search, imageScale: scale)
             XCTAssertEqual(style.imageScale, scale)

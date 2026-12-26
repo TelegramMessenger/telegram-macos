@@ -81,12 +81,11 @@ final class LoomEngineHooksTests: XCTestCase {
         LoomAppDataAccountHooks.unset = { name, _ in missing.append(name) }
         hooks.confirmClearHistory(id, call) { confirmed = $0 }
         hooks.requestPassword("", "", call) { _ in XCTFail("a password was checked"); return .complete() }
-        hooks.pickCommunityChat("", [], "", call).dispose()
         hooks.block(id, true, call)
         hooks.deleteHiddenSpace(call)
         hooks.openPeer(id, call)
         XCTAssertEqual(confirmed, false)
-        XCTAssertEqual(missing, ["confirmClearHistory", "requestPassword", "pickCommunityChat", "block", "deleteHiddenSpace", "openPeer"])
+        XCTAssertEqual(missing, ["confirmClearHistory", "requestPassword", "block", "deleteHiddenSpace", "openPeer"])
         LoomAppDataAccountHooks.unset = original
         var failure: Value?
         hooks.requestPassword("", "", LoomCall(token: LoomCallToken { if case let .failure(error) = $0 { failure = error.value } }) { _, _ in }) { _ in .complete() }

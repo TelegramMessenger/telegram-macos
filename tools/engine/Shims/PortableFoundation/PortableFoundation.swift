@@ -11,10 +11,6 @@ public func CFAbsoluteTimeGetCurrent() -> Double {
     return Date().timeIntervalSinceReferenceDate
 }
 
-public func CACurrentMediaTime() -> Double {
-    return ProcessInfo.processInfo.systemUptime
-}
-
 public extension NSMutableString {
     func appendFormat(_ format: String, _ values: CVarArg...) {
         self.append(String(format: format, arguments: values))

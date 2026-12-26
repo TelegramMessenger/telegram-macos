@@ -7,25 +7,18 @@ import LoomSignalBridge
 import LoomUI
 import PlatformServices
 #endif
+import UITestSupport
 import FoundationUtils; import Colors
-import ColorPalette
-import ThemeSettings
-import InAppSettings
 import TelegramTheme
 import ThemeTestSupport
 
 enum UITestBootstrap {
     #if os(macOS)
-    private static var retained: [NSImage] = []
-
     private static func prepare() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
-        for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand", "Icon_CopyCode", "Icon_Pip_Close"] {
-            let image = TestImages.named(name)
-            _ = image.setName(name)
-            retained.append(image)
-        }
+        TestImages.installSearchAndQuote()
+        TestImages.install("Icon_Pip_Close")
     }
     #else
     private static func prepare() { Hosts.prepare() }
@@ -33,10 +26,7 @@ enum UITestBootstrap {
 
     private static let installed: Void = {
         prepare()
-        System.updateScaleFactor(2)
-        System.liquidGlass = false
-        let telegramTheme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
-        telegramUpdateTheme(telegramTheme, window: nil, animated: false)
+        TestTheme.scaledOnce
     }()
 
     static func install() {

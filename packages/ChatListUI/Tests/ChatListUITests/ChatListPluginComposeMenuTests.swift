@@ -12,7 +12,7 @@ import LoomCompiler
 final class ChatListPluginComposeMenuTests: XCTestCase {
     override func setUp() {
         super.setUp()
-        UITestBootstrap.install()
+        TestTheme.scaledOnce
     }
 
     private func field(_ value: Value, _ key: String) -> Value? { if case let .record(r) = value { return r[key] }; return nil }
@@ -34,7 +34,7 @@ final class ChatListPluginComposeMenuTests: XCTestCase {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "chatlist.header-control", withExtension: "loomb", subdirectory: "Loom"))
         var context = LoomUIContext(theme: .light, localize: { $0 }); context.libraries = LoomTelegramLibraries.registry()
         let view = LoomView(document: try Document(data: try LoomScreenBuild.binary(at: url, profile: .telegram)), context: context, initialState: ["presentsMenu": .bool(true)], frame: CGRect(x: 0, y: 0, width: 40, height: 40), trust: .app)
-        let window = UITestBootstrap.pointerWindow(size: CGSize(width: 200, height: 120))
+        let window = TestWindow.make(CGSize(width: 200, height: 120), titled: true)
         window.mount(view); addTeardownBlock { window.close() }
 
         let group = ChatListPluginMenuGroup(items: [ChatListPluginMenuEntry(title: "Terminal", open: { opened.append("Terminal") })], more: [], moreTitle: "More")

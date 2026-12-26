@@ -1,5 +1,6 @@
 import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class PortalCapturePermissionsTests: XCTestCase {
@@ -7,34 +8,23 @@ final class PortalCapturePermissionsTests: XCTestCase {
         let uniqueName = ":1.42"
         var tokens: [String] = []
         var replies: [(String?) -> Void] = []
-        var responses: [Int: (handle: String, handler: (UInt32) -> Void)] = [:]
-        var losses: [Int: () -> Void] = [:]
-        private var lastObserver = 0
+        let responses = Listeners<(handle: String, handler: (UInt32) -> Void)>()
+        let losses = Listeners<() -> Void>()
 
         func accessCamera(token: String, reply: @escaping (String?) -> Void) {
             tokens.append(token)
             replies.append(reply)
         }
 
-        func onResponse(handle: String, _ handler: @escaping (UInt32) -> Void) -> PlatformObservation {
-            lastObserver += 1
-            let id = lastObserver
-            responses[id] = (handle, handler)
-            return PlatformBlockObservation { [weak self] in self?.responses[id] = nil }
-        }
+        func onResponse(handle: String, _ handler: @escaping (UInt32) -> Void) -> PlatformObservation { responses.add((handle, handler)) }
 
-        func onServiceLoss(_ handler: @escaping () -> Void) -> PlatformObservation {
-            lastObserver += 1
-            let id = lastObserver
-            losses[id] = handler
-            return PlatformBlockObservation { [weak self] in self?.losses[id] = nil }
-        }
+        func onServiceLoss(_ handler: @escaping () -> Void) -> PlatformObservation { losses.add(handler) }
 
         var handle: String { "/org/freedesktop/portal/desktop/request/1_42/\(tokens.last ?? "")" }
 
         func respond(_ code: UInt32, handle: String? = nil) {
             let handle = handle ?? self.handle
-            responses.values.filter { $0.handle == handle }.forEach { $0.handler(code) }
+            responses.all.filter { $0.handle == handle }.forEach { $0.handler(code) }
         }
     }
 
@@ -85,7 +75,7 @@ final class PortalCapturePermissionsTests: XCTestCase {
         bus.respond(2)
         assertIdle([false, false], .undetermined)
         request()
-        bus.losses.values.first?()
+        bus.losses.all.first?()
         assertIdle([false, false, false], .undetermined)
         bus.replies.removeFirst()(bus.handle)
         assertIdle([false, false, false], .undetermined)

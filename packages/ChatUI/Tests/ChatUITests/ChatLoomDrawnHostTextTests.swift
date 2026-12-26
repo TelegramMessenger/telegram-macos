@@ -39,7 +39,7 @@ extension ChatHistoryMediaModeTests {
             let quote = "Quoted text", size = CGSize(width: 460, height: 0)
             let entity = MessageTextEntity(range: 0 ..< quote.utf16.count, type: .BlockQuote(isCollapsed: false))
             let message = plainTextMessage(chat: peer, text: quote + "\n\u{FEFF}").withUpdatedAttributes([TextEntitiesMessageAttribute(entities: [entity])])
-            let item = try XCTUnwrap(ChatCompactTextItem(size, entry: cardEntry(message), interaction: interaction, presentation: theme, channelCommentButton: nil))
+            let item = try XCTUnwrap(ChatCompactTextItem(size, entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme, channelCommentButton: nil))
             _ = item.makeSize(size.width, oldWidth: 0)
             XCTAssertNotNil(item.textRowLayout(width: size.width, textOffset: 0))
             XCTAssertEqual(item.foldedBody?.blocks.map { $0.text.attributedString.string.trimmingCharacters(in: .newlines) }, [quote])

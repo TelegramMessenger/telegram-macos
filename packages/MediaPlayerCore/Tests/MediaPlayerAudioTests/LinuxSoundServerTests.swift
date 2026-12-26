@@ -63,7 +63,7 @@ final class LinuxSoundServerTests: XCTestCase {
         defer { Platform.install(previous) }
         AudioListener.retainOutputListener()
         defer { AudioListener.releaseOutputListener() }
-        let renderer = MediaPlayerAudioRenderer(playAndRecord: false, forceAudioToSpeaker: false, baseRate: 1, volume: 1, updatedRate: {}, audioPaused: {})
+        let renderer = MediaPlayerAudioRenderer(baseRate: 1, volume: 1, updatedRate: {})
         defer { renderer.stop() }
         renderer.flushBuffers(at: 0) {}
         renderer.start()

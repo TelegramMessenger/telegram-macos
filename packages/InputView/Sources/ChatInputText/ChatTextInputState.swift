@@ -266,7 +266,7 @@ public extension ChatTextInputAttribute {
 }
 
 
-public func chatTextAttributes(from entities:TextEntitiesMessageAttribute, associatedMedia _:[MediaId : Media] = [:]) -> [ChatTextInputAttribute] {
+public func chatTextAttributes(from entities:TextEntitiesMessageAttribute) -> [ChatTextInputAttribute] {
     var inputAttributes:[ChatTextInputAttribute] = []
     for entity in entities.entities {
         switch entity.type {

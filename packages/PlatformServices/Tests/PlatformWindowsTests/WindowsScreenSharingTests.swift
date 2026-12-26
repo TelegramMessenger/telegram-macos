@@ -1,6 +1,7 @@
 import Foundation
 import PlatformServices
 @testable import PlatformWindows
+import PlatformTestSupport
 import XCTest
 
 final class WindowsScreenSharingTests: XCTestCase {
@@ -38,15 +39,8 @@ final class WindowsScreenSharingTests: XCTestCase {
         }
     }
 
-    private final class Surface: PlatformVideoSurface {
-        var shown: [PlatformVideoFrame] = []
-        var clears = 0
-        func show(_ frame: PlatformVideoFrame) { shown.append(frame) }
-        func clear() { clears += 1 }
-    }
-
     private let host = Host()
-    private let surface = Surface()
+    private let surface = StandInScreen()
     private let content = NSObject()
     private let settings = PlatformSharePreviewSettings(maximumWidth: 270, maximumHeight: 180, framesPerSecond: 0.5, showsCursor: false)
     private var read: (() -> Void)?

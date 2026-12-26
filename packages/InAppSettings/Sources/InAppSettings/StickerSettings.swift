@@ -52,11 +52,5 @@ public func updateStickerSettingsInteractively(postbox: Postbox, _ f: @escaping 
 }
 
 public func stickerSettings(postbox: Postbox) -> Signal<StickerSettings, NoError> {
-    return postbox.preferencesView(keys: [ApplicationSpecificPreferencesKeys.stickerSettings]) |> map { preferencesView in
-        var stickerSettings = StickerSettings.defaultSettings
-        if let value = preferencesView.values[ApplicationSpecificPreferencesKeys.stickerSettings]?.get(StickerSettings.self) {
-            stickerSettings = value
-        }
-        return stickerSettings
-    }
+    return postbox.observeSetting(ApplicationSpecificPreferencesKeys.stickerSettings, default: StickerSettings.defaultSettings)
 }

@@ -71,7 +71,7 @@ public struct ChatLoomDrawnElement {
         Self(kind: .image, id: id, frame: frame, radius: radius, name: name, mode: mode)
     }
 
-    public static func source(_ id: String, _ label: ChatLoomDrawnWebpage.Label, _ frame: CGRect, mode _: String) -> Self {
+    public static func source(_ id: String, _ label: ChatLoomDrawnWebpage.Label, _ frame: CGRect) -> Self {
         var element = Self.rect(id, frame, color: label.duration ? PlatformColor(0x000000, 0.8) : .clear,
                                 radius: label.duration ? ChatLoomDrawnWebpage.durationRadius : 0)
         element.continuous = false

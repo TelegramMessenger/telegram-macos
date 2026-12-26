@@ -20,7 +20,7 @@ test "stories added from the album menu wait in that album's chip" {
 }
 
 test "a profile ink tints the chips and fills the selection at 5 percent" {
-    set(data: ["collections": [["id": -1, "kind": "all", "title": "", "selected": true], ["id": 1, "kind": "album", "title": "Trips", "selected": false]], "access": true, "albumsLimit": 16, "hasAddress": false, "ink": "#ff0000ff"])
+    set(data: ["folders": [["id": 1, "title": "Trips"]], "selected": -1, "access": true, "albumsLimit": 16, "hasAddress": false, "ink": "#ff0000ff"])
     expect(color(state("data").ink, opacity: 0.05) == "#ff00000d")
 }
 

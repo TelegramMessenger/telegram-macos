@@ -209,7 +209,7 @@ Screen {
         Label(text: l10n("Peer.RatingPreview.Info.Pending_other", pending), tone: .muted).textAlign(.center)
             .padding(h: 30, v: 6).fillWidth().id("pending")
     }
-    SectionGap().frame(height: 10)
+    Spacer().frame(height: 10)
     VStack(spacing: 0, alignment: .center) {
         Label(text: header(), role: negativeRating() ? "destructive" : "row")
             .markdown("medium").textAlign(.center).fillWidth().id("header")
@@ -219,5 +219,5 @@ Screen {
             RatingOption(id: "users", image: "Icon_Gift_Stars", title: l10n("Peer.RatingPreview.Users.Header"), badge: l10n("Peer.RatingPreview.Badge.Added"), badgeColor: "accent", text: l10n("Peer.RatingPreview.Users.Text", "20%"))
             RatingOption(id: "refunds", image: "Icon_Star_Refund", title: l10n("Peer.RatingPreview.Refunds.Header"), badge: l10n("Peer.RatingPreview.Badge.Deducted"), badgeColor: "secondary@0.65", text: l10n("Peer.RatingPreview.Refunds.Text", "85%"))
         }.fillWidth().id("options")
-    }.padding(h: pageInset).fillWidth()
+    }.padding(h: 20).fillWidth()
 }

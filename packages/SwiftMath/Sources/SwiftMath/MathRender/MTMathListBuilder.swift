@@ -8,21 +8,10 @@
 
 import Foundation
 
-/** `MTMathListBuilder` is a class for parsing LaTeX into an `MTMathList` that
- can be rendered and processed mathematically.
- */
-struct MTEnvProperties {
-    var envName: String?
-    var ended: Bool
-    var numRows: Int
-    var alignment: MTColumnAlignment?  // Optional alignment for starred matrix environments
-
-    init(name: String?, alignment: MTColumnAlignment? = nil) {
-        self.envName = name
-        self.numRows = 0
-        self.ended = false
-        self.alignment = alignment
-    }
+private struct TableEnvironment {
+    let name: String?
+    var ended = false
+    var rowBreaks = 0
 }
 
 /**
@@ -80,7 +69,7 @@ struct MTMathListBuilder {
     var string: String
     var currentCharIndex: String.Index
     var currentInnerAtom: MTInner?
-    var currentEnv: MTEnvProperties?
+    private var currentEnv: TableEnvironment?
     var currentFontStyle:MTFontStyle
     var spacesAllowed:Bool
     static let maximumParseDepth = 64
@@ -356,11 +345,8 @@ struct MTMathListBuilder {
             } else if char == "}" {
                 // \ means a command
                 assert(!oneCharOnly, "This should have been handled before")
-                // Special case: } terminates implicit table (envName == nil) created by \\
-                // This happens when \\ is used inside braces: \substack{a \\ b}
-                if self.currentEnv != nil && self.currentEnv!.envName == nil {
-                    // Mark environment as ended, don't consume the }
-                    self.currentEnv!.ended = true
+                if let env = currentEnv, env.name == nil {
+                    currentEnv?.ended = true
                     return list
                 }
                 // We encountered a closing brace when there is no stop set, that means there was no
@@ -418,16 +404,8 @@ struct MTMathListBuilder {
             } else if char == "&" {
                 // used for column separation in tables
                 assert(!oneCharOnly, "This should have been handled before")
-                if self.currentEnv != nil {
-                    return list
-                } else {
-                    // Create a new table with the current list and a default env
-                    if let table = self.buildTable(env: nil, firstList: list, isRow: false) {
-                        return MTMathList(atom: table)
-                    } else {
-                        return nil
-                    }
-                }
+                if currentEnv != nil { return list }
+                return buildTable(firstList: list).map(MTMathList.init(atom:))
             } else if char == "~" || (spacesAllowed && char.isWhitespace) {
                 // If spaces are allowed then spaces do not need escaping with a \ before being used.
                 atom = MTMathAtomFactory.atom(forLatexSymbol: " ")
@@ -485,9 +463,8 @@ struct MTMathListBuilder {
         fraction.numerator = buildInternal(true)
         fraction.denominator = buildInternal(true)
         if let style = style {
-            let styleAtom = MTMathStyle(style: style)
-            fraction.numerator?.insert(styleAtom, at: 0)
-            fraction.denominator?.insert(styleAtom, at: 0)
+            fraction.numerator?.insert(MTMathStyle(style: style), at: 0)
+            fraction.denominator?.insert(MTMathStyle(style: style), at: 0)
         }
         return fraction
     }
@@ -642,15 +619,14 @@ struct MTMathListBuilder {
                 self.setError(.characterNotFound, message: "Missing {")
                 return nil
             }
-            return self.buildTable(env: nil, firstList: nil, isRow: false)
+            return buildTable()
         } else if command == "begin" {
             guard let env = self.readEnvironment() else {
                 return nil
             }
             if env == "array" { return self.buildArray() }
-            let column = env.hasSuffix("matrix*") ? self.readOption("[lcr]") : nil
-            let alignments: [String: MTColumnAlignment] = ["l": .left, "c": .center, "r": .right]
-            return self.buildTable(env: env, alignment: column.flatMap { alignments[$0] }, firstList: nil, isRow: false)
+            let column = env.hasSuffix("matrix*") ? readOption("[lcr]")?.first : nil
+            return buildTable(env: env, alignment: column.flatMap(MTColumnAlignment.init(rawValue:)))
         } else if command == "overset" || command == "stackrel" || command == "underset" {
             let limit = self.buildInternal(true)
             guard let base = self.buildInternal(true) else { return nil }
@@ -829,35 +805,25 @@ struct MTMathListBuilder {
             let fracList = MTMathList()
             fracList.add(frac)
             return fracList
-        } else if command == "\\" {
+        } else if command == "\\" || command == "cr" {
             if currentEnv != nil {
-                currentEnv!.numRows += 1
+                currentEnv?.rowBreaks += 1
                 return list
             }
-        } else if command == "cr" {
-            if currentEnv != nil {
-                currentEnv!.numRows += 1
-                return list
-            } else if let table = self.buildTable(env: nil, firstList:list, isRow:true) {
-                return MTMathList(atom: table)
+            if command == "cr" {
+                return buildTable(firstList: list, startsNewRow: true).map(MTMathList.init(atom:))
             }
         } else if command == "end" {
-            if currentEnv == nil {
-                let errorMessage = "Missing \\begin";
-                self.setError(.missingBegin, message:errorMessage)
+            guard let env = currentEnv else {
+                setError(.missingBegin, message: "Missing \\begin")
                 return nil
             }
-            let env = self.readEnvironment()
-            if env == nil {
+            guard let name = readEnvironment() else { return nil }
+            guard name == env.name else {
+                setError(.invalidEnv, message: "Begin environment name \(env.name ?? "(none)") does not match end name: \(name)")
                 return nil
             }
-            if env! != currentEnv!.envName {
-                let errorMessage = "Begin environment name \(currentEnv!.envName ?? "(none)") does not match end name: \(env!)"
-                self.setError(.invalidEnv, message:errorMessage)
-                return nil
-            }
-            // Finish the current environment.
-            currentEnv!.ended = true
+            currentEnv?.ended = true
             return list
         }
         return nil
@@ -927,121 +893,106 @@ struct MTMathListBuilder {
         return true
     }
     
-    private mutating func appendTableCell(_ list: MTMathList, to rows: inout [[MTMathList]], row: Int, maxColumns: inout Int) -> Bool {
-        let nextMax = max(maxColumns, rows[row].count + 1)
-        guard Self.tableDimensionsAreWithinLimits(rowCount: rows.count, columnCount: nextMax) else {
-            self.setError(.tableTooLarge, message: "Table exceeds supported dimensions")
-            return false
+    private mutating func readTableCells(firstList: MTMathList?) -> MTMathTable? {
+        var rows: [[MTMathList]] = []
+        var width = 0
+        var first = firstList
+        var row: [MTMathList] = []
+        while first != nil || (hasCharacters && currentEnv?.ended == false) {
+            guard let cell = first ?? buildInternal(false), let state = currentEnv else { return nil }
+            first = nil
+            guard state.rowBreaks <= 1 else {
+                setError(.invalidTableState, message: "Invalid table row transition")
+                return nil
+            }
+            width = max(width, row.count + 1)
+            guard Self.tableDimensionsAreWithinLimits(rowCount: rows.count + 1 + state.rowBreaks, columnCount: width) else {
+                setError(.tableTooLarge, message: "Table exceeds supported dimensions")
+                return nil
+            }
+            row.append(cell)
+            if state.rowBreaks == 1 {
+                rows.append(row)
+                row = []
+                currentEnv?.rowBreaks = 0
+            }
         }
-        rows[row].append(list)
-        maxColumns = nextMax
-        return true
+        if !row.isEmpty { rows.append(row) }
+        return MTMathTable(cells: rows, numColumns: width)
     }
 
-    private mutating func appendTableRow(to rows: inout [[MTMathList]], maxColumns: Int) -> Bool {
-        guard Self.tableDimensionsAreWithinLimits(rowCount: rows.count + 1, columnCount: maxColumns) else {
-            self.setError(.tableTooLarge, message: "Table exceeds supported dimensions")
-            return false
+    private mutating func buildTable(
+        env: String? = nil, alignment: MTColumnAlignment? = nil,
+        firstList: MTMathList? = nil, startsNewRow: Bool = false
+    ) -> MTMathAtom? {
+        let outer = currentEnv
+        currentEnv = TableEnvironment(name: env, rowBreaks: startsNewRow ? 1 : 0)
+        defer { currentEnv = outer }
+
+        guard let table = readTableCells(firstList: firstList) else { return nil }
+        guard let env else {
+            table.interRowAdditionalSpacing = 1
+            table.alignments = Array(repeating: .left, count: table.numColumns)
+            return table
         }
-        rows.append([MTMathList]())
-        return true
-    }
-
-    mutating func buildTable(env: String?, alignment: MTColumnAlignment? = nil, firstList: MTMathList?, isRow: Bool) -> MTMathAtom? {
-        let oldEnv = self.currentEnv
-        defer {
-            self.currentEnv = oldEnv
-        }
-
-        currentEnv = MTEnvProperties(name: env, alignment: alignment)
-        
-        var currentRow = 0
-        var maximumColumnCount = 0
-        var rows = [[MTMathList]()]
-
-        if let firstList {
-            guard rows.indices.contains(currentRow) else {
-                self.setError(.invalidTableState, message: "Invalid initial table row")
-                return nil
-            }
-            guard self.appendTableCell(firstList, to: &rows, row: currentRow, maxColumns: &maximumColumnCount) else {
-                return nil
-            }
-
-            if isRow {
-                guard var tableEnv = currentEnv else {
-                    self.setError(.invalidTableState, message: "Missing table environment")
-                    return nil
-                }
-                tableEnv.numRows += 1
-                guard tableEnv.numRows == currentRow + 1,
-                      rows.count == tableEnv.numRows else {
-                    self.setError(.invalidTableState, message: "Invalid initial table row transition")
-                    return nil
-                }
-                guard self.appendTableRow(to: &rows, maxColumns: maximumColumnCount) else {
-                    return nil
-                }
-                currentEnv = tableEnv
-                currentRow = tableEnv.numRows
-            }
-        }
-
-        while let tableEnv = currentEnv, !tableEnv.ended && self.hasCharacters {
-            guard let list = self.buildInternal(false) else {
-                return nil
-            }
-
-            guard let updatedEnv = currentEnv else {
-                self.setError(.invalidTableState, message: "Missing table environment")
-                return nil
-            }
-            guard updatedEnv.numRows >= currentRow,
-                  updatedEnv.numRows <= currentRow + 1,
-                  rows.indices.contains(currentRow) else {
-                self.setError(.invalidTableState, message: "Invalid table row transition")
-                return nil
-            }
-
-            guard self.appendTableCell(list, to: &rows, row: currentRow, maxColumns: &maximumColumnCount) else {
-                return nil
-            }
-
-            if updatedEnv.numRows == currentRow + 1 {
-                guard rows.count == updatedEnv.numRows else {
-                    self.setError(.invalidTableState, message: "Missing table row storage")
-                    return nil
-                }
-                guard self.appendTableRow(to: &rows, maxColumns: maximumColumnCount) else {
-                    return nil
-                }
-                currentRow = updatedEnv.numRows
-            }
-        }
-        
-        guard let finalEnv = currentEnv else {
-            self.setError(.invalidTableState, message: "Missing table environment")
+        guard currentEnv?.ended == true else {
+            setError(.missingEnd, message: "Missing \\end")
             return nil
         }
-        if !finalEnv.ended && finalEnv.envName != nil {
-            self.setError(.missingEnd, message: "Missing \\end")
-            return nil
+
+        if let delimiters = MTMathAtomFactory.matrixEnvs[env] {
+            table.cellStyle = env == "smallmatrix" ? .script : .text
+            table.interColumnSpacing = env == "smallmatrix" ? 6 : 18
+            if let alignment {
+                table.alignments = Array(repeating: alignment, count: table.numColumns)
+            }
+            guard delimiters.count == 2 else { return table }
+            return MTMathAtomFactory.delimitedTable([table], left: delimiters[0], right: delimiters[1])
         }
-        
-        var error:NSError? = self.error
-        let table = MTMathAtomFactory.table(
-            withEnvironment: finalEnv.envName,
-            alignment: finalEnv.alignment,
-            rows: rows,
-            error: &error
-        )
-        if table == nil && self.error == nil {
-            self.error = error
+        switch env {
+        case "eqalign", "split", "aligned", "align", "align*":
+            guard env != "split" || table.numColumns <= 2 else {
+                setError(.invalidNumColumns, message: "split environment can have at most 2 columns")
+                return nil
+            }
+            table.interRowAdditionalSpacing = 1
+            table.alignments = (0..<table.numColumns).map { $0.isMultiple(of: 2) ? .right : .left }
+            for row in table.cells {
+                for column in stride(from: 1, to: row.count, by: 2) {
+                    row[column].insert(MTMathAtom(type: .ordinary, value: ""), at: 0)
+                }
+            }
+        case "displaylines", "gather", "gather*", "equation", "equation*":
+            guard table.numColumns == 1 else {
+                setError(.invalidNumColumns, message: "\(env) environment can only have 1 column")
+                return nil
+            }
+            table.interRowAdditionalSpacing = 1
+        case "eqnarray":
+            guard table.numColumns == 3 else {
+                setError(.invalidNumColumns, message: "\(env) environment can only have 3 columns")
+                return nil
+            }
+            table.interRowAdditionalSpacing = 1
+            table.interColumnSpacing = 18
+            table.alignments = [.right, .center, .left]
+        case "cases":
+            guard table.numColumns == 1 || table.numColumns == 2 else {
+                setError(.invalidNumColumns, message: "cases environment can have 1 or 2 columns")
+                return nil
+            }
+            table.interColumnSpacing = 18
+            table.cellStyle = .text
+            table.alignments = Array(repeating: .left, count: table.numColumns)
+            guard let space = MTMathAtomFactory.atom(forLatexSymbol: ",") else { return nil }
+            return MTMathAtomFactory.delimitedTable([space, table], left: "{", right: ".")
+        default:
+            setError(.invalidEnv, message: "Unknown environment \(env)")
             return nil
         }
         return table
     }
-    
+
     mutating func buildArray() -> MTMathAtom? {
         guard self.expectCharacter("{") else {
             self.setError(.characterNotFound, message: "Missing {")
@@ -1053,11 +1004,8 @@ struct MTMathListBuilder {
             self.setError(.invalidEnv, message: "Unsupported columns of an array: \(columns)")
             return nil
         }
-        let alignments: [Character: MTColumnAlignment] = ["l": .left, "c": .center, "r": .right]
-        let table = self.buildTable(env: "array", firstList: nil, isRow: false)
-        for (column, alignment) in columns.compactMap({ alignments[$0] }).enumerated() {
-            (table as? MTMathTable)?.set(alignment: alignment, forColumn: column)
-        }
+        let table = buildTable(env: "array") as? MTMathTable
+        table?.alignments = columns.compactMap(MTColumnAlignment.init(rawValue:))
         return table
     }
 

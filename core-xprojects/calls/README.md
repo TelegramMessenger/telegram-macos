@@ -184,10 +184,11 @@ The versions and checksums of OpenSSL, Opus and FFmpeg are read from the build s
 
 Everything is compiled by clang 18 in release mode against libstdc++, which the app links too. `RECIPES` in `calls.py` has the flags of every library.
 
-`calls.patch` changes twelve lines in seven files of WebRTC:
+`calls.patch` changes a few lines in eight files of WebRTC:
 
 - `payload_type_picker.cc`, `rtp_config.cc`, `ssl_stream_adapter.h` and the two files of `echo_detector` use what only libc++ allows. WebRTC is built with libc++ upstream.
 - `pipewire_session.cc` calls `spa_pod_type_size`, which the PipeWire 1.0 of Ubuntu 24.04 doesn't have.
+- `video_capture_impl.cc` brings the frame of a camera that sends JPEG to limited range (16 to 235). JPEG has the full range, the other formats don't, and nothing marks the frame.
 - `crypto_openssl11.cpp` calls `FIPS_mode`, which OpenSSL 3 doesn't have. The build for macOS makes the same change.
 
 In six files of tgcalls it switches on what the Mac has: the sound decoders of every kind of call and all picture decoders go through `packages/CallsMediaIsolation`, so that what the other side sends is decoded in a helper process. `probe` and `group_probe` decode in their own process, the latter with `call_engine_decode_here()`. Before that, `group_probe` checks that both group engines hand every sound decoder over: nobody answers, and no voice is heard. `engine_probe` quits in the middle of such calls, as the app does.
@@ -197,6 +198,6 @@ In six files of tgcalls it switches on what the Mac has: the sound decoders of e
 - tgcalls has no sound device of its own on Linux. `systemAudio` in `call_engine.cpp` hands it PulseAudio (also the PulseAudio server of PipeWire), or ALSA when that doesn't start, or a silent device when the machine has no sound. It has to be one that starts: otherwise WebRTC tries PulseAudio once more by itself and ends the process.
 - WebRTC names sound devices on Linux but gives them no ids, so a call always uses the system's default microphone and speakers.
 - WebRTC's threads keep running after a call, and a program that exits while they work can crash in OpenSSL or tgcalls. Call `call_engine_prepare_to_quit` before `exit`; no call works after it.
-- `VideoCaptureInterface` opens cameras through V4L2. WebRTC can also open cameras through the portal, tgcalls doesn't ask for it yet. The app names a camera by its place in `/sys/devices`, `engineCamera` in `call_video.cpp` turns that into the name WebRTC uses.
+- `VideoCaptureInterface` opens cameras through V4L2. WebRTC can also open cameras through the portal, tgcalls doesn't ask for it yet. The app names a camera by its place in `/sys/devices`, `engineCamera` in `call_video.cpp` turns that into the name WebRTC uses. On Windows it does the same for the app's names there: a device link up to `#{`, or the registry key of a virtual camera without a link.
 - Screens depend on the session. Under Wayland the app shares `desktop_capturer_pipewire`: the desktop portal asks which screen or window, and without the portal nothing can be shared. In an X11 session WebRTC's X11 capturers take what the app names: `desktop_capturer_screen_<atom of the RandR monitor>` or `desktop_capturer_window_<X window>`. There `desktop_capturer_pipewire` takes all screens as one picture, without asking. The sound devices are built without X11: with it WebRTC reads the whole keyboard to detect typing.
 - ALSA, PulseAudio, PipeWire and the X11 libraries are loaded when they are used, so the app also starts on a machine without them. [x11.sigs](x11.sigs) lists the X functions; `calls.py` writes a stand-in for each of them, and `XOpenDisplay` answers that there is no display when a library or a function is missing. A window can close while WebRTC reads it, and Xlib's own error handler then ends the process, so the first `XOpenDisplay` replaces that handler with one that ignores the error. A handler that the program set itself stays. GLib, GBM, DRM and zlib are linked dynamically.

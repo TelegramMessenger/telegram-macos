@@ -1,6 +1,7 @@
 import Foundation
 @testable import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class PortalFilePanelsTests: XCTestCase {
@@ -178,43 +179,31 @@ func describe<Value>(_ result: PlatformPanelResult<Value>, _ value: (Value) -> S
 
 private final class Window: PortalParentWindow {
     let portalIdentifier = "x11:2b"
-    private var handlers: [UUID: () -> Void] = [:]
-    var observers: Int { handlers.count }
-    func observeClose(_ handler: @escaping () -> Void) -> PlatformObservation {
-        let id = UUID()
-        handlers[id] = handler
-        return PlatformBlockObservation { [weak self] in self?.handlers[id] = nil }
-    }
-    func close() { Array(handlers.values).forEach { $0() } }
+    private let closes = Listeners<() -> Void>()
+    var observers: Int { closes.count }
+    func observeClose(_ handler: @escaping () -> Void) -> PlatformObservation { closes.add(handler) }
+    func close() { closes.all.forEach { $0() } }
 }
 
 final class FilePanelBus: PortalBus {
     let uniqueName = ":1.7"
     private let lock = NSLock()
-    private var responses: [UUID: (handle: String, handler: (PortalFileChooserResponse) -> Void)] = [:]
-    private var losses: [UUID: () -> Void] = [:]
+    private let responses = Listeners<(handle: String, handler: (PortalFileChooserResponse) -> Void)>()
+    private let losses = Listeners<() -> Void>()
     private var replies: [(String?) -> Void] = []
     private(set) var sent: [PortalFileChooserRequest] = []
     private(set) var closed: [String] = []
 
-    var observers: Int { lock.withLock { responses.count + losses.count } }
+    var observers: Int { responses.count + losses.count }
 
     private var expectedHandle: String? {
         guard case let .string(token)? = sent.last?.options["handle_token"] else { return nil }
         return PortalFileChooserRequest.handlePath(sender: uniqueName, token: token)
     }
 
-    func onResponse(handle: String, _ handler: @escaping (PortalFileChooserResponse) -> Void) -> PlatformObservation {
-        let id = UUID()
-        lock.withLock { responses[id] = (handle, handler) }
-        return PlatformBlockObservation { [self] in lock.withLock { responses[id] = nil } }
-    }
+    func onResponse(handle: String, _ handler: @escaping (PortalFileChooserResponse) -> Void) -> PlatformObservation { responses.add((handle, handler)) }
 
-    func onServiceLoss(_ handler: @escaping () -> Void) -> PlatformObservation {
-        let id = UUID()
-        lock.withLock { losses[id] = handler }
-        return PlatformBlockObservation { [self] in lock.withLock { losses[id] = nil } }
-    }
+    func onServiceLoss(_ handler: @escaping () -> Void) -> PlatformObservation { losses.add(handler) }
 
     func send(_ request: PortalFileChooserRequest, reply: @escaping (String?) -> Void) {
         sent.append(request)
@@ -227,13 +216,13 @@ final class FilePanelBus: PortalBus {
 
     func captureHandler() -> (PortalFileChooserResponse) -> Void {
         let target = expectedHandle
-        return lock.withLock { responses.values.first { $0.handle == target }?.handler } ?? { _ in }
+        return responses.all.first { $0.handle == target }?.handler ?? { _ in }
     }
 
     func respond(_ response: PortalFileChooserResponse, handle: String? = nil) {
         let target = handle ?? expectedHandle
-        lock.withLock { responses.values.filter { $0.handle == target }.map(\.handler) }.forEach { $0(response) }
+        responses.all.filter { $0.handle == target }.forEach { $0.handler(response) }
     }
 
-    func lose() { lock.withLock { Array(losses.values) }.forEach { $0() } }
+    func lose() { losses.all.forEach { $0() } }
 }

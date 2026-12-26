@@ -7,7 +7,7 @@ import XCTest
 final class ChatListFolderPagingTests: XCTestCase {
     func testAnotherSwipeCanStartDuringThePreviousSpring() {
         let size = CGSize(width: 360, height: 280)
-        let window = UITestBootstrap.pointerWindow(size: size)
+        let window = TestWindow.make(size, titled: true)
         defer { window.close() }
 
         let pages = (0..<4).map { _ in

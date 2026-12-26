@@ -44,7 +44,7 @@ test "a filled stories cache gets its own row that can be excluded from clearing
 }
 
 test "chats and media tabs show the available tabs with a page for the picked one" {
-    set(width: 600, viewport: 800, data: ["ready": true, "headerAppearance": 0, "peer": "", "avatar": "", "title": "", "cleared": false, "hasStats": false, "total": 0, "allTotal": 0, "device": 0, "categories": [], "limit": 32, "keep": ["privateChats": 86400, "groups": 86400, "channels": 86400, "stories": 86400], "exceptions": [], "segments": true, "tabs": ["peers", "media", "files", "music", "voice"], "editing": false, "selecting": false, "selectedBytes": -1, "hasMessages": true, "hasPeers": true])
+    set(width: 600, viewport: 800, data: ["ready": true, "headerAppearance": 0, "peer": "", "avatar": "", "title": "", "cleared": false, "hasStats": false, "total": 0, "allTotal": 0, "device": 0, "categories": [], "limit": 32, "keep": ["privateChats": 86400, "groups": 86400, "channels": 86400, "stories": 86400], "exceptions": [], "tabs": ["peers", "media", "files", "music", "voice"], "editing": false, "selecting": false, "selectedBytes": -1, "hasMessages": true, "hasPeers": true])
     expect(element("tabs").exists)
     expect(element("page.peers").exists)
     expect(!element("page.media").exists)

@@ -38,7 +38,7 @@ extension ChatControllerView {
     @discardableResult
     func updateHistorySearch(_ presentation: ChatPresentationInterfaceState, animated: Bool) -> Bool {
         let action = historySearch(presentation)
-        bubblesView.updateSearchButton(hidden: !action.available, animated: animated)
+        bubblesView.updateSearchButton(hidden: !action.available)
         return action.closePinned
     }
 

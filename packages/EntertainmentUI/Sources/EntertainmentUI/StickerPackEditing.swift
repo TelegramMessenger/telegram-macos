@@ -20,13 +20,12 @@ import LoomTelegramAPI
 private let stickerPackDefaultEmoji = "🫥"
 
 private enum StickerCreationPresentation {
-    private static let document = try? LoomScreenSource.bundled(id: "stickers.create.destination", bundle: .module).bundledDocument()
+    private static let evaluator = LoomDocumentEvaluator(id: "stickers.create.destination",
+        document: try? LoomScreenSource.bundled(id: "stickers.create.destination", bundle: .module).bundledDocument(),
+        environment: { LoomStrings.shared }, trust: .app)
 
     static func resolve(_ handler: String, _ arguments: [Value]) -> Value? {
-        guard let document else { return nil }
-        let runtime = LoomRuntime(document: document, environment: LoomStrings.shared, trust: .app)
-        guard runtime.handle(handler, arguments) else { return nil }
-        return runtime.value(of: "output")
+        evaluator.value(handler, arguments, slot: "output")
     }
 
     static func feedback(_ result: String, title: String = "", context: any AccountContextProtocol, analyticsContext: AnalyticsContext, close: (() -> Void)? = nil) {

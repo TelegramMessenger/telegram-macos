@@ -1,39 +1,14 @@
 import Foundation
 import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class LinuxAccessibilityTests: XCTestCase {
-    private final class Source: LinuxAccessibilitySource {
-        var state: LinuxAccessibilityState
-        var beforeObserving: (() -> Void)?
-        private var handlers: [() -> Void] = []
-        var announcements: [String] = []
-        var cancelled = 0
-
-        init(_ state: LinuxAccessibilityState = LinuxAccessibilityState()) {
-            self.state = state
-        }
-
-        func currentState() -> LinuxAccessibilityState {
-            state
-        }
-
-        func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
-            beforeObserving?()
-            handlers.append(handler)
-            return PlatformBlockObservation { [weak self] in
-                self?.cancelled += 1
-            }
-        }
-
-        func announce(_ text: String) {
-            announcements.append(text)
-        }
-
-        func emitChange() {
-            handlers.forEach { $0() }
-        }
+    private final class Source: StandInAccessibilitySource<LinuxAccessibilityState>, LinuxAccessibilitySource {
+        override init(_ state: LinuxAccessibilityState = LinuxAccessibilityState()) { super.init(state) }
+        func currentState() -> LinuxAccessibilityState { read() }
+        func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation { observe(handler) }
     }
 
     private final class Node: PlatformAccessibilityNode {

@@ -69,3 +69,34 @@ test "a preview without participants hides the strip" {
 
 test "remaining member counts truncate at tenths and use the local separator" {
 }
+
+test "a join request sent after preview opens is successful and terminal" {
+    scenario("requestSent")
+    handle("primary")
+    handle("primary")
+    handle("close")
+    expectCall("ui.toast", args: ["Join request sent"], count: 1)
+    expectCall("peers.joinInvite", args: ["design"], count: 1)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.done", args: [["status": "requestSent"]], count: 1)
+    expectCall("ui.done", count: 1)
+    expect(state("phase") == "finished")
+}
+
+test "a pending or closed preview cannot submit a second join" {
+    scenario("pending")
+    handle("primary")
+    handle("close")
+    handle("primary")
+    expectCall("peers.joinInvite", count: 0)
+    expectCall("ui.done", count: 1)
+    expect(state("phase") == "closed")
+}
+
+test "a loading preview does not submit a join" {
+    scenario("loading")
+    handle("primary")
+    expectCall("peers.joinInvite", count: 0)
+    expectCall("ui.done", count: 0)
+    expect(state("phase") == "preview")
+}

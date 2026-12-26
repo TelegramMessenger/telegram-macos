@@ -67,6 +67,70 @@ class StampTests(unittest.TestCase):
         (self.outer / "own folder/a b.c").write_text("three")
         self.assertFalse(self.changes(lambda: (git(self.outer, "add", "."), git(self.outer, "commit", "-qm", "second"))))
 
+    def test_symlink_hash_follows_the_link_not_the_target(self):
+        repo = repository(self.folder / "links", first_c="same", second_c="same", third_c="same")
+        git(repo, "config", "core.symlinks", "true")
+        link = repo / "shared.c"
+        try:
+            link.symlink_to("first.c")
+        except OSError as error:
+            if sys.platform == "win32" and getattr(error, "winerror", None) == 1314:
+                self.skipTest("Windows symlink privilege is unavailable")
+            raise
+        git(repo, "add", ".")
+        git(repo, "commit", "-qm", "link")
+        def retarget(name):
+            link.unlink()
+            link.symlink_to(name)
+            return stamp.digest([repo], "x64")
+        second = retarget("second.c")
+        third = retarget("third.c")
+        self.assertNotEqual(second, third)
+        before = stamp.contents(repo)
+        git(repo, "add", "shared.c")
+        self.assertEqual(before, stamp.contents(repo))
+        self.assertEqual(third, stamp.digest([repo], "x64"))
+        git(repo, "commit", "-qm", "retarget")
+        self.assertEqual(third, stamp.digest([repo], "x64"))
+        dangling = retarget("missing.c")
+        self.assertIn("shared.c", stamp.contents(repo))
+        git(repo, "add", "shared.c")
+        self.assertEqual(dangling, stamp.digest([repo], "x64"))
+        absolute = retarget(str(repo / "first.c"))
+        git(repo, "add", "shared.c")
+        self.assertEqual(absolute, stamp.digest([repo], "x64"))
+
+    def test_directory_symlink_is_hashed_as_a_link(self):
+        repo = repository(self.folder / "directory-link", first_c="one")
+        (repo / "dir").mkdir()
+        (repo / "dir" / "code.c").write_text("two")
+        link = repo / "shared"
+        git(repo, "config", "core.symlinks", "true")
+        try:
+            link.symlink_to("dir", target_is_directory=True)
+        except OSError as error:
+            if sys.platform == "win32" and getattr(error, "winerror", None) == 1314:
+                self.skipTest("Windows symlink privilege is unavailable")
+            raise
+        before = stamp.contents(link)
+        self.assertEqual(set(before), {"shared"})
+        git(repo, "add", "shared")
+        self.assertEqual(before, stamp.contents(link))
+
+    def test_plain_file_symlink_checkout_keeps_git_blob_hash(self):
+        repo = repository(self.folder / "plain-link", first_c="one", second_c="two")
+        git(repo, "config", "core.symlinks", "false")
+        link = repo / "shared.c"
+        link.write_bytes(b"first.c")
+        blob = stamp.git(repo, "hash-object", "-w", "--stdin", text=b"first.c").decode().strip()
+        git(repo, "update-index", "--add", "--cacheinfo", "120000", blob, "shared.c")
+        git(repo, "commit", "-qm", "plain link")
+        self.assertEqual(stamp.contents(repo)["shared.c"], blob)
+        link.write_bytes(b"second.c")
+        dirty = stamp.digest([repo], "x64")
+        git(repo, "add", "shared.c")
+        self.assertEqual(dirty, stamp.digest([repo], "x64"))
+
     def test_submodules_count_with_their_revision_and_their_open_changes(self):
         whole = lambda: stamp.digest([self.outer])
         found = {whole()}

@@ -38,7 +38,7 @@ final class ThemePortableTests: XCTestCase {
         ]
         for (palette, accent, text, background, grayIcon, red) in known {
             XCTAssertEqual([palette.accent, palette.text, palette.background].map { PlatformColor($0.cgColor).argb }, [accent, text, background], palette.name)
-            let icons = generateIcons(from: palette, bubbled: true)
+            let icons = generateIcons(from: palette)
             let pixels: [(UInt32, UInt32)] = try [
                 (mainColor(icons[.composeNewChat]), accent), (mainColor(icons[.dialogMuteImage]), grayIcon),
                 (color(icons[.deleteItem], 0.5, 0.25), red), (color(icons[.deleteItem], 0.5, 0.5), 0xffffffff), (color(icons[.deleteItem], 0.01, 0.01), 0),

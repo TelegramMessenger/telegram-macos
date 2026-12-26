@@ -60,7 +60,7 @@ public final class PremiumFeaturePages: LoomBoundLibrary {
         guard element.kind == .media, parts.count == 3, parts[0] == "premiumFeatures", let i = Int(parts[2]), stickers.indices.contains(i) else { return nil }
         switch parts[1] {
         case "sticker":
-            let sticker = InlineStickerItemLayer(account: context.account, file: stickers[i], size: element.frame.size, playPolicy: .loop, shimmerColor: .init(color: .clear, circle: false))
+            let sticker = InlineStickerItemLayer(account: context.account, file: stickers[i], size: element.frame.size, playPolicy: .loop, shimmerColor: .init(color: .clear))
             return LoomAnimatedEmoji(sticker, respectsLiteMode: false)
         case "effect": return LoomStickerEffectLayer(engine: context.engine, file: stickers[i])
         default: return nil

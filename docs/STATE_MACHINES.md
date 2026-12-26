@@ -144,7 +144,7 @@ The account owns the plugin registry, runtime and window hosts. The registry per
 
 ## Statistics chart detail
 
-`StatisticsLoomCharts` owns one cancellable request per chart. The source revision and the request identity both have to match before a reply can update the channel statistics document.
+`LoomAppDataChartStore` keeps the graph and the source revision of each chart. `chartDetail` answers a request only while its source is the current one.
 
 | State / event | Transition |
 |---|---|

@@ -18,10 +18,9 @@ import ui
 import timer from "telegram:timer"
 import "./stories.spoken.loom"
 
-state source = ""
 state backingScale = 2
 state albumLimit = nil from account.config("stories_album_stories_limit")
-state data = nil from stories.albumItems(source)
+state data = nil from stories.albumItems()
 state width = 380
 state selection = []
 state submitted = false
@@ -45,7 +44,7 @@ on change(name) {
     if name == "data" && isReady() {
         selection = filter(selection, s => known(s.id) || data.list.hasMore)
         if any(changes(), s => !known(s.id)) && data.list.hasMore && !data.list.isLoading {
-            stories.loadAlbumItems(source)
+            stories.loadAlbumItems()
         }
     }
 }
@@ -69,7 +68,7 @@ on primary() {
         if isReady() && overLimit() {
             ui.toast(l10n("SelectStory.LimitReached"))
         } else {
-            stories.selectAlbumItems(source, "submitted", map(filter(changes(), s => s.on), "id"), map(filter(changes(), s => !s.on), "id"))
+            stories.selectAlbumItems(map(filter(changes(), s => s.on), "id"), map(filter(changes(), s => !s.on), "id"))
         }
     }
 }
@@ -82,7 +81,7 @@ on submitted(status) {
 }
 
 on scrollEnd() {
-    stories.loadAlbumItems(source)
+    stories.loadAlbumItems()
 }
 
 func viewsText(count) = count == nil ? "" : (formatCompactNumber(count) ?? "")
@@ -136,7 +135,7 @@ Screen {
     } else {
         Card {
             ActionRow(title: l10n("Login.ConnectionError.TryAgain"), id: "retry", color: "accent")
-                .onTap { stories.retryAlbumItems(source) }
+                .onTap { stories.retryAlbumItems() }
         }
     }
 }

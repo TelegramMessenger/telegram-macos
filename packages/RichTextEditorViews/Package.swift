@@ -79,7 +79,7 @@ let testDependencies: [Target.Dependency] = [
     .product(name: "LoomUI", package: "Loom"),
     .product(name: "LoomCore", package: "Loom"),
     core,
-] + (portableOnly ? [] : nativeTests) + (drawsPictures ? [.product(name: "LoomDesktopHost", package: "LoomDesktop")] : [])
+] + (portableOnly ? [] : nativeTests) + (drawsPictures ? [.product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "LoomRenderer", package: "Loom")] : [])
 
 let viewsTestTarget: Target = .testTarget(
     name: "RichTextEditorViewsTests",

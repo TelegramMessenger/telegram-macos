@@ -273,7 +273,7 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
         drawnRows.images.release(name)
     }
 
-    func drawnHasTextSelection(key: Int, item _: any ChatHistoryMessageRow) -> Bool {
+    func drawnHasTextSelection(key: Int) -> Bool {
         drawnRows.registration(for: key)?.texts.contains { $0.selectable && $0.layout.selectedRange.range.location != NSNotFound } == true
     }
 

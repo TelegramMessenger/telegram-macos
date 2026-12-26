@@ -13,14 +13,13 @@ import account
 import stories
 import ui
 
-state source = ""
 state width = 350
 state isPremium = nil from account.isPremium()
-state story = ["channel": false, "premium": false, "timestamp": 0, "expiresAt": 0, "audience": nil, "views": nil] from stories.viewerStats(source)
+state story = ["channel": false, "premium": false, "timestamp": 0, "expiresAt": 0, "audience": nil, "views": nil] from stories.viewerStats()
 state mode = 0
 state sort = ""
 state query = ""
-state page = nil from stories.viewers(source, mode == 1 ? "contacts" : "everyone", sort, query)
+state page = nil from stories.viewers(mode == 1 ? "contacts" : "everyone", sort, query)
 state opening = ""
 
 func calendarDay(seconds) = formatDate(seconds, ["pattern": "yyyyMMdd"])
@@ -51,7 +50,7 @@ func viewerMenu(row) = [
 ]
 
 on closeButton() { ui.done() }
-on loadMore(id) { stories.loadViewers(source) }
+on loadMore(id) { stories.loadViewers() }
 on select(id, index) { if id == "mode" { mode = index } }
 on sorted(value) { sort = value }
 on premium() { ui.publish(["openPremium"]) }
@@ -60,7 +59,7 @@ on openStory(id) {
     opening = id
     ui.publish(["openStory", id])
 }
-on viewerMenuPicked(choice) { stories.updateViewer(source, choice.peerId, choice.action, "viewerUpdated") }
+on viewerMenuPicked(choice) { stories.updateViewer(choice.peerId, choice.action) }
 on viewerUpdated(action, name) {
     if action == "show" { ui.toast(l10n("StoryView.Tooltip.ShowMyStories", name)) }
     if action == "hide" { ui.toast(l10n("StoryView.Tooltip.HideMyStories", name)) }

@@ -1,6 +1,6 @@
 # Desktop skin
 
-The Desktop skin makes Telegram for macOS look and behave like Telegram Desktop (tdesktop). Telegram Desktop is the reference for every component in it.
+The Desktop skin makes this client look and behave like Telegram Desktop (tdesktop). Telegram Desktop is the reference for every component in it.
 
 ## Fixing or changing the skin
 

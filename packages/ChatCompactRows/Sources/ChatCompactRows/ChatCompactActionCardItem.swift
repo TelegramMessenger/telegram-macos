@@ -255,7 +255,7 @@ public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomG
             let wallpaper = data.wallpaper
             let name = ChatLoomDrawnWebpage.store("\(ChatLoomDrawnWebpage.imagePrefix)actionwallpaper:\(message.id.peerId.toInt64())_\(message.id.id):\(ChatLoomDrawnWebpage.argumentsToken(arguments)):\(palette.isDark)",
                                                  .transform(signal: { scale in
-                                                     wallpaperPreview(accountContext: context, palette: palette, wallpaper: wallpaper, mode: .thumbnail, scale: scale)
+                                                     wallpaperPreview(accountContext: context, palette: palette, wallpaper: wallpaper, scale: scale)
                                                  }, arguments: arguments))
             card.add(.imageSource(name, picture))
         }

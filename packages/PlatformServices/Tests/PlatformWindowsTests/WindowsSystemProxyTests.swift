@@ -1,30 +1,9 @@
 import Dispatch
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import PlatformWindows
 import XCTest
-
-private final class LockedBox<Value>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var _value: Value
-
-    init(_ value: Value) {
-        _value = value
-    }
-
-    var value: Value {
-        get {
-            lock.lock()
-            defer { lock.unlock() }
-            return _value
-        }
-        set {
-            lock.lock()
-            _value = newValue
-            lock.unlock()
-        }
-    }
-}
 
 private final class FakeWindowsSystemProxyHost: WindowsSystemProxyHost, @unchecked Sendable {
     struct AutoProxyCall: Equatable, Sendable {
@@ -362,9 +341,9 @@ final class WindowsSystemProxyTests: XCTestCase {
 
     func testAsyncResolveRunsOffCallingThread() {
         let callingThreadID = ObjectIdentifier(Thread.current)
-        let workerThreadID = LockedBox<ObjectIdentifier?>(nil)
-        let completionThreadID = LockedBox<ObjectIdentifier?>(nil)
-        let socksResult = LockedBox<SystemProxyResolution?>(nil)
+        let workerThreadID = Locked<ObjectIdentifier?>(nil)
+        let completionThreadID = Locked<ObjectIdentifier?>(nil)
+        let socksResult = Locked<SystemProxyResolution?>(nil)
         let entered = DispatchSemaphore(value: 0)
         let gate = DispatchSemaphore(value: 0)
 
@@ -402,8 +381,8 @@ final class WindowsSystemProxyTests: XCTestCase {
         XCTAssertNotNil(completionThreadID.value)
         XCTAssertNotEqual(completionThreadID.value, callingThreadID)
 
-        let directThreadID = LockedBox<ObjectIdentifier?>(nil)
-        let directResult = LockedBox<SystemProxyResolution?>(nil)
+        let directThreadID = Locked<ObjectIdentifier?>(nil)
+        let directResult = Locked<SystemProxyResolution?>(nil)
         let directHost = FakeWindowsSystemProxyHost(
             currentUserConfig: SystemProxySettings(proxy: "DIRECT")
         )
@@ -451,7 +430,7 @@ final class WindowsSystemProxyTests: XCTestCase {
         XCTAssertEqual(noop.resolve(for: telegramURL), .direct)
         XCTAssertEqual(noop.resolve(host: "149.154.167.50", port: 443), .direct)
 
-        let asyncResult = LockedBox<SystemProxyResolution?>(nil)
+        let asyncResult = Locked<SystemProxyResolution?>(nil)
         let asyncExpectation = expectation(description: "noop")
         noop.resolve(for: telegramURL) { resolution in
             asyncResult.value = resolution

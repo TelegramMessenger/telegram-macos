@@ -124,9 +124,9 @@ extension ChatLoomDrawnRichText {
                                size: name.size)
         let token = "rtName:\(ChatLoomDrawnWebpage.messageToken(parent)):\(index):\(host.presentation.scaleFactor):\(name.size.width):\(parameters.presentation.text.argb)"
         let nameSource = ChatLoomDrawnWebpageMedia.textNodeName(name, token: token)
-        guard chrome.element(.source(id + ".name", nameSource, nameFrame, mode: "stretch")) else { return false }
+        guard chrome.element(.source(id + ".name", nameSource, nameFrame)) else { return false }
         guard ChatLoomDrawnRichMediaStatus.addFile(file, parameters: parameters, message: parent, slot: "rt\(index)",
-                                                   rect: rect, id: id, approximate: true, to: &chrome) else { return false }
+                                                   rect: rect, id: id, to: &chrome) else { return false }
         chrome.anchor("richtext:file:\(index)", rect)
         if !parameters.isCopyProtected, let action = chrome.extras.parts.last, action.suffix == id + ".af" {
             let label = action.text
@@ -239,7 +239,6 @@ extension ChatLoomDrawnRichText {
                 item.context.openGallery(.instant(medias.map { .init(index: $0.index, media: $0.media, webpage: $0.webpage) }, index: firstIndex, parent: realParent), interactions: weakParameters)
             },
             showMessage: { _ in },
-            isWebpage: true,
             media: media,
             automaticDownload: automaticDownload,
             autoplayMedia: item.richDocumentAutoplay

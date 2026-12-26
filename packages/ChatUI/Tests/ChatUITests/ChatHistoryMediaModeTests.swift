@@ -152,7 +152,7 @@ final class ChatHistoryMediaModeTests: XCTestCase {
                 let texts = shortTexts(of: picture, pinned: pinned, context: context)
                 XCTAssertEqual(Array(texts.dropLast()), Array(repeating: line, count: 3))
                 XCTAssertFalse(texts[3].contains("Hello"), texts[3])
-                XCTAssertNotNil(ChatLoomHistoryServiceItem.lifetimeMessage(in: cardEntry(picture)))
+                XCTAssertNotNil(ChatLoomHistoryServiceItem.lifetimeMessage(in: bubbleTestEntry(picture, isRead: false)))
                 XCTAssertFalse(chatHistoryCanSelect(picture))
             }
         }
@@ -190,12 +190,17 @@ final class ChatHistoryMediaModeTests: XCTestCase {
         let history = ChatInteraction(chatLocation: .peer(peerId), context: context, mode: .history)
         let preview = ChatInteraction(chatLocation: .peer(peerId), context: context, mode: .preview)
         XCTAssertTrue(preview.disableSelectAbility)
+        func describingLinks(_ text: NSAttributedString) -> NSAttributedString {
+            let copy = NSMutableAttributedString(attributedString: text)
+            text.enumerateAttribute(.link, in: NSRange(location: 0, length: text.length)) { value, range, _ in value.map { copy.addAttribute(.link, value: "\($0)", range: range) } }
+            return copy
+        }
         for render: ChatItemRenderType in [.bubble, .list] {
             let entry = ChatHistoryEntry.MessageEntry(baseMsg, baseMsg.index, true, render, .Full(rank: "Admin", rankType: .admin, header: .normal), nil, .init())
             let normalRow = try XCTUnwrap(prepareRows([entry], interaction: history).first as? ChatCompactTextItem)
             let previewRow = try XCTUnwrap(prepareRows([entry], interaction: preview).first as? ChatCompactTextItem)
             let nh = try XCTUnwrap(render == .list ? normalRow.listHeader : normalRow.chrome.header), ph = try XCTUnwrap(render == .list ? previewRow.listHeader : previewRow.chrome.header)
-            XCTAssertEqual(ph.author.attributedString, nh.author.attributedString); XCTAssertEqual(ph.badge?.attributedString, nh.badge?.attributedString)
+            XCTAssertEqual(describingLinks(ph.author.attributedString), describingLinks(nh.author.attributedString)); XCTAssertEqual(ph.badge?.attributedString, nh.badge?.attributedString)
             XCTAssertTrue(ph.badge != nil && previewRow.edit?.label != nil && previewRow.dateText?.string == normalRow.dateText?.string && previewRow.peer?.id == author.id && previewRow.geometry?.contentFrame == normalRow.geometry?.contentFrame)
             if render == .bubble {
                 XCTAssertTrue(previewRow.canHasFloatingPhoto && previewRow.chrome.avatarInset > 0 && previewRow.chrome.avatarInset == normalRow.chrome.avatarInset && previewRow.leftInset == normalRow.leftInset)

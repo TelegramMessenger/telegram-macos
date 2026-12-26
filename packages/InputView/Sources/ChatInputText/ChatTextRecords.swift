@@ -7,7 +7,7 @@ public enum ChatTextRecords {
     public static func records(_ attributes: [ChatTextInputAttribute]) -> Value { .list(attributes.sorted().compactMap(record)) }
 
     public static func records(_ entities: [MessageTextEntity], associatedMedia: [MediaId: Media] = [:]) -> Value {
-        records(chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities), associatedMedia: associatedMedia))
+        records(chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities)))
     }
 
     private static func makeRecord(_ type: String, _ range: Range<Int>, _ extra: [String: Value] = [:]) -> Value {

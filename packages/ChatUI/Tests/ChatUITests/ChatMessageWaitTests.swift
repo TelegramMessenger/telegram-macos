@@ -108,7 +108,7 @@ extension ChatHistoryMediaModeTests {
             let content = TelegramMediaWebpageLoadedContent(url: url, displayUrl: "t.me/nft/pepe-1", hash: 1, type: "telegram_nft", websiteName: "Telegram", title: "Plush Pepe", text: "A collectible gift.", embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [.starGift(.init(gift: .unique(uniqueGift)))], instantPage: nil)
             let message = cardMessage(chat: peer, media: [TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 1), content: .Loaded(content))]).withUpdatedText(url)
             let width: CGFloat = 460
-            let item = try XCTUnwrap(prepareRows([cardEntry(message)], interaction: interaction, width: width).first as? ChatCompactTextItem)
+            let item = try XCTUnwrap(prepareRows([bubbleTestEntry(message, isRead: false)], interaction: interaction, width: width).first as? ChatCompactTextItem)
             let layout = try XCTUnwrap(item.textRowLayout(width: width, textOffset: 0))
             let card = try XCTUnwrap(layout.extras.anchors.first { $0.id == "webpage" })
             let target = ChatLoomDrawnRowTarget(key: 1, item: item, actions: .compactMessage(item, message: message), row: CGRect(x: 0, y: 0, width: width, height: item.height), dx: 0, bubble: layout.backdrop.frame, time: nil, texts: [], body: nil, selectables: [], regions: layout.extras.regions, anchors: layout.extras.anchors)

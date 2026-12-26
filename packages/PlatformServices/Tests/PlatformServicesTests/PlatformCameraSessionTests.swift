@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class PlatformCameraSessionTests: XCTestCase {
@@ -14,27 +15,9 @@ final class PlatformCameraSessionTests: XCTestCase {
 
     private let allowed = HeadlessCapturePermissions(statuses: [.video: .granted])
 
-    private final class Preview: PlatformVideoSurface {
-        var frame: PlatformVideoFrame?
-        var clears = 0
-        var willShow: (() -> Void)?
-        var didShow: (() -> Void)?
-
-        func show(_ frame: PlatformVideoFrame) {
-            willShow?()
-            self.frame = frame
-            didShow?()
-        }
-
-        func clear() {
-            frame = nil
-            clears += 1
-        }
-    }
-
     func testPreviewGetsTheDeliveredFrameAndClearsOnceAtEveryStop() throws {
         let session = try XCTUnwrap(HeadlessCameraSession(width: 4, height: 2, look: .init(turn: .quarter)))
-        let preview = Preview()
+        let preview = StandInScreen()
         session.start(preview: preview) { event in
             switch event {
             case let .frame(frame, _):
@@ -51,7 +34,7 @@ final class PlatformCameraSessionTests: XCTestCase {
         session.stop()
         XCTAssertNil(preview.frame)
         XCTAssertEqual(preview.clears, 1)
-        preview.didShow = { session.stop() }
+        preview.didShow = { _ in session.stop() }
         session.start(preview: preview) { _ in XCTFail("Stopped during presentation") }
         session.tick(timestampNanoseconds: 1)
         session.tick(timestampNanoseconds: 2)
@@ -61,10 +44,10 @@ final class PlatformCameraSessionTests: XCTestCase {
 
     func testReplacementWaitsForAnInFlightPresentationBeforeReusingTheSurface() throws {
         let session = try XCTUnwrap(HeadlessCameraSession(width: 2, height: 1))
-        let preview = Preview()
+        let preview = StandInScreen()
         let replaced = DispatchSemaphore(value: 0)
-        preview.willShow = {
-            preview.willShow = nil
+        preview.willShow = { _ in
+            preview.willShow = { _ in }
             DispatchQueue.global().async {
                 session.stop()
                 session.start(preview: preview) { event in

@@ -2,17 +2,8 @@
 import Foundation
 @testable import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
-
-private final class Locked<Value>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: Value
-    init(_ value: Value) { stored = value }
-    var value: Value {
-        get { lock.lock(); defer { lock.unlock() }; return stored }
-        set { lock.lock(); stored = newValue; lock.unlock() }
-    }
-}
 
 final class LinkHandoverFilesTests: XCTestCase {
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent("handover-files-\(UUID().uuidString)").path

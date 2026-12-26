@@ -68,3 +68,15 @@ test "the image atlas uses the original offset, pulse endpoints and frame dimens
     expect(pulseOpacity(0) == 0.3)
     expect(pulseOpacity(11) == 1)
 }
+
+test "a steady tray shows one bright frame until both sources stop" {
+    set(steady: true)
+    handle("updateSharing", args: [true, false, false])
+    handle("updateSharing", args: [true, true, false])
+    handle("updateSharing", args: [false, true, false])
+    advance(3000)
+    expectEvent("statusIconFrame", args: [11], count: 1)
+    expectEvent("statusIconFrame", count: 1)
+    handle("updateSharing", args: [false, false, false])
+    expectEvent("restoreStatusIcon")
+}

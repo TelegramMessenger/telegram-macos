@@ -5,14 +5,13 @@
 @_exported import LoomSignalBridge
 typealias Window = PortableWindow
 #endif
+import UITestSupport
 @_exported import Colors
 @_exported import FoundationUtils
 import LoomCore
 import LoomUI
 import PlatformServices
 import Strings
-import ColorPalette
-import ThemeSettings
 import InAppSettings
 import TelegramTheme
 import ThemeTestSupport
@@ -20,15 +19,12 @@ import ThemeTestSupport
 
 enum UITestBootstrap {
     private static let installed: Void = {
-        System.updateScaleFactor(2)
         #if os(macOS)
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
-        System.liquidGlass = false
-        for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand", "Icon_CopyCode"] { TestImages.install(name) }
+        TestImages.installSearchAndQuote()
         #endif
-        let telegramTheme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
-        telegramUpdateTheme(telegramTheme, window: nil, animated: false)
+        TestTheme.scaledOnce
     }()
 
     static func install() {
@@ -41,8 +37,7 @@ enum UITestBootstrap {
         event.target = window
         window.sendEvent(event)
         #else
-        let held = [DesktopKeyModifiers.shift, .control, .alt, .meta].filter { modifiers.isSuperset(of: $0.platformFlags) }
-        window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, clickCount: 1, characters: text, charactersIgnoringModifiers: text, keyPress: key.rawValue, modifiers: DesktopKeyModifiers(held), location: .zero))
+        window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, clickCount: 1, characters: text, charactersIgnoringModifiers: text, keyPress: key.rawValue, modifiers: .holding(modifiers), location: .zero))
         #endif
     }
 

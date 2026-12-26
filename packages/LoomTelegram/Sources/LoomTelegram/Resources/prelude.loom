@@ -3746,7 +3746,7 @@ component StepControl(value, steps, markers = [], variant = "row") {
         StepSlider(value: value, steps: steps, markers: markers).accessibility(role: "slider")
     } else {
         StepSlider(value: value, steps: steps, markers: markers)
-            .padding(h: variant == "quota" ? 28 : (variant == "inline" ? 0 : rowInset), v: variant == "inline" ? 0 : 12).fillWidth()
+            .padding(h: variant == "inline" ? 0 : rowInset, v: variant == "inline" ? 0 : 12).fillWidth()
     }
 }
 component EmptyState(text = "", header = "", icon = "icon.emptySearch", loading = false, width = 0, variant = "standard") {

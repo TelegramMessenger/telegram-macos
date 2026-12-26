@@ -10,10 +10,10 @@ public final class ChatPlainLabel {
     private static let document = (try? LoomScreenSource.bundled(id: "input.chat-label.ink", bundle: .module).bundledDocument())
         ?? Document(nodes: [Node(kind: .spacer)])
 
+    private static let evaluator = LoomDocumentEvaluator(id: "input.chat-label.ink", document: document, trust: .app)
+
     public static func characterRange(_ range: NSRange, textLength: Int, cursor: Int, forward: Bool, stopsAtEnd: Bool = false) -> NSRange? {
-        let runtime = LoomRuntime(document: document, trust: .app)
-        guard runtime.handle("moveCharacter", [.int(range.location), .int(range.length), .int(textLength), .int(cursor), .bool(forward), .bool(stopsAtEnd)]),
-              case let .record(result)? = runtime.value(of: "output"),
+        guard case let .record(result)? = evaluator.value("moveCharacter", [.int(range.location), .int(range.length), .int(textLength), .int(cursor), .bool(forward), .bool(stopsAtEnd)], slot: "output"),
               let location = result["location"]?.asInt, let length = result["length"]?.asInt else { return nil }
         return NSRange(location: location, length: length)
     }

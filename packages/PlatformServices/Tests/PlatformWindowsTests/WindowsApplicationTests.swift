@@ -1,9 +1,13 @@
 import Foundation
 import PlatformServices
 @testable import PlatformWindows
+import PlatformTestSupport
 import XCTest
 
 final class WindowsApplicationTests: XCTestCase {
+    private lazy var host = Host()
+    private lazy var center = NotificationCenter()
+    private lazy var app = WindowsApplication(host: host, center: center)
     private final class Window: PlatformNamedWindow {
         let name = "chat"
         let watch: WindowsWindowWatch
@@ -25,37 +29,26 @@ final class WindowsApplicationTests: XCTestCase {
         func remove() {}
     }
 
-    final class Host: WindowsTaskbarBadgeHost, WindowsWindowWatchHost {
+    final class Host: StandInApplicationHost, WindowsTaskbarBadgeHost, WindowsWindowWatchHost {
         var loop: ((Host, WindowsApplication) -> Void)?
-        var events: [() -> Void] = []
-        var windows: [AnyObject] = [Window()] {
+        override var windows: [AnyObject] {
             didSet { windows.forEach { ($0 as? Window)?.host = self } }
         }
-        var quits = 0
         var allowsActivation = true
         var activations: [Bool] = []
         var flashes: [WindowsTaskbarFlash] = []
         var focused: [ObjectIdentifier] = []
         var hides = 0
-        var policy = PlatformActivationPolicy.regular
-        lazy var taskbarBadge = WindowsTaskbarBadge(badgeUpdater: { [weak self] _, done in
+        lazy var taskbarBadge = WindowsTaskbarBadge { [weak self] _, done in
             self?.badgeWrites += 1
             done(true)
-        })
-        var badgeWrites = 0
-        var icon: PlatformApplicationIcon?
-        var status: PlatformStatusItem?
-        var isRightToLeft = false
-        var effectiveAppearance = PlatformAppearance.light
-        var accentColor: PlatformDeviceRGBA?
-        var appearanceChanged: (() -> Void)?
-        func run(_ application: WindowsApplication) { loop?(self, application) }
-        func quit() { quits += 1 }
-        func dispatchModalEvent(for window: AnyObject) -> Bool {
-            guard !events.isEmpty else { return false }
-            events.removeFirst()()
-            return true
         }
+        var badgeWrites = 0
+        init() {
+            super.init(name: "Windows")
+            windows = [Window()]
+        }
+        func run(_ application: WindowsApplication) { loop?(self, application) }
         func close(_ closing: AnyObject) {
             guard let window = closing as? Window else { return }
             window.watch.update(.init(foreground: false, shown: false))
@@ -67,30 +60,14 @@ final class WindowsApplicationTests: XCTestCase {
                 other.watch.update(.init(foreground: other === window, shown: true, minimized: other.watch.state.isMinimized))
             }
         }
-        func sendAction(named name: String, from sender: AnyObject?) -> Bool { sender === windows.first }
         func activate(force: Bool) -> Bool {
             activations.append(force)
             return allowsActivation
         }
         func flashTaskbar(_ flash: WindowsTaskbarFlash) { flashes.append(flash) }
-        func hide() { hides += 1 }
-        func setActivationPolicy(_ policy: PlatformActivationPolicy) { self.policy = policy }
-        func makeStatusItem() -> PlatformStatusItem? { status }
-        func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation {
-            appearanceChanged = handler
-            return PlatformBlockObservation { [weak self] in self?.appearanceChanged = nil }
-        }
+        override func hide() { hides += 1 }
         func windowWatch(for window: AnyObject) -> WindowsWindowWatch? {
             (windows.first { $0 === window } as? Window)?.watch
-        }
-        func windowHit(at point: CGPoint) -> PlatformWindowHit? {
-            windows.first.map { PlatformWindowHit(window: $0, point: point) }
-        }
-        func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
-        func relaunchAfterExit() throws {}
-        let deviceModelName = "Windows"
-        func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor {
-            appearance == .dark ? PlatformColor(red: 0, green: 0, blue: 0) : PlatformColor(red: 1, green: 0, blue: 0)
         }
     }
 
@@ -114,8 +91,6 @@ final class WindowsApplicationTests: XCTestCase {
     }
 
     func testFocusAndHideOrderSurvivesReentrantUpdates() {
-        let host = Host(), center = NotificationCenter()
-        let app = WindowsApplication(host: host, center: center)
         let log = Log(app, center)
         host.loop = { _, app in
             app.update(active: true, hidden: false)
@@ -358,8 +333,6 @@ final class WindowsApplicationTests: XCTestCase {
     }
 
     func testEndOfEventLoopPostsWillTerminateOnce() {
-        let host = Host(), center = NotificationCenter()
-        let app = WindowsApplication(host: host, center: center)
         let log = Log(app, center)
         app.terminate()
         app.sessionWillEnd()
@@ -378,7 +351,6 @@ final class WindowsApplicationTests: XCTestCase {
     }
 
     func testRefusedActivationFlashesTaskbar() {
-        let host = Host(), app = WindowsApplication(host: host)
         app.activate(ignoringOtherApps: true)
         app.activateCooperatively()
         XCTAssertEqual(host.flashes, [])
@@ -391,7 +363,6 @@ final class WindowsApplicationTests: XCTestCase {
     }
 
     func testUserAttentionFlashesUntilForegroundOnlyWhenCritical() {
-        let host = Host(), app = WindowsApplication(host: host, center: NotificationCenter())
         let first = app.requestUserAttention(.informational)
         let second = app.requestUserAttention(.critical)
         XCTAssertTrue(first != 0 && second != 0 && first != second)
@@ -406,7 +377,6 @@ final class WindowsApplicationTests: XCTestCase {
     }
 
     func testWindowQueriesAndActionsUseCurrentHost() {
-        let host = Host(), app = WindowsApplication(host: host)
         let window = Window()
         host.windows = [window]
         var changes: [PlatformWindowEvent] = []
@@ -430,43 +400,27 @@ final class WindowsApplicationTests: XCTestCase {
         XCTAssertFalse(app.hasWindow(named: "chat") || app.isVisible)
     }
 
-    func testPackagedBadgeUsesNumericXMLAndPreservesHostLabel() {
-        let host = Host(), app = WindowsApplication(host: host)
-        var notifications: [WindowsBadgeNotification] = []
-        host.taskbarBadge = WindowsTaskbarBadge(badgeUpdater: { notification, done in
-            notifications.append(notification)
-            done(true)
-        })
-        for label in ["12", "012", "1\"/>", "2147483648", "-1", "2147483647"] {
-            app.dockBadgeLabel = label
-            XCTAssertEqual(app.dockBadgeLabel, label)
-        }
-        app.dockBadgeLabel = nil
-        XCTAssertEqual(notifications, [
-            .update(xml: "<badge value=\"12\"/>"), .clear,
-            .update(xml: "<badge value=\"2147483647\"/>"), .clear
-        ])
-    }
-
     func testOverlayPreservesExactAccessibleCountAndClears() {
-        let host = Host(), app = WindowsApplication(host: host)
         var overlays: [WindowsTaskbarOverlay?] = []
         host.taskbarBadge = WindowsTaskbarBadge(describeUnread: { "Unread: \($0)" }) { overlay, done in
             overlays.append(overlay)
             done(true)
         }
-        for label in ["99", "100", "101", "101", "0"] { app.dockBadgeLabel = label }
-        XCTAssertEqual(overlays.map { $0?.text }, ["99", "99+", "99+", nil])
-        XCTAssertEqual(overlays.compactMap { $0?.accessibilityDescription }, ["Unread: 99", "Unread: 100", "Unread: 101"])
+        for label in ["99", "100", "101", "101", "0", "12", "012", "1\"/>", "2147483648", "-1", "2147483647", nil] {
+            app.dockBadgeLabel = label
+            XCTAssertEqual(app.dockBadgeLabel, label)
+        }
+        XCTAssertEqual(overlays.map { $0?.text }, ["99", "99+", "99+", nil, "12", nil, "99+", nil])
+        XCTAssertEqual(overlays.compactMap { $0?.accessibilityDescription }, [99, 100, 101, 12, 2147483647].map { "Unread: \($0)" })
     }
 
     func testLateCompletionCannotOverwritePendingClear() {
-        var calls: [WindowsBadgeNotification] = []
+        var calls: [String] = []
         var replies: [WindowsTaskbarBadge.Completion] = []
-        let badge = WindowsTaskbarBadge(badgeUpdater: { action, done in
-            calls.append(action)
+        let badge = WindowsTaskbarBadge { overlay, done in
+            calls.append(overlay?.text ?? "clear")
             replies.append(done)
-        })
+        }
         badge.update("2")
         badge.update("4")
         badge.update(nil)
@@ -474,12 +428,12 @@ final class WindowsApplicationTests: XCTestCase {
         replies[0](true)
         replies[0](false)
         badge.flush()
-        XCTAssertEqual(calls, [.update(xml: "<badge value=\"2\"/>"), .clear])
+        XCTAssertEqual(calls, ["2", "clear"])
         guard replies.count == 2 else { return XCTFail() }
         replies[1](false)
         XCTAssertEqual(calls.count, 2)
         badge.flush()
-        XCTAssertEqual(calls.last, .clear)
+        XCTAssertEqual(calls.last, "clear")
         guard replies.count == 3 else { return XCTFail() }
         replies[2](true)
         badge.flush()
@@ -509,7 +463,6 @@ final class WindowsApplicationTests: XCTestCase {
     }
 
     func testDesktopRequestsReachHost() {
-        let host = Host(), app = WindowsApplication(host: host)
         let status = StatusItem()
         app.hide()
         app.setActivationPolicy(.accessory)
@@ -542,7 +495,6 @@ final class WindowsApplicationTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("windows-restart-\(UUID().uuidString)")
         XCTAssertTrue(FileManager.default.createFile(atPath: root.path, contents: Data()))
         defer { try? FileManager.default.removeItem(at: root) }
-        let app = WindowsApplication(host: Host())
         app.program = root.path
         var waiting = true
         var launches = 0
@@ -562,7 +514,6 @@ final class WindowsApplicationTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("windows-restart-\(UUID().uuidString)")
         XCTAssertTrue(FileManager.default.createFile(atPath: root.path, contents: Data()))
         defer { try? FileManager.default.removeItem(at: root) }
-        let app = WindowsApplication(host: Host())
         app.program = root.path
         var launches = 0
         app.start = { _, _ in
@@ -577,7 +528,6 @@ final class WindowsApplicationTests: XCTestCase {
     }
 
     func testRelaunchRejectsMissingAndDirectoryPathsWithoutStarting() throws {
-        let app = WindowsApplication(host: Host())
         var launches = 0
         app.start = { _, _ in
             launches += 1

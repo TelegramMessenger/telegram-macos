@@ -104,7 +104,7 @@ public final class ChatInteraction {
                 if data.threadId == Message.newTopicThreadId {
                     return nil
                 }
-                return .init(message: data, isChannelPost: false, isMonoforumPost: chatLocation.threadMessage?.isMonoforumPost == true, isEmpty: false, contextHolder: holder)
+                return .init(message: data, isChannelPost: false, isMonoforumPost: chatLocation.threadMessage?.isMonoforumPost == true, contextHolder: holder)
             default:
                 break
             }

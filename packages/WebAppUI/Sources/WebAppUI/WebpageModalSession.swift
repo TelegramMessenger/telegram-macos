@@ -624,7 +624,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             if webAppOrigin(url: currentUrl) == webAppOrigin(url: url) || (linksRule == .allow && url.scheme == "tg") {
                 if linksRule != .allow, request.target != .newWindow {
                     guard let window else { return reply(false) }
-                    confirmLockdownCategory(for: window, category: .links, title: L.webpage.modalControllerOpenLinkTitle, information: url.absoluteString, action: L.webpage.modalControllerOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { confirmed in
+                    confirmLockdownCategory(for: window, category: .links, title: L.webpage.modalControllerOpenLinkTitle, information: url.absoluteString, action: L.webpage.modalControllerOpenLink, blockedInformation: L.lockdown.blockedLinks) { confirmed in
                         reply(confirmed && LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never)
                     }
                 } else {

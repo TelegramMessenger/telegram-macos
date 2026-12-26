@@ -2,6 +2,7 @@
 import Foundation
 import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class LinuxCaptureDevicesTests: XCTestCase {
@@ -51,12 +52,6 @@ final class LinuxCaptureDevicesTests: XCTestCase {
     }
 
     private var cameras: [String] { devices.cameras(includingMuxed: true).map { "\($0.uniqueID) = \($0.localizedName)" } }
-
-    private final class Surface: PlatformVideoSurface {
-        var frame: PlatformVideoFrame?
-        func show(_ frame: PlatformVideoFrame) { self.frame = frame }
-        func clear() { frame = nil }
-    }
 
     private final class Host: LinuxCameraHost {
         var opened = [String]()
@@ -135,7 +130,7 @@ final class LinuxCaptureDevicesTests: XCTestCase {
     }
 
     func testThePreviewOfACameraRunsOnItsNodeWhileItIsShown() throws {
-        let id = "\(usb)/camera", host = Host(), devices = devices, previous = Platform.current, surface = Surface()
+        let id = "\(usb)/camera", host = Host(), devices = devices, previous = Platform.current, surface = StandInScreen()
         try addNode(4, "Webcam", at: id)
         host.useV4L2 = true
         Platform.install(Platform.headless(capturePermissions: HeadlessCapturePermissions(statuses: [.video: .granted]), captureDevices: devices,

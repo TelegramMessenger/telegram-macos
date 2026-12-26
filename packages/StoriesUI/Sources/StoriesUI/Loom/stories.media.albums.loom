@@ -5,10 +5,9 @@ import ui
 meta background = "clear"
 meta acceptsFocus = false
 
-state session = ""
-state data = ["collections": [], "access": false, "albumsLimit": 16, "hasAddress": false, "ink": nil] from stories.mediaAlbums(session)
+state data = ["folders": [], "selected": -1, "access": false, "albumsLimit": 16, "hasAddress": false, "ink": nil] from stories.mediaPanel()
 state pending = ["id": 0, "token": ""]
-state mutation = nil from stories.mediaPending(session)
+state mutation = nil from stories.mediaPending()
 
 func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
 
@@ -19,7 +18,7 @@ func chipPending(id) = mutation != nil && mutation.story == nil && mutation.albu
 func albumChips(folders, selected) = count(folders) == 0 ? [] :
     [["id": -1, "kind": "all", "title": "", "selected": selected == -1]] +
     map(folders, folder => [...folder, "kind": "album", "selected": folder.id == selected])
-func collections() = data.collections ?? albumChips(data.folders, data.selected)
+func collections() = albumChips(data.folders, data.selected)
 func canAddAlbum() = data.access && count(filter(collections(), c => c.kind == "album")) < data.albumsLimit
 func chips() = count(collections()) > 0 && canAddAlbum()
     ? collections() + [["id": -2, "kind": "add", "title": "", "selected": false]]
@@ -47,7 +46,7 @@ on albumMenu(pick) {
     if action == "add" { ui.publish(["action": "addToAlbum", "id": id]) }
     if action == "share" { ui.publish(["action": "shareAlbum", "id": id]) }
     if action == "rename" { ui.publish(["action": "renameAlbum", "id": id]) }
-    if action == "delete" { stories.mediaPrepareDelete(session, "deleteReady", id) }
+    if action == "delete" { stories.mediaPrepareDelete(id) }
 }
 
 on deleteReady(id, token) {
@@ -59,7 +58,7 @@ on deleteReady(id, token) {
 }
 
 on deleteConfirmed() {
-    if mutation == nil { stories.mediaDeleteAlbum(session, pending.id, pending.token) }
+    if mutation == nil { stories.mediaDeleteAlbum(pending.id, pending.token) }
 }
 
 on albumRenamed() {
@@ -101,8 +100,8 @@ StoryAlbumBar(ink: data.ink ?? "text", fill: data.ink != nil ? color(data.ink, o
                         let list = chips()
                         let source = list[from]
                         let target = list[to]
-                        data["collections"] = filter(moved(list, from, to), c => c.kind != "add")
-                        stories.mediaReorderAlbums(session, source.id, target.id)
+                        data["folders"] = filter(moved(list, from, to), c => c.kind == "album")
+                        stories.mediaReorderAlbums(source.id, target.id)
                     }
                 }
             }.id("albums")

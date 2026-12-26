@@ -24,14 +24,9 @@ final class HostedGlassTests: XCTestCase {
     override func tearDown() { windows.forEach { $0.close() }; windows = []; made = []; super.tearDown() }
 
     private func makeView(_ source: String, factory: Bool = true) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
         var context = LoomUIContext(theme: .light, localize: { $0 })
         if factory { context.makeGlass = { [unowned self] _ in let g = FakeGlass(); self.made.append(g); return g } }
-        let view = LoomView(document: try Document(data: doc.encoded()), context: context, frame: NSRect(x: 0, y: 0, width: 300, height: 200))
-        let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false; window.contentView = view; windows.append(window)
-        view.updateNow()
-        return view
+        return try mountTestView(testView(source, 300, 200, context: context), windows: &windows)
     }
 
     private func element(_ view: LoomView, id: String) -> Element? { view.element(id: id) }

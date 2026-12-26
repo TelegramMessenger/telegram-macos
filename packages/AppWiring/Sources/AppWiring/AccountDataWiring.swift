@@ -22,10 +22,7 @@ import PeerInfoUI
 import PlatformServices
 import PollResultsUI
 import Postbox
-import PreviewSenderUI
-import QrStudioUI
 import StarsUI
-import StatisticsUI
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramContext
@@ -73,49 +70,9 @@ public extension LoomAppDataAccountHooks {
             let nav = context.bindings.rootNavigation(), holder = screen.hostObject("peers.createSupergroup") { MetaDisposable() }
             holder.set((ChatListUI.createSupergroup(with: context, defaultText: title) |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue).start(next: { [weak screen, weak nav] id in if let id, let screen, nav?.previousController === screen { created(id) } }))
         }
-        pickPeerPhoto = { [weak context] peerId, call, progress, done, failed in
-            guard let context else { return EmptyDisposable }; let d = MetaDisposable(), picked = call.ownerScreen.map { s -> LoomPickedImages in if let p = s.images as? LoomPickedImages { return p }; let p = LoomPickedImages(fallback: s.images); s.images = p; return p }
-            FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, canChooseDirectories: false, for: context.window) { [weak context] paths in
-                guard let context, let path = paths?.first else { return }; let prep = isolatedImageSignal(URL(fileURLWithPath: path)) |> mapToSignal { $0.map { (putToTemp(image: $0, compress: true) |> map(Optional.some) |> then(.single(nil))) |> take(1) } ?? .single(nil) }
-                d.set((prep |> deliverOnMainQueue).start(next: { [weak context] temp in
-                    guard let context, let temp else { if let temp { removeFile(at: temp) }; return failed() }
-                    let url = URL(fileURLWithPath: temp)
-                    isolatedEditorImage(contentsOf: url) { [weak context] image in
-                        guard let context, let image else { removeFile(at: temp); return failed() }
-                        LoomScreens.open("avatar.editimage", context: context, state: ["avatar": true], native: ["url": url, "image": image], style: .alert, onClose: { removeFile(at: temp) }) { [weak context] result in
-                            guard let context, let url = result.fileURL else { return }
-                            var key: String?; let clean = { if let k = key { picked?.remove(k); key = nil } }
-                            let up = (isolatedImageSignal(url) |> deliverOnMainQueue |> map { img -> TelegramMediaResource in key = img.map { picked?.add($0) } ?? nil; progress(0, key); return LocalFileReferenceMediaResource(localFilePath: url.path, randomId: Int64.random(in: .min ... .max)) } |> castError(UploadPeerPhotoError.self) |> mapToSignal { context.engine.peers.updatePeerPhoto(peerId: peerId, photo: context.engine.peers.uploadedPeerPhoto(resource: EngineMediaResource($0)), mapResourceToAvatarSizes: { mapResourceToAvatarSizes(engine: context.engine, resource: $0, representations: $1) }) })
-                            d.set((up |> deliverOnMainQueue).start(next: { if case let .progress(p) = $0 { progress(Double(p), key) } else { clean(); done() } }, error: { _ in clean(); failed() }, completed: { clean(); done() }))
-                        }
-                    }
-                }))
-            }; return d
-        }
-        loginWidget = { [weak context] call in
-            let target: LoginWidgetBinding? = call.host() ?? call.ownerScreen?.hostObject("loginWidget")
-            return target.map { target in
-            let data = target.data
-            return (data.subject, data.bot._asPeer(), data.userIdHint, { [weak context] in context?.diceCache.animatedEmojies(for: $0) ?? .single([:]) }, { accounts, event, selected, call in
-                guard let view = call.origin as? LoomView else { return }
-                let items = accounts.map { account, peer, _ -> ContextMenuItem in
-                    let id = String(account.id.int64), item = makeAccountMenuItem(AccountWithInfo(account: account, peer: peer))
-                    (item.handler, item.state) = ({ call.send(event, [.string(id)]) }, id == selected ? .on : .off)
-                    return item
-                }
-                view.showMenu(items, event: Platform.current.input.currentEvent.flatMap { $0.hostWindow === view.hostWindow && $0.kind == .mouseUp ? $0 : nil })
-            })
-        } }
         recommendation = PeerRecommendation.record
         copyPollText = { text, entities in
             if !copyPollTextWithEmoji(text, entities: entities) { Platform.current.pasteboard.copy(text) }
-        }
-        makePollChart = {
-            let charts = StatisticsLoomCharts()
-            return { graph in
-                guard let graph else { return charts.set("votes", .skeleton(seriesCount: 2)) }
-                return charts.update("votes", graph: graph, type: .lines)
-            }
         }
         sessionEnvironment = { combineLatest(appearanceSignal, renamedDeviceModel.get()) |> map { a, n in LoomSessionEnvironment(renamed: n, custom: ApiEnvironment.customDeviceModel, limit: ApiEnvironment.deviceModelMaxLength, monochrome: a.presentation.colors.parent.isMonochrome, language: a.language.languageCode) } }
         renameDevice = { [weak context] name, call in
@@ -139,62 +96,23 @@ public extension LoomAppDataAccountHooks {
             if let context { showNewCallModal(context: context, create: create) }
         }
         joinConference = { [weak context] info, reference in
-            if let context { _ = PhoneCallUIHooks.shared.joinConference(context, info, reference).startStandalone() }
+            if let context { _ = context.sharedContext.callHost.joinConference(context, info, reference).startStandalone() }
         }
         previewEmojiPack = { [weak context] ref, remove, confirm in
             context?.showStickerPacks([.emoji(ref)], mode: remove ? .groupRemove : .groupSet, confirmed: confirm)
         }
-        chooseToneFiles = { [weak context] _, done in
-            guard let context else { return done([]) }
-            FeatureFilePanelsHooks.filePanel(with: ["m4a"], allowMultiple: false, canChooseDirectories: false, for: context.window) { done($0 ?? []) }
-        }
-        playSound = { [weak context] resource in if let postbox = context?.account.postbox { SoundEffectPlay.play(postbox: postbox, resource: resource) } }
-        soundToggled = { Analytics.shared.send(AnalyticsEvents.settingsChange(.notificationsSound($0 ? .enabled : .disabled))) }
         messagePreview = { [weak context] message in context.map { chatListPreviewText(context: $0, for: message).loomModel() } ?? .null }
         linkEntities = { text, entities in
             let length = text.length
-            return LoomInputRichText.displayRecords(ChatTextInputState(inputText: text, selectionRange: length ..< length, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities), associatedMedia: [:])).messageTextEntities())
+            return LoomInputRichText.displayRecords(ChatTextInputState(inputText: text, selectionRange: length ..< length, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities))).messageTextEntities())
         }
         businessCategory = { BusinessChatPicker.category($0) }
-        members = { [weak context] id, list, limit in
-            guard let manager = context?.peerChannelMemberCategoriesContextsManager else { return .complete() }
-            return Signal { subscriber in
-                var control: PeerChannelMemberCategoryControl?
-                var requested: Int?
-                let updated: (ChannelMemberListState) -> Void = { state in
-                    guard case let .ready(more) = state.loadingState else { return subscriber.putNext((state.list, true, false)) }
-                    let fetch = more && state.list.count < limit && requested != state.list.count
-                    subscriber.putNext((state.list, fetch, more))
-                    guard fetch else { return }
-                    requested = state.list.count
-                    Queue.mainQueue().async { manager.loadMore(peerId: id, control: control) }
-                }
-                let (subscription, handle) = switch list {
-                case .admins: manager.admins(peerId: id, updated: updated)
-                case let .banned(query): query.isEmpty ? manager.banned(peerId: id, updated: updated) : manager.restrictedAndBanned(peerId: id, searchQuery: query, updated: updated)
-                case .restricted: manager.restricted(peerId: id, updated: updated)
-                }
-                control = handle
-                return ActionDisposable { control = nil; subscription.dispose() }
-            }
-        }
-        channelMembers = { [weak context] id, call in
-            guard let context, let screen = call.ownerScreen else { return .complete() }
-            let mgr = context.peerChannelMemberCategoriesContextsManager, box = screen.hostObject("peers.channelMembers.map") { Atomic<[PeerId: RenderedChannelParticipant]>(value: [:]) }, ctrl = screen.hostObject("peers.channelMembers.ctrl") { Atomic<PeerChannelMemberCategoryControl?>(value: nil) }
-            return Signal { sub in
-                let c = Promise<[RenderedChannelParticipant]?>(nil), r = Promise<[RenderedChannelParticipant]?>(nil)
-                let (d1, _) = mgr.contacts(peerId: id, updated: { c.set(.single($0.list)) }), (d2, h) = mgr.recent(peerId: id, updated: { r.set(.single($0.list)) })
-                _ = ctrl.swap(h)
-                let d3 = combineLatest(c.get(), r.get()).start(next: { c, r in if let c, let r { _ = box.modify { var m = $0; for p in c + r { m[p.peer.id] = p }; return m } }; sub.putNext((c, r)) })
-                return ActionDisposable { _ = ctrl.swap(nil); d1.dispose(); d2.dispose(); d3.dispose() }
-            }
-        }
+        members = { [weak context] in context?.peerChannelMemberCategoriesContextsManager.members($0, $1, $2) ?? .complete() }
         analytics = { [weak context] call in
             guard let context else { return { nil } }
             let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext())
             return { origin.beginPresentation() }
         }
-        passcodeForm = PasscodeLoomScreens.form
         hiddenPhrase = { call, phrase, repeated, change, reply in
             guard call.ownerScreen?.screenId == "hiddenchats.phrase" else { return reply("unavailable") }
             updateHiddenSpacePhrase(account: account, phrase: phrase, repeated: repeated, change: change, reply: reply)
@@ -211,21 +129,12 @@ public extension LoomAppDataAccountHooks {
                 _ = hidden.unhide([peerId]).startStandalone()
             } else if action == .deleteSaved { AppActions.perform(.chatCloseDeletedSavedChat, context, peerId.toInt64()) }
         }
-        chartData = { let d = try StatisticsLoomCharts.data($0); return LoomAppDataChartData(x: d.x, series: d.series) }
         messageText = { pullText(from: $0).string as String }
         peerPhotos = { [weak context] id in context.map { TelegramUtils.peerPhotos(context: $0, peerId: id) } ?? .single([]) }
         presentAvatarVideo = { video, call in guard let screen = call.ownerScreen else { return }; LoomMediaPlayerLayer.attach(source: video.source, resourceId: video.resource.id.stringRepresentation, makePlayer: { let ref: MediaResourceReference = PeerReference(video.peer).map { .avatar(peer: $0, resource: video.resource) } ?? .standalone(resource: video.resource); let p = MediaPlayer(postbox: account.postbox, userLocation: .peer(video.peer.id), userContentType: .avatar, reference: ref, streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true); p.actionAtEnd = .loop(nil); if let ts = video.startTimestamp { p.seek(timestamp: ts) }; return p }, to: screen, current: screen.layers) { screen.layers = $0 } }
         openStarTransaction = { [weak context] peerId, peer, tx, id, fromElement, call in guard let context, let modal = LoomScreens.modal("stars.transaction", context: context, state: ["fromPeerId": .string(String(peerId.toInt64()))], native: ["peer": peer as Any, "transaction": tx]) else { return }; let view = call.origin as? LoomView; LoomScreens.present(modal, for: view?.handlerWindow ?? context.window, source: fromElement ? (view.map { .element(id, in: $0) } ?? .automatic) : .automatic) }
-        storageUsageHost = { [weak context] in context.map(DataUsageLoomScreens.storageUsageHost) }
-        communityPreview = { [weak context] m, count, peer in guard let context else { return .null }; return chatListPreviewText(context: context, for: m, messagesCount: count, renderedPeer: EngineRenderedPeer(peer: peer), isPremium: context.isPremium).trimmed().loomModel(icons: true) }
         restrictGiftResaleToStars = { StarGift.UniqueGift.resaleOnlyForStars }
-        newsSettings = NewsLoomScreens.settingsBinding
-        newsFeed = NewsLoomScreens.feedBinding
         func binding<T: AnyObject, U>(_ name: String, _ read: @escaping (T) -> U) -> (LoomCall) -> U? { { ($0.host() ?? $0.ownerScreen?.hostObject(name) as T?).map(read) } }
-        func media<T: AnyObject, U: AnyObject>(_ key: String, _ create: @escaping (T) -> U) -> (LoomCall) -> U? {
-            { guard let screen = $0.ownerScreen, let source: T = screen.host() ?? screen.hostObject(key) else { return nil }
-              return screen.hostObject(key + ".catalog") { create(source) } }
-        }
         savedDialogs = {
             let dialogs = chatListViewForLocation(chatListLocation: .savedMessagesChats(peerId: account.peerId), location: .Initial(0, nil), filter: nil, account: account)
             return combineLatest(dialogs, HiddenChatsContext.context(for: account).visibility) |> deliverOnPrepareQueue
@@ -236,9 +145,7 @@ public extension LoomAppDataAccountHooks {
             return ChatListRowItem.dialogFields(peer: item.renderedPeer.peer?._asPeer(), peerId: item.renderedPeer.peerId, messages: item.messages.map { $0._asMessage() },
                                                 renderedPeer: item.renderedPeer, pinned: item.chatListIndex.pinningIndex != nil, muted: item.isMuted, context: context)
         }
-        attachments = AttachmentComposer.draft
         downloads = binding("downloads") { (source: DownloadResources) in (source.entries, source.query, source.bind, { $0.file }, source.attributes, source.status, source.perform) }
-        communityDialogs = binding("communityDialogs") { (d: ChatListUI.CommunityDialogs) in (d.id, d.feed, d.previous, d.cache, d.message, d.peer, { d.admin }, d.remember, { ChatListRowItem.dialogClock }) }
         chatThemes = binding("themes.chat") { (assets: ChatThemeAssets) in assets.binding(LoomAppDataAccountBackend.chatThemeId) }
         moderation = binding("messages.moderation", \GroupMessageSelection.binding)
         composeRich = binding("messages.composeRich") { (draft: RichMessageDraft) in draft.generate }
@@ -254,12 +161,6 @@ public extension LoomAppDataAccountHooks {
         folderLink = binding("folderLink") { (link: FolderLinkBinding) in
             (link.id, link.link, link.included, link.exposed, { ChatListUI.peerCanBeSharedInFolder($0) }, { (link.saved, link.deleted) = ($0, $0 == nil) })
         }
-        channelAdminHost = { [weak context] in context.map(ChannelAdminLoomScreens.host) }
-        foldersHost = { [weak context] in context.map(SidebarLoomScreens.host) }
-        wallpapersHost = { [weak context] in context.map(FeatureLoomScreens.wallpapersHost) }
-        giveawayHost = { [weak context] in context.map(BoostLoomScreens.giveawayHost) }
-        audioPlaylistHost = { [weak context] in context.map(FeatureLoomScreens.audioPlaylistHost) }
-        artwork = media("shareArtwork") { [diceCache = context.diceCache] (surface: QrCard.Session) in LoomShareArtwork(surface.artwork, diceCache.animatedEmojies) }
         starInvoice = binding("starInvoice") { (order: StarsUI.StarInvoice) in (order.source, order.fields, order.subscription, order.load, order.merchant, order.bind, order.pay) }
         premiumOrder = binding("premiumGift") { (order: PremiumGiftOrder) in (order.recipients, order.offers, order.begin, order.finish, order.checkout, order.purchase) }
         paidReaction = binding("paidReaction", \PaidReactionTarget.binding)

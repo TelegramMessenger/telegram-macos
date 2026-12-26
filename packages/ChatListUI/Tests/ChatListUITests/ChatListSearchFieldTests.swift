@@ -7,7 +7,7 @@ import TelegramTheme
 @testable import ChatListUI
 
 final class ChatListSearchFieldTests: XCTestCase {
-    override func setUp() { super.setUp(); UITestBootstrap.install() }
+    override func setUp() { super.setUp(); TestTheme.scaledOnce }
 
     func testTheHeaderSlotIsTheLoomDrawnFieldAroundTheNativeEditor() {
         let field = ChatListSearchField(frame: CGRect(x: 10, y: 0, width: 280, height: 30))

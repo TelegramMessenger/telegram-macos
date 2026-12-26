@@ -286,7 +286,7 @@ final class PeerMediaListSource {
             let resource = RowResource(file.resource.id)
             resources[key] = resource
             guard let source else { return }
-            let status = chatMessageFileStatus(context: context, message: message, file: file, approximateSynchronousValue: false)
+            let status = chatMessageFileStatus(context: context, message: message, file: file)
             let data = source.observe(message.id, file.resource.id, tags == .voiceOrInstantVideo && isUnsent(message), status)
             resource.observation.set((data |> deliverOnMainQueue).start(next: { [weak self, weak resource] status, complete, path in
                 guard let self, let resource else { return }

@@ -20,7 +20,7 @@ final class TypingAfterCustomEmojiTests: XCTestCase {
     }
 
     private func refresh(_ view: PlatformTextEditor) {
-        refreshTextInputAttributes(textView: view, primaryTextColor: .black, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 13, spoilersRevealed: false, availableEmojis: [])
+        refreshTextInputAttributes(textView: view, primaryTextColor: .black, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 13, spoilersRevealed: false)
     }
 
     private func check(_ view: PlatformTextEditor, text: String, emoji: Range<Int>?, line: UInt = #line) {

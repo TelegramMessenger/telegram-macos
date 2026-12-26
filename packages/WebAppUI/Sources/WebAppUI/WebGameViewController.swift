@@ -142,7 +142,7 @@ final class WebGameSession: BrowserPage {
             }
         } else if LockdownMode.effectiveRule(for: .links, scope: .extended) != .allow, request.isLink, let url = request.url {
             guard let window else { return reply(false) }
-            confirmLockdownCategory(for: window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { confirmed in
+            confirmLockdownCategory(for: window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { confirmed in
                 reply(confirmed && LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never)
             }
         } else {

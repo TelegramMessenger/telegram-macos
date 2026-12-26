@@ -23,14 +23,7 @@ final class MaterialEdgeTests: XCTestCase {
     }
 
     private func makeView(_ source: String, theme: LoomTheme = .light) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), context: LoomUIContext(theme: theme, localize: { $0 }), frame: NSRect(x: 0, y: 0, width: 300, height: 200))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        windows.append(window)
-        view.updateNow()
-        return view
+        try mountTestView(testView(source, 300, 200, context: plainContext(theme)), windows: &windows)
     }
 
     private func circle() -> CGImage {

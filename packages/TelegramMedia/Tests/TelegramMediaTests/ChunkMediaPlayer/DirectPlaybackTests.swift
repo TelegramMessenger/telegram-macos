@@ -1,7 +1,5 @@
-#if canImport(AVFoundation)
 import AccountTestSupport
-import AVFoundation
-#endif
+import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -14,7 +12,7 @@ final class DirectPlaybackTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let postbox = try OfflineAccount.database(at: root.path)
-        try body(.init(postbox: postbox, size: size, reference: .standalone(resource: LocalFileMediaResource(fileId: 42)), userLocation: .other, userContentType: .video, statsCategory: .video, fetchAutomatically: false))
+        try body(.init(postbox: postbox, size: size, reference: .standalone(resource: LocalFileMediaResource(fileId: 42)), userLocation: .other, userContentType: .video, fetchAutomatically: false))
     }
 
     func testAnEmptyVoiceMessageDoesNotBlockTheQueueOrRepeat() throws {
@@ -72,7 +70,7 @@ final class DirectPlaybackTests: XCTestCase {
     }
 
     private func makePlayer(_ res: ChunkMediaPlayerV2.SourceDescription.ResourceDescription, sound: Bool = false, autoplay: Bool = false, vol: Float = 0, surface: MediaPlayerSurface = .init()) -> ChunkMediaPlayerV2 {
-        ChunkMediaPlayerV2(params: .init(useV2Reader: true), source: .directFetch(res), video: true, playAutomatically: autoplay, enableSound: sound, volume: vol, playerSurface: surface)
+        ChunkMediaPlayerV2(params: .init(), source: .directFetch(res), video: true, playAutomatically: autoplay, enableSound: sound, volume: vol, playerSurface: surface)
     }
 
     private func bufferingStatuses(for player: ChunkMediaPlayerV2, target: Double, drive: () -> Void) -> [MediaPlayerStatus] {
@@ -93,7 +91,7 @@ final class DirectPlaybackTests: XCTestCase {
             let p = makePlayer(res, sound: true)
             let u = bufferingStatuses(for: p, target: 12) {
                 p.seek(timestamp: 7, play: true); p.pause(); p.pause(); p.play(); p.play()
-                p.togglePlayPause(faded: false); p.seek(timestamp: 7, play: true); p.seek(timestamp: 7, play: nil); p.seek(timestamp: 12, play: nil)
+                p.togglePlayPause(); p.seek(timestamp: 7, play: true); p.seek(timestamp: 7, play: nil); p.seek(timestamp: 12, play: nil)
             }
             XCTAssertEqual(u.map(\.timestamp), [7, 7, 7, 7, 7, 12]); XCTAssertEqual(intents(u), [true, false, true, false, true, true])
 
@@ -130,7 +128,6 @@ final class DirectPlaybackTests: XCTestCase {
         }
     }
 
-    #if canImport(AVFoundation)
     func testDirectFetchLeavesDisplayLayerCreationToTheSurface() throws {
         try withResource(size: 1024) { res in
             let s = MediaPlayerSurface()
@@ -139,10 +136,9 @@ final class DirectPlaybackTests: XCTestCase {
                 XCTAssertTrue(s.layer.sublayers?.first === s.videoLayer)
             }
             let hls = MediaPlayerSurface()
-            withExtendedLifetime(ChunkMediaPlayerV2(params: .init(useV2Reader: true), source: .externalParts(.never()), video: true, enableSound: false, playerSurface: hls)) {
-                XCTAssertTrue(hls.layer.sublayers?.first is AVSampleBufferDisplayLayer)
+            withExtendedLifetime(ChunkMediaPlayerV2(params: .init(), source: .externalParts(.never()), video: true, enableSound: false, playerSurface: hls)) {
+                XCTAssertTrue(hls.layer.sublayers?.first is LoomVideoLayer)
             }
         }
     }
-    #endif
 }

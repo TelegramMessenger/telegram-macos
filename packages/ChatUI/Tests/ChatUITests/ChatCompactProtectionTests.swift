@@ -1,4 +1,4 @@
-import ChatCore; import Foundation
+import Foundation
 import ChatHistoryModel
 import Postbox
 import TelegramCore
@@ -56,7 +56,7 @@ extension ChatHistoryMediaModeTests {
 
                 let attachment = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: bubbleTestEntry(protectedMessage(5, peer: peer, media: zip, protected: protected)), interaction: interaction, presentation: theme))
                 let label = try XCTUnwrap(attachment.finderLabel)
-                XCTAssertEqual(label.linkRuns.contains { ($0.value as? inAppLink)?.link.hasSuffix("finder") == true }, !protected, "finder \(protected)")
+                XCTAssertEqual(label.linkRuns.contains { ($0.value as? String)?.hasSuffix("finder") == true }, !protected, "finder \(protected)")
                 XCTAssertEqual(attachment.parameters.isProtected, protected)
 
                 let fileInfo = MessageGroupInfo(stableId: 9)
@@ -67,7 +67,7 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertEqual(fileAlbum.visualCells.count, 2)
                 XCTAssertTrue(fileAlbum.visualCells.allSatisfy { $0.parameters.isProtected == protected }, "file album \(protected)")
 
-                let textItem = try XCTUnwrap(ChatCompactTextItem(size, entry: cardEntry(protectedMessage(6, peer: peer, media: game, protected: protected)), interaction: interaction, presentation: theme, channelCommentButton: nil))
+                let textItem = try XCTUnwrap(ChatCompactTextItem(size, entry: bubbleTestEntry(protectedMessage(6, peer: peer, media: game, protected: protected), isRead: false), interaction: interaction, presentation: theme, channelCommentButton: nil))
                 _ = textItem.makeSize(460, oldWidth: 0)
                 let layout = try XCTUnwrap(textItem.webpageLayout as? WPMediaLayout, "game \(protected)")
                 let params = try XCTUnwrap(layout.parameters as? ChatFileLayoutParameters)
@@ -143,7 +143,7 @@ extension ChatHistoryMediaModeTests {
             ])
             let message = bubbleMessage(id: 5, flags: [.Incoming], peer: peer, author: peer, media: [file])
             XCTAssertTrue(LockdownContentPolicy.restricts(message))
-            let item = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: cardEntry(message), interaction: interaction, presentation: theme))
+            let item = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme))
             XCTAssertTrue(item.isLockdownPlaceholder)
             XCTAssertFalse(item.drawnStickerPlays)
             XCTAssertNil(item.staticSticker)

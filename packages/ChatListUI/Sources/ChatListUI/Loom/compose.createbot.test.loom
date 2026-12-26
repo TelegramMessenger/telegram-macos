@@ -170,3 +170,9 @@ test "a refused name says why" {
     expect(issueText(usernameIssue(botCandidate("weather-bot", false, [])), false) == "This username is invalid.")
     expect(issueText(["kind": "taken"], false) == "This username is already taken." && issueText(nil, false) == "An error occurred, please try again later.")
 }
+
+test "close button stands inside the rounded corner" {
+    set(botUsername: "", premium: false, configuredEndings: [])
+    expect(element("dismiss").frame.x == 10 && element("dismiss").frame.y == 10)
+    expect(element("dismiss").frame.width == 36 && element("dismiss").frame.height == 36)
+}
