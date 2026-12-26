@@ -60,6 +60,8 @@ packages/TelegramHost/.build/debug/Telegram
 
 On Windows run the script with `python`. It prints where `Telegram.exe` is: SwiftPM can't make the link `.build/debug` there without extra rights. Take the Swift toolchain without assertions, as the engine's README says; the usual one stops while it compiles `TelegramCoreBackend`.
 
+The helpers are built only when their own sources, a library they link, their flags or the compiler changed. `build.py` keeps them with a fingerprint in `.build/helpers` and copies them beside the app. For work on screens, `--only-app` takes them from there without building one, and stops with their names when some are missing or older than their sources.
+
 A PDF file shows its first page on Linux. On Windows only its text is read, and outside the Mac a GIF can't be sent as a film: nothing there writes one.
 
 On Linux, install Tesseract 5 and language data to read text in photos. For English on Debian or Ubuntu, install `tesseract-ocr` and `tesseract-ocr-eng`. Without them the helper can still read QR codes. The Windows package has no such helper yet.

@@ -37,10 +37,10 @@ def contents(path):
     return found
 
 
-def digest(paths, *options):
+def digest(paths, *options, read=None):
     try:
         with ThreadPoolExecutor() as pool:
-            found = [[Path(path).name, files] for path, files in zip(paths, pool.map(contents, paths)) if files]
+            found = [[Path(path).name, files] for path, files in zip(paths, pool.map(read or contents, paths)) if files]
     except (OSError, subprocess.CalledProcessError):
         return ""
     return hashlib.sha256(json.dumps([options, found], sort_keys=True).encode()).hexdigest()
