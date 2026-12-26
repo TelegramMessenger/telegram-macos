@@ -43,16 +43,17 @@ extension AccountMediaTests {
             chat.sendMedias = { media, _, _, _, _, _, _, _, _ in sent.append(media) }
             let screen = try XCTUnwrap(LoomScreens.present("media.preview_sender", context: context, state: ["asMedia": true], native: ["urls": Array(photos.prefix(count)), "interaction": chat])).screen
             defer { LoomDocumentModal.presented.forEach { $0.close() } }
-            func session(_ name: String) -> Value? {
-                guard case let .record(session)? = screen.loomView?.runtime.value(of: "session") else { return nil }
-                return session[name]
+            func field(_ name: String, of value: Value?) -> Value? {
+                guard case let .record(fields)? = value else { return nil }
+                return fields[name]
             }
+            func session(_ name: String) -> Value? { field(name, of: screen.loomView?.runtime.value(of: "session")) }
             func rowsWhenReady() -> [Value] {
                 XCTAssertTrue(AccountPageTestCase.wait { session("ready")?.isTruthy == true && session("isPreparing")?.isTruthy != true }, name)
                 XCTAssertEqual(session("rows")?.text.contains(isAlbum ? "photoSide: 2800" : "pixelWidth: 2800"), true, name)
                 return session("rows")?.asList ?? []
             }
-            let keys = rowsWhenReady().compactMap { $0["key"] }, started = Date()
+            let keys = rowsWhenReady().compactMap { field("key", of: $0) }, started = Date()
             for step in steps + ["send", "send"] {
                 switch step {
                 case "pick": screen.handle("optionPicked", [.string("largePhotos")])
