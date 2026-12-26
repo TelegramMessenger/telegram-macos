@@ -165,11 +165,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 116 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
 | 117 | [@MrMeddox](https://github.com/MrMeddox) | 161 | Regular | 11 | 0 | – |
 | 118 | [@H6Whub](https://github.com/H6Whub) | 156 | Regular | 8 | 0 | 12 |
-| 119 | [@esurvanov](https://github.com/esurvanov) | 151 | Regular | 3 | 1 | – |
-| 120 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 150 | Regular | 4 | 2 | – |
-| 121 | [@Plausha2267](https://github.com/Plausha2267) | 150 | Regular | 4 | 2 | – |
-| 122 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 123 | [@IMBACOD](https://github.com/IMBACOD) | 143 | Contributor | 7 | 0 | – |
+| 119 | [@IMBACOD](https://github.com/IMBACOD) | 153 | Regular | 8 | 0 | – |
+| 120 | [@esurvanov](https://github.com/esurvanov) | 151 | Regular | 3 | 1 | – |
+| 121 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 150 | Regular | 4 | 2 | – |
+| 122 | [@Plausha2267](https://github.com/Plausha2267) | 150 | Regular | 4 | 2 | – |
+| 123 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 124 | [@Gwsq](https://github.com/Gwsq) | 141 | Contributor | 5 | 0 | – |
 | 125 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
 | 126 | [@escloseeysss](https://github.com/escloseeysss) | 139 | Contributor | 7 | 1 | 24 |
