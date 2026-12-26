@@ -248,8 +248,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource {
             return .single(LoomMessageImages.stillSticker(account: self.context.account, reference: .standalone(media: file), scale: scale, pixels: 512))
         }
         let models = LoomChainedImageSource(.prefix(prefix), fallback: backdrops, localTransforms: pipeline.appliesTransforms) { name, size, scale, options, update in
-            if let options { return pipeline.loadImage(name, size: size, scale: scale, options: options, update: update) }
-            return pipeline.loadImage(name, size: size, scale: scale, update: update)
+            pipeline.loadImage(name, size: size, scale: scale, options: options, update: update)
         }
         return GiftLoomImages(owner: self, fallback: models, handles: { _, name in name.hasPrefix("giftCraft:symbol:") }, load: { media, name, _, update in
             media.symbol(name, update: update)

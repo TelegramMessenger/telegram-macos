@@ -104,7 +104,7 @@ final class LinuxFileThumbnails {
                 let request = LinuxThumbnailRequest(uri: uri, mimeType: mimeType, flavor: flavor)
                 let job = Job.service(request, source: source)
                 guard start(job, answer) else { return }
-                let pending = DesktopThumbnailReply<Void> { [self] _ in
+                let pending = PendingLocationRequest<Void> { [self] _ in
                     let finish = takeAnswers(job)
                     work { [self] in
                         guard Self.fileVersion(path) == source else { return finish(nil) }

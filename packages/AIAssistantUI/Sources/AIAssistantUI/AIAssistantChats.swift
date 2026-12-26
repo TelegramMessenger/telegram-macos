@@ -1266,7 +1266,7 @@ final class AIAssistantSidebarSymbols {
     }
 
     func imageSource(fallback: LoomImageSource?) -> LoomImageSource {
-        LoomChainedImageSource(.prefix("sidebar:symbol:"), fallback: fallback, fallbackOptions: .always, forwardsInlineMedia: false) { name, _, _, _, update in
+        LoomChainedImageSource(.prefix("sidebar:symbol:"), fallback: fallback, forwardsInlineMedia: false) { name, _, _, _, update in
             update(self.image(name), false)
             return nil
         }

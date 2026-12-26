@@ -199,8 +199,7 @@ final class WallpaperPickerHost: LoomAppDataHost, LoomBoundLibrary {
         (self.context, selected, source, onComplete) = (context, arguments.native("selected") ?? theme.wallpaper.wallpaper, arguments.native("source") ?? .none, arguments.native("complete"))
         let pipeline = self.pipeline
         self.images = LoomChainedImageSource(.prefix(Self.imagePrefix), fallback: (context as? LoomUIContextProviding)?.loomImages, localTransforms: pipeline.appliesTransforms) { name, size, scale, options, update in
-            if let options { return pipeline.loadImage(name, size: size, scale: scale, options: options, update: update) }
-            return pipeline.loadImage(name, size: size, scale: scale, update: update)
+            pipeline.loadImage(name, size: size, scale: scale, options: options, update: update)
         }
         pipeline.register(Self.imagePrefix) { [weak self] name, size, scale, deliver in self?.loadThumb(name, size: size, scale: scale, deliver: deliver) }
     }

@@ -164,38 +164,13 @@ public final class DesktopSharing: PlatformSharing {
                 guard !cleaned.isEmpty else { continue }
                 result.append(.text(cleaned))
             case let .url(url):
-                guard isAllowedURI(url) else { continue }
+                guard DesktopWorkspace.validExternalURI(from: url) != nil else { continue }
                 result.append(.uri(url))
             case let .file(url):
-                guard isAllowedFileURL(url) else { continue }
+                guard DesktopWorkspace.isLocalFileURL(url, requiresLeadingSlash: !PlatformShareMessage.isWindows) else { continue }
                 result.append(.file(url))
             }
         }
         return result
-    }
-
-    private static func isAllowedURI(_ url: URL) -> Bool {
-        guard let scheme = url.scheme?.lowercased(), !url.absoluteString.contains("%00") else { return false }
-        switch scheme {
-        case "http", "https":
-            return url.host?.isEmpty == false
-        case "mailto", "tel":
-            return URLComponents(string: url.absoluteString)?.percentEncodedPath.isEmpty == false
-        default:
-            return false
-        }
-    }
-
-    private static func isAllowedFileURL(_ url: URL) -> Bool {
-        guard url.isFileURL else { return false }
-        let host = url.host?.lowercased() ?? ""
-        guard host.isEmpty || host == "localhost" else { return false }
-        guard url.user == nil, url.password == nil, url.port == nil, url.query == nil, url.fragment == nil else {
-            return false
-        }
-        #if !os(Windows)
-        guard url.path.unicodeScalars.first == "/" else { return false }
-        #endif
-        return !url.path.isEmpty && !url.path.utf8.contains(0) && !url.absoluteString.contains("%00")
     }
 }

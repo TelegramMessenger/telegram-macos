@@ -2,6 +2,7 @@ import Foundation
 import TelegramCore
 import SwiftSignalKit
 import TelegramTheme
+import TelegramUtils
 import ThemeSettings
 import ColorPalette
 import InputDataUI
@@ -10,7 +11,7 @@ import LoomUI
 import LoomCore
 import PlatformServices
 
-public final class LoomThemeThumbnails: LoomImageSource {
+public final class LoomThemeThumbnails: LoomLayeredImageSource {
     private final class Load {
         let key: String
         let update: (LoomPixelImage?, Bool) -> Void
@@ -42,7 +43,7 @@ public final class LoomThemeThumbnails: LoomImageSource {
     var thumbSource: AppearanceThumbSource = .general
     private var bubbled: Bool { thumbSource == .widget || presentation.bubbled }
     private let context: any AccountContextProtocol
-    private let fallback: LoomImageSource?
+    public let fallback: LoomImageSource?
     private var presentation: TelegramPresentationTheme
     private var themes: [String: ThemeSource] = [:]
     private var loads: [String: [ObjectIdentifier: Load]] = [:]
@@ -87,25 +88,11 @@ public final class LoomThemeThumbnails: LoomImageSource {
         }))
     }
 
-    private static func owns(_ name: String) -> Bool {
-        name.hasPrefix(prefix) && !name.hasPrefix(prefix + "Icon_") && !name.dropFirst(prefix.count).contains(":")
+    public func owns(_ name: String) -> Bool {
+        name.hasPrefix(Self.prefix) && !name.hasPrefix(Self.prefix + "Icon_") && !name.dropFirst(Self.prefix.count).contains(":")
     }
 
-    public func handles(_ name: String) -> Bool {
-        LoomThemeThumbnails.owns(name) || fallback?.handles(name) == true
-    }
-
-    public func appliesTransforms(_ name: String) -> Bool {
-        !LoomThemeThumbnails.owns(name) && fallback?.appliesTransforms(name) == true
-    }
-
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard LoomThemeThumbnails.owns(name) else { return fallback?.loadImage(name, size: size, scale: scale, options: options, update: update) }
-        return loadImage(name, size: size, scale: scale, update: update)
-    }
-
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard LoomThemeThumbnails.owns(name) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
+    public func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let load = Load(key: String(name.dropFirst(LoomThemeThumbnails.prefix.count)), update: update)
         let id = ObjectIdentifier(load)
         loads[load.key, default: [:]][id] = load

@@ -351,7 +351,7 @@ enum ChatLoomDrawnRich {
     }
 }
 
-public final class ChatLoomDrawnRichImages: LoomImageSource {
+public final class ChatLoomDrawnRichImages: LoomLayeredImageSource {
     public static let avatarPrefix = "chatrichavatar:"
 
     private struct Avatar {
@@ -370,7 +370,7 @@ public final class ChatLoomDrawnRichImages: LoomImageSource {
     }()
 
     private let account: Account
-    private let fallback: LoomImageSource?
+    public let fallback: LoomImageSource?
     private let themed = ThemedImages()
 
     public init(account: Account, fallback: LoomImageSource?) {
@@ -378,7 +378,11 @@ public final class ChatLoomDrawnRichImages: LoomImageSource {
         self.fallback = fallback
     }
 
-    private func imageSource(for name: String) -> LoomImageSource? {
+    public func owns(_ name: String) -> Bool {
+        name.hasPrefix(Self.avatarPrefix) || ChatLoomDrawnGeneratedImages.handles(name) || ChatLoomDrawnInvoiceImages.handles(name)
+    }
+
+    public func below(_ name: String) -> LoomImageSource? {
         name.hasPrefix(ChatLoomDrawnWebpage.imagePrefix) ? webpageImages : fallback
     }
 
@@ -394,36 +398,12 @@ public final class ChatLoomDrawnRichImages: LoomImageSource {
         return "\(prefix)_\(ChatLoomDrawnWebpage.messageToken(message))_\(peer.id.toInt64())_\(photo)"
     }
 
-    public func handles(_ name: String) -> Bool {
-        name.hasPrefix(Self.avatarPrefix) || ChatLoomDrawnGeneratedImages.handles(name) || ChatLoomDrawnInvoiceImages.handles(name)
-            || imageSource(for: name)?.handles(name) == true
-    }
-
-    public func appliesTransforms(_ name: String) -> Bool {
-        !name.hasPrefix(Self.avatarPrefix) && !ChatLoomDrawnGeneratedImages.handles(name) && !ChatLoomDrawnInvoiceImages.handles(name)
-            && imageSource(for: name)?.appliesTransforms(name) == true
-    }
-
-    public func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-        fallback?.inlineMedia(id, size: size, tint: tint)
-    }
-
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        if ChatLoomDrawnGeneratedImages.handles(name) || ChatLoomDrawnInvoiceImages.handles(name) || name.hasPrefix(Self.avatarPrefix) {
-            return loadImage(name, size: size, scale: scale, update: update)
-        }
-        guard let source = imageSource(for: name) else { return nil }
-        return source.appliesTransforms(name) ? source.loadImage(name, size: size, scale: scale, options: options, update: update)
-            : source.loadImage(name, size: size, scale: scale, update: update)
-    }
-
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if ChatLoomDrawnGeneratedImages.handles(name) {
             update(ChatLoomDrawnGeneratedImages.image(name), false)
             return nil
         }
         if ChatLoomDrawnInvoiceImages.handles(name) { return ChatLoomDrawnInvoiceImages.load(name, account: account, update: update) }
-        guard name.hasPrefix(Self.avatarPrefix) else { return imageSource(for: name)?.loadImage(name, size: size, scale: scale, update: update) }
         guard let avatar = Self.avatars[name] else {
             update(nil, false)
             return nil

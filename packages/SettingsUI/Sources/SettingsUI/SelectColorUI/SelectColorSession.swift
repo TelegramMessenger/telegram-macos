@@ -979,7 +979,7 @@ private func SelectColorPurchaseImages(session: SelectColorSession?, fallback: L
             update(nil, false)
             return nil
         }
-        return options.map { images.loadImage(name, size: size, scale: scale, options: $0, update: update) } ?? images.loadImage(name, size: size, scale: scale, update: update)
+        return images.loadImage(name, size: size, scale: scale, options: options, update: update)
     }
 }
 

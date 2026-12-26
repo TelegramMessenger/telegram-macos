@@ -228,7 +228,7 @@ enum ChatLoomDrawnTextPainter {
     }
 }
 
-public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
+public final class ChatLoomDrawnInlineEmoji: LoomLayeredImageSource {
     private enum Source {
         case emoji(TextInputTextCustomEmojiAttribute, textColor: PlatformColor, policy: LottiePlayPolicy, checkStatus: Bool)
         case avatar(EnginePeer)
@@ -248,7 +248,7 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
     private static let lock = NSLock()
 
     private weak var context: (any AccountContextProtocol)?
-    private var fallback: LoomImageSource?
+    public private(set) var fallback: LoomImageSource?
     private lazy var pipeline: LoomImagePipeline = {
         let pipeline = LoomImagePipeline()
         pipeline.register(Self.qualifiedImagePrefix) { [weak self] name, size, scale, deliver in
@@ -356,26 +356,10 @@ public final class ChatLoomDrawnInlineEmoji: LoomImageSource {
         return sources[id] != nil
     }
 
-    public func handles(_ name: String) -> Bool {
-        name.hasPrefix(Self.qualifiedImagePrefix) || fallback?.handles(name) == true
-    }
+    public func owns(_ name: String) -> Bool { name.hasPrefix(Self.qualifiedImagePrefix) }
 
-    public func appliesTransforms(_ name: String) -> Bool {
-        !name.hasPrefix(Self.qualifiedImagePrefix) && fallback?.appliesTransforms(name) == true
-    }
-
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        if name.hasPrefix(Self.qualifiedImagePrefix) {
-            return pipeline.loadImage(name, size: size, scale: scale, update: update)
-        }
-        return fallback?.loadImage(name, size: size, scale: scale, update: update)
-    }
-
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        if name.hasPrefix(Self.qualifiedImagePrefix) {
-            return pipeline.loadImage(name, size: size, scale: scale, options: options, update: update)
-        }
-        return fallback?.loadImage(name, size: size, scale: scale, options: options, update: update)
+    public func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+        pipeline.loadImage(name, size: size, scale: scale, options: options, update: update)
     }
 
     private func loadStatic(_ name: String, size: CGSize, scale: CGFloat, deliver: @escaping LoomImagePipeline.Deliver) -> (() -> Void)? {

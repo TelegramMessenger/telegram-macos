@@ -139,7 +139,7 @@ public final class AppearanceAssets: LoomBoundLibrary {
         let dock = LoomDockIcons()
         let fallback = (context as? LoomUIContextProviding)?.loomImages
         self.dock = dock
-        self.thumbnails = LoomThemeThumbnails(context: context, presentation: theme, fallback: LoomChainedImageSource(.prefix("appearance."), fallback: fallback, fallbackOptions: .always, forwardsInlineMedia: false, localTransforms: { name in
+        self.thumbnails = LoomThemeThumbnails(context: context, presentation: theme, fallback: LoomChainedImageSource(.prefix("appearance."), fallback: fallback, forwardsInlineMedia: false, localTransforms: { name in
             name.hasPrefix(LoomDockIcons.prefix) || fallback?.appliesTransforms(name) == true
         }) { name, _, scale, _, update in dock.load(name, scale: scale, update: update) })
         self.preview = AppearancePreviewRows(context: context)

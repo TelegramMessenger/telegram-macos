@@ -274,8 +274,8 @@ final class StartPages {
     }
 
     private func snapshot(_ screen: LoomPresentable) -> [Value] {
-        Self.documents(in: screen).filter { $0.window != nil }.flatMap { view in
-            view.inspectionRows().filter { $0["visible"] as? Bool == true }.map { row in
+        Self.documents(in: screen).filter { $0.window != nil }.flatMap { view -> [Value] in
+            view.inspectionRows().filter { $0["visible"] as? Bool == true }.map { row -> Value in
                 Value.string(["kind", "id", "text", "value", "selected", "focused", "disabled"].map { String(describing: row[$0]) }.joined(separator: "|"))
             } + view.runtime.document.state.map { view.runtime.value(of: $0.name) ?? .null }
         }

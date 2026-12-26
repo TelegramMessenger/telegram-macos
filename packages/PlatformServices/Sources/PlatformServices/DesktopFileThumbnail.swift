@@ -23,31 +23,3 @@ package struct DesktopFileThumbnail {
         return PlatformImage(width: image.width, height: image.height, scale: isReduced(longest) ? fit : max(scale, fit), storage: image.storage)
     }
 }
-
-package final class DesktopThumbnailReply<Value> {
-    private let lock = NSLock()
-    private var completion: ((Value) -> Void)?
-    private var observations: [PlatformObservation] = []
-
-    package init(_ completion: @escaping (Value) -> Void) { self.completion = completion }
-
-    package var isFinished: Bool { lock.withLock { completion == nil } }
-
-    package func keep(_ observation: PlatformObservation) {
-        let kept = lock.withLock {
-            guard completion != nil else { return false }
-            observations.append(observation)
-            return true
-        }
-        if !kept { observation.cancel() }
-    }
-
-    package func finish(_ value: Value) {
-        let (send, kept) = lock.withLock {
-            defer { (completion, observations) = (nil, []) }
-            return (completion, observations)
-        }
-        kept.forEach { $0.cancel() }
-        send?(value)
-    }
-}

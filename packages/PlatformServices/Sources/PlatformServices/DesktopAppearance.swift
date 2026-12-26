@@ -43,17 +43,11 @@ open class DesktopAppearance<Accent: Equatable>: PlatformAppearanceSource {
             state = next
             let notifyAppearance = next.effectiveAppearance != previous.effectiveAppearance || next.accent != previous.accent
             let notifyDisplay = next.reduceMotion != previous.reduceMotion || next.reduceTransparency != previous.reduceTransparency
-            return observers.entries.compactMap { id, observer in
-                (observer.channel == .appearance && notifyAppearance) || (observer.channel == .displayOptions && notifyDisplay) ? id : nil
-            }.sorted()
+            return observers.matching { $0.channel == .appearance ? notifyAppearance : notifyDisplay }
         }
         guard !ids.isEmpty else { return nil }
         return { [weak self] in
-            self?.deliver { [weak self] in
-                for id in ids { self?.notify(id) }
-            }
+            self?.deliver { [weak self] in self?.observers.deliver(ids) { $0.handler() } }
         }
     }
-
-    private func notify(_ id: UInt64) { lock.withLock { observers.entries[id]?.handler }?() }
 }

@@ -16,13 +16,13 @@ import TelegramUtils
 public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
     private let context: any AccountContextProtocol
     private let chat: StickersPanelChat
-    private let lifecycle = EmojiesDataLifecycle()
+    private let lifecycle: EmojiesDataLifecycle
     private var requests = DisposableDict<String>()
     private var gifFiles = GifPickerFiles<TelegramMediaFile>()
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let chat: StickersPanelChat = arguments.native("chat") else { return nil }
-        (self.context, self.chat) = (context, chat)
+        (self.context, self.chat, lifecycle) = (context, chat, EmojiesDataLifecycle(timeout: arguments.native("releaseDelay")))
     }
 
     deinit {
@@ -37,7 +37,7 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
             return {}
         }
         guard case .savedGifs(true) = request.fields else {
-            update(["items": []])
+            update(.null)
             return {}
         }
         let saved = PickerEmojiData.orderedMedia(context.account.postbox, listId: Namespaces.OrderedItemList.CloudRecentGifs)
@@ -100,9 +100,9 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
         lifecycle.attach(release: { [weak self, weak screen] in
             self?.request("", nil)
             self?.gifFiles.release()
-            screen?.set("released", true)
+            screen?.handle("released", [true])
         }, rebuild: { [weak self, weak screen] in
-            screen?.set("released", false)
+            screen?.handle("released", [false])
             DispatchQueue.main.async { [weak self] in self?.lifecycle.didApplyTransition() }
         })
         screen.onEvent = { [weak self, weak screen] event, args in

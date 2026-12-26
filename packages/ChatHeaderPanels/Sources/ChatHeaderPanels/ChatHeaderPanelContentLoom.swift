@@ -18,7 +18,7 @@ import TelegramTheme
 import TelegramUtils
 import PlatformServices; import Colors
 
-final class ChatHeaderPanelContentImages: LoomImageSource {
+final class ChatHeaderPanelContentImages: LoomLayeredImageSource {
     let named = ChatHeaderClusterImages()
     let media: LoomMediaImages
     var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
@@ -29,25 +29,8 @@ final class ChatHeaderPanelContentImages: LoomImageSource {
         self.context = context
     }
 
-    func handles(_ name: String) -> Bool {
-        named.handles(name) || media.handles(name)
-    }
-
-    func appliesTransforms(_ name: String) -> Bool {
-        !named.handles(name) && media.appliesTransforms(name)
-    }
-
-    private func source(for name: String) -> LoomImageSource {
-        named.handles(name) ? named : media
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        source(for: name).loadImage(name, size: size, scale: scale, update: update)
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        source(for: name).loadImage(name, size: size, scale: scale, options: options, update: update)
-    }
+    var fallback: LoomImageSource? { media }
+    func below(_ name: String) -> LoomImageSource? { named.handles(name) ? named : media }
 
     var inline: [String: (CGSize, LoomColor) -> LoomInlineMedia?] = [:]
 

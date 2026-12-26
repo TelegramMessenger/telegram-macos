@@ -8,8 +8,9 @@ import TelegramTheme
 import LoomCore
 import LoomUI
 import PlatformServices
+import TelegramUtils
 
-public final class LoomMediaImages: LoomImageSource {
+public final class LoomMediaImages: LoomLayeredImageSource {
     public struct Item {
         public let media: Media
         public let dimensions: CGSize?
@@ -88,7 +89,7 @@ public final class LoomMediaImages: LoomImageSource {
     }
 
     public static let prefix = loomMediaImagePrefix
-    private let fallback: LoomImageSource?
+    public let fallback: LoomImageSource?
     private let itemForKey: ((String) -> Item?)?
     private var items: [String: Item] = [:]
     private var loads: [String: [ObjectIdentifier: Load]] = [:]
@@ -131,37 +132,12 @@ public final class LoomMediaImages: LoomImageSource {
         for key in keys { items[key] = nil }
     }
 
-    public func handles(_ name: String) -> Bool {
-        name.hasPrefix(LoomMediaImages.prefix) || fallback?.handles(name) == true
-    }
+    public func owns(_ name: String) -> Bool { name.hasPrefix(LoomMediaImages.prefix) }
+    public func ownSize(_ name: String, scale: CGFloat) -> CGSize? { nil }
 
-    public func appliesTransforms(_ name: String) -> Bool {
-        name.hasPrefix(LoomMediaImages.prefix) || fallback?.appliesTransforms(name) == true
-    }
+    public func appliesTransforms(_ name: String) -> Bool { owns(name) || fallback?.appliesTransforms(name) == true }
 
-    public func drawsRowThumbInWindowSpace(_ name: String) -> Bool {
-        !name.hasPrefix(LoomMediaImages.prefix) && fallback?.drawsRowThumbInWindowSpace(name) == true
-    }
-
-    public func imageSize(_ name: String, scale: CGFloat) -> CGSize? {
-        guard !name.hasPrefix(LoomMediaImages.prefix) else { return nil }
-        return fallback?.imageSize(name, scale: scale)
-    }
-
-    public func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-        fallback?.inlineMedia(id, size: size, tint: tint)
-    }
-
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard name.hasPrefix(LoomMediaImages.prefix) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
-        return loadImage(name, size: size, scale: scale, options: LoomImageOptions(), update: update)
-    }
-
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard name.hasPrefix(LoomMediaImages.prefix) else {
-            guard let fallback = fallback else { return nil }
-            return fallback.appliesTransforms(name) ? fallback.loadImage(name, size: size, scale: scale, options: options, update: update) : fallback.loadImage(name, size: size, scale: scale, update: update)
-        }
+    public func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let key = String(name.dropFirst(LoomMediaImages.prefix.count))
         let load = Load(key: key, size: size, scale: scale, options: options, update: update)
         let id = ObjectIdentifier(load)

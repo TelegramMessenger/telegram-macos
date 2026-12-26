@@ -11,11 +11,11 @@ import TelegramUtils
 import Colors; import FoundationUtils
 import ThemeSettings
 
-final class AvatarPatternLoomImages: LoomImageSource {
+final class AvatarPatternLoomImages: LoomLayeredImageSource {
     static let prefix = "avatarPattern:"
 
     private let account: Account
-    private let fallback: LoomImageSource?
+    let fallback: LoomImageSource?
     var patterns: [String: Wallpaper] = [:]
 
     init(account: Account, fallback: LoomImageSource? = nil) {
@@ -23,29 +23,9 @@ final class AvatarPatternLoomImages: LoomImageSource {
         self.fallback = fallback
     }
 
-    func handles(_ name: String) -> Bool {
-        name.hasPrefix(Self.prefix) || fallback?.handles(name) == true
-    }
+    func owns(_ name: String) -> Bool { name.hasPrefix(Self.prefix) }
 
-    func appliesTransforms(_ name: String) -> Bool {
-        name.hasPrefix(Self.prefix) ? false : fallback?.appliesTransforms(name) ?? false
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard name.hasPrefix(Self.prefix) else {
-            return fallback?.loadImage(name, size: size, scale: scale, options: options, update: update)
-        }
-        return loadImage(name, size: size, scale: scale, update: update)
-    }
-
-    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-        fallback?.inlineMedia(id, size: size, tint: tint)
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard name.hasPrefix(Self.prefix) else {
-            return fallback?.loadImage(name, size: size, scale: scale, update: update)
-        }
+    func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let parts = name.dropFirst(Self.prefix.count).split(separator: ":", maxSplits: 2)
         guard parts.count == 3, let cell = Int(parts[1]), cell > 0, let wallpaper = patterns[String(parts[2])], case let .file(_, file, _, _, _) = wallpaper, size.width > 0, size.height > 0 else {
             update(nil, false)
