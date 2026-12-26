@@ -49,6 +49,10 @@
     "forBoth": false
   },
   "scenarios": {
+    "short": {
+      "width": 256,
+      "height": 390
+    },
     "color": {
       "state": {
         "mode": "color"
