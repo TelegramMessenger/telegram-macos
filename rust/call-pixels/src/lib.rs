@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod backdrop;
 mod block;
 mod boxes;
 mod colors;
@@ -7,6 +8,7 @@ mod paint;
 mod plane;
 mod turn;
 
+pub use backdrop::Backdrop;
 pub use plane::Plane;
 pub use turn::Turn;
 
