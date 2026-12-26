@@ -211,7 +211,8 @@ def bundle_stamp(folder):
     members = sorted(str(file.relative_to(folder)) for bundle in resource_bundles(folder) for file in (bundle, *bundle.rglob("*")))
     programs = sorted((package, name) for package, names in HELPERS.items() for name in names)
     if SYSTEM == "Windows":
-        programs = [(package, name, stamp.saved(folder.parent / name)) for package, name in programs]
+        # Older Windows caches included products no longer declared by any helper.
+        programs = ("declared", [(package, name, stamp.saved(folder.parent / name)) for package, name in programs])
     return stamp.digest([], programs, members)
 
 
@@ -234,7 +235,7 @@ def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers"):
     for script, name, sources, inside in HELPER_LIBRARIES:
         rust_library(script, name, sources, inside=inside)
     build_ffmpeg(jobs)
-    declared = set() if SYSTEM == "Linux" else None
+    declared = set() if SYSTEM in ("Linux", "Windows") else None
     anyway = []
     known, usable, folders = fingerprints(LinkedSources(bundles=declared)), bundles_ready(ready), set()
     bundles = ready / "bundles"
