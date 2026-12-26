@@ -1,4 +1,7 @@
+import ChatModeTypes
 import Foundation
+import InlineStickerLayer
+import LocalAnimations
 import PlatformServices
 import SceneSimulation
 import FoundationUtils
@@ -176,13 +179,13 @@ public final class CustomReactionEffect {
                 return .single(nil)
             }
         } |> map { data in
-            guard let data = data ?? SceneEffectsHooks.customReactionFallbackData() else {
+            guard let data = data ?? LocalAnimatedSticker.custom_reaction.data else {
                 return nil
             }
             return LottieAnimation(compressed: data, key: .init(key: .bundle("custom_\(arc4random64())"), size: size, backingScale: System.backingScale.animationScale, fitzModifier: nil), cachePurpose: .none, playPolicy: .onceEnd)
         } |> deliverOnMainQueue
 
-        let fileSignal = SceneEffectsHooks.loadCustomReactionFileAndAnimation(context, fileId, size)
+        let fileSignal = Self.loadFileAndAnimation(context: context, fileId: fileId, size: size)
         disposable.set((combineLatest(signal, fileSignal) |> deliverOnMainQueue).start(next: { [weak self] animation, file in
             guard let self, let statusFile = file.0 else {
                 return
@@ -213,9 +216,36 @@ public final class CustomReactionEffect {
             strike.prepare(context: context, fileId: fileId, file: file)
             return strike
         case "reaction.emoji":
-            return Hosts.current.sizedLayer(SceneEffectsHooks.inlineStickerContent(context, fileId, file))
+            return Hosts.current.sizedLayer(Self.inlineStickerContent(context: context, fileId: fileId, file: file))
         default:
             return nil
+        }
+    }
+
+    static func loadFileAndAnimation(context: any AccountContextProtocol, fileId: Int64, size: CGSize) -> Signal<(TelegramMediaFile?, LottieAnimation?), NoError> {
+        context.inlinePacksContext.load(fileId: fileId) |> mapToSignal { file in
+            guard let file, let emoji = file.customEmojiText else { return .single((file, nil)) }
+            return context.reactions.stateValue
+            |> take(1) |> mapToSignal { value in
+                guard let animation = value?.reactions.first(where: { $0.value == .builtin(emoji) })?.aroundAnimation?._parse() else {
+                    return .single((file, nil))
+                }
+                return context.account.postbox.mediaBox.resourceData(animation.resource)
+                |> take(1)
+                |> map { data in
+                    guard data.complete, let bytes = data.read() else { return (file, nil) }
+                    let key = LottieAnimationEntryKey(key: .bundle("_status_effect_\(animation.fileId.id)"), size: size, backingScale: System.backingScale.animationScale, mirror: false)
+                    return (file, LottieAnimation(compressed: bytes, key: key, cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd))
+                }
+            }
+        }
+    }
+
+    static func inlineStickerContent(context: any AccountContextProtocol, fileId: Int64, file: TelegramMediaFile?) -> LayerContent {
+        .init { size in
+            let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, checkStatus: true)
+            sticker.isPlayable = true
+            return sticker
         }
     }
 
@@ -235,7 +265,7 @@ public final class CustomReactionEffect {
 private extension ParticleStage {
     func prepare(context: any AccountContextProtocol, fileId: Int64, file: TelegramMediaFile?) {
         onLayout = { [weak self] size in
-            let sticker = SceneEffectsHooks.inlineStickerContent(context, fileId, file)
+            let sticker = CustomReactionEffect.inlineStickerContent(context: context, fileId: fileId, file: file)
             self?.burst(.strike, size: size) { particle, sprite in Self.fill(sprite, with: sticker, size: particle.size) }
         }
     }

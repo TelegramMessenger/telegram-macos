@@ -1,4 +1,5 @@
 import AppAnalytics; import ChatModeTypes
+import FeatureNavigation
 import InputDataUI
 import LoomCore
 import Foundation; import FoundationUtils
@@ -131,7 +132,9 @@ final class LocationMapControl: LoomHostedControl {
         super.init(host)
         map.onEvent = { [weak self] in self?.handle($0) }
         layout = map.host.observeLayout { [weak self] in self?.mapFrameChanged() }
-        requestDisposable.set((requestUserLocation() |> deliverOnMainQueue).start(next: { [weak self] _ in self?.map.showsUserLocation = true }, error: { [weak self] _ in self?.reportDenied(request: true) }))
+        requestDisposable.set((requestUserLocation() |> deliverOnMainQueue).start(next: { [weak self] result in
+            if case .success = result { self?.map.showsUserLocation = true } else { self?.reportDenied(request: true) }
+        }))
     }
     deinit { layout?.cancel(); requestDisposable.dispose(); handlerWindow?.removeAllHandlers(for: self) }
 

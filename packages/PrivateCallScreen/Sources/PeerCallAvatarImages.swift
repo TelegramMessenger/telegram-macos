@@ -1,8 +1,8 @@
 import Foundation; import LoomCore
+import InputDataUI
 import Postbox
 import TelegramCore
 import LoomUI
-import FeatureNavigation
 
 protocol PeerCallAvatarImages: LoomImageSource {
     func update(_ peers: [Peer])
@@ -11,18 +11,18 @@ protocol PeerCallAvatarImages: LoomImageSource {
 
 final class PeerCallLoomAvatar: PeerCallAvatarImages {
     private let account: () -> Account?
-    private var current: (id: AccountRecordId, avatars: any FeaturePeerAvatarSource)?
+    private var current: (id: AccountRecordId, avatars: any LoomPeerAvatarSource)?
 
     init(account: @escaping () -> Account?) {
         self.account = account
     }
 
-    private var avatars: (any FeaturePeerAvatarSource)? {
+    private var avatars: (any LoomPeerAvatarSource)? {
         guard let account = account() else { return nil }
         if let current, current.id == account.id {
             return current.avatars
         }
-        let avatars = FeaturePeerAvatars.make(account: account, fallback: nil)
+        let avatars = LoomPeerAvatars.make(account: account, fallback: nil)
         current = (account.id, avatars)
         return avatars
     }
@@ -32,7 +32,7 @@ final class PeerCallLoomAvatar: PeerCallAvatarImages {
     }
 
     func imageName(_ peerId: PeerId) -> String {
-        FeaturePeerAvatars.name(peerId)
+        LoomPeerAvatars.name(peerId)
     }
 
     func handles(_ name: String) -> Bool {

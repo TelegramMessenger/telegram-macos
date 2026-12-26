@@ -1,6 +1,7 @@
 import PlatformServices
 import ColorPalette
 import Foundation
+import InlineStickerLayer
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -26,14 +27,14 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
     private var pickers: [String: LoomScreenHost] = [:]
     private var pickerChanged: [String: (Value) -> Void] = [:]
     let images: AvatarPatternLoomImages
-    private let premiumPreview: (any AvatarEditorStickerPremiumPreview)?
+    private let premiumPreview: StickerPremiumPreview
     private let wallpapersDisposable = MetaDisposable()
     private weak var screen: LoomScreenController?
 
     init(context: any AccountContextProtocol, videoSignal: @escaping (MediaObjectToAvatar) -> Void) {
         self.context = context
         self.videoSignal = videoSignal
-        self.premiumPreview = AppActions.perform(.avatarEditorMakeStickerPremiumPreview, context) ?? nil
+        self.premiumPreview = StickerPremiumPreview(account: context.account)
         self.images = AvatarPatternLoomImages(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
         var swatches: [Value] = []
         for index in 0 ..< 7 {
@@ -96,12 +97,12 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
 
     var layers: LoomHostedLayerFactory {
         { [weak self] element in
-            guard let self, let preview = self.premiumPreview else { return nil }
+            guard let self else { return nil }
             let name = element.style.image
             if name.hasPrefix(Self.stickerPrefix) {
-                return self.resolveFile(String(name.dropFirst(Self.stickerPrefix.count))).map { preview.stickerLayer(file: $0) }
+                return self.resolveFile(String(name.dropFirst(Self.stickerPrefix.count))).map { self.premiumPreview.stickerLayer(file: $0) }
             }
-            return preview.hostedLayer(for: element)
+            return self.premiumPreview.hostedLayer(for: element)
         }
     }
 
@@ -129,8 +130,8 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
             "event": .string(event),
             "file": fileRecord(file),
         ]
-        if event == "premium", let preview = premiumPreview?.rawRecord(file: file, width: Self.premiumPreviewWidth, dark: theme.colors.isDark) {
-            fields["preview"] = preview
+        if event == "premium" {
+            fields["preview"] = premiumPreview.rawRecord(file: file, width: Self.premiumPreviewWidth, dark: theme.colors.isDark)
         }
         pickerChanged[kind]?(.record(fields))
     }

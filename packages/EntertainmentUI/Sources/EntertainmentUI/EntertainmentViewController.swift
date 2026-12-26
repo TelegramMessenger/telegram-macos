@@ -13,6 +13,7 @@ import TelegramTheme
 import TelegramUtils
 import TelegramMedia
 import ChatModeTypes
+import InlineStickerLayer
 import InputDataUI
 import LoomCore
 import LoomTelegram

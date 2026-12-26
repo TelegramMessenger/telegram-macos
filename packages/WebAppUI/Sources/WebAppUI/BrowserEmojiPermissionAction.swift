@@ -1,5 +1,6 @@
 import PlatformServices
 import Foundation
+import InAppSettings
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -89,7 +90,7 @@ final class BrowserEmojiPermissionAction {
                 return
             }
             startStep(.saving, signal: {
-                updateWebAppPermissionsStateInteractively(context: self.context, peerId: self.bot.id) { current in
+                updateWebAppPermissionsStateInteractively(postbox: self.context.account.postbox, peerId: self.bot.id) { current in
                     WebAppPermissionsState(location: current?.location, emojiStatus: .init(isRequested: true))
                 } |> deliverOnMainQueue
             }, completed: { [weak self] in

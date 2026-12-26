@@ -1,3 +1,4 @@
+import FeatureNavigation
 import Foundation; import ChatCore
 import HiddenChats
 import InAppSettings
@@ -221,7 +222,9 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
         case let .showSenderBoost(peer):
             guard let id = Int64(peer).map(PeerId.init) else { return call.fail("cancelled") }
             call.complete(combineLatest(queue: .mainQueue(), engine.peers.getChannelBoostStatus(peerId: id), engine.peers.getMyBoostStatus()) |> take(1), value: { [weak self] stats, status in
-                if let self, let stats, let peer = images?.peer(id), let screen { AppActions.perform(.featureShowBoostInfo, context, (bestWindow(context, screen), peer, stats, status, .story, nil)) }
+                if let self, let stats, let peer = images?.peer(id), let screen {
+                    LoomScreens.present("boosts.overview", context: context, native: ["peer": peer, "boosts": stats, "myStatus": status as Any, "infoOnly": true, "source": BoostChannelSource.story, "theme": theme], window: bestWindow(context, screen))
+                }
                 return .null
             })
         case .blockedAudience:

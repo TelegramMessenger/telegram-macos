@@ -2,10 +2,7 @@ import Foundation
 import Postbox
 import TelegramCore
 import TelegramContext
-
-public protocol AgentSettingsProviding {
-    var agentSettings: AgentSettingsContext { get }
-}
+import TelegramEngineBackend
 
 extension AgentSettingsContext {
     static func forProfile(_ context: any AccountContextProtocol, _ peer: Peer) -> AgentSettingsContext? {
@@ -23,6 +20,6 @@ extension AgentSettingsContext {
             return false
         }
         guard isAgent else { return nil }
-        return (context as? AgentSettingsProviding)?.agentSettings ?? context.engine.agent.settingsContext()
+        return (context as? any LoomAppDataAccountProviding)?.loomAppData.agentSettings ?? context.engine.agent.settingsContext()
     }
 }

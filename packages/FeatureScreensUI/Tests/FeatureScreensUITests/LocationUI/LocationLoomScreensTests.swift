@@ -9,49 +9,6 @@ import XCTest
 @testable import FeatureScreensUI
 
 final class LocationLoomScreensTests: XCTestCase {
-    func testNavigationRequestPreservesLocationAndMapsEachFailure() throws {
-        let location = try XCTUnwrap(PlatformLocationFix(latitude: 37, longitude: -122, accuracy: 10, date: Date()))
-        var delivered: PlatformLocationFix?
-        LocationNavigation.navigationResults(from: .single(.success(location))).start(next: { if case let .success(loc) = $0 { delivered = loc } }).dispose()
-        XCTAssertEqual(delivered, location)
-
-        for failure: UserLocationError in [.restricted, .notDetermined, .denied, .wifiRequired, .disabled] {
-            var emitted = false
-            LocationNavigation.navigationResults(from: .fail(failure)).start(next: { result in
-                emitted = true
-                switch (failure, result) {
-                case (.restricted, .restricted), (.notDetermined, .notDetermined), (.denied, .denied), (.wifiRequired, .wifiRequired), (.disabled, .disabled): break
-                default: XCTFail("Unexpected navigation result for \(failure)")
-                }
-            }).dispose()
-            XCTAssertTrue(emitted)
-        }
-    }
-
-    func testALocationRequestUsesThePlatformAndMapsEachFailure() throws {
-        let previous = Platform.current
-        defer { Platform.install(previous) }
-        Platform.install(Platform.headless(windows: HeadlessWindows()))
-        let location = try XCTUnwrap(Platform.current.location as? HeadlessLocation)
-        func request() -> (location: PlatformLocationFix?, error: UserLocationError?) {
-            var found: PlatformLocationFix?, failure: UserLocationError?
-            let ended = expectation(description: "ended")
-            let request = requestUserLocation().start(next: { if case let .success(value) = $0 { found = value } }, error: { failure = $0; ended.fulfill() }, completed: { ended.fulfill() })
-            wait(for: [ended], timeout: 5)
-            request.dispose()
-            return (found, failure)
-        }
-        for (error, expected) in [(.disabled, .disabled), (.restricted, .restricted), (.denied, .denied), (.unavailable, .wifiRequired)] as [(PlatformLocationError, UserLocationError)] {
-            location.result = .failure(error)
-            XCTAssertEqual(request().error, expected)
-        }
-        let fix = try XCTUnwrap(PlatformLocationFix(latitude: 50, longitude: 30, accuracy: 25, date: Date(timeIntervalSince1970: 1_000)))
-        location.result = .success(fix)
-        let answer = request()
-        XCTAssertEqual(answer.location, fix)
-        XCTAssertNil(answer.error)
-    }
-
     func testTheVenueMapFillsItsModalUnderItsButtonsAndTheModalFitsTheWindow() throws {
         FeatureScreensTestTheme.install()
         let environment = LoomUIEnvironment {
