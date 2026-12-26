@@ -90,12 +90,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 41 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
 | 42 | [@Asofwar](https://github.com/Asofwar) | 1141 | Legend | 30 | 6 | 227 |
 | 43 | [@yakushevhk](https://github.com/yakushevhk) | 1108 | Legend | 70 | 5 | 243 |
-| 44 | [@TheStalin1](https://github.com/TheStalin1) | 1080 | Legend | 84 | 3 | 58 |
+| 44 | [@TheStalin1](https://github.com/TheStalin1) | 1090 | Legend | 85 | 3 | 58 |
 | 45 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 1069 | Legend | 25 | 11 | 9 |
 | 46 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 47 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
-| 48 | [@ludislav](https://github.com/ludislav) | 990 | Legend | 29 | 7 | 30 |
-| 49 | [@waitmyhomie](https://github.com/waitmyhomie) | 986 | Legend | 29 | 3 | 185 |
+| 48 | [@waitmyhomie](https://github.com/waitmyhomie) | 1024 | Legend | 30 | 3 | 185 |
+| 49 | [@ludislav](https://github.com/ludislav) | 990 | Legend | 29 | 7 | 30 |
 | 50 | [@tkorsi](https://github.com/tkorsi) | 963 | Legend | 18 | 11 | 3 |
 | 51 | [@v0id-core](https://github.com/v0id-core) | 948 | Legend | 48 | 6 | 16 |
 | 52 | [@SrlDnk](https://github.com/SrlDnk) | 899 | Legend | 28 | 6 | – |
