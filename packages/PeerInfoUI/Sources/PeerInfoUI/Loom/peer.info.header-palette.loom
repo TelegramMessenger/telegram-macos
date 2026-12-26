@@ -1,4 +1,4 @@
-let headerLuma = [0.299, 0.587, 0.114]
+import shades from "telegram:colors"
 
 export func headerRGB(value) = [bitAnd(shiftRight(value, 16), 255) / 255.0, bitAnd(shiftRight(value, 8), 255) / 255.0, bitAnd(value, 255) / 255.0, 1.0]
 
@@ -10,20 +10,8 @@ export func headerHex(c) = "#" + headerHexByte(c[0]) + headerHexByte(c[1]) + hea
 
 export func headerInk(c, alpha) = "#" + headerHexByte(c[0]) + headerHexByte(c[1]) + headerHexByte(c[2]) + "@" + str(alpha)
 
-func headerFilterRow(cf, output) {
-    let s = cf.saturation
-    let row = map([0, 1, 2], input => (output == input ? s : 0) + (1 - s) * headerLuma[input])
-    let scale = cf.tint == nil ? 1.0 : bitAnd(shiftRight(cf.tint, 16 - output * 8), 255) / 255.0
-    return cf.tint == nil ? row : map(row, value => value * scale)
-}
-
-func headerFilterChannel(cf, c, output) {
-    let row = headerFilterRow(cf, output)
-    return min(1, max(0, 0 + row[0] * c[0] + row[1] * c[1] + row[2] * c[2]))
-}
-
 export func headerFiltered(cf, c) = cf == nil || (cf.saturation >= 1 && cf.tint == nil) ? c
-    : [headerFilterChannel(cf, c, 0), headerFilterChannel(cf, c, 1), headerFilterChannel(cf, c, 2), c[3]]
+    : shades.filtered(slice(c, 0, 3), cf) + [c[3]]
 
 func headerFilteredInt(cf, value) = headerFiltered(cf, headerRGB(value))
 
@@ -37,30 +25,12 @@ export func headerLightness(c) = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 func headerWithAlpha(c, alpha) = [c[0], c[1], c[2], alpha]
 
 export func headerHSB(c) {
-    let high = max(c[0], max(c[1], c[2]))
-    let low = min(c[0], min(c[1], c[2]))
-    let delta = high - low
-    let saturation = high == 0 ? 0.0 : delta / high
-    let raw = delta == 0 ? 0.0
-        : high == c[0] ? (c[1] - c[2]) / delta
-        : high == c[1] ? 2 + (c[2] - c[0]) / delta
-        : 4 + (c[0] - c[1]) / delta
-    let hue = raw / 6
-    return [hue < 0 ? hue + 1 : hue, saturation, high]
+    let list = shades.hsbSector(c)
+    let hue = list[0] / 6
+    return [hue < 0 ? hue + 1 : hue, list[1], list[2]]
 }
 
-export func headerFromHSB(hue, saturation, brightness, alpha) {
-    let h = (hue >= 1 ? 0.0 : hue) * 6
-    let sector = floor(h)
-    let f = h - sector
-    let p = brightness * (1 - saturation)
-    let q = brightness * (1 - saturation * f)
-    let t = brightness * (1 - saturation * (1 - f))
-    let v = brightness
-    let rgb = sector == 0 ? [v, t, p] : sector == 1 ? [q, v, p] : sector == 2 ? [p, v, t]
-        : sector == 3 ? [p, q, v] : sector == 4 ? [t, p, v] : [v, p, q]
-    return [rgb[0], rgb[1], rgb[2], alpha]
-}
+export func headerFromHSB(hue, saturation, brightness, alpha) = shades.rgbFromHSB(hue >= 1 ? 0 : hue, saturation, brightness) + [alpha]
 
 func headerOverlayChannel(channel, blend) {
     let value = channel < 0.5 ? 2 * channel * blend : 1 - 2 * (1 - channel) * (1 - blend)

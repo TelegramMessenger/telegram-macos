@@ -503,6 +503,12 @@ test "keeps consecutive measured post and placeholder rows at the same offsets" 
     expect(element("news_row_104").frame.y - element("news_row_103").frame.y == 126)
 }
 
+test "colors the icon of an active post action" {
+    expect(newsActionIcon("msg_emoji_like", false, "accent") == "theme:msg_emoji_like:grayIcon")
+    expect(newsActionIcon("msg_emoji_like", true, "accent") == "theme:msg_emoji_like:accent")
+    expect(newsActionIcon("msg_emoji_dislike", true, "red") == "theme:msg_emoji_dislike:red")
+}
+
 test "formats compact counts identically to Swift base fixtures" {
     set(rows: [
         ["key": 201, "kind": "post", "mode": "expanded", "height": 100, "width": 600, "reader": true, "x": ["nameH": 18, "columnW": 526, "bar": ["motion": false], "actions": ["y": 40, "comments": true, "commentCount": nil, "forward": true, "forwards": 0, "views": -5, "feedback": false, "liked": false]]],

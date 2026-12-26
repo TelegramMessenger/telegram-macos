@@ -64,9 +64,12 @@ skins:
               - 'packages/SettingsUI/Sources/SettingsUI/Skin*.swift'
               - 'packages/LoomNative/Sources/LoomNative/Loom/*.loom'
               - 'tools/skins/*'
+              - 'tools/lint-loom-check*'
               - .gitlab-ci.yml
     script:
         - tools/loom/loom --print-bin-path
+        - python3 -B tools/tests/test_lint_loom_check.py
+        - python3 -B tools/lint-loom-check --ci
         - python3 -B skins/pack.py --official --check
         - python3 -B skins/check.py .ci-build-logs/skins
         - tools/skins/verify --out .ci-build-logs/skins/verify

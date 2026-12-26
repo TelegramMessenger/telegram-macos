@@ -1,3 +1,4 @@
+import PlatformServices
 import XCTest
 import AppKit
 @testable import DocumentXPC
@@ -60,11 +61,11 @@ final class DocumentValidationTests: XCTestCase {
     func testPoisonRemainsTerminalAcrossReload() throws {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: path) }
-        var policy = DocumentFailurePolicy(file: path)
+        let policy = FailureLedger(file: path)
         policy.record(Data(repeating: 7, count: 32))
         XCTAssertTrue(policy.contains(Data(repeating: 7, count: 32)))
         XCTAssertFalse(policy.contains(Data(repeating: 8, count: 32)))
-        XCTAssertTrue(DocumentFailurePolicy(file: path).contains(Data(repeating: 7, count: 32)))
+        XCTAssertTrue(FailureLedger(file: path).contains(Data(repeating: 7, count: 32)))
     }
 
     func testSixKDisplayedImageRetainsFullResolutionRecognition() {

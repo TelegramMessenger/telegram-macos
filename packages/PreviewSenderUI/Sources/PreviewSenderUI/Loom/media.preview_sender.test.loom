@@ -649,6 +649,7 @@ test "send dialog keeps sending choices above toggles and hides caption placemen
     expect(count(dialogMenuItems(false)) == 5)
     expect(dialogMenuItems(false)[0].id == "silent")
     expect(!dialogLargePhoto(["attachment": ["image": true, "pixelWidth": 1280, "pixelHeight": 800]]))
+    expect(dialogLargePhoto(["album": true, "photoSide": 1281]) && !dialogLargePhoto(["album": true, "photoSide": 1280]))
     expect(count(dialogEditItems("p", attachmentActions(["image": true, "deletable": true], 0, 1))) == 3)
     expect(dialogEditItems("p", attachmentActions(["image": true, "deletable": true], 0, 1))[1].title == "Edit Image")
     handle("editPicked", args: [dialogEditItems("p", attachmentActions(["image": true, "deletable": true], 0, 1))[0].id])

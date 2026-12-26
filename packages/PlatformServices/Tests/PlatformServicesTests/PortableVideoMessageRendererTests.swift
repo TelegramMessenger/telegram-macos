@@ -33,10 +33,11 @@ final class PortableVideoMessageRendererTests: XCTestCase {
     }
 
     func testTheCircleIsTheMirroredMiddleOfTheCamera() throws {
+        let renderer = try XCTUnwrap(PortableVideoMessageRenderer(try frame(200, 200) { _, _ in 100 }, side: 200, decoration: nil))
         for (width, height) in [(200, 200), (320, 200), (200, 320)] {
             for turn in [PlatformVideoFrame.Turn.none, .quarter, .half, .threeQuarters] {
                 let camera = try frame(width, height, look: .init(turn: turn)) { column, row in UInt8(16 + (column * 7 + row * 13) % 200) }
-                let renderer = try XCTUnwrap(PortableVideoMessageRenderer(camera, side: 200, decoration: nil)), picture = try XCTUnwrap(renderer.render(camera, decorationFrame: 0))
+                let picture = try XCTUnwrap(renderer.render(camera, decorationFrame: 0))
                 XCTAssertEqual([picture.width, picture.height], [200, 200])
                 XCTAssertEqual(picture.look, .init())
                 let size = camera.displaySize, shift = (x: (Int(size.width) - 200) / 2, y: (Int(size.height) - 200) / 2)

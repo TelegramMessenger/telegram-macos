@@ -1,5 +1,6 @@
 import Foundation
 #if os(Windows)
+import PlatformWindowsPathsNative
 import WinSDK
 #endif
 
@@ -45,6 +46,13 @@ public enum PlatformFiles {
         return synchronize(directory) && !removed.contains(false)
     }
 
+    public static func store(_ data: Data, to url: URL) throws {
+        #if os(Windows)
+        if storeLeavingTheDiskCache(data, to: url) { return }
+        #endif
+        try data.write(to: url, options: .atomic)
+    }
+
     public static func save(_ bytes: [UInt8], to url: URL) -> Bool {
         let directory = url.deletingLastPathComponent()
         let temporary = directory.appendingPathComponent("\(url.lastPathComponent)\(unfinishedMark)\(UUID().uuidString)", isDirectory: false)
@@ -67,6 +75,10 @@ extension PlatformFiles {
     private static func open(_ path: [UInt16], access: DWORD, sharing: DWORD, disposition: Int32) -> HANDLE? {
         let handle = CreateFileW(path, access, sharing, nil, DWORD(disposition), DWORD(FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT), nil)
         return handle == INVALID_HANDLE_VALUE ? nil : handle
+    }
+
+    static func storeLeavingTheDiskCache(_ data: Data, to url: URL) -> Bool {
+        platform_windows_store([UInt8](data), data.count, nativePath(url.path + unfinishedMark + UUID().uuidString), nativePath(url.path))
     }
 
     @discardableResult public static func usePrivateTemporaryDirectory() throws -> URL? { nil }

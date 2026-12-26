@@ -172,9 +172,8 @@ enum ChatListFolderDrop {
             let limit = context.limit(.folderChats)
             return updateChatListFolder(context: context, filterId: { filterId }, canUpdate: { !context.isFrozen }) { filter in
                 chatListFolderDropUpdate(filter, peer: snapshot.peer, state: snapshot.folders, limit: limit)
-            }
-        }
-        |> deliverOnMainQueue).start(next: { result in
+            } |> deliverOnMainQueue
+        }).start(next: { result in
             if case .updated = result {
                 source.presentation.complete(added: true, completed: completed)
             } else {

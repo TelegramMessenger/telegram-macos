@@ -75,6 +75,7 @@ final class WindowsSpeechTests: XCTestCase {
         ]
         XCTAssertEqual(speech.supportedLocales, ["en-US", "en-GB", "en"])
         XCTAssertTrue(speech.isSupported)
+        XCTAssertFalse(speech.punctuates)
         host.installed.removeAll { $0.token != "commands" }
         XCTAssertEqual(speech.supportedLocales, [])
         XCTAssertFalse(speech.isSupported)

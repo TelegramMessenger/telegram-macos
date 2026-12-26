@@ -6,7 +6,7 @@ The short reference for building or changing an app screen. The walkthrough with
 
 Edit `packages/<Pkg>/Sources/<Pkg>/Loom/<id>.loom` in the checkout. The running Debug app re-renders the open screen within a second, and English strings in `Localizable.strings` reload live too. Look at it with `tools/tgdev/tgdev shot --window <id> -o shot.png`, then commit. For a new string, also run `python3 -B tools/l10n gen` (about 2 s).
 
-Don't build or relaunch the app, and don't run `loom check`, `loom test`, flow tests, `compile-screens` or `--affected` for a markup-only change. CI compiles every screen, and `tools/tgprecommit` says "Markup only: no tests". Run tests only when Swift changes: the library, host or engine ([START_HERE §4](../../START_HERE.md#4-fixing-a-ui-bug)).
+Don't build or relaunch the app, and don't run `loom test`, flow tests, `compile-screens` or `--affected` for a markup-only change. CI compiles every screen, and `tools/tgprecommit` runs `loom check` once, before the commit: it fails on an error and on a finding that isn't recorded in `tools/lint-loom-check.baseline.json`. `loom check <id> --fix` writes the certain repairs. Run tests only when Swift changes: the library, host or engine ([START_HERE §4](../../START_HERE.md#4-fixing-a-ui-bug)).
 
 ## New screen: the full loop
 
@@ -14,7 +14,7 @@ Don't build or relaunch the app, and don't run `loom check`, `loom test`, flow t
 export PATH="$PWD/tools/loom:$PATH"
 (cd packages/<Pkg>/Sources/<Pkg>/Loom && loom new screen <area>.<name>)   # writes <id>.loom, .test.loom and .mock.json in the current folder
 loom docs libraries                           # the functions that already exist; reuse before adding
-loom check <area>.<name>                      # 0 errors, 0 warnings
+loom check <area>.<name> --fix                # writes the certain repairs; 0 errors, 0 warnings is the goal
 loom test <area>.<name>                       # the fixture tests
 loom shot <area>.<name> --all <dir>           # every scenario, light and dark: look at every PNG
 T=../loom-ui-refactoring/tools/testcache.sh

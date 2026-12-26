@@ -93,7 +93,7 @@ ScrollView {
                     .markdown("bold")
                     .selectable()
                     .id("info")
-            }.pixelCenter(compact ? "round" : "floor").padding(h: pageInset).fillWidth()
+            }.pixelCenter(compact ? "round" : "floor").padding(h: infoInset).fillWidth()
             Spacer().frame(height: 20)
         }
         if table != nil || note != nil {

@@ -10,9 +10,9 @@ import TelegramCore
 public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
     let engine: TelegramEngine, accountManager: AccountManager<TelegramAccountManagerTypes>
     private let visibility: Signal<LoomTelegramReadVisibility, NoError>
-    private let searchCursors = SearchCursorStore()
-    public init(engine: TelegramEngine, accountManager: AccountManager<TelegramAccountManagerTypes>, visibility: Signal<LoomTelegramReadVisibility, NoError>) {
-        (self.engine, self.accountManager, self.visibility) = (engine, accountManager, visibility)
+    private let searchCursors: SearchCursorStore
+    public init(engine: TelegramEngine, accountManager: AccountManager<TelegramAccountManagerTypes>, visibility: Signal<LoomTelegramReadVisibility, NoError>, searchCursors: SearchCursorStore = .init()) {
+        (self.engine, self.accountManager, self.visibility, self.searchCursors) = (engine, accountManager, visibility, searchCursors)
         let network = engine.account.network
         PresenceClock.follow { [weak network] in network?.globalTimeDifference }
     }
@@ -384,12 +384,8 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
     func searchMessagesFiltered(query: String, filter: String, peerId: PeerId?, fromPeerId: PeerId?, minDate: Int32?, maxDate: Int32?, scope: String, folderId: Int32?,
         count: Int32, cursor: String?, visibility: LoomTelegramReadVisibility) -> AppValueSignal {
         let location = filteredLocation(filter, peerId, fromPeerId, minDate, maxDate, scope, folderId)
-        let key = SearchCursorKey.messages(location: location, query: query), state = searchCursors.state(for: cursor, key: key)
-        let results = engine.messages.searchMessages(location: location, query: query, state: state, centerId: nil, limit: count)
-        |> map { [searchCursors] result, nextState -> Value in
-            let token = result.completed ? nil : searchCursors.store(nextState, key: key)
-            return [ "messages": projectSearchMessages(result.messages), "totalCount": project(result.totalCount),
-                "isComplete": .bool(result.completed), "nextCursor": token.map(Value.string) ?? .null]
+        let results = searchPage(.messages(location: location, query: query), cursor) { [engine] in
+            engine.messages.searchMessages(location: location, query: query, state: $0, centerId: nil, limit: count)
         }
         return searchWithVisibleTotal(results, peerId: peerId, visibility: visibility)
     }
@@ -399,10 +395,14 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
             return searchMessagesFiltered(query: "#" + cleaned, filter: "all", peerId: peerId, fromPeerId: nil,
                 minDate: nil, maxDate: nil, scope: "everywhere", folderId: nil, count: count, cursor: cursor, visibility: visibility)
         }
-        let key = SearchCursorKey.hashtag(cleaned), state = searchCursors.state(for: cursor, key: key)
-        return engine.messages.searchHashtagPosts(hashtag: cleaned, state: state, limit: count) |> map { [searchCursors] result, nextState in
-            let token = result.completed ? nil : searchCursors.store(nextState, key: key)
-            return [ "messages": projectSearchMessages(result.messages), "totalCount": project(result.totalCount),
+        return searchPage(.hashtag(cleaned), cursor) { [engine] in engine.messages.searchHashtagPosts(hashtag: cleaned, state: $0, limit: count) }
+    }
+    private func searchPage(_ key: SearchCursorKey, _ cursor: String?, _ search: (SearchMessagesState?) -> Signal<(SearchMessagesResult, SearchMessagesState), NoError>) -> AppValueSignal {
+        let last = searchCursors.entry(for: cursor, key: key)
+        guard cursor == nil || last != nil else { return .single(["messages": .list([]), "totalCount": .null, "isComplete": .bool(true), "nextCursor": .null]) }
+        return search(last?.state) |> map { [searchCursors] result, state in
+            let token = result.completed ? nil : searchCursors.store((key, state, Set(result.messages.map(\.id))))
+            return [ "messages": projectSearchMessages(result.messages.filter { last?.shown.contains($0.id) != true }), "totalCount": project(result.totalCount),
                 "isComplete": .bool(result.completed), "nextCursor": token.map(Value.string) ?? .null]
         }
     }
@@ -626,31 +626,18 @@ private final class TelegramReadVisibilityGate {
 
 private enum SearchCursorKey: Equatable { case messages(location: SearchMessagesLocation, query: String), hashtag(String) }
 
-private final class SearchCursorStore {
-    private let lock = NSLock()
-    private var nextId: UInt64 = 1, order: [String] = [], entries: [String: (key: SearchCursorKey, state: SearchMessagesState)] = [:]
+public final class SearchCursorStore {
+    fileprivate typealias Entry = (key: SearchCursorKey, state: SearchMessagesState, shown: Set<MessageId>)
+    private let entries = Atomic<[(token: String, entry: Entry)]>(value: [])
     private let capacity = 32
-    func store(_ state: SearchMessagesState, key: SearchCursorKey) -> String {
-        lock.lock()
-        defer { lock.unlock() }
-        let token = "s:\(nextId)"
-        nextId &+= 1
-        entries[token] = (key, state)
-        order.append(token)
-        while order.count > capacity {
-            let evicted = order.removeFirst()
-            entries.removeValue(forKey: evicted)
-        }
+    public init() {}
+    fileprivate func store(_ entry: Entry) -> String {
+        let token = "s:\(UUID().uuidString)"
+        _ = entries.modify { $0.suffix(capacity - 1) + [(token, entry)] }
         return token
     }
-    func state(for token: String?, key: SearchCursorKey) -> SearchMessagesState? {
-        guard let token else { return nil }
-        lock.lock()
-        defer { lock.unlock() }
-        guard let entry = entries[token], entry.key == key else { return nil }
-        order.removeAll { $0 == token }
-        order.append(token)
-        return entry.state
+    fileprivate func entry(for token: String?, key: SearchCursorKey) -> Entry? {
+        entries.with { $0.first { $0.token == token && $0.entry.key == key }?.entry }
     }
 }
 public func peerID(_ id: TelegramReadPeerID) -> PeerId { PeerId(namespace: ._internalFromInt32Value(id.namespace), id: ._internalFromInt64Value(id.id)) }

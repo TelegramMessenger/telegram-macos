@@ -5,30 +5,14 @@ import PlatformServices
 import XCTest
 @testable import HiddenSpace
 
-let fastParameters = HiddenSpaceKDFParameters(memoryKiB: 64, iterations: 1, lanes: 1)
-
 extension HiddenSpaceStore {
     func unlock(phrase: String) -> HiddenSpaceSlot? {
         HiddenSpacePhrase.normalizedBytes(phrase).flatMap { self.evaluate(password: $0).slot }
     }
 }
 
-final class HiddenSpaceStoreTests: XCTestCase {
-    private var root: URL!
-
-    override func setUpWithError() throws {
-        self.root = FileManager.default.temporaryDirectory.appendingPathComponent("HiddenSpaceTests-\(UUID().uuidString)", isDirectory: true)
-    }
-
-    override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: self.root)
-    }
-
-    private func makeStore() throws -> HiddenSpaceStore {
-        let store = HiddenSpaceStore(directory: self.root, parameters: fastParameters)
-        try store.prepare()
-        return store
-    }
+final class HiddenSpaceStoreTests: HiddenSpaceTestCase {
+    override var directoryPrefix: String { "HiddenSpaceTests" }
 
     private func headerBytes() throws -> Data {
         return try Data(contentsOf: self.root.appendingPathComponent("header"))

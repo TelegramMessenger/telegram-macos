@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import queue
+import threading
 import sys
 import tempfile
 import unittest
@@ -48,7 +49,7 @@ class PagesTests(unittest.TestCase):
         self.assertEqual(pages.answer(program.results["a", "More", "Copy"]), "unanswered copy")
 
     def test_click_failure_precedence(self):
-        result = {"end": "opened", "actions": set(), "log": ["Error reading"], "answer": "changed"}
+        result = {"end": "opened", "actions": set(), "log": pages.PageLog(["Error reading"]), "answer": "changed"}
         self.assertEqual(pages.answer(result), "error Error reading")
         self.assertEqual(pages.answer(result | {"end": "hangs", "actions": {"copy"}}), "hangs")
 
@@ -60,18 +61,57 @@ class PagesTests(unittest.TestCase):
         def run(program):
             for page in program.pages:
                 path = page["click"]
-                result = {"end": "opened", "actions": set(), "log": [], "answer": "nothing"}
+                result = {"end": "opened", "actions": set(), "log": pages.PageLog(), "answer": "nothing"}
                 if not path:
                     result["controls"] = ["More", "Copy"]
                 elif path[0] == "More":
                     result.update(answer="menu", controls=["Nested"])
-                program.results[page["id"], *path] = result
+                program.results[(page["id"], *path)] = result
             return program
 
         with patch.object(pages.Program, "run", run):
             text = pages.clicks("Telegram", [{"id": "b"}, {"id": "a"}], 2, 1)
         self.assertEqual(text, "Page\tControl\tAnswer\n" + "".join(
             f"{name}\tCopy\tnothing\n{name}\tMore\tmenu\n{name}\tMore > Nested\tmenu\n" for name in "ab"))
+
+    def test_clicks_only_follow_controls_and_menu_items_found_in_each_theme(self):
+        def run(program):
+            night = program.theme == "night"
+            for page in program.pages:
+                path = page["click"]
+                result = {"end": "opened", "actions": set(), "log": pages.PageLog(), "answer": "changed"}
+                if not path:
+                    result["controls"] = ["Save", "More"] + (["Extra"] if night else [])
+                elif path == ["More"]:
+                    result.update(answer="menu", controls=["Paste"] if night else ["Copy"])
+                elif night and path == ["Save"]:
+                    result["actions"].add("settings.save")
+                program.results[(page["id"], *path)] = result
+            return program
+
+        with patch.object(pages.Program, "run", run):
+            for jobs in (1, 4):
+                with self.subTest(jobs=jobs):
+                    self.assertEqual(pages.clicks("Telegram", [{"id": "a"}], jobs, 1),
+                                     "Page\tControl\tAnswer\n"
+                                     "a (night)\tExtra\tchanged\n"
+                                     "a\tMore\tmenu\n"
+                                     "a (day)\tMore > Copy\tchanged\n"
+                                     "a (night)\tMore > Paste\tchanged\n"
+                                     "a (day)\tSave\tchanged\n"
+                                     "a (night)\tSave\tunanswered settings.save\n")
+
+    def test_a_night_enumeration_crash_does_not_hide_day_clicks(self):
+        def start(program, requests):
+            lines = ["page-opens sample"]
+            if program.theme == "day":
+                result = {"answer": "changed"} if requests[0]["click"] else {"controls": ["Open"]}
+                lines += ["page-shown " + json.dumps(result), "page-closed sample", "page-end"]
+            return program.follow(None, Pipe(*lines), requests)
+
+        with patch.object(pages.Program, "start", start):
+            text = pages.clicks("Telegram", [{"id": "sample"}], 1, 30)
+        self.assertEqual(text, "Page\tControl\tAnswer\nsample (night)\t-\tcrashes\nsample (day)\tOpen\tchanged\n")
 
     def test_clicks_keep_a_failed_enumeration_without_skipping_its_controls(self):
         for end in ("opened", "crashes", "hangs"):
@@ -118,8 +158,8 @@ class PagesTests(unittest.TestCase):
     def test_a_crash_is_written_down_and_the_next_page_is_the_first_of_the_next_program(self):
         program, opened = self.follow('page-ready {"actions": []}', "page-opens a", shown("a"), "page-closed a", "page-opens b", "/x/y/B.swift:7: Fatal error: Hooks.install must be called")
         self.assertEqual(opened, 2)
-        self.assertEqual(pages.reason(program.results["a"], {}, []), "yes")
-        self.assertEqual(pages.reason(program.results["b"], {}, []), "crashes: Fatal error: Hooks.install must be called")
+        self.assertEqual(pages.reason(program.results["a"], {}, "", Code()), "yes")
+        self.assertEqual(pages.reason(program.results["b"], {}, "", Code()), "crashes: Fatal error: Hooks.install must be called")
 
     def test_a_batch_resumes_only_unvisited_requests_after_an_interruption_between_pages(self):
         requests = [{"id": "a", "click": path} for path in (["More"], ["More", "Copy"])]
@@ -200,12 +240,84 @@ class PagesTests(unittest.TestCase):
 
     def test_a_page_without_an_answer_hangs(self):
         program, opened = self.follow("page-opens a", ends=False, limit=0.01)
-        self.assertEqual((opened, pages.reason(program.results["a"], {}, [])), (1, "hangs"))
+        self.assertEqual((opened, pages.reason(program.results["a"], {}, "", Code())), (1, "hangs"))
 
     def test_a_refused_page_says_what_it_lacks(self):
         program, _ = self.follow("page-opens a", "a is bound to Feature.Host, which is not a LoomBoundLibrary", "page-refused a", "page-opens b", "page-refused b", "page-end")
-        self.assertEqual(pages.reason(program.results["a"], {}, []), "no: `Feature.Host` is not in the program")
-        self.assertEqual(pages.reason(program.results["b"], {}, ["gift"]), "no: needs `gift` from its caller")
+        self.assertEqual(pages.reason(program.results["a"], {}, "", Code()), "no: `Feature.Host` is not in the program")
+        self.assertEqual(pages.reason(program.results["b"], {"requires": ["gift"]}, "", Code()), "no: needs `gift` from its caller")
+
+    def test_refused_pages_need_only_arguments_guarded_by_the_host(self):
+        code = pages.Code.__new__(pages.Code)
+        code.bindings = {"preview": "Media.Host"}
+        code.linked = {"Page.swift": """
+public final class Host {
+    private final class Other {}
+    private final class Nested {
+        init?(_ args: LoomScreenArguments) {
+            guard let item = args.native("nested") else { return nil }
+        }
+    }
+
+    public init?(_ args: LoomScreenArguments) {
+        guard let chat: ChatInteraction = args.native("interaction"),
+              let value = args.peer("author"), let author = args.peer("peerId"),
+              let optional = args.native("caption") ?? fallback,
+              let outside = arguments.native("outside") else { return nil }
+        let title: String? = args.native("title")
+    }
+}
+class Empty {}
+final class Other {
+    init?(_ arguments: LoomScreenArguments) {
+        guard let item = arguments.native("other") else { return nil }
+    }
+}
+"""}
+        page = {"end": "refused", "log": pages.PageLog(), "actions": set()}
+        self.assertEqual(pages.row(page, {"libraries": ["preview"]}, "", code)[0], "no: needs `author`, `interaction` from its caller")
+        self.assertEqual(pages.row(page, {}, 'meta host = "Media.Empty"', code)[0], "no: its library refuses the sample account")
+        self.assertEqual(pages.row(page, {}, 'meta host = "Media.Other"', code)[0], "no: needs `other` from its caller")
+
+    def test_only_unexplained_refusals_search_host_sources(self):
+        code = Code()
+        with patch.object(code, "natives", wraps=code.natives) as natives:
+            for end in ("opened", "crashes", "hangs"):
+                pages.row({"end": end, "log": pages.PageLog(), "actions": set()}, {}, "gift", code)
+            page = {"end": "refused", "log": pages.PageLog(), "actions": set()}
+            header = {"requires": ["account", "peer"]}
+            bound = page | {"log": pages.PageLog(["a is bound to Feature.Host, which is not a LoomBoundLibrary"])}
+            self.assertEqual(pages.row(bound, {}, "gift", code)[0], "no: `Feature.Host` is not in the program")
+            self.assertEqual(pages.row(page, header, "gift", code)[0], "no: needs `peer` from its caller")
+            natives.assert_not_called()
+            self.assertEqual(pages.row(page, {}, "gift", code)[0], "no: needs `gift` from its caller")
+            natives.assert_called_once_with({}, "gift")
+
+    def test_program_summary_keeps_startup_findings_across_restarts_themes_and_retries(self):
+        def start(program, batch):
+            if len(batch) == 3:
+                lines = ["first warning", 'page-ready {"actions":["a.set"],"unavailable":["share"]}', "page-opens a"]
+            else:
+                warning = program.theme + " warning" if len(batch) == 2 else "retry warning"
+                lines = [warning, 'page-ready {"actions":[],"unavailable":["open"]}']
+                for page in batch:
+                    name = page["id"]
+                    count = 1 if name == "b" and program.theme == "night" else 2
+                    lines.extend(["page-opens " + name, shown(name, count), "page-closed " + name])
+                lines.append("page-end")
+            return program.follow(None, Pipe(*lines), batch)
+
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "pages.md"
+            arguments = ["pages.py", "--program", "Telegram", "--jobs", "1", "--output", str(output)]
+            with patch.object(sys, "argv", arguments), patch.object(pages, "Code", Code), \
+                    patch.object(pages, "registry", return_value={name: {"id": name} for name in "abc"}), \
+                    patch.object(pages, "documents", return_value={}), patch.object(pages.Program, "start", start):
+                pages.main()
+            report = output.read_text(encoding="utf-8")
+        self.assertIn("| Said at the start | day warning; first warning; night warning; retry warning |", report)
+        self.assertIn("| Actions of `navigate.*` that only show a message | `open`, `share` |", report)
+        self.assertIn("| App actions that nobody registers | `a.unset` |", report)
 
     def test_the_table_separates_gaps_from_what_the_caller_gives(self):
         lines = ["page-opens a", shown("a", missing=["app.row", "account.add"]), "page-action a.unset", "page-closed a", "page-opens b", shown("b", 0, ["app.list"]), "page-closed b", "page-opens c", shown("c", 0), "page-closed c", "page-end"]
@@ -215,6 +327,52 @@ class PagesTests(unittest.TestCase):
         self.assertIn("| `b` | yes | **empty**, nothing from `app.list` |", text)
         self.assertIn("| `c` | yes | empty without its caller |", text)
         self.assertIn("| App actions that nobody registers | `a.unset` |", text)
+
+    def test_empty_text_leaves_do_not_hide_missing_data(self):
+        def event(name, kinds, texts, silent=(), answered=()):
+            return "page-shown " + json.dumps({"id": name, "count": len(texts), "kinds": kinds,
+                                               "texts": texts, "silent": list(silent), "answered": list(answered), "missing": []})
+        cases = {
+            "a": ({"vstack": 1, "text": 1}, [], ["app.rows"], []),
+            "b": ({"text": 1}, [], [], ["app.rows"]),
+            "c": ({"text": 1}, [], [], []),
+            "d": ({"text": 1, "image": 1}, [], ["app.rows"], []),
+            "e": ({"text": 1, "spinner": 1}, [], ["app.rows"], []),
+            "f": ({"text": 1}, ["Ready"], [], []),
+        }
+        results = self.follow(*(line for name, args in cases.items() for line in
+                                ("page-opens " + name, event(name, *args), "page-closed " + name)), "page-end")[0].results
+        table = pages.table({name: {"id": name} for name in cases}, {}, {"day": results, "night": results}, {}, Code())
+        for name, expected in zip(cases, ("**empty**, nothing from `app.rows`", "**empty**, though `app.rows` answered",
+                                           "empty without its caller", "no text", "only a spinner, nothing from `app.rows`", "one text: “Ready”")):
+            with self.subTest(page=name):
+                self.assertIn(f"| `{name}` | yes | {expected} |", table)
+        self.assertIn("2 are empty although they ask for data, and 1 are parts", table)
+
+    def test_the_table_names_the_texts_that_speak_of_the_mac(self):
+        def results(**texts):
+            shows = {name: json.dumps({"kinds": {"text": len(found)}, "count": len(found), "texts": found, "silent": [], "answered": []}) for name, found in texts.items()}
+            return self.follow(*(line for name, page in shows.items() for line in ("page-opens " + name, "page-shown " + page, "page-closed " + name)), "page-end")[0].results
+        long = "Your passkey is kept on this computer, and not in a place far away from here. " * 2 + "Look in your iCloud"
+        runs = {"day": results(a=["Unlock with Touch ID", "Machine"], b=[long]), "night": results(a=["Unlock with Touch ID", "Machine"], b=["Unlock with Touch ID"])}
+        for system, named in (("win32", True), ("linux", True), ("darwin", False)):
+            with self.subTest(system=system), patch.object(pages.sys, "platform", system):
+                text = pages.table({name: {"id": name} for name in "ab"}, {}, runs, {}, Code())
+                self.assertEqual("| Unlock with Touch ID | 2: `a`, `b` |" in text, named)
+                self.assertEqual(f"| {long} | 1: `b` |" in text, named)
+                self.assertNotIn("| Machine |", text)
+                self.assertNotIn(long + "”", text)
+
+    def test_the_list_of_pages_has_one_line_for_each_page_on_every_system(self):
+        requests, lists = [{"id": "a"}, {"id": "b"}], []
+
+        def launch(command, **_):
+            lists.append(Path(command[command.index("--pages") + 1]).read_bytes())
+            return SimpleNamespace(stderr=[], poll=lambda: 0, wait=lambda timeout=None: 0)
+        program = pages.Program("Telegram", "day", requests, 30)
+        with patch.object(pages.subprocess, "Popen", side_effect=launch), patch.object(program, "follow", return_value=0):
+            program.start(requests)
+        self.assertEqual(lists, [b'{"id": "a"}\n{"id": "b"}\n'])
 
     def test_the_summary_counts_each_appearance_with_different_outcomes(self):
         day = self.follow(*(line for name in "abcde" for line in ("page-opens " + name, shown(name), "page-closed " + name)), "page-end")[0].results
@@ -229,6 +387,16 @@ class PagesTests(unittest.TestCase):
                 self.assertIn("5 pages, by night: 2 opened, 1 not opened, 1 crashed, 1 hung. Of the opened ones 1 call functions that are not available, 1 are empty although they ask for data, and 1 are parts", text)
                 self.assertIn("| `Feature.Host` | 1: `b` |", text)
                 self.assertIn("| `account.add` | only in the Mac app: `Install.swift` | 1: `a` |", text)
+
+    def test_failures_during_close_keep_findings_out_of_opened_page_totals(self):
+        results = self.follow("page-opens a", shown("a", 0, ["app.list"], ["account.add"]), "Fatal error: close")[0].results
+        with patch.object(Pipe, "get", lambda pipe, timeout: queue.Queue.get(pipe, block=False)):
+            results.update(self.follow("page-opens b", shown("b", 0), ends=False)[0].results)
+        text = pages.table({"a": {}, "b": {}}, {}, {"day": results}, {}, Code())
+        self.assertIn("0 opened, 0 not opened, 1 crashed, 1 hung. Of the opened ones 0 call functions that are not available, 0 are empty although they ask for data, and 0 are parts", text)
+        self.assertIn("| `account.add` | only in the Mac app: `Install.swift` | 1: `a` |", text)
+        self.assertIn("| `a` | crashes: Fatal error: close | **empty**, nothing from `app.list` | `account.add` |", text)
+        self.assertIn("| `b` | hangs | empty without its caller |", text)
 
     def test_the_gap_indexes_include_both_appearances_without_repeating_pages(self):
         day = self.follow("page-opens a", shown("a", missing=["account.add", "app.shared"]), "page-closed a",
@@ -277,6 +445,89 @@ class PagesTests(unittest.TestCase):
 
     def test_a_line_of_the_log_is_the_same_in_every_run(self):
         self.assertEqual(pages.clean("2026-12-25 13:57:00.533 Telegram[14:8ffff6c0] /tmp/a/b.sqlite failed at 0x7f12"), "b.sqlite failed at 0x…")
+        self.assertEqual(pages.clean(r"C:\work\Telegram\Source.swift:42 /tmp/A+B.swift"), "Source.swift:42 A+B.swift")
+        self.assertEqual(pages.clean("/tmp/" + "a" * 32000 + "/B.swift failed"), "B.swift failed")
+
+    def test_only_the_diagnostics_used_by_the_reports_are_kept(self):
+        warnings = [f"warning {n:04}" for n in reversed(range(1000))]
+        events = ["page-opens sample", "page-press", "libEGL error", "write failed", *warnings, "z error",
+                  "sample is bound to Host, which is not a LoomBoundLibrary", "Fatal error: first", "Fatal error: second"]
+        program, _ = self.follow(*events, "page-closed sample", "page-end")
+        page = program.results["sample"]
+        self.assertEqual(pages.answer(page), "error write failed")
+        self.assertEqual(page["log"].errors, set(warnings[-4:]))
+        self.assertEqual(pages.row(page, {}, "", Code())[-1], sorted(warnings[-4:]))
+        self.assertEqual(pages.reason(page | {"end": "refused"}, {}, "", Code()), "no: `Host` is not in the program")
+        self.assertEqual(pages.reason(page | {"end": "crashes"}, {}, "", Code()), "crashes: Fatal error: first")
+
+    def test_startup_summary_keeps_unique_findings_beyond_the_diagnostic_tail(self):
+        warnings = [f"warning {n}" for n in range(25)]
+        program, _ = self.follow(*warnings, *warnings, 'page-ready {}', 'page-opens sample', 'page-closed sample', 'page-end')
+        self.assertEqual(program.facts["start"], sorted(warnings))
+
+
+class PageSelectionTests(unittest.TestCase):
+    def survey(self, ids, click, limit=None):
+        registry = {name: {"id": name} for name in ("chat.screen", "settings.appearance")}
+        visited = []
+        output, errors = io.StringIO(), io.StringIO()
+
+        def start(program, requests):
+            lines = []
+            for page in requests:
+                name = page["id"]
+                visited.append(name)
+                lines += ["page-opens " + name,
+                          'page-shown {"answer":"no controls","controls":[]}' if "click" in page else shown(name),
+                          "page-closed " + name]
+            return program.follow(None, Pipe(*lines, "page-end"), requests)
+
+        arguments = ["pages.py", "--program", "Telegram", "--jobs", "1"]
+        if limit is not None:
+            arguments += ["--limit", str(limit)]
+        if click:
+            arguments += ["--click"]
+        if ids:
+            arguments += ["--only", *ids]
+        with patch.object(sys, "argv", arguments), patch.object(pages, "registry", return_value=registry), \
+                patch.object(pages, "documents", return_value={}), patch.object(pages, "Code", Code), \
+                patch.object(pages.Program, "start", start), patch.object(output, "reconfigure", create=True), \
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            try:
+                pages.main()
+                status = 0
+            except SystemExit as stopped:
+                status = stopped.code
+        return status, set(visited), errors.getvalue()
+
+    def test_limit_must_fit_the_worker_timeout_before_launch(self):
+        for limit in ("nan", "inf", threading.TIMEOUT_MAX + 1, 0, -1):
+            with self.subTest(limit=limit):
+                status, visited, errors = self.survey([], True, limit)
+                self.assertEqual(status, 2)
+                self.assertFalse(visited)
+                self.assertIn("--limit", errors)
+        for limit in (0.5, threading.TIMEOUT_MAX):
+            self.assertEqual(self.survey(["chat.screen"], False, limit), (0, {"chat.screen"}, ""))
+
+    def test_only_keeps_all_valid_requests(self):
+        for click in (False, True):
+            for ids in ([], ["chat.screen"], ["settings.appearance", "chat.screen"]):
+                with self.subTest(click=click, ids=ids):
+                    status, visited, errors = self.survey(ids, click)
+                    self.assertEqual(status, 0)
+                    self.assertEqual(visited, set(ids or ("chat.screen", "settings.appearance")))
+                    self.assertEqual(errors, "")
+
+    def test_only_refuses_every_unknown_request_before_launching_pages(self):
+        for click in (False, True):
+            for ids in (["chat.screen", "removed.page"], ["removed.page"], ["typo.page", "removed.page"]):
+                with self.subTest(click=click, ids=ids):
+                    status, visited, errors = self.survey(ids, click)
+                    self.assertEqual(status, 2)
+                    self.assertEqual(visited, set())
+                    unknown = sorted(set(ids) - {"chat.screen", "settings.appearance"})
+                    self.assertIn("unknown page: " + ", ".join(unknown), errors)
 
 
 class ProgramLookupTests(unittest.TestCase):
@@ -301,21 +552,24 @@ class ProgramLookupTests(unittest.TestCase):
     def survey(self, expected=None, *, program=None, machine="AMD64", system="Windows"):
         output = self.package / "page report.tsv"
         arguments = ["pages.py", "--click", "--output", str(output)]
+        appearances = []
         if program is not None:
             arguments += ["--program", str(program)]
 
         def launch(command, **options):
             self.assertIsNotNone(expected, "No program should be launched")
             self.assertEqual(Path(command[0]), expected)
+            appearances.extend(arg for arg in command if arg in ("--day", "--night"))
             requests = [json.loads(line) for line in Path(command[command.index("--pages") + 1]).read_text(encoding="utf-8").splitlines()]
             self.assertEqual([page["id"] for page in requests], ["test.page"])
             return SimpleNamespace(stderr=iter(("page-opens test.page\n", "page-press\n", 'page-shown {"answer":"nothing"}\n', "page-closed test.page\n", "page-end\n")),
-                                   kill=lambda: None, wait=lambda: 0)
+                                   kill=lambda: None, poll=lambda: 0, wait=lambda timeout=None: 0)
 
         with patch.object(sys, "argv", arguments), patch.object(pages.platform, "system", return_value=system), \
                 patch.object(pages.platform, "machine", return_value=machine), patch.object(pages.subprocess, "Popen", launch):
             pages.main()
         self.assertEqual(output.read_text(encoding="utf-8"), "Page\tControl\tAnswer\ntest.page\t-\tnothing\n")
+        self.assertCountEqual(appearances, ["--day", "--night"])
 
     def test_windows_default_finds_the_x64_debug_program_without_an_alias(self):
         program = self.executable(".build/x86_64-unknown-windows-msvc/debug")

@@ -6,7 +6,7 @@ public final class ModelPreviewClient {
     public enum Failure: Error { case unreadable, busy, cancelled, timeout, lost, refused }
     public typealias Consumer = (_ result: Result<Data, Failure>, _ release: @escaping () -> Void) -> Void
 
-    #if os(Linux) || os(Windows)
+    #if os(Linux) || os(Android) || os(Windows)
     public static let shared = ModelPreviewClient { Platform.current.isolatedService(ModelPreviewRequest.helper) }
     #endif
 

@@ -9,6 +9,7 @@ import Foundation
 import InAppSettings
 import FoundationUtils
 import HiddenChats
+import HTMLBubbles
 import InlineStickers
 import InputDataUI
 import LoomStore
@@ -130,6 +131,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
     }
 
     open func deferredStartup() {
+        subscriptions.add(HTMLWidgetStorage.shared.pruneDeletedMessages(postbox: account.postbox, basePath: account.basePath))
         _ = engine.payments.keepStarGiftsUpdated().start()
         _ = engine.peers.requestGlobalRecommendedChannelsIfNeeded().startStandalone()
         _ = engine.peers.requestRecommendedAppsIfNeeded().startStandalone()

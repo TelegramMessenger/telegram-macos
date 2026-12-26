@@ -42,6 +42,7 @@ func attachmentNormalRows(v, bots) {
     let money = !v.assistant && !v.scheduled && v.wallet && v.walletSupported && v.moneyRecipient
         ? [attachmentMenuItem("money", l10n("ChatInput.AttachView.Money"), "menu_gram")] : []
     let files = v.files ? [attachmentMenuItem("files", l10n("InputAttach.Popover.File"), "menu_file")] : []
+    let folders = v.files && v.folders ? [attachmentMenuItem("folders", l10n("ChatExport.Folder"), "menu_folder")] : []
     let picture = v.photos ? [attachmentMenuItem("picture", l10n("InputAttach.Popover.Picture"), "menu_camera")] : []
     let poll = !v.assistant && attachmentPollAllowed(v.peer) ? [attachmentMenuItem("poll", l10n("InputAttach.Popover.Poll"), "menu_poll")] : []
     let audio = v.music ? [attachmentMenuItem("audio", l10n("InputAttach.Audio"), "menu_music")] : []
@@ -50,7 +51,7 @@ func attachmentNormalRows(v, bots) {
     let location = v.location ? [attachmentMenuItem("location", l10n("InputAttach.Popover.Location"), "menu_location")] : []
     let article = v.editorSupported && v.editor && !v.assistantLayout && !v.restricted
         ? [attachmentMenuItem("article", l10n("RichTextEditor.AttachTitle"), "menu_article")] : []
-    return photos + shortcuts + gift + money + attachmentBotRows(bots, v) + files + picture + poll + audio + checklist + location + article
+    return photos + shortcuts + gift + money + attachmentBotRows(bots, v) + files + folders + picture + poll + audio + checklist + location + article
 }
 
 func attachmentMenu(v, bots) = v.edit != nil ? ["rows": attachmentEditRows(v.edit), "slowMode": false]

@@ -1,3 +1,7 @@
+export let profileRowMetrics = ["nameSize": 14, "outerInset": 20, "leftInset": 14, "rightInset": 14, "topInset": 12, "bottomInset": 12]
+
+export func profileRowInk(tone, coloured) = tone != "accent" && tone != "destructive" ? "text" : coloured ? "white" : tone == "accent" ? "accent" : "red"
+
 export func profileSeparator(position, plain) =
     position != nil && position != "legacy" && (plain || position == "first" || position == "inner")
 

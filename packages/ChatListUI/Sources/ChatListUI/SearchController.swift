@@ -357,10 +357,14 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
     private func installLoomKeys(from old: HandlerWindow?, to new: HandlerWindow?) {
         old?.removeAllHandlers(for: self)
         guard let new else { return }
-        for direction in [-1, 1] {
-            new.set(direction < 0 ? .UpArrow : .DownArrow, nil, with: self, priority: .modal) { [weak self] event in
+        for (key, name) in chatListHighlightKeys {
+            if key == .Home || key == .End { continue }
+            if key == .PageUp || key == .PageDown {
+                guard case .common = target else { continue }
+            }
+            new.set(key, nil, with: self, priority: .modal) { [weak self] event in
                 guard let self, self.acceptsKey(event), self.highlightEnabled else { return .rejected }
-                if self.hasResultsForScope { self.loomSearch.moveHighlight(direction) }
+                if self.hasResultsForScope { self.loomSearch.moveHighlight(name) }
                 return .invoked
             }
         }
@@ -389,7 +393,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         if let field = owningSearchField {
             return field.state == .Focus && (loomSearch.currentWindow ?? context.window).focusTarget === field.input
         }
-        return context.window.textFieldOwner is LoomSearchField
+        return context.window.hasSearchFieldResponder
     }
 
     func moveLoomSearchSelection(_ direction: Int, wraps: Bool) {

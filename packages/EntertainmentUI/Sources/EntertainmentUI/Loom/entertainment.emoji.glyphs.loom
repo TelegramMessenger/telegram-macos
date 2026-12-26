@@ -36,21 +36,30 @@ func glyphSearchTokens(value) {
 }
 
 func skinTones() = ["🏻", "🏼", "🏽", "🏾", "🏿"]
-func supportsSkinTone(base) = base != "" && text.glyphCount(emojiWithSkinTone(base, "🏻")) == 1
-
+func placeSkinTone(points, tone, pair) {
+    let toned = fromCodepoints(slice(points, 0, 1) + tone + slice(points, 1, count(points)) + (pair ? tone : []))
+    return text.glyphCount(toned) <= (pair ? 2 : 1) ? toned : nil
+}
+func joinedWithSkinTone(base, tone) {
+    let points = codepoints(base)
+    return count(points) > 3 && contains([128104, 128105, 129489, 10145], last(points)) ? placeSkinTone(points, codepoints(tone), last(points) != 10145) : nil
+}
+func withSkinTone(base, tone) {
+    let toned = emojiWithSkinTone(base, tone)
+    let glyphs = text.glyphCount(toned)
+    return glyphs == 1 && base != "" ? toned : glyphs > 2 ? joinedWithSkinTone(base, tone) : nil
+}
+func toneRecords(base, toned) {
+    let parts = split(emojiNormalize(toned), "🏻")
+    return [["emoji": emojiNormalize(base), "modifier": ""]] + map(skinTones(), tone => ["emoji": join(parts, tone), "modifier": tone])
+}
 func skinVariants(emoji) {
     let base = emojiStripSkinTone(emoji)
-    if !supportsSkinTone(base) {
-        return []
-    }
-    return [["emoji": emojiNormalize(base), "modifier": ""]] + map(skinTones(), tone =>
-        ["emoji": emojiNormalize(emojiWithSkinTone(base, tone)), "modifier": tone])
+    let toned = withSkinTone(base, "🏻")
+    return toned != nil ? toneRecords(base, toned) : []
 }
 
 func dyedGlyph(base, modifier) {
-    let display = emojiNormalize(emojiWithSkinTone(base, modifier))
-    if !supportsSkinTone(base) {
-        return nil
-    }
-    return ["emoji": display, "unmodified": emojiStripSkinTone(display)]
+    let toned = joinedWithSkinTone(base, modifier) ?? withSkinTone(base, modifier)
+    return toned != nil ? emojiNormalize(toned) : nil
 }

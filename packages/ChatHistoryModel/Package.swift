@@ -33,14 +33,7 @@ let chatHistoryRulesTests: Target = .testTarget(
         .product(name: "RepliesPeerIds", package: "TelegramUtils"),
         .product(name: "SharedCore", package: "SharedCore"),
     ])
-let portablePackages: [Package.Dependency] = [
-    .package(name: "Loom", path: "../Loom"),
-    .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"),
-    .package(name: "PlatformServices", path: "../PlatformServices"),
-    .package(name: "SharedCore", path: "../SharedCore"),
-    .package(name: "TelegramContext", path: "../TelegramContext"),
-    .package(name: "TelegramUtils", path: "../TelegramUtils"),
-]
+let portablePackages: [Package.Dependency] = ["Loom", "OnDeviceSpeech", "PlatformServices", "SharedCore", "TelegramContext", "TelegramUtils"].map { .package(name: $0, path: "../" + $0) }
 
 let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 let macPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]
@@ -54,21 +47,7 @@ let package = Package(
         .library(name: "ChatHistoryRules", targets: ["ChatHistoryRules"]),
         .library(name: "ChatTranslation", targets: ["ChatTranslation"]),
     ],
-    dependencies: portablePackages + [
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
-        .package(name: "TelegramTheme", path: "../TelegramTheme"),
-        .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
-        .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
-        .package(name: "TelegramMediaImages", path: "../TelegramMediaImages"),
-        .package(name: "InputView", path: "../InputView"),
-        .package(name: "AppAnalytics", path: "../AppAnalytics"),
-        .package(name: "HiddenChats", path: "../HiddenChats"),
-        .package(name: "InputDataUI", path: "../InputDataUI"),
-        .package(name: "LocalAnimations", path: "../LocalAnimations"),
-        .package(name: "TelegramHelpers", path: "../TelegramHelpers"),
-        .package(name: "TelegramMedia", path: "../TelegramMedia"),
-    ] + macPackages,
+    dependencies: portablePackages + ["LoomTelegram", "InlineStickerLayer", "TelegramTheme", "ChatModeTypes", "MediaDecodeXPC", "TelegramMediaImages", "InputView", "AppAnalytics", "HiddenChats", "InputDataUI", "LocalAnimations", "TelegramHelpers", "TelegramMedia"].map { .package(name: $0, path: "../" + $0) } + macPackages,
     targets: [
         chatTranslation,
         chatTranslationTests,
@@ -82,21 +61,14 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
-                .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil),
-                .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                 .product(name: "TelegramMediaImages", package: "TelegramMediaImages", condition: nil),
                 .product(name: "ChatInputText", package: "InputView"), .product(name: "AppAnalytics", package: "AppAnalytics"),
-                .product(name: "HiddenChats", package: "HiddenChats"),
-                .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "LocalAnimations", package: "LocalAnimations"),
-                .product(name: "TelegramHelpers", package: "TelegramHelpers"),
-                .product(name: "TelegramMedia", package: "TelegramMedia"),
-            ] + macPlatform,
+            ] + ["SharedCore", "MediaDecodeXPC", "HiddenChats", "InputDataUI", "LocalAnimations", "TelegramHelpers", "TelegramMedia"].map { .product(name: $0, package: $0) } + macPlatform,
             path: "Sources/ChatHistoryModel",
             exclude: ["Loom"],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

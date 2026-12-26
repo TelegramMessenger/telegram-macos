@@ -260,7 +260,7 @@ SettingsPage(sections: [
                     EditablePhoto(image: avatar, size: 90, radius: 30, progress: data.upload.progress, upload: data.upload.image ?? "", label: l10n("VoiceOver.Common.ProfilePhoto"))
                 }.frame(width: 90, height: 90)
                 Label(photoLabel, role: uploading ? "secondary" : "accent").lineLimit(1)
-            }.pixelCenter().padding(h: pageInset, v: 16).fillWidth().id("photo_row").pressOpacity(1).onTap { emit("open", "photo_row") }
+            }.pixelCenter().padding(h: infoInset, v: 16).fillWidth().id("photo_row").pressOpacity(1).onTap { emit("open", "photo_row") }
                 .accessibility(photoLabel, role: "button")
         } else {
             let all = chats()

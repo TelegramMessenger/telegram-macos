@@ -2,12 +2,13 @@ import Dispatch
 import Foundation
 import PlatformServices
 #if os(Windows)
+import _FoundationICU
 import CRT
 import WinSDK
 #endif
 
 public protocol WindowsTimeZoneSource: AnyObject {
-    var keyName: String? { get }
+    var identifier: String? { get }
     var secondsFromGMT: Int? { get }
     var ignoresDaylightTime: Bool { get }
     func waitForChange() -> Bool
@@ -26,14 +27,14 @@ public final class WindowsTimeZone {
         self.changed = changed
     }
 
-    public static func zone(keyName: String?, secondsFromGMT: Int?, ignoresDaylightTime: Bool, at date: Date = Date()) -> TimeZone? {
-        let named = keyName.flatMap { WindowsTimeZoneNames.identifiers[$0] }.flatMap { TimeZone(identifier: FoundationTimeZone.usableIdentifier($0)) }
+    public static func zone(identifier: String?, secondsFromGMT: Int?, ignoresDaylightTime: Bool, at date: Date = Date()) -> TimeZone? {
+        let named = identifier.flatMap { TimeZone(identifier: FoundationTimeZone.usableIdentifier($0)) }
         if let named, !ignoresDaylightTime, secondsFromGMT == nil || named.secondsFromGMT(for: date) == secondsFromGMT { return named }
         return secondsFromGMT.flatMap { TimeZone(secondsFromGMT: $0) } ?? named
     }
 
     @discardableResult public func refresh() -> Bool {
-        guard let zone = Self.zone(keyName: source.keyName, secondsFromGMT: source.secondsFromGMT, ignoresDaylightTime: source.ignoresDaylightTime),
+        guard let zone = Self.zone(identifier: source.identifier, secondsFromGMT: source.secondsFromGMT, ignoresDaylightTime: source.ignoresDaylightTime),
               zone.identifier != current().identifier else { return false }
         apply(zone)
         return true
@@ -62,6 +63,15 @@ public extension WindowsTimeZone {
 
     static func start() {
         _ = system
+    }
+
+    static func identifier(of name: [UInt16]) -> String? {
+        #if compiler(>=6.3)
+        let ucal_getTimeZoneIDForWindowsID = swift_ucal_getTimeZoneIDForWindowsID
+        #endif
+        var units = [UInt16](repeating: 0, count: 128), status = U_ZERO_ERROR
+        let count = ucal_getTimeZoneIDForWindowsID(name, -1, nil, &units, Int32(units.count), &status)
+        return status == U_ZERO_ERROR && count > 0 ? String(decoding: units.prefix(Int(count)), as: UTF16.self) : nil
     }
 
     @discardableResult static func repairCurrent() -> Bool {
@@ -95,11 +105,11 @@ private final class SystemWindowsTimeZoneSource: WindowsTimeZoneSource {
         SetEnvironmentVariableW(variable, nil)
     }
 
-    var keyName: String? {
+    var identifier: String? {
         guard let key else { return nil }
         var units = [UInt16](repeating: 0, count: 256), size = DWORD(units.count * 2)
         let status = RegGetValueW(key, nil, Array("TimeZoneKeyName".utf16) + [0], DWORD(RRF_RT_REG_SZ), nil, &units, &size)
-        return status == ERROR_SUCCESS ? String(decoding: units.prefix { $0 != 0 }, as: UTF16.self) : nil
+        return status == ERROR_SUCCESS ? WindowsTimeZone.identifier(of: units) : nil
     }
 
     var ignoresDaylightTime: Bool {

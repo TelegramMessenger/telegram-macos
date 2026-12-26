@@ -45,51 +45,25 @@ struct TopicInfoState: PeerInfoState {
     let threadId: Int64
 }
 
-struct TopicInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
-    enum Content: Equatable {
-        case info(view: PeerInfoEntryHeader, threadPeer: EnginePeer?, editing: Bool, threadData: MessageHistoryThreadData, threadId: Int64)
-        case shareLink(String)
-        case media(PeerInfoEntryMedia)
-        case section
-    }
-
-    let placement: PeerInfoPlacement
-    let content: Content
-
-    func item<C: AccountContextProtocol>(initialSize: NSSize, arguments: PeerInfoArguments<C>) -> HostedRowItem {
-        let arguments = arguments as! TopicInfoArguments<Context>
-        switch content {
-        case let .info(peerView, threadPeer, editable, threadData, threadId):
-            return PeerInfoProfileHeader(initialSize, stableId: stableId.hashValue, context: arguments.context, arguments: arguments, peerView: peerView.view, threadData: threadData, threadId: threadId, viewType: viewType, editing: editable, threadPeer: threadPeer)
-        case let .shareLink(link):
-            return TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: editorTitle, copyMenuText: placement.role["copy"]?.asString ?? "", text: link, context: arguments.context, viewType: viewType, isTextSelectable: false, callback: { [weak arguments] in
-                arguments?.showShareLink(link)
-            }, selectFullWord: true, _copyToClipboard: { [weak arguments] in arguments?.copy(link) })
-        case let .media(media):
-            return mediaItem(initialSize, arguments, media)
-        case .section:
-            return PeerInfoRowItem(initialSize, height: 20, stableId: stableId.hashValue, viewType: .separator)
-        }
-    }
-}
-
 func topicInfoEntries<Context: AccountContextProtocol>(
     view: PeerView, threadData: MessageHistoryThreadData, threadPeer: EnginePeer?,
     arguments: PeerInfoArguments<Context>, mediaTabsData: PeerMediaTabsData
 ) -> [PeerInfoEntry] {
     guard let group = peerViewMainPeer(view), let arguments = arguments as? TopicInfoArguments<Context>,
           let state = arguments.state as? TopicInfoState else { return [] }
-    typealias Entry = TopicInfoEntry<Context>
     arguments.threadData = threadData
     let link = topicShareLink(prefix: arguments.context.meUrlPrefix, publicAddress: group.addressName, groupId: group.id.id._internalGetInt64Value(), threadId: state.threadId)
-    let controller = arguments.mediaController()
-    let plan = PeerInfoStructure.record("topicProfile", ["loaded": .bool(mediaTabsData.loaded && controller != nil), "collections": .int(mediaTabsData.collections.count)], environment: LoomStrings.shared)
-    return Entry.entries(plan) { key, _ in
+    let plan = PeerInfoStructure.record("topicProfile", ["loaded": .bool(mediaTabsData.loaded && arguments.mediaController() != nil), "collections": .int(mediaTabsData.collections.count)], environment: LoomStrings.shared)
+    return PeerInfoEntry.Content.entries(plan, arguments) { key, role in
         switch key {
-        case "header": return .info(view: .init(view: view, matchesSingleMissingPeer: true), threadPeer: threadPeer, editing: false, threadData: threadData, threadId: state.threadId)
-        case "shareLink": return .shareLink(link)
-        case "gap": return .section
-        case "media": return controller.map { .media(.init(controller: $0, isVisible: true, tabs: mediaTabsData)) }
+        case "header": return .header(arguments, .init(view: view, matchesSingleMissingPeer: true), thread: threadData, threadId: state.threadId, threadPeer: threadPeer)
+        case "shareLink":
+            return .init([link]) { [arguments] entry, size in
+                TextAndLabelItem(size, stableId: entry.stableId.hashValue, label: entry.title, copyMenuText: role["copy"]?.asString ?? "", text: link, context: arguments.context, viewType: entry.viewType, isTextSelectable: false, callback: { [weak arguments] in
+                    arguments?.showShareLink(link)
+                }, selectFullWord: true, _copyToClipboard: { [weak arguments] in arguments?.copy(link) })
+            }
+        case "media": return .media(arguments, mediaTabsData, visible: true)
         default: return nil
         }
     }

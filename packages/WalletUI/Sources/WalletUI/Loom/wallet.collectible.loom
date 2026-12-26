@@ -510,7 +510,7 @@ component UsernameCurrent() {
         let parts = split(l10n("Wallet.Username.CurrentlyUsedFor", "#"), "[#]()")
         ButtonFrame {
             BodySpans(spans: [["text": parts[0], "color": "secondary"], ["text": title + " ›", "color": "accent"], ["text": parts[1] ?? "", "color": "secondary"]]).textAlign(.center).lineLimit(3)
-        }.justify(.center).padding(h: pageInset, top: 16).fillWidth().id("username_current").onTap { emit("chooseUsername", "username_current") }
+        }.justify(.center).padding(h: infoInset, top: 16).fillWidth().id("username_current").onTap { emit("chooseUsername", "username_current") }
     }
 }
 
@@ -653,7 +653,7 @@ func collectibleUsernameRows(d) {
 
 component DetailsTable() {
     let rows = !isUsername() ? collectibleRows(data) : isProfileUsername() && data.ownerAddress == nil && data.fiatAmount == nil ? usernameRows(data) : collectibleUsernameRows(data)
-    let table = collectibleTable(rows, isUsername() ? viewportWidth - 2 * pageInset : 360, data.scale)
+    let table = collectibleTable(rows, isUsername() ? viewportWidth - 2 * infoInset : 360, data.scale)
     VStack(spacing: 0) {
         WalletDetailsTableFrame(column: table.column) {
             VStack(spacing: 0, alignment: .leading) {
@@ -663,7 +663,7 @@ component DetailsTable() {
             }.fillWidth()
         }.fillWidth()
             .accessibility(l10n("VoiceOver.Wallet.Details"), role: "groupWithChildren")
-    }.padding(h: pageInset).fillWidth().id("collectible_details")
+    }.padding(h: infoInset).fillWidth().id("collectible_details")
 }
 
 component CloseChrome() {

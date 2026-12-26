@@ -925,6 +925,14 @@ let important = "import Fake"
             with self.subTest(text=text), self.assertRaises(ManifestError):
                 evaluate(text)
 
+    def test_a_loop_counts_only_where_the_manifest_runs_it(self):
+        loop = "for target in package.targets where target.type == .regular {\n    if target.isTest { target.settings = [] }\n}\n"
+        switch = "Context.environment[\"FAST\"] == \"1\""
+        self.assertEqual(evaluate("if " + switch + " {\n" + loop + "}\nlet after = \"read\"\n")["after"], "read")
+        for text in (loop, "if !(" + switch + ") {\n" + loop + "}\n", loop.rstrip("}\n")):
+            with self.subTest(text=text), self.assertRaises(ManifestError):
+                evaluate(text)
+
     def test_removal_spans(self):
         text = "[.a, .b, .c]"
         a, b, c = (text.index(x) for x in (".a", ".b", ".c"))

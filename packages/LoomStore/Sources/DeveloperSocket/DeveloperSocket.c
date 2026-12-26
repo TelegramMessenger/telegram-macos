@@ -267,7 +267,7 @@ bool loom_folder_created(int descriptor, int64_t *seconds, int64_t *nanoseconds)
     if (fstat(descriptor, &info) != 0) return false;
     *seconds = info.st_birthtimespec.tv_sec;
     *nanoseconds = info.st_birthtimespec.tv_nsec;
-#elif defined(__linux__)
+#elif defined(__linux__) && !defined(__ANDROID__)
     struct statx info;
     if (statx(descriptor, "", AT_EMPTY_PATH, STATX_BTIME, &info) == 0 && (info.stx_mask & STATX_BTIME)) {
         *seconds = info.stx_btime.tv_sec;

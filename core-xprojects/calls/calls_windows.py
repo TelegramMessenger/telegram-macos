@@ -349,6 +349,7 @@ def main():
     started = time.monotonic()
     known = {"arch": arch, "jobs": options.jobs, "output": output.as_posix(), "c": C_FLAGS, "zlib": WINDOWS.as_posix()}
     if stamp.only_last_changed(output, output / "build/calls", *built):
+        (output / stamp.UNFINISHED).touch()
         build_calls(output, known, environment)
         return finish(output, arch, started, built)
     stamp.clear(output)

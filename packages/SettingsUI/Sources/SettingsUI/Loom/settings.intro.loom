@@ -23,5 +23,5 @@ component FeatureText(title, text) {
 }
 
 component Footnote(text) {
-    Label(text: text, role: .caption).markdown().textAlign(.center).padding(h: pageInset, top: 3, bottom: 3).fillWidth().id("footer")
+    Label(text: text, role: .caption).markdown().textAlign(.center).padding(h: infoInset, top: 3, bottom: 3).fillWidth().id("footer")
 }

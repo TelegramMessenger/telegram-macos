@@ -1479,7 +1479,7 @@ component AudioDurationPill(a, v) {
         if v.unread {
             Circle().fill("emptyChatServiceText").frame(width: 6, height: 6)
         }
-    }.padding(h: 6, v: 3)
+    }.padding(h: 6)
 }
 component ViewOnceBadge(background, foreground, cutout) {
     let disk = "M30 15 C30 23.284 23.284 30 15 30 C6.716 30 0 23.284 0 15 C0 6.716 6.716 0 15 0 C23.284 0 30 6.716 30 15 Z"
@@ -1714,12 +1714,8 @@ component LinkPreviewProgress(e, status) {
         if status == "remote" || status == "fetching" {
             RadialProgress(status, progress: status == "remote" ? 0 : 0.3).background("#00000099").color("white")
                 .frame(width: 40, height: 40).transition(.fade).id("preview-status")
-        } else if status == "local" && !e.spins && e.play {
+        } else if status == "local" && e.play {
             Image(e.play.n).frame(width: e.play.w, height: e.play.h).id("preview-play")
-        }
-        if e.spins {
-            Spinner().color(.accent).frame(width: 25, height: 25)
-                .transition(.fade).animation(duration: 0.2, curve: "easeOut").id("preview-spinner")
         }
     }.frame(width: e.w, height: e.h).offset(x: e.x, y: e.y).hitThrough().id(e.i)
 }

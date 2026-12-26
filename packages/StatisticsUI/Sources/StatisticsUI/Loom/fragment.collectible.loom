@@ -89,7 +89,7 @@ ScrollPage(role: .card) { VStack(spacing: 0, alignment: .leading) {
                     .onLink { copySubject() }.id("info")
             }.pixelCenter("round").fillWidth()
             SheetIconButton(image: "icon.glassClose").accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("dismiss")
-        }.padding(h: pageInset).fillWidth().id("collectible")
+        }.padding(h: infoInset).fillWidth().id("collectible")
     }
     Spacer().frame(height: 14)
 } }

@@ -48,7 +48,7 @@ InfoSheet(bottom: 0, blocks: intro.blocks(l10n("HiddenChats.About.Description"))
                         intro.FeatureText(title: f.title, text: f.text)
                     }.frame(minHeight: 24).fillWidth().id("feature-" + str(index))
                 }
-            }.padding(h: pageInset).fillWidth().id("features")
+            }.padding(h: infoInset).fillWidth().id("features")
         } else if b.kind == "footnote" {
             intro.Footnote(text: l10n("HiddenChats.About.Footer"))
         }

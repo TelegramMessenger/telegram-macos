@@ -9,16 +9,6 @@ final class PluginOverlayProfileTests: PluginOverlayTestCase {
         "state context = [:]\nZStack {\n\(particles)\n}.fillWidth().fillHeight()"
     }
 
-    private func refusal(_ source: String) -> String? {
-        do {
-            _ = try LoomPluginPackage(files: files(source))
-            return nil
-        } catch {
-            let message = (error as? LocalizedError)?.errorDescription ?? "\(error)"
-            return message
-        }
-    }
-
     func testManifestNeedsATargetAndTheOverlayPermission() throws {
         XCTAssertNoThrow(try LoomPluginPackage(files: files(Self.snow)))
         for target in ["window", "leftColumn", "rightColumn", "chat", "chatList", "profile", "screen:audio.profileplayer", "screen:settings.privacy"] {

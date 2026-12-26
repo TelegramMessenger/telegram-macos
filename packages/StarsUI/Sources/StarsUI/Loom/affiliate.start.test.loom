@@ -172,8 +172,15 @@ test "a commission change keeps a lifetime program lifetime" {
 }
 
 test "an ending program delays a new start" {
-    set(clock: 1000, source: ["program": ["commission": 250, "months": 12, "endDate": 5000]])
+    set(source: ["program": ["commission": 250, "months": 12, "endDate": 5000]])
     handle("done")
     expectCall("ui.confirmTable", count: 0)
     expectCall("ui.info", count: 1)
+}
+
+test "a program that has ended delays nothing" {
+    set(source: ["program": ["commission": 250, "months": 12, "endDate": 999]])
+    handle("done")
+    expectCall("ui.confirmTable", count: 1)
+    expectCall("ui.info", count: 0)
 }

@@ -1,6 +1,8 @@
 component ModalChromeHeader(header, height, titleOpacity) {
     let actions = header.hasActions == true
-    let barHeight = actions ? min(height, 48) : height
+    let titleOnly = !actions && (header.title ?? "") != "" && (header.subtitle ?? "") == ""
+        && header.left == nil && header.right == nil && header.badge == nil
+    let barHeight = actions || titleOnly ? min(height, 48) : height
     let compact = barHeight == 48
     let corner = header.corner ?? 9
     let distance = max(-100, header.slide ?? 0)
@@ -11,7 +13,7 @@ component ModalChromeHeader(header, height, titleOpacity) {
     let rightClose = header.right != nil && header.right.close
     let showClose = giftMenu || (!actions && (leftClose || rightClose))
     ZStack(alignment: .topLeading) {
-        Rect().frame(height: barHeight).fillWidth().background(actions ? "card" : "modalContainer").cornerRadius(topLeading: corner, topTrailing: corner, bottomLeading: 0, bottomTrailing: 0).opacity(titleOpacity).onTap {}.accessibility(role: "none")
+        Rect().frame(height: titleOnly ? height : barHeight).fillWidth().background(actions || titleOnly ? "card" : "modalContainer").cornerRadius(topLeading: corner, topTrailing: corner, bottomLeading: 0, bottomTrailing: 0).opacity(titleOpacity).onTap {}.accessibility(role: "none")
         HStack(spacing: 0, alignment: .center) {
             if back {
                 Button {

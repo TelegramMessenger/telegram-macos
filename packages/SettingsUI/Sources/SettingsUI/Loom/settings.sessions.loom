@@ -27,7 +27,7 @@ func incompleteSessions() = filter(nonCurrentSessions(), s => s.passwordPending)
 func otherSessions() = filter(nonCurrentSessions(), s => !s.passwordPending)
 func hasOtherSessions() = groupedDevices ? count(nonCurrentSessions()) > 0 : count(data.sessions) > 1
 func showOtherDevices() = !isLoaded() || (groupedDevices ? count(otherSessions()) > 0 : hasOtherSessions())
-func sessionIcon(s) = "theme:" + shared.deviceIcon(s.current, s.platform, s.deviceModel, s.systemVersion, data.monochrome).asset
+func sessionIcon(s) = "theme:" + shared.deviceIcon(s.platform, s.deviceModel, s.systemVersion, data.monochrome).asset
 
 func ttlText(days) =
     days >= 365 ? l10nPlural("Timer.Years", floor(days / 365)) :

@@ -14,7 +14,6 @@
      "index": 0,
      "field": "phone",
      "label": "mobile",
-     "labelColor": "secondary",
      "spans": [
       {
        "text": "+1 555 0105"
@@ -32,8 +31,6 @@
      "buttonLabel": "Copy",
      "qrX": 326,
      "qrY": 18,
-     "qrW": 20,
-     "qrH": 20,
      "desc": "",
      "card": "c2/",
      "info": true
@@ -43,7 +40,6 @@
      "index": 1,
      "field": "username",
      "label": "username",
-     "labelColor": "secondary",
      "spans": [
       {
        "text": "@ada"
@@ -61,8 +57,6 @@
      "buttonLabel": "Copy",
      "qrX": 326,
      "qrY": 18,
-     "qrW": 20,
-     "qrH": 20,
      "desc": "",
      "card": "c2/",
      "info": true
@@ -72,7 +66,6 @@
      "index": 2,
      "field": "bio",
      "label": "bio",
-     "labelColor": "secondary",
      "spans": [
       {
        "text": "Mathematician and writer"
@@ -90,8 +83,6 @@
      "buttonLabel": "Copy",
      "qrX": 326,
      "qrY": 18,
-     "qrW": 20,
-     "qrH": 20,
      "desc": "",
      "kind": "about",
      "hasMenu": true,

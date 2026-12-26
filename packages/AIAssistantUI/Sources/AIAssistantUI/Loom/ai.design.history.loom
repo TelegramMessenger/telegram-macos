@@ -18,7 +18,7 @@ on open(id) {
 }
 
 Screen {
-    SectionGap().frame(height: 10)
+    Spacer().frame(height: 10)
     ListSection(items: reverse(history.versions), key: "version", separators: true, header: history.title, footer: l10n("AIAssistant.DesignHistory.Footer")) {
         slot row(v) {
             Row(id: "version-\(v.version)", height: 54) {

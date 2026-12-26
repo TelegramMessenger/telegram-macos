@@ -100,7 +100,12 @@
   ],
   "partial": {
     "MediaDecodeXPC": {
-      "needs": "core-xprojects/ffmpeg/build/*/include/libavformat/avformat.h",
+      "targets": [
+        "MediaDecodeService",
+        "MediaDecodeStandbyService",
+        "MediaDecodeSession",
+        "MediaDecodeSessionTests"
+      ],
       "skips": "its media helper and the helper's tests need our FFmpeg: python3 -B core-xprojects/calls/calls.py core-xprojects/ffmpeg/build --ffmpeg"
     }
   },

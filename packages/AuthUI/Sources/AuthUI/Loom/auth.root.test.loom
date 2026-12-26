@@ -146,6 +146,45 @@ test "update banner follows app.update, ages for desktop builds and dismisses on
     expect(state("updateVisible") == false)
 }
 
+test "a critical update offers installation only after it is ready" {
+    set(update: ["status": "downloading", "critical": true])
+    handle("change", args: ["update"])
+    expect(!element("install-update").exists)
+    set(update: ["status": "unarchiving", "critical": true])
+    handle("change", args: ["update"])
+    expect(!element("install-update").exists)
+    set(update: ["status": "ready", "critical": true])
+    handle("change", args: ["update"])
+    expect(updateTint() == "red")
+    tap("install-update")
+    expectCall("app.installUpdateWithNotes", count: 1)
+}
+
+test "a critical update whose download failed offers to load it again" {
+    set(update: ["status": "failed", "error": "offline"])
+    handle("change", args: ["update"])
+    expect(!element("install-update").exists)
+    set(update: ["status": "downloading", "critical": true])
+    handle("change", args: ["update"])
+    set(update: ["status": "failed", "error": "offline"])
+    handle("change", args: ["update"])
+    expect(updateTint() == "red")
+    tap("install-update")
+    expectCall("app.checkUpdate", count: 1)
+    expectCall("app.installUpdateWithNotes", count: 0)
+    set(update: ["status": "checking"])
+    handle("change", args: ["update"])
+    expect(!element("install-update").exists)
+    set(update: ["status": "failed", "error": "offline"])
+    handle("change", args: ["update"])
+    expect(element("install-update").exists)
+    set(update: ["status": "uptodate"])
+    handle("change", args: ["update"])
+    set(update: ["status": "failed", "error": "offline"])
+    handle("change", args: ["update"])
+    expect(!element("install-update").exists)
+}
+
 test "short QR host clears language and update controls without moving other sign-in steps" {
     scenario("shortQr")
     set(data: ["stage": "displayToken", "languageTitle": "", "languageCode": "", "currentLanguage": "en"])
@@ -160,6 +199,9 @@ test "short QR host clears language and update controls without moving other sig
     set(update: ["status": "ready", "critical": false, "store": false])
     handle("change", args: ["update"])
     expect(element("step-token").frame.y + element("step-token").frame.height <= element("install-update").frame.y)
+    expect(element("language").frame.y + element("language").frame.height <= element("install-update").frame.y)
+    expect(element("step-token").frame.y + element("step-token").frame.height <= element("language").frame.y)
+    expect(element("step-token").frame.height >= 210)
 
     set(data: ["stage": "displayToken", "languageTitle": "", "languageCode": "", "currentLanguage": "en"])
     expect(element("step-token").frame.height == 280)
@@ -168,6 +210,7 @@ test "short QR host clears language and update controls without moving other sig
     set(data: ["stage": "phoneEntry", "languageTitle": "Continue in English", "languageCode": "en", "currentLanguage": "de"])
     expect(element("step-phone").frame.y == 0)
     expect(element("step-phone").frame.height == 360)
+    expect(element("language").frame.y + element("language").frame.height <= element("install-update").frame.y)
 
     set(data: ["stage": "displayToken", "languageTitle": "", "languageCode": "", "currentLanguage": "en"])
     set(update: ["status": "uptodate", "critical": false, "store": false])
@@ -186,6 +229,13 @@ test "a tall QR host stays centered when a footer appears or disappears" {
     expect(element("step-token").frame.y == 40)
     expect(element("step-token").frame.height == 520)
     expect(element("step-token").frame.y + element("step-token").frame.height <= element("install-update").frame.y)
+
+    set(data: ["stage": "displayToken", "languageTitle": "Continue in English", "languageCode": "en", "currentLanguage": "de"])
+    expect(element("step-token").frame.y * 2 + element("step-token").frame.height == 600)
+    tap("language")
+    expectCall("auth.applyLanguage", args: ["en"], count: 1)
+    advance(10)
+    expect(!element("language").exists && element("install-update").exists)
 
     set(update: ["status": "uptodate", "critical": false, "store": false])
     handle("change", args: ["update"])

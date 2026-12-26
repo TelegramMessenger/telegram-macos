@@ -70,6 +70,47 @@ on giftTheme(f) {
     output = f.incoming ? l10n("Chat.Theme.OtherSet", f.author, title) : l10n("Chat.Theme.SelfSet", title)
 }
 
+func giftSender(f) = f.sender != nil ? l10n("Chat.Service.StarGift.From", f.sender)
+    : f.byAccount ? l10n("Chat.Service.StarGift.From", f.author) : l10n("Chat.Service.StarGift.For", f.author)
+
+func ownGiftTitle(f) = f.title == nil ? l10n("Notification.StarGift.Self.Title") : f.number == nil ? f.title : "\(f.title) #\(f.number)"
+
+func giftHeading(f) = f.own ? ownGiftTitle(f)
+    : f.sender != nil || f.to == nil ? giftSender(f)
+    : f.toAccount ? ownGiftTitle(f)
+    : f.to != "" ? l10n("Chat.Service.StarGift.From", f.to) : ""
+
+func giftStarsText(f) {
+    let stars = l10nPlural("Star.List.Item.Count", f.stars)
+    return f.incoming
+        ? f.saved ? l10n("Stars.StarGift.Text.KeptOnPage.Incoming")
+            : f.converted ? l10n("Stars.StarGift.Text.Converted.Incoming", stars)
+            : f.channel ? l10n("Stars.StarGift.Text.Incoming.Channel", stars) : l10n("Stars.StarGift.Text.Incoming", stars)
+        : f.saved ? l10n("Stars.StarGift.Text.KeptOnPage.Outgoing", f.peer)
+            : f.converted ? l10n("Stars.StarGift.Text.Converted.Outgoing", f.peer, stars) : l10n("Stars.StarGift.Text.Outgoing", f.peer, stars)
+}
+
+func giftInfo(f) = f.refunded ? l10n("Chat.Service.StarGift.Refunded")
+    : f.unpacks && !f.own ? f.incoming ? l10n("Chat.Service.GiftUnpack.Incoming") : l10n("Chat.Service.GiftUnpack.Outgoing", f.recipient)
+    : f.stars == nil ? nil
+    : f.own ? l10n("Notification.StarsGift.Subtitle.Self") : giftStarsText(f)
+
+on giftSender(f) { output = giftSender(f) }
+
+on giftCard(f) { output = ["heading": giftHeading(f), "info": giftInfo(f)] }
+
+func uniqueGiftHeading(f) = f.burned ? l10n("Chat.Service.Gift.BurnedHeader")
+    : f.crafted ? l10n("ChatService.CraftedGift")
+    : f.direct ? f.incoming ? l10n("Chat.Service.StarGift.From", f.from) : l10n("Chat.Service.StarGift.For", f.peer)
+    : f.own ? f.upgrade ? l10n("Notification.StarGift.Upgraded.Title") : l10n("Notification.StarGift.Purchased.Title")
+    : giftSender(f)
+
+on uniqueGiftCard(f) {
+    let sold = f.offer && !f.incoming && !f.bought
+    output = ["heading": uniqueGiftHeading(f), "red": f.burned || sold,
+        "ribbon": f.burned ? l10n("Chat.Service.Gift.Ribbon.Burned") : sold ? l10n("Chat.Service.Gift.Ribbon.Sold") : f.offer ? nil : l10n("Chat.Service.Gift.Ribbon.Gift")]
+}
+
 on theme(f) {
     output = ["text": themeText(f), "linkEmoji": f.emoji != ""]
 }

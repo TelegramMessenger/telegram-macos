@@ -42,7 +42,7 @@ public final class PortalWorkspace: DesktopWorkspace {
         self.processShell = processShell
         self.thumbnails = thumbnails
         self.bus = bus
-        super.init(base: base, browserScheme: LinuxBrowser.scheme, sessionEvents: sessionEvents, deliver: deliver)
+        super.init(base: base, browserScheme: "linux-browser", sessionEvents: sessionEvents, deliver: deliver)
     }
 
     public override func openLocalFile(_ url: URL) -> Bool { Self.localPath(url).map(bus.openFile) ?? false }
@@ -50,9 +50,9 @@ public final class PortalWorkspace: DesktopWorkspace {
     @discardableResult public override func openSettings(_ page: PlatformSettingsPage) -> Bool { settings.open(page) }
 
     public override func openWithBrowser(_ urls: [URL], application: URL) {
-        guard let browser = bus as? LinuxBrowserBus, let target = LinuxBrowser.resolve(application, on: browser) else { return }
+        guard let browser = bus as? LinuxBrowserBus, let target = currentBrowser(application, lookup: browser.browserID) else { return }
         let uris = urls.compactMap { url -> String? in
-            if LinuxBrowser.webScheme(url) != nil { return url.absoluteString }
+            if Self.webScheme(url) != nil { return url.absoluteString }
             guard let path = Self.localPath(url, allowDirectory: false), !url.absoluteString.lowercased().contains("%2f") else { return nil }
             return URL(fileURLWithPath: path).absoluteString
         }
@@ -91,8 +91,8 @@ public final class PortalWorkspace: DesktopWorkspace {
     }
 
     public override func urlForApplication(toOpen url: URL) -> URL? {
-        if let browser = bus as? LinuxBrowserBus, let scheme = LinuxBrowser.webScheme(url),
-           let target = LinuxBrowser.lookup(scheme, on: browser) { return target }
+        if let browser = bus as? LinuxBrowserBus, let scheme = Self.webScheme(url),
+           let target = browserApplication(scheme, lookup: browser.browserID) { return target }
         return super.urlForApplication(toOpen: url)
     }
 

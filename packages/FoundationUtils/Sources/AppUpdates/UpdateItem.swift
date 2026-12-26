@@ -22,7 +22,7 @@ public struct UpdateItem: Equatable {
     public static var currentSystem: String {
         #if os(Windows)
         let system = "windows"
-        #elseif os(Linux)
+        #elseif os(Linux) || os(Android)
         let system = "linux"
         #else
         let system = "macos"

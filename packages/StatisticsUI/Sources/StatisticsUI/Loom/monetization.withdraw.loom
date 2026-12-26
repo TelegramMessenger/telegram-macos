@@ -88,7 +88,7 @@ FillScreen(bottom: 0) {
                         TintedLabel(text: balanceText, font: 13).id("balance-amount")
                     }.pixelCenter()
                 }.id("balance").accessibility(trim(l10n("Star.Purchase.Balance", "")), value: balanceText)
-            }.padding(h: pageInset).fillWidth().frame(height: 50).pixelCenter()
+            }.padding(h: infoInset).fillWidth().frame(height: 50).pixelCenter()
             Label(text: l10n("Fragment.Star.Withdraw"), role: .textMedium).lineLimit(1)
         }.fillWidth().frame(height: 50).pixelCenter().id("heading")
         Header(text: l10n("Fragment.Star.WithdrawPlaceholder"))
@@ -105,7 +105,7 @@ FillScreen(bottom: 0) {
                     let logo = indexOf(title, "#")
                     TintedRichLabel(spans: [["text": substring(title, 0, logo)], ["text": "🤡", "emoji": "lottie:star_currency_new"], ["text": " " + substring(title, logo + 1)]], font: 13, ink: "accentText", weight: "medium").lineLimit(1).accessibility(substring(title, 0, logo) + substring(title, logo + 1))
                 }.frame(height: 40).fillWidth().pressScale(1.03)
-                    .onTap { emit("primary") }.id("withdraw").transition(.opacity)
+                    .onTap { emit("primary") }.margin(h: infoInset - pageInset).id("withdraw").transition(.opacity)
             } else {
                 Surface(shape: .tile) { HStack(spacing: 10) {
                     StarLogo()
@@ -114,6 +114,6 @@ FillScreen(bottom: 0) {
                 }.padding(h: 10).frame(height: 40).fillWidth() }.fillWidth().id("limit").transition(.opacity)
             }
         }.padding(h: pageInset).fillWidth()
-        SectionGap()
+        Spacer().frame(height: sectionGap)
     }
 }

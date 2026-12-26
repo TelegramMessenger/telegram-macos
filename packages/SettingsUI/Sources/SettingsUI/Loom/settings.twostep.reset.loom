@@ -67,7 +67,7 @@ on resetDone(r) {
 }
 
 SettingsScreen {
-    SectionGap()
+    Spacer().frame(height: sectionGap)
     Card { InputRow(text: $code, id: "code", placeholder: l10n("TwoStepAuth.RecoveryCode"), limit: 255, counter: true) }
     if error != "" { InputError(text: error) }
     Footer(text: l10n("TwoStepAuth.RecoveryCodeHelp") + "\n\n" + l10n("TwoStepAuth.RecoveryEmailUnavailableNew", pattern), bold: false)

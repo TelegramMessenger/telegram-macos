@@ -47,14 +47,14 @@ final class PreviewSenderStateTests: XCTestCase {
     func testTheRecordCarriesRowsAndLeavesOutWhatIsMissing() {
         var facts = PreviewSenderFacts(), snapshot = PreviewSenderSnapshot(PreviewSenderSendingState(mode: .media, isCollage: true))
         (facts.kind, facts.width, facts.pixelWidth) = ("photo", 320, 1280)
-        snapshot.rows = [PreviewSenderRow("group_0", albumHeight: 180), PreviewSenderRow("a", facts, canHaveCaption: true)]
+        snapshot.rows = [PreviewSenderRow("group_0", albumHeight: 180, photoSide: 4000), PreviewSenderRow("a", facts, canHaveCaption: true)]
         snapshot.spoilerAttachments = [.init(id: "a", isHidden: true)]
         guard case let .record(fields) = snapshot.value, case let .list(rows)? = fields["rows"], case let .record(photo)? = rows.last, case let .record(attachment)? = photo["attachment"] else { return XCTFail() }
         XCTAssertEqual(fields["mode"], "media")
         XCTAssertEqual(fields["isCollage"], true)
         XCTAssertNil(fields["payAmount"])
         XCTAssertEqual(fields["spoilerAttachments"], [["id": "a", "spoiler": true]])
-        XCTAssertEqual(rows.first, ["id": "group_0", "key": "group_0", "height": 180.0, "album": true, "canHaveCaption": false])
+        XCTAssertEqual(rows.first, ["id": "group_0", "key": "group_0", "height": 180.0, "album": true, "canHaveCaption": false, "photoSide": 4000])
         XCTAssertEqual(photo["canHaveCaption"], true)
         XCTAssertEqual(attachment["width"], 320.0)
         XCTAssertEqual(attachment["pixelWidth"], 1280)

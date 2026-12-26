@@ -1,30 +1,31 @@
 import CodeHighlightCore
+import ContentDigest
 import Foundation
 import PlatformServices
 
 struct CodeHighlightFailurePolicy {
     static let maximumFailures = HighlightRecovery.maximumFailures
-    private let poisonFile: URL?
+    private let ledger: FailureLedger
     private var recovery = HighlightRecovery()
 
     static var defaultPoisonFile: URL? {
-        PlatformRegularFiles.failureLedger("CodeHighlight/poison-v2.bin")
+        PlatformRegularFiles.failureLedger("CodeHighlight/failures.bin")
     }
 
     init(poisonFile: URL? = nil, build: String = PlatformRegularFiles.appBuild) {
-        self.poisonFile = poisonFile
-        guard let poisonFile else { return }
-        Platform.current.regularFiles.resetFailureLedger(poisonFile, build: build)
-        guard let file = Platform.current.regularFiles.readFile(poisonFile.path, range: HighlightRecovery.readRange) else { return }
-        if recovery.restore(bytes: file.bytes, length: file.length) { compact() }
+        ledger = FailureLedger(at: poisonFile, build: build, maximumCount: Self.maximumFailures, replacing: ["poison-v2.bin", "poison-v2.bin.build"])
     }
 
+    private static func digest(_ key: String) -> Data { Data(SHA256Digest.hash(Data(key.utf8))) }
+
     func contains(key: String, language: String, now: TimeInterval) -> Bool {
-        recovery.contains(key: key, language: language, now: now)
+        recovery.contains(key: key, language: language, now: now) || ledger.contains(Self.digest(key))
     }
 
     mutating func record(key: String, language: String, now: TimeInterval) {
-        if recovery.record(key: key, language: language, now: now) { persist(key) }
+        guard !ledger.contains(Self.digest(key)) else { return }
+        ledger.record(Self.digest(key))
+        recovery.crashed(key: key, language: language, now: now)
     }
 
     mutating func recordTransient(key: String, now: TimeInterval) {
@@ -32,30 +33,10 @@ struct CodeHighlightFailurePolicy {
     }
 
     mutating func recordLoss(key: String, language: String, now: TimeInterval) {
-        if recovery.recordLoss(key: key, language: language, now: now) { persist(key) }
+        if recovery.recordLoss(key: key, now: now) { record(key: key, language: language, now: now) }
     }
 
     mutating func succeeded(key: String) {
         recovery.succeeded(key: key)
-    }
-
-    private mutating func persist(_ key: String) {
-        guard let poisonFile, let data = HighlightRecovery.bytes(key) else { return }
-        if recovery.needsCompaction || !FileManager.default.fileExists(atPath: poisonFile.path) {
-            compact()
-            return
-        }
-        guard let count = Platform.current.regularFiles.append(Array(data), to: poisonFile.path) else { return }
-        if count == data.count { recovery.didAppend() } else { compact() }
-    }
-
-    private mutating func compact() {
-        guard let poisonFile else { return }
-        let data = recovery.snapshot
-        do {
-            try FileManager.default.createDirectory(at: poisonFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: poisonFile, options: .atomic)
-            recovery.didCompact(byteCount: data.count)
-        } catch {}
     }
 }

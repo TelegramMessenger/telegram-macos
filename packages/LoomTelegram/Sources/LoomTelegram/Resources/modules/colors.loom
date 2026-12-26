@@ -22,6 +22,17 @@ func hexColor(components) = "#" + join(map(components, c => hexByte(c)), "")
 
 func filteredHex(value, filter) = hexColor(filtered(rgbComponents(value), filter))
 
+func rgbFromHSB(hue, saturation, brightness) {
+    let i = floor(hue * 6)
+    let f = hue * 6 - i
+    let v = brightness
+    let p = v * (1 - saturation)
+    let q = v * (1 - saturation * f)
+    let t = v * (1 - saturation * (1 - f))
+    let k = i - floor(i / 6) * 6
+    return k == 0 ? [v, t, p] : k == 1 ? [q, v, p] : k == 2 ? [p, v, t] : k == 3 ? [p, q, v] : k == 4 ? [t, p, v] : [v, p, q]
+}
+
 func hsb(components) {
     let red = components[0]
     let green = components[1]
@@ -34,6 +45,26 @@ func hsb(components) {
         : top == green ? (blue == low ? 1 + (top - red) / chroma : 3 - (top - blue) / chroma)
         : red == low ? 3 + (top - green) / chroma : 5 - (top - red) / chroma
     return ["hue": sector / 6 * 360, "saturation": top == 0 ? 0 : chroma / top, "brightness": top]
+}
+
+func hsbSector(rgb) {
+    let high = max(rgb[0], max(rgb[1], rgb[2]))
+    let delta = high - min(rgb[0], min(rgb[1], rgb[2]))
+    let sector = delta == 0 ? 0
+        : high == rgb[0] ? (rgb[1] - rgb[2]) / delta
+        : high == rgb[1] ? 2 + (rgb[2] - rgb[0]) / delta
+        : 4 + (rgb[0] - rgb[1]) / delta
+    return [sector, high == 0 ? 0 : delta / high, high]
+}
+
+func hsbList(rgb) {
+    let list = hsbSector(rgb)
+    return [(list[0] < 0 ? list[0] + 6 : list[0]) / 6, list[1], list[2]]
+}
+
+func hsbRedLast(rgb) {
+    let list = hsbList(rgb)
+    return [list[0] == 0 && list[1] > 0 ? 1 : list[0], list[1], list[2]]
 }
 
 func nameKey(components) {

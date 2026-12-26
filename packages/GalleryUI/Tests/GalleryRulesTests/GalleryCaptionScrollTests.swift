@@ -5,6 +5,7 @@ final class GalleryCaptionScrollTests: XCTestCase {
     func testPanelSizeAddsTheInsetAndCapsTheInitialHeight() {
         XCTAssertEqual(GalleryCaptionScroll.panelSize(content: CGSize(width: 200, height: 300)), CGSize(width: 210, height: 130))
         XCTAssertEqual(GalleryCaptionScroll.panelSize(content: CGSize(width: 200, height: 50)), CGSize(width: 210, height: 60))
+        XCTAssertEqual(GalleryCaptionScroll.panelSize(content: CGSize(width: 49, height: 16), inset: CGSize(width: 11, height: 6)), CGSize(width: 71, height: 28))
     }
 
     func testDocumentHeightAndContentRectFollowTheScrollOffset() {

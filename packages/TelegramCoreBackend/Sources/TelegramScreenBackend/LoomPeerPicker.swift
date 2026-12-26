@@ -1,10 +1,9 @@
 import Foundation
-import ColorPalette
 import HiddenChats
 import InputDataUI
 import Localization
 import LoomCore
-import Colors; import FoundationUtils
+import FoundationUtils
 import LoomTelegram
 import LoomUI
 import PlatformServices
@@ -17,20 +16,8 @@ import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 
-public struct PeerPickerTopAction {
-    public let title: String
-    public let color: PlatformColor
-    public let icon: LoomPixelImage
-    public let callback: () -> Void
-    public init(title: String, color: PlatformColor, icon: LoomPixelImage, callback: @escaping () -> Void) {
-        self.title = title
-        self.color = color
-        self.icon = icon
-        self.callback = callback
-    }
-}
-
-public typealias PeerPickerFactsPayload = (request: String, groups: [String: [(peer: Peer, presence: PeerPresence?, flags: [String: Bool])]], fields: [String: Value], icons: [String: LoomPixelImage])
+public typealias PeerPickerTopAction = (name: String, run: () -> Void)
+public typealias PeerPickerFactsPayload = (request: String, groups: [String: [(peer: Peer, presence: PeerPresence?, flags: [String: Bool])]], fields: [String: Value])
 
 public enum PeerPickerHooks {
     public static var stringForRight: (TelegramChatAdminRightsFlags, Bool, TelegramChatBannedRights?) -> String = { _, _, _ in "" }
@@ -45,49 +32,31 @@ public enum PeerPickerSource {
     case groupMembers(peerId: PeerId, participants: Atomic<[PeerId: RenderedChannelParticipant]>? = nil)
     case channelMembers(peerId: PeerId, manager: PeerChannelMemberCategoriesContextsManager, settings: PeerPickerSettings = [.remote], topAction: PeerPickerTopAction? = nil, participants: Atomic<[PeerId: RenderedChannelParticipant]>? = nil, contextMenu: ((Peer, @escaping () -> Void) -> Signal<[ContextMenuItem], NoError>)? = nil)
     case channelOwner(peerId: PeerId, manager: PeerChannelMemberCategoriesContextsManager, participants: Atomic<[PeerId: RenderedChannelParticipant]>? = nil)
-    case botRequest(peerType: ReplyMarkupButtonRequestPeerType, createGroup: (() -> Void)?, createChannel: (() -> Void)?, limit: Int32, window: PlatformWindow)
+    case botRequest(peerType: ReplyMarkupButtonRequestPeerType, create: () -> Void)
     case facts(provider: (String) -> Signal<PeerPickerFactsPayload, NoError>, linkInvation: ((Int) -> Void)?, performPeerAction: ((PeerId, Int) -> Void)?)
 }
 
 private enum PickerItem {
     case requirements(Value)
-    case actionButton(title: String, icon: LoomPixelImage, index: Int, color: PlatformColor, closes: Bool, action: (Int) -> Void)
-    case separator(String)
+    case action(String, () -> Void)
+    case separator(PeerPickerSection)
     case peer(peer: Peer, presence: PeerPresence?, enabled: Bool, ignoreStatus: Bool, isLookSaved: Bool, savedStatus: String?)
-    case searchEmpty(LoomPixelImage)
-    case botRequestEmpty(requirements: Value, create: (() -> Void)?)
-}
-
-private final class PickerDynamicImages: LoomLayeredImageSource {
-    private var storage: [String: LoomPixelImage] = [:]
-    let fallback: LoomImageSource?
-    init(fallback: LoomImageSource?) { self.fallback = fallback }
-    func set(_ images: [String: LoomPixelImage]) { storage = images }
-    func owns(_ name: String) -> Bool { storage[name] != nil }
-
-    func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        update(storage[name], false)
-        return nil
-    }
+    case searchEmpty
+    case botRequestEmpty(Value, create: () -> Void)
 }
 
 final class PeerPickerSession: LoomBoundLibrary {
     let context: any AccountContextProtocol
     let source: PeerPickerSource
     let limit: Int32
-    let okTitle: String
-    let preventsConcurrent: Bool
-    let isNewGroup: Bool
     let selectedPeerIds: Set<PeerId>
     let confirmation: ([PeerId]) -> Signal<Bool, NoError>
     let presentation: TelegramPresentationTheme?
-    private let imageSource: PickerDynamicImages
     let avatars: any LoomPeerAvatarSource
     private let queryPromise = ValuePromise<String>("", ignoreRepeated: true)
     private let cachedPeers = Atomic<[PeerId: Peer]>(value: [:])
-    private var actionButtons: [String: (Int, (Int) -> Void)] = [:]
+    private var actions: [String: () -> Void] = [:]
     private var peerAction: ((PeerId, Int) -> Void)?
-    private var tokenSeq = 0
     private var revision = 0
     private let entriesDisposable = MetaDisposable()
     private let confirmDisposable = MetaDisposable()
@@ -106,15 +75,11 @@ final class PeerPickerSession: LoomBoundLibrary {
         self.context = context
         isGroupCreation = arguments.id == "create.group.members"
         limit = arguments.native("limit") ?? .max
-        okTitle = arguments.native("okTitle") ?? translate(key: "Modal.OK", [])
-        preventsConcurrent = arguments.native("preventsConcurrent") ?? false
-        isNewGroup = isGroupCreation || arguments.native("isNewGroup") ?? false
         selectedPeerIds = arguments.state["initialPeers"].flatMap(Self.peerIds(from:)).map(Set.init) ?? arguments.native("selectedPeerIds") ?? []
         presentation = arguments.native("dark") == true ? darkAppearance : arguments.native("presentation")
         confirmation = arguments.native("confirmation") ?? { _ in .single(true) }
         (picked, closed) = (arguments.native("onResult"), arguments.native("onClose"))
-        imageSource = PickerDynamicImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
-        avatars = LoomPeerAvatars.make(account: context.account, fallback: imageSource)
+        avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
@@ -123,7 +88,7 @@ final class PeerPickerSession: LoomBoundLibrary {
         if let status = screen.state["status"] { screen.state["subtitle"] = status }
         screen.state = initialState(extra: screen.state)
         (screen.libraries, screen.images) = (libraries(), avatars)
-        if !isGroupCreation { screen.meta["button"] = limit == 1 ? .null : .string(okTitle) }
+        if !isGroupCreation, limit == 1 { screen.meta["button"] = .null }
     }
 
     func finish(_ result: Value) { if let picked, let ids = Self.peerIds(from: result) { picked(ids) } }
@@ -136,8 +101,6 @@ final class PeerPickerSession: LoomBoundLibrary {
         loadDisposable.dispose()
         adminsDisposable.dispose()
     }
-
-    private var activeTheme: TelegramPresentationTheme { presentation ?? theme }
 
     func initialState(extra: [String: Value] = [:]) -> [String: Value] {
         var categories: [Peer] = [], peerIds: [Value] = []
@@ -155,12 +118,6 @@ final class PeerPickerSession: LoomBoundLibrary {
             "ready": .bool(true),
             "selected": .list(categories.map { .record(["peerId": .string(String($0.id.toInt64())), "title": .string($0.compactDisplayTitle), "avatar": .string("peer:\($0.id.toInt64())")]) }),
             "limit": .int(Int(limit)),
-            "okTitle": .string(okTitle),
-            "behaviorTitle": .null,
-            "preventsConcurrent": .bool(preventsConcurrent),
-            "isNewGroup": .bool(isNewGroup),
-            "maxGroupMembers": .int(0),
-            "maxSupergroupMembers": .int(0),
         ])
         return state
     }
@@ -219,6 +176,10 @@ final class PeerPickerSession: LoomBoundLibrary {
     private func handle(_ command: String, args: [Value], call: LoomCall) {
         switch command {
         case "search": queryPromise.set(args.first?.text ?? "")
+        case "inviteToBot":
+            guard args.count == 3, let bot = Int64(args[1].text), let recipients = Self.peerIds(from: args[2]) else { return }
+            let reply = { (code: String) in call.send(args[0].text, [.string(code), args[2]]) }
+            confirmDisposable.set((context.engine.messages.inviteUsersToBot(botPeerId: PeerId(bot), userPeerIds: recipients) |> deliverOnMainQueue).start(next: { reply("") }, error: { reply(String(describing: $0)) }))
         case "confirm":
             guard args.count >= 2 else { return }
             let peerIds = Self.peerIds(from: args[1]) ?? []
@@ -229,7 +190,7 @@ final class PeerPickerSession: LoomBoundLibrary {
         case "proceed":
             if let ids = args.first { screen?.onResult?(ids) }
         case "action":
-            if let id = args.first?.text, let handler = actionButtons[id] { handler.1(handler.0) }
+            if let id = args.first?.text { actions[id]?() }
         case "peerAction":
             guard args.count >= 2, let raw = Int64(args[0].text), let idx = Int(args[1].text) else { return }
             peerAction?(PeerId(raw), idx)
@@ -239,12 +200,6 @@ final class PeerPickerSession: LoomBoundLibrary {
             menuDisposable.set((menu(peer) { [weak screen] in screen?.finish(.null) } |> deliverOnMainQueue).start(next: { [weak screen] items in
                 if !items.isEmpty { screen?.showMenu(items) }
             }))
-        case "limitReached":
-            if case let .botRequest(_, _, _, lim, window) = source {
-                LoomAppUI.info(translate(key: "SelectPeers.LimitReached", ["\(lim)"]), for: window)
-            } else {
-                Platform.current.sounds.beep()
-            }
         default: break
         }
     }
@@ -259,96 +214,59 @@ final class PeerPickerSession: LoomBoundLibrary {
     }
 
     private static let peerShape = LoomShapeBuilder([
-        "account", "actions", "addressName", "avatar", "bot", "channel", "emojiStatus", "enabled", "fake",
-        "grayAccent", "group", "id", "ignoreStatus", "index", "kind", "lookSaved", "passLeft", "peerId", "premium",
-        "presence", "presenceAccent", "savedStatus", "savedStatusAccent", "scam", "selectLeft", "shortTitle",
-        "subscribers", "title", "verificationIcon", "verified",
+        "account", "addressName", "avatar", "bot", "channel", "emojiStatus", "enabled", "fake",
+        "group", "id", "ignoreStatus", "index", "kind", "lookSaved", "peerId", "premium",
+        "presence", "savedStatus", "scam", "shortTitle", "title", "verificationIcon", "verified",
     ])
 
     private func peerRecord(_ peer: Peer, presence: PeerPresence?, rowId: String, index: Int, enabled: Bool, ignoreStatus: Bool, isLookSaved: Bool, savedStatus: String?) -> Value {
         let avatar = isLookSaved ? LoomPeerAvatars.savedLookName(peer.id, accountPeerId: context.peerId) : "peer:\(peer.id.toInt64())"
-        let status = presenceStatus(presence)
-        let t = activeTheme
         return Self.peerShape.make([
-            .bool(peer.id == context.peerId), .list([]), peer.addressName.map(Value.string) ?? .null,
+            .bool(peer.id == context.peerId), peer.addressName.map(Value.string) ?? .null,
             .string(avatar), .bool(peer.isBot), .bool(peer.isChannel), .bool(peer.emojiStatus != nil),
-            .bool(enabled), .bool(peer.isFake), .bool(t.colors.grayText == t.colors.accent),
-            .bool(peer.isGroup || peer.isSupergroup), .string(rowId), .bool(ignoreStatus), .int(index),
-            .string("peer"), .bool(isLookSaved), .bool(false), .string(String(peer.id.toInt64())),
-            .bool(peer.isPremium), status.map { .string($0.0) } ?? .null, .bool(status?.1 == true),
-            savedStatus.map(Value.string) ?? .null, .bool(theme.colors.grayText == t.colors.accent),
-            .bool(peer.isScam), .bool(false), .string(peer.compactDisplayTitle), .null,
+            .bool(enabled), .bool(peer.isFake), .bool(peer.isGroup || peer.isSupergroup), .string(rowId), .bool(ignoreStatus), .int(index),
+            .string("peer"), .bool(isLookSaved), .string(String(peer.id.toInt64())),
+            .bool(peer.isPremium), UserPresenceFacts.record(presence as? TelegramUserPresence),
+            savedStatus.map(Value.string) ?? .null, .bool(peer.isScam), .string(peer.compactDisplayTitle),
             .string(peer.displayTitle), .bool(peer.verificationIconFileId != nil), .bool(peer.isVerified),
         ])
     }
 
-    private func presenceStatus(_ presence: PeerPresence?) -> (String, Bool)? {
-        guard let p = presence as? TelegramUserPresence else { return nil }
-        let serverTime = context.account.network.globalTime
-        let diff = serverTime > 0 ? floor(serverTime - Date().timeIntervalSince1970) : 0
-        let now = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
-        let t = activeTheme
-        let (text, _, color) = userPresenceText(p, timeDifference: diff, relativeTo: now, customTheme: UserPresenceColors(grayTextColor: t.colors.grayText, accentColor: t.colors.accent))
-        return (text, color == t.colors.accent)
+    private func answer(_ items: [Value], updated: Bool, _ fields: [String: Value]) -> Value {
+        if updated { revision += 1 }
+        return .record(["ready": true, "revision": .int(revision), "items": .list(items), "now": .int(Int(Date().timeIntervalSince1970)), "timeDifference": .double(context.timeDifference)].merging(fields) { $1 })
     }
 
     private func encodeItems(_ items: [PickerItem], query: String, updated: Bool) -> Value {
-        if updated { revision += 1 }
-        var out: [Value] = [], peers: [Peer] = [], nextActions: [String: (Int, (Int) -> Void)] = [:], nextImages: [String: LoomPixelImage] = [:]
-        var seen: Set<PeerId> = []
-        let accent = activeTheme.colors.accent
-        for (offset, item) in items.enumerated() {
+        var peers: [Peer] = [], seen: Set<PeerId> = []
+        actions = [:]
+        func entry(_ kind: String, _ offset: Int, id: String? = nil, _ fields: [String: Value] = [:]) -> Value {
+            .record(["id": .string(id ?? "\(kind):\(offset)"), "kind": .string(kind), "index": .int(offset)].merging(fields) { $1 })
+        }
+        let rows = items.enumerated().map { offset, item -> Value in
             switch item {
-            case let .requirements(req):
-                out.append(.record(["id": .string("req:\(offset)"), "kind": .string("requirements"), "index": .int(-10), "requirements": req]))
-            case let .actionButton(title, icon, idx, color, closes, action):
-                let id = "action:\(offset):\(idx)"
-                nextActions[id] = (idx, action)
-                tokenSeq += 1
-                let iconName = "selectPeersAction:\(id):\(tokenSeq)"
-                nextImages[iconName] = icon
-                let sz = icon.backingSize
-                out.append(.record(["id": .string(id), "kind": .string("actionButton"), "index": .int(idx), "title": .string(title),
-                                    "color": .string(color == accent ? "accent" : LoomColorHex.clampedSRGB(color, omittingOpaqueAlpha: true)),
-                                    "icon": .string(iconName), "iconWidth": .double(sz.width), "iconHeight": .double(sz.height), "closes": .bool(closes)]))
-            case let .separator(title):
-                out.append(.record(["id": .string("sep:\(offset)"), "kind": .string("separator"), "index": .int(offset), "title": .string(title)]))
+            case let .requirements(needs): return entry("requirements", -10, ["requirements": needs])
+            case let .action(name, run):
+                actions["action:" + name] = run
+                return entry("actionButton", 0, id: "action:" + name, ["action": .string(name)])
+            case let .separator(section): return entry("separator", offset, ["section": .string(section.rawValue)])
             case let .peer(peer, presence, enabled, ignoreStatus, isLookSaved, savedStatus):
                 peers.append(peer)
-                let packed = String(peer.id.toInt64())
-                let rowId = seen.insert(peer.id).inserted ? "peer:\(packed)" : "peer:\(packed):\(offset)"
-                out.append(peerRecord(peer, presence: presence, rowId: rowId, index: offset, enabled: enabled, ignoreStatus: ignoreStatus, isLookSaved: isLookSaved, savedStatus: savedStatus))
-            case let .searchEmpty(icon):
-                tokenSeq += 1
-                let iconName = "selectPeersEmpty:\(offset):\(tokenSeq)"
-                nextImages[iconName] = icon
-                let sz = icon.backingSize
-                out.append(.record(["id": .string("searchEmpty:\(offset)"), "kind": .string("searchEmpty"), "index": .int(offset),
-                                    "icon": .string(iconName), "iconWidth": .double(sz.width), "iconHeight": .double(sz.height)]))
-            case let .botRequestEmpty(req, create):
-                if let create { nextActions["botRequestEmpty"] = (0, { _ in create() }) }
-                out.append(.record(["id": .string("botRequestEmpty"), "kind": .string("botRequestEmpty"), "index": .int(offset), "requirements": req]))
+                let id = "peer:\(peer.id.toInt64())"
+                return peerRecord(peer, presence: presence, rowId: seen.insert(peer.id).inserted ? id : "\(id):\(offset)", index: offset, enabled: enabled, ignoreStatus: ignoreStatus, isLookSaved: isLookSaved, savedStatus: savedStatus)
+            case .searchEmpty: return entry("searchEmpty", offset)
+            case let .botRequestEmpty(needs, create):
+                actions["botRequestEmpty"] = create
+                return entry("botRequestEmpty", offset, id: "botRequestEmpty", ["requirements": needs])
             }
         }
         remember(peers)
-        actionButtons = nextActions
-        imageSource.set(nextImages)
-        return .record(["ready": .bool(true), "revision": .int(revision), "query": .string(query), "items": .list(out)])
+        return answer(rows, updated: updated, ["query": .string(query)])
     }
 
     private func encodeFacts(_ payload: PeerPickerFactsPayload, visibility: HiddenChatsVisibility, linkInvation: ((Int) -> Void)?, updated: Bool) -> Value {
-        if updated { revision += 1 }
-        var images: [String: LoomPixelImage] = [:], iconsRecord: [String: Value] = [:], peers: [Peer] = []
-        for (name, img) in payload.icons {
-            tokenSeq += 1
-            let key = "selectPeersFact:\(name):\(tokenSeq)"
-            images[key] = img
-            let sz = img.backingSize
-            iconsRecord[name] = .record(["name": .string(key), "width": .double(sz.width), "height": .double(sz.height)])
-        }
-        var record = payload.fields
+        var peers: [Peer] = [], record = payload.fields
         record["request"] = .string(payload.request)
-        record["icons"] = .record(iconsRecord)
         for (group, rows) in payload.groups {
             let visible = rows.filter { visibility.allowsActivity(from: $0.peer.id) }
             peers.append(contentsOf: visible.map(\.peer))
@@ -359,29 +277,15 @@ final class PeerPickerSession: LoomBoundLibrary {
             })
         }
         remember(peers)
-        actionButtons = [:]
-        if let linkInvation { for i in 0..<2 { actionButtons["link:\(i)"] = (i, linkInvation) } }
-        imageSource.set(images)
-        return .record(["ready": .bool(true), "revision": .int(revision), "items": .list([]), "facts": .record(record)])
-    }
-
-    private static func title(_ section: PeerPickerSection) -> String {
-        switch section {
-        case let .block(title): title
-        case .frequent: translate(key: "SelectPeers.Frequent", [])
-        case .contacts: translate(key: "SelectPeers.Contacts", [])
-        case .globalPeers: translate(key: "Search.Separator.GlobalPeers", [])
-        case .memberContacts: translate(key: "Channel.SelectPeers.Contacts", [])
-        case .memberGlobal: translate(key: "Channel.SelectPeers.Global", [])
-        case .groupAdmins: translate(key: "Admins.GroupAdmins", [])
-        case .groupMembers: translate(key: "Stats.GroupMembersTitle", [])
-        }
+        actions = [:]
+        if let linkInvation { for i in 0..<2 { actions["link:\(i)"] = { linkInvation(i) } } }
+        return answer([], updated: updated, ["facts": .record(record)])
     }
 
     private static func items(_ rows: [PeerPickerRow], isLookSaved: Bool = true, savedStatus: String? = nil) -> [PickerItem] {
         rows.map { row in
             switch row {
-            case let .section(section): .separator(title(section))
+            case let .section(section): .separator(section)
             case let .peer(peer, presence, enabled): .peer(peer: peer, presence: presence, enabled: enabled, ignoreStatus: false, isLookSaved: isLookSaved, savedStatus: savedStatus)
             }
         }
@@ -406,7 +310,6 @@ final class PeerPickerSession: LoomBoundLibrary {
             combineLatest(query.typedSpellings.map { account.postbox.searchContacts(query: $0) }) |> map { uniquePeers(from: $0.flatMap(\.0)) }
         }
         let prev = Atomic<String?>(value: nil)
-        let emptyIcon: () -> LoomPixelImage = { [weak self] in themeImage(.iconEmptySearchResults).precomposed((self?.activeTheme ?? theme).colors.grayText) }
         switch source {
         case let .contacts(settings, excludeIds, blocks, defaultSelected, topAction, isLookSaved, savedStatus, linkInvation):
             let exclude = Set(excludeIds)
@@ -418,19 +321,14 @@ final class PeerPickerSession: LoomBoundLibrary {
                         |> deliverOn(prepareQueue)
                         |> map { view, accPeer, recent, vis in
                             var items: [PickerItem] = []
-                            if let linkInvation {
-                                let icon = themeImage(.iconInviteViaLink).precomposed(theme.colors.accent, flipVertical: true)
-                                items.append(.actionButton(title: translate(key: "PeerSelect.InviteViaLink", []), icon: icon, index: 0, color: theme.colors.accent, closes: true, action: linkInvation))
-                            }
-                            if let topAction {
-                                items.append(.actionButton(title: topAction.title, icon: topAction.icon, index: 0, color: topAction.color, closes: false, action: { _ in topAction.callback() }))
-                            }
+                            if let linkInvation { items.append(.action("inviteViaLink", { linkInvation(0) })) }
+                            if let topAction { items.append(.action(topAction.name, topAction.run)) }
                             if let accPeer = accPeer?._asPeer() {
                                 let frequent: [Peer]? = if case let .peers(list) = recent { list } else { nil }
                                 let rows = PeerPickerRules.contactRows(contacts: view.peers.map { $0._asPeer() }, account: accPeer, recent: frequent, blocks: blocks, defaultSelected: defaultSelected, excluded: exclude, excludeBots: excludeBots, visibility: vis, presence: { view.presences[$0]?._asPresence() })
                                 items += Self.items(rows, isLookSaved: isLookSaved, savedStatus: savedStatus)
                             }
-                            if items.isEmpty { items.append(.searchEmpty(emptyIcon())) }
+                            if items.isEmpty { items.append(.searchEmpty) }
                             return (items, prev.swap(q) != q, q)
                         }
                 }
@@ -447,7 +345,7 @@ final class PeerPickerSession: LoomBoundLibrary {
                         matches.local.reduce(into: [:]) { if let p = tx.getPeerPresence(peerId: $1.id) { $0[$1.id] = p } }
                     } |> map { presences in
                         var items = Self.items(PeerPickerRules.contactMatchRows(matches, excluded: exclude, presences: presences), isLookSaved: isLookSaved, savedStatus: savedStatus)
-                        if items.isEmpty && !remotePair.1 { items.append(.searchEmpty(theme.icons[.emptySearch])) }
+                        if items.isEmpty && !remotePair.1 { items.append(.searchEmpty) }
                         return (items, prev.swap(q) != q, q)
                     }
                 }
@@ -457,18 +355,18 @@ final class PeerPickerSession: LoomBoundLibrary {
             return query |> mapToSignal { q in
                 return chatPeers(q, settings: settings) |> deliverOn(prepareQueue) |> map { peers in
                     var items: [PickerItem] = []
-                    if let topAction { items.append(.actionButton(title: topAction.title, icon: topAction.icon, index: 0, color: topAction.color, closes: false, action: { _ in topAction.callback() })) }
+                    if let topAction { items.append(.action(topAction.name, topAction.run)) }
                     func addCat(_ cat: ChatListFilterPeerCategories) {
-                        items.append(.separator(translate(key: "SelectPeers.UserTypes", [])))
+                        items.append(.separator(.userTypes))
                         items.append(.peer(peer: TelegramFilterCategory(category: cat), presence: nil, enabled: true, ignoreStatus: true, isLookSaved: true, savedStatus: nil))
-                        items.append(.separator(translate(key: "SelectPeers.Chats", [])))
+                        items.append(.separator(.chats))
                     }
                     if premiumBlock { addCat(.premiumUsers) }
                     if miniappsBlock { addCat(.miniApps) }
                     for p in peers where settings.allows(p, exclude: exclude) {
                         items.append(.peer(peer: p, presence: nil, enabled: true, ignoreStatus: true, isLookSaved: true, savedStatus: nil))
                     }
-                    if items.isEmpty { items.append(.searchEmpty(theme.icons[.emptySearch])) }
+                    if items.isEmpty { items.append(.searchEmpty) }
                     return (items, prev.swap(q) != q, q)
                 }
             }
@@ -478,7 +376,7 @@ final class PeerPickerSession: LoomBoundLibrary {
                 query |> map { q in
                     let list = PeerPickerRules.communityChats(peers, query: q, excluded: exclude, title: { $0.displayTitle })
                     var items: [PickerItem] = list.map { .peer(peer: $0, presence: nil, enabled: true, ignoreStatus: true, isLookSaved: true, savedStatus: nil) }
-                    if items.isEmpty { items.append(.searchEmpty(theme.icons[.emptySearch])) }
+                    if items.isEmpty { items.append(.searchEmpty) }
                     return (items, prev.swap(q) != q, q)
                 }
             }
@@ -488,11 +386,11 @@ final class PeerPickerSession: LoomBoundLibrary {
                 return account.postbox.combinedView(keys: [key]) |> map { combined in
                     guard let pv = combined.views[key] as? PeerView, let cached = pv.cachedData as? CachedGroupData, let list = cached.participants,
                           let rendered = PeerPickerRules.groupMembers(list.participants, peers: pv.peers, query: q, accountPeerId: account.peerId, title: { $0.displayTitle }) else {
-                        return (q.isEmpty ? [.searchEmpty(theme.icons[.emptySearch])] : [], prev.swap(q) != q, q)
+                        return (q.isEmpty ? [.searchEmpty] : [], prev.swap(q) != q, q)
                     }
                     _ = participants?.swap(rendered.reduce(into: [:]) { $0[$1.peer.id] = $1 })
                     var items = Self.items(rendered.filter { $0.peer.id != account.peerId }.map(PeerPickerRules.row))
-                    if items.isEmpty { items.append(.searchEmpty(theme.icons[.emptySearch])) }
+                    if items.isEmpty { items.append(.searchEmpty) }
                     return (items, prev.swap(q) != q, q)
                 }
             }
@@ -524,9 +422,9 @@ final class PeerPickerSession: LoomBoundLibrary {
                 }
                 return combineLatest(promise.get(), remote) |> map { list, extra in
                     var items: [PickerItem] = []
-                    if let topAction { items.append(.actionButton(title: topAction.title, icon: topAction.icon, index: 0, color: topAction.color, closes: false, action: { _ in topAction.callback() })) }
+                    if let topAction { items.append(.action(topAction.name, topAction.run)) }
                     items += Self.items(PeerPickerRules.memberRows(list, contacts: extra.0, global: extra.1, accountPeerId: account.peerId))
-                    if items.isEmpty && !isLoading { items.append(.searchEmpty(theme.icons[.emptySearch])) }
+                    if items.isEmpty && !isLoading { items.append(.searchEmpty) }
                     return (items, prev.swap(q) != q, q)
                 }
             }
@@ -546,25 +444,22 @@ final class PeerPickerSession: LoomBoundLibrary {
                     for m in members where map[m.peer.id] == nil { map[m.peer.id] = m }
                     _ = participants?.swap(map)
                     var items = Self.items(PeerPickerRules.ownerRows(admins: admins, members: members, query: q, accountPeerId: account.peerId, title: { $0.displayTitle }))
-                    if items.isEmpty && !(loadA || loadM) { items.append(.searchEmpty(theme.icons[.emptySearch])) }
+                    if items.isEmpty && !(loadA || loadM) { items.append(.searchEmpty) }
                     return (items, prev.swap(q) != q, q)
                 }
             }
-        case let .botRequest(peerType, createGroup, createChannel, _, _):
+        case let .botRequest(peerType, create):
             return query |> mapToSignal { q in
                 return chatPeers(q) |> deliverOn(prepareQueue) |> map { peers in
                     let (req, hasHeader) = PeerPickerRules.botRequirements(peerType, rightTitle: { PeerPickerHooks.stringForRight($0, $1, nil) })
                     var items: [PickerItem] = peers.filter { PeerPickerRules.matchesBotRequest($0, peerType) }.map { .peer(peer: $0, presence: nil, enabled: true, ignoreStatus: true, isLookSaved: true, savedStatus: nil) }
-                    if items.isEmpty && q.isEmpty {
-                        let create: (() -> Void)? = switch peerType { case .channel: createChannel; case .group: createGroup; default: nil }
-                        items.append(.botRequestEmpty(requirements: req, create: create))
-                    }
+                    if items.isEmpty && q.isEmpty { items.append(.botRequestEmpty(req, create: create)) }
                     if hasHeader && !q.isEmpty {
-                        if items.isEmpty { items.append(.searchEmpty(theme.icons[.emptySearch])) }
+                        if items.isEmpty { items.append(.searchEmpty) }
                         items.insert(.requirements(req), at: 0)
                         switch peerType {
-                        case .group: items.append(.actionButton(title: translate(key: "ChoosePeer.Requirements.Group.Create", []), icon: theme.icons[.select_peer_create_group], index: 0, color: theme.colors.accent, closes: true, action: { _ in createGroup?() }))
-                        case .channel: items.append(.actionButton(title: translate(key: "ChoosePeer.Requirements.Channel.Create", []), icon: theme.icons[.select_peer_create_channel], index: 0, color: theme.colors.accent, closes: true, action: { _ in createChannel?() }))
+                        case .group: items.append(.action("createGroup", create))
+                        case .channel: items.append(.action("createChannel", create))
                         default: break
                         }
                     }
@@ -593,15 +488,14 @@ public enum LoomPeerPicker {
         window: PlatformWindow, context: any AccountContextProtocol, title: String, status: String? = nil,
         source: PeerPickerSource = .contacts(), limit: Int32 = .max,
         confirmation: @escaping ([PeerId]) -> Signal<Bool, NoError> = { _ in .single(true) },
-        selectedPeerIds: Set<PeerId> = [], okTitle: String = translate(key: "Modal.OK", []),
-        preventsConcurrent: Bool = false, purpose: String = "", dark: Bool = false,
+        selectedPeerIds: Set<PeerId> = [], purpose: String = "", bot: TelegramUser? = nil, dark: Bool = false,
         presentation: TelegramPresentationTheme? = nil, morphSource: LoomModalSource = .automatic
     ) -> Signal<[PeerId], NoError> {
         let resultPromise = Promise<[PeerId]>(), dismissed = DisposableSet(), selected = Atomic(value: false), closed = Atomic(value: false)
-        var native: [String: Any] = ["source": source, "limit": limit, "title": title, "okTitle": okTitle, "selectedPeerIds": selectedPeerIds, "preventsConcurrent": preventsConcurrent, "dark": dark, "confirmation": confirmation, "onResult": { (ids: [PeerId]) in _ = selected.swap(true); resultPromise.set(.single(ids)) }, "onClose": { if !selected.with({ $0 }) { _ = closed.swap(true); dismissed.dispose() } }]
+        var native: [String: Any] = ["source": source, "limit": limit, "title": title, "selectedPeerIds": selectedPeerIds, "dark": dark, "confirmation": confirmation, "onResult": { (ids: [PeerId]) in _ = selected.swap(true); resultPromise.set(.single(ids)) }, "onClose": { if !selected.with({ $0 }) { _ = closed.swap(true); dismissed.dispose() } }]
         if let status { native["status"] = status }
         if let presentation { native["presentation"] = presentation }
-        let open = { if LoomScreens.present("app.peer_picker", context: context, state: ["purpose": .string(purpose)], native: native, source: morphSource, window: window) == nil { _ = closed.swap(true); dismissed.dispose() } }
+        let open = { if LoomScreens.present("app.peer_picker", context: context, state: ["purpose": .string(purpose), "bot": bot.map { ["id": .string(String($0.id.toInt64())), "title": .string($0.displayTitle)] } ?? .null], native: native, source: morphSource, window: window) == nil { _ = closed.swap(true); dismissed.dispose() } }
         if Thread.isMainThread { open() } else { Queue.mainQueue().async(open) }
         let result = resultPromise.get() |> take(1)
         return Signal { subscriber in
@@ -614,36 +508,8 @@ public enum LoomPeerPicker {
 
     public static func presentBotInvite(context: any AccountContextProtocol, window: PlatformWindow, bot: TelegramUser) {
         guard canInviteUsersToBot(bot) else { return }
-        let limit = Int32(botInviteRecipientLimit)
-        let title = translate(key: "Bot.InvitePicker.Title", [])
-        let status = L.bot.invitePickerRecipientLimit(botInviteRecipientLimit, bot.displayTitle)
-        let ok = translate(key: "Bot.InvitePicker.Invite", [])
-        let selection = present(
-            window: window, context: context, title: title, status: status,
-            source: .contacts(settings: [.contacts, .remote, .excludeBots], excludePeerIds: [context.peerId, bot.id], isLookSavedMessage: false),
-            limit: limit,
-            confirmation: { [weak window] recipients in
-                guard let window else { return .single(false) }
-                return context.engine.messages.inviteUsersToBot(botPeerId: bot.id, userPeerIds: recipients) |> deliverOnMainQueue |> map { true } |> `catch` { [weak window] err in
-                    if let window {
-                        let text: String = switch err {
-                        case .invalidUsers: translate(key: "Bot.InvitePicker.ChooseDifferentPeople", [])
-                        case .tooManyUsers: L.bot.invitePickerTooManyUsers(botInviteRecipientLimit)
-                        case .notOwner: translate(key: "Bot.InvitePicker.OnlyOwner", [])
-                        case .alreadyStarted: translate(key: "Bot.InvitePicker.AlreadyStarted", [])
-                        case .privacyRestricted: translate(key: "Bot.InvitePicker.PrivacyRestricted", [])
-                        case .rateLimited: translate(key: "Bot.InvitePicker.RateLimited", [])
-                        case .failed: translate(key: "Bot.InvitePicker.SendFailed", [])
-                        }
-                        LoomAppUI.toast(text, for: window)
-                    }
-                    return .single(false)
-                }
-            }, okTitle: ok, preventsConcurrent: true
-        )
-        _ = selection.start(next: { [weak window] _ in
-            if let window { LoomAppUI.toast(translate(key: "Bot.InvitePicker.InvitationSent", []), for: window) }
-        })
+        _ = present(window: window, context: context, title: "", source: .contacts(settings: [.contacts, .remote, .excludeBots], excludePeerIds: [context.peerId, bot.id], isLookSavedMessage: false),
+                    limit: Int32(botInviteRecipientLimit), purpose: "bot.invite", bot: bot)
     }
 
     public static func selectSpecificPeer(context: any AccountContextProtocol, peerType: ReplyMarkupButtonRequestPeerType, messageId: MessageId, buttonId: Int32, maxQuantity: Int32) {
@@ -666,31 +532,30 @@ public enum LoomPeerPicker {
             if modal == nil { completion(false) }
             return
         }
-        let titleKey: String = switch peerType {
-        case let .user(u): u.isBot == true ? (maxQuantity > 1 ? "ChoosePeer.Title.Bot.Multiple" : "ChoosePeer.Title.Bot") : (maxQuantity > 1 ? "ChoosePeer.Title.User.Multiple" : "ChoosePeer.Title.User")
-        case .group: "ChoosePeer.Title.Group"
-        case .channel: "ChoosePeer.Title.Channel"
-        case .createBot: ""
+        let purpose = switch peerType {
+        case let .user(user): user.isBot == true ? "request.bot" : "request.user"
+        case .group: "request.group"
+        case .channel, .createBot: "request.channel"
         }
         var handled = false
         let invoke: ([PeerId]) -> Void = { ids in
             handled = true
             _ = pendingToast(send(ids), for: window).start(next: { completion(true) }, error: { _ in LoomAppUI.toast(translate(key: "UnknownError", []), for: window); completion(false) })
         }
-        let createGroup: () -> Void = {
+        let create: () -> Void = {
             handled = true
-            var requires: CreateGroupRequires = []
-            if case let .group(g) = peerType { if g.hasUsername == true { requires.insert(.username) }; if g.isForum == true { requires.insert(.forum) } }
-            LoomModals.closeAll(in: window)
-            PeerPickerHooks.createGroupDirectly(context, [botPeerId], requires) { invoke([$0]) }
+            if case let .group(group) = peerType {
+                var requires: CreateGroupRequires = []
+                if group.hasUsername == true { requires.insert(.username) }
+                if group.isForum == true { requires.insert(.forum) }
+                LoomModals.closeAll(in: window)
+                PeerPickerHooks.createGroupDirectly(context, [botPeerId], requires) { invoke([$0]) }
+            } else if case let .channel(channel) = peerType {
+                let onComplete: (PeerId) -> Void = { id in PeerPickerHooks.openChat(context, id); invoke([id]) }
+                guard LoomScreens.open("channel.create", context: context, native: ["requiresUsername": channel.hasUsername == true, "onComplete": onComplete], presentation: .push) != nil else { return }
+                LoomModals.closeAll(in: window)
+            }
         }
-        let createChannel: () -> Void = {
-            handled = true
-            let requiresUsername = if case let .channel(c) = peerType { c.hasUsername == true } else { false }
-            let onComplete: (PeerId) -> Void = { id in PeerPickerHooks.openChat(context, id); invoke([id]) }
-            guard LoomScreens.open("channel.create", context: context, native: ["requiresUsername": requiresUsername, "onComplete": onComplete], presentation: .push) != nil else { return }
-            LoomModals.closeAll(in: window)
-        }
-        _ = present(window: window, context: context, title: translate(key: titleKey, []), source: .botRequest(peerType: peerType, createGroup: createGroup, createChannel: createChannel, limit: maxQuantity, window: window), limit: maxQuantity).start(next: invoke, completed: { if !handled { completion(false) } })
+        _ = present(window: window, context: context, title: "", source: .botRequest(peerType: peerType, create: create), limit: maxQuantity, purpose: purpose).start(next: invoke, completed: { if !handled { completion(false) } })
     }
 }

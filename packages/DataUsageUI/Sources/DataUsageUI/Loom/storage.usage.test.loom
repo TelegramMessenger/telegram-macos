@@ -43,6 +43,35 @@ test "a filled stories cache gets its own row that can be excluded from clearing
     expect(selectedBytes() == 200000000)
 }
 
+test "a cache without chats or media has nothing to edit" {
+    set(data: [...data, "tabs": [], "hasMessages": false, "hasPeers": false])
+    handle("change", args: ["data"])
+    handle("done")
+    handle("key", args: ["return"])
+    expectCall("storageUsageScreen.setEditing", count: 0)
+    expect(bar.hidden)
+}
+
+test "Return edits a chats-only list and Done still works when the last tab disappears" {
+    set(data: [...data, "tabs": ["peers"], "hasMessages": false, "hasPeers": true])
+    handle("change", args: ["data"])
+    expect(!bar.hidden && bar.title == "Navigation.Edit")
+    handle("key", args: ["return"])
+    expectCall("storageUsageScreen.setEditing", args: [true], count: 1)
+    set(data: [...data, "editing": true, "tabs": [], "hasPeers": false])
+    handle("change", args: ["data"])
+    expect(!bar.hidden && bar.title == "Navigation.Done")
+    handle("done")
+    expectCall("storageUsageScreen.setEditing", args: [false], count: 1)
+}
+
+test "Escape ends selection on a single chat's media tab" {
+    set(data: [...data, "peer": "7", "tabs": ["files"], "editing": true])
+    handle("change", args: ["data"])
+    handle("key", args: ["escape"])
+    expectCall("storageUsageScreen.setEditing", args: [false], count: 1)
+}
+
 test "chats and media tabs show the available tabs with a page for the picked one" {
     set(width: 600, viewport: 800, data: ["ready": true, "headerAppearance": 0, "peer": "", "avatar": "", "title": "", "cleared": false, "hasStats": false, "total": 0, "allTotal": 0, "device": 0, "categories": [], "limit": 32, "keep": ["privateChats": 86400, "groups": 86400, "channels": 86400, "stories": 86400], "exceptions": [], "tabs": ["peers", "media", "files", "music", "voice"], "editing": false, "selecting": false, "selectedBytes": -1, "hasMessages": true, "hasPeers": true])
     expect(element("tabs").exists)

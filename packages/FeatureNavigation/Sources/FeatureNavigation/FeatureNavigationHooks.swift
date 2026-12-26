@@ -68,11 +68,6 @@ public enum DateSelectorRequest {
     case date(title: String, doneTitle: String)
 }
 
-public enum BoostInfoSource {
-    case story
-    case reactions
-}
-
 public enum BoostChannelSource: Equatable {
     case basic
     case story
@@ -91,13 +86,50 @@ public enum BoostChannelSource: Equatable {
     case wearStatus
 }
 
-public enum UserLocationRequestResult {
+public enum UserLocationRequestResult: Equatable {
     case success(PlatformLocationFix)
     case restricted
     case notDetermined
     case denied
     case wifiRequired
     case disabled
+}
+
+public func requestUserLocation(accuracy: PlatformLocationAccuracy = .neighborhood) -> Signal<UserLocationRequestResult, NoError> {
+    Signal { subscriber in
+        let request = Platform.current.location.requestFix(accuracy: accuracy) { result in
+            switch result {
+            case let .success(fix): subscriber.putNext(.success(fix))
+            case .failure(.disabled): subscriber.putNext(.disabled)
+            case .failure(.restricted): subscriber.putNext(.restricted)
+            case .failure(.denied): subscriber.putNext(.denied)
+            case .failure(.unavailable): subscriber.putNext(.wifiRequired)
+            }
+            subscriber.putCompletion()
+        }
+        return ActionDisposable { request.cancel() }
+    }
+}
+
+public func presentDateSelector(context: any AccountContextProtocol, window: PlatformWindow, defaultDate: Date? = nil, repeatPeriod: Int32? = nil,
+                                request: DateSelectorRequest, analyticsContext: AnalyticsContext? = nil, selectedAt: @escaping (Date, Int32?) -> Void,
+                                cancelled: (() -> Void)? = nil, dismissed: (() -> Void)? = nil) {
+    let presentation = analyticsContext?.beginPresentation()
+    guard let controller = LoomScreens.modal("app.date_picker", context: context,
+        state: ["start": defaultDate.map { .double($0.timeIntervalSince1970) } ?? .null, "period": repeatPeriod.map { .int(Int($0)) } ?? .null],
+        native: ["mode": request, "selected": selectedAt, "cancelled": (analyticsContext == nil ? nil : cancelled) as Any, "dismissed": (analyticsContext == nil ? nil : dismissed) as Any]) else {
+        presentation?.end()
+        return
+    }
+    if let analyticsContext, let presentation {
+        controller.analyticsContext = analyticsContext
+        let onDeinit = controller.onDeinit
+        controller.onDeinit = {
+            onDeinit?()
+            presentation.end()
+        }
+    }
+    LoomScreens.present(controller, for: window)
 }
 
 public struct SponsoredReportOption: Equatable {
@@ -163,10 +195,6 @@ public extension AppAction where Input == (PremiumLimitKind, AnalyticsContext?),
     static var featureShowPremiumLimit: Self { .init("feature.showPremiumLimit") }
 }
 
-public extension AppAction where Input == (PlatformWindow, Date?, Int32?, DateSelectorRequest, AnalyticsContext?, (Date, Int32?) -> Void, (() -> Void)?, (() -> Void)?), Output == Void {
-    static var featureSelectDate: Self { .init("feature.selectDate") }
-}
-
 public extension AppAction where Input == (InactiveChannelsReason, AnalyticsContext?), Output == Void {
     static var featureShowInactiveChannels: Self { .init("feature.showInactiveChannels") }
 }
@@ -177,10 +205,6 @@ public extension AppAction where Input == (ReportContentSubject, String), Output
 
 public extension AppAction where Input == (PlatformWindow, String, String?, String, SponsoredReportPage, (SponsoredReportOption) -> Signal<SponsoredReportPage?, NoError>), Output == Void {
     static var featureShowSponsoredReport: Self { .init("feature.showSponsoredReport") }
-}
-
-public extension AppAction where Input == (PlatformWindow, Peer, ChannelBoostStatus, MyBoostStatus?, BoostInfoSource, TelegramPresentationTheme?), Output == Void {
-    static var featureShowBoostInfo: Self { .init("feature.showBoostInfo") }
 }
 
 public extension AppAction where Input == (String, TelegramMediaWebpage, String?), Output == Void {
@@ -313,9 +337,7 @@ public enum FeatureNavigationAppActions {
     }
 
     public static func selectDateObserved(_ context: any AccountContextProtocol, _ window: PlatformWindow, _ defaultDate: Date?, _ repeatPeriod: Int32?, _ request: DateSelectorRequest, analyticsContext: AnalyticsContext, selectedAt: @escaping (Date, Int32?) -> Void, cancelled: @escaping () -> Void, dismissed: @escaping () -> Void) {
-        if AppActions.perform(.featureSelectDate, context, (window, defaultDate, repeatPeriod, request, analyticsContext, selectedAt, cancelled, dismissed)) == nil {
-            dismissed()
-        }
+        presentDateSelector(context: context, window: window, defaultDate: defaultDate, repeatPeriod: repeatPeriod, request: request, analyticsContext: analyticsContext, selectedAt: selectedAt, cancelled: cancelled, dismissed: dismissed)
     }
 
     public static func showInactiveChannelsObserved(_ context: any AccountContextProtocol, _ reason: InactiveChannelsReason, analyticsContext: AnalyticsContext) {
@@ -338,5 +360,4 @@ public enum FeatureNavigationHooks {
     public static var hasFeatureModal: (FeatureModalKind, ModalPresentable?) -> Bool = { _, _ in false }
     public static var isEmptyChatController: (LoomScreenHost) -> Bool = { _ in false }
     public static var emptyChatTakesTyping: (LoomScreenHost) -> Bool = { _ in false }
-    public static var requestUserLocation: () -> Signal<UserLocationRequestResult, NoError> = { .single(.disabled) }
 }

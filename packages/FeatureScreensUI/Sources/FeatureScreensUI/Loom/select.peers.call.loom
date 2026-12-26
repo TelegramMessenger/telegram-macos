@@ -1,18 +1,10 @@
-func callLinkRow(facts, index, title, icon) = [
-    "id": "link:" + str(index), "kind": "actionButton", "title": title, "color": facts.linkColor,
-    "icon": icon.name, "iconWidth": icon.width, "iconHeight": icon.height, "closes": true
-]
-
 func callLinkRows(facts) {
     let links = facts.request == "" ? facts.links : []
-    return count(links) == 1 ? [callLinkRow(facts, 0, l10n("VoiceChat.Invite.CopyInviteLink"), facts.icons.link)]
-        : map(links, (link, i) => link == "speaker" ? callLinkRow(facts, i, l10n("VoiceChat.Invite.CopySpeakersLink"), facts.icons.speaker)
-            : callLinkRow(facts, i, l10n("VoiceChat.Invite.CopyListenersLink"), facts.icons.listener))
+    return map(links, (link, i) => ["id": "link:" + str(i), "kind": "actionButton", "action": count(links) == 1 ? "copyLink" : link == "speaker" ? "copySpeakerLink" : "copyListenerLink"])
 }
 
 let callVideoIcon = "theme:Icon_Peer_VideoCall:accent"
 let callAudioIcon = "theme:Icon_Peer_AudioCall:accent"
-let callEmptyIcon = "theme:Icon_EmptySearchResults:secondary"
 
 func callIconAction(id, icon, label) {
     let size = imageSize(icon) ?? [0, 0]
@@ -62,6 +54,5 @@ func inviteRows(facts) {
 
 func callRows(facts) {
     let rows = callLinkRows(facts) + (facts.kind == "add" ? addMemberRows(facts) : inviteRows(facts))
-    let empty = imageSize(callEmptyIcon) ?? [0, 0]
-    return count(rows) > 0 ? distinctRows(rows) : [["id": "searchEmpty", "kind": "searchEmpty", "icon": callEmptyIcon, "iconWidth": empty[0], "iconHeight": empty[1]]]
+    return count(rows) > 0 ? distinctRows(rows) : [["id": "searchEmpty", "kind": "searchEmpty"]]
 }

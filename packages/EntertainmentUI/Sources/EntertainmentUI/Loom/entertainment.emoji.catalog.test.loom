@@ -122,6 +122,19 @@ test "Unicode dyes use the first stored modifier for a base, including an empty 
     ])
 }
 
+test "both people of a couple and people who face right show the chosen tone" {
+    expect(unicodeCells(unicodeSections([["id": 1, "glyphs": ["👩‍❤️‍👨", "👩‍❤️‍💋‍👨", "🧑‍🤝‍🧑", "🏃‍♀️‍➡️", "👨‍👩‍👧"]]], [], [
+        ["base": "👩‍❤‍👨", "modifier": "🏽"], ["base": "👩‍❤‍💋‍👨", "modifier": "🏽"], ["base": "🧑‍🤝‍🧑", "modifier": "🏽"],
+        ["base": "🏃‍♀‍➡", "modifier": "🏽"], ["base": "👨‍👩‍👧", "modifier": "🏽"]
+    ], false)[1], 0, 8) == [
+        ["id": "s1_0_👩🏽‍❤️‍👨🏽", "emoji": "👩🏽‍❤️‍👨🏽", "unmodified": "👩‍❤‍👨", "source": "👩‍❤️‍👨"],
+        ["id": "s1_1_👩🏽‍❤️‍💋‍👨🏽", "emoji": "👩🏽‍❤️‍💋‍👨🏽", "unmodified": "👩‍❤‍💋‍👨", "source": "👩‍❤️‍💋‍👨"],
+        ["id": "s1_2_🧑🏽‍🤝‍🧑🏽", "emoji": "🧑🏽‍🤝‍🧑🏽", "unmodified": "🧑‍🤝‍🧑", "source": "🧑‍🤝‍🧑"],
+        ["id": "s1_3_🏃🏽‍♀️‍➡️", "emoji": "🏃🏽‍♀️‍➡️", "unmodified": "🏃‍♀‍➡", "source": "🏃‍♀️‍➡️"],
+        ["id": "s1_4_👨‍👩‍👧", "emoji": "👨‍👩‍👧", "unmodified": "👨‍👩‍👧", "source": "👨‍👩‍👧"]
+    ])
+}
+
 test "browse keeps the group pack, then installed packs, then featured packs that are not installed" {
     expect(count(browsePacks([ ["id": "4", "kind": "group", "items": []], ["id": "4", "kind": "installed", "items": [["id": "1_1"]]], ["id": "5", "kind": "installed", "items": [["id": "1_2"]]], ["id": "6", "kind": "installed", "items": []], ["id": "5", "kind": "featured", "items": [["id": "1_2"]]], ["id": "6", "kind": "featured", "items": [["id": "1_3"]]], ["id": "7", "kind": "featured", "items": []] ], 0, "emoji")) == 3)
     expect(browsePacks([ ["id": "4", "kind": "group", "items": []], ["id": "4", "kind": "installed", "items": [["id": "1_1"]]], ["id": "5", "kind": "installed", "items": [["id": "1_2"]]], ["id": "6", "kind": "installed", "items": []], ["id": "5", "kind": "featured", "items": [["id": "1_2"]]], ["id": "6", "kind": "featured", "items": [["id": "1_3"]]], ["id": "7", "kind": "featured", "items": []] ], 0, "emoji")[0].id == "4")

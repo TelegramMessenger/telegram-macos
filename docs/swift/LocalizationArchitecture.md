@@ -69,6 +69,7 @@ Every candidate is tried against the primary language, the secondary language, a
    ```
    python3 -I -c 'import sys; p="Telegram-Mac/en.lproj/Localizable.strings"; s=open(p, encoding="utf-16", newline="").read(); open(p, "w", encoding="utf-16", newline="").write(s + sys.argv[1] + "\n")' '"My.Key" = "My text";'
    ```
+   A text and a plural need different names: a language pack has one entry for `My.Key` and `My.Key_other`, so the generator refuses such a pair.
 2. Use it. In Swift, the accessor is `L.<namespace>.<member>` from the key's first component and the rest in camel case: `Account.Confirm.AskQuestion` is `L.account.confirmAskQuestion`, and `Archive.Title` is `L.archive.title`. Formatted keys take their arguments, and `_other` plural keys take an `Int` count first. Argument labels come from an `l10n-params` annotation on the entry (`tools/l10n_catalog.py`). In a `.loom` document, use `l10n("Key", args…)`.
 3. Regenerate with `python3 -B tools/l10n gen`, or `python3 -B tools/l10n gen <Target>` for one target. Use `tools/l10n list` to find the selectors and output paths. The generator updates `Strings+<Target>.swift` when a target’s typed Swift accessors change.
 4. Commit the generated files with your change. `python3 -B tools/l10n gen --check --check-translations` runs in the pre-commit hook (`.githooks/pre-commit`) and in the CI `localization` job, and it fails on missing, stale or orphaned output. `tools/l10n lint` lists unused keys and placeholder errors.

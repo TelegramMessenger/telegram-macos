@@ -36,6 +36,20 @@ test "the saved source starts selected, a vanished one falls back to the first a
     expect(selection == ["id": "desktop:1", "kind": "screen", "available": false])
 }
 
+test "the last change of the microphone wins, in the window or in the call" {
+    set(defaults: ["screen": nil])
+    handle("captureChanged", args: [["ready": true, "mode": "screen", "cameras": [], "screens": [["id": "desktop:1", "title": "A"]], "windows": [], "cameraAccess": true, "sharingAccess": true]])
+    handle("muteChanged", args: [false])
+    tap("microphone")
+    expect(muted)
+    tap("microphone")
+    expect(!muted)
+    handle("muteChanged", args: [true])
+    expect(muted)
+    tap("share")
+    expectCall("ui.done", args: [["id": "desktop:1", "microphone": false]])
+}
+
 test "an unavailable screen shows the permission link and keeps Share disabled" {
     set(selection: ["id": "desktop:1", "kind": "screen", "available": false])
     expect(element("unavailable").exists)

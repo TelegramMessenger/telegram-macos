@@ -411,6 +411,13 @@ test "an alert that continues the flow reports how it closed" {
     expectCall("ui.publish", count: 1)
 }
 
+test "a notice says how many of the chosen photos were taken" {
+    handle("photosChosen", args: [10, 10])
+    expectCall("ui.toast", count: 0)
+    handle("photosChosen", args: [10, 11])
+    expectCall("ui.toast", args: ["10 of 11", "Limit Reached"], count: 1)
+}
+
 test "the collage key joins the grid rows" {
     set(s: ["collageRows": [2, 2]])
     expect(collageRowsKey() == "2-2")

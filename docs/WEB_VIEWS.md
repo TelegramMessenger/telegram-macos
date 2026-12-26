@@ -12,7 +12,8 @@
 
 ## Use one in a feature
 
-- `webViews` is `nil` on a platform without an engine. Show the page's error then.
+- `webViews` is `nil` on a platform without an engine. Show the page's error then. A view without a `host` shows nothing either: show the error when its load fails.
+- While `LockdownMode.blocksWebPages` is true, Lockdown keeps every page of this engine closed. Name Lockdown as the reason then, not the plain error.
 - Choose the store when you create the `PlatformWebViewSetup`, then pass the setup to `LockdownMode.applyWebLockdown(to:)`. Lockdown can only make the store private.
 - Call the view on the main thread. Every `PlatformWebEvent` arrives there, in the closure you pass to `makeView`.
 - Answer a question through its `PlatformReply`, once and from any thread. Dropping the reply refuses a navigation, closes an alert, answers a confirm with no, chooses no files and leaves a camera request to the engine's own question.
@@ -36,7 +37,7 @@ Where an engine can't tell something, it reports the stricter reading:
 | Whether the user clicked a link | a link, when the user started a new document |
 
 - `load` returns its `PlatformWebLoad` before `.decide` arrives. `.redirected` and `.committed` of this load bring the same object, a link, a reload or the history another one. Keep it alive until the load ends.
-- With `isLockedDown`, switch on the strictest mode the engine has, such as Lockdown Mode in WebKit. An engine without one answers every load with `.failed(.other, isCommitted: false)` and loads nothing.
+- With `isLockedDown`, switch on the strictest mode the engine has, such as Lockdown Mode in WebKit. An engine without one returns `false` from `opensLockedDownPages`, gives such a view no `host`, answers every load with `.failed(.other, isCommitted: false)` and loads nothing.
 - Send `referrer` of a request as its `Referer` header.
 - With `scrollsVertically` off, leave a wheel that moves only up or down to what is around the page. An engine whose page takes the wheel itself may ignore it, as WebView2 does.
 - Without separate stores, `.profile` uses the shared one. A private store never becomes a permanent one: an engine without private mode answers every load with `.failed(.other, isCommitted: false)` and loads nothing.

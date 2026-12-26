@@ -165,6 +165,7 @@ final class LottieLoomLayerTests: XCTestCase {
         view?.playsHostedLayers = false
         run(0.1)
         XCTAssertEqual(frames(of: sticker, for: 0.3).count, 0)
+        XCTAssertNotNil(image(of: sticker))
         view?.playsHostedLayers = true
         XCTAssertGreaterThan(frames(of: sticker, for: 0.3).count, 3)
     }

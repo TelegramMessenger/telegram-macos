@@ -61,5 +61,5 @@ FormPage(sections: [
      "footer": l10n("AIAssistant.SidebarController.CallRecordingInfo") + (otherCallAgent && callNotesEnabled() ? l10n("AIAssistant.SidebarController.ReplacesCallAgent") : "")],
     ["hidden": !creating, "rows": [["kind": "action", "id": "create", "title": l10n("AIAssistant.SidebarController.CreateAgent")]]]
 ]) {
-    SectionGap()
+    Spacer().frame(height: sectionGap)
 }

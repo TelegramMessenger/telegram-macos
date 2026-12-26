@@ -23,7 +23,7 @@ public final class LoomAppDataCallDevices: LoomAppDataBackend {
     private let queue = Queue(name: "call-devices", qos: .userInitiated)
 
     public static var system: PlatformCaptureDevices {
-        #if os(Linux)
+        #if os(Linux) || os(Android)
         return Platform.current.captureDevices as? HeadlessCaptureDevices ?? HeadlessCaptureDevices()
         #else
         return Platform.current.captureDevices

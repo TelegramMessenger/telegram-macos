@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256, Sha512};
 
 use crate::memory::{input, output};
 
-#[cfg(all(target_arch = "aarch64", any(target_os = "linux", target_os = "macos"), not(any(aes_armv8, doc, doctest))))]
+#[cfg(all(target_arch = "aarch64", any(target_os = "android", target_os = "linux", target_os = "macos"), not(any(aes_armv8, doc, doctest))))]
 compile_error!("AES would run in software: build inside the tree, where .cargo/config.toml sets --cfg aes_armv8, and add that flag to your own Rust flags if you set any");
 
 const SUCCESS: i32 = 0;

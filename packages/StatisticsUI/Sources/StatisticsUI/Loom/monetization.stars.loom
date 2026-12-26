@@ -69,7 +69,7 @@ component OverviewAmount(amount, usd, label) {
     VStack(spacing: 2, alignment: .leading) {
         ZStack(alignment: .topLeading) {
             Media("lottie:star_currency_new:once").frame(width: 20, height: 20).offset(y: -3)
-            MeasuredText(spans: [["text": amount, "size": 15, "weight": "medium"]] + decimalSpans(" ≈" + usd, 13, nil, "secondary")).padding(leading: 22)
+            MeasuredText(spans: [["text": amount, "size": 15, "weight": "medium"]] + amountSpans(" ≈" + usd, 13, nil, "secondary")).padding(leading: 22)
         }.fillWidth()
         Label(text: label, role: .secondary)
     }.padding(h: rowInset, v: 12).fillWidth().accessibility(label, value: amount + " " + l10n("VoiceOver.Common.Stars") + ", ≈" + usd)
@@ -106,7 +106,7 @@ component BalanceCard() {
                     Media("lottie:star_currency_new:once").frame(width: 46, height: 46).offset(y: -3)
                     TintedLabel(text: available, font: 40, weight: "medium")
                 }.pixelCenter("floor").accessibility(available + " " + l10n("VoiceOver.Common.Stars"), value: "≈" + usd).id("balance")
-                MeasuredText(spans: decimalSpans("≈" + usd, 13, nil, "secondary")).offset(y: -4)
+                MeasuredText(spans: amountSpans("≈" + usd, 13, nil, "secondary")).offset(y: -4)
             }.padding(top: 12).fillWidth()
             VStack(spacing: 0) {
                 Spacer()

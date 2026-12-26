@@ -52,7 +52,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
     private var pendingWidth: CGFloat?
     private var selectableText: ChatHostSelectableText?
     private(set) lazy var reactionsLayout: ChatReactionsLayout? = {
-        guard walletTransferData != nil, let message else { return nil }
+        guard case .gramTransfer? = Self.action(in: entry)?.action, let message else { return nil }
         return ChatCompactReactions.layout(message, entry: entry, interaction: chatInteraction, presentation: presentation,
                                            isIncoming: message.isIncoming(context.account, renderType == .bubble), isList: renderType == .list) { [weak self] in
             guard let self else { return false }
@@ -178,7 +178,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
         if let media = actionMedia {
             guard let content = ChatServiceContent.make(message: message, media: media, interaction: interaction, context: context, entry: entry, theme: presentation, text: text),
                   text.length > 0 else { return nil }
-            if #available(macOS 10.15, *) {
+            if #available(macOS 10.15, *), ChatHistoryUIHooks.wallet != nil {
                 walletTransferData = content.walletTransferData
             }
             ChatServiceContent.applyBoldMarkup(to: text)

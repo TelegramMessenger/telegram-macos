@@ -1,18 +1,19 @@
 component CalendarHistoryDayCell(number, label, value, enabled = true, selected = false, inRange = false, today = false, preview = "", grayedOut = false) {
+    let diameter = 34
     let highlighted = selected && !inRange
     let tone = inRange ? "filledButtonText" : highlighted && !grayedOut ? "listSelectionText" : preview != "" && !highlighted ? "#FFFFFF" : !enabled || grayedOut ? "secondary" : "text"
     Button {
         ZStack {
             if highlighted {
-                Circle().background(grayedOut ? "chatListHover" : "listSelection").frame(width: 37, height: 37)
+                Circle().background(grayedOut ? "chatListHover" : "listSelection").frame(width: diameter, height: diameter)
             } else if preview != "" {
                 ZStack {
-                    Picture(name: preview).contentMode(.fill).crossfade().frame(width: 37, height: 37)
+                    Picture(name: preview).contentMode(.fill).crossfade().frame(width: diameter, height: diameter)
                     Rect().background("#00000066")
-                }.frame(width: 37, height: 37).cornerRadius(18.5).clip().opacity(grayedOut ? 0.5 : 1)
+                }.frame(width: diameter, height: diameter).cornerRadius(diameter / 2).clip().opacity(grayedOut ? 0.5 : 1)
             }
-            Text(number).font(size: 14, weight: preview != "" ? "semibold" : "regular").color(tone)
-        }.pixelCenter().frame(width: 37, height: 37)
-    }.justify(.center).pixelCenter().frame(width: 37, height: 37).cornerRadius(18.5).clip()
+            Text(number).font(size: 13, weight: preview != "" ? "semibold" : "regular").color(tone)
+        }.pixelCenter().frame(width: diameter, height: diameter)
+    }.justify(.center).pixelCenter().frame(width: diameter, height: diameter).cornerRadius(diameter / 2).clip()
         .ripple(preview != "" ? "#00000018" : !highlighted ? "highlight" : grayedOut ? "track" : "accentHighlight").pressOpacity(1).pressScale(1).accessibility(label, role: "button", value: value)
 }

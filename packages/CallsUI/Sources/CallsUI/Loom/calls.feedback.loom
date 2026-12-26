@@ -19,6 +19,7 @@ state picked = []
 state comment = ""
 state logs = true
 state submitted = false
+state unsaved = false from ui.unsaved(hasDraft())
 
 component ReasonSwitch(title, on, id) {
     PressRow(kind: "highlight") { HStack(spacing: 0) { ListRowTitle(text: title).lineLimit(1).padding(trailing: 8); Spacer(); RowSwitch(on: on) }
@@ -28,6 +29,7 @@ component ReasonSwitch(title, on, id) {
 func reasonTags() = ["distorted_video", "pixelated_video", "echo", "noise", "interruptions", "distorted_speech", "silent_local", "silent_remote", "dropped"]
 func hashtags() = join(map(filter(reasonTags(), tag => contains(picked, tag)), tag => "#" + tag), " ")
 func message() = comment + (comment != "" && count(picked) > 0 ? "\n" : "") + hashtags()
+func hasDraft() = !submitted && message() != ""
 
 on toggle(id) {
     if id == "logs" {

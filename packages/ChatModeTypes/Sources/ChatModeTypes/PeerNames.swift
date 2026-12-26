@@ -6,7 +6,7 @@ import TelegramCore
 import TelegramLinks
 
 public func privateChannel(_ username: String, context: any AccountContextProtocol) -> Signal<Peer?, NoError>? {
-    guard username.hasPrefix(privateTelegramPeerPrefix), let channel = Int64(username.dropFirst(privateTelegramPeerPrefix.count)),
+    guard username.hasPrefix(privateTelegramPeerPrefix), let channel = Int64(username.dropFirst(privateTelegramPeerPrefix.count)), channel > 0,
           let id = PeerId._optionalInternalFromInt64Value(channel) else { return nil }
     let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: id)
     return context.account.postbox.transaction { $0.getPeer(peerId) } |> mapToSignal { peer in

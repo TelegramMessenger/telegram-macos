@@ -149,5 +149,5 @@ FillPage(bottom: 0, ready: settings.ready, sections: [
             tones.ToneCard(rows: s.id == "alert" ? toneRows.alert : toneRows.classic, selected: tone, pick: true)
         }
     }
-    SectionGap()
+    Spacer().frame(height: sectionGap)
 }

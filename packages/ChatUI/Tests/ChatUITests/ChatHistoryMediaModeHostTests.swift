@@ -68,7 +68,8 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testGramTransferReactionsStandUnderTheCard() throws {
-        let context = try sharedCardAccount()
+        let context = try sharedCardAccount(), wallet = ChatHistoryUIHooks.wallet
+        defer { ChatHistoryUIHooks.wallet = wallet }
         context.reactions.installAvailable(AvailableReactions(hash: 0, reactions: []))
         let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Recipient"), author = user(context.peerId, name: "Sender")
         let seeded = expectation(description: "seed")
@@ -76,20 +77,17 @@ extension ChatHistoryMediaModeTests {
         wait(for: [seeded], timeout: 5); seed.dispose()
 
         let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
-        let media = gramTransfer
         let reaction = ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [.init(value: .custom(1), count: 1, chosenOrder: 0)], recentPeers: [], topPeers: [])
-        let rateData = gramRate
         for render: ChatItemRenderType in [.bubble, .list] {
+            ChatHistoryUIHooks.wallet = ChatHistoryWalletHooks()
             let entries = [false, true].enumerated().map { idx, has -> ChatHistoryEntry in
-                let m = makeChatTestMessage(stableId: UInt32(idx + 1), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32(idx + 1)), timestamp: 1_800_000_000, author: author, attributes: has ? [reaction] : [], media: [media], peers: SimpleDictionary([peer.id: peer, author.id: author]))
-                return .MessageEntry(m, m.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, rateData)
+                let m = makeChatTestMessage(stableId: UInt32(idx + 1), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32(idx + 1)), timestamp: 1_800_000_000, author: author, attributes: has ? [reaction] : [], media: [gramTransfer], peers: SimpleDictionary([peer.id: peer, author.id: author]))
+                return .MessageEntry(m, m.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, gramRate)
             }
-            let width: CGFloat = 1600
-            let rows = prepareRows(entries, interaction: interaction, width: width).compactMap { $0 as? ChatLoomHistoryServiceItem }
+            let width: CGFloat = 1600, rows = prepareRows(entries, interaction: interaction, width: width).compactMap { $0 as? ChatLoomHistoryServiceItem }
             let plain = try XCTUnwrap(rows.first { $0.message?.id.id == 1 }), reacted = try XCTUnwrap(rows.first { $0.message?.id.id == 2 })
             XCTAssertNil(plain.reactionsLayout)
-            let reactedHeight = try XCTUnwrap(reacted.reactionsLayout).size.height
-            XCTAssertEqual(reacted.height, plain.height + reactedHeight)
+            XCTAssertEqual(reacted.height, plain.height + (try XCTUnwrap(reacted.reactionsLayout).size.height))
             let drawn = try XCTUnwrap(ChatLoomDrawnService.service(reacted, width: width))
             XCTAssertEqual(try XCTUnwrap(drawn.regions.first { $0.region == .text }?.frame).midX, width / 2, accuracy: 0.5)
             let card = try XCTUnwrap(drawn.layers.compactMap { if case let .walletTransfer(f) = $0 { return f }; return nil }.first)
@@ -101,6 +99,9 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(rFrame.midX, card.midX, accuracy: 0.5); XCTAssertGreaterThanOrEqual(rFrame.minY, card.maxY); XCTAssertEqual(rFrame.maxY, reacted.height)
             guard case let .record(pres) = row.value, case let .record(chip)? = pres["reactions"]?.asList?.first else { return XCTFail() }
             XCTAssertEqual(chip["id"], .string("custom.1"))
+            ChatHistoryUIHooks.wallet = nil
+            let bare = try prepareRows(entries, interaction: interaction, width: width).compactMap { $0 as? ChatLoomHistoryServiceItem }.map { try XCTUnwrap(ChatLoomDrawnService.service($0, width: width)) }
+            XCTAssertTrue(bare.count == 2 && bare.filter { $0.families.contains(.reactions) }.count == 1 && !bare.flatMap(\.layers).contains { if case .walletTransfer = $0 { return true }; return false })
         }
     }
 
@@ -110,13 +111,12 @@ extension ChatHistoryMediaModeTests {
             var mountHost: LoomHost { view }
             func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
         }
-        let context = try sharedCardAccount()
+        let context = try sharedCardAccount(), wallet = ChatHistoryUIHooks.wallet
+        ChatHistoryUIHooks.wallet = ChatHistoryWalletHooks(); defer { ChatHistoryUIHooks.wallet = wallet }
         let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Recipient"), author = user(context.peerId, name: "Sender")
-        let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
-        let media = gramTransfer, rateData = gramRate
+        let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history), media = gramTransfer, rateData = gramRate
         let menuRow = try XCTUnwrap(prepareRows([.MessageEntry(cardMessage(chat: peer, media: [media], peers: [author]), cardMessage(chat: peer, media: [media], peers: [author]).index, true, .list, .Full(rank: nil, rankType: .none, header: .normal), nil, rateData)], interaction: interaction).first as? ChatLoomHistoryServiceItem)
-        let frame = CGRect(x: 0, y: 0, width: 460, height: 260)
-        let window = UITestBootstrap.window(size: frame.size, deferred: false); defer { window.close() }
+        let frame = CGRect(x: 0, y: 0, width: 460, height: 260), window = UITestBootstrap.window(size: frame.size, deferred: false); defer { window.close() }
         let content = try XCTUnwrap(window.contentView)
         let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
         let root = try XCTUnwrap(list.loomView), mountedCard = MountedCard(), origMedia = root.media

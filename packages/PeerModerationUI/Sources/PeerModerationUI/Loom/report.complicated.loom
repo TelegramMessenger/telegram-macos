@@ -21,6 +21,9 @@ state info = nil
 state choice = nil
 state comment = ""
 state finished = false
+state unsaved = false from ui.unsaved(hasDraft())
+
+func hasDraft() = !finished && comment != ""
 
 on appear() {
     if page.kind == "comment" { app.analyticsScreen("report.details") }
@@ -66,7 +69,7 @@ on primary() {
 on submit(id) { emit("primary") }
 
 component PlainHeader(text) {
-    Label(text: text, role: .footnote).padding(leading: headerInset, top: 4, bottom: 8, trailing: pageInset)
+    Label(text: text, role: .footnote).padding(leading: headerInset, top: 4, bottom: 8, trailing: infoInset)
 }
 
 on button(id) { emit("primary") }

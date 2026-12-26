@@ -8,11 +8,6 @@ extension LoomRichInputControl: @retroactive GroupCallRichInput {
     public func insertRichText(_ text: Updated_ChatTextInputState) { insert(text) }
 }
 
-extension DesktopCapturerWindow: @retroactive GroupCallDesktopCapturerPicker {
-    public func orderFrontPicker() { orderFront(nil) }
-    public func orderOutPicker() { orderOut(nil) }
-}
-
 func connectGroupCalls() {
     GroupCallScreenUIHooks.forceUpdateStatusBarIconByDockTile = forceUpdateStatusBarIconByDockTile
     GroupCallScreenUIHooks.getCrossAccountGroupCall = { ($0 as? AppShared)?.getCrossAccountGroupCall() }
@@ -27,6 +22,5 @@ func connectGroupCalls() {
         selectGroupCallJoiner(context: context, peerId: peerId, completion: completion, canBeScheduled: canBeScheduled, waiting: ambientInlineWait(context.window, bound: true))
     }
     GroupCallScreenUIHooks.isCallActionBlockedByPasscodeLock = callActionBlockedByPasscodeLock
-    GroupCallScreenUIHooks.presentDesktopCapturerWindow = presentDesktopCapturerWindow
     GroupCallScreenUIHooks.findRichInput = LoomRichInputControl.find
 }

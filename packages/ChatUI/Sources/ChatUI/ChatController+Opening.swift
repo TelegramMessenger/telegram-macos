@@ -34,7 +34,7 @@ extension ChatController {
 
     static func openComments(_ post: MessageId, while canPresent: (() -> Bool)?, in context: Context) {
         let page = fetchAndPreloadReplyThreadInfo(context: context, subject: .channelPost(post), preload: false) |> take(1) |> deliverOnMainQueue
-        |> mapToSignal { threadPage($0, origin: post, in: context) } |> deliverOnMainQueue
+        |> mapToSignal { threadPage($0, origin: post, in: context) |> deliverOnMainQueue }
         _ = withLoomSpinner(page, progress: LoomSpinnerBinding.current, window: context.window).start(next: { page in
             guard canPresent?() != false else { return }
             binding(page)?.applyHiddenChatsCommentsFloor()

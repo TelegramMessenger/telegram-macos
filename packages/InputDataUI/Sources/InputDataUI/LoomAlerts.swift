@@ -66,7 +66,6 @@ public struct ModalAlertData: Equatable {
         public static func == (lhs: RichText, rhs: RichText) -> Bool { lhs.text == rhs.text && lhs.marks == rhs.marks && lhs.markdown == rhs.markdown && lhs.emphasis == rhs.emphasis && lhs.size == rhs.size }
         public var record: Value { .record(["text": .string(text), "marks": marks, "markdown": .bool(markdown), "emphasis": .string(emphasis), "size": .double(size)]) }
     }
-    public struct FooterNote: Equatable { public let text: RichText, top: CGFloat, bottom: CGFloat, alignment: LoomTextAlignment }
     public struct Field: IdentifiedEquatable {
         public var id: AnyHashable, context: any AccountContextProtocol, placeholder: String, placeholderKey: String?, limit: Int, emoji: Bool, transforms: Bool, text: String, entities: Value, update: (String, Value) -> Void
         public var equalityId: AnyHashable { id }
@@ -81,12 +80,12 @@ public struct ModalAlertData: Equatable {
         public init(string: String, isSelected: Bool, mandatory: Bool = false, uncheckEverything: Bool = false) { self.string = string; self.isSelected = isSelected; self.mandatory = mandatory; self.uncheckEverything = uncheckEverything }
     }
     public var title: String?, info: String, richInfo: RichText?, description: Description? = nil, ok: String = translate(key: "Modal.OK", []), options: [Option] = [], mode: Mode = .alert, disclaimer: String?
-    public var header: Header?, footer: Footer?, footer1: Footer?, footerNote: FooterNote?, footerField: Field?, footer1Field: Field?
+    public var header: Header?, footer: Footer?, footerField: Field?, footer1Field: Field?
     public var alignment: LoomTextAlignment = .center, width: CGFloat? = nil, showCloseButton: Bool = false, backgroundColor: PlatformColor?
     public var stacksButtons: Bool = false, usesExactWidePrimaryActionWidth: Bool = false, isDestructive: Bool = false, needsPress: Bool = false, fullHeader: Bool = false, footerBottomInset: CGFloat = 20
     public var hasClose: Bool { if showCloseButton { return true }; if case let .confirm(_, third) = mode { return third }; return false }
-    public init(title: String? = nil, info: String, description: Description? = nil, ok: String = translate(key: "Modal.OK", []), options: [Option] = [], mode: Mode = .alert, disclaimer: String? = nil, header: Header? = nil, footer: Footer? = nil, footer1: Footer? = nil, alignment: LoomTextAlignment = .center, width: CGFloat? = nil, showCloseButton: Bool = false) {
-        self.title = title; self.info = info; self.description = description; self.ok = ok; self.options = options; self.mode = mode; self.disclaimer = disclaimer; self.header = header; self.footer = footer; self.footer1 = footer1; self.alignment = alignment; self.width = width; self.showCloseButton = showCloseButton
+    public init(title: String? = nil, info: String, description: Description? = nil, ok: String = translate(key: "Modal.OK", []), options: [Option] = [], mode: Mode = .alert, disclaimer: String? = nil, header: Header? = nil, footer: Footer? = nil, alignment: LoomTextAlignment = .center, width: CGFloat? = nil, showCloseButton: Bool = false) {
+        self.title = title; self.info = info; self.description = description; self.ok = ok; self.options = options; self.mode = mode; self.disclaimer = disclaimer; self.header = header; self.footer = footer; self.alignment = alignment; self.width = width; self.showCloseButton = showCloseButton
     }
 }
 
@@ -115,7 +114,7 @@ public func showModalAlert(for window: PlatformWindow, data: ModalAlertData, com
 public func presentModalAlert(for window: PlatformWindow, data: ModalAlertData, completion: @escaping (ModalAlertResult) -> Void, cancel: @escaping () -> Void, onDeinit: (() -> Void)?, presentation: TelegramPresentationTheme, takeNewData: ((@escaping (ModalAlertData) -> Void) -> Void)?, style: LoomModalStyle = .alert) -> LoomScreenModal? {
     let request = ModalAlertRequest(data: data, presentation: presentation, completion: completion, cancel: cancel, onDeinit: onDeinit, takeNewData: takeNewData)
     guard let environment = AlertsLoomScreens.environment(presentation), let alert = AlertsLoomScreens.makeAlert(request) else { return nil }
-    return LoomScreens.present("alerts.modal", environment: environment, for: window, native: ["alert": alert, "presentation": presentation], style: style)
+    return LoomScreens.present("alerts.modal", environment: environment, for: window, native: ["alert": alert], style: style)
 }
 
 public func showDismissableModalAlert(for window: PlatformWindow, data: ModalAlertData, presentation: TelegramPresentationTheme = theme, completion: @escaping (ModalAlertResult) -> Void = { _ in }, cancel: @escaping () -> Void = {}, onDeinit: (() -> Void)? = nil, style: LoomModalStyle = .alert) -> () -> Void {

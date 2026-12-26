@@ -79,7 +79,7 @@ component SubscriptionNote(text, color = "listGray") {
 
 func subscriptionLabelWidth(width) = max(1, width / 1.5 - 40)
 func subscriptionLabelColumn(labels) = reduce(labels, 0, (largest, label) => max(largest, label.width ?? 0)) + 20
-func subscriptionValueWidth(width, column, peer) = max(1, width - 40 - column - 20 - (peer ? 25 : 0))
+func subscriptionValueWidth(width, column, peer) = max(1, width - 2 * infoInset - column - 20 - (peer ? 25 : 0))
 func subscriptionRowHeight(label, value) = (label.height ?? 0) + 8 + (value.height ?? 0)
 
 func measured(spans, width, lines) {
@@ -104,7 +104,7 @@ component SubscriptionDetails(s, width = 340) {
     let heights = map(range(count(rows)), index => subscriptionRowHeight(labels[index], values[index]))
     VStack(spacing: 0) {
         StarsSubscriptionTable(rows: rows, labels: labels, values: values, heights: heights, column: column, avatar: s.peer.avatar)
-    }.padding(h: pageInset)
+    }.padding(h: infoInset)
 }
 
 component SubscriptionPrice(amount) {
@@ -126,7 +126,7 @@ component SubscriptionHero(s) {
                 }.frame(width: 80, height: 80).id("heroAvatar")
             }
             Spacer().frame(height: 10)
-            Label(text: l10n("Star.SubScreen.Title"), role: .titleMedium).textAlign(.center).selectable().padding(h: pageInset)
+            Label(text: l10n("Star.SubScreen.Title"), role: .titleMedium).textAlign(.center).selectable().padding(h: infoInset)
                 .accessibility(l10n("Star.SubScreen.Title"), role: "staticText", value: peerName(s) + ", " + l10n("Star.SubScreen.Price", amount)).id("heroTitle")
             Spacer().frame(height: 5)
             SubscriptionPrice(amount: amount)
@@ -145,7 +145,7 @@ component SubscriptionHero(s) {
 FillScreen(bottom: 10) {
     if subscription != nil {
         SubscriptionHero(s: subscription).fillWidth()
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         SubscriptionDetails(s: subscription)
         Label(text: l10n("Star.Transaction.Tos"), role: .text, tone: .muted).accessibility(role: "").textAlign(.center)
             .markdown().id("terms").onLink { emit("link", url) }.padding(h: 34, v: 15).fillWidth()

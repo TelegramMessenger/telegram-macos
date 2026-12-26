@@ -16,7 +16,7 @@ state mode = "install"
 state enabled = false
 state installsForWallet = false
 state interactive = true
-state bar = ["hidden": true]
+state bar = ["hidden": true, "enabled": true, "loading": false]
 state currentLength = 0
 state codeLength = 0
 state againLength = 0
@@ -27,7 +27,6 @@ state settings = nil from passcodeSettings.state()
 state currentError = ""
 state newError = ""
 state repeatError = ""
-state busy = false
 state editedDuringRequest = false
 state resetReason = ""
 
@@ -41,7 +40,9 @@ func invalidCode() = l10n("PasscodeController.Error.Current")
 func resetExplanation(reason) = l10n(reason == "earlierWalletPasscode" ? "Passcode.Controllers.WalletEarlierPasscode" : "Passcode.Controllers.WalletDifferentPasscode") + l10n("Passcode.Controllers.WalletResetConsequence")
 func strengthTitle(l) = l == 1 ? l10n("Passcode.StrengthEstimate.Weak") : (l == 2 ? l10n("Passcode.StrengthEstimate.Normal") : (l == 3 ? l10n("Passcode.StrengthEstimate.Strong") : ""))
 
-on appear() { bar = ["hidden": !interactive] }
+func setSaving(saving) { bar = [...bar, "enabled": !saving, "loading": saving] }
+
+on appear() { bar["hidden"] = !interactive }
 
 on input(id, length) {
     if id == "current" { currentLength = length }
@@ -50,7 +51,7 @@ on input(id, length) {
     newError = ""
     repeatError = ""
     resetReason = ""
-    if busy { editedDuringRequest = true }
+    if bar.loading { editedDuringRequest = true }
     if id == "new" {
         codeLength = length
         passcodeSettings.measure()
@@ -65,20 +66,20 @@ on measured(next) {
 }
 
 on done() {
-    if interactive && !busy {
+    if interactive && !bar.loading {
         resetReason = ""
         editedDuringRequest = false
         if mode == "install" {
             emit("apply", false)
         } else {
-            busy = true
+            setSaving(true)
             passcodeSettings.verifyCurrent("verified")
         }
     }
 }
 
 on verified(valid) {
-    busy = false
+    setSaving(false)
     if !editedDuringRequest {
         if valid {
             emit("apply", false)
@@ -92,7 +93,7 @@ on verified(valid) {
 
 on apply(walletResetConfirmed) {
     editedDuringRequest = false
-    busy = true
+    setSaving(true)
     if hasNewCode() {
         passcodeSettings.checkNew("checked", walletResetConfirmed)
     } else {
@@ -101,7 +102,7 @@ on apply(walletResetConfirmed) {
 }
 
 on checked(newEmpty, againEmpty, different, matchesDefaultKey, walletResetConfirmed) {
-    busy = false
+    setSaving(false)
     if !editedDuringRequest {
         let mismatch = !newEmpty && !againEmpty && different
         let reserved = !newEmpty && matchesDefaultKey
@@ -112,15 +113,16 @@ on checked(newEmpty, againEmpty, different, matchesDefaultKey, walletResetConfir
             if newEmpty || mismatch || reserved { ui.shake("new") }
             if againEmpty || mismatch { ui.shake("again") }
         } else {
-            busy = true
+            setSaving(true)
             passcodeSettings.apply("applied", walletResetConfirmed)
         }
     }
 }
 
 on applied(status, seconds) {
-    busy = false
-    if status == "saved" || status == "installedWithoutWalletProtection" {
+    let saved = status == "saved" || status == "installedWithoutWalletProtection"
+    setSaving(saved)
+    if saved {
         if status == "installedWithoutWalletProtection" { ui.info(l10n("PasscodeController.WalletProtectionFailed")) }
         ui.done()
     } else if status == "earlierWalletPasscode" || status == "differentWalletPasscode" {
@@ -148,7 +150,7 @@ on applied(status, seconds) {
 on resetAcknowledged(checked) {
     if resetReason != "" {
         resetReason = ""
-        if checked && !busy { emit("apply", true) }
+        if checked && !bar.loading { emit("apply", true) }
     }
 }
 

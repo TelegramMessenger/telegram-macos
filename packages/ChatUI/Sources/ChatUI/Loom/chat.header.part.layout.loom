@@ -48,7 +48,7 @@ func headerButtons(f) {
         ["id": "call", "on": f.call && !f.done],
         ["id": "forum", "on": f.forum && !f.done],
         ["id": "panel", "on": f.panel && !f.done],
-        ["id": "infoPanel", "on": f.info == true && !f.done && (headerTokens(f.stripMetrics).peerSidebarWidth ?? 0) > 0]
+        ["id": "infoPanel", "on": f.info == true && !f.single && !f.done && (headerTokens(f.stripMetrics).peerSidebarWidth ?? 0) > 0]
     ] + (first ? [] : [search]) + [["id": "menu", "on": f.menu]], b => b.on), b => b.id)
 }
 

@@ -1,5 +1,5 @@
 {
- "width": 301, "height": 720,
+ "width": 274, "height": 720,
  "state": {"data": {"current":"1","name":"Alex Morgan","username":"alex","initials":"AM","premium":true,"status":false,"version":"12.3","night":false,"news":true,"canAdd":true,"accounts":[{"id":"1","name":"Alex Morgan"},{"id":"2","name":"Alex at Work"}]}},
  "scenarios":{"single":{"state":{"expanded":true,"data":{"current":"1","name":"Alex Morgan","premium":false,"username":"alex","canAdd":true,"accounts":[{"id":"1","name":"Alex Morgan"}]}}},"narrow":{"width":258,"height":620},"accounts":{"height":710,"state":{"expanded":true}}}
 }

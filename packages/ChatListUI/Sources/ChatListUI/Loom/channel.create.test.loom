@@ -1,3 +1,21 @@
+test "a new channel counts as unsaved until it is created" {
+    scenario("empty")
+    expect(!hasDraft())
+    type("about", "Boats and walks")
+    expect(hasDraft())
+    set(about: "")
+    expect(!hasDraft())
+    handle("pickedPhoto", args: ["photo.png"])
+    expect(hasDraft())
+    handle("photoMenu", args: ["remove"])
+    expect(!hasDraft())
+    set(name: "Lake club")
+    expect(hasDraft())
+    handle("done")
+    expectCall("peers.createChannel", args: ["Lake club", "", ""], count: 1)
+    expect(!hasDraft())
+}
+
 test "create needs a name" {
     set(name: "")
     handle("done")

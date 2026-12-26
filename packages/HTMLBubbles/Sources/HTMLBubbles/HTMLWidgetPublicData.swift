@@ -43,11 +43,23 @@ public final class HTMLWidgetPublicData {
     }
 
     public func attach(state: HTMLBubbleState, widget: TelegramMediaWidget, account: Account, messages: TelegramEngine.Messages, messageId: MessageId) {
+        attachEntry(state: state, account: account, messageId: messageId, widgetId: widget.widgetId,
+                    poll: { messages.pollWidgetPublicData(messageId: messageId, widgetId: $0) })
+    }
+
+    public func attachProfile(state: HTMLBubbleState, account: Account, peers: TelegramEngine.Peers, botId: PeerId) {
+        attachEntry(state: state, account: account,
+                    messageId: MessageId(peerId: botId, namespace: HTMLWidgetContext.profileNamespace, id: 0),
+                    widgetId: botId.toInt64(),
+                    poll: { _ in peers.pollBotProfileWidgetPublicData(botId: botId) })
+    }
+
+    private func attachEntry(state: HTMLBubbleState, account: Account, messageId: MessageId, widgetId: Int64?, poll: @escaping (Int64) -> Signal<Never, NoError>) {
         let key = Key(account: ObjectIdentifier(account), messageId: messageId, state: ObjectIdentifier(state))
         let attach = { [weak state] in
             self.entries = self.entries.filter { $0.value.state != nil }
             guard let state else { return }
-            guard let widgetId = widget.widgetId else {
+            guard let widgetId else {
                 self.entries.removeValue(forKey: key)
                 state.widgetWatchHandler = nil
                 return
@@ -56,23 +68,7 @@ public final class HTMLWidgetPublicData {
                 self.update(key)
                 return
             }
-            self.entries[key] = Entry(state: state, widgetId: widgetId, poll: { messages.pollWidgetPublicData(messageId: key.messageId, widgetId: widgetId) })
-            state.widgetWatchHandler = { self.update(key) }
-            self.update(key)
-        }
-        if Thread.isMainThread { attach() } else { DispatchQueue.main.async(execute: attach) }
-    }
-
-    public func attachProfile(state: HTMLBubbleState, account: Account, peers: TelegramEngine.Peers, botId: PeerId) {
-        let key = Key(account: ObjectIdentifier(account), messageId: MessageId(peerId: botId, namespace: HTMLWidgetContext.profileNamespace, id: 0), state: ObjectIdentifier(state))
-        let attach = { [weak state] in
-            self.entries = self.entries.filter { $0.value.state != nil }
-            guard let state else { return }
-            if let current = self.entries[key], current.state === state {
-                self.update(key)
-                return
-            }
-            self.entries[key] = Entry(state: state, widgetId: botId.toInt64(), poll: { peers.pollBotProfileWidgetPublicData(botId: botId) })
+            self.entries[key] = Entry(state: state, widgetId: widgetId, poll: { poll(widgetId) })
             state.widgetWatchHandler = { self.update(key) }
             self.update(key)
         }

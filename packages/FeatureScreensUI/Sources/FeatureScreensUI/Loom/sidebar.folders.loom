@@ -54,7 +54,7 @@ func lo() = m.premium || !m.rows[0].all ? 0 : 1
 func overflows(top, footer) = max(0, ph - top - footer) < list.height
 func motion() = m.animated ? 0.2 : 0
 
-func rowLabel(r) = r.unread > 0 ? r.title + "\n" + l10nPlural("VoiceOver.Chat.UnreadMessages", r.unread) : r.title
+func rowLabel(r) = r.unread > 0 ? r.title + "\n" + l10n("AccountFacts.UnreadChats") + ": " + formatNumber(r.unread) : r.title
 
 func folderMenu(r, muted) = actions.folderMenu(r, muted)
 

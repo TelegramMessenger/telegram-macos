@@ -3,18 +3,7 @@ import PlatformServices
 import XCTest
 
 final class DesktopKeyCharactersTests: XCTestCase {
-    private class Host: DesktopInputHost {
-        let currentEvent: DesktopInputEvent? = nil
-        let mouseLocation = CGPoint.zero
-        let pressedMouseButtons = 0
-        let keyboardLanguages: [String] = []
-        let keyboardLanguage: String? = nil
-        let keyboardSelectionDidChange = Notification.Name("DesktopKeyCharactersTests.selection")
-        let idleTime: TimeInterval = 0
-        func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
-    }
-
-    private final class LayoutHost: Host, DesktopKeyLayoutHost {
+    private final class LayoutHost: HeadlessInputHost, DesktopKeyLayoutHost {
         var keyLayouts: [DesktopKeyLayout]
         init(_ keyLayouts: [DesktopKeyLayout]) { self.keyLayouts = keyLayouts }
     }
@@ -46,7 +35,7 @@ final class DesktopKeyCharactersTests: XCTestCase {
     }
 
     func testWithoutALatinLayoutKeysHaveTheirUSNames() {
-        for input in [DesktopInput(host: Host()), DesktopInput(host: LayoutHost([])), DesktopInput(host: LayoutHost([russian]))] {
+        for input in [DesktopInput(host: HeadlessInputHost()), DesktopInput(host: LayoutHost([])), DesktopInput(host: LayoutHost([russian]))] {
             XCTAssertEqual([0, 6, 12, 29, 41, 42, 50].map { input.latinCharacter(forKeyCode: $0) }, ["a", "z", "q", "0", ";", "\\", "`"])
         }
     }

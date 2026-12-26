@@ -30,9 +30,45 @@ def removed(before, now):
     return [name for name in before if name not in now and (ROOT / "packages" / name / "Package.swift").is_file()]
 
 
-def skipped(name, listed):
+def manifest_targets(name, prefix):
+    scratch = ROOT / ".build" / f"{PLATFORM}-packages" / name
+    command = [*prefix, "swift", "package", "--manifest-cache", "none", "--package-path", str(ROOT / "packages" / name), "--scratch-path", str(scratch), "dump-package"]
+    try:
+        shown = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if shown.returncode:
+        return None
+    try:
+        data = json.loads(shown.stdout)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    targets = data.get("targets") if isinstance(data, dict) else None
+    if not isinstance(targets, list):
+        return None
+    return {item["name"] for item in targets if isinstance(item, dict) and isinstance(item.get("name"), str)}
+
+
+def skipped(name, listed, prefix=()):
     part = listed.get("partial", {}).get(name)
-    return part["skips"] if part and not any(ROOT.glob(part["needs"])) else None
+    if not part:
+        return None
+    if "targets" in part:
+        required = part["targets"]
+        if not isinstance(required, list) or not required or not all(isinstance(item, str) and item.strip() for item in required):
+            return part["skips"]
+        targets = manifest_targets(name, prefix)
+        if targets is None or not set(required).issubset(targets):
+            return part["skips"]
+        if "needs" in part:
+            needs = part["needs"]
+            if not isinstance(needs, str) or not needs.strip() or not any(ROOT.glob(needs)):
+                return part["skips"]
+        return None
+    if "needs" in part:
+        needs = part["needs"]
+        return part["skips"] if not isinstance(needs, str) or not needs.strip() or not any(ROOT.glob(needs)) else None
+    return part["skips"]
 
 
 def build(name, prefix):
@@ -66,7 +102,7 @@ def main(argv=None):
         parser.error(f"cannot run {shlex.join([*options.prefix, 'swift', '--version'])}: {error}")
     print(version, flush=True)
     lines, failed = [f"## Whole packages on {PLATFORM.capitalize()}", "", f"- {version}", "", "| Package | Seconds | Result |", "| --- | --- | --- |"], []
-    skips = {name: reason for name in names if (reason := skipped(name, listed))}
+    skips = {name: reason for name in names if (reason := skipped(name, listed, options.prefix))}
     for name in names:
         print(f"Building {name}", flush=True)
         if name in skips:

@@ -1,6 +1,7 @@
 import InputDataUI
 import LoomCore
 import LoomUI
+import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 
@@ -14,7 +15,7 @@ final class WidgetCarousel: LoomBoundLibrary {
         var cards = Dictionary(uniqueKeysWithValues: extras.enumerated().map { ("widgetCarousel:leading:\($0.offset)", $0.element) })
         var ids = ["appearance", "stickers", "recentPeers"]
         #if BETA || STABLE
-        ids.append("appIcon")
+        if Platform.current.application.canChangeIcon { ids.append("appIcon") }
         #endif
         for id in ids { cards["widgetCarousel:" + id] = LoomScreens.controller("widget." + id.lowercased(), context: context) as? LoomScreenHost }
         self.cards = cards

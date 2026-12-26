@@ -7,14 +7,6 @@ import TelegramContext
 import TelegramCore
 import TelegramUtils
 
-extension AnalyticsContext {
-    func withPresentation<T>(_ body: () -> T) -> T {
-        let presentation = beginPresentation()
-        defer { presentation.end() }
-        return body()
-    }
-}
-
 public enum SharePickerResult: String, Hashable {
     case draftPrepared, destinationReady, sourceUnavailable, targetUnavailable, accepted, partiallyAccepted, rejected, unknown, cancelled, dispatched
     init(deliveries: [ShareRecipientDelivery]) {

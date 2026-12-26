@@ -9,16 +9,6 @@ import XCTest
 
 final class PluginOverlayTests: PluginOverlayTestCase {
     private typealias JSON = [String: Any]
-    private func refusal(_ source: String) -> String? {
-        do {
-            _ = try LoomPluginPackage(files: files(source))
-            return nil
-        } catch {
-            let message = (error as? LocalizedError)?.errorDescription ?? "\(error)"
-            return message
-        }
-    }
-
     private func harness(_ source: String = PluginOverlayTests.snow, entries: [JSON]? = nil, grants: [String] = ["ui.overlay"]) throws -> (LoomPluginRegistry, LoomPluginRuntime, LoomPluginOverlays) {
         startPluginTestApplication()
         let package = try LoomPluginPackage(files: files(source, entries: entries, grants: grants))

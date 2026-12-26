@@ -3,6 +3,7 @@ import PlatformServices
 
 public final class LinuxWebViews: PlatformWebViews {
     private let host: LinuxWebHost
+    public let opensLockedDownPages = false
     private let deliver: (@escaping () -> Void) -> Void
 
     public init(host: LinuxWebHost, deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {

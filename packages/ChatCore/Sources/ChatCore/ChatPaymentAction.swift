@@ -32,14 +32,7 @@ public final class ChatPaidMediaPurchase {
                 _ = self.active.swap(false)
                 return
             }
-            let lifetime = origin.beginPresentation()
-            let onDeinit = controller.onDeinit
-            controller.onDeinit = { [weak self] in
-                let delivery = origin.beginPresentation()
-                defer { delivery.end(); lifetime.end() }
-                onDeinit?()
-                _ = self?.active.swap(false)
-            }
+            controller.adoptAnalyticsPresentation(origin) { [weak self] in _ = self?.active.swap(false) }
             LoomScreens.present(controller, for: context.window)
         }, error: { [weak self] _ in
             guard let self else { return }

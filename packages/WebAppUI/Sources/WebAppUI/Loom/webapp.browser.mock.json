@@ -163,6 +163,29 @@
           ]
         }
       }
+    },
+    "blocked": {
+      "state": {
+        "width": 720,
+        "data": {
+          "fullscreen": false,
+          "blocksPages": true,
+          "shakeId": "",
+          "shakeSeq": 0,
+          "tabs": [
+            {
+              "id": "bot",
+              "selected": true,
+              "origin": {"kind": "bot", "peer": {"user": {"firstName": "Example Bot"}}},
+              "siteIcon": "",
+              "isSite": false,
+              "loadingState": "error",
+              "pageError": false,
+              "pageReady": false
+            }
+          ]
+        }
+      }
     }
   }
 }

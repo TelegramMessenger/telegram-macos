@@ -24,12 +24,12 @@ FillScreen(bottom: 0) {
         let chart = timelineChart(stats)
         VStack(spacing: 0) {
             VStack(spacing: 0, alignment: .leading) {
-                SectionGap()
+                Spacer().frame(height: sectionGap)
                 Header(text: l10n("MessagePollStats.VoteTimeline")).id("voteTimelineTitle")
                 if chart.state != "empty" {
                     StatsChart(chart: chart).id("voteTimeline")
                 }
-                SectionGap()
+                Spacer().frame(height: sectionGap)
             }.frame(width: "infinity", maxWidth: 640)
         }.fillWidth().pixelCenter()
     }

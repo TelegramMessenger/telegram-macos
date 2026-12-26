@@ -1,3 +1,18 @@
+test "the arrow keys change the mute choice before confirming once" {
+    handle("key", args: ["up"])
+    expect(duration == 259200)
+    handle("key", args: ["home"])
+    expect(duration == 3600)
+    handle("key", args: ["down"])
+    expect(duration == 14400)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    handle("key", args: ["end"])
+    handle("primary")
+    expectCall("ui.done", args: [14400], count: 1)
+    expect(duration == 14400)
+}
+
 test "the initial choice mutes indefinitely and Return submits only once" {
     expect(state("duration") == 2147483647)
     handle("primary")

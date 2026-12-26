@@ -13,7 +13,7 @@ final class PaymentWebControlTests: XCTestCase {
         setup.received = { body, isMainFrame in messages.append((body as? String ?? "", isMainFrame)) }
         setup.decide = { navigation, decision in
             visited.append(navigation.url?.absoluteString ?? "")
-            XCTAssertFalse(navigation.isLinkActivation)
+            XCTAssertFalse(navigation.isLink)
             decision(navigation.url?.host != "blocked.invalid")
         }
         let page = try XCTUnwrap(MacPlatform().paymentPage(setup))

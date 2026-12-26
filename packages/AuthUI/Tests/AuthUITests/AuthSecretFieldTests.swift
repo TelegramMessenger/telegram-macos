@@ -54,15 +54,15 @@ final class AuthSecretFieldTests: XCTestCase {
     }
 
     private func codeLibraries(
-        host: AuthStepsHost,
         locked: Bool,
         onSubmit: @escaping (String) -> Void,
         onEdit: @escaping () -> Void,
-        onBound: @escaping ((text: () -> String, submit: () -> Void, clear: () -> Void, fill: (String, Bool) -> Void, isAttached: () -> Bool)) -> Void
+        onBound: @escaping (LoomSecretField) -> Void
     ) -> LoomLibraries {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("auth.step") { _, call, update in
-            if let secret = host.bindSecret(key: "auth.code", call: call, onSubmit: onSubmit, onAttach: {}) {
+            if let secret = (call.origin as? LoomView)?.secretField("auth.code") {
+                secret.onSubmit = onSubmit
                 onBound(secret)
             }
             update(.record([
@@ -77,15 +77,14 @@ final class AuthSecretFieldTests: XCTestCase {
     }
 
     func testCodeSecretFieldFillsAndSubmitsWithoutEnteringState() throws {
-        let host = AuthStepsHost()
         var submitted: [String] = []
         var edits = 0
-        var secret: (text: () -> String, submit: () -> Void, clear: () -> Void, fill: (String, Bool) -> Void, isAttached: () -> Bool)?
-        let libraries = codeLibraries(host: host, locked: false, onSubmit: { submitted.append($0) }, onEdit: { edits += 1 }, onBound: { secret = $0 })
+        var secret: LoomSecretField?
+        let libraries = codeLibraries(locked: false, onSubmit: { submitted.append($0) }, onEdit: { edits += 1 }, onBound: { secret = $0 })
         let (window, view) = try makeView("auth.code", libraries: libraries, context: LoomUIContext(theme: .light, localize: { $0 }))
         drain()
         view.updateNow()
-        try XCTUnwrap(secret).fill("98765", true)
+        try XCTUnwrap(secret).fill("98765", submits: true)
         XCTAssertEqual(submitted, ["98765"])
         XCTAssertEqual(edits, 0)
         XCTAssertFalse(everyStateValue(view).contains("98765"))
@@ -96,13 +95,13 @@ final class AuthSecretFieldTests: XCTestCase {
     }
 
     func testThePasswordStaysInTheNativeFieldAcrossARevealAndReachesTheFlowOnReturn() throws {
-        let host = AuthStepsHost()
         var submitted: [String] = []
         var edits = 0
-        var secret: (text: () -> String, submit: () -> Void, clear: () -> Void, fill: (String, Bool) -> Void, isAttached: () -> Bool)?
+        var secret: LoomSecretField?
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("auth.step") { _, call, update in
-            secret = host.bindSecret(key: "auth.password", call: call, onSubmit: { if !$0.isEmpty { submitted.append($0) } }, onAttach: {})
+            secret = (call.origin as? LoomView)?.secretField("auth.password")
+            secret?.onSubmit = { if !$0.isEmpty { submitted.append($0) } }
             update(.record(["ready": .bool(true), "locked": .bool(false), "error": .string(""), "errorRevision": .int(0), "hint": .string("")]))
             return {}
         }
@@ -134,12 +133,12 @@ final class AuthSecretFieldTests: XCTestCase {
     }
 
     func testNextAsksTheNativeFieldToSubmitAndAnEmptyPasswordDoesNothing() throws {
-        let host = AuthStepsHost()
         var submitted: [String] = []
-        var secret: (text: () -> String, submit: () -> Void, clear: () -> Void, fill: (String, Bool) -> Void, isAttached: () -> Bool)?
+        var secret: LoomSecretField?
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("auth.step") { _, call, update in
-            secret = host.bindSecret(key: "auth.password", call: call, onSubmit: { if !$0.isEmpty { submitted.append($0) } }, onAttach: {})
+            secret = (call.origin as? LoomView)?.secretField("auth.password")
+            secret?.onSubmit = { if !$0.isEmpty { submitted.append($0) } }
             update(.record(["ready": .bool(true), "locked": .bool(false), "error": .string(""), "errorRevision": .int(0), "hint": .string("")]))
             return {}
         }

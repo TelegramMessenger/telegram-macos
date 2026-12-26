@@ -9,9 +9,10 @@ final class WebViewPaymentPage: PlatformPaymentPage {
         setup.configure(configuration)
         configuration.isInspectable = setup.isInspectable
         configuration.scripts = setup.script.map { [PlatformWebScript($0)] } ?? []
+        weak var shown: PlatformHost?
         view = webViews.makeView(configuration) { event in
             switch event {
-            case let .decide(request, reply): setup.decide(PlatformPaymentNavigation(url: request.url, isLinkActivation: request.isLink)) { reply($0) }
+            case let .decide(request, reply): setup.decide(PlatformWebNavigation(url: request.url, isLink: request.isLink, window: shown?.hostWindow)) { reply($0) }
             case let .message(message) where setup.messageName != nil: setup.received(message.fields, message.isMainFrame)
             default: break
             }
@@ -20,7 +21,7 @@ final class WebViewPaymentPage: PlatformPaymentPage {
             view.close()
             return nil
         }
-        self.host = host
+        (self.host, shown) = (host, host)
     }
 
     deinit { view.close() }

@@ -231,12 +231,12 @@ final class LoomAppDataTests: XCTestCase {
             (.attachmentDraft, "attachmentDraft"), (.channelMembers, "channelMembers"),
             (.reactionNotifications, "notifications"), (.notificationPreferences, "notifications"), (.notificationCategory, "notifications"),
             (.notificationException, "notifications"), (.notificationSounds, "notifications"),
-            (.viewerStats, "storyViewers"), (.viewers, "storyViewers"), (.audienceNames, "storyPost"), (.albumStories, "storyAlbum"), (.mediaPanel, "storyMedia"), (.mediaGrid, "storyMedia"),
+            (.inviteLink, "invites"), (.inviteLinks, "invites"), (.inviteLinkDetails, "invites"), (.joinRequests, "invites"),
+            (.businessHours, "business"), (.businessRecipients, "business"), (.businessMessage, "business"), (.searchBots, "business"), (.greetingSticker, "business"),
+            (.viewerStats, "storyViewers"), (.viewers, "storyViewers"), (.audienceNames, "storyPost"), (.albumStories, "storyAlbum"), (.mediaPanel, "storyMedia"), (.mediaGrid, "storyMedia"), (.languages, "language"),
         ]
-        for (read, host) in hostedReads {
-            XCTAssertEqual(read.route, .scoped, read.rawValue)
-            XCTAssertEqual(read.hostKey, host, read.rawValue)
-        }
+        for (read, host) in hostedReads { XCTAssertEqual(read.hostKey, host, read.rawValue) }
+        XCTAssertEqual(LoomAppDataRead.allCases.filter { $0.hostKey != nil && $0.route != .scoped }, [])
         let hostedActions: [(LoomAppDataAction, String)] = [
             (.searchStickers, "stickerGrid"), (.cancelStickerSearch, "stickerGrid"), (.retainStickerSearch, "stickerGrid"),
             (.removeRecentSticker, "stickerGrid"), (.favoriteSticker, "stickerGrid"), (.unfavoriteSticker, "stickerGrid"),
@@ -249,10 +249,11 @@ final class LoomAppDataTests: XCTestCase {
             (.moreChannelMembers, "channelMembers"),
             (.checkNewPasscode, "passcodeForm"), (.verifyCurrentPasscode, "passcodeForm"), (.applyPasscode, "passcodeForm"), (.measurePasscode, "passcodeForm"),
             (.toggleNotification, "notifications"), (.setExceptionStories, "notifications"), (.removeExceptions, "notifications"), (.setNotificationTone, "notifications"),
-            (.postStory, "storyPost"), (.savePostPreferences, "storyPost"), (.submitAlbumStories, "storyAlbum"), (.mediaLoadMore, "storyMedia"),
+            (.moreInviteLinks, "invites"), (.reviewJoinRequest, "invites"), (.setBusinessMessage, "business"), (.setChatbot, "business"),
+            (.postStory, "storyPost"), (.savePostPreferences, "storyPost"), (.submitAlbumStories, "storyAlbum"), (.mediaLoadMore, "storyMedia"), (.removeLanguage, "language"), (.dismissLanguageSuggestion, "language"), (.toggleRTL, "language"),
         ]
         for (action, host) in hostedActions { XCTAssertEqual(action.hostKey, host, action.rawValue) }
-        XCTAssertEqual(LoomAppDataWrite.installSet.hostKey, "stickerGrid")
+        XCTAssertEqual([LoomAppDataWrite.installSet, .createInviteLink, .createBusinessLink, .applyLanguage].map(\.hostKey), ["stickerGrid", "invites", "business", "language"])
     }
 
     func testStatusEmojiUpdatesInPackOrderAndStopsWithTheScreen() throws {
@@ -1443,7 +1444,6 @@ final class LoomAppDataTests: XCTestCase {
         let token = Value.string(UUID().uuidString)
         let privacy: Value = ["sendAs": "", "selected": "contacts", "screenshots": false, "pin": true,
                               "audiences": ["everyone": [], "contacts": ["42"], "friends": [], "selected": []]]
-        let checklistDraft: Value = ["title": "Trip", "tasks": [["taskId": 3, "text": "Pack", "entities": [["type": "bold", "offset": 0, "length": 4]]]], "othersCanComplete": true, "othersCanAdd": false]
         let pollDraft: Value = ["question": "Q", "options": [["id": "opt_1", "text": "A"]]]
         let proxyServer: Value = ["kind": "socks5", "host": "proxy.example", "port": 1080, "username": "sam", "address": "x"]
         let proxyClean: Value = ["kind": "socks5", "host": "proxy.example", "port": 1080, "username": "sam"]
@@ -1453,7 +1453,7 @@ final class LoomAppDataTests: XCTestCase {
                                           .deleteHiddenSpace, .channelAdminTwoStep, .recentActionsLoadMore, .recentActionsPlayAudio,
                                           .recentActionsRestoreAudio, .foldersCreate, .channelWallpapersCancelImport,
                                           .cancelWallpaperImport, .wallpaperPreviewToggleBlur, .giveawayCelebrate,
-                                          .installUpdateWithNotes, .videoRecorderStart] {
+                                          .installUpdateWithNotes, .videoRecorderStart, .cancelPollRewrite] {
             XCTAssertEqual(action.normalized([]), [], action.rawValue)
         }
         let valid: [(LoomAppDataAction, [Value], [Value])] = [
@@ -1464,11 +1464,10 @@ final class LoomAppDataTests: XCTestCase {
             (.mediaSetPinned, ["unpinned", [], []], ["unpinned", [], []]),
             (.mediaPrepareDeleteStories, [[4, 5]], [[4, 5]]),
             (.mediaDeleteStories, [[4, 5], token], [[4, 5], token]), (.mediaDeleteAlbum, [9, token], [9, token]),
-            (.rewritePoll, ["draft", "rewriteFinished", pollDraft], ["draft", "rewriteFinished", pollDraft]),
-            (.sendPoll, ["draft", "sent", pollDraft], ["draft", "sent", pollDraft]),
+            (.rewritePoll, [pollDraft], [pollDraft]),
+            (.sendPoll, [pollDraft], [pollDraft]),
             (.postStory, [privacy, "", [], 24, ["1"]], [privacy, "", [], 24, ["1"]]),
             (.savePostPreferences, [privacy], [privacy]),
-            (.updateChecklist, ["123", 42, false, checklistDraft], ["123", 42, false, checklistDraft]),
             (.setShortcuts, [[["id": "quick_search", "key": ""], ["id": 4], "bad"], []], [[["id": "quick_search", "key": ""]], []]),
             (.setPasscodeTimeout, [.int(Int(Int32.max) + 1)], [.int(Int(Int32.max))]),
             (.reviewJoinRequest, ["42", "7", true], ["42", "7", true]), (.reviewAllJoinRequests, ["42", false], ["42", false]),
@@ -1595,8 +1594,8 @@ final class LoomAppDataTests: XCTestCase {
             (.mediaDeleteStories, [[4, 5], ""]), (.mediaDeleteAlbum, [9, ""]),
             (.mediaDeleteStories, [[], token]), (.mediaDeleteStories, [[4, .int(Int.max)], token]),
             (.mediaSetPinned, ["pinned", [1, "3"], []]),
-            (.sendPoll, ["draft", "sent", ["question": "Q"]]), (.addPollOption, ["draft", ["text": "A"]]),
-            (.uploadPollMedia, ["", "opt_1"]), (.cancelPollRewrite, []),
+            (.sendPoll, [["question": "Q"]]), (.addPollOption, [["text": "A"]]),
+            (.uploadPollMedia, [""]),
             (.postStory, [["sendAs": "", "selected": "contacts", "screenshots": false, "pin": true, "audiences": ["everyone": []]], "", [], 24, ["1"]]),
             (.postStory, [["sendAs": "", "selected": "contacts", "screenshots": false, "pin": true, "audiences": ["everyone": [], "contacts": ["invalid"], "friends": [], "selected": []]], "", [], 24, ["1"]]),
             (.setArticleSerif, [1]), (.deleteRecentCalls, [[1], true]),
@@ -1672,7 +1671,7 @@ final class LoomAppDataTests: XCTestCase {
             (.saveSharedMedia, ["photos", "m1", .null], ["photos", "m1", .null]), (.saveSharedMedia, ["photos", "m1", 720], ["photos", "m1", 720]),
             (.showSenderBoost, ["42"], ["42"]), (.saveAudience, ["blocked", ["42", "42"]], ["blocked", ["42"]]),
             (.configureAgent, ["p", "effort", "fast"], ["p", "effort", "fast"]),
-            (.revokeInviteLink, ["42", link], ["42", link]), (.revokeInviteLink, ["100", ""], ["100", ""]),
+            (.revokeInviteLink, ["42", link], ["42", link]),
             (.deleteInviteLink, ["42", link], ["42", link]), (.deleteRevokedInviteLinks, ["42", ""], ["42", ""]),
             (.createInviteLink, ["42", ["title": .null, "expireDate": .double(1765803600), "usageLimit": 10, "requestNeeded": false, "stars": .double(500)]],
              ["42", ["title": .null, "expireDate": 1765803600, "usageLimit": 10, "requestNeeded": false, "stars": 500]]),
@@ -1738,7 +1737,7 @@ final class LoomAppDataTests: XCTestCase {
             (.connectAgent, ["", "fixture"]), (.connectAgent, ["provider", ""]), (.connectAgent, ["provider", .string(String(repeating: "x", count: 4097))]),
             (.redial, [""]), (.joinConference, [""]), (.revokeConferenceLink, ["room", ""]),
             (.endGroup, [""]), (.aiProfileAddAgent, ["bad", 3]), (.refreshNewsInterests, [1]), (.newsListJoin, ["bad", true]),
-            (.revokeInviteLink, ["42"]), (.createInviteLink, ["42", ["usageLimit": -1]]), (.createInviteLink, ["42", ["stars": 0]]),
+            (.revokeInviteLink, ["42"]), (.revokeInviteLink, ["100", ""]), (.createInviteLink, ["42", ["usageLimit": -1]]), (.createInviteLink, ["42", ["stars": 0]]),
             (.createInviteLink, ["42", ["price": 5]]), (.createInviteLink, ["42", ["requestNeeded": "yes"]]),
             (.editInviteLink, ["42", link, ["stars": 100]]),
             (.createBusinessLink, ["x"]), (.connectAffiliate, [42]), (.firstVisibleContact, [["not-an-id"]]),

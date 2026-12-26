@@ -387,7 +387,7 @@ SettingsPage(ready: data.ready, sections: [
         if s.id == "newHeader" {
             VStack(spacing: 0, alignment: .center) {
                 Media("lottie:new_folder").frame(width: 112, height: 112)
-            }.pixelCenter("round").padding(h: pageInset).fillWidth().id("newHeader")
+            }.pixelCenter("round").padding(h: infoInset).fillWidth().id("newHeader")
         } else if s.id == "name" {
             let compact = leadingFolderIcon()
             if !compact {
@@ -430,7 +430,7 @@ SettingsPage(ready: data.ready, sections: [
                     ColorTag(spans: actions.titleRuns(data.title, data.titleEntities, true), color: color.hex).margin(top: -1, bottom: -3).id("colorTagPreview")
                 }
                 Spacer()
-            }.padding(leading: headerInset, top: 4, bottom: 7, trailing: pageInset).fillWidth()
+            }.padding(leading: headerInset, top: 4, bottom: 7, trailing: infoInset).fillWidth()
 
             Card(trailing: 0) {
                 ZStack(alignment: .bottom) {

@@ -123,7 +123,7 @@ final class StartApp {
         }
         let termination = NotificationCenter.default.observe([Platform.current.application.notification(.willTerminate)]) { [weak self] in self?.saveBeforeExit() }
         subscriptions.add(ActionDisposable { termination.cancel() })
-        shared.observeSettings()
+        shared.observeSettings(); shared.followSkin()
         subscriptions.add(language.follow(shared.accountManager))
         followAppearance(isDark, scale)
         folder.openLink = { [weak self] in self?.open(link: $0) }

@@ -267,17 +267,7 @@ public class ChatListRowItem: ChatListRow {
     public let filter: ChatListFilter
     public let splitState: SplitViewState
     
-    public var isCollapsed: Bool {
-        if let hideStatus = hideStatus {
-            switch hideStatus {
-            case .collapsed:
-                return context.layout != .minimisize
-            default:
-                return false
-            }
-        }
-        return false
-    }
+    public var isCollapsed: Bool { hideStatus == .collapsed && !usesCompactLayout }
     
     
     var usesCompactLayout: Bool { context.layout == .minimisize }
@@ -1155,9 +1145,9 @@ public class ChatListRowItem: ChatListRow {
                 case "muteUntil":
                     select(.mute)
                     guard let effectivePeerId else { return }
-                    AppActions.perform(.featureSelectDate, context, (context.window, nil, nil, .date(title: L.chatList.muteUntilTitle, doneTitle: L.chatList.muteUntilOK), nil, { date, _ in
+                    presentDateSelector(context: context, window: context.window, request: .date(title: L.chatList.muteUntilTitle, doneTitle: L.chatList.muteUntilOK), selectedAt: { date, _ in
                         _ = context.engine.peers.updatePeerMuteSetting(peerId: effectivePeerId, threadId: threadId, muteInterval: PeerMuteRules.Change.until(date).muteInterval).start()
-                    }, nil, nil))
+                    })
                 case "sound":
                     guard let peerId, let tone = ChatListRowMenu.argument(id).flatMap({ ChatListRowMenu.sound(id: $0.text) }) else { return }
                     playSound(tone)
@@ -1200,13 +1190,8 @@ public class ChatListRowItem: ChatListRow {
     public private(set) var isAutohidden: Bool = false
 
     public override var height: CGFloat {
-        if let hideStatus = hideStatus {
-            switch hideStatus {
-            case .collapsed:
-                return width == 82 ? 70 : 35
-            default:
-                break
-            }
+        if isCollapsed {
+            return 35
         }
         if shouldHideContent {
             return 70

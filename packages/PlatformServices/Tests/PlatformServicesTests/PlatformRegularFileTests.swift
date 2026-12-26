@@ -9,34 +9,36 @@ import Glibc
 import Musl
 #endif
 
-final class PlatformRegularFileTests: XCTestCase {
+final class PlatformRegularFileTests: FolderTestCase {
     private let files = Platform.headless().regularFiles
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-
-    override func setUpWithError() throws {
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
-    }
-
-    override func tearDownWithError() throws {
-        try FileManager.default.removeItem(at: root)
-    }
 
     func testARangeIsReadThroughALinkOnlyWhenTheCallerAsksForIt() throws {
         let file = root.appendingPathComponent("font.ttf"), link = root.appendingPathComponent("link.ttf")
         try Data(0 ..< 9).write(to: file)
-        do { try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file) } catch {
-            #if os(Windows)
-            throw XCTSkip("Creating symbolic links is unavailable on this host")
-            #else
-            throw error
-            #endif
-        }
+        try makeSymbolicLink(at: link, to: file)
         XCTAssertNil(files.readFile(link.path) { _ in 2 ..< 4 })
         XCTAssertNil(files.readFile(link.path, followLinks: false) { _ in 2 ..< 4 })
         let read = try XCTUnwrap(files.readFile(link.path, followLinks: true) { _ in 2 ..< 4 })
         XCTAssertEqual(read.bytes, [2, 3])
         XCTAssertEqual(read.length, 9)
         XCTAssertEqual(files.readFile(file.path) { _ in 2 ..< 4 }?.bytes, [2, 3])
+    }
+
+    func testAStoredFileReplacesTheOneBeingReadAndLeavesNothingBeside() throws {
+        let folder = root.appendingPathComponent(String(repeating: "long", count: 50)), file = folder.appendingPathComponent("picture"), large = Data(repeating: 1, count: 300_000)
+        XCTAssertThrowsError(try PlatformFiles.store(large, to: file))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        for data in [large, Data([2]), Data(), Data([3])] {
+            try files.withContents(of: file) { _ in try PlatformFiles.store(data, to: file) }
+            XCTAssertEqual(try Data(contentsOf: file), data)
+        }
+        #if os(Windows)
+        XCTAssertTrue(try files.withContents(of: file) { _ in PlatformFiles.storeLeavingTheDiskCache(Data([4]), to: file) })
+        #endif
+        try FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: file.path)
+        try PlatformFiles.store(large, to: file)
+        XCTAssertEqual(try Data(contentsOf: file), large)
+        XCTAssertEqual(PlatformFiles.entries(folder), ["picture"])
     }
 
     func testOnlyTagsOfLinksAreRefusedWhenAFileIsOpened() {
@@ -195,15 +197,7 @@ final class PlatformRegularFileTests: XCTestCase {
         let source = root.appendingPathComponent("source"), target = root.appendingPathComponent("target"), link = root.appendingPathComponent("link")
         try Data([1]).write(to: source)
         try Data([2]).write(to: target)
-        do {
-            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
-        } catch {
-            #if os(Windows)
-            throw XCTSkip("Creating symbolic links is unavailable on this host")
-            #else
-            throw error
-            #endif
-        }
+        try makeSymbolicLink(at: link, to: target)
         XCTAssertTrue(files.moveFile(source.path, replacing: link.path))
         XCTAssertFalse(files.isLink(link.path))
         XCTAssertEqual(try Data(contentsOf: link), Data([1]))
@@ -437,15 +431,7 @@ final class PlatformRegularFileTests: XCTestCase {
         let target = root.appendingPathComponent("target")
         let link = root.appendingPathComponent("TXT.rtf")
         try Data([5, 6]).write(to: target)
-        do {
-            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
-        } catch {
-            #if os(Windows)
-            throw XCTSkip("Creating symbolic links is unavailable on this host")
-            #else
-            throw error
-            #endif
-        }
+        try makeSymbolicLink(at: link, to: target)
         XCTAssertFalse(files.isLink(target.path))
         XCTAssertTrue(files.isLink(link.path))
         XCTAssertNil(files.readFile(link, maximumBytes: 7))

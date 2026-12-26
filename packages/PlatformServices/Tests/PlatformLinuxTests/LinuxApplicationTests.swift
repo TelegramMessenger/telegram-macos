@@ -107,4 +107,12 @@ final class LinuxApplicationTests: XCTestCase {
         XCTAssertEqual(app.systemColor(.red, appearance: nil), PlatformColor(red: 0, green: 0, blue: 0))
         XCTAssertEqual(app.systemColor(.red, appearance: .light), PlatformColor(red: 1, green: 0, blue: 0))
     }
+
+    func testOnlyAWindowOnX11TakesAnotherIcon() {
+        let name = "WAYLAND_DISPLAY", before = ProcessInfo.processInfo.environment[name], app = LinuxApplication(host: Host())
+        defer { if let before { setenv(name, before, 1) } else { unsetenv(name) } }
+        let answers = ["", "wayland-0"].map { (value: String) in setenv(name, value, 1) == 0 && app.canChangeIcon }
+        unsetenv(name)
+        XCTAssertEqual(answers + [app.canChangeIcon], [true, false, true])
+    }
 }

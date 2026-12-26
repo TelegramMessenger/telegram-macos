@@ -97,7 +97,7 @@ private func storyVenue(_ coordinate: PlatformCoordinate, screen: LoomScreenCont
     }
 
     let requests = DisposableSet()
-    requests.add((FeatureNavigationHooks.requestUserLocation() |> deliverOnMainQueue).start(next: { result in
+    requests.add((requestUserLocation() |> deliverOnMainQueue).start(next: { result in
         if case let .success(location) = result {
             if let userCoordinate = PlatformCoordinate(latitude: location.latitude, longitude: location.longitude) {
                 meters = coordinate.distance(to: userCoordinate)

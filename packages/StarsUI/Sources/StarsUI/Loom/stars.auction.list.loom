@@ -10,8 +10,7 @@ import time
 import ui
 import "telegram:timer"
 
-state now = 0 from time.now(100)
-state second = 0
+state now = 0 from time.now(1000)
 state closing = false
 state opening = nil
 state data = ["ready": false, "timeDifference": 0, "items": []] from gifts.activeBids()
@@ -33,7 +32,6 @@ func bidSpans(item) {
 on change(name) {
     if name == "now" || name == "data" {
         let t = timestamp()
-        if t != second { second = t }
         if data.ready && now > 0 && !closing && (t <= 0 || !any(data.items, item => item.date != nil && item.date > t)) {
             closing = true
             ui.done(nil)
@@ -64,15 +62,15 @@ component AuctionRow(item) {
                 RichLabel(spans: bidSpans(item), role: .text)
             }
         }.frame(height: 41, alignment: .topLeading)
-        AuctionRaiseBidPill(loading: opening == item.id, countdown: timerText(item.date - second)).onTap { emit("bid", item.id) }
-            .accessibility(l10n("Star.Auction.ActiveList.RaiseBid"), value: timerText(item.date - second))
+        AuctionRaiseBidPill(loading: opening == item.id, countdown: timerText(item.date - timestamp())).onTap { emit("bid", item.id) }
+            .accessibility(l10n("Star.Auction.ActiveList.RaiseBid"), value: timerText(item.date - timestamp()))
     }.padding(h: rowInset, top: 12, bottom: 12).frame(height: 105).fillWidth().accessibility(item.title, value: l10n("Star.Auction.ActiveList.RoundOf", item.round, item.totalRounds))
 }
 
 Screen {
     Spacer().frame(height: 10)
     List(spacing: 0) {
-        for item, i in visible(second) key item.id {
+        for item, i in visible(timestamp()) key item.id {
             if i > 0 { ListSectionGap() }
             Card(trailing: 0) { AuctionRow(item: item) }
         }

@@ -243,7 +243,9 @@ def from_shims(name):
 
 
 def save(pristine, tree):
-    recorded = files.sections(PATCH.read_bytes())
+    target = PATCH.resolve(strict=True)
+    with target.open("r+b") as previous:
+        recorded = files.sections(previous.read())
     kept = []
     for name in sorted(f"{part}/{name}" for part in EDITED for name in files.listed(pristine / part) | files.listed(tree / part)):
         old, new = (path.read_bytes() if path.exists() else None for path in (extended(pristine / name), extended(tree / name)))
@@ -256,7 +258,13 @@ def save(pristine, tree):
         except ValueError as error:
             sys.exit(f"cannot record {name}: {error}")
         kept.append(recorded[name])
-    PATCH.write_bytes(b"".join(kept))
+    if target.stat().st_nlink > 1:
+        sys.exit(f"{PATCH} has other hard links: cannot replace it as one file")
+    with tempfile.TemporaryDirectory(dir=target.parent) as scratch:
+        replacement = Path(scratch) / target.name
+        replacement.write_bytes(b"".join(kept))
+        shutil.copymode(target, replacement)
+        replacement.replace(target)
     print(f"{len(kept)} files in {PATCH.relative_to(REPO)}")
 
 
@@ -327,6 +335,11 @@ def main():
     check_tools()
     check_paths(REPO, output, tempfile.gettempdir())
     check_folder(output)
+    try:
+        for target in (cache, cache / "base", *(output / name for name in PARTS)):
+            files.check_mirror_target(target)
+    except ValueError as error:
+        sys.exit(f"{error}: choose another folder")
     cache.mkdir(parents=True, exist_ok=True)
     stage(output, cache)
     print(output)

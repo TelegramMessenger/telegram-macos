@@ -1,6 +1,5 @@
 import FeatureNavigation
 import AppAnalytics
-import Dispatch
 import InAppSettings
 import InputDataUI
 import ChatInputText
@@ -12,29 +11,17 @@ import TelegramUtils
 import LoomCore
 
 public func verifyChatSendPayment(for window: PlatformWindow, header: String, information: String, ok: String, option: String?, analyticsContext: AnalyticsContext, successHandler: @escaping (ConfirmResult) -> Void, cancelHandler: @escaping () -> Void = {}, dismissed: @escaping () -> Void = {}) {
-    let lifetime = analyticsContext.beginPresentation()
-    var resolved = false
+    let decision = AnalyticsDecision(context: analyticsContext, endOnResolve: false)
     LoomAppUI.ask(information, title: header, ok: ok, option: option, for: window, closed: {
-        DispatchQueue.main.async {
-            let delivery = analyticsContext.beginPresentation()
-            defer {
-                lifetime.end()
-                delivery.end()
-            }
-            if !resolved {
-                resolved = true
-                dismissed()
-            }
-        }
+        decision.dismissed(dismissed)
     }) { answer in
-        guard !answer.dismissed, !resolved else { return }
-        resolved = true
-        let delivery = analyticsContext.beginPresentation()
-        defer { delivery.end() }
-        if answer.ok {
-            successHandler(answer.checked ? .thrid : .basic)
-        } else {
-            cancelHandler()
+        guard !answer.dismissed else { return }
+        decision.resolve {
+            if answer.ok {
+                successHandler(answer.checked ? .thrid : .basic)
+            } else {
+                cancelHandler()
+            }
         }
     }
 }
@@ -115,9 +102,7 @@ public func confirmLocationSendPayment(
     let starsPrice = Int(payStars.value)
 
     let buyMore: () -> Void = {
-        let presentation = getAnalyticsContext().beginPresentation()
-        defer { presentation.end() }
-        showPurchase(Int64(starsPrice), getAnalyticsContext())
+        getAnalyticsContext().withPresentation { showPurchase(Int64(starsPrice), getAnalyticsContext()) }
     }
 
     if !presentation.alwaysPaidMessage {
@@ -126,16 +111,16 @@ public func confirmLocationSendPayment(
         LoomAppUI.ask(spec?["text"]?.asString ?? "", title: spec?["title"]?.asString, ok: spec?["ok"]?.asString, option: spec?["option"]?.asString, for: context.window) { answer in
             defer { confirmationPresentation.end() }
             guard answer.ok else { return }
-            let presentation = getAnalyticsContext().beginPresentation()
-            defer { presentation.end() }
-            if starsState.balance.value >= starsPrice {
-                chatInteraction.update { $0.withUpdatedAlwaysPaidMessage(answer.checked) }
-                if answer.checked {
-                    FastSettings.toggleCofirmPaid(peer.id, price: starsPrice)
+            getAnalyticsContext().withPresentation {
+                if starsState.balance.value >= starsPrice {
+                    chatInteraction.update { $0.withUpdatedAlwaysPaidMessage(answer.checked) }
+                    if answer.checked {
+                        FastSettings.toggleCofirmPaid(peer.id, price: starsPrice)
+                    }
+                    invoke()
+                } else {
+                    buyMore()
                 }
-                invoke()
-            } else {
-                buyMore()
             }
         }
 

@@ -65,13 +65,12 @@ public final class WindowsPasteboard: PlatformPasteboard {
         let sequence = transport.sequenceNumber
         let currentTypes = types
         guard !currentTypes.isEmpty, transport.sequenceNumber == sequence else { return [] }
+        var paths: [String]?
         if currentTypes.contains(.fileURL) {
-            let paths = filePaths
+            paths = filePaths
             guard transport.sequenceNumber == sequence else { return [] }
-            let urls = paths?.compactMap(WindowsClipboardCodec.fileURL(from:)) ?? []
-            if !urls.isEmpty { return urls.map { PlatformPasteboardItem(types: currentTypes, fileURL: $0) } }
         }
-        return [PlatformPasteboardItem(types: currentTypes, fileURL: nil)]
+        return PlatformPasteboardItem.items(types: currentTypes, files: paths?.compactMap(WindowsClipboardCodec.fileURL(from:)) ?? [])
     }
 
     @discardableResult
@@ -227,11 +226,6 @@ public final class WindowsPasteboard: PlatformPasteboard {
     @discardableResult
     public func copyImage(_ image: PlatformImage) -> Bool {
         write(fileURLs: [], images: [image])
-    }
-
-    @discardableResult
-    public func writeFileURLs(_ urls: [URL]) -> Bool {
-        write(fileURLs: urls, images: [])
     }
 
     @discardableResult

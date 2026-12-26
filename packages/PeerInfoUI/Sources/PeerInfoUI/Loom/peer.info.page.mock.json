@@ -25,7 +25,6 @@
          "index": 0,
          "field": "phone",
          "label": "mobile",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "+1 555 0105"
@@ -43,8 +42,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -54,7 +51,6 @@
          "index": 1,
          "field": "username",
          "label": "username",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "@ada"
@@ -72,8 +68,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -83,7 +77,6 @@
          "index": 2,
          "field": "bio",
          "label": "bio",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "Mathematician and writer"
@@ -101,8 +94,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
@@ -195,7 +186,6 @@
          "index": 0,
          "field": "phone",
          "label": "mobile",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "+1 555 0105"
@@ -213,8 +203,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -224,7 +212,6 @@
          "index": 1,
          "field": "username",
          "label": "username",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "@ada"
@@ -242,8 +229,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -253,7 +238,6 @@
          "index": 2,
          "field": "bio",
          "label": "bio",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "Mathematician and writer"
@@ -271,8 +255,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
@@ -365,7 +347,6 @@
          "index": 0,
          "field": "bio",
          "label": "bio",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "I convert units and currencies."
@@ -383,8 +364,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
@@ -397,7 +376,6 @@
          "index": 1,
          "field": "username",
          "label": "username",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "@unitbot"
@@ -415,8 +393,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -506,7 +482,6 @@
          "index": 0,
          "field": "bio",
          "label": "bio",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "I convert units and currencies."
@@ -524,8 +499,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
@@ -538,7 +511,6 @@
          "index": 1,
          "field": "username",
          "label": "username",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "@unitbot"
@@ -556,8 +528,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -647,7 +617,6 @@
          "index": 0,
          "field": "bio",
          "label": "bio",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "Weekly lab meetings and notes."
@@ -665,8 +634,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
@@ -678,7 +645,6 @@
          "id": "c2/r1",
          "index": 1,
          "label": "link",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "t.me/labgroup"
@@ -696,8 +662,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -794,7 +758,6 @@
          "index": 0,
          "field": "bio",
          "label": "bio",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "Weekly lab meetings and notes."
@@ -812,8 +775,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
@@ -825,7 +786,6 @@
          "id": "c2/r1",
          "index": 1,
          "label": "link",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "t.me/labgroup"
@@ -843,8 +803,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -941,7 +899,6 @@
          "index": 0,
          "field": "bio",
          "label": "bio",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "News from the lab, every Friday."
@@ -959,8 +916,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
@@ -972,7 +927,6 @@
          "id": "c2/r1",
          "index": 1,
          "label": "link",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "t.me/labnews"
@@ -990,8 +944,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -1064,7 +1016,6 @@
          "index": 0,
          "field": "bio",
          "label": "bio",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "News from the lab, every Friday."
@@ -1082,8 +1033,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
@@ -1095,7 +1044,6 @@
          "id": "c2/r1",
          "index": 1,
          "label": "link",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "t.me/labnews"
@@ -1113,8 +1061,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -1187,7 +1133,6 @@
          "index": 0,
          "field": "phone",
          "label": "mobile",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "+1 555 0100"
@@ -1205,8 +1150,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -1216,7 +1159,6 @@
          "index": 1,
          "field": "username",
          "label": "username",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "@me"
@@ -1234,8 +1176,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -1245,7 +1185,6 @@
          "index": 2,
          "field": "bio",
          "label": "bio",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "Out of office until Monday"
@@ -1263,8 +1202,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
@@ -1340,7 +1277,6 @@
          "index": 0,
          "field": "phone",
          "label": "mobile",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "+1 555 0100"
@@ -1358,8 +1294,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -1369,7 +1303,6 @@
          "index": 1,
          "field": "username",
          "label": "username",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "@me"
@@ -1387,8 +1320,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -1398,7 +1329,6 @@
          "index": 2,
          "field": "bio",
          "label": "bio",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "Out of office until Monday"
@@ -1416,8 +1346,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
@@ -1493,7 +1421,6 @@
          "index": 0,
          "field": "bio",
          "label": "bio",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "Fresh bread every morning."
@@ -1511,8 +1438,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
@@ -1573,7 +1498,6 @@
          "id": "c2/r2",
          "index": 2,
          "label": "location",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "12 Baker Street, London"
@@ -1591,8 +1515,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -1664,7 +1586,6 @@
          "index": 0,
          "field": "bio",
          "label": "bio",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "Fresh bread every morning."
@@ -1682,8 +1603,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "kind": "about",
          "hasMenu": true,
@@ -1744,7 +1663,6 @@
          "id": "c2/r2",
          "index": 2,
          "label": "location",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "12 Baker Street, London"
@@ -1762,8 +1680,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -2891,7 +2807,6 @@
          "index": 0,
          "kind": "topicAddress",
          "label": "share link",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "t.me/design_guild/42"
@@ -2909,8 +2824,6 @@
          "buttonLabel": "Copy, share link",
          "qrX": 322,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "hasMenu": true,
          "card": "c2/",
@@ -2949,7 +2862,6 @@
          "index": 0,
          "field": "phone",
          "label": "mobile",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "+1 555 0199"
@@ -2967,8 +2879,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -2978,7 +2888,6 @@
          "index": 1,
          "field": "username",
          "label": "username",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "@grace"
@@ -2996,8 +2905,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -3367,7 +3274,6 @@
          "index": 0,
          "field": "phone",
          "label": "mobile",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "+1 555 0105"
@@ -3385,8 +3291,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -3396,7 +3300,6 @@
          "index": 1,
          "field": "username",
          "label": "username",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "@ada"
@@ -3414,8 +3317,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "card": "c2/",
          "info": true
@@ -3425,7 +3326,6 @@
          "index": 2,
          "field": "bio",
          "label": "bio",
-         "labelColor": "#999999ff",
          "spans": [
           {
            "text": "Mathematician and writer"
@@ -3443,8 +3343,6 @@
          "buttonLabel": "Copy",
          "qrX": 326,
          "qrY": 18,
-         "qrW": 20,
-         "qrH": 20,
          "desc": "",
          "kind": "about",
          "hasMenu": true,

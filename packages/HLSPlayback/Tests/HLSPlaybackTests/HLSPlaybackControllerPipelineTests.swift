@@ -188,13 +188,7 @@ final class HLSPlaybackControllerPipelineTests: XCTestCase {
     // and the new level loads from the playhead.
     func testAManualSwitchDuringAnAppendLoadsFromThePlayhead() {
         let h = ControllerHarness(configuration: HLSPlaybackController.Configuration())
-        h.environment.appendDelay = 0.5
-        h.start(cache: (level: 2, seconds: 20.0))
-        XCTAssertEqual(h.environment.appends.count, 1)
-        h.controller.setManualLevel(3)
-        h.environment.advance(by: 0.6)
-        
-        XCTAssertTrue(h.environment.removedKeys.contains(HLSSegmentKey(level: 2, index: 0)))
+        h.switchLevelDuringAppend()
         XCTAssertEqual(h.segmentLoads.first(where: { $0.level == 3 })?.range.lowerBound, 0)
         h.assertInvariants()
     }

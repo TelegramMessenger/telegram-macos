@@ -668,7 +668,7 @@ component TransactionBody() {
         VStack(spacing: 0, alignment: .leading) {
             if data.ready {
                 if !usesCollectibleModalHeader(data) {
-                    SectionGap().frame(height: hasAmount ? 8 : 20)
+                    Spacer().frame(height: hasAmount ? 8 : 20)
                 }
                 if data.isKeyChange {
                     KeyUpdateHeader()
@@ -688,14 +688,14 @@ component TransactionBody() {
                 }
                 let bubble = commentBubble(data)
                 if bubble != nil {
-                    SectionGap().frame(height: 16)
+                    Spacer().frame(height: 16)
                     if bubble.longLayout != nil {
                         LongCommentBubble(c: bubble, expanded: commentExpanded, incoming: incoming)
                     } else {
                         CommentBubble(c: bubble, incoming: incoming)
                     }
                 }
-                SectionGap().frame(height: isGiftBuy(data.details.gift) ? 4 : 16)
+                Spacer().frame(height: isGiftBuy(data.details.gift) ? 4 : 16)
                 let table = walletDetailsTable(transactionDetailRows(), width - 40, usesGiftReceipt(data), max(1, data.scale ?? 1))
                 let intro = introRecord(opening(), revealing())
                 let clock = intro.phase == "reveal" ? scrambleClock(addressClock, opening().pace) : intro
@@ -713,12 +713,12 @@ component TransactionBody() {
                     id: "details"
                 )
                 if showsCommentInput(data) {
-                    SectionGap().frame(height: 16)
+                    Spacer().frame(height: 16)
                     VStack(spacing: 0) {
                         PreviewCommentInput()
-                    }.padding(h: pageInset)
+                    }.padding(h: infoInset)
                 }
-                SectionGap().frame(height: usesGiftReceipt(data) ? 18 : 3)
+                Spacer().frame(height: usesGiftReceipt(data) ? 18 : 3)
                 if !usesGiftReceipt(data) {
                     HStack(spacing: 0) {
                         ButtonFrame {
@@ -726,7 +726,7 @@ component TransactionBody() {
                         }.padding(h: 10, v: 8).pressScale(1.03).pressOpacity(1)
                             .id("whats_gram").onTap { navigate.gramInfo(true) }
                     }.justify(.center).pixelCenter().fillWidth()
-                    SectionGap().frame(height: 3)
+                    Spacer().frame(height: 3)
                 }
             }
         }

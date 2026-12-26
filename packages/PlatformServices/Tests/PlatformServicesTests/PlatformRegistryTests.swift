@@ -151,6 +151,15 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertFalse(pasteboard.hasString)
     }
 
+    func testADraggedPictureIsOfferedBeforeItsBytesArrive() {
+        let board = MemoryPasteboard()
+        _ = board.declareTypes([.png, .string])
+        XCTAssertEqual(board.availableType(from: [.tiff, .png]), .png)
+        XCTAssertNil(board.data(forType: .png))
+        XCTAssertFalse(board.writeFileURLs([]))
+        XCTAssertNil(board.availableType(from: [.tiff, .png]))
+    }
+
     func testFileDropPreservesOrderUntilTheNextCopy() {
         let board = MemoryPasteboard()
         let urls = ["a", "b", "a"].map { URL(fileURLWithPath: "/tmp/" + $0) }
@@ -186,6 +195,10 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertEqual(screens.screen(for: CGRect(x: 700, y: 100, width: 400, height: 300))?.displayID, 1)
         XCTAssertNil(screens.screen(for: CGRect(x: 3000, y: 0, width: 10, height: 10)))
         XCTAssertEqual(screens.screen(for: CGRect(x: 1500, y: 10, width: 0, height: 0))?.displayID, 2)
+        XCTAssertEqual(screens.screen(for: CGRect(x: 900, y: 0, width: 200, height: 1)), left)
+        XCTAssertEqual(screens.screen(for: CGRect(x: 1100, y: 10, width: -200, height: -10)), left)
+        XCTAssertEqual(screens.screen(for: CGRect(x: 1000, y: 0, width: 0, height: 0)), right)
+        XCTAssertNil(screens.screen(for: CGRect(x: 2000, y: 0, width: 0, height: 0)))
         XCTAssertEqual(screens.screen(displayID: 1), left)
         XCTAssertNil(screens.screen(displayID: nil))
     }

@@ -14,19 +14,23 @@ func editLabel(value, font, ink, width, weight, lines) {
     return ["spans": spans, "size": font, "weight": weight, "w": extent[0], "h": extent[1]]
 }
 
-func editActionFacts(r, data) {
-    let role = r.role
+func editActionFacts(row, data) {
+    let role = row.role
+    let look = data.look
+    let coloured = look.icon == "white"
+    let r = role == nil ? row : [...profileRowMetrics, "layoutWidth": data.width, "nameColor": profileRowInk(role.tone, coloured), "disabledInk": "secondary",
+        "quietInk": look.label ?? "secondary", "look": look, "lineColor": look.separator, ...row]
     let accessory = profileAccessory(r)
     let detail = accessory == "context" ? role.context : accessory == "detail" ? role.detail : ""
     return role == nil ? [...r, "sampleName": data.sampleName] : [...r, "sampleName": data.sampleName, "nameInk": r.enabled ? r.nameColor : r.disabledInk, "arrowInk": contains(["next", "detail", "count"], accessory) ? r.quietInk : nil,
-        "swatches": role.swatches, "countText": accessory == "badge" ? role.badge : nil, "countInk": r.badgeInk, "countFill": r.badgeFill,
+        "swatches": role.swatches, "countText": accessory == "badge" ? role.badge : nil, "countInk": "redText", "countFill": "red",
         "toggle": accessory == "switch" ? ["on": role.on, "enabled": r.enabled] : nil, "loading": accessory == "loading" ? [:] : nil,
-        "contextOnly": accessory == "context", "detail": detail == "" ? nil : detail, "detailInk": r.quietInk, "detailFill": r.fill, "boostLevel": role.boost]
+        "contextOnly": accessory == "context", "detail": detail == "" ? nil : detail, "detailInk": r.quietInk, "detailFill": coloured ? nil : "card", "boostLevel": role.boost]
 }
 
 func editActionLabel(row) = row.peerStyle == "resetPhoto" ? trim(row.name) : nameMark.spokenName(row.name, row)
 
-func editActionPress(row) = row.highlight == nil ? "highlight" : row.peerId == nil || row.transparentHighlight ? "clear" : row.highlight
+func editActionPress(row) = row.look == nil || (row.peerId != nil && row.look.icon != "white") ? "highlight" : "clear"
 
 let editActionIcons = [
     "groupType": "theme:Icon_Profile_GroupType", "preHistory": "theme:Icon_Profile_Discussion",
@@ -90,7 +94,7 @@ func editActionLayout(r) {
     let icon = r.peerId == nil ? editLeadingIcon(r) : ["image": "peer:" + r.peerId + (reset ? ":letters:12" : ":letters:13"), "width": size, "height": size]
     let trust = (r.scam ? 20 : 0) + (r.fake ? 20 : 0)
     let width = reset ? r.tableWidth - r.leftInset * 2 - r.rightInset - 24 :
-        linked ? r.tableWidth - r.outerWidth - r.leftInset - r.rightInset - icon.width - min(10, r.leftInset) - trust :
+        linked ? r.tableWidth - 40 - r.leftInset - r.rightInset - icon.width - min(10, r.leftInset) - trust :
         profileActionWidth([...r, "iconWidth": icon.width ?? r.iconWidth], r.layoutWidth - r.leftInset - r.rightInset)
     let title = editLabel(r.name, r.nameSize, r.nameInk, width, linked ? "medium" : "regular", reset ? nil : 1)
     let detail = r.detail == nil ? nil : editLabel(r.detail, 14, r.detailInk, r.layoutWidth - title.w - r.rightInset - r.outerInset - 10, "regular", 1)
@@ -111,18 +115,15 @@ func editCardKind(card) {
         id == "firstName" || id == "lastName" || id == "note" ? "names" : "")
 }
 
+func editFooterInk(data) = data.look == nil ? "listGray" : data.look.label ?? "secondary"
+
 func editColors(data) {
-    let palette = data.palette
-    let custom = data.customPalette
-    let placeholder = custom == nil || custom.matchesGrayText ? "secondary" : custom.grayText
-    return data.text != nil && palette == nil && custom == nil ? data : [
-        "text": custom.text ?? palette.text ?? "text",
-        "separator": custom.border ?? palette.border ?? "border",
-        "emojiTint": custom.grayText ?? palette.grayIcon ?? "grayIcon",
-        "placeholder": placeholder,
-        "counterOverflow": custom == nil || custom.matchesRedUI ? "red" : custom.red,
-        "fieldBackground": (custom.backgroundAlpha ?? palette.backgroundAlpha ?? 1) == 0 ? "#00000000" : "card",
-        "footerColor": custom == nil && editCardKind(data.cards[0]) == "info" ? "listGray" : placeholder
+    let look = data.look
+    let coloured = look.icon == "white"
+    return data.text != nil ? data : [
+        "text": coloured ? "white" : "text", "separator": look.separator ?? "separator",
+        "emojiTint": look == nil ? "grayIcon" : look.label ?? "secondary", "placeholder": look.label ?? "secondary",
+        "counterOverflow": coloured ? "white" : "red", "fieldBackground": coloured ? "#00000000" : "card", "footerColor": editFooterInk(data)
     ]
 }
 
@@ -203,7 +204,7 @@ func actionCenterY(r, height) = round((r.height - height) / 2) - 1
 
 func editActionStyle(row, data) {
     let corners = editFieldCorners(row, data.cornerRadius)
-    let border = editSeparator(row, data.plainList) ? ["h": row.lineHeight, "color": row.lineColor] : nil
+    let border = editSeparator(row, data.plainList) ? ["h": row.lineHeight ?? 1, "color": row.lineColor ?? "separator"] : nil
     return [...row, "manage": data.manage == true && row.editor != nil && row.peerId == nil, "corners": corners, "border": row.border ?? border,
         "topRadius": row.topRadius ?? corners.topLeading, "bottomRadius": row.bottomRadius ?? corners.bottomLeading]
 }
@@ -296,13 +297,13 @@ component EditActionRow(pressedValue, raw, key) {
         .onTap { ui.publish(["editTap", r.index, key]) }
 }
 
-component EditFooter(r, key, showsLabel = false) {
+component EditFooter(r, key, ink, showsLabel = false) {
     let stacked = profileFieldLayout == 1
     let top = stacked ? 10 : r.textY
     let height = stacked ? r.textHeight + 22 : r.height
     ZStack(alignment: .topLeading) {
         ProfileSectionSurface(part: "footer", height: height)
-        TintedLabel(text: r.markdown, font: 11.5, ink: r.ink).markdown(r.weight)
+        TintedLabel(text: r.markdown, font: 11.5, ink: ink).markdown(r.weight)
             .accessibility(role: "").onLink { ui.publish(["editLink", r.prefix + url, key]) }.selectable(false)
             .frame(width: r.textWidth, height: r.textHeight).margin(leading: r.textX, top: top)
             .id(key + "footerText:" + r.id).accessibility(role: r.exposesLinks ? nil : showsLabel ? "staticText" : "none")
@@ -322,7 +323,7 @@ component EditActionRows(pressedValue, card, data) {
                     Spacer().frame(height: r.height).id(data.key + r.id)
                 }
             } else if r.kind == "footer" {
-                EditFooter(r: r, key: data.key)
+                EditFooter(r: r, key: data.key, ink: editFooterInk(data))
             } else {
                 let action = editActionStyle(editActionFacts(r, data), data)
                 ProfileRowFrame(fill: editRowFill(data), space: editRowSpace(data, r.id), corners: action.corners) {
@@ -400,7 +401,7 @@ component EditCard(pressedValue, data, firstName, lastName, note, noteEntities, 
                     }.padding(leading: 14, top: 12, bottom: 12, trailing: 42).fillWidth()
                 }.id(data.key + "row:note")
                 if card.footerRow != nil {
-                    EditFooter(r: card.footerRow, key: data.key, showsLabel: true)
+                    EditFooter(r: card.footerRow, key: data.key, ink: colors.footerColor, showsLabel: true)
                 } else {
                     TintedLabel(text: card.footer ?? l10n("PeerInfo.NotesDescription"), font: 11.5, ink: colors.footerColor).markdown().onLink {}.selectable(false)
                         .padding(leading: 14, top: profileFieldLayout == 1 ? 10 : 9, bottom: profileFieldLayout == 1 ? 12 : 2).fillWidth().id(data.key + "notesFooter")
@@ -429,7 +430,7 @@ component EditCard(pressedValue, data, firstName, lastName, note, noteEntities, 
                         }
                     }
                     if card.footerRow != nil {
-                        EditFooter(r: card.footerRow, key: data.key, showsLabel: true)
+                        EditFooter(r: card.footerRow, key: data.key, ink: colors.footerColor, showsLabel: true)
                     } else if card.peerKind != nil || card.footer != nil {
                         TintedLabel(text: editInfoFooter(card), font: 11.5, ink: colors.footerColor).selectable(false)
                             .padding(leading: 14, top: profileFieldLayout == 1 ? 10 : 5, bottom: profileFieldLayout == 1 ? 12 : 0).fillWidth().id(data.key + "infoFooter")

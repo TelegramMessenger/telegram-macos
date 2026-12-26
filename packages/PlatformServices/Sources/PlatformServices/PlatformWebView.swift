@@ -4,6 +4,11 @@ public protocol PlatformWebViews: AnyObject {
     func makeView(_ setup: PlatformWebViewSetup, _ handler: @escaping (PlatformWebEvent) -> Void) -> PlatformWebView
     func canLoad(scheme: String) -> Bool
     func clearCache()
+    var opensLockedDownPages: Bool { get }
+}
+
+public extension PlatformWebViews {
+    var opensLockedDownPages: Bool { true }
 }
 
 public protocol PlatformWebView: AnyObject {

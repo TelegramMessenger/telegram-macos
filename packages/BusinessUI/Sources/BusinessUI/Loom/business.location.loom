@@ -4,6 +4,7 @@ meta doneEnabled = "changed"
 meta ready = "loc"
 meta analytics = "settings.business.location"
 meta priority = "medium"
+meta host = "BusinessUI.BusinessPage"
 requires account
 
 import app

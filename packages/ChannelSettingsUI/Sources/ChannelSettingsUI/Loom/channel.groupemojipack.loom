@@ -132,7 +132,7 @@ component PackList(packs) {
 }
 
 FillScreen(bottom: 0) {
-    SectionGap().frame(height: searching ? 70 : 20)
+    Spacer().frame(height: searching ? 70 : 20)
     if !searchingPacks() {
         groupPack.PackSection {
             Card(trailing: 0) {
@@ -156,6 +156,6 @@ FillScreen(bottom: 0) {
     } else {
         let packs = visiblePacks()
         if count(packs) > 0 { PackList(packs: packs) }
-        SectionGap()
+        Spacer().frame(height: sectionGap)
     }
 }

@@ -35,10 +35,8 @@ func currentLanguage(m) {
     return m.manual && count(current) > 0 ? languageTitle(current[0]) : automatic()
 }
 
-func recordedMenu(m) = [
-    ["title": l10n("ChatVoice.Transcription.Language", currentLanguage(m)), "items": languageItems(m)],
-    ["title": l10n("ChatVoice.Transcription.AutomaticPunctuation"), "id": "punctuation", "checked": m.punctuation]
-]
+func recordedMenu(m) = [["title": l10n("ChatVoice.Transcription.Language", currentLanguage(m)), "items": languageItems(m)]]
+    + (m.punctuation == nil ? [] : [["title": l10n("ChatVoice.Transcription.AutomaticPunctuation"), "id": "punctuation", "checked": m.punctuation]])
 
 func liveMenu(m) = !m.live ? []
     : (!m.active && !m.recording ? [["title": l10n("Chat.Input.Dictation.Start"), "id": "dictate", "key": "⌘R"]] : []) + [shortcutItem(m.shortcut)]

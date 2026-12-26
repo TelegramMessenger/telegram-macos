@@ -225,6 +225,6 @@ ScrollView {
                 }.frame(height: count(data.items) * 42).fillWidth()
             }.clip().fillWidth()
         }
-        SectionGap().frame(height: data.editing ? 70 : 20)
+        Spacer().frame(height: data.editing ? 70 : 20)
     }.fillWidth()
 }.fillHeight()

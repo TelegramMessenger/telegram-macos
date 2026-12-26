@@ -13,7 +13,7 @@ public struct UniqueGiftGradientLayer: Equatable {
     public let glyphMask: [UniqueGiftPatternItem]?
 
     public static func == (lhs: UniqueGiftGradientLayer, rhs: UniqueGiftGradientLayer) -> Bool {
-        return lhs.ellipse == rhs.ellipse && lhs.clip.edges == rhs.clip.edges && lhs.stops == rhs.stops && lhs.glyphMask == rhs.glyphMask
+        return lhs.ellipse == rhs.ellipse && lhs.clip.hasSameOriginAndSize(as: rhs.clip) && lhs.stops == rhs.stops && lhs.glyphMask == rhs.glyphMask
     }
 }
 

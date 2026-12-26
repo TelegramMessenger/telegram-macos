@@ -874,7 +874,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             }
         }))
 
-        if let peer = chatInteraction.peer, peer.isRestrictedChannel(context.contentSettings), let reason = peer.restrictionText(context.contentSettings) {
+        if let reason = chatInteraction.peer?.restrictionText(context.contentSettings) {
             LoomAppUI.info(reason, for: context.window) { [weak self] _ in
                 self?.page?.dismiss()
             }

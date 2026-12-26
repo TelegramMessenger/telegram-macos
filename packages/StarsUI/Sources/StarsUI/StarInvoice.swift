@@ -126,13 +126,7 @@ public final class StarInvoice: LoomBoundLibrary {
             call.send("topUpClosed", [])
             return
         }
-        topUp.analyticsContext = origin
-        topUp.screen.analyticsContext = origin
-        let onDeinit = topUp.onDeinit
-        topUp.onDeinit = { [weak self] in
-            let delivery = origin.beginPresentation()
-            defer { delivery.end(); presentation.end() }
-            onDeinit?()
+        topUp.adoptAnalyticsPresentation(origin, presentation: presentation) { [weak self] in
             if self?.session.finish(attempt) == true { call.send("topUpClosed", []) }
         }
         guard session.isCurrent(attempt) else { return }

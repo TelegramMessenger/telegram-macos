@@ -41,6 +41,7 @@ public protocol ChatInputTextViewDelegate: AnyObject {
     func inputApplyTransform(_ reason: InputViewTransformReason)
     
     func inputViewIsEnabled(_ event: PlatformInputEvent) -> Bool
+    func inputViewProcessFormat(_ event: PlatformInputEvent) -> Bool
     func inputViewProcessEnter(_ theEvent: PlatformInputEvent) -> Bool
     func inputViewMaybeClosed() -> Bool
     
@@ -335,10 +336,6 @@ public final class ChatInputTextView: PlatformTextEditorHost {
                                                    textAttached: textView.surface.hostWindow != nil, emojiAttached: containerView.window != nil)
         var textRect = layout?.text ?? CGRect(origin: .zero, size: size)
         textRect.origin.x = emptyTextShift
-        if alignsCaretToText, isEmpty {
-            let caret = textView.caretRect(at: 0)
-            textRect.origin.y = round(textRect.midY - caret.height / 2) - caret.minY
-        }
         ChatInputTextView.place(editorView, at: textRect, curve: layout?.animateText == true ? curve : nil)
         emojiContent.place(at: textRect, curve: layout?.animateEmoji == true ? curve : nil)
 
@@ -980,7 +977,7 @@ extension ChatInputTextView {
 
     public func handleEditorKey(_ event: PlatformInputEvent, insertNewline: () -> Void) -> Bool {
         guard let delegate else { return false }
-        guard delegate.inputViewIsEnabled(event) else { return true }
+        guard delegate.inputViewIsEnabled(event), !delegate.inputViewProcessFormat(event) else { return true }
         let enter = event.keyPress == 0x24 || event.keyPress == 0x4C
         let escape = event.keyPress == 53
         guard enter || escape, let runtime = Self.editableCommands else { return false }

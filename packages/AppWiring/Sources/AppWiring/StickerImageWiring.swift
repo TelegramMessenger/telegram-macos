@@ -35,13 +35,7 @@ func presentStickerImageEditor(context: any AccountContextProtocol, window: Hand
                 presentation.end()
                 return
             }
-            controller.screen.analyticsContext = analyticsContext
-            let onDeinit = controller.onDeinit
-            controller.onDeinit = {
-                onDeinit?()
-                journey?.endEditor()
-                presentation.end()
-            }
+            controller.adoptAnalyticsPresentation(analyticsContext, presentation: presentation) { journey?.endEditor() }
             LoomScreens.present(controller, for: window, style: .alert)
         })
     })

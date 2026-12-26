@@ -48,8 +48,8 @@ final class AppNotificationsTests: XCTestCase {
         host.rewrite = { [unowned self] _, text in rewrites ? .single(text + "!") |> delay(0.05, queue: .mainQueue()) : nil }
         host.sent = { [unowned self] in reported.append($1) }
         notifications = AppNotifications(host)
-        NotificationListenerHooks.install(NotificationListenerHooks(isKeyWindow: { [unowned self] _ in windowChecks += 1; return isKeyWindow }, deliver: { [unowned self] in notifications.deliver($0) }))
-        listener = NotificationListener(accountManager: offline.manager, screenLocked: screenLocked.get())
+        listener = NotificationListener(accountManager: offline.manager, screenLocked: screenLocked.get(),
+            isKeyWindow: { [unowned self] _ in windowChecks += 1; return isKeyWindow }, deliver: { [unowned self] in notifications.deliver($0) })
         follow([offline.account])
         offline.account.shouldBeServiceTaskMaster.set(.single(.always))
         offline.account.resetStateManagement()
@@ -97,11 +97,11 @@ final class AppNotificationsTests: XCTestCase {
         center.delegate?.platformNotification(PlatformDeliveredNotification(identifier: "shown", userInfo: userInfo), didReceive: response)
     }
 
-    private func store(_ id: Int32, in chat: Peer, threadId: Int64? = nil, flags: StoreMessageFlags = [.Incoming]) -> MessageId {
+    private func store(_ id: Int32, in chat: Peer, threadId: Int64? = nil, flags: StoreMessageFlags = [.Incoming], attributes: [MessageAttribute] = []) -> MessageId {
         let messageId = MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: id)
         change { transaction in
             _ = transaction.addMessages([StoreMessage(id: messageId, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: threadId, timestamp: id, flags: flags, tags: [], globalTags: [], localTags: [],
-                                                      forwardInfo: nil, authorId: chat.id, text: "Question", attributes: [], media: [])], location: .UpperHistoryBlock)
+                                                      forwardInfo: nil, authorId: chat.id, text: "Question", attributes: attributes, media: [])], location: .UpperHistoryBlock)
         }
         return messageId
     }
@@ -274,11 +274,36 @@ final class AppNotificationsTests: XCTestCase {
         XCTAssertEqual(unread(ann), 1)
         isLocked = true
         markAsRead()
+        change { _ in }
         XCTAssertEqual(unread(ann), 1)
         isLocked = false
         markAsRead()
         wait("read") { unread(ann) == 0 }
         wait("removed") { center.removed == [shown.identifier] }
+    }
+
+    func testMarkAsReadReadsOnlyWhatTheNotificationShowed() {
+        let heart = ReactionsMessageAttribute.RecentPeer(value: .stars, isLarge: false, isUnseen: true, isMy: false, peerId: ann.id, timestamp: 1), mention = ConsumablePersonalMentionMessageAttribute(consumed: false, pending: false)
+        let liked = store(5, in: guide, threadId: 8, flags: [], attributes: [ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [], recentPeers: [heart], topPeers: [])]), other = store(11, in: guide, threadId: 7)
+        let shown = store(12, in: guide, threadId: 8, attributes: [mention]), newest = store(13, in: guide, threadId: 8), bot = guide.id
+        change { transaction in
+            for (threadId, unread) in [(Int64(7), Int32(1)), (8, 5)] {
+                let data = MessageHistoryThreadData(creationDate: 0, isOwnedByMe: false, author: bot, info: .init(title: "Topic", icon: nil, iconColor: 0), incomingUnreadCount: unread, isMarkedUnread: false, maxIncomingReadId: 10, maxKnownMessageId: 13, maxOutgoingReadId: 0, isClosed: false, isHidden: false, notificationSettings: .defaultSettings, isMessageFeeRemoved: false)
+                transaction.setMessageHistoryThreadInfo(peerId: bot, threadId: threadId, info: CodableEntry(data).map { StoredMessageHistoryThreadInfo(data: $0, summary: .init(totalUnreadCount: unread, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)) })
+            }
+        }
+        for (message, expected) in [(liked, [1, 5, 1]), (shown, [1, 4, 0]), (other, [0, 4, 0]), (newest, [0, 0, 0])] as [(MessageId, [Int])] {
+            var left: [Int] = []
+            respond(.dismissedWithButton, to: message)
+            wait("\(message.id) leaves \(expected)") {
+                change { transaction in
+                    left = [7, 8].compactMap { transaction.getMessageHistoryThreadInfo(peerId: bot, threadId: $0)?.data.get(MessageHistoryThreadData.self) }.map { Int($0.incomingUnreadCount) }
+                    left.append([liked, shown].flatMap { transaction.getMessage($0)?.attributes ?? [] }.filter { ($0 as? ReactionsMessageAttribute)?.hasUnseen == true || ($0 as? ConsumablePersonalMentionMessageAttribute)?.pending == false }.count)
+                }
+                return left == expected
+            }
+        }
+        wait("the chat") { unread(guide) == 0 }
     }
 
     func testANotificationGoesAwayWhenItsMessageIsDeleted() {

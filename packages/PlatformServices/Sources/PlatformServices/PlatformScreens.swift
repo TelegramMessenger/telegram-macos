@@ -45,15 +45,44 @@ public struct PlatformScreen: Equatable {
     }
 }
 
-package protocol PlatformMonitor {
-    var identifier: String { get }
+package protocol MonitorRect: Equatable {
     var windowBounds: PlatformWindowBounds { get }
-    var isPrimary: Bool { get }
+    var isEmpty: Bool { get }
+    func intersection(_ other: Self) -> Self
 }
 
-package extension PlatformMonitor {
-    static func clampedRefreshRate(_ refreshRate: Double) -> Int {
-        refreshRate.isFinite && refreshRate > 1 ? Int(min(refreshRate, 1000).rounded()) : 60
+public struct PlatformMonitor<Rect: Equatable>: Equatable {
+    package let identifier: String
+    public let bounds: Rect
+    public let workArea: Rect
+    public let scale: CGFloat
+    public let framesPerSecond: Int
+    public let isPrimary: Bool
+    public let color: DesktopDisplayColor
+}
+
+package extension PlatformMonitor where Rect: MonitorRect {
+    init(identifier: String, bounds: Rect, workArea: Rect?, scale: CGFloat, refreshRate: Double, isPrimary: Bool, color: DesktopDisplayColor) {
+        self.identifier = identifier
+        self.bounds = bounds
+        let visible = workArea.map(bounds.intersection)
+        self.workArea = visible.flatMap { $0.isEmpty ? nil : $0 } ?? bounds
+        self.scale = scale.isFinite && scale > 0 ? scale : 1
+        framesPerSecond = refreshRate.isFinite && refreshRate > 1 ? Int(min(refreshRate, 1000).rounded()) : 60
+        self.isPrimary = isPrimary
+        self.color = color
+    }
+
+    var windowBounds: PlatformWindowBounds { bounds.windowBounds }
+
+    static func screens(_ monitors: [Self], frame: (Int, Rect) -> CGRect) -> [PlatformScreen] {
+        let ids = displayIDs(monitors)
+        return monitors.indices.map { index in
+            let monitor = monitors[index]
+            return PlatformScreen(displayID: ids[index], frame: frame(index, monitor.bounds), visibleFrame: frame(index, monitor.workArea),
+                                  backingScaleFactor: monitor.scale, maximumFramesPerSecond: monitor.framesPerSecond,
+                                  maximumPotentialExtendedDynamicRangeColorComponentValue: monitor.color.headroom, colorSpace: monitor.color.space)
+        }
     }
 
     static func ordered<Display>(_ displays: [Display], by monitor: (Display) -> Self) -> [Display] {
@@ -101,17 +130,10 @@ public extension PlatformScreens {
         guard !NSIsEmptyRect(bounds) else {
             return screen(containing: frame.origin)
         }
-        var best: PlatformScreen?
-        var bestArea: CGFloat = 0
-        for screen in all {
-            let overlap = NSIntersectionRect(screen.frame.normalized, bounds)
-            let area = overlap.size.width * overlap.size.height
-            if area > bestArea {
-                best = screen
-                bestArea = area
-            }
-        }
-        return best
+        let screens = all
+        return PlatformWindowBounds.screenIndex(for: PlatformWindowBounds(bounds), in: screens) {
+            PlatformWindowBounds($0.frame.normalized)
+        }.map { screens[$0] }
     }
 
     func screen(displayID: UInt32?) -> PlatformScreen? {

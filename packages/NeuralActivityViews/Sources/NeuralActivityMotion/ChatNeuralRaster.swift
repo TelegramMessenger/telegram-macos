@@ -511,8 +511,8 @@ public final class NeuralRaster {
             (inner, outer) = (limits.inner * limits.inner, limits.outer * limits.outer)
             hasArcs = info.z <= 0
             let phases = SIMD4<Float>(info.x * 13, info.x * 6.3, -info.x * 5, -info.x * 11 + ring.z * 0.4)
-            cos = SIMD4(Foundation.cos(phases.x), Foundation.cos(phases.y), Foundation.cos(phases.z), Foundation.cos(phases.w))
-            sin = SIMD4(Foundation.sin(phases.x), Foundation.sin(phases.y), Foundation.sin(phases.z), Foundation.sin(phases.w))
+            cos = SIMD4(cosf(phases.x), cosf(phases.y), cosf(phases.z), cosf(phases.w))
+            sin = SIMD4(sinf(phases.x), sinf(phases.y), sinf(phases.z), sinf(phases.w))
         }
 
         @inline(__always)

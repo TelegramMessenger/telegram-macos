@@ -400,10 +400,6 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
         textView.insertText(string, range: location.map { $0 ..< $0 })
     }
 
-    public func applyTransform(_ reason: InputViewTransformReason) {
-        textView.inputApplyTransform(reason)
-    }
-
     @discardableResult
     public func removeCustomEmoji(_ fileId: Int64) -> Bool {
         let found = textView.interactions.presentation.attributes.compactMap { attribute -> Range<Int>? in

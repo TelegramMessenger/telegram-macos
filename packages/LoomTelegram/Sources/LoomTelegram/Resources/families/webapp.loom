@@ -90,7 +90,7 @@ component MiniAppHeader(view) {
                 .accessibility(l10n("VoiceOver.Common.More"), role: "button")
                 .id("header-more")
                 .onTap { emit("openMenu") }
-        }.pixelCenter("round").padding(h: pageInset).frame(height: 50).fillWidth()
+        }.pixelCenter("round").padding(h: infoInset).frame(height: 50).fillWidth()
     }
         .frame(height: 50)
         .fillWidth()

@@ -209,17 +209,18 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
         XCTAssertEqual(bench.writer.sound.count, 119_040)
     }
 
-    func testALostCameraIsReported() {
-        let bench = Bench().getReady()
-        bench.record(seconds: 0.2)
-        _ = bench.take()
-        bench.session?.removeDevice()
-        bench.drain()
-        XCTAssertEqual(bench.take(), ["failed deviceRemoved"])
-        bench.call { $0.end() }
-        XCTAssertEqual(bench.take(), ["ended 0.2"])
-        bench.call { $0.stop() }
-        XCTAssertEqual(bench.microphone?.isStopped, true)
+    func testALostOrChangedCameraKeepsWhatWasRecorded() {
+        for lose in [{ $0.removeDevice() }, { $0.removeDevice(.unavailable) }, { $0.look.matrix = .bt601 }] as [(HeadlessCameraSession) -> Void] {
+            let bench = Bench().getReady()
+            bench.record(seconds: 0.2)
+            bench.session.map(lose)
+            (0 ..< 2).forEach { _ in bench.frame() }
+            XCTAssertEqual(bench.take(), ["ready", "prepared", "thumbnail 32x32", "level", "failed deviceRemoved"])
+            XCTAssertEqual(bench.microphone?.isStopped, true)
+            bench.call { $0.end() }
+            XCTAssertEqual(bench.take(), ["ended 0.2"])
+            XCTAssertTrue(bench.exists)
+        }
     }
 
     func testRefusalsAreReportedAndNothingStaysOpen() {

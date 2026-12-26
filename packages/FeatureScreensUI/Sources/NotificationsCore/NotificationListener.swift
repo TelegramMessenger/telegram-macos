@@ -13,13 +13,14 @@ import TelegramTheme
 import TelegramUtils
 public final class NotificationListener {
     private let accountManager: AccountManager<TelegramAccountManagerTypes>, screenLocked: Signal<Bool, NoError>
-    private let hooks: NotificationListenerHooks
+    private let isKeyWindow: (AccountRecordId) -> Bool?, post: (PlatformNotificationRequest) -> Void
     private let subscriptions = NotificationSubscriptions<Account>()
     public private(set) var activeAccounts: (primary: Account?, accounts: [(AccountRecordId, Account)]) = (primary: nil, accounts: [])
     public var showNotificationsOutOfFocus = true
-    public init(accountManager: AccountManager<TelegramAccountManagerTypes>, screenLocked: Signal<Bool, NoError>) {
+    public init(accountManager: AccountManager<TelegramAccountManagerTypes>, screenLocked: Signal<Bool, NoError>,
+                isKeyWindow: @escaping (AccountRecordId) -> Bool?, deliver: @escaping (PlatformNotificationRequest) -> Void) {
         (self.accountManager, self.screenLocked) = (accountManager, screenLocked)
-        self.hooks = NotificationListenerHooks.shared
+        (self.isKeyWindow, post) = (isKeyWindow, deliver)
     }
 
     public func updateAccounts(_ accounts: (primary: Account?, accounts: [(AccountRecordId, Account)])) {
@@ -44,11 +45,7 @@ public final class NotificationListener {
         let screenLocked = self.screenLocked, accountManager = self.accountManager
         var alreadyNotified = NotificationHistory()
         let engine = TelegramEngine(account: account)
-        struct ReactionTuple {
-            var reactionAuthor: Peer, reaction: MessageReaction.Reaction, message: Message, timestamp: Int32
-            var file: TelegramMediaFile?, threadData: MessageHistoryThreadData?
-        }
-        let reactions: Signal<[ReactionTuple], NoError> = account.stateManager.reactionNotifications |> filter { !$0.isEmpty } |> mapToSignal { reactions in
+        let reactions: Signal<[NotificationSource], NoError> = account.stateManager.reactionNotifications |> filter { !$0.isEmpty } |> mapToSignal { reactions in
             var fileIds: Set<Int64> = []
             for reaction in reactions {
                 if case let .custom(fileId) = reaction.reaction { fileIds.insert(fileId) }
@@ -57,26 +54,20 @@ public final class NotificationListener {
                 return engine.account.postbox.transaction { transaction in
                     let global = transaction.getPreferencesEntry(key: PreferencesKeys.globalNotifications)?.get(GlobalNotificationSettings.self)?.effective ?? GlobalNotificationSettingsSet.defaultSettings
                     let reactionSettings = global.reactionSettings, mute = PeerMuteRules.Defaults(global), serverNow = PeerMuteRules.serverNow(timeDifference: account.network.globalTimeDifference)
-                    var reactions:[ReactionTuple] = reactions.map { .init(reactionAuthor: $0, reaction: $1, message: $2, timestamp: $3) }.filter { reaction in
+                    return reactions.compactMap { author, reaction, message, timestamp -> NotificationSource? in
                         switch reactionSettings.messages {
-                        case .nobody: return false
-                        case .contacts: if !transaction.isPeerContact(peerId: reaction.reactionAuthor.id) { return false }
+                        case .nobody: return nil
+                        case .contacts: if !transaction.isPeerContact(peerId: author.id) { return nil }
                         case .everyone: break
                         }
-                        if PeerMuteRules.isMuted(transaction.getPeerNotificationSettings(id: reaction.message.id.peerId), peer: transaction.getPeer(reaction.message.id.peerId), defaults: mute, serverNow: serverNow) {
-                            return false
-                        }
-                        return true
+                        let peerId = message.id.peerId
+                        if PeerMuteRules.isMuted(transaction.getPeerNotificationSettings(id: peerId), peer: transaction.getPeer(peerId), defaults: mute, serverNow: serverNow) { return nil }
+                        var file: TelegramMediaFile?
+                        if case let .custom(fileId) = reaction { file = files[fileId] }
+                        let threadId = message.attributes.compactMap { ($0 as? ReplyMessageAttribute)?.threadMessageId }.last
+                        let threadData = threadId.flatMap { transaction.getMessageHistoryThreadInfo(peerId: peerId, threadId: Int64($0.id))?.data.get(MessageHistoryThreadData.self) }
+                        return .reaction(message, author, reaction, timestamp, file, threadData)
                     }
-                    for (i, reaction) in reactions.enumerated() {
-                        if case let .custom(fileId) = reaction.reaction { reactions[i].file = files[fileId] }
-                        let message = reaction.message
-                        for case let reply as ReplyMessageAttribute in message.attributes {
-                            guard let threadId = reply.threadMessageId else { continue }
-                            reactions[i].threadData = transaction.getMessageHistoryThreadInfo(peerId: message.id.peerId, threadId: Int64(threadId.id))?.data.get(MessageHistoryThreadData.self)
-                        }
-                    }
-                    return reactions
                 }
             }
         }
@@ -91,10 +82,7 @@ public final class NotificationListener {
                         { $0.2 || ($0.0.isEmpty || $0.0[0].wasScheduled) }.filter {
                             $0.0.first.map { hiddenChats.allowsActivity(from: $0) } ?? true
                         }.map { return .messages($0.0, $0.1, $0.3) }
-                        let rctns:[NotificationSource] = reactions.filter { hiddenChats.allowsActivity(from: $0.message) }.map {
-                            .reaction($0.message, $0.reactionAuthor, $0.reaction, $0.timestamp, $0.file, $0.threadData)
-                        }
-                        return .single((msgs + rctns, inAppSettings))
+                        return .single((msgs + reactions.filter { hiddenChats.allowsActivity(from: $0.messages[0]) }, inAppSettings))
                     } else { return .complete() }
                 }
             } |> mapToSignal { sources, inAppSettings -> Signal<([NotificationSource], [MessageId: LoomPixelImage], InAppNotificationSettings, Bool), NoError> in
@@ -187,17 +175,12 @@ public final class NotificationListener {
 
     private func deliver(_ notification: PlatformNotificationRequest) {
         var notification = notification
-        let userInfo = notification.userInfo
-        if let peerId = notificationPeerId(userInfo), let rawAccountId = userInfo["accountId"] as? Int64 {
-            let accountId = AccountRecordId(rawValue: rawAccountId)
-            if let hidden = HiddenChatsContext.all().first(where: { $0.accountId == accountId }) {
-                let visibility = hidden.current
-                guard let shown = hiddenChatNotification(notification, allowsActivity: visibility.allowsActivity(from: peerId),
-                                                         hidden: visibility.hiddenPeerIds.contains(peerId)) else { return }
-                notification = shown
-            }
+        let accountId = notification.userInfo["accountId"] as? Int64
+        if let peerId = notificationPeerId(notification.userInfo), let hidden = HiddenChatsContext.all().first(where: { $0.accountId.int64 == accountId })?.current {
+            guard let shown = hiddenChatNotification(notification, allowsActivity: hidden.allowsActivity(from: peerId), hidden: hidden.hiddenPeerIds.contains(peerId)) else { return }
+            notification = shown
         }
-        hooks.deliver(notification)
+        post(notification)
     }
 
     private func startStoryNotifyListener(with account: Account, primary: Bool) -> Disposable {
@@ -255,7 +238,7 @@ public final class NotificationListener {
     }
 
     private func shouldPresent(accountId: AccountRecordId, wasScheduled: Bool) -> Bool {
-        shouldPresentNotification(primary: accountId == activeAccounts.primary?.id, isKeyWindow: hooks.isKeyWindow(accountId),
+        shouldPresentNotification(primary: accountId == activeAccounts.primary?.id, isKeyWindow: isKeyWindow(accountId),
                                   showNotificationsOutOfFocus: showNotificationsOutOfFocus, wasScheduled: wasScheduled)
     }
 }

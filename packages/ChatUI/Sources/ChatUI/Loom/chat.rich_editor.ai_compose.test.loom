@@ -1,3 +1,16 @@
+test "a prompt and its page count as unsaved until the page is added" {
+    expect(!hasDraft())
+    handle("input", args: ["prompt", "  "])
+    expect(!hasDraft())
+    handle("input", args: ["prompt", "A menu for the picnic"])
+    expect(hasDraft())
+    set(result: 1)
+    expect(hasDraft())
+    handle("primary")
+    expectCall("ui.done", args: [1], count: 1)
+    expect(!hasDraft())
+}
+
 test "empty and whitespace prompts stay idle" {
     handle("primary")
     handle("input", args: ["prompt", " \n\t "])

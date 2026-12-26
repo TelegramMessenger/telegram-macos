@@ -219,5 +219,6 @@
  "packages/LinuxServices:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/WindowsServices:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/WindowsServices:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
- "packages/EmojiCatalog:sources": "#4250: the thumbnail file of a pack is built here once for the pickers and the backend; the total falls in the same change"
+ "packages/EmojiCatalog:sources": "#4250: the thumbnail file of a pack is built here once for the pickers and the backend; the total falls in the same change",
+ "packages/InviteLinksUI:sources": "#3885: the invite pages answer the requests of their own documents and keep the store of links here; it left TelegramCoreBackend and the total falls in the same change"
 }

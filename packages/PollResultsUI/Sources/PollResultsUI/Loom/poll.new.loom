@@ -17,14 +17,13 @@ import app
 import messages
 import ui
 
-state session = ""
 state appLocale = nil from app.locale()
-state preset = nil from messages.pollPreset(session)
+state preset = ["isChannel": false, "isQuiz": nil]
 state existingOptions = nil
 state configuredLimit = nil from account.config("poll_answers_max")
 func optionsLimit() = configuredLimit ?? 10
 state isPremium = false from account.isPremium()
-state attachments = [:] from messages.pollAttachments(session)
+state attachments = [:] from messages.pollAttachments()
 
 state titleKey = "NewPoll.Title"
 state button = ["title": "Modal.Send", "enabled": false]
@@ -63,12 +62,12 @@ func moved(list, from, to) = from < to
 func isAddOption() = existingOptions != nil
 func isUploading() = any(attachments, entry => (entry.key != "solution" || mode == "quiz") && entry.value.uploading == true)
 func hasSelectedQuizOption() = any(options, o => o.selected == true)
-func selectedQuizOptionEmpty() = any(options, o => o.selected == true && trim(o.text) == "")
+func missingAnswer(o) = (attachments[o.id] != nil || (mode == "quiz" && o.selected == true)) && trim(o.text) == ""
 func hasDraft() = question != "" || description != "" || (mode == "quiz" && explanation != "") || any(options, o => o.text != "") || any(attachments, entry => entry.key != "solution" || mode == "quiz")
 
 func canSubmit() = isAddOption()
     ? (count(options) > 0 && trim(options[count(options) - 1].text) != "")
-    : (trim(question) != "" && count(filter(options, o => trim(o.text) != "")) >= 1 && (mode != "quiz" || !selectedQuizOptionEmpty()))
+    : (trim(question) != "" && any(options, o => trim(o.text) != "") && !any(options, o => missingAnswer(o)))
 
 func buttonTitle() = isAddOption() ? "NewPoll.Add" : "Modal.Send"
 func buttonFor() = ["title": buttonTitle(), "enabled": canSubmit()]
@@ -112,13 +111,6 @@ func pollDraft() = [
     "countries": map(countries, c => c.id)
 ]
 
-func rewriteSnapshot() = [
-    "kind": mode == "quiz" ? "quiz" : "poll",
-    "question": trim(question),
-    "questionEntities": questionEntities,
-    "options": map(filter(options, o => trim(o.text) != ""), o => ["text": trim(o.text), "entities": o.entities])
-]
-
 func rewriteOptions(list, rewritten) = reduce(list, ["idx": 0, "items": []], (acc, o) =>
     trim(o.text) != "" && acc.idx < count(rewritten)
         ? ["idx": acc.idx + 1, "items": acc.items + [["id": o.id, "text": rewritten[acc.idx], "entities": [], "selected": o.selected]]]
@@ -135,25 +127,28 @@ func applyRewrite(draft, replacement) = replacement == nil
 
 func previewType(media) = media.type == nil || (media.type == "file" && !media.hasFilePreview)
     ? (media.hasThumbnail ? "thumb" : "icon")
-    : media.type
+    : (media.isLocation == true ? "location" : media.type)
 
 func previewLabel(type) = l10n([
     "sticker": "VoiceOver.Common.Sticker",
     "thumb": "VoiceOver.Common.Location",
+    "location": "VoiceOver.Common.Location",
     "video": "VoiceOver.Common.Video",
     "file": "VoiceOver.Common.File"
 ][type] ?? "VoiceOver.Common.Photo")
 
 on change(name) {
-    if name == "preset" {
-        if preset.isQuiz == true { mode = "quiz" }
-        if isAddOption() {
-            options = [emptyOption("opt_1")]
-            nextOptionId = 2
-        }
-        titleKey = isAddOption() ? "NewPoll.AddOptionTitle" : (preset.isQuiz == true ? "NewPoll.Title.Quiz" : "NewPoll.Title")
-        button.title = buttonTitle()
+    if name == "attachments" { button = buttonFor() }
+}
+
+on appear() {
+    if preset.isQuiz == true { mode = "quiz" }
+    if isAddOption() {
+        options = [emptyOption("opt_1")]
+        nextOptionId = 2
     }
+    titleKey = isAddOption() ? "NewPoll.AddOptionTitle" : (preset.isQuiz == true ? "NewPoll.Title.Quiz" : "NewPoll.Title")
+    button.title = buttonTitle()
 }
 
 on fieldInput(id, raw, entities) {
@@ -241,7 +236,7 @@ on attachPicked(choice) {
     let slot = pendingAttachSlot
     if slot != "" {
         if choice == "delete" {
-            messages.removePollMedia(session, slot)
+            messages.removePollMedia(slot)
         } else if choice == "sticker" {
             ui.publish(["slot": slot, "kind": "sticker", "anchor": "attach." + slot])
         } else {
@@ -290,7 +285,7 @@ on quizHint() {
     ui.publish(["visible": map(options, o => o.id)])
 }
 
-on prepared(slot) { messages.uploadPollMedia(session, slot) }
+on prepared(slot) { messages.uploadPollMedia(slot) }
 
 on quizAnchor(id) {
     if id != "" {
@@ -377,8 +372,8 @@ on submit(id) {
     } else {
         var empty = []
         if trim(question) == "" { empty = empty + ["question"] }
-        let emptyOpts = map(filter(options, o => trim(o.text) == ""), "id")
-        empty = empty + emptyOpts
+        let required = filter(options, o => missingAnswer(o))
+        empty = empty + map(count(required) > 0 ? required : filter(options, o => trim(o.text) == ""), "id")
         if count(empty) > 0 {
             emit("shakeEmpty", empty)
             ui.focus(empty[0])
@@ -397,19 +392,20 @@ on primary() {
         ui.toast(l10n("NewPoll.MediaUploading"))
     } else if isAddOption() {
         if canSubmit() {
-            messages.addPollOption(session, options[0])
+            messages.addPollOption(options[0])
             ui.done()
         }
     } else if canSubmit() {
         if mode == "quiz" && !hasSelectedQuizOption() {
             emit("quizHint")
         } else if pendingRewrite != nil {
-            messages.cancelPollRewrite(session)
+            messages.cancelPollRewrite()
             pendingRewrite = nil
-            messages.sendPoll(session, "sent", pollDraft())
+            messages.sendPoll(pollDraft())
+            ui.done()
         } else {
-            pendingRewrite = rewriteSnapshot()
-            messages.rewritePoll(session, "rewriteFinished", pollDraft())
+            pendingRewrite = pollDraft()
+            messages.rewritePoll(pendingRewrite)
         }
     } else if mode == "quiz" && !hasSelectedQuizOption() {
         emit("quizHint")
@@ -419,13 +415,10 @@ on primary() {
 on rewriteFinished(replacement) {
     let requested = pendingRewrite
     pendingRewrite = nil
-    if requested != nil && requested == rewriteSnapshot() && canSubmit() && !isUploading() && (mode != "quiz" || hasSelectedQuizOption()) {
-        messages.sendPoll(session, "sent", applyRewrite(pollDraft(), replacement))
+    if requested != nil && requested == pollDraft() && canSubmit() && !isUploading() && (mode != "quiz" || hasSelectedQuizOption()) {
+        messages.sendPoll(applyRewrite(requested, replacement))
+        ui.done()
     }
-}
-
-on sent() {
-    ui.done()
 }
 
 on fieldKey(name, id) {
@@ -436,7 +429,7 @@ on fieldKey(name, id) {
             let idx = findIndex(options, o => o.id == target)
             if idx >= 0 && count(options) > 1 {
                 options = slice(options, 0, idx) + slice(options, idx + 1, count(options))
-                messages.removePollMedia(session, target)
+                messages.removePollMedia(target)
                 let focusIdx = idx == 0 ? 0 : idx - 1
                 button = buttonFor()
                 ui.focus(options[focusIdx].id)
@@ -453,7 +446,7 @@ on fieldKey(name, id) {
 
 on close() {
     pendingRewrite = nil
-    messages.cancelPollRewrite(session)
+    messages.cancelPollRewrite()
     ui.done()
 }
 

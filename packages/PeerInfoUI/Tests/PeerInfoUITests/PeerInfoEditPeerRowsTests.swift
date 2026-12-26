@@ -1,6 +1,7 @@
 import XCTest; import PlatformServices
 import Foundation
 import LoomCore
+import LoomTelegram
 import LoomUI
 import Postbox
 import TelegramCore
@@ -8,6 +9,21 @@ import TelegramTheme
 import FoundationUtils
 import Colors
 @testable import PeerInfoUI
+
+func checkProfileButton(_ row: PeerInfoRowItem, id: String = "r0", label: String? = nil, value: String? = nil, press: String? = nil) throws {
+    let item = PeerInfoLoomRowsItem(CGSize(width: row.width, height: 100), stableId: 1, context: EntryTestContext(), rows: [row])
+    let runtime = LoomRuntime(document: try PeerInfoLoomRowsItem.source.bundledDocument(), initialState: ["data": item.record()],
+                              libraries: LoomLibraries([LoomTelegramLibraries.ui]), trust: .app)
+    runtime.activateSources()
+    _ = runtime.flush()
+    var found: Element?
+    runtime.root.forEachDescendant { if $0.style.id == id { found = $0 } }
+    let button = try XCTUnwrap(found)
+    XCTAssertTrue(button.style.accessibilityRole == "button" || (button.style.accessibilityRole.isEmpty && button.kind == .button))
+    if let label { XCTAssertEqual(button.style.accessibilityLabel, label) }
+    if let value { XCTAssertEqual(button.style.accessibilityValue, .string(value)) }
+    if let press { item.button(0, kind: press, control: nil) }
+}
 
 final class PeerInfoEditPeerRowsTests: XCTestCase {
     private let inner = PlatformEdgeInsets(top: 11, left: 14, bottom: 11, right: 14)
@@ -17,31 +33,28 @@ final class PeerInfoEditPeerRowsTests: XCTestCase {
         UITestBootstrap.install()
     }
 
-    func testResetPhotoButtonKeepsItsLabelAndResetsOnce() {
+    func testResetPhotoButtonKeepsItsLabelAndResetsOnce() throws {
         let user = testUser(id: 50, firstName: "Alicia", lastName: "Flores")
         var resets = 0
         let item = PeerInfoActionRowItem(CGSize(width: 400, height: 42), stableId: "reset", role: ["title": "Reset Photo"],
                                           avatarPeer: user, viewType: .singleItem, action: { resets += 1 })
         XCTAssertEqual(item.avatarPeer?.id, user.id)
-        XCTAssertEqual(item.accessibilityRole, .button)
-        XCTAssertEqual(item.accessibilityLabel, "Reset Photo")
-        XCTAssertFalse(item.accessibilityIncludesChildren)
-        XCTAssertTrue(item.accessibilityPerformPress())
+        try checkProfileButton(item, label: "Reset Photo", press: "row")
         XCTAssertEqual(resets, 1)
     }
 
-    func testDisabledRowRunsItsDisabledActionOnTap() {
+    func testDisabledRowRunsItsDisabledActionOnTap() throws {
         var actions = 0
         var disabled = 0
         let enabled = PeerInfoActionRowItem(CGSize(width: 400, height: 40), stableId: 1, role: ["title": "On"], viewType: .singleItem, action: { actions += 1 })
         let off = PeerInfoActionRowItem(CGSize(width: 400, height: 40), stableId: 2, role: ["title": "Off", "enabled": false], viewType: .singleItem, action: { disabled += 1 })
-        XCTAssertTrue(enabled.accessibilityPerformPress())
-        XCTAssertTrue(off.accessibilityPerformPress())
+        try checkProfileButton(enabled, label: "On", press: "row")
+        try checkProfileButton(off, label: "Off", press: "row")
         XCTAssertEqual(actions, 1)
         XCTAssertEqual(disabled, 1)
     }
 
-    func testActionHeightsForDisabledAndLoadingRows() {
+    func testActionHeightsForDisabledAndLoadingRows() throws {
         let actionRows = ["enabled": false, "loading": true].map { key, value in
             PeerInfoActionRowItem(CGSize(width: 420, height: 40), role: ["title": "A long title that truncates", key: .bool(value)], viewType: .modern(position: .single, insets: inner))
         }
@@ -54,8 +67,7 @@ final class PeerInfoEditPeerRowsTests: XCTestCase {
             let legacy = PeerInfoActionRowItem(CGSize(width: 220, height: 40), role: ["title": .string(title)], viewType: .legacy)
             XCTAssertEqual(modern.height, inner.top + inner.bottom + (title.isEmpty ? 0 : TextSystem.singleLineHeight(for: .normal(.title))), title)
             XCTAssertEqual(legacy.height, 40, title)
-            XCTAssertEqual(modern.accessibilityLabel, title.isEmpty ? nil : title)
-            XCTAssertEqual(modern.accessibilityValue, "42")
+            try checkProfileButton(modern, label: title, value: "42")
         }
     }
 

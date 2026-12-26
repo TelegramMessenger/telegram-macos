@@ -64,6 +64,8 @@ package final class TestBrowser<Host: WebTestHost> {
             XCTAssertEqual(browser.take(), ["failed other"])
             XCTAssertTrue(browser.host.pages.isEmpty)
             XCTAssertFalse(browser.view.canFind)
+            XCTAssertNil(browser.view.host)
+            XCTAssertFalse(browser.host.views.opensLockedDownPages)
         }
     }
 

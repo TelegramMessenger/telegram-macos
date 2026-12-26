@@ -3,6 +3,7 @@ import AppWiring
 import ColorPalette
 import Foundation
 import InputDataUI
+import InviteLinksUI
 import LoomCore
 import LoomUI
 import PeerInfoUI
@@ -115,7 +116,7 @@ final class PortableActionWiringTests: WiringTestCase {
         let context = try account()
         let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(77))
         let created = try XCTUnwrap(AppActions.perform(.peerInfoMakeInviteLinksManager, context, channelId) ?? nil)
-        XCTAssertTrue(created.raw is LoomAppDataInviteLinkStore)
+        XCTAssertTrue(created.raw is InviteLinkStore)
 
         var count: Int32?
         let done = expectation(description: "Initial invite link count")

@@ -74,14 +74,12 @@ public final class LoomAppSession {
     }
 
     public func stop() {
-        guard case .ended = phase else {
-            channel?.send(LoomAppFrame(.quit))
-            channel?.close()
-            let process = self.process
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.stopGrace) {
-                if process?.isRunning == true { process?.terminate() }
-            }
-            return
+        if case .ended = phase { return }
+        channel?.send(LoomAppFrame(.quit))
+        channel?.close()
+        let process = self.process
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.stopGrace) {
+            if process?.isRunning == true { process?.terminate() }
         }
     }
 
@@ -189,17 +187,13 @@ public final class LoomAppSession {
             guard let backend = hooks.readBackend(), let validated = TelegramReadArguments(validating: source, values: arguments) else {
                 return complete(sub)
             }
-            var finished = false
             subscriptions[sub] = {}
             let cancel = backend.start(source, arguments: validated, emit: { [weak self] value in
                 DispatchQueue.main.async { self?.emit(sub, value) }
             }, complete: { [weak self] in
-                DispatchQueue.main.async {
-                    finished = true
-                    self?.completeIfActive(sub)
-                }
+                DispatchQueue.main.async { self?.completeIfActive(sub) }
             })
-            if finished || subscriptions[sub] == nil {
+            if subscriptions[sub] == nil {
                 cancel()
             } else {
                 subscriptions[sub] = cancel
@@ -213,13 +207,14 @@ public final class LoomAppSession {
         guard subscriptions[sub] != nil, let channel else { return }
         guard channel.send(LoomAppFrame(.emit, ["sub": .int(sub), "value": value])) else {
             record("dropped a read result that is too large")
-            subscriptions.removeValue(forKey: sub)?()
-            return complete(sub)
+            completeIfActive(sub)
+            return
         }
     }
 
     private func completeIfActive(_ sub: Int) {
-        guard subscriptions.removeValue(forKey: sub) != nil else { return }
+        guard let cancel = subscriptions.removeValue(forKey: sub) else { return }
+        cancel()
         complete(sub)
     }
 

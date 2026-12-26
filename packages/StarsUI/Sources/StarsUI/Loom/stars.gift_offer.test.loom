@@ -35,8 +35,9 @@ test "offer amounts read as Stars counts, TON amounts and a dollar estimate" {
     expect(currencyAmountValue("XTR", 250) == "250")
     expect(currencyAmountValue("TON", 1234500000) == "1.23")
     expect(currencyAmountValue("TON", 2000000000) == "2")
-    expect(fiatEstimate(250, 0.013) == "~$3.25")
-    expect(fiatEstimate(1.5, 3) == "~$4.5")
+    expect(fiatEstimate(250, 0.013) == "~$" + formatNumber(3.25))
+    expect(fiatEstimate(1.5, 3) == "~$" + formatNumber(4.5))
+    expect(fiatEstimate(100000, 0.013) == "~$" + formatNumber(1300))
     expect(fiatEstimate(0, 3) == "")
 }
 
@@ -57,11 +58,34 @@ test "switching the currency keeps an empty amount empty" {
     expect(state("amountText") == "")
 }
 
+test "a look at the offer in the other currency brings the typed offer back" {
+    handle("input", args: ["amount", "125"])
+    handle("currencyPicked", args: ["TON"])
+    expect(amountText == "0.54")
+    handle("currencyPicked", args: ["XTR"])
+    expect(amountText == "125" && validAmount(amount(amountText, currency)))
+    handle("currencyPicked", args: ["TON"])
+    handle("input", args: ["amount", "1,5"])
+    handle("currencyPicked", args: ["XTR"])
+    expect(amountText == "346")
+    handle("currencyPicked", args: ["TON"])
+    expect(amountText == "1,5")
+}
+
+test "the heading and the explanation name the chosen currency" {
+    scenario("ready")
+    expect(element("amountHeader").text == "STARS TO OFFER")
+    expect(contains(element("amountHelp").text, "number of Stars"))
+    handle("currencyPicked", args: ["TON"])
+    expect(element("amountHeader").text == "GRAMS TO OFFER")
+    expect(contains(element("amountHelp").text, "number of Grams") && contains(element("amountHelp").text, "Desk Calendar #234"))
+}
+
 test "a tiny TON offer is not estimated at whole dollars" {
     set(currency: "TON")
     handle("input", args: ["amount", "0.00001"])
     expect(element("estimate").text == "~$0")
-    expect(fiatEstimate(0.0000217, 3) == "~$0" && fiatEstimate(0.0034, 3) == "~$0.01")
+    expect(fiatEstimate(0.0000217, 3) == "~$0" && fiatEstimate(0.0034, 3) == "~$" + formatNumber(0.01))
 }
 
 test "an offer takes the digits of another keyboard" {

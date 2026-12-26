@@ -70,13 +70,13 @@ ScrollView {
         Spacer().frame(height: 1)
         VStack(spacing: 0, alignment: .center) {
             TintedLabel(text: l10n("Gift.MoveToWallet.Text"), font: 13, ink: "darkGrayText").textAlign("center").id("intro")
-        }.padding(h: pageInset).fillWidth()
+        }.padding(h: infoInset).fillWidth()
         Spacer().frame(height: 16)
         CopyWalletAddress(address: address)
         Spacer().frame(height: 16)
         VStack(spacing: 0, alignment: .center) {
             Label(text: l10n("Gift.MoveToWallet.Location"), role: .text).textAlign("center").id("appear")
-        }.padding(h: pageInset).fillWidth()
+        }.padding(h: infoInset).fillWidth()
         Spacer().frame(height: 4)
         let titles = [l10n("AccountViewController.Title"), l10n("Wallet.Controller.Money"), l10n("Wallet.Controller.Collectibles")]
         let path = moveGiftPath(titles, width)

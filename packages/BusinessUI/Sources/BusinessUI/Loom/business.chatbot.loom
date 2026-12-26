@@ -4,6 +4,7 @@ meta doneEnabled = "changed"
 meta ready = "cfg"
 meta analytics = "settings.business.chatbots"
 meta priority = "medium"
+meta host = "BusinessUI.BusinessPage"
 
 import ui
 import navigate
@@ -281,9 +282,11 @@ SettingsPage(ready: cfg.ready, sections: [
                 Card { Label(text: l10n("Business.Chatbots.NotFound"), role: .secondary).textAlign(.center).padding(leading: 14, top: 12, bottom: 12, trailing: 14).fillWidth() }
             } else {
                 Card {
-                    for b, i in search.bots key b.id {
-                        if i > 0 { RowSeparator() }
-                        BotRow(bot: b, selected: false)
+                    List(spacing: 0) {
+                        for b, i in search.bots key b.id {
+                            if i > 0 { RowSeparator() }
+                            BotRow(bot: b, selected: false)
+                        }
                     }
                 }
             }

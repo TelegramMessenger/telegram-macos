@@ -1,3 +1,26 @@
+test "a new group counts as unsaved until it is created, a suggested name alone does not" {
+    set(peerIds: ["100"], initialPeers: ["100"], name: "Studio Chat")
+    handle("appear")
+    expect(!hasDraft())
+    set(name: "")
+    set(suggestedMembers: [["user": ["firstName": "Me"]], ["user": ["firstName": "Lin"]]])
+    handle("change", args: ["suggestedMembers"])
+    expect(name == "Me & Lin" && !hasDraft())
+    set(name: "Trip to the lake")
+    expect(hasDraft())
+    set(name: "Me & Lin")
+    expect(!hasDraft())
+    handle("added", args: [["101"]])
+    expect(hasDraft())
+    handle("memberMenu", args: ["101"])
+    expect(!hasDraft())
+    handle("timerPicked", args: [86400])
+    expect(hasDraft())
+    handle("done")
+    expectCall("peers.createGroup", count: 1)
+    expect(!hasDraft())
+}
+
 test "missing owner" {
     set(suggestedMembers: [nil, ["user": ["firstName": "Lin"]]])
     handle("change", args: ["suggestedMembers"])

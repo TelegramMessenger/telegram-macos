@@ -9,27 +9,6 @@ public enum LoomAppChannelEnd: Equatable {
     case overloaded
 }
 
-#if os(Windows)
-private typealias Descriptor = HANDLE
-
-private func closeDescriptor(_ descriptor: HANDLE) {
-    CloseHandle(descriptor)
-}
-
-private func duplicate(_ handle: HANDLE) -> HANDLE? {
-    var copy: HANDLE?
-    let process = GetCurrentProcess()
-    guard DuplicateHandle(process, handle, process, &copy, 0, false, DWORD(DUPLICATE_SAME_ACCESS)) else { return nil }
-    return copy
-}
-#else
-private typealias Descriptor = Int32
-
-private func closeDescriptor(_ descriptor: Int32) {
-    _ = close(descriptor)
-}
-#endif
-
 public final class LoomAppChannel {
     public static let maximumQueuedBytes = 24 << 20
     private static let readChunk = 64 * 1024
@@ -50,14 +29,13 @@ public final class LoomAppChannel {
     public var onEnd: ((LoomAppChannelEnd) -> Void)?
     public var onDelivery: (() -> Void)?
 
-    #if os(Windows)
     public convenience init?(duplicatingRead readFile: FileHandle, write writeFile: FileHandle, deliveryQueue: DispatchQueue = .main, label: String = "loomapps.channel") {
-        self.init(duplicatingRead: readFile._handle, write: writeFile._handle, deliveryQueue: deliveryQueue, label: label)
+        self.init(duplicatingRead: fileDescriptor(of: readFile), write: fileDescriptor(of: writeFile), deliveryQueue: deliveryQueue, label: label)
     }
 
-    public init?(duplicatingRead readHandle: HANDLE, write writeHandle: HANDLE, deliveryQueue: DispatchQueue = .main, label: String = "loomapps.channel") {
-        guard let read = duplicate(readHandle) else { return nil }
-        guard let write = duplicate(writeHandle) else {
+    public init?(duplicatingRead readDescriptor: Descriptor, write writeDescriptor: Descriptor, deliveryQueue: DispatchQueue = .main, label: String = "loomapps.channel") {
+        guard let read = duplicateDescriptor(readDescriptor, writable: false) else { return nil }
+        guard let write = duplicateDescriptor(writeDescriptor, writable: true) else {
             closeDescriptor(read)
             return nil
         }
@@ -67,31 +45,6 @@ public final class LoomAppChannel {
         self.readQueue = DispatchQueue(label: label + ".read")
         self.writeQueue = DispatchQueue(label: label + ".write")
     }
-    #else
-    public convenience init?(duplicatingRead readFile: FileHandle, write writeFile: FileHandle, deliveryQueue: DispatchQueue = .main, label: String = "loomapps.channel") {
-        self.init(duplicatingRead: readFile.fileDescriptor, write: writeFile.fileDescriptor, deliveryQueue: deliveryQueue, label: label)
-    }
-
-    public init?(duplicatingRead readDescriptor: Int32, write writeDescriptor: Int32, deliveryQueue: DispatchQueue = .main, label: String = "loomapps.channel") {
-        let read = fcntl(readDescriptor, F_DUPFD_CLOEXEC, 0)
-        let write = fcntl(writeDescriptor, F_DUPFD_CLOEXEC, 0)
-        guard read >= 0, write >= 0 else {
-            if read >= 0 { closeDescriptor(read) }
-            if write >= 0 { closeDescriptor(write) }
-            return nil
-        }
-        #if os(macOS)
-        _ = fcntl(write, F_SETNOSIGPIPE, 1)
-        #else
-        _ = signal(SIGPIPE, SIG_IGN)
-        #endif
-        self.readDescriptor = read
-        self.writeDescriptor = write
-        self.deliveryQueue = deliveryQueue
-        self.readQueue = DispatchQueue(label: label + ".read")
-        self.writeQueue = DispatchQueue(label: label + ".write")
-    }
-    #endif
 
     public func start() {
         lock.lock()
@@ -99,11 +52,7 @@ public final class LoomAppChannel {
             lock.unlock()
             return
         }
-        #if os(Windows)
-        let source = DispatchSource.makeReadSource(handle: readDescriptor, queue: readQueue)
-        #else
-        let source = DispatchSource.makeReadSource(fileDescriptor: readDescriptor, queue: readQueue)
-        #endif
+        let source = makeReadSource(readDescriptor, queue: readQueue)
         let descriptor = readDescriptor
         source.setEventHandler { [weak self] in self?.readAvailable() }
         source.setCancelHandler { closeDescriptor(descriptor) }
@@ -146,24 +95,13 @@ public final class LoomAppChannel {
 
     private func readAvailable() {
         var buffer = [UInt8](repeating: 0, count: Self.readChunk)
-        #if os(Windows)
-        var received: DWORD = 0
-        let count = ReadFile(readDescriptor, &buffer, DWORD(buffer.count), &received, nil) ? Int(received) : -1
-        if count == 0 || (count < 0 && GetLastError() == DWORD(ERROR_NO_DATA)) { return }
-        #else
-        let count = read(readDescriptor, &buffer, buffer.count)
-        if count < 0 && (errno == EINTR || errno == EAGAIN) { return }
-        #endif
-        guard count > 0 else {
-            finish(.closed)
-            return
-        }
+        guard let count = readBytes(readDescriptor, into: &buffer) else { return }
+        guard count > 0 else { return finish(.closed) }
         let frames: [LoomAppFrame]
         do {
             frames = try reader.append(Data(buffer.prefix(count)))
         } catch {
-            finish(.malformed)
-            return
+            return finish(.malformed)
         }
         guard !frames.isEmpty else { return }
         deliveryQueue.async { [weak self] in
@@ -179,21 +117,9 @@ public final class LoomAppChannel {
         let bytes = [UInt8](data)
         var offset = 0
         while offset < bytes.count {
-            #if os(Windows)
-            var sent: DWORD = 0
-            guard WriteFile(writeDescriptor, Array(bytes[offset...]), DWORD(bytes.count - offset), &sent, nil) else {
-                finish(.closed)
-                return
-            }
-            let written = Int(sent)
-            #else
-            let written = write(writeDescriptor, Array(bytes[offset...]), bytes.count - offset)
-            if written < 0 {
-                if errno == EINTR { continue }
-                finish(.closed)
-                return
-            }
-            #endif
+            let chunk = offset == 0 ? bytes : Array(bytes[offset...])
+            guard let written = writeBytes(writeDescriptor, chunk) else { continue }
+            guard written > 0 else { return finish(.closed) }
             offset += written
         }
         lock.lock()
@@ -224,3 +150,57 @@ public final class LoomAppChannel {
         onDelivery?()
     }
 }
+
+#if os(Windows)
+public extension LoomAppChannel { typealias Descriptor = HANDLE }
+
+private func fileDescriptor(of file: FileHandle) -> HANDLE { file._handle }
+private func closeDescriptor(_ descriptor: HANDLE) { CloseHandle(descriptor) }
+private func makeReadSource(_ descriptor: HANDLE, queue: DispatchQueue) -> DispatchSourceRead { DispatchSource.makeReadSource(handle: descriptor, queue: queue) }
+
+private func duplicateDescriptor(_ descriptor: HANDLE, writable _: Bool) -> HANDLE? {
+    var copy: HANDLE?
+    let process = GetCurrentProcess()
+    return DuplicateHandle(process, descriptor, process, &copy, 0, false, DWORD(DUPLICATE_SAME_ACCESS)) ? copy : nil
+}
+
+private func readBytes(_ descriptor: HANDLE, into buffer: inout [UInt8]) -> Int? {
+    var received: DWORD = 0
+    let count = ReadFile(descriptor, &buffer, DWORD(buffer.count), &received, nil) ? Int(received) : -1
+    return (count == 0 || (count < 0 && GetLastError() == DWORD(ERROR_NO_DATA))) ? nil : count
+}
+
+private func writeBytes(_ descriptor: HANDLE, _ bytes: [UInt8]) -> Int? {
+    var sent: DWORD = 0
+    return WriteFile(descriptor, bytes, DWORD(bytes.count), &sent, nil) ? Int(sent) : 0
+}
+#else
+public extension LoomAppChannel { typealias Descriptor = Int32 }
+
+private func fileDescriptor(of file: FileHandle) -> Int32 { file.fileDescriptor }
+private func closeDescriptor(_ descriptor: Int32) { _ = close(descriptor) }
+private func makeReadSource(_ descriptor: Int32, queue: DispatchQueue) -> DispatchSourceRead { DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue) }
+
+private func duplicateDescriptor(_ descriptor: Int32, writable: Bool) -> Int32? {
+    let copy = fcntl(descriptor, F_DUPFD_CLOEXEC, 0)
+    guard copy >= 0 else { return nil }
+    if writable {
+        #if os(macOS)
+        _ = fcntl(copy, F_SETNOSIGPIPE, 1)
+        #else
+        _ = signal(SIGPIPE, SIG_IGN)
+        #endif
+    }
+    return copy
+}
+
+private func readBytes(_ descriptor: Int32, into buffer: inout [UInt8]) -> Int? {
+    let count = read(descriptor, &buffer, buffer.count)
+    return (count < 0 && (errno == EINTR || errno == EAGAIN)) ? nil : count
+}
+
+private func writeBytes(_ descriptor: Int32, _ bytes: [UInt8]) -> Int? {
+    let written = write(descriptor, bytes, bytes.count)
+    return (written < 0 && errno == EINTR) ? nil : written
+}
+#endif

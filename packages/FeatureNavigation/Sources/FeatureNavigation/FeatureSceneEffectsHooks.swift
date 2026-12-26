@@ -11,7 +11,9 @@ public enum FeatureSceneEffectsHooks {
     }
 
     public static func reactionSlot(frame: CGRect, context: any AccountContextProtocol, fileId: Int64, onFinish: @escaping () -> Void = {}) -> LoomViewSlot? {
-        LoomNativeSlots.slot("scene.reaction.effect", (frame, context, fileId, onFinish))
+        guard let effect = CustomReactionEffect(frame: frame, context: context, fileId: fileId) else { return nil }
+        effect.triggerOnFinish = { [weak effect] in effect?.view.removeFromSuperview(); onFinish() }
+        return LoomViewSlot(effect.view, owner: effect)
     }
 
     public static func reactionOverlay(_ fileId: Int64, size: CGSize, over host: LoomView, context: any AccountContextProtocol) -> LoomOverlayEffect? {

@@ -65,7 +65,7 @@ if ready() && count(data.ids) == 0 {
             let rows = data.peers ?? list
             let byId = groupBy(list, "id")
             let size = count(rows)
-            SectionGap()
+            Spacer().frame(height: sectionGap)
             Card(trailing: 0) {
                 List(spacing: 0) {
                     for row, i in rows key row.id {

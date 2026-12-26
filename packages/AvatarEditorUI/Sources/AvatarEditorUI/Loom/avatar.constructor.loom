@@ -294,14 +294,14 @@ component Caption(text) {
 component Backgrounds() {
     ScrollView {
         VStack(spacing: 0, alignment: .leading) {
-            SectionGap().frame(height: 35)
+            Spacer().frame(height: 35)
             Caption(text: l10n("Avatar.Background.PlainGradient"))
             ScrollView(.horizontal) {
                 HStack(spacing: 10) {
                     for swatch in gradientSwatches() key swatch.id {
                         Swatch(swatch: swatch, selected: swatch.id == color)
                     }
-                }.padding(h: pageInset)
+                }.padding(h: infoInset)
             }.frame(height: 35).fillWidth().accessibility(l10n("VoiceOver.Common.Color"), role: "none")
             SectionGap()
             Caption(text: l10n("Avatar.Background.Patters"))
@@ -323,7 +323,7 @@ component Monogram() {
         SectionGap()
         Card { InputRow(text: $monogram, id: "monogram", placeholder: l10n("CustomAvatar.EnterSymbol"), limit: 2) }
         Footer(text: l10n("CustomAvatar.EnterSymbol.Info"))
-        SectionGap()
+        Spacer().frame(height: sectionGap)
     }.fillWidth()
 }
 
@@ -434,12 +434,12 @@ component PremiumPreview(card) {
             }.frame(height: max(effect.height, sticker.height)).pixelCenter()
             Spacer()
             Label(text: l10n("Stickers.Preview.Premium"), role: .secondary).textAlign(.center)
-                .padding(h: pageInset, bottom: 10)
+                .padding(h: infoInset, bottom: 10)
             PickerPremiumFill(radius: 20, shimmer: true) {
                 HStack(spacing: 10) {
                     Label(text: l10n("Stickers.Premium.Unlock"), role: .headline, tone: .onColor)
                     TintedMedia(name: "lottie:premium_unlock:tint", ink: "white").frame(width: 24, height: 24).accessibility(role: "none")
-                }.padding(h: pageInset).frame(height: 40)
+                }.padding(h: infoInset).frame(height: 40)
             }.frame(height: 40)
                 .pressScale(1.03).accessibility(l10n("Stickers.Premium.Unlock"), role: "button")
                 .id("unlockPremium").onTap { emit("premiumEvent", "boarding") }

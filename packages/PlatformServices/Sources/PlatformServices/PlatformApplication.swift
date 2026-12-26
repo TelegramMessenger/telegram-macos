@@ -104,6 +104,7 @@ public protocol PlatformApplication: PlatformAppearanceSource {
     @discardableResult func sendAction(named name: String, from sender: AnyObject?) -> Bool
     var isVisible: Bool { get }
     var icon: PlatformApplicationIcon? { get set }
+    var canChangeIcon: Bool { get }
     func makeStatusItem() -> PlatformStatusItem?
     func setActivationPolicy(_ policy: PlatformActivationPolicy)
     func run()
@@ -139,6 +140,7 @@ public protocol PlatformApplication: PlatformAppearanceSource {
 public extension PlatformApplication {
     var activeWindowColorSpace: PlatformColorSpace? { nil }
     var signingCertificateDigest: String? { nil }
+    var canChangeIcon: Bool { true }
     var canShowDefinition: Bool { false }
     func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject) {}
     func openWindow(showing content: AnyObject, title: String, size: CGSize, onClose: @escaping () -> Void) -> PlatformContentWindow? { nil }

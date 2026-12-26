@@ -53,25 +53,14 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
     func action(_ callback: @escaping () -> Void) -> () -> Void {
         return {
             guard self.active else { return }
-            let presentation = self.analytics.beginPresentation()
-            defer { presentation.end() }
-            callback()
+            self.analytics.withPresentation(callback)
         }
     }
 
     private func present(_ controller: ModalPresentable?, _ call: LoomCall, row: String? = nil, dismissed: @escaping () -> Void = {}) {
         guard let controller else { dismissed(); return }
         guard active else { return }
-        let lifetime = analytics.beginPresentation()
-        controller.analyticsContext = analytics
-        (controller as? LoomScreenModal)?.screen.analyticsContext = analytics
-        let onDeinit = controller.onDeinit
-        controller.onDeinit = {
-            let delivery = self.analytics.beginPresentation()
-            defer { delivery.end(); lifetime.end() }
-            onDeinit?()
-            dismissed()
-        }
+        controller.adoptAnalyticsPresentation(analytics, onDeinit: dismissed)
         guard active else { return }
         let source = row.flatMap { id in (call.origin as? LoomView).map { LoomModalSource.element(id, in: $0) } }
         LoomScreens.present(controller, for: call.window(in: context), source: source ?? .automatic)
@@ -79,9 +68,7 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
 
     public func close() {
         guard !closed.swap(true) else { return }
-        let presentation = analytics.beginPresentation()
-        defer { presentation.end() }
-        _ = purchase.close()
+        analytics.withPresentation { _ = purchase.close() }
     }
 
     let intent: (String, EnginePeer?, Int64?, String)

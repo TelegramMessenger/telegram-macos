@@ -148,7 +148,7 @@ FillScreen(bottom: 0) {
             VStack(spacing: 0, alignment: .leading) {
                 let loading = data.dates == nil
                 let dates = loading ? "" : periodRange(data.dates)
-                SectionGap()
+                Spacer().frame(height: sectionGap)
                 if loading {
                     Header(text: l10n("Stats.GroupOverview"))
                 } else {

@@ -1161,7 +1161,7 @@ component VideoTile(t) {
             CallPanel(kind: "shareBackdrop") { ZStack(alignment: .center) {
                 VStack(spacing: 0, alignment: .center) {
                     Spacer()
-                    Label(l10n("VoiceChat.Sharing.Placeholder"), role: "textMedium", tone: "onColor").textAlign(.center).padding(h: pageInset, bottom: 5)
+                    Label(l10n("VoiceChat.Sharing.Placeholder"), role: "textMedium", tone: "onColor").textAlign(.center).padding(h: infoInset, bottom: 5)
                 }.frame(height: t.h / 2).offset(y: -t.h / 4).fillWidth()
                 VStack(spacing: 0, alignment: .center) {
                     CallPanel(kind: "glassCapsule") {
@@ -1234,7 +1234,7 @@ component VideoArea() {
                 CallPanel(kind: "dimBlur") { VStack(spacing: 10, alignment: .center) {
                     Spacer()
                     Icon("theme:Icon_VoiceChat_VideoLimit:white")
-                    Label(l10n("VoiceChat.Tooltip.Error.VideoUnavailable", data.videoLimit), role: "textMedium", tone: "onColor").textAlign(.center).padding(h: pageInset)
+                    Label(l10n("VoiceChat.Tooltip.Error.VideoUnavailable", data.videoLimit), role: "textMedium", tone: "onColor").textAlign(.center).padding(h: infoInset)
                     Spacer()
                 }.fillWidth().fillHeight() }.fillWidth().fillHeight()
             }.fillWidth().fillHeight() }.fillWidth().fillHeight().id("video-limit-placeholder")

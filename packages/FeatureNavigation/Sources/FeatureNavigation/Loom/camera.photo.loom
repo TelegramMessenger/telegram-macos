@@ -32,10 +32,10 @@ ScrollView {
                 if camera == "ready" {
                     Media("camera").frame(width: 400, height: 300).scale(x: -1, y: 1).accessibility(l10n("InputAttach.Popover.Picture"), role: "image").id("picture")
                 } else {
-                    Label(text: message()).textAlign(.center).padding(h: pageInset).id("message")
+                    Label(text: message()).textAlign(.center).padding(h: infoInset).id("message")
                 }
             }.frame(width: 400, height: 300)
         }
         if canSwitch && camera == "ready" { TextButton(title: l10n("Story.CreationView.SwitchCamera")).id("switch").onTap { ui.publish("switch") } }
-    }.padding(h: pageInset, v: 10).fillWidth()
+    }.padding(h: infoInset, v: 10).fillWidth()
 }.onChange(of: camera) { canTake = newValue == "ready" }

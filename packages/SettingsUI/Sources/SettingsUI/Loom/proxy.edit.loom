@@ -53,7 +53,10 @@ on appear() {
         if !imported && port == "" && kind == "socks5" { kind = "mtp" }
     }
     barTitle = measureButtons ? "ProxySettings.EditTitle" : typeTitle(kind)
-    if opened == nil { opened = fields() }
+    if opened == nil {
+        opened = fields()
+        if kind == "web" && !measureButtons { socketPort = port }
+    }
 }
 on key(name) {
     if name == "tab" { ui.focus("host") } else { ui.pass() }
@@ -139,19 +142,21 @@ on select(id) {
         ui.toast(l10n("Share.Link.Copied"))
     } else if kind != id {
         sharing = false
-        if measureButtons {
-            if id == "web" {
+        if id == "web" {
+            if measureButtons {
                 socketHost = host
-                socketPort = port
                 host = webAddress
-            } else if kind == "web" {
+            }
+            socketPort = port
+            port = "443"
+        } else if kind == "web" {
+            if measureButtons {
                 webAddress = host
                 host = socketHost
-                port = socketPort
             }
+            port = socketPort
         }
         kind = id
-        if id == "web" { port = "443" }
         proxy.clearSecrets()
         username = nil
         hasPassword = false

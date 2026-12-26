@@ -1,5 +1,6 @@
 import Foundation
 import LoomCompiler
+@testable import LoomCompilerContract
 import LoomCompilerCore
 @testable import LoomCompilerXPC
 import LoomCore

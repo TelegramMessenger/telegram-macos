@@ -60,16 +60,15 @@ extension PaymentSheet {
     public func attach(_ screen: LoomScreenController) {
         screen.adoptAnalytics(analytics)
         guard let modal = screen.hostModal else { return }
-        let lifetime = analytics.beginPresentation(), close = modal.onDeinit
-        modal.onDeinit = { close?(); lifetime.end() }
+        modal.adoptAnalyticsPresentation(analytics)
         var deliver = screen.onResult
         screen.onResult = { [analytics] result in
             guard ["paid", "cancelled", "failed"].contains(result.text) else { return }
-            let delivery = analytics.beginPresentation()
-            defer { delivery.end() }
-            let callback = deliver
-            deliver = nil
-            callback?(result)
+            analytics.withPresentation {
+                let callback = deliver
+                deliver = nil
+                callback?(result)
+            }
         }
     }
 }
@@ -161,7 +160,8 @@ public final class PaymentSheet: LoomBoundLibrary, LoomPageBackend {
 
     private func present(_ modal: ModalPresentable?, _ call: LoomCall) {
         guard let modal else { return }
-        presentPaymentChild(modal, analyticsContext: analytics, for: call.window(in: context))
+        modal.adoptAnalyticsPresentation(analytics)
+        LoomScreens.present(modal, for: call.window(in: context))
     }
 
     private func pickMethod(_ call: LoomCall) {

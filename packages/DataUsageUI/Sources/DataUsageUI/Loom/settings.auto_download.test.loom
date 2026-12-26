@@ -26,6 +26,7 @@ test "a limit between two steps selects the lower step" {
     set(data: [...data, "fileSize": 57671680])
     focus("size")
     key("right")
+    handle("sliderChange", args: ["size", 31])
     advance(2000)
-    expectCall("autoDownload.setSize", args: ["file", 104857600], count: 1)
+    expectCall("autoDownload.setSize", args: ["file", groupedDownloads ? 62914560 : 104857600], count: 1)
 }

@@ -28,6 +28,7 @@ final class GMagnifyView: HostedPage {
         return view
     }
 
+    var wasDragged = false
     private var progressOverlay: LoomEmbeddedScreen?
     private var finishedProgress: [LoomEmbeddedScreen] = []
     private weak var progressContext: LoomUIContextProviding?
@@ -132,6 +133,7 @@ final class GMagnifyView: HostedPage {
     }
 
     func mouseUp(with theEvent: PlatformInputEvent) {
+        guard !wasDragged else { return }
         let point = view.convert(theEvent.locationInWindow, from: nil)
         let action = interactionPolicy.decide("pagerContentClick", .double(Double(point.x)), .double(Double(view.frame.width)),
                                               .bool(hasPrev()), .bool(hasNext()), .bool(recognition?.hasSelectedText == true))
@@ -188,7 +190,7 @@ public final class GalleryPageController: PageStripSource {
     static func makePager() -> LoomLayerSlot { LoomLayerSlot(flipped: false, interactive: true) }
     private let pager = GalleryPageController.makePager()
     public private(set) lazy var view = pager.view
-    private var captionPanel: GalleryCaptionPanel?
+    private(set) var captionPanel: GalleryCaptionPanel?
     private var publicPhotoBadge: GalleryPublicPhotoBadge?
     private var adButton: GallerySponsoredButton?
     private var livePhotoButton: GalleryLivePhotoBadge?
@@ -244,7 +246,8 @@ public final class GalleryPageController: PageStripSource {
                 let drag = self.interactionPolicy.decide("pagerDragRelease",
                     .double(Double(origin.x - event.locationInWindow.x)), .double(Double(origin.y - event.locationInWindow.y)),
                     .bool(view.recognition?.hasRecognition == true))
-                if drag.asString == "forward" { return .invokeNext }
+                view.wasDragged = drag.asString == "forward"
+                if view.wasDragged { return .invokeNext }
                 if drag.asString == "consume" { return .invoked }
             }
 
@@ -257,13 +260,8 @@ public final class GalleryPageController: PageStripSource {
                 panel.view.deliver(event)
                 return .invoked
             }
-            if let view = self.publicPhotoBadge?.view, view.frame.contains(point) {
-                return .invokeNext
-            } else if let view = self.adButton?.view, view.frame.contains(point) {
-                return .invokeNext
-            } else if let view = self.livePhotoButton?.view, !view.isHidden, view.frame.contains(point) {
-                return .invokeNext
-            }
+            let isOnButton = self.publicPhotoBadge?.view.frame.contains(point) == true || self.adButton?.view.frame.contains(point) == true
+            if isOnButton || self.livePhotoButton.map({ !$0.view.isHidden && $0.view.frame.contains(point) }) == true { return .invokeNext }
             if view.recognition?.hitsControl(at: event.locationInWindow) == true {
                 return .rejected
             }
@@ -289,6 +287,7 @@ public final class GalleryPageController: PageStripSource {
 
         window.set(.mouseDown, with: self, priority: .low) { [weak self] event in
             dragged = nil
+            self?.selectedMagnifyView?.wasDragged = false
             self?.awaitingPress = false
             self?.startLivePhotoHold(event)
             return .rejected
@@ -321,7 +320,7 @@ public final class GalleryPageController: PageStripSource {
                 let opacity = self.interactionPolicy.decide("pagerCaptionHover", .double(Double(point.x)), .double(Double(point.y)),
                     .double(Double(frame.minX)), .double(Double(frame.minY)), .double(Double(frame.width)), .double(Double(frame.height)),
                     .bool(self.lockedTransition))
-                if opacity != .null { self.captionPanel?.show(opacity) }
+                if opacity != .null { _ = captionView.handle("hover", [opacity]) }
             }
             self.configureTextAutohide(for: selectedView)
             selectedView?.hideOrShowControls(hasPrev: self.hasPrev, hasNext: self.hasNext, animated: true)
@@ -377,7 +376,7 @@ public final class GalleryPageController: PageStripSource {
             overlay.removeFromSuperview()
             self.view.addSubview(overlay)
         }
-        captionPanel?.waitForIdle(pointerOnMedia: view?.mouseInContent == true)
+        _ = captionPanel?.view.handle("waitForIdle", [.bool(view?.mouseInContent == true)])
     }
 
     private var awaitingPress = false
@@ -535,7 +534,7 @@ public final class GalleryPageController: PageStripSource {
 
     public func pageTransitionBegan() {
         lockedTransition = true
-        captionPanel?.show(0)
+        _ = captionPanel?.view.handle("show", [0])
         startItem = selectedItem
         GalleryPages.requestNeighbors(in: controller.arrangedObjects, selectedIndex: controller.selectedIndex) {
             self.item(for: $0).request()
@@ -547,7 +546,7 @@ public final class GalleryPageController: PageStripSource {
         let item = item(at: controller.selectedIndex)
         let nextHasCaption = item.caption != nil || item.photoCaption != nil
 
-        captionPanel?.settle(hidden: !nextHasCaption)
+        _ = captionPanel?.view.handle("settle", [.bool(!nextHasCaption)])
 
         if startItem !== selectedItem || force {
             startItem?.disappear(for: previousView?.contentView)
@@ -574,7 +573,11 @@ public final class GalleryPageController: PageStripSource {
                 panel.show(photo: caption)
             }
             view.addSubview(panel.view)
-            panel.view.setFrameSize(GalleryCaptionScroll.panelSize(content: panel.contentSize))
+            _ = panel.view.handle("controlsChanged", [controlsDocument?.runtime.value(of: "captionBar") ?? .null])
+            if case let .record(inset)? = panel.view.runtime.value(of: "inset") {
+                panel.inset = CGSize(width: inset.dimension("x"), height: inset.dimension("y"))
+            }
+            panel.view.setFrameSize(GalleryCaptionScroll.panelSize(content: panel.contentSize, inset: panel.inset))
         } else if let panel {
             panel.view.removeFromSuperview()
             panel.clear()
@@ -848,7 +851,7 @@ public final class GalleryPageController: PageStripSource {
 
     public func animateOut(to: @escaping (AnyHashable) -> InteractionContentAnchor?, completion: (((Bool, AnyHashable?)) -> Void)? = nil, addAccesoryOnCopiedView: (((AnyHashable?, LoomHost)) -> Void)? = nil) {
         lockedTransition = true
-        captionPanel?.show(0)
+        _ = captionPanel?.view.handle("show", [0])
         if let badge = publicPhotoBadge {
             badge.leave()
             publicPhotoBadge = nil

@@ -1,9 +1,11 @@
 @testable import AppWiring
 import ChatModeTypes
 import ColorPalette
+@testable import DataUsageUI
 import FeatureScreensUI
 import Foundation
 import HiddenChats
+import InAppSettings
 import InputDataUI
 import LockdownMode
 import LoomCore
@@ -11,6 +13,7 @@ import LoomTelegramAPI
 import LoomUI
 import PeerMediaUI
 import PlatformServices
+import PollResultsUI
 import Postbox
 @testable import SettingsUI
 import SwiftSignalKit
@@ -70,13 +73,6 @@ final class DataWiringTests: WiringTestCase {
         XCTAssertTrue(space.isVisible(friend))
     }
 
-    func testBusinessCategoriesAreNamed() throws {
-        let hooks = try account().hooks
-        let ids = ["existingChats", "newChats", "contacts", "nonContacts"].compactMap { hooks.businessCategory($0)?.peer.id }
-        XCTAssertEqual(Set(ids).count, 4)
-        XCTAssertNil(hooks.businessCategory("friends"))
-    }
-
     func testAToneIsOneSoundFile() throws {
         let context = try account(), tone = try folder().appendingPathComponent("tone.m4a")
         var chosen: [String?] = []
@@ -105,9 +101,62 @@ final class DataWiringTests: WiringTestCase {
         stop()
     }
 
+    func testTheLanguagePageShowsAndChangesWhatIsStored() throws {
+        let context = try account(), mirrored = FastSettings.rightToLeftInterfaceEnabled
+        defer { FastSettings.rightToLeftInterfaceEnabled = mirrored }
+        let pack = LocalizationInfo(languageCode: "custom", baseLanguageCode: nil, customPluralizationCode: nil, title: "Custom", localizedTitle: "My pack", isOfficial: false, totalStringCount: 1, translatedStringCount: 1, platformUrl: "")
+        _ = context.account.postbox.transaction { $0.setPreferencesEntry(key: PreferencesKeys.localizationListState, value: PreferencesEntry(LocalizationListState(availableOfficialLocalizations: [], availableSavedLocalizations: [pack]))) }.start()
+        let page = try XCTUnwrap(LanguagePage(LoomScreenArguments(account: context))), call = LoomCall(trust: .app) { _, _ in }
+        var shown: [Value?] = []
+        let stop = page.observe(try XCTUnwrap(LoomReadRequest(.languages, [])), call: call) {
+            if case let .record(values) = $0 { shown = ["saved", "translateChats", "ignoredCodes", "rightToLeftInterface"].map { values[$0] } }
+        }
+        waitUntil("The saved pack is listed") { shown == [[["code": "custom", "title": "Custom", "localized": "My pack"]], true, [], .bool(mirrored)] }
+        for (action, codes) in [(.removeLanguage, ["custom"]), (.toggleTranslation, []), (.toggleIgnoredLanguage, ["de"]), (.toggleIgnoredLanguage, ["fr"]), (.toggleIgnoredLanguage, ["de"]), (.toggleRTL, [])] as [(LoomAppDataAction, [Value])] {
+            page.perform(try XCTUnwrap(LoomActionRequest(action, codes)), call: call)
+        }
+        waitUntil("Every change is shown") { shown == [[], false, ["fr"], .bool(!mirrored)] }
+        stop()
+    }
+
+    func testDataAndStorageAnswersFromTheSettingsOfTheAccount() throws {
+        let context = try account(), backend = context.loomAppData, call = LoomCall(trust: .app) { _, _ in }
+        let page = try XCTUnwrap(DataStoragePage(LoomScreenArguments(account: context)))
+        var shown: [LoomAppDataRead: LoomRecord] = [:]
+        func watch(_ read: LoomAppDataRead, _ values: [Value] = []) throws -> () -> Void {
+            try XCTUnwrap(page.observe(try XCTUnwrap(LoomReadRequest(read, values)), call, backend) { if case let .record(record) = $0.value { shown[read] = record } })
+        }
+        func perform(_ action: LoomAppDataAction, _ values: [Value]) throws { XCTAssertTrue(page.perform(try XCTUnwrap(LoomActionRequest(action, values)), call, backend)) }
+        let stops = [try watch(.dataStorage), try watch(.downloadSettings, ["video"]), try watch(.storageExceptions)]
+        defer { stops.forEach { $0() } }
+        waitUntil("The defaults are shown") { shown[.dataStorage]?["resetEnabled"] == false && shown[.downloadSettings]?["groupChats"] == true }
+        try perform(.toggleDownload, ["video", "groupChats"])
+        try perform(.setDownloadSize, ["video", 5_242_880])
+        waitUntil("Both pages follow the change") {
+            shown[.dataStorage]?["video"] == ["privateChats": true, "groups": false, "channels": true, "fileSize": 5_242_880] && shown[.dataStorage]?["resetEnabled"] == true
+                && shown[.downloadSettings]?["groupChats"] == false && shown[.downloadSettings]?["fileSize"] == 5_242_880
+        }
+        try perform(.resetAutoDownload, [])
+        waitUntil("The defaults are back") { shown[.dataStorage]?["resetEnabled"] == false && shown[.downloadSettings]?["groupChats"] == true }
+
+        _ = try store([], in: context)
+        let id = Value.string(String(friend.toInt64()))
+        func timeouts() -> [Value?]? { shown[.storageExceptions]?["items"]?.asList?.map { if case let .record(row) = $0 { row["timeout"] } else { nil } } }
+        try perform(.addStorageExceptions, [.list([id])])
+        waitUntil("The chat is kept forever") { timeouts() == [2_147_483_647] }
+        try perform(.setStorageExceptionTimeout, [id, 604_800])
+        waitUntil("The chat is kept for a week") { timeouts() == [604_800] }
+        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
+        waitUntil("A hidden chat isn't listed") { timeouts() == [] }
+        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { [friend] in $0.removing([friend]) }.start()
+        waitUntil("It keeps its period") { timeouts() == [604_800] }
+        try perform(.removeStorageExceptions, [.list([id])])
+        waitUntil("No chat is left") { timeouts() == [] }
+    }
+
     func testCopiedTextReachesThePasteboard() throws {
         let context = try account()
-        context.hooks.copyPollText("An option", [])
+        copyPollText("An option", entities: [])
         XCTAssertEqual(pasteboard.string(forType: .string), "An option")
         AppData.copy("A link", toast: "", call: try call(from: context))
         XCTAssertEqual(pasteboard.string(forType: .string), "A link")

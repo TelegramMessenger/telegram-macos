@@ -24,12 +24,19 @@ final class ChatListSearchCaptionLayoutTests: XCTestCase {
         item.makeSize(480)
         XCTAssertEqual(item.searchCaptions?.titleHeight, captions.titleHeight)
     }
+
+    func testCollapsedArchiveTakesAWholeRowInTheNarrowList() {
+        let context = SearchCaptionTestContext(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)))
+        let archive = ChatListRowItem(CGSize(width: 90, height: 70), context: context, stableId: .groupId(.archive), pinnedType: .none, groupId: .archive, messages: [], unreadCount: 0, hideStatus: .collapsed)
+        XCTAssertEqual([SplitViewState.dual, .minimisize].map { context.split = $0; return archive.height }, [35, 70])
+    }
 }
 
 final class SearchCaptionTestContext: TestAccountContext {
     private var settings = ContentSettings.default, config = ContentSettingsConfiguration.default
     init(peerId: PeerId) { super.init(peerId: peerId, strict: true) }
-    override var layout: SplitViewState { .single }
+    var split = SplitViewState.single
+    override var layout: SplitViewState { split }
     override var timeDifference: TimeInterval { 0 }
     override var isFrozen: Bool { false }
     override var contentSettings: ContentSettings { get { settings } set { settings = newValue } }

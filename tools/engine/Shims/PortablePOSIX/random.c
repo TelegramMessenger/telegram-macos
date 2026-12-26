@@ -38,7 +38,7 @@ static bool fill(uint8_t *data, size_t count) {
 }
 #endif
 
-#if !defined(__GLIBC__) || __GLIBC__ * 100 + __GLIBC_MINOR__ < 236
+#if !defined(__ANDROID__) && (!defined(__GLIBC__) || __GLIBC__ * 100 + __GLIBC_MINOR__ < 236)
 void arc4random_buf(void *data, intptr_t count) {
     if (!fill(data, (size_t)count)) {
         abort();
