@@ -129,10 +129,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 80 | [@toolittlecakes](https://github.com/toolittlecakes) | 510 | Core | 15 | 3 | – |
 | 81 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 476 | Core | 13 | 4 | – |
 | 82 | [@vitalikgpt](https://github.com/vitalikgpt) | 469 | Core | 15 | 3 | – |
-| 83 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 450 | Core | 20 | 4 | 25 |
-| 84 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 85 | [@tazhate](https://github.com/tazhate) | 444 | Core | 73 | 0 | 12 |
-| 86 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 441 | Core | 23 | 1 | – |
+| 83 | [@ymiletsgo-design](https://github.com/ymiletsgo-design) | 451 | Core | 24 | 1 | – |
+| 84 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 450 | Core | 20 | 4 | 25 |
+| 85 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
+| 86 | [@tazhate](https://github.com/tazhate) | 444 | Core | 73 | 0 | 12 |
 | 87 | [@atvrd](https://github.com/atvrd) | 440 | Core | 28 | 2 | 33 |
 | 88 | [@howdeploy](https://github.com/howdeploy) | 436 | Core | 13 | 2 | 25 |
 | 89 | [@MAKSIM496](https://github.com/MAKSIM496) | 428 | Core | 48 | 2 | – |
