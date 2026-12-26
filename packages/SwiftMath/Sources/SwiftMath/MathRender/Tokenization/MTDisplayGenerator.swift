@@ -95,28 +95,8 @@ class MTDisplayGenerator {
 
                 let elementPosition = CGPoint(x: position.x + xOffset + spacingBefore, y: baseline)
 
-                switch element.content {
-                case .text(let text):
-                    let display = createTextDisplay(text, at: elementPosition, element: element)
+                if let display = display(for: element, at: elementPosition) {
                     displays.append(display)
-
-                case .display(let preRenderedDisplay):
-                    // Use pre-rendered display (fraction, radical, etc.)
-                    let mutableDisplay = preRenderedDisplay
-                    mutableDisplay.position = elementPosition
-                    displays.append(mutableDisplay)
-
-                case .operator(let op, _):
-                    let display = createTextDisplay(op, at: elementPosition, element: element)
-                    displays.append(display)
-
-                case .script:
-                    // Standalone script (shouldn't happen, but handle gracefully)
-                    break
-
-                case .space:
-                    // No display for space, just advance position
-                    break
                 }
 
                 xOffset += element.width
@@ -155,19 +135,8 @@ class MTDisplayGenerator {
                 // Render base element
                 let basePosition = CGPoint(x: position.x + baseXOffset, y: position.y)
 
-                switch element.content {
-                case .text(let text):
-                    let display = createTextDisplay(text, at: basePosition, element: element)
+                if let display = display(for: element, at: basePosition) {
                     displays.append(display)
-                case .display(let preRenderedDisplay):
-                    let mutableDisplay = preRenderedDisplay
-                    mutableDisplay.position = basePosition
-                    displays.append(mutableDisplay)
-                case .operator(let op, _):
-                    let display = createTextDisplay(op, at: basePosition, element: element)
-                    displays.append(display)
-                default:
-                    break
                 }
 
                 baseWidth += element.width
@@ -332,23 +301,15 @@ class MTDisplayGenerator {
         return totalWidth
     }
 
-    /// Create a text display for a character or string
-    private func createTextDisplay(_ text: String, at position: CGPoint, element: MTBreakableElement) -> MTDisplay {
-        let atoms: [MTMathAtom]
-        if !element.originalAtom.fusedAtoms.isEmpty {
-            atoms = element.originalAtom.fusedAtoms
-        } else {
-            atoms = [element.originalAtom]
+    private func display(for element: MTBreakableElement, at position: CGPoint) -> MTDisplay? {
+        switch element.content {
+        case .text(let text), .operator(let text, _):
+            return MTCTLineDisplay(text: text, position: position, range: element.indexRange, font: font)
+        case .display(let display):
+            display.position = position
+            return display
+        case .script, .space:
+            return nil
         }
-
-        let display = MTCTLineDisplay(
-            text: text,
-            position: position,
-            range: element.indexRange,
-            font: font,
-            atoms: atoms
-        )
-
-        return display
     }
 }

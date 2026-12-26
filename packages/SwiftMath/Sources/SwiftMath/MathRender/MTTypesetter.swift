@@ -880,7 +880,7 @@ class MTTypesetter {
             return self.addLimitsToDisplay(glyphDisplay, forOperator:op, delta:delta)
         } else {
             // Create a regular node
-            let displayAtom = MTCTLineDisplay(text: op.nucleus, position: currentPosition, range: op.indexRange, font: styleFont, atoms: [op])
+            let displayAtom = MTCTLineDisplay(text: op.nucleus, position: currentPosition, range: op.indexRange, font: styleFont)
             return self.addLimitsToDisplay(displayAtom, forOperator:op, delta:0)
         }
     }
