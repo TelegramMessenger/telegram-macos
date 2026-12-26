@@ -605,9 +605,9 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         set { view.animatesTextPlacement = newValue }
     }
 
-    public func updateLayout(frame: NSRect, textHeight: CGFloat, transition: ContainedViewLayoutTransition) {
-        LoomViewSlot(scrollView).move(to: frame, curve: transition.curve)
-        view.updateLayout(size: frame.size, textHeight: textHeight, transition: transition)
+    public func updateLayout(frame: NSRect, textHeight: CGFloat, curve: LoomCurve? = nil) {
+        LoomViewSlot(scrollView).move(to: frame, curve: curve)
+        view.updateLayout(size: frame.size, textHeight: textHeight, curve: curve)
     }
     
     public func height(for width: CGFloat) -> CGFloat {

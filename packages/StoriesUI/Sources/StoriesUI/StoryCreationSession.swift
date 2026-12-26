@@ -1049,6 +1049,7 @@ private final class StoryCreationSession {
             self.publishState()
         }
         canvasHost.backgroundColor = PlatformColor(0x060606).cgColor
+        canvasHost.autoresizesSubviews = true
     }
 
     func register() -> String {
@@ -1098,8 +1099,7 @@ private final class StoryCreationSession {
             return control
         case "storyCreation:canvas":
             return LoomHostedControl(canvasHost) { [weak self] _ in
-                guard let self, let embedded = self.embeddedCanvas else { return }
-                embedded.view.frame = self.canvasHost.bounds
+                if let self { self.embeddedCanvas?.view.frame = self.canvasHost.bounds }
             }
         default:
             return nil
@@ -1111,7 +1111,7 @@ private final class StoryCreationSession {
         captionView.isEditable = canEdit
         captionView.interactions.inputIsEnabled = canEdit
         let (size, textHeight) = inputTextViewSize(captionView, width: max(1, width))
-        captionView.view.updateLayout(size: size, textHeight: textHeight, transition: .immediate)
+        captionView.view.updateLayout(size: size, textHeight: textHeight)
         if hostView?.window?.focusTarget === captionView.responder, textHeight > size.height {
             captionView.scrollToCursor()
         }

@@ -554,7 +554,7 @@ extension ChatLoomDrawnRichActions {
                 }
             } ?? []
             let anchor = extractAnchor(from: layout.parent.text, matching: layout.content.url, links: links)
-            ChatNavigationHooks.shared.openBrowserTab(layout.context, .instantView(url: layout.content.url, webPage: layout.parent.media[0] as! TelegramMediaWebpage, anchor: anchor))
+            ChatNavigationHooks.shared.openBrowserTab(layout.context, .instantView(url: layout.content.url, webPage: layout.parent.media[0] as! TelegramMediaWebpage, anchor: anchor), nil)
             return
         }
         if layout.isGalleryAssemble {

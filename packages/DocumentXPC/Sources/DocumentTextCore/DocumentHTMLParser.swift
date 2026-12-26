@@ -76,7 +76,7 @@ public enum DocumentHTMLParser {
         return parse(html, sanitized: sanitized)
     }
 
-    private static func isSpace(_ byte: UInt8) -> Bool {
+    @inline(__always) static func isSpace(_ byte: UInt8) -> Bool {
         byte == 0x20 || byte == 0x0A || byte == 0x09 || byte == 0x0D || byte == 0x0C
     }
 
@@ -277,24 +277,16 @@ public enum DocumentHTMLParser {
                 }
                 return bytes.count
             }
-            let closesNothing = bytes[position + 1] == UInt8(ascii: "/") && position + 2 < bytes.count && !isLetter(bytes[position + 2])
+            let closesNothing = bytes[position + 1] == UInt8(ascii: "/") && position + 2 < bytes.count && !bytes[position + 2].isASCIILetter
             guard bytes[position + 1] == UInt8(ascii: "!") || bytes[position + 1] == UInt8(ascii: "?") || closesNothing else { return nil }
             return findByte(UInt8(ascii: ">"), from: position + 2).map { $0 + 1 } ?? bytes.count
         }
 
-        func isLetter(_ byte: UInt8) -> Bool {
-            (byte | 0x20) &- 0x61 < 26
-        }
-
-        func isName(_ byte: UInt8) -> Bool {
-            isLetter(byte) || byte &- 0x30 < 10 || byte == UInt8(ascii: "-") || byte == UInt8(ascii: ":")
-        }
-
         func name(at position: Int) -> (name: String, end: Int)? {
-            guard position < bytes.count, isLetter(bytes[position]) else { return nil }
+            guard position < bytes.count, bytes[position].isASCIILetter else { return nil }
             var cursor = position
             var hasCapital = false
-            while cursor < bytes.count, isName(bytes[cursor]) {
+            while cursor < bytes.count, bytes[cursor].isHTMLNameByte {
                 guard cursor < position + 64 else { return nil }
                 hasCapital = hasCapital || bytes[cursor] != lower(bytes[cursor])
                 cursor += 1
@@ -469,7 +461,7 @@ public enum DocumentHTMLParser {
                     let code = digits.isEmpty ? source[cursor...].first.map(UInt32.init) : UInt32(String(decoding: digits, as: UTF8.self), radix: 16)
                     cursor = min(source.count, cursor + max(1, digits.count))
                     if !digits.isEmpty, cursor < source.count, isSpace(source[cursor]) { cursor += 1 }
-                    text.append(code.flatMap { $0 < 0x80 && isName(UInt8($0)) ? lower(UInt8($0)) : nil } ?? 0x7F)
+                    text.append(code.flatMap { $0 < 0x80 && UInt8($0).isHTMLNameByte ? lower(UInt8($0)) : nil } ?? 0x7F)
                     continue
                 }
                 if closer == UInt8(ascii: "\"") || closer == UInt8(ascii: "'") || closer == 0 {

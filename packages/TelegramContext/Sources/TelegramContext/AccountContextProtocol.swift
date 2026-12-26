@@ -78,6 +78,7 @@ public protocol AccountContextProtocol: AnyObject {
 
 #if !SHARE
 public extension AccountContextProtocol {
+    func limit(_ limit: PremiumLimit) -> Int { premiumLimits.value(limit, premium: isPremium) }
     func updateGlobalPeer() { _ = (globalPeerHandler.get() |> take(1)).start(next: { [weak self] in self?.globalPeerHandler.set(.single($0)) }) }
 }
 #endif

@@ -166,7 +166,7 @@ final class MediaDecodeVideoMediaTests: MediaDecodeHelperTestCase {
         writer.cancel()
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         XCTAssertFalse(writer.finish(frameCount: 20))
-        XCTAssertNil(media.makeFrameWriter(url: url, size: CGSize(width: 63, height: 48), fps: 30))
+        XCTAssertNil(media.makeFrameWriter(url: url, size: CGSize(width: 0, height: 48), fps: 30))
     }
 
     func testADecodedSampleGivesItsPicture() throws {

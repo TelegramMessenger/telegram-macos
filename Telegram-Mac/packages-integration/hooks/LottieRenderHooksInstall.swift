@@ -6,7 +6,6 @@ import Foundation
 import ImageDecodeXPC
 import LockdownDialogs
 import LoomUI
-import LottiePlayer
 import LottieRenderXPC
 import MediaDecodeXPC
 import SceneEffects

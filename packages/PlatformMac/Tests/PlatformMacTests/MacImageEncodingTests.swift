@@ -30,7 +30,7 @@ final class MacImageEncodingTests: XCTestCase {
         let width = 37, height = 21, services = MacPlatform.makePlatformServices()
         var bytes: [UInt8] = []
         for pixel in 0 ..< width * height { bytes += [UInt8(pixel % 251), UInt8(pixel * 3 % 241), UInt8(pixel * 7 % 239), 255] }
-        let photo = try XCTUnwrap(PlatformImage.straightRGBA(width: width, height: height, bytes: Data(bytes)))
+        let photo = try XCTUnwrap(straightRGBA(width: width, height: height, bytes: Data(bytes)))
         for quality: Float in [0.2, 0.75, 1] {
             let expected = PlatformPhotoJPEG.encode(width: width, height: height, quality: quality, layout: .premultipliedRGBA) {
                 Array(bytes[$0.lowerBound * width * 4 ..< $0.upperBound * width * 4])
@@ -38,15 +38,15 @@ final class MacImageEncodingTests: XCTestCase {
             XCTAssertEqual(try XCTUnwrap(services.jpegData(photo, quality: quality)), expected)
             XCTAssertEqual(services.jpegData(photo, quality: quality, preservingColorProfile: false), expected)
         }
-        let clear = try XCTUnwrap(PlatformImage.straightRGBA(width: 9, height: 9, bytes: Data(count: 324)))
-        let white = try XCTUnwrap(PlatformImage.straightRGBA(width: 9, height: 9, bytes: Data(repeating: 255, count: 324)))
+        let clear = try XCTUnwrap(straightRGBA(width: 9, height: 9, bytes: Data(count: 324)))
+        let white = try XCTUnwrap(straightRGBA(width: 9, height: 9, bytes: Data(repeating: 255, count: 324)))
         XCTAssertEqual(try XCTUnwrap(services.jpegData(clear, quality: 0.8)), services.jpegData(white, quality: 0.8))
         XCTAssertNil(services.jpegData(NSObject(), quality: 1))
     }
 
     func testImageIOEncodesWhatThePhotoWriterRefuses() throws {
         let services = MacPlatform.makePlatformServices()
-        let wide = try XCTUnwrap(PlatformImage.straightRGBA(width: 65_501, height: 1, bytes: Data(repeating: 255, count: 262_004)))
+        let wide = try XCTUnwrap(straightRGBA(width: 65_501, height: 1, bytes: Data(repeating: 255, count: 262_004)))
         let encoded = try XCTUnwrap(services.jpegData(wide, quality: 0.2))
         XCTAssertEqual(Array(encoded.prefix(2)), [0xFF, 0xD8])
         XCTAssertEqual(try XCTUnwrap(NSBitmapImageRep(data: encoded)).pixelsWide, 65_501)
@@ -169,5 +169,12 @@ final class MacImageEncodingTests: XCTestCase {
         XCTAssertEqual([native.width, native.height], [1, 1])
         XCTAssertEqual(services.image(native)?.pixels?.premultipliedRGBA, red)
         XCTAssertNil(services.image(NSObject()))
+    }
+}
+
+private func straightRGBA(width: Int, height: Int, bytes: Data) -> CGImage? {
+    CGDataProvider(data: bytes as CFData).flatMap {
+        CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue), provider: $0, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 }

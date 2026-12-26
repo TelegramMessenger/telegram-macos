@@ -1,3 +1,3 @@
 component SheetIconButton(image, hardImage = false, tint = nil, appearance = nil) {
-    ImageButton(image: image, width: 36, height: 36, scale: 1.03, hardImage: hardImage).glass(radius: 18, tint: tint, appearance: appearance)
+    ImageButton(image: image, width: 36, height: 36, scale: 1.03, hardImage: hardImage).glass(radius: 18, tint: tint, appearance: appearance, interactive: true)
 }

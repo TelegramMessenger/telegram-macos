@@ -3,7 +3,6 @@ import ImageDecodeXPC
 import FFMpegBinding
 import SwiftSignalKit
 import Postbox
-import HiddenChats
 import TelegramCore
 import Foundation
 import LoomAppKit; import PlatformMac
@@ -32,7 +31,6 @@ import ChatHistoryModel
 import LocalAnimations
 
 import TelegramCallsCore
-import TelegramLinks
 import TelegramTheme
 import TelegramUtils
 import WebAppUI
@@ -200,7 +198,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             mirrorEnglishCatalog(into: containerUrl)
         }
         try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: ApiEnvironment.group, processRole: .mainApp, biometricKeychainService: walletBiometricKeychainService, keychainScope: ApiEnvironment.keychainScope), privateAccessGroup: { ApiEnvironment.group })
-        loomLaunchSkin()
+        loomScreenUpdates.launch()
         #if DEBUG
         LaunchTimeline.mark("app.skinRestored")
         #endif

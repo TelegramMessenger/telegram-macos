@@ -1,0 +1,97 @@
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HOST = Path(__file__).resolve().parents[2] / "packages/TelegramHost"
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(HOST))
+import requirements
+
+VERSIONS = {"swift": "Swift version 6.4.4 (swift-6.4.4-RELEASE)", "cargo": "cargo 1.96.1"}
+CHECKOUT = ["packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift", "submodules/tlottie/Cargo.toml", "submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls/tgcalls/Call.h",
+            "submodules/telegram-ios/submodules/README.md", "submodules/telegram-ios/third-party/mtproto-engine/Cargo.toml", "submodules/telegram-ios/third-party/td/td/CMakeLists.txt",
+            "engine/Package.swift", "engine/native/Cargo.toml"]
+
+
+class Requirements(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        for name in CHECKOUT:
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).touch()
+
+    def check(self, system="Linux", engine="engine", programs=lambda name: name, libraries=lambda name: True, release=None):
+        def answer(*command):
+            if command[0] == "pkg-config":
+                return "" if libraries(command[-1]) else None
+            return VERSIONS.get(command[0])
+
+        with mock.patch.object(requirements.shutil, "which", programs), mock.patch.object(requirements, "answer", answer), mock.patch.object(requirements, "distribution", lambda: release or {}):
+            try:
+                requirements.check(self.root, system, self.root / engine, [self.root / "calls"], [self.root / "ffmpeg"])
+            except SystemExit as stop:
+                return str(stop)
+        return ""
+
+    def test_a_complete_machine_is_not_stopped(self):
+        for system in ("Linux", "Windows", "Darwin"):
+            self.assertEqual(self.check(system), "")
+
+    def test_everything_that_is_missing_is_named_at_once(self):
+        message = self.check(engine="nowhere", programs=lambda name: None, libraries=lambda name: False)
+        for part in ("git is not on PATH", "swift is not on PATH", "cargo is not on PATH", "rustup is not on PATH", "cc, ", "clang-18", "gperf", "pkg-config", "libxkbcommon-x11-dev", "libxtst-dev", "the engine is not staged"):
+            self.assertIn(part, message)
+
+    def test_install_command_of_the_distribution(self):
+        missing = lambda name: name != "alsa"
+        self.assertIn("sudo apt-get install libasound2-dev", self.check(libraries=missing, release={"ID": "ubuntu", "ID_LIKE": "debian"}))
+        self.assertIn("sudo dnf install alsa-lib-devel", self.check(libraries=missing, release={"ID": "fedora"}))
+        old = self.check(programs=lambda name: None if name == "clang-18" else name, release={"ID": "debian", "VERSION_ID": "12"})
+        self.assertIn("apt.llvm.org", old)
+
+    def test_missing_submodules_are_named_with_the_command(self):
+        (self.root / "submodules/tlottie/Cargo.toml").unlink()
+        with mock.patch.dict(VERSIONS, {"swift": "Swift version 6.0.3"}):
+            message = self.check()
+        self.assertIn("url.https://github.com/.insteadOf=git@github.com: submodule update --init -- submodules/tlottie", message)
+
+    def test_an_older_version_is_a_note_and_not_a_stop(self):
+        with mock.patch.dict(VERSIONS, {"swift": "Swift version 6.0.3", "cargo": "cargo 1.75.0"}), mock.patch.object(requirements.sys, "stderr", io.StringIO()) as notes:
+            self.assertEqual(self.check(), "")
+        self.assertIn("swift is 6.0", notes.getvalue())
+        self.assertIn("cargo is 1.75", notes.getvalue())
+
+    def test_a_path_with_a_space_stops_only_what_has_to_be_built(self):
+        with tempfile.TemporaryDirectory(prefix="my code ") as folder:
+            for name in CHECKOUT:
+                (Path(folder) / name).parent.mkdir(parents=True, exist_ok=True)
+                (Path(folder) / name).touch()
+            self.root = Path(folder)
+            self.assertIn("has a space in it", self.check())
+            self.assertEqual(self.check("Darwin"), "")
+
+    def test_interrupted_build_is_named(self):
+        for arch in ("x64", "arm64"):
+            (self.root / "ffmpeg" / arch / "build").mkdir(parents=True)
+        self.assertIn("is left from a build that stopped before its end", self.check())
+
+
+class Build(unittest.TestCase):
+    def test_bare_machine_gets_a_list_and_no_traceback(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "Package.swift").touch()
+            done = subprocess.run([sys.executable, "-B", str(HOST / "build.py"), "--engine", folder], capture_output=True, text=True, env=os.environ | {"PATH": folder})
+        self.assertNotIn("Traceback", done.stderr)
+        for part in ("git is not on PATH", "swift is not on PATH", "cargo is not on PATH", "the engine is not staged"):
+            self.assertIn(part, done.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

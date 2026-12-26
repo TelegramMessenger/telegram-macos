@@ -4,13 +4,13 @@ component Button(title = "", width = 0, height = 0, inset = 0, labelWidth = 0, l
             .glass(radius: height / 2, tint: "accent", tintAlpha: 0.96, appearance: "dark", border: true, shadow: false, interactive: false, look: "baked")
     } else if variant == "emphasized" {
         TextButton(title: title, size: 13, weight: "medium", color: "accentText", height: 40, scale: 1.03, enabled: enabled, loading: loading)
-            .fillWidth().glass(radius: 20, tint: .accent, tintAlpha: 1)
+            .fillWidth().glass(radius: 20, tint: .accent, tintAlpha: 1, interactive: true)
     } else if variant == "cta" {
         TextButton(title: title, size: 13, weight: "medium", color: "accentText", radius: 20, height: 40, scale: 1.03, enabled: enabled, loading: loading)
-            .fillWidth().glass(radius: 20, tint: .accent, tintAlpha: 1)
+            .fillWidth().glass(radius: 20, tint: .accent, tintAlpha: 1, interactive: true)
     } else if variant == "action" {
         TextButton(title: title, weight: "medium", color: ink, height: 40, scale: 1.03, enabled: enabled, loading: loading)
-            .fillWidth().glass(radius: 20, tint: "accent")
+            .fillWidth().glass(radius: 20, tint: "accent", interactive: true)
     } else if variant == "solid" {
         TextButtonFrame(title: title, enabled: enabled) { Label(text: title, role: .headline, tone: .onAccent).lineLimit(1) }
             .justify(.center).pixelCenter().frame(height: 40).fillWidth().grow()
@@ -65,6 +65,6 @@ component Button(title = "", width = 0, height = 0, inset = 0, labelWidth = 0, l
                 .offset(x: inset, y: max(0, (height - labelHeight) / 2)).accessibility(role: "none")
         }.frame(width: width, height: height).background("editorFill").cornerRadius(height / 2, curve: "path").clip()
     } else {
-        TextButton(title: title, weight: "medium", color: "accentText", height: 40).fillWidth().glass(radius: 20, tint: .accent, tintAlpha: 1)
+        TextButton(title: title, weight: "medium", color: "accentText", height: 40).fillWidth().glass(radius: 20, tint: .accent, tintAlpha: 1, interactive: true)
     }
 }

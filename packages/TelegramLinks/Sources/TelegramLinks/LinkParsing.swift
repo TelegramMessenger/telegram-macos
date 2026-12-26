@@ -82,7 +82,7 @@ private func parsePeerByIdLink(_ link: String, opensChat: Bool, vars: [String: S
     return .peer(link: link, peerId: peerId, messageId: messageId, openChat: true)
 }
 
-private func parseProxySettings(_ vars: [String: String], mtp: Bool, escapeCredentials: Bool = false) -> ProxyServerSettings? {
+func parseProxySettings(_ vars: [String: String], mtp: Bool, escapeCredentials: Bool = false) -> ProxyServerSettings? {
     guard let rawServer = vars[keyURLHost], let rawPort = vars[keyURLPort], let port = Int32(rawPort) else { return nil }
     let server = escape(with: rawServer)
     if mtp {

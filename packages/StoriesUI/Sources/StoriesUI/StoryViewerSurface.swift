@@ -6,7 +6,6 @@ import Colors
 import Postbox
 import TelegramCore
 import SwiftSignalKit
-import ColorPalette
 import InAppSettings
 import FoundationUtils
 import ChatHistoryModel

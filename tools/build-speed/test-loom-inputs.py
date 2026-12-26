@@ -37,7 +37,7 @@ let package = Package(name: "Fixture", dependencies: [
                 inner.write_text(f'func innerText(value) = value + "{value}"\n')
                 subprocess.run(["swift", "build"], cwd=package, check=True)
                 folders = [p for p in (package / ".build").rglob("Loom")
-                           if p.parent.name in ("Fixture_Fixture.bundle", "Fixture_Fixture.resources")]
+                           if {"Fixture_Fixture.bundle", "Fixture_Fixture.resources"} & set(p.parts)]
                 self.assertEqual(len(folders), 1)
                 output = folders[0]
                 self.assertEqual((output / "shared/inner.loom").read_bytes(), inner.read_bytes())

@@ -59,10 +59,10 @@ test "done toggles editing and updates the bar state" {
     handle("open", args: ["2"])
     expectCall("channelAdmins.open", args: ["10", "2"], count: 1)
     handle("remove", args: ["2"])
-    expectCall("channelAdmins.remove", args: ["10", "removed", "2"], count: 1)
-    handle("removed", args: ["userBlocked"])
+    expectCall("channelAdmins.remove", args: ["10", "adminRemoved", "2"], count: 1)
+    handle("adminRemoved", args: ["userBlocked"])
     expectCall("ui.info", count: 1)
-    handle("removed", args: [""])
+    handle("adminRemoved", args: [""])
     expectCall("ui.info", count: 1)
 }
 
@@ -147,5 +147,5 @@ test "an admin in the list goes after a yes" {
     scenario("confirmed")
     set(peerId: "10", data: ["kind": "channel", "broadcast": true, "forum": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": true, "canChangeInfo": true, "creator": true, "accountId": "1", "signed": false, "showProfile": false, "admins": [["id": "2", "title": "Bob", "isOwner": false, "promotedById": "1", "promotedBy": "Alice"]]])
     handle("remove", args: ["2"])
-    expectCall("channelAdmins.remove", args: ["10", "removed", "2"], count: 1)
+    expectCall("channelAdmins.remove", args: ["10", "adminRemoved", "2"], count: 1)
 }

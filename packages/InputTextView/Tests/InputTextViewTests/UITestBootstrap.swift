@@ -12,6 +12,7 @@ import ColorPalette
 import ThemeSettings
 import InAppSettings
 import TelegramTheme
+import ThemeTestSupport
 
 enum UITestBootstrap {
     #if os(macOS)

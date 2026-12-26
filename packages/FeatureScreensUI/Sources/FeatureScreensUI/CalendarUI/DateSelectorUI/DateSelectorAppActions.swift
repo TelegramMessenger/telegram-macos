@@ -9,7 +9,7 @@ public enum DateSelectorAppActions {
             let (window, defaultDate, repeatPeriod, request, analyticsContext, selectedAt, cancelled, dismissed) = input
             let presentation = analyticsContext?.beginPresentation()
             guard let controller = LoomScreens.modal("app.date_picker", context: context, state: ["start": defaultDate.map { .double($0.timeIntervalSince1970) } ?? .null, "period": repeatPeriod.map { .int(Int($0)) } ?? .null],
-                native: ["mode": DateSelectorMode(request), "selected": selectedAt, "cancelled": (analyticsContext == nil ? nil : cancelled) as Any, "dismissed": (analyticsContext == nil ? nil : dismissed) as Any]) else {
+                native: ["mode": request, "selected": selectedAt, "cancelled": (analyticsContext == nil ? nil : cancelled) as Any, "dismissed": (analyticsContext == nil ? nil : dismissed) as Any]) else {
                 presentation?.end()
                 return
             }
@@ -22,17 +22,6 @@ public enum DateSelectorAppActions {
                 }
             }
             LoomScreens.present(controller, for: window)
-        }
-    }
-}
-
-extension DateSelectorMode {
-    init(_ request: DateSelectorRequest) {
-        switch request {
-        case let .schedule(peerId): self = .schedule(peerId)
-        case let .dateAction(title, doneTitle, action, callback):
-            self = .dateAction(title: title, doneTitle: doneTitle, action: .init(string: action, callback: callback))
-        case let .date(title, doneTitle): self = .date(title: title, doneTitle: doneTitle)
         }
     }
 }

@@ -28,11 +28,13 @@ sys.path[:0] = [str(ROOT / "tools/package-app"), str(ROOT / "core-xprojects")]
 import stamp
 from linked import LinkedSources
 from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, windows_resource
+import requirements
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
 HELPER_BUILD = ["--build-system", "native"] if SYSTEM == "Windows" else []
 HELPER_FLAGS = ["--configuration", "release", *HELPER_BUILD, "--manifest-cache", "none", *VISUAL_STUDIO]
 HELPER_LIBRARIES = [("loom-media/build.sh", "loom_media", "packages/Loom/Devkit/media", ""), ("tlottie/build.sh", "tlottie", "submodules/tlottie", ""), ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower())]
 HELPERS = {"CallsMediaIsolation": ["CallPartsService"], "DocumentXPC": ["DocumentService", "DocumentFastService"] + (["DocumentRecognitionService"] if SYSTEM != "Windows" else []), "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
+OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
 GRAMMARS = ROOT / "submodules/libprisma/libprisma/grammars.dat"
 
 
@@ -158,7 +160,7 @@ def check_helpers(ready):
         sys.exit(f"--only-app needs the helpers of the same sources, and these are missing or older: {', '.join(missing)}. Run build.py once without it")
 
 
-def build_helpers(jobs, ready):
+def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers"):
     for script, name, sources, inside in HELPER_LIBRARIES:
         rust_library(script, name, sources, inside=inside)
     build_ffmpeg(jobs)
@@ -166,6 +168,7 @@ def build_helpers(jobs, ready):
         if not is_ready(ready / name, name, known):
             build_helper(package, name, ready / name, jobs)
             stamp.finish(ready / name, known)
+    place_helpers(output, ready)
 
 
 def place_helpers(output, ready):
@@ -216,6 +219,7 @@ def short_folder(folder):
 
 def resources():
     found = [
+        OFFICIAL_SKINS,
         *(ROOT / "Resources/tgs").rglob("*.tgs"),
         *(ROOT / "Resources/lottie").glob("*.json"),
         *(ROOT / "Resources/lottie").glob("*.tgs"),
@@ -259,12 +263,17 @@ def main():
     parser.add_argument("--scratch", type=Path, default=PACKAGE / ".build", help="the build folder (default: .build)")
     parser.add_argument("--sample-account", action="store_true", help="a release build starts with --sample too, as tools/render-compare needs it")
     parser.add_argument("--services", type=Path, help="on macOS, a Telegram.app of the same commit, whose helper services decode photos, stickers and films here too")
+    parser.add_argument("--unchecked", action="store_true", help="build also when the check at the start says that something is missing")
     parser.add_argument("--only-app", action="store_true", help="on Linux and Windows, take the helper programs of the last build and stop if their sources have changed")
     parser.add_argument("--test", action="store_true", help="also run the tests")
     options = parser.parse_args()
     if SYSTEM not in ("Linux", "Windows", "Darwin"):
         sys.exit("The window of this app is ready on Linux, Windows and macOS only")
-    if not options.engine or not (options.engine / "Package.swift").is_file():
+    unbuilt_calls = [CALL_ENGINE] if SYSTEM != "Darwin" and not any(CALL_ENGINE.glob("*/lib/call_engine.dll" if SYSTEM == "Windows" else "*/lib/libcall_engine.so")) else []
+    unbuilt_ffmpeg = [FFMPEG] if SYSTEM == "Linux" and not any(FFMPEG.glob("*/include/libavformat/avformat.h")) else []
+    if not options.unchecked:
+        requirements.check(ROOT, SYSTEM, options.engine, unbuilt_calls, unbuilt_ffmpeg)
+    elif not options.engine:
         sys.exit("Stage the engine first: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
     if SYSTEM != "Darwin" and not GRAMMARS.is_file():
         sys.exit(f"{GRAMMARS.name} colours the code in messages and is missing: git submodule update --init submodules/libprisma")
@@ -274,8 +283,8 @@ def main():
         check_helpers(helpers)
     if SYSTEM == "Darwin":
         os.environ |= {"MACOSX_DEPLOYMENT_TARGET": mac.DEPLOYMENT, "LOOM_PORTABLE": "1", "CARGO_PROFILE_RELEASE_STRIP": "false"}
-    run("cargo", "build", "--release", "--jobs", options.jobs, cwd=engine / "native")
-    run("cargo", "rustc", "--locked", "--release", "--lib", "--crate-type", "cdylib", "--features", "capture", "--jobs", options.jobs, *(mac.WINDOW_FLAGS if SYSTEM == "Darwin" else []), cwd=WINDOW)
+    run("cargo", "build", "--release", "--jobs", options.jobs, "--target-dir", engine / "native/target", cwd=engine / "native")
+    run("cargo", "rustc", "--locked", "--release", "--lib", "--crate-type", "cdylib", "--features", "capture", "--jobs", options.jobs, "--target-dir", LIBRARY.parent, *(mac.WINDOW_FLAGS if SYSTEM == "Darwin" else []), cwd=WINDOW)
     if SYSTEM != "Darwin":
         call_engine(options.jobs)
         rust_library("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", ROOT / "third-party/speech-native", ROOT / "core-xprojects/speech-native/build")
@@ -292,9 +301,11 @@ def main():
         run("swift", "build", *(["--build-tests"] if options.test else ["--product", "Telegram"]), *short, *flags, **folders)
     output = products(options.configuration, "--scratch-path", scratch, **folders)
     if SYSTEM != "Darwin":
-        if not options.only_app:
-            build_helpers(options.jobs, helpers)
-        place_helpers(output, helpers)
+        if options.only_app:
+            place_helpers(output, helpers)
+        else:
+            build_helpers(output, options.jobs, helpers)
+    run(sys.executable, "-I", OFFICIAL_SKINS.with_name("pack.py"), "--official", cwd=ROOT)
     for file in files(engine):
         place(file, output)
     copy_plane(output)

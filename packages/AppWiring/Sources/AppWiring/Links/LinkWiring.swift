@@ -106,7 +106,6 @@ private func installChatLinks() {
     ChatHistoryLink.executeLink = { execute(inapp: $0 as! inAppLink, analyticsContext: $1) }
     ChatHistoryLink.executeTrackedMessageLink = { executeTrackedFeedMessageLink($0, report: $1) }
     ChatHistoryLink.detectedLinks = { detectedLinkValues(in: $0, type: $1, onlyInApp: $2, context: $3 as? any AppAccountContext, openInfo: $4, hashtag: $5, command: $6, applyProxy: $7, dotInMention: $8) }
-    ChatHistoryLink.copyText = copyContextText
 }
 
 private func installLinkActions() {

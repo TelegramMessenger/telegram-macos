@@ -288,7 +288,7 @@ component WalletActionTile(action, height = 76, kind = "card", tint = "", darkIn
     if kind == "glass" {
         ButtonFrame {
             if customLabel { content } else { WalletActionTileLabel(action: action, height: height) }
-        }.spacing(0).frame(width: action.width, height: height).hardEdges().offset(x: action.offset, y: 0).glass(radius: 20, tint: tint != "" ? tint : nil, appearance: "light").pressOpacity(1)
+        }.spacing(0).frame(width: action.width, height: height).hardEdges().offset(x: action.offset, y: 0).glass(radius: 20, tint: tint != "" ? tint : nil, appearance: "light", interactive: true).pressOpacity(1)
             .accessibility(action.title, role: "button")
             .id("action_" + action.id)
             .onTap { emit("actionTap", action.id) }
@@ -527,7 +527,7 @@ component WalletCardShineColor(table, roll = 0, suspended = false, frozen = fals
 }
 component CollectibleChromeButton(image, label, id, isGift, tint, tapOnPress = false) {
     ImageButton(image: image, width: 36, height: 36, scale: 1.03, hardImage: true)
-        .glass(radius: 999, tint: isGift && tint != "" ? tint : nil, appearance: isGift ? "light" : nil)
+        .glass(radius: 999, tint: isGift && tint != "" ? tint : nil, appearance: isGift ? "light" : nil, interactive: true)
         .tapOnPress(tapOnPress)
         .accessibility(label, role: "button")
         .id(id)
@@ -539,7 +539,7 @@ component StickerTrashLabel(label, backingScale) {
 component WalletAlertButton(title, color, tint = "", glassAppearance) {
     ModalWideButton(title: title, color: color)
         .frame(maxWidth: "infinity")
-        .glass(radius: 999, tint: tint != "" ? tint : nil, appearance: glassAppearance)
+        .glass(radius: 999, tint: tint != "" ? tint : nil, appearance: glassAppearance, interactive: true)
 }
 component WalletCardBalanceDigits(text, points, turns, box, s, scale, introPending, rollAt, introDuration, size, emphasis) {
     CardText(text: text, size: points * s, style: "digits", smooth: scale == 1).pixelSnap(false)
@@ -779,12 +779,12 @@ component WalletTxCollectibleHeader(gift, tint) {
     let appearance = gift ? "light" : nil
     HStack(spacing: 0) {
         ImageButton(image: gift ? "theme:Icon_Pip_Close:white" : "icon.shareModalClose", width: 36, height: 36, scale: 1.03, hardImage: true)
-            .glass(radius: 999, tint: tint, appearance: appearance)
+            .glass(radius: 999, tint: tint, appearance: appearance, interactive: true)
             .id("transaction_collectible_close").accessibility(l10n("VoiceOver.Common.Close"), role: "button")
             .onTap { emit("transactionCollectibleHeaderTap") }
         Spacer()
         ImageButton(image: gift ? "theme:Icon_ChatActions:white" : "icon.chatActionsActive", width: 36, height: 36, scale: 1.03, hardImage: true)
-            .glass(radius: 999, tint: tint, appearance: appearance)
+            .glass(radius: 999, tint: tint, appearance: appearance, interactive: true)
             .id("transaction_collectible_menu").accessibility(l10n("VoiceOver.Common.More"), role: "button")
             .tapOnPress(true).onTap { emit("rightButton") }
     }.padding(leading: 16, top: 16, trailing: 16).fillWidth()
@@ -1151,7 +1151,7 @@ component ReceiveCloseButton() {
         height: 36,
         scale: 1.03,
         hardImage: true
-    ).glass(radius: 999, tint: "#ffffff", tintAlpha: 0.3, appearance: "light")
+    ).glass(radius: 999, tint: "#ffffff", tintAlpha: 0.3, appearance: "light", interactive: true)
 }
 component ReceivePage(background = "receiveBackground") {
     ScrollView { content }.background(background).fillHeight()

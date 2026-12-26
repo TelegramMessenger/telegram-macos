@@ -1,11 +1,13 @@
 import Foundation
 import InAppSettings
+import Localization
 import LoomCore
 import LoomTelegramAPI
 import PeerDisplayName
 import Postbox
 import TelegramContext
 import TelegramCore
+import TranslationLanguages
 
 extension LoomAppDataAccountBackend {
     static func topicId(_ item: EngineChatList.Item) -> Int64 {
@@ -36,22 +38,26 @@ extension LoomAppDataAccountBackend {
     }
 }
 
+package extension PeerId { var avatarName: String { "peer:\(toInt64())" } }
+package extension TelegramMediaFile { var stickerName: String { "sticker:\(fileId.id)" } }
+
 struct LoomAppDataRecords {
-    let accountPeerId: PeerId, avatarName: (PeerId) -> String
+    let accountPeerId: PeerId
     var entityRecords: ([MessageTextEntity], [MediaId: Media]) -> Value = { _, _ in .list([]) }
     static func peerId(_ value: Value) -> PeerId? { peerId(value.text) }
     static func peerId(_ value: String) -> PeerId? {
         guard let packed = Int64(value), (0..<(1 << 59)).contains(packed) else { return nil }
         return PeerId(packed)
     }
-    static func languages(_ list: LocalizationListState, _ settings: BaseApplicationSettings, _ catalog: LoomLanguageCatalog, premium: Bool, rtl: Bool) -> Value {
+    static func languages(_ list: LocalizationListState, _ settings: BaseApplicationSettings, _ language: TelegramLocalization, premium: Bool, rtl: Bool) -> Value {
+        let current = language.primaryLanguage.languageCode, base = language.baseLanguageCode
         let packs: ([LocalizationInfo]) -> [Value] = { $0.map { LoomAppData.languagePack(code: $0.languageCode, title: $0.title, localized: $0.localizedTitle) } }
-        return LoomAppData.languagesList(current: catalog.current, baseLanguage: catalog.base, saved: packs(list.availableSavedLocalizations),
+        return LoomAppData.languagesList(current: current, baseLanguage: base, saved: packs(list.availableSavedLocalizations),
             official: packs(list.availableOfficialLocalizations), translateChats: settings.translateChats, premium: premium,
-            rightToLeftLanguage: catalog.rtl, rightToLeftInterface: rtl, ignoredCodes: settings.doNotTranslate.sorted(),
-            translationLanguages: catalog.translations.map { LoomAppData.translationLanguage(language: $0.0, codes: $0.1, localizationKey: $0.2) })
+            rightToLeftLanguage: FastSettings.isRightToLeftLanguage([current, base, language.pluralizationCode]), rightToLeftInterface: rtl, ignoredCodes: settings.doNotTranslate.sorted(),
+            translationLanguages: Translate.codes.map { LoomAppData.translationLanguage(language: $0.language, codes: $0.code, localizationKey: $0.localizationKey) })
     }
-    func namedPeer(_ peer: EnginePeer, id: Int64, fields: [String: Value] = [:]) -> Value { LoomAppDataInviteRecords.peerName(peer, id: id, avatar: avatarName(peer.id), fields: fields) }
+    func namedPeer(_ peer: EnginePeer, id: Int64, fields: [String: Value] = [:]) -> Value { LoomAppDataInviteRecords.peerName(peer, id: id, avatar: peer.id.avatarName, fields: fields) }
     static func name(_ peer: EnginePeer?) -> Value { peer.map { LoomAppDataInviteRecords.peerName($0, id: $0.id.toInt64(), avatar: nil, fields: [:]) } ?? .null }
     func peer(_ peer: EnginePeer, presence: EnginePeer.Presence?, contact: Bool = false, enrich: (inout LoomRecord) -> Void = { _ in }) -> Value {
         var kind = "user", firstName = "", lastName = "", title = "", phone = "", isUser = false, deleted = false, directMessages = false, paidMessageStars: Value = .null
@@ -70,7 +76,7 @@ struct LoomAppDataRecords {
         case .secretChat: (kind, title) = ("secret", PeerDisplayRule.named(peer._asPeer()))
         }
         let usernames = peer.usernames.filter { $0.flags.contains(.isActive) }.map { Value.string($0.username) }
-        var fields: LoomRecord = ["avatar": .string(avatarName(peer.id)), "directMessages": .bool(directMessages), "paidMessageStars": paidMessageStars,
+        var fields: LoomRecord = ["avatar": .string(peer.id.avatarName), "directMessages": .bool(directMessages), "paidMessageStars": paidMessageStars,
                                   "deleted": .bool(deleted), "emojiStatus": .bool(peer.emojiStatus != nil),
                                   "fake": .bool(peer.isFake), "firstName": .string(firstName), "id": .peerKey(peer.id),
                                   "isSelf": .bool(peer.id == accountPeerId), "kind": .string(kind), "lastName": .string(lastName),
@@ -286,8 +292,8 @@ struct LoomAppDataRecords {
     static func stickerPackThumbnail(_ info: StickerPackCollectionInfo, topItem: StickerPackItem?, preview: Bool = false) -> TelegramMediaFile? {
         LoomStickerPackRecords.thumbnail(info, topItem: topItem, preview: preview)
     }
-    static func stickerPack(_ info: StickerPackCollectionInfo, topItem: StickerPackItem?, stored: Int32, installed: Bool?, name: (TelegramMediaFile) -> String, files: inout [TelegramMediaFile]) -> Value {
-        LoomStickerPackRecords.pack(info, topItem: topItem, stored: stored, installed: installed, name: name, files: &files)
+    static func stickerPack(_ info: StickerPackCollectionInfo, topItem: StickerPackItem?, stored: Int32, installed: Bool?, files: inout [TelegramMediaFile]) -> Value {
+        LoomStickerPackRecords.pack(info, topItem: topItem, stored: stored, installed: installed, name: \.stickerName, files: &files)
     }
     static func json(_ value: Any?, depth: Int) -> Value {
         guard depth < 8, let value else { return .null }

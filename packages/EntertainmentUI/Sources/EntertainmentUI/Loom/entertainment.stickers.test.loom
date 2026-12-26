@@ -432,3 +432,26 @@ test "a long installed strip builds only the tabs near the view, reveals the sel
     handle("selectTab", args: ["pack.1_139"])
     expect(element("tab.pack.1_139").visible && element("tab.pack.1_139").frame.width == 36)
 }
+
+test "a favourite past the limit says what Premium gives" {
+    set(picked: ["media": "m"], packs: ["saved": [["id": "1"], ["id": "2"], ["id": "3"], ["id": "4"], ["id": "5"]], "installed": [], "premiumBlocked": false],
+        limits: ["premium": false, "current": ["favedStickers": 5], "free": ["favedStickers": 5], "max": ["favedStickers": 10]])
+    handle("cellMenuPicked", args: ["favorite"])
+    expectCall("ui.toast", args: ["An older sticker was replaced with this one. You can [increase the limit](premium) to 10 stickers.", "Limit of Favorite Stickers Reached", ["link": "favoriteLimitLink"]])
+    expectCall("stickers.addFavorite", args: ["favoriteAdded", "m", 5])
+    expect(favReached)
+}
+
+test "a favourite with Premium, or where it can't be bought, offers nothing" {
+    set(picked: ["media": "m"], packs: ["saved": [["id": "1"], ["id": "2"], ["id": "3"], ["id": "4"], ["id": "5"]], "installed": [], "premiumBlocked": false],
+        limits: ["premium": true, "current": ["favedStickers": 10], "free": ["favedStickers": 5], "max": ["favedStickers": 10]])
+    handle("cellMenuPicked", args: ["favorite"])
+    expectCall("stickers.addFavorite", args: ["favoriteAdded", "m", 10])
+    expect(!favReached)
+    set(packs: ["saved": [["id": "1"], ["id": "2"], ["id": "3"], ["id": "4"], ["id": "5"]], "installed": [], "premiumBlocked": true],
+        limits: ["premium": false, "current": ["favedStickers": 5], "free": ["favedStickers": 5], "max": ["favedStickers": 10]])
+    handle("cellMenuPicked", args: ["favorite"])
+    expect(!favReached)
+    set(limits: nil)
+    expect(favoriteLimit() == 6)
+}

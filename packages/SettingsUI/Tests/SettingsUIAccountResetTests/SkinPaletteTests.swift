@@ -14,6 +14,14 @@ final class SkinPaletteTests: XCTestCase {
         return fields["height"] ?? .null
     }
 
+    func testPicturesOfASkinArePremultipliedAndCheckedAgainstTheirSize() {
+        let rgba = Data([200, 100, 50, 255, 200, 100, 50, 51])
+        XCTAssertEqual(TelegramSkins.premultiplied(rgba), [50, 100, 200, 255, 10, 20, 40, 51])
+        XCTAssertEqual(TelegramSkins.image(width: 2, height: 1, rgba: rgba)?.width, 2)
+        XCTAssertNil(TelegramSkins.image(width: 1, height: 1, rgba: Data(count: 8)))
+        XCTAssertNil(TelegramSkins.image(width: Int.max, height: 2, rgba: Data(count: 8)))
+    }
+
     func testPaletteKeysMatchThePaletteModel() {
         XCTAssertEqual(LoomSkinPackage.paletteKeys, Set(PaletteColor.allCases.map(\.stringValue)).union(["bubbleBackground_outgoing"]))
     }

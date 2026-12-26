@@ -3,7 +3,6 @@ import CryptoKit
 import Foundation
 import InputDataUI
 import LoomUI
-import LoomUpdates
 #if DEBUG
 import LoomTools
 #endif
@@ -47,30 +46,12 @@ private var loomUpdatesSource: AppScreenUpdates.Source? {
 let loomScreenUpdates = AppScreenUpdates(resolver: telegramLoomUI.resolver, stamp: appStamp, source: loomUpdatesSource, verify: loomUpdatesVerify) { appDelegate?.activeContext(for: nil) }
 
 func installLoomUpdates() {
-    TelegramSkins.verify = { bytes, signature in
-        guard let key = appStamp.publicKey.flatMap({ Data(base64Encoded: $0) }), key.count == 32, signature.count == 64 else { return false }
-        return loomUpdatesVerify(Data("Telegram macOS Official Skin v1\0".utf8) + bytes, signature, key)
-    }
+    TelegramSkins.makesOwn = true
     #if !APP_STORE
     TelegramSkins.snapshotContext = { (telegramLoomUI.context, LoomEditorTools.themes) }
     #endif
-    TelegramSkins.launchStamp = { appStamp.launch }
-    TelegramSkins.shared.install(telegramLoomUI.resolver, makeImage: PlatformImage.straightRGBA)
-    loomScreenUpdates.prelude.restoresStaleLaunchIndex = TelegramSkins.restoresStaleLaunchPackage
     #if DEBUG
     loomScreenUpdates.prelude.checkout = { LoomScreenSource.liveDocuments?.revisions.snapshot(for: $0) == nil ? nil : LoomLiveRegistry.shared?.sourceURL(for: $0) }
     #endif
-    loomScreenUpdates.install { store in
-        store.validateSkin = { TelegramSkins.shared.validateDownloadedOfficial($0, data: $1, signature: $2) }
-        store.onSkins = { TelegramSkins.shared.officialSkinsChanged() }
-        TelegramSkins.downloaded = { store.skin(id: $0) }
-        TelegramSkins.downloadedIDs = { store.skinIDs }
-        TelegramSkins.downloadedProblem = { store.reportSkin(id: $0, problem: $1) }
-        DeveloperLoomUpdates.status = { store.status }
-    }
-}
-
-func loomLaunchSkin() {
-    TelegramSkins.shared.launch()
-    loomScreenUpdates.prelude.launch()
+    loomScreenUpdates.installWithSkins()
 }

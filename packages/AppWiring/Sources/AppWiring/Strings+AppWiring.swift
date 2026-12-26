@@ -198,18 +198,6 @@ enum L {
         static var errorNotExist: String { Localization.translate(key: "Story.Error.NotExist", hash: 0x7db027312392f5b6) }
     }
 
-    enum text {
-        static var contextCopyCode: String { Localization.translate(key: "Text.Context.Copy.Code", hash: 0x78411bebee747183) }
-        static var contextCopyCommand: String { Localization.translate(key: "Text.Context.Copy.Command", hash: 0x4cfb1472a7b56984) }
-        static var contextCopyEmail: String { Localization.translate(key: "Text.Context.Copy.Email", hash: 0x3967acbe0195d6e9) }
-        static var contextCopyEmojiPack: String { Localization.translate(key: "Text.Context.Copy.EmojiPack", hash: 0xdb15d64bb4fa7d04) }
-        static var contextCopyHashtag: String { Localization.translate(key: "Text.Context.Copy.Hashtag", hash: 0xd08f5196bbf1835c) }
-        static var contextCopyInviteLink: String { Localization.translate(key: "Text.Context.Copy.InviteLink", hash: 0x2e524286b105796d) }
-        static var contextCopyLink: String { Localization.translate(key: "Text.Context.Copy.Link", hash: 0x0c06cd57bf649da8) }
-        static var contextCopyStickerPack: String { Localization.translate(key: "Text.Context.Copy.StickerPack", hash: 0x060b790c295f6ffe) }
-        static var contextCopyUsername: String { Localization.translate(key: "Text.Context.Copy.Username", hash: 0x01762f8874e55b61) }
-    }
-
     enum theme {
         static var getThemeError: String { Localization.translate(key: "Theme.GetTheme.Error", hash: 0xe3a0d3328328ff20) }
     }

@@ -272,7 +272,7 @@ final class PreviewSenderCaptionControl: LoomHostProvider {
         session?.captionWidthDidChange(width)
         let textHeight = textView.height(for: width)
         surface.handle("placeEditor", [.double(Double(width)), .double(Double(surface.bounds.height)), .double(Double(textHeight))])
-        textView.view.updateLayout(size: textView.scrollView.frame.size, textHeight: textHeight, transition: .immediate)
+        textView.view.updateLayout(size: textView.scrollView.frame.size, textHeight: textHeight)
         let selection = textView.selectedRange
         surface.runtime.handle("finishLayout", [
             .bool(selection.location != NSNotFound),
@@ -623,7 +623,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
             let anchor = ensureHelperAnchor(in: view)
             anchor.frame = view.rect(of: box)
         }
-        textInputSuggestionsView?.updateRect(transition: .immediate)
+        textInputSuggestionsView?.updateRect()
     }
 
     private func ensureHelperAnchor(in view: LoomView) -> LoomPresentationHost {

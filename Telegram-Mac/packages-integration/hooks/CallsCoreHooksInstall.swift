@@ -1,7 +1,6 @@
 import AppWiring
 import CallsUI
 import CallVideoLayer
-import GroupCallScreenUI
 import Metal
 import TelegramContext
 

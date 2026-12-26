@@ -53,7 +53,7 @@ final class FirstChatsTests: XCTestCase {
         }
     }
 
-    private static var logger: Logger!
+    private static var loggers: [Logger] = []
 
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("first-chats-" + UUID().uuidString)
     private let window = PortableWindow(size: CGSize(width: 900, height: 640))
@@ -123,7 +123,7 @@ final class FirstChatsTests: XCTestCase {
         StartTheme.install { .standart }
         let opened = try StartFolder(folder, warn: { _ in })
         let shared = StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true)
-        Self.logger = .shared
+        Self.loggers.append(.shared)
         let network = NetworkInitializationArguments(apiId: 1, apiHash: "", languagesCategory: "macos", appVersion: "TelegramTests", voipMaxLayer: 92, voipVersions: [], appData: .single(nil),
                                                      externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in .complete() }, autolockDeadine: .single(nil),
                                                      encryptionProvider: PortableEncryptionProvider(), deviceModelName: nil, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: server)

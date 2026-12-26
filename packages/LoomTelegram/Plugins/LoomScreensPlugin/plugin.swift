@@ -13,7 +13,7 @@ struct LoomScreensPlugin: BuildToolPlugin {
             let output = context.pluginWorkDirectory.appending(name)
             let icons = name == "Icons"
             let files = try icons ? manager.contentsOfDirectory(atPath: folder.string) : manager.subpathsOfDirectory(atPath: folder.string)
-            let names = files.filter { icons ? $0.hasSuffix(".svg") : !$0.hasPrefix(".") && !$0.hasSuffix(".loomb") }
+            let names = files.filter { icons ? $0.hasSuffix(".svg") : !$0.hasPrefix(".") && !$0.contains("/.") && !$0.hasSuffix(".loomb") }
             var inputs = [folder, tool] + names.sorted().map { folder.appending($0) }
             var arguments = [folder.string, output.string]
             if icons {

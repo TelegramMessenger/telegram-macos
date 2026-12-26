@@ -523,17 +523,12 @@ final class PortableHosts: HostProvider {
 
     func dialogWindow(_ content: LoomView, title: String, background: PlatformColor, isDark: Bool) -> DialogWindow {
         let window = PortableWindow(size: content.frame.size)
-        window.setTitle(title)
-        window.root.background = background.cgColor
+        (window.title, window.root.background) = (title, background.cgColor)
         window.show(content)
         return window
     }
 
-    func galleryWindow(_ frame: CGRect, title: String, on screen: PlatformScreen?) -> StageWindow {
-        let window = stageWindow(frame, on: screen)
-        window.title = title
-        return window
-    }
+    func galleryWindow(_ frame: CGRect, title: String, on screen: PlatformScreen?) -> StageWindow { stageWindow(frame, title: title, on: screen) }
 
     func playbackWindow(_ frame: CGRect, on screen: PlatformScreen, routingKeysTo parent: HandlerWindow?) -> StageWindow {
         let window = stageWindow(frame, on: screen)
@@ -547,9 +542,11 @@ final class PortableHosts: HostProvider {
         return window
     }
 
-    private func stageWindow(_ frame: CGRect, on screen: PlatformScreen?) -> PortableWindow {
+    private func stageWindow(_ frame: CGRect, title: String = "", on screen: PlatformScreen?) -> PortableWindow {
         let window = PortableWindow(size: frame.size), corner = screen?.frame.origin ?? .zero
+        window.title = title
         window.startHidden(at: CGPoint(x: corner.x + frame.minX, y: corner.y + frame.minY))
+        if frame.size == screen?.frame.size { window.toggleFullScreen(nil) }
         return window
     }
 

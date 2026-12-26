@@ -1,4 +1,3 @@
-import TelegramLinks
 import Strings
 import MapKit
 import PlatformServices; import PlatformMac
@@ -20,7 +19,6 @@ import InputView
 import ImageDecodeXPC
 import LockdownDialogs
 import LoomCore
-import LoomTelegram
 import LoomTelegramAPI
 import TelegramCallsCore
 import TelegramCoreBackend
@@ -39,7 +37,6 @@ import TelegramCore
 import TelegramMedia
 import TelegramMediaImages
 import TelegramTheme
-import ThemeSettings
 import WalletUI
 import WebAppUI
 import TelegramUtils
@@ -134,7 +131,7 @@ enum LoomAppDataInstall {
             },
             sendKeyChanged: { Analytics.shared.send(AnalyticsEvents.settingsChange(.chatSendWith($0 == "cmd_enter" ? .cmdEnter : .enter))) },
             proxy: .settings,
-            skins: (TelegramSkins.shared.observeCatalog, TelegramSkins.shared.choose, { TelegramSkins.shared.manage($1, id: $2, name: $3, context: account($0), window: AppCall.window($0)) }),
+            skins: AppData.skins,
             speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked, lockdown: LockdownDialogsLoomScreens.settings { AppCall.window($0) },
             confirmSlider: LockdownDialogsLoomScreens.sliderHooks, passcodeMeasure: PasscodeLoomScreens.measure, modelViewer: ModelPreviewLoomScreens.perform
         ))

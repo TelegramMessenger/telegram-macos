@@ -1,5 +1,5 @@
 import Foundation
-import PlatformServices; import FoundationUtils
+import PlatformServices
 import TelegramContext; import ChatModeTypes
 import InputDataUI
 import AssistantStudio

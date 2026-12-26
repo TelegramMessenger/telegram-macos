@@ -13,6 +13,16 @@ test "last seen excludes the account and breaks ties by peer id" {
     expect(!contactStatus(data.items[1].presence).online)
 }
 
+test "a new order sorts the contacts at once" {
+    set(byName: true)
+    set(directory: ["now": 100, "timeDifference": 0, "items": [
+        ["id": "1", "presence": ["status": "present", "timestamp": 50]],
+        ["id": "2", "presence": ["status": "present", "timestamp": 120]]
+    ]])
+    set(byName: false)
+    expect(data.items[0].id == "2" && data.items[1].id == "1")
+}
+
 test "closing a thread preserves the last selected peer until the chat is cleared" {
     set(location: ["peer": "42", "thread": false, "revision": 1])
     handle("change", args: ["location"])

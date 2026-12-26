@@ -14,7 +14,6 @@ import SceneEffects
 import TelegramCoreBackend
 import InputDataUI
 import TelegramCore
-import LocalAnimations
 import InlineStickerLayer
 import InputTextView
 import AIAssistantUI
@@ -71,17 +70,9 @@ private func markNeedsLayout(_ view: NSView?) {
     view.subviews.forEach(markNeedsLayout)
 }
 
-func installLoomHostFonts() {
-    func install(_ fonts: LoomFontFamily) {
-        LoomTextMetrics.setHostFonts { size, weight in fonts.font(size, weight: weight) }
-    }
-    install(presentation.fonts)
-    _ = presentationThemeSignal.start(next: { install($0.fonts) })
-}
-
 func installLoomEngines() {
     LoomMediaControl.bundledAnimations["walletNoResults"] = { walletResourceURL("ChatListNoResults", withExtension: "tgs") }
-    installLoomHostFonts()
+    AppTheme.installHostFonts()
     LoomMediaControl.menuIcons.registerNames(Platform.current.application.registerNativeImage)
     LoomImageNames.named = TelegramVectorIcons.bundledNamed
     LoomSkinHost.bundledIcons = bundledIconsContext

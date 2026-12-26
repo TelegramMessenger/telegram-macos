@@ -144,7 +144,6 @@ private struct DesktopAssociations {
     }
 }
 
-// Shared field escaping for the two Linux desktop entries.
 enum DesktopEntryText {
     static func path(_ text: String) -> String? {
         guard text.hasPrefix("/"), !text.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }) else { return nil }

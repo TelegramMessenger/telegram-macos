@@ -987,23 +987,18 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             chatInteraction?.processMessageLink(link, messageId: messageId)
         }
         interactions.copy = { [weak self] in
-            if let self, self.foldsBody, let message = self.message, showCopyRestriction(message, chatInteraction: self.chatInteraction) {
-                return true
-            }
+            if let self, self.foldsBody, let message = self.message, showCopyRestriction(message, chatInteraction: self.chatInteraction) { return true }
             selectManager.copy()
             return !selectManager.isEmpty
         }
-        interactions.copyToClipboard = { text in
-            Platform.current.pasteboard.copy(text)
-        }
-        interactions.topWindow = { [weak self] in
-            self?.reactionMenu() ?? .single(nil)
-        }
-        interactions.menuItems = { [weak self] type in
-            guard let self, let message = self.message else { return .complete() }
-            return chatMenuItems(for: message, entry: self.entry, textLayout: (self.menuTextLayout(), type), chatInteraction: self.chatInteraction)
-        }
+        interactions.copyToClipboard = { Platform.current.pasteboard.copy($0) }
+        interactions.topWindow = { [weak self] in self?.reactionMenu() ?? .single(nil) }
+        interactions.menuItems = { [weak self] in self?.bodyMenu($0, self?.menuTextLayout()) ?? .complete() }
         return interactions
+    }
+
+    private func bodyMenu(_ type: LinkType?, _ text: ChatDrawnSelectableText?) -> Signal<[ContextMenuItem], NoError> {
+        message.map { chatMenuItems(for: $0, entry: entry, textLayout: (text, type), chatInteraction: chatInteraction) } ?? .complete()
     }
 
     var richTextMayItems: Bool { mayItems }
@@ -1045,16 +1040,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             let block = ChatHostSelectableText(host: prepared.host, value: prepared.spans, interactions: interactions, mayItems: mayItems,
                                                alwaysStaticItems: true, selectText: bubble.selectText)
             interactions.menuItems = { [weak self, weak block] type in
-                guard let self, let message = self.message else { return .complete() }
-                let layout: ChatDrawnSelectableText?
-                if let combined = self.appUpdateCombinedSelection() {
-                    layout = combined
-                } else if let block, block.hasSelectText {
-                    layout = block
-                } else {
-                    layout = self.menuTextLayout()
-                }
-                return chatMenuItems(for: message, entry: self.entry, textLayout: (layout, type), chatInteraction: self.chatInteraction)
+                self?.bodyMenu(type, self?.appUpdateCombinedSelection() ?? (block?.hasSelectText == true ? block : self?.menuTextLayout())) ?? .complete()
             }
             blocks.append((text.frame, block))
         }
@@ -1096,10 +1082,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         }
         richBlocksNext[id] = (entry, block)
         blockInteractions.menuItems = { [weak self, weak block] type in
-            guard let self, let message = self.message else { return .complete() }
-            let layout: ChatDrawnSelectableText?
-            if let block, block.hasSelectText { layout = block } else { layout = self.menuTextLayout() }
-            return chatMenuItems(for: message, entry: self.entry, textLayout: (layout, type), chatInteraction: self.chatInteraction)
+            self?.bodyMenu(type, block?.hasSelectText == true ? block : self?.menuTextLayout()) ?? .complete()
         }
         return block
     }

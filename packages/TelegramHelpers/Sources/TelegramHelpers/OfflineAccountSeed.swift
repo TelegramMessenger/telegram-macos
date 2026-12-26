@@ -28,8 +28,12 @@ public enum OfflineAccountSeed {
             subscriber.putCompletion()
             return EmptyDisposable
         } |> runOn(Queue.concurrentDefaultQueue())
+        let firstHoles = account.postbox.seedConfiguration.initializeChatListWithHole
         let populate = account.postbox.transaction { transaction -> Void in
             OfflineAccountSeed.populate(transaction: transaction, isTesting: account.testingEnvironment, fixtures: fixtures, folder: folder, pixelSize: pixelSize)
+            for (groupId, hole) in [(PeerGroupId.root, firstHoles.topLevel), (Namespaces.PeerGroup.archive, firstHoles.groups)] {
+                if let hole { transaction.replaceChatListHole(groupId: groupId, index: hole.index, hole: nil) }
+            }
         }
         let switchAccount = accountManager.transaction { transaction -> Void in
             transaction.updateRecord(account.id, { _ in
@@ -91,7 +95,7 @@ public enum OfflineAccountSeed {
             var config = AppConfiguration.defaultValue
             config.data = .dictionary(["wallet_available": .bool(true), "news_feed": .string("enabled")])
             transaction.updatePreferencesEntry(key: PreferencesKeys.appConfiguration) { _ in PreferencesEntry(config) }
-            let folders = [(2, "People", ChatListFilterPeerCategories.nonContacts), (3, "Groups", .groups)].map { id, title, kind in
+            let folders = [(2, "People", [ChatListFilterPeerCategories.contacts, .nonContacts]), (3, "Groups", .groups)].map { id, title, kind in
                 ChatListFilter.filter(id: Int32(id), title: ChatFolderTitle(text: title, entities: [], enableAnimations: false), emoticon: nil, data: ChatListFilterData(
                     isShared: false, hasSharedLinks: false, categories: kind, excludeMuted: false, excludeRead: false, excludeArchived: true, includePeers: ChatListFilterIncludePeers(), excludePeers: [], color: nil))
             }
@@ -110,9 +114,9 @@ public enum OfflineAccountSeed {
 
         let now = Int32(Date().timeIntervalSince1970)
         var messages: [StoreMessage] = []
-        func add(_ text: String, media: [Media], tags: MessageTags, incoming: Bool) {
+        func add(_ text: String, media: [Media], tags: MessageTags, incoming: Bool, entities: [MessageTextEntity] = []) {
             let id = Int32(messages.count + 1)
-            messages.append(StoreMessage(id: MessageId(peerId: friendId, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: now - 3600 + id * 60, flags: incoming ? [.Incoming] : [], tags: tags, globalTags: [], localTags: [], forwardInfo: nil, authorId: incoming ? friendId : selfId, text: text, attributes: [], media: media))
+            messages.append(StoreMessage(id: MessageId(peerId: friendId, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: now - 3600 + id * 60, flags: incoming ? [.Incoming] : [], tags: tags, globalTags: [], localTags: [], forwardInfo: nil, authorId: incoming ? friendId : selfId, text: text, attributes: entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)], media: media))
         }
         func size(_ name: String) -> Int {
             return ((try? FileManager.default.attributesOfItem(atPath: fixtures + "/" + name))?[.size] as? NSNumber)?.intValue ?? 0
@@ -142,7 +146,8 @@ public enum OfflineAccountSeed {
             add("", media: [TelegramMediaMap(latitude: 37.7749, longitude: -122.4194, heading: nil, accuracyRadius: nil, venue: nil)], tags: [], incoming: true)
             add("", media: [TelegramMediaMap(latitude: 48.8584, longitude: 2.2945, heading: nil, accuracyRadius: nil, venue: MapVenue(title: "Eiffel Tower", address: "Champ de Mars, Paris", provider: nil, id: nil, type: nil))], tags: [], incoming: false)
         }
-        add("That's all", media: [], tags: [], incoming: false)
+        add("the album is on example.org/trip with code 4815", media: [], tags: [], incoming: false,
+            entities: [MessageTextEntity(range: 0 ..< 9, type: .TextUrl(url: "https://example.org/album")), MessageTextEntity(range: 16 ..< 32, type: .Url), MessageTextEntity(range: 43 ..< 47, type: .Code)])
         let _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
         transaction.closeHistoryRange(peerId: friendId, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
         if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_SEARCH"] == "1", let entry = CodableEntry(RecentPeerItem(rating: 0.0)) {
@@ -162,9 +167,6 @@ public enum OfflineAccountSeed {
             transaction.updatePeerChatListInclusion(selfId, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
             let _ = transaction.addMessages(saved, location: .UpperHistoryBlock)
             transaction.closeHistoryRange(peerId: selfId, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
-        }
-        for hole in transaction.allChatListHoles(groupId: .root) {
-            transaction.replaceChatListHole(groupId: .root, index: hole.index, hole: nil)
         }
         populateGroup(transaction: transaction, timestamp: now)
         populateChannel(transaction: transaction, timestamp: now)
@@ -227,10 +229,19 @@ public enum OfflineAccountSeed {
         transaction.replaceOrderedItemListItems(collectionId: Namespaces.OrderedItemList.CloudRecentGifs, items: [8_830_001, 8_830_002].map(savedGif).compactMap(recent))
     }
 
+    static func storeMembers(of id: PeerId, about: String, transaction: Transaction, timestamp: Int32) {
+        let members: [GroupParticipant] = [.creator(id: selfId, rank: nil), .admin(id: friendId, invitedBy: selfId, invitedAt: timestamp - 7200, rank: nil),
+                                           .member(id: secondFriendId, invitedBy: friendId, invitedAt: timestamp - 3600, rank: nil)]
+        transaction.updatePeerCachedData(peerIds: [id]) { _, _ in CachedGroupData().withUpdatedAbout(about).withUpdatedParticipants(CachedGroupParticipants(participants: members, version: 0)) }
+    }
+
     private static func populateGroup(transaction: Transaction, timestamp: Int32) {
         let group = TelegramGroup(id: groupId, title: "Lab Group", photo: [], participantCount: 3, role: .creator(rank: nil), membership: .Member, flags: [],
-                                  defaultBannedRights: nil, migrationReference: nil, creationDate: timestamp - 7200, version: 0)
+                                  defaultBannedRights: .init(flags: [], untilDate: .max), migrationReference: nil, creationDate: timestamp - 7200, version: 0)
         transaction.updatePeersInternal([user(secondFriendId, "Bob", "Marley"), group], update: { _, updated in updated })
+        transaction.replaceContactPeerIds([friendId, secondFriendId])
+        transaction.updatePeerCachedData(peerIds: [friendId]) { _, _ in CachedUserData().withUpdatedAbout("Keeps the rig calibrated") }
+        storeMembers(of: groupId, about: "Everybody who works in the lab", transaction: transaction, timestamp: timestamp)
         transaction.updatePeerChatListInclusion(groupId, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
         let waveform = Data((0 ..< 63).map { UInt8(truncatingIfNeeded: $0 &* 37 &+ 11) })
         let voice = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 9_101), partialReference: nil, resource: LocalFileMediaResource(fileId: 9_101),
@@ -282,6 +293,9 @@ public enum OfflineAccountSeed {
                                       backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil,
                                       subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
         transaction.updatePeersInternal([channel], update: { _, updated in updated })
+        transaction.updatePeerCachedData(peerIds: [channelId]) { _, _ in
+            CachedChannelData().withUpdatedAbout("Results from the lab").withUpdatedParticipantsSummary(.init(memberCount: 1_250, adminCount: nil, bannedCount: nil, kickedCount: nil))
+        }
         transaction.updatePeerChatListInclusion(channelId, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
         let posts: [(String, Int32)] = [("The rig is calibrated, results tomorrow", 0), ("Results are in: every sample passed", 1_234)]
         let messages = posts.enumerated().map { index, post -> StoreMessage in
@@ -342,9 +356,6 @@ public enum OfflineAccountSeed {
             transaction.closeHistoryRange(peerId: peer.id, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
         }
         _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
-        for hole in transaction.allChatListHoles(groupId: Namespaces.PeerGroup.archive) {
-            transaction.replaceChatListHole(groupId: Namespaces.PeerGroup.archive, index: hole.index, hole: nil)
-        }
     }
 }
 #endif

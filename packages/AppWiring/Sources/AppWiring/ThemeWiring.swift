@@ -1,4 +1,4 @@
-import ChatInputText; import ChatListUI
+import ChatListUI
 import ColorPalette
 import DataUsageUI
 import FeatureNavigation
@@ -106,28 +106,30 @@ public enum AppTheme {
         }
     }
 
-    private static func nativeLink(_ value: Any) -> Any {
-        if let markdown = value as? LoomMarkdownLink { return inAppLink.callback(markdown.target, { _ in }) }
-        guard let target = value as? String else { return value }
-        if LoomText.isValidEmail(target) || URL(string: target)?.scheme?.isEmpty == false { return inAppLink.external(link: target, false) }
-        return inAppLink.callback(target, { _ in })
-    }
-
     public static func context(_ theme: LoomTheme, libraries: LoomLibraries) -> LoomUIContext {
         var context = LoomUIContext(theme: theme, localize: AppScreenUpdates.localized)
         context.libraries = libraries
         context.hostTextFields()
         context.format = { AppScreenUpdates.string($0) == nil ? Value.localized($0, $1) : nil }
-        context.copyText = { LoomView.copyTextToPasteboard($0) }
-        context.textMenu = { $0.showTextMenu($1, nativeLink: nativeLink) }
-        context.copyAttributedText = { text in
-            let (copy, rtf) = ChatAttributedTextValue.legacy(text) { LinkHooks.shared.copiedLinkURL(nativeLink($0)) }
-            return copyToClipboard(copy.state, rtf: rtf)
-        }
+        context.connectLinks()
         return context
     }
 
+    public static func installHostFonts() {
+        func install(_ fonts: LoomFontFamily) { LoomTextMetrics.setHostFonts { fonts.font($0, weight: $1) } }
+        install(presentation.fonts)
+        _ = presentationThemeSignal.start(next: { install($0.fonts) })
+    }
+
+    private static let tintsGlass: Void = {
+        LoomGlassSetup.baseTint = { theme, appearance in
+            let forced: ColorPalette? = appearance == "dark" ? darkPalette : appearance == "light" ? whitePalette : nil
+            return forced?.background.cgColor ?? theme.color(ColorRef(.string("background")), default: "background")
+        }
+    }()
+
     public static func loomTheme(_ presentation: TelegramPresentationTheme, images host: TelegramLoomImages.Host = images(), bundledIcons: Bool = false) -> LoomTheme {
+        _ = tintsGlass
         let colors = presentation.colors
         let imageScale = System.backingScale
         let resolve = TelegramLoomImages.resolver(presentation, host: host)

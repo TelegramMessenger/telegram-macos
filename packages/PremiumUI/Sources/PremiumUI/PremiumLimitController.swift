@@ -5,23 +5,23 @@ import LoomCore
 import TelegramContext
 
 extension PremiumLimitController.LimitType {
-    private var spec: (subsource: PremiumLogEventsSource.Subsource, def: KeyPath<PremiumLimitConfig, Int>?, prem: KeyPath<PremiumLimitConfig, Int>?) {
+    private var spec: (subsource: PremiumLogEventsSource.Subsource, limit: PremiumLimit?) {
         switch self {
-        case .pin: return (.dialog_pinned, \.dialog_pinned_limit_default, \.dialog_pinned_limit_premium)
-        case .pinInArchive: return (.dialogs_folder_pinned, \.dialogs_folder_pinned_limit_default, \.dialogs_folder_pinned_limit_premium)
-        case .savedGifs: return (.saved_gifs, \.saved_gifs_limit_default, \.saved_gifs_limit_premium)
-        case .publicLink: return (.channels_public, \.channels_public_limit_default, \.channels_public_limit_premium)
-        case .folders: return (.dialog_filters, \.dialog_filters_limit_default, \.dialog_filters_limit_premium)
-        case .faveStickers: return (.stickers_faved, \.stickers_faved_limit_default, \.stickers_faved_limit_premium)
-        case .chatInFolders: return (.dialog_filters_chats, \.dialog_filters_chats_limit_default, \.dialog_filters_chats_limit_premium)
-        case .pinInFolders: return (.dialog_filters_pinned, \.dialog_filters_pinned_limit_default, \.dialog_filters_pinned_limit_premium)
-        case .channels: return (.channels, \.channels_limit_default, \.channels_limit_premium)
-        case .caption: return (.caption_length, \.caption_length_limit_default, \.caption_length_limit_premium)
-        case .about: return (.about, \.about_length_limit_default, \.about_length_limit_premium)
-        case .accounts: return (.accounts, nil, nil)
-        case .sharedFolders: return (.communities_joined, \.communities_joined_limit_default, \.communities_joined_limit_premium)
-        case .sharedInvites: return (.community_invites, \.community_invites_limit_default, \.community_invites_limit_premium)
-        case .uploadFile: return (.upload_max_fileparts, \.upload_max_fileparts_default, \.upload_max_fileparts_premium)
+        case .pin: return (.dialog_pinned, .pinnedChats)
+        case .pinInArchive: return (.dialogs_folder_pinned, .archivedPinnedChats)
+        case .savedGifs: return (.saved_gifs, .savedGifs)
+        case .publicLink: return (.channels_public, .publicLinks)
+        case .folders: return (.dialog_filters, .folders)
+        case .faveStickers: return (.stickers_faved, .favoriteStickers)
+        case .chatInFolders: return (.dialog_filters_chats, .folderChats)
+        case .pinInFolders: return (.dialog_filters_pinned, .folderChats)
+        case .channels: return (.channels, .channels)
+        case .caption: return (.caption_length, .captionLength)
+        case .about: return (.about, .aboutLength)
+        case .accounts: return (.accounts, nil)
+        case .sharedFolders: return (.communities_joined, .sharedFolders)
+        case .sharedInvites: return (.community_invites, .folderLinks)
+        case .uploadFile: return (.upload_max_fileparts, .uploadBytes)
         }
     }
 
@@ -29,8 +29,8 @@ extension PremiumLimitController.LimitType {
     var subsource: PremiumLogEventsSource.Subsource { spec.subsource }
 
     func rawLimits(_ limits: PremiumLimitConfig) -> (free: Int, premium: Int) {
-        if case .accounts = self { return (normalAccountsLimit, normalAccountsLimit + 1) }
-        return (limits[keyPath: spec.def!], limits[keyPath: spec.prem!])
+        guard let limit = spec.limit else { return (normalAccountsLimit, normalAccountsLimit + 1) }
+        return (limits.value(limit, premium: false), limits.value(limit, premium: true))
     }
 
     var suppliedCount: Int? {

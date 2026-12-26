@@ -227,6 +227,19 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
         XCTAssertEqual(small.sourceSize, upright.sourceSize)
     }
 
+    func testAPictureOfATurnedFilmStandsLikeItsFirstFrame() throws {
+        let client = client()
+        for matrix in [[1, 0, 0, 1], [0, 1, -1, 0], [-1, 0, 0, -1], [0, -1, 1, 0]] as [[Int32]] {
+            let film = Self.turned(Self.tone, matrix), stream = try open(film, in: client)
+            let picture = try XCTUnwrap(try picture(stream)?.image(info: stream.info, maximumSize: CGSize(width: 320, height: 320)))
+            let first = try firstFrame(film, 320, 320, in: client).image
+            stream.close()
+            XCTAssertEqual([picture.width, picture.height], [first.width, first.height])
+            let pairs = zip(try XCTUnwrap(picture.pixels).premultipliedRGBA, try XCTUnwrap(first.pixels).premultipliedRGBA)
+            XCTAssertLessThan(pairs.reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) } / (picture.width * picture.height * 4), 3, "\(matrix)")
+        }
+    }
+
     func testSoundOfEveryKindComesInOneFormat() throws {
         let client = client()
         for (name, length, loudness) in [("tone.mp4", 177_152, 2035.0), ("tone.mp3", 44_100, 1945.2), ("voice.ogg", 132_300, 2020.1), ("flac.mp4", 132_300, 98.3),

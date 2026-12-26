@@ -97,7 +97,6 @@ public enum ChatHistoryLink {
     public static var executeLink: ((Any, AnalyticsContext?) -> Void)!
     public static var executeTrackedMessageLink: ((Any, @escaping (EngineFeedAction) -> Void) -> Void)?
     public static var detectedLinks: ((String, [MessageTextEntityType], Bool, (any AccountContextProtocol)?, OpenInfo?, ((String) -> Void)?, ((String) -> Void)?, ((ProxyServerSettings) -> Void)?, Bool) -> [(range: NSRange, value: Any)])!
-    public static var copyText: ((LinkType) -> String)!
 
     public static func peerInfo(link: String, peerId: PeerId, action: ChatInitialAction?, openChat: Bool, postId: Int32?, callback: @escaping OpenInfo) -> Any {
         peerInfoLink(link, peerId, action, openChat, postId, callback)
@@ -124,7 +123,7 @@ public enum ChatHistoryLink {
         detectedLinks(text, type, onlyInApp, context, openInfo, hashtag, command, applyProxy, dotInMention)
     }
 
-    public static func copyContextText(from type: LinkType) -> String { copyText(type) }
+    public static func copyContextText(from type: LinkType) -> String { (LinkHooks.executor as? TextViewInteractions)?.localizeLinkCopy(type) ?? "" }
 }
 
 @available(macOS 10.15, *)

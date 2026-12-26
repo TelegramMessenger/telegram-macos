@@ -43,16 +43,8 @@ final class SkinToolFlowTests: XCTestCase {
         skins = TelegramSkins()
         let service = HeadlessIsolatedHelpers.service(.loomCompile) { request, _ in LoomCompileService.answer(request) }
         skins.compiler = LoomCompilerClient { service }
-        skins.install(LoomScreenResolver(directory: root.appendingPathComponent("Loom", isDirectory: true), prelude: LoomPrelude.telegram), makeImage: straightImage)
+        skins.install(LoomScreenResolver(directory: root.appendingPathComponent("Loom", isDirectory: true), prelude: LoomPrelude.telegram))
         drafts = try DeveloperDirectory.privateFolder(root.appendingPathComponent("Drafts", isDirectory: true))
-    }
-
-    private func straightImage(width: Int, height: Int, bytes: Data) -> LoomPixelImage? {
-        #if os(macOS)
-        return PlatformImage.straightRGBA(width: width, height: height, bytes: bytes)
-        #else
-        return LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: [UInt8](bytes))
-        #endif
     }
 
     override func tearDownWithError() throws {

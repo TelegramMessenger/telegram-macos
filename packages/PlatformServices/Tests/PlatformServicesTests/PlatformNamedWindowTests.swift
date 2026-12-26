@@ -2,7 +2,6 @@ import XCTest
 @testable import PlatformServices
 
 final class PlatformNamedWindowTests: HeadlessWindowTestCase {
-
     private func has(_ name: String) -> Bool {
         Platform.current.application.hasWindow(named: name)
     }

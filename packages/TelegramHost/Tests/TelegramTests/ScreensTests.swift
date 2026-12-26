@@ -1,3 +1,4 @@
+import BuildConfig
 import Foundation
 import PeerInfoUI
 import PlatformServices
@@ -515,6 +516,31 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(try page(shows: title).contains("Log in by phone number"))
     }
 
+    func testARequestedKeyIsTakenAtTheNextStartAndTheAccountStays() throws {
+        func opened() throws { XCTAssertTrue(try page("--sample", folder.path, "--open", "settings.notifications", shows: "Private Chats").contains("Show Message Text")) }
+        func accounts() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: folder.path + "/root").filter { $0.hasPrefix("account-") }.sorted() }
+        func stored() throws -> (AppEncryptionParameters, DeviceSpecificEncryptionParameters) {
+            let key = try DatabaseKey.open(in: folder.appendingPathComponent("root"), secrets: Platform.current.secrets) { _ in }.key
+            return (key, try XCTUnwrap(key.decrypt()))
+        }
+        try opened()
+        let (key, old) = try stored(), kept = try accounts()
+        XCTAssertFalse(kept.isEmpty)
+        var update: String?
+        AppEncryptionParameters.setTransactionResolver { update }
+        defer { AppEncryptionParameters.setTransactionResolver { nil } }
+        XCTAssertTrue(key.change(AppEncryptionParameters.defaultKey(), requestingRotation: true) { update = $0; return true })
+        XCTAssertTrue(key.rotationRequested())
+        for _ in 0 ..< 2 {
+            try opened()
+            let (key, new) = try stored()
+            XCTAssertNotEqual(new.key, old.key)
+            XCTAssertNil(new.previousKey)
+            XCTAssertFalse(key.rotationRequested())
+            XCTAssertEqual(try accounts(), kept)
+        }
+    }
+
     func testAnOpenedAccountShowsItsSettings() throws {
         for _ in 0 ..< 2 {
             XCTAssertTrue(try page("--sample", folder.path, "--open", "settings.notifications", shows: "Private Chats").contains("Show Message Text"))
@@ -604,5 +630,9 @@ final class ScreensTests: XCTestCase {
         let after = try accent(capture())
         XCTAssertEqual(after.label, before.label)
         XCTAssertTrue(after.selected, "The chosen wallpaper must be selected after a new app process")
+    }
+
+    func testAClickOnALinkInAMessageAsksAndNamesItsAddress() throws {
+        _ = try page("--sample", folder.path, "--open", "chat.screen", "--peer", "7770002", "--wait", "10", "--click", "535,562", "--wait", "3", shows: "Do you want to open \"https://example.org/album\"?")
     }
 }

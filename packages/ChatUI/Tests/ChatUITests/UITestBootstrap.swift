@@ -3,7 +3,6 @@ import CoreAudio
 import LoomAppKit
 #else
 import LoomNavigation
-import ThemeTestSupport
 import XCTest
 #endif
 import Foundation
@@ -15,6 +14,7 @@ import PlatformServices
 import ColorPalette
 import ThemeSettings
 import TelegramTheme
+import ThemeTestSupport
 import ChatUI
 @testable import InputDataUI
 @testable import LockdownMode

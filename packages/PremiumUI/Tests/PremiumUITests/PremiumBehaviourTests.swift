@@ -94,10 +94,10 @@ final class PremiumBehaviourTests: XCTestCase {
         let rows: [(PremiumLimitController.LimitType, PremiumLogEventsSource.Subsource, Int, Int, Int?)] = [
             (.pin, .dialog_pinned, 5, 10, nil),
             (.pinInArchive, .dialogs_folder_pinned, 100, 200, nil),
-            (.savedGifs, .saved_gifs, 25, 200, nil),
-            (.publicLink, .channels_public, 5, 10, nil),
-            (.folders, .dialog_filters, 10, 20, nil),
-            (.faveStickers, .stickers_faved, 5, 200, nil),
+            (.savedGifs, .saved_gifs, 200, 400, nil),
+            (.publicLink, .channels_public, 10, 20, nil),
+            (.folders, .dialog_filters, 10, 30, nil),
+            (.faveStickers, .stickers_faved, 5, 10, nil),
             (.chatInFolders, .dialog_filters_chats, 100, 200, nil),
             (.pinInFolders(.root), .dialog_filters_pinned, 100, 200, nil),
             (.channels, .channels, 500, 1000, nil),
@@ -106,7 +106,7 @@ final class PremiumBehaviourTests: XCTestCase {
             (.accounts(2), .accounts, 3, 4, 2),
             (.sharedFolders, .communities_joined, 2, 20, nil),
             (.sharedInvites, .community_invites, 3, 100, nil),
-            (.uploadFile(1_000_000_000), .upload_max_fileparts, limits.upload_max_fileparts_default, limits.upload_max_fileparts_premium, 1_000_000_000),
+            (.uploadFile(1_000_000_000), .upload_max_fileparts, limits.value(.uploadBytes, premium: false), limits.value(.uploadBytes, premium: true), 1_000_000_000),
         ]
         for (type, sub, rawFree, rawPrem, supplied) in rows {
             XCTAssertEqual(type.subsource, sub)

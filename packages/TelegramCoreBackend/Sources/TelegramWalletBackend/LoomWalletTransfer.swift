@@ -176,7 +176,7 @@ extension LoomAppDataAccountBackend {
             host.configure(config)
             host.receive(state)
         }))
-        let unsubscribe = host.subscribe { [weak host, avatar = hooks.avatarName] in
+        let unsubscribe = host.subscribe { [weak host] in
             guard let host, var record = fields else { return }
             let draft = host.draftInput, fees = host.feeInput, visual = host.draftAppearance
             let peer = visual.peer, address = host.address
@@ -188,7 +188,7 @@ extension LoomAppDataAccountBackend {
             record["rateObservationTime"] = .double(visual.time)
             record["recipient"] = peer == nil && (address ?? "").isEmpty ? .null : [
                 "hasPeer": .bool(peer != nil), "peerId": peer.map { .peerKey($0.id) } ?? .null,
-                "avatar": .string(peer.map { avatar($0.id) } ?? ""), "name": .string(visual.title),
+                "avatar": .string(peer?.id.avatarName ?? ""), "name": .string(visual.title),
                 "username": .string(peer?.addressName ?? ""), "address": .string(address ?? ""),
                 "fontFamily": .string(visual.family), "scale": .double(visual.scale)]
             record["amount"] = .integer(draft.amount)

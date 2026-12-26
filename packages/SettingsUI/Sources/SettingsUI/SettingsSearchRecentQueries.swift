@@ -33,13 +33,6 @@ extension TelegramEngine {
         }).start()
     }
 
-    public func clearRecentSettingsSearchItems() {
-        let postbox = account.postbox
-        let _ = (postbox.transaction { transaction -> Void in
-            transaction.replaceOrderedItemListItems(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems, items: [])
-        }).start()
-    }
-
     func settingsSearchRecentItems() -> Signal<[SettingsSearchableItemId], NoError> {
         let postbox = account.postbox
         return postbox.combinedView(keys: [.orderedItemList(id: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems)])

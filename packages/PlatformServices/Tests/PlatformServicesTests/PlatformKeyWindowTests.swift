@@ -22,7 +22,6 @@ class HeadlessWindowTestCase: XCTestCase {
 }
 
 final class PlatformKeyWindowTests: HeadlessWindowTestCase {
-
     private var key: AnyObject? { Platform.current.application.keyWindow }
 
     func testNoWindowIsKeyUntilOneBecomesKey() {

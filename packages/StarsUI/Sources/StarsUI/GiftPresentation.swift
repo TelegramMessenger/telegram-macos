@@ -168,7 +168,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomGiftDetails {
             (gift, source) = (profile.gift, .quickLook(peer, unique))
             purpose = profileGiftPurpose(profile, sender: profile.fromPeer, refunded: profile.isRefunded)
             pinnedInfo = profile.reference.map { .init(pinnedInfo: profile.pinnedToTop, reference: $0) }
-        } else if let value: StarGift = arguments.native("gift"), let origin: StarGiftNftSource = arguments.native("source") {
+        } else if let value: StarGift = arguments.native("gift"), let origin: StarGiftNftSource = arguments.native("source") ?? value.unique.map({ .quickLook(nil, $0) }) {
             (gift, source) = (value, origin)
         } else {
             return nil
@@ -590,7 +590,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomGiftDetails {
     public func applyUpgrade(_ converted: ProfileGiftsContext.State.StarGift, reference: StarGiftReference) {
         updateState { current in
             current.gift = converted.gift
-            current.purpose = .starGift(
+            current.purpose = .starGift(.init(
                 gift: converted.gift, convertStars: converted.convertStars, text: converted.text, entities: converted.entities,
                 nameHidden: converted.nameHidden, savedToProfile: converted.savedToProfile, converted: true, fromProfile: false,
                 upgraded: true, prepaidUpgradeHash: nil, transferStars: converted.transferStars, canExportDate: converted.canExportDate,
@@ -598,7 +598,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomGiftDetails {
                 canResaleDate: converted.canResaleDate, dropOriginalDetailsStars: converted.dropOriginalDetailsStars,
                 canUpgrade: converted.canUpgrade, number: converted.number, isRefunded: false, canCraftAt: converted.canCraftAt,
                 craftChancePermille: converted.gift.unique?.craftChancePermille, upgradeStars: nil
-            )
+            ))
             current.canUpgradeNext = true
             current.converted = true
             current.upgradeForm = nil

@@ -13,12 +13,10 @@ import TelegramThemeShare
 #else
 import AppWiring
 import ChatListUI
-import PrivateCallScreen
 import TelegramContext
 import TelegramMedia
 import FeatureScreensUI
 import TelegramCallsCore
-import GroupCallScreenUI
 import TelegramUtils
 import WebAppUI
 import InputDataUI
@@ -103,10 +101,6 @@ final class SharedAccountContext: SharedAccountContextBase {
             setupAccount(account)
             #else
             setupMedia(account)
-            #endif
-        }, closed: { [weak self] id in
-            #if !SHARE
-            self?.accountClosed(id)
             #endif
         }, upgrading: { progress, _ in displayUpgradeProgress(progress) }, cleanup: {
             managedCleanupAccounts(networkArguments: networkArguments, accountManager: accountManager, rootPath: rootPath, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptionParameters: encryptionParameters)

@@ -187,11 +187,11 @@ public final class MainPanes<Context: AppAccountContext> {
             return .invoked
         }
         on(.Slash, .command) { LoomScreens.open("settings.shortcuts", context: context, presentation: .push); return .invoked }
-        let digits: [KeyboardKey] = [.One, .Two, .Three, .Four, .Five, .Six, .Seven, .Eight, .Nine]
-        for (index, key) in (digits + [.Minus]).enumerated() {
-            on(key, [.command, .option]) { [weak shell] in shell?.openChat(index, force: true); return .invoked }
+        for (index, key) in [KeyboardKey.One, .Two, .Three, .Four, .Five, .Six, .Seven, .Eight, .Nine, .Minus].enumerated() {
+            window.set(key, key == .Minus ? [.command, .option] : .command, with: self) { [weak shell] event in
+                shell?.openChat(index, force: event.modifiers.contains(.option)); return .invoked
+            }
             guard key != .Minus else { continue }
-            on(key, .command) { [weak shell] in shell?.openChat(index); return .invoked }
             on(key, .control) {
                 _ = (context.sharedContext.activeAccounts |> take(1) |> deliverOnMainQueue).start(next: { value in
                     if !value.accounts.isEmpty { context.sharedContext.switchToAccount(id: value.accounts[min(index, value.accounts.count - 1)].0, action: nil) }

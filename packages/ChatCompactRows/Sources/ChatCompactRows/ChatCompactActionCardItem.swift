@@ -178,16 +178,16 @@ public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomG
             if data.gift.flags.contains(.isBurned) {
                 LoomAppUI.toast(L.chatService.giftUsedForCrafting, for: context.window)
             } else {
-                ChatNavigationHooks.shared.showCollectibleGift(context, data.gift, nil, nil, false, nil)
+                showCollectibleGift(data.gift, context: context)
             }
         case let .wallpaper(data, telegram, forBoth):
             if data.isIncoming {
                 if forBoth, data.installed?.isBasicallyEqual(to: telegram) == true {
                     _ = context.engine.themes.revertChatWallpaper(peerId: message.id.peerId).start()
                 } else {
-                    ChatNavigationHooks.shared.showWallpaperPreview(context, data.wallpaper, message.id, { [weak interaction] in
+                    LoomScreens.present("wallpaper.preview", context: context, native: ["wallpaper": data.wallpaper, "source": WallpaperSource.message(message.id, nil), "complete": { [weak interaction] (_: TelegramWallpaper?) in
                         interaction?.closeChatThemes()
-                    })
+                    }], window: context.window)
                 }
             } else {
                 interaction.setupChatThemes()

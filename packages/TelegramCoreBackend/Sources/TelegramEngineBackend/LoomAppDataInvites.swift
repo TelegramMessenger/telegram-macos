@@ -74,7 +74,7 @@ extension LoomAppDataAccountBackend {
             } ?? .single([])
             let creators = (state.creators ?? []).compactMap { creator in creator.peer.peer.map { LoomAppDataInviteRecords.Creator(peer: $0, count: creator.count) } }
             return joined |> map { joined in
-                let value = LoomAppDataInviteRecords.inviteLinks(state: state, chat: chat._asPeer(), creator: creator?._asPeer(), isAdmin: isAdmin, joined: joined, creators: creators, prefix: prefix, avatar: { records.avatarName($0.id) })
+                let value = LoomAppDataInviteRecords.inviteLinks(state: state, chat: chat._asPeer(), creator: creator?._asPeer(), isAdmin: isAdmin, joined: joined, creators: creators, prefix: prefix, avatar: { $0.id.avatarName })
                 return LoomAppDataUpdate(value, native: joined + creators.map(\.peer))
             }
         }
@@ -96,7 +96,7 @@ extension LoomAppDataAccountBackend {
                     let items = state.importers.compactMap { importer in importer.peer.peer.map { LoomAppDataInviteRecords.Importer(peer: $0, date: importer.date, viaFolder: importer.joinedViaFolderLink) } }
                     return LoomAppDataInviteRecords.Importers(count: state.count, canLoadMore: state.canLoadMore, items: items)
                 }
-                let projected = LoomAppDataInviteRecords.inviteLinkDetails(url: url, invitation: invitation, admin: admin?._asPeer(), joined: pack(joined), requested: pack(requested), isVisible: visibility.isVisible, avatar: { records.avatarName($0.id) })
+                let projected = LoomAppDataInviteRecords.inviteLinkDetails(url: url, invitation: invitation, admin: admin?._asPeer(), joined: pack(joined), requested: pack(requested), isVisible: visibility.isVisible, avatar: { $0.id.avatarName })
                 return LoomAppDataUpdate(projected.value, native: projected.native)
             }
         }

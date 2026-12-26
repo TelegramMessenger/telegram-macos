@@ -1,3 +1,4 @@
+import ChatModeTypes
 import Foundation
 import InputDataUI
 import InputView
@@ -7,13 +8,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 
-public enum NewTodoSourceType: Equatable {
-    case create
-    case edit(Message, taskId: Int32?)
-    case addOption(Message)
-}
-
-public extension NewTodoSourceType {
+public extension ChatTodoSource {
     func modal(_ interaction: any NewPollChatInteraction) -> LoomScreenModal? {
         var state: [String: Value] = [:]
         switch self {

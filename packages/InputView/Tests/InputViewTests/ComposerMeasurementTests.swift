@@ -74,7 +74,7 @@ class ComposerMeasurementTests: XCTestCase {
                 let lm = input.loomLayoutMeasurement(forWidth: width, countLines: true)
                 let reference = ChatInputTextView(frame: NSMakeRect(0, 0, width, 80))
                 reference.attributedText = input.attributedText
-                reference.updateLayout(size: NSMakeSize(width, 80), textHeight: 80, transition: .immediate)
+                reference.updateLayout(size: NSMakeSize(width, 80), textHeight: 80)
                 let refHeight = reference.textHeightForWidth(width + 1) == 0 ? 0 : reference.textHeightForWidth(width)
                 let refLines = reference.loomLayoutMeasurement(forWidth: width, countLines: true).lineCount
                 observed.append((h, lm.lineCount, refHeight, refLines))
@@ -105,13 +105,13 @@ class ComposerMeasurementTests: XCTestCase {
         let input = ChatInputTextView(frame: NSMakeRect(0, 0, width, 80))
         let delegate = MeasureDelegate(input: input, width: width)
         input.delegate = delegate
-        input.updateLayout(size: NSMakeSize(width, 80), textHeight: input.textHeightForWidth(width), transition: .immediate)
+        input.updateLayout(size: NSMakeSize(width, 80), textHeight: input.textHeightForWidth(width))
 
         let draft = ChatTextInputState(inputText: "Quote line\n" + String(repeating: "hello world ", count: 20), selectionRange: 0 ..< 0, attributes: [
             .quote(0 ..< 10, false), .bold(11 ..< 25)
         ])
         input.attributedText = textAttributedStringForStateText(chatInputStateText(draft.inputText, attributes: draft.attributes), fontSize: 13, textColor: .black, accentTextColor: PlatformColor(0x0000ff), spoilersRevealed: false, availableEmojis: [])
-        input.updateLayout(size: NSMakeSize(width, 80), textHeight: input.textHeightForWidth(width), transition: .immediate)
+        input.updateLayout(size: NSMakeSize(width, 80), textHeight: input.textHeightForWidth(width))
         input.selectedRange = NSMakeRange(input.attributedText.length, 0)
 
         for piece in ["a", "b", "c", "\n", "d", " more words to wrap onto another line"] {

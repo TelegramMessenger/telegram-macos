@@ -2,16 +2,13 @@ import Foundation
 import SwiftSignalKit
 import Postbox
 import TelegramCore
-import ColorPalette
 import Colors; import FoundationUtils; import LoomUI; import PlatformServices
-import ThemeSettings
 #if !SHARE
 import AppWiring
 import FeatureScreensUI
 import InputDataUI
 import TelegramMedia
 import TelegramContext
-import TelegramTheme
 import InlineStickerLayer
 import ChatHistoryModel
 import TelegramCallsCore

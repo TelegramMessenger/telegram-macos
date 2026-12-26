@@ -66,7 +66,7 @@ public struct MorphState: Equatable {
     public var values: [Double] { [center.x, center.y, size.width, size.height, roundness, openness].map { Double($0) } }
 }
 
-public struct MorphPlan {
+public struct MorphPlan: Equatable {
     public static let step = 1.0 / 120.0, maximumDuration = 2.0
 
     public let from: MorphState, to: MorphState, duration: Double

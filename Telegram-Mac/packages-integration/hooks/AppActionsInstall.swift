@@ -1,6 +1,5 @@
 import Foundation; import LoomCore; import PlatformServices
 import TelegramMedia
-import AppAnalytics
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -10,7 +9,6 @@ import ChatMessageContent
 import ChatModeTypes
 import InputTextView
 import SettingsUI
-import PremiumUI
 import FeatureScreensUI
 import ChatExportUI
 import GroupCallScreenUI
@@ -26,8 +24,6 @@ import LoomUI
 import InstantPageRendering
 import StoriesUI
 import EntertainmentUI
-import LockdownDialogs
-import AvatarEditorUI
 import WalletUI
 import TelegramTheme
 import TelegramUtils
@@ -90,25 +86,6 @@ func installAppActions() {
     navigation.isEmptyChatController = isEmptyChatPane
     navigation.emptyChatTakesTyping = { PluginMount.emptyPane($0)?.page?.takeTyping() ?? false }
     FeatureNavigationHooks.install(navigation)
-    TelegramSkins.navigate = { account, destination in
-        guard let context = account as? AccountContext, let main = MainShellSession.binding(context.bindings.mainController()) else { return }
-        switch destination {
-        case "story": AppActions.perform(.featureShowStoryCreator, context, (context.window, nil, nil))
-        case "secret": context.composeCreateSecretChat()
-        case "group": context.composeCreateGroup()
-        case "channel": context.composeCreateChannel()
-        case "saved": context.pushChat(context.peerId)
-        case "calls": main.showCalls()
-        case "settings": main.showPreferences()
-        case "news", "newsFeed": main.showNews(inChatPane: destination == "newsFeed")
-        case "contacts": main.showContacts()
-        default: break
-        }
-    }
-    TelegramSkins.hasNews = { account in
-        guard let context = account as? AccountContext, let main = MainShellSession.binding(context.bindings.mainController()) else { return false }
-        return main.hasNewsTab
-    }
     sweepExportStaging()
     installWalletAppActions()
     installPeerInfoAppActions()

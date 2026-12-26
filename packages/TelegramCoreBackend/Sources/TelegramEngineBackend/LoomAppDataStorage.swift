@@ -218,7 +218,6 @@ final class LoomStorageUsageSession {
     func observeScreen(_ call: LoomCall, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
         outerCall = call
         host.configureOuter(call)
-        let avatarName = hooks.avatarName
         let sig = statePromise.get() |> map { s -> (Value, [Peer]) in
             let stats = s.stats, peer = s.peer
             let categories: [Value] = Self.categoryOrder.compactMap { key, id in
@@ -233,7 +232,7 @@ final class LoomStorageUsageSession {
             }
             let value: Value = [
                 "ready": .bool(s.allStats != nil), "headerAppearance": .int(s.appearanceHash),
-                "peer": .string(s.peerId.map { String($0.toInt64()) } ?? ""), "avatar": .string(peer.map { avatarName($0.id) } ?? ""),
+                "peer": .string(s.peerId.map { String($0.toInt64()) } ?? ""), "avatar": .string(peer?.id.avatarName ?? ""),
                 "title": .string(peer.map { PeerDisplayRule.named($0) } ?? ""), "cleared": .bool(s.cleared), "hasStats": .bool(stats != nil),
                 "total": .int(Int(stats.map(Snapshot.totalCount) ?? 0)), "allTotal": .int(Int(s.allStats.map { Snapshot.totalCount($0.totalStats) } ?? 0)),
                 "device": .int(Int(clamping: s.totalDeviceBytes)), "categories": .list(categories),

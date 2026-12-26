@@ -89,7 +89,7 @@ func performFilterMenuAction(_ action: SidebarMenuAction, filter: ChatListFilter
     case .addChats:
         guard let current = data else { return }
         let visibility = HiddenChatsContext.context(for: context.account).current
-        let limits = context.premiumLimits, limit = context.isPremium ? limits.dialog_filters_chats_limit_premium : limits.dialog_filters_chats_limit_default
+        let limit = context.limit(.folderChats)
         let selected = Set(current.includePeers.peers.filter(visibility.allowsActivity)), pickerLimit = max(limit - (current.includePeers.peers.count - selected.count), 1)
         environment.selectPeers(defaultSelectedIds: selected, categories: [], limit: pickerLimit, limitReachedText: L.chatList.filterIncludeLimitReachedNew(limit)) { peerIds in
             context.engine.peers.updateChatListFiltersInteractively { filters in

@@ -89,8 +89,7 @@ class BuildTests(unittest.TestCase):
         self.built.clear()
         build.tracked.cache_clear()
         with contextlib.redirect_stdout(io.StringIO()):
-            build.build_helpers(4, self.ready)
-            build.place_helpers(self.output, self.ready)
+            build.build_helpers(self.output, 4, self.ready)
         return self.built
 
     def check(self):

@@ -301,10 +301,9 @@ public enum AppLibrary {
         accountAction("account.add") { context, _, _ in context.sharedContext.beginNewAuth(testingEnvironment: Platform.current.input.currentEvent?.modifiers.contains(.command) == true) }
         accountAction("account.logout") { context, _, _ in
             _ = logoutFromAccount(id: context.account.id, accountManager: context.sharedContext.accountManager, alreadyLoggedOutRemotely: false).start()
-            FastSettings.clear_uuid(context.account.id.int64)
         }
         accountSource("account.canAdd") { context, _, _, update in
-            let disposable = (context.sharedContext.activeAccountsWithInfo |> deliverOnMainQueue).start(next: { update(.bool($0.accounts.count < 3)) })
+            let disposable = (context.sharedContext.activeAccountsWithInfo |> deliverOnMainQueue).start(next: { update(.bool(canAddAccount(count: $0.accounts.count, premium: $0.accounts.contains { $0.peer.isPremium }))) })
             return { disposable.dispose() }
         }
         libraries.implementAsync("account.logoutWarning") { _, call in
