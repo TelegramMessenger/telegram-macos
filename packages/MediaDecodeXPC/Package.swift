@@ -5,7 +5,7 @@ import Foundation
 #if os(macOS)
 let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 let macPackages: [Package.Dependency] = [.package(name: "PlatformMac", path: "../PlatformMac")]
-let macFrames: [Target.Dependency] = ["IsolatedBulk", "MacVideoPixels"].map { .product(name: $0, package: "PlatformMac") }
+let macFrames: [Target.Dependency] = ["IsolatedBulk", "MacVideoPixels"].map { .product(name: $0, package: "PlatformMac", condition: .when(platforms: [.macOS])) }
 #else
 let portableOnly = true
 let macPackages: [Package.Dependency] = []

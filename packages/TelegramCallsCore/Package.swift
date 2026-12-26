@@ -38,7 +38,7 @@ let engineLinks: [LinkerSetting] = [
 ]
 
 #if os(macOS)
-let isMac = true
+let isMac = ProcessInfo.processInfo.environment["LOOM_ANDROID_HOST"] == nil
 let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
 let isMac = false
@@ -54,7 +54,7 @@ let mediaHeaders = coreXprojects.appendingPathComponent("../packages/CallsMediaI
 let engineSettings: [CXXSetting] = [.unsafeFlags((engineHeaders.map { "\(tgcalls)/\($0)" } + [conferenceHeaders, mediaHeaders]).map { "-I" + $0 })] + engineDefines.map { .define($0, to: "1") }
     + [.define("WEBRTC_MAC", to: "1", .when(platforms: [.macOS])), .define("WEBRTC_LINUX", to: "1", .when(platforms: [.linux]))]
 let macOnly: [Target.Dependency] = linksLibrary ? [] : [.product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: .when(platforms: [.macOS]))]
-let libraryLinks: [LinkerSetting] = [.linkedLibrary("call_engine")] + (callsLibrary.isEmpty ? [] : [
+let libraryLinks: [LinkerSetting] = [.linkedLibrary("call_engine", .when(platforms: [.macOS, .linux, .windows]))] + (callsLibrary.isEmpty ? [] : [
     .unsafeFlags(["-L" + callsLibrary]), .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", callsLibrary], .when(platforms: [.linux, .macOS])),
 ])
 let engineTargets: [Target] = [

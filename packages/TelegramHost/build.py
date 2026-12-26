@@ -143,10 +143,10 @@ def fingerprint(sources, version, package, name):
         return ""
 
 
-def fingerprints():
+def fingerprints(sources=None):
     UNRECORDED.clear()
     os.environ["CLIENT_CALLS_LIBRARY"] = (CALL_ENGINE / architecture() / "lib").as_posix()
-    sources, version = LinkedSources(), run("swift", "--version", output=subprocess.PIPE)
+    sources, version = sources or LinkedSources(), run("swift", "--version", output=subprocess.PIPE)
     sources.ask_together(ROOT / "packages" / package for package in HELPERS)
     return {(package, name): fingerprint(sources, version, package, name) for package, names in HELPERS.items() for name in names}
 
@@ -165,14 +165,30 @@ def build_helper(package, name, ready, jobs):
         shutil.rmtree(ready)
     stamp.begin(ready)
     shutil.copy2(built / PROGRAM(name), ready)
-    for resources in [*built.glob("*.bundle"), *built.glob("*.resources")] if SYSTEM == "Windows" else ():
+    for resources in resource_bundles(built) if SYSTEM == "Windows" else ():
         shutil.copytree(resources, ready / resources.name)
+    return built
+
+
+def resource_bundles(folder):
+    return [file for pattern in ("*.bundle", "*.resources") for file in folder.glob(pattern) if file.is_dir()]
+
+
+def bundle_stamp(folder):
+    members = sorted(str(file.relative_to(folder)) for bundle in resource_bundles(folder) for file in (bundle, *bundle.rglob("*")))
+    return stamp.digest([], sorted((package, name) for package, names in HELPERS.items() for name in names), members)
+
+
+def bundles_ready(ready):
+    folder = ready / "bundles"
+    return SYSTEM != "Linux" or stamp.saved(folder) == [bundle_stamp(folder)]
 
 
 def check_helpers(ready):
     known = fingerprints()
     libraries = [name for script, name, sources, inside in HELPER_LIBRARIES if not rust_library(script, name, sources, inside=inside, build=False)]
-    missing = libraries + [name for (_, name), one in known.items() if not is_ready(ready / name, name, one)]
+    bundles = bundles_ready(ready)
+    missing = libraries + [name for (_, name), one in known.items() if not bundles or not is_ready(ready / name, name, one)]
     if missing:
         first = f"Remove {', '.join(map(str, sorted(UNRECORDED)))}, which nothing says what it was built from, and run" if UNRECORDED else "Run"
         sys.exit(f"--only-app needs the helpers of the same sources, and these are missing or older: {', '.join(missing)}. {first} build.py once without it")
@@ -182,14 +198,41 @@ def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers"):
     for script, name, sources, inside in HELPER_LIBRARIES:
         rust_library(script, name, sources, inside=inside)
     build_ffmpeg(jobs)
-    for (package, name), known in fingerprints().items():
-        if not is_ready(ready / name, name, known):
-            build_helper(package, name, ready / name, jobs)
-            stamp.finish(ready / name, known)
+    declared = set() if SYSTEM == "Linux" else None
+    anyway = []
+    known, usable, folders = fingerprints(LinkedSources(bundles=declared)), bundles_ready(ready), set()
+    bundles = ready / "bundles"
+    for (package, name), one in known.items():
+        if not usable or not is_ready(ready / name, name, one):
+            if SYSTEM == "Linux" and not folders:
+                stamp.begin(bundles)
+            folders.add(build_helper(package, name, ready / name, jobs))
+            stamp.finish(ready / name, one)
+            anyway += [] if one else [name]
+    if SYSTEM == "Linux" and folders:
+        if not all(known.values()):
+            declared = None
+        sources = {file.name: file for folder in sorted(folders) for file in resource_bundles(folder) if declared is None or file.stem in declared}
+        for cached in resource_bundles(bundles):
+            if cached.name in sources or declared is not None and cached.stem not in declared:
+                shutil.rmtree(cached)
+        for file in sources.values():
+            shutil.copytree(file, bundles / file.name)
+        stamp.finish(bundles, bundle_stamp(bundles))
     place_helpers(output, ready)
+    if UNRECORDED and anyway:
+        print(f"{', '.join(anyway)} were built again, and will be on every run, because nothing says what {', '.join(map(str, sorted(UNRECORDED)))} was built from. Remove it and run build.py once more", flush=True)
 
 
 def place_helpers(output, ready):
+    if SYSTEM == "Linux":
+        bundles = ready / "bundles"
+        for link in output.iterdir():
+            if link.suffix in (".bundle", ".resources") and link.is_symlink() and not link.exists() and link.resolve() == (bundles / link.name).resolve():
+                link.unlink()
+        for bundle in resource_bundles(bundles):
+            if not (output / bundle.name).exists():
+                place(bundle, output)
     for file in (file for names in HELPERS.values() for name in names for file in (ready / name).iterdir() if file.name not in (stamp.NAME, stamp.UNFINISHED)):
         (shutil.copytree if file.is_dir() else shutil.copy2)(file, output / file.name, **({"dirs_exist_ok": True} if file.is_dir() else {}))
     shutil.copy2(GRAMMARS, output / GRAMMARS.name)
@@ -252,6 +295,12 @@ def resources():
             sys.exit(f"Duplicate resource name: {names[key]} and {file}")
         names[key] = file
     return found
+
+
+def build_webkit(output, jobs):
+    folder = WINDOW.with_name("webkit")
+    run("cargo", "build", "--release", "--locked", "--jobs", jobs, "--target-dir", folder / "target", cwd=folder)
+    place(folder / "target/release/loom-webkit", output)
 
 
 def files(engine):
@@ -330,6 +379,8 @@ def main():
     copy_data(ROOT, "Telegram-Mac/en.lproj/*", output)
     for file in files(engine):
         place(file, output)
+    if SYSTEM == "Linux":
+        build_webkit(output, options.jobs)
     copy_plane(output)
     (output / "Info.plist").write_bytes(plistlib.dumps(information))
     if options.test:

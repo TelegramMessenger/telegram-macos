@@ -118,6 +118,11 @@ def clean(line):
     return re.sub(r"(?:[A-Za-z]:)?[\w./\\-]*[/\\]([\w+-]+\.\w+)", r"\1", line)[:300]
 
 
+def merge_facts(facts, incoming):
+    for key, values in incoming.items():
+        facts[key] = sorted(set(facts.get(key, ())).union(values))
+
+
 class Program:
     def __init__(self, path, theme, pages, limit):
         self.path, self.theme, self.pages, self.limit = path, theme, pages, limit
@@ -185,7 +190,7 @@ class Program:
             if not mark:
                 (page["log"] if page else early).append(clean(line.replace(self.folder or "\0", "…")))
             elif mark[1] == "ready":
-                self.facts = json.loads(mark[2]) | {"start": sorted({line for line in early if not NOISE.search(line)})}
+                merge_facts(self.facts, json.loads(mark[2]) | {"start": [line for line in early if not NOISE.search(line)]})
             elif mark[1] == "opens":
                 deadline = time.monotonic() + self.limit
                 key = (mark[2], *pages[opened]["click"]) if pages and "click" in pages[opened] else mark[2]
@@ -393,8 +398,9 @@ def main():
                 started = {theme: [pool.submit(Program(program, theme, wanted[part::jobs], options.limit).run) for part in range(jobs)] for theme in runs}
             for theme, parts in started.items():
                 for part in parts:
-                    runs[theme].update(part.result().results)
-                    facts = facts or part.result().facts
+                    run = part.result()
+                    runs[theme].update(run.results)
+                    merge_facts(facts, run.facts)
             wanted = [page for page in wanted if differs(*(results[page["id"]] for results in runs.values()))]
             if not wanted:
                 break

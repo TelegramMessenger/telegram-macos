@@ -35,7 +35,7 @@
     "libcall_media.so": ["LICENSE-WebRTC.txt"],
     "lib_FoundationICU.so": ["LICENSE-ICU.txt"]
   },
-  "rustCrates": ["engine:native", "../Loom/Devkit/gpui", "../Loom/Devkit/media", "../../submodules/tlottie"],
+  "rustCrates": ["engine:native", "../Loom/Devkit/gpui", "../Loom/Devkit/media", "../Loom/Devkit/webkit", "../../submodules/tlottie"],
   "desktop": {"entry": "telegram.desktop", "icon": "../../Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_256.png"},
   "setup": "telegram.iss",
   "smoke": ["--open", "settings.general", "--wait", "10"],

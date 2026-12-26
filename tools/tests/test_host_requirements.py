@@ -59,6 +59,12 @@ class Requirements(unittest.TestCase):
         for part in ("git is not on PATH", "swift is not on PATH", "cargo is not on PATH", "rustup is not on PATH", "cc, ", "clang-18", "gperf", "pkg-config", "libxkbcommon-x11-dev", "libxtst-dev", "the engine is not staged"):
             self.assertIn(part, message)
 
+    def test_webkit_is_needed_on_linux_even_with_prebuilt_calls(self):
+        missing = lambda name: not name.startswith("webkit2gtk")
+        self.assertIn("libwebkit2gtk-4.1-dev", self.check(libraries=missing, release={"ID": "ubuntu"}, rebuild=False))
+        self.assertEqual(self.check("Windows", libraries=missing), "")
+        self.assertEqual(self.check("Darwin", libraries=missing), "")
+
     def test_install_command_of_the_distribution(self):
         missing = lambda name: name != "alsa"
         self.assertIn("sudo apt-get install libasound2-dev", self.check(libraries=missing, release={"ID": "ubuntu", "ID_LIKE": "debian"}))

@@ -1,8 +1,9 @@
 use cpal::{
     FromSample, OutputCallbackInfo, SampleFormat, SampleRate, SizedSample, Stream, StreamConfig, SupportedStreamConfig,
-    SupportedStreamConfigRange,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
+#[cfg(any(test, not(target_os = "android")))]
+use cpal::SupportedStreamConfigRange;
 use safer_ffi::{prelude::*, slice};
 use std::{
     collections::VecDeque,
@@ -176,6 +177,7 @@ fn build<T: SizedSample + FromSample<f32>>(device: &cpal::Device, config: &Strea
     device.build_output_stream(config, write, move |_| lock(&failed).state = FAILED, None).ok()
 }
 
+#[cfg(any(test, not(target_os = "android")))]
 fn at_rate(ranges: impl IntoIterator<Item = SupportedStreamConfigRange>, usual: &SupportedStreamConfig, rate: u32) -> Option<SupportedStreamConfig> {
     let same = |range: &SupportedStreamConfigRange| range.channels() == usual.channels() && range.sample_format() == usual.sample_format();
     ranges.into_iter().filter(same).find_map(|range| range.try_with_sample_rate(SampleRate(rate)))
@@ -195,6 +197,13 @@ fn start(device: &cpal::Device, supported: &SupportedStreamConfig, track: &Arc<M
     Some(stream)
 }
 
+#[cfg(target_os = "android")]
+fn open(track: &Arc<Mutex<Track>>) -> Option<Stream> {
+    let device = cpal::default_host().default_output_device()?;
+    start(&device, &SupportedStreamConfig::new(2, SampleRate(48_000), cpal::SupportedBufferSize::Unknown, SampleFormat::F32), track)
+}
+
+#[cfg(not(target_os = "android"))]
 fn open(track: &Arc<Mutex<Track>>) -> Option<Stream> {
     let device = cpal::default_host().default_output_device()?;
     let rate = lock(track).rate;

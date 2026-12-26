@@ -26,7 +26,7 @@ func openWebBot(_ bot: AttachMenuBot, context: any AccountContextProtocol, analy
             description = .init(string: L.webBot.accountDesclaimerDesc(bot.shortName), onlyWhenEnabled: false)
         }
         let data = ModalAlertData(title: L.webBot.accountDisclaimerTitle, info: L.webBot.accountDisclaimerText, description: description, ok: L.webBot.accountDisclaimerOK, options: options)
-        let decision = BrowserDecision(origin: origin)
+        let decision = AnalyticsDecision(context: origin.context, onEnd: origin.end)
         showModalAlert(for: context.hostWindow, data: data, completion: { _ in
             decision.resolve {
                 _ = origin.preserving(context.engine.messages.acceptAttachMenuBotDisclaimer(botId: bot.peer.id)).start()

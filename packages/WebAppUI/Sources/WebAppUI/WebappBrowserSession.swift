@@ -339,7 +339,8 @@ final class WebappBrowserSession {
         let data = stateValue.with { $0.tabs.first(where: { $0.unique == unique }) }
         guard owner?.markAsDeinit == false, let unique, let data, let entry = pages[unique] else { return }
         let origin = account.origin(data.data, entry.analyticsOrigin.context)
-        BrowserDecision(origin: origin).resolve { [weak self, weak entry] in
+        defer { origin.end() }
+        origin.perform { [weak self, weak entry] in
             guard let self, self.owner?.markAsDeinit == false, let entry, self.pages[unique] === entry,
                   self.stateValue.with({ $0.tabs.contains(where: { $0.unique == unique }) }) else { return }
             if self.stateValue.with({ $0.tabs.count }) == 1, let window = self.window, !LoomModals.has(in: window) {

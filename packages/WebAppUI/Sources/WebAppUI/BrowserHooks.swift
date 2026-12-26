@@ -52,9 +52,7 @@ public extension AppAction where Input == (String, Peer, String?, PlatformWindow
 enum BrowserAppActions {
     static func openChatObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, analyticsContext: AnalyticsContext) {
         let origin = analyticsContext.restricting(peerId: peerId)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        context.openChat(.peer(peerId), analyticsContext: origin)
+        origin.withPresentation { context.openChat(.peer(peerId), analyticsContext: origin) }
     }
 
     static func openInvoiceObserved(_ context: any AccountContextProtocol, _ invoice: TelegramMediaInvoice, _ slug: String, _ window: PlatformWindow, analyticsContext: AnalyticsContext, completion: @escaping (String) -> Void) {
@@ -63,9 +61,8 @@ enum BrowserAppActions {
         let completed = Atomic(value: false)
         let observed: (String) -> Void = { status in
             guard ["paid", "failed", "cancelled", "pending"].contains(status), !completed.swap(true) else { return }
-            let delivery = origin.beginPresentation()
-            defer { delivery.end(); lifetime.end() }
-            completion(status)
+            defer { lifetime.end() }
+            origin.withPresentation { completion(status) }
         }
         AppActions.perform(.browserOpenInvoice, context, (invoice, slug, window, origin, observed))
     }

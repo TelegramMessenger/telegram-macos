@@ -2,6 +2,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import measure
@@ -55,6 +56,25 @@ class MeasureTests(unittest.TestCase):
             finally:
                 measure.write(*saved)
             self.assertEqual(measure.read(path), before)
+
+    @patch.object(measure, "MAC", True)
+    @patch.object(measure.subprocess, "call", return_value=0)
+    def test_package_build_resolves_derived_data_before_changing_directory(self, call):
+        measure.build("dd", os.devnull, [], "LoomWidgets")
+        command = call.call_args.args[0]
+        self.assertEqual(call.call_args.kwargs["cwd"], os.path.join(measure.REPO, "packages", "LoomWidgets"))
+        self.assertEqual(command[command.index("-scheme") + 1], "LoomWidgets")
+        self.assertEqual(command[command.index("-derivedDataPath") + 1], os.path.abspath("dd"))
+        self.assertNotIn("-workspace", command)
+
+    @patch.object(measure, "MAC", True)
+    def test_timing_summary_does_not_add_a_link(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = os.path.join(folder, "build.log")
+            with open(log, "w") as f:
+                f.write("Ld /tmp/LoomCore.o normal (in target 'LoomCore')\n")
+                f.write("Build Timing Summary\nLd (1 task) | 0.027 seconds\n")
+            self.assertEqual(measure.count(log)["relinked"], ["LoomCore.o"])
 
     def test_the_steps_of_swiftpm_are_counted(self):
         counted = measure.count_swiftpm(LOG)

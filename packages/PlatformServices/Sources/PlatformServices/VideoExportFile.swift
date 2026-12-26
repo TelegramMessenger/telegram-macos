@@ -1,5 +1,9 @@
 import Foundation
 
+#if !os(Windows)
+private let closeFile: (Int32) -> Int32 = close
+#endif
+
 public struct VideoExportTrackFormat {
     enum Media {
         case video(width: Int, height: Int)
@@ -191,7 +195,7 @@ private final class VideoExportOutput {
     }
 
     deinit {
-        if descriptor >= 0 { _ = Foundation.close(descriptor) }
+        if descriptor >= 0 { _ = closeFile(descriptor) }
     }
 
     func write(_ bytes: [UInt8], at offset: Int64) -> Bool {
@@ -209,7 +213,7 @@ private final class VideoExportOutput {
         guard fsync(descriptor) == 0 else { return false }
         let open = descriptor
         descriptor = -1
-        return Foundation.close(open) == 0
+        return closeFile(open) == 0
     }
     #endif
 }

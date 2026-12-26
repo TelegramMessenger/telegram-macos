@@ -10,6 +10,7 @@ private extension String {
 private final class ControllerMetadata {
     let basePath: String
     var challenge: PostboxAccessChallengeData
+    var answersAtOnce = false
     private var pending: [() -> Void] = []
 
     init(root: URL, challenge: PostboxAccessChallengeData) {
@@ -21,10 +22,11 @@ private final class ControllerMetadata {
     func setAccessChallengeData(_ value: PostboxAccessChallengeData) { challenge = value }
     func transaction<T>(_ body: @escaping (ControllerMetadata) -> T) -> Signal<T, NoError> {
         return Signal { subscriber in
-            self.pending.append {
+            let answer = {
                 subscriber.putNext(body(self))
                 subscriber.putCompletion()
             }
+            if self.answersAtOnce { DispatchQueue.global().sync(execute: answer) } else { self.pending.append(answer) }
             return EmptyDisposable
         }
     }
@@ -101,6 +103,12 @@ final class ActualPasscodeControllerTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    private func modernLock() -> (ControllerMetadata, ControllerFixture) {
+        XCTAssertTrue(AppEncryptionParameters(path: directory.path).change("1234"))
+        let metadata = ControllerMetadata(root: directory, challenge: .plaintextPassword(value: ""))
+        return (metadata, ControllerFixture(accountManager: metadata))
+    }
+
     private func deliver(_ metadata: ControllerMetadata, _ controller: ControllerFixture) {
         for _ in 0 ..< 3 {
             controller.passcodeVerificationQueue.sync {}
@@ -112,10 +120,8 @@ final class ActualPasscodeControllerTests: XCTestCase {
     }
 
     func testDeviceKeyRetryResumesPendingPasscodeCheck() throws {
-        XCTAssertTrue(AppEncryptionParameters(path: directory.path).change("1234"))
+        let (metadata, controller) = modernLock()
         IntegrationDeviceKeys.keychain.copyFailure = errSecInteractionNotAllowed
-        let metadata = ControllerMetadata(root: directory, challenge: .plaintextPassword(value: ""))
-        let controller = ControllerFixture(accountManager: metadata)
         controller.submit("1234")
         deliver(metadata, controller)
         XCTAssertFalse(controller.lockModel.isShowingRecovery)
@@ -131,10 +137,8 @@ final class ActualPasscodeControllerTests: XCTestCase {
     }
 
     func testRepeatedDeviceKeyFailuresKeepTheOriginalCheck() throws {
-        XCTAssertTrue(AppEncryptionParameters(path: directory.path).change("1234"))
+        let (metadata, controller) = modernLock()
         IntegrationDeviceKeys.keychain.copyFailure = errSecInteractionNotAllowed
-        let metadata = ControllerMetadata(root: directory, challenge: .plaintextPassword(value: ""))
-        let controller = ControllerFixture(accountManager: metadata)
         controller.submit("0000")
         deliver(metadata, controller)
         controller.clock.advance(12)
@@ -152,10 +156,8 @@ final class ActualPasscodeControllerTests: XCTestCase {
     }
 
     func testDisappearingInvalidatesAVisibleDeviceKeyRetry() throws {
-        XCTAssertTrue(AppEncryptionParameters(path: directory.path).change("1234"))
+        let (metadata, controller) = modernLock()
         IntegrationDeviceKeys.keychain.copyFailure = errSecInteractionNotAllowed
-        let metadata = ControllerMetadata(root: directory, challenge: .plaintextPassword(value: ""))
-        let controller = ControllerFixture(accountManager: metadata)
         controller.submit("1234")
         deliver(metadata, controller)
         controller.clock.advance(12)
@@ -170,9 +172,7 @@ final class ActualPasscodeControllerTests: XCTestCase {
     }
 
     func testUnavailableDuringPasscodeVerificationResumesThePendingCode() throws {
-        XCTAssertTrue(AppEncryptionParameters(path: directory.path).change("1234"))
-        let metadata = ControllerMetadata(root: directory, challenge: .plaintextPassword(value: ""))
-        let controller = ControllerFixture(accountManager: metadata)
+        let (metadata, controller) = modernLock()
         IntegrationDeviceKeys.keychain.copyFailure = errSecInteractionNotAllowed
         controller.enter("1234")
         deliver(metadata, controller)
@@ -188,9 +188,7 @@ final class ActualPasscodeControllerTests: XCTestCase {
     }
 
     func testQuietUnlockRecoversOnThirdAttemptWithoutAnotherSubmission() throws {
-        XCTAssertTrue(AppEncryptionParameters(path: directory.path).change("1234"))
-        let metadata = ControllerMetadata(root: directory, challenge: .plaintextPassword(value: ""))
-        let controller = ControllerFixture(accountManager: metadata)
+        let (metadata, controller) = modernLock()
         IntegrationDeviceKeys.keychain.copyFailure = errSecInteractionNotAllowed
         controller.submit("1234")
         deliver(metadata, controller)
@@ -248,13 +246,11 @@ final class ActualPasscodeControllerTests: XCTestCase {
     }
 
     func testModernPasscodeIsVerifiedOffTheCallerAndHandsOverTheVerifiedEnvelope() throws {
-        XCTAssertTrue(AppEncryptionParameters(path: directory.path).change("1234"))
         var handed: AppEncryptionParameters?
         var hooks = PasscodeCredentialHooks()
         hooks.passcodeUnlocked = { _, encryption in handed = encryption }
         PasscodeCredentialHooks.install(hooks)
-        let metadata = ControllerMetadata(root: directory, challenge: .plaintextPassword(value: ""))
-        let controller = ControllerFixture(accountManager: metadata)
+        let (metadata, controller) = modernLock()
         controller.enter("1234")
         XCTAssertEqual(controller.completed, 0)
         deliver(metadata, controller)
@@ -269,12 +265,16 @@ final class ActualPasscodeControllerTests: XCTestCase {
     func testWrongModernPasscodeShakesWithoutCompleting() throws {
         XCTAssertTrue(AppEncryptionParameters(path: directory.path).change("1234"))
         let metadata = ControllerMetadata(root: directory, challenge: .plaintextPassword(value: ""))
-        let controller = ControllerFixture(accountManager: metadata)
-        controller.enter("0000")
-        deliver(metadata, controller)
-        deliver(metadata, controller)
-        XCTAssertEqual(controller.completed, 0)
-        XCTAssertEqual(controller.events.rejections, 1)
+        for answersAtOnce in [false, true] {
+            metadata.answersAtOnce = answersAtOnce
+            let controller = ControllerFixture(accountManager: metadata)
+            controller.submit("0000")
+            deliver(metadata, controller)
+            deliver(metadata, controller)
+            XCTAssertEqual(controller.completed, 0)
+            XCTAssertEqual(controller.events.rejections, 1)
+            XCTAssertFalse(controller.lockModel.isVerifying, "the lock screen takes no other code")
+        }
     }
 
     func testPublicDefaultKeyIsRejectedBeforeAnyVerification() throws {

@@ -33,6 +33,7 @@ APP_LIBRARIES = {
     "alsa": ("libasound2-dev", "alsa-lib-devel"),
     "fontconfig": ("libfontconfig-dev", "fontconfig-devel"),
     "freetype2": ("libfreetype-dev", "freetype-devel"),
+    "webkit2gtk-4.1 >= 2.40": ("libwebkit2gtk-4.1-dev", "webkit2gtk4.1-devel"),
     "xkbcommon": ("libxkbcommon-dev", "libxkbcommon-devel"),
     "xkbcommon-x11": ("libxkbcommon-x11-dev", "libxkbcommon-x11-devel"),
     "xcb": ("libxcb1-dev", "libxcb-devel"),

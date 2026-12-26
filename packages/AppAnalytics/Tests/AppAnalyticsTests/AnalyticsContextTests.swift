@@ -561,4 +561,85 @@ final class AnalyticsContextTests: XCTestCase {
             XCTAssertNotNil(analytics.captureContext(owner: owner, privacy: .ordinary).scope)
         }
     }
+
+    func testWithPresentationExcludesOnlyDuringBodyAndRethrows() {
+        struct SampleError: Error {}
+        let analytics = hub()
+        let secret = analytics.privacyContext(peerId: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(1)))
+        let returned = secret.withPresentation { () -> Int in
+            XCTAssertTrue(analytics.captureContext(owner: owner, privacy: .ordinary).isExcluded)
+            return 42
+        }
+        XCTAssertEqual(returned, 42)
+        XCTAssertFalse(analytics.captureContext(owner: owner, privacy: .ordinary).isExcluded)
+        XCTAssertThrowsError(try secret.withPresentation {
+            XCTAssertTrue(analytics.captureContext(owner: owner, privacy: .ordinary).isExcluded)
+            throw SampleError()
+        })
+        XCTAssertFalse(analytics.captureContext(owner: owner, privacy: .ordinary).isExcluded)
+    }
+
+    func testAnalyticsDecisionResolvesOnceAndReleasesExclusion() {
+        let analytics = hub()
+        let secret = analytics.privacyContext(peerId: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(2)))
+        var runs = 0, ended = 0, dismissedCalls = 0
+        let decision = AnalyticsDecision(context: secret, onEnd: { ended += 1 })
+        XCTAssertTrue(analytics.captureContext(owner: owner, privacy: .ordinary).isExcluded)
+        decision.resolve {
+            runs += 1
+            XCTAssertTrue(analytics.captureContext(owner: owner, privacy: .ordinary).isExcluded)
+        }
+        XCTAssertEqual(runs, 1)
+        XCTAssertEqual(ended, 1)
+        XCTAssertFalse(analytics.captureContext(owner: owner, privacy: .ordinary).isExcluded)
+        decision.resolve { runs += 1 }
+        XCTAssertEqual(runs, 1)
+        let drained = expectation(description: "dismissed")
+        decision.dismissed { dismissedCalls += 1 }
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 5)
+        XCTAssertEqual(dismissedCalls, 0)
+        XCTAssertEqual(ended, 1)
+    }
+
+    func testAnalyticsDecisionDismissedBeforeResolveAndEndOnResolveFalse() {
+        let analytics = hub()
+        let secret = analytics.privacyContext(peerId: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(3)))
+        var dismissedUnderExclusion = false, dismissedCount = 0, lateResolve = 0, ended = 0
+        let first = AnalyticsDecision(context: secret, onEnd: { ended += 1 })
+        let firstDone = expectation(description: "first")
+        first.dismissed {
+            dismissedCount += 1
+            dismissedUnderExclusion = analytics.captureContext(owner: self.owner, privacy: .ordinary).isExcluded
+            firstDone.fulfill()
+        }
+        first.dismissed { dismissedCount += 1 }
+        wait(for: [firstDone], timeout: 5)
+        XCTAssertEqual(dismissedCount, 1)
+        XCTAssertEqual(ended, 1)
+        XCTAssertTrue(dismissedUnderExclusion)
+        XCTAssertFalse(analytics.captureContext(owner: owner, privacy: .ordinary).isExcluded)
+        first.resolve { lateResolve += 1 }
+        XCTAssertEqual(lateResolve, 0)
+
+        var current = false, skipped = 0, heldDismiss = 0
+        let held = AnalyticsDecision(context: secret, endOnResolve: false, isCurrent: { current })
+        held.resolve { skipped += 1 }
+        XCTAssertEqual(skipped, 0)
+        XCTAssertTrue(analytics.captureContext(owner: owner, privacy: .ordinary).isExcluded)
+        let secondDone = expectation(description: "second")
+        held.dismissed { heldDismiss += 1 }
+        DispatchQueue.main.async { secondDone.fulfill() }
+        wait(for: [secondDone], timeout: 5)
+        XCTAssertEqual(heldDismiss, 0)
+        XCTAssertFalse(analytics.captureContext(owner: owner, privacy: .ordinary).isExcluded)
+
+        var nilRuns = 0, nilEnded = 0
+        let optional = AnalyticsDecision(context: nil, onEnd: { nilEnded += 1 })
+        optional.resolve { nilRuns += 1 }
+        XCTAssertEqual(nilRuns, 1)
+        XCTAssertEqual(nilEnded, 1)
+        _ = current
+        current = true
+    }
 }

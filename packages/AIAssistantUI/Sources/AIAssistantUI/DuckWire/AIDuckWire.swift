@@ -2,7 +2,7 @@ import Foundation
 import LoomWireBytes
 
 private func sendBytes(_ socket: Int32, _ bytes: [UInt8]) -> Int {
-    #if os(Linux)
+    #if os(Linux) || os(Android)
     return send(socket, bytes, bytes.count, Int32(MSG_NOSIGNAL))
     #else
     return send(socket, bytes, bytes.count, 0)
@@ -328,7 +328,7 @@ enum DuckWire {
     private static let controlHeader = MemoryLayout<cmsghdr>.size
     private static let descriptorSize = MemoryLayout<Int32>.size
     private static let receiveSpace = 2048
-    #if os(Linux)
+    #if os(Linux) || os(Android)
     private static let receiveFlags = Int32(MSG_CMSG_CLOEXEC)
     #else
     private static let receiveFlags: Int32 = 0

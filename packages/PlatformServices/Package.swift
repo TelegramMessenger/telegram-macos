@@ -27,7 +27,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "PathRaster"),
-        .target(name: "PlatformServices", dependencies: ["PathRaster"], linkerSettings: [.linkedLibrary("_FoundationICU", .when(platforms: [.linux, .windows]))]),
+        .target(name: "PlatformServices", dependencies: ["PathRaster"], linkerSettings: [.linkedLibrary("_FoundationICU", .when(platforms: [.linux, .windows, .android]))]),
         .target(name: "PlatformLinux", dependencies: ["PlatformServices", .product(name: "ContentDigest", package: "BoundedInflate")]),
         .target(name: "CWinHTTP", linkerSettings: [.linkedLibrary("winhttp", .when(platforms: [.windows]))]),
         .target(name: "PlatformWindowsAudioNative", linkerSettings: ["winmm", "ole32"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
