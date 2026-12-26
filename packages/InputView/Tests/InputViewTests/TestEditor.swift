@@ -232,3 +232,26 @@ struct HiddenText {
 extension PlatformTextEditor {
     func shouldChangeText(in range: NSRange, replacementString: String) -> Bool { host?.allowsEditorChange(in: range, replacement: replacementString) ?? true }
 }
+
+protocol PassiveChatInputTestDelegate: ChatInputTextViewDelegate {}
+
+extension PassiveChatInputTestDelegate {
+    func chatInputTextViewDidChangeSelection(dueToEditing: Bool) {}
+    func chatInputTextViewDidBeginEditing() {}
+    func chatInputTextViewDidFinishEditing() {}
+    func chatInputTextView(shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool { true }
+    func inputTextCanTransform() -> Bool { false }
+    func inputTextSimpleTransform() -> Bool { false }
+    func inputApplyTransform(_ reason: InputViewTransformReason) {}
+    func inputViewIsEnabled(_ event: PlatformInputEvent) -> Bool { true }
+    func inputViewProcessEnter(_ theEvent: PlatformInputEvent) -> Bool { false }
+    func inputViewMaybeClosed() -> Bool { false }
+    func inputViewProcessPastepoard(_ pboard: PlatformPasteboard) -> Bool { false }
+    func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool { false }
+    func inputViewRevealSpoilers() {}
+    func inputViewResponderDidUpdate() {}
+    func inputTextCanTranslate() -> Bool { false }
+    func inputTextTranslateLockIcon() -> LoomImage? { nil }
+    func inputTextTranslateSelected() {}
+    func inputTextShowMenu(_ items: [PlatformTextMenuItem], commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool { false }
+}

@@ -12,7 +12,7 @@ import XCTest
 @testable import InputView
 @testable import ChatInputText
 
-final class StateEchoingInputHost: ChatInputTextViewDelegate {
+final class StateEchoingInputHost: PassiveChatInputTestDelegate {
     weak var input: ChatInputTextView?
     var textUpdates = 0
 
@@ -22,25 +22,7 @@ final class StateEchoingInputHost: ChatInputTextViewDelegate {
         let current = NSAttributedString(attributedString: input.textView.attributedString())
         input.addUndoItem(InputViewUndoItem(was: current, be: current, wasRange: input.textView.selectedRange(), beRange: input.textView.selectedRange()))
     }
-    func chatInputTextViewDidChangeSelection(dueToEditing: Bool) {}
-    func chatInputTextViewDidBeginEditing() {}
-    func chatInputTextViewDidFinishEditing() {}
-    func chatInputTextView(shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool { true }
-    func inputTextCanTransform() -> Bool { false }
-    func inputTextSimpleTransform() -> Bool { false }
-    func inputApplyTransform(_ reason: InputViewTransformReason) {}
-    func inputViewIsEnabled(_ event: PlatformInputEvent) -> Bool { true }
-    func inputViewProcessEnter(_ theEvent: PlatformInputEvent) -> Bool { false }
-    func inputViewMaybeClosed() -> Bool { false }
     let acceptsPastedImages = true
-    func inputViewProcessPastepoard(_ pboard: PlatformPasteboard) -> Bool { false }
-    func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool { false }
-    func inputViewRevealSpoilers() {}
-    func inputViewResponderDidUpdate() {}
-    func inputTextCanTranslate() -> Bool { false }
-    func inputTextTranslateLockIcon() -> LoomImage? { nil }
-    func inputTextTranslateSelected() {}
-    func inputTextShowMenu(_ items: [PlatformTextMenuItem], commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool { false }
 }
 
 class InputReentrantEditTests: XCTestCase {
