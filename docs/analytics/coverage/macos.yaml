@@ -133,7 +133,7 @@ items:
   "class:SettingsUI/ArchivedStickerPacksController": settings.stickers_emoji.archived
   "class:SettingsUI/FeaturedStickerPacksController": settings.stickers_emoji.trending
   "class:SettingsUI/InstalledStickerPacksController": settings.stickers_emoji
-  "class:StoriesUI/StoryModalController": [stories.viewer, stories.live]
+  "class:StoriesUI/StoryViewerLoomLibrary": [stories.viewer, stories.live]
   "class:StoriesUI/StoryStealthModeController": stories.stealth_mode
   "class:TGUIKit/AppWindow": {ignore: base}
   "class:TGUIKit/GenericViewController": {ignore: base}

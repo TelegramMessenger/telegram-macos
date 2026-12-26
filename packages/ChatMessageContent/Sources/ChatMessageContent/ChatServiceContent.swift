@@ -117,7 +117,7 @@ public struct ChatServiceContent {
 
     func linkPeer(_ peerId: PeerId, range: NSRange, openChat: Bool = false) {
         guard range.location != NSNotFound else { return }
-        let link = ChatHistoryLink.peerInfo(link: "", peerId: peerId, action: nil, openChat: openChat, postId: nil, callback: chatInteraction.openInfo)
+        let link = inAppLink.peerInfo(link: "", peerId: peerId, action: nil, openChat: openChat, postId: nil, callback: chatInteraction.openInfo)
         composer.add(link: link, for: range, color: grayTextColor)
         composer.setFont(LoomFont.medium(theme.fontSize), range: range)
     }

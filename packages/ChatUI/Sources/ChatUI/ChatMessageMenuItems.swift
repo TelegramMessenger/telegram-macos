@@ -12,7 +12,7 @@ import InputView
 import TelegramMedia
 import ChatHistoryModel
 import ChatModeTypes
-import ChatDrawnRows
+import ChatCompactRows
 import InputDataUI
 import InputTextView
 import LocalAnimations
@@ -246,7 +246,7 @@ private func copyImageToPasteboard(path: String, completion: @escaping (Bool) ->
 }
 
 private func copyLayoutText(_ layout: ChatDrawnSelectableText, range: NSRange) -> Bool {
-    layout.value.copy(range, trims: false, linkURL: LinkHooks.shared.copiedLinkURL)?.write() == true
+    layout.value.copy(range, trims: false, linkURL: { ($0 as? inAppLink)?.copied })?.write() == true
 }
 
 private func copyAttributedText(_ layout: ChatDrawnSelectableText, range: NSRange) {
@@ -570,13 +570,13 @@ func buildChatMenuItems(
             }
         }
         actions["adAbout"] = {
-            ChatHistoryUIHooks.shared.showFragmentAdsInfo(context, message, chatInteraction, .automatic)
+            ChatHistoryUIHooks.showFragmentAdsInfo(context, message, chatInteraction, .automatic)
         }
         actions["adReport"] = {
             if fromAdPromo {
                 LoomModals.closeAll(in: context.window)
             }
-            ChatNavigationHooks.shared.reportSponsoredAd(context, adAttribute.opaqueId, {
+            ChatNavigationHooks.reportSponsoredAd(context, adAttribute.opaqueId, {
                 chatInteraction.removeAd(adAttribute.opaqueId)
             })
         }
@@ -837,7 +837,7 @@ private func buildChatMenuGeneralFacts(
         }
     }
 
-    if #available(macOS 10.15, *), let action = data.message.media.first as? TelegramMediaAction, case let .gramTransfer(_, peerAddress, _, _, _, _) = action.action, context.appConfiguration.getBoolValue("wallet_available", orElse: false), let recipient = chatWalletTransferRecipient(chatPeer: message.peers[message.id.peerId], accountPeerId: context.peerId, peerAddress: peerAddress, normalizeAddress: ChatInputUIHooks.shared.walletHooks.normalizeTransferAddress) {
+    if #available(macOS 10.15, *), let action = data.message.media.first as? TelegramMediaAction, case let .gramTransfer(_, peerAddress, _, _, _, _) = action.action, context.appConfiguration.getBoolValue("wallet_available", orElse: false), let recipient = chatWalletTransferRecipient(chatPeer: message.peers[message.id.peerId], accountPeerId: context.peerId, peerAddress: peerAddress, normalizeAddress: ChatInputUIHooks.walletHooks.normalizeTransferAddress) {
         facts["sendMoney"] = .bool(true)
         actions["sendMoney"] = {
             showWalletSendMoney(chatInteraction: data.chatInteraction, recipient: recipient, flyIntoChat: false)
@@ -915,7 +915,7 @@ private func buildChatMenuGeneralFacts(
         facts["canViewStats"] = .bool((data.cachedData as? CachedChannelData)?.flags.contains(.canViewStats) == true)
         actions["viewStatistics"] = {
             let origin = chatInteraction.captureAnalyticsContext(sourcePeerId: messageId.peerId)
-            ChatNavigationHooks.shared.pushMessageStatsObserved(context, data.message, analyticsContext: origin)
+            ChatNavigationHooks.pushMessageStatsObserved(context, data.message, analyticsContext: origin)
         }
     }
 
@@ -983,7 +983,7 @@ private func buildChatMenuGeneralFacts(
     }
 
     if chatInteraction.isLogInteraction, let channel = chatInteraction.peer as? TelegramChannel, let author = message.author ?? message.effectiveAuthor {
-        let moderation = ChatHistoryUIHooks.shared.participantModerationMenuItems(context, channel, author, nil)
+        let moderation = AppActions.perform(.featureParticipantModerationMenuItems, context, (channel, author, nil)) ?? []
         facts["moderation"] = .bool(!moderation.isEmpty)
         customRows["moderation"] = { _ in moderation }
     }
@@ -1073,7 +1073,7 @@ private func buildChatMenuTranslationFacts(
             let translationContext = messageTranslationAnalyticsContext(data.message, chatInteraction: data.chatInteraction, inherited: translationOrigin)
             let presentation = translationContext.beginPresentation()
             defer { presentation.end() }
-            ChatHistoryUIHooks.shared.showTranslateModalObserved(context, language, appAppearance.languageCode, text, entities, source: source, analyticsContext: translationContext, onToneChanged: { tone in
+            ChatHistoryUIHooks.showTranslateModalObserved(context, language, appAppearance.languageCode, text, entities, source: source, analyticsContext: translationContext, onToneChanged: { tone in
                 data.chatInteraction.setTranslateTone(tone)
             }, translateEntireChat: {
                 data.chatInteraction.translateTo(appAppearance.languageCode)
@@ -1121,7 +1121,7 @@ private func buildChatMenuTranslationFacts(
             }
         } else {
             if let linkType = data.textLayout?.1 {
-                facts["linkCopyTitle"] = .string(ChatHistoryLink.copyContextText(from: linkType))
+                facts["linkCopyTitle"] = .string(linkCopyTitle(linkType))
                 actions["copySelectedLink"] = { [weak textLayout] in
                     if let textLayout = textLayout, let range = NSRange(location: 0, length: textLayout.value.length).intersection(textLayout.selectedRange.range), range.length > 0,
                        let selectedText = textLayout.value.substring(range) {
@@ -1145,7 +1145,7 @@ private func buildChatMenuTranslationFacts(
                             pb.clearContents()
                             pb.declareTypes([.string])
                             if !copyLayoutText(textLayout, range: range) {
-                                let link = (textLayout.value.link(at: range.location)?.value as? ChatHistoryInAppLinkValue)?.link
+                                let link = (textLayout.value.link(at: range.location)?.value as? inAppLink)?.link
                                 pb.setString(link.flatMap { $0.isEmpty ? nil : $0 } ?? selectedText, forType: .string)
                             }
                         }
@@ -1321,7 +1321,7 @@ private func buildChatMenuForwardFacts(
     actions["forward"] = { forwardingAction.openPicker(messages: msgs, entry: .messageMenu) }
     actions["forwardMore"] = { forwardingAction.openPicker(messages: msgs, entry: .moreMenu) }
     let lookup = source.forwardMessageLookup(chatInteraction.getMessages)
-    let forwardObject = ChatHistoryUIHooks.shared.makeForwardMessagesObjectObserved(context, [data.message], useGroupIfNeeded, lookup, analyticsContext: forwardingAction.analyticsContext)
+    let forwardObject = ChatHistoryUIHooks.makeForwardMessagesObjectObserved(context, [data.message], useGroupIfNeeded, lookup, analyticsContext: forwardingAction.analyticsContext)
     guard let forwardObject, data.chatInteraction.mode.customChatContents?.canForwardMessages != true else {
         facts["forward"] = .record(["submenu": .bool(false)])
         return

@@ -372,7 +372,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
             return
         }
         if surfaceEmoji == nil || paletteChanged {
-            let image = TelegramThemeHooks.shared.image(.iconCustomEmojiSmall).precomposed(tint.cgColor)
+            let image = themeImage(.iconCustomEmojiSmall).precomposed(tint.cgColor)
             surfaceEmoji = (image, image.backingSize)
             surfaceEmojiRevision += 1
         }

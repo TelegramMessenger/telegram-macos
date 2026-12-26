@@ -23,7 +23,7 @@ public extension AccountContextProtocol {
     }
 }
 
-public final class ChatWindow<Context: AppAccountContext> {
+public final class ChatWindow<Context: AppAccountContext>: WindowPanes {
     public let context: Context
     public let navigation: LoomNavigationHost
     public let split: LoomSplit
@@ -41,6 +41,17 @@ public final class ChatWindow<Context: AppAccountContext> {
     }
 
     deinit { subscriptions.dispose() }
+
+    public var offersEmoji: Bool { false }
+    public var showsEmoji: Bool { false }
+    public func focusEmoji(_: Bool, animated _: Bool) {}
+
+    public func setTopics(owner: LoomScreenHost, page: LoomScreenHost?, open: Bool) {
+        guard navigation.controller === owner || sidebarOwner === owner else { return }
+        sidebarOwner = page == nil ? nil : owner
+        let selected = navigation.controller === owner && open ? page : nil
+        split.setTrailing(pane: selected, width: selected == nil ? 0 : EntertainmentSidebarPane.paneWidth, minimumLeadingWidth: selected == nil ? 0 : 380, animated: true, overlayWhenNarrow: true, owner: owner)
+    }
 }
 
 public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol, Context: AppContext<Shared> & AppAccountContext> {
@@ -120,13 +131,7 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
                                                            guard let context else { fatalError("Account context no longer exists") }
                                                            return chat?.entertainment ?? EntertainmentPanel.screen(context: context, size: .zero)
                                                        }, switchSplitLayout: { _ in }, needFullsize: {})
-    }
-
-    public func setForumSidebar(context: any AccountContextProtocol, owner: LoomScreenHost, controller: LoomScreenHost?, open: Bool) {
-        guard let chat = windows.values.first(where: { $0.context === context }), chat.navigation.controller === owner || chat.sidebarOwner === owner else { return }
-        chat.sidebarOwner = controller == nil ? nil : owner
-        let selected = chat.navigation.controller === owner && open ? controller : nil
-        chat.split.setTrailing(pane: selected, width: selected == nil ? 0 : EntertainmentSidebarPane.paneWidth, minimumLeadingWidth: selected == nil ? 0 : 380, animated: true, overlayWhenNarrow: true, owner: owner)
+        chat.context.bindings.panes = chat
     }
 
     private func close(_ key: Key) {

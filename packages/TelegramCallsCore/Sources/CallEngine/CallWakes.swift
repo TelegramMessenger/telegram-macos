@@ -36,7 +36,7 @@ final class CallWakes {
         lock.lock()
         let handler = handlers[id]
         lock.unlock()
-        handler?()
+        handler?() ?? CallDecoders.shared.read(id)
     }
 
     private func write(_ line: String) {

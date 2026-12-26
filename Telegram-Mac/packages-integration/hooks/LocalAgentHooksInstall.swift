@@ -1,4 +1,4 @@
-import AppWiring
+import ChatCore; import AppWiring
 import ImageDecodeXPC
 import Cocoa
 import LoomAppKit; import Colors
@@ -250,7 +250,7 @@ func installLocalAgentHooks() {
 
     LocalAgentWidgetHooks.install()
     LocalAgentHooks.install(hooks)
-    ChatAgentHooks.install(makeChatAgentHooks())
+    installChatAgentHooks()
 }
 
 private func localAgentOpenChat(_ context: AccountContext, _ input: (PeerId, String?)) {
@@ -794,8 +794,8 @@ private func localAgentRecognizeText(_ context: AccountContext, messageId: Messa
     }
 }
 
-private func makeChatAgentHooks() -> ChatAgentHooks {
-    ChatAgentHooks(transformInAccount: { account, peerId, event, text in
+private func installChatAgentHooks() {
+    ChatAgentHooks.transformInAccount = { account, peerId, event, text in
         let hookEvent: LocalAgentAppHook.Event
         switch event {
         case .send: hookEvent = .beforeSend
@@ -805,7 +805,8 @@ private func makeChatAgentHooks() -> ChatAgentHooks {
         case .story: hookEvent = .beforeStoryPost
         }
         return agentTextTransform(peerId, hookEvent, text, account: account)
-    }, observeInAccount: { account, peerId, title, event in
+    }
+    ChatAgentHooks.observeInAccount = { account, peerId, title, event in
         if let peerId, isAgentExcludedPeer(peerId) { return }
         guard AIAssistantService.shared.hasAppHooks else { return }
         let chat = peerId?.toInt64() ?? 0
@@ -823,7 +824,8 @@ private func makeChatAgentHooks() -> ChatAgentHooks {
         default: kind = "app"
         }
         AIAssistantService.shared.postAppHookEvent(hookEvent, chat: chat, kind: kind, title: title.isEmpty ? "Telegram" : title, messages: [payload], account: account)
-    }, messageShortcuts: { context, message in
+    }
+    ChatAgentHooks.messageShortcuts = { context, message in
         guard AIAssistantService.shared.currentConnection.isOnline, let peer = message.peers[message.id.peerId], !isAgentExcludedPeer(message.id.peerId) else { return nil }
         var text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !message.media.isEmpty {
@@ -831,7 +833,7 @@ private func makeChatAgentHooks() -> ChatAgentHooks {
         }
         let quote = AIAssistantRecord.Quote(peer: message.id.peerId.toInt64(), namespace: message.id.namespace, id: message.id.id, chat: peer.displayTitle, author: message.author?.displayTitle ?? peer.displayTitle, text: text)
         return AIFloatingAssistant.messageShortcuts(context: context, peer: peer, quote: quote)
-    })
+    }
 }
 
 func agentTextTransform(_ peerId: PeerId, _ event: LocalAgentAppHook.Event, _ text: String, account: Int64? = nil) -> Signal<String, NoError>? {
@@ -1855,14 +1857,6 @@ func installAIAssistantHooks() {
             return (info.peer, info.peer.displayTitle, L.localAgent.hooksInstallProfile)
         }
         return nil
-    }
-    AIAssistantChatContents.composeInChat = { context, peerId, file, text in
-        guard let context = context as? AccountContext else { return }
-        let input = ChatTextInputState(inputText: text, selectionRange: 0 ..< (text as NSString).length, attributes: [])
-        withAgentHistoryChat(context, peerId: peerId, focusesWindowFirst: true) { chat in
-            chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(input) } }
-            if let file { chat.chatInteraction.showPreviewSender([file], true, nil) } else { context.window.applyResponderIfNeeded() }
-        }
     }
     AIAssistantChatContents.pickChat = { context, window, completion in
         guard let context = context as? AccountContext else { return }

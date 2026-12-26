@@ -84,7 +84,7 @@ package = Package(
         .testTarget(
             name: "ChatListUITests",
             dependencies: [.product(name: "PlatformMac", package: "PlatformMac"),
-                "ChatListUI",
+                "ChatListUI", .product(name: "AccountTestSupport", package: "TelegramContext"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),

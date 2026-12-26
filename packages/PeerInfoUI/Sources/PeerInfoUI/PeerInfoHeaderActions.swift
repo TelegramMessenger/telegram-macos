@@ -106,9 +106,9 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
         "channelGifts": .bool(cachedChannel?.flags.contains(.starGiftsAvailable) == true),
         "discussion": .bool(cachedChannel?.linkedDiscussionPeerId.peerId != nil),
     ]
-    let images = InputDataUIHooks.shared.loomEnvironment(theme)?.context.theme
+    let images = InputDataUIHooks.loomEnvironment(theme)?.context.theme
     let scale = max(1, images?.imageScale ?? 1)
-    guard let runtime = try? PeerInfoStructure.makeRuntime(document: "peer.info.header-policy", environment: PeerInfoPresentationLocalization.shared),
+    guard let runtime = try? PeerInfoStructure.makeRuntime(document: "peer.info.header-policy", environment: LoomStrings.shared),
           runtime.handle("commands", [.record(facts)]), case let .record(plan)? = runtime.value(of: "result") else { return .empty }
     runtime.imageSizes = { name in images?.images?(name).map { CGSize(width: CGFloat($0.width) / scale, height: CGFloat($0.height) / scale) } }
     let muted = plan["muted"] == .bool(true)

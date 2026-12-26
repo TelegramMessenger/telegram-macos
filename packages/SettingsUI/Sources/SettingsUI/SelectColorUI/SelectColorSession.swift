@@ -271,7 +271,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         let baseImages = (context as? LoomUIContextProviding)?.loomImages
         self.avatars = LoomPeerAvatars.make(account: context.account, fallback: baseImages)
         self.avatars.update([source.peer])
-        self.giftCards = SelectColorHooks.shared.makeGiftCards(context, self.avatars)
+        self.giftCards = SelectColorHooks.makeGiftCards(context, self.avatars)
         self.actionsDisposable.add(self.resaleContextDisposable)
         self.actionsDisposable.add(self.emojiPackLoadDisposable)
     }
@@ -333,7 +333,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         }
         screen.images = makeSelectColorImages(session: self, fallback: SelectColorPurchaseImages(session: self, fallback: giftCards.images))
         if opensPages { return }
-        guard let base = loomEnvironment ?? InputDataUIHooks.shared.loomEnvironment(theme) else { return }
+        guard let base = loomEnvironment ?? InputDataUIHooks.loomEnvironment(theme) else { return }
         var language = ObjectIdentifier(appAppearance.language)
         let environment = base.derived { [weak self] () -> LoomUIContext in
             let currentLanguage = ObjectIdentifier(appAppearance.language)
@@ -536,7 +536,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         let wearable: [StarGift.UniqueGift]
         if let selectedCollectionId = state.selectedCollectionId {
             wearable = state.resaleState[selectedCollectionId]?.gifts.compactMap { gift in
-                guard let unique = gift.unique, unique.allowsResaleListing(onlyForStars: SelectColorHooks.shared.restrictGiftResaleToStars()) else { return nil }
+                guard let unique = gift.unique, unique.allowsResaleListing() else { return nil }
                 return unique
             } ?? []
         } else {
@@ -684,7 +684,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         let media = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Loaded(TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: "photo", websiteName: appName, title: fields["linkTitle"]?.text ?? "", text: fields["linkText"]?.text ?? "", embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: nil)))
         let secondMessage = settingsPreviewMessage(1, id: MessageId(peerId: previewPeer.id, namespace: 0, id: 1), author: previewPeer, peers: peers, timestamp: Int32(fields["secondTime"]?.asInt ?? 0), text: fields["second"]?.text ?? "", incoming: fields["secondIncoming"]?.isTruthy == true, replyTo: fields["secondRepliesToFirst"]?.isTruthy == true ? firstMessage : nil, media: [media], groupingKey: 0)
         var gradient = CGRect.zero
-        let item = SelectColorHooks.shared.makeChatPreviewItem(width, context, secondMessage, previewTheme) { gradient }
+        let item = SelectColorHooks.makeChatPreviewItem(width, context, secondMessage, previewTheme) { gradient }
         _ = item.makeSize(max(1, width - CGFloat(fields["textInset"]?.asDouble ?? 0)), oldWidth: 0)
         let rowHeight = item.height + CGFloat(fields["backdropPadding"]?.asDouble ?? 0)
         gradient = CGRect(x: 0, y: rowHeight, width: width, height: rowHeight)
@@ -766,7 +766,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         mutateState { $0.selectedCollectionId = nextId }
         if let stableId = nextId {
             let resaleContext = resaleContexts[stableId] ?? ResaleGiftsContext(account: context.account, source: .collection(giftId: stableId), forCrafting: false)
-            if SelectColorHooks.shared.restrictGiftResaleToStars() { resaleContext.updateCurrencyFilter(.stars) }
+            if StarGift.UniqueGift.resaleOnlyForStars { resaleContext.updateCurrencyFilter(.stars) }
             resaleContexts[stableId] = resaleContext
             resaleContextDisposable.set((resaleContext.state |> deliverOnMainQueue).start(next: { [weak self] resaleState in
                 self?.mutateState { $0.resaleState[stableId] = resaleState }
@@ -797,7 +797,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         call.complete(combineLatest(peerSignal |> castError(BotPaymentFormRequestError.self), starsFormSignal, tonFormSignal), value: { [weak self] peer, starsForm, tonForm in
             guard let self, let context = self.context, let peer else { return .null }
             let offer = SelectColorPurchaseOffer(gift: gift, peer: peer, starsForm: starsForm ?? tonForm, tonForm: tonForm, resaleContext: resaleContext)
-            let header = SelectColorHooks.shared.makeBuyGiftHeader(gift, peer, context, gift.resellForTonOnly, gift.resellForTonOnly ? .ton : .stars)
+            let header = SelectColorHooks.makeBuyGiftHeader(gift, peer, context, gift.resellForTonOnly, gift.resellForTonOnly ? .ton : .stars)
             LoomAsk.registerHeader(header.source)
             self.pendingPurchase = nil
             self.purchaseOffer = offer

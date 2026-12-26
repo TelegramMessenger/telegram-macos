@@ -1,4 +1,4 @@
-import AccountTestSupport
+import ChatCore; import AccountTestSupport
 import AppWiring
 import Foundation
 @testable import GalleryUI
@@ -65,7 +65,7 @@ final class GalleryWiringTests: XCTestCase {
         }
         logger = .shared
         let manager = shared.accountManager
-        shared.openAccounts(with: hostWithoutServer(manager))
+        shared.openAccounts(with: .offline(at: folder.path, manager: manager))
         subscriptions.add(shared.openAccounts.signIns.start(next: { request in
             guard let account = request?.account else { return }
             _ = (account.postbox.transaction { transaction in
@@ -91,17 +91,8 @@ final class GalleryWiringTests: XCTestCase {
         try? FileManager.default.removeItem(at: folder)
     }
 
-    private static func hostWithoutServer(_ manager: AccountManager<TelegramAccountManagerTypes>) -> OpenAccounts.Host {
-        let network = OfflineAccount.network()
-        let open = { (entry: AccountEntry) in
-            accountWithId(accountManager: manager, networkArguments: network, id: entry.id, encryptionParameters: OfflineAccount.encryption, supplementary: true, isSupportUser: false, rootPath: folder.path,
-                          beginWithTestingEnvironment: entry.isTesting, backupData: nil, auxiliaryMethods: telegramAccountAuxiliaryMethods)
-        }
-        return OpenAccounts.Host(open: open, openSignIn: open, setup: { _ in }, cleanup: { .complete() }, signsInToTest: true)
-    }
-
     override func setUp() {
-        StartTheme.install { .standart }
+        StartTheme.install()
         AppHooks.install { nil }
     }
 
@@ -116,8 +107,8 @@ final class GalleryWiringTests: XCTestCase {
 
     func testALinkOfACaptionReachesTheAppAndItsAnswerComesBack() {
         var opened: [String] = [], answers: [Bool] = []
-        GalleryHooks.shared.executeLink(inAppLink.callback("caption") { opened.append($0) }) { answers.append($0) }
-        GalleryHooks.shared.executeLink("caption") { answers.append($0) }
+        GalleryHooks.executeLink(inAppLink.callback("caption") { opened.append($0) }) { answers.append($0) }
+        GalleryHooks.executeLink("caption") { answers.append($0) }
         XCTAssertEqual(opened, ["caption"])
         XCTAssertEqual(answers, [true])
     }
@@ -250,11 +241,11 @@ final class GalleryWiringTests: XCTestCase {
         window.root.addSubview(page)
         page.addSubview(photo)
 
-        let show = try XCTUnwrap(GalleryHooks.shared.addCaptureExclusion(context, window, photo))
+        let show = try XCTUnwrap(GalleryHooks.addCaptureExclusion(context, window, photo))
         XCTAssertTrue(Self.wait(5) { !recorder.hidden.isEmpty })
         XCTAssertEqual(recorder.hidden.last??.size, photo.frame.size)
         page.frame.origin.x = 100
-        GalleryHooks.shared.reapplyCaptureExclusion(context, window)
+        GalleryHooks.reapplyCaptureExclusion(context, window)
         XCTAssertTrue(Self.wait(5) { recorder.hidden.last??.minX == 140 })
         show()
         XCTAssertTrue(Self.wait(5) { recorder.hidden.last == .some(nil) })

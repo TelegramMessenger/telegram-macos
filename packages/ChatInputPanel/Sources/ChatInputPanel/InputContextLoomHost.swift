@@ -14,7 +14,7 @@ final class InputContextLoomHost {
     private let session: InputContextLoomMedia
     private let images: any LoomPeerAvatarSource
 
-    init?(context: any AccountContextProtocol, chatInteraction: any InputContextInteraction, highlightOnly: Bool,
+    init?(context: any AccountContextProtocol, chatInteraction: ChatInteraction, highlightOnly: Bool,
           widgetHeights: InputContextLoomWidgetHeights, frame: NSRect) {
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
         let session = InputContextLoomMedia(chatInteraction: chatInteraction, widgetHeights: widgetHeights)

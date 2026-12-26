@@ -29,7 +29,7 @@ extension ChatController {
                 return
             }
             let messages = messages.map(messageForForwarding)
-            ChatUIHooks.shared.showForwardPicker(context, messages, strongSelf.chatInteraction.getMessages, analyticsContext: analyticsContext, entry: entry, journey: journey)
+            ChatUIHooks.showForwardPicker(context, messages, strongSelf.chatInteraction.getMessages, analyticsContext: analyticsContext, entry: entry, journey: journey)
         }
     }
 }

@@ -36,7 +36,7 @@ public final class MenuRemoteAnimation {
         row.onUpdate = { [player] element in
             let hot = element.style.image.hasSuffix(":hot")
             defer { wasHot = hot }
-            guard hot, !wasHot, !TelegramUtilsHooks.shared.isLite(.menu_animations), let animation = player.animation else { return }
+            guard hot, !wasHot, !isLite(.menu_animations), let animation = player.animation else { return }
             if animation.playPolicy == .framesCount(1) { player.set(animation.withUpdatedPolicy(.once)) }
             else { player.playAgain() }
         }

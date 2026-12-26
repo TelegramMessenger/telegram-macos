@@ -15,21 +15,19 @@ import TelegramTheme
 import TelegramUtils
 
 private let installChatInputPanelHooksOnce: Void = {
-    var hooks = ChatInputPanelHooks()
-    hooks.showWalletSendMoney = { chatInteraction, user, flyIntoChat, morphRegion in
+    ChatInputPanelHooks.showWalletSendMoney = { chatInteraction, user, flyIntoChat, morphRegion in
         if #available(macOS 10.15, *) {
             showWalletSendMoney(chatInteraction: chatInteraction, recipient: .peer(user), flyIntoChat: flyIntoChat, morphRegion: morphRegion)
         }
     }
-    hooks.showRichTextEditor = { chatInteraction, seed, morphRegion in
+    ChatInputPanelHooks.showRichTextEditor = { chatInteraction, seed, morphRegion in
         guard #available(macOS 12, *) else { return }
         showRichTextEditor(chatInteraction: chatInteraction, seed: seed, morphRegion: morphRegion)
     }
-    hooks.makeRichDraftPreview = {
+    ChatInputPanelHooks.makeRichDraftPreview = {
         if #available(macOS 12, *) { return ChatRichDraftEditorMount() }
         return ChatReadOnlyRichDraftMount()
     }
-    ChatInputPanelHooks.shared = hooks
 }()
 
 func installChatInputPanelHooksIfNeeded() {
@@ -89,8 +87,8 @@ extension ChatInteraction: ChatVoiceTranscriptionInteraction {
     }
 }
 
-extension ChatInteraction: InputContextInteraction {
-    public func launchMediaSendFlight(_ view: LoomView, _ element: Element, _ mediaId: MediaId) {
+extension ChatInteraction {
+    func launchMediaSendFlight(_ view: LoomView, _ element: Element, _ mediaId: MediaId) {
         guard let mediaSendFlight else { return }
         let rect = view.rect(of: element)
         if let flight = ChatMediaSendFlightSource(view: view, rect: rect, sourceLayer: element.renderObject as? LoomHostLayer, capture: view.snapshotPicture(in: rect)) {

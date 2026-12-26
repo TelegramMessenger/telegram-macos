@@ -27,12 +27,12 @@ sys.dont_write_bytecode = True
 sys.path[:0] = [str(ROOT / "tools/package-app"), str(ROOT / "core-xprojects")]
 import stamp
 from linked import LinkedSources
-from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, windows_resource
+from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, copy_data, windows_resource
 import requirements
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
 HELPER_FLAGS = ["--configuration", "release", "--manifest-cache", "none", *(["--disable-build-manifest-caching"] if SYSTEM == "Linux" else []), *VISUAL_STUDIO]
 HELPER_LIBRARIES = [("loom-media/build.sh", "loom_media", "packages/Loom/Devkit/media", ""), ("tlottie/build.sh", "tlottie", "submodules/tlottie", ""), ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower())]
-HELPERS = {"CallsMediaIsolation": ["CallPartsService"], "DocumentXPC": ["DocumentService", "DocumentFastService"] + (["DocumentRecognitionService"] if SYSTEM != "Windows" else []), "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
+HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService"] + (["DocumentRecognitionService"] if SYSTEM != "Windows" else []), "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
 OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
 GRAMMARS = ROOT / "submodules/libprisma/libprisma/grammars.dat"
 
@@ -111,8 +111,8 @@ def native_stamps(manifests):
 
 
 @cache
-def tracked(path):
-    found = stamp.contents(path)
+def tracked(path, exclude=stamp.LEFT_OUT):
+    found = stamp.contents(path, exclude)
     if not found:
         raise OSError(f"git knows no file in {path}")
     return found
@@ -120,15 +120,17 @@ def tracked(path):
 
 def fingerprint(sources, version, package, name):
     try:
-        manifests, folders = sources.of(ROOT / "packages" / package, name)
+        manifests, folders, resources = sources.of(ROOT / "packages" / package, name)
         asked = {key for manifest in manifests for key in re.findall(r'environment\["(\w+)"\]', manifest.read_text(encoding="utf-8"))}
-        return stamp.digest([*manifests, *folders], version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: os.environ.get(key) for key in sorted(asked)}, native_stamps(manifests), read=tracked)
+        paths = [*manifests, *folders, *sorted(resources.difference(manifests, folders))]
+        return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: os.environ.get(key) for key in sorted(asked)}, native_stamps(manifests), read=lambda path: tracked(path, () if path in resources else stamp.LEFT_OUT))
     except (KeyError, LookupError, OSError, ValueError, subprocess.CalledProcessError) as reason:
         print(f"{name} is built in any case: {reason}", flush=True)
         return ""
 
 
 def fingerprints():
+    os.environ["CLIENT_CALLS_LIBRARY"] = (CALL_ENGINE / architecture() / "lib").as_posix()
     sources, version = LinkedSources(), run("swift", "--version", output=subprocess.PIPE)
     sources.ask_together(ROOT / "packages" / package for package in HELPERS)
     return {(package, name): fingerprint(sources, version, package, name) for package, names in HELPERS.items() for name in names}
@@ -237,13 +239,16 @@ def resources():
 
 
 def files(engine):
-    return [ROOT / "Telegram-Mac/en.lproj", *resources()] + ([LIBRARY / "loom_gpui.dll", call_engine() / "call_engine.dll", *(engine / "native/target/release").glob("*.dll")] if SYSTEM == "Windows" else [])
+    return resources() + ([LIBRARY / "loom_gpui.dll", *(call_engine() / f"{name}.dll" for name in ("call_engine", "call_media")), *(engine / "native/target/release").glob("*.dll")] if SYSTEM == "Windows" else [])
 
 
 def place(file, output):
     if SYSTEM != "Windows":
-        if not (output / file.name).exists():
-            (output / file.name).symlink_to(file, target_is_directory=file.is_dir())
+        target = output / file.name
+        if target.is_symlink() and target.readlink() not in (file, Path(os.path.relpath(file, output))):
+            target.unlink()
+        if not os.path.lexists(target):
+            target.symlink_to(file, target_is_directory=file.is_dir())
     elif file.is_dir():
         shutil.copytree(file, output / file.name, dirs_exist_ok=True)
     else:
@@ -306,6 +311,7 @@ def main():
         else:
             build_helpers(output, options.jobs, helpers)
     run(sys.executable, "-I", OFFICIAL_SKINS.with_name("pack.py"), "--official", cwd=ROOT)
+    copy_data(ROOT, "Telegram-Mac/en.lproj/*", output)
     for file in files(engine):
         place(file, output)
     copy_plane(output)

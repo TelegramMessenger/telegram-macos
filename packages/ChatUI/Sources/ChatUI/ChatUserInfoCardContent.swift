@@ -31,6 +31,6 @@ struct ChatUserInfoCardContent {
 
     func openCommonGroups(_ interaction: ChatInteraction) {
         let origin = interaction.captureAnalyticsContext(sourcePeerId: peerId)
-        ChatNavigationHooks.shared.pushGroupsInCommonObserved(interaction.interactionContext, peerId, analyticsContext: origin)
+        ChatNavigationHooks.pushGroupsInCommonObserved(interaction.interactionContext, peerId, analyticsContext: origin)
     }
 }

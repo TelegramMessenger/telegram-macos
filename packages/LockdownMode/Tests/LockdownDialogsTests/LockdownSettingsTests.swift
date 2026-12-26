@@ -32,7 +32,7 @@ final class LockdownSettingsTests: XCTestCase {
 
     override func setUpWithError() throws {
         AlertsTestTheme.installIfNeeded()
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [unowned self] in window }, loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: .telegram(theme.colors, nextIcon: nil), localize: { $0 }) } }))
+        InputDataUIHooks.install(mainWindow: { [unowned self] in window }, loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: .telegram(theme.colors, nextIcon: nil), localize: { $0 }) } })
         LockdownMode.defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         LockdownMode.setRule(.allow, for: .rareImageFormats)
     }

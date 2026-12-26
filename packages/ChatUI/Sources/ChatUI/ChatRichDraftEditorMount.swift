@@ -38,7 +38,7 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
 
     init?() {
         let control = LoomHostedControl(editor.view)
-        let environment = InputDataUIHooks.shared.loomEnvironment(theme) ?? LoomUIEnvironment {
+        let environment = InputDataUIHooks.loomEnvironment(theme) ?? LoomUIEnvironment {
             LoomUIContext(theme: .light, localize: { translate(key: $0, []) })
         }
         guard let screen = LoomEmbeddedScreen(Self.source, environment: environment, account: nil, frame: .zero,

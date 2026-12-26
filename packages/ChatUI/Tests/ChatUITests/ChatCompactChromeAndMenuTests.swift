@@ -8,12 +8,7 @@ import XCTest
 @testable import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge
 @testable import ChatUI
 
-final class ChatCompactChromeAndMenuTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class ChatCompactChromeAndMenuTests: ChatUITestCase {
     func testCallCardArrowAndStickerStampDeliveryPlacement() throws {
         XCTAssertEqual(ChatCompactCallCard.arrowY(containerHeight: 36, arrowHeight: 10), 22)
 

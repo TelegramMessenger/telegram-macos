@@ -1,6 +1,5 @@
 import LoomCore; import InputDataUI
 import ChatCore; import FeatureNavigation
-import ChatDrawnRows
 import ChatHistoryModel
 import ChatMessageContent
 import InlineStickerLayer
@@ -34,6 +33,7 @@ public final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatRe
     public let isLockdownPlaceholder: Bool
     private static let pendingPremiumPacks = NSHashTable<ChatCompactStickerItem>.weakObjects()
 
+    public var drawnStickerPlays: Bool { media != nil && staticSticker == nil && !isLockdownPlaceholder }
     public var staticSticker: TelegramMediaFile? {
         guard !isLockdownPlaceholder, let file = media as? TelegramMediaFile, file.isChatStaticSticker, !file.isAnimatedSticker, !file.isVideoSticker, !file.isWebm else { return nil }
         return file
@@ -194,7 +194,7 @@ public final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatRe
             return activateStaticSticker(file)
         }
         guard media != nil else { return false }
-        return ChatCompactRowsHooks.shared.activateSticker(self)
+        return ChatDrawnRowsHooks.activateSticker(self)
     }
 
     public private(set) var lockdownPlaceholder: ChatHostSelectableText?

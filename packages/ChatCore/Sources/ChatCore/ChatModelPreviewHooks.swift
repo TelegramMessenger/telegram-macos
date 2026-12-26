@@ -34,24 +34,10 @@ public struct ChatModelPreviewOpenRequest {
     }
 }
 
-public struct ChatModelPreviewHooks {
-    public let canPreview: (_ fileName: String?, _ mimeType: String, _ fileSize: Int64?) -> Bool
-
-    public init(canPreview: @escaping (_ fileName: String?, _ mimeType: String, _ fileSize: Int64?) -> Bool) {
-        self.canPreview = canPreview
-    }
-
-    public private(set) static var shared: ChatModelPreviewHooks?
-
-    public static func install(_ hooks: ChatModelPreviewHooks) {
-        assert(Thread.isMainThread, "ChatModelPreviewHooks.install must be called on the main thread")
-        shared = hooks
-    }
+public enum ChatModelPreviewHooks {
+    public static var canPreview: (_ fileName: String?, _ mimeType: String, _ fileSize: Int64?) -> Bool = { _, _, _ in false }
 
     public static func canPreview(_ file: TelegramMediaFile) -> Bool {
-        guard let shared = shared else {
-            return false
-        }
-        return shared.canPreview(file.fileName, file.mimeType, file.size)
+        canPreview(file.fileName, file.mimeType, file.size)
     }
 }

@@ -50,7 +50,7 @@ public func presentDesktopCapturerWindow(
     context: (any AccountContextProtocol)?
 ) -> DesktopCapturerWindow? {
     guard mode != .video || Platform.current.captureDevices.cameras(includingMuxed: true).contains(where: { $0.capturesVideo }),
-          let environment = InputDataUIHooks.shared.loomEnvironment(darkAppearance) else { return nil }
+          let environment = InputDataUIHooks.loomEnvironment(darkAppearance) else { return nil }
     let session = DesktopCaptureSession(devices: devices, mode: mode)
     let picker = DesktopCapturerWindow(session: session)
     guard let controller = LoomScreens.controller("calls.desktopcapturer", environment: environment, account: context,

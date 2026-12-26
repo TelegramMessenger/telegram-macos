@@ -23,7 +23,6 @@ final class AppNotificationsTests: XCTestCase {
 
     override class func setUp() {
         super.setUp()
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(size: CGSize(width: 1, height: 1)) }, liteMode: { .standart }))
         setDefaultTheme()
     }
 

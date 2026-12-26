@@ -1,13 +1,10 @@
 #include "CallsRemoteVideo.hpp"
 #include "CallsMediaTransport.hpp"
 #include "common_video/include/video_frame_buffer.h"
-#include "modules/video_coding/include/video_error_codes.h"
-#include <cmath>
 #include "Wire.hpp"
 #include "CallsFaultMarker.hpp"
 #import <Foundation/Foundation.h>
 #include <atomic>
-#include <CommonCrypto/CommonDigest.h>
 #if DEBUG
 #include "rtc_base/logging.h"
 #endif
@@ -72,7 +69,7 @@ public:
         } else xpc_connection_cancel(connection_->value);
     }
     DecodeResult decode(const webrtc::VideoDecoder::Settings &settings, const webrtc::EncodedImage &image, bool missingFrames, int64_t renderTimeMs) override {
-        if ([NSThread isMainThread] || !validImage(image)) return {};
+        if (onMainThread() || !validImage(image)) return {};
         if (image._encodedWidth && image._encodedHeight) {
             width_ = image._encodedWidth;
             height_ = image._encodedHeight;
@@ -108,9 +105,7 @@ public:
         auto codec = settings.codec_type();
         xpc_connection_send_message_with_reply(connection_->value, request, connection_->queue, ^(xpc_object_t value) {
             if (marker->cancel()) {
-                std::array<unsigned char, CC_SHA256_DIGEST_LENGTH> digest;
-                CC_SHA256(encoded->data(), CC_LONG(encodedSize), digest.data());
-                quarantine(codec, digest);
+                quarantine(codec, digest(encoded->data(), encodedSize));
             }
             marker->disconnect();
             response->value = value;
@@ -119,9 +114,7 @@ public:
         });
         if (dispatch_semaphore_wait(response->ready, deadline) != 0 || !response->complete.load(std::memory_order_acquire)) {
             timedOut_ = true;
-            std::array<unsigned char, CC_SHA256_DIGEST_LENGTH> digest;
-            CC_SHA256(encoded->data(), CC_LONG(encodedSize), digest.data());
-            holdForAttribution(codec, digest, marker);
+            holdForAttribution(codec, digest(encoded->data(), encodedSize), marker);
             DecodeResult result;
             result.attributed = marker->cancel();
             return result;
@@ -149,7 +142,7 @@ public:
         if (!xpc_dictionary_get_bool(reply, "frame")) return result;
         auto width = xpc_dictionary_get_uint64(reply, "width");
         auto height = xpc_dictionary_get_uint64(reply, "height");
-        if (!width || !height || width > maximumDimension || height > maximumDimension || width * height > maximumPixels || xpc_dictionary_get_uint64(reply, "timestamp") != image.RtpTimestamp()) return {};
+        if (!validPicture(width, height, xpc_dictionary_get_uint64(reply, "timestamp"), image)) return {};
         auto lease = std::make_shared<SurfaceLease>();
         lease->connection = connection_;
         lease->token = xpc_dictionary_get_uint64(reply, "token");
@@ -164,8 +157,7 @@ public:
         std::optional<webrtc::ColorSpace> color;
         if (!getColor(reply, color)) return {};
         result.frame = webrtc::VideoFrame::Builder().set_video_frame_buffer(buffer).set_timestamp_rtp(image.RtpTimestamp()).set_timestamp_us(xpc_dictionary_get_int64(reply, "time_us")).set_color_space(color).build();
-        auto qp = xpc_dictionary_get_int64(reply, "qp");
-        if (qp >= 0 && qp <= 255) result.qp = uint8_t(qp);
+        result.qp = validQp(xpc_dictionary_get_int64(reply, "qp"));
         return result;
     }
 private:
@@ -178,6 +170,14 @@ private:
     std::shared_ptr<Connection> connection_;
 };
 
-std::unique_ptr<DecoderTransport> makeXpcTransport() { return std::make_unique<XpcTransport>(); }
+std::unique_ptr<DecoderTransport> makeTransport() {
+    return std::make_unique<XpcTransport>();
+}
+
+bool enabled() {
+    id value = [[NSUserDefaults standardUserDefaults] objectForKey:@"CallsRemoteSoftwareVideo"];
+    if ([value isKindOfClass:[NSNumber class]] || [value isKindOfClass:[NSString class]]) return [value boolValue];
+    return true;
+}
 
 }

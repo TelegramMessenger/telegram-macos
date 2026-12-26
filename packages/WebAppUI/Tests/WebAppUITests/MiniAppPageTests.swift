@@ -18,7 +18,7 @@ final class MiniAppPageTests: WebPageTestCase {
 
     override func setUp() {
         super.setUp()
-        BrowserHooks.install(makeHooks())
+        installPage()
     }
 
     override func tearDown() {
@@ -237,7 +237,7 @@ final class MiniAppPageTests: WebPageTestCase {
 
     func testAYesDoesNotCountOnceMiniAppsAreForbidden() throws {
         try open()
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [unowned self] in window }, loomEnvironment: { [unowned self] _ in context.loomUI }))
+        InputDataUIHooks.install(mainWindow: { [unowned self] in window }, loomEnvironment: { [unowned self] _ in context.loomUI })
         for (rule, expected) in [(LockdownMode.Rule.allow, true), (.never, false)] {
             lockdown([.links: .ask])
             let link = view.ask(false) { .decide(self.request("https://shop.example/next", isLink: true), $0) }

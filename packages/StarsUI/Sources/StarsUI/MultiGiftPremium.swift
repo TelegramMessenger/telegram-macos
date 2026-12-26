@@ -65,7 +65,7 @@ public func multigift(context: any AccountContextProtocol, type: MultigiftType =
         
         let additionTopItem: PeerPickerTopAction?
         if !accountHasBirthday {
-            additionTopItem = .init(title: L.birthday.addYourBirthday, color: theme.colors.accent, icon: TelegramThemeHooks.shared.image(.iconCalendar).precomposed(theme.colors.accent, flipVertical: true), callback: {
+            additionTopItem = .init(title: L.birthday.addYourBirthday, color: theme.colors.accent, icon: themeImage(.iconCalendar).precomposed(theme.colors.accent, flipVertical: true), callback: {
                 context.addBirthday(height: 310)
             })
         } else {

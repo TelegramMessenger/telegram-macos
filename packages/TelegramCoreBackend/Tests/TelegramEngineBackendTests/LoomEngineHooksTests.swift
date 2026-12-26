@@ -1,3 +1,4 @@
+import AccountTestSupport
 import LoomCore
 import LoomTelegramAPI
 import PeerDisplayName
@@ -61,12 +62,12 @@ final class LoomEngineHooksTests: XCTestCase {
     }
 
     func testNamesComeFromTheHostOnceItIsThere() {
-        let original = LoomTelegramReadHooks.current
-        defer { LoomTelegramReadHooks.install(original) }
+        let original = LoomTelegramReadHooks.peerDisplayTitle
+        defer { LoomTelegramReadHooks.peerDisplayTitle = original }
         XCTAssertEqual([peer("Ada", "Byron"), peer(nil, nil)].map(\.displayTitle), ["Ada Byron", PeerDisplayRule.title(peer(nil, nil))])
         XCTAssertNotEqual(peer(nil, nil).displayTitle, "+1", "an account without names is a deleted account, whatever its phone number is")
-        XCTAssertEqual(original.peerDisplayLetters(peer("Ada", "Byron")), ["A", "B"])
-        LoomTelegramReadHooks.install(.init(peerDisplayTitle: { _ in "Deleted Account" }, peerDisplayLetters: { _ in ["D"] }))
+        XCTAssertEqual(LoomTelegramReadHooks.peerDisplayLetters(peer("Ada", "Byron")), ["A", "B"])
+        LoomTelegramReadHooks.peerDisplayTitle = { _ in "Deleted Account" }
         XCTAssertEqual(peer(nil, nil).displayTitle, "Deleted Account")
     }
 
@@ -90,6 +91,25 @@ final class LoomEngineHooksTests: XCTestCase {
         var failure: Value?
         hooks.requestPassword("", "", LoomCall(token: LoomCallToken { if case let .failure(error) = $0 { failure = error.value } }) { _, _ in }) { _ in .complete() }
         XCTAssertEqual(failure, "unavailable")
+    }
+
+    func testThePageAnswersItsReadsOnEveryRoute() throws {
+        final class Page: LoomPageBackend {
+            func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+                emit(LoomAppDataUpdate(.string(read.operation.rawValue)))
+                return {}
+            }
+            func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
+            func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
+        }
+        let chats = try PrivateChats(), page = Page()
+        defer { chats.close() }
+        var hooks = LoomAppDataAccountHooks(visibility: .never()), answers: [Value] = []
+        hooks.hostObject = { name, _ in name == "page" ? page : nil }
+        let backend = LoomAppDataAccountBackend(engine: chats.engine, hooks: hooks)
+        _ = backend.startScoped(try XCTUnwrap(LoomReadRequest(.shareFolders, [])), call) { answers.append($0) }
+        _ = backend.startScoped(try XCTUnwrap(LoomReadRequest(.ledger, [])), for: call) { answers.append($0.value) }
+        XCTAssertEqual(answers, ["share.folders", "payments.ledger"])
     }
 
     private func peer(_ first: String?, _ last: String?) -> Peer {

@@ -22,7 +22,6 @@ func installChatCoreHooksIfNeeded() {
     _ = installChatCoreHooksOnce
     installChatMessageContentHooksIfNeeded()
     installChatDrawnRowsHooksIfNeeded()
-    installChatCompactRowsHooksIfNeeded()
 }
 
 extension ChatInteraction {

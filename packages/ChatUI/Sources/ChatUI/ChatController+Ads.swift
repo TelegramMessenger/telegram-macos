@@ -56,7 +56,7 @@ extension ChatController {
     func followAds() {
         let peerId = chatLocation.peerId
         guard mode == .history, peerId.namespace == Namespaces.Peer.CloudChannel || peerId.namespace == Namespaces.Peer.CloudUser else { return }
-        let source = ChatUIHooks.shared.sponsoredHistory(context, peerId)
+        let source = ChatUIHooks.sponsoredHistory(context, peerId)
         adActions = source.actions
         show(source.messages) { chat, update in
             chat.mutateState { $0.ads.load(update.1, spacing: update.0.map(Int.init), viewHeight: chat.genericView.frame.height) }

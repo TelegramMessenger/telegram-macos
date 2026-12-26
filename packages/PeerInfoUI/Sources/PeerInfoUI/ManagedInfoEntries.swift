@@ -45,13 +45,13 @@ struct ManagedInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
         case let .verifiedInfo(value):
             return PeerInfoProfileTextRow.verification(initialSize, stableId: sid, value: value, fallback: placement.role["text"]?.asString ?? "", viewType: viewType)
         case let .peerId(value): return PeerInfoProfileTextRow.peerId(initialSize, stableId: sid, value: value, viewType: viewType, arguments: arguments)
-        case let .balance(parts): return actionItem(initialSize, arguments, type: .balance(parts))
+        case let .balance(parts): return actionItem(initialSize, arguments, balance: parts)
         case let .reactions(allowed, available, maximum, paid):
             return actionItem(initialSize, arguments, action: { arguments.openReactions(allowed, available: available, maximum: maximum, paid: paid) })
         case let .signing(flags, flag):
-            return actionItem(initialSize, arguments, type: .switchable(flags.contains(flag)), action: { arguments.updateDraft { $0.signatureFlags = flag == .messagesShouldHaveSignatures && flags.contains(flag) ? [] : flags.symmetricDifference(flag) } })
+            return actionItem(initialSize, arguments, role: placement.role.merging(["on": .bool(flags.contains(flag))] as LoomRecord), action: { arguments.updateDraft { $0.signatureFlags = flag == .messagesShouldHaveSignatures && flags.contains(flag) ? [] : flags.symmetricDifference(flag) } })
         case let .color(peer):
-            return actionItem(initialSize, arguments, type: .colorSwatches(PeerInfoAppActions.peerColors(peer.peer, context: arguments.context)), action: { arguments.openNameColor(peer: peer.peer) })
+            return actionItem(initialSize, arguments, role: placement.role.merging(["swatches": PeerInfoAppActions.peerColors(peer.peer, context: arguments.context)] as LoomRecord), action: { arguments.openNameColor(peer: peer.peer) })
         case let .community(id):
             let editing = (arguments.state as! PeerInfoManagedState).editingState != nil
             return CommunityInfoRowItem(initialSize, stableId: sid, context: arguments.context, peerId: arguments.peerId, communityId: id, viewType: viewType, customTheme: editing ? nil : .init(cardLayout: PeerInfoCardAppearance.cardLayout))

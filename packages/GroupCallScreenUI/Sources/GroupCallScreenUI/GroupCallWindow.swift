@@ -98,13 +98,13 @@ public final class GroupCallContext {
         if window.window.isFullScreen {
             window.window.afterFullScreen { [weak self] in self?.invikeClose(last: last) }
         } else {
-            invikeClose(last: last || GroupCallScreenUIHooks.shared.getCrossAccountGroupCall(call.sharedContext) == nil)
+            invikeClose(last: last || GroupCallScreenUIHooks.getCrossAccountGroupCall(call.sharedContext) == nil)
         }
     }
 
     private func invikeClose(last: Bool) {
-        if last, callSlot(GroupCallScreenUIHooks.shared.getCrossAccountGroupCall(call.sharedContext), removing: self) == nil {
-            GroupCallScreenUIHooks.shared.updateCurrentGroupCallValue(call.sharedContext, nil)
+        if last, callSlot(GroupCallScreenUIHooks.getCrossAccountGroupCall(call.sharedContext), removing: self) == nil {
+            GroupCallScreenUIHooks.updateCurrentGroupCallValue(call.sharedContext, nil)
         }
         LoomModals.closeAll(in: window.window)
         navigation?.viewWillDisappear(false)
@@ -134,7 +134,7 @@ public final class GroupCallContext {
     }
 
     private func readyPresent(source: WindowSource?) {
-        GroupCallScreenUIHooks.shared.updateCurrentGroupCallValue(call.sharedContext, self)
+        GroupCallScreenUIHooks.updateCurrentGroupCallValue(call.sharedContext, self)
         guard presentTransition == nil, let navigation else { return }
         let window = self.window.window
         if navigation.view.window !== window { self.source = source }
@@ -146,6 +146,6 @@ public final class GroupCallContext {
 
 public func applyGroupCallResult(_ result: GroupCallContext) {
     assert(Thread.isMainThread)
-    GroupCallScreenUIHooks.shared.showGroupCall(result.call.sharedContext, result)
+    GroupCallScreenUIHooks.showGroupCall(result.call.sharedContext, result)
     result.present(source: Hosts.current.sourceUnderCursor(fits: CallWindowTransition.fits))
 }

@@ -1,6 +1,5 @@
 import Foundation
 import ChatCore
-import ChatDrawnRows
 import ChatHistoryModel
 import LoomCore
 import LoomUI
@@ -142,7 +141,7 @@ extension ChatCompactChrome {
                 let titlePeer = chat == .channel ? message.peers[message.id.peerId] ?? peer : peer
                 if header == .normal, ChatCompactChrome.showsAuthor(message, title: titlePeer.displayTitle, interaction: interaction) {
                     let color = ChatCompactChrome.authorColor(titlePeer, interaction: interaction, presentation: presentation, incoming: incoming, bubbled: false)
-                    let name = ChatTextSpans.Segment(titlePeer.displayTitle, link: ChatHistoryLink.peerInfo(link: "", peerId: titlePeer.id, action: nil,
+                    let name = ChatTextSpans.Segment(titlePeer.displayTitle, link: inAppLink.peerInfo(link: "", peerId: titlePeer.id, action: nil,
                                                                                              openChat: titlePeer.isChannel, postId: nil, callback: interaction.openInfo))
                     let via = ChatCompactChrome.viaBot(message, interaction: interaction, presentation: presentation, isIncoming: incoming, isList: true)
                     author = ChatTextSpans(segments: [name] + (via.map { [ChatTextSpans.Segment(" ", font: .normal(.text))] + $0 } ?? []), color: color, font: .medium(.text))
@@ -183,7 +182,7 @@ extension ChatCompactChrome {
             measured.forward = ChatCompactForward.measure(forward, blockWidth: width, leadingInset: leadingInset)
             guard let author else { return nil }
             let limit = max(1, width - right.width - (badge?.layoutSize.width ?? 0) - (status?.size.width ?? 0))
-            guard let label = ChatHostSelectableText(author, width: limit, lines: 1, mode: .textView, interactions: LinkHooks.shared.globalLinkExecutor()) else { return nil }
+            guard let label = ChatHostSelectableText(author, width: limit, lines: 1, mode: .textView, interactions: LinkHooks.globalLinkExecutor()) else { return nil }
             return Header(author: label, frame: CGRect(origin: CGPoint(x: ChatCompactRowGeometry.listLeftInset(avatarColumn: avatarColumn) + leadingInset, y: ChatCompactRowGeometry.listTopOffset),
                                                         size: label.layoutSize))
         }

@@ -66,8 +66,8 @@ final class ChatInputSelectionProvider {
         let frame = NSRect(origin: .zero, size: size)
         if screen.isAttached { screen.roleFrame = frame }
         guard size.width > 0, size.height > 0 else { return }
-        let delete = TelegramThemeHooks.shared.image(.iconMessageActionPanelDelete).size
-        let forward = TelegramThemeHooks.shared.image(.iconMessageActionPanelForward).size
+        let delete = themeImage(.iconMessageActionPanelDelete).size
+        let forward = themeImage(.iconMessageActionPanelForward).size
         let plan = ChatInputRootPlanner.shared.resolve("selectionLayout", [
             selection, loomD(size.width), loomD(size.height), .double(12),
             [loomD(delete.width), loomD(delete.height)], [loomD(forward.width), loomD(forward.height)],

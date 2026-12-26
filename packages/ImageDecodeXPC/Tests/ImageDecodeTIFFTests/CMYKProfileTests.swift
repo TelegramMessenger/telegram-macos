@@ -6,51 +6,6 @@ final class CMYKProfileTests: XCTestCase {
     private let inks: [[UInt8]] = [[0, 0, 0, 0], [255, 0, 0, 0], [0, 255, 0, 0], [0, 0, 255, 0], [0, 0, 0, 255], [85, 85, 170, 85]]
     private let lab: [UInt8] = [210, 128, 128, 150, 113, 128, 210, 158, 113, 210, 128, 173, 120, 128, 128, 140, 128, 163]
 
-    private func fixed(_ value: Double) -> [UInt8] {
-        PhotoshopWriter.number(Int(Int32((value * 65536).rounded())), 4)
-    }
-
-    private func identityCurve() -> [UInt8] {
-        Array("curv".utf8) + [0, 0, 0, 0, 0, 0, 0, 0]
-    }
-
-    private func gammaCurve(_ gamma: Double) -> [UInt8] {
-        Array("curv".utf8) + [0, 0, 0, 0, 0, 0, 0, 1] + PhotoshopWriter.number(Int((gamma * 256).rounded()), 2) + [0, 0]
-    }
-
-    private func tableCurve(_ points: [Int]) -> [UInt8] {
-        let number = PhotoshopWriter.number
-        var data: [UInt8] = Array("curv".utf8) + [0, 0, 0, 0]
-        data += number(points.count, 4) + points.flatMap { number($0, 2) }
-        if data.count % 4 != 0 { data += [0, 0] }
-        return data
-    }
-
-    private func paraCurve(_ form: Int, _ params: [Double]) -> [UInt8] {
-        Array("para".utf8) + [0, 0, 0, 0] + PhotoshopWriter.number(form, 2) + [0, 0] + params.flatMap(fixed)
-    }
-
-    private func iccHeader(version: UInt8, pcs: String, intent: Int, tags: [(String, [UInt8])]) -> [UInt8] {
-        let number = PhotoshopWriter.number
-        var body: [UInt8] = []
-        var directory: [UInt8] = number(tags.count, 4)
-        let dataStart = 132 + tags.count * 12
-        for (name, content) in tags {
-            directory += Array(name.utf8) + number(dataStart + body.count, 4) + number(content.count, 4)
-            body += content
-            let pad = (4 - content.count % 4) % 4
-            body += [UInt8](repeating: 0, count: pad)
-        }
-        var header = [UInt8](repeating: 0, count: 128)
-        header[0 ..< 4] = number(dataStart + body.count, 4)[...]
-        header[8] = version
-        header[12 ..< 24] = Array(("prtrCMYK" + pcs).utf8)[...]
-        header[36 ..< 40] = Array("acsp".utf8)[...]
-        header[67] = UInt8(intent)
-        header[68 ..< 80] = [0x0000f6d6, 0x00010000, 0x0000d32d].flatMap { number($0, 4) }[...]
-        return header + directory + body
-    }
-
     private func mftTable(_ bytes: Int, pcs: String = "Lab ", grid: ((Int, Int, Int, Int) -> [Int])? = nil) -> [UInt8] {
         let number = PhotoshopWriter.number
         var table = Array((bytes == 1 ? "mft1" : "mft2").utf8) + [0, 0, 0, 0, 4, 3, 2, 0]
@@ -74,74 +29,8 @@ final class CMYKProfileTests: XCTestCase {
         return table
     }
 
-    private func mabTable(precision: Int, dims: [Int], aCurves: [[UInt8]], mCurves: [[UInt8]]? = nil, matrix: [Double]? = nil, bCurves: [[UInt8]], clut: (Int, Int, Int, Int) -> [Int]) -> [UInt8] {
-        let number = PhotoshopWriter.number
-        var body: [UInt8] = []
-        let bOffset = 32
-        body += Array(bCurves.joined())
-        let matrixOffset: Int
-        let mOffset: Int
-        if let matrix, let mCurves {
-            matrixOffset = 32 + body.count
-            body += matrix.flatMap(fixed)
-            mOffset = 32 + body.count
-            body += Array(mCurves.joined())
-        } else {
-            matrixOffset = 0
-            mOffset = 0
-        }
-        let clutOffset = 32 + body.count
-        var dimsBytes = dims.map(UInt8.init)
-        dimsBytes += [UInt8](repeating: 0, count: 16 - dimsBytes.count)
-        body += dimsBytes + [UInt8(precision), 0, 0, 0]
-        for c in 0 ..< dims[0] {
-            for m in 0 ..< dims[1] {
-                for y in 0 ..< dims[2] {
-                    for k in 0 ..< dims[3] {
-                        for value in clut(c, m, y, k) {
-                            body += number(precision == 1 ? (value + 128) / 257 : value, precision)
-                        }
-                    }
-                }
-            }
-        }
-        while body.count % 4 != 0 { body.append(0) }
-        let aOffset = 32 + body.count
-        body += Array(aCurves.joined())
-        var header = Array("mAB ".utf8) + [0, 0, 0, 0, 4, 3, 0, 0]
-        for offset in [bOffset, matrixOffset, mOffset, clutOffset, aOffset] {
-            header += number(offset, 4)
-        }
-        return header + body
-    }
-
     private func profile(_ bytes: Int, pcs: String = "Lab ") -> [UInt8] {
-        iccHeader(version: 2, pcs: pcs, intent: 0, tags: [("A2B0", mftTable(bytes, pcs: pcs))])
-    }
-
-    private func srgbFromD50(_ x: Double, _ y: Double, _ z: Double) -> [UInt8] {
-        let linear = [
-            3.1338561 * x - 1.6168667 * y - 0.4906146 * z,
-            -0.9787684 * x + 1.9161415 * y + 0.0334540 * z,
-            0.0719453 * x - 0.2289914 * y + 1.4052427 * z,
-        ]
-        return linear.map { channel in
-            let v = min(1, max(0, channel))
-            let s = v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1 / 2.4) - 0.055
-            return UInt8((s * 255).rounded())
-        }
-    }
-
-    private func bgraFromLabV4(_ lRaw: Double, _ aRaw: Double, _ bRaw: Double) -> [UInt8] {
-        let l = lRaw * 100 / 65535
-        let a = aRaw / 257 - 128
-        let b = bRaw / 257 - 128
-        let fy = (l + 16) / 116
-        let fx = fy + a / 500
-        let fz = fy - b / 200
-        func inv(_ v: Double) -> Double { v > 6.0 / 29 ? v * v * v : (v - 4.0 / 29) * 108 / 841 }
-        let rgb = srgbFromD50(0.9642 * inv(fx), inv(fy), 0.8249 * inv(fz))
-        return [rgb[2], rgb[1], rgb[0], 255]
+        ProfileWriter.icc(version: 2, space: "CMYK", pcs: pcs, intent: 0, tags: [("A2B0", mftTable(bytes, pcs: pcs))])
     }
 
     private func pixels(_ writer: TIFFWriter, width: Int? = nil) throws -> [UInt8] {
@@ -232,15 +121,15 @@ final class CMYKProfileTests: XCTestCase {
             return [l, a, b]
         }
         let aCurves = [
-            identityCurve(),
-            gammaCurve(2.0),
-            tableCurve([0, 16384, 65535]),
-            paraCurve(3, [1.0, 1.0, 0.0, 0.5, 0.2]),
+            ProfileWriter.identityCurve(),
+            ProfileWriter.gammaCurve(2.0),
+            ProfileWriter.tableCurve([0, 16384, 65535]),
+            ProfileWriter.paraCurve(3, [1.0, 1.0, 0.0, 0.5, 0.2]),
         ]
         let mCurves = [
-            paraCurve(4, [2.0, 1.0, 0.0, 0.5, 0.7, 0.05, 0.02]),
-            gammaCurve(1.25),
-            identityCurve(),
+            ProfileWriter.paraCurve(4, [2.0, 1.0, 0.0, 0.5, 0.7, 0.05, 0.02]),
+            ProfileWriter.gammaCurve(1.25),
+            ProfileWriter.identityCurve(),
         ]
         let matrix: [Double] = [
             0.8, 0.1, 0.0,
@@ -249,9 +138,9 @@ final class CMYKProfileTests: XCTestCase {
             0.05, -0.02, 0.0,
         ]
         let bCurves = [
-            paraCurve(0, [0.9]),
-            paraCurve(1, [1.2, 0.9, 0.05]),
-            paraCurve(2, [1.0, 0.8, 0.1, 0.02]),
+            ProfileWriter.paraCurve(0, [0.9]),
+            ProfileWriter.paraCurve(1, [1.2, 0.9, 0.05]),
+            ProfileWriter.paraCurve(2, [1.0, 0.8, 0.1, 0.02]),
         ]
         let sampleInks: [[UInt8]] = [
             [0, 0, 0, 0],
@@ -300,11 +189,11 @@ final class CMYKProfileTests: XCTestCase {
             let l = min(1, max(0, pow(mx0, 0.9))) * 65535
             let a = min(1, max(0, mx1 >= -0.05 / 0.9 ? pow(max(0, 0.9 * mx1 + 0.05), 1.2) : 0)) * 65535
             let b = min(1, max(0, mx2 >= -0.1 / 0.8 ? max(0, 0.8 * mx2 + 0.1) + 0.02 : 0.02)) * 65535
-            return bgraFromLabV4(l, a, b)
+            return ProfileWriter.bgraFromLabV4(l, a, b)
         }
         let expected = sampleInks.flatMap(expectedColor)
         for precision in [1, 2] {
-            let icc = iccHeader(version: 4, pcs: "Lab ", intent: 0, tags: [("A2B0", mabTable(precision: precision, dims: dims, aCurves: aCurves, mCurves: mCurves, matrix: matrix, bCurves: bCurves, clut: clutValue))])
+            let icc = ProfileWriter.icc(version: 4, space: "CMYK", pcs: "Lab ", intent: 0, tags: [("A2B0", ProfileWriter.mab(channels: 4, precision: precision, dims: dims, aCurves: aCurves, mCurves: mCurves, matrix: matrix, bCurves: bCurves, clut: { clutValue($0[0], $0[1], $0[2], $0[3]) }))])
             for depth in [8, 16] {
                 for (index, row) in try pictures(icc, depth: depth, inks: sampleInks).enumerated() {
                     let error = zip(row, expected).map { abs(Int($0) - Int($1)) }.max() ?? 255
@@ -320,11 +209,11 @@ final class CMYKProfileTests: XCTestCase {
             if k == 1 { return [0, 0x8080, 0x8080] }
             return [0xFFFF, 0x8080, 0x8080]
         }
-        let curves4 = (0 ..< 4).map { _ in identityCurve() }
-        let curves3 = (0 ..< 3).map { _ in identityCurve() }
-        let icc = iccHeader(version: 4, pcs: "Lab ", intent: 0, tags: [("A2B0", mabTable(precision: 1, dims: [2, 2, 2, 2], aCurves: curves4, bCurves: curves3, clut: clutValue))])
+        let curves4 = (0 ..< 4).map { _ in ProfileWriter.identityCurve() }
+        let curves3 = (0 ..< 3).map { _ in ProfileWriter.identityCurve() }
+        let icc = ProfileWriter.icc(version: 4, space: "CMYK", pcs: "Lab ", intent: 0, tags: [("A2B0", ProfileWriter.mab(channels: 4, precision: 1, dims: [2, 2, 2, 2], aCurves: curves4, bCurves: curves3, clut: { clutValue($0[0], $0[1], $0[2], $0[3]) }))])
         let testInks: [[UInt8]] = [[0, 0, 0, 0], [255, 0, 0, 0], [0, 0, 0, 255]]
-        let expected = bgraFromLabV4(65535, 0x8080, 0x8080) + bgraFromLabV4(0x8080, 0x8080, 0x8080) + bgraFromLabV4(0, 0x8080, 0x8080)
+        let expected = ProfileWriter.bgraFromLabV4(65535, 0x8080, 0x8080) + ProfileWriter.bgraFromLabV4(0x8080, 0x8080, 0x8080) + ProfileWriter.bgraFromLabV4(0, 0x8080, 0x8080)
         for row in try pictures(icc, depth: 8, inks: testInks) {
             XCTAssertEqual(row, expected)
             XCTAssertEqual(row[4], row[5])
@@ -334,16 +223,16 @@ final class CMYKProfileTests: XCTestCase {
 
     func testMixedV2PerceptualAndV4RelativeIntentSelection() throws {
         func v4Clut(_ c: Int, _ m: Int, _ y: Int, _ k: Int) -> [Int] { [0xFFFF - 0x4000 * c, 0x8080, 0x8080] }
-        let mab = mabTable(precision: 2, dims: [2, 2, 2, 2], aCurves: (0 ..< 4).map { _ in identityCurve() }, bCurves: (0 ..< 3).map { _ in identityCurve() }, clut: v4Clut)
+        let mab = ProfileWriter.mab(channels: 4, precision: 2, dims: [2, 2, 2, 2], aCurves: (0 ..< 4).map { _ in ProfileWriter.identityCurve() }, bCurves: (0 ..< 3).map { _ in ProfileWriter.identityCurve() }, clut: { v4Clut($0[0], $0[1], $0[2], $0[3]) })
         let mft = mftTable(2)
         let testInks: [[UInt8]] = [[0, 0, 0, 0], [255, 0, 0, 0]]
-        let v4Only = iccHeader(version: 4, pcs: "Lab ", intent: 1, tags: [("A2B1", mab)])
-        let mixed = iccHeader(version: 4, pcs: "Lab ", intent: 1, tags: [("A2B0", mft), ("A2B1", mab)])
+        let v4Only = ProfileWriter.icc(version: 4, space: "CMYK", pcs: "Lab ", intent: 1, tags: [("A2B1", mab)])
+        let mixed = ProfileWriter.icc(version: 4, space: "CMYK", pcs: "Lab ", intent: 1, tags: [("A2B0", mft), ("A2B1", mab)])
         let v4Expected = try pictures(v4Only, depth: 8, inks: testInks)
         XCTAssertEqual(try pictures(mixed, depth: 8, inks: testInks), v4Expected)
-        let perceptual = iccHeader(version: 4, pcs: "Lab ", intent: 0, tags: [("A2B0", mft), ("A2B1", mab)])
+        let perceptual = ProfileWriter.icc(version: 4, space: "CMYK", pcs: "Lab ", intent: 0, tags: [("A2B0", mft), ("A2B1", mab)])
         XCTAssertNotEqual(try pictures(perceptual, depth: 8, inks: testInks), v4Expected)
-        let fallback = iccHeader(version: 4, pcs: "Lab ", intent: 1, tags: [("A2B0", mab)])
+        let fallback = ProfileWriter.icc(version: 4, space: "CMYK", pcs: "Lab ", intent: 1, tags: [("A2B0", mab)])
         XCTAssertEqual(try pictures(fallback, depth: 8, inks: testInks), v4Expected)
     }
 
@@ -368,15 +257,15 @@ final class CMYKProfileTests: XCTestCase {
         }
         let sampleInks: [[UInt8]] = [[0, 0, 0, 0], [255, 0, 0, 0], [0, 255, 0, 0], [0, 0, 255, 0], [0, 0, 0, 255]]
         let expected = targets.prefix(5).flatMap { xyz -> [UInt8] in
-            let rgb = srgbFromD50(xyz.0, xyz.1, xyz.2)
+            let rgb = ProfileWriter.srgbFromD50(xyz.0, xyz.1, xyz.2)
             return [rgb[2], rgb[1], rgb[0], 255]
         }
-        let mft1 = iccHeader(version: 2, pcs: "XYZ ", intent: 0, tags: [("A2B0", mftTable(1, pcs: "XYZ ", grid: clut))])
-        let mft2 = iccHeader(version: 2, pcs: "XYZ ", intent: 0, tags: [("A2B0", mftTable(2, pcs: "XYZ ", grid: clut))])
-        let mab = iccHeader(version: 4, pcs: "XYZ ", intent: 0, tags: [("A2B0", mabTable(precision: 2, dims: [2, 2, 2, 2], aCurves: (0 ..< 4).map { _ in identityCurve() }, bCurves: (0 ..< 3).map { _ in identityCurve() }, clut: clut))])
+        let mft1 = ProfileWriter.icc(version: 2, space: "CMYK", pcs: "XYZ ", intent: 0, tags: [("A2B0", mftTable(1, pcs: "XYZ ", grid: clut))])
+        let mft2 = ProfileWriter.icc(version: 2, space: "CMYK", pcs: "XYZ ", intent: 0, tags: [("A2B0", mftTable(2, pcs: "XYZ ", grid: clut))])
+        let mab = ProfileWriter.icc(version: 4, space: "CMYK", pcs: "XYZ ", intent: 0, tags: [("A2B0", ProfileWriter.mab(channels: 4, precision: 2, dims: [2, 2, 2, 2], aCurves: (0 ..< 4).map { _ in ProfileWriter.identityCurve() }, bCurves: (0 ..< 3).map { _ in ProfileWriter.identityCurve() }, clut: { clut($0[0], $0[1], $0[2], $0[3]) }))])
         let mft1Expected = targets.prefix(5).flatMap { xyz -> [UInt8] in
             let quantized = encodedXYZ(xyz).map { Double(($0 + 128) / 257 * 257) / 32768 }
-            let rgb = srgbFromD50(quantized[0], quantized[1], quantized[2])
+            let rgb = ProfileWriter.srgbFromD50(quantized[0], quantized[1], quantized[2])
             return [rgb[2], rgb[1], rgb[0], 255]
         }
         for (icc, target) in [(mft1, mft1Expected), (mft2, expected), (mab, expected)] {
@@ -385,7 +274,7 @@ final class CMYKProfileTests: XCTestCase {
                 XCTAssertLessThanOrEqual(error, 1, "\(row) != \(target)")
             }
         }
-        let overWhite = iccHeader(version: 4, pcs: "XYZ ", intent: 0, tags: [("A2B0", mabTable(precision: 2, dims: [2, 2, 2, 2], aCurves: (0 ..< 4).map { _ in identityCurve() }, bCurves: (0 ..< 3).map { _ in identityCurve() }, clut: { _, _, _, _ in encodedXYZ(targets[5]) }))])
+        let overWhite = ProfileWriter.icc(version: 4, space: "CMYK", pcs: "XYZ ", intent: 0, tags: [("A2B0", ProfileWriter.mab(channels: 4, precision: 2, dims: [2, 2, 2, 2], aCurves: (0 ..< 4).map { _ in ProfileWriter.identityCurve() }, bCurves: (0 ..< 3).map { _ in ProfileWriter.identityCurve() }, clut: { _ in encodedXYZ(targets[5]) }))])
         for row in try pictures(overWhite, depth: 8, inks: [[0, 0, 0, 0]]) {
             XCTAssertEqual(row, [255, 255, 255, 255])
         }
@@ -395,8 +284,8 @@ final class CMYKProfileTests: XCTestCase {
         func clut(_ c: Int, _ m: Int, _ y: Int, _ k: Int) -> [Int] {
             k == 1 ? [0x6000, 0x8080, 0x8080] : [0xFFFF, 0x8080, 0x8080]
         }
-        let icc = iccHeader(version: 4, pcs: "Lab ", intent: 0, tags: [("A2B0", mabTable(precision: 2, dims: [2, 2, 2, 2], aCurves: (0 ..< 4).map { _ in identityCurve() }, bCurves: (0 ..< 3).map { _ in identityCurve() }, clut: clut))])
-        let black = bgraFromLabV4(0x6000, 0x8080, 0x8080)
+        let icc = ProfileWriter.icc(version: 4, space: "CMYK", pcs: "Lab ", intent: 0, tags: [("A2B0", ProfileWriter.mab(channels: 4, precision: 2, dims: [2, 2, 2, 2], aCurves: (0 ..< 4).map { _ in ProfileWriter.identityCurve() }, bCurves: (0 ..< 3).map { _ in ProfileWriter.identityCurve() }, clut: { clut($0[0], $0[1], $0[2], $0[3]) }))])
+        let black = ProfileWriter.bgraFromLabV4(0x6000, 0x8080, 0x8080)
         let premultiplied = black.map { UInt8((Int($0) * 128 + 127) / 255) }
         var tiff = TIFFWriter(2, 1, samples: 5, photometric: 5, cells: [[0, 0, 0, 255, 128, 0, 255, 0, 0, 0]])
         tiff.fields[338] = [2]
@@ -412,9 +301,9 @@ final class CMYKProfileTests: XCTestCase {
     func testMalformedMABTablesKeepTheUntaggedInkMix() throws {
         let expected = try pictures(nil, depth: 8)
         let number = PhotoshopWriter.number
-        let validTag = mabTable(precision: 2, dims: [2, 2, 2, 2], aCurves: (0 ..< 4).map { _ in identityCurve() }, mCurves: (0 ..< 3).map { _ in identityCurve() }, matrix: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], bCurves: (0 ..< 3).map { _ in identityCurve() }, clut: { _, _, _, _ in [0x8000, 0x8080, 0x8080] })
+        let validTag = ProfileWriter.mab(channels: 4, precision: 2, dims: [2, 2, 2, 2], aCurves: (0 ..< 4).map { _ in ProfileWriter.identityCurve() }, mCurves: (0 ..< 3).map { _ in ProfileWriter.identityCurve() }, matrix: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], bCurves: (0 ..< 3).map { _ in ProfileWriter.identityCurve() }, clut: { _ in [0x8000, 0x8080, 0x8080] })
         func wrap(_ tag: [UInt8], extra: [(String, [UInt8])] = []) -> [UInt8] {
-            iccHeader(version: 4, pcs: "Lab ", intent: 0, tags: [("A2B0", tag)] + extra)
+            ProfileWriter.icc(version: 4, space: "CMYK", pcs: "Lab ", intent: 0, tags: [("A2B0", tag)] + extra)
         }
         var variants: [[UInt8]] = []
         for fieldOffset in [12, 16, 20, 24, 28] {
@@ -455,16 +344,16 @@ final class CMYKProfileTests: XCTestCase {
         badPara[32 ..< 44] = (Array("para".utf8) + [0, 0, 0, 0, 0, 5, 0, 0])[...]
         variants.append(wrap(badPara))
         var zeroAPara = validTag
-        let badCurveBytes = paraCurve(1, [1.0, 0.0, 0.0])
+        let badCurveBytes = ProfileWriter.paraCurve(1, [1.0, 0.0, 0.0])
         zeroAPara[32 ..< 32 + badCurveBytes.count] = badCurveBytes[...]
         variants.append(wrap(zeroAPara))
         var escaped = validTag
         escaped[12 ..< 16] = number(validTag.count, 4)[...]
-        variants.append(wrap(escaped, extra: [("A2B2", identityCurve() + identityCurve() + identityCurve())]))
+        variants.append(wrap(escaped, extra: [("A2B2", ProfileWriter.identityCurve() + ProfileWriter.identityCurve() + ProfileWriter.identityCurve())]))
         var escapingCurve = validTag + Array("curv".utf8) + [0, 0, 0, 0, 0, 0, 0, 1]
         escapingCurve[12 ..< 16] = number(validTag.count, 4)[...]
-        variants.append(wrap(escapingCurve, extra: [("A2B2", [0, 0, 0, 0] + identityCurve() + identityCurve())]))
-        let zeroA = validTag[0 ..< validTag.count] + zeroAPara + identityCurve() + identityCurve()
+        variants.append(wrap(escapingCurve, extra: [("A2B2", [0, 0, 0, 0] + ProfileWriter.identityCurve() + ProfileWriter.identityCurve())]))
+        let zeroA = validTag[0 ..< validTag.count] + zeroAPara + ProfileWriter.identityCurve() + ProfileWriter.identityCurve()
         var zeroATag = Array(zeroA)
         zeroATag[12 ..< 16] = number(validTag.count, 4)[...]
         variants.append(wrap(zeroATag))

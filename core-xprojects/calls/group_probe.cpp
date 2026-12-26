@@ -2,6 +2,15 @@
 
 #include <iostream>
 
+static std::string silence(bool usesReferenceEngine) {
+    group_scenarios::Room room({usesReferenceEngine, usesReferenceEngine});
+    if (!room.run(20, [&] { return room.members[0].isConnected && room.members[1].isConnected; })) {
+        return "not connected";
+    }
+    room.run(2, [] { return false; });
+    return room.members[0].strength(room.members[1].tone) + room.members[1].strength(room.members[0].tone) < 30 ? "" : room.describe();
+}
+
 int main() {
     using namespace group_scenarios;
     int failures = 0;
@@ -11,6 +20,9 @@ int main() {
             failures++;
         }
     };
+    expect("nobody answers for the decoders of the custom engine", silence(false));
+    expect("nobody answers for the decoders of the reference engine", silence(true));
+    call_engine_decode_here();
     expect("custom engines", conversation({false, false, false}, false));
     expect("reference engines", conversation({true, true, true}, false));
     expect("both engines", conversation({true, false}, false));

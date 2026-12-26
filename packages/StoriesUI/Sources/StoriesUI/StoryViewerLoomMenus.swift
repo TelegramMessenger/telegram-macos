@@ -18,7 +18,7 @@ public enum StoryViewerLoomMenus {
         let presentation = darkAppearance.colors
         guard let window = anchor.hostWindow, event.hostWindow === window,
               let view = viewerLoomView(for: anchor), view.window === window,
-              let context = InputDataUIHooks.shared.loomEnvironment(theme.withUpdatedColors(presentation))?.context else {
+              let context = InputDataUIHooks.loomEnvironment(theme.withUpdatedColors(presentation))?.context else {
             return
         }
         let topPanel = topWindow.flatMap(LoomMenuOptions.topPanel)
@@ -43,7 +43,7 @@ public enum StoryViewerLoomMenus {
         guard menu.name == name else { return false }
         guard let window = anchor.hostWindow, event.hostWindow === window,
               let view = viewerLoomView(for: anchor), view.window === window,
-              let context = InputDataUIHooks.shared.loomEnvironment(theme.withUpdatedColors(menu.presentation))?.context else {
+              let context = InputDataUIHooks.loomEnvironment(theme.withUpdatedColors(menu.presentation))?.context else {
             menu.options.onClose?()
             return true
         }

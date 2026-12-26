@@ -1,4 +1,4 @@
-import AuthUI
+import ChatCore; import AuthUI
 import FeatureScreensUI
 import Foundation
 import FoundationUtils
@@ -68,7 +68,7 @@ public enum AppData {
                             formatPhone: { number in AppLinks.shared.current.map { formatPhoneNumber(context: $0, number: number) } ?? formatPhoneNumber(number) }, linkRuns: { text in
             let executor = LinkHooks.executor
             return textLinkRuns(in: text).map { run in
-                let link = run.linked ? executor?.resolveLink(LinkHooks.shared.externalLink(run.text, false)) : nil
+                let link = run.linked ? executor?.resolveLink(inAppLink.external(link: run.text, false)) : nil
                 return ["text": .string(run.text), "link": link.map(Value.string) ?? .null]
             }
         }, fullDate: { stringForFullDate(timestamp: $0) }, listDate: { DateUtils.string(forMessageListDate: $0) }, formatDay: DateSelectorUtil.formatDay, shortTime: DateSelectorUtil.shortFormatTime,

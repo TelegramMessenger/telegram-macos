@@ -8,12 +8,7 @@ import ThemeSettings
 import TelegramUtils
 import ChatUI
 
-final class ChatReactionsChipContrastTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class ChatReactionsChipContrastTests: ChatUITestCase {
     private func luminance(_ color: PlatformColor) -> CGFloat {
         let rgb = color.sRGB
         func channel(_ value: CGFloat) -> CGFloat {

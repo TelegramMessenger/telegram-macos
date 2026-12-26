@@ -15,7 +15,7 @@ import TelegramTheme
 func WebsitePage(context: any AccountContextProtocol, url: String, browser: BrowserLinkManager, environment: LoomUIEnvironment? = nil, store: @escaping () -> PlatformWebStore) -> WebpageModalPage? {
     guard let webViews = Platform.current.webViews, let environment = environment ?? (context as? LoomUIContextProviding)?.loomUI else { return nil }
     let page = WebsiteSession(context: context, url: url, browser: browser, webViews: webViews, store: store)
-    guard let login = BrowserHooks.shared.linkAuthorization?(context, { [weak page] token in page?.consumeLogin(token) }) else { return nil }
+    guard let login = BrowserHooks.linkAuthorization?(context, { [weak page] token in page?.consumeLogin(token) }) else { return nil }
     page.login = login
     let media: LoomNativeControlFactory = { [weak page] element, _ in element.style.image == "website:page" ? page?.slot : nil }
     guard let controller = LoomScreens.controller("webapp.website", environment: environment, account: context,

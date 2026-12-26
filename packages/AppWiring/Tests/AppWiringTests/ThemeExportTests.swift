@@ -51,10 +51,9 @@ final class ThemeExportTests: XCTestCase {
     func testTheThemeOfTheAppIsSavedUnderItsOwnOrTheGivenName() throws {
         let panels = Panels(folder)
         Platform.install(Platform.headless(filePanels: panels))
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(size: CGSize(width: 1, height: 1)) }, liteMode: { .standart }))
         setDefaultTheme()
         let window = Hosts.current.documentWindow(name: "test", title: "", size: CGSize(width: 400, height: 300), minimum: CGSize(width: 200, height: 200))
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { window }))
+        InputDataUIHooks.install(mainWindow: { window })
         let libraries = LoomTelegramLibraries.registry(), call = LoomCall(send: { _, _ in }), own = theme.colors.name
         AppLibrary.install(libraries, walletBalance: { _ in .single(nil) })
 

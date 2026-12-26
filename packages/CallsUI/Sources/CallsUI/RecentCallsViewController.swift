@@ -71,7 +71,7 @@ public func showNewCallModal(context: any AccountContextProtocol, create: @escap
     let createLink: () -> Void = { [weak window] in
         LoomModals.closeAll(in: window)
         _ = pendingToast(create(), for: context.window).startStandalone(next: { groupCall in
-            if let environment = InputDataUIHooks.shared.loomEnvironment(theme),
+            if let environment = InputDataUIHooks.loomEnvironment(theme),
                let controller = LoomScreens.controller("calls.groupinvitelink", environment: environment, account: context, state: ["link": .string(groupCall.link), "shareMode": .bool(false)], native: ["conference": "\(groupCall.callInfo.id):\(groupCall.callInfo.accessHash)", "canRevoke": groupCall.callInfo.isCreator, "presentation": theme]) as? LoomScreenModal {
                 controller.screen.onPublish = { [weak controller] value in
                     let window = controller?.window ?? context.window

@@ -1,4 +1,5 @@
 import Foundation
+import HiddenSpace
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -449,11 +450,11 @@ public final class HiddenChatsContext {
         self.privatePromise.set(nil)
     }
 
-    public func changePhrase(to phrase: String, store: any HiddenChatsSpaceStore) throws {
-        guard let current = self.privateValue.with({ $0 }) else {
-            throw HiddenChatsEntry.shared.slotChangedError()
+    public func changePhrase(to phrase: String, store: HiddenSpaceStore) throws {
+        guard let current = self.privateValue.with({ $0 }), let slot = current.slot as? HiddenSpaceSlot else {
+            throw HiddenSpaceError.slotChanged
         }
-        let updated = try store.changePhrase(of: current.slot, to: phrase)
+        let updated = try store.changePhrase(of: slot, to: phrase)
         _ = self.privateValue.modify { value in
             guard let value = value, value.slot === current.slot else {
                 return value
@@ -462,7 +463,7 @@ public final class HiddenChatsContext {
         }
     }
 
-    public func deleteSpace(store: any HiddenChatsSpaceStore) -> Signal<Never, NoError> {
+    public func deleteSpace(store: HiddenSpaceStore) -> Signal<Never, NoError> {
         guard let current = self.privateValue.with({ $0 }) else {
             return .complete()
         }
@@ -477,7 +478,7 @@ public final class HiddenChatsContext {
         let others = ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).filter { name in
             return name != self.chatsFileName && name.hasPrefix(HiddenChatsContext.chatsFilePrefix) && current.slot.readPaddedSealedFile(name: name, label: HiddenChatsContext.chatsLabel) != nil
         }
-        if others.isEmpty, (try? store.remove(current.slot)) != nil {
+        if others.isEmpty, let slot = current.slot as? HiddenSpaceSlot, (try? store.remove(slot)) != nil {
             HiddenChatsEntry.shared.setSlot(current.slot.index, occupied: false)
         } else {
             HiddenChatsEntry.shared.refreshSlotFiles()

@@ -1,3 +1,6 @@
+import CaptureExclusion
+import ChatInputPanel
+import TelegramEngineBackend
 import AppAnalytics
 import ChatCore
 import ChatHistoryModel
@@ -51,7 +54,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     private let starGiftsProfile: ProfileGiftsContext?
     private var origin: AnalyticsContext
     let interactions: ChatInteraction
-    private let sources: PeerInfoMediaSources
+    private let sources: LoomAppDataAccountBackend.ProfileMediaSources
     private var storyListContext: StoryListContext { sources.stories }
     private var archiveStoryListContext: StoryListContext? { sources.archive }
     private var disconnect: (() -> Void)?
@@ -90,15 +93,15 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     private var appliedProfileTabIds: [String]?
     private var controllers: [PeerMediaCollectionMode: LoomScreenHost] = [:]
     private let gridTags: MessageTags
-    private let mediaGridPage: (any PeerInfoMediaPhotosSearchable)? = PeerInfoUIHooks.shared.makeMediaPhotosPage()
-    private let gifsPage: (any PeerInfoMediaPhotosSearchable)? = PeerInfoUIHooks.shared.makeMediaPhotosPage()
+    private let mediaGridPage: (any PeerInfoMediaPhotosSearchable)? = PeerInfoUIHooks.makeMediaPhotosPage()
+    private let gifsPage: (any PeerInfoMediaPhotosSearchable)? = PeerInfoUIHooks.makeMediaPhotosPage()
     private let savedMessagesSearch = PeerMediaSavedSearch()
     private let savedSearch = PeerMediaSavedSearch()
     private let editing = ValuePromise<Bool>(false, ignoreRepeated: true)
     private var selectedIds: Set<MessageId>?
     private var selecting = false
     private var isCaptureProtected = false
-    private var captureToken: Any?
+    private var captureToken: CaptureExclusionManager.Token?
     private weak var captureWindow: PlatformWindow?
     var navigationProvider: () -> LoomNavigationHost? = { nil }
     var screenProvider: () -> LoomScreenController? = { nil }
@@ -153,7 +156,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         self.origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
         self.interactions = ChatInteraction(chatLocation: .peer(peerId), context: context)
         self.interactions.inheritedAnalyticsContext = origin
-        guard let sources = directory?.profile?.sources ?? PeerInfoUIHooks.shared.profileMedia?(context, peerId, isBot, owner.hasArchive) else { return nil }
+        guard let sources = directory?.profile?.sources ?? (context as? any LoomAppDataAccountProviding)?.loomAppData.profileMediaSources(peer: peerId, bot: isBot, archive: owner.hasArchive) else { return nil }
         self.sources = sources
         self.directory = directory.map { entry in
             if let profile = entry.profile { return (entry.id, profile.tabsValue) }
@@ -207,7 +210,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
             if interactions.presentation.canInvokeBasicActions.forward {
                 interactions.forwardSelectedMessages()
             } else {
-                interactions.showRestrictionToast(PeerInfoUIHooks.shared.selectionRestriction(interactions.presentation))
+                interactions.showRestrictionToast(MessageActionsRestriction.text(for: interactions.presentation))
             }
         case "more": showMore()
         case "deleteSelected": interactions.deleteSelectedMessages(morphRegion: nil)
@@ -926,13 +929,13 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         let view = isProfileIntended ? profileScreen?.view : screen?.view
         let window = isProfileIntended ? view?.window as? HandlerWindow : screen?.window
         guard let view, let window else { return }
-        captureToken = PeerInfoUIHooks.shared.addCaptureExclusion(context, window, view)
+        captureToken = accountCaptureExclusionManager(for: context)?.addExclusion(for: window, view: view)
         captureWindow = window
     }
 
     private func removeCaptureExclusion() {
         if let token = captureToken, let window = captureWindow {
-            PeerInfoUIHooks.shared.removeCaptureExclusion(context, token, window)
+            accountCaptureExclusionManager(for: context)?.removeExclusion(token, for: window)
         }
         captureToken = nil
         captureWindow = nil
@@ -1054,8 +1057,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         case .gifts:
             if !isProfileIntended || owner.hasProfileGifts, let gifts = LoomScreens.controller("stars.peer_gifts", context: context,
                 state: ["peerId": .string(String(peerId.toInt64())), "embedded": .bool(isProfileIntended)], native: ["profile": starGiftsProfile as Any]) as? LoomScreenController {
-                let albums: AnyObject? = gifts.hostObject("giftAlbums")
-                giftsExternalArguments = albums as? any PeerInfoGiftAlbums
+                giftsExternalArguments = gifts.hosts.lazy.compactMap { $0 as? any PeerInfoGiftAlbums }.first
                 if let theme = profileAppearance?.mediaRowTheme {
                     giftsExternalArguments?.setProfileColors(theme.backgroundColor.cgColor, theme.grayTextColor.cgColor)
                 }
@@ -1130,9 +1132,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         }
         interactions.inlineAudioPlayer = { [weak self] controller in
             let navigation = self?.navigationProvider() ?? context.bindings.rootNavigation()
-            if !PeerInfoUIHooks.shared.showInlineAudioPlayerInChat(navigation, controller) {
-                controller.show()
-            }
+            if let chat = navigation.stack.lazy.compactMap(chatSession).first { chat.chatInteraction.inlineAudioPlayer(controller) } else { controller.show() }
         }
         interactions.openInfo = { openInfo($0, $1, $2, $3, Analytics.shared.unresolvedContext()) }
         interactions.openInfoWithAnalytics = openInfo

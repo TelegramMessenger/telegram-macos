@@ -15,7 +15,7 @@ public enum HiddenSpaceError: Error, Equatable {
 public final class HiddenSpaceSlot {
     public static let paddedPlaintextSize = 8192
     public static var paddedSealedSize: Int {
-        return HiddenSpaceHeader.nonceSize + HiddenSpaceSlot.paddedPlaintextSize + HMACSHA256.length
+        return HiddenSpaceHeader.nonceSize + HiddenSpaceSlot.paddedPlaintextSize + HiddenSpaceHeader.tagSize
     }
 
     public let index: Int

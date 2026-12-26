@@ -331,8 +331,13 @@ def pascal(name):
     return text
 
 
-def swift_enum(lines, indent, type_name, values, conformances="String"):
+def swift_enum(lines, indent, type_name, values, conformances="String, AnalyticsValue", shared=None, scope=""):
     pad = "    " * indent
+    if shared is not None:
+        known = shared.setdefault(tuple(values), f"{scope}.{type_name}")
+        if known != f"{scope}.{type_name}":
+            lines.append(f"{pad}public typealias {type_name} = {known}")
+            return
     lines.append(f"{pad}public enum {type_name}: {conformances} {{")
     seen = set()
     for value in values:
@@ -344,11 +349,7 @@ def swift_enum(lines, indent, type_name, values, conformances="String"):
     lines.append(f"{pad}}}")
 
 
-SWIFT_SCALARS = {
-    "bool": ("Bool", ".bool(v)"),
-    "int": ("Int", ".number(Double(v))"),
-    "ms": ("Int", ".number(Double(v))"),
-}
+SWIFT_SCALARS = {"bool": "Bool", "int": "Int", "ms": "Int"}
 
 
 def gen_swift(reg):
@@ -364,7 +365,7 @@ def gen_swift(reg):
         "}",
         "",
     ]
-    swift_enum(lines, 0, "AnalyticsEventName", list(data["events"]))
+    swift_enum(lines, 0, "AnalyticsEventName", list(data["events"]), "String")
     lines.append("")
     swift_enum(lines, 0, "AnalyticsScreen", list(data["screens"]))
     lines.append("")
@@ -372,7 +373,7 @@ def gen_swift(reg):
     lines.append("")
     swift_enum(lines, 0, "AnalyticsSetting", list(data["settings"]))
     lines.append("")
-    swift_enum(lines, 0, "AnalyticsFlowOutcome", list(data["flow_outcomes"]))
+    swift_enum(lines, 0, "AnalyticsFlowOutcome", list(data["flow_outcomes"]), "String")
     lines.append("")
     lines.append("public enum AnalyticsValues {")
     for name, spec in data["params"].items():
@@ -396,19 +397,15 @@ def gen_swift(reg):
     lines.append("")
     lines.append("public enum AnalyticsFlows {")
     extensions = []
+    shared = {}
     for name, spec in data["flows"].items():
         type_name = pascal(name)
         full = f"AnalyticsFlows.{type_name}"
         lines.append(f"    public enum {type_name}: AnalyticsFlowSpec {{")
         lines.append(f"        public static let id = \"{name}\"")
-        swift_enum(lines, 2, "Step", spec["steps"])
+        swift_enum(lines, 2, "Step", spec["steps"], "String")
         params = spec["params"]
-        if params:
-            swift_enum(lines, 2, "Param", list(params), "String, Hashable")
-        else:
-            lines.append("        public enum Param: String, Hashable {")
-            lines.append("            case none")
-            lines.append("        }")
+        swift_enum(lines, 2, "Param", list(params) or ["none"], "String")
         setters = []
         for pname, pspec in params.items():
             if pspec.get("type") in VALUE_TYPES:
@@ -416,19 +413,13 @@ def gen_swift(reg):
                     value_type = f"AnalyticsValues.{pascal(pspec['ref'])}"
                 else:
                     value_type = f"{full}.{pascal(pname)}"
-                    swift_enum(lines, 2, pascal(pname), pspec["values"])
-                encode = ".string(v.rawValue)"
+                    swift_enum(lines, 2, pascal(pname), pspec["values"], shared=shared.setdefault(pname, {}), scope=full)
             elif pspec.get("type") in SWIFT_SCALARS:
-                value_type, encode = SWIFT_SCALARS[pspec["type"]]
+                value_type = SWIFT_SCALARS[pspec["type"]]
             else:
                 continue
             label = camel(pname).strip("`")
-            setters.append(f"    public func set({label} value: {value_type}?) {{")
-            setters.append(f"        setValue(.{camel(pname)}, value.map {{ v in {encode} }})")
-            setters.append("    }")
-            setters.append(f"    public func setIfAbsent({label} v: {value_type}) {{")
-            setters.append(f"        setValueIfAbsent(.{camel(pname)}, {encode})")
-            setters.append("    }")
+            setters.append(f"    public func set({label} value: {value_type}?) {{ setValue(.{camel(pname)}, value?.json) }}")
         lines.append("    }")
         if setters:
             extensions.append(f"extension AnalyticsFlow where Spec == {full} {{")
@@ -525,56 +516,33 @@ def unit_value(number, unit):
 
 def swift_bucket_init(lines, indent, values):
     pad = "    " * indent
-    lines.append(f"{pad}public init(bucketing value: Int) {{")
-    for value in values:
-        low, high = bucket_bounds(value)
-        case = camel(value)
-        if high is None:
-            lines.append(f"{pad}    self = .{case}")
-            break
+    choice = f".{camel(values[-1])}"
+    for value in reversed(values[:-1]):
+        high = bucket_bounds(value)[1]
         exclusive = value.startswith("under_") or re.search(r"[smh]$", value) is not None
-        limit = high - 1 if exclusive else high
-        lines.append(f"{pad}    if value <= {limit} {{ self = .{case}; return }}")
-    else:
-        lines.append(f"{pad}    self = .{camel(values[-1])}")
-    lines.append(f"{pad}}}")
+        choice = f"value <= {high - 1 if exclusive else high} ? .{camel(value)} : {choice}"
+    lines.append(f"{pad}public init(bucketing value: Int) {{ self = {choice} }}")
 
 
 def swift_param_type(event, pname, pspec, nested):
     kind = pspec.get("type")
     if kind in ("enum", "bucket"):
         if pspec.get("ref") and pspec["ref"] in ("via", "peer_type", "count", "message_kind", "call_duration"):
-            return f"AnalyticsValues.{pascal(pspec['ref'])}", ".string(v.rawValue)"
+            return f"AnalyticsValues.{pascal(pspec['ref'])}"
         nested.append((pascal(pname), pspec["values"], kind == "bucket"))
-        return f"AnalyticsEvents.{pascal(event)}{pascal(pname)}", ".string(v.rawValue)"
+        return f"{pascal(event)}{pascal(pname)}"
     if kind == "screen_id":
-        return "AnalyticsScreen", ".string(v.rawValue)"
+        return "AnalyticsScreen"
     if kind == "menu_id":
-        return "AnalyticsMenu", ".string(v.rawValue)"
-    if kind in SWIFT_SCALARS:
-        return SWIFT_SCALARS[kind]
-    return None, None
+        return "AnalyticsMenu"
+    return SWIFT_SCALARS.get(kind)
 
 
 SKIP_TYPED = {"flow.end", "settings.change", "menu.select"}
 
 
 def gen_swift_events(lines, data):
-    lines.append("public struct AnalyticsEvent {")
-    lines.append("    public let name: AnalyticsEventName")
-    lines.append("    public let params: [String: JSON]")
-    lines.append("    public init(name: AnalyticsEventName, params: [String: JSON]) {")
-    lines.append("        self.name = name")
-    lines.append("        self.params = params")
-    lines.append("    }")
-    lines.append("}")
-    lines.append("")
     lines.append("public enum AnalyticsEventSpec {")
-    lines.append("    public static let params: [AnalyticsEventName: Set<String>] = [")
-    for name, spec in data["events"].items():
-        keys = ", ".join(f'"{k}"' for k in spec.get("params", {}))
-        lines.append(f"        .{camel(name)}: [{keys}],")
-    lines.append("    ]")
     lines.append("    public static let required: [AnalyticsEventName: Set<String>] = [")
     for name, spec in data["events"].items():
         keys = [k for k, v in spec.get("params", {}).items() if v.get("required")]
@@ -590,34 +558,22 @@ def gen_swift_events(lines, data):
             continue
         nested = []
         args = []
-        body = [f"        var params: [String: JSON] = [:]"]
+        entries = []
         for pname, pspec in spec.get("params", {}).items():
-            value_type, encode = swift_param_type(name, pname, pspec, nested)
+            value_type = swift_param_type(name, pname, pspec, nested)
             if value_type is None:
                 raise SystemExit(f"gen: no Swift type for {name}.{pname} ({pspec.get('type')})")
             label = camel(pname).strip("`")
-            if pspec.get("required"):
-                args.append(f"{label}: {value_type}")
-                body.append(f"        params[\"{pname}\"] = {{ (v: {value_type}) -> JSON in {encode} }}({label})")
-            else:
-                args.append(f"{label}: {value_type}? = nil")
-                body.append(f"        if let v = {label} {{ params[\"{pname}\"] = {encode} }}")
+            args.append(f"{label}: {value_type}" + ("" if pspec.get("required") else "? = nil"))
+            entries.append(f'"{pname}": {label}')
         for type_suffix, values, is_bucket in nested:
             type_name = f"{pascal(name)}{type_suffix}"
             nested_types.append((type_name, values, is_bucket))
-        funcs.append(f"    public static func {camel(name)}({', '.join(args)}) -> AnalyticsEvent {{")
-        funcs.extend(body)
-        funcs.append(f"        return AnalyticsEvent(name: .{camel(name)}, params: params)")
-        funcs.append("    }")
+        values = f", [{', '.join(entries)}]" if entries else ""
+        funcs.append(f"    public static func {camel(name)}({', '.join(args)}) -> AnalyticsEvent {{ AnalyticsEvent(.{camel(name)}{values}) }}")
     for menu in data["menus"]:
-        funcs.append(f"    public static func menuSelect({camel(menu).strip('`')} item: AnalyticsMenuItems.{pascal(menu)}, screen: AnalyticsScreen? = nil) -> AnalyticsEvent {{")
-        funcs.append(f"        var params: [String: JSON] = [\"menu\": .string(AnalyticsMenu.{camel(menu)}.rawValue), \"item\": .string(item.rawValue)]")
-        funcs.append("        if let v = screen { params[\"screen\"] = .string(v.rawValue) }")
-        funcs.append("        return AnalyticsEvent(name: .menuSelect, params: params)")
-        funcs.append("    }")
-    funcs.append("    public static func settingsChange(_ change: AnalyticsSettingChange) -> AnalyticsEvent {")
-    funcs.append("        return AnalyticsEvent(name: .settingsChange, params: [\"setting\": .string(change.setting.rawValue), \"value\": .string(change.value)])")
-    funcs.append("    }")
+        funcs.append(f"    public static func menuSelect({camel(menu).strip('`')} item: AnalyticsMenuItems.{pascal(menu)}, screen: AnalyticsScreen? = nil) -> AnalyticsEvent {{ AnalyticsEvent(.menuSelect, [\"menu\": AnalyticsMenu.{camel(menu)}, \"item\": item, \"screen\": screen]) }}")
+    funcs.append("    public static func settingsChange(_ change: AnalyticsSettingChange) -> AnalyticsEvent { AnalyticsEvent(.settingsChange, [\"setting\": change.setting, \"value\": change.value]) }")
     lines.append("public enum AnalyticsEvents {")
     for type_name, values, is_bucket in nested_types:
         swift_enum(lines, 1, type_name, values)
@@ -638,27 +594,16 @@ def gen_swift_events(lines, data):
 
 def gen_swift_settings(lines, data):
     lines.append("public enum AnalyticsSettingValues {")
+    shared = {}
     for name, spec in data["settings"].items():
-        swift_enum(lines, 1, pascal(name), spec["values"])
+        swift_enum(lines, 1, pascal(name), spec["values"], shared=shared, scope="AnalyticsSettingValues")
     lines.append("}")
     lines.append("")
-    lines.append("public enum AnalyticsSettingChange {")
-    for name in data["settings"]:
-        lines.append(f"    case {camel(name)}(AnalyticsSettingValues.{pascal(name)})")
+    lines.append("public struct AnalyticsSettingChange {")
+    lines.append("    public let setting: AnalyticsSetting, value: String")
     lines.append("")
-    lines.append("    public var setting: AnalyticsSetting {")
-    lines.append("        switch self {")
     for name in data["settings"]:
-        lines.append(f"        case .{camel(name)}: return .{camel(name)}")
-    lines.append("        }")
-    lines.append("    }")
-    lines.append("")
-    lines.append("    public var value: String {")
-    lines.append("        switch self {")
-    for name in data["settings"]:
-        lines.append(f"        case let .{camel(name)}(v): return v.rawValue")
-    lines.append("        }")
-    lines.append("    }")
+        lines.append(f"    public static func {camel(name)}(_ value: AnalyticsSettingValues.{pascal(name)}) -> Self {{ Self(setting: .{camel(name)}, value: value.rawValue) }}")
     lines.append("}")
     lines.append("")
 

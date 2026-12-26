@@ -229,7 +229,7 @@ public class ChatEmptyPeerItem: ChatHistoryEmptyCard {
             case "privacy": return .init(text, color: theme.colors.grayText, font: strong ? .medium(.text) : .normal(.short))
             case "restricted": return .init(text, color: theme.chatServiceItemTextColor, font: .medium(.text))
             case "managerLink":
-                return .init(text, color: theme.colors.link, font: regular, link: openManager.map { open in LinkHooks.shared.callbackLink("", { _ in open() }) })
+                return .init(text, color: theme.colors.link, font: regular, link: openManager.map { open in inAppLink.callback("", { _ in open() }) })
             default: return .init(text, color: theme.colors.text, font: .medium(.text))
             }
         }
@@ -237,14 +237,14 @@ public class ChatEmptyPeerItem: ChatHistoryEmptyCard {
 
     static func label(_ spans: ChatTextSpans, alignment: LoomTextAlignment, alwaysStaticItems: Bool = false, centersOnlyFirstLine: Bool = false) -> ChatResizableLabel {
         let paragraph = spans.paragraph
-        return ChatResizableLabel(paragraph.spans, interactions: LinkHooks.shared.globalLinkExecutor(), alwaysStaticItems: alwaysStaticItems) { width in
+        return ChatResizableLabel(paragraph.spans, interactions: LinkHooks.globalLinkExecutor(), alwaysStaticItems: alwaysStaticItems) { width in
             paragraph.layout(width: width, alignment: alignment, centersOnlyFirstLine: centersOnlyFirstLine)
         }
     }
 
     private static func standImage(_ image: TelegramThemeImage, theme: TelegramPresentationTheme) -> LoomPixelImage {
         let tint = theme.colors.isDark ? theme.colors.text : theme.colors.accent
-        return TelegramThemeHooks.shared.image(image).precomposed(tint.cgColor)
+        return themeImage(image).precomposed(tint.cgColor)
     }
 
     private func subscribeToCloudUserData(theme: TelegramPresentationTheme) {
@@ -300,7 +300,7 @@ public class ChatEmptyPeerItem: ChatHistoryEmptyCard {
         guard let plan = ChatEmptyPeerPresentation.record("profile", facts) else { return }
         if let variant = plan["variant"]?.asString {
             var segments = Self.segments(plan, theme: theme, openManager: {
-                ChatHistoryUIHooks.shared.pushEditPeerInfo(context, peerId)
+                ChatHistoryUIHooks.pushEditPeerInfo(context, peerId)
             })
             if plan["detectLinks"]?.isTruthy == true { segments = profileLinks(segments, theme: theme) }
             var spans = ChatTextSpans(segments: segments, color: theme.colors.text, font: .medium(.text))
@@ -333,10 +333,10 @@ public class ChatEmptyPeerItem: ChatHistoryEmptyCard {
 
     private func profileLinks(_ segments: [ChatTextSpans.Segment], theme: TelegramPresentationTheme) -> [ChatTextSpans.Segment] {
         let chatInteraction = self.chatInteraction
-        let links = ChatHistoryLink.linkValues(in: segments.map(\.text).joined(), type: [.Url, .Mention, .Hashtag, .BotCommand], context: chatInteraction.interactionContext,
+        let links = linkValues(in: segments.map(\.text).joined(), type: [.Url, .Mention, .Hashtag, .BotCommand], context: chatInteraction.interactionContext,
                                                openInfo: chatInteraction.openInfo, hashtag: { hashtag in
             chatInteraction.interactionContext.bindings.globalSearch(hashtag, nil, nil)
-        }, command: chatInteraction.sendPlainText, applyProxy: chatInteraction.applyProxy, dotInMention: false)
+        }, command: chatInteraction.sendPlainText, applyProxy: chatInteraction.applyProxy)
         return ChatTextSpans.linking(segments, links: links, color: theme.colors.link)
     }
 
@@ -347,7 +347,7 @@ public class ChatEmptyPeerItem: ChatHistoryEmptyCard {
         }
         composer.detectBoldColorInString(with: .medium(.text))
         composer.substitute(markdownValues)
-        return composer.spans(color: theme.colors.text).paragraph.layout(width: Metrics.introInfoWidth, alignment: .center).selectable(interactions: LinkHooks.shared.globalLinkExecutor())
+        return composer.spans(color: theme.colors.text).paragraph.layout(width: Metrics.introInfoWidth, alignment: .center).selectable(interactions: LinkHooks.globalLinkExecutor())
     }
 }
 

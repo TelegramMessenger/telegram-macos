@@ -44,7 +44,7 @@ final class LoomAnimatedClueLayer: LoomLayerProvider {
 
     func setPlayable(_ playable: Bool) {
         self.playable = playable
-        sticker?.isPlayable = playable && !TelegramUtilsHooks.shared.isLite(.emoji)
+        sticker?.isPlayable = playable && !isLite(.emoji)
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
@@ -54,7 +54,7 @@ final class LoomAnimatedClueLayer: LoomLayerProvider {
         let sticker = InlineStickerItemLayer(account: account, file: file, size: size)
         sticker.superview = hostView
         sticker.frame = CGRect(origin: .zero, size: size)
-        sticker.isPlayable = playable && !TelegramUtilsHooks.shared.isLite(.emoji)
+        sticker.isPlayable = playable && !isLite(.emoji)
         content.addSublayer(sticker)
         self.sticker = sticker
     }

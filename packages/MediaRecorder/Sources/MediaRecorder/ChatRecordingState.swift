@@ -275,12 +275,12 @@ open class ChatRecordingState : ValueEquatable {
         isPreparingSubmission = false
         stop()
         let data = request?.observingPreparation(contextBoundData) ?? contextBoundData
-        MediaRecorderHooks.shared.setPendingRecording(chatInteraction, data, analyticsContext ?? Analytics.shared.unresolvedContext(), request)
+        MediaRecorderHooks.setPendingRecording(chatInteraction, data, analyticsContext ?? Analytics.shared.unresolvedContext(), request)
         closeRecorderModal()
         if closingOtherModals {
             LoomModals.closeAll()
         }
-        MediaRecorderHooks.shared.clearRecordingState(chatInteraction)
+        MediaRecorderHooks.clearRecordingState(chatInteraction)
     }
 
     public final func discard(from chatInteraction: Any, sendingMedia: Bool = false, closingOtherModals: Bool = false) {
@@ -292,7 +292,7 @@ open class ChatRecordingState : ValueEquatable {
         if closingOtherModals {
             LoomModals.closeAll()
         }
-        MediaRecorderHooks.shared.clearRecordingState(chatInteraction)
+        MediaRecorderHooks.clearRecordingState(chatInteraction)
     }
     
     deinit {
@@ -309,7 +309,7 @@ public final class ChatRecordingVideoState : ChatRecordingState {
         let path = temporaryMediaPath("video_message", "mp4")
         self.init(pipeline: VideoRecorderPipeline(path: path, config: VideoMessageConfig.with(appConfiguration: context.appConfiguration), liveUploading: liveUpload ? PreUploadManager(path, engine: context.engine, id: id) : nil), autohold: autohold)
         if context.isPremium { shape = .init(rawValue: Int32(clamping: UserDefaults.settings.integer(forKey: "DVMLastShape"))) ?? .circle }
-        pipeline.notStored = { MediaRecorderHooks.shared.videoNotStored(context, $0, $1) }
+        pipeline.notStored = { MediaRecorderHooks.videoNotStored(context, $0, $1) }
     }
 
     init(pipeline: VideoRecorderPipeline, autohold: Bool) {
@@ -432,7 +432,7 @@ public final class ChatRecordingAudioState : ChatRecordingState {
         let recorder = self.recorder
         let path = self.path, context = self.context, shortest = ChatRecordingStatus.shortestVoice
         let takeMedia: () -> Signal<[MediaSenderContainer], NoError> = {
-            return recorder.takenRecordedData(notStored: { if $0 > shortest { MediaRecorderHooks.shared.recordingNotStored(context, $1 > shortest ? $1 : nil) } }) |> map { value in
+            return recorder.takenRecordedData(notStored: { if $0 > shortest { MediaRecorderHooks.recordingNotStored(context, $1 > shortest ? $1 : nil) } }) |> map { value in
                 guard let value, value.duration > shortest else {
                     removeFile(at: path)
                     return []

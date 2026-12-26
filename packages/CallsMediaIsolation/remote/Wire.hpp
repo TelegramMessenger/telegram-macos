@@ -1,7 +1,6 @@
 #pragma once
 
 #include "CallsRemoteVideo.hpp"
-#include "modules/video_coding/include/video_error_codes.h"
 #include <xpc/xpc.h>
 #include <cmath>
 
@@ -13,22 +12,7 @@ inline bool getReplyStatus(xpc_object_t reply, int32_t &status) {
     auto frame = xpc_dictionary_get_value(reply, "frame");
     if (!value || xpc_get_type(value) != XPC_TYPE_INT64 || !frame || xpc_get_type(frame) != XPC_TYPE_BOOL) return false;
     auto code = xpc_int64_get_value(value);
-    switch (code) {
-        case WEBRTC_VIDEO_CODEC_OK:
-        case WEBRTC_VIDEO_CODEC_OK_REQUEST_KEYFRAME:
-            if (!xpc_bool_get_value(frame)) return false;
-            break;
-        case WEBRTC_VIDEO_CODEC_NO_OUTPUT:
-        case WEBRTC_VIDEO_CODEC_ERROR:
-        case WEBRTC_VIDEO_CODEC_MEMORY:
-        case WEBRTC_VIDEO_CODEC_ERR_PARAMETER:
-        case WEBRTC_VIDEO_CODEC_TIMEOUT:
-        case WEBRTC_VIDEO_CODEC_UNINITIALIZED:
-            if (xpc_bool_get_value(frame)) return false;
-            break;
-        default:
-            return false;
-    }
+    if (!validStatus(code, xpc_bool_get_value(frame))) return false;
     status = int32_t(code);
     return true;
 }

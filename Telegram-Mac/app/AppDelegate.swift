@@ -7,6 +7,7 @@ import TelegramCore
 import Foundation
 import LoomAppKit; import PlatformMac
 import AppAnalytics
+import AppWiring
 import Quartz
 import NetworkPrimitives
 import MTProtoRustEngine
@@ -452,7 +453,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                         return EmptyDisposable
                     } |> runOn(prepareQueue)
                 })
-                if let environment = InputDataUIHooks.shared.loomEnvironment(theme),
+                if let environment = InputDataUIHooks.loomEnvironment(theme),
                    let coldStartLock = LoomScreens.modal("passcode.coldstart", environment: environment, native: ["lock": session]) {
                     self.coldStartLock = coldStartLock
                     LoomScreens.present(coldStartLock, for: window)

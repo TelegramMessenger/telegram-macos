@@ -12,7 +12,7 @@ public func PlayConfetti(for window: PlatformWindow, playEffect _: Bool = false,
     guard let size = stage.cover(window) else { return }
     let palette: [UInt32] = [0x56CE6B, 0xCD89D0, 0x1E9AFF, 0xFF8724]
     let colors = palette.map { presentation.contentFilter.apply(PlatformColor($0)).cgColor }
-    let star = stars ? TelegramThemeHooks.shared.image(.iconPeerPremium).cgImage : nil
+    let star = stars ? themeImage(.iconPeerPremium).cgImage : nil
     let pictures = star.map { star in colors.map { LoomImageTransform.tinted(star, color: $0, space: deviceColorSpace) } }
     stage.burst(.confetti, size: size, stars: stars) { particle, sprite in
         let look = particle.sprite % colors.count

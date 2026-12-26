@@ -91,13 +91,13 @@ extension ChatController {
         }
 
         chatInteraction.openTonAddressContextMenu = { [weak self] address in
-            guard #available(macOS 10.15, *), let walletContext = ChatHistoryUIHooks.shared.walletHooks.walletContext(context) else {
+            guard #available(macOS 10.15, *), let walletContext = ChatHistoryUIHooks.walletHooks.walletContext(context) else {
                 return
             }
             guard let event = Platform.current.input.currentEvent, let window = event.hostWindow, let view = window.host(at: window.pointerLocation) else {
                 return
             }
-            self?.run(.walletAddress, (ChatHistoryUIHooks.shared.walletHooks.resolveTonAddress(context, walletContext, address)
+            self?.run(.walletAddress, (ChatHistoryUIHooks.walletHooks.resolveTonAddress(context, walletContext, address)
             |> take(1)
             |> deliverOnMainQueue).start(next: { [weak self, weak view] resolved in
                 guard let view, let resolved else {

@@ -371,6 +371,7 @@ final class MainTabLottieLayer: LoomHostedArtwork {
     private var context: AnimationPlayerContext?
     private var color: LoomColor?
     private var size: CGSize = .zero
+    private var scale = 0
     private var pendingPlay = false
     private var attempt = 0
     private var drawnColor: LoomColor?
@@ -384,9 +385,9 @@ final class MainTabLottieLayer: LoomHostedArtwork {
 
     override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         let next = theme.color(element.style.foreground, default: "text")
-        guard next != color || size != self.size else { return }
+        guard next != color || size != self.size || scale.animationScale != self.scale else { return }
         color = next
-        self.size = size
+        (self.size, self.scale) = (size, scale.animationScale)
         let playing = pendingPlay
         pendingPlay = false
         start(playing: playing && !Platform.current.accessibility.reduceMotion)
@@ -412,7 +413,7 @@ final class MainTabLottieLayer: LoomHostedArtwork {
         guard let data = sticker.data else { return }
         let policy: LottiePlayPolicy = playing ? .toEnd(from: 0) : .toEnd(from: .max)
         let colors = [LottieColor(keyPath: "", cgColor: color)]
-        let animation = LottieAnimation(compressed: data, key: .init(key: .bundle(sticker.rawValue), size: size), cachePurpose: .none, playPolicy: policy, colors: colors, runOnQueue: .mainQueue())
+        let animation = LottieAnimation(compressed: data, key: .init(key: .bundle(sticker.rawValue), size: size, backingScale: scale), cachePurpose: .none, playPolicy: policy, colors: colors, runOnQueue: .mainQueue())
         context = AnimationPlayerContext(animation, displayFrame: { [weak self] frame, _ in
             let image = frame.image
             Queue.mainQueue().async {
@@ -429,7 +430,7 @@ final class MainTabLottieLayer: LoomHostedArtwork {
         (isStill, drawnColor) = (true, color)
         layer.contentsGravity = .center
         layer.contentsScale = System.backingScale
-        layer.contents = TelegramThemeHooks.shared.image(image).precomposed(color)
+        layer.contents = themeImage(image).precomposed(color)
     }
 }
 

@@ -3,6 +3,7 @@ import Foundation
 import Glibc
 import InputDataUI
 import IsolatedProcess
+import IsolatedServiceChecks
 import LinuxServices
 import LocalAnimations
 import LoomCompiler
@@ -13,41 +14,6 @@ import LottiePlayer
 import PlatformServices
 import TelegramStart
 import XCTest
-
-private final class RecordingBackend: IsolatedBackend {
-    private let directory: URL
-    private let lock = NSLock()
-    private var frames = 0
-    private var started = 0
-
-    init(_ directory: URL) { self.directory = directory }
-
-    var launches: Int { lock.withLock { started } }
-    var sent: Int { lock.withLock { frames } }
-
-    func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
-        let link = try ProcessIsolatedBackend(directory: directory).launch(helper, events: events)
-        lock.withLock { started += 1 }
-        return Connection(link) { [self] in lock.withLock { frames += 1 } }
-    }
-
-    private final class Connection: IsolatedConnection {
-        private let link: IsolatedConnection
-        private let record: () -> Void
-
-        init(_ link: IsolatedConnection, record: @escaping () -> Void) {
-            self.link = link
-            self.record = record
-        }
-
-        func send(_ frame: Data) {
-            record()
-            link.send(frame)
-        }
-
-        func terminate() { link.terminate() }
-    }
-}
 
 private final class DrawerFrames {
     private let data: Data
@@ -88,7 +54,7 @@ final class LottieHooksTests: XCTestCase {
 
     private var previousPlatform: PlatformServicing?
     private var previousRenderer: ((Data, PlatformColor?, Int32?) -> LottieRendererBridge?)?
-    private var backend = RecordingBackend(LottieHooksTests.programs)
+    private var backend = RecordingBackend(ProcessIsolatedBackend(directory: LottieHooksTests.programs))
     private var earlier: Set<pid_t> = []
     private var window: LoomViewWindow?
     private var view: LoomView?
@@ -113,7 +79,7 @@ final class LottieHooksTests: XCTestCase {
     }
 
     private func use(_ directory: URL) {
-        backend = RecordingBackend(directory)
+        backend = RecordingBackend(ProcessIsolatedBackend(directory: directory))
         Platform.install(Platform.headless(isolatedHelpers: backend))
         LottieRemoteHooks.install()
     }

@@ -7,7 +7,6 @@ import ChatListUI
 import ChatModeTypes
 import ChatUI
 import DataUsageUI
-import EntertainmentUI
 import FeatureNavigation
 import FeatureScreensUI
 import Foundation
@@ -123,7 +122,6 @@ public extension LoomAppDataAccountHooks {
             ApiEnvironment.customDeviceModel = name
             if let saved = ApiEnvironment.customDeviceModel ?? ApiEnvironment.systemDeviceModel { call.ownerScreen?.afterDisappear = { [weak context] in renamedDeviceModel.set(saved); context?.activeSessionsContext.loadMore() } }
         }
-        displayEntities = LoomInputRichText.displayRecords
         textEntities = { text, entities in ChatTextRecords.messageEntities(text, entities) }
         entityRecords = { entities, media in ChatTextRecords.records(entities, associatedMedia: media) }
         confirmClearHistory = { [weak context] peerId, _, done in
@@ -220,16 +218,13 @@ public extension LoomAppDataAccountHooks {
         openStarTransaction = { [weak context] peerId, peer, tx, id, fromElement, call in guard let context, let modal = LoomScreens.modal("stars.transaction", context: context, state: ["fromPeerId": .string(String(peerId.toInt64()))], native: ["peer": peer as Any, "transaction": tx]) else { return }; let view = call.origin as? LoomView; LoomScreens.present(modal, for: view?.handlerWindow ?? context.window, source: fromElement ? (view.map { .element(id, in: $0) } ?? .automatic) : .automatic) }
         storageUsageHost = { [weak context] in context.map(DataUsageLoomScreens.storageUsageHost) }
         communityPreview = { [weak context] m, count, peer in guard let context else { return .null }; return chatListPreviewText(context: context, for: m, messagesCount: count, renderedPeer: EngineRenderedPeer(peer: peer), isPremium: context.isPremium).trimmed().loomModel(icons: true) }
-        restrictGiftResaleToStars = { StarsHooks.shared.restrictGiftResaleToStars }
+        restrictGiftResaleToStars = { StarGift.UniqueGift.resaleOnlyForStars }
         newsSettings = NewsLoomScreens.settingsBinding
         newsFeed = NewsLoomScreens.feedBinding
         func binding<T: AnyObject, U>(_ name: String, _ read: @escaping (T) -> U) -> (LoomCall) -> U? { { ($0.host() ?? $0.ownerScreen?.hostObject(name) as T?).map(read) } }
         func media<T: AnyObject, U: AnyObject>(_ key: String, _ create: @escaping (T) -> U) -> (LoomCall) -> U? {
             { guard let screen = $0.ownerScreen, let source: T = screen.host() ?? screen.hostObject(key) else { return nil }
               return screen.hostObject(key + ".catalog") { create(source) } }
-        }
-        let keywords: LoomEmojiWindow.Keywords = { [weak context, engine = context.engine] query, complete in
-            context.map { InputSources.shared.searchEmoji(postbox: account.postbox, engine: engine, sharedContext: $0.sharedContext, query: query, completeMatch: complete, checkPrediction: false) } ?? .single([])
         }
         savedDialogs = {
             let dialogs = chatListViewForLocation(chatListLocation: .savedMessagesChats(peerId: account.peerId), location: .Initial(0, nil), filter: nil, account: account)
@@ -265,11 +260,6 @@ public extension LoomAppDataAccountHooks {
         giveawayHost = { [weak context] in context.map(BoostLoomScreens.giveawayHost) }
         audioPlaylistHost = { [weak context] in context.map(FeatureLoomScreens.audioPlaylistHost) }
         artwork = media("shareArtwork") { [diceCache = context.diceCache] (surface: QrCard.Session) in LoomShareArtwork(surface.artwork, diceCache.animatedEmojies) }
-        stickerBrowser = media("stickerGrid") { (picker: StickerGridMedia) in LoomStickerBrowser(picker.grid, picker.media, keywords) }
-        stickerSets = media("stickerMedia") { (picker: StickerSetMedia) in LoomStickerSets(picker.binding) }
-        emojiWindow = media("emojiWindow") { (picker: EmojiesLoomSession) in LoomEmojiWindow(picker.binding, keywords) }
-        emojiCatalog = media("emojiMedia") { (picker: EmojiMedia) in LoomEmojiCatalog(picker.inputs, picker.actions, keywords) }
-        gifMedia = binding("pickerMedia", \PickerMediaSession.binding)
         starInvoice = binding("starInvoice") { (order: StarsUI.StarInvoice) in (order.source, order.fields, order.subscription, order.load, order.merchant, order.bind, order.pay) }
         premiumOrder = binding("premiumGift") { (order: PremiumGiftOrder) in (order.recipients, order.offers, order.begin, order.finish, order.checkout, order.purchase) }
         paidReaction = binding("paidReaction", \PaidReactionTarget.binding)

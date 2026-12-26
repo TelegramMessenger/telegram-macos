@@ -97,7 +97,8 @@ final class ShareThemeConstructionTests: XCTestCase {
     }
 
     func registerThemeHooks(image: @escaping (TelegramThemeImage) -> LoomImage, liteMode: @escaping () -> LiteMode = { .standart }) {
-        TelegramThemeHooks.install(TelegramThemeHooks(image: image, liteMode: liteMode))
+        LoomImageNames.named = { TelegramThemeImage(rawValue: $0).map(image) }
+        LiteMode.current = { (liteMode(), 100) }
     }
 
     func makeDarkTestTheme() -> TelegramPresentationTheme {
@@ -337,12 +338,12 @@ final class ShareThemeConstructionTests: XCTestCase {
         let original = presentation
         defer { updateTheme(original) }
         updateTheme(PresentationTheme(colors: original.colors, search: original.search, inputTheme: original.inputTheme, contentFilter: .none, fonts: original.fonts))
-        XCTAssertEqual(TelegramThemeHooks.shared.image(.iconStarCurrency), red)
+        XCTAssertEqual(themeImage(.iconStarCurrency), red)
         updateTheme(PresentationTheme(colors: original.colors, search: original.search, inputTheme: original.inputTheme, contentFilter: .monochrome, fonts: original.fonts))
-        XCTAssertEqual(TelegramThemeHooks.shared.image(.iconChatAttach), red)
-        let star = TelegramThemeHooks.shared.image(.iconStarCurrency)
+        XCTAssertEqual(themeImage(.iconChatAttach), red)
+        let star = themeImage(.iconStarCurrency)
         XCTAssertNotEqual(star, red)
-        XCTAssertEqual(TelegramThemeHooks.shared.image(.iconStarCurrency), star)
+        XCTAssertEqual(themeImage(.iconStarCurrency), star)
         let color = try components(star)
         XCTAssertEqual(color[0], color[1], accuracy: 0.02)
         XCTAssertEqual(color[1], color[2], accuracy: 0.02)
@@ -648,6 +649,24 @@ final class ShareThemeConstructionTests: XCTestCase {
         center.post(name: LoomNavigationStage.directionDidChange, object: nil)
         drainMainQueue("Released observers stay quiet")
         XCTAssertEqual(values.count, 2)
+    }
+
+    func testAZoneChangeOnTheSameDayPublishesADifferentAppearance() throws {
+        _themeSignal.set(makeDarkTestTheme())
+        let previous = NSTimeZone.default
+        defer { NSTimeZone.default = previous }
+        NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: "Asia/Dubai"))
+        let center = NotificationCenter()
+        let source = AppearanceObservers(notificationCenter: center, currentDay: { 1 })
+        var values: [Appearance] = []
+        let subscription = Signal(source.subscribe).start(next: { values.append($0) })
+        defer { subscription.dispose() }
+        center.post(name: .NSSystemTimeZoneDidChange, object: nil)
+        XCTAssertEqual(values.count, 1)
+        NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        center.post(name: .NSSystemTimeZoneDidChange, object: nil)
+        XCTAssertEqual(values.count, 2)
+        XCTAssertFalse(values[0].isValueEqual(to: try XCTUnwrap(values.last)), "rows built for the old zone are rebuilt")
     }
 
     func testThemeSignalPublishesChangesToTheSelectedWallpaperUnderTheSameID() {

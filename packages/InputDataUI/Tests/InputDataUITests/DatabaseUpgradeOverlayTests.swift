@@ -3,24 +3,23 @@ import XCTest
 @testable import InputDataUI
 
 final class DatabaseUpgradeOverlayTests: XCTestCase {
-    private var previousHooks: InputDataUIHooks?
     private let window = UITestBootstrap.window(420, 420)
 
     override func setUp() {
         UITestBootstrap.install()
-        previousHooks = InputDataUIHooks.current
+        let previous = (InputDataUIHooks.mainWindow, InputDataUIHooks.loomEnvironment)
+        addTeardownBlock { InputDataUIHooks.install(mainWindow: previous.0, loomEnvironment: previous.1) }
         let libraries = LoomTelegramLibraries.registry()
         let environment = LoomUIEnvironment {
             var context = LoomUIContext(theme: .light, localize: { $0 })
             context.libraries = libraries
             return context
         }
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { _ in environment }))
+        InputDataUIHooks.install(mainWindow: { [window] in window }, loomEnvironment: { _ in environment })
     }
 
     override func tearDown() {
         window.contentHost?.subhosts.compactMap { $0 as? LoomView }.forEach { $0.removeFromSuperview() }
-        if let previousHooks { InputDataUIHooks.install(previousHooks) }
         super.tearDown()
     }
 

@@ -1,3 +1,4 @@
+import ChatMessageContent
 import ChatCore
 import Strings
 import Foundation
@@ -147,9 +148,9 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
 
     func enableTranslate() {
         let navigation = pullNavigation()
-        let previousChat = PeerInfoUIHooks.shared.isChatControllerForPeer(navigation?.previousController, peerId, false) ? navigation?.previousController : nil
+        let previousChat = chatSession(navigation?.previousController).flatMap { $0.chatInteraction.peerId == peerId ? $0.chatInteraction : nil }
         if HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId) {
-            if let previousChat { PeerInfoUIHooks.shared.triggerChatTranslation(previousChat) }
+            if let previousChat, let to = previousChat.presentation.translateState?.to { previousChat.translateTo(to) }
         } else {
             _ = updateChatTranslationStateInteractively(engine: context.engine, peerId: peerId) {
                 var current = $0
@@ -171,7 +172,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     }
 
     func makeVoiceChat(_ current: CachedChannelData.ActiveCall?, callJoinPeerId: PeerId?) {
-        PeerInfoUIHooks.shared.makeVoiceChat(context, peerId, current, callJoinPeerId)
+        ChatNavigationHooks.openVoiceChat(context, peerId, current, callJoinPeerId)
     }
 
     func openNameColor(peer: Peer) {
@@ -232,12 +233,12 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     func openPeer(_ peerId: PeerId, toChat: Bool, postId: MessageId? = nil) { if toChat { peerChat(peerId, postId: postId) } else { peerInfo(peerId) } }
 
     func searchChat() {
-        if let navigation = pullNavigation(), PeerInfoUIHooks.shared.isChatControllerForPeer(navigation.previousController, peerId, true) {
+        if let navigation = pullNavigation(), isChat(navigation.previousController, with: peerId) {
             let previous = navigation.previousController
             navigation.back()
-            PeerInfoUIHooks.shared.openChatSearch(previous)
+            openChatSearch(previous)
         } else if let chat = (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64())), "additional": .bool(true)]) as? LoomScreenController) {
-            PeerInfoUIHooks.shared.openChatSearch(chat)
+            openChatSearch(chat)
             pushViewController(chat)
         }
     }
@@ -996,7 +997,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
             } |> take(1) |> deliverOnMainQueue
         } ?? .single([])
 
-        _ = (combineLatest(PeerInfoUIHooks.shared.diceAnimationEffect(context, emoji) |> take(1), yearStickers) |> deliverOnMainQueue).startStandalone(next: { [weak item, weak self] values, yearStickers in
+        _ = (combineLatest(context.diceCache.animationEffect(for: emoji) |> take(1), yearStickers) |> deliverOnMainQueue).startStandalone(next: { [weak item, weak self] values, yearStickers in
             guard let file = values.first, let itemView = item?.view?.view else { return }
             let effect = InlineStickerItemLayer(account: context.account, file: file.2, size: NSMakeSize(300, 300), playPolicy: .onceEnd)
             effect.superview = self?.page?.view
@@ -1149,7 +1150,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
         }))
         syncProfileNavigationBar()
 
-        _userArguments.openedFromChat = PeerInfoUIHooks.shared.isChatControllerForPeer(navigationController?.controller, peerId, true)
+        _userArguments.openedFromChat = isChat(navigationController?.controller, with: peerId)
         surface.updateScrollState(scrollState, animated: false)
         if threadInfo == nil, state == .Normal { requestUpdateCenterBar() }
         page?.clipsContent = false
@@ -1230,7 +1231,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
                 threadPeer = .single(nil)
             }
 
-            return combineLatest(queue: prepareQueue, context.account.viewTracker.peerView(peerId, updateData: true), arguments.statePromise, appearanceSignal, mediaTabsData, mediaReady, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, storiesSignal, personalChannelSignal, revenueState, tonRevenueState, PeerInfoUIHooks.shared.webAppLocationPermission(context, peerId), savedMuicProfileState, globalNotificationSettings)
+            return combineLatest(queue: prepareQueue, context.account.viewTracker.peerView(peerId, updateData: true), arguments.statePromise, appearanceSignal, mediaTabsData, mediaReady, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, storiesSignal, personalChannelSignal, revenueState, tonRevenueState, PeerInfoUIHooks.webAppLocationPermission(context, peerId), savedMuicProfileState, globalNotificationSettings)
             |> mapToQueue { view, state, appearance, mediaTabsData, _, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, stories, personalChannel, revenueState, tonRevenueState, webAppLocationAllowed, savedMuicProfileState, globalNotificationSettings -> Signal<(PeerView, PeerInfoTransition, MessageHistoryThreadData?, EnginePeer?), NoError> in
                 let contactEditTheme = (state as? UserInfoState)?.editingState != nil && PeerInfoProfileHeader<Context>.usesContactEditor(for: view)
                     ? PeerInfoProfileHeader<Context>.contactEditTheme(for: peerViewMainPeer(view), context: context) : nil
@@ -1437,3 +1438,6 @@ enum PeerInfoBirthdayFlight {
         ])
     }
 }
+
+func isChat(_ screen: LoomScreenHost?, with peerId: PeerId) -> Bool { chatSession(screen).map { $0.chatLocation.peerId == peerId && $0.chatLocation.threadId == nil } ?? false }
+func openChatSearch(_ screen: LoomScreenHost?) { chatSession(screen)?.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) } }

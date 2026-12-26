@@ -44,7 +44,7 @@ let linuxTests = ["CodeColoursTests.swift", "LottieHooksTests.swift", "PictureHe
 let platformPackages: [Package.Dependency] = [.package(name: "PlatformMac", path: "../PlatformMac")]
 let platform: [Target.Dependency] = services
 let ownFilms = ["StartFilms.swift"]
-let linuxTests = ["AccountMediaTests.swift", "AccountPagesTests.swift", "CallsTests.swift", "CodeColoursTests.swift", "CommunityPageTests.swift", "DraftTests.swift", "FilmLayerTests.swift", "FirstChatsTests.swift", "GalleryWiringTests.swift", "LottieHooksTests.swift", "PictureHelperTests.swift", "RunningCallTests.swift", "SpeechTests.swift", "StartChatWindowsTests.swift"]
+let linuxTests = ["AccountMediaTests.swift", "AccountPagesTests.swift", "CallsTests.swift", "CodeColoursTests.swift", "CommunityPageTests.swift", "DraftTests.swift", "FilmLayerTests.swift", "FirstChatsTests.swift", "GalleryWiringTests.swift", "LoomAppsTests.swift", "LottieHooksTests.swift", "PictureHelperTests.swift", "RunningCallTests.swift", "SpeechTests.swift", "StartChatWindowsTests.swift"]
 #else
 let platformPackages: [Package.Dependency] = [.package(name: "LinuxServices", path: "../LinuxServices")]
 let platform: [Target.Dependency] = services + [.product(name: "LinuxServices", package: "LinuxServices"), .product(name: "LinuxPortal", package: "LoomDesktop")]
@@ -56,24 +56,25 @@ let linuxTests: [String] = []
 let helperPackages: [String] = []
 let helperTests: [Target.Dependency] = []
 #else
-let helperPackages = ["AppAnalytics", "ChatDrawnRows", "ChatHistoryModel", "GalleryUI", "LoomPlugins", "MediaRecorder", "OnDeviceSpeech", "PlatformIsolation", "PreviewSenderUI", "TelegramXPC"]
+let helperPackages = ["AppAnalytics", "ChatCompactRows", "ChatHistoryModel", "GalleryUI", "LoomApps", "LoomPlugins", "MediaRecorder", "OnDeviceSpeech", "PlatformIsolation", "PreviewSenderUI", "TelegramXPC"]
 let helperTests: [Target.Dependency] = [
     .product(name: "ApiCredentials", package: "ApiCredentials"),
     .product(name: "AppAnalytics", package: "AppAnalytics"),
     .product(name: "AvatarEditorUI", package: "AvatarEditorUI"),
     .product(name: "CallsUI", package: "CallsUI"),
-    .product(name: "ChatCore", package: "ChatCore"),
     .product(name: "ChatHistoryModel", package: "ChatHistoryModel"),
     .product(name: "ChatInputPanel", package: "ChatInputPanel"),
-    .product(name: "ChatDrawnRows", package: "ChatDrawnRows"),
+    .product(name: "ChatCompactRows", package: "ChatCompactRows"),
     .product(name: "ChatListUI", package: "ChatListUI"),
     .product(name: "ChatModeTypes", package: "ChatModeTypes"),
     .product(name: "ChatUI", package: "ChatUI"),
     .product(name: "CodeHighlightXPC", package: "TelegramXPC"),
     .product(name: "FeatureNavigation", package: "FeatureNavigation"),
     .product(name: "GalleryUI", package: "GalleryUI"),
-    .product(name: "IsolatedProcess", package: "PlatformIsolation"),
+    .product(name: "IsolatedProcess", package: "PlatformIsolation"), .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
     .product(name: "LockdownMode", package: "LockdownMode"),
+    .product(name: "LoomAppsBridge", package: "LoomApps"),
+    .product(name: "LoomAppsCore", package: "LoomApps"),
     .product(name: "LoomAssetHelperServer", package: "LoomCompilerXPC"),
     .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"),
     .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
@@ -98,7 +99,6 @@ let package = Package(
     name: "TelegramHost",
     platforms: [.macOS(.v14)],
     products: [
-        .library(name: "TelegramStart", targets: ["TelegramStart"]),
         .executable(name: "Telegram", targets: ["TelegramDesktop"]),
     ],
     dependencies: dependencies + features + platformPackages,
@@ -157,6 +157,7 @@ let package = Package(
             "TelegramStart", .product(name: "AccountTestSupport", package: "TelegramContext"),
             .product(name: "AppUpdates", package: "FoundationUtils"),
             .product(name: "AppWiring", package: "AppWiring"),
+            .product(name: "ChatCore", package: "ChatCore"),
             .product(name: "FeatureScreensUI", package: "FeatureScreensUI"),
             .product(name: "HiddenChats", package: "HiddenChats"),
             .product(name: "InputDataUI", package: "InputDataUI"),

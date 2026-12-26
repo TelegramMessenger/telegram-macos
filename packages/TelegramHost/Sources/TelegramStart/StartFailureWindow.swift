@@ -26,12 +26,12 @@ public final class StartFailureWindow {
     let screen: LoomEmbeddedScreen?
 
     public init(_ failure: StartFailure, size: CGSize, isDark: Bool? = nil) {
-        StartTheme.install { .standart }
+        StartTheme.install()
         let night = isDark ?? (Platform.current.application.effectiveAppearance == .dark)
         telegramUpdateTheme(updateTheme(with: ThemePaletteSettings.defaultTheme.applyingNight(night, AutoNightThemePreferences.defaultSettings.theme)), animated: false)
         let libraries = StartLibraries.registry { _, _ in nil }, environment = LoomUIEnvironment { StartLibraries.context(libraries) }
         window = PortableWindow(size: size)
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [unowned window] in window }, loomEnvironment: { _ in environment }))
+        InputDataUIHooks.install(mainWindow: { [unowned window] in window }, loomEnvironment: { _ in environment })
         let buttons = (failure.canTryAgain ? ["AppDelegate.TryAgain"] : []) + ["AppDelegate.Quit"], retries = failure.canTryAgain
         let message: Value = ["title": .string(failure.title), "info": .string(failure.info), "infoColor": .string(theme.colors.darkGrayText.loomSRGBHex(uppercase: false)), "buttons": .list(buttons.map { .string(_NSLocalizedString($0)) })]
         screen = LoomEmbeddedScreen(.bundled(id: "alerts.startup", bundle: AlertsLoomScreens.loomBundle), environment: environment, account: nil, frame: CGRect(x: 0, y: 0, width: 350, height: size.height), state: ["m": message])

@@ -106,21 +106,21 @@ public final class IsolatedTransport: IsolatedService {
             losses[id] = onLoss
             return id
         }
-        return IsolatedLease { [weak self] in
+        return IsolatedLease(onPost: { [weak self] in self?.post($0, under: id) }, onGiveUp: { [weak self] in self?.update { $0.giveUp(under: id, now: $1) } }, onEnd: { [weak self] in
             _ = self?.update { session, now -> (() -> Void)? in
                 session.release(id, now: now)
                 return self?.losses.removeValue(forKey: id)
             }
-        }
+        })
     }
 
     public func endIfIdle() { update { $0.endIfIdle(now: $1) } }
 
-    public func post(_ message: IsolatedMessage) {
+    private func post(_ message: IsolatedMessage, under lease: UInt64) {
         let isOwner = lock.withLock { () -> Bool in
             let mayStep = !isStepping && session.isReady
             if mayStep { isStepping = true }
-            change { $0.post(message, now: $1) }
+            change { $0.post(message, under: lease, now: $1) }
             return mayStep
         }
         if isOwner { step(isInline: true) }

@@ -35,7 +35,6 @@ final class EditImageCutoutScreenTests: XCTestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        installCanvasHooks(try canvasBitmap(1, 1))
         let platform = Platform.current, toast = LoomToast.presentProvider
         restore = [{ Platform.install(platform) }, { LoomToast.presentProvider = toast }]
         Platform.install(Platform.headless(isolatedHelpers: helpers, input: DesktopInput(host: mouse)))

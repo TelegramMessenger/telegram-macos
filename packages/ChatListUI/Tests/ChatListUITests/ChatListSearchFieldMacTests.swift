@@ -38,8 +38,8 @@ final class ChatListSearchFieldMacTests: XCTestCase {
             let style = ChatListSearchField.style(theme.search, imageScale: scale)
             XCTAssertEqual(style.imageScale, scale)
             let view = LoomSearchField(frame: CGRect(x: 0, y: 0, width: 280, height: 30), style: style)
-            XCTAssertEqual(view.icon.frame.size, TelegramThemeHooks.shared.image(.iconSearchField).size)
-            XCTAssertEqual(view.clear.frame.size, TelegramThemeHooks.shared.image(.iconSearchClear).size)
+            XCTAssertEqual(view.icon.frame.size, themeImage(.iconSearchField).size)
+            XCTAssertEqual(view.clear.frame.size, themeImage(.iconSearchClear).size)
         }
     }
 }

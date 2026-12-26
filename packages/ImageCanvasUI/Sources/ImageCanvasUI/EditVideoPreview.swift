@@ -48,7 +48,7 @@ enum EditVideoCropImages {
 
 func makeMediaEditor(_ id: String, context: (any AccountContextProtocol)? = nil, state: [String: Value], host: LoomScreenLibrary, analytics: AnalyticsContext?, onResult: ((Value) -> Void)? = nil) -> LoomPresentable? {
     let appearance = darkAppearance
-    guard let base = InputDataUIHooks.shared.loomEnvironment(appearance) else { return nil }
+    guard let base = InputDataUIHooks.loomEnvironment(appearance) else { return nil }
     return LoomScreens.controller(id, environment: EditImageCanvasLoomLibrary.environment(base), account: context, state: state,
         native: ["host": host, "presentation": appearance, "analyticsContext": analytics as Any], onResult: onResult)
 }

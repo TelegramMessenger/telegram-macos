@@ -73,7 +73,7 @@ public struct ChatReplyThumbnail {
             let ref = imageRef(image)
             signal = isSpoilered
                 ? chatSecretPhoto(account: account, imageReference: ref, scale: scale)
-                : chatMessagePhotoThumbnail(account: account, imageReference: ref, scale: scale, synchronousLoad: false)
+                : chatMessagePhotoThumbnail(account: account, imageReference: ref, scale: scale)
             fetch = { chatMessagePhotoInteractiveFetched(account: account, imageReference: ref).start() }
         } else if let file = media as? TelegramMediaFile {
             let ref = fileRef(file)
@@ -137,7 +137,9 @@ public class ReplyModel: ChatAccessoryModel {
     private let parent: Message?
     private let replyMessageId: MessageId
     public private(set) var replyMessage: Message?
-    public var replyIsCopyProtected: Bool { replyMessage?.isCopyProtected() == true }
+    public func replyIsCopyProtected(cachedData: CachedPeerData?) -> Bool {
+        replyMessage.map { $0.isCopyProtected(cachedData: $0.id.peerId == parent?.id.peerId ? cachedData : nil) } == true
+    }
     private let isPinned: Bool
     private let headerAsName: Bool
     private let customHeader: String?

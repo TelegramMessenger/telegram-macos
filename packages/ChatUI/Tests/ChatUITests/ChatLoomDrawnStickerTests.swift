@@ -8,15 +8,10 @@ import Postbox
 import TelegramCore
 import TelegramMedia
 import XCTest
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 @testable import ChatUI
 
-final class ChatLoomDrawnStickerTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class ChatLoomDrawnStickerTests: ChatUITestCase {
     private func text(_ string: String, size: CGFloat = 13, bigEmoji: Bool = false, extra: [NSAttributedString.Key: Any] = [:]) -> TelegramTextLayout {
         let text = NSMutableAttributedString(attributedString: .initialize(string: string, color: .white, font: .systemFont(ofSize: size)))
         text.addAttributes(extra, range: text.range)

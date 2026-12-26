@@ -16,7 +16,7 @@ private final class EchoDecoder: CaptionStreamDecoder {
 
 private final class EchoModels: CaptionStreamModels {
     let languages = ["en", "ru"]
-    func openDecoder(languages: [String]) -> CaptionStreamDecoder? { EchoDecoder() }
+    func openDecoder(languages: [String]) -> CaptionStreamDecoder? { languages.allSatisfy(self.languages.contains) ? EchoDecoder() : nil }
 }
 
 private final class Log<Value> {
@@ -170,58 +170,25 @@ final class LiveCaptionsClientTests: XCTestCase {
         XCTAssertEqual(launches, 0)
     }
 
-    func testTheLastCaptionsArriveInOrderAfterClosing() {
-        let client = LiveCaptionsClient(service: service)
-        XCTAssertEqual(load(client), .success(["en", "ru"]))
-        for _ in 0 ..< 20 {
-            let finished = expectation(description: "last captions"), received = Log<[CaptionEvent]>(), last = said("last")
-            let stream = client.openStream(languages: ["en"]) { events in
-                received.add(events)
-                if events == last { finished.fulfill() }
-            }
-            stream.append([0.5])
-            stream.append([Float](repeating: 0, count: LiveCaptionsXPCInterface.maximumAppendSamples + 1))
-            stream.close()
-            stream.append([0.5])
-            wait(for: [finished], timeout: 20)
-            XCTAssertEqual(received.all, [said("1:1"), said("2:16000"), said("3:1"), last])
-        }
-    }
-
-    func testWaitingAudioIsBounded() {
-        let client = LiveCaptionsClient(service: service), received = Log<[CaptionEvent]>()
-        lock.withLock { intercept = { call in if call.request.operation == .finishLoad { Thread.sleep(forTimeInterval: 0.3) }; return nil } }
-        let loaded = expectation(description: "loaded")
-        client.load(recognizer: recognizer, voiceDetector: voiceDetector, threads: 1) { _ in loaded.fulfill() }
-        let stream = client.openStream(languages: ["en"]) { received.add($0) }
-        for size in 1 ... 70 { stream.append([Float](repeating: 0, count: 16_000 - size)) }
-        wait(for: [loaded], timeout: 20)
-        until("the waiting audio is decoded") { received.all.last == said("62:15930") }
-        XCTAssertEqual(received.all.first, said("1:15991"))
-        withExtendedLifetime(stream) {}
-    }
-
     func testACrashSuspendsReloadsAndReconnects() {
-        let client = LiveCaptionsClient(service: service), states = Log<LiveCaptionsOrderedState>(), live = Log<[CaptionEvent]>()
+        let client = LiveCaptionsClient(service: service), states = [Log<LiveCaptionsOrderedState>(), Log<LiveCaptionsOrderedState>()]
         XCTAssertEqual(load(client), .success(["en", "ru"]))
-        let ordered = client.openOrderedStream(languages: ["en"]) { states.add($0) }
-        let stream = client.openStream(languages: ["ru"]) { live.add($0) }
-        until("ready") { states.all == [.ready] }
-        XCTAssertEqual(decode(ordered), said("1:1"))
-        stream.append([0])
-        until("live") { live.all == [said("1:1")] }
+        let streams = zip([["en"], ["ru", "en"]], states).map { languages, log in client.openOrderedStream(languages: languages) { log.add($0) } }
+        until("ready") { states.allSatisfy { $0.all == [.ready] } }
+        for stream in streams { XCTAssertEqual(decode(stream), said("1:1")) }
         answerOnce(.append, .crash)
-        XCTAssertNil(decode(ordered))
-        until("reconnected") { states.all == [.ready, .suspended, .reconnected] }
+        XCTAssertNil(decode(streams[0]))
+        until("reconnected") { states.allSatisfy { $0.all == [.ready, .suspended, .reconnected] } }
         XCTAssertEqual(launches, 2)
         XCTAssertEqual(loads.all.count, 2)
-        XCTAssertEqual(decode(ordered, 2), said("1:2"))
-        stream.append([0, 0, 0])
-        until("live again") { live.all == [said("1:1"), said("1:3")] }
-        let finished = expectation(description: "finished")
-        ordered.finish { XCTAssertEqual($0, self.said("last")); finished.fulfill() }
+        for stream in streams { XCTAssertEqual(decode(stream, 2), said("1:2")) }
+        let finished = expectation(description: "finished"), received = Log<[CaptionEvent]?>()
+        for count in 3 ... 5 { streams[0].decode([Float](repeating: 0, count: count)) { received.add($0) } }
+        streams[0].finish { received.add($0); finished.fulfill() }
         wait(for: [finished], timeout: 20)
-        XCTAssertNil(decode(ordered))
+        XCTAssertEqual(received.all, [said("2:3"), said("3:4"), said("4:5"), said("last")])
+        XCTAssertNil(decode(streams[0]))
+        XCTAssertEqual(decode(streams[1]), said("2:1"))
     }
 
     func testASecondCrashWhileReloadingStops() {

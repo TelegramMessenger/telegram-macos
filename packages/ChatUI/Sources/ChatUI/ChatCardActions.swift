@@ -201,7 +201,7 @@ enum ChatGiveawayActions {
                 LoomAppUI.ask(text, title: title, ok: ok, cancel: cancel, for: context.window) { answer in
                     guard answer.ok else { return }
                     if let slug = output["slug"]?.asString {
-                        ChatHistoryLink.execute(inapp: ChatHistoryLink.gift(link: "", slug: slug, context: context))
+                        inAppLink.route(.gift(link: "", slug: slug), context).open()
                     } else {
                         context.showStars()
                     }

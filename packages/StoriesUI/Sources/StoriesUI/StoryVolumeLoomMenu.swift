@@ -24,7 +24,7 @@ public enum StoryVolumeLoomMenu {
               let volume = fields["value"]?.asDouble, let changeEvent = fields["onChange"]?.asString else { return false }
         guard let window = anchor.hostWindow, event.hostWindow === window, !LoomMenuPresenter.isShown,
               let document = try? LoomScreenSource.bundled(id: scope, bundle: .module).bundledDocument(),
-              let environment = InputDataUIHooks.shared.loomEnvironment(theme.withUpdatedColors(menu.presentation)) else {
+              let environment = InputDataUIHooks.loomEnvironment(theme.withUpdatedColors(menu.presentation)) else {
             menu.options.onClose?()
             return true
         }

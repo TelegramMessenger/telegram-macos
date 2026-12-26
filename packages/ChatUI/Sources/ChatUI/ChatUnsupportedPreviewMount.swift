@@ -9,7 +9,7 @@ import PlatformServices; import FoundationUtils
 
 final class ChatUnsupportedPreviewMount: HostedRowPreviewMount {
     private static let icons = LoomChainedImageSource(.matching { $0 == "unsupportedWarning.silhouette" || $0 == "unsupportedWarning.foreground" }, fallback: nil) { name, _, _, _, update in
-        update(TelegramThemeHooks.shared.image(name == "unsupportedWarning.silhouette" ? .iconUnsupportedBackground : .iconUnsupportedForeground).cgImage, false)
+        update(themeImage(name == "unsupportedWarning.silhouette" ? .iconUnsupportedBackground : .iconUnsupportedForeground).cgImage, false)
         return nil
     }
 

@@ -1,3 +1,4 @@
+import TelegramLinks
 import InlineStickerLayer; import ChatModeTypes
 import FeatureNavigation
 import LockdownDialogs
@@ -126,7 +127,7 @@ enum WebpageSurface {
 
     static func make(context: any AccountContextProtocol, url: String, title: String, effectiveSize: NSSize? = nil, requestData: WebpageModalRequestData? = nil, thumbFile: TelegramMediaFile? = nil, botPeer: Peer? = nil, fromMenu: Bool? = nil, hasSettings: Bool = false, browser: BrowserLinkManager? = nil, settings: BotAppSettings? = nil, store: @escaping () -> PlatformWebStore) -> Capabilities? {
         weak var target: WebpageModalSession?
-        guard let webViews = Platform.current.webViews, let services = BrowserHooks.shared.webPage?(context, { update in
+        guard let webViews = Platform.current.webViews, let services = BrowserHooks.webPage?(context, { update in
             target?.connect(update: update)
             return { target?.disconnect() }
         }, { name, ticket in target?.dispatch(name, ticket) }) else { return nil }
@@ -700,7 +701,7 @@ private final class WebpageModalSession: BrowserPage, MiniAppAgentPage {
             if let target = MiniAppBridgeRules.openLink(payload: json), userGesture.consumeIfRecent(now: ProcessInfo.processInfo.systemUptime) {
                 let opensApp = !webViews.canLoad(scheme: target.scheme)
                 if target.tryInstantView && LockdownMode.effectiveRule(for: .links) == .allow {
-                    let signal = pendingToast(AppActions.perform(.browserResolveInstantView, context, target.url) ?? .single(nil), for: window)
+                    let signal = pendingToast(instantViewPage(account: context.account, url: target.url), for: window)
                     _ = signal.start(next: { [weak self] webPage in
                         guard let self else { return }
                         if let webPage { self.browser?.open(.instantView(url: target.url, webPage: webPage, anchor: nil)) }

@@ -18,7 +18,7 @@ extension ChatController {
         let presentation = chatInteraction.presentation
         let input = presentation.effectiveInput
         let editingId = presentation.interfaceState.editState?.message.id
-        guard mode.customChatContents == nil, presentation.state == .normal, presentation.abilityToSend, nextTransaction.with({ $0 == nil }), !chatInteraction.isPreparingForwardSend, chatInteraction.richTextDraft == nil, !input.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let marked = ChatAgentMarkup.encode(input), let hook = ChatAgentHooks.shared.transformInAccount, let signal = hook(context.peerId.toInt64(), chatInteraction.peerId, editingId == nil ? .send : .edit, marked) else {
+        guard mode.customChatContents == nil, presentation.state == .normal, presentation.abilityToSend, nextTransaction.with({ $0 == nil }), !chatInteraction.isPreparingForwardSend, chatInteraction.richTextDraft == nil, !input.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let marked = ChatAgentMarkup.encode(input), let hook = ChatAgentHooks.transformInAccount, let signal = hook(context.peerId.toInt64(), chatInteraction.peerId, editingId == nil ? .send : .edit, marked) else {
             return false
         }
         let original = input.inputText

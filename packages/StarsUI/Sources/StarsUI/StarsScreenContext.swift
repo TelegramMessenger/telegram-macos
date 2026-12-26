@@ -231,7 +231,7 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
         case .authSessionTooFresh, .twoStepAuthTooFresh, .twoStepAuthMissing: LoomAppUI.info(L.monetization.withdrawErrorText, for: window)
         case .requestPassword, nil:
             presentPassword(title: L.monetization.withdrawEnterPasswordTitle, desc: L.monetization.withdrawEnterPasswordText, window: window) { [context] password in
-                context.engine.peers.requestStarsRevenueWithdrawalUrl(peerId: context.peerId, ton: true, amount: nil, password: password) |> deliverOnMainQueue |> afterNext { LinkHooks.shared.openExternalLink($0, false) } |> ignoreValues |> mapError {
+                context.engine.peers.requestStarsRevenueWithdrawalUrl(peerId: context.peerId, ton: true, amount: nil, password: password) |> deliverOnMainQueue |> afterNext { LinkHooks.openExternalLink($0, false) } |> ignoreValues |> mapError {
                     switch $0 {
                     case .invalidPassword: "wrong"
                     case .limitExceeded: L.login.floodWait

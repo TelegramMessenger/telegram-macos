@@ -1,21 +1,6 @@
 import Foundation
-import LiveCaptionsContract
+@_exported import LiveCaptionsContract
 import PlatformServices
-
-public final class LiveCaptionStream: CaptionStreamSink {
-    public let id: Int64
-    private weak var client: LiveCaptionsClient?
-
-    init(id: Int64, client: LiveCaptionsClient) {
-        self.id = id
-        self.client = client
-    }
-
-    public func append(_ samples: [Float]) { client?.append(id, samples: samples) }
-    public func close() { client?.close(id) }
-
-    deinit { close() }
-}
 
 public enum LiveCaptionsOrderedState {
     case ready
@@ -48,7 +33,7 @@ public final class LiveCaptionsOrderedStream {
     deinit { abort() }
 }
 
-public final class LiveCaptionsClient: CaptionStreamProvider {
+public final class LiveCaptionsClient {
     private typealias Completion = ([CaptionEvent]?) -> Void
 
     private enum Step {
@@ -64,21 +49,17 @@ public final class LiveCaptionsClient: CaptionStreamProvider {
 
     private final class Stream {
         let languages: String
-        let handler: (([CaptionEvent]) -> Void)?
-        let state: ((LiveCaptionsOrderedState) -> Void)?
+        let state: (LiveCaptionsOrderedState) -> Void
         var session: CaptionModelSession?
         var remote: Int64?
         var steps: [Step] = []
-        var waitingSamples = 0
         var isOpen = false
         var isBusy = false
-        var hasDecoded = false
         var needsReplay = false
         var opening: UUID?
 
-        init(languages: [String], handler: (([CaptionEvent]) -> Void)? = nil, state: ((LiveCaptionsOrderedState) -> Void)? = nil) {
+        init(languages: [String], state: @escaping (LiveCaptionsOrderedState) -> Void) {
             self.languages = languages.joined(separator: ",")
-            self.handler = handler
             self.state = state
         }
 
@@ -87,17 +68,8 @@ public final class LiveCaptionsClient: CaptionStreamProvider {
             remote = nil
             isOpen = false
             isBusy = false
-            hasDecoded = false
-        }
-
-        func takeStep() -> Step {
-            let step = steps.removeFirst()
-            if case let .append(samples, _) = step { waitingSamples -= samples.count }
-            return step
         }
     }
-
-    static let maximumWaitingSamples = 62 * CaptionResampler.outputRate
 
     private let service: IsolatedService
     private let deliveryQueue: DispatchQueue
@@ -151,14 +123,6 @@ public final class LiveCaptionsClient: CaptionStreamProvider {
         }
     }
 
-    public func openCaptionStream(languages: [String], handler: @escaping ([CaptionEvent]) -> Void) -> CaptionStreamSink {
-        openStream(languages: languages, handler: handler)
-    }
-
-    public func openStream(languages: [String], handler: @escaping ([CaptionEvent]) -> Void) -> LiveCaptionStream {
-        LiveCaptionStream(id: lock.withLock { add(Stream(languages: languages, handler: handler)) }, client: self)
-    }
-
     public func openOrderedStream(languages: [String], state: @escaping (LiveCaptionsOrderedState) -> Void) -> LiveCaptionsOrderedStream {
         let id = lock.withLock { () -> Int64 in
             let stream = Stream(languages: languages, state: state)
@@ -182,34 +146,9 @@ public final class LiveCaptionsClient: CaptionStreamProvider {
         }
     }
 
-    func append(_ id: Int64, samples: [Float]) {
-        lock.withLock {
-            guard model != nil, let stream = streams[id], let handler = stream.handler else { return }
-            let completion: Completion = { events in
-                if let events, !events.isEmpty { handler(events) }
-            }
-            let limit = LiveCaptionsXPCInterface.maximumAppendSamples
-            for start in stride(from: 0, to: samples.count, by: limit) {
-                let part = Array(samples[start ..< min(samples.count, start + limit)])
-                stream.steps.append(.append(part, completion))
-                stream.waitingSamples += part.count
-            }
-            while stream.waitingSamples > Self.maximumWaitingSamples { _ = stream.takeStep() }
-            pump(stream)
-        }
-    }
-
     func close(_ id: Int64) {
         lock.withLock {
-            guard let stream = streams.removeValue(forKey: id) else { return }
-            if let handler = stream.handler, stream.remote != nil {
-                stream.steps.append(.finish { events in
-                    if let events, !events.isEmpty { handler(events) }
-                })
-                pump(stream)
-            } else {
-                discard(stream)
-            }
+            if let stream = streams.removeValue(forKey: id) { discard(stream) }
         }
     }
 
@@ -220,7 +159,6 @@ public final class LiveCaptionsClient: CaptionStreamProvider {
                 return
             }
             stream.steps.append(.append(samples, completion))
-            stream.waitingSamples += samples.count
             pump(stream)
         }
     }
@@ -297,17 +235,16 @@ public final class LiveCaptionsClient: CaptionStreamProvider {
     private func suspendStreams() {
         for (id, stream) in streams {
             stream.detach()
-            guard let state = stream.state else { continue }
             guard !stream.needsReplay else { fail(id, stream); continue }
             abandon(stream)
             stream.opening = nil
             stream.needsReplay = true
-            deliveryQueue.async { state(.suspended) }
+            deliveryQueue.async { stream.state(.suspended) }
         }
     }
 
     private func awaitOpening(_ id: Int64, _ stream: Stream) {
-        guard stream.state != nil, stream.opening == nil else { return }
+        guard stream.opening == nil else { return }
         let token = UUID()
         stream.opening = token
         deliveryQueue.asyncAfter(deadline: .now() + orderedOpenTimeout) { [weak self] in
@@ -320,7 +257,7 @@ public final class LiveCaptionsClient: CaptionStreamProvider {
     private func fail(_ id: Int64, _ stream: Stream) {
         streams[id] = nil
         discard(stream)
-        if let state = stream.state { deliveryQueue.async { state(.failed) } }
+        deliveryQueue.async { stream.state(.failed) }
     }
 
     private func discard(_ stream: Stream) {
@@ -334,7 +271,6 @@ public final class LiveCaptionsClient: CaptionStreamProvider {
     private func abandon(_ stream: Stream) {
         let completions = stream.steps.compactMap(\.completion)
         stream.steps = []
-        stream.waitingSamples = 0
         if !completions.isEmpty { deliveryQueue.async { completions.forEach { $0(nil) } } }
     }
 
@@ -347,11 +283,11 @@ public final class LiveCaptionsClient: CaptionStreamProvider {
             return send(request, for: stream, on: session, then: { [weak self] in self?.opened(stream, $0 != nil) })
         }
         while !stream.steps.isEmpty {
-            let step = stream.takeStep()
+            let step = stream.steps.removeFirst()
             switch step {
             case let .append(samples, completion):
                 if let request = ledger.append(remote, samples: samples) {
-                    return send(request, for: stream, on: session, completion: completion, then: { [weak self] in self?.decoded(stream, $0 != nil) })
+                    return send(request, for: stream, on: session, completion: completion)
                 }
             case let .finish(completion):
                 if let request = ledger.finish(remote) {
@@ -388,23 +324,15 @@ public final class LiveCaptionsClient: CaptionStreamProvider {
     private func opened(_ stream: Stream, _ isOpen: Bool) {
         guard isOpen else { return closed(stream) }
         stream.isOpen = true
-        guard let state = stream.state, stream.opening != nil else { return }
+        guard stream.opening != nil else { return }
         let readiness: LiveCaptionsOrderedState = stream.needsReplay ? .reconnected : .ready
         stream.opening = nil
         stream.needsReplay = false
-        deliveryQueue.async { state(readiness) }
+        deliveryQueue.async { stream.state(readiness) }
     }
 
     private func closed(_ stream: Stream) {
         if let id = streams.first(where: { $0.value === stream })?.key { fail(id, stream) } else { discard(stream) }
-    }
-
-    private func decoded(_ stream: Stream, _ hasSucceeded: Bool) {
-        guard !hasSucceeded else { stream.hasDecoded = true; return }
-        guard stream.handler != nil, let remote = stream.remote else { return }
-        guard stream.hasDecoded else { return closed(stream) }
-        if let request = ledger.close(remote) { session?.send(request) { _ in } }
-        stream.detach()
     }
 
     private func deliver(_ events: [CaptionEvent]?, to completion: @escaping Completion) { deliveryQueue.async { completion(events) } }

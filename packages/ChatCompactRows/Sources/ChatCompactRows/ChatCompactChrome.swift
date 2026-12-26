@@ -1,6 +1,5 @@
 import Foundation
 import ChatCore
-import ChatDrawnRows
 import LoomCore
 import LoomUI
 import ChatModeTypes
@@ -439,7 +438,7 @@ extension ChatCompactChrome {
                 return Layout(chat: chat, peer: author, header: header, avatarInset: avatarInset, channel: channel)
             }
             if fillsName(itemType), let via = viaBot(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming) {
-                guard let text = line(via, interactions: LinkHooks.shared.globalLinkExecutor()) else { return nil }
+                guard let text = line(via, interactions: LinkHooks.globalLinkExecutor()) else { return nil }
                 return Layout(chat: chat, peer: peer, header: Header(author: text, badge: nil, badgeBox: nil), avatarInset: 0, channel: channel)
             }
             return Layout(chat: chat, peer: peer, header: nil, avatarInset: 0, channel: channel)
@@ -452,18 +451,18 @@ extension ChatCompactChrome {
         let via = fillName ? viaBot(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming) : nil
         guard chat == .group, isIncoming, let author = peer else {
             guard let via else { return Layout(chat: chat, peer: peer, header: nil, avatarInset: 0) }
-            guard let text = line(via, interactions: LinkHooks.shared.globalLinkExecutor()) else { return nil }
+            guard let text = line(via, interactions: LinkHooks.globalLinkExecutor()) else { return nil }
             return Layout(chat: chat, peer: peer, header: Header(author: text, badge: nil, badgeBox: nil), avatarInset: 0)
         }
         guard fillName, showsAuthor else {
-            guard fillName, let via, let text = line(via, interactions: LinkHooks.shared.globalLinkExecutor()) else { return Layout(chat: chat, peer: peer, header: nil, avatarInset: avatarInset) }
+            guard fillName, let via, let text = line(via, interactions: LinkHooks.globalLinkExecutor()) else { return Layout(chat: chat, peer: peer, header: nil, avatarInset: avatarInset) }
             return Layout(chat: chat, peer: peer, header: Header(author: text, badge: nil, badgeBox: nil), avatarInset: avatarInset)
         }
         let nameColor = authorColor(author, interaction: interaction, presentation: presentation, incoming: isIncoming)
         let name = ChatTextSpans.Segment(author.displayTitle, color: nameColor,
-                                         link: ChatHistoryLink.peerInfo(link: "", peerId: author.id, action: nil, openChat: false, postId: nil, callback: interaction.openInfo))
+                                         link: inAppLink.peerInfo(link: "", peerId: author.id, action: nil, openChat: false, postId: nil, callback: interaction.openInfo))
         guard let authorText = line([name] + (via.map { [ChatTextSpans.Segment(" ", font: .normal(.text))] + $0 } ?? []), color: nameColor,
-                                    interactions: LinkHooks.shared.globalLinkExecutor()) else { return nil }
+                                    interactions: LinkHooks.globalLinkExecutor()) else { return nil }
         var badge: ChatHostSelectableText?
         var badgeBox: PlatformColor?
         if let rank {
@@ -512,10 +511,10 @@ extension ChatCompactChrome {
         }
         let suffix = L.chat.messageGuestChatForUser(target.compactDisplayTitle)
         guard let text = line([
-            .init(author.displayTitle, link: ChatHistoryLink.peerInfo(link: "", peerId: author.id, action: nil, openChat: false, postId: nil, callback: interaction.openInfo)),
+            .init(author.displayTitle, link: inAppLink.peerInfo(link: "", peerId: author.id, action: nil, openChat: false, postId: nil, callback: interaction.openInfo)),
             .init(" " + suffix, color: color(of: target), font: .normal(ChatBubbleFonts.current.name),
-                  link: ChatHistoryLink.peerInfo(link: "", peerId: target.id, action: nil, openChat: false, postId: nil, callback: interaction.openInfo))
-        ], color: color(of: author), interactions: LinkHooks.shared.globalLinkExecutor()) else { return nil }
+                  link: inAppLink.peerInfo(link: "", peerId: target.id, action: nil, openChat: false, postId: nil, callback: interaction.openInfo))
+        ], color: color(of: author), interactions: LinkHooks.globalLinkExecutor()) else { return nil }
         return Header(author: text, badge: nil, badgeBox: nil, verification: ChatAuthorVerification.peer(author: author, chatId: message.id.peerId, displaysAuthor: true))
     }
 
@@ -534,8 +533,8 @@ extension ChatCompactChrome {
     public static func authorHeader(_ peer: Peer, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, itemType: ChatItemType? = nil) -> Header? {
         let nameColor = authorColor(peer, interaction: interaction, presentation: presentation, incoming: isIncoming)
         let link = peer.id.id._internalGetInt64Value() == 0 ? nil
-            : ChatHistoryLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: peer.isChannel, postId: nil, callback: interaction.openInfo)
-        guard let authorText = line([.init(peer.displayTitle, link: link)], color: nameColor, interactions: LinkHooks.shared.globalLinkExecutor()) else { return nil }
+            : inAppLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: peer.isChannel, postId: nil, callback: interaction.openInfo)
+        guard let authorText = line([.init(peer.displayTitle, link: link)], color: nameColor, interactions: LinkHooks.globalLinkExecutor()) else { return nil }
         guard case let (value?, rankType, _, _)? = itemType?.compactHeader else { return Header(author: authorText, badge: nil, badgeBox: nil) }
         let color = rankColor(rankType, presentation: presentation, fallback: presentation.chat.bubble(isIncoming, true).grayText)
         guard let badge = rankBadge(value, color: color) else { return Header(author: authorText, badge: nil, badgeBox: nil) }
@@ -614,7 +613,7 @@ extension ChatCompactChrome {
         return [
             .init("\(L.chat.messageVia) ", color: isList ? presentation.colors.grayText : presentation.chat.bubble(isIncoming, true).grayText, font: ChatBubbleFonts.current.nameFont),
             .init("@" + address, color: presentation.chat.bubble(isIncoming, !isList).link, font: ChatBubbleFonts.current.nameFont,
-                  link: LinkHooks.shared.callbackLink("@" + address, { [weak interaction] parameter in interaction?.updateInput(with: parameter + " ") }))
+                  link: inAppLink.callback("@" + address, { [weak interaction] parameter in interaction?.updateInput(with: parameter + " ") }))
         ]
     }
 
@@ -778,18 +777,18 @@ extension ChatCompactChrome {
         let via = psa ? nil : viaBot(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isList: true)
         let author: ChatHostSelectableText
         if hidden || via != nil {
-            let link = hidden ? nil : ChatHistoryLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: peer.isChannel, postId: nil, callback: interaction.openInfo)
+            let link = hidden ? nil : inAppLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: peer.isChannel, postId: nil, callback: interaction.openInfo)
             let name = [ChatTextSpans.Segment(peer.displayTitle, link: link)] + (via.map { [ChatTextSpans.Segment(" ", font: .normal(.text))] + $0 } ?? [])
-            guard let text = line(name, color: nameColor, font: .medium(.text), interactions: LinkHooks.shared.globalLinkExecutor()) else { return nil }
+            guard let text = line(name, color: nameColor, font: .medium(.text), interactions: LinkHooks.globalLinkExecutor()) else { return nil }
             author = text
         } else {
             guard let authorLine = cache.line(.init(peerId: peer.id, text: peer.displayTitle, color: nameColor, font: .medium(.text), openChat: peer.isChannel), make: {
-                let link = ChatHistoryLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: peer.isChannel, postId: nil, callback: { [weak interaction] peerId, toChat, postId, action in
+                let link = inAppLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: peer.isChannel, postId: nil, callback: { [weak interaction] peerId, toChat, postId, action in
                     interaction?.openInfo(peerId, toChat, postId, action)
                 })
                 return ChatTextSpans(segments: [.init(peer.displayTitle, link: link)], color: nameColor, font: .medium(.text))
             }) else { return nil }
-            author = ChatHostSelectableText(host: authorLine.host, value: authorLine.spans, interactions: LinkHooks.shared.globalLinkExecutor(), mayItems: false)
+            author = ChatHostSelectableText(host: authorLine.host, value: authorLine.spans, interactions: LinkHooks.globalLinkExecutor(), mayItems: false)
         }
         var badge: ChatHostSelectableText?
         var badgeBox: PlatformColor?

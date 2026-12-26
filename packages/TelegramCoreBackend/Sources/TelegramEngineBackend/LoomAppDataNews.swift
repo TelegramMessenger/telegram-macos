@@ -26,7 +26,7 @@ extension LoomAppDataAccountBackend {
             return combineLatest(engine.feed.hiddenChannels(query: query.isEmpty ? nil : query, offset: offset, limit: 50), hooks.visibility) |> map { page, visibility in
                 guard let page else { return LoomAppDataUpdate(LoomAppData.newsHiddenChannels(attempt: attempt, items: [], nextOffset: nil, count: 0, failed: true)) }
                 let visible = page.items.filter { visibility.isVisible($0.peer.id) }
-                let items = visible.map { LoomAppData.newsHiddenChannel(peerId: $0.peer.id.toInt64(), title: LoomTelegramReadHooks.current.peerDisplayTitle($0.peer._asPeer()), avatar: $0.peer.id.avatarName, username: $0.peer.addressName ?? "") }
+                let items = visible.map { LoomAppData.newsHiddenChannel(peerId: $0.peer.id.toInt64(), title: LoomTelegramReadHooks.peerDisplayTitle($0.peer._asPeer()), avatar: $0.peer.id.avatarName, username: $0.peer.addressName ?? "") }
                 return LoomAppDataUpdate(LoomAppData.newsHiddenChannels(attempt: attempt, items: items, nextOffset: page.nextOffset, count: page.count, failed: false), native: visible.map { $0.peer._asPeer() })
             }
         default: return nil

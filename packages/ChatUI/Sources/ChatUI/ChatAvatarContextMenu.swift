@@ -164,12 +164,12 @@ enum ChatAvatarContextMenu {
                 actions["editTag"] = {
                     _ = fetchParticipant.start(next: { rendered in
                         if let rendered {
-                            ChatHistoryUIHooks.shared.showChannelParticipant(context, peerId, rendered, nil, .automatic)
+                            showChannelParticipant(context, peerId, rendered)
                         }
                     })
                 }
                 custom["moderation"] = {
-                    ChatHistoryUIHooks.shared.participantModerationMenuItems(context, channel, peer, nil)
+                    AppActions.perform(.featureParticipantModerationMenuItems, context, (channel, peer, nil)) ?? []
                 }
                 actions["restrict"] = {
                     _ = fetchParticipant.start(next: { rendered in

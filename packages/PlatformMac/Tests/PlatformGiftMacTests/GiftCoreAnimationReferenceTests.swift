@@ -1,4 +1,5 @@
 import XCTest
+import GiftBackgroundTestSupport
 import QuartzCore
 import Metal
 import PlatformGiftMac

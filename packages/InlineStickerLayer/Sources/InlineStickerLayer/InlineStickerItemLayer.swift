@@ -265,7 +265,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
     #endif
 
     private func showPlaceholder(file: TelegramMediaFile, size: CGSize, shimmerSize: CGSize, dimensionSize: CGSize) {
-        let data = !TelegramUtilsHooks.shared.isLite(.animations) ? file.immediateThumbnailData : nil
+        let data = !isLite(.animations) ? file.immediateThumbnailData : nil
         let blankCornerRadius = data == nil ? shimmerColor.blankCornerRadius : nil
         let foregroundColor = shimmerColor.color.withAlphaComponent(0.2)
         let shimmeringColor = shimmerColor.color.withAlphaComponent(0.35)

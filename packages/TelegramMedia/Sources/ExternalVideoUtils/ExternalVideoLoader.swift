@@ -54,9 +54,9 @@ private final class ExternalVideoStatusContext {
 private let youtubeName = "YouTube"
 private let vimeoName = "Vimeo"
 
-fileprivate let twitterIcon = TelegramThemeHooks.shared.image(.icons8CircledPlay48).precomposed()
-fileprivate let youtubeIcon = TelegramThemeHooks.shared.image(.iconYouTubePlay).precomposed()
-fileprivate let vimeoIcon = TelegramThemeHooks.shared.image(.iconVimeoPlay).precomposed()
+fileprivate let twitterIcon = themeImage(.icons8CircledPlay48).precomposed()
+fileprivate let youtubeIcon = themeImage(.iconYouTubePlay).precomposed()
+fileprivate let vimeoIcon = themeImage(.iconVimeoPlay).precomposed()
 
 public class ExternalVideoLoader {
     

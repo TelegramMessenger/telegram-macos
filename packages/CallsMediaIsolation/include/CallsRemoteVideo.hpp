@@ -1,11 +1,10 @@
 #pragma once
 
 #include "api/video_codecs/video_decoder_factory.h"
+#include "CallsFaultState.hpp"
+#include "CallsSystem.hpp"
 #include <algorithm>
 #include <functional>
-#include <array>
-
-namespace calls { class FaultMarker; }
 
 namespace calls::video {
 
@@ -38,6 +37,7 @@ class DecoderTransport {
 public:
     virtual ~DecoderTransport() = default;
     virtual DecodeResult decode(const webrtc::VideoDecoder::Settings &, const webrtc::EncodedImage &, bool missingFrames, int64_t renderTimeMs) = 0;
+    virtual bool hasEnded() const { return false; }
 };
 
 using TransportFactory = std::function<std::unique_ptr<DecoderTransport>()>;
@@ -52,11 +52,14 @@ double labDecodeMs();
 double labSurfaceMs();
 #endif
 bool enabled();
-void quarantine(webrtc::VideoCodecType codec, const std::array<unsigned char, 32> &digest);
-void holdForAttribution(webrtc::VideoCodecType codec, const std::array<unsigned char, 32> &digest, const std::shared_ptr<calls::FaultMarker> &marker);
+void quarantine(webrtc::VideoCodecType codec, const Digest &digest);
+void holdForAttribution(webrtc::VideoCodecType codec, const Digest &digest, const std::shared_ptr<FaultState> &marker);
 bool validImage(const webrtc::EncodedImage &image);
-std::unique_ptr<DecoderTransport> makeXpcTransport();
-std::unique_ptr<webrtc::VideoDecoder> makeProxy(webrtc::VideoCodecType codec, TransportFactory transport = makeXpcTransport, RetryClock clock = {});
+bool validStatus(int64_t status, bool hasFrame);
+bool validPicture(uint64_t width, uint64_t height, uint64_t timestamp, const webrtc::EncodedImage &image);
+std::optional<uint8_t> validQp(int64_t qp);
+std::unique_ptr<DecoderTransport> makeTransport();
+std::unique_ptr<webrtc::VideoDecoder> makeProxy(webrtc::VideoCodecType codec, TransportFactory transport = makeTransport, RetryClock clock = {});
 std::unique_ptr<webrtc::VideoDecoderFactory> wrapFactory(std::unique_ptr<webrtc::VideoDecoderFactory> factory, bool enabled);
 std::unique_ptr<webrtc::VideoDecoder> makeSoftwareDecoder(webrtc::VideoCodecType codec);
 

@@ -1,5 +1,6 @@
 import AppWiring
 import CallsUI
+import ChatCore
 import HiddenChats
 import InputDataUI
 import LoomCore
@@ -25,11 +26,10 @@ private final class CallStage: LoomWindowPresenter {
     private let calls: IncomingCalls
 
     init(_ shared: StartShared, _ account: Account) {
-        StartTheme.install { .standart }
+        StartTheme.install()
         let window = PortableWindow(size: TelegramStart.size), libraries = StartLibraries(shared, window: window), environment = LoomUIEnvironment { libraries.context() }
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { window }, loomEnvironment: { _ in environment }))
+        InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in environment })
         TelegramPeerAvatars.install()
-        TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { shared.isLite($0) }))
         let context = StartContext(account, shared: shared, window: window, environment: environment), pages = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
         context.bindings = AccountContextBindings(rootNavigation: { pages })
         installCalls(shared: { shared }, accountContext: { $0 == account.id ? context : nil }, activeWindow: { window })
@@ -145,7 +145,7 @@ extension AccountMediaTests {
     }
 
     func testTheWindowOfACallIsNamedMovesAndFollowsThePointer() throws {
-        let stage = openStage(), call = try startsACall { AppHooks.navigation.startPhoneCall(stage.context, Self.friend, false) }
+        let stage = openStage(), call = try startsACall { ChatNavigationHooks.startPhoneCall(stage.context, Self.friend, false) }
         defer { end(call) }
         let window = try XCTUnwrap(stage.shown.first as? PortableWindow), page = try XCTUnwrap(self.page(under: window.root))
         XCTAssertEqual(window.title, "Alice Cooper")
@@ -180,7 +180,7 @@ extension AccountMediaTests {
 
     func testTheCallButtonOfAChatStartsACallAndASecondCallIsMissed() throws {
         let stage = openStage()
-        let call = try startsACall { AppHooks.navigation.startPhoneCall(stage.context, Self.friend, false) }
+        let call = try startsACall { ChatNavigationHooks.startPhoneCall(stage.context, Self.friend, false) }
         XCTAssertTrue(call.isOutgoing)
         XCTAssertEqual(call.peerId, Self.friend)
         XCTAssertTrue(settles { stage.shown.count == 1 })

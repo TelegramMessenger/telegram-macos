@@ -1,6 +1,5 @@
 import Foundation
 import ChatCore
-import ChatDrawnRows
 import ChatHistoryModel
 import ChatMessageContent
 import Postbox
@@ -154,7 +153,7 @@ public class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
 
     public override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         guard let message, !context.isFrozen else { return .single([]) }
-        return ChatCompactRowsHooks.shared.chatMenuItems(message, entry, nil, chatInteraction)
+        return ChatDrawnRowsHooks.chatMenuItems(message, entry, nil, chatInteraction)
     }
 
     public override var menuSideView: Signal<PlatformWindow?, NoError> {

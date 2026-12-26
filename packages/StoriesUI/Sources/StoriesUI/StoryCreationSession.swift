@@ -18,6 +18,9 @@ import TelegramMedia
 
 import TelegramTheme
 import FoundationUtils; import Colors
+import ChatCore
+import ChatInputPanel
+import TelegramEngineBackend
 import PlatformServices
 
 enum StoryCreationCameraStatus: String {
@@ -746,7 +749,7 @@ private final class StoryCreationSession {
     private var candidates: [PeerId: Peer] = [:]
     private let renderQueue = Queue(name: "StoryCreationImport")
 
-    private var captionSuggestions: (any StoryCaptionSuggestionsHost)?
+    private var captionSuggestions: InputContextHelper?
     private var captionMention: StoryCaptionMention?
     private var captionMentionPeers = Set<PeerId>()
 
@@ -926,14 +929,15 @@ private final class StoryCreationSession {
         captionView.setEditorAccessibilityLabel(L.story.creationViewStoryCaption)
         if let context {
             captionView.context = context
-            captionSuggestions = StoriesHooks.shared.makeStoryCaptionSuggestions(context, { [weak self] in
+            let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
+            interaction.movePeerToInput = { [weak self] in self?.insertCaptionMention($0) }
+            captionSuggestions = InputContextHelper(chatInteraction: interaction)
+            captionSuggestions?.getHeight = { [weak self] in
                 guard let self else { return 0 }
                 let stage = self.currentStageFrame
                 let captionTop = stage.maxY - 14 - self.captionHeight
                 return min(168, max(0, captionTop - 10))
-            }, { [weak self] peer in
-                self?.insertCaptionMention(peer)
-            })
+            }
         }
         captionView.interactions.responderDidUpdate = { [weak self] in
             guard let self else { return }
@@ -1055,7 +1059,7 @@ private final class StoryCreationSession {
 
     func register() -> String {
         guard let context else { return "" }
-        editor = StoriesHooks.shared.storyEditor?(context, { [weak self] update in self?.subscribe(update) ?? {} }, { [weak self] peers in
+        editor = (context as? any LoomAppDataAccountProviding)?.loomAppData.storyEditor(state: { [weak self] update in self?.subscribe(update) ?? {} }, peers: { [weak self] peers in
             self?.candidates = Dictionary(peers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         })
         return editor?.0 ?? ""
@@ -1114,7 +1118,7 @@ private final class StoryCreationSession {
         if hostView?.window?.focusTarget === captionView.responder, textHeight > size.height {
             captionView.scrollToCursor()
         }
-        captionSuggestions?.updateLayoutIfVisible(animated: false)
+        captionSuggestions?.updateLayout(motion: .null)
     }
 
     private func syncTimelineControls() {
@@ -1276,7 +1280,7 @@ private final class StoryCreationSession {
               captionMention?.query == query, let ids = args[1].asList else { return }
         let peers = ids.compactMap { Int64($0.text).flatMap { candidates[PeerId($0)] } }
         captionMentionPeers = Set(peers.map(\.id))
-        captionSuggestions?.showMentions(peers, in: hostView, relativeView: captionView.scrollView, animated: false)
+        captionSuggestions?.context(with: peers.isEmpty ? nil : .mentions(peers), for: hostView, relativeView: captionView.scrollView, animated: false)
     }
 
     func dismissCaptionMentions() {
@@ -1285,7 +1289,8 @@ private final class StoryCreationSession {
         captionMentionPeers.removeAll()
         candidates.removeAll()
         send("captionQuery", [.null])
-        captionSuggestions?.dismiss(in: hostView, relativeView: captionView.scrollView)
+        captionSuggestions?.viewWillRemove()
+        if let hostView { captionSuggestions?.context(with: nil, for: hostView, relativeView: captionView.scrollView, animated: false) }
     }
 
     private func insertCaptionMention(_ peer: Peer) {
@@ -1514,7 +1519,7 @@ private final class StoryCreationSession {
                 retainedCollage = try draft.flatMap { try store?.collage($0) } ?? collage
                 restoredAudio = try draft.flatMap { try store?.soundtrack($0) } ?? soundtrack
                 if let draft, let data = try store?.canvas(draft) {
-                    guard let restore = StoriesHooks.shared.restoreStoryCanvas else { return (nil, nil, nil) }
+                    guard let restore = StoriesHooks.restoreStoryCanvas else { return (nil, nil, nil) }
                     restored = try restore(data)
                 } else {
                     restored = canvas
@@ -2513,7 +2518,7 @@ private final class StoryCreationSession {
         guard let previewImage = preview, let image = pixelImage(previewImage) else { resumePreview(playback); return }
         let setup = StoryCanvasSetup(tool: tool, sourceLocation: source.location?.coordinate, legacyLink: adjustments.link, previewFrame: { [weak self] in self?.previewFrame($0, editor: true) ?? .zero })
         setup.output.edits = canvasEdits
-        guard let controller = StoriesHooks.shared.makeStoryCanvas(context, image, setup, { [weak self] applied in
+        guard let controller = StoriesHooks.makeStoryCanvas(context, image, setup, { [weak self] applied in
             guard let self, !self.closing else { return }
             if applied == true {
                 self.canvasEdits = setup.output.edits
@@ -3098,7 +3103,7 @@ private final class StoryCreationSession {
         setBusy(true)
         let referenceSize = CGSize(width: 1080, height: 1920)
         let frame = corner.placement(in: referenceSize).frame(in: referenceSize)
-        let makeInset = StoriesHooks.shared.makeStoryCameraInset
+        let makeInset = StoriesHooks.makeStoryCameraInset
         let prepare = asyncOn(renderQueue) { StoryCreationRendering.readPhoto(inset.url).flatMap(pixelImage).flatMap { makeInset?($0, frame, referenceSize) } }
         operation.set(prepare.start(next: { [weak self] canvas in
             guard let self, !self.closing else { return }

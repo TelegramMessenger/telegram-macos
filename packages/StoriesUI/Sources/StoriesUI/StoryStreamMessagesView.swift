@@ -1,4 +1,4 @@
-import LoomSignalBridge
+import ChatCore; import LoomSignalBridge
 import PlatformServices
 import Foundation
 import Colors; import FoundationUtils
@@ -199,7 +199,7 @@ final class StoryStreamMessages {
                 if let peer = message.author { arguments?.actions?.openPeerInfo(peer.id, nil) }
             case "copy":
                 if self?.screen.view.window is HandlerWindow {
-                    if let text, let copy = text.copy(NSRange(location: 0, length: text.length), trims: false, linkURL: LinkHooks.shared.copiedLinkURL) {
+                    if let text, let copy = text.copy(NSRange(location: 0, length: text.length), trims: false, linkURL: { ($0 as? inAppLink)?.copied }) {
                         copyToClipboard(copy.state)
                     }
                     arguments?.actions?.notice("linkCopied")

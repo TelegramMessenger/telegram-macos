@@ -54,8 +54,7 @@ public enum ChatMessageEntities {
                                hashtag: @escaping (String) -> Void = { _ in }) -> ChatTextSpans {
         let blocks = ChatTextSpans.Blocks(quote: .init(main: theme.colors.accent), code: theme.chat.bubble(false, false).activity,
                                           pre: pre, isDark: theme.colors.isDark, separatesParagraphs: false, syntax: { text, range, language in
-            guard ChatHistoryUIHooks.isInstalled else { return [] }
-            return ChatHistoryUIHooks.shared.codeSyntax(text, range, language, nil, false, false, isDark, textColor, fontSize, [:], { _, _ in })
+            codeSyntaxColors(text, range, language, isDark: isDark, textColor: textColor, fontSize: fontSize)
         })
         return entitySpans(text, entities: entities, message: nil, context: context, fontSize: fontSize, textColor: textColor,
                            linkColor: linkColor, codeColor: code, emoji: .embedded([:]), blocks: blocks, underlineLinks: underlineLinks) { type, text in
@@ -90,35 +89,35 @@ public enum ChatMessageEntities {
                                  timecode: @escaping (Double?) -> Void = { _ in }) -> Any? {
         switch type {
         case .Url:
-            return ChatHistoryLink.inApp(for: text as NSString, context: context, messageId: message?.id, openInfo: openInfo, applyProxy: applyProxy)
+            return inApp(for: text as NSString, context: context, messageId: message?.id, openInfo: openInfo, applyProxy: applyProxy)
         case .Email:
-            return LinkHooks.shared.externalLink("mailto:\(text)", false)
+            return inAppLink.external(link: "mailto:\(text)", false)
         case let .TextUrl(url):
-            return ChatHistoryLink.inApp(for: url as NSString, context: context, messageId: message?.id, openInfo: openInfo, hashtag: hashtag,
+            return inApp(for: url as NSString, context: context, messageId: message?.id, openInfo: openInfo, hashtag: hashtag,
                                          command: botCommand, applyProxy: applyProxy, confirm: confirm && text.trimmed != url)
         case .Mention:
-            return ChatHistoryLink.followResolvedName(link: text, username: text, postId: nil, forceProfile: false, context: context, action: nil, callback: openInfo)
+            return inAppLink.followResolvedName(link: text, username: text, postId: nil, forceProfile: false, context: context, action: nil, callback: openInfo)
         case let .TextMention(peerId):
-            return ChatHistoryLink.peerInfo(link: "", peerId: peerId, action: nil, openChat: false, postId: nil, callback: openInfo)
+            return inAppLink.peerInfo(link: "", peerId: peerId, action: nil, openChat: false, postId: nil, callback: openInfo)
         case .BotCommand:
-            return ChatHistoryLink.botCommand(text, botCommand)
+            return inAppLink.botCommand(text, botCommand)
         case .Code:
-            return ChatHistoryLink.code(text, { link in
+            return inAppLink.code(text, { link in
                 Platform.current.pasteboard.copy(link.trimmed)
                 LoomAppUI.toast(L.share.linkCopied, for: context.window)
             })
         case .Hashtag:
-            return ChatHistoryLink.hashtag(message.map { originalHashtag(text, in: $0) } ?? text, hashtag)
+            return inAppLink.hashtag(message.map { originalHashtag(text, in: $0) } ?? text, hashtag)
         case .BankCard:
-            return LinkHooks.shared.callbackLink(text, openBank)
+            return inAppLink.callback(text, openBank)
         case .PhoneNumber:
-            return LinkHooks.shared.callbackLink(text) { openPhoneNumber?($0) }
+            return inAppLink.callback(text) { openPhoneNumber?($0) }
         case .TonAddress:
             guard text.utf16.count == 48, let openTonAddress else { return nil }
-            return LinkHooks.shared.callbackLink(text, openTonAddress)
+            return inAppLink.callback(text, openTonAddress)
         case let .Custom(custom) where custom == ApplicationSpecificEntityType.Timecode:
             let code = parseTimecodeString(text)
-            return LinkHooks.shared.callbackLink(timecodeLink(code, message: message, context: context), { _ in timecode(code) })
+            return inAppLink.callback(timecodeLink(code, message: message, context: context), { _ in timecode(code) })
         default:
             return nil
         }

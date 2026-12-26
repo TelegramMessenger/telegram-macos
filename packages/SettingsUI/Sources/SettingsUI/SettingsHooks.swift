@@ -22,18 +22,6 @@ public protocol AppearanceDrawnPreview: AnyObject {
     func makeControl() -> LoomNativeControl?
 }
 
-public protocol AboutInAppLink {
-}
-
-public enum SettingsSearchInAppLink {
-    case instantView(link: String, webpage: TelegramMediaWebpage, anchor: String?)
-    case other
-}
-
-public protocol SettingsSearchInAppLinkValue: AboutInAppLink {
-    var settingsSearchInAppLink: SettingsSearchInAppLink { get }
-}
-
 func settingsProfile(_ controller: LoomScreenHost) -> SettingsPeerInfoController? {
     let binding: AnyObject? = (controller as? LoomScreenController)?.hostObject("peerinfo.root")
     return binding as? SettingsPeerInfoController
@@ -43,49 +31,15 @@ public protocol SettingsPeerInfoController: AnyObject {
     var peerId: PeerId { get }
 }
 
-public struct SettingsHooks {
-    public var makeDrawnChatPreview: (any AccountContextProtocol, Bool) -> AppearanceDrawnPreview? = { _, _ in nil }
-    public var makeThemeChatPreview: (any AccountContextProtocol, Bool) -> AppearanceDrawnPreview? = { _, _ in nil }
-    public var makeAvatarVideoLayer: (any AccountContextProtocol, TelegramMediaImage.VideoRepresentation, String) -> (any SettingsAvatarVideoLayer)? = { _, _, _ in nil }
-    public var importWallpaperImage: (Account, Data) -> Signal<[TelegramMediaImageRepresentation]?, NoError> = { _, _ in .single(nil) }
-    public let themePreviewPNG: (ColorPalette, Wallpaper, TableBackgroundMode) -> Data?
-    public let executeInAppLink: (AboutInAppLink) -> Void
-    public let resolveInstantViewUrl: (Account, String) -> Signal<SettingsSearchInAppLinkValue, NoError>
-    public let instantViewInAppLink: (String, TelegramMediaWebpage, String?) -> SettingsSearchInAppLinkValue
-    public let appUpdateState: () -> Signal<Value?, NoError>?
+public enum SettingsHooks {
+    public static var makeDrawnChatPreview: (any AccountContextProtocol, Bool) -> AppearanceDrawnPreview? = { _, _ in nil }
+    public static var makeThemeChatPreview: (any AccountContextProtocol, Bool) -> AppearanceDrawnPreview? = { _, _ in nil }
+    public static var makeAvatarVideoLayer: (any AccountContextProtocol, TelegramMediaImage.VideoRepresentation, String) -> (any SettingsAvatarVideoLayer)? = { _, _, _ in nil }
+    public static var importWallpaperImage: (Account, Data) -> Signal<[TelegramMediaImageRepresentation]?, NoError> = { _, _ in .single(nil) }
+    public static var themePreviewPNG: (ColorPalette, Wallpaper, TableBackgroundMode) -> Data? = { _, _, _ in nil }
+    public static var appUpdateState: () -> Signal<Value?, NoError>? = { nil }
 
-    public init(themePreviewPNG: @escaping (ColorPalette, Wallpaper, TableBackgroundMode) -> Data?,
-                executeInAppLink: @escaping (AboutInAppLink) -> Void,
-                resolveInstantViewUrl: @escaping (Account, String) -> Signal<SettingsSearchInAppLinkValue, NoError>,
-                instantViewInAppLink: @escaping (String, TelegramMediaWebpage, String?) -> SettingsSearchInAppLinkValue,
-                appUpdateState: @escaping () -> Signal<Value?, NoError>?) {
-        self.themePreviewPNG = themePreviewPNG
-        self.executeInAppLink = executeInAppLink
-        self.resolveInstantViewUrl = resolveInstantViewUrl
-        self.instantViewInAppLink = instantViewInAppLink
-        self.appUpdateState = appUpdateState
-    }
-
-    public private(set) static var shared = placeholder
-
-    public static func install(_ hooks: SettingsHooks) {
-        assert(Thread.isMainThread, "SettingsHooks.install must be called on the main thread")
-        shared = hooks
+    public static func install() {
         AppActions.register(.featurePeerColors) { settingsPeerColorsLabelValue(peer: $1, context: $0) }
-    }
-
-    public static let placeholder = SettingsHooks(themePreviewPNG: { _, _, _ in
-        nil
-    }, executeInAppLink: { _ in
-    }, resolveInstantViewUrl: { _, _ in
-        .complete()
-    }, instantViewInAppLink: { _, _, _ in
-        SettingsSearchPlaceholderInAppLink()
-    }, appUpdateState: { nil })
-}
-
-private struct SettingsSearchPlaceholderInAppLink: SettingsSearchInAppLinkValue {
-    var settingsSearchInAppLink: SettingsSearchInAppLink {
-        return .other
     }
 }

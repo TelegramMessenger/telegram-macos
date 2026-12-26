@@ -35,9 +35,6 @@ enum UITestBootstrap {
         prepare()
         System.updateScaleFactor(2)
         System.liquidGlass = false
-        TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { TestImages.icon($0) },
-            liteMode: { .standart }))
         let telegramTheme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
         telegramUpdateTheme(telegramTheme, window: nil, animated: false)
     }()

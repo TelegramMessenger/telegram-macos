@@ -230,7 +230,7 @@ public final class ChatCompactLoomWidgetItem: HostedRowItem, ChatSurfaceRow {
                 return nil
             }
         }
-        return ChatCompactRowsHooks.shared.chatMenuItems(message, entry, nil, chatInteraction)
+        return ChatDrawnRowsHooks.chatMenuItems(message, entry, nil, chatInteraction)
             |> map { own + $0 }
     }
 

@@ -139,7 +139,7 @@ Batches go in this order: the screens people see every session first, then by ho
 | 1 | `ChatListUI` | 92 | 28 views, 6 controllers (`ChatListController`, `PeersListController`, `SearchController`, …), 46 animations, 11 `generateImage`; plus 79 library values |
 | 2 | `ChatUI` views and controllers | 78 | 55 views, 7 controllers (the `ChatController` family, `InstantVideoPIP`, `ForumSidebarController`), 12 `generateImage` |
 | 3 | `ChatUI` animations | 94 | 24 CA animation objects and 70 layer animations become document motion |
-| 4 | Message rows: `ChatDrawnRows`, `ChatMessageContent`, `ChatCompactRows`, `HostedRows` | 105 | 32 `generateImage` become `Svg`/`Path`, 25 views, 43 animations, 46 CG drawing |
+| 4 | Message rows: `ChatMessageContent`, `ChatCompactRows`, `HostedRows` | 105 | 32 `generateImage` become `Svg`/`Path`, 25 views, 43 animations, 46 CG drawing |
 | 5 | Composer: `ChatInputPanel`, `InputView`, `InputTextView` (the NSTextView input stays) | 54 | 21 views, 22 animations, 8 `generateImage` |
 | 6 | `ChatHeaderPanels` | 34 | 23 views; plus 25 library values |
 | 7 | `StoriesUI` | 108 | 29 views, 65 animations, 12 `generateImage`; plus 76 library values |

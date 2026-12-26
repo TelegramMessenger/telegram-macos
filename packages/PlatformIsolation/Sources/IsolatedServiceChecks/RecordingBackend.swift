@@ -8,6 +8,7 @@ public final class RecordingBackend: IsolatedBackend {
     private var started = 0
 
     public var launches: Int { lock.withLock { started } }
+    public var sent: Int { lock.withLock { frames.count } }
 
     public init(_ backend: IsolatedBackend) { self.backend = backend }
 

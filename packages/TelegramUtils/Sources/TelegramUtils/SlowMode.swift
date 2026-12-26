@@ -1,3 +1,4 @@
+import Foundation
 import Postbox
 
 public struct SlowMode: Equatable {
@@ -13,6 +14,12 @@ public struct SlowMode: Equatable {
 
     public func withUpdatedTimeout(_ timeout: Int32?) -> SlowMode {
         SlowMode(validUntil: validUntil, timeout: timeout, sendingIds: sendingIds)
+    }
+
+    public func timeLeft(afterSeconds elapsed: TimeInterval) -> Int32? {
+        guard let timeout else { return nil }
+        let left = Int64(timeout) - Int64(max(0, elapsed).rounded(.down))
+        return left > 0 ? Int32(left) : nil
     }
 
     public var hasLocked: Bool { timeout != nil || !sendingIds.isEmpty }

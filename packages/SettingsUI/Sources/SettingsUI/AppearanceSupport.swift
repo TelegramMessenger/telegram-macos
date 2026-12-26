@@ -167,7 +167,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary {
         self.original = arguments.native("initial")
         self.prepared = original
         self.environment = arguments.environment
-        self.preview = SettingsHooks.shared.makeThemeChatPreview(context, original != nil)
+        self.preview = SettingsHooks.makeThemeChatPreview(context, original != nil)
         if arguments.id == "appearance.edittheme", original == nil { return nil }
     }
 
@@ -312,7 +312,7 @@ extension AppearanceThemeDraft {
         let manager = draft.context.sharedContext.accountManager
         let changed = cloud.file == nil || original.colors != value.colors || original.wallpaper != value.wallpaper
         let palette = changed ? value.colors.withUpdatedName(title).toString : nil
-        let image = changed ? SettingsHooks.shared.themePreviewPNG(value.colors, value.wallpaper.wallpaper, value.backgroundMode) : nil
+        let image = changed ? SettingsHooks.themePreviewPNG(value.colors, value.wallpaper.wallpaper, value.backgroundMode) : nil
         return (cloud, palette, image, { updated in
             updateThemeInteractivetly(accountManager: manager) { settings in
                 guard settings.cloudTheme?.id == cloud.id else { return settings }
@@ -333,7 +333,7 @@ final class AppearancePreviewRows {
     init(context: any AccountContextProtocol, sampleAuthor: Bool = false) {
         self.context = context
         self.sampleAuthor = sampleAuthor
-        self.preview = SettingsHooks.shared.makeDrawnChatPreview(context, sampleAuthor)
+        self.preview = SettingsHooks.makeDrawnChatPreview(context, sampleAuthor)
     }
 
     func update(presentation: TelegramPresentationTheme) {

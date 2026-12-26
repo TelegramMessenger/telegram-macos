@@ -190,14 +190,14 @@ on galleryTool(id) {
 
 on prepareMoreMenu(data) {
     let save = saveRows(data)
-    let gif = data.savedGif == nil ? [] : (data.savedGif
+    let gif = data.savedGif == nil || (data.protected && !data.savedGif) ? [] : (data.savedGif
         ? [actionRow("changeGif", l10n("Gallery.RemoveGif"), "menu_remove_gif")]
         : [actionRow("changeGif", l10n("Gallery.SaveGif"), "menu_add_gif")])
     let copy = !data.protected && data.downloads == nil
         ? [actionRow("copy", l10n("Gallery.Context.CopyToClipboard"), "menu_copy")] : []
     let show = (data.showMessage ? [actionRow("message", l10n("Gallery.Context.ShowMessage"), "menu_show_message")] : [])
         + (data.showGallery ? [actionRow("gallery", l10n("Gallery.Context.ShowGallery"), "menu_shared_media")] : [])
-        + (data.sendHere ? [actionRow("sendHere", l10n("Gallery.SendHere"), "menu_edit")] : [])
+        + (data.sendHere && !data.protected ? [actionRow("sendHere", l10n("Gallery.SendHere"), "menu_edit")] : [])
     let actions = save + gif + copy + show
     let delete = deleteRows(data.delete)
     let messageRows = count(delete) == 0 ? actions : actions + separatorAfter(actions) + delete

@@ -6,7 +6,8 @@ import XCTest
 final class MprisMediaControlsTests: XCTestCase {
     private final class FakeBus: MprisBus {
         var calls: [String] = []
-        var player: MprisPlayer?
+        var onPlayerChange: (() -> Void)?
+        var player: MprisPlayer? { didSet { onPlayerChange?() } }
         var replies: [(Bool) -> Void] = []
         var acceptsAtOnce = true
         var handler: ((MprisEvent) -> Void)?
@@ -234,6 +235,7 @@ final class MprisMediaControlsTests: XCTestCase {
     func testSetPositionIgnoresOldTracksAndPositionsOutsideTheTrack() {
         controls.setAvailable(.seek)
         publish()
+        bus.onPlayerChange = { [unowned self] in XCTAssertEqual(send(.setPosition(trackID: "/org/telegram/desktop/track/1", position: 1_000_000)), []) }
         publish("Next")
         let current = "/org/telegram/desktop/track/2"
         XCTAssertEqual(send(.setPosition(trackID: "/org/telegram/desktop/track/1", position: 1_000_000)), [])

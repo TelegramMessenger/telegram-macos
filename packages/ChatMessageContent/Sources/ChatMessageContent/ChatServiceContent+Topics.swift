@@ -1,4 +1,4 @@
-import Foundation
+import ChatCore; import Foundation
 import TelegramCore
 import Postbox
 import LoomCore
@@ -88,7 +88,7 @@ extension ChatServiceContent {
 
     private func linkServiceValue(_ range: NSRange, messageId: MessageId, pollOptionId: Data? = nil) {
         guard range.location != NSNotFound else { return }
-        composer.add(link: LinkHooks.shared.callbackLink("", { [weak chatInteraction] _ in
+        composer.add(link: inAppLink.callback("", { [weak chatInteraction] _ in
             chatInteraction?.focusMessageId(nil, .init(messageId: messageId, string: nil, pollOptionId: pollOptionId), .CenterEmpty)
         }), for: range, color: grayTextColor)
         composer.setFont(LoomFont.medium(theme.fontSize), range: range)

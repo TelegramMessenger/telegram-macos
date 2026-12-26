@@ -1,4 +1,4 @@
-import Foundation
+import ChatCore; import Foundation
 import InputDataUI
 import LockdownDialogs
 import ChatHistoryModel
@@ -65,7 +65,7 @@ final class ChatCompactWidgetContent {
                 complete(result.map { WidgetRequestAnswer(result: $0) }.mapError { $0 == .timeout ? .timeout : $0 == .notAllowed ? .notAllowed : .failed })
             }) ?? false
             if handled { return }
-            guard !request.wallet || ChatNavigationHooks.shared.widgetWalletAvailable(context) else { complete(.failure(.notAllowed)); return }
+            guard !request.wallet || ChatNavigationHooks.widgetWalletAvailable(context) else { complete(.failure(.notAllowed)); return }
             _ = context.engine.messages.requestBotWidgetQueryAnswer(messageId: message.id, data: Data(request.data.utf8), queryType: .data(withWallet: request.wallet)).start(next: { data in
                 complete(.success(WidgetRequestAnswer(result: data.flatMap { String(data: $0, encoding: .utf8) })))
             }, error: { error in
@@ -117,7 +117,7 @@ final class ChatCompactWidgetMediaItem: ChatCompactMediaItem, HTMLTwidgetRow {
         let context = interaction.interactionContext
         let widgetContext = document != nil ? nil : HTMLWidgetContext(accountPeerId: context.account.peerId, basePath: context.account.basePath, message: message, widget: widget,
                                               locale: appCurrentLanguage.languageCode, viewer: context.myPeer as? TelegramUser, isPremium: context.isPremium,
-                                              walletAvailable: ChatNavigationHooks.shared.widgetWalletAvailable(context))
+                                              walletAvailable: ChatNavigationHooks.widgetWalletAvailable(context))
         let state = HTMLWidgetStore.shared.state(mediaBox: context.account.postbox.mediaBox, message: message, widget: widget, context: widgetContext, document: document)
         guard !state.pageFailed else { return nil }
         let content = ChatCompactWidgetContent(widget: widget, state: state, presentation: presentation, incoming: message.isIncoming(context.account, renderType == .bubble))
@@ -146,7 +146,7 @@ final class ChatCompactWidgetMediaItem: ChatCompactMediaItem, HTMLTwidgetRow {
     }
 
     func open(_ link: String, confirm: Bool = false) {
-        ChatHistoryLink.execute(inapp: ChatHistoryLink.inApp(for: link as NSString, context: context, peerId: parent.id.peerId, messageId: parent.id, openInfo: chatInteraction.openInfo, confirm: confirm))
+        inApp(for: link as NSString, context: context, peerId: parent.id.peerId, messageId: parent.id, openInfo: chatInteraction.openInfo, confirm: confirm).open()
     }
 
     func showFileRow() {
@@ -160,7 +160,7 @@ final class ChatCompactWidgetMediaItem: ChatCompactMediaItem, HTMLTwidgetRow {
         guard LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never else { return }
         switch action {
         case let .openLink(url):
-            ChatHistoryLink.execute(inapp: ChatHistoryLink.external(link: url.absoluteString, true))
+            inAppLink.external(link: url.absoluteString, true).open()
         case let .openTelegramLink(url):
             if let rawId = telegramPeerIdLink(url) {
                 let peerId = PeerId(rawId)

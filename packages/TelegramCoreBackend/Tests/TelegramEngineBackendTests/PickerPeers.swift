@@ -1,5 +1,7 @@
+import Foundation
 import Postbox
 import TelegramCore
+import XCTest
 
 enum PickerPeers {
     static func id(_ value: Int64, _ namespace: PeerId.Namespace = Namespaces.Peer.CloudUser) -> PeerId { PeerId(namespace: namespace, id: ._internalFromInt64Value(value)) }
@@ -14,5 +16,13 @@ enum PickerPeers {
 
     static func channel(_ value: Int64, _ title: String, group: Bool = false, broadcastFlags: TelegramChannelBroadcastFlags = [], groupFlags: TelegramChannelGroupFlags = [], flags: TelegramChannelFlags = [], rights: TelegramChatAdminRightsFlags? = nil, banned: TelegramChatBannedRightsFlags? = nil, membership: TelegramChannelParticipationStatus = .member, username: String? = nil, usernames: [TelegramPeerUsername] = [], color: PeerNameColor? = nil, photo: [TelegramMediaImageRepresentation] = [], linked: PeerId? = nil, linkedCommunity: PeerId? = nil) -> TelegramChannel {
         TelegramChannel(id: id(value, Namespaces.Peer.CloudChannel), accessHash: nil, title: title, username: username, photo: photo, creationDate: 0, version: 0, participationStatus: membership, info: group ? .group(.init(flags: groupFlags)) : .broadcast(.init(flags: broadcastFlags)), flags: flags, restrictionInfo: nil, adminRights: rights.map { TelegramChatAdminRights(rights: $0) }, bannedRights: nil, defaultBannedRights: banned.map { TelegramChatBannedRights(flags: $0, untilDate: 0) }, usernames: usernames, storiesHidden: nil, nameColor: color, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: linked, linkedCommunityId: linkedCommunity)
+    }
+}
+
+extension XCTestCase {
+    func wait(line: UInt = #line, until isDone: () -> Bool) throws {
+        let end = Date().addingTimeInterval(15)
+        while !isDone(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        try XCTUnwrap(isDone() ? true : nil, "nothing happened", line: line)
     }
 }

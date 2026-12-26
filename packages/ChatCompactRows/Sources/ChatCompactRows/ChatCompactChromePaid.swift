@@ -1,6 +1,5 @@
 import LoomUI; import PlatformServices; import Foundation
 import ChatCore
-import ChatDrawnRows
 import LoomCore
 import Postbox
 import TelegramCore
@@ -23,7 +22,7 @@ extension ChatCompactChrome {
         paidIconLock.lock()
         defer { paidIconLock.unlock() }
         if let cached = paidIcons[key] { return cached }
-        let icon = TelegramThemeHooks.shared.image(.iconPaidMessageStatus).precomposed(color)
+        let icon = themeImage(.iconPaidMessageStatus).precomposed(color)
         if paidIcons.count >= 32 { paidIcons.removeAll(keepingCapacity: true) }
         paidIcons[key] = icon
         return icon

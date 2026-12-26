@@ -1,5 +1,5 @@
 import Foundation
-import ChatDrawnRows
+import ChatCompactRows
 import ChatHistoryModel
 import ChatModeTypes
 import HiddenChats
@@ -36,7 +36,7 @@ extension ChatHistoryMediaModeTests {
     func withHistory(_ text: String, links: [(String, String)], quote: String? = nil, _ body: (Mouse) throws -> Void) throws {
         applyMacEnglishStrings()
         try cardContext { context, peer, interaction in
-            installChatHistoryTestHooks(inAppLink: { PreviewInAppLink() }, externalLink: { PreviewInAppLink(link: $0) }, forwardObject: { NoForward() })
+            installChatHistoryTestHooks(forwardObject: { NoForward() })
             interaction.update { $0.updatingHeader { $0.peer = peer } }
             let frame = CGRect(x: 0, y: 0, width: 460, height: 400)
             let window = UITestBootstrap.pointerWindow(size: frame.size)
@@ -176,7 +176,7 @@ extension ChatHistoryMediaModeTests {
 
     private func withRows(_ id: Int64, _ lines: [Line], render: ChatItemRenderType = .bubble, album: Bool = false, _ body: (Rows) throws -> Void) throws {
         applyMacEnglishStrings()
-        installChatHistoryTestHooks(inAppLink: { PreviewInAppLink() }, externalLink: { PreviewInAppLink(link: $0) }, forwardObject: { NoForward() })
+        installChatHistoryTestHooks(forwardObject: { NoForward() })
         let chat = try resizeConversation(id: id, title: "Copied rows"), interaction = chat.interaction
         let context = try sharedCardAccount()
         interaction.update { $0.updatingHeader { $0.peer = chat.peers[chat.groupId] } }

@@ -34,7 +34,7 @@ final class PeerInfoSectionTextItem: PeerInfoRowItem {
             var spans: [LoomCoreTextBackend.Label.Span] = []
             LoomMarkdown.forEachLinkRun(value, keepUnmatchedBrackets: false) { run, target in
                 var span = LoomCoreTextBackend.Label.Span(run, font: font, color: (target == nil ? textColor : theme.colors.link).cgColor)
-                span.linkValue = target.map { LinkHooks.shared.callbackLink($0, action) }
+                span.linkValue = target.map { inAppLink.callback($0, action) }
                 spans.append(span)
             }
             return PeerInfoRowText(spans: LoomCaptionSpans.emphasized(spans, font: emphasis))
@@ -116,7 +116,7 @@ enum PeerInfoProfileTextRow {
         let link = plan["link"]?.asString ?? ""
         let interactions = TextViewInteractions()
         interactions.processURL = { link in
-            guard let value = (link as? ChatHistoryInAppLinkValue)?.link else { return }
+            guard let value = (link as? inAppLink)?.link else { return }
             let action = PeerInfoRowPolicy.record("usernameAction", ["usernames": names, "link": .string(value)])
             if action["fragment"] == .bool(true), let username = action["username"]?.asString {
                 arguments.openFragment(.username(username, isMain: action["main"] == .bool(true)))
@@ -124,7 +124,7 @@ enum PeerInfoProfileTextRow {
                 arguments.copy(value)
             }
         }
-        interactions.localizeLinkCopy = (LinkHooks.shared.globalLinkExecutor() as TextViewInteractions).localizeLinkCopy
+        interactions.localizeLinkCopy = (LinkHooks.globalLinkExecutor() as TextViewInteractions).localizeLinkCopy
 
         return TextAndLabelItem(size, stableId: stableId,
                                 label: plan["label"]?.asString ?? "", copyMenuText: plan["copyTitle"]?.asString ?? "",
@@ -151,7 +151,7 @@ enum PeerInfoProfileTextRow {
         let item = value.map { InlineStickerItem(source: .attribute(.init(fileId: $0.iconFileId, file: nil, emoji: clown))) }
             ?? .bundled(name: "Icon_Verified_Telegram", color: theme.colors.grayIcon, resize: false)
         var formats: [(range: NSRange, format: LoomCaptionSpans.Format)] = [(icon, .embedded(item))]
-        for link in ChatHistoryLink.linkValues(in: spans.string, type: [.Url]) {
+        for link in linkValues(in: spans.string, type: [.Url]) {
             spans.update(link.range) { $0.color = color.cgColor }
             formats.append((link.range, .link(link.value)))
         }

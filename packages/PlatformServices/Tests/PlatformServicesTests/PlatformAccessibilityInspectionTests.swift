@@ -31,24 +31,6 @@ final class PlatformAccessibilityInspectionTests: XCTestCase {
         func focusChanged(_ focused: Bool) { focus.append(focused) }
     }
 
-    private final class Window: PlatformWindow {
-        let frame = CGRect(x: 100, y: 100, width: 400, height: 300)
-        let isKeyWindow = true
-        let canBecomeKey = true
-        let windowNumber = 1
-        let backingScaleFactor: CGFloat = 1
-        let visibleScreenFrame: CGRect? = nil
-        let contentHost: PlatformHost? = nil
-        let pointerLocation = CGPoint.zero
-        let isExposed = true
-        func hasFocus(in host: PlatformHost) -> Bool { false }
-        func orderFrontRegardless() {}
-        func setCaptureExclusion(_ rect: CGRect?) -> Bool { false }
-        func convertToScreen(_ rect: CGRect) -> CGRect { rect }
-        func convertFromScreen(_ rect: CGRect) -> CGRect { rect }
-        func host(at point: CGPoint) -> PlatformHost? { nil }
-    }
-
     private final class Host: PlatformHost {
         var frame = CGRect(x: 0, y: 0, width: 400, height: 300)
         var exposedBounds = CGRect(x: 0, y: 0, width: 400, height: 300)
@@ -75,7 +57,7 @@ final class PlatformAccessibilityInspectionTests: XCTestCase {
         func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
     }
 
-    private let window = Window()
+    private let window = HeadlessWindow(CGRect(x: 100, y: 100, width: 400, height: 300))
     private lazy var content = Host(window: window)
     private lazy var panel = Host(in: content)
 
@@ -131,7 +113,7 @@ final class PlatformAccessibilityInspectionTests: XCTestCase {
         let element = try inspect(button)
         XCTAssertEqual(names(element.containers), names([button, row, panel, content, window]))
         for container in [button, row, panel, content, window] as [AnyObject] { XCTAssertTrue(element.isInside(container)) }
-        XCTAssertFalse(element.isInside(Host()) || element.isInside(Node()) || element.isInside(Window()))
+        XCTAssertFalse(element.isInside(Host()) || element.isInside(Node()) || element.isInside(HeadlessWindow()))
         XCTAssertTrue(element.parent === row)
         XCTAssertEqual(element.windowFrame, window.frame)
         XCTAssertNil(try inspect(Node()).windowFrame)

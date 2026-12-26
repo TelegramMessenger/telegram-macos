@@ -23,10 +23,10 @@ final class IsolatedChannelTests: XCTestCase {
         let hosts = Log<IsolatedChannelHost>()
         let posts = Log<(IsolatedMessage) -> Void>()
 
-        init(maximumChannels: Int = 8, onMessage: @escaping (IsolatedChannel, IsolatedChannel.Message) -> Void = { _, _ in }) {
+        init(maximumChannels: Int = 8, callbacks: DispatchQueue? = nil, onMessage: @escaping (IsolatedChannel, IsolatedChannel.Message) -> Void = { _, _ in }) {
             var limits = IsolatedLimits()
             limits.relaunchDelay = 0.01
-            service = IsolatedTransport(helper: IsolatedChannelTests.helper, backend: helpers, limits: limits)
+            service = IsolatedTransport(helper: IsolatedChannelTests.helper, backend: helpers, limits: limits, callbackQueue: callbacks)
             channels = IsolatedChannels(limits: IsolatedChannelTests.limits) { [service] in service }
             helpers.handleChannels("channels") { [opened, received, ends, hosts] in
                 let host = IsolatedChannelHost(limits: IsolatedChannelTests.limits, maximumChannels: maximumChannels) { channel, kind, body in
@@ -180,6 +180,41 @@ final class IsolatedChannelTests: XCTestCase {
         XCTAssertEqual(clients.map(\.ends.values.count), [1, 1])
     }
 
+    func testAMessageForALostHelperStartsNoNewOne() {
+        let callbacks = DispatchQueue(label: "callbacks"), rig = Rig(callbacks: callbacks), client = Client(rig.channels)
+        client.channel.send(1)
+        expect("the helper serves") { rig.received.values.count == 1 }
+        callbacks.suspend()
+        rig.crash()
+        expect("the helper is lost") { !rig.helpers.isRunning("channels") }
+        client.channel.send(2)
+        client.channel.close()
+        Thread.sleep(forTimeInterval: 0.1)
+        XCTAssertEqual(rig.helpers.launchCount(of: "channels"), 1)
+        callbacks.resume()
+        expect("ended") { client.ends.values.count == 1 && rig.channels.openCount == 0 }
+        let next = Client(rig.channels)
+        next.channel.send(3)
+        expect("a new helper serves") { rig.received.values == [[1], [3]] }
+        XCTAssertEqual(rig.helpers.launchCount(of: "channels"), 2)
+    }
+
+    func testASilentHelperIsGivenUpOnlyByItsOwnChannels() {
+        let rig = Rig(), old = Client(rig.channels)
+        old.channel.send(1)
+        expect("the helper serves") { rig.received.values.count == 1 }
+        rig.channels.giveUpHelper(of: old.channel)
+        expect("its channels end") { old.ends.values.count == 1 && !rig.helpers.isRunning("channels") }
+        let next = Client(rig.channels)
+        next.channel.send(2)
+        expect("a new helper serves") { rig.received.values == [[1], [2]] }
+        rig.channels.giveUpHelper(of: old.channel)
+        next.channel.send(3)
+        expect("and stays") { rig.received.values == [[1], [2], [3]] }
+        XCTAssertEqual(rig.helpers.launchCount(of: "channels"), 2)
+        XCTAssertEqual(next.ends.values.count, 0)
+    }
+
     func testClosingEndsBothSidesAndReleasesTheHelper() {
         let rig = Rig(), first = Client(rig.channels), second = Client(rig.channels)
         first.channel.send(1)
@@ -317,7 +352,7 @@ final class IsolatedChannelTests: XCTestCase {
         XCTAssertNil(client.channel.callAndWait(1, timeout: 5))
         expect("ended") { client.ends.values.count == 1 }
         let undeclared = IsolatedTransport(helper: .fixture, backend: HeadlessIsolatedHelpers())
-        undeclared.post(IsolatedMessage(Data([1])))
+        withExtendedLifetime(undeclared.lease {}) { $0.post(IsolatedMessage(Data([1]))) }
         XCTAssertTrue(undeclared.usage == (0, 0))
     }
 

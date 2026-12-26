@@ -7,12 +7,7 @@ import XCTest
 @testable import ChatUI
 
 @available(macOS 12, *)
-final class ChatRichTextFormulaTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class ChatRichTextFormulaTests: ChatUITestCase {
     func testFormulaSizeIsTheNaturalRenderOrNil() throws {
         let size = try XCTUnwrap(instantPageMathAttachmentForAuthoring(latex: "E=mc^2", fontSize: 24, textColor: .white, mode: .block)).rendered.size
         XCTAssertGreaterThan(size.width, size.height)

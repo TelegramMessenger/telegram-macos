@@ -66,6 +66,23 @@ class MarkdownLinkTests(unittest.TestCase):
             self.assertIn("missing anchor #label", result.stdout)
             self.assertEqual(result.stdout.count("missing anchor"), 2, result.stdout)
 
+    def test_only_html_attributes_create_html_anchors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "index.md"
+            page.write_text(
+                'Write id="prose" to identify the example.\n'
+                "<a title='example id=\"nested\"' id=\"real\"></a>\n"
+                '<!-- <a id="comment"></a> -->\n\n'
+                '[Prose](#prose) [Nested](#nested) [Comment](#comment) [Real](#real)\n',
+                encoding="utf-8",
+            )
+            result = subprocess.run([sys.executable, "-B", str(CHECKER), str(page)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            for anchor in ("prose", "nested", "comment"):
+                self.assertIn(f"missing anchor #{anchor}", result.stdout)
+            self.assertIn("4 relative links: 3 broken", result.stdout)
+
     def test_inline_backticks_at_line_start_do_not_hide_following_links_or_headings(self):
         with tempfile.TemporaryDirectory() as directory:
             page = Path(directory).resolve() / "index.md"

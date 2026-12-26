@@ -12,22 +12,8 @@ public struct MediaLottieRenderer {
     }
 }
 
-public struct MediaRenderHooks {
-    public let interactiveSymbolData: (String, Bool) -> Signal<[(String, Data?, TelegramMediaFile)], NoError>
-    public let presentStickerPreview: (QuickPreviewSource, PlatformWindow, any AccountContextProtocol, QuickPreviewTarget?, Bool) -> Bool
-    public let makeLottieRendererFromData: (Data, Int32?, Int) -> MediaLottieRenderer?
-
-    public init(interactiveSymbolData: @escaping (String, Bool) -> Signal<[(String, Data?, TelegramMediaFile)], NoError> = { _, _ in .complete() },
-                presentStickerPreview: @escaping (QuickPreviewSource, PlatformWindow, any AccountContextProtocol, QuickPreviewTarget?, Bool) -> Bool = { _, _, _, _, _ in false },
-                makeLottieRendererFromData: @escaping (Data, Int32?, Int) -> MediaLottieRenderer? = { _, _, _ in nil }) {
-        self.interactiveSymbolData = interactiveSymbolData
-        self.presentStickerPreview = presentStickerPreview
-        self.makeLottieRendererFromData = makeLottieRendererFromData
-    }
-
-    public private(set) static var shared = MediaRenderHooks()
-
-    public static func install(_ hooks: MediaRenderHooks) {
-        shared = hooks
-    }
+public enum MediaRenderHooks {
+    public static var interactiveSymbolData: (String, Bool) -> Signal<[(String, Data?, TelegramMediaFile)], NoError> = { _, _ in .complete() }
+    public static var presentStickerPreview: (QuickPreviewSource, PlatformWindow, any AccountContextProtocol, QuickPreviewTarget?, Bool) -> Bool = { _, _, _, _, _ in false }
+    public static var makeLottieRendererFromData: (Data, Int32?, Int) -> MediaLottieRenderer? = { _, _, _ in nil }
 }

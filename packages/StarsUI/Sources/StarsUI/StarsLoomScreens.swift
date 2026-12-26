@@ -109,7 +109,7 @@ private func nftValueRecord(gift: StarGift.Gift, uniqueGift: StarGift.UniqueGift
         "averagePrice": valueInfo.averagePrice.map(amount) ?? .null,
         "floorPrice": valueInfo.floorPrice.map(amount) ?? .null,
         "listedCount": valueInfo.listedCount.map { .int(Int($0)) } ?? .null,
-        "restrictGiftResaleToStars": .bool(StarsHooks.shared.restrictGiftResaleToStars),
+        "restrictGiftResaleToStars": .bool(StarGift.UniqueGift.resaleOnlyForStars),
         "fragmentListedCount": valueInfo.fragmentListedCount.map { .int(Int($0)) } ?? .null,
         "fragmentListedUrl": valueInfo.fragmentListedUrl.map(Value.string) ?? .null,
         "baseSticker": .string(LoomStickerFiles.name(gift.file)),

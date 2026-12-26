@@ -67,7 +67,7 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
         for item in items {
             for (index, id) in item.legacyActionIds.enumerated() {
                 guard let row = item.rows[index] as? PeerInfoActionRowItem else { continue }
-                if case let .balance(parts) = row.type { for part in parts { actionImages[part.imageName] = part.currency.icon.cgImage } }
+                for part in row.balance ?? [] { actionImages[part.imageName] = part.currency.icon.cgImage }
                 if let icon = row.icon { actionImages[Self.actionName(id)] = icon }
             }
             if profileLabelTint == nil { profileLabelTint = item.appearance?.label }
@@ -134,7 +134,7 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
                 let revealed = parts[0] == "hoursUp"
                 let arrow = revealed ? theme.icons[.general_chevron_up] : theme.icons[.general_chevron_down]
                 if parts[1] != "theme", let color = profileLabelTint {
-                    update(TelegramThemeHooks.shared.image(.iconHorizontalChevron).precomposed(color, flipVertical: revealed, scale: scale), false)
+                    update(themeImage(.iconHorizontalChevron).precomposed(color, flipVertical: revealed, scale: scale), false)
                 } else {
                     update(arrow, false)
                 }
@@ -190,9 +190,9 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
         guard parts.count == 2 else { return nil }
         let color: PlatformColor = parts[1] == "white" ? .white : theme.colors.accent
         switch parts[0] {
-        case "copy": return TelegramThemeHooks.shared.image(.iconFastCopyLink).precomposed(color)
-        case "gift": return TelegramThemeHooks.shared.image(.iconGiftBirthday).precomposed(color)
-        case "qr": return TelegramThemeHooks.shared.image(.iconWalletQR).precomposed(color)
+        case "copy": return themeImage(.iconFastCopyLink).precomposed(color)
+        case "gift": return themeImage(.iconGiftBirthday).precomposed(color)
+        case "qr": return themeImage(.iconWalletQR).precomposed(color)
         default: return nil
         }
     }

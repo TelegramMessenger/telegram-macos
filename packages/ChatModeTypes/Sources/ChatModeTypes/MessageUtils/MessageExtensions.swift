@@ -124,16 +124,7 @@ public extension Message {
 
     var threadAttr: ReplyThreadMessageAttribute? { firstAttribute() }
     var extendedMedia: Media? {
-        if let media = self.media.first as? TelegramMediaInvoice {
-            if let extended = media.extendedMedia {
-                switch extended {
-                case let .full(media):
-                    return media
-                default:
-                    break
-                }
-            }
-        }
+        if case let .full(media)? = (media.first as? TelegramMediaInvoice)?.extendedMedia { return media }
         return media.first
     }
 

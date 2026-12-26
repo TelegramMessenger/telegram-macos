@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import InAppSettings
 import LoomUI; import FoundationUtils; import Colors
@@ -129,10 +130,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     }
 
     private func backend(systemProxy: SystemProxyFollower? = nil) -> LoomAppDataAppBackend {
-        initializeAccountManagement()
-        let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root.path + "/accounts", isTemporary: false, isReadOnly: false,
-                                                                  useCaches: true, removeDatabaseOnError: true,
-                                                                  accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
+        let manager = OfflineAccount.manager(at: root.path)
         let opened = expectation(description: "Account manager opened")
         let request = combineLatest(manager.transaction { _ in () }, manager.mediaBox.storageBox.all(), manager.mediaBox.cacheStorageBox.all()).start(completed: { opened.fulfill() })
         wait(for: [opened], timeout: 10)
@@ -404,22 +402,6 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         backend.perform(try XCTUnwrap(LoomActionRequest(.copy, ["plain"])), call)
         backend.perform(try XCTUnwrap(LoomActionRequest(.share, ["https://t.me/telegram"])), call)
         XCTAssertEqual(copies, ["13.6.283798 Beta|Copied", "plain|"])
-    }
-
-    func testShareSlowModeUsesTheServerClock() {
-        XCTAssertEqual(LoomShareSession.shareTimestamp(1_000, 120), 1_120)
-        XCTAssertEqual(LoomShareSession.shareTimestamp(1_000, -30), 970)
-    }
-
-    func testShareSlowModeSkipsBoostersWhoRemovedRestrictions() {
-        let group = PickerPeers.channel(1, "Group", group: true, groupFlags: [.slowModeEnabled])
-        func blocker(required: Int32?, applied: Int32?) -> String? {
-            let cached = CachedChannelData().withUpdatedBoostsToUnrestrict(required).withUpdatedAppliedBoosts(applied)
-            return LoomShareSession.slowModeFailure([(group, cached)], unsentIds: [group.id], hasComment: true, timestamp: 0)?.blocker
-        }
-        XCTAssertNil(blocker(required: 2, applied: 2))
-        XCTAssertEqual(blocker(required: 2, applied: 1), "pendingMessages")
-        XCTAssertEqual(blocker(required: nil, applied: 2), "pendingMessages")
     }
 
     func testTheUpdaterReadsAndActsThroughTheHooks() throws {

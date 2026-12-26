@@ -6,17 +6,6 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 
-private final class SpeechCaptionProvider: CaptionStreamProvider {
-    let client: LiveCaptionsClient
-
-    init(_ client: LiveCaptionsClient) { self.client = client }
-
-    func openCaptionStream(languages: [String], handler: @escaping ([CaptionEvent]) -> Void) -> CaptionStreamSink {
-        let codes = SpeechModels.shared.callCaptionCodes(languages, in: client.availableLanguages)
-        return client.openCaptionStream(languages: codes, handler: handler)
-    }
-}
-
 public struct CallCaptionsState: Equatable {
     public enum Status: Equatable {
         case off
@@ -110,7 +99,6 @@ public final class CallCaptionsSession {
     public typealias AudioHandler = (_ ssrc: UInt32, _ sampleRate: Int, _ samples: Data) -> Void
 
     private let service = CallCaptionsService()
-    private let presentation: CallCaptionsEngine.Configuration.Presentation
     private let setAudioHandler: (AudioHandler?) -> Void
     private let statePromise = ValuePromise<CallCaptionsState>(CallCaptionsState(status: .off), ignoreRepeated: true)
     private var stateValue = CallCaptionsState(status: .off) {
@@ -154,9 +142,8 @@ public final class CallCaptionsSession {
     }
     #endif
 
-    public init(account: Account, peerId: PeerId? = nil, presentation: CallCaptionsEngine.Configuration.Presentation = .history, setAudioHandler: @escaping (AudioHandler?) -> Void) {
+    public init(account: Account, peerId: PeerId? = nil, setAudioHandler: @escaping (AudioHandler?) -> Void) {
         self.languages = CaptionLanguages(account: account, peer: peerId)
-        self.presentation = presentation
         self.setAudioHandler = setAudioHandler
     }
 
@@ -221,7 +208,8 @@ public final class CallCaptionsSession {
             if let (language, stream, _) = CallCaptionsSettings.choice(packLanguages: packs, selected: CallCaptionsSettings.language, appLanguage: appCurrentLanguage.languageCode, systemLanguages: SystemLanguage.preferredLanguages) {
                 self.stateValue = CallCaptionsState(status: .preparing, language: language)
                 let lease = self.service.acquire(recognizer: directory.appendingPathComponent("en-ru-uk.tzf"), voiceDetector: directory.appendingPathComponent("silero_vad.onnx"))
-                self.run(lease, languages: stream, language: language)
+                self.prepareRoutedEngine(store: .shared, autoDetect: false)
+                self.run(lease, route: SpeechRoute(key: "debug", candidates: [], languages: stream, variants: [:]), language: language)
             }
             return
         }
@@ -257,9 +245,7 @@ public final class CallCaptionsSession {
         let token = UUID()
         self.preparationToken = token
         let selected = CallCaptionsSettings.language.flatMap(store.callCaptionRoute(language:))
-        if selected == nil, self.presentation == .latestBySpeaker {
-            self.prepareRoutedEngine(store: store)
-        }
+        self.prepareRoutedEngine(store: store, autoDetect: selected == nil && store.autoDetect)
         guard self.preparationToken == token else { return }
         let task = Task { @MainActor [weak self] in
             let route = selected ?? store.startingCaptions()
@@ -280,17 +266,16 @@ public final class CallCaptionsSession {
             self.progressDisposable.set(nil)
             self.preparationToken = nil
             guard let files else { return self.stopWork(.failed, language: language) }
-            let routing = selected == nil && self.presentation == .latestBySpeaker ? route : nil
-            self.run(self.service.acquire(files: files), languages: route.languages, language: language, route: routing)
+            self.run(self.service.acquire(files: files), route: route, language: language)
         }
         self.preparationDisposable.set(ActionDisposable { task.cancel() })
     }
 
     @available(macOS 10.15, *)
-    private func prepareRoutedEngine(store: SpeechModels) {
+    private func prepareRoutedEngine(store: SpeechModels, autoDetect: Bool) {
         let token = UUID()
         self.engineToken = token
-        let engine = CallCaptionsRoutedEngine(store: store, autoDetect: store.autoDetect, ownLanguage: store.lastDictationLanguage, languages: languages,
+        let engine = CallCaptionsRoutedEngine(store: store, autoDetect: autoDetect, ownLanguage: store.lastDictationLanguage, languages: languages,
                                               update: self.captionPublisher(token: token), failure: { [weak self] in
             Queue.mainQueue().async {
                 guard let self, self.engineToken == token else { return }
@@ -316,39 +301,16 @@ public final class CallCaptionsSession {
         setAudioHandler(engine.receive)
         guard self.engine === engine, self.installedHandler else { return }
         let timer = DispatchSource.makeTimerSource(queue: engine.queue)
-        timer.schedule(deadline: .now() + engine.tickInterval, repeating: engine.tickInterval,
-                       leeway: .milliseconds(engine.tickInterval < 0.1 ? 10 : 100))
+        timer.schedule(deadline: .now() + engine.tickInterval, repeating: engine.tickInterval, leeway: .milliseconds(10))
         timer.setEventHandler { engine.tick() }
         timer.resume()
         self.timer = timer
     }
 
-    private func run(_ lease: (LiveCaptionsClient?, Signal<CallCaptionsService.LoadState, NoError>), languages: [String], language: String, route: SpeechRoute? = nil) {
+    private func run(_ lease: (LiveCaptionsClient?, Signal<CallCaptionsService.LoadState, NoError>), route: SpeechRoute, language: String) {
         let (client, load) = lease
         self.acquired = true
-        guard let client else { return self.stopWork(.failed, language: language) }
-        var configuration = CallCaptionsEngine.Configuration()
-        configuration.presentation = self.presentation
-        if self.presentation == .latestBySpeaker {
-            configuration.maximumLines = 2
-            configuration.maximumLineLength = 180
-            configuration.openLineLifetime = configuration.finalLineLifetime
-        } else {
-            configuration.maximumLineLength = 160
-        }
-        let engine: any CallCaptionsAudioEngine
-        if route != nil {
-            guard let prepared = self.engine else { return self.stopWork(.failed, language: language) }
-            engine = prepared
-        } else {
-            let token = UUID()
-            self.engineToken = token
-            let publish = self.captionPublisher(token: token)
-            engine = CallCaptionsEngine(provider: SpeechCaptionProvider(client), languages: languages, configuration: configuration, update: { lines in
-                publish(lines.map { CallCaptionsState.Line(id: $0.id, speaker: $0.speaker, text: $0.text, isFinal: $0.isFinal) })
-            })
-        }
-        self.engine = engine
+        guard let client, let engine = self.engine else { return self.stopWork(.failed, language: language) }
         self.loadDisposable.set((load |> deliverOnMainQueue).start(next: { [weak self] state in
             guard let self, self.engine === engine else {
                 return
@@ -359,10 +321,7 @@ public final class CallCaptionsSession {
             case .ready:
                 self.stateValue = CallCaptionsState(status: .active, language: language)
                 guard self.engine === engine else { return }
-                if #available(macOS 10.15, *), let route, let routed = engine as? CallCaptionsRoutedEngine {
-                    routed.installStarting(client: client, route: route)
-                }
-                self.installInput(for: engine)
+                engine.installStarting(client: client, route: route)
             case let .failed(reason):
                 Logger.shared.log("CallCaptions", "loading failed: \(reason)")
                 self.stopWork(.failed, language: language)

@@ -53,7 +53,7 @@ public final class InstantPageArticle: LoomScreenLibrary {
                 if !event.isEmpty { _ = session?.screen?.handle(event, [.double(Double(progress))]) }
             }
         case "openExternalUrl":
-            if let url = args.first?.asString, !url.isEmpty { LinkHooks.shared.openExternalLink(url, false) }
+            if let url = args.first?.asString, !url.isEmpty { LinkHooks.openExternalLink(url, false) }
         case "openMedia":
             if let index = args.first?.asInt { session.openMedia(index) }
         case "toggleAudio":

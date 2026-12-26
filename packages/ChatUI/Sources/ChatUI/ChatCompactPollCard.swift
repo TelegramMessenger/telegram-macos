@@ -195,7 +195,7 @@ struct ChatCompactPollCard {
         }
         let descriptionRich = description.flatMap {
             ChatCompactCaption.Rich.make($0, message: message, entry: entry, interaction: interaction, presentation: presentation,
-                                         incoming: isIncoming, bubbled: isBubbled, interactions: LinkHooks.shared.globalLinkExecutor(), expandableQuotesOnly: true)
+                                         incoming: isIncoming, bubbled: isBubbled, interactions: LinkHooks.globalLinkExecutor(), expandableQuotesOnly: true)
         }
         let style = RichStyle(selectText: bubble.selectText, strokeLinks: bubble.strokeLinks,
                               mayItems: !message.isCopyProtected(cachedData: interaction.presentation.cachedData),
@@ -272,7 +272,7 @@ struct ChatCompactPollCard {
                                           hashtag: interaction.hashtag, applyProxy: interaction.applyProxy, openBank: interaction.openBank,
                                           openPhoneNumber: interaction.openPhoneNumberContextMenu, openTonAddress: interaction.openTonAddressContextMenu, confirm: true)
         }
-        let detected = ChatHistoryLink.linkValues(in: body.string, type: [.Url], context: context, openInfo: interaction.openInfo)
+        let detected = linkValues(in: body.string, type: [.Url], context: context, openInfo: interaction.openInfo)
         let linked = body.overlaying(links: detected, color: bubble.link) ?? body
         let ns = linked.string as NSString
         var start = 0
@@ -330,7 +330,7 @@ struct ChatCompactPollCard {
                 guard let layout = rich.body(caption, width: headerWidth) else { return nil }
                 foldedDescription = layout
             } else {
-                guard let layout = descriptionText(caption, maxWidth: headerWidth, interactions: LinkHooks.shared.globalLinkExecutor(), style: source.style) else { return nil }
+                guard let layout = descriptionText(caption, maxWidth: headerWidth, interactions: LinkHooks.globalLinkExecutor(), style: source.style) else { return nil }
                 description = layout
             }
         }
@@ -413,7 +413,7 @@ struct ChatCompactPollCard {
     }
 
     static func explanationText(_ block: ExplanationSource, maxWidth: CGFloat, style: RichStyle?) -> ChatDrawnSelectableText? {
-        let interactions: TextViewInteractions = LinkHooks.shared.globalLinkExecutor()
+        let interactions: TextViewInteractions = LinkHooks.globalLinkExecutor()
         return text(block.spans, rich: block.richSpans, maxWidth: maxWidth, maxLines: explanationMaxLines, interactions: interactions, style: style)
     }
 

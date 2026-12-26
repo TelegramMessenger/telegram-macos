@@ -563,42 +563,14 @@ public enum TelegramThemeImage: String, CaseIterable {
     case iconGalleryLivePhotoPlaying = "Icon_GalleryLivePhotoPlaying"
 }
 
-public struct TelegramThemeHooks {
-    public let image: (TelegramThemeImage) -> LoomImage
-    public let liteMode: () -> LiteMode
-
-    public init(image: @escaping (TelegramThemeImage) -> LoomImage,
-                liteMode: @escaping () -> LiteMode) {
-        self.image = { name in
-            return TelegramThemeContentImages.resolve(name) { name in
-                #if !SHARE
-                if let vector = TelegramVectorIcons.image(named: name.rawValue) {
-                    return vector
-                }
-                #endif
-                return image(name)
-            }
-        }
-        self.liteMode = liteMode
-    }
-
-    private static var _shared: TelegramThemeHooks?
+public enum TelegramThemeHooks {
     public static var prepareChange: ((PlatformWindow, _ animated: Bool, _ dark: Bool, _ bubbled: Bool?) -> (() -> Void)?)?
     public static var platformImage: (LoomImage) -> PlatformImage = { image in
         image.pixels.flatMap { PlatformImage(width: $0.width, height: $0.height, scale: $0.scale, pixels: PlatformPixels(premultipliedRGBA: $0.premultipliedRGBA)) } ?? .empty
     }
-
-    public static var shared: TelegramThemeHooks {
-        guard let value = _shared else {
-            fatalError("TelegramThemeHooks.install must be called before the theme is used")
-        }
-        return value
-    }
-
-    public static func install(_ hooks: TelegramThemeHooks) {
-        _shared = hooks
-    }
 }
+
+public func themeImage(_ name: TelegramThemeImage) -> LoomImage { TelegramThemeContentImages.resolve(name) }
 
 enum TelegramThemeContentImages {
     static let names: Set<TelegramThemeImage> = [
@@ -632,7 +604,14 @@ enum TelegramThemeContentImages {
     private static let lock = NSLock()
     private static var cache: [Key: LoomImage] = [:]
 
-    static func resolve(_ name: TelegramThemeImage, _ load: (TelegramThemeImage) -> LoomImage) -> LoomImage {
+    private static func load(_ name: TelegramThemeImage) -> LoomImage {
+        #if !SHARE
+        if let image = TelegramVectorIcons.image(named: name.rawValue) { return image }
+        #endif
+        return defaultPresentationImage(LoomImageNames.named(name.rawValue))
+    }
+
+    static func resolve(_ name: TelegramThemeImage) -> LoomImage {
         let filter = presentation.contentFilter
         guard !filter.isIdentity, names.contains(name) else {
             return load(name)

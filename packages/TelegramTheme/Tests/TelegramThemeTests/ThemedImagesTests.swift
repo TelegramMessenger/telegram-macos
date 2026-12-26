@@ -6,8 +6,6 @@ import XCTest
 
 final class ThemedImagesTests: XCTestCase {
     override func setUp() {
-        let artwork = LoomImage(size: CGSize(width: 1, height: 1))
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in artwork }, liteMode: { .standart }))
         show(dayClassicPalette)
     }
 

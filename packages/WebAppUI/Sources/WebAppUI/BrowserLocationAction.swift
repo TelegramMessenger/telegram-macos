@@ -79,7 +79,7 @@ final class BrowserLocationAction {
 
         private func locate() {
             startStep(.location, signal: {
-                FeatureNavigationHooks.shared.requestUserLocation() |> take(1) |> deliverOnMainQueue
+                FeatureNavigationHooks.requestUserLocation() |> take(1) |> deliverOnMainQueue
             }, next: { [weak self] result in
                 guard let self else { return }
                 if case let .success(location) = result {

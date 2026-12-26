@@ -4,7 +4,6 @@ import TelegramCore
 import Foundation; import LoomUI; import PlatformServices
 import SwiftSignalKit
 import ChatInputText
-import CurrencyFormat
 import TelegramScreenBackend
 import TelegramTheme
 import TelegramContext
@@ -172,7 +171,7 @@ public final class ChatInteraction {
     }
 
     private func open(_ url: String, confirm: Bool = false) {
-        ChatHistoryLink.executeLink(ChatHistoryLink.inApp(for: url as NSString, context: context, openInfo: openInfo, hashtag: modalSearch, command: sendPlainText, applyProxy: applyProxy, confirm: confirm), nil)
+        inAppLink.execute(inApp(for: url as NSString, context: context, openInfo: openInfo, hashtag: modalSearch, command: sendPlainText, applyProxy: applyProxy, confirm: confirm), nil)
     }
 
     private func cancelMessageWaits() {
@@ -185,10 +184,10 @@ public final class ChatInteraction {
         let destination = self.feedEventDestination?(messageId) ?? self.reportFeedEvent.map { report in
             { action in report(messageId, action) }
         }
-        if let destination, let execute = ChatHistoryLink.executeTrackedMessageLink {
+        if let link = link as? inAppLink, let destination, let execute = inAppLink.executeTracked {
             execute(link, destination)
         } else {
-            LinkHooks.shared.openLink(link)
+            LinkHooks.openLink(link)
         }
     }
     private var mediaEditJourney: AnalyticsMediaEditJourney?
@@ -1097,7 +1096,7 @@ public final class ChatInteraction {
                 peerId = peer.id
             }
             let context = self.context
-            requestSessionId.set(ChatNavigationHooks.shared.startPhoneCall(context, peerId, isVideo))
+            requestSessionId.set(ChatNavigationHooks.startPhoneCall(context, peerId, isVideo))
         }
     }
     
@@ -1329,7 +1328,7 @@ public final class ChatInteraction {
             let analyticsPresentation = analyticsContext.beginPresentation()
             defer { analyticsPresentation.end() }
             clearInitialAction(animated: animated)
-            ChatNavigationHooks.shared.openBrowserTabObserved(context, .straight(bot: .init(botPeer.peer), peerId: peerId, title: botApp.title, result: result), analyticsContext: analyticsContext)
+            ChatNavigationHooks.openBrowserTabObserved(context, .straight(bot: .init(botPeer.peer), peerId: peerId, title: botApp.title, result: result), analyticsContext: analyticsContext)
         case .makeWebview, .openTopic, .direct, .album:
             clearInitialAction(animated: animated)
         case let .joinVoiceChat(joinHash):
@@ -1382,7 +1381,7 @@ public final class ChatInteraction {
 
     public func openWebviewFromMenu(buttonText: String, url: String) {
         if let bot = peer {
-            ChatNavigationHooks.shared.openBrowserTab(context, .webapp(bot: .init(bot), peerId: peerId, buttonText: buttonText, url: url, payload: nil, threadId: nil, replyTo: nil, fromMenu: true), nil)
+            ChatNavigationHooks.openBrowserTab(context, .webapp(bot: .init(bot), peerId: peerId, buttonText: buttonText, url: url, payload: nil, threadId: nil, replyTo: nil, fromMenu: true), nil)
         }
     }
     
@@ -1405,7 +1404,7 @@ public final class ChatInteraction {
             tab = .webapp(bot: .init(bot), peerId: peerId, buttonText: buttonText, url: url, payload: nil, threadId: presentation.chatLocation.threadId,
                           replyTo: presentation.interfaceState.replyMessageId?.messageId, fromMenu: false)
         }
-        ChatNavigationHooks.shared.openBrowserTab(context, tab, nil)
+        ChatNavigationHooks.openBrowserTab(context, tab, nil)
     }
     
     func allowMessageButtonAction(_ message: Message) -> Bool {

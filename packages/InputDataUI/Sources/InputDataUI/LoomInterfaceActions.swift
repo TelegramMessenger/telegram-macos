@@ -83,8 +83,8 @@ public enum LoomInterfaceActions {
                 guard case let .record(fields) = row else { return nil }
                 let icon: ModalAlertData.TableRow.Icon?
                 switch fields["currency"]?.asString {
-                case "TON": icon = .init(key: "TON", image: TelegramThemeHooks.shared.image(.iconTonCurrency).precomposed(), accessibilityLabel: "TON")
-                case "XTR": icon = .init(key: "XTR", image: TelegramThemeHooks.shared.image(.iconStarCurrency).precomposed(), accessibilityLabel: translate(key: "VoiceOver.Common.Stars", []))
+                case "TON": icon = .init(key: "TON", image: themeImage(.iconTonCurrency).precomposed(), accessibilityLabel: "TON")
+                case "XTR": icon = .init(key: "XTR", image: themeImage(.iconStarCurrency).precomposed(), accessibilityLabel: translate(key: "VoiceOver.Common.Stars", []))
                 default: icon = nil
                 }
                 return .init(title: fields["label"]?.text ?? "", value: fields["value"]?.text ?? "", valueLineLimit: 1, icon: icon)

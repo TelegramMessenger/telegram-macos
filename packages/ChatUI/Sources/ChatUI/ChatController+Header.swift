@@ -78,7 +78,7 @@ extension ChatController {
         follow(\.header.stars, context.starsContext.state)
         switch mode {
         case .history, .thread:
-            follow(\.header.groupCall, ChatUIHooks.shared.getGroupCallPanelData(context, peerId))
+            follow(\.header.groupCall, ChatUIHooks.getGroupCallPanelData(context, peerId))
             if chatInteraction.hiddenChatsFloor == nil { follow(\.header.hasScheduled, awaited: false, hasScheduled) }
         default: break
         }

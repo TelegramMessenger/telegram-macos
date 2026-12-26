@@ -134,7 +134,7 @@ final class ChatInputActionsModel {
                 allowSuggestion: value.allowPostSuggestion, suggestion: value.interfaceState.suggestPost != nil, scheduled: value.hasScheduled,
                 hasPeer: peer != nil, channel: peer?.isChannel == true, canSend: peer?.canSendMessage(value.chatMode.isThreadMode) == true,
                 timer: chatInteraction.hasSetDestructiveTimer, effect: value.interfaceState.messageEffect != nil, secret: chatInteraction.peer?.isSecretChat,
-                assistant: chatInteraction.mode.customChatContents?.kind.isAIAssistant == true, sidebar: ChatInputUIHooks.shared.isEntertainmentSidebarVisible(window)
+                assistant: chatInteraction.mode.customChatContents?.kind.isAIAssistant == true, sidebar: chatInteraction.context.bindings.panes?.showsEmoji == true
             ).loomValue])
             refresh(animated: animated && window != nil)
         } else if value.isEmojiSection != oldValue.isEmojiSection {
@@ -148,7 +148,7 @@ final class ChatInputActionsModel {
         let presentation = chatInteraction.presentation
         return Settings(
             assistant: chatInteraction.mode.customChatContents?.kind.isAIAssistant == true, language: ObjectIdentifier(appCurrentLanguage).hashValue,
-            theme: screen.theme?.identity, custom: chatInteraction.mode.customChatContents != nil, hasSidebar: ChatInputUIHooks.shared.isEntertainmentSidebarAvailable(window),
+            theme: screen.theme?.identity, custom: chatInteraction.mode.customChatContents != nil, hasSidebar: chatInteraction.context.bindings.panes?.offersEmoji == true,
             hasClosedKeyboard: presentation.interfaceState.messageActionsState.closedButtonKeyboardMessageId != nil, canSetTimer: chatInteraction.hasSetDestructiveTimer,
             hasTimer: presentation.messageSecretTimeout != nil, secretChat: chatInteraction.peerId.namespace == Namespaces.Peer.SecretChat,
             emoji: presentation.isEmojiSection || presentation.state == .editing, keyboardClosed: ChatInputActionsShared.keyboardClosed(presentation),
@@ -189,7 +189,7 @@ final class ChatInputActionsModel {
         let plan = ChatInputRootPlanner.shared.resolve("fieldButtonPopover", [Popover(
             above: content.map { $0.isFlipped ? anchor.minY : $0.bounds.height - anchor.maxY },
             windowHeight: chatInteraction.interactionContext.window.frame.height, hover: hovering,
-            custom: chatInteraction.mode.customChatContents != nil, sidebar: ChatInputUIHooks.shared.isEntertainmentSidebarVisible(window)
+            custom: chatInteraction.mode.customChatContents != nil, sidebar: chatInteraction.context.bindings.panes?.showsEmoji == true
         ).loomValue], document: document, cache: false)
         guard case let .record(popover)? = plan["popover"], let frame = ChatInputRootPlanner.rect(popover["frame"]),
               let x = popover["insetX"]?.asDouble, let y = popover["insetY"]?.asDouble else { return }
@@ -201,7 +201,7 @@ final class ChatInputActionsModel {
         } else {
             guard let panel = context.bindings.entertainment() as? LoomScreenHost else { return }
             controller = panel
-            ChatInputUIHooks.shared.bindEntertainment(chatInteraction)
+            context.entertainmentPanel?.update(with: chatInteraction)
         }
         controller._frameRect = frame
         controller.view.frame = frame

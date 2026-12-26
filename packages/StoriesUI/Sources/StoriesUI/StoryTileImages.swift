@@ -102,8 +102,6 @@ enum StoryTiles {
     }
 }
 
-public typealias StoryImageBindings = ([(String, StoryListContextState.Item, PeerReference)]) -> [(thumbnail: Bool, duration: Double?, streamable: Bool, author: String)]
-
 final class StoryTileImages {
     let account: Account
     private let thumbnails: LoomMediaImages

@@ -13,7 +13,6 @@ import TelegramMedia
 import FeatureNavigation
 import HiddenChats
 import LoomCore
-import SettingsState
 
 typealias SettingsRootAccountPicker = SettingsAccounts<AccountWithInfo, AccountRecordId>
 
@@ -202,7 +201,7 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
 
     var source: Signal<SettingsRootSource, NoError> {
         let context = self.context
-        let appUpdateState: Signal<Value?, NoError> = SettingsHooks.shared.appUpdateState() ?? .single(nil)
+        let appUpdateState: Signal<Value?, NoError> = SettingsHooks.appUpdateState() ?? .single(nil)
         let sessionsCount = context.activeSessionsContext.state |> map {
             $0.sessions.count
         }

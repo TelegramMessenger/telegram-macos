@@ -80,10 +80,10 @@ public protocol QuickPreviewSource {
 }
 
 public func startModalPreviewHandle(_ global: QuickPreviewSource, window: PlatformWindow, context: any AccountContextProtocol) {
-    _ = MediaRenderHooks.shared.presentStickerPreview(global, window, context, nil, true)
+    _ = MediaRenderHooks.presentStickerPreview(global, window, context, nil, true)
 }
 
 @discardableResult
 public func startModalPreviewHandle(_ source: QuickPreviewSource, window: PlatformWindow, context: any AccountContextProtocol, initial: QuickPreviewMedia, anchor: QuickPreviewAnchor?, tracksPress: Bool = true) -> Bool {
-    MediaRenderHooks.shared.presentStickerPreview(source, window, context, (initial, anchor), tracksPress)
+    MediaRenderHooks.presentStickerPreview(source, window, context, (initial, anchor), tracksPress)
 }

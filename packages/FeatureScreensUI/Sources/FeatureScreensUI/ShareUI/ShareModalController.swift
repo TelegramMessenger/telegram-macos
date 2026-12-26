@@ -1,3 +1,4 @@
+import ChatCore
 import AppAnalytics
 import ChatModeTypes
 import FeatureNavigation
@@ -14,20 +15,23 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 
+func clearChatSelection(_ navigation: LoomNavigationHost) { chatSession(navigation.controller)?.chatInteraction.update { $0.withoutSelectionState() } }
+
 func shareOpenDestination(context: any AccountContextProtocol, peer: Peer, threadId: Int64?, initialAction: ChatInitialAction, origin: AnalyticsContext?) -> Signal<Bool, NoError> {
-    let navigation = context.bindings.rootNavigation(), hooks = ShareUIHooks.shared
+    let navigation = context.bindings.rootNavigation()
     let ready: Signal<Bool, NoError>
-    if let threadId { ready = hooks.openForumTopic(threadId, peer.id, context, initialAction, peer.isMonoForum, origin) |> filter { $0 } } else {
-        hooks.clearChatSelection(navigation)
-        let authorized: Signal<Bool, NoError> = hooks.hasChatController(navigation, peer.id) ? .single(true) : AppActions.perform(.featureConfirmLockdownChatExtendedSignal, context, peer.id) ?? .single(false)
+    if let threadId { ready = ShareUIHooks.openForumTopic(threadId, peer.id, context, initialAction, peer.isMonoForum, origin) |> filter { $0 } } else {
+        clearChatSelection(navigation)
+        let authorized: Signal<Bool, NoError> = navigation.stack.contains(where: { chatSession($0)?.chatInteraction.peerId == peer.id }) ? .single(true) : AppActions.perform(.featureConfirmLockdownChatExtendedSignal, context, peer.id) ?? .single(false)
         ready = authorized |> take(1) |> deliverOnMainQueue |> mapToSignal { confirmed in
             guard confirmed else { return .single(false) }
             let presentation = origin?.beginPresentation(); defer { presentation?.end() }
             guard let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.id.toInt64()))], native: ["action": initialAction as Any]) as? LoomScreenController else { return .complete() }
-            if let origin { hooks.inheritChatAnalyticsContext(chat, origin) }
+            if let origin { chatSession(chat)?.inheritAnalyticsContext(origin) }
             LoomScreens.open(chat, in: navigation)
             return chat.ready.get() |> filter { $0 }
         }
@@ -36,20 +40,23 @@ func shareOpenDestination(context: any AccountContextProtocol, peer: Peer, threa
     return origin?.preservingPresentation(result) ?? result
 }
 
-final class ShareHost: LoomShareHost, LoomBoundLibrary {
-    private struct TopicIcon { let fileId: Int64?, title: String, iconColor: Int32, isGeneral: Bool }
+final class ShareHost: LoomBoundLibrary, LoomPageBackend {
+    struct TopicIcon { let fileId: Int64?, title: String, iconColor: Int32, isGeneral: Bool }
     private enum PerformOutcome: String { case done, incomplete, cancelled, restricted }
 
     let share: ShareObject, presentation: TelegramPresentationTheme?, origin: AnalyticsContext, avatars: any LoomPeerAvatarSource
     var context: any AccountContextProtocol { share.context }
     fileprivate weak var screen: LoomScreenController?
     private let completion: ((Bool) -> Void)?, resultCompletion: ((SharePickerResult) -> Void)?, recipientAction = SharePickerAction()
-    private var analyticsShareJourney: AnalyticsShareJourney?, analyticsForwardJourney: AnalyticsForwardPickerJourney?, commentAssistant: (any ShareCommentAssistant)?
+    private var analyticsShareJourney: AnalyticsShareJourney?, commentAssistant: (any ShareCommentAssistant)?
+    private(set) var analyticsForwardJourney: AnalyticsForwardPickerJourney?
     private var scheduleRepeatPeriod: Int32?
-    private var pickerClosed = false, success = false, deliveryResult: SharePickerResult?, topicIcons: [String: TopicIcon] = [:]
+    private var pickerClosed = false, success = false, deliveryResult: SharePickerResult?
+    var topicIcons: [String: TopicIcon] = [:], filtersById: [Int32: ChatListFilter] = [0: .allChats], communityChildPeerIds: [PeerId: Set<PeerId>] = [:]
+    private let pendingAction = MetaDisposable()
     private weak var mentionAnchor: LoomPresentationHost?
     private var emojiCallback: ((String, String?) -> Void)?, mentionCallback: ((String, Value) -> Void)?
-    private var activeTheme: TelegramPresentationTheme { presentation ?? theme }
+    var activeTheme: TelegramPresentationTheme { presentation ?? theme }
 
     private static let navigations: [String: AnalyticsForwardPickerJourney.Navigation] = ["forum": .forum, "community": .community, "back": .back]
     private static let activations: [String: AnalyticsForwardPickerJourney.Spec.Activation] = ["rowAction": .rowAction, "returnKey": .returnKey, "sendButton": .sendButton, "sendMenu": .sendMenu, "numberShortcut": .numberShortcut, "savedMessagesShortcut": .savedMessagesShortcut]
@@ -68,7 +75,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
         origin.withPresentation {
             if let forwardJourney { if share is ForwardMessagesObject { forwardJourney.restrict(to: origin); analyticsForwardJourney = forwardJourney; forwardJourney.pickerOpened() } else { forwardJourney.discard() } }
             if let shareJourney { if share is ShareDeliveryProviding { analyticsShareJourney = shareJourney; shareJourney.pickerOpened() } else { shareJourney.discard() } }
-            commentAssistant = ShareUIHooks.shared.makeCommentAssistant(share.context, presentation, origin, { [weak self] t, f in self?.emojiCallback?(t, f) }, { [weak self] t, a in self?.mentionCallback?(t, ChatTextRecords.records(a)) })
+            commentAssistant = ShareUIHooks.makeCommentAssistant(share.context, presentation, origin, { [weak self] t, f in self?.emojiCallback?(t, f) }, { [weak self] t, a in self?.mentionCallback?(t, ChatTextRecords.records(a)) })
         }
     }
 
@@ -92,7 +99,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         let isShare = share is ShareDeliveryProviding || share is ShareStoryObject || share is ReplyForwardMessageObject || share is ForwardMessagesObject, prefill = share as? ShareObjectPrefill
-        screen.environment = presentation.flatMap(InputDataUIHooks.shared.loomEnvironment)
+        screen.environment = presentation.flatMap(InputDataUIHooks.loomEnvironment)
         if !share.hasCaptionView && share.hasInteraction { screen.buttonTitle = share.interactionOk }
         (screen.layers, screen.images) = (makeTopicLayers(), avatars)
         screen.meta["analytics"] = .string((isShare ? AnalyticsScreen.sharePeerPicker : .appPeerPicker).rawValue)
@@ -109,14 +116,14 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
 
     func attach(_ screen: LoomScreenController) {
         self.screen = screen
-        _ = screen.hostObject("share.host") { self }
+        _ = screen.hostObject("page") { self }
         origin.apply(to: screen)
         let lifetime = origin.beginPresentation()
         screen.hostModal?.onDeinit = { lifetime.end() }
     }
 
     func close() { handleClose() }
-    deinit { recipientAction.close(); commentAssistant?.close(); mentionAnchor?.removeFromSuperview() }
+    deinit { pendingAction.dispose(); recipientAction.close(); commentAssistant?.close(); mentionAnchor?.removeFromSuperview() }
 
     func makeTopicLayers() -> LoomHostedLayerFactory {
         { [weak self] element in
@@ -128,82 +135,84 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
         }
     }
 
-    var shareHasFolders: Bool { share.hasFolders }
-    var shareHasLink: Bool { share.hasLink }
-    var shareIsSelectCallback: Bool { share is SelectCallbackObject }
-    var shareIsDelivery: Bool { share is ShareDeliveryProviding }
-    var shareDefaultSelectedIds: [Int64] { share.defaultSelectedIds.map { $0.toInt64() } }
-    var shareExcludedPeerIds: Set<Int64> { Set(share.excludePeerIds.map { $0.toInt64() }) }
-    var shareTopItems: (topSeparator: String, bottomSeparator: String, selectable: Bool, items: [(peer: Any, status: String?)])? {
-        share.additionTopItems.map { ($0.topSeparator, $0.bottomSeparator, $0.selectable, $0.items.map { ($0.peer, $0.status) }) }
-    }
-    var shareAIFolderId: Int32 { ShareAITargets.folderId }
-    var shareAIFolderTitle: String { L.shareAITargets.aiAgents }
-
-    func shareObserveAITargets(_ update: @escaping ([(id: Int32, title: String, status: String, peer: Any, date: Int32, badge: Bool)]) -> Void) -> () -> Void {
-        let signal: Signal<[ShareAITarget], NoError> = shareAIContent(share) != nil ? (ShareAITargets.list?(context) ?? .single([])) : .single([])
-        return signal.start(next: { update($0.map { ($0.id, $0.title, $0.status, $0.peer, $0.date, $0.badge) }) }).dispose
-    }
-    func shareFilterId(_ filter: Any) -> Int32 { (filter as? ChatListFilter)?.sidebarId ?? 0 }
-    func shareCanDisplayPeer(_ peer: Any) -> Bool { (peer as? Peer).map { canDisplaySharePeer($0, share: share) } ?? false }
-    func shareCanPerformToCommunityChild(_ peer: Any) -> Bool { (peer as? Peer).map(share.possibilityPerformTo) ?? false }
-    func shareFormatPresence(_ view: Any) -> Any? { (view as? PeerView).map { stringStatus(for: $0, context: context, theme: .init(activeTheme.colors)) } }
-    func sharePeerDisplay(_ peer: Any, rendered: Any?, presence: Any?, autoDeletion: Int32?) -> (title: String, tokenTitle: String, status: String, statusActive: Bool, isForum: Bool, countsTowardLimit: Bool) {
-        guard let peer = peer as? Peer else { return ("", "", "", false, false, true) }
-        let renderedPeer = rendered as? RenderedPeer, colors = activeTheme.colors
-        let statusResult: PeerStatusStringResult? = (presence as? PeerStatusStringResult) ?? (presence as? String).map { PeerStatusStringResult(title: peer.displayTitle, status: $0, theme: .init(titleColor: colors.text, statusColor: colors.grayText)) }
-        let title = peer.isMonoForum ? (renderedPeer?.chatOrMonoforumMainPeer?.displayTitle ?? peer.displayTitle) : peer.displayTitle
-        let status = share.statusString(peer, presence: statusResult, autoDeletion: autoDeletion) ?? ""
-        let active = share.showsPresence && statusResult?.status.isEmpty == false && statusResult?.statusColor == colors.accent
-        let isForum = peerIsChannelForum(peer) || (peer.groupAccess.canManageDirect && peer.isMonoForum)
-        return (title, peer.compactDisplayTitle, status, active, isForum, peer.id.namespace._internalGetInt32Value() != ChatListFilterPeerCategories.Namespace)
-    }
-    func shareFilterStrangers(_ remote: [Any], query: String) -> [Any] {
-        let hidden = HiddenChatsContext.context(for: context.account).current
-        return remote.compactMap { $0 as? RenderedPeer }.filter { r in
-            guard let peer = r.peer, hidden.showsAsStranger(peer, query: query) else { return false }
-            return canDisplaySharePeer(hiddenChatsStrangerPeer(peer), share: share)
+    func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        let send: (String) -> (String) -> Void = { event in { call.send(event, [.string($0)]) } }
+        switch action.fields {
+        case .shareCopyLink: if share.hasLink { share.shareLink() }
+        case .shareLimitReached: share.limitReached()
+        case let .shareNavigated(kind): if let navigation = Self.navigations[kind] { analyticsForwardJourney?.navigated(navigation) }
+        case .shareResetPending: pendingAction.set(nil); recipientAction.reset()
+        case let .sharePremiumRequired(peerId, text, button): if let id = Int64(peerId) { requirePremium(PeerId(id), text, button) }
+        case let .shareSendToAI(event, target, comment):
+            guard !pickerClosed, let id = Int32(exactly: target), let content = shareAIContent(share), let deliver = ShareAITargets.send else { send(event)("failed"); break }
+            deliver(context, id, content, comment)
+            send(event)("done")
+        case let .sharePickScheduleDate(event):
+            AppActions.perform(.featureSelectDate, context, (context.window, nil, nil, .schedule(context.peerId), nil, { [weak self] date, period in self?.scheduleRepeatPeriod = period; call.send(event, [.int(Int(date.timeIntervalSince1970))]) }, nil, nil))
+        case let .shareShowEmoji(event, anchor):
+            guard let view = call.origin as? LoomView, let element = view.element(id: anchor), let emoji = commentAssistant?.emojiController else { break }
+            emojiCallback = { call.send(event, [.string($0), .string($1 ?? "")]) }
+            let rect = view.rect(of: element)
+            LoomPopovers.show(emoji, in: view, rect: { rect })
+        case let .shareTooltip(anchor, text, token): showTooltip(anchor, text, token, call)
+        case let .shareUpdateMentions(event, comment, entities, selected, anchorId):
+            guard let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: anchorId) else { break }
+            mentionCallback = { call.send(event, [.string($0), $1]) }
+            mentionAnchor = anchor
+            let groups = Self.peerIds(selected).compactMap(avatars.peer).filter { $0.isGroup || $0.isSupergroup }
+            commentAssistant?.updateMentions(state: ChatTextRecords.state(comment, .list(entities)), groupPeers: groups, in: view, anchor: anchor)
+        case let .shareSelectRecipient(event, peerId, threadId, comment, entities, activation):
+            guard let id = Int64(peerId).map(PeerId.init) else { send(event)("failed"); break }
+            let select = { [weak self] (paid: [PeerId: StarsAmount], balance: Int64?) -> Void in
+                self?.selectRecipient(id, threadId: Int64(threadId), comment: ChatTextRecords.state(comment, .list(entities)), activation: activation, prices: paid, balance: balance, reply: send(event))
+            }
+            guard share is ShareDeliveryProviding else { select([:], nil); break }
+            pendingAction.set((combineLatest(queue: .mainQueue(), paidMessageStars([id]), balance) |> take(1)).start(next: { select($0, $1) }))
+        case let .shareSubmit(event, peers, threads, comment, entities, mode, schedule, activation):
+            let ids = Self.peerIds(peers), selects = share is SelectCallbackObject, now = Self.shareTimestamp(Date().timeIntervalSince1970, context.timeDifference)
+            var threadIds: [PeerId: Int64] = [:]
+            for (peer, thread) in threads { if let peer = Int64(peer), let thread = Int64(thread.text) { threadIds[PeerId(peer)] = thread } }
+            pendingAction.set((combineLatest(queue: .mainQueue(), restrictions(ids), balance, selects ? .single([:]) : paidMessageStars(ids)) |> take(1)).start(next: { [weak self] rest, balance, paid in
+                let blocked = selects ? nil : Self.slowModeFailure(rest.0, unsentIds: rest.1, hasComment: !comment.isEmpty, timestamp: now)
+                self?.submit(ids, threadIds: threadIds, comment: ChatTextRecords.state(comment, .list(entities)), mode: mode, scheduleTimestamp: schedule ?? 0, activation: activation, prices: paid, blocked: blocked, restricted: rest.0.map { $0.0.id }, balance: balance) { call.send(event, [$0]) }
+            }))
+        default: return false
         }
+        return true
     }
-    func shareIsSavedMessagesQuery(_ query: String) -> Bool { query.isSavedMessagesText }
-    func shareUpdateAvatars(_ peers: [Any]) { avatars.update(peers.compactMap { $0 as? Peer }) }
-    func shareRegisterTopicIcon(key: String, fileId: Int64?, title: String, iconColor: Int32, isGeneral: Bool) { topicIcons[key] = TopicIcon(fileId: fileId, title: title, iconColor: iconColor, isGeneral: isGeneral) }
-    func shareSearchUsed() { analyticsForwardJourney?.searchUsed(if: true) }
-    func shareCopyLink() { share.shareLink() }
-    func shareLimitReached() { share.limitReached() }
-    func shareNavigated(_ kind: String) { if let nav = Self.navigations[kind] { analyticsForwardJourney?.navigated(nav) } }
-    func shareResetPending() { recipientAction.reset() }
-    func sharePremiumRequired(peerId: Int64, text: String, button: String) {
+
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
+
+    private static func peerIds(_ values: [Value]) -> [PeerId] { values.compactMap { Int64($0.text).map(PeerId.init) } }
+    private var balance: Signal<Int64?, NoError> { LoomAppDataAccountHooks.balance(context.starsContext) |> take(1) |> map { $0?.balance.value } }
+
+    func display(_ peer: Peer, rendered: RenderedPeer? = nil, presence: PeerStatusStringResult? = nil, autoDeletion: Int32? = nil) -> (title: String, tokenTitle: String, status: String, statusActive: Bool, isForum: Bool, countsTowardLimit: Bool) {
+        let title = peer.isMonoForum ? (rendered?.chatOrMonoforumMainPeer?.displayTitle ?? peer.displayTitle) : peer.displayTitle
+        let active = share.showsPresence && presence?.status.isEmpty == false && presence?.statusColor == activeTheme.colors.accent
+        let isForum = peerIsChannelForum(peer) || (peer.groupAccess.canManageDirect && peer.isMonoForum)
+        return (title, peer.compactDisplayTitle, share.statusString(peer, presence: presence, autoDeletion: autoDeletion) ?? "", active, isForum, peer.id.namespace._internalGetInt32Value() != ChatListFilterPeerCategories.Namespace)
+    }
+
+    func strangers(_ remote: [RenderedPeer], query: String) -> [RenderedPeer] {
+        let hidden = HiddenChatsContext.context(for: context.account).current
+        return remote.filter { $0.peer.map { hidden.showsAsStranger($0, query: query) && canDisplaySharePeer(hiddenChatsStrangerPeer($0), share: share) } ?? false }
+    }
+
+    private func requirePremium(_ peerId: PeerId, _ text: String, _ button: String) {
         guard !pickerClosed else { return }
-        let actionOrigin = shareAnalyticsContext(context, inherited: origin, restricting: [PeerId(peerId)]), lifetime = actionOrigin.beginPresentation(), consumed = Atomic(value: false)
+        let actionOrigin = shareAnalyticsContext(context, inherited: origin, restricting: [peerId]), lifetime = actionOrigin.beginPresentation(), consumed = Atomic(value: false)
         analyticsShareJourney?.blocked(.premiumRequired); analyticsForwardJourney?.blocked(.premiumRequired)
         LoomAppUI.toast(text, button: button, for: context.window) { [weak self] _ in
             withExtendedLifetime(lifetime) { if let self, !self.pickerClosed, !consumed.swap(true) { self.context.showPremium(analyticsContext: actionOrigin) } }
         }
     }
-    func shareSendToAI(targetId: Int32, comment: String) -> Bool {
-        guard !pickerClosed, let content = shareAIContent(share), let send = ShareAITargets.send else { return false }
-        send(context, targetId, content, comment); return true
-    }
-    func sharePickScheduleDate(_ done: @escaping (Int) -> Void) {
-        AppActions.perform(.featureSelectDate, context, (context.window, nil, nil, .schedule(context.peerId), nil, { [weak self] date, period in self?.scheduleRepeatPeriod = period; done(Int(date.timeIntervalSince1970)) }, nil, nil))
-    }
-    func shareShowEmoji(elementId: String, call: LoomCall, picked: @escaping (String, String?) -> Void) {
-        guard let view = call.origin as? LoomView, let element = view.element(id: elementId), let emoji = commentAssistant?.emojiController else { return }
-        emojiCallback = picked; let rect = view.rect(of: element); LoomPopovers.show(emoji, in: view, rect: { rect })
-    }
-    func shareTooltip(elementId: String, text: String, target: String?, call: LoomCall) {
-        guard let view = call.origin as? LoomView, let element = view.element(id: elementId) else { return }
+
+    private func showTooltip(_ anchor: String, _ text: String, _ token: String?, _ call: LoomCall) {
+        guard let view = call.origin as? LoomView, let element = view.element(id: anchor) else { return }
         if element.kind == .tokenField {
-            guard let tokenId = target.flatMap(Int64.init), let rect = view.tokenRect(element, token: tokenId) else { return }
+            guard let token = token.flatMap(Int64.init), let rect = view.tokenRect(element, token: token) else { return }
             LoomTooltip.show(at: .init(view: view, rect: rect), text: text)
         } else { LoomTooltip.show(at: .init(view: view, rect: view.rect(of: element)), text: text) }
-    }
-    func shareUpdateMentions(text: String, entities: Value, peerIds: [Int64], anchorId: String, call: LoomCall, picked: @escaping (String, Value) -> Void) {
-        guard let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: anchorId) else { return }
-        mentionCallback = picked; mentionAnchor = anchor
-        let groups = peerIds.compactMap { avatars.peer(PeerId($0)) }.filter { $0.isGroup || $0.isSupergroup }
-        commentAssistant?.updateMentions(state: ChatTextRecords.state(text, entities), groupPeers: groups, in: view, anchor: anchor)
     }
 
     private func runRecipientAction<Outcome>(origin actionOrigin: AnalyticsContext, request: @escaping () -> Signal<Outcome, String>, onNext: @escaping (Outcome) -> Void, replyStatus: @escaping (String) -> Void) {
@@ -216,11 +225,10 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
         }
     }
 
-    func shareSelectRecipient(peerId: Int64, threadId: Int64?, comment: String, entities: Value, activation: String, paidStars: [Int64: Int64], balance: Int64?, reply: @escaping (String) -> Void) {
+    private func selectRecipient(_ pid: PeerId, threadId: Int64?, comment state: ChatTextInputState, activation: String, prices: [PeerId: StarsAmount], balance: Int64?, reply: @escaping (String) -> Void) {
         guard !pickerClosed else { reply("cancelled"); return }
         share.withoutSound = false; share.scheduleDate = nil; share.scheduleRepeatPeriod = nil
-        let pid = PeerId(peerId), state = ChatTextRecords.state(comment, entities), act = Self.activations[activation]
-        let prices = Dictionary(uniqueKeysWithValues: paidStars.map { (PeerId($0.key), StarsAmount(value: $0.value, nanos: 0)) })
+        let act = Self.activations[activation]
         let actionOrigin = shareAnalyticsContext(context, inherited: origin, restricting: [pid])
         runRecipientAction(origin: actionOrigin, request: { [weak self] () -> Signal<PerformOutcome, String> in
             guard let self, !self.pickerClosed else { return .single(.cancelled) }
@@ -236,16 +244,15 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
         }, replyStatus: reply)
     }
 
-    func shareSubmit(peerIds: [Int64], threadIds: [Int64: Int64], comment: String, entities: Value, mode: String, scheduleTimestamp: Int, activation: String, paidStars: [Int64: Int64], blocked: (failedIds: [String], target: String, targetId: String, waitSeconds: Int32?, blocker: String)?, restrictionPeerIds: [Int64], balance: Int64?, reply: @escaping (Value) -> Void) {
+    private func submit(_ ids: [PeerId], threadIds: [PeerId: Int64], comment state: ChatTextInputState, mode: String, scheduleTimestamp: Int, activation: String, prices: [PeerId: StarsAmount], blocked: Blocked?, restricted: [PeerId], balance: Int64?, reply: @escaping (Value) -> Void) {
         guard !pickerClosed else { reply(.record(["status": .string("cancelled")])); return }
-        let ids = peerIds.map(PeerId.init), state = ChatTextRecords.state(comment, entities), act = Self.activations[activation]
-        for (k, v) in threadIds { share.threadIds[PeerId(k)] = v }
+        let act = Self.activations[activation]
+        share.threadIds.merge(threadIds) { $1 }
         share.withoutSound = (mode == "silent")
         share.scheduleDate = (mode == "schedule" && scheduleTimestamp > 0) ? Date(timeIntervalSince1970: TimeInterval(scheduleTimestamp)) : nil
         share.scheduleRepeatPeriod = share.scheduleDate == nil ? nil : scheduleRepeatPeriod
-        let prices = Dictionary(uniqueKeysWithValues: paidStars.map { (PeerId($0.key), StarsAmount(value: $0.value, nanos: 0)) })
         var submitOrigin = shareAnalyticsContext(context, inherited: origin, restricting: ids)
-        for pid in restrictionPeerIds { submitOrigin = submitOrigin.restricting(peerId: PeerId(pid)) }
+        for pid in restricted { submitOrigin = submitOrigin.restricting(peerId: pid) }
         runRecipientAction(origin: submitOrigin, request: { [weak self] () -> Signal<Value, String> in
             guard let self, !self.pickerClosed else { return .complete() }
             self.analyticsShareJourney?.retryIfBlocked()

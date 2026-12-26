@@ -27,8 +27,8 @@ extension ChatServiceContent {
             let servicePeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(777000))
             let messageId = message.id
             if #available(macOS 10.15, *), messageId.namespace == Namespaces.Message.Cloud, messageId.peerId == servicePeerId, message.author?.id == servicePeerId, isIncoming {
-                let link = ChatHistoryLink.code(text, { [context] _ in
-                    let hooks = ChatHistoryUIHooks.shared.walletHooks
+                let link = inAppLink.code(text, { [context] _ in
+                    let hooks = ChatHistoryUIHooks.walletHooks
                     hooks.withWalletAvailability(context) { [weak context] available in
                         guard let context else { return }
                         guard available else {
@@ -67,7 +67,7 @@ extension ChatServiceContent {
             let fiatText: String?
             if let fiat = entry.additionalData.walletFiatRate {
                 fiatText = formatTonFiatValue(amount, rate: fiat.unitsPerGram, currencySymbol: fiat.currencySymbol)
-            } else if #available(macOS 10.15, *), let fiat = ChatHistoryUIHooks.shared.walletHooks.walletContext(context)?.chatFiatRate {
+            } else if #available(macOS 10.15, *), let fiat = ChatHistoryUIHooks.walletHooks.walletContext(context)?.chatFiatRate {
                 fiatText = formatTonFiatValue(amount, rate: fiat.unitsPerGram, currencySymbol: fiat.currencySymbol)
             } else if let rate = context.appConfiguration.data?["ton_usd_rate"] as? Double, rate.isFinite, rate > 0 {
                 fiatText = formatTonUsdValue(amount, rate: rate)

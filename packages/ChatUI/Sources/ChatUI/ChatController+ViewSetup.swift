@@ -10,7 +10,7 @@ extension ChatController {
 
         genericView.onForumSidebarToggle = { [weak self] open in
             guard let self else { return }
-            if let page = self.page { ChatUIHooks.shared.updateForumSidebarPane?(self.context, page, self.forumSidebarController, open) }
+            if let page = self.page { self.context.bindings.panes?.setTopics(owner: page, page: self.forumSidebarController, open: open) }
         }
 
         chatInteraction.canAnimateUpdates = { [weak self] in

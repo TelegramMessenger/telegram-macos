@@ -412,21 +412,21 @@ public class GalleryViewer {
         observeMediaSelection()
     }
 
-    fileprivate convenience init(context: any AccountContextProtocol, instantMedias: [GalleryInstantMedia], firstIndex: Int, firstStableId: AnyHashable? = nil, parent: Message? = nil, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
-        self.init(context: context, delegate, contentInteractions, type: .history, chatMode: nil, chatLocation: nil)
+    fileprivate convenience init(context: any AccountContextProtocol, instantMedias: [GalleryInstantMedia], firstIndex: Int, firstStableId: AnyHashable? = nil, parent: Message? = nil, cachedPeerData: CachedPeerData?, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
+        self.init(context: context, delegate, contentInteractions, type: .history, chatMode: nil, chatLocation: nil, cachedPeerData: cachedPeerData)
         self.firstStableId = firstStableId
         let size = pagerSize
         loadInitialMedia(at: firstIndex, of: instantMedias) { media in
-            GalleryMediaRoute.instantPage.item(for: media.media, entry: .instantMedia(media, parent), context: context, size: size)
+            GalleryMediaRoute.instantPage.item(for: media.media, entry: .instantMedia(media, parent), context: context, size: size, cachedData: cachedPeerData)
         }
         observeMediaSelection()
     }
 
-    fileprivate convenience init(context: any AccountContextProtocol, media: [Media], firstIndex: Int, parent: Message, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
-        self.init(context: context, delegate, contentInteractions, type: .history, chatMode: nil, chatLocation: nil)
+    fileprivate convenience init(context: any AccountContextProtocol, media: [Media], firstIndex: Int, parent: Message, cachedPeerData: CachedPeerData?, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
+        self.init(context: context, delegate, contentInteractions, type: .history, chatMode: nil, chatLocation: nil, cachedPeerData: cachedPeerData)
         let size = pagerSize
         loadInitialMedia(at: firstIndex, of: Array(media.enumerated())) { index, media in
-            GalleryMediaRoute.attachment.item(for: media, entry: .media(media, index, parent), context: context, size: size)
+            GalleryMediaRoute.attachment.item(for: media, entry: .media(media, index, parent), context: context, size: size, cachedData: cachedPeerData)
         }
         observeMediaSelection(finishesFeedSession: true)
     }
@@ -600,9 +600,9 @@ public class GalleryViewer {
                 return .single(GalleryHistoryUpdate(entries: entries, bounds: (view.earlierId, view.laterId), anchor: index, window: window, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize, cachedData: cachedPeerData)))
             }
         case .recentDownloaded:
-            return recentDownloadItems(postbox: context.account.postbox) |> mapToSignal { downloaded in
-                let entries = galleryMessageEntries(downloaded.map(\.message), context: context)
-                return .single(GalleryHistoryUpdate(entries: entries, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize, cachedData: cachedPeerData)))
+            return context.engine.downloadedGalleryMessages() |> map { messages in
+                let entries = galleryMessageEntries(messages, context: context)
+                return GalleryHistoryUpdate(entries: entries, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize))
             }
         case .secret:
             return context.account.postbox.messageView(index.id) |> mapToSignal { view in
@@ -1138,9 +1138,9 @@ public class GalleryViewer {
         }
         if pager.selectedItem.map(isItemProtected) == true {
             if captureExclusionRemover == nil {
-                captureExclusionRemover = GalleryHooks.shared.addCaptureExclusion(context, window, pager.view)
+                captureExclusionRemover = GalleryHooks.addCaptureExclusion(context, window, pager.view)
             } else {
-                GalleryHooks.shared.reapplyCaptureExclusion(context, window)
+                GalleryHooks.reapplyCaptureExclusion(context, window)
             }
         } else {
             removeCaptureExclusion()
@@ -1169,23 +1169,41 @@ func openGallery(context: any AccountContextProtocol, _ opening: GalleryOpening,
     case let .instant(items, index, _, message): (media, parent) = (items.indices.contains(index) ? items[index].media : nil, message)
     case .photos: (media, parent) = (nil, nil)
     case let .file(file, message):
-        if !GalleryHooks.shared.previewLoomFile(context, file) { QuickLookPreview.current.show(context: context, with: file, stableId: message.chatStableId, source) }
+        if !GalleryHooks.previewLoomFile(context, file) { QuickLookPreview.current.show(context: context, with: file, stableId: message.chatStableId, source) }
         return
     }
     if let file = media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) != .allow {
         return QuickLookPreview.current.show(context: context, with: file, stableId: parent?.chatStableId, source)
     }
     guard viewer == nil else { return }
+    _ = (galleryCachedData(for: opening, of: parent?.id.peerId, postbox: context.account.postbox) |> deliverOnMainQueue).start(next: {
+        if viewer == nil { showGallery(context: context, opening, cachedData: $0, from: source, interactions) }
+    })
+}
+
+func galleryCachedData(for opening: GalleryOpening, of chat: PeerId?, postbox: Postbox) -> Signal<CachedPeerData?, NoError> {
+    if case let .message(_, type, _, _, _, _, cachedData, _) = opening, cachedData != nil || type == .recentDownloaded { return .single(cachedData) }
+    guard let chat, chat.namespace == Namespaces.Peer.CloudUser else { return .single(nil) }
+    return getCachedDataView(peerId: chat, postbox: postbox) |> take(1)
+}
+
+extension TelegramEngine {
+    func downloadedGalleryMessages() -> Signal<[Message], NoError> {
+        recentDownloadItems(postbox: account.postbox) |> mapToSignal { self.markingCopyProtected($0.map(\.message)) }
+    }
+}
+
+private func showGallery(context: any AccountContextProtocol, _ opening: GalleryOpening, cachedData: CachedPeerData?, from source: InteractionContentViewProtocol?, _ interactions: (any GalleryContentInteractions)?) {
     let gallery: GalleryViewer
     switch opening {
-    case let .message(message, type, reversed, mode, location, holder, cachedData, analyticsContext):
+    case let .message(message, type, reversed, mode, location, holder, _, analyticsContext):
         gallery = GalleryViewer(context: context, message: message, source, interactions, type: type, reversed: reversed, chatMode: mode, chatLocation: location,
                                 contextHolder: holder ?? Atomic(value: nil), cachedPeerData: cachedData, analyticsContext: analyticsContext)
     case let .media(items, index, message, closed):
-        gallery = GalleryViewer(context: context, media: items, firstIndex: index, parent: message, source, interactions)
+        gallery = GalleryViewer(context: context, media: items, firstIndex: index, parent: message, cachedPeerData: cachedData, source, interactions)
         if let closed { gallery.feedViewingSession = (gallery.pager.currentIndex, ProcessInfo.processInfo.systemUptime, closed) }
     case let .instant(items, index, stableId, message):
-        gallery = GalleryViewer(context: context, instantMedias: items, firstIndex: index, firstStableId: stableId, parent: message, source, interactions)
+        gallery = GalleryViewer(context: context, instantMedias: items, firstIndex: index, firstStableId: stableId, parent: message, cachedPeerData: cachedData, source, interactions)
     case let .photos(peerId, stableId):
         gallery = GalleryViewer(context: context, peerId: peerId, firstStableId: stableId, source, interactions)
     case .file: return

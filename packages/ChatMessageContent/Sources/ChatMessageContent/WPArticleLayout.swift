@@ -102,7 +102,7 @@ public class WPArticleLayout: WPLayout {
         }
         
         var hasGradientWallpaper = false
-        if case let .wallpaper(_, _, preview)? = wallpaper?.chatHistoryInAppLink, case .gradient = preview { hasGradientWallpaper = true }
+        if case .route(.wallpaper(_, .gradient), _, _)? = wallpaper { hasGradientWallpaper = true }
         imageSize = previewContent.pictureSize(image: content.image.flatMap { largestImageRepresentation($0.representations)?.dimensions.size },
                                                hasFile: content.file != nil, file: content.file?.dimensions?.size, hasAlbum: groupLayout != nil,
                                                hasGradientWallpaper: hasGradientWallpaper)
@@ -135,7 +135,7 @@ public class WPArticleLayout: WPLayout {
         super.measure(width: width)
 
         let emptyColor: TransformImageEmptyColor?
-        if case let .wallpaper(_, _, .slug(_, settings))? = wallpaper?.chatHistoryInAppLink, let color = settings.colors.first {
+        if case let .route(.wallpaper(_, .slug(_, settings)), _, _)? = wallpaper, let color = settings.colors.first {
             if settings.colors.count > 1 {
                 let intensity = settings.intensity.map { CGFloat($0) / 100 } ?? 0.5
                 emptyColor = .gradient(colors: settings.colors.map { PlatformColor(argb: $0).cgColor }, intensity: intensity, rotation: settings.rotation)

@@ -32,7 +32,10 @@ BREAK_RE = re.compile(r"^([-*_])(?:[ \t]*\1){2,}[ \t]*$")
 HEADING_RE = re.compile(r"^[ \t]{0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$")
 SETEXT_RE = re.compile(r"^[ \t]{0,3}(=+|-+)[ \t]*$")
 REF_DEF_RE = re.compile(r"^[ \t]{0,3}\[(?!\^)[^\]]+\]:[ \t]*(?:<([^<>]+)>|([^\s<>]+))")
-HTML_ID_RE = re.compile(r"""(?<!\S)(?:id|name)\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.IGNORECASE)
+HTML_OPEN_TAG_RE = re.compile(r"<[a-zA-Z][a-zA-Z0-9-]*(?=[ \t/>])")
+HTML_ATTRIBUTE_RE = re.compile(
+    r"""[ \t]+([a-zA-Z_:][a-zA-Z0-9_:.-]*)(?:[ \t]*=[ \t]*(?:"([^"]*)"|'([^']*)'|[^ \t"'=<>`]+))?"""
+)
 HTML_TAG_RE = re.compile(r"<[^>]+>")
 
 
@@ -103,7 +106,7 @@ def inline_html_end(line: str, start: int, unclosed: set[str]) -> int:
     return tag.end() if tag else start
 
 
-def inline_spans(line: str) -> tuple[list[tuple[int, int]], list[tuple[int, int, str]]]:
+def inline_spans(line: str, *, anchors: set[str] | None = None) -> tuple[list[tuple[int, int]], list[tuple[int, int, str]]]:
     positions_by_width: dict[int, list[int]] = {}
     for run in BACKTICK_RUN_RE.finditer(line):
         positions_by_width.setdefault(run.end() - run.start(), []).append(run.start())
@@ -122,6 +125,12 @@ def inline_spans(line: str) -> tuple[list[tuple[int, int]], list[tuple[int, int,
             continue
         if token[0] == "<":
             skip_until = inline_html_end(line, token.start(), unclosed_html)
+            if anchors is not None and skip_until > token.start():
+                if tag := HTML_OPEN_TAG_RE.match(line, token.start(), skip_until):
+                    for attr in HTML_ATTRIBUTE_RE.finditer(line, tag.end(), skip_until):
+                        anchor = attr[2] or attr[3]
+                        if anchor and attr[1].lower() in ("id", "name"):
+                            anchors.update((anchor, anchor.lower()))
         elif token[0] in ("[", "!["):
             labels.append((token.start(), token[0] == "!["))
         elif token[0] == "]" and labels:
@@ -265,11 +274,8 @@ def extract_anchors(path: Path) -> set[str]:
         if lineno != prev_lineno + 1:
             prev_line = ""
 
-        for id_match in HTML_ID_RE.finditer(strip_inline_code(line)):
-            anchor = id_match.group(1) or id_match.group(2)
-            if anchor:
-                anchors.add(anchor)
-                anchors.add(anchor.lower())
+        if "<" in line:
+            inline_spans(line, anchors=anchors)
 
         heading_text = None
         hm = HEADING_RE.match(line)

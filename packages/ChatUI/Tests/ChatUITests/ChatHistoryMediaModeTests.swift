@@ -26,13 +26,10 @@ import XCTest
 @testable import ChatUI
 
 final class ChatHistoryMediaModeTests: XCTestCase {
-    struct MentionLink { let username: String }
-
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        LinkHooks.install(.init(callbackLink: { text, _ in text }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text }))
-        installChatHistoryTestHooks(mentionLink: { MentionLink(username: $0) }, inAppLink: { PreviewInAppLink() })
+        installChatHistoryTestHooks()
     }
 
     func testAFilmFillsItsFrameWhenOnlyRoundingIsLeft() {
@@ -47,7 +44,7 @@ final class ChatHistoryMediaModeTests: XCTestCase {
             openInfo: { _, _, _, _ in }, botCommand: { _ in }, hashtag: { _ in }, applyProxy: { _ in }, textColor: .black, linkColor: .black, monospacedCode: .black,
             openPhoneNumber: nil, openTonAddress: nil, ignoreLinks: false, spoilers: true, mediaDuration: 120))
         XCTAssertEqual(spans.spoilerRanges, [NSRange(location: 0, length: 5)])
-        XCTAssertEqual(spans.links.map { $0.value as? String }, ["t.me/c/123/42?t=90"])
+        XCTAssertEqual(spans.links.map { ($0.value as? inAppLink)?.link }, ["t.me/c/123/42?t=90"])
     }
 
     func testInputContextEntriesOrderingAndCommonRowFields() throws {

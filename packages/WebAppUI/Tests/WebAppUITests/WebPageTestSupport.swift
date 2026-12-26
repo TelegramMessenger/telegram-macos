@@ -53,7 +53,6 @@ final class WebTestContext: AccountContextProtocol, LoomUIContextProviding {
 class WebPageTestCase: XCTestCase {
     private static let themeInstalled: Void = {
         Platform.current.application.setActivationPolicy(.accessory)
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(size: CGSize(width: 24, height: 24)) }, liteMode: { .standart }))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init()), animated: false)
     }()
 
@@ -91,7 +90,7 @@ class WebPageTestCase: XCTestCase {
             return environment
         })
         libraries.implementAction("ui.done") { values, call in (call.origin as? PlatformHost).flatMap(LoomScreenController.owner(of:))?.finish(values.first ?? .null) }
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [unowned self] in window }))
+        InputDataUIHooks.install(mainWindow: { [unowned self] in window })
         AppActions.register(.browserClassifyLink) { [unowned self] _, url in linkKinds[url] ?? .other }
         AppActions.register(.browserOpenLink) { [unowned self] _, input in opened.append(input.0); leavesApp.append(input.2) }
         LoomAsk.presentProvider = { [unowned self] _, spec, _, _, _, _, _, reply in
@@ -116,15 +115,13 @@ class WebPageTestCase: XCTestCase {
         super.tearDown()
     }
 
-    func makeHooks() -> BrowserHooks {
-        var hooks = BrowserHooks(makeSharePreviewMessage: { _, _, _, _ in fatalError() })
-        hooks.webPage = { [unowned self] _, state, _ in
+    func installPage() {
+        BrowserHooks.webPage = { [unowned self] _, state, _ in
             connect = state
             return (key: "page", close: {}, biometry: { _ in .single(nil) }, setBiometry: { _, _ in }, attached: { _ in .single(false) }, button: { _, _ in .never() },
                     read: { _, key in .single("stored " + key) }, write: { _, _, _ in .complete() }, clear: { _ in .complete() }, canSend: { _ in .single(false) }, allow: { _ in .complete() },
                     blocked: { _ in .single(false) }, share: { _, _ in .single(true) }, invoke: { _, method, _ in method == "refused" ? .fail(.generic) : .single("{\"method\":\"\(method)\"}") }, send: { [unowned self] _, _, data in sent.append(data) }, enableSensitive: {})
         }
-        return hooks
     }
 
     func link(_ unique: BrowserTabData.Unique = .url("page")) -> BrowserLinkManager {

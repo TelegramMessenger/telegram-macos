@@ -21,7 +21,7 @@ final class StartShared: AppShared, SharedAccountContextProtocol {
     private let deviceName = MetaDisposable(), passcode = MetaDisposable()
     private(set) var newKey: DatabaseKeyRotationFinisher?
     var callStatusBarMenuItems: (() -> [ContextMenuItem])? { didSet { Queue.mainQueue().async { [weak self] in self?.refreshTray() } } }
-    private lazy var tray = StartTray(self)
+    private(set) lazy var tray = StartTray(self)
 
     init(accountManager: AccountManager<TelegramAccountManagerTypes>, folder: StartFolder, systemProxy: SystemProxyFollower) {
         (self.folder, self.systemProxy) = (folder, systemProxy)

@@ -6,17 +6,7 @@ import TelegramTheme
 import ThemeSettings
 
 enum WalletTestTheme {
-    private static let image: LoomImage = {
-        var drawing = LoomPictureDrawing(size: CGSize(width: 24, height: 24), space: deviceColorSpace)
-        drawing.fill(drawing.bounds.insetBy(dx: 2, dy: 2), PlatformColor.black.cgColor)
-        return LoomImage(drawing.image()!, size: drawing.bounds.size)
-    }()
-
     private static let installed: Void = {
-        TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in WalletTestTheme.image },
-            liteMode: { .standart }
-        ))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), window: nil, animated: false)
     }()
 

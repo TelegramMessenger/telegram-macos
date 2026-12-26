@@ -149,7 +149,7 @@ public protocol ChatCustomContentsProtocol: AnyObject {
     func showsAuthor(_ message: Message) -> Bool
     func openAuthor(_ peerId: PeerId) -> Bool
     func messageMenuItems(_ message: Message) -> [ContextMenuItem]
-    func sideAction(_ message: Message) -> ChatCustomSideAction?
+    func cardButtons(_ message: Message) -> [ChatCustomCardButton]
     func activity(_ message: Message) -> ChatCustomActivity?
     func dissolvesOnRemoval(_ id: MessageId) -> Bool
     func isThinking(_ message: Message) -> Bool
@@ -408,32 +408,7 @@ public struct ChatCustomActivity: Equatable {
     public static let detailsRequest = "details"
 }
 
-public struct ChatCustomSideAction {
-    public enum State: Equatable {
-        case ready
-        case working
-        case done
-        case unavailable
-    }
-
-    public struct Button {
-        public let state: State
-        public let label: String
-        public let invoke: () -> Void
-
-        public init(symbol _: String, state: State, label: String, invoke: @escaping () -> Void) {
-            self.state = state
-            self.label = label
-            self.invoke = invoke
-        }
-    }
-
-    public let buttons: [Button]
-
-    public init(buttons: [Button], menu _: () -> [ContextMenuItem] = { [] }) {
-        self.buttons = buttons
-    }
-}
+public typealias ChatCustomCardButton = (title: String, isReady: Bool, press: () -> Void)
 
 public struct ChatCustomInputChip: ValueEquatable {
     public let id: String
@@ -665,8 +640,8 @@ public extension ChatCustomContentsProtocol {
         return []
     }
 
-    func sideAction(_ message: Message) -> ChatCustomSideAction? {
-        return nil
+    func cardButtons(_ message: Message) -> [ChatCustomCardButton] {
+        return []
     }
 
     func activity(_ message: Message) -> ChatCustomActivity? {

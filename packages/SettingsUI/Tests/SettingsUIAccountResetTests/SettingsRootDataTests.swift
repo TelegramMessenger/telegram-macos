@@ -39,7 +39,6 @@ final class SettingsRootDataTests: XCTestCase {
     }
 
     func testARefreshKeepsWhatIsKnownUntilTheServerAnswers() throws {
-        SettingsHooks.install(.placeholder)
         let data = SettingsRootData(context: try openContext())
         server.days = 10
         var open: [SettingsRootSource] = [], reopened: [SettingsRootSource] = []

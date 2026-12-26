@@ -1,6 +1,7 @@
 import XCTest
 import ChatModeTypes
 import LocalAgent
+import LoomCore
 @testable import AIAssistantUI
 
 final class AIAssistantDeferredApprovalTests: XCTestCase {
@@ -39,15 +40,19 @@ final class AIAssistantDeferredApprovalTests: XCTestCase {
         XCTAssertNil(AIAssistantChatContents.approval(for: handedOff, asked: asked))
     }
 
+    private func clock(_ data: String) -> ChatAssistantCard.Clock? {
+        LoomJSON.decodeUTF8(Data(data.utf8), maxBytes: 65_536, maxNodes: 1_024).flatMap { AIAssistantBuiltInCard.make(.confirm, json: data, data: $0) }?.clock
+    }
+
     func testAWaitingCardShowsTheTimeLeftQuietlyAndLosesItWhenSettled() {
         let expires = Int32(asked.addingTimeInterval(LocalAgentApprovalWindow.lifetime).timeIntervalSince1970)
         let waiting = AIAssistantConfirmWidget.data(install(), state: .pending, expires: expires)
         XCTAssertEqual(AIAssistantConfirmWidget.state(waiting), .pending)
-        XCTAssertEqual(AIAssistantConfirmWidget.clock(object(waiting)), .countdown(to: expires))
-        XCTAssertNil(AIAssistantConfirmWidget.clock(object(AIAssistantConfirmWidget.data(install(), state: .pending))), "no clock during the short wait")
+        XCTAssertEqual(clock(waiting), .countdown(to: expires))
+        XCTAssertNil(clock(AIAssistantConfirmWidget.data(install(), state: .pending)), "no clock during the short wait")
         let approved = AIAssistantConfirmWidget.data(install(), state: .approved, expires: expires)
         XCTAssertNil(object(approved)["expires"])
-        XCTAssertNil(AIAssistantConfirmWidget.clock(object(approved)))
+        XCTAssertNil(clock(approved))
     }
 
     func testACardLeftPendingWithoutAStoredApprovalExpiresOnRelaunch() {

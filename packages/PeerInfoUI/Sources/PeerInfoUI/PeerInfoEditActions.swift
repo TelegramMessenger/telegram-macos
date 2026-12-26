@@ -1,4 +1,4 @@
-import PlatformServices
+import ChatCore; import PlatformServices
 import Foundation; import PeerInfoLayout
 import InputDataUI
 import InputView
@@ -40,7 +40,7 @@ final class PeerInfoEditFooterItem: PeerInfoRowItem {
         var links: [String: Any] = [:]
         if let linkAction {
             for link in self.text.links {
-                links[kind.rawValue + ":" + link.target] = LinkHooks.shared.callbackLink(link.target, linkAction)
+                links[kind.rawValue + ":" + link.target] = inAppLink.callback(link.target, linkAction)
             }
         }
         self.linkValues = links
@@ -82,7 +82,7 @@ final class PeerInfoEditFooterItem: PeerInfoRowItem {
 
     override func accessibilityPerformPress() -> Bool {
         guard let onlyLink else { return super.accessibilityPerformPress() }
-        LinkHooks.shared.openLink(onlyLink)
+        LinkHooks.openLink(onlyLink)
         return true
     }
 
@@ -115,69 +115,25 @@ enum PeerInfoEditActionRecords {
                 return footer.record(index: index, text: peerText)
             }
             if let row = model as? PeerInfoActionRowItem {
-                var values = actionRecord(row, index: index)
-                values["position"] = model.viewType.documentPosition
+                var values = row.record(id: "a\(index)", index: index)
+                let red = theme.colors.redUI
+                values["editor"] = row.profileRole["editor"]
+                values["peerStyle"] = row.profileRole["peerStyle"]
                 values["lineHeight"] = .double(CGFloat.borderSize)
-                values["lineColor"] = .string(PeerInfoLoomRowsItem.hex(model.customTheme?.borderColor ?? theme.colors.border))
+                values["lineColor"] = .string(PeerInfoLoomRowsItem.hex(row.customTheme?.borderColor ?? theme.colors.border))
+                values["disabledInk"] = .string(PeerInfoLoomRowsItem.hex(theme.colors.grayText))
+                if row.role["badge"] != nil { values["badgeFill"] = .string(PeerInfoLoomRowsItem.hex(red)); values["badgeInk"] = .string(PeerInfoLoomRowsItem.hex(red.readableInk)) }
+                if let highlight = row.customTheme?.highlightColor {
+                    values["highlight"] = .string(PeerInfoLoomRowsItem.hex(highlight))
+                    values["transparentHighlight"] = .bool(highlight.alphaComponent == 0)
+                }
+                if let peer = row.avatarPeer {
+                    values = values.merging(["peerId": .string(String(peer.id.toInt64())), "tableWidth": .double(row.width), "outerWidth": .double(row.inset.left + row.inset.right),
+                                             "scam": .bool(peer.isScam), "fake": .bool(peer.isFake), "verified": .bool(peer.isVerified || peer.verificationIconFileId != nil)] as LoomRecord)
+                }
                 return .record(values)
             }
             return .record(["id": .string("a\(index)"), "kind": "gap", "index": .int(index), "height": .double(Double(model.height))])
         }
-    }
-
-    private static func actionRecord(_ row: PeerInfoActionRowItem, index: Int) -> LoomRecord {
-        let width = row.blockWidth
-        let inner = row.viewType.innerInset
-        var values: LoomRecord = [
-            "id": .string("a\(index)"), "kind": "action", "index": .int(index), "height": .double(row.height),
-            "name": .string(row.name), "nameSize": .double(LoomFont.normal(.title).pointSize), "editor": row.profileRole["editor"] ?? .null,
-            "nameInk": .string(PeerInfoLoomRowsItem.hex(row.enabled ? row.nameColor : theme.colors.grayText)),
-            "layoutWidth": .double(width), "outerInset": .double(row.inset.left),
-            "leftInset": .double(inner.left), "rightInset": .double(inner.right), "topInset": .double(inner.top),
-        ]
-        values["enabled"] = .bool(row.enabled)
-        if let palette = row.customTheme {
-            values["highlight"] = .string(PeerInfoLoomRowsItem.hex(palette.highlightColor))
-            values["transparentHighlight"] = .bool(palette.highlightColor.alphaComponent == 0)
-        }
-        if let peer = row.avatarPeer {
-            values["peerStyle"] = row.profileRole["peerStyle"]
-            values["peerId"] = .string(String(peer.id.toInt64()))
-            values["tableWidth"] = .double(row.width)
-            values["outerWidth"] = .double(row.inset.left + row.inset.right)
-            values["scam"] = .bool(peer.isScam)
-            values["fake"] = .bool(peer.isFake)
-            values["verified"] = .bool(peer.isVerified || peer.verificationIconFileId != nil)
-        }
-        if let level = row.boostLevelBadge {
-            values["boostLevel"] = .int(level)
-        }
-        let grayText = row.customTheme?.grayTextColor ?? theme.colors.grayText
-        switch row.type {
-        case .next, .nextContext, .nextCount:
-            values["arrowInk"] = .string(PeerInfoLoomRowsItem.hex(grayText))
-        case let .colorSwatches(colors):
-            values["swatches"] = colors
-        case let .badge(text, color):
-            values["countText"] = .string(text)
-            values["countInk"] = .string(PeerInfoLoomRowsItem.hex(color.readableInk))
-            values["countFill"] = .string(PeerInfoLoomRowsItem.hex(color))
-        case let .switchable(on):
-            values["toggle"] = .record(["on": .bool(on), "enabled": .bool(row.enabled)])
-        case .loading: values["loading"] = .record([:])
-        default: break
-        }
-        switch row.type {
-        case let .context(text), let .nextContext(text):
-            if case .context = row.type { values["contextOnly"] = .bool(true) }
-            if !text.isEmpty {
-                values["detail"] = .string(text)
-                values["detailInk"] = .string(PeerInfoLoomRowsItem.hex(grayText))
-                let fill = row.customTheme?.backgroundColor ?? theme.colors.background
-                if fill.alphaComponent > 0 { values["detailFill"] = .string(PeerInfoLoomRowsItem.hex(fill)) }
-            }
-        default: break
-        }
-        return values
     }
 }

@@ -18,8 +18,8 @@ final class SettingsWiringTests: WiringTestCase {
         AppActions.unregister(.settingsDownloadAndApplyCloudTheme)
         AppHooks.install { nil }
         let context = try account()
-        XCTAssertNotNil(SettingsHooks.shared.makeDrawnChatPreview(context, false))
-        XCTAssertNotNil(SettingsHooks.shared.makeThemeChatPreview(context, true))
+        XCTAssertNotNil(SettingsHooks.makeDrawnChatPreview(context, false))
+        XCTAssertNotNil(SettingsHooks.makeThemeChatPreview(context, true))
         XCTAssertTrue(AppActions.isRegistered(.settingsDownloadAndApplyCloudTheme))
     }
 

@@ -123,7 +123,7 @@ private final class LoomMenuLottieMedia: LoomMediaContent {
     private var color: PlatformColor { tint ?? theme.colors.text }
 
     init(_ sticker: LocalAnimatedSticker) {
-        icon = MenuIconPlayer(sticker, frames: LoomMediaControl.menuIcons, playsOnHover: { !TelegramUtilsHooks.shared.isLite(.menu_animations) })
+        icon = MenuIconPlayer(sticker, frames: LoomMediaControl.menuIcons, playsOnHover: { !isLite(.menu_animations) })
         super.init(context: nil)
         slot.view.layer?.addSublayer(icon.layer)
     }
@@ -148,6 +148,7 @@ private class LoomMediaContent {
     }
 
     func update(size: CGSize, tint: PlatformColor?) {
+        slot.view.layer?.sublayers?.forEach { $0.contentsScale = System.backingScale }
         guard size != self.size || tint != self.tint, size.width > 0, size.height > 0 else { return }
         self.size = size
         self.tint = tint
@@ -176,6 +177,7 @@ private final class LoomInlineLottieMedia: LoomMediaContent {
         let policy: LottiePlayPolicy
         let replay: String?
         let size: CGSize
+        let scale = System.backingScale
     }
 
     private let mode: Mode

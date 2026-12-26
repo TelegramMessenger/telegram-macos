@@ -20,7 +20,7 @@ extension StarsEmitterPauseTests {
 
     func testStarReactionChipDrawsItsSparkles() throws {
         let view = try starChip()
-        let star = TelegramThemeHooks.shared.image(.starReactionParticle).precomposed(.white, scale: 2)
+        let star = themeImage(.starReactionParticle).precomposed(.white, scale: 2)
         view.theme = LoomTheme(colors: [:], isDark: false, images: { $0 == "theme:star_reaction_particle:white" ? star : nil })
         view.updateNow()
         let emitter = try XCTUnwrap(emitters(try XCTUnwrap(view.layer)).first), cell = try XCTUnwrap(emitter.emitterCells?.first)

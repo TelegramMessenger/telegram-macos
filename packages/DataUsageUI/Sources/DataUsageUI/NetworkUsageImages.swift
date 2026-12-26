@@ -15,7 +15,7 @@ enum NetworkUsageCategory: String, CaseIterable {
         case .audio: asset = .iconDataUsageAudio
         case .files: asset = .iconDataUsageFiles
         }
-        return generateSettingsIcon(TelegramThemeHooks.shared.image(asset).precomposed(flipVertical: true))
+        return generateSettingsIcon(themeImage(asset).precomposed(flipVertical: true))
     }
 
     var particle: LoomPixelImage {
@@ -44,7 +44,7 @@ public enum NetworkUsageLoomImages {
         images["icon.networkUsage.received"] = { TelegramVectorIcons.named("Icon_Bytes_Received")?.cgImage(scale: System.backingScale) }
         images["icon.networkUsage.chevronUp"] = { icons[.general_chevron_up] }
         images["icon.networkUsage.chevronDown"] = { icons[.general_chevron_down] }
-        images["icon.networkUsage.clearedCheck"] = { TelegramThemeHooks.shared.image(.iconStorageClearedCheck).precomposed(colors.greenUI) }
+        images["icon.networkUsage.clearedCheck"] = { themeImage(.iconStorageClearedCheck).precomposed(colors.greenUI) }
         return images.mapValues { make in
             var image: LoomPixelImage?
             return {

@@ -1,5 +1,5 @@
 import ChatCore
-import ChatDrawnRows
+import ChatCompactRows
 import Foundation
 import HostedRows
 import LoomCore
@@ -144,17 +144,6 @@ extension ChatLoomDrawnCard {
         if let item = row as? ChatCompactAssistantWidgetItem { return assistantWidget(item, width: width, height: height, env: env) }
         if let item = row as? ChatCompactActivityItem { return activity(item, width: width, height: height, env: env) }
         return nil
-    }
-
-    @discardableResult
-    static func perform(_ region: String, item: HostedRowItem) -> Bool {
-        if let item = item as? ChatCompactStoryMentionItem { return region == ChatCompactStoryMentionItem.openRegion && item.open() }
-        if let item = item as? ChatCompactGiftCardItem { return item.perform(region) }
-        if let item = item as? ChatCompactActionCardItem { return item.perform(region) }
-        if let item = item as? ChatCompactPhotoUpdateItem { return region == ChatCompactPhotoUpdateItem.openRegion && item.open() }
-        if let item = item as? ChatCompactAssistantWidgetItem { return performAssistantWidget(region, item: item) }
-        if let item = item as? ChatCompactActivityItem { return performActivity(region, item: item) }
-        return false
     }
 
     static func candidate(_ row: HostedRowItem?, key: Int, list: ChatLoomHistoryList, owner: ChatLoomDrawnRows?, width: ChatLoomHistoryList.DrawnWidth?,

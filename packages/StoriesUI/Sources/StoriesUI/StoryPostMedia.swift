@@ -7,6 +7,7 @@ import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
+import TelegramEngineBackend
 import TelegramCore
 import TelegramMediaImages
 import TelegramMedia
@@ -23,26 +24,13 @@ func storyAgentCaption(context: any AccountContextProtocol, target: Stories.Pend
     default:
         peerId = context.peerId
     }
-    guard textState.messageTextEntities().isEmpty, !textState.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let rewrite = ChatAgentHooks.shared.transformInAccount?(context.peerId.toInt64(), peerId, .story, textState.inputText) else {
+    guard textState.messageTextEntities().isEmpty, !textState.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let rewrite = ChatAgentHooks.transformInAccount?(context.peerId.toInt64(), peerId, .story, textState.inputText) else {
         upload(textState.inputText)
         return
     }
     _ = (rewrite |> take(1) |> deliverOnMainQueue).start(next: { text in
         upload(text)
     })
-}
-
-public struct StoryPostInput {
-    public let mode: String
-    public let author: PeerId?
-    public let story: EngineStoryItem?
-    public let count: Int
-    public let peerRecord: (EnginePeer) -> LoomRecord
-    public let updateAvatars: ([Peer]) -> Void
-    public let showBoost: (PeerId, ChannelBoostStatus, MyBoostStatus?) -> Void
-    public let repostMedia: () -> EngineStoryInputMedia?
-    public let rewrite: (Stories.PendingTarget, String, Value, @escaping (String, [MessageTextEntity]) -> Void) -> Void
-    public let prepare: (String, Value) -> Signal<[(EngineStoryInputMedia, [MediaArea], String, [MessageTextEntity])]?, NoError>
 }
 
 private func storySender(_ peer: EnginePeer) -> LoomRecord {
@@ -80,13 +68,16 @@ public final class StoryPostMedia: LoomScreenLibrary {
         case let .settings(story), let .share(story): item = story
         default: item = nil
         }
-        source = StoriesHooks.shared.storyPost?(context, StoryPostInput(mode: mode, author: item?.peerId, story: item?.storyItem, count: batchCaptions.count,
-            peerRecord: storySender, updateAvatars: images.update, showBoost: { [weak self] id, stats, status in
+        source = (context as? any LoomAppDataAccountProviding)?.loomAppData.storyPost(mode: mode, author: item?.peerId, story: item?.storyItem, premium: context.isPremium, count: batchCaptions.count,
+            peerRecord: storySender, compactTitle: { $0._asPeer().compactDisplayTitle }, kind: {
+                let peer = $0._asPeer()
+                return peer.isUser ? "user" : peer.isGroup || peer.isSupergroup ? "group" : "channel"
+            }, updateAvatars: images.update, showBoost: { [weak self] id, stats, status in
                 guard let self, let peer = images.peer(id), let screen = self.screen else { return }
                 AppActions.perform(.featureShowBoostInfo, context, (bestWindow(context, screen), peer, stats, status, .story, nil))
-            }, repostMedia: repostMedia, rewrite: rewrite, prepare: prepare))
+            }, repostMedia: repostMedia, rewrite: rewrite, prepare: prepare)
         guard let source else { return }
-        screen.environment = InputDataUIHooks.shared.loomEnvironment(presentation)
+        screen.environment = InputDataUIHooks.loomEnvironment(presentation)
         (screen.images, screen.presentation) = (images, presentation)
         screen.state.merge([
             "session": .string(source.key), "mode": .string(mode),
@@ -235,7 +226,7 @@ public final class StoryPostMedia: LoomScreenLibrary {
 
     private func showEmoji(view: LoomView) {
         guard let anchor = view.popoverAnchor(id: "emoji") else { return }
-        guard let popover = emojiPopover ?? StoriesHooks.shared.makeStoryEmojiPopover(context, presentation) else { return }
+        guard let popover = emojiPopover ?? StoriesHooks.makeStoryEmojiPopover(context, presentation) else { return }
         emojiPopover = popover
         popover.show(for: anchor) { [weak view] text in
             let editor = view?.firstTextInputResponder().flatMap(ChatInputTextView.owner(of:))

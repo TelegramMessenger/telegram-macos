@@ -4,7 +4,17 @@ import PackageDescription
 import Foundation
 
 let loom: Package.Dependency = .package(name: "Loom", path: "../Loom")
-let compactRules: [Target] = [
+let platformServices: Target.Dependency = .product(name: "PlatformServices", package: "PlatformServices")
+let textLayout: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), platformServices]
+let rules: [Target] = [
+    .target(name: "RichMessageLayout", dependencies: textLayout),
+    .testTarget(name: "RichMessageLayoutTests", dependencies: ["RichMessageLayout"] + textLayout),
+    .target(name: "BubbleText", dependencies: textLayout),
+    .testTarget(name: "BubbleTextTests", dependencies: ["BubbleText"] + textLayout),
+    .target(name: "ChatDrawnRules", dependencies: [platformServices]),
+    .testTarget(name: "ChatDrawnRulesTests", dependencies: ["ChatDrawnRules", platformServices]),
+    .target(name: "LinkProgressHit", dependencies: [platformServices]),
+    .testTarget(name: "LinkProgressHitTests", dependencies: ["LinkProgressHit"]),
     .target(name: "ChatCompactRules"),
     .testTarget(name: "ChatCompactRulesTests", dependencies: ["ChatCompactRules"]),
     .target(name: "ReactionsLayout", dependencies: [
@@ -25,9 +35,9 @@ let package: Package
 if portableOnly && Context.environment["TELEGRAM_ENGINE"]?.isEmpty != false {
 package = Package(
     name: "ChatCompactRows",
-    products: [.library(name: "ChatCompactRules", targets: ["ChatCompactRules"])],
-    dependencies: [loom],
-    targets: compactRules
+    products: [.library(name: "ChatCompactRules", targets: ["ChatCompactRules"]), .library(name: "ChatDrawnRules", targets: ["ChatDrawnRules"])],
+    dependencies: [loom, .package(path: "../PlatformServices")],
+    targets: rules
 )
 } else {
 let deps: [(String, String)] = [
@@ -35,7 +45,8 @@ let deps: [(String, String)] = [
     ("TelegramMedia", "../TelegramMedia"),
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
     ("ChatCore", "../ChatCore"),
-    ("ChatDrawnRows", "../ChatDrawnRows"),
+    ("DocumentXPC", "../DocumentXPC"),
+    ("InstantPageRendering", "../InstantPageRendering"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("ChatMessageContent", "../ChatMessageContent"),
     ("ChatModeTypes", "../ChatModeTypes"),
@@ -45,6 +56,7 @@ let deps: [(String, String)] = [
     ("InputDataUI", "../InputDataUI"),
     ("InputTextView", "../InputTextView"),
     ("LocalAnimations", "../LocalAnimations"),
+    ("LoomTelegram", "../LoomTelegram"),
     ("LoomWidgets", "../LoomWidgets"),
     ("NeuralActivityViews", "../NeuralActivityViews"),
     ("TelegramHelpers", "../TelegramHelpers"),
@@ -61,17 +73,17 @@ package = Package(
     products: [
         .library(name: "ChatCompactRows", targets: ["ChatCompactRows"]),
         .library(name: "ChatCompactRules", targets: ["ChatCompactRules"]),
+        .library(name: "ChatDrawnRules", targets: ["ChatDrawnRules"]),
     ],
     dependencies: [
-        loom,
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        loom, .package(path: "../PlatformServices"),
         .package(name: "InputView", path: "../InputView"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: compactRules + [
+    targets: rules + [
         .target(
             name: "ChatCompactRows",
             dependencies: [
-                "ChatCompactRules", "ReactionsLayout",
+                "BubbleText", "ChatCompactRules", "ChatDrawnRules", "LinkProgressHit", "ReactionsLayout", "RichMessageLayout",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "InputView", package: "InputView"),

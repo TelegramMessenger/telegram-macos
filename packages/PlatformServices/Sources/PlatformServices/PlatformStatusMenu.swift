@@ -1,13 +1,18 @@
 public struct PlatformStatusMenuRow {
-    let title: String
-    let image: AnyObject?
-    let isChecked: Bool
-    let action: () -> Void
+    public static let separator = PlatformStatusMenuRow("")
 
-    public init(_ title: String, image: AnyObject? = nil, isChecked: Bool = false, action: @escaping () -> Void) {
+    public let title: String
+    let image: AnyObject?
+    public let isChecked: Bool
+    public let children: [PlatformStatusMenuRow]
+    public let action: (() -> Void)?
+    public var isSeparator: Bool { title.isEmpty && children.isEmpty && action == nil }
+
+    public init(_ title: String, image: AnyObject? = nil, isChecked: Bool = false, children: [PlatformStatusMenuRow] = [], action: (() -> Void)? = nil) {
         self.title = title
         self.image = image
         self.isChecked = isChecked
+        self.children = children
         self.action = action
     }
 }
@@ -20,7 +25,7 @@ public struct PlatformStatusMenu {
         for (index, row) in call.enumerated() { add(row, id: "call \(index)") }
     }
 
-    public init(accounts: [(id: Int64, row: PlatformStatusMenuRow)], isLocked: Bool, window: PlatformStatusMenuRow, quit: PlatformStatusMenuRow) {
+    public init(accounts: [(id: Int64, row: PlatformStatusMenuRow)], isLocked: Bool, more: [PlatformStatusMenuRow] = [], window: PlatformStatusMenuRow, quit: PlatformStatusMenuRow) {
         if !isLocked, accounts.count > 1 {
             var accounts = accounts
             if let primary = accounts.firstIndex(where: \.row.isChecked) { accounts.swapAt(primary, 0) }
@@ -30,15 +35,20 @@ public struct PlatformStatusMenu {
             }
             items.append(.separator)
         }
+        for (index, row) in more.enumerated() { add(row, id: "more \(index)") }
         add(window, id: "window")
         add(quit, id: "quit")
     }
 
     public func choose(_ id: String) { actions[id]?() }
 
-    private mutating func add(_ row: PlatformStatusMenuRow, id: String) {
+    private mutating func add(_ row: PlatformStatusMenuRow, id: String) { items.append(item(row, id: id)) }
+
+    private mutating func item(_ row: PlatformStatusMenuRow, id: String) -> PlatformStatusMenuItem {
+        guard !row.isSeparator else { return .separator }
         actions[id] = row.action
-        items.append(PlatformStatusMenuItem(id: id, title: row.title, isChecked: row.isChecked, nativeImage: row.image))
+        let children = row.children.enumerated().map { item($1, id: "\(id) \($0)") }
+        return PlatformStatusMenuItem(id: id, title: row.title, isEnabled: row.action != nil || !children.isEmpty, isChecked: row.isChecked, children: children, nativeImage: row.image)
     }
 }
 

@@ -1,6 +1,7 @@
 import XCTest
 import ChatModeTypes
 import LocalAgent
+import LoomCore
 @testable import AIAssistantUI
 
 final class AIAssistantAlwaysAllowCardTests: XCTestCase {
@@ -10,7 +11,7 @@ final class AIAssistantAlwaysAllowCardTests: XCTestCase {
 
     private func card(_ confirmation: LocalAgentConfirmation, state: AIAssistantConfirmWidget.State = .pending) throws -> ChatAssistantCard {
         let data = AIAssistantConfirmWidget.data(confirmation, state: state)
-        return try XCTUnwrap(AIAssistantBuiltInCard.make(.confirm, json: data, data: object(data)))
+        return try XCTUnwrap(AIAssistantBuiltInCard.make(.confirm, json: data, data: XCTUnwrap(LoomJSON.decodeUTF8(Data(data.utf8), maxBytes: 65_536, maxNodes: 1_024))))
     }
 
     private func offered() -> LocalAgentConfirmation {

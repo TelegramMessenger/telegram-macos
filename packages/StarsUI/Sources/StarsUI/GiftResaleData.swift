@@ -14,7 +14,7 @@ extension GiftResaleAssets {
     private typealias Currency = ResaleGiftsContext.CurrencyFilter
 
     private func currencies() -> ([(String, Currency)], Currency) {
-        if StarsHooks.shared.restrictGiftResaleToStars { return ([], .stars) }
+        if StarGift.UniqueGift.resaleOnlyForStars { return ([], .stars) }
         let config = context.appConfiguration
         let stars = config.getStringValue("stargifts_stars_resale", orElse: "default"), ton = config.getStringValue("stargifts_ton_resale", orElse: "default")
         let fragment = config.getBoolValue("stargifts_fragment_resale_enabled", orElse: false) && peerId == context.peerId
@@ -233,7 +233,7 @@ extension GiftResaleAssets {
             "hasListingState": .bool(state != nil), "loading": .bool(loading), "canLoadMore": .bool(canLoadMore), "sorting": .string(sorting),
             "attributes": .list(options), "selected": .list((state?.filterAttributes ?? []).map { .string(Self.attributeID($0)) }),
             "currencies": .list(allowed.map { ["id": .string($0.0)] }), "selectedCurrencies": ids(state?.currencyFilter ?? initial),
-            "initialCurrencies": ids(initial), "showSortSelection": .bool(craftGiftsContext != nil || StarsHooks.shared.restrictGiftResaleToStars),
+            "initialCurrencies": ids(initial), "showSortSelection": .bool(craftGiftsContext != nil || StarGift.UniqueGift.resaleOnlyForStars),
             "grams": .optionalInt(balance), "owned": .list(ownedCards), "ownedLoading": .bool(inventory.1),
             "ownedAttributes": .list(ownedOptions), "listings": .list(items)
         ]))

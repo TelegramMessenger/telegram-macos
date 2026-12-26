@@ -1,7 +1,6 @@
 import Colors
 import InputDataUI
 import Foundation; import PlatformServices
-import ChatDrawnRows
 import InlineStickerLayer
 import InputView
 import LoomCore
@@ -18,7 +17,7 @@ public enum ChatLoomDrawnReactions {
     private static var tagImages: (source: LoomImage, images: [String: LoomPixelImage])?
 
     private static func starImage() -> LoomPixelImage {
-        let icon = TelegramThemeHooks.shared.image(.iconStarCurrency)
+        let icon = themeImage(.iconStarCurrency)
         if let cached = starIcon, cached.source == icon { return cached.image }
         let image = icon.precomposed()
         starIcon = (icon, image)
@@ -26,7 +25,7 @@ public enum ChatLoomDrawnReactions {
     }
 
     private static func tagImage(_ theme: ChatReactionsLayout.Theme) -> LoomPixelImage? {
-        let template = TelegramThemeHooks.shared.image(.iconReactionTagBackground)
+        let template = themeImage(.iconReactionTagBackground)
         let key = ChatLoomTextBubble.color(theme.selectedColor)
         if let cached = tagImages, cached.source == template, let image = cached.images[key] { return image }
         var images = tagImages?.source == template ? tagImages?.images ?? [:] : [:]

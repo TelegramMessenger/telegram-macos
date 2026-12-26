@@ -11,7 +11,6 @@ final class ProfileBusinessRowTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        LinkHooks.install(LinkHooks(callbackLink: { link, _ in link }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { link, _ in link }))
     }
 
     func testLocationAddressHoursAndCardWidthAlignment() {
@@ -49,7 +48,7 @@ final class ProfileBusinessRowTests: XCTestCase {
 
         let wide = CGSize(width: 800, height: 50)
         let about = TextAndLabelItem(wide, stableId: "about", label: "About", copyMenuText: "Copy", text: "Bot information", context: nil, viewType: .singleItem, profileStyle: true)
-        let action = PeerInfoActionRowItem(wide, stableId: "add", name: "Add To Group", nameColor: theme.colors.accent, viewType: .singleItem)
+        let action = PeerInfoActionRowItem(wide, stableId: "add", role: ["title": "Add To Group", "tone": "accent"], viewType: .singleItem)
         let footer = PeerInfoSectionTextItem.make(wide, stableId: "footer", text: "Bot description", viewType: .textBottomItem)
         XCTAssertEqual(action.blockWidth, 600)
         for item in [action as PeerInfoRowItem, footer] {

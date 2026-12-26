@@ -9,7 +9,7 @@ final class NamedIconsTests: XCTestCase {
         defer { LoomImageNames.named = before }
         LoomImageNames.named = { LoomImage(named: $0) }
         XCTAssertNil(LoomImageNames.named("Icon_Quote"), "the test starts without the app's pictures")
-        StartTheme.install { .standart }
+        StartTheme.install()
         for name in ["Icon_Quote", "Icon_Small_Chevron_Down", "Icon_Rating_Crown"] {
             XCTAssertNotNil(LoomImageNames.named(name), name)
         }

@@ -19,13 +19,9 @@ final class ThemeDumpTests: XCTestCase {
 
     func testWriteEveryColorAndIcon() throws {
         guard let path = ProcessInfo.processInfo.environment["THEME_DUMP"] else { throw XCTSkip("THEME_DUMP names no file") }
-        let scale = System.backingScale, spare = try XCTUnwrap(TelegramVectorIcons.image(named: "Icon_SearchField"))
+        let scale = System.backingScale
         defer { System.updateScaleFactor(scale) }
-        var spared = Set<String>(), colors = 0, icons = 0
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { name in
-            spared.insert(name.rawValue)
-            return spare
-        }, liteMode: { .standart }))
+        var colors = 0, icons = 0
         #if canImport(CoreGraphics)
         let drawsIcons = true
         #else
@@ -61,7 +57,7 @@ final class ThemeDumpTests: XCTestCase {
                 }
             }
         }
-        try write(["kind": "end", "colors": colors, "icons": icons, "spare": spared.sorted()])
+        try write(["kind": "end", "colors": colors, "icons": icons, "spare": TelegramThemeImage.allCases.map(\.rawValue).filter { TelegramVectorIcons.table?.contains($0) != true }.sorted()])
         try file.write(to: URL(fileURLWithPath: path))
     }
 

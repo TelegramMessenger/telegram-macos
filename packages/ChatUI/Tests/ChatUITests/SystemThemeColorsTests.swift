@@ -23,12 +23,7 @@ private final class SwitchedAppearance: PlatformAppearanceSource {
     }
 }
 
-final class SystemThemeColorsTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class SystemThemeColorsTests: ChatUITestCase {
     func testSignalCoalescingDeduplicationDisposalAndAppearance() {
         let center = NotificationCenter(), colorsChanged = Platform.current.application.notification(.didChangeSystemColors)
         var current = systemPalette.withAccentColor(PaletteAccentColor(PlatformColor(0xff0000)))

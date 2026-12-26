@@ -98,8 +98,7 @@ private func installIsolatedServiceLogs() {
 }
 
 private func installLockdownDialogsHooks() {
-    var hooks = AppHooks.lockdownDialogs
-    hooks.startRadialDust = { panel, host, originView, origin, backdrop, prepareFallback, done in
+    LockdownDialogsHooks.startRadialDust = { panel, host, originView, origin, backdrop, prepareFallback, done in
         guard let panel = panel.appKitView, let host = host.appKitView, let originView = originView.appKitView, let backdrop = backdrop.appKitView else { done(); return {} }
         let effect = RadialDustView(panel: panel, host: host, originView: originView, origin: origin, prepareFallback: prepareFallback)
         effect.start(backdrop: backdrop, completion: done)
@@ -107,7 +106,6 @@ private func installLockdownDialogsHooks() {
             effect.cancel()
         }
     }
-    LockdownDialogsHooks.install(hooks)
 }
 
 func installLottieRenderHooks() {

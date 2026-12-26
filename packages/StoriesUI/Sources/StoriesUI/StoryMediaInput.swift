@@ -3,41 +3,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 
-public typealias StoryMediaData = (
-    key: String,
-    close: () -> Void,
-    peer: Signal<EnginePeer?, NoError>,
-    pin: ([Int32]) -> Signal<Never, UpdatePinnedToTopStoriesError>,
-    archive: ([Int32: EngineStoryItem], Bool) -> Signal<Never, UpdateStoriesArePinnedError>,
-    delete: ([Int32]) -> Signal<Never, DeleteStoriesError>,
-    addFolder: (PeerStoryListContext, String, [EngineStoryItem], @escaping (Int64?) -> Void) -> Disposable,
-    renameFolder: (PeerStoryListContext, Int64, String, @escaping (Bool) -> Void) -> Disposable,
-    removeFolder: (PeerStoryListContext, Int64, @escaping (Bool) -> Void) -> Disposable,
-    updateFolder: (PeerStoryListContext, Int64, [EngineStoryItem], [Int32], @escaping (Bool) -> Void) -> Disposable,
-    reorder: (PeerStoryListContext, [Int64], @escaping (Bool) -> Void) -> Disposable,
-    previews: () -> Signal<(peer: PeerReference, [(folder: StoryListContext.State.Folder, item: EngineStoryItem?)]), NoError>,
-    folder: (Int64) -> PeerStoryListContext
-)
-
-public struct StoryMediaInput {
-    public let peerId: PeerId
-    public let archived: Bool
-    public let panel: Signal<Value, NoError>
-    public let bar: Signal<Value, NoError>
-    public let albums: Signal<Value, NoError>
-    public let grid: Signal<(LoomRecord, [StoryListContextState.Item], PeerReference?, Set<Int32>), NoError>
-    public let tiles: StoryImageBindings
-    public let pending: Signal<Value, NoError>
-    public let setPinned: ([Int32], [Int32], @escaping () -> Void) -> Void
-    public let archiveSelected: (@escaping () -> Void) -> Void
-    public let deleteToken: () -> String?
-    public let deleteSelection: ([Int32], String) -> Void
-    public let mutationToken: () -> String?
-    public let deleteAlbum: (Int64, String) -> Void
-    public let reorderAlbums: (Int64, Int64) -> Void
-    public let storyAction: (String, String, @escaping () -> Void) -> Void
-    public let list: () -> StoryListContext?
-
+enum StoryMediaInput {
     enum Collection {
         case all(selected: Bool)
         case album(id: Int64, title: String, selected: Bool)

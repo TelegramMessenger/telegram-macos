@@ -18,7 +18,6 @@ final class ChatTopicSeparatorTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        TelegramUtilsHooks.install(.init(isLite: { _ in false }))
     }
 
     func testDateHoverCounterAndThreadInsets() throws {
@@ -51,8 +50,9 @@ final class ChatTopicSeparatorTests: XCTestCase {
 extension ChatHistoryMediaModeTests {
     func testDrawnTopicKeepsOnePressTargetAndServiceRowsNeverMountViews() throws {
         UITestBootstrap.install()
-        TelegramUtilsHooks.install(.init(isLite: { _ in false }))
-        let context = try sharedCardAccount()
+        let context = try sharedCardAccount(), revisions = LoomLiveRevisions()
+        LoomScreenSource.liveDocuments = (revisions, { _, _ in })
+        defer { LoomScreenSource.liveDocuments = nil }
         let interaction = ChatInteraction(chatLocation: .peer(PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(811))), context: context, mode: .history)
         var opened: [Int64] = []
         interaction.updateChatLocationThread = { if let id = $0 { opened.append(id) } }
@@ -91,5 +91,13 @@ extension ChatHistoryMediaModeTests {
         publish([handoff], width: 300, settled: true)
         XCTAssertTrue(press(handoff, "Handoff") && opened == [17, 23])
         XCTAssertTrue(list.performDrawnService(.topic, item: handoff) && !list.performDrawnService(.datePill, item: handoff) && opened == [17, 23, 23])
+        var edited = list.view.runtime.document
+        edited.title = "Edited"
+        revisions.publish(id: "chat.history.list.drawn", document: edited)
+        let deadline = Date(timeIntervalSinceNow: 5)
+        while list.view.runtime.document != edited, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        XCTAssertEqual(list.view.runtime.document.title, "Edited")
+        XCTAssertNotNil(list.drawnRows.registration(for: list.key(for: handoff)))
+        XCTAssertTrue(press(handoff, "Handoff") && opened == [17, 23, 23, 23])
     }
 }

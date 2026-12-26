@@ -1,6 +1,5 @@
 import Foundation
 import ChatCore
-import ChatDrawnRows
 import LoomCore
 import LoomUI
 import ChatHistoryModel
@@ -94,7 +93,7 @@ extension ChatCompactChrome {
                 let (fill, blur): (PlatformColor?, PlatformColor?)
                 if let styleColor {
                     (fill, blur) = (styleColor, nil)
-                } else if !TelegramUtilsHooks.shared.isLite(.blur) && presentation.shouldBlurService {
+                } else if !isLite(.blur) && presentation.shouldBlurService {
                     (fill, blur) = (nil, presentation.blurServiceColor)
                 } else {
                     (fill, blur) = (presentation.hasWallpaper ? presentation.chatServiceItemColor : presentation.colors.grayForeground, nil)

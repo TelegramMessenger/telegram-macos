@@ -2,11 +2,9 @@ import AppAnalytics
 import AuthUI
 import ChatCore
 import ChatModeTypes
-import FeatureNavigation
 import HiddenChats
 import Foundation
 import InputDataUI
-import InstantPageUI
 import LockdownDialogs
 import LockdownMode
 import LoomUI
@@ -17,7 +15,6 @@ import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramLinks
-import TelegramMedia
 import TelegramUtils
 import WebAppUI
 
@@ -61,51 +58,23 @@ public struct AppLinks {
     }
 }
 
-extension inAppLink: ChatHistoryInAppLinkValue {
-    public var chatHistoryInAppLink: ChatHistoryInAppLink {
-        switch self {
-        case let .external(url, confirm): return .external(link: url, confirm)
-        case let .followResolvedName(url, username, postId, forceProfile, context, action, callback):
-            return .followResolvedName(link: url, username: username, postId: postId, forceProfile: forceProfile, context: context, action: action, callback: callback)
-        case let .botInvite(url, _, _, _): return .botInvite(link: url)
-        case let .joinchat(url, _, _, _): return .joinchat(link: url)
-        case let .wallpaper(url, context, preview): return .wallpaper(link: url, context: context, preview: preview)
-        case let .theme(url, _, _), let .instantView(url, _, _): return .preview(link: url)
-        case .comments: return .comments
-        case .folder: return .folder
-        case .story: return .story
-        case .boost: return .boost
-        default: return .other
-        }
-    }
-}
-
 public func installLinks(_ links: AppLinks) {
     AppLinks.install(links)
-    LinkHooks.install(LinkHooks(callbackLink: inAppLink.callback, openExternalLink: { execute(inapp: .external(link: $0, $1)) }, markdownLink: { contents in
-        inApp(for: contents.nsstring, context: AppLinks.shared.current, openInfo: { peerId, _, _, _ in AppLinks.shared.current?.pushChat(peerId) })
-    }, externalLink: inAppLink.external, copiedLinkURL: { value in
-        switch value as? inAppLink {
-        case .code, .hashtag, .callback, nil: return nil
-        case let link?: return link.link
-        }
-    }))
-    installChatLinks()
+    LinkHooks.openExternalLink = { execute(inapp: .external(link: $0, $1)) }
+    LinkHooks.makeLink = { address, isMarkdown in
+        guard isMarkdown else { return inAppLink.external(link: address, false) }
+        return inApp(for: address.nsstring, context: AppLinks.shared.current, openInfo: { peerId, _, _, _ in AppLinks.shared.current?.pushChat(peerId) })
+    }
+    inAppLink.execute = { execute(inapp: $0, analyticsContext: $1) }
+    inAppLink.executeTracked = executeTrackedFeedMessageLink
+    inAppLink.walletLink = { url, parsed, context in
+        guard let wallet = AppLinks.shared.wallet, let context = context as? any AppAccountContext else { return nil }
+        let source = normalizedTelegramLinkQuery(url)
+        if wallet.connects(source, context) { return .callback(source) { wallet.connect($0, context) } }
+        if case let .tonTransfer(link, _) = parsed, !wallet.transfers(link) { return .nothing }
+        return nil
+    }
     installLinkActions()
-}
-
-private func installChatLinks() {
-    ChatHistoryLink.peerInfoLink = inAppLink.peerInfo
-    ChatHistoryLink.followResolvedNameLink = { inAppLink.followResolvedName(link: $0, username: $1, postId: $2, forceProfile: $3, context: $4 as! any AppAccountContext, action: $5, callback: $6) }
-    ChatHistoryLink.botCommand = inAppLink.botCommand
-    ChatHistoryLink.code = inAppLink.code
-    ChatHistoryLink.hashtag = inAppLink.hashtag
-    ChatHistoryLink.externalLink = inAppLink.external
-    ChatHistoryLink.giftLink = { inAppLink.gift(link: $0, slug: $1, context: $2 as! any AppAccountContext) }
-    ChatHistoryLink.inAppLink = { inApp(for: $0, context: $1 as? any AppAccountContext, peerId: $2, messageId: $3, openInfo: $4, hashtag: $5, command: $6, applyProxy: $7, confirm: $8) }
-    ChatHistoryLink.executeLink = { execute(inapp: $0 as! inAppLink, analyticsContext: $1) }
-    ChatHistoryLink.executeTrackedMessageLink = { executeTrackedFeedMessageLink($0, report: $1) }
-    ChatHistoryLink.detectedLinks = { detectedLinkValues(in: $0, type: $1, onlyInApp: $2, context: $3 as? any AppAccountContext, openInfo: $4, hashtag: $5, command: $6, applyProxy: $7, dotInMention: $8) }
 }
 
 private func installLinkActions() {
@@ -116,7 +85,7 @@ private func installLinkActions() {
         let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin)
         let presentation = current.beginPresentation()
         defer { presentation.end() }
-        let parsed = ChatHistoryLink.inApp(for: link.nsstring, context: context, openInfo: { peerId, toChat, messageId, initialAction in
+        let parsed = inApp(for: link.nsstring, context: context, openInfo: { peerId, toChat, messageId, initialAction in
             let destination = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: current)
             let presentation = destination.beginPresentation()
             defer { presentation.end() }
@@ -127,19 +96,14 @@ private func installLinkActions() {
             }
             context.window.makeKeyAndOrderFront(nil)
         }, confirm: false)
-        ChatHistoryLink.execute(inapp: parsed, analyticsContext: current)
-        if case .external = parsed.chatHistoryInAppLink { return false }
+        parsed.open(analyticsContext: current)
+        if case .external = parsed { return false }
         return true
     }
     AppHooks.register(.browserClassifyLink, or: .other) { context, url in
         if AppLinks.shared.wallet?.isConnect(normalizedTelegramLinkQuery(url)) == true { return .tonConnect }
-        switch inApp(for: url.nsstring, context: context) {
-        case .external: return .external
-        case .shareUrl: return .shareUrl
-        case let .tonsite(link, _): return .tonsite(link)
-        case .instantView: return .instantView
-        default: return .other
-        }
+        if case let .route(.tonsite(link), _, _) = inApp(for: url.nsstring, context: context) { return .tonsite(link) }
+        return .other
     }
     AppHooks.register(.browserOpenLink, or: ()) { context, input in
         let (url, window, confirm, navigatedAway) = input
@@ -182,12 +146,6 @@ private func installLinkActions() {
         }
         AppActions.perform(.browserOpenLink, context, (url, window, false, navigatedAway))
     }
-    AppHooks.register(.browserResolveInstantView, or: .single(nil)) { context, url in
-        resolveInstantViewUrl(account: context.account, url: url) |> map { result in
-            if case let .instantView(_, webPage, _) = result { return webPage }
-            return nil
-        }
-    }
     AppHooks.register(.instantPageOpenUrl, or: ()) { context, input in
         let (url, webpageId, progress, setDisposable) = input
         setDisposable(nil)
@@ -223,7 +181,7 @@ public func applyExternalProxy(_ server: ProxyServerSettings, accountManager: Ac
 }
 
 public extension AppAccountContext {
-    func openLink(_ url: String, window: PlatformWindow? = nil, confirm: Bool = false, focuses: Bool = false, openInfo: LinkPeerCallback? = nil, completed: @escaping (Bool) -> Void = { _ in }, analyticsContext: AnalyticsContext? = nil) {
+    func openLink(_ url: String, window: PlatformWindow? = nil, confirm: Bool = false, focuses: Bool = false, openInfo: LinkPeerOpener? = nil, completed: @escaping (Bool) -> Void = { _ in }, analyticsContext: AnalyticsContext? = nil) {
         execute(inapp: inApp(for: url.nsstring, context: self, openInfo: openInfo ?? { peerId, toChat, messageId, action in
             toChat || messageId != nil || action != nil ? self.pushChat(peerId, focus: .init(messageId: messageId), action: action) : self.openProfile(peerId)
             if focuses { self.window.makeKeyAndOrderFront(nil) }

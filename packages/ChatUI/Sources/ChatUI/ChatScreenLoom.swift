@@ -33,7 +33,7 @@ final class ChatScreenLoomHost {
     private var skinObserver: NSObjectProtocol?
 
     init?(context: any AccountContextProtocol, frame: NSRect, chatTheme: TelegramPresentationTheme, page: LoomScreenController?) {
-        let environment = (context as? LoomUIContextProviding)?.loomUI ?? InputDataUIHooks.shared.loomEnvironment(chatTheme) ?? LoomUIEnvironment {
+        let environment = (context as? LoomUIContextProviding)?.loomUI ?? InputDataUIHooks.loomEnvironment(chatTheme) ?? LoomUIEnvironment {
             LoomUIContext(theme: chatTheme.colors.isDark ? .dark : .light, localize: _NSLocalizedString)
         }
         let wallpaper = ChatScreenWallpaper.make(.plain, background: chatTheme.colors.background, isDark: chatTheme.colors.isDark, pattern: { _ in "" })

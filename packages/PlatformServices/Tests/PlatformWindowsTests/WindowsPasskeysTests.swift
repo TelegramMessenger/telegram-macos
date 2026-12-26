@@ -4,24 +4,6 @@ import PlatformWindows
 import XCTest
 
 final class WindowsPasskeysTests: XCTestCase {
-    private final class FakeWindow: PlatformWindow {
-        let isKeyWindow = true
-        let canBecomeKey = true
-        let windowNumber = 7
-        let backingScaleFactor: CGFloat = 1
-        let visibleScreenFrame: CGRect? = nil
-        let contentHost: PlatformHost? = nil
-        let pointerLocation: CGPoint = .zero
-        let frame: CGRect = .zero
-        let isExposed = true
-        func hasFocus(in host: PlatformHost) -> Bool { false }
-        func orderFrontRegardless() {}
-        func setCaptureExclusion(_ rect: CGRect?) -> Bool { true }
-        func convertToScreen(_ rect: CGRect) -> CGRect { rect }
-        func convertFromScreen(_ rect: CGRect) -> CGRect { rect }
-        func host(at point: CGPoint) -> PlatformHost? { nil }
-    }
-
     private final class FakeHost: WindowsPasskeyHost {
         var isSupported = true
         var signsIn = true
@@ -53,7 +35,7 @@ final class WindowsPasskeysTests: XCTestCase {
     }
 
     private let host = FakeHost()
-    private let window = FakeWindow()
+    private let window = HeadlessWindow(number: 7)
     private var results: [String: [PlatformPasskeyAssertion?]] = [:]
     private var registered: [String: [Result<PlatformPasskeyRegistration, PlatformPasskeyError>]] = [:]
     private var observations: [PlatformObservation] = []
@@ -161,7 +143,7 @@ final class WindowsPasskeysTests: XCTestCase {
         var pending: [() -> Void] = []
         let passkeys = WindowsPasskeys(host: host, onMain: { pending.append($0) })
         var results: [PlatformPasskeyAssertion?] = []
-        var window: FakeWindow? = FakeWindow()
+        var window: HeadlessWindow? = HeadlessWindow(number: 7)
         passkeys.assert(relyingParty: "telegram.org", challenge: Data([1]), anchor: window) { results.append($0) }
         window = nil
         XCTAssertNil(window)
@@ -310,7 +292,7 @@ final class WindowsPasskeysTests: XCTestCase {
         var pending: [() -> Void] = []
         let passkeys = WindowsPasskeys(host: host, onMain: { pending.append($0) })
         var results: [Result<PlatformPasskeyRegistration, PlatformPasskeyError>] = []
-        var window: FakeWindow? = FakeWindow()
+        var window: HeadlessWindow? = HeadlessWindow(number: 7)
         observations.append(passkeys.register(request(), anchor: window!) { results.append($0) })
         window = nil
         while !pending.isEmpty { pending.removeFirst()() }

@@ -1,4 +1,4 @@
-import AIAssistantUI
+import ChatCore; import AIAssistantUI
 import AppWiring
 import AssistantStudio
 import AudioDecodeXPC

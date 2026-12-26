@@ -102,7 +102,7 @@ extension LoomAppDataAccountBackend {
                     .list(info.visible.map { item in
                         .record([
                             "id": .string(String(item.id.toInt64())),
-                            "title": .string(LoomTelegramReadHooks.current.peerDisplayTitle(item)),
+                            "title": .string(LoomTelegramReadHooks.peerDisplayTitle(item)),
                             "username": item.addressName.map(Value.string) ?? .null,
                             "created": .int(Self.creationDate(item)),
                         ])

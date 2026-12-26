@@ -37,11 +37,7 @@ enum LoomDebugEditor {
         telegramLoomUI.refresh()
         let themes = LoomEditorTools.themes.map { entry -> (name: String, theme: LoomTheme) in
             var theme = entry.theme
-            if let images = theme.images {
-                theme.images = { name in
-                    Thread.isMainThread ? images(name) : DispatchQueue.main.sync { images(name) }
-                }
-            }
+            theme.images = theme.images.map { images in { name in Thread.isMainThread ? images(name) : DispatchQueue.main.sync { images(name) } } }
             return (entry.name, theme)
         }
         let imageNames = LoomEditorTools.imageNames
@@ -51,43 +47,13 @@ enum LoomDebugEditor {
     }
 
     static func installLiveReload() {
-        LoomScreenSource.developmentResolver = { telegramLoomUI.resolver }
-        guard let root = checkoutRoot() else { return }
-        let prelude = root.appendingPathComponent(LoomPrelude.repositoryPath)
-        let families = root.appendingPathComponent(LoomPrelude.familiesRepositoryPath, isDirectory: true)
-        let catalog = root.appendingPathComponent(LoomTelegramLibraries.repositoryPath)
-        let libraries = LoomTelegramLibraries.registry()
-        libraries.declare(TelegramReadLibrary.declaration)
-        let registry = LoomLiveRegistry(root: root, prelude: LoomPrelude.telegram, preludePath: LoomPrelude.repositoryPath,
-                                        preludeFamiliesPath: LoomPrelude.familiesRepositoryPath, libraries: libraries, readPrelude: {
-            (try? String(contentsOf: prelude, encoding: .utf8)).map { LoomPrelude.expand(LoomPrelude.assemble($0, families: families)) }
-        }, librariesPath: LoomTelegramLibraries.repositoryPath, readLibraries: {
-            checkoutLibraries(catalog)
-        }, readStrings: {
-            checkoutStrings(root.appendingPathComponent("Telegram-Mac"))
-        })
-        LoomLiveRegistry.shared = registry
-        TelegramSkins.shared.observeCheckout(root.appendingPathComponent("skins/OfficialSkins", isDirectory: true))
+        guard let registry = LiveLoom.install(resolver: { telegramLoomUI.resolver }, strings: checkoutStrings) else { return }
+        TelegramSkins.shared.observeCheckout(registry.root.appendingPathComponent("skins/OfficialSkins", isDirectory: true))
         LoomLiveStubs.shared = LoomLiveStubs(registry: registry, screenID: { call in
             (call.origin as? NSView).flatMap(LoomScreenController.owner(of:))?.screenId
         }, report: { event, call in
             showStub(event, origin: call?.origin as? NSView)
         })
-        LoomScreenSource.liveDocuments = (registry.revisions, registry.register)
-        LoomScreenResolver.developmentPrelude = { registry.prelude }
-        LoomModalChromeLiveReload.install()
-    }
-
-    private static func checkoutLibraries(_ catalog: URL) -> LoomLibraries? {
-        guard let data = try? Data(contentsOf: catalog) else { return nil }
-        do {
-            let libraries = try LoomTelegramLibraries.registry(catalog: data)
-            libraries.declare(TelegramReadLibrary.declaration)
-            return libraries
-        } catch {
-            NSLog("Loom checkout %@: %@", LoomTelegramLibraries.repositoryPath, String(describing: error))
-            return nil
-        }
     }
 
     private static var lastStubToast: CFTimeInterval = 0
@@ -97,50 +63,29 @@ enum LoomDebugEditor {
         guard event.kind == .action || event.warning != nil else { return }
         DispatchQueue.main.async {
             let now = CACurrentMediaTime()
-            guard now - lastStubToast > 1.5 else { return }
-            let window: PlatformWindow? = origin?.window ?? NSApp.keyWindow ?? NSApp.mainWindow
-            guard let window else { return }
+            guard now - lastStubToast > 1.5, let window = origin?.window ?? NSApp.keyWindow ?? NSApp.mainWindow else { return }
             lastStubToast = now
             LoomAppUI.toast(event.line, for: window)
         }
-    }
-
-    private static func checkoutRoot() -> URL? {
-        if let path = ProcessInfo.processInfo.environment["TG_LOOM_SOURCE_ROOT"] {
-            return path.isEmpty ? nil : URL(fileURLWithPath: path, isDirectory: true)
-        }
-        for start in [URL(fileURLWithPath: #filePath).deletingLastPathComponent(), URL(fileURLWithPath: FileManager.default.currentDirectoryPath)] {
-            var candidate = start
-            while candidate.path != "/" {
-                if FileManager.default.fileExists(atPath: candidate.appendingPathComponent("packages/Loom/Package.swift").path) {
-                    return candidate
-                }
-                candidate.deleteLastPathComponent()
-            }
-        }
-        return nil
     }
 
     private static func checkoutStrings(_ root: URL) -> [String: [String: String]]? {
         guard let directories = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return nil }
         var edited: [String: [String: String]] = [:]
         for directory in directories where directory.pathExtension == "lproj" {
-            let language = directory.deletingPathExtension().lastPathComponent
-            let url = directory.appendingPathComponent("Localizable.strings")
+            let language = directory.deletingPathExtension().lastPathComponent, url = directory.appendingPathComponent("Localizable.strings")
             guard FileManager.default.fileExists(atPath: url.path) else { continue }
             if language == "en" {
                 guard let changes = reloadEnglishCatalog(from: url) else { return nil }
-                if !changes.isEmpty { edited[language] = changes }
+                edited[language] = changes.isEmpty ? nil : changes
                 continue
             }
-            let changes: [String: String]? = autoreleasepool {
-                guard let table = try? LoomDirectoryHost.loadCheckoutStrings(url) else { return nil }
-                let baseline = Bundle.main.url(forResource: "Localizable", withExtension: "strings", subdirectory: nil, localization: language)
-                    .map(LoomDirectoryHost.loadStrings) ?? [:]
-                return table.filter { baseline[$0.key] != $0.value }
+            autoreleasepool {
+                guard let table = try? LoomDirectoryHost.loadCheckoutStrings(url) else { return }
+                let baseline = Bundle.main.url(forResource: "Localizable", withExtension: "strings", subdirectory: nil, localization: language).map(LoomDirectoryHost.loadStrings) ?? [:]
+                let changes = table.filter { baseline[$0.key] != $0.value }
+                edited[language] = changes.isEmpty ? nil : changes
             }
-            guard let changes else { continue }
-            if !changes.isEmpty { edited[language] = changes }
         }
         return edited
     }
@@ -148,19 +93,13 @@ enum LoomDebugEditor {
     static func checkoutLocalization(_ key: String) -> String? {
         guard let registry = LoomLiveRegistry.shared else { return nil }
         let language = appCurrentLanguage
-        if let edited = registry.localized(key, language: language.primaryLanguage.languageCode) { return edited }
-        if let secondary = language.secondaryLanguage, let edited = registry.localized(key, language: secondary.languageCode) { return edited }
-        return nil
+        return registry.localized(key, language: language.primaryLanguage.languageCode) ?? language.secondaryLanguage.flatMap { registry.localized(key, language: $0.languageCode) }
     }
 
     static func install() {
-        LoomDemoBrowser.extendConfiguration = { config in
-            config.demoTools?.agent = { agentTools }
-        }
+        LoomDemoBrowser.extendConfiguration = { $0.demoTools?.agent = { agentTools } }
         LoomDemoBrowser.checkoutSource = { LoomLiveRegistry.shared?.checkoutSource(for: $0) }
-        LoomEditorView.openAssistantWithContext = { editor, target in
-            openFloatingAssistant(for: editor, target: target)
-        }
+        LoomEditorView.openAssistantWithContext = openFloatingAssistant
         AIFloatingAssistant.contextTargetAdapter = { _, dropTarget in
             guard let window = dropTarget.window,
                   let editor = editorView(in: window) else {
@@ -228,10 +167,7 @@ enum LoomDebugEditor {
     }
 
     private static func editorView(in window: NSWindow) -> LoomEditorView? {
-        if let browser = window.contentView as? LoomEditorBrowserView {
-            return browser.editor
-        }
-        return window.contentView as? LoomEditorView
+        window.contentView as? LoomEditorView
     }
 
     static func resetOverrides() {
@@ -272,11 +208,9 @@ enum LoomDebugEditor {
                 LoomEditorWindow.present(config)
             } else {
                 let page = LoomGalleryPage(id: id ?? title, section: "", title: title, summary: "", source: source)
-                if page.isMessageFinder {
-                    LoomEditorWindow.present(LoomGallery.configuration(page, context: telegramLoomUI.refresh(), prelude: telegramLoomUI.resolver.effectivePrelude, completion: LoomEditorTools.completion, themes: LoomEditorTools.themes))
-                } else {
-                    LoomEditorWindow.present(LoomEditorConfiguration(title: title, source: source, context: telegramLoomUI.refresh(), prelude: telegramLoomUI.resolver.effectivePrelude, completion: LoomEditorTools.completion, themes: LoomEditorTools.themes))
-                }
+                let context = telegramLoomUI.refresh(), prelude = telegramLoomUI.resolver.effectivePrelude, completion = LoomEditorTools.completion, themes = LoomEditorTools.themes
+                LoomEditorWindow.present(page.isMessageFinder ? LoomGallery.configuration(page, context: context, prelude: prelude, completion: completion, themes: themes)
+                    : LoomEditorConfiguration(title: title, source: source, context: context, prelude: prelude, completion: completion, themes: themes))
             }
         }
         return LoomAgentTools(host: host)

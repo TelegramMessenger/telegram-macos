@@ -331,7 +331,7 @@ extension ChatServiceContent {
                 let linkStart = composer.length
                 composer.append(string: L.channel.eventLogOriginalMessage, color: grayTextColor, font: .medium(.text))
                 let linkRange = NSRange(location: linkStart, length: composer.length - linkStart)
-                composer.add(link: LinkHooks.shared.callbackLink("", { [weak chatInteraction] _ in
+                composer.add(link: inAppLink.callback("", { [weak chatInteraction] _ in
                     chatInteraction?.focusMessageId(nil, .init(messageId: originalMessageId, string: nil), .CenterEmpty)
                 }), for: linkRange, color: grayTextColor)
                 break

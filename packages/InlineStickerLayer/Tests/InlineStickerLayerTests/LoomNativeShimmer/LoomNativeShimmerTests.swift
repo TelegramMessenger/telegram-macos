@@ -16,10 +16,9 @@ final class LoomNativeShimmerTests: XCTestCase {
     }
 
     func testTheLayersFollowTheThemeOfTheApp() {
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(size: CGSize(width: 16, height: 16)) }, liteMode: { .standart }))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init(), liquidGlass: false), animated: false)
         var app = LoomTheme.dark
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { preconditionFailure() }, loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: app, localize: { $0 }) } }))
+        InputDataUIHooks.install(mainWindow: { preconditionFailure() }, loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: app, localize: { $0 }) } })
         let layer = StickerShimmer(), size = CGSize(width: 60, height: 40)
         XCTAssertEqual(layer.host?.theme.isDark, true)
         app = .light

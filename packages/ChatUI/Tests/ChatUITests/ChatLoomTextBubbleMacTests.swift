@@ -2,7 +2,7 @@ import AppKit
 import LoomCore
 import LoomUI
 import XCTest
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 @testable import ChatUI
 
 extension ChatLoomTextBubbleTests {

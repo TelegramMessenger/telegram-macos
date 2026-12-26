@@ -588,7 +588,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
 
     private static func hasDownloadsSignal(context: any AccountContextProtocol) -> Signal<Bool, NoError> {
         let visibility = HiddenChatsContext.context(for: context.account).visibility
-        let hasRecent = combineLatest(context.engine.chatListDownloads(), visibility) |> map { items, visibility in
+        let hasRecent = combineLatest(context.engine.recentDownloadSnapshot(), visibility) |> map { items, visibility in
             items.contains { visibility.isVisible($0.message) }
         }
         let hasDownloading = combineLatest((accountFetchManager(for: context) as! FetchManagerImpl).entriesSummary, visibility) |> map { entries, visibility in
@@ -883,7 +883,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                         }
                     })
                 }
-                contents.openExternalLink = { LinkHooks.shared.openExternalLink($0, true) }
+                contents.openExternalLink = { LinkHooks.openExternalLink($0, true) }
                 if let controller = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(context.peerId.toInt64())), "additional": .bool(true)], native: ["contents": contents]) as? LoomScreenController {
                     navigation.push(controller, !instantSelection, clearStack: true)
                 }
@@ -922,9 +922,9 @@ public class PeerListSession<Context: AccountContextProtocol> {
         context.window.set(.All, nil, with: self, priority: .supreme) { [weak self] event in
             if let strongSelf = self, let window = strongSelf.window {
                 let navigation = strongSelf.context.bindings.rootNavigation()
-                if FeatureNavigationHooks.shared.isEmptyChatController(navigation.controller), strongSelf.searchSection == nil, !strongSelf.context.window.isEditingText, event.modifiers.isDisjoint(with: [.command, .shift, .control]) {
+                if FeatureNavigationHooks.isEmptyChatController(navigation.controller), strongSelf.searchSection == nil, !strongSelf.context.window.isEditingText, event.modifiers.isDisjoint(with: [.command, .shift, .control]) {
                     let printable = event.characters?.unicodeScalars.first.map { $0.value >= 0x20 && $0.value != 0x7F && !(0xF700...0xF8FF).contains($0.value) } ?? false
-                    if printable, !LoomModals.has(in: window), !LoomMenuPresenter.isShown, FeatureNavigationHooks.shared.emptyChatTakesTyping(navigation.controller) {
+                    if printable, !LoomModals.has(in: window), !LoomMenuPresenter.isShown, FeatureNavigationHooks.emptyChatTakesTyping(navigation.controller) {
                         return .invokeNext
                     }
                     switch strongSelf.mode {

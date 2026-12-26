@@ -1,13 +1,21 @@
 #pragma once
 
+#ifdef __APPLE__
 #include <mach/mach.h>
 #include <mach/mach_time.h>
 #include <mach/thread_policy.h>
 #include <pthread.h>
 #include <cstdint>
+#elif defined(_WIN32)
+#include <windows.h>
+#else
+#include <pthread.h>
+#include <sched.h>
+#endif
 
 namespace calls::audio {
 
+#ifdef __APPLE__
 inline bool configureAudioThread() {
     mach_timebase_info_data_t timebase{};
     if (mach_timebase_info(&timebase) != KERN_SUCCESS || !timebase.numer) return false;
@@ -27,5 +35,14 @@ inline bool audioThreadRealtime() {
     if (thread_info(pthread_mach_thread_np(pthread_self()), THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&info), &count) != KERN_SUCCESS) return false;
     return info.policy != POLICY_TIMESHARE;
 }
+#elif defined(_WIN32)
+inline bool configureAudioThread() { return SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL) != 0; }
+#else
+inline bool configureAudioThread() {
+    sched_param priority{};
+    priority.sched_priority = sched_get_priority_min(SCHED_RR) + 1;
+    return pthread_setschedparam(pthread_self(), SCHED_RR, &priority) == 0;
+}
+#endif
 
 }

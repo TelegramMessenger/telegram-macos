@@ -3,7 +3,7 @@ import Foundation
 import TelegramMedia
 import ChatCore
 import ColorPalette
-import ChatDrawnRows
+import ChatCompactRows
 import ChatHistoryModel
 import PlatformServices
 import HostedRows
@@ -17,64 +17,19 @@ import TelegramTheme
 import TelegramUtils
 
 private let installChatDrawnRowsHooksOnce: Void = {
-    var hooks = ChatDrawnRowsHooks()
-    hooks.isCompactMessageRow = ChatLoomHistoryList.isCompactMessageRow
-    hooks.makeWidgetControl = ChatDrawnWidgetControl.make
-    hooks.serviceMediaControl = ChatLoomDrawnService.mediaControl
-    hooks.reactionsPresentation = { item, frame, images in
-        guard let layout = ChatLoomDrawnReactions.layout(item) else { return nil }
-        return ChatLoomDrawnReactions.presentation(layout, frame: frame, images: images)
-    }
-    hooks.makeAvatarControl = ChatLoomInlineAvatarControl.init(item:owner:key:size:)
-    hooks.makeStickerPlayer = { owner, key in ChatLoomDrawnStickerPlayer(owner: owner, key: key) }
-    hooks.showSingleTimeMedia = showSingleTimeMedia
-    hooks.webpageStickerFile = ChatLoomDrawnWebpage.stickerFile(argument:host:)
-    hooks.webpageLiveVideo = { layout, kind, index in
-        switch kind {
-        case "live":
-            guard let media = layout as? WPMediaLayout, let image = media.media as? TelegramMediaImage, let video = image.video else { return nil }
-            return (video, media.parent, media.context, media.parameters, nil, false, nil)
-        case "video", "round":
-            guard let media = layout as? WPMediaLayout, let video = media.media as? TelegramMediaFile, video.isVideo || video.isAnimated else { return nil }
-            let parent = ChatLoomDrawnWebpageMedia.previewParent(media.parent)
-            let automatic = !LockdownContentPolicy.restrictsAutomaticMedia && (media.parameters?.automaticDownloadFunc(parent) ?? false)
-            return (video, parent, media.context, media.parameters, nil, automatic, media.parent.anyMedia as? TelegramMediaWebpage)
-        case "gvideo":
-            guard let article = layout as? WPArticleLayout, let group = article.groupLayout, let index, index < group.count,
-                  index < article.parameters.count, let video = group.messages[index].media.first as? TelegramMediaFile, video.isVideo || video.isAnimated else { return nil }
-            let parent = ChatLoomDrawnWebpageMedia.previewParent(article.parent.withUpdatedGroupingKey(group.messages[index].groupingKey))
-            let parameters = article.parameters[index]
-            let automatic = !LockdownContentPolicy.restrictsAutomaticMedia && parameters.automaticDownloadFunc(parent)
-            return (video, parent, article.context, parameters, group.position(at: index), automatic, article.parent.anyMedia as? TelegramMediaWebpage)
-        case "glive":
-            guard let article = layout as? WPArticleLayout, let group = article.groupLayout, let index, index < group.count,
-                  index < article.parameters.count, let image = group.messages[index].media.first as? TelegramMediaImage, let video = image.video else { return nil }
-            let parent = article.parent.withUpdatedGroupingKey(group.messages[index].groupingKey)
-            let parameters = article.parameters[index]
-            let automatic = !LockdownContentPolicy.restrictsAutomaticMedia && parameters.automaticDownloadFunc(parent)
-            return (video, parent, article.context, parameters, group.position(at: index), automatic, nil)
-        default:
-            return nil
-        }
-    }
-    hooks.cardMediaControl = ChatLoomDrawnActivityMedia.control(token:item:size:)
-    hooks.cardMediaLayer = { ChatLoomDrawnActivityMedia.layer(token: $0, item: $1) ?? ChatLoomDrawnActionMedia.layer(token: $0, item: $1) }
-    hooks.richDocumentMediaConfig = ChatLoomDrawnRichText.mediaConfig
-    hooks.isStickerLocationRow = { item in
-        guard let sticker = item as? ChatCompactStickerLocationRow else { return nil }
-        return (sticker.stamp.maxX, sticker.contentTop)
-    }
-    hooks.draggableVisual = ChatLoomDrawnRowActions.draggableVisual
-    hooks.fragmentAdMenuItem = ChatLoomDrawnRegionActions.fragmentAdMenuItem
-    hooks.activateRegionAnchor = ChatLoomDrawnRegionActions.activateAnchor
-    hooks.performRegion = ChatLoomDrawnRegionActions.perform
-    hooks.performVisual = { ChatLoomDrawnRowActions.visual($0, item: $1, owner: $2) }
-    hooks.showRegionMenu = ChatLoomDrawnRegionActions.showMenu
-    hooks.showReactionMenu = { item, frame, local, event, root in
-        guard let reaction = ChatLoomDrawnReactions.reaction(in: item, frame: frame, at: local) else { return false }
-        return ChatLoomDrawnReactions.showMenu(reaction, event: event, root: root)
-    }
-    hooks.quoteLookupLayout = { item, messageId in
+    ChatDrawnRowsHooks.isCompactMessageRow = ChatLoomHistoryList.isCompactMessageRow
+    ChatDrawnRowsHooks.makeWidgetControl = ChatDrawnWidgetControl.make
+    ChatDrawnRowsHooks.serviceMediaControl = ChatLoomDrawnService.mediaControl
+    ChatDrawnRowsHooks.makeAvatarControl = ChatLoomInlineAvatarControl.init(item:owner:key:size:)
+    ChatDrawnRowsHooks.makeStickerPlayer = { owner, key in ChatLoomDrawnStickerPlayer(owner: owner, key: key) }
+    ChatDrawnRowsHooks.showSingleTimeMedia = showSingleTimeMedia
+    ChatDrawnRowsHooks.draggableVisual = ChatLoomDrawnRowActions.draggableVisual
+    ChatDrawnRowsHooks.fragmentAdMenuItem = ChatLoomDrawnRegionActions.fragmentAdMenuItem
+    ChatDrawnRowsHooks.activateRegionAnchor = ChatLoomDrawnRegionActions.activateAnchor
+    ChatDrawnRowsHooks.performRegion = ChatLoomDrawnRegionActions.perform
+    ChatDrawnRowsHooks.performVisual = { ChatLoomDrawnRowActions.visual($0, item: $1, owner: $2) }
+    ChatDrawnRowsHooks.showRegionMenu = ChatLoomDrawnRegionActions.showMenu
+    ChatDrawnRowsHooks.quoteLookupLayout = { item, messageId in
         if let media = item as? ChatCompactMediaItem { return media.captionQuoteLayout(for: messageId) }
         if let grouped = item as? ChatCompactGroupedAudioItem { return grouped.captionQuoteLayout(for: messageId) }
         guard messageId == nil || item.message?.id == messageId else { return nil }
@@ -86,9 +41,20 @@ private let installChatDrawnRowsHooksOnce: Void = {
         }
         return text.body.map { .init($0) }
     }
-    hooks.performCardRegion = ChatLoomDrawnCard.perform(_:item:)
-    hooks.resourceIsLocal = { $0.actionsState.resourceIsLocal($1) }
-    ChatDrawnRowsHooks.shared = hooks
+    ChatDrawnRowsHooks.resourceIsLocal = { $0.actionsState.resourceIsLocal($1) }
+    ChatDrawnRowsHooks.chatMenuItems = { message, entry, textLayout, interaction in
+        chatMenuItems(for: message, entry: entry, textLayout: textLayout, chatInteraction: interaction)
+    }
+    ChatDrawnRowsHooks.activateSticker = { ChatLoomDrawnStickerActions.activate($0) }
+    ChatDrawnRowsHooks.makeReactionPeerMenuItem = { handler, peer, context, source, time, message, reaction, analyticsContext in
+        let artwork: ChatPeerMenuItem.Reaction = switch source {
+        case let .builtin(reaction): .builtin(reaction.staticIcon._parse())
+        case let .custom(fileId, file): .custom(fileId, file)
+        case let .stars(file): .custom(file.fileId.id, file)
+        }
+        return ChatPeerMenuItem(peer, context: context, artwork: artwork, reaction: reaction, time: time, message: message, analyticsContext: analyticsContext, open: handler)
+    }
+    Hosts.current.routeFocusedEvents(ChatCompactLoomWidgetItem.focusedEventRoute)
 }()
 
 func installChatDrawnRowsHooksIfNeeded() {
@@ -255,5 +221,21 @@ extension ChatLoomHistoryList {
             ChatSelectionCopyHeader($0, timeDifference: target.item.context.timeDifference, threadId: target.item.chatInteraction.chatLocation.threadId, cachedData: target.item.chatInteraction.presentation.cachedData)
         }
         return (.mixed(texts.map { .drawn($0) }), header)
+    }
+}
+
+extension ChatCompactCardGeometry {
+    static func poll(_ card: ChatCompactPollCard, rowWidth: CGFloat, isIncoming: Bool, chrome: Chrome, right: Row.Right, reply: ChatCompactReply? = nil, reactions: ChatReactionsLayout? = nil) -> Self? {
+        Self(rowWidth: rowWidth, isIncoming: isIncoming, chrome: chrome, content: card.contentSize, right: right, captionHeight: 0, reply: reply, reactions: reactions) { content, right in
+            card.forceRightLine(content, right: right)
+        }
+    }
+}
+
+extension ChatCompactThinkingLine {
+    static func observe(_ item: ChatCompactTextItem, key: Int, owner: ChatLoomDrawnRows, list: ChatLoomHistoryList) {
+        observe(stableId: item.stableId, key: key, owner: owner, list: list) { [weak list] in
+            (list?.item(for: key) as? ChatCompactTextItem)?.thinkingTick()
+        }
     }
 }

@@ -22,68 +22,22 @@ func bubbleTestEntry(_ message: Message) -> ChatHistoryEntry {
     .MessageEntry(message, message.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
 }
 
-struct PreviewInAppLink: ChatHistoryInAppLinkValue {
-    var link: String = ""
-    var chatHistoryInAppLink: ChatHistoryInAppLink { .other }
-}
-
-func installChatHistoryTestHooks(
-    mentionLink: @escaping (String) -> Any = { _ in "" },
-    inAppLink: @escaping () -> ChatHistoryInAppLinkValue = { fatalError() },
-    externalLink: @escaping (String) -> ChatHistoryInAppLinkValue = { _ in fatalError() },
-    detectLinks: @escaping (NSMutableAttributedString) -> Void = { _ in },
-    plainLink: @escaping (String) -> Any = { $0 },
-    forwardObject: @escaping () -> ChatHistoryForwardMessagesObject = { fatalError() }
-) {
-    ChatHistoryLink.peerInfoLink = { _, _, _, _, _, _ in plainLink("") }
-    ChatHistoryLink.followResolvedNameLink = { _, username, _, _, _, _, _ in mentionLink(username) }
-    ChatHistoryLink.botCommand = { command, _ in plainLink(command) }
-    ChatHistoryLink.code = { code, _ in plainLink(code) }
-    ChatHistoryLink.hashtag = { hashtag, _ in plainLink(hashtag) }
-    ChatHistoryLink.externalLink = { link, _ in externalLink(link) }
-    ChatHistoryLink.inAppLink = { _, _, _, _, _, _, _, _, _ in inAppLink() }
-    ChatHistoryLink.executeLink = { _, _ in }
-    var hooks = ChatHistoryUIHooks()
-    hooks.makeForwardMessagesObject = { _, _, _, _, _ in forwardObject() }
-    hooks.messageNewReactions = { _, _, _ in
+func installChatHistoryTestHooks(forwardObject: @escaping () -> ChatHistoryForwardMessagesObject = { fatalError() }) {
+    ChatHistoryUIHooks.makeForwardMessagesObject = { _, _, _, _, _ in forwardObject() }
+    ChatHistoryUIHooks.messageNewReactions = { _, _, _ in
         XCTFail("A preview reaction must not change the message")
         return []
     }
-    ChatHistoryUIHooks.install(hooks)
-    ChatHistoryLink.detectedLinks = { text, _, _, _, _, _, _, _, _ in
-        let detected = NSMutableAttributedString(string: text)
-        detectLinks(detected)
-        var found: [(range: NSRange, value: Any)] = []
-        detected.enumerateAttribute(.link, in: NSRange(location: 0, length: detected.length)) { value, range, _ in
-            if let value { found.append((range, value)) }
-        }
-        return found
-    }
-}
-
-private func detectPreviewLink(_ string: NSMutableAttributedString) {
-    let range = (string.string as NSString).range(of: "https://example.com/shoes")
-    guard range.location != NSNotFound else { return }
-    string.addAttribute(.link, value: NSObject(), range: range)
-    #if canImport(AppKit)
-    string.addAttribute(.foregroundColor, value: NSColor.systemBlue, range: range)
-    string.addAttribute(.cursor, value: NSCursor.pointingHand, range: range)
-    #endif
 }
 
 private var cachedCardAccount: MediaModeTestContext?
 extension ChatHistoryMediaModeTests {
-    func installLinkDetectingHooks() {
-        installChatHistoryTestHooks(detectLinks: detectPreviewLink)
-    }
-
     func installPreviewHooks() {
         TestImages.install("Icon_InlineBotWeb")
-        installChatHistoryTestHooks(inAppLink: { PreviewInAppLink() }, detectLinks: detectPreviewLink)
+        installChatHistoryTestHooks()
     }
 
     func sharedCardAccount() throws -> MediaModeTestContext {
-        TelegramUtilsHooks.install(.init(isLite: { _ in false }))
         if let cachedCardAccount { return cachedCardAccount }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

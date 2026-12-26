@@ -4,6 +4,7 @@ import io
 import os
 import re
 import runpy
+import shutil
 import socket
 import subprocess
 import sys
@@ -375,6 +376,29 @@ class EngineTests(FolderTests):
             with self.subTest(package.parent.name):
                 self.assertEqual(used - modules, set())
         self.assertGreater(found, 6)
+
+
+@unittest.skipUnless(sys.platform in ("linux", "win32") and shutil.which("swift"), "builds a package on Linux or Windows")
+class DependentTests(FolderTests):
+    def output(self):
+        return subprocess.run(["swift", "run", "--package-path", str(self.root), "App"], check=True, capture_output=True, encoding="utf-8").stdout.strip()
+
+    def test_a_changed_engine_module_rebuilds_what_uses_it(self):
+        setting = re.search(r'^    (\.unsafeFlags\(\[[^]]*"-disable-incremental-imports"].*\)),$', stage.manifest(), re.M).group(1)
+        self.put("Package.swift", f'''// swift-tools-version:6.0
+import PackageDescription
+let package = Package(name: "Rebuild", targets: [.target(name: "Engine", swiftSettings: [{setting}]), .executableTarget(name: "App", dependencies: ["Engine"])])
+'''.encode())
+        engine = "public struct Unused {}\npublic struct Peer {\n%s    public var name = \"%s\"\n    public init() {}\n}\n"
+        self.put("Sources/Engine/Engine.swift", (engine % ("", "old")).encode())
+        self.put("Sources/App/Text.swift", b"import Engine\nfunc text(_ peer: Peer) -> String { peer.name }\n")
+        self.put("Sources/App/main.swift", b"import Engine\nprint(text(Peer()))\n")
+        self.assertEqual(self.output(), "old")
+        kept = [path.read_bytes() for path in self.root.rglob("App*.priors")]
+        self.assertTrue(kept)
+        self.assertFalse(any(b"Unused" in data for data in kept))
+        self.put("Sources/Engine/Engine.swift", (engine % ("    public var id = 7\n", "new")).encode())
+        self.assertEqual(self.output(), "new")
 
 
 class SchemeTests(FolderTests):

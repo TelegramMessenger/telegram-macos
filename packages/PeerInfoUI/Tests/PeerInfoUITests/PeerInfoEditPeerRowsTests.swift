@@ -20,7 +20,7 @@ final class PeerInfoEditPeerRowsTests: XCTestCase {
     func testResetPhotoButtonKeepsItsLabelAndResetsOnce() {
         let user = testUser(id: 50, firstName: "Alicia", lastName: "Flores")
         var resets = 0
-        let item = PeerInfoActionRowItem(CGSize(width: 400, height: 42), stableId: "reset", name: "Reset Photo",
+        let item = PeerInfoActionRowItem(CGSize(width: 400, height: 42), stableId: "reset", role: ["title": "Reset Photo"],
                                           avatarPeer: user, viewType: .singleItem, action: { resets += 1 })
         XCTAssertEqual(item.avatarPeer?.id, user.id)
         XCTAssertEqual(item.accessibilityRole, .button)
@@ -33,8 +33,8 @@ final class PeerInfoEditPeerRowsTests: XCTestCase {
     func testDisabledRowRunsItsDisabledActionOnTap() {
         var actions = 0
         var disabled = 0
-        let enabled = PeerInfoActionRowItem(CGSize(width: 400, height: 40), stableId: 1, name: "On", viewType: .singleItem, action: { actions += 1 })
-        let off = PeerInfoActionRowItem(CGSize(width: 400, height: 40), stableId: 2, name: "Off", viewType: .singleItem, action: { actions += 1 }, enabled: false, disabledAction: { disabled += 1 })
+        let enabled = PeerInfoActionRowItem(CGSize(width: 400, height: 40), stableId: 1, role: ["title": "On"], viewType: .singleItem, action: { actions += 1 })
+        let off = PeerInfoActionRowItem(CGSize(width: 400, height: 40), stableId: 2, role: ["title": "Off", "enabled": false], viewType: .singleItem, action: { disabled += 1 })
         XCTAssertTrue(enabled.accessibilityPerformPress())
         XCTAssertTrue(off.accessibilityPerformPress())
         XCTAssertEqual(actions, 1)
@@ -42,18 +42,16 @@ final class PeerInfoEditPeerRowsTests: XCTestCase {
     }
 
     func testActionHeightsForDisabledAndLoadingRows() {
-        let variants: [(PeerInfoInteractedType, Bool)] = [(.next, false), (.loading, true)]
-        let actionRows = variants.map { type, enabled in
-            PeerInfoActionRowItem(CGSize(width: 420, height: 40), name: "A long title that truncates",
-                                  type: type, viewType: .modern(position: .single, insets: inner), enabled: enabled)
+        let actionRows = ["enabled": false, "loading": true].map { key, value in
+            PeerInfoActionRowItem(CGSize(width: 420, height: 40), role: ["title": "A long title that truncates", key: .bool(value)], viewType: .modern(position: .single, insets: inner))
         }
         for width: CGFloat in [420, 180] {
             actionRows.forEach { _ = $0.makeSize(width, oldWidth: $0.width) }
             for row in actionRows { XCTAssertEqual(row.height, inner.top + inner.bottom + TextSystem.singleLineHeight(for: .normal(.title))) }
         }
         for title in ["Short", "A very long action row title that truncates nicely", "مرحبا بالعالم الطويل جدا", "Profile 🎉🔥👨‍👩‍👧‍👦", ""] {
-            let modern = PeerInfoActionRowItem(CGSize(width: 220, height: 40), name: title, type: .nextContext("42"), viewType: .modern(position: .single, insets: inner))
-            let legacy = PeerInfoActionRowItem(CGSize(width: 220, height: 40), name: title, viewType: .legacy)
+            let modern = PeerInfoActionRowItem(CGSize(width: 220, height: 40), role: ["title": .string(title), "detail": "42"], viewType: .modern(position: .single, insets: inner))
+            let legacy = PeerInfoActionRowItem(CGSize(width: 220, height: 40), role: ["title": .string(title)], viewType: .legacy)
             XCTAssertEqual(modern.height, inner.top + inner.bottom + (title.isEmpty ? 0 : TextSystem.singleLineHeight(for: .normal(.title))), title)
             XCTAssertEqual(legacy.height, 40, title)
             XCTAssertEqual(modern.accessibilityLabel, title.isEmpty ? nil : title)

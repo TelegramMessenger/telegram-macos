@@ -121,7 +121,7 @@ public final class LoomAppMenu {
         let colors = menu.presentation
         let currentTheme = colors == theme.colors ? theme : theme.withUpdatedColors(colors)
         guard let document = LoomMenuDocument.document, let window = event.hostWindow ?? view.hostWindow,
-              let base = LoomAppMenuHooks.context?(currentTheme) ?? InputDataUIHooks.shared.loomEnvironment(currentTheme)?.refreshTheme() else {
+              let base = LoomAppMenuHooks.context?(currentTheme) ?? InputDataUIHooks.loomEnvironment(currentTheme)?.refreshTheme() else {
             LoomAppMenu.shown.removeAll { $0 === self }
             return
         }

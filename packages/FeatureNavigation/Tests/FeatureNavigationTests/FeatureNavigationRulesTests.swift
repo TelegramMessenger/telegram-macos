@@ -15,11 +15,10 @@ private func user(_ value: Int64, username: String?) -> TelegramUser {
 
 final class FeatureNavigationRulesTests: XCTestCase {
     func testUntilHooksAreInstalledLocationIsDisabledAndNothingIsModal() {
-        let hooks = FeatureNavigationHooks()
         var disabled = false
-        _ = hooks.requestUserLocation().start(next: { if case .disabled = $0 { disabled = true } })
+        _ = FeatureNavigationHooks.requestUserLocation().start(next: { if case .disabled = $0 { disabled = true } })
         XCTAssertTrue(disabled)
-        XCTAssertFalse(hooks.hasFeatureModal(.premiumBoarding, nil))
-        XCTAssertFalse(hooks.hasFeatureModal(.previewSender, nil))
+        XCTAssertFalse(FeatureNavigationHooks.hasFeatureModal(.premiumBoarding, nil))
+        XCTAssertFalse(FeatureNavigationHooks.hasFeatureModal(.previewSender, nil))
     }
 }

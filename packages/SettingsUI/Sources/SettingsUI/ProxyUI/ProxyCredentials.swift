@@ -150,7 +150,7 @@ public enum ProxyLoomScreens {
     }
 
     public static func edit(_ call: LoomCall, server: ProxyServerSettings?, imported: Bool) {
-        guard let list = connections(call), let environment = InputDataUIHooks.shared.loomEnvironment(theme) else { return }
+        guard let list = connections(call), let environment = InputDataUIHooks.loomEnvironment(theme) else { return }
         let native: [String: Any] = server.map { [imported ? "prefill" : "settings": $0] } ?? [:]
         guard let controller = LoomScreens.controller("proxy.edit", environment: environment, native: native) as? LoomScreenHost else { return }
         if let window = call.ownerScreen?.window, LoomSkinHost.present("proxy.edit", controller: controller, in: window) { return }

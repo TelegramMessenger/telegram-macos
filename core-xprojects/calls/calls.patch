@@ -92,3 +92,108 @@
  
      // Guard against sending nullptr to HMAC_Init_ex
      const auto* key_data = key.data();
+--- a/tgcalls/tgcalls/group/GroupInstanceCustomImpl.cpp
++++ b/tgcalls/tgcalls/group/GroupInstanceCustomImpl.cpp
+@@ -1,4 +1,4 @@
+-#if defined(WEBRTC_MAC) && __has_include("CallsRemoteAudio.hpp")
++#if __has_include("CallsRemoteAudio.hpp")
+ #include "CallsRemoteAudio.hpp"
+ #endif
+ #include "GroupInstanceCustomImpl.h"
+@@ -1288,7 +1288,7 @@
+         peerConnectionFactoryDeps.audio_encoder_factory =
+             CreateGroupAudioEncoderFactory(_dredFixedPacketLossPercent, _opusDnnWeights, true);
+         peerConnectionFactoryDeps.audio_decoder_factory = CreateGroupAudioDecoderFactory(_opusDnnWeights, true);
+-#if defined(WEBRTC_MAC) && __has_include("CallsRemoteAudio.hpp")
++#if __has_include("CallsRemoteAudio.hpp")
+         const bool sandboxAudio = calls::audio::enabled();
+         peerConnectionFactoryDeps.audio_decoder_factory = calls::audio::wrapFactory(peerConnectionFactoryDeps.audio_decoder_factory, sandboxAudio, _opusDnnWeights);
+         if (sandboxAudio) peerConnectionFactoryDeps.audio_mixer = calls::audio::makeMixer();
+--- a/tgcalls/tgcalls/group/GroupInstanceReferenceImpl.cpp
++++ b/tgcalls/tgcalls/group/GroupInstanceReferenceImpl.cpp
+@@ -1,4 +1,4 @@
+-#if defined(WEBRTC_MAC) && __has_include("CallsRemoteAudio.hpp")
++#if __has_include("CallsRemoteAudio.hpp")
+ #include "CallsRemoteAudio.hpp"
+ #endif
+ #include "group/GroupInstanceReferenceImpl.h"
+@@ -740,7 +740,7 @@
+         // Opus with the DRED weights (the decoders use them only with the receive trials on).
+         deps.audio_encoder_factory = CreateGroupAudioEncoderFactory(_dredFixedPacketLossPercent, _opusDnnWeights, false);
+         deps.audio_decoder_factory = CreateGroupAudioDecoderFactory(_opusDnnWeights, false);
+-#if defined(WEBRTC_MAC) && __has_include("CallsRemoteAudio.hpp")
++#if __has_include("CallsRemoteAudio.hpp")
+         const bool sandboxAudio = calls::audio::enabled();
+         deps.audio_decoder_factory = calls::audio::wrapFactory(deps.audio_decoder_factory, sandboxAudio, _opusDnnWeights);
+         if (sandboxAudio) deps.audio_mixer = calls::audio::makeMixer();
+--- a/tgcalls/tgcalls/platform/tdesktop/DesktopInterface.cpp
++++ b/tgcalls/tgcalls/platform/tdesktop/DesktopInterface.cpp
+@@ -7,6 +7,8 @@
+ #include "api/video_codecs/builtin_video_decoder_factory.h"
+ #include "pc/video_track_source_proxy.h"
+ 
++#include "CallsRemoteVideo.hpp"
++
+ #if TGCALLS_UWP_DESKTOP
+ #include "modules/video_coding/codecs/h264/win/h264_mf_factory.h"
+ #endif
+@@ -25,7 +27,7 @@
+ #if TGCALLS_UWP_DESKTOP
+ 	return std::make_unique<webrtc::H264MFDecoderFactory>();
+ #else
+-	return webrtc::CreateBuiltinVideoDecoderFactory();
++	return calls::video::wrapFactory(webrtc::CreateBuiltinVideoDecoderFactory(), calls::video::enabled());
+ #endif
+ }
+ 
+--- a/tgcalls/tgcalls/v2/InstanceV2CompatImpl.cpp
++++ b/tgcalls/tgcalls/v2/InstanceV2CompatImpl.cpp
+@@ -1,4 +1,4 @@
+-#if defined(WEBRTC_MAC) && __has_include("CallsRemoteAudio.hpp")
++#if __has_include("CallsRemoteAudio.hpp")
+ #include "CallsRemoteAudio.hpp"
+ #endif
+ #include "v2/InstanceV2CompatImpl.h"
+@@ -460,7 +460,7 @@
+ 
+         peerConnectionFactoryDependencies.audio_encoder_factory = webrtc::CreateAudioEncoderFactory<webrtc::AudioEncoderOpus>();
+         peerConnectionFactoryDependencies.audio_decoder_factory = webrtc::CreateAudioDecoderFactory<webrtc::AudioDecoderOpus>();
+-#if defined(WEBRTC_MAC) && __has_include("CallsRemoteAudio.hpp")
++#if __has_include("CallsRemoteAudio.hpp")
+         const bool sandboxAudio = calls::audio::enabled();
+         peerConnectionFactoryDependencies.audio_decoder_factory = calls::audio::wrapFactory(peerConnectionFactoryDependencies.audio_decoder_factory, sandboxAudio);
+         if (sandboxAudio) peerConnectionFactoryDependencies.audio_mixer = calls::audio::makeMixer();
+--- a/tgcalls/tgcalls/v2/InstanceV2Impl.cpp
++++ b/tgcalls/tgcalls/v2/InstanceV2Impl.cpp
+@@ -1,4 +1,4 @@
+-#if defined(WEBRTC_MAC) && __has_include("CallsRemoteAudio.hpp")
++#if __has_include("CallsRemoteAudio.hpp")
+ #include "CallsRemoteAudio.hpp"
+ #endif
+ #include "v2/InstanceV2Impl.h"
+@@ -1149,7 +1149,7 @@
+ 
+         peerConnectionFactoryDependencies.audio_encoder_factory = webrtc::CreateAudioEncoderFactory<webrtc::AudioEncoderOpus, webrtc::AudioEncoderL16>();
+         peerConnectionFactoryDependencies.audio_decoder_factory = webrtc::CreateAudioDecoderFactory<webrtc::AudioDecoderOpus, webrtc::AudioDecoderL16>();
+-#if defined(WEBRTC_MAC) && __has_include("CallsRemoteAudio.hpp")
++#if __has_include("CallsRemoteAudio.hpp")
+         const bool sandboxAudio = calls::audio::enabled();
+         peerConnectionFactoryDependencies.audio_decoder_factory = calls::audio::wrapFactory(peerConnectionFactoryDependencies.audio_decoder_factory, sandboxAudio);
+         if (sandboxAudio) peerConnectionFactoryDependencies.audio_mixer = calls::audio::makeMixer();
+--- a/tgcalls/tgcalls/v2/InstanceV2ReferenceImpl.cpp
++++ b/tgcalls/tgcalls/v2/InstanceV2ReferenceImpl.cpp
+@@ -1,4 +1,4 @@
+-#if defined(WEBRTC_MAC) && __has_include("CallsRemoteAudio.hpp")
++#if __has_include("CallsRemoteAudio.hpp")
+ #include "CallsRemoteAudio.hpp"
+ #endif
+ #include "v2/InstanceV2ReferenceImpl.h"
+@@ -564,7 +564,7 @@
+         peerConnectionFactoryDependencies.audio_encoder_factory = CreateP2PAudioEncoderFactory(_dred, _opusDnnWeights);
+         peerConnectionFactoryDependencies.audio_decoder_factory =
+             CreateGroupAudioDecoderFactory(_dred ? _opusDnnWeights : nullptr, false);
+-#if defined(WEBRTC_MAC) && __has_include("CallsRemoteAudio.hpp")
++#if __has_include("CallsRemoteAudio.hpp")
+         const bool sandboxAudio = calls::audio::enabled();
+         peerConnectionFactoryDependencies.audio_decoder_factory = calls::audio::wrapFactory(peerConnectionFactoryDependencies.audio_decoder_factory, sandboxAudio, _dred ? _opusDnnWeights : nullptr);
+         if (sandboxAudio) peerConnectionFactoryDependencies.audio_mixer = calls::audio::makeMixer();

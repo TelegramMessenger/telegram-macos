@@ -2,7 +2,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 
-package typealias EngineItem = TelegramEngine.EngineData.Item
+public typealias EngineItem = TelegramEngine.EngineData.Item
 func loomMessageCounterStartId(after cursorId: MessageId.Id?) -> MessageId.Id? {
     guard cursorId != .max else { return nil }
     return (cursorId ?? 0) + 1
@@ -46,7 +46,7 @@ extension TelegramEngine {
     func loomReadInitialChatList(filterPredicate: ChatListFilterPredicate?, count: Int) -> Signal<(ChatListView, ViewUpdateType), NoError>? {
         account.viewTracker?.tailChatListView(groupId: .root, filterPredicate: filterPredicate, count: count)
     }
-    func loomReadTailChatList(groupId: PeerGroupId, filterPredicate: ChatListFilterPredicate? = nil, count: Int) -> Signal<(ChatListView, ViewUpdateType), NoError> {
+    public func loomReadTailChatList(groupId: PeerGroupId, filterPredicate: ChatListFilterPredicate? = nil, count: Int) -> Signal<(ChatListView, ViewUpdateType), NoError> {
         account.viewTracker.tailChatListView(groupId: groupId, filterPredicate: filterPredicate, count: count)
     }
     func loomReadAroundChatList(groupId: PeerGroupId, filterPredicate: ChatListFilterPredicate?, index: ChatListIndex,

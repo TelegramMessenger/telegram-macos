@@ -4,7 +4,7 @@ import LoomCore
 import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors; import FoundationUtils
 import Postbox
 import TelegramCore
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 @testable import ChatUI
 
 final class ChatLoomDrawnRichTests: XCTestCase {

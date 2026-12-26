@@ -1,4 +1,4 @@
-import AppWiring
+import ChatCore; import AppWiring
 import ChatInputText
 import Foundation
 @testable import InputDataUI
@@ -12,16 +12,16 @@ final class LinkWiringTests: WiringTestCase {
     override func setUp() {
         super.setUp()
         installLinks(AppLinks(window: { [window] in window }))
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { [environment] _ in environment }, globalLinkExecutor: { globalLinkExecutor }))
+        InputDataUIHooks.install(mainWindow: { [window] in window }, loomEnvironment: { [environment] _ in environment }, globalLinkExecutor: { globalLinkExecutor })
     }
 
     func testEveryKindOfLinkHasItsMenuWords() throws {
         let context = try account(), links = globalLinkExecutor
         let cases: [(inAppLink, LinkType, String)] = [
             (.external(link: "https://example.org", false), .plain, "Link"), (.external(link: "a@example.org", false), .email, "Email"),
-            (.joinchat(link: "", "", context: context, callback: { _, _, _, _ in }), .inviteLink, "InviteLink"),
-            (.stickerPack(link: "", .emoji(.name("a")), context: context, peerId: nil), .emojiPack, "EmojiPack"),
-            (.stickerPack(link: "", .stickers(.name("a")), context: context, peerId: nil), .stickerPack, "StickerPack"),
+            (.route(.joinchat(link: "", ""), context), .inviteLink, "InviteLink"),
+            (.route(.stickerPack(link: "", .emoji("a"), peerId: nil), context), .emojiPack, "EmojiPack"),
+            (.route(.stickerPack(link: "", .stickers("a"), peerId: nil), context), .stickerPack, "StickerPack"),
             (.botCommand("", { _ in }), .command, "Command"), (.hashtag("", { _ in }), .hashtag, "Hashtag"), (.code("", { _ in }), .code, "Code"),
         ]
         for (link, type, words) in cases {

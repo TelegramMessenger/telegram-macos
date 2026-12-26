@@ -186,7 +186,6 @@ extension ChatHistoryMediaModeTests {
 
     func testAPreviewPlaysOnlyWhenItStaysOnTheScreen() throws {
         let context = try sharedCardAccount()
-        TelegramUtilsHooks.install(.init(isLite: { _ in false }))
         let vFile = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 51), resource: LocalFileMediaResource(fileId: 51), mimeType: "video/mp4", size: 1024, attributes: [.Video(duration: 3, size: PixelDimensions(width: 320, height: 240), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)])
         let vCfg = ChatLoomVisualPlayerConfig(source: ChatLoomVisualStore.playerPrefix + "51", file: vFile, reference: .standalone(media: vFile), postbox: context.account.postbox, corners: LoomImageOptions(), fill: false, protected: false)
         let staying = ChatLoomVisualPlayerLayer(store: ChatLoomVisualStore(owner: nil), config: vCfg), passing = ChatLoomVisualPlayerLayer(store: ChatLoomVisualStore(owner: nil), config: vCfg)

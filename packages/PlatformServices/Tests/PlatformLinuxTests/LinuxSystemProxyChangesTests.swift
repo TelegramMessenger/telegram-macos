@@ -28,10 +28,10 @@ final class LinuxSystemProxyChangesTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: settings) }
 
-    private func write(_ name: String, _ text: String) throws {
+    private func write(_ name: String, _ text: String, options: Data.WritingOptions = .atomic) throws {
         let file = settings.appendingPathComponent(name)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(text.utf8).write(to: file, options: .atomic)
+        try Data(text.utf8).write(to: file, options: options)
     }
 
     private func proxy(_ bus: PortalProxyBus?) -> LinuxSystemProxy {
@@ -50,8 +50,8 @@ final class LinuxSystemProxyChangesTests: XCTestCase {
 
     func testTheSettingsOfGnomeAndKDEAreFollowed() throws {
         try write("dconf/user", "one")
-        for name in ["dconf/user", "kioslaverc"] {
-            try reports(true, of: proxy(Bus())) { try write(name, "another") }
+        for (name, options) in [("dconf/user", .atomic), ("dconf/user", []), ("kioslaverc", .atomic), ("kioslaverc", [])] as [(String, Data.WritingOptions)] {
+            try reports(true, of: proxy(Bus())) { try write(name, options.isEmpty ? "third" : "another", options: options) }
         }
     }
 

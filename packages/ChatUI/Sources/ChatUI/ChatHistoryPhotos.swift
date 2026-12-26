@@ -1,5 +1,5 @@
 import ChatCore
-import ChatDrawnRows
+import ChatCompactRows
 import FoundationUtils
 import HostedRows
 import InputDataUI
@@ -44,7 +44,7 @@ final class ChatHistoryPhotos {
         pins.send("historyPhotos", [.record([
             "size": .double(metrics.avatarSize), "shift": .double(metrics.avatarShift),
             "lift": .double(ChatHistoryMetrics.bubbleRowMargins / 2 + metrics.avatarLift), "mirror": .bool(LoomView.interfaceRightToLeft),
-            "selecting": .bool(first.chatInteraction.presentation.isSelecting), "lite": .bool(TelegramUtilsHooks.shared.isLite(.animations))
+            "selecting": .bool(first.chatInteraction.presentation.isSelecting), "lite": .bool(isLite(.animations))
         ]), .list(rows(items, over: list))], .bool(pins.animatesChange))
     }
 

@@ -28,18 +28,19 @@ func presentGiftTransfer(
     let presentation = analyticsContext.beginPresentation()
     defer { withExtendedLifetime(presentation) {} }
     let avatars = LoomPeerAvatars.make(account: context.account, fallback: nil)
-    let destination = (StarsHooks.shared.restrictGiftResaleToStars ? nil : canExportDate).flatMap { _ in
+    let destination = (StarGift.UniqueGift.resaleOnlyForStars ? nil : canExportDate).flatMap { _ in
         AppActions.perform(.starsGiftTransferBlockchainOption, context, (window, gift, reference, giftsContext, analyticsContext)) ?? nil
     }
     guard let controller = LoomScreens.modal("stars.gift.transfer", context: context, state: [
         "destinationTitle": destination.map { .string($0.title) } ?? .null, "destinationIcon": destination.map { .string($0.icon) } ?? .null,
-        "exportDate": canExportDate.map { .int(Int($0)) } ?? .null
+        "exportDate": canExportDate.map { .int(Int($0)) } ?? .null,
+        "timeOffset": .int(Int(context.timestamp) - Int(Date().timeIntervalSince1970))
     ], native: ["images": avatars]) else { return }
     let screen = controller.screen
     screen.onPublish = { [weak window, weak screen] value in
         guard let screen else { return }
         if value == .string("blockchain") {
-            if let canExportDate, Date().timeIntervalSince1970 >= Double(canExportDate) { destination?.action() }
+            if let canExportDate, starGiftBlockchainTransferIsOpen(exportDate: canExportDate, now: context.timestamp) { destination?.action() }
             return
         }
         guard let id = Int64(value.text).map(EnginePeer.Id.init),

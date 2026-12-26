@@ -375,6 +375,14 @@ let package = Package(name: "Base", targets: [library])
         self.write("native/include/whole.c", "int first;\n")
         self.assertEqual(self.compiled_after(lambda: self.write("native/include/whole.c", "int second;\n")), ["Base", "Feature"])
 
+    def test_a_module_that_moves_to_another_package_is_compiled_again(self):
+        self.package("Rows", [target("Hits")])
+
+        def move():
+            shutil.rmtree(os.path.join(self.root, "packages/Rows"))
+            self.package("Chat", [target("Hits")])
+        self.assertEqual(self.compiled_after(move), ["Hits"])
+
     def test_an_excluded_header_compiles_the_module_again(self):
         self.package("Base", [target("Base", exclude=["data"])])
         self.write("packages/Base/Sources/Base/data/Icons.inc", "1\n")

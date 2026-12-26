@@ -19,8 +19,7 @@ private enum ShareFixtureState {
 }
 
 private class ShareTestView {
-    var frame = NSZeroRect
-    var bounds = NSZeroRect
+    var frame = NSZeroRect, bounds = NSZeroRect
     func addSubview(_ view: ShareTestView) {
         XCTAssertTrue(Thread.isMainThread)
         ShareFixtureState.onPresentation?()
@@ -73,9 +72,7 @@ private final class Logger {
     static func setSharedLogger(_ value: Logger) {}
     func log(_ category: String, _ message: String) { Self.messages.append(category + ": " + message) }
 }
-private enum System {
-    static func updateScaleFactor(_ value: CGFloat) {}
-}
+private enum System { static func updateScaleFactor(_ value: CGFloat) {} }
 private struct SharePlatform { struct Screen { let backingScaleFactor: CGFloat }; struct Screens { let main: Screen? }; let screens = Screens(main: nil) }
 private enum Platform { static let current = SharePlatform() }
 private enum Window { static func installLoomBridge() {} }
@@ -91,7 +88,10 @@ private struct LottieRenderPool { static let shared: Self? = nil; static func in
 private enum LottieRemoteHooks { static func makeRenderer(_ data: Data, color: Int?, fitzModifier: Int32?) -> Int? { nil } }
 private var makeLottieRenderer: ((Data, Int?, Int32?) -> Int?)?
 private func setEnglishCatalogCopyDirectory(_ url: URL?) {}
-private func installTelegramThemeHooks() {}
+private enum TelegramThemeHooks { static var platformImage: (Int) -> PlatformImage = PlatformImage.init }
+private struct PlatformImage { init(_ image: Int) {} }
+private enum LoomImageNames { static var named: ((String) -> Int?)? }
+private func shareNamedImage(_ name: String) -> Int? { nil }
 private func initializeAccountManagement() {}
 private func configureDatabaseDeviceKey() {}
 private struct ThemePaletteSettings { static let defaultTheme = ThemePaletteSettings() }

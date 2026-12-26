@@ -55,7 +55,7 @@ public enum TransferUniqueGiftHeader {
             "kind": .string(kind), "title": title.map(Value.string) ?? .null, "gift": gift.loomRecord,
             "peerId": toPeer.map { .string(String($0.id.toInt64())) } ?? .null, "isSelf": .bool(toPeer?.id == context.peerId),
             "peerTitle": toPeer.map { .string($0._asPeer().displayTitle) } ?? .null, "close": .bool(close != nil),
-            "restricted": .bool(StarsHooks.shared.restrictGiftResaleToStars), "tonOnly": .bool(tonOnly),
+            "restricted": .bool(StarGift.UniqueGift.resaleOnlyForStars), "tonOnly": .bool(tonOnly),
             "currency": buyForSelected == .stars ? "stars" : "ton", "glass": .bool(Platform.current.glass.enabled), "dark": .bool(theme.colors.isDark)
         ]
         return ModalAlertData.LoomRegion(

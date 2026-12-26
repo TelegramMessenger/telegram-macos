@@ -1,3 +1,4 @@
+import TelegramLinks
 import LoomUI
 import AppAnalytics
 import ChatListUI
@@ -20,7 +21,7 @@ import TelegramUtils
 import WebAppUI
 
 extension LinkResolver {
-    func botInvite(username: String, isExternal: Bool, callback: @escaping LinkPeerCallback, afterComplete: @escaping (Bool) -> Void) {
+    func botInvite(username: String, isExternal: Bool, callback: @escaping LinkPeerOpener, afterComplete: @escaping (Bool) -> Void) {
         let resolved: Signal<ResolvePeerResult, NoError> = context.engine.peers.resolvePeerByName(name: username, referrer: nil, ageLimit: 0)
         let signal: Signal<Peer?, NoError> = ((resolved |> filter { $0 != .progress }) |> map { $0.result?._asPeer() }) |> take(1)
         _ = pending(signal).start(next: { peer in
@@ -42,7 +43,7 @@ extension LinkResolver {
         })
     }
 
-    func inviteBotToGroup(username: String, action: ChatInitialAction?, rights: String?, isChannel: Bool, callback: @escaping LinkPeerCallback) {
+    func inviteBotToGroup(username: String, action: ParsedChatLinkAction?, rights: String?, isChannel: Bool, callback: @escaping LinkPeerOpener) {
         _ = pending(namedPeer(username, context: context)).start(next: { bot in
             guard let bot else { return }
             let payload: String = if case let .start(data, _) = action { data } else { "" }
@@ -86,7 +87,7 @@ extension LinkResolver {
         })
     }
 
-    func attachBot(_ bot: Peer, botname: String, choose: [String]?, action: ChatInitialAction, messageId: MessageId?, origin inheritedOrigin: InAppLinkOrigin, callback: @escaping LinkPeerCallback) {
+    func attachBot(_ bot: Peer, botname: String, choose: [String]?, action: ChatInitialAction, messageId: MessageId?, origin inheritedOrigin: InAppLinkOrigin, callback: @escaping LinkPeerOpener) {
         let origin = inheritedOrigin.restricting(context: context, peerId: bot.id)
         let openTarget: (Peer) -> Void = { peer in
             let target = origin.restricting(context: context, peerId: peer.id)

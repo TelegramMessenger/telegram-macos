@@ -56,7 +56,7 @@ func previewSenderChatHooks() -> PreviewSenderChatHooks {
         return panel
     }
     hooks.makeAgentGlow = { host, rect, cornerRadius in
-        InputDataUIHooks.shared.loomEnvironment(theme).flatMap { ChatAgentGlow(host: host, rect: rect, cornerRadius: cornerRadius, environment: $0) }
+        InputDataUIHooks.loomEnvironment(theme).flatMap { ChatAgentGlow(host: host, rect: rect, cornerRadius: cornerRadius, environment: $0) }
     }
     return hooks
 }

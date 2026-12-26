@@ -130,7 +130,7 @@ public final class BotProfileWidgetLinkHandler {
                 }
                 return
             }
-            ChatHistoryLink.execute(inapp: ChatHistoryLink.inApp(for: url.absoluteString as NSString, context: context, peerId: peer.id, messageId: nil, openInfo: openPeer))
+            inApp(for: url.absoluteString as NSString, context: context, peerId: peer.id, messageId: nil, openInfo: openPeer).open()
         }
     }
 }

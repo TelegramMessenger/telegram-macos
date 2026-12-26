@@ -8,12 +8,7 @@ import ThemeSettings
 import ColorPalette
 @testable import ChatUI
 
-final class ChatAuthorVerificationTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class ChatAuthorVerificationTests: ChatUITestCase {
     private func user(id: Int64 = 2, icon: Int64? = 42) -> TelegramUser {
         return TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: "Verified sender", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: icon)
     }

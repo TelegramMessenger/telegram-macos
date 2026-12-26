@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib)
 
+get_filename_component(repository_loc ${CMAKE_CURRENT_SOURCE_DIR}/../.. ABSOLUTE)
 set(sources_loc ${CALLS_OUTPUT}/sources)
 set(webrtc_loc ${sources_loc}/tg_owt/src)
 set(third_party_loc ${webrtc_loc}/third_party)
@@ -124,9 +125,12 @@ list(APPEND tgcalls_sources
     ${sources_loc}/tgcalls/macos/Sources/BroadcastAudio/BroadcastAudioCore.cpp
     ${sources_loc}/tgcalls/macos/Sources/BroadcastAudio/BroadcastAudioLevels.cpp
 )
+set(media_loc ${repository_loc}/packages/CallsMediaIsolation)
+file(GLOB media_sources ${media_loc}/audio/*.cpp ${media_loc}/channel/*.cpp ${media_loc}/remote/Proxy.cpp)
+list(APPEND tgcalls_sources ${media_sources})
 add_library(tgcalls STATIC ${tgcalls_sources})
 target_compile_definitions(tgcalls PRIVATE TGCALLS_ENABLE_OPUS_DRED=1)
-target_include_directories(tgcalls PUBLIC ${tgcalls_loc} ${sources_loc}/tgcalls)
+target_include_directories(tgcalls PUBLIC ${tgcalls_loc} ${sources_loc}/tgcalls ${media_loc}/include)
 target_link_libraries(tgcalls PUBLIC tg_owt rnnoise)
 
 if (NOT WIN32)
@@ -161,6 +165,14 @@ target_link_directories(call_parts PRIVATE ${CALLS_OUTPUT}/lib)
 target_link_libraries(call_parts PRIVATE avformat avcodec avutil opus vpx openh264 dav1d ${parts_libraries})
 target_link_options(call_parts PRIVATE ${parts_link_options})
 set_target_properties(call_parts PROPERTIES ARCHIVE_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib LIBRARY_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib RUNTIME_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib)
+
+add_library(call_media SHARED ${media_loc}/Sources/CCallMedia/call_media.cpp ${media_loc}/remote/SoftwareDecoder.cpp)
+target_compile_definitions(call_media PRIVATE CALL_MEDIA_BUILD)
+target_include_directories(call_media PRIVATE ${media_loc}/include ${media_loc}/Sources/CCallMedia/include)
+target_link_directories(call_media PRIVATE ${CALLS_OUTPUT}/lib)
+target_link_libraries(call_media PRIVATE tg_owt avcodec avutil opus vpx openh264 dav1d crypto ${parts_libraries})
+target_link_options(call_media PRIVATE ${parts_link_options})
+set_target_properties(call_media PROPERTIES ARCHIVE_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib LIBRARY_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib RUNTIME_OUTPUT_DIRECTORY ${CALLS_OUTPUT}/lib)
 
 add_executable(engine_probe engine_probe.cpp)
 target_link_libraries(engine_probe PRIVATE call_engine)

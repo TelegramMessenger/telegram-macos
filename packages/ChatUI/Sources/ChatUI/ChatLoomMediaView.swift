@@ -1,6 +1,6 @@
 import PlatformServices
 import ChatCore
-import ChatDrawnRows
+import ChatCompactRows
 import ChatMessageContent
 import InputDataUI
 import LoomCore

@@ -38,4 +38,11 @@ final class StarGiftTransferTests: XCTestCase {
         XCTAssertTrue(starGiftTransferIsPrepaid(0))
         XCTAssertFalse(starGiftTransferIsPrepaid(25))
     }
+
+    func testTheBlockchainTransferOpensWhenTheServersDateIsReached() {
+        let exportDate: Int32 = 1_800_000_000
+        XCTAssertFalse(starGiftBlockchainTransferIsOpen(exportDate: exportDate, now: exportDate - 1))
+        XCTAssertTrue(starGiftBlockchainTransferIsOpen(exportDate: exportDate, now: exportDate))
+        XCTAssertTrue(starGiftBlockchainTransferIsOpen(exportDate: exportDate, now: exportDate + 7200))
+    }
 }

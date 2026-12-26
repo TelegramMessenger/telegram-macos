@@ -282,7 +282,7 @@ final class LibraryWiringTests: WiringTestCase {
         watch("premium.boarding")
         let context = try account()
         XCTAssertTrue(context.premiumIsBlocked)
-        execute(inapp: .settings(link: "tg://settings/premium", context: context, section: .premium), window: window)
+        execute(inapp: .route(.settings(link: "tg://settings/premium", section: .premium), context), window: window)
         XCTAssertEqual(opened, [])
         XCTAssertEqual(toasts.count, 1)
     }

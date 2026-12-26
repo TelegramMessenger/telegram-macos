@@ -84,7 +84,9 @@ ZStack(alignment: .topLeading) {
     if media {
         if media.kind == "visual" {
             for c, i in photoCells(media) key i {
-                QuoteBox(x: ["x": c.x, "y": c.y, "w": c.w, "h": c.h, "r": max(c.tl, c.tr, c.bl, c.br), "c": "grayBackground"]).id("mediaPreviewWaiting")
+                ZStack(alignment: .topLeading) {
+                    QuoteBox(x: ["x": c.x, "y": c.y, "w": c.w, "h": c.h, "r": max(c.tl, c.tr, c.bl, c.br), "c": "grayBackground"])
+                }.id("mediaPreviewWaiting")
             }
             VisualBubble(b: media.b)
             if media.amount != nil {

@@ -14,11 +14,8 @@ import TelegramContext
 public typealias PageWindow = HandlerWindow & DesktopWindow
 
 public enum BrowserLinkKind {
-    case external
-    case shareUrl
     case tonConnect
     case tonsite(String)
-    case instantView
     case other
 }
 
@@ -41,10 +38,6 @@ public extension AppAction where Input == (String, PlatformWindow?, Bool, () -> 
 
 public extension AppAction where Input == (String, PlatformWindow, () -> Void), Output == Void {
     static var browserOpenTelegramLink: Self { .init("browser.openTelegramLink") }
-}
-
-public extension AppAction where Input == String, Output == Signal<TelegramMediaWebpage?, NoError> {
-    static var browserResolveInstantView: Self { .init("browser.resolveInstantView") }
 }
 
 public extension AppAction where Input == (TelegramMediaInvoice, String, PlatformWindow, AnalyticsContext, (String) -> Void), Output == Void {
@@ -147,32 +140,12 @@ public typealias BrowserPageData = (
     send: (PeerId, String, String) -> Void, enableSensitive: () -> Void
 )
 
-public struct BrowserHooks {
-    public var webPage: ((any AccountContextProtocol, @escaping (@escaping (Value) -> Void) -> () -> Void, @escaping (String, String) -> Void) -> BrowserPageData?)?
-    public let makeSharePreviewMessage: (NSSize, any AccountContextProtocol, Message, @escaping () -> Void) -> any BrowserSharePreviewMessage
-    public let makeInstantViewSession: (any AccountContextProtocol, TelegramMediaWebpage, String, String?) -> (any BrowserInstantViewSession)?
+public enum BrowserHooks {
+    public static var webPage: ((any AccountContextProtocol, @escaping (@escaping (Value) -> Void) -> () -> Void, @escaping (String, String) -> Void) -> BrowserPageData?)?
+    public static var makeSharePreviewMessage: (NSSize, any AccountContextProtocol, Message, @escaping () -> Void) -> any BrowserSharePreviewMessage = { _, _, _, _ in preconditionFailure("BrowserHooks not installed") }
+    public static var makeInstantViewSession: (any AccountContextProtocol, TelegramMediaWebpage, String, String?) -> (any BrowserInstantViewSession)? = { _, _, _, _ in nil }
     public typealias LoginRequest = (String) -> (url: String, origin: String?, reply: (MessageActionUrlAuthResult) -> Void)?
-    public var browser: ((any AccountContextProtocol, Signal<Value, NoError>, Signal<Value, NoError>, @escaping () -> Void) -> (String, () -> Void)?)?
-    public var prepareWebApp: ((any AccountContextProtocol, BrowserTabData.Data, Bool, [String: Any]) -> (String, () -> Void, Signal<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>)?)?
-    public var linkAuthorization: ((any AccountContextProtocol, @escaping LoginRequest) -> (key: String, cancel: () -> Void, close: () -> Void)?)?
-    public var game: ((any AccountContextProtocol, MessageId, @escaping (TelegramMediaGame, Peer?) -> Void, @escaping (@escaping ([PeerId]) -> Void) -> Void) -> (key: String, close: () -> Void)?)?
-
-    public init(makeSharePreviewMessage: @escaping (NSSize, any AccountContextProtocol, Message, @escaping () -> Void) -> any BrowserSharePreviewMessage,
-                makeInstantViewSession: @escaping (any AccountContextProtocol, TelegramMediaWebpage, String, String?) -> (any BrowserInstantViewSession)? = { _, _, _, _ in nil }) {
-        self.makeSharePreviewMessage = makeSharePreviewMessage
-        self.makeInstantViewSession = makeInstantViewSession
-    }
-
-    private static var value: BrowserHooks?
-
-    public static var shared: BrowserHooks {
-        guard let value = value else {
-            preconditionFailure("BrowserHooks not installed")
-        }
-        return value
-    }
-
-    public static func install(_ hooks: BrowserHooks) {
-        self.value = hooks
-    }
+    public static var browser: ((any AccountContextProtocol, Signal<Value, NoError>, Signal<Value, NoError>, @escaping () -> Void) -> (String, () -> Void)?)?
+    public static var prepareWebApp: ((any AccountContextProtocol, BrowserTabData.Data, Bool, [String: Any]) -> (String, () -> Void, Signal<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>)?)?
+    public static var linkAuthorization: ((any AccountContextProtocol, @escaping LoginRequest) -> (key: String, cancel: () -> Void, close: () -> Void)?)?
 }

@@ -47,6 +47,21 @@ final class NetpbmRadianceProcessTests: ImageDecodeProcessTestCase {
         return out
     }
 
+    private func checkOptions(_ client: ImageDecodeClient, _ valid: Data) throws {
+        for format in [ImageDecodeFormat.webP, .pluginPNG, .pluginJPEG] {
+            XCTAssertNil(decode(client, valid, ImageDecodeOptions(maxPixelSize: 32, format: format)).result)
+        }
+        XCTAssertNil(decode(client, valid, ImageDecodeOptions(frameIndex: 1)).result)
+        var gif = ImageDecodeOptions(), webP = ImageDecodeOptions()
+        gif.gifSession = true
+        webP.webPSession = true
+        for options in [gif, webP] { XCTAssertNil(decode(client, valid, options).result) }
+
+        XCTAssertEqual(try pixel(XCTUnwrap(decode(client, valid).result?.raster), 0, 0), Self.red)
+        XCTAssertNotNil(decode(client, PictureSample.png).result?.raster)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
     func testNetpbmFormatsDecodeProbeAndThumbnail() throws {
         let client = makeClient()
         let probeOptions = ImageDecodeOptions(probeOnly: true)
@@ -152,18 +167,7 @@ final class NetpbmRadianceProcessTests: ImageDecodeProcessTestCase {
         }
 
         let valid = pnm("P6 1 1 255\n", [255, 0, 0])
-        for format in [ImageDecodeFormat.webP, .pluginPNG, .pluginJPEG] {
-            XCTAssertNil(decode(client, valid, ImageDecodeOptions(maxPixelSize: 32, format: format)).result)
-        }
-        XCTAssertNil(decode(client, valid, ImageDecodeOptions(frameIndex: 1)).result)
-        var gif = ImageDecodeOptions(), webP = ImageDecodeOptions()
-        gif.gifSession = true
-        webP.webPSession = true
-        for options in [gif, webP] { XCTAssertNil(decode(client, valid, options).result) }
-
-        XCTAssertEqual(try pixel(XCTUnwrap(decode(client, valid).result?.raster), 0, 0), Self.red)
-        XCTAssertNotNil(decode(client, PictureSample.png).result?.raster)
-        XCTAssertEqual(backend.launches, 1)
+        try checkOptions(client, valid)
     }
 
     func testRadianceFormatsProbeExposureAndOrientations() throws {
@@ -306,18 +310,7 @@ final class NetpbmRadianceProcessTests: ImageDecodeProcessTestCase {
         }
 
         let valid = radiance("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n", [255, 0, 0, 128])
-        for format in [ImageDecodeFormat.webP, .pluginPNG, .pluginJPEG] {
-            XCTAssertNil(decode(client, valid, ImageDecodeOptions(maxPixelSize: 32, format: format)).result)
-        }
-        XCTAssertNil(decode(client, valid, ImageDecodeOptions(frameIndex: 1)).result)
-        var gif = ImageDecodeOptions(), webP = ImageDecodeOptions()
-        gif.gifSession = true
-        webP.webPSession = true
-        for options in [gif, webP] { XCTAssertNil(decode(client, valid, options).result) }
-
-        XCTAssertEqual(try pixel(XCTUnwrap(decode(client, valid).result?.raster), 0, 0), Self.red)
-        XCTAssertNotNil(decode(client, PictureSample.png).result?.raster)
-        XCTAssertEqual(backend.launches, 1)
+        try checkOptions(client, valid)
     }
 
     func testNetpbmAndRadianceLockdownPersistsInTheHelper() throws {

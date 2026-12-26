@@ -92,7 +92,7 @@ public enum ChatUnsupportedPapercutEdges {
 /// punched out. Only the alpha matters, which is all `VisualEffect.maskContents` and `CALayer.mask`
 /// read.
 public func papercutIconMask() -> LoomPixelImage? {
-    TelegramThemeHooks.shared.image(.iconUnsupportedBackground).precomposed(.white)
+    themeImage(.iconUnsupportedBackground).precomposed(.white)
 }
 
 public struct ChatUnsupportedPapercutStyle {

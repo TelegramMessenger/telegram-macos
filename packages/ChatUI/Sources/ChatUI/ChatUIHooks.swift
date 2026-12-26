@@ -15,19 +15,11 @@ import InputView
 import AppAnalytics
 import InputDataUI
 
-public struct ChatUIHooks {
-    public var sponsoredHistory: (any AccountContextProtocol, PeerId) -> (messages: Signal<(Int32?, [Message]), NoError>, actions: LoomSponsoredActions) = { _, _ in
+public enum ChatUIHooks {
+    public static var sponsoredHistory: (any AccountContextProtocol, PeerId) -> (messages: Signal<(Int32?, [Message]), NoError>, actions: LoomSponsoredActions) = { _, _ in
         (.never(), LoomSponsoredActions(viewed: { _ in }, opened: { _, _ in }, removed: { _ in }))
     }
-    public typealias DraftMessages = (
-        load: (MessageId) -> Signal<Message?, NoError>,
-        enqueue: (PeerId, EnqueueMessage) -> Signal<[MessageId?], NoError>,
-        edit: (MessageId, String, [MessageAttribute], OutgoingScheduleInfoMessageAttribute?) -> Signal<RequestEditMessageResult, RequestEditMessageError>
-    )
-    public var draftMessages: (any AccountContextProtocol) -> DraftMessages = { _ in ({ _ in .complete() }, { _, _ in .complete() }, { _, _, _, _ in .complete() }) }
-    public var closeEntertainmentPopover: (any AccountContextProtocol) -> Void = { _ in }
-    public var updateEntertainment: (any AccountContextProtocol, ChatInteraction) -> Void = { _, _ in }
-    public func showForwardPicker(_ context: any AccountContextProtocol, _ messages: [Message], _ getMessages: @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, analyticsContext: AnalyticsContext, entry: AnalyticsFlows.ChatForwardPicker.EntryPoint?, journey: AnalyticsForwardPickerJourney?) {
+    public static func showForwardPicker(_ context: any AccountContextProtocol, _ messages: [Message], _ getMessages: @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, analyticsContext: AnalyticsContext, entry: AnalyticsFlows.ChatForwardPicker.EntryPoint?, journey: AnalyticsForwardPickerJourney?) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext).restricting(messages: messages)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
@@ -56,42 +48,32 @@ public struct ChatUIHooks {
         LoomScreens.present(modal, for: context.window)
     }
     public typealias PeerInfoRoute = (LoomScreenController?, any AccountContextProtocol, PeerId, ThreadInfo?, PeerExpiringStoryListContext?, PeerMediaCollectionMode?, Int32?, AnalyticsContext) -> Void
-    public var pushPeerInfo: PeerInfoRoute = { _, _, _, _, _, _, _, _ in }
-    public func pushPeerInfoObserved(_ source: LoomScreenController?, _ context: any AccountContextProtocol, _ peerId: PeerId, _ thread: ThreadInfo?, _ stories: PeerExpiringStoryListContext?, _ mode: PeerMediaCollectionMode?, _ album: Int32?, analyticsContext: AnalyticsContext) {
+    public static var pushPeerInfo: PeerInfoRoute = { _, _, _, _, _, _, _, _ in }
+    public static func pushPeerInfoObserved(_ source: LoomScreenController?, _ context: any AccountContextProtocol, _ peerId: PeerId, _ thread: ThreadInfo?, _ stories: PeerExpiringStoryListContext?, _ mode: PeerMediaCollectionMode?, _ album: Int32?, analyticsContext: AnalyticsContext) {
         withChatPresentation(context, peerId, inherited: analyticsContext) { pushPeerInfo(source, context, peerId, thread, stories, mode, album, $0) }
     }
-    public var showSingleStory: (any AccountContextProtocol, StoryId, StoryInitialIndex?, (() -> Void)?, AnalyticsContext) -> Void = { _, _, _, _, _ in }
-    public func showSingleStoryObserved(_ context: any AccountContextProtocol, _ storyId: StoryId, _ initialId: StoryInitialIndex?, _ emptyCallback: (() -> Void)?, analyticsContext: AnalyticsContext) {
+    public static var showSingleStory: (any AccountContextProtocol, StoryId, StoryInitialIndex?, (() -> Void)?, AnalyticsContext) -> Void = { _, _, _, _, _ in }
+    public static func showSingleStoryObserved(_ context: any AccountContextProtocol, _ storyId: StoryId, _ initialId: StoryInitialIndex?, _ emptyCallback: (() -> Void)?, analyticsContext: AnalyticsContext) {
         withChatPresentation(context, storyId.peerId, inherited: analyticsContext) { showSingleStory(context, storyId, initialId, emptyCallback, $0) }
     }
-    public func showStoriesObserved(_ context: any AccountContextProtocol, _ isHidden: Bool, _ initialId: StoryInitialIndex?, _ singlePeer: Bool, analyticsContext: AnalyticsContext) {
+    public static func showStoriesObserved(_ context: any AccountContextProtocol, _ isHidden: Bool, _ initialId: StoryInitialIndex?, _ singlePeer: Bool, analyticsContext: AnalyticsContext) {
         withChatPresentation(context, initialId?.peerId ?? context.peerId, inherited: analyticsContext) { context.showStories(initialId, isHidden: isHidden, singlePeer: singlePeer, analyticsContext: $0) }
     }
-    public var restoreInlineAudioPlayer: (LoomNavigationHost, APController, any AccountContextProtocol, @escaping (APController) -> Void) -> Void = { _, _, _, _ in }
+    public static var restoreInlineAudioPlayer: (LoomNavigationHost, APController, any AccountContextProtocol, @escaping (APController) -> Void) -> Void = { _, _, _, _ in }
     public typealias PreviewSender = ([URL], ChatInteraction, Bool, Updated_ChatTextInputState?, AnalyticsContext, AnalyticsMediaJourney?, @escaping () -> Bool, @escaping () -> ModalMorphRegion?) -> Void
-    public var showPreviewSender: PreviewSender = { _, _, _, _, _, journey, _, _ in journey?.discard() }
-    public var requestOrJoinGroupCall: (any AccountContextProtocol, PeerId?, PeerId, CachedChannelData.ActiveCall?, GroupCallInfo?, String?, InternalGroupCallReference?) -> Signal<Void, NoError> = { _, _, _, _, _, _, _ in .complete() }
-    public var createVoiceChat: (any AccountContextProtocol, PeerId, Bool) -> Void = { _, _, _ in }
-    public var editForumTopic: (PeerId, MessageHistoryThreadData, Int64, any AccountContextProtocol) -> Void = { _, _, _, _ in }
-    public var createForumTopic: (PeerId, any AccountContextProtocol) -> Void = { _, _ in }
-    public var getGroupCallPanelData: (any AccountContextProtocol, PeerId) -> Signal<GroupCallPanelData?, NoError> = { _, _ in .single(nil) }
-    public var addForumMembers: ((any AccountContextProtocol, PeerId) -> Disposable)? = nil
-    public var makeForumSidebarRows: ((any AccountContextProtocol, @escaping (Int64?, MessageId?) -> Void) -> any ForumSidebarRowsContent)? = nil
-    public var updateForumSidebarPane: ((any AccountContextProtocol, LoomScreenController, LoomScreenController?, Bool) -> Void)? = nil
-    public var createGroupDirectly: (any AccountContextProtocol, [PeerId]) -> Void = { _, _ in }
-    public var openSpamBot: (any AccountContextProtocol, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> Void = { _, _ in }
+    public static var showPreviewSender: PreviewSender = { _, _, _, _, _, journey, _, _ in journey?.discard() }
+    public static var requestOrJoinGroupCall: (any AccountContextProtocol, PeerId?, PeerId, CachedChannelData.ActiveCall?, GroupCallInfo?, String?, InternalGroupCallReference?) -> Signal<Void, NoError> = { _, _, _, _, _, _, _ in .complete() }
+    public static var createVoiceChat: (any AccountContextProtocol, PeerId, Bool) -> Void = { _, _, _ in }
+    public static var editForumTopic: (PeerId, MessageHistoryThreadData, Int64, any AccountContextProtocol) -> Void = { _, _, _, _ in }
+    public static var createForumTopic: (PeerId, any AccountContextProtocol) -> Void = { _, _ in }
+    public static var getGroupCallPanelData: (any AccountContextProtocol, PeerId) -> Signal<GroupCallPanelData?, NoError> = { _, _ in .single(nil) }
+    public static var addForumMembers: ((any AccountContextProtocol, PeerId) -> Disposable)? = nil
+    public static var makeForumSidebarRows: ((any AccountContextProtocol, @escaping (Int64?, MessageId?) -> Void) -> any ForumSidebarRowsContent)? = nil
+    public static var createGroupDirectly: (any AccountContextProtocol, [PeerId]) -> Void = { _, _ in }
 
-    public init() {}
-
-    public private(set) static var shared = placeholder
-
-    public static func install(_ hooks: ChatUIHooks) {
-        assert(Thread.isMainThread, "ChatUIHooks.install must be called on the main thread")
+    public static func install() {
         installChatCoreHooksIfNeeded()
         installChatHeaderPanelsHooksIfNeeded()
         installChatInputPanelHooksIfNeeded()
-        shared = hooks
     }
-
-    public static let placeholder = ChatUIHooks()
 }

@@ -39,7 +39,6 @@ extension ChatHistoryMediaModeTests {
 
     private func headers(size: NSSize = NSSize(width: 460, height: 300)) throws -> Headers {
         applyMacEnglishStrings()
-        TelegramUtilsHooks.install(.init(isLite: { _ in false }))
         let window = UITestBootstrap.window(size: size, deferred: false)
         let group = try resizeConversation(id: 773, title: "Headers")
         let model = try ChatLoomHistoryModel(frame: XCTUnwrap(window.contentView).bounds)

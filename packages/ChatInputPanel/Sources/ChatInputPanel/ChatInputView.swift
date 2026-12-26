@@ -266,7 +266,7 @@ public final class ChatInputView {
 
         container.openRichEditor = { [weak self] in
             guard let self else { return }
-            if #available(macOS 12, *) { ChatInputPanelHooks.shared.showRichTextEditor(self.chatInteraction, .empty, nil) }
+            if #available(macOS 12, *) { ChatInputPanelHooks.showRichTextEditor(self.chatInteraction, .empty, nil) }
         }
         container.sendRichDraft = { [weak self] in self?.sendInlineRichDraft() }
         chatInteraction.storePendingRichTextDraft = { [weak self] in
@@ -1122,16 +1122,16 @@ public final class ChatInputView {
             if let refData = pasteboard.data(forType: PlatformPasteboardType("TelegramRichTextMessageRefPboardType")), let ref = String(data: refData, encoding: .utf8) {
                 let parts = ref.split(separator: ":").compactMap { Int64($0) }
                 if parts.count == 3 {
-                    ChatInputPanelHooks.shared.showRichTextEditor(interaction, .refetching(MessageId(peerId: PeerId(parts[0]), namespace: Int32(clamping: parts[1]), id: Int32(clamping: parts[2]))), nil)
+                    ChatInputPanelHooks.showRichTextEditor(interaction, .refetching(MessageId(peerId: PeerId(parts[0]), namespace: Int32(clamping: parts[1]), id: Int32(clamping: parts[2]))), nil)
                     return true
                 }
             }
             if let data = pasteboard.data(forType: PlatformPasteboardType("TelegramRichTextMessagePboardType")), let document = try? JSONDecoder().decode(Document.self, from: data) {
-                ChatInputPanelHooks.shared.showRichTextEditor(interaction, .seeding(document), nil)
+                ChatInputPanelHooks.showRichTextEditor(interaction, .seeding(document), nil)
                 return true
             }
             if let data = pasteboard.data(forType: .richTextEditorFragment), let document = try? JSONDecoder().decode(Document.self, from: data), !document.blocks.isEmpty {
-                ChatInputPanelHooks.shared.showRichTextEditor(interaction, .seeding(document), nil)
+                ChatInputPanelHooks.showRichTextEditor(interaction, .seeding(document), nil)
                 return true
             }
         }

@@ -53,36 +53,19 @@ enum UITestBootstrap {
             }
         }
         #endif
-        TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { stubImage(String(describing: $0)) }, liteMode: { .standart }))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), window: nil, animated: false)
     }()
 
     static func install() { _ = installed }
 
-    private static func stubOffset(_ name: String) -> CGFloat {
-        CGFloat((name.unicodeScalars.reduce(5381) { ($0 &* 33) &+ Int($1.value) } & 0x7fffffff) % 12)
-    }
-
     #if canImport(AppKit)
     private static func stub(_ name: String) -> NSImage {
-        let offset = stubOffset(name)
+        let offset = CGFloat((name.unicodeScalars.reduce(5381) { ($0 &* 33) &+ Int($1.value) } & 0x7fffffff) % 12)
         return NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
             PlatformColor.black.nsColor.setFill()
             NSRect(x: offset, y: 0, width: 4, height: rect.height).fill()
             return true
         }
-    }
-
-    private static func stubImage(_ name: String) -> LoomImage { LoomImage(stub(name)) }
-    #else
-    private static func stubImage(_ name: String) -> LoomImage {
-        let side = 16, from = Int(stubOffset(name))
-        var pixels = [UInt8](repeating: 0, count: side * side * 4)
-        for y in 0..<side {
-            for x in from..<min(side, from + 4) { pixels[(y * side + x) * 4 + 3] = 255 }
-        }
-        return LoomPixelImage(width: side, height: side, bytesPerRow: side * 4, pixels: pixels).map { LoomImage($0) } ?? LoomImage(size: CGSize(width: side, height: side))
     }
     #endif
 

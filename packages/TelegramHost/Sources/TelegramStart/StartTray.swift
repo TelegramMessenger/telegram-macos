@@ -1,3 +1,4 @@
+import AppWiring
 import Foundation
 import PlatformServices
 import SwiftSignalKit
@@ -25,8 +26,8 @@ final class StartTray {
     func refresh() { tray.refresh() }
     func refreshTooltip() { tray.refreshTooltip() }
 
-    private func menu() -> PlatformStatusMenu? {
+    func menu() -> PlatformStatusMenu? {
         let application = Platform.current.application
-        return shared.map { PlatformStatusMenu($0, primary: info.primary, accounts: info.accounts, isLocked: $0.lock.state.isLocked, isWindowShown: { application.isVisible }) { application.activate(ignoringOtherApps: true) } }
+        return shared.map { PlatformStatusMenu($0, primary: info.primary, accounts: info.accounts, isLocked: $0.lock.state.isLocked, more: TelegramLoomApps.menu.map { [$0] } ?? [], isWindowShown: { application.isVisible }) { application.activate(ignoringOtherApps: true) } }
     }
 }

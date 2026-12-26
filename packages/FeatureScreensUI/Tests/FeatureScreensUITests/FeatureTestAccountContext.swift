@@ -15,7 +15,7 @@ import TelegramTheme
 
 final class FeatureTestSharedContext: SharedAccountContextProtocol, SharedAudioPlayer {
     var audio: APController?, endedAudio = 0
-    func getAudioPlayer() -> APController? { audio }; func show(_ controller: APController, attachVisible: ((APController) -> Void)?) { audio = controller }; func endInlinePlayer(animated: Bool) { endedAudio += 1 }
+    var inlineAudioController: Signal<APController?, NoError> { .single(audio) }; func getAudioPlayer() -> APController? { audio }; func show(_ controller: APController, attachVisible: ((APController) -> Void)?) { audio = controller }; func endInlinePlayer(animated: Bool) { endedAudio += 1 }
     var accountManager: AccountManager<TelegramAccountManagerTypes> { fatalError() }; var callStatusBarMenuItems: (() -> [ContextMenuItem])?
     var appEncryptionValue: AppEncryptionParameters { fatalError() }; var hasActiveCall: Bool { false }
     var activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?), NoError> { .single((nil, [], nil)) }
@@ -27,7 +27,7 @@ final class FeatureTestSharedContext: SharedAccountContextProtocol, SharedAudioP
 
 final class FeatureTestAccountContext: AccountContextProtocol {
     var premium = false; let sharedContext = FeatureTestSharedContext(); let cancelGlobalSearch = ValuePromise<Bool>(false, ignoreRepeated: true); let globalPeerHandler = Promise<ChatLocation?>(nil); let globalForumId = ValuePromise<PeerId?>(nil, ignoreRepeated: true)
-    var account: Account { fatalError() }; lazy var hostWindow: PlatformWindow = FeatureTestWindow(CGSize(width: 400, height: 300)); var engine: TelegramEngine { fatalError() }; var bindings: AccountContextBindings { fatalError() }
+    var offline: Account!; var account: Account { offline }; lazy var hostWindow: PlatformWindow = FeatureTestWindow(CGSize(width: 400, height: 300)); lazy var engine = TelegramEngine(account: account); var bindings: AccountContextBindings { fatalError() }
     var peerId: PeerId { testPeerId(Namespaces.Peer.CloudUser, 1) }; var myPeer: Peer? { nil }; var isPremium: Bool { premium }; var isSupport: Bool { false }; var isExternal: Bool { true }; var isCurrent: Bool { true }; var isFrozen: Bool { false }; var cloudThemeList: Signal<[TelegramTheme], NoError> { .single([]) }; var debug: Bool { false }
     var timeDifference: TimeInterval { 0 }; var timestamp: Int32 { 0 }; var tonBalance: Int64 { 0 }; var isInGlobalSearch = false; var appConfiguration: AppConfiguration { .defaultValue }; var limitConfiguration: LimitsConfiguration { .defaultValue }; var peerNameColors: PeerNameColors { .defaultValue }
     var meUrlPrefix: String { "https://t.me/" }; var meUrlDisplayPrefix: String { "t.me/" }; var meUrlHost: String { "t.me" }; var layout: SplitViewState { .dual }; var layoutValue: Signal<SplitViewState, NoError> { .single(.dual) }
@@ -37,7 +37,7 @@ final class FeatureTestAccountContext: AccountContextProtocol {
     var stickerSettings: StickerSettings { .defaultSettings }; var emojiGameInfo: EmojiGameInfo { fatalError() }; var audioTranscriptionTrial: AudioTranscription.TrialState { .defaultValue }; var giftAuctionsManager: GiftAuctionsManager { fatalError() }
     var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) { ([], (0, 0)) }; var temporaryPassword: String? { nil }; var premiumIsBlocked: Bool { false }; var isTonAvailable: Bool { false }; var isStarsAvailable: Bool { false }
     var isPremiumPurchaseBlocked: Bool { false }; var isAccountFrozen: Bool { false }; var accountFrozenSince: Int32? { nil }; var accountFrozenUntil: Int32? { nil }; var accountFreezeAppealUrl: String? { nil }
-    var inAppPurchaseManager: any InAppPurchaseManagerProtocol { fatalError() }; var starsContext: StarsContext { fatalError() }; var tonContext: StarsContext { fatalError() }; var starsSubscriptionsContext: StarsSubscriptionsContext { fatalError() }
+    var inAppPurchaseManager: any InAppPurchaseManagerProtocol { fatalError() }; lazy var starsContext = engine.payments.peerStarsContext(); var tonContext: StarsContext { fatalError() }; var starsSubscriptionsContext: StarsSubscriptionsContext { fatalError() }
     var activeSessionsContext: ActiveSessionsContext { fatalError() }; var blockedPeersContext: BlockedPeersContext { fatalError() }; var webSessions: WebSessionsContext { fatalError() }
     func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> ChatLocationInput { fatalError() }
     func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<MessageId?, NoError> { .single(nil) }

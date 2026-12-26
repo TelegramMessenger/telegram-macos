@@ -168,31 +168,12 @@ extension PeerInfoPlannedRow {
     }
     var editorTitle: String { placement.role["title"]?.asString ?? "" }
 
-    func actionItem<C: AccountContextProtocol>(_ size: NSSize, _ arguments: PeerInfoArguments<C>, role custom: LoomRecord? = nil, type: PeerInfoInteractedType? = nil,
-                                               avatarPeer: Peer? = nil, palette: PeerInfoRowTheme? = nil, menuItems: (() -> [ContextMenuItem])? = nil, action customAction: (() -> Void)? = nil) -> PeerInfoActionRowItem {
+    func actionItem<C: AccountContextProtocol>(_ size: NSSize, _ arguments: PeerInfoArguments<C>, role custom: LoomRecord? = nil,
+                                               avatarPeer: Peer? = nil, balance: [PeerInfoBalancePart]? = nil, palette: PeerInfoRowTheme? = nil, menuItems: (() -> [ContextMenuItem])? = nil, action customAction: (() -> Void)? = nil) -> PeerInfoActionRowItem {
         let role = custom ?? placement.role, key = placement.key
-        let action = customAction ?? { arguments.perform(key, role) }
-        let tone = role["tone"]?.asString
-        let accessory: PeerInfoInteractedType
-        if let type { accessory = type }
-        else if role["loading"] == .bool(true) { accessory = .loading }
-        else if case let .bool(on)? = role["on"] { accessory = .switchable(on) }
-        else if case let .bool(on)? = role["selected"] { accessory = .selectable(on) }
-        else if let value = role["context"]?.asString { accessory = .context(value) }
-        else if let count = role["badge"]?.asString { accessory = .badge(count, theme.colors.redUI) }
-        else if let detail = role["detail"]?.asString { accessory = .nextContext(detail) }
-        else if let amount = role["amount"]?.asString { accessory = .balance([.init(currency: key == "ton" ? .ton : .stars, text: amount)]) }
-        else if let count = role["count"] { accessory = .nextCount(count.asInt.map(Int32.init)) }
-        else { accessory = tone != nil || role["plain"] == .bool(true) ? .none : .next }
-        let color = switch tone {
-        case "accent"?: palette?.accentColor ?? theme.colors.accent
-        case "destructive"?: palette?.redColor ?? theme.colors.redUI
-        default: theme.colors.text
-        }
-        return PeerInfoActionRowItem(size, stableId: stableId.hashValue, name: role["title"]?.asString ?? "", avatarPeer: avatarPeer, provider: role["connection"] == nil ? nil : role,
-                                     icon: role["icon"]?.asString.flatMap(peerInfoRowIcon), nameColor: color, type: accessory, viewType: viewType, action: action,
-                                     enabled: role["enabled"] != .bool(false), disabledAction: role["enabled"] == nil ? nil : action, menuItems: menuItems,
-                                     customTheme: palette, boostLevelBadge: role["boost"]?.asInt)
+        let amount = role["amount"]?.asString.map { [PeerInfoBalancePart(currency: key == "ton" ? .ton : .stars, text: $0)] }
+        return PeerInfoActionRowItem(size, stableId: stableId.hashValue, role: role, avatarPeer: avatarPeer, balance: balance ?? amount, viewType: viewType,
+                                     action: customAction ?? { arguments.perform(key, role) }, menuItems: menuItems, customTheme: palette)
     }
 
     func footerItem(_ size: NSSize, color: PlatformColor = theme.colors.listGrayText, link: ((String) -> Void)? = nil) -> PeerInfoEditFooterItem {
@@ -268,7 +249,7 @@ func peerInfoProfileUsernames(_ peer: Peer) -> [UserInfoAddress] {
     return [.init(username: address)]
 }
 
-private func peerInfoRowIcon(_ name: String) -> LoomPixelImage? {
+func peerInfoRowIcon(_ name: String) -> LoomPixelImage? {
     switch name {
     case "members": theme.icons[.peerInfoMembers]
     case "admins": theme.icons[.peerInfoAdmins]
@@ -280,25 +261,10 @@ private func peerInfoRowIcon(_ name: String) -> LoomPixelImage? {
     case "ton": theme.icons[.peerInfoTonBalance]
     case "provider": theme.icons[.chat_filter_add]
     case "addTo": TelegramVectorIcons.named("Icon_Community_AddTo")?.precomposed(theme.colors.accent, flipVertical: true)
-    case "affiliate": TelegramThemeHooks.shared.image(.iconBotAffiliate).precomposed(flipVertical: true)
-    case "emojiStatus": TelegramThemeHooks.shared.image(.iconPeerInfoBotStatus).precomposed(flipVertical: true)
-    case "geo": TelegramThemeHooks.shared.image(.iconPeerInfoBotLocation).precomposed(flipVertical: true)
+    case "affiliate": themeImage(.iconBotAffiliate).precomposed(flipVertical: true)
+    case "emojiStatus": themeImage(.iconPeerInfoBotStatus).precomposed(flipVertical: true)
+    case "geo": themeImage(.iconPeerInfoBotLocation).precomposed(flipVertical: true)
     default: nil
-    }
-}
-
-final class PeerInfoPresentationLocalization: LoomEnvironment {
-    static let shared = PeerInfoPresentationLocalization()
-
-    func localized(_ key: String) -> String {
-        translate(key: key, [])
-    }
-
-    func formatted(_ key: String, _ arguments: [Value]) -> String? {
-        translate(key: key, arguments.map { value -> CVarArg in
-            if case let .int(number) = value { return number }
-            return value.text
-        })
     }
 }
 
@@ -315,5 +281,5 @@ func peerInfoReactionTitle(_ allowed: PeerAllowedReactions?, availableReactions:
     return PeerInfoStructure.resolve("reactions", .record([
         "selection": selection, "available": available,
         "allWhenFull": .bool(showsAllWhenEverythingEnabled),
-    ]), document: "peer.info.header-policy", environment: PeerInfoPresentationLocalization.shared).asString ?? ""
+    ]), document: "peer.info.header-policy", environment: LoomStrings.shared).asString ?? ""
 }

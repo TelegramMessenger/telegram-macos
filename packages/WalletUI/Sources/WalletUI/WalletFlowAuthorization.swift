@@ -6,35 +6,33 @@ import WalletContext
 import PasscodeCore
 import InputDataUI
 
-public final class WalletSigning {
-    private let authorize: (@escaping (Bool) -> Void) -> Void
-    private let registered: (String) -> Void
-    private let pending = MetaDisposable()
+@available(macOS 10.15, *)
+final class WalletSigning {
+    private let context: any AccountContextProtocol, wallet: WalletContext
+    private let window: () -> PlatformWindow, registered: (String) -> Void
+    let pending = MetaDisposable()
     private(set) var busy = false
 
-    public var binding: (authorize: (@escaping (Bool) -> Void) -> Void, pending: MetaDisposable, finish: (String?) -> Void) {
-        ({ [weak self] reply in
-            guard let self, !busy else { return }
-            busy = true
-            authorize { [weak self] granted in if self != nil { reply(granted) } }
-        }, pending, { [weak self] id in
-            if let id { self?.registered(id) } else { self?.busy = false }
-        })
+    init(context: any AccountContextProtocol, wallet: WalletContext, window: @escaping () -> PlatformWindow, registered: @escaping (String) -> Void) {
+        (self.context, self.wallet, self.window, self.registered) = (context, wallet, window, registered)
     }
 
-    @available(macOS 10.15, *)
-    init(context: any AccountContextProtocol, wallet: WalletContext, window: @escaping () -> PlatformWindow, registered: @escaping (String) -> Void) {
-        self.registered = registered
-        authorize = { done in
-            walletEnsureSigningAccess(context: context, walletContext: wallet, window: window(), cancelled: { done(false) }, next: { done(true) })
-        }
+    func authorize(_ reply: @escaping (Bool) -> Void) {
+        guard !busy else { return }
+        busy = true
+        walletEnsureSigningAccess(context: context, walletContext: wallet, window: window(), cancelled: { [weak self] in if self != nil { reply(false) } },
+                                  next: { [weak self] in if self != nil { reply(true) } })
+    }
+
+    func finish(_ id: String?) {
+        if let id { registered(id) } else { busy = false }
     }
 
     deinit { pending.dispose() }
 }
 
-public final class WalletKeyCreation {
-    public let authorize: (@escaping (Bool, Value) -> Void) -> Void
+final class WalletKeyCreation {
+    let authorize: (@escaping (Bool, Value) -> Void) -> Void
     private let pending = MetaDisposable()
 
     @available(macOS 10.15, *)

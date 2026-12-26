@@ -21,7 +21,7 @@ final class PhotoCamera: LoomScreenLibrary {
 
     static func open(for window: PlatformWindow, analyticsContext: AnalyticsContext?, camera: PlatformStoryCamera? = Platform.current.makeStoryCamera(), completion: @escaping (Data?) -> Void) {
         let camera = PhotoCamera(camera)
-        guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),
+        guard let environment = InputDataUIHooks.loomEnvironment(theme),
               LoomScreens.present(LoomScreens.modal("camera.photo", environment: environment, native: ["camera": camera, "analyticsContext": analyticsContext as Any],
                                                     onClose: { completion(camera.photo) }), for: window) else { return completion(nil) }
     }

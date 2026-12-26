@@ -30,8 +30,8 @@ xcrun clang++ "${flags[@]}" "${defines[@]}" -DCALLS_REMOTE_VIDEO_SERVICE=1 "${he
     "$package/service/MediaHelper.mm" "$package/remote/Service.mm" "$package/remote/SoftwareDecoder.cpp" "$package/src/CallsMediaTransport.mm" \
     "$webrtc" "$vpx" "$dav1d" "$opus" -lc++ "${frameworks[@]}" -Wl,-dead_strip -o "$scratch/CallsBootstrapLab"
 xcrun clang++ "${flags[@]}" "${defines[@]}" "${headers[@]}" \
-    "$directory/host.mm" "$package/audio/Proxy.mm" "$scratch/client/AudioXpcTransport.mm" "$package/audio/Playout.mm" "$package/audio/Mixer.mm" \
-    "$package/remote/Proxy.mm" "$package/remote/XpcTransport.mm" "$package/src/CallsMediaTransport.mm" \
+    "$directory/host.mm" "$package/audio/Proxy.cpp" "$package/audio/MailboxTransport.cpp" "$scratch/client/AudioXpcTransport.mm" "$package/audio/Playout.cpp" "$package/audio/Mixer.cpp" \
+    "$package/remote/Proxy.cpp" "$package/remote/XpcTransport.mm" "$package/src/CallsMediaTransport.mm" \
     "$webrtc" "$vpx" "$opus" \
     -framework Foundation -framework AppKit -framework AudioToolbox -framework CoreAudio -framework CoreMedia -framework CoreVideo -framework VideoToolbox \
     -framework AVFoundation -framework Metal -framework MetalKit -framework QuartzCore -framework IOSurface -framework Security -framework SystemConfiguration \

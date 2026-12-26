@@ -386,7 +386,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
         }
         guard let prepared = Self.prepare(text.recolored(presentation.colors.underSelectedColor), width: preparedWidth, pill: true),
               !isBubbled || prepared.layout.size == self.prepared.layout.size else { return nil }
-        let text = ChatHostSelectableText(host: prepared.layout, value: self.text, interactions: LinkHooks.shared.globalLinkExecutor(), mayItems: false)
+        let text = ChatHostSelectableText(host: prepared.layout, value: self.text, interactions: LinkHooks.globalLinkExecutor(), mayItems: false)
         selectedPrepared = (preparedWidth, prepared, text)
         return (prepared, text)
     }
@@ -394,7 +394,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
     var serviceText: ChatHostSelectableText {
         if let selected = selectedVersion { return selected.text }
         if let selectableText { return selectableText }
-        let text = ChatHostSelectableText(host: prepared.layout, value: self.text, interactions: LinkHooks.shared.globalLinkExecutor(), mayItems: false)
+        let text = ChatHostSelectableText(host: prepared.layout, value: self.text, interactions: LinkHooks.globalLinkExecutor(), mayItems: false)
         selectableText = text
         return text
     }

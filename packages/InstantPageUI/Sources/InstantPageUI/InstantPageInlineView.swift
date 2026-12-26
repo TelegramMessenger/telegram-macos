@@ -52,8 +52,6 @@ final class InstantPageInlineView: InstantPageInlineSurface {
 
 public enum InstantPageInlineViews {
     public static func install() {
-        InstantPageInlineHooks.install(InstantPageInlineHooks(makeSurface: { account in
-            InstantPageInlineView(account: account)
-        }))
+        InstantPageInlineHooks.makeSurface = { InstantPageInlineView(account: $0) }
     }
 }

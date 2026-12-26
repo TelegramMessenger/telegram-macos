@@ -24,7 +24,7 @@ public enum ChatCompactTextEntry {
         return ChatTextSpans.Blocks(quote: chat.blockColor(context.peerNameColors, message: message, isIncoming: incoming, bubbled: bubbled),
                                     code: theme.chat.bubble(messageIncoming, bubbled).activity, pre: chat.bubble(incoming, bubbled).monospacedPre,
                                     isDark: theme.colors.isDark, syntax: !syntax ? nil : { text, range, language in
-            ChatHistoryUIHooks.shared.codeSyntax(text, range, language, message, messageIncoming, bubbled, isDark, textColor, fontSize, syntaxData, load)
+            codeSyntaxColors(text, range, language, message: message, isIncoming: messageIncoming, bubbled: bubbled, isDark: isDark, textColor: textColor, fontSize: fontSize, cached: syntaxData, load: load)
         })
     }
 

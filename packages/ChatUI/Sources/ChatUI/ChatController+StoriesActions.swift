@@ -27,13 +27,13 @@ extension ChatController {
             } else {
                 origin = source
             }
-            ChatUIHooks.shared.showSingleStoryObserved(context, storyId, .init(peerId: peerId, id: nil, messageId: messageId), {
+            ChatUIHooks.showSingleStoryObserved(context, storyId, .init(peerId: peerId, id: nil, messageId: messageId), {
                 LoomAppUI.toast(L.story.errorNotExist, for: context.window)
             }, analyticsContext: origin)
         }
 
         chatInteraction.openChatPeerStories = { [weak self] messageId, peerId, setProgress in
-            ChatUIHooks.shared.showStoriesObserved(context, false, .init(peerId: peerId, id: nil, messageId: messageId, transitionSlot: { _, messageId, _ in
+            ChatUIHooks.showStoriesObserved(context, false, .init(peerId: peerId, id: nil, messageId: messageId, transitionSlot: { _, messageId, _ in
                 self?.genericView.loomHistoryList.pins.photos.storySlot(for: messageId)
             }, setProgress: setProgress), true, analyticsContext: captureStoryOrigin(messageId, peerId))
         }

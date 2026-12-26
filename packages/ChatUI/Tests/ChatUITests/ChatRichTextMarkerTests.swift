@@ -81,9 +81,9 @@ extension ChatHistoryMediaModeTests {
     func testInlineAndModalRichEditorsSharePaletteAndStockMediaTiles() throws {
         UITestBootstrap.install()
         let context = try sharedCardAccount()
-        let oldHooks = ChatHistoryUIHooks.shared, oldThemeContext = ChatLoomHistoryList.themeContext
+        let oldThemeContext = ChatLoomHistoryList.themeContext
         ChatLoomHistoryList.themeContext = { _ in .init(theme: .light, localize: { $0 }) }
-        defer { ChatHistoryUIHooks.install(oldHooks); ChatLoomHistoryList.themeContext = oldThemeContext }
+        defer { ChatLoomHistoryList.themeContext = oldThemeContext }
         installChatHistoryTestHooks()
 
         let emptySession = EditorSession(context: context, initialDocument: nil, initialDraft: nil)

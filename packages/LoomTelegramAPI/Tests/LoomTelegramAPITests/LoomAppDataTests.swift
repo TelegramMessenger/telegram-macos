@@ -223,6 +223,27 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertNil(LoomAppDataAction.forgetAnimatedEmoji.normalized(["abc_12"]))
         XCTAssertNil(LoomAppDataAction.setSkinTone.normalized(["", .null, ""]))
         XCTAssertEqual(LoomReadRequest(.emojiFound, ["cat", ["🐈"], ["🐈"], true])?.values, ["cat", ["🐈"], ["🐈"], true])
+        let hostedReads: [(LoomAppDataRead, String)] = [
+            (.stickerGrid, "stickerGrid"), (.featuredState, "stickerGrid"), (.stickerCategories, "stickerGrid"), (.stickerRestriction, "stickerGrid"),
+            (.emojiWindow, "emojiWindow"), (.emojiCatalog, "emojiMedia"), (.loadSets, "stickerMedia"), (.setContents, "stickerMedia"),
+            (.composer, "stickerMedia"), (.savedGifs, "pickerMedia"), (.gifRestriction, "pickerMedia"),
+            (.emojiKeywords, "entertainment"), (.emojiFound, "entertainment"),
+        ]
+        for (read, host) in hostedReads {
+            XCTAssertEqual(read.route, .scoped, read.rawValue)
+            XCTAssertEqual(read.hostKey, host, read.rawValue)
+        }
+        let hostedActions: [(LoomAppDataAction, String)] = [
+            (.searchStickers, "stickerGrid"), (.cancelStickerSearch, "stickerGrid"), (.retainStickerSearch, "stickerGrid"),
+            (.removeRecentSticker, "stickerGrid"), (.favoriteSticker, "stickerGrid"), (.unfavoriteSticker, "stickerGrid"),
+            (.setEmojiStatus, "emojiWindow"), (.setSkinTone, "emojiWindow"), (.forgetEmoji, "emojiWindow"),
+            (.forgetAnimatedEmoji, "emojiWindow"), (.moreEmoji, "emojiWindow"), (.chooseMedia, "emojiMedia"), (.copyEmoji, "emojiMedia"),
+            (.deleteSet, "stickerMedia"), (.renameSet, "stickerMedia"), (.editSticker, "stickerMedia"), (.deleteSticker, "stickerMedia"), (.moveSticker, "stickerMedia"),
+            (.searchGifs, "pickerMedia"), (.cancelGifSearch, "pickerMedia"), (.setGifSaved, "pickerMedia"),
+            (.setFocusEmoji, "entertainment"), (.installSets, "entertainment"),
+        ]
+        for (action, host) in hostedActions { XCTAssertEqual(action.hostKey, host, action.rawValue) }
+        XCTAssertEqual(LoomAppDataWrite.installSet.hostKey, "stickerGrid")
     }
 
     func testStatusEmojiUpdatesInPackOrderAndStopsWithTheScreen() throws {
@@ -855,7 +876,7 @@ final class LoomAppDataTests: XCTestCase {
         }
         XCTAssertEqual(runtime.value(of: "rtf"), .bool(false))
         XCTAssertEqual(Set(appBackend.started), ["app.theme", "app.locale", "app.info"])
-        XCTAssertEqual(Set(LoomAppDataRead.allCases.filter { $0.scope == .app }), [.setting, .proxySettings, .proxyServers, .proxyPreview, .skinCatalog, .theme, .locale, .info, .features, .callDevices, .callInputLevel, .captureDefaults, .shortcuts, .speech, .update, .playbackState, .passlocked, .videoRecorderStatus, .videoRecorderDuration, .videoRecorderPreviewCommands, .lockdown])
+        XCTAssertEqual(Set(LoomAppDataRead.allCases.filter { $0.scope == .app }), [.setting, .proxySettings, .systemProxy, .proxyServers, .proxyPreview, .skinCatalog, .theme, .locale, .info, .features, .callDevices, .callInputLevel, .captureDefaults, .shortcuts, .speech, .update, .playbackState, .passlocked, .videoRecorderStatus, .videoRecorderDuration, .videoRecorderPreviewCommands, .lockdown])
         XCTAssertTrue(appBackend.scopes.contains(.account))
 
         _ = runtime.handle("act")

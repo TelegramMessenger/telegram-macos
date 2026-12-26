@@ -1,4 +1,4 @@
-import Foundation
+import ChatCore; import Foundation
 import ChatHistoryModel
 import Postbox
 import TelegramCore
@@ -56,7 +56,7 @@ extension ChatHistoryMediaModeTests {
 
                 let attachment = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: bubbleTestEntry(protectedMessage(5, peer: peer, media: zip, protected: protected)), interaction: interaction, presentation: theme))
                 let label = try XCTUnwrap(attachment.finderLabel)
-                XCTAssertEqual(label.linkRuns.contains { ($0.value as? String)?.hasSuffix("finder") == true }, !protected, "finder \(protected)")
+                XCTAssertEqual(label.linkRuns.contains { ($0.value as? inAppLink)?.link.hasSuffix("finder") == true }, !protected, "finder \(protected)")
                 XCTAssertEqual(attachment.parameters.isProtected, protected)
 
                 let fileInfo = MessageGroupInfo(stableId: 9)

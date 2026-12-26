@@ -1,4 +1,8 @@
+import AccountTestSupport
+import LoomCore
+import LoomTelegramAPI
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import TelegramEngineBackend
@@ -8,7 +12,7 @@ final class CopyProtectionBackendTests: XCTestCase {
         Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: flags, tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Text", attributes: [], media: media, peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
-    func testPollVotersAndTranslateShareTheSameCopyProtectionRule() {
+    func testPollVotersFollowTheCopyProtectionOfTheChat() {
         let ada = PickerPeers.user(12, "Ada")
         let openGroup = PickerPeers.group(20, "Group")
         let lockedGroupCreator = PickerPeers.group(20, "Group", role: .creator(rank: nil), flags: [.copyProtectionEnabled])
@@ -25,15 +29,22 @@ final class CopyProtectionBackendTests: XCTestCase {
         XCTAssertFalse(PollVoterPages.allowsCopying(bareMessage(peerId: ada.id), peer: ada, cachedData: lockedUser))
         XCTAssertFalse(PollVoterPages.allowsCopying(bareMessage(peerId: ada.id), peer: ada, cachedData: mineLocked))
         XCTAssertTrue(PollVoterPages.allowsCopying(bareMessage(peerId: ada.id), peer: ada, cachedData: CachedUserData()))
+    }
 
-        XCTAssertTrue(LoomTranslateSession.canCopyMessage(bareMessage(peerId: openGroup.id), cachedData: nil, peer: openGroup))
-        XCTAssertFalse(LoomTranslateSession.canCopyMessage(bareMessage(peerId: lockedGroupCreator.id), cachedData: nil, peer: lockedGroupCreator))
-        XCTAssertFalse(LoomTranslateSession.canCopyMessage(bareMessage(peerId: lockedChannelAdmin.id), cachedData: nil, peer: lockedChannelAdmin))
-        XCTAssertFalse(LoomTranslateSession.canCopyMessage(bareMessage(peerId: lockedChannelCreator.id), cachedData: nil, peer: lockedChannelCreator))
-        XCTAssertFalse(LoomTranslateSession.canCopyMessage(bareMessage(peerId: ada.id), cachedData: lockedUser, peer: ada))
-        XCTAssertFalse(LoomTranslateSession.canCopyMessage(bareMessage(peerId: ada.id), cachedData: mineLocked, peer: ada))
-        XCTAssertTrue(LoomTranslateSession.canCopyMessage(bareMessage(peerId: ada.id), cachedData: CachedUserData(), peer: ada))
-        XCTAssertFalse(LoomTranslateSession.canCopyMessage(bareMessage(peerId: openGroup.id, flags: [.CopyProtected]), cachedData: nil, peer: openGroup))
-        XCTAssertFalse(LoomTranslateSession.canCopyMessage(nil, cachedData: nil, peer: openGroup))
+    func testReadsOfAProtectedPrivateChatCarryNoPicture() throws {
+        let chats = try PrivateChats()
+        defer { chats.close() }
+        let visibility = LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false) { _ in true }
+        let backend = LoomTelegramEngineReadBackend(engine: chats.engine, accountManager: chats.manager, visibility: .single(visibility))
+        func picture(_ message: Message) throws -> String? {
+            let peer = telegramReadPeerKey(message.id.peerId), arguments = try XCTUnwrap(TelegramReadArguments(validating: .chatsLastMessages, values: [.string(peer), 1]))
+            let page = try chats.value(Signal { subscriber in
+                ActionDisposable(action: backend.start(.chatsLastMessages, arguments: arguments, emit: { subscriber.putNext($0) }, complete: { subscriber.putCompletion() }))
+            } |> filter { $0.asList?.isEmpty == false })
+            guard case let .record(record)? = page.asList?.first, case let .record(media)? = record["media"]?.asList?.first else { return "no picture record" }
+            return media["image"]?.asString
+        }
+        XCTAssertEqual(try picture(chats.open), "photo:message:0:2:0:1")
+        XCTAssertNil(try picture(chats.locked))
     }
 }

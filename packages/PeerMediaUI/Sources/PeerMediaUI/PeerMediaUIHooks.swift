@@ -1,3 +1,4 @@
+import ChatCore
 import AppAnalytics
 import ChatCore
 import Foundation
@@ -35,20 +36,9 @@ private final class PlaceholderPeerMediaChatRowsHost: PeerMediaChatRowsHost {
     func clean() {}
 }
 
-public struct PeerMediaUIHooks {
-    public var makeChatRowsHost: (any AccountContextProtocol, ChatLocation, ChatMode, Bool, AnalyticsContext) -> any PeerMediaChatRowsHost = { _, _, _, _, _ in PlaceholderPeerMediaChatRowsHost() }
-    public var profileColors: (LoomScreenArguments) -> Signal<PeerMediaProfileColors?, NoError> = { _ in .single(nil) }
-
-    public init() {}
-
-    public private(set) static var shared = placeholder
-
-    public static func install(_ hooks: PeerMediaUIHooks) {
-        assert(Thread.isMainThread, "PeerMediaUIHooks.install must be called on the main thread")
-        shared = hooks
-    }
-
-    public static let placeholder = PeerMediaUIHooks()
+public enum PeerMediaUIHooks {
+    public static var makeChatRowsHost: (any AccountContextProtocol, ChatLocation, ChatMode, Bool, AnalyticsContext) -> any PeerMediaChatRowsHost = { _, _, _, _, _ in PlaceholderPeerMediaChatRowsHost() }
+    public static var profileColors: (LoomScreenArguments) -> Signal<PeerMediaProfileColors?, NoError> = { _ in .single(nil) }
 }
 
 final class PeerMediaTab: LoomBoundLibrary {
@@ -56,7 +46,7 @@ final class PeerMediaTab: LoomBoundLibrary {
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let peerId = arguments.peer(), let origin: AnalyticsContext = arguments.native("analytics") else { return nil }
-        let hooks = PeerMediaUIHooks.shared, theme = hooks.profileColors(arguments), embedded = arguments.native("embedded") ?? false
+        let theme = PeerMediaUIHooks.profileColors(arguments), embedded = arguments.native("embedded") ?? false
         if arguments.id == "peermedia.polls" {
             configuration = pollsTab(context, peerId, embedded, theme, origin)
         } else if arguments.id == "peermedia.savedmessages" {

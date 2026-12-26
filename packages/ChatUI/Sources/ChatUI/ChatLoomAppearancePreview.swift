@@ -1,6 +1,6 @@
 import Foundation
 import PlatformServices
-import ChatDrawnRows
+import ChatCompactRows
 import ChatHistoryModel
 import InlineStickerLayer
 import InputTextView
@@ -354,7 +354,7 @@ public final class ChatLoomAppearancePreview {
 
         private static func appendReply(_ item: ChatCompactTextItem, to bubble: inout ChatLoomTextBubble?, theme: inout LoomTheme, key: Int) -> Value {
             guard var prepared = bubble, let reply = item.previewReply, let geometry = item.geometry,
-                  type(of: reply) == ReplyModel.self, !reply.replyIsCopyProtected, !reply.isSummarize,
+                  type(of: reply) == ReplyModel.self, !reply.replyIsCopyProtected(cachedData: item.chatInteraction.presentation.cachedData), !reply.isSummarize,
                   reply.measuredHistoryHeader?.layout.embeddedItems.isEmpty != false,
                   reply.measuredHistoryMessage?.layout.embeddedItems.isEmpty != false else { return .null }
             let headerHeight = item.isList ? item.listAuthor?.layoutSize.height : item.chrome.header?.author.layoutSize.height

@@ -50,7 +50,7 @@ public enum TelegramLoomImages {
     }
 
     public static func next(_ colors: ColorPalette) -> LoomPixelImage {
-        TelegramThemeHooks.shared.image(.iconGeneralNext).precomposed(colors.grayText.withAlphaComponent(0.5))
+        themeImage(.iconGeneralNext).precomposed(colors.grayText.withAlphaComponent(0.5))
     }
 
     public static func resolver(_ presentation: TelegramPresentationTheme, host: Host) -> (String) -> LoomPixelImage? {
@@ -62,7 +62,7 @@ public enum TelegramLoomImages {
             fallbacks["symbol:pin.fill:12:gray"] = fallbacks["icon.chatListPinned"]
             fallbacks["symbol:bell.slash.fill:11:gray"] = fallbacks["icon.chatListMuted"]
         }
-        var cache = ["icon.peerCheck": TelegramThemeHooks.shared.image(.iconUsernameAvailability).precomposed(colors.accent)]
+        var cache = ["icon.peerCheck": themeImage(.iconUsernameAvailability).precomposed(colors.accent)]
         func resolve(_ name: String) -> LoomPixelImage? {
             if let hit = cache[name] { return hit }
             let resolved: LoomPixelImage?
@@ -74,10 +74,10 @@ public enum TelegramLoomImages {
                 case let .highlightIcon(key, path): resolved = LoomImageTransform.tinted(icons[key], color: colors[keyPath: path].cgColor, space: deviceColorSpace)
                 case let .dimIcon(key): resolved = LoomImage(icons[key]).precomposed(PlatformColor.white.withAlphaComponent(0.7))
                 case let .darkOrTextIcon(key): resolved = colors.isDark ? icons[key] : LoomImage(icons[key]).precomposed(colors.text)
-                case let .themeImage(image, tint): resolved = TelegramThemeHooks.shared.image(image).precomposed(tint.resolve(colors))
+                case let .themeImage(image, tint): resolved = themeImage(image).precomposed(tint.resolve(colors))
                 case let .namedAsset(asset, tint): resolved = TelegramVectorIcons.named(asset)?.precomposed(tint.resolve(colors))
                 case let .notifySettings(image):
-                    let generated = generateSettingsIcon(TelegramThemeHooks.shared.image(image).precomposed(flipVertical: true, scale: imageScale), scale: imageScale)
+                    let generated = generateSettingsIcon(themeImage(image).precomposed(flipVertical: true, scale: imageScale), scale: imageScale)
                     resolved = flipped(colors.parent.isMonochrome ? monochromeIcon(generated) : generated)
                 case let .made(make): resolved = make(colors)
                 }
@@ -97,22 +97,22 @@ public enum TelegramLoomImages {
     public static func named(check: LoomPixelImage?, icons: TelegramIconsTheme) -> [String: () -> LoomPixelImage?] {
         var result: [String: () -> LoomPixelImage?] = [
             "check": { check },
-            "icon.messagePriceStar": { TelegramThemeHooks.shared.image(.iconStarCurrency).precomposed(zoom: 0.75) },
+            "icon.messagePriceStar": { themeImage(.iconStarCurrency).precomposed(zoom: 0.75) },
             "icon.boostLightning": { (TelegramVectorIcons.named("Icon_Boost_Lighting") ?? LoomImage(size: .zero)).precomposed() },
-            "icon.dataStorageUsage": { flipped(TelegramThemeHooks.shared.image(.iconStorageUsage).precomposed(flipVertical: true)) },
-            "icon.dataNetworkUsage": { flipped(TelegramThemeHooks.shared.image(.iconNetworkUsage).precomposed(flipVertical: true)) },
+            "icon.dataStorageUsage": { flipped(themeImage(.iconStorageUsage).precomposed(flipVertical: true)) },
+            "icon.dataNetworkUsage": { flipped(themeImage(.iconNetworkUsage).precomposed(flipVertical: true)) },
             "icon.communityAvatarStack": { TelegramVectorIcons.named("Icon_Community_AvatarStack")?.precomposed() },
         ]
         for (name, key) in directIcons { result[name] = { icons[key] } }
         for (name, key) in uprightIcons { result[name] = { flipped(icons[key]) } }
-        for (name, image) in assets { result[name] = { TelegramThemeHooks.shared.image(image).precomposed() } }
+        for (name, image) in assets { result[name] = { themeImage(image).precomposed() } }
         return result
     }
 
     private static func themed(_ name: String, colors: ColorPalette) -> LoomPixelImage? {
         let parts = name.dropFirst(themePrefix.count).split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
         guard let asset = parts.first, !asset.isEmpty else { return nil }
-        guard let image = TelegramThemeImage(rawValue: asset).map(TelegramThemeHooks.shared.image) ?? TelegramVectorIcons.named(asset) else { return nil }
+        guard let image = TelegramThemeImage(rawValue: asset).map(themeImage) ?? TelegramVectorIcons.named(asset) else { return nil }
         guard parts.count > 1 else { return image.precomposed() }
         guard var tint = colors.documentColors[parts[1]] ?? (parts[1].hasPrefix("#") ? PlatformColor(hexString: parts[1]) : nil) else { return nil }
         if parts.count == 3 {

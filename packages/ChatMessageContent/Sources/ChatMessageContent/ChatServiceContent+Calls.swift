@@ -1,4 +1,4 @@
-import Foundation
+import ChatCore; import Foundation
 import TelegramCore
 import Postbox
 import LoomCore
@@ -54,7 +54,7 @@ extension ChatServiceContent {
 
     private func appendGroupCallMarkdown(_ text: String, values: LoomMarkdownTemplate, join: @escaping () -> Void) {
         composer.appendMarkdown(text, values: values, body: (.normal(theme.fontSize), grayTextColor), link: (.medium(theme.fontSize), linkColor)) {
-            LinkHooks.shared.callbackLink("", { _ in join() })
+            inAppLink.callback("", { _ in join() })
         }
     }
 }

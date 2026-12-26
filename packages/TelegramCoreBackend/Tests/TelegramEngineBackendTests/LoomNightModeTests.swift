@@ -1,3 +1,4 @@
+import AccountTestSupport
 import FoundationUtils
 import LoomCore
 import PlatformServices
@@ -25,23 +26,13 @@ final class LoomNightModeTests: XCTestCase {
         func coordinate(of address: String, completion: @escaping (PlatformCoordinate?) -> Void) -> PlatformObservation { PlatformBlockObservation {} }
     }
 
-    private static let environment: Logger = {
-        let logger = Logger(rootPath: "", basePath: "")
-        (logger.logToFile, logger.logToConsole) = (false, false)
-        Logger.setSharedLogger(logger)
-        initializeAccountManagement()
-        return logger
-    }()
-
     private let platform = Platform.current, location = Location()
     private let lisbon = PlatformLocationFix(latitude: 38.72, longitude: -9.14, accuracy: 100, date: Date())!
     private let north = PlatformLocationFix(latitude: 69.65, longitude: 18.96, accuracy: 100, date: Date())!
     private var answers: [String] = []
     private lazy var manager: AccountManager<TelegramAccountManagerTypes> = {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        _ = Self.environment
-        let manager = AccountManager<TelegramAccountManagerTypes>(basePath: folder.path, isTemporary: true, isReadOnly: false, useCaches: false, removeDatabaseOnError: true,
-                                                                  accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
+        let manager = OfflineAccount.manager(at: folder.path, folder: nil, isTemporary: true, useCaches: false)
         addTeardownBlock {
             let opened = XCTestExpectation(description: "Account manager opened")
             let request = combineLatest(manager.transaction { _ in () }, manager.mediaBox.storageBox.all(), manager.mediaBox.cacheStorageBox.all()).start(completed: { opened.fulfill() })

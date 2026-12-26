@@ -45,7 +45,7 @@ class TextAndLabelItem: PeerInfoRowItem {
     let canTranslate: Bool
     let context: (any AccountContextProtocol)?
     private let added_contextItems: [ContextMenuItem]
-    init(_ initialSize:NSSize, stableId:AnyHashable, label:String, copyMenuText: String, labelColor: PlatformColor = theme.colors.accent, textColor: PlatformColor = theme.colors.text, text:String, context: (any AccountContextProtocol)?, viewType: PeerInfoViewType = .legacy, profileStyle: Bool = false, profileShowsCopyButton: Bool = true, detectLinks:Bool = false, onlyInApp: Bool = false, isTextSelectable:Bool = true, callback:@escaping ()->Void = {}, openInfo:((PeerId, Bool, MessageId?, ChatInitialAction?)->Void)? = nil, hashtag:((String)->Void)? = nil, selectFullWord: Bool = false, canCopy: Bool = true, _copyToClipboard:(()->Void)? = nil, textFont: LoomFont = .normal(.title), linkInteractions: TextViewInteractions = LinkHooks.shared.globalLinkExecutor(), contextItems:[ContextMenuItem] = [], gift: (()->Void)? = nil, launchApp:(()->Void)? = nil, launchAppTitle: String? = nil, canTranslate: Bool = false, description: String? = nil, entities: [MessageTextEntity] = [], qrCode: ((LoomPresentationHost)->Void)? = nil, usesBirthdayTextSystem: Bool = false) {
+    init(_ initialSize:NSSize, stableId:AnyHashable, label:String, copyMenuText: String, labelColor: PlatformColor = theme.colors.accent, textColor: PlatformColor = theme.colors.text, text:String, context: (any AccountContextProtocol)?, viewType: PeerInfoViewType = .legacy, profileStyle: Bool = false, profileShowsCopyButton: Bool = true, detectLinks:Bool = false, onlyInApp: Bool = false, isTextSelectable:Bool = true, callback:@escaping ()->Void = {}, openInfo:((PeerId, Bool, MessageId?, ChatInitialAction?)->Void)? = nil, hashtag:((String)->Void)? = nil, selectFullWord: Bool = false, canCopy: Bool = true, _copyToClipboard:(()->Void)? = nil, textFont: LoomFont = .normal(.title), linkInteractions: TextViewInteractions = LinkHooks.globalLinkExecutor(), contextItems:[ContextMenuItem] = [], gift: (()->Void)? = nil, launchApp:(()->Void)? = nil, launchAppTitle: String? = nil, canTranslate: Bool = false, description: String? = nil, entities: [MessageTextEntity] = [], qrCode: ((LoomPresentationHost)->Void)? = nil, usesBirthdayTextSystem: Bool = false) {
         self.usesBirthdayTextSystem = usesBirthdayTextSystem
         self.detectsLinks = detectLinks
         self.linkInteractions = linkInteractions
@@ -70,7 +70,7 @@ class TextAndLabelItem: PeerInfoRowItem {
             let text = text.trimmed.fullTrimmed
             var links: [(range: NSRange, value: Any)] = []
             if detectLinks, let context {
-                links = ChatHistoryLink.linkValues(in: text, type: [.Url, .Hashtag, .Mention], onlyInApp: onlyInApp, context: context, openInfo: openInfo, hashtag: hashtag, applyProxy: { showProxy($0, context: context) })
+                links = linkValues(in: text, type: [.Url, .Hashtag, .Mention], onlyInApp: onlyInApp, context: context, openInfo: openInfo, hashtag: hashtag, applyProxy: { showProxy($0, context: context) })
             }
             self.rowText = PeerInfoRowText(plain: text, font: textFont, color: textColor, links: links, linkColor: theme.colors.link)
         }
@@ -82,7 +82,7 @@ class TextAndLabelItem: PeerInfoRowItem {
         }
         
         self.descriptionText = description
-        super.init(initialSize,stableId: stableId, type: .none, viewType: viewType, action: callback)
+        super.init(initialSize,stableId: stableId, viewType: viewType, action: callback)
     }
 
     override var blockWidth: CGFloat {

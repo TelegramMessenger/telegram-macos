@@ -102,7 +102,7 @@ final class HiddenSpaceUniformSlotsTests: XCTestCase {
         try self.store.adoptUniformSlots()
         try self.store.ensureSlotFiles(names: self.names)
         let listings = try self.slotDirectories().map(self.listing)
-        let legacySize = HiddenSpaceHeader.nonceSize + 8 + HMACSHA256.length
+        let legacySize = HiddenSpaceHeader.nonceSize + 8 + HiddenSpaceHeader.tagSize
         for listing in listings {
             XCTAssertEqual(listing["chats-7"], legacySize)
             XCTAssertEqual(listing.count, 4)

@@ -120,7 +120,7 @@ extension ChatController {
 
     func dissolveRemovedRows(_ indices: [Int], keeping view: ChatHistoryView) {
         let window = context.window, history = genericView.history, list = genericView.loomHistoryList.list
-        guard !indices.isEmpty, window.isKeyWindow, DustLayer.isAvailable, !TelegramUtilsHooks.shared.isLite(.animations), !LoomModals.has(in: window) else { return }
+        guard !indices.isEmpty, window.isKeyWindow, DustLayer.isAvailable, !isLite(.animations), !LoomModals.has(in: window) else { return }
         let kept = Set(view.filteredEntries.map(\.entry.stableId)), contents = mode.customChatContents, now = Int32(context.timestamp)
         let removed = indices.compactMap { index -> (row: ChatHistoryMessageRow, message: Message)? in
             guard index < history.count, let row = history.item(at: index) as? ChatHistoryMessageRow, row.height < 300, !kept.contains(row.entry.stableId),

@@ -80,31 +80,19 @@ public extension PlatformMediaControls {
 }
 
 public final class PlatformMediaCommandHandlers {
-    private let lock = NSLock()
-    private var handlers: [Int: (PlatformMediaCommand) -> Bool] = [:]
-    private var lastID = 0
+    private let handlers = PlatformObserverRegistry<(PlatformMediaCommand) -> Bool>()
 
     public init() {}
 
-    public var count: Int { lock.withLock { handlers.count } }
+    public var count: Int { handlers.lock.withLock { handlers.entries.count } }
 
     public func add(_ handler: @escaping (PlatformMediaCommand) -> Bool) -> PlatformObservation {
-        let id: Int = lock.withLock {
-            lastID += 1
-            handlers[lastID] = handler
-            return lastID
-        }
-        return PlatformBlockObservation { [weak self] in self?.remove(id) }
+        handlers.register(handler)
     }
 
     public func send(_ command: PlatformMediaCommand) -> Bool {
-        let current = lock.withLock { handlers.sorted { $0.key > $1.key }.map(\.value) }
+        let current = handlers.lock.withLock { handlers.entries.sorted { $0.key > $1.key }.map(\.value) }
         return current.contains { $0(command) }
-    }
-
-    private func remove(_ id: Int) {
-        let removed = lock.withLock { handlers.removeValue(forKey: id) }
-        withExtendedLifetime(removed) {}
     }
 }
 

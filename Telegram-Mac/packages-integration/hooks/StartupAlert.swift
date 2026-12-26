@@ -22,7 +22,7 @@ func runStartupAlert(title: String, info: String, buttons: [String], usesAppThem
     let titles = Array(buttons.prefix(3))
     guard !titles.isEmpty else { assertionFailure("startup alert could not be presented"); return -1 }
     let pres = usesAppTheme ? theme : generateTheme(palette: Platform.current.application.effectiveAppearance == .dark ? darkPalette : dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13.0, wallpaper: ThemeWallpaper())
-    guard let env = InputDataUIHooks.shared.loomEnvironment(pres) else { assertionFailure("startup alert could not be presented"); return -1 }
+    guard let env = InputDataUIHooks.loomEnvironment(pres) else { assertionFailure("startup alert could not be presented"); return -1 }
     let colors = pres.colors, width: CGFloat = 350
     let state: [String: Value] = ["m": .record(["title": .string(title), "info": .string(info), "infoColor": .string(colors.darkGrayText.loomSRGBHex(uppercase: false)), "buttons": .list(titles.map(Value.string))])]
     guard let screen = LoomEmbeddedScreen(.bundled(id: "alerts.startup", bundle: AlertsLoomScreens.loomBundle), environment: env, account: nil, frame: NSRect(x: 0, y: 0, width: width, height: 1000), state: state, automaticallyUpdatesAppearance: false) else { return -1 }

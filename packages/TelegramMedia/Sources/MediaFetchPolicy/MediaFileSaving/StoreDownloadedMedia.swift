@@ -32,7 +32,7 @@ public final class DownloadedMediaStoreManagerImpl: DownloadedMediaStoreManager 
                 _ = (copyToDownloads(file, postbox: self.postbox, automatic: true) |> deliverOnMainQueue).start(next: { path in
                     guard path == nil, !Self.hasReportedFailure, lockdownFileRule(file, scope: .extended) != .never else { return }
                     Self.hasReportedFailure = true
-                    explainUnsavedFile(file, for: InputDataUIHooks.shared.mainWindow())
+                    explainUnsavedFile(file, for: InputDataUIHooks.mainWindow())
                 })
             }))
         }

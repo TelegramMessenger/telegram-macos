@@ -1,5 +1,5 @@
 import ChatModeTypes
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 import Colors
 import Foundation
 import InlineStickerLayer

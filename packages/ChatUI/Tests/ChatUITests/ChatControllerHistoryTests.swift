@@ -185,8 +185,6 @@ final class OpenChat {
 extension ChatHistoryMediaModeTests {
     func makeChat() throws -> OpenChat {
         installPreviewHooks()
-        TelegramUtilsHooks.install(.init(isLite: { _ in false }))
-        ChatUIHooks.install(.placeholder)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let chat = OpenChat(try openAccount(at: root.path))
@@ -692,10 +690,9 @@ extension ChatHistoryMediaModeTests {
             let attribute = AdMessageAttribute(opaqueId: Data([UInt8(id)]), messageType: .sponsored, url: "https://t.me/telegram", buttonText: "Open", sponsorInfo: nil, additionalInfo: nil, canReport: true, hasContentMedia: false, minDisplayDuration: nil, maxDisplayDuration: nil)
             return makeChatTestMessage(stableId: 0, id: MessageId(peerId: reader.id, namespace: Namespaces.Message.Local, id: 0), timestamp: .max - 1, flags: .Incoming, author: reader, text: "Ad \(id)", attributes: [attribute], peers: SimpleDictionary([reader.id: reader as Peer]))
         }
-        var hooks = ChatUIHooks.placeholder
-        hooks.sponsoredHistory = { _, _ in (.single((Int32(12), ads)), LoomSponsoredActions(viewed: { _ in }, opened: { _, _ in }, removed: { _ in })) }
-        ChatUIHooks.install(hooks)
-        defer { ChatUIHooks.install(.placeholder) }
+        let usual = ChatUIHooks.sponsoredHistory
+        ChatUIHooks.sponsoredHistory = { _, _ in (.single((Int32(12), ads)), LoomSponsoredActions(viewed: { _ in }, opened: { _, _ in }, removed: { _ in })) }
+        defer { ChatUIHooks.sponsoredHistory = usual }
         chat.seed([reader], (1 ... 200).map { message($0, in: reader) })
         chat.open(reader)
         func inserted() -> [UInt8] { chat.history.list.compactMap { ($0 as? ChatHistoryMessageRow)?.message?.adAttribute?.opaqueId.first } }

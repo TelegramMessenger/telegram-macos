@@ -19,7 +19,6 @@ import Colors; import FoundationUtils
 import UniqueGiftBackground
 import XCTest
 @testable import ChatCompactRows
-@testable import ChatDrawnRows
 @testable import ChatUI
 @testable import InputDataUI
 
@@ -194,7 +193,7 @@ extension ChatHistoryMediaModeTests {
 
     func testCopyProtectedGiftAndSuggestedPostDraw() throws {
         applyMacEnglishStrings()
-        installChatCompactRowsHooksIfNeeded()
+        installChatDrawnRowsHooksIfNeeded()
         try cardContext { context, peer, interaction in
             let giftRow = try giftEntry(starGiftAction(), protected: true, in: context)
             let gift = try XCTUnwrap(giftRow.item)
@@ -300,18 +299,15 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(page.native("gift", as: StarGift.self), purpose.giftDetails?.gift)
             XCTAssertNotNil(page.native("transaction", as: StarsContext.State.Transaction.self))
 
-            let linkItem = try XCTUnwrap(try giftEntry(uniqueGiftAction(withMessage: "Look at telegram.org now", entities: [.init(range: 8 ..< 20, type: .Url)]), in: context).item)
+            let linkItem = try XCTUnwrap(try giftEntry(uniqueGiftAction(withMessage: "Look at telegram.org now", entities: [.init(range: 8 ..< 20, type: .Url)]), in: pageContext).item)
             let (lLayout, lFrame, _) = try giftRichText(linkItem)
             let linkRect = try XCTUnwrap(lLayout.shape.coverRects(for: NSRange(location: 8, length: 12)).first).rect
-            let mLink = try MountedGift(linkItem, context: context)
+            let mLink = try MountedGift(linkItem, context: pageContext)
             defer { mLink.close() }
             func press(_ pt: CGPoint) throws -> (Int, PlatformCursorShape) {
-                var count = 0
-                let prev = ChatDrawnRowsHooks.shared.performCardRegion
-                ChatDrawnRowsHooks.shared.performCardRegion = { region, _ in if region == ChatCompactGiftCardItem.openRegion { count += 1 }; return true }
-                defer { ChatDrawnRowsHooks.shared.performCardRegion = prev }
+                let before = OpenedGiftPage.opened.count
                 mLink.click(pt)
-                return (count, try mLink.cursor(pt))
+                return (OpenedGiftPage.opened.count - before, try mLink.cursor(pt))
             }
             let onLink = try press(CGPoint(x: lFrame.minX + linkRect.midX, y: lFrame.minY + linkRect.midY))
             XCTAssertEqual(onLink.0, 0)
