@@ -1,31 +1,23 @@
+import ApiCredentials
 import Foundation
 import InAppSettings
+import InputDataUI
+import Localization
 import LoomCore
 import LoomTelegramAPI
+import LoomUI
 import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramHelpers
+import TelegramTheme
+import TelegramUtils
 import ThemeSettings
 
 extension AuthTransferExportedToken: @retroactive Equatable {
     public static func == (lhs: AuthTransferExportedToken, rhs: AuthTransferExportedToken) -> Bool {
         lhs.value == rhs.value && lhs.validUntil == rhs.validUntil
-    }
-}
-
-extension AuthorizationCodeRequestError: @retroactive Equatable {
-    public static func == (lhs: AuthorizationCodeRequestError, rhs: AuthorizationCodeRequestError) -> Bool {
-        switch (lhs, rhs) {
-        case (.invalidPhoneNumber, .invalidPhoneNumber), (.limitExceeded, .limitExceeded),
-             (.phoneLimitExceeded, .phoneLimitExceeded), (.phoneBanned, .phoneBanned),
-             (.timeout, .timeout), (.appOutdated, .appOutdated):
-            return true
-        case let (.generic(lhsInfo), .generic(rhsInfo)):
-            return lhsInfo?.0 == rhsInfo?.0 && lhsInfo?.1 == rhsInfo?.1
-        default:
-            return false
-        }
     }
 }
 
@@ -42,122 +34,31 @@ extension ExportAuthTransferTokenResult: @retroactive Equatable {
     }
 }
 
-public struct LoomAppDataAuthSecret {
-    public let text: () -> String
-    public let submit: () -> Void
-    public let clear: () -> Void
-    public let fill: (String, Bool) -> Void
-    public let isAttached: () -> Bool
-
-    public init(text: @escaping () -> String, submit: @escaping () -> Void, clear: @escaping () -> Void, fill: @escaping (String, Bool) -> Void, isAttached: @escaping () -> Bool) {
-        (self.text, self.submit, self.clear, self.fill, self.isAttached) = (text, submit, clear, fill, isAttached)
-    }
-}
-
-public struct LoomAppDataAuthHooks {
-    public let apiId: Int32
-    public let apiHash: String
-    public let appName: String
-    public let languageCode: Signal<String, NoError>
-    public let currentLanguage: () -> String
-    public let formatPhone: (String) -> String
-    public let openProxy: (LoomCall, Network) -> Void
-    public let pickPhoto: (String, LoomCall) -> Void
-    public let removePhoto: () -> Void
-    public let presentationAnchor: () -> PlatformWindow?
-    public let bindSecret: (String, LoomCall, @escaping (String) -> Void, @escaping () -> Void) -> LoomAppDataAuthSecret?
-    public let countries: ([Country]) -> Value
-
-    public init(
-        apiId: Int32,
-        apiHash: String,
-        appName: String,
-        languageCode: Signal<String, NoError>,
-        currentLanguage: @escaping () -> String,
-        formatPhone: @escaping (String) -> String,
-        openProxy: @escaping (LoomCall, Network) -> Void,
-        pickPhoto: @escaping (String, LoomCall) -> Void,
-        removePhoto: @escaping () -> Void,
-        presentationAnchor: @escaping () -> PlatformWindow?,
-        bindSecret: @escaping (String, LoomCall, @escaping (String) -> Void, @escaping () -> Void) -> LoomAppDataAuthSecret?,
-        countries: @escaping ([Country]) -> Value
-    ) {
-        self.apiId = apiId
-        self.apiHash = apiHash
-        self.appName = appName
-        self.languageCode = languageCode
-        self.currentLanguage = currentLanguage
-        self.formatPhone = formatPhone
-        self.openProxy = openProxy
-        self.pickPhoto = pickPhoto
-        self.removePhoto = removePhoto
-        self.presentationAnchor = presentationAnchor
-        self.bindSecret = bindSecret
-        self.countries = countries
-    }
-}
-
-public final class LoomAppDataAuthBackend: LoomAppDataBackend {
+final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
     private static let languageKey = "Login.ContinueOnLanguage"
 
-    public struct PasskeyChallengeData: Equatable {
-        public let relyingPartyIdentifier: String
-        public let challengeData: Data
+    struct PasskeyChallengeData: Equatable {
+        let relyingPartyIdentifier: String
+        let challengeData: Data
     }
 
-    public struct State: Equatable {
-        public var state: UnauthorizedAccountStateContents?
-        public var tokenResult: ExportAuthTransferTokenResult?
-        public var tokenAvailable: Bool
-        public var qrEnabled: Bool
-        public var error: AuthorizationCodeRequestError?
-        public var codeError: AuthorizationCodeVerificationError?
-        public var emailSetupError: AuthorizationSendEmailCodeError?
-        public var passwordError: AuthorizationPasswordVerificationError?
-        public var emailError: PasswordRecoveryError?
-        public var signError: SignUpError?
-        public var locked: Bool = false
-        public var resetting: Bool = false
-        public var countries: [Country] = []
-        public var lockAfterLogin: Bool = false
-        public var passkeyChallengeData: PasskeyChallengeData? = nil
-        public var passkeyWindowDismissed: Bool = false
-
-        public init(state: UnauthorizedAccountStateContents? = nil, tokenResult: ExportAuthTransferTokenResult? = nil, tokenAvailable: Bool, qrEnabled: Bool) {
-            self.state = state
-            self.tokenResult = tokenResult
-            self.tokenAvailable = tokenAvailable
-            self.qrEnabled = qrEnabled
-        }
-    }
-
-    public static func renderNeedsLoginToken(_ state: State) -> Bool {
-        state.tokenAvailable && state.qrEnabled && state.tokenResult == nil
-    }
-
-    public static func stateAfterSentCode(_ state: State) -> State {
-        var state = state
-        state.error = nil
-        state.codeError = nil
-        state.emailSetupError = nil
-        state.locked = false
-        return state
-    }
-
-    public static func stateAfterCancellingLogin(_ state: State) -> State {
-        var state = state
-        state.state = .empty
-        state.locked = false
-        state.tokenAvailable = false
-        state.tokenResult = nil
-        state.qrEnabled = false
-        state.error = nil
-        state.codeError = nil
-        state.emailSetupError = nil
-        state.signError = nil
-        state.emailError = nil
-        state.passwordError = nil
-        return state
+    private struct State: Equatable {
+        var state: UnauthorizedAccountStateContents?
+        var tokenResult: ExportAuthTransferTokenResult?
+        var tokenAvailable = true
+        var qrEnabled = true
+        var error: String?
+        var codeError: AuthorizationCodeVerificationError?
+        var emailSetupError: AuthorizationSendEmailCodeError?
+        var passwordError: AuthorizationPasswordVerificationError?
+        var emailError: PasswordRecoveryError?
+        var signError: SignUpError?
+        var locked = false
+        var resetting = false
+        var countries: [Country] = []
+        var lockAfterLogin = false
+        var passkeyChallengeData: PasskeyChallengeData?
+        var passkeyWindowDismissed = false
     }
 
     struct CodeCountdown {
@@ -177,43 +78,18 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         }
     }
 
-    private struct Shell: Encodable {
-        struct Prompt: Encodable {
-            var id = 0
-            var kind = ""
-            var value = ""
-        }
-        var stage = ""
-        var locked = false
-        var proxyReady = false
-        var probeFailed = false
-        var proxyHasServers = false
-        var proxyEnabled = false
-        var proxyHasActiveServer = false
-        var proxyConnection = "updating"
-        var languageTitle = ""
-        var languageCode = ""
-        var currentLanguage = ""
-        var prompt = Prompt()
-    }
-
-    public let hub = LoomAppDataHub()
+    let hub = LoomAppDataHub()
     private let accountManager: AccountManager<TelegramAccountManagerTypes>
     private let activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account)]), NoError>
     private let otherAccounts: [(String?, AccountRecordId, Bool)]
     private let switchToAccountHandler: (AccountRecordId) -> Void
-    private let hooks: LoomAppDataAuthHooks
+    private let steps: AuthStepsHost
 
-    private let disposable = MetaDisposable()
+    private let subscriptions = DisposableSet()
     private let tokenEventsDisposable = MetaDisposable()
     private let tokenDisposable = MetaDisposable()
-    private let stateDisposable = MetaDisposable()
     private let exportTokenDisposable = MetaDisposable()
     private let actionDisposable = MetaDisposable()
-    private let suggestedLanguageDisposable = MetaDisposable()
-    private let proxyDisposable = MetaDisposable()
-    private let delayDisposable = MetaDisposable()
-    private let passkeyDisposable = MetaDisposable()
     private let stepRequestDisposable = MetaDisposable()
     private var passkeyAvailabilityRequested = false
 
@@ -223,13 +99,14 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     }
     private var engine: TelegramEngineUnauthorized { .init(account: account) }
 
-    private let statePromise: ValuePromise<State>
-    private let stateValue: Atomic<State>
+    private let statePromise = ValuePromise(State(), ignoreRepeated: true)
+    private let stateValue = Atomic(value: State())
     private let shellState = ValuePromise<Value>(ignoreRepeated: true)
     private var stepStates: [String: ValuePromise<Value>] = [:]
-    private var secrets: [String: LoomAppDataAuthSecret] = [:]
+    private var secrets: [String: LoomSecretField] = [:]
 
-    private var shell = Shell()
+    private var promptId = 0
+    private var shell: LoomRecord
     private var switchAccounts: [String: AccountRecordId] = [:]
     private var started = false
 
@@ -245,42 +122,42 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     private var wordStartsWith: String?
     private var passwordHint: String = ""
     private var passwordNumber: String?
-    private var qrReady = false
     private var qrToken: String?
-    private var qrUpdatedAt: TimeInterval = 0
-    private var qrPasskey = false
 
-    public init(
+    init(
         account: UnauthorizedAccount,
         accountManager: AccountManager<TelegramAccountManagerTypes>,
         activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account)]), NoError>,
         otherAccounts: [(String?, AccountRecordId, Bool)],
         switchToAccount: @escaping (AccountRecordId) -> Void,
-        hooks: LoomAppDataAuthHooks
+        steps: AuthStepsHost
     ) {
         self.account = account
         self.accountManager = accountManager
         self.activeAccounts = activeAccounts
         self.otherAccounts = otherAccounts
         self.switchToAccountHandler = switchToAccount
-        self.hooks = hooks
+        self.steps = steps
+        shell = [
+            "stage": "", "locked": false, "hasOtherAccounts": .bool(!otherAccounts.isEmpty),
+            "proxyReady": false, "probeFailed": false, "proxyHasServers": false, "proxyEnabled": false, "proxyHasActiveServer": false,
+            "proxyConnection": "updating", "languageTitle": "", "languageCode": "", "currentLanguage": "",
+            "prompt": ["id": 0, "kind": "", "value": ""],
+        ]
         self.stateView.set(account.postbox.stateView())
-        let initialState = State(state: nil, tokenResult: nil, tokenAvailable: true, qrEnabled: true)
-        self.statePromise = ValuePromise(initialState, ignoreRepeated: true)
-        self.stateValue = Atomic(value: initialState)
         for step in ["phone", "code", "password", "email", "emailSetup", "word", "awaitingReset", "signup", "qr"] {
             stepStates[step] = ValuePromise<Value>(.record(["ready": .bool(false)]), ignoreRepeated: true)
         }
-        publishShellState()
+        shellState.set(.record(shell))
     }
 
     deinit { stop() }
 
-    public func present(_ native: Any, for call: LoomCall) {}
-    public func setting(_ key: String) -> LoomAppSetting? { nil }
-    public func start(_ requestRead: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void { {} }
+    func present(_ native: Any, for call: LoomCall) {}
+    func setting(_ key: String) -> LoomAppSetting? { nil }
+    func start(_ requestRead: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void { {} }
 
-    public func startScoped(_ requestRead: LoomReadRequest, _ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
+    func startScoped(_ requestRead: LoomReadRequest, _ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
         switch requestRead.fields {
         case .authState:
             startIfNeeded()
@@ -305,10 +182,10 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         }
     }
 
-    public func perform(_ requestAction: LoomActionRequest, _ call: LoomCall) {
+    func perform(_ requestAction: LoomActionRequest, _ call: LoomCall) {
         switch requestAction.fields {
         case .authOpenProxy:
-            hooks.openProxy(call, account.network)
+            steps.openProxy(call: call, network: account.network, accountManager: accountManager)
         case .authRemoveAuth:
             removeAuth()
         case .authCancelLogin:
@@ -362,15 +239,15 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         case .authSubmitSignup(let inputFirstName, let inputLastName, let photo):
             submitSignup(firstName: inputFirstName, lastName: inputLastName, photo: photo.isEmpty ? nil : photo)
         case .authPickSignupPhoto(let inputEvent):
-            hooks.pickPhoto(inputEvent, call)
+            steps.signupPhotos.pick(event: inputEvent, call: call)
         case .authRemoveSignupPhoto:
-            hooks.removePhoto()
+            steps.signupPhotos.clear()
         default:
             break
         }
     }
 
-    public func write(_ requestWrite: LoomWriteRequest, _ call: LoomCall) {
+    func write(_ requestWrite: LoomWriteRequest, _ call: LoomCall) {
         guard case let .authApplyLanguage(code) = requestWrite.fields, !code.isEmpty else {
             return call.fail(.string("language"))
         }
@@ -382,41 +259,37 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         call.onCancel { disposable.dispose() }
     }
 
-    public func applyExternalLoginCode(_ code: String) {
+    func applyExternalLoginCode(_ code: String) {
         guard codeReady else { return }
         let digits = code.filter { $0.isASCII && $0.isNumber }
         guard !digits.isEmpty, digits.count == codeLength else { return }
-        guard let secret = secrets["code"], secret.isAttached() else {
+        guard let secret = secrets["code"], secret.isAttached else {
             pendingExternalCode = digits
             return
         }
-        secret.fill(digits, !codeLocked)
+        secret.fill(digits, submits: !codeLocked)
     }
 
     private func bindSecret(step: String, call: LoomCall) {
-        let key = "auth.\(step)"
-        let secret = hooks.bindSecret(key, call, { [weak self] value in
-            self?.handleSecretSubmit(step: step, value: value)
-        }, { [weak self] in
-            if step == "code" {
-                DispatchQueue.main.async { self?.flushPendingExternalCode() }
-            }
-        })
-        if let secret {
-            secrets[step] = secret
-            if step == "code" { flushPendingExternalCode() }
+        guard let secret = (call.origin as? LoomView)?.secretField("auth.\(step)") else { return }
+        secret.onSubmit = { [weak self] in self?.submitSecret($0, step: step) }
+        secrets[step] = secret
+        guard step == "code" else { return }
+        secret.onAttach = { [weak self] in
+            DispatchQueue.main.async { self?.flushPendingExternalCode() }
         }
+        flushPendingExternalCode()
     }
 
     private func flushPendingExternalCode() {
-        guard !pendingExternalCode.isEmpty, let secret = secrets["code"], secret.isAttached() else { return }
+        guard !pendingExternalCode.isEmpty, let secret = secrets["code"], secret.isAttached else { return }
         let digits = pendingExternalCode
         pendingExternalCode = ""
         guard digits.count == codeLength else { return }
-        secret.fill(digits, !codeLocked)
+        secret.fill(digits, submits: !codeLocked)
     }
 
-    private func handleSecretSubmit(step: String, value: String) {
+    func submitSecret(_ value: String, step: String) {
         switch step {
         case "code":
             submitCodeEntry(value)
@@ -434,7 +307,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     }
 
     private func stop() {
-        for item in [disposable, tokenEventsDisposable, tokenDisposable, stateDisposable, exportTokenDisposable, actionDisposable, suggestedLanguageDisposable, proxyDisposable, delayDisposable, passkeyDisposable, stepRequestDisposable] {
+        for item in [subscriptions, tokenEventsDisposable, tokenDisposable, exportTokenDisposable, actionDisposable, stepRequestDisposable] as [Disposable] {
             item.dispose()
         }
     }
@@ -447,12 +320,12 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         }
         let engine = self.engine
         let accountManager = self.accountManager
-        let getCountries = hooks.languageCode |> mapToSignal { langCode in
+        let getCountries = appearanceSignal |> map { $0.language.baseLanguageCode } |> mapToSignal { langCode in
             engine.localization.getCountriesList(accountManager: accountManager, langCode: langCode)
         }
         let signal = combineLatest(queue: .mainQueue(), stateView.get(), unauthorizedConfiguration(accountManager: accountManager) |> take(1), getCountries)
         let account = self.account
-        disposable.set(signal.start(next: { [weak self] view, configuration, countries in
+        subscriptions.add(signal.start(next: { [weak self] view, configuration, countries in
             let value = view.state as? UnauthorizedAccountState ?? UnauthorizedAccountState(isTestingEnvironment: account.testingEnvironment, masterDatacenterId: account.masterDatacenterId, contents: .empty)
             self?.updateState {
                 $0.state = value.contents
@@ -460,35 +333,34 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
                 $0.countries = countries
             }
         }))
-        stateDisposable.set((statePromise.get() |> deliverOnMainQueue).start(next: { [weak self] state in
+        subscriptions.add((statePromise.get() |> deliverOnMainQueue).start(next: { [weak self] state in
             self?.applyState(state)
         }))
         if otherAccounts.isEmpty {
-            suggestedLanguageDisposable.set((engine.localization.currentlySuggestedLocalization(extractKeys: [Self.languageKey]) |> deliverOnMainQueue).start(next: { [weak self] info in
+            subscriptions.add((engine.localization.currentlySuggestedLocalization(extractKeys: [Self.languageKey]) |> deliverOnMainQueue).start(next: { [weak self] info in
                 guard let self, let info else { return }
-                self.shell.currentLanguage = self.hooks.currentLanguage()
-                self.shell.languageTitle = Self.localizedKey(Self.languageKey, in: info)
-                self.shell.languageCode = info.languageCode
-                self.publishShellState()
+                self.updateShell([
+                    "currentLanguage": .string(appCurrentLanguage.baseLanguageCode),
+                    "languageTitle": .string(Self.localizedKey(Self.languageKey, in: info)),
+                    "languageCode": .string(info.languageCode),
+                ])
             }))
         }
         let proxySignal = accountManager.sharedData(keys: [SharedDataKeys.proxySettings]) |> map { view in
             view.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings
         }
-        proxyDisposable.set(combineLatest(proxySignal |> deliverOnMainQueue, account.network.connectionStatus |> deliverOnMainQueue).start(next: { [weak self] pref, connection in
-            guard let self else { return }
-            self.shell.proxyReady = true
-            self.shell.proxyHasServers = !pref.servers.isEmpty
-            self.shell.proxyEnabled = pref.enabled
-            self.shell.proxyHasActiveServer = pref.effectiveActiveServer != nil
-            self.shell.proxyConnection = Self.connectionKind(connection)
-            self.publishShellState()
+        subscriptions.add(combineLatest(proxySignal |> deliverOnMainQueue, account.network.connectionStatus |> deliverOnMainQueue).start(next: { [weak self] pref, connection in
+            self?.updateShell([
+                "proxyReady": true,
+                "proxyHasServers": .bool(!pref.servers.isEmpty),
+                "proxyEnabled": .bool(pref.enabled),
+                "proxyHasActiveServer": .bool(pref.effectiveActiveServer != nil),
+                "proxyConnection": .string(Self.connectionKind(connection)),
+            ])
         }))
         let delaySignal = engine.auth.test() |> take(1) |> timeout(10, queue: .mainQueue(), alternate: .fail("timeout")) |> deliverOnMainQueue
-        delayDisposable.set(delaySignal.start(error: { [weak self] _ in
-            guard let self else { return }
-            self.shell.probeFailed = true
-            self.publishShellState()
+        subscriptions.add(delaySignal.start(error: { [weak self] _ in
+            self?.updateShell(["probeFailed": true])
         }))
     }
 
@@ -501,21 +373,17 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         }
     }
 
-    private func modifyState(_ f: (State) -> State) {
-        statePromise.set(stateValue.modify(f))
-    }
-
     private func updateState(_ f: (inout State) -> Void) {
-        modifyState { current in
+        statePromise.set(stateValue.modify { current in
             var next = current
             f(&next)
             return next
-        }
+        })
     }
 
     private func publishPrompt(_ kind: String, value: String = "") {
-        shell.prompt = .init(id: shell.prompt.id + 1, kind: kind, value: value)
-        publishShellState()
+        promptId += 1
+        updateShell(["prompt": ["id": .int(promptId), "kind": .string(kind), "value": .string(value)]])
     }
 
     private static func localizedKey(_ key: String, in info: SuggestedLocalizationInfo) -> String {
@@ -527,26 +395,9 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         return NSLocalizedString(key, comment: "")
     }
 
-    private func publishShellState() {
-        shellState.set(.record([
-            "stage": .string(shell.stage),
-            "locked": .bool(shell.locked),
-            "hasOtherAccounts": .bool(!otherAccounts.isEmpty),
-            "proxyReady": .bool(shell.proxyReady),
-            "probeFailed": .bool(shell.probeFailed),
-            "proxyHasServers": .bool(shell.proxyHasServers),
-            "proxyEnabled": .bool(shell.proxyEnabled),
-            "proxyHasActiveServer": .bool(shell.proxyHasActiveServer),
-            "proxyConnection": .string(shell.proxyConnection),
-            "languageTitle": .string(shell.languageTitle),
-            "languageCode": .string(shell.languageCode),
-            "currentLanguage": .string(shell.currentLanguage),
-            "prompt": .record([
-                "id": .int(shell.prompt.id),
-                "kind": .string(shell.prompt.kind),
-                "value": .string(shell.prompt.value),
-            ]),
-        ]))
+    private func updateShell(_ changes: LoomRecord) {
+        shell = shell.merging(changes)
+        shellState.set(.record(shell))
     }
 
     private func nextErrorRevision(_ step: String, hasError: Bool) -> Int {
@@ -559,16 +410,6 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         guard !phoneRecord.isEmpty else { return }
         phoneRecord["external"] = .string(number)
         stepStates["phone"]?.set(.record(phoneRecord))
-    }
-
-    private func publishQrStep() {
-        guard qrReady else { return }
-        stepStates["qr"]?.set(.record([
-            "ready": .bool(true),
-            "token": qrToken.map(Value.string) ?? .null,
-            "updatedAt": .double(qrUpdatedAt),
-            "passkeyAvailable": .bool(qrPasskey),
-        ]))
     }
 
     private func clearError(step: String) {
@@ -584,7 +425,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     }
 
     private func checkWordPrefix() {
-        let word = secrets["word"]?.text() ?? ""
+        let word = secrets["word"]?.text ?? ""
         if let startsWith = wordStartsWith, !startsWith.isEmpty, !word.isEmpty, !word.hasPrefix(startsWith) {
             updateState { $0.codeError = .invalidCode }
         } else {
@@ -709,7 +550,10 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         stepRequestDisposable.set(nil)
         actionDisposable.set(nil)
         tokenDisposable.set(nil)
-        modifyState(Self.stateAfterCancellingLogin)
+        updateState {
+            $0 = State(state: .empty, tokenAvailable: false, qrEnabled: false, resetting: $0.resetting, countries: $0.countries,
+                       lockAfterLogin: $0.lockAfterLogin, passkeyChallengeData: $0.passkeyChallengeData, passkeyWindowDismissed: $0.passkeyWindowDismissed)
+        }
         resetAccountToEmpty()
     }
 
@@ -747,29 +591,23 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     }
 
     private func passkeyAvailable(in state: State) -> Bool {
-        #if APP_STORE || os(Linux) || os(Windows)
-        return state.passkeyChallengeData != nil && state.passkeyWindowDismissed
-        #else
-        return false
-        #endif
+        state.passkeyChallengeData != nil && state.passkeyWindowDismissed
     }
 
     private func triggerPasskeyLogin() {
-        #if APP_STORE || os(Linux) || os(Windows)
-        if #available(macOS 12.0, *), let challengeData = stateValue.with({ $0.passkeyChallengeData }) {
+        if let challengeData = stateValue.with({ $0.passkeyChallengeData }) {
             performPasskeyLogin(challengeData: challengeData)
         }
-        #endif
     }
 
     private func updateTokenStep(_ token: AuthTransferExportedToken?, state: State) {
         qrToken = token?.value.base64EncodedString()
-        qrUpdatedAt = ProcessInfo.processInfo.systemUptime
-        #if APP_STORE || os(Linux) || os(Windows)
-        qrPasskey = passkeyAvailable(in: state)
-        #endif
-        qrReady = true
-        publishQrStep()
+        stepStates["qr"]?.set(.record([
+            "ready": true,
+            "token": qrToken.map(Value.string) ?? .null,
+            "updatedAt": .double(ProcessInfo.processInfo.systemUptime),
+            "passkeyAvailable": .bool(passkeyAvailable(in: state)),
+        ]))
     }
 
     private func submitAuthorizationCode(_ code: AuthorizationCode) {
@@ -790,7 +628,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
             self.updateState {
                 if case .codeExpired = error {
                     $0.codeError = nil
-                    $0.error = .generic(info: (400, Self.expiredCode))
+                    $0.error = "codeExpired"
                 } else {
                     $0.codeError = error
                     $0.error = nil
@@ -847,7 +685,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
                 stage = "requestToken"
                 updateTokenStep(nil, state: state)
             }
-            if Self.renderNeedsLoginToken(state) {
+            if state.tokenResult == nil {
                 refreshToken()
             }
         } else {
@@ -858,11 +696,11 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
                 phoneRecord = [
                     "ready": .bool(true),
                     "locked": .bool(state.locked),
-                    "error": .string(state.error.map(Self.requestErrorName) ?? ""),
+                    "error": .string(state.error ?? ""),
                     "qrEnabled": .bool(state.qrEnabled),
                     "passkeyAvailable": .bool(passkeyAvailable(in: state)),
-                    "appName": .string(hooks.appName),
-                    "countries": hooks.countries(state.countries),
+                    "appName": .string(appName),
+                    "countries": steps.countryValues(state.countries),
                     "region": .string(SystemLanguage.formats.regionCode ?? "US"),
                     "entry": entry,
                     "external": .string(phoneNumber),
@@ -880,7 +718,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
                     stepStates["emailSetup"]?.set(.record([
                         "ready": .bool(true),
                         "locked": .bool(state.locked),
-                        "error": .string(state.emailSetupError.map(Self.sendEmailErrorName) ?? ""),
+                        "error": .string(state.emailSetupError.map(String.init(describing:)) ?? ""),
                         "errorRevision": .int(rev),
                     ]))
                 case .word, .phrase:
@@ -895,7 +733,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
                     stepStates["word"]?.set(.record([
                         "ready": .bool(true),
                         "locked": .bool(state.locked),
-                        "error": .string(state.codeError.map(Self.verificationErrorName) ?? ""),
+                        "error": .string(state.codeError.map(String.init(describing:)) ?? ""),
                         "errorRevision": .int(rev),
                         "kind": kind.map(Value.string) ?? .null,
                         "startsWith": startsWith.map(Value.string) ?? .null,
@@ -923,14 +761,14 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
                     stepStates["code"]?.set(.record([
                         "ready": .bool(true),
                         "locked": .bool(state.locked),
-                        "error": state.codeError.map { .string(Self.verificationErrorName($0)) } ?? .null,
+                        "error": state.codeError.map { .string(String(describing: $0)) } ?? .null,
                         "errorRevision": .int(rev),
                         "kind": .string(kind),
                         "length": length.map { .int(Int($0)) } ?? .null,
-                        "number": .string(hooks.formatPhone(number)),
+                        "number": .string(formatPhoneNumber(number)),
                         "emailPattern": emailPattern.map(Value.string) ?? .null,
                         "fragmentUrl": fragmentUrl.map(Value.string) ?? .null,
-                        "nextType": nextType.map { .string(Self.nextTypeName($0)) } ?? .null,
+                        "nextType": nextType.map { .string(String(describing: $0)) } ?? .null,
                         "countdownStart": .double(countdownStart),
                         "timeout": timeout.map { .int(Int($0)) } ?? .null,
                     ]))
@@ -956,7 +794,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
                 stepStates["awaitingReset"]?.set(.record([
                     "ready": .bool(true),
                     "protectedUntil": .int(Int(protectedUntil)),
-                    "number": .string(hooks.formatPhone(number ?? "")),
+                    "number": .string(formatPhoneNumber(number ?? "")),
                     "resetting": .bool(state.resetting),
                 ]))
 
@@ -992,37 +830,40 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         }
 
         guard let stage else { return }
-        shell.stage = stage
-        shell.locked = state.locked
-        publishShellState()
+        updateShell(["stage": .string(stage), "locked": .bool(state.locked)])
     }
 
     private func sendCode(_ phoneNumber: String) {
-        let logInNumber = hooks.formatPhone(phoneNumber)
+        let logInNumber = formatPhoneNumber(phoneNumber)
         for case let (number?, accountId, isTestingEnvironment) in otherAccounts {
-            guard isTestingEnvironment == account.testingEnvironment && hooks.formatPhone(number) == logInNumber else { continue }
-            let key = "switch-\(shell.prompt.id + 1)"
+            guard isTestingEnvironment == account.testingEnvironment && formatPhoneNumber(number) == logInNumber else { continue }
+            let key = "switch-\(promptId + 1)"
             switchAccounts[key] = accountId
             publishPrompt("alreadyAuthorized", value: key)
             return
         }
         stepRequestDisposable.set(nil)
         updateState { $0.locked = true }
-        let signal = sendAuthorizationCode(accountManager: accountManager, account: account, phoneNumber: phoneNumber, apiId: hooks.apiId, apiHash: hooks.apiHash, pushNotificationConfiguration: nil, firebaseSecretStream: .never(), syncContacts: false, forcedPasswordSetupNotice: { _ in nil })
+        let signal = sendAuthorizationCode(accountManager: accountManager, account: account, phoneNumber: phoneNumber, apiId: ApiEnvironment.apiId, apiHash: ApiEnvironment.apiHash, pushNotificationConfiguration: nil, firebaseSecretStream: .never(), syncContacts: false, forcedPasswordSetupNotice: { _ in nil })
             |> timeout(20, queue: Queue.mainQueue(), alternate: .fail(.timeout))
             |> deliverOnMainQueue
 
         actionDisposable.set(signal.start(next: { [weak self] result in
-            self?.modifyState(Self.stateAfterSentCode)
+            self?.updateState {
+                $0.error = nil
+                $0.codeError = nil
+                $0.emailSetupError = nil
+                $0.locked = false
+            }
             if case let .sentCode(nextAccount) = result { self?.account = nextAccount }
         }, error: { [weak self] in self?.receiveSendCodeError($0, phoneNumber: phoneNumber) }))
         _ = engine.localization.markSuggestedLocalizationAsSeenInteractively(languageCode: SystemLanguage.current.code).start()
     }
 
     func receiveSendCodeError(_ error: AuthorizationCodeRequestError, phoneNumber: String) {
-        let isUnreachable = error == .timeout
-        updateState { $0.error = isUnreachable ? nil : error; $0.locked = false }
-        if isUnreachable { publishPrompt("connectionError", value: phoneNumber) }
+        guard case .timeout = error else { return updateState { $0.error = Self.requestErrorName(error); $0.locked = false } }
+        updateState { $0.error = nil; $0.locked = false }
+        publishPrompt("connectionError", value: phoneNumber)
     }
 
     private func parsePasskeyData(_ passkeyDataString: String) -> PasskeyChallengeData? {
@@ -1043,7 +884,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         #if APP_STORE || os(Linux) || os(Windows)
         guard #available(macOS 12.0, *), state.passkeyChallengeData == nil, !passkeyAvailabilityRequested else { return }
         passkeyAvailabilityRequested = true
-        passkeyDisposable.set((engine.auth.requestPasskeyLoginData(apiId: hooks.apiId, apiHash: hooks.apiHash) |> deliverOnMainQueue).start(next: { [weak self] in self?.receivePasskeyData($0) }))
+        subscriptions.add((engine.auth.requestPasskeyLoginData(apiId: ApiEnvironment.apiId, apiHash: ApiEnvironment.apiHash) |> deliverOnMainQueue).start(next: { [weak self] in self?.receivePasskeyData($0) }))
         #endif
     }
 
@@ -1058,7 +899,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     }
 
     private func performPasskeyLogin(challengeData: PasskeyChallengeData) {
-        Platform.current.passkeys.assert(relyingParty: challengeData.relyingPartyIdentifier, challenge: challengeData.challengeData, anchor: hooks.presentationAnchor()) { [weak self] assertion in
+        Platform.current.passkeys.assert(relyingParty: challengeData.relyingPartyIdentifier, challenge: challengeData.challengeData, anchor: steps.presentationAnchor) { [weak self] assertion in
             guard let self else { return }
             guard let assertion, let clientData = String(data: assertion.clientDataJSON, encoding: .utf8), let userHandle = String(data: assertion.userID, encoding: .utf8) else {
                 if assertion == nil { self.updateState { $0.passkeyWindowDismissed = true } }
@@ -1107,53 +948,27 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         }, error: { [weak self] error in
             guard let self else { return }
             self.updateState { $0.locked = false }
-            self.publishPrompt("refused", value: Self.verificationErrorName(error))
+            self.publishPrompt("refused", value: String(describing: error))
         }))
     }
 
-    static func verificationErrorName(_ error: AuthorizationCodeVerificationError) -> String {
-        switch error {
-        case .limitExceeded: return "limitExceeded"
-        case .invalidCode: return "invalidCode"
-        case .invalidEmailToken: return "invalidEmailToken"
-        case .generic: return "generic"
-        case .codeExpired: return "codeExpired"
-        case .invalidEmailAddress: return "invalidEmailAddress"
-        }
-    }
-
-    static func nextTypeName(_ type: AuthorizationCodeNextType) -> String {
-        switch type {
-        case .call: return "call"
-        case .sms: return "sms"
-        case .flashCall: return "flashCall"
-        case .missedCall: return "missedCall"
-        case .fragment: return "fragment"
-        }
-    }
-
-    static func sendEmailErrorName(_ error: AuthorizationSendEmailCodeError) -> String {
-        switch error {
-        case .limitExceeded: return "limitExceeded"
-        case .invalidEmail: return "invalidEmail"
-        case .emailNotAllowed: return "emailNotAllowed"
-        case .codeExpired: return "codeExpired"
-        case .generic: return "generic"
-        case .timeout: return "timeout"
-        }
-    }
-
-    private static let expiredCode = "PHONE_CODE_EXPIRED"
-
-    static func requestErrorName(_ error: AuthorizationCodeRequestError) -> String {
+    private static func requestErrorName(_ error: AuthorizationCodeRequestError) -> String {
         switch error {
         case .invalidPhoneNumber: return "invalidPhoneNumber"
         case .limitExceeded: return "limitExceeded"
         case .phoneBanned: return "phoneBanned"
-        case let .generic(info): return info?.1 == expiredCode ? "codeExpired" : "generic"
+        case let .generic(info): return info?.1 == "PHONE_CODE_EXPIRED" ? "codeExpired" : "generic"
         case .phoneLimitExceeded: return "phoneLimitExceeded"
         case .timeout: return "timeout"
         case .appOutdated: return "appOutdated"
         }
+    }
+}
+
+extension LoomSecretField {
+    func fill(_ digits: String, submits: Bool) {
+        set(digits)
+        focus()
+        if submits { submit() }
     }
 }

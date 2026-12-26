@@ -1,5 +1,6 @@
 #if os(Linux) || os(Windows)
 import AccountTestSupport
+@testable import AuthUI
 import Foundation
 import InAppSettings
 import LoomCore
@@ -8,10 +9,9 @@ import NetworkPrimitives
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-@testable import TelegramEngineBackend
 import XCTest
 
-final class LoomRefusedSignInTests: XCTestCase {
+final class RefusedSignInTests: XCTestCase {
     private final class RefusingServer: OfflineServer {
         let error = Atomic(value: "")
 
@@ -28,22 +28,17 @@ final class LoomRefusedSignInTests: XCTestCase {
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     private let server = RefusingServer()
     private var account: UnauthorizedAccount!
-    private var backend: LoomAppDataAuthBackend!
+    private var backend: SignInRequests!
     private var stops: [() -> Void] = []
     private var steps: [String: LoomRecord] = [:]
-    private var submit: [String: (String) -> Void] = [:]
     private var prompt: LoomRecord? { if case let .record(fields)? = steps["state"]?["prompt"] { fields } else { nil } }
 
     override func setUpWithError() throws {
+        UITestBootstrap.install()
         let manager = OfflineAccount.manager(at: root.path)
         _ = manager.transaction { $0.updateSharedData(ApplicationSharedPreferencesKeys.appConfiguration) { _ in PreferencesEntry(AppConfiguration.defaultValue) } }.start()
         account = try OfflineAccount.openSignIn(at: root.path, server: server, manager: manager)
-        let hooks = LoomAppDataAuthHooks(apiId: 1, apiHash: "", appName: "Telegram", languageCode: .single("en"), currentLanguage: { "en" }, formatPhone: { $0 }, openProxy: { _, _ in }, pickPhoto: { _, _ in },
-                                         removePhoto: {}, presentationAnchor: { nil }, bindSecret: { [unowned self] key, _, submitted, _ in
-                                             submit[key] = submitted
-                                             return nil
-                                         }, countries: { _ in .list([]) })
-        backend = LoomAppDataAuthBackend(account: account, accountManager: manager, activeAccounts: .single((nil, [])), otherAccounts: [], switchToAccount: { _ in }, hooks: hooks)
+        backend = SignInRequests(account: account, accountManager: manager, activeAccounts: .single((nil, [])), otherAccounts: [], switchToAccount: { _ in }, steps: AuthStepsHost())
         for step in ["phone", "code", "password"] { try observe(step, LoomReadRequest(.authStep, [.string(step)])) }
         try observe("state", LoomReadRequest(.authState, []))
         try perform(.authCancelQr)
@@ -82,16 +77,26 @@ final class LoomRefusedSignInTests: XCTestCase {
     func testAnExpiredCodeIsNamedOnThePhonePage() throws {
         try openCode(.sms(length: 5))
         refuse("PHONE_CODE_EXPIRED")
-        submit["auth.code"]?("12345")
+        backend.submitSecret("12345", step: "code")
         try wait { self.steps["phone"]?["error"] == "codeExpired" }
         XCTAssertEqual(steps["phone"]?["locked"], false)
+    }
+
+    func testAClosedWindowIsReleasedWhileACodeIsChecked() throws {
+        try openCode(.sms(length: 5))
+        weak var released = backend
+        backend.submitSecret("12345", step: "code")
+        try wait { self.steps["code"]?["locked"] == true }
+        stops.forEach { $0() }
+        (stops, backend) = ([], nil)
+        try wait { released == nil }
     }
 
     func testARefusedAddressIsNamedOnTheCodePage() throws {
         try openCode(.email(emailPattern: "a***@example.com", length: 5, resetAvailablePeriod: nil, resetPendingDate: nil, appleSignInAllowed: false, setup: true))
         for (error, name) in [("EMAIL_NOT_ALLOWED", "invalidEmailAddress"), ("CODE_INVALID", "invalidCode"), ("PHONE_CODE_EXPIRED", "codeExpired"), ("FLOOD_WAIT_9", "limitExceeded"), ("INTERNAL", "generic")] as [(String, Value)] {
             refuse(error)
-            submit["auth.code"]?("12345")
+            backend.submitSecret("12345", step: "code")
             try wait { self.steps["code"]?["error"] == name }
         }
     }

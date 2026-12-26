@@ -22,7 +22,7 @@ public func confirmProxyBeforeSignIn(_ server: ProxyServerSettings, for window: 
     })
 }
 
-public final class AuthStepsHost {
+final class AuthStepsHost {
     let signupPhotos = AuthSignupPhotos()
     let qrImages = AuthQrImages()
 
@@ -33,11 +33,11 @@ public final class AuthStepsHost {
     private weak var fallbackWindow: PlatformWindow?
     private weak var shownStep: LoomEmbeddedScreen?
 
-    public init(window: PlatformWindow? = nil) {
+    init(window: PlatformWindow? = nil) {
         self.fallbackWindow = window
     }
 
-    public var presentationAnchor: PlatformWindow? {
+    var presentationAnchor: PlatformWindow? {
         stepView?.hostWindow ?? fallbackWindow
     }
 
@@ -54,7 +54,7 @@ public final class AuthStepsHost {
         }
     }
 
-    public func makeScreen(environment: LoomUIEnvironment, backend: LoomScreenLibrary & AnyObject) -> LoomScreenController? {
+    func makeScreen(environment: LoomUIEnvironment, backend: LoomScreenLibrary & AnyObject) -> LoomScreenController? {
         let fields = environment.derived {
             var context = environment.refreshTheme()
             context.nativeControls.remove(.textField)
@@ -76,7 +76,7 @@ public final class AuthStepsHost {
         return LoomScreens.controller("auth.root", environment: environment, native: ["backend": backend, "media": media]) as? LoomScreenController
     }
 
-    public func countryValues(_ provided: [Country]) -> Value {
+    func countryValues(_ provided: [Country]) -> Value {
         let locale = appAppearance.locale, list = provided.isEmpty ? bundledCountries : provided
         if countries.list != list || countries.locale != locale.identifier {
             countries = (list, locale.identifier, .list(list.map { Self.countryValue($0, locale: locale) }))
@@ -84,7 +84,7 @@ public final class AuthStepsHost {
         return countries.value
     }
 
-    public func openProxy(call: LoomCall, network: Network, accountManager: AccountManager<TelegramAccountManagerTypes>) {
+    func openProxy(call: LoomCall, network: Network, accountManager: AccountManager<TelegramAccountManagerTypes>) {
         guard let host = call.origin as? any LoomDocumentHost,
               let window = (host as? PlatformHost)?.hostWindow ?? presentationAnchor,
               let size = host.runtime.pointSize(of: "proxyModalSize"),
@@ -103,31 +103,6 @@ public final class AuthStepsHost {
         modal.installCloseButton()
         proxyScreen = screen
         LoomScreens.present(modal, for: window)
-    }
-
-    public func pickSignupPhoto(event: String, call: LoomCall) {
-        signupPhotos.pick(event: event, call: call)
-    }
-
-    public func removeSignupPhoto() {
-        signupPhotos.clear()
-    }
-
-    public func bindSecret(key: String, call: LoomCall, onSubmit: @escaping (String) -> Void, onAttach: @escaping () -> Void) -> (text: () -> String, submit: () -> Void, clear: () -> Void, fill: (String, Bool) -> Void, isAttached: () -> Bool)? {
-        guard let secret = (call.origin as? LoomView)?.secretField(key) else { return nil }
-        secret.onSubmit = onSubmit
-        secret.onAttach = onAttach
-        return (
-            text: { secret.text },
-            submit: { secret.submit() },
-            clear: { secret.clear() },
-            fill: { digits, submit in
-                secret.set(digits)
-                secret.focus()
-                if submit { secret.submit() }
-            },
-            isAttached: { secret.isAttached }
-        )
     }
 
     private func show(_ step: LoomEmbeddedScreen) {

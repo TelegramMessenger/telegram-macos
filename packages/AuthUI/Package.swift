@@ -4,8 +4,14 @@ import PackageDescription
 
 #if os(macOS)
 let nativeTests: [String] = []
+let otherTests: [Target.Dependency] = []
 #else
 let nativeTests = ["AuthSecretFieldTests.swift"]
+#if os(Linux)
+let otherTests: [Target.Dependency] = [.product(name: "AccountTestSupport", package: "TelegramContext")] + ["PlatformLinux", "SecurityKeyFixtures"].map { .product(name: $0, package: "PlatformServices") }
+#else
+let otherTests: [Target.Dependency] = [.product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "PlatformWindows", package: "PlatformServices")]
+#endif
 #endif
 
 let package = Package(
@@ -17,7 +23,7 @@ let package = Package(
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "ApiCredentials", path: "../ApiCredentials"),
-        .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
+        .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
         .package(name: "FeatureNavigation", path: "../FeatureNavigation"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
@@ -33,8 +39,8 @@ let package = Package(
         .target(
             name: "AuthUI",
             dependencies: [
+                .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "ApiCredentials", package: "ApiCredentials"),
-                .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
@@ -60,7 +66,7 @@ let package = Package(
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
-            ],
+            ] + otherTests,
             path: "Tests/AuthUITests",
             exclude: nativeTests),
     ]

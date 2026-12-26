@@ -1,5 +1,6 @@
 #if os(Linux) || os(Windows)
 import AccountTestSupport
+@testable import AuthUI
 import Foundation
 import LoomCore
 import LoomTelegramAPI
@@ -14,10 +15,9 @@ import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-@testable import TelegramEngineBackend
 import XCTest
 
-final class LoomPasskeyButtonTests: XCTestCase {
+final class PasskeyButtonTests: XCTestCase {
     private final class SilentServer: OfflineServer {
         private let log = Atomic<[Data]>(value: [])
 
@@ -60,23 +60,22 @@ final class LoomPasskeyButtonTests: XCTestCase {
     private let windowsHost = FakeWindowsHost()
     private var accountDatacenterId: Int32 = 2
     #endif
-    private var backend: LoomAppDataAuthBackend!
+    private var backend: SignInRequests!
     private var stops: [() -> Void] = []
     private var steps: [String: LoomRecord] = [:]
     private var prompt: LoomRecord = [:]
     private var ended = 0
 
     override func setUpWithError() throws {
+        UITestBootstrap.install()
         let manager = OfflineAccount.manager(at: root.path), account = try OfflineAccount.openSignIn(at: root.path, server: server, manager: manager)
         #if os(Windows)
         accountDatacenterId = account.masterDatacenterId
-        let anchorWindow: () -> PlatformWindow? = { [weak self] in self?.anchor }
+        let host = AuthStepsHost(window: anchor)
         #else
-        let anchorWindow: () -> PlatformWindow? = { nil }
+        let host = AuthStepsHost()
         #endif
-        let hooks = LoomAppDataAuthHooks(apiId: 1, apiHash: "", appName: "Telegram", languageCode: .single("en"), currentLanguage: { "en" }, formatPhone: { $0 }, openProxy: { _, _ in }, pickPhoto: { _, _ in },
-                                         removePhoto: {}, presentationAnchor: anchorWindow, bindSecret: { _, _, _, _ in nil }, countries: { _ in .list([]) })
-        backend = LoomAppDataAuthBackend(account: account, accountManager: manager, activeAccounts: .single((nil, [])), otherAccounts: [], switchToAccount: { _ in }, hooks: hooks)
+        backend = SignInRequests(account: account, accountManager: manager, activeAccounts: .single((nil, [])), otherAccounts: [], switchToAccount: { _ in }, steps: host)
         for step in ["qr", "phone"] {
             stops.append(backend.startScoped(try XCTUnwrap(LoomReadRequest(.authStep, [.string(step)])), LoomCall { _, _ in }) { [unowned self] in
                 if case let .record(fields) = $0 { steps[step] = fields }
