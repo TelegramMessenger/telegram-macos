@@ -696,16 +696,20 @@ on columns(data) { result = profileColumns(data.band, data.n) }
 on stack(data) { result = profileStack(data) }
 
 func compactHeaderBody(d, extra) {
-    let name = 26 + d.photo + 21 - d.top
-    let status = name + 22 + extra
-    let actions = status + 28
-    let pills = actions + (d.n > 0 ? 68 : 0)
+    let photoTop = 24 - d.top
+    let nameTop = photoTop + d.photo + 9
+    let statusTop = nameTop + 21 + extra
+    let actions = statusTop + 34
+    let actionHeight = 52
+    let actionBottom = actions + (d.n > 0 ? actionHeight : 0)
+    let pills = actionBottom + (d.n > 0 ? 10 : 0)
     let stacked = d.music && d.balance && d.width < 240
-    let bottom = d.music || d.balance ? pills + (stacked ? 53 : 29) : d.n > 0 ? actions + 57 + 18 : pills + 2
+    let bottom = d.music || d.balance ? pills + (stacked ? 53 : 29) : actionBottom + 16
     let columns = profileColumns(d.band, d.n)
-    return ["name": name + extra / 2, "status": status, "actions": actions, "music": pills, "balance": pills + (stacked ? 24 : 0),
-        "inlinePills": !stacked, "height": bottom + d.top, "photoTop": 26 - d.top, "expanded": 0,
-        "column": columns.column, "gap": columns.gap, "actionHeight": 57,
+    return ["name": nameTop + (d.nameH ?? 0) / 2, "status": statusTop + (d.statusH ?? 0) / 2,
+        "actions": actions, "music": pills, "balance": pills + (stacked ? 24 : 0),
+        "inlinePills": !stacked, "height": bottom + d.top, "photoTop": photoTop, "expanded": 0,
+        "column": columns.column, "gap": columns.gap, "actionHeight": actionHeight,
         "videoSize": d.photo - 2 * storyInset(d), "topicBottom": 0]
 }
 

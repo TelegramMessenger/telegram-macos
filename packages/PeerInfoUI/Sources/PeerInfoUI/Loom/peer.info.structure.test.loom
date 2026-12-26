@@ -99,20 +99,35 @@ test "Compact cover metrics leave editing and topic photos alone" {
 }
 
 test "Compact actions reserve the full bottom inset without a pill row" {
-    handle("body", args: [["compactHeader": true, "profile": true, "photo": 88, "top": 8, "lines": 1,
+    handle("body", args: [["compactHeader": true, "profile": true, "photo": 80, "top": 8, "lines": 1,
         "expanded": false, "width": 320, "block": 304, "band": 320, "music": false, "balance": false, "n": 3]])
-    expect(result.actions == 177 && result.actionHeight == 57 && result.height == 260)
+    expect(result.actions == 160 && result.actionHeight == 52 && result.height == 236)
+    handle("body", args: [["compactHeader": true, "profile": true, "photo": 80, "top": 8, "lines": 1,
+        "expanded": false, "width": 320, "block": 304, "band": 320, "music": false, "balance": false, "n": 0]])
+    expect(result.height == 184)
+}
+
+test "Compact profile label tops leave a gap below the photo and one line before the status" {
+    handle("body", args: [["compactHeader": true, "profile": true, "photo": 80, "top": 8, "lines": 1,
+        "nameH": 22, "statusH": 18, "expanded": false, "width": 392, "block": 376, "band": 392, "n": 4]])
+    expect(result.name - 11 - (result.photoTop + 80) == 9)
+    expect((result.status - 9) - (result.name - 11) == 21)
+    expect(result.actions - (result.status - 9) == 34)
+    handle("body", args: [["compactHeader": true, "profile": true, "photo": 80, "top": 0, "lines": 2,
+        "nameH": 44, "statusH": 16, "expanded": false, "width": 320, "block": 304, "band": 320, "n": 3]])
+    expect(result.name - 22 - (result.photoTop + 80) == 9)
+    expect((result.status - 8) - (result.name - 22) == 21 + 22)
 }
 
 test "A compact profile header places actions above one shared music and balance row" {
-    handle("body", args: [["compactHeader": true, "profile": true, "photo": 88, "navigation": 64, "top": 8, "bottom": 0, "lines": 1,
-        "expanded": false, "width": 431, "block": 415, "band": 431, "music": true, "balance": true, "spacing": 16, "n": 5]])
-    expect(result.photoTop == 18 && result.name == 127 && result.status == 149)
-    expect(result.actions == 177 && result.actionHeight == 57 && result.height == 282)
-    expect(result.inlinePills && result.music == 245 && result.balance == result.music)
-    handle("body", args: [["compactHeader": true, "profile": true, "photo": 88, "top": 8, "lines": 2,
+    handle("body", args: [["compactHeader": true, "profile": true, "photo": 80, "navigation": 64, "top": 8, "bottom": 0, "lines": 1,
+        "expanded": false, "width": 392, "block": 376, "band": 392, "music": true, "balance": true, "spacing": 16, "n": 5]])
+    expect(result.photoTop == 16 && result.name == 105 && result.status == 126)
+    expect(result.actions == 160 && result.actionHeight == 52 && result.height == 259)
+    expect(result.inlinePills && result.music == 222 && result.balance == result.music)
+    handle("body", args: [["compactHeader": true, "profile": true, "photo": 80, "top": 8, "lines": 2,
         "expanded": false, "width": 220, "block": 204, "band": 220, "music": true, "balance": true, "n": 3]])
-    expect(!result.inlinePills && result.balance == result.music + 24 && result.height == 328)
+    expect(!result.inlinePills && result.balance == result.music + 24 && result.height == 305)
 }
 
 test "The expanded photo respects both the viewport cap and two-line name floor" {
