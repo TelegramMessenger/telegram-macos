@@ -102,20 +102,21 @@ def build(folder, output, extra, package):
     return status, time.time() - start
 
 
-def count_swiftpm(text):
+def count_swiftpm(text: str) -> dict[str, object]:
     steps = re.findall(
         r"^\[\d+/\d+\] (Compiling|Emitting module|Linking) (\S+)(?: (\S+\.swift))?[ \t]*\r?$",
         text,
         re.MULTILINE,
     )
-    built = [] if steps else re.findall(r"^\[\d+\s/\s\d+\] (\S+)$", text, re.M)
-    if built:
-        links = list(dict.fromkeys(name.removesuffix("-product") for name in built if name.endswith("-product")))
+    progress = {} if steps else dict.fromkeys(re.findall(r"^\[\d+\s/\s\d+\] (\S+)$", text, re.MULTILINE))
+    if progress:
         return {
             "swift_files": None,
-            "modules_rebuilt": len({name for name in built if not name.endswith("-product") and "_" not in name}),
-            "targets_relinked": len(links),
-            "relinked": links,
+            "modules_rebuilt": None,
+            "targets_relinked": None,
+            "relinked": [],
+            "progress_target_count": sum(1 for name in progress if not name.endswith("-product") and "_" not in name),
+            "progress_products": [name.removesuffix("-product") for name in progress if name.endswith("-product")],
             "compiled_per_target": {},
             "timing": {},
         }
