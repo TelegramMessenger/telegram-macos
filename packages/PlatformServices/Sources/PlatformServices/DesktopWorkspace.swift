@@ -17,13 +17,21 @@ open class DesktopWorkspace: PlatformWorkspace {
 
     public static func validExternalURI(from url: URL) -> String? {
         let string = url.absoluteString
-        guard !string.isEmpty, !string.utf8.contains(where: { $0 < 32 || $0 == 127 }), !string.contains(where: \.isWhitespace) else { return nil }
+        guard !string.isEmpty, !string.utf8.contains(where: { $0 < 32 || $0 == 127 }),
+              !string.contains(where: \.isWhitespace), !string.contains("%00") else { return nil }
         switch url.scheme?.lowercased() {
         case "http", "https": guard url.host?.isEmpty == false else { return nil }
         case "mailto", "tel": guard URLComponents(string: string)?.percentEncodedPath.isEmpty == false else { return nil }
         default: return nil
         }
         return string
+    }
+
+    package static func isLocalFileURL(_ url: URL, requiresLeadingSlash: Bool = true) -> Bool {
+        guard url.isFileURL, ["", "localhost"].contains(url.host?.lowercased() ?? ""),
+              url.user == nil, url.password == nil, url.port == nil, url.query == nil, url.fragment == nil else { return false }
+        guard !requiresLeadingSlash || url.path.unicodeScalars.first == "/" else { return false }
+        return !url.path.isEmpty && !url.path.utf8.contains(0) && !url.absoluteString.contains("%00")
     }
 
     public static func groupFileViewerItems(_ urls: [URL], item: (URL) -> String?, folder: (String) -> String?,

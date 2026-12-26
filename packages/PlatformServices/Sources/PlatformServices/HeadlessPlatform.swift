@@ -333,15 +333,14 @@ public final class HeadlessWindows {
     public var applicationIsRightToLeft = false
     private var records: [Record] = []
     private var surfaces: [Surface] = []
-    private var observers: [Int: Observer] = [:]
-    private var nextObserver = 0
+    private let observers = PlatformObserverRegistry<Observer>()
 
     public init() {}
 
-    public var observationCount: Int { observers.count }
+    public var observationCount: Int { observers.lock.withLock { observers.entries.count } }
 
     public func observationCount(of window: AnyObject) -> Int {
-        observers.values.filter { $0.window === window }.count
+        observers.lock.withLock { observers.entries.values.filter { $0.window === window }.count }
     }
 
     public var keyWindow: AnyObject? { records.first { $0.window != nil && $0.state.isKey }?.window }
@@ -400,17 +399,12 @@ public final class HeadlessWindows {
     }
 
     public func send(_ event: PlatformWindowEvent, to window: AnyObject) {
-        for id in observers.keys.sorted() {
-            guard let observer = observers[id], observer.window === window, observer.events.contains(event) else { continue }
-            observer.handler(event)
-        }
+        let ids = observers.lock.withLock { observers.matching { $0.window === window && $0.events.contains(event) } }
+        observers.deliver(ids) { $0.handler(event) }
     }
 
     fileprivate func observe(_ window: AnyObject, _ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
-        nextObserver += 1
-        let id = nextObserver
-        observers[id] = Observer(window: window, events: events, handler: handler)
-        return PlatformBlockObservation { [weak self] in self?.observers[id] = nil }
+        observers.register(Observer(window: window, events: events, handler: handler))
     }
 }
 
