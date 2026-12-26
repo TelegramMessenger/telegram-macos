@@ -3,7 +3,7 @@ import AppKit
 #endif
 import Foundation
 import LoomCore
-import LoomPlugins
+@_spi(LoomPluginTools) import LoomPlugins
 import LoomStore
 import LoomCompiler
 import LoomCompilerXPC
@@ -13,9 +13,18 @@ import LoomWidgets
 import XCTest
 @testable import AssistantStudio
 
+enum StudioLabEnvironment {
+    static func installFixtureMetadata() {
+        LoomPluginMetadata.installDeveloperFixtureParser { data in
+            guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw LoomPluginError.invalid("Expected a fixture manifest") }
+            return object
+        }
+    }
+}
+
 enum StudioCaptureSupport {
     static let hasSoftwareSnapshot: Bool = {
-        guard let document = try? StudioPanelDocuments.document(StudioPanelDocuments.floatingBubble) else { return false }
+        guard let document = try? LoomCompiler.compile("Text(\"x\")", libraries: LoomWidgetProfile.libraries, trust: .untrusted) else { return false }
         let view = LoomView.withSoftwareSnapshot {
             LoomWidgetSession.makeView(document: document, state: [:], theme: .light, locale: "en", frame: CGRect(x: 0, y: 0, width: 100, height: 100))
         }

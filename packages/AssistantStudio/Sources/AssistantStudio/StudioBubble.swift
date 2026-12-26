@@ -141,7 +141,7 @@ extension AssistantStudio {
                 _ = try edits.record(id, actor: "user", summary: "Installed the version shown in the chat", before: before, after: after) {
                     try drafts.replace(id, files: after)
                 }
-                notify(.draftChanged(id: id, actor: "user"))
+                prepareMetadata(id)
             }
         } catch {
             completion(Self.failure(error))

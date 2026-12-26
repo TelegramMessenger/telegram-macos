@@ -50,7 +50,6 @@ public final class AssistantStudio {
     let drafts: DraftStore
     let ledger: BuildLedger
     let edits: StudioEditLedger
-    var observers: [UUID: (StudioEvent) -> Void] = [:]
     var tested: [String: String] = [:]
     private var applies: [Date] = []
     private var pendingChange = false
@@ -85,18 +84,13 @@ public final class AssistantStudio {
         call("addon_rollback", ["id": id], completion: completion)
     }
 
-    public func call(_ name: String, _ params: [String: Any], completion outer: @escaping (Reply) -> Void) {
+    public func call(_ name: String, _ params: [String: Any], completion: @escaping (Reply) -> Void) {
         guard environment.isDraftAvailable() else {
-            outer(Self.failure(StudioError.unavailable("The developer project is unavailable")))
+            completion(Self.failure(StudioError.unavailable("The developer project is unavailable")))
             return
         }
         do { try StudioToolGuard.checkParameters(params.filter { !$0.key.hasPrefix("_") }) }
-        catch { outer(Self.failure(error)); return }
-        notify(.toolStarted(name: name, params: params))
-        let completion: (Reply) -> Void = { [weak self] reply in
-            self?.notify(.toolFinished(name: name, params: params, reply: reply))
-            outer(reply)
-        }
+        catch { completion(Self.failure(error)); return }
         let wantsConsent = Self.consentTools.contains(name) && !(name == "addon_apply" && params.string("id").map(drafts.isLinked) == true)
         if pendingChange, wantsConsent || name == "addon_write" {
             completion(Self.failure(StudioError.unavailable("Wait for the pending Telegram review to finish")))
@@ -241,7 +235,7 @@ public final class AssistantStudio {
         let edit = try edits.record(id, actor: "assistant", summary: "Started from the \(kind) starter", before: [:], after: after) {
             try drafts.replace(id, files: after)
         }
-        notify(.draftChanged(id: id, actor: "assistant"))
+        prepareMetadata(id)
         var out: Reply = ["id": id, "kind": kind, "files": files, "next": "Edit documents/main.loom, plugin.json and tests/main.test.loom with addon_write, then addon_check, addon_test, addon_preview and addon_apply."]
         if let edit { out["edit_seq"] = edit.seq }
         return out
@@ -354,7 +348,7 @@ public final class AssistantStudio {
                 try drafts.replace(id, files: after)
             }
         }
-        notify(.draftChanged(id: id, actor: "assistant"))
+        prepareMetadata(id)
         var out: Reply = ["id": id, "written": written, "files": after.keys.sorted(), "next": "addon_check, then addon_test."]
         if let edit { out["edit_seq"] = edit.seq }
         return out
@@ -425,7 +419,7 @@ public final class AssistantStudio {
     }
 
     package func prepareMetadata(_ id: String) {
-        guard let files = try? draftFiles(id) else { return }
+        guard environment.isDraftAvailable(), DraftStore.validPluginID(id), let files = try? drafts.files(id) else { return }
         var inputs = LoomPluginPackage.metadataInputs(files)
         if let stamped = try? stamped(id, files: files, version: nil) {
             inputs += LoomPluginPackage.metadataInputs(DraftStore.packageFiles(stamped))
@@ -758,7 +752,7 @@ public final class AssistantStudio {
                     }
                     if edit == nil { try self.drafts.remove(id) }
                     self.tested[id] = nil
-                    self.notify(.draftChanged(id: id, actor: "assistant"))
+                    self.prepareMetadata(id)
                     var reply: Reply = ["id": id, "removed": "draft"]
                     if let edit { reply["edit_seq"] = edit.seq }
                     finish(.success(reply))
