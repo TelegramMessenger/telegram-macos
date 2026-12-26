@@ -86,7 +86,7 @@ func requestKey(action, text) {
         assign(action, text)
     } else if other != nil && !other.editable {
         notice = l10n("ShortcutsController.Notice.Fixed", catalog.label(text), l10n(other.title))
-    } else if other != nil && previous != nil && (holderOf(previous, other.scope, action.id) != nil || customHolderOf(previous, other.scope, "") != nil) {
+    } else if other != nil && (previous == nil || holderOf(previous, other.scope, action.id) != nil || customHolderOf(previous, other.scope, "") != nil) {
         stopRecording()
         conflict = ["target": "action", "id": action.id, "holder": "action", "holderId": other.id, "key": text]
         askToReplace(text, l10n(other.title), l10n(action.title))

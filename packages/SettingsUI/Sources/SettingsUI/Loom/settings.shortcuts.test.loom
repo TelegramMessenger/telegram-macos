@@ -10,6 +10,18 @@ test "replace without swapping a call shortcut into an app-wide conflict" {
     expectCall("app.setShortcuts", args: [[["id": "global_search", "key": "cmd+E"], ["id": "quick_search", "key": ""], ["id": "toggle_camera", "key": "cmd+K"]], []], count: 1)
 }
 
+test "an action without a shortcut can only replace an occupied key" {
+    set(stored: ["overrides": [["id": "edit_media", "key": ""]], "custom": [], "commands": []])
+    tap("edit_media")
+    set(pressed: ["key": "cmd+F"])
+    handle("change", args: ["pressed"])
+    expectCall("ui.choose", count: 0)
+    expectCall("ui.confirm", count: 1)
+    expectCall("app.setShortcuts", count: 0)
+    handle("replaceConfirmed")
+    expectCall("app.setShortcuts", args: [[["id": "search_in_chat", "key": ""], ["id": "edit_media", "key": "cmd+F"]], []], count: 1)
+}
+
 test "recording keeps the shortcut row height and restores its key" {
     expect(element("value:edit_media").text == keyLabel("⌘R"))
     tap("edit_media")
