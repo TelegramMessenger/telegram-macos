@@ -1,7 +1,9 @@
 import EncryptionProvider
 import Foundation
 import NetworkPrimitives
+import Postbox
 import SwiftSignalKit
+import TelegramApi
 @testable import TelegramCore
 import XCTest
 
@@ -9,6 +11,7 @@ final class NetworkProxyTests: XCTestCase {
     private final class QuietEngine: NetworkEngineFactory, NetworkEngine, NetworkEngineSession, NetworkEngineRequestService {
         let kind = NetworkEngineKind.rust, datacenterId = 2
         private(set) var context: MTContext!
+        private(set) var asked: [NetworkEngineRequest] = []
         private(set) weak var delegate: NetworkEngineSessionDelegate?
         var requestService: NetworkEngineRequestService { self }
 
@@ -27,7 +30,10 @@ final class NetworkProxyTests: XCTestCase {
         func awaitLaunchLead() {}
         func addUpdateSink(_ sink: NetworkEngineUpdateSink) {}
         func stop() {}
-        func add(_ request: NetworkEngineRequest) -> Disposable { EmptyDisposable }
+        func add(_ request: NetworkEngineRequest) -> Disposable {
+            asked.append(request)
+            return EmptyDisposable
+        }
     }
 
     private final class Listener: MTContextChangeListener {
@@ -42,16 +48,41 @@ final class NetworkProxyTests: XCTestCase {
         MTContext(serialization: Serialization(), encryptionProvider: PortableEncryptionProvider(), apiEnvironment: MTApiEnvironment(deviceModelName: nil), isTestingEnvironment: true, useTempAuthKeys: true)
     }
 
-    func testAChosenProxyThatIsInUseAlreadyKeepsTheStatus() throws {
-        let engine = QuietEngine()
+    private func makeNetwork(_ engine: QuietEngine) throws -> Network {
         let arguments = NetworkInitializationArguments(
             apiId: 1, apiHash: "", languagesCategory: "", appVersion: "", voipMaxLayer: 0, voipVersions: [], appData: .single(nil), externalRequestVerificationStream: .single([:]),
             externalRecaptchaRequestVerification: { _, _ in .complete() }, autolockDeadine: .single(nil), encryptionProvider: PortableEncryptionProvider(), deviceModelName: nil, useBetaFeatures: false, isICloudEnabled: false,
             networkEngineFactory: engine)
-        let network = try XCTUnwrap(awaited(initializedNetwork(
+        return try XCTUnwrap(awaited(initializedNetwork(
             accountId: AccountRecordId(rawValue: 1), arguments: arguments, supplementary: true, datacenterId: 2, keychain: Keychain(get: { _ in nil }, set: { _, _ in }, remove: { _ in }), basePath: testLogs.path,
             testingEnvironment: true, languageCode: nil, proxySettings: nil, networkSettings: nil, phoneNumber: nil, useRequestTimeoutTimers: false, appConfiguration: .defaultValue, awaitsLaunchLead: false
         )))
+    }
+
+    func testTheServerHearsOfADesktopAppWithTheThemesOfTheMac() throws {
+        let engine = QuietEngine()
+        let network = try makeNetwork(engine)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("asked-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let postbox = try XCTUnwrap(testPostbox(root))
+        let formerList = ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.cachedThemesConfiguration, key: ValueBoxKey(length: 0))
+        _ = awaited(postbox.transaction { $0.putItemCacheEntry(id: formerList, entry: CodableEntry(CachedThemesConfiguration(hash: 5))!) })
+        _ = _internal_requestChatJoinWebView(network: network, queryId: 1, themeParams: nil).start()
+        for _ in 0 ..< 2 {
+            _ = _internal_telegramThemes(postbox: postbox, network: network, accountManager: nil).start()
+            _ = awaited(postbox.transaction { _ in })
+            engine.asked.last?.completed(.success(NetworkEngineResponse(result: BoxedMessage(Api.account.Themes.themes(.init(hash: 7, themes: []))), info: .init(timestamp: 0, networkType: 0, duration: 0))))
+        }
+        XCTAssertEqual(engine.asked.map(\.payload), [
+            Api.functions.messages.requestChatJoinWebView(flags: 0, queryId: 1, themeParams: nil, platform: "tdesktop").1.makeData(),
+            Api.functions.account.getThemes(format: "macos", hash: 0).1.makeData(),
+            Api.functions.account.getThemes(format: "macos", hash: 7).1.makeData(),
+        ])
+    }
+
+    func testAChosenProxyThatIsInUseAlreadyKeepsTheStatus() throws {
+        let engine = QuietEngine()
+        let network = try makeNetwork(engine)
         var status: ConnectionStatus?
         let following = network.connectionStatus.start(next: { status = $0 })
         defer { following.dispose() }
