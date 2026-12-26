@@ -123,6 +123,37 @@ class BuildTests(unittest.TestCase):
         (self.root / "packages/Loom/Sources/Native/new.swift").unlink()
         self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
 
+    def test_declared_resources_are_inputs_even_when_stamp_leaves_out_their_extension(self):
+        def describe(folder):
+            answer = self.describe(folder)
+            if folder.name == "Loom":
+                next(target for target in answer["targets"] if target["name"] == "Interface")["resources"] = [
+                    {"path": str(folder / "Sources/Interface/prelude.md"), "rule": {"copy": {}}},
+                    {"path": str(folder / "Sources/Interface/help"), "rule": {"copy": {}}},
+                ]
+            return answer
+
+        self.write("packages/Loom/Sources/Interface/prelude.md", "first")
+        self.write("packages/Loom/Sources/Interface/help/design.md", "first")
+        self.write("packages/Loom/Sources/Interface/README.md", "first")
+        with patch.object(LinkedSources, "ask", staticmethod(describe)):
+            self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+            self.assertEqual(self.helpers(), [])
+            self.write("packages/Loom/Sources/Interface/README.md", "second")
+            self.assertEqual(self.helpers(), [])
+            self.write("packages/Loom/Sources/Interface/prelude.md", "second")
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                self.check()
+            self.assertEqual(self.helpers(), ["FilmService"])
+            self.check()
+            self.write("packages/Loom/Sources/Interface/help/design.md", "second")
+            self.assertEqual(self.helpers(), ["FilmService"])
+            self.write("packages/Loom/Sources/Interface/help/extra.md", "new")
+            self.assertEqual(self.helpers(), ["FilmService"])
+            (self.root / "packages/Loom/Sources/Interface/help/extra.md").unlink()
+            self.assertEqual(self.helpers(), ["FilmService"])
+            self.assertEqual(self.helpers(), [])
+
     def test_manifests_libraries_flags_and_the_compiler_count(self):
         self.helpers()
         self.library("two")
