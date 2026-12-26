@@ -23,9 +23,7 @@ final class CanvasEditingTests: AppKitTestCase {
                 .paragraph(ParagraphBlock(id: BlockID("body"), runs: [TextRun(text: "A😀")])),
                 .buttonRow(ButtonRowBlock(id: BlockID("after")))
             ], width: 300)
-            let manager = UndoManager()
-            manager.groupsByEvent = false
-            view.undoManagerOverride = manager
+            let manager = undoManager(view)
             let original = view.currentModelBlocks()
             let start = view.boxes[1].textStart + offset
             view.setCaret(global: start)
@@ -48,9 +46,7 @@ final class CanvasEditingTests: AppKitTestCase {
 
     func testTypingAndDeletingRunsUndoToTheirOwnTextAndCaret() {
         let view = canvas(["Alpha", "Beta"])
-        let manager = UndoManager()
-        manager.groupsByEvent = false
-        view.undoManagerOverride = manager
+        let manager = undoManager(view)
         view.moveCaretToEnd()
         let start = view.head
         let original = view.currentModelBlocks()

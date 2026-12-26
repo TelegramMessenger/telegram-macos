@@ -237,9 +237,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
 
     func testUndoRedoDoesNotRestoreIntermediateAccents() {
         let view = canvas("prefix ")
-        let manager = UndoManager()
-        manager.groupsByEvent = false
-        view.undoManagerOverride = manager
+        let manager = undoManager(view)
         manager.beginUndoGrouping()
         mark("˜", in: view)
         manager.endUndoGrouping()
@@ -257,9 +255,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
 
     func testUndoDuringCompositionClearsMarkedState() {
         let view = canvas()
-        let manager = UndoManager()
-        manager.groupsByEvent = false
-        view.undoManagerOverride = manager
+        let manager = undoManager(view)
         manager.beginUndoGrouping()
         mark("¨", in: view)
         manager.endUndoGrouping()
@@ -276,9 +272,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
         let view = canvas("abcdef")
         let start = view.firstRenderableGlobal()
         view.selectedGlobalRange = (start + 5, start + 1)
-        let manager = UndoManager()
-        manager.groupsByEvent = false
-        view.undoManagerOverride = manager
+        let manager = undoManager(view)
         manager.beginUndoGrouping()
         mark("n", in: view)
         manager.endUndoGrouping()
@@ -303,9 +297,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
             if reversedSelection {
                 view.selectedGlobalRange = (end, start + 4)
             }
-            let manager = UndoManager()
-            manager.groupsByEvent = false
-            view.undoManagerOverride = manager
+            let manager = undoManager(view)
             manager.beginUndoGrouping()
             view.view.insertText("the", replacementRange: NSRange(location: start, length: 3))
             manager.endUndoGrouping()
@@ -324,9 +316,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
     func testUndoMarkedReplacementRestoresCaretOutsideReplacement() {
         let view = canvas("a word")
         let end = view.head
-        let manager = UndoManager()
-        manager.groupsByEvent = false
-        view.undoManagerOverride = manager
+        let manager = undoManager(view)
         manager.beginUndoGrouping()
         mark("a", in: view, replacement: NSRange(location: view.firstRenderableGlobal(), length: 1))
         manager.endUndoGrouping()

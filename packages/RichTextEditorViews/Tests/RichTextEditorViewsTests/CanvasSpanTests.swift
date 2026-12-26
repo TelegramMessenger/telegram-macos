@@ -27,9 +27,7 @@ final class CanvasSpanTests: AppKitTestCase {
 
     func testParagraphEditsKeepSpansAndDocumentEndInSync() throws {
         let view = canvas(["A", "👩‍💻", ""])
-        let manager = UndoManager()
-        manager.groupsByEvent = false
-        view.undoManagerOverride = manager
+        let manager = undoManager(view)
 
         func checkSpans() throws {
             let document = Document(blocks: view.currentParagraphs().map { .paragraph($0) })

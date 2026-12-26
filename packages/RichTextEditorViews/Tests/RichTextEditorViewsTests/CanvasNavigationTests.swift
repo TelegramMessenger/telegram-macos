@@ -91,9 +91,7 @@ final class CanvasNavigationTests: AppKitTestCase {
             let start = view.boxes[0].textStart + 1
             view.setCaret(global: start)
             view.commitText(character)
-            let manager = UndoManager()
-            manager.groupsByEvent = false
-            view.undoManagerOverride = manager
+            let manager = undoManager(view)
             manager.beginUndoGrouping()
             view.deleteBackward(nil)
             manager.endUndoGrouping()

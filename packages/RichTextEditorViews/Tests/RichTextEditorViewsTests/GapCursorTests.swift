@@ -36,9 +36,7 @@ final class GapCursorTests: AppKitTestCase {
     }
 
     private func checkInsertion(_ view: DocumentCanvasSession, position: Int, paragraphIndex: Int, formula: String? = nil) throws {
-        let manager = UndoManager()
-        manager.groupsByEvent = false
-        view.undoManagerOverride = manager
+        let manager = undoManager(view)
         let original = view.currentModelBlocks()
         view.setCaret(global: position)
         manager.beginUndoGrouping()

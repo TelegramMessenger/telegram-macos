@@ -42,13 +42,6 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
         return canvas
     }
 
-    private func undoManager(_ canvas: DocumentCanvasSession) -> UndoManager {
-        let manager = UndoManager()
-        manager.groupsByEvent = false
-        canvas.undoManagerOverride = manager
-        return manager
-    }
-
     private func edit(_ manager: UndoManager, _ body: () -> Void) {
         manager.beginUndoGrouping()
         body()

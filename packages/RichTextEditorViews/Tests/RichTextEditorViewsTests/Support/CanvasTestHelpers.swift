@@ -63,9 +63,16 @@ func region(_ v: DocumentCanvasSession, _ ref: TextNodeRef) -> LeafTextRegion? {
 }
 
 @available(macOS 12, *)
+func undoManager(_ canvas: DocumentCanvasSession) -> UndoManager {
+    let manager = UndoManager()
+    manager.groupsByEvent = false
+    canvas.undoManagerOverride = manager
+    return manager
+}
+
+@available(macOS 12, *)
 func withUndo(_ v: DocumentCanvasSession, _ body: () -> Void) -> UndoManager {
-    let u = UndoManager(); u.groupsByEvent = false
-    v.undoManagerOverride = u
+    let u = undoManager(v)
     u.beginUndoGrouping()
     body()
     u.endUndoGrouping()

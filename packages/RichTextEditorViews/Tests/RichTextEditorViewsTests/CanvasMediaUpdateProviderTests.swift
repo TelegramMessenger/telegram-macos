@@ -36,9 +36,7 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
         let hosted = try XCTUnwrap(canvas.mediaGroupTileViews["group#slider"])
         let slider = try XCTUnwrap(hosted.view as? Slider)
         slider.currentPage = 1
-        let manager = UndoManager()
-        manager.groupsByEvent = false
-        canvas.undoManagerOverride = manager
+        let manager = undoManager(canvas)
         manager.beginUndoGrouping()
         canvas.addMediaToGroup(groupID: BlockID("group"), mediaIDs: ["c"])
         manager.endUndoGrouping()
@@ -77,9 +75,7 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
         }
         seed(canvas)
         let slider = try XCTUnwrap(canvas.mediaGroupTileViews["group#slider"]?.view as? Slider)
-        let manager = UndoManager()
-        manager.groupsByEvent = false
-        canvas.undoManagerOverride = manager
+        let manager = undoManager(canvas)
         manager.beginUndoGrouping()
         canvas.setMediaSpoiler(blockID: BlockID("group"), tileIndex: 1, spoiler: true)
         manager.endUndoGrouping()
