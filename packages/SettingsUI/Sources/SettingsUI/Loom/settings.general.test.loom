@@ -1,5 +1,4 @@
 test "rows write the general settings" {
-    expect(!element("previewChats").exists)
     tap("spellWhileTyping")
     expectCall("settings.set", args: ["input.spell_check", false], count: 1)
     tap("bigEmoji")

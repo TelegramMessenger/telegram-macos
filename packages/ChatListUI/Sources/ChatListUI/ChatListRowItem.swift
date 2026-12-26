@@ -1225,18 +1225,17 @@ public class ChatListRowItem: ChatListRow {
         switch mode {
         case let .topic(threadId, _): Self.previewTopic(peerId: peerId, threadId: threadId, context: context)
         case let .savedMessages(threadId): Self.previewSavedChat(peerId: peerId, threadId: threadId, context: context)
-        case .chat: Self.previewChat(peerId: peerId, peer: peer, context: context, markUnread: markAsUnread && peerId != context.peerId)
+        case .chat: Self.previewChat(peerId: peerId, peer: peer, context: context)
         }
     }
-    
-    public static func previewChat(peerId: PeerId, peer: Peer?, context: any AccountContextProtocol, markUnread: Bool = false) {
+
+    public static func previewChat(peerId: PeerId, peer: Peer?, context: any AccountContextProtocol) {
         if peer?.isCommunity == true {
             AppActions.perform(.featureShowCommunityView, context, peerId)
             return
         }
-
         confirmLockdownChat(context: context, peerId: peerId) {
-            showPreview(context: context, chatLocation: .peer(peerId), holder: nil, markUnread: markUnread ? { markAsUnread(context: context, peerId: peerId) } : nil)
+            showPreview(context: context, chatLocation: .peer(peerId), holder: nil)
         }
     }
 
@@ -1257,15 +1256,10 @@ public class ChatListRowItem: ChatListRow {
         CGRect(x: 0, y: 0, width: min(400, size.width), height: min(500, size.height))
     }
 
-    private static func showPreview(context: any AccountContextProtocol, chatLocation: ChatLocation, holder: Atomic<ChatLocationContextHolder?>?, markUnread: (() -> Void)? = nil) {
+    private static func showPreview(context: any AccountContextProtocol, chatLocation: ChatLocation, holder: Atomic<ChatLocationContextHolder?>?) {
         guard let controller = LoomScreens.controller("chat.screen", context: context, native: ["location": chatLocation, "mode": ChatMode.preview, "holder": holder as Any]) as? LoomScreenController else { return }
         let navigation:LoomNavigationHost = LoomNavigationHost(controller, context.window)
         navigation._frameRect = previewFrame(in: context.window.contentHost?.bounds.size ?? context.window.frame.size)
-        if let markUnread {
-            let footer = ModalInteractions(acceptTitle: localizedString("ChatList.Context.MaskAsUnread"), accept: { [weak navigation] in markUnread(); navigation?.close(animationType: .common) }, drawBorder: true, singleButton: true)
-            footer.contentFlowsBehind = false
-            navigation.modalOptions.chromeFooter = footer
-        }
         LoomScreens.present(navigation, for: context.window, replacesSameClass: true, ordersFront: true)
     }
     
