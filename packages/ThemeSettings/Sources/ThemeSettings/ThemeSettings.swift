@@ -7,6 +7,14 @@ import TelegramCore
 import ColorPalette
 import InAppSettings
 
+private func encodeObjectOrNil<T: Encodable>(_ value: T?, in container: inout KeyedEncodingContainer<StringCodingKey>, forKey key: StringCodingKey) throws {
+    if let value {
+        try container.encode(value, forKey: key)
+    } else {
+        try container.encodeNil(forKey: key)
+    }
+}
+
 private func parseColor(_ decoder: KeyedDecodingContainer<StringCodingKey>, _ key: String) throws -> PlatformColor? {
     if let value = try decoder.decodeIfPresent(Int32.self, forKey: .init(key)) {
         return PlatformColor(argb: UInt32(bitPattern: value))
@@ -380,11 +388,7 @@ public struct AssociatedWallpaper : Codable, ValueEquatable {
     
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
-        if let cloud = self.cloud {
-            try container.encode(TelegramWallpaperNativeCodable(cloud), forKey: "c")
-        } else {
-            try container.encodeNil(forKey: "c")
-        }
+        try encodeObjectOrNil(self.cloud.map(TelegramWallpaperNativeCodable.init), in: &container, forKey: "c")
         try container.encode(self.wallpaper, forKey: "w1")
     }
 }
@@ -415,11 +419,7 @@ public struct ThemeWallpaper : Codable, Equatable {
     
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
-        if let associated = self.associated {
-            try container.encode(associated, forKey: "aw")
-        } else {
-            try container.encodeNil(forKey: "aw")
-        }
+        try encodeObjectOrNil(self.associated, in: &container, forKey: "aw")
         try container.encode(self.wallpaper, forKey: "w")
     }
     
@@ -617,11 +617,7 @@ public struct DefaultTheme : Equatable, Codable {
         var container = encoder.container(keyedBy: StringCodingKey.self)
         
         try container.encode(self.local.rawValue, forKey: "dl_1")
-        if let cloud = self.cloud {
-            try container.encode(cloud, forKey: "dc")
-        } else {
-            try container.encodeNil(forKey: "dc")
-        }
+        try encodeObjectOrNil(self.cloud, in: &container, forKey: "dc")
     }
     
     
@@ -681,16 +677,8 @@ public struct LocalWallapper : Equatable, Codable {
         
         try container.encode(self.wallpaper, forKey: "aw")
         try container.encode(self.name.rawValue, forKey: "name")
-        if let cloud = self.cloud {
-            try container.encode(TelegramThemeNativeCodable(cloud), forKey: "cloud")
-        } else {
-            try container.encodeNil(forKey: "cloud")
-        }
-        if let associated = self.associated {
-            try container.encode(associated, forKey: "as")
-        } else {
-            try container.encodeNil(forKey: "as")
-        }
+        try encodeObjectOrNil(self.cloud.map(TelegramThemeNativeCodable.init), in: &container, forKey: "cloud")
+        try encodeObjectOrNil(self.associated, in: &container, forKey: "as")
         try container.encode(Int32(bitPattern: self.accentColor), forKey: "ac")
     }
     
@@ -725,11 +713,7 @@ public struct LocalAccentColor : Equatable, Codable {
         
         try container.encode(self.name.rawValue, forKey: "name")
         try container.encode(PaletteAccentColorNativeCodable(self.color), forKey: "pac1")
-        if let cloud = self.cloud {
-            try container.encode(TelegramThemeNativeCodable(cloud), forKey: "cloud")
-        } else {
-            try container.encodeNil(forKey: "cloud")
-        }
+        try encodeObjectOrNil(self.cloud.map(TelegramThemeNativeCodable.init), in: &container, forKey: "cloud")
     }
     
 }
@@ -836,11 +820,7 @@ public struct ThemePaletteSettings: Codable, ValueEquatable {
 
         try container.encode(self.defaultIsDark, forKey: "defaultIsDark")
 
-        if let cloudTheme = self.cloudTheme {
-            try container.encode(TelegramThemeNativeCodable(cloudTheme), forKey: "cloudTheme")
-        } else {
-            try container.encodeNil(forKey: "cloudTheme")
-        }
+        try encodeObjectOrNil(self.cloudTheme.map(TelegramThemeNativeCodable.init), in: &container, forKey: "cloudTheme")
     }
     
     private func updating(_ change: (inout Self) -> Void) -> Self {
