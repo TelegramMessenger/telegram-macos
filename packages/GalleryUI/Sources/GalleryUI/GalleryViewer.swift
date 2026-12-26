@@ -230,6 +230,7 @@ public class GalleryViewer {
     fileprivate var feedViewingSession: (index: Int, started: TimeInterval, onEnd: (Int32) -> Void)?
     private let disposable = MetaDisposable()
     private let readyDispose = MetaDisposable()
+    let isReached = ValuePromise(true)
     private let operationDisposable = MetaDisposable()
     public private(set) weak var delegate: InteractionContentViewProtocol?
     private let context: any AccountContextProtocol
@@ -1049,11 +1050,14 @@ public class GalleryViewer {
                   self.chrome.height > 0, self.chrome.alpha > 0, self.chrome.backdrop?.layer.superlayer != nil else { return self.close() }
             if let startTime = self.contentInteractions?.timeCodeInitializer { (self.pager.selectedItem as? MGalleryVideoItem)?.startTime = startTime }
             self.updateCaptureExclusion()
-            self.observeKeyWindow()
             self.controls.animateIn()
             self.chrome.backdrop?.handle("show", [.bool(true)])
             self.window.ignoresMouseEvents = false
-            self.window.makeKeyAndOrderFront(nil)
+            _ = (self.isReached.get() |> filter { $0 } |> take(1)).startStandalone(next: { [weak self] _ in
+                guard let self, viewer === self else { return }
+                self.observeKeyWindow()
+                self.window.makeKeyAndOrderFront(nil)
+            })
             self.pager.animateIn(direct: self.direct) { [weak self] in self?.interactionSourceAnchor(for: $0, ignore: ignoreStableId, animateIn: false) }
         }))
     }
