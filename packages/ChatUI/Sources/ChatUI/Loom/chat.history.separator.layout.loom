@@ -30,9 +30,11 @@ func serviceLayout(row, m) {
     let x = round((column - row.text.w) / 2) + offset
     let padding = row.bubbled ? 0 : m.serviceTextTop
     let spacing = padding - m.serviceWalletOverlap
-    let height = row.measured + padding * 2 + (row.wallet ? row.wallet.h + spacing + (row.bubbled ? m.serviceWalletBottom : 0) + row.reactions.h : 0)
+    let reacted = row.reactions.w > 0 && row.reactions.h > 0
+    let reactionsGap = reacted && !row.wallet ? m.serviceTextTop : 0
+    let height = row.measured + padding * 2 + (row.wallet ? row.wallet.h + spacing + (row.bubbled ? m.serviceWalletBottom : 0) + row.reactions.h : reactionsGap + (reacted ? row.reactions.h : 0))
     let wallet = row.wallet ? frame(round((row.w - row.wallet.w) / 2) + offset, m.serviceTextTop + row.text.h + spacing, row.wallet.w, row.wallet.h) : nil
-    let reactions = row.wallet && row.reactions.w > 0 && row.reactions.h > 0 ? frame(round((row.w - row.reactions.w) / 2) + offset, height - row.reactions.h, row.reactions.w, row.reactions.h) : nil
+    let reactions = reacted ? frame(round((row.w - row.reactions.w) / 2) + offset, height - row.reactions.h, row.reactions.w, row.reactions.h) : nil
     return ["height": height, "text": frame(x, m.serviceTextTop, row.text.w, row.text.h),
         "position": ["x": x, "y": m.serviceTextTop], "wallet": wallet, "reactions": reactions, "press": 1.03]
 }

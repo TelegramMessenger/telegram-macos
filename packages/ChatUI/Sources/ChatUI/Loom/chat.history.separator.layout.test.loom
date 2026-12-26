@@ -175,6 +175,13 @@ test "Service text and wallet attachments use the measured row and skin column" 
     handle("service", args: [["w": 459, "text": ["w": 220, "h": 42], "measured": 42], ["serviceTextTop": 9]])
     expect(state("layout").height == 60 && state("layout").text == [120, 9, 220, 42])
     expect(state("layout").wallet == nil)
+    handle("service", args: [["w": 459, "text": ["w": 220, "h": 42], "measured": 42, "bubbled": true,
+        "reactions": ["w": 200, "h": 22]], ["historyColumn": 542, "historyWideWidth": 880, "serviceTextTop": 6, "serviceVerticalTopicOffset": 40,
+        "serviceWalletOverlap": 4, "serviceWalletBottom": 9]])
+    expect(state("layout").height == 42 + 6 + 22 && state("layout").reactions == [130, 48, 200, 22])
+    handle("service", args: [["w": 459, "text": ["w": 220, "h": 42], "measured": 42,
+        "reactions": ["w": 200, "h": 22]], ["serviceTextTop": 9]])
+    expect(state("layout").height == 42 + 18 + 9 + 22 && state("layout").reactions == [130, 69, 200, 22])
 }
 
 test "Topic and date separators report the full height and title constraint" {
