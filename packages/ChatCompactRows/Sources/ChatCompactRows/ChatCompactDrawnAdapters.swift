@@ -104,9 +104,9 @@ extension ChatCompactAttachmentItem: ChatDrawnAudioRow {}
 extension ChatCompactMediaAudioItem: ChatDrawnAudioRow {}
 
 public extension ChatLoomDrawnAudio {
-    internal static func compact(_ row: any ChatCompactMediaChromeRow & ChatCompactListRow,
+    static func compact(_ row: any ChatCompactMediaChromeRow & ChatCompactListRow,
                                  kind: Kind, live: ChatLoomDrawnAudioLive?, content: CGRect, backdrop: ChatLoomBubbleBackdrop?, stamp: CGRect,
-                                 header: ChatCompactChrome.List.Header?, appendBubbleChrome: (inout ChatLoomDrawnRowChrome) -> Void = { _ in }) -> Self? {
+                                 header: ChatCompactChrome.List.Header?, grouped: Bool = false, appendBubbleChrome: (inout ChatLoomDrawnRowChrome) -> Void = { _ in }) -> Self? {
         guard let fill = ChatLoomOutgoingFill.resolve(outgoing: backdrop != nil && !row.isIncoming, interaction: row.chatInteraction, presentation: row.presentation) else { return nil }
         var result = Self(kind: kind, item: row, live: live,
                           backdrop: backdrop, fillMode: fill.mode, content: content)
@@ -119,13 +119,13 @@ public extension ChatLoomDrawnAudio {
         }
         result.chrome = chrome
         result.stampFrame = stamp
-        result.families = kind.family.union(chrome.families)
-        if kind == .file { result.families.insert(.links) }
+        result.families = grouped ? chrome.families : kind.family.union(chrome.families)
+        if !grouped, kind == .file { result.families.insert(.links) }
         if fill.isGradient { result.families.insert(.gradient) }
         return result
     }
 
-    internal mutating func addReactions(_ frame: CGRect?) -> Bool {
+    mutating func addReactions(_ frame: CGRect?) -> Bool {
         guard let frame else { return true }
         guard ChatLoomTextBubble.valid(frame) else { return false }
         families.insert(.reactions)

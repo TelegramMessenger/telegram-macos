@@ -18,23 +18,17 @@ import Foundation; import LoomCore; import Colors; import FoundationUtils
 import InputView
 import InputDataUI
 
-final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompactVerifiedRow, ChatReactionsRow {
+final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, ChatFloatingAvatarRow, ChatCompactVerifiedRow, ChatReactionsRow {
     enum Preview {
         case message
         case news
     }
 
-    let chatInteraction: ChatInteraction
-    let entry: ChatHistoryEntry
     let context: any AccountContextProtocol
-    let presentation: TelegramPresentationTheme
     let message: Message?
-    let isIncoming: Bool
-    let itemType: ChatItemType
     let historyChannelCommentButton: Bool?
     let isRead: Bool
     let isList: Bool
-    let compactReply: ChatCompactReply?
     private let isPreview: Bool
     private let isLoadingStory: Bool
     private let hasNoBody: Bool
@@ -46,14 +40,12 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
     let leftInset: CGFloat
     private let verticalMonoforum: Bool
     var nameHide: String? { chrome.peer.map { $0.id.id._internalGetInt64Value() == 0 } == true ? L.chat.tooltipHiddenForwardName : nil }
-    let sending: Bool
     let typingDraft: Bool
     let isThinking: Bool
     private let streamWindow: ChatCompactStreamReveal.Window?
     private var hiddenDateWidth: CGFloat?
     private let hidesTimestamp: Bool
     private var streamHeightDelta: CGFloat = 0
-    let isFailed: Bool
     private let visibilityTitle: String?
     private var visibilityBadge: ChatCompactVisibilityBadge.Layout?
 
@@ -76,8 +68,6 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
     var newsInteractions: (interactions: TextViewInteractions, mayItems: Bool)? { newsMayItems.map { (interactions, $0) } }
     let dateText: ChatTextSpans?
     private let stampMarks: (sent: Bool, read: Bool)?
-    private let statusLook: ChatHistoryStatus.Look
-    let neighbors: MessageBubbleImageNeighbors
     var leading: Bool { geometry?.leading ?? isIncoming }
     var mask: (LoomPixelImage, PlatformEdgeInsets) { messageBubbleMaskImage(incoming: leading, neighbors: neighbors) }
     private(set) var shimmerMask: LoomPixelImage?
@@ -170,15 +160,10 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         }
         self.isPreview = isPreview
         self.isList = isList
-        self.chatInteraction = interaction
-        self.entry = entry
         self.context = context
-        self.presentation = presentation
         self.message = message
-        self.itemType = itemType
         self.historyChannelCommentButton = channelCommentButton
-        self.isIncoming = isIncoming
-        self.compactReply = isPreview ? nil : ChatCompactReply(message, entry: entry, interaction: interaction, presentation: presentation,
+        let compactReply = isPreview ? nil : ChatCompactReply(message, entry: entry, interaction: interaction, presentation: presentation,
                                              incoming: isIncoming, bubbled: !isList, hasBubble: !isList, includesSummary: true)
         let forward = isNewsPreview ? nil : ChatCompactForward.source(message, entry: entry, interaction: interaction, presentation: presentation, incoming: isIncoming)
         let psa = !isNewsPreview && message.forwardInfo?.psaType != nil
@@ -188,14 +173,11 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         self.verticalMonoforum = verticalMonoforum
         self.leftInset = ChatCompactRowGeometry.leftInset + ChatCompactRowGeometry.monoforumLeadingInset(vertical: verticalMonoforum, isIncoming: isIncoming, isList: isList)
         let delivery = ChatCompactChrome.Delivery.state([message], updating: entry.additionalData.updatingMedia != nil)
-        self.isFailed = delivery.failed
-        self.sending = delivery.sending
         self.visibilityTitle = ChatCompactVisibilityBadge.title(message, incoming: isIncoming)
         let typingDraft = ChatCompactTextEntry.typingDraft(message)
         self.typingDraft = typingDraft
         self.hidesTimestamp = ChatCompactChrome.hidesTimestamp(message, mode: interaction.mode, isIncoming: isIncoming, isList: isList)
         guard let statusLook = ChatHistoryStatus.look(.init(list: isList, incoming: isIncoming), presentation: presentation) else { return nil }
-        self.statusLook = statusLook
         if isNewsPreview {
             self.chrome = .init(chat: .user, peer: nil, header: nil, avatarInset: 0)
             self.listHeader = nil
@@ -256,7 +238,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         let marks = isNewsPreview ? nil : ChatCompactChrome.Stamp([message], channel: chrome.channel, interaction: interaction, look: statusLook,
                                                                   effect: !isList && entry.additionalData.messageEffect != nil)
         if !typingDraft { self.chrome.marks = marks }
-        if typingDraft, marks?.isPinned == true || marks?.paid != nil || chrome.channel != nil || entry.additionalData.messageEffect != nil || isFailed || sending { return nil }
+        if typingDraft, marks?.isPinned == true || marks?.paid != nil || chrome.channel != nil || entry.additionalData.messageEffect != nil || delivery.failed || delivery.sending { return nil }
         var read = isRead
         if let peer = coreMessageMainPeer(message) as? TelegramUser, peer.botInfo != nil || peer.id == context.peerId, !peer.flags.contains(.isSupport) {
             read = true
@@ -437,9 +419,8 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             $0.layout(width: .greatestFiniteMagnitude, lines: 1, mode: .textView)?.size.width ?? 0
         } : nil
 
-        let merged = itemType.mergedSides
         let keyboard = !isList && message.isHasInlineKeyboard
-        self.neighbors = ChatCompactChrome.isThreadRoot(message, interaction: interaction) ? .extracted : ChatHistoryMetrics.bubbleNeighbors(mergedAbove: merged.above, mergedBelow: merged.below || keyboard, side: keyboard)
+        let neighbors = ChatCompactChrome.neighbors(message, interaction: interaction, itemType: itemType, keyboard: keyboard)
         if isPreview, !isNewsPreview, let reply = message.replyAttribute, let source = message.associatedMessages[reply.messageId] {
             let colors = chat.replyTitle(message: message, incoming: isIncoming, bubbled: bubbled, hasBubble: bubbled, context: context, presentation: presentation)
             let palette = presentation.colors
@@ -452,7 +433,8 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         } else {
             self.previewReply = nil
         }
-        super.init(initialSize, stableId: entry.stableId)
+        super.init(initialSize, entry: entry, interaction: interaction, presentation: presentation,
+                   incoming: isIncoming, itemType: itemType, look: statusLook, delivery: delivery, reply: compactReply, neighbors: neighbors)
         if isNewsPreview {
             restrictCopying(interactions, message: message, chatInteraction: interaction, isBlocked: { [weak self] in
                 self?.newsMayItems == false
@@ -615,7 +597,6 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         return label
     }
 
-    override var backdorColor: PlatformColor { .clear }
 
     override func makeSize(_ width: CGFloat = .greatestFiniteMagnitude, oldWidth: CGFloat = 0) -> Bool {
         let result = super.makeSize(width, oldWidth: oldWidth)
@@ -1091,62 +1072,37 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         return ChatHistoryRowActions.reactionIsEligible(for: message, entry: entry, isPeerSavedMessages: chatInteraction.isPeerSavedMessages)
     }
 
-    private func reactionMenu() -> Signal<PlatformWindow?, NoError> {
+    func reactionMenu() -> Signal<PlatformWindow?, NoError> {
         guard let message, !ChatMessageEligibility.isUnsupported(message) else { return .single(nil) }
         return ChatHistoryRowActions.reactionMenu(for: message, entry: entry, interaction: chatInteraction)
     }
 
-    private func replyAction() -> Bool {
-        guard chatInteraction.presentation.canReplyInRestrictedMode, let message, ChatMessageEligibility.allowsPrivateReply(message, accountPeerId: context.peerId),
-              chatInteraction.chatLocation.threadMsgId != message.id else { return false }
-        chatInteraction.setupReplyMessage(message, .init(messageId: message.id, quote: nil, innerSubject: nil))
-        return true
+    func shortcutsMenu() -> Signal<PlatformWindow?, NoError> {
+        guard let message else { return .single(nil) }
+        return ChatHistoryRowActions.shortcutsMenu(for: message, interaction: chatInteraction)
     }
 
-    private func editAction() -> Bool {
-        guard chatInteraction.presentation.state == .normal || chatInteraction.presentation.state == .editing,
-              let message, chatInteraction.chatLocation.threadMsgId != message.id,
-              !Namespaces.Message.allEphemeral.contains(message.id.namespace), message.activeEphemeralReplacementMessage == nil,
-              canEditMessage(message, chatInteraction: chatInteraction, context: context) else { return false }
-        chatInteraction.beginEditingMessage(message)
-        return true
+    func allowsReply(_ message: Message) -> Bool {
+        chatInteraction.chatLocation.threadMsgId != message.id && ChatMessageEligibility.allowsPrivateReply(message, accountPeerId: context.peerId)
     }
 
-    private func forwardAction() -> Bool {
-        guard chatInteraction.presentation.state != .selecting, let message,
-              visibilityTitle == nil || (!sending && !isFailed), canForwardMessage(message, chatInteraction: chatInteraction) else { return false }
-        chatInteraction.forwardMessagesObserved([message], analyticsContext: chatInteraction.captureAnalyticsContext(sourcePeerId: message.id.peerId), entry: .rowAction)
-        return true
+    func allowsEdit(_ message: Message) -> Bool { isSelectable && message.activeEphemeralReplacementMessage == nil }
+
+    func allowsForward(_ message: Message) -> Bool {
+        chatInteraction.presentation.state != .selecting && (visibilityTitle == nil || (!sending && !isFailed))
     }
 
-    private func reactAction() -> Bool {
+    func reactAction() -> Bool {
         guard let message, !ChatMessageEligibility.isUnsupported(message) else { return false }
         return ChatHistoryRowActions.performQuickReaction(for: message, entry: entry, interaction: chatInteraction)
     }
 
     var historyRowActions: ChatHistoryRowActions {
-        ChatHistoryRowActions(
-            stableId: stableId,
-            timeDifference: context.timeDifference,
-            isSelectable: isSelectable,
-            sending: sending,
-            isFailed: isFailed,
-            resendFailed: ChatHistoryRowActions.resend(chatInteraction),
-            reply: { [weak self] in self?.replyAction() ?? false },
-            edit: { [weak self] in self?.editAction() ?? false },
-            forward: { [weak self] in self?.forwardAction() ?? false },
-            react: { [weak self] in self?.reactAction() ?? false },
-            menuItems: { [weak self] _, _ in
-                guard let self, let message = self.message, !self.context.isFrozen else { return .single([]) }
-                return chatMenuItems(for: message, entry: self.entry, textLayout: (self.menuTextLayout(), nil), chatInteraction: self.chatInteraction)
-            },
-            menuAdditionView: { [weak self] in self?.reactionMenu() ?? .single(nil) },
-            menuSideView: { [weak self] in
-                guard let self, let message = self.message else { return .single(nil) }
-                return ChatHistoryRowActions.shortcutsMenu(for: message, interaction: self.chatInteraction)
-            },
-            menuPresentation: menuPresentation
-        )
+        compactActions(sending: sending, isFailed: isFailed, resend: ChatHistoryRowActions.resend(chatInteraction),
+                       menuItems: { [weak self] _, _ in
+            guard let self, let message = self.message, !self.context.isFrozen else { return .single([]) }
+            return chatMenuItems(for: message, entry: self.entry, textLayout: (self.menuTextLayout(), nil), chatInteraction: self.chatInteraction)
+        })
     }
 
     func perform(_ region: ChatLoomTextBubble.Region) -> Bool {

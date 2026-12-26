@@ -72,15 +72,6 @@ extension ChatInteraction {
     }
 }
 
-extension ChatItemType {
-    var mergedSides: (above: Bool, below: Bool) {
-        switch self {
-        case let .Short(_, _, header): return (header == .short, true)
-        case let .Full(_, _, header): return (header == .short, false)
-        }
-    }
-}
-
 extension ChatCompactMediaItem: ChatDrawnVisualRow {}
 extension ChatCompactGroupedAudioItem: ChatDrawnAudioRow, ChatDrawnMediaGroup {}
 

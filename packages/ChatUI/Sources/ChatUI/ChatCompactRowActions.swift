@@ -1,0 +1,62 @@
+import Foundation
+import LoomUI
+import PlatformServices
+import Postbox
+import SwiftSignalKit
+import TelegramCore
+import TelegramContext
+import ChatModeTypes
+
+protocol ChatCompactActionRow: ChatHistoryMessageRow {
+    func allowsReply(_ message: Message) -> Bool
+    func allowsEdit(_ message: Message) -> Bool
+    func allowsForward(_ message: Message) -> Bool
+    func reactAction() -> Bool
+    func reactionMenu() -> Signal<PlatformWindow?, NoError>
+    func shortcutsMenu() -> Signal<PlatformWindow?, NoError>
+}
+
+extension ChatCompactActionRow {
+    func allowsReply(_ message: Message) -> Bool { isSelectable }
+    func allowsEdit(_ message: Message) -> Bool { isSelectable }
+
+    func replyAction() -> Bool {
+        guard let message, allowsReply(message), chatInteraction.presentation.canReplyInRestrictedMode else { return false }
+        chatInteraction.setupReplyMessage(message, .init(messageId: message.id, quote: nil, innerSubject: nil))
+        return true
+    }
+
+    func reactAction() -> Bool {
+        guard let message else { return false }
+        return ChatHistoryRowActions.performQuickReaction(for: message, entry: entry, interaction: chatInteraction)
+    }
+
+    func reactionMenu() -> Signal<PlatformWindow?, NoError> { menuAdditionView }
+
+    func shortcutsMenu() -> Signal<PlatformWindow?, NoError> { menuSideView }
+
+    func compactActions(sending: Bool, isFailed: Bool, resend: @escaping (MessageId) -> Void,
+                        menuItems: ((CGFloat, CGPoint) -> Signal<[ContextMenuItem], NoError>)? = nil) -> ChatHistoryRowActions {
+        ChatHistoryRowActions(stableId: stableId, timeDifference: context.timeDifference, isSelectable: isSelectable,
+                              sending: sending, isFailed: isFailed, resendFailed: resend,
+            reply: { [weak self] in self?.replyAction() ?? false },
+            edit: { [weak self] in
+                guard let self, let message = self.message, self.allowsEdit(message),
+                      self.chatInteraction.presentation.state == .normal || self.chatInteraction.presentation.state == .editing,
+                      canEditMessage(message, chatInteraction: self.chatInteraction, context: self.context) else { return false }
+                self.chatInteraction.beginEditingMessage(message)
+                return true
+            },
+            forward: { [weak self] in
+                guard let self, let message = self.message, self.allowsForward(message),
+                      canForwardMessage(message, chatInteraction: self.chatInteraction) else { return false }
+                self.chatInteraction.forwardMessagesObserved([message], analyticsContext: self.chatInteraction.captureAnalyticsContext(sourcePeerId: message.id.peerId), entry: .rowAction)
+                return true
+            },
+            react: { [weak self] in self?.reactAction() ?? false },
+            menuItems: menuItems ?? { [weak self] _, point in self?.menuItems(in: point) ?? .single([]) },
+            menuAdditionView: { [weak self] in self?.reactionMenu() ?? .single(nil) },
+            menuSideView: { [weak self] in self?.shortcutsMenu() ?? .single(nil) },
+            menuPresentation: menuPresentation)
+    }
+}
