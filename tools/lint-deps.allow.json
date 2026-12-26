@@ -529,5 +529,7 @@
   "PeerInfoUI -> CaptureExclusion": "The media page hides protected media from captures itself instead of through a hook (#3885)",
   "PeerInfoUI -> ChatMessageContent": "The birthday effect plays the emoji of the chat from the shared cache instead of through a hook (#3885)",
   "GroupCallScreenUI -> TelegramEngineBackend": "The video chat and its settings read their data from the account directly instead of through two hooks (#3885)",
-  "DocumentImportCore -> PhoneNumbers": "Formats the numbers of a contact card in the document helpers of every platform"
+  "DocumentImportCore -> PhoneNumbers": "Formats the numbers of a contact card in the document helpers of every platform",
+  "ModelPreviewReaders -> BoundedInflate": "Reads USDZ archives with the shared bounded ZIP reader instead of a second parser (#3885)",
+  "LoomPluginsCore -> BoundedInflate": "Packs stored plugin packages and computes CRC-32 with the shared bounded ZIP writer (#3885)"
 }

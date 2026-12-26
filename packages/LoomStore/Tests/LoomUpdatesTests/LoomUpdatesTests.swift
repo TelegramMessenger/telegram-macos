@@ -1,3 +1,4 @@
+import BoundedInflate
 import Foundation
 #if os(Windows)
 import WinSDK
@@ -11,24 +12,7 @@ private let abi = String(repeating: "a", count: 64)
 private func compile(_ source: String) throws -> Data { try LoomCompiler.compile(source, trust: .app).encoded() }
 private func json(_ value: Any) -> Data { (try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])) ?? Data() }
 
-private func zip(_ entries: [(String, Data)]) -> Data {
-    var body = Data(), directory = Data()
-    func short(_ v: Int, _ d: inout Data) { d.append(contentsOf: [UInt8(v & 0xff), UInt8((v >> 8) & 0xff)]) }
-    func word(_ v: Int, _ d: inout Data) { for s in [0, 8, 16, 24] { d.append(UInt8((v >> s) & 0xff)) } }
-    for (name, data) in entries {
-        let nb = Data(name.utf8), offset = body.count
-        word(0x0403_4b50, &body); short(20, &body); short(0, &body); short(0, &body); short(0, &body); short(0x21, &body)
-        word(0, &body); word(data.count, &body); word(data.count, &body); short(nb.count, &body); short(0, &body); body.append(nb); body.append(data)
-        word(0x0201_4b50, &directory); short(0x0314, &directory); short(20, &directory); short(0, &directory); short(0, &directory)
-        short(0, &directory); short(0x21, &directory); word(0, &directory); word(data.count, &directory); word(data.count, &directory)
-        short(nb.count, &directory); short(0, &directory); short(0, &directory); short(0, &directory); short(0, &directory)
-        word(0, &directory); word(offset, &directory); directory.append(nb)
-    }
-    var out = body + directory
-    word(0x0605_4b50, &out); short(0, &out); short(0, &out); short(entries.count, &out); short(entries.count, &out)
-    word(directory.count, &out); word(body.count, &out); short(0, &out)
-    return out
-}
+private func zip(_ entries: [(String, Data)]) -> Data { try! BoundedZip.store(entries) }
 
 private struct UpdateSigner {
     var publicKey = Data((0 ..< 32).map { _ in UInt8.random(in: .min ... .max) })
