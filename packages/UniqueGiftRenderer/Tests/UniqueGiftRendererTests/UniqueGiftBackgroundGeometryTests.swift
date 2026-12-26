@@ -2,6 +2,15 @@ import XCTest
 @testable import UniqueGiftRenderer
 
 final class UniqueGiftBackgroundGeometryTests: XCTestCase {
+    func testEqualityDistinguishesStoredNegativeSizeFromItsStandardizedFrame() {
+        let frame = CGRect(x: 12, y: 7, width: -4, height: 3)
+        let item = UniqueGiftPatternItem(frame: frame, alpha: 0.8)
+        XCTAssertNotEqual(item, UniqueGiftPatternItem(frame: frame.standardized, alpha: item.alpha))
+        let ellipse = UniqueGiftEllipse(center: .zero, radii: CGSize(width: 4, height: 3))
+        XCTAssertNotEqual(UniqueGiftGradientLayer(ellipse: ellipse, clip: frame, stops: [], glyphMask: nil),
+                          UniqueGiftGradientLayer(ellipse: ellipse, clip: frame.standardized, stops: [], glyphMask: nil))
+    }
+
     private func sizes(width: CGFloat) -> [Int] {
         let geometry = UniqueGiftBackgroundGeometry(size: CGSize(width: width, height: width), patternCenter: CGPoint(x: width / 2.0, y: width / 2.0), defaultHeight: width)
         return geometry.patternItems().map { Int($0.frame.width) }
