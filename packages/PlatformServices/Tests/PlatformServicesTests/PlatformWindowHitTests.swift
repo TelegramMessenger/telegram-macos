@@ -1,25 +1,7 @@
 import XCTest
 @testable import PlatformServices
 
-final class PlatformWindowHitTests: XCTestCase {
-    private final class FakeWindow {}
-
-    private var previous: PlatformServicing!
-    private var windows: HeadlessWindows!
-    private let first = FakeWindow(), second = FakeWindow()
-
-    override func setUp() {
-        super.setUp()
-        previous = Platform.current
-        windows = HeadlessWindows()
-        Platform.install(Platform.headless(windows: windows))
-    }
-
-    override func tearDown() {
-        Platform.install(previous)
-        super.tearDown()
-    }
-
+final class PlatformWindowHitTests: HeadlessWindowTestCase {
     private func show(_ window: FakeWindow, _ frame: CGRect) {
         windows.update(window) { $0 = PlatformWindowState(isKey: true, isVisible: true, isOrderedIn: true) }
         windows.bringToFront(window, frame: frame)

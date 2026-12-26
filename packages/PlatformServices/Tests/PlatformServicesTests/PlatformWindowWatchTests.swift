@@ -1,25 +1,12 @@
 import XCTest
 @testable import PlatformServices
 
-final class PlatformWindowWatchTests: XCTestCase {
-    private final class FakeWindow {}
-
-    private var previous: PlatformServicing!
-    private var windows: HeadlessWindows!
-    private let first = FakeWindow(), second = FakeWindow()
+final class PlatformWindowWatchTests: HeadlessWindowTestCase {
     private var trace: [String] = []
 
     override func setUp() {
         super.setUp()
-        previous = Platform.current
-        windows = HeadlessWindows()
-        Platform.install(Platform.headless(windows: windows))
         trace = []
-    }
-
-    override func tearDown() {
-        Platform.install(previous)
-        super.tearDown()
     }
 
     private func makeWatch(_ events: [PlatformWindowEvent] = PlatformWindowEvent.allCases) -> PlatformWindowWatch {
