@@ -121,7 +121,6 @@ public enum AppHooks {
         installPages()
         installModelPreviews()
         installMenus(account: account)
-        AudioPlayerUIHooks.install(audioPlayer(account))
         StarsHooks.install(.init())
         MediaRenderHooks.install(media(account))
         ChatHistoryUIHooks.install(history)

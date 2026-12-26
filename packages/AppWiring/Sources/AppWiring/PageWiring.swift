@@ -133,14 +133,6 @@ public extension AppHooks {
         )
     }
 
-    static func audioPlayer(_ account: @escaping () -> (any AppAccountContext)?) -> AudioPlayerUIHooks {
-        var hooks = AudioPlayerUIHooks()
-        hooks.focusSearch = { context, text in
-            (context.mainShell ?? account()?.mainShell)?.focusSearch(animated: true, text: text)
-        }
-        return hooks
-    }
-
     static var featureNavigation: FeatureNavigationHooks {
         var hooks = FeatureNavigationHooks()
         hooks.hasFeatureModal = { kind, modal in

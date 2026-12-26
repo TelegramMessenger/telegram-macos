@@ -265,44 +265,6 @@ final class PageWiringTests: WiringTestCase {
         XCTAssertEqual(withAround?.1?.key.key, .bundle("_status_effect_778"))
     }
 
-    func testAudioPlayerFocusSearchRoutesToAccountMainShellAndFallsBack() throws {
-        let previousAudio = AudioPlayerUIHooks.shared
-        defer { AudioPlayerUIHooks.install(previousAudio) }
-
-        let primary = try account()
-        let fallback = WiredAccount(try OfflineAccount.open(at: folder().path), window: window, environment: environment, navigation: navigation)
-        addTeardownBlock { fallback.cleanup() }
-
-        let primaryShell = RecordingMainShell(navigation: navigation)
-        let fallbackShell = RecordingMainShell(navigation: navigation)
-        let primaryHost = try LoomScreenController(.source("Rect()"), environment: environment)
-        let fallbackHost = try LoomScreenController(.source("Rect()"), environment: environment)
-        _ = primaryHost.hostObject("main.shell") { Weak<AnyObject>(primaryShell) }
-        _ = fallbackHost.hostObject("main.shell") { Weak<AnyObject>(fallbackShell) }
-        screens.append(contentsOf: [primaryHost, fallbackHost])
-
-        primary.bindings = AccountContextBindings(rootNavigation: { [navigation] in navigation }, mainController: { primaryHost })
-        fallback.bindings = AccountContextBindings(rootNavigation: { [navigation] in navigation }, mainController: { fallbackHost })
-
-        AppHooks.install { fallback }
-        AudioPlayerUIHooks.shared.focusSearch(primary, "Daft Punk")
-        XCTAssertEqual(primaryShell.searches.count, 1)
-        XCTAssertEqual(primaryShell.searches.first?.animated, true)
-        XCTAssertEqual(primaryShell.searches.first?.text, "Daft Punk")
-        XCTAssertTrue(fallbackShell.searches.isEmpty)
-
-        primary.bindings = AccountContextBindings(rootNavigation: { [navigation] in navigation }, mainController: { LoomScreenHost() })
-        AudioPlayerUIHooks.shared.focusSearch(primary, "Boards of Canada")
-        XCTAssertEqual(fallbackShell.searches.count, 1)
-        XCTAssertEqual(fallbackShell.searches.first?.animated, true)
-        XCTAssertEqual(fallbackShell.searches.first?.text, "Boards of Canada")
-
-        AppHooks.install { nil }
-        AudioPlayerUIHooks.shared.focusSearch(primary, "Ignored")
-        XCTAssertEqual(primaryShell.searches.count, 1)
-        XCTAssertEqual(fallbackShell.searches.count, 1)
-    }
-
     private func makeCustomEmojiFile(id: Int64, alt: String, pack: StickerPackReference?) -> TelegramMediaFile {
         TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1, attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: alt, packReference: pack)], alternativeRepresentations: [])
     }
@@ -358,22 +320,4 @@ private final class RecordingLottieBridge: LottieRendererBridge {
         coloredKeyPaths.append(keyPath)
         colors.append(color)
     }
-}
-
-private final class RecordingMainShell: MainShell {
-    let navigation: LoomNavigationHost
-    let settings = LoomScreenHost()
-    var searchField: PlatformHost? { nil }
-    private(set) var searches: [(animated: Bool, text: String?)] = []
-
-    init(navigation: LoomNavigationHost) { self.navigation = navigation }
-    func closeForum() {}
-    func focusSearch(animated: Bool, text: String?) { searches.append((animated, text)) }
-    func makeDownloadSearch() {}
-    func showCalls() {}
-    func showChatList() {}
-    func showPreferences() {}
-    func showComposeMenu() {}
-    func selectChatFilter(_ id: Int32?) {}
-    func newsChannelNavigationGuard() -> (() -> Bool)? { nil }
 }
