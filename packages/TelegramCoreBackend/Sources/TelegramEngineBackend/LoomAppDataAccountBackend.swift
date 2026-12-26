@@ -1058,13 +1058,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 }
                 return .single(LoomAppDataUpdate(environment.list(state)))
             }
-        case .languages:
-            guard let manager = hooks.accountManager else { return nil }
-            let list = engine.data.subscribe(EngineItem.Configuration.LocalizationList()), me = engine.data.subscribe(EngineItem.Peer.Peer(id: accountPeerId))
-            return combineLatest(list, baseAppSettings(accountManager: manager), languageSignal, me, FastSettings.rightToLeftInterfaceEnabledSignal)
-            |> map { list, settings, language, peer, rtl in
-                LoomAppDataUpdate(LoomAppDataRecords.languages(list, settings, language, premium: peer?.isPremium ?? false, rtl: rtl))
-            }
         case .downloadSettings(let kind):
             let postbox = engine.account.postbox
             return combineLatest(automaticDownloadSettings(postbox: postbox), autoplayMediaSettings(postbox: postbox)) |> map { settings, autoplay in
@@ -2083,16 +2076,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             if let seconds = Int32(Value.int(inputSeconds).text) { _ = engine.privacy.updateGlobalMessageRemovalTimeout(timeout: seconds == 0 ? nil : seconds).startStandalone() }
         case .setArchiveField(let inputKey, let inputOn): archiveSettings.set(inputKey, inputOn)
         case .reloadSessions: hooks.context?.activeSessionsContext.loadMore()
-        case .removeLanguage(let inputCode): _ = engine.localization.removeSavedLocalization(languageCode: inputCode).startStandalone()
-        case .toggleRTL: FastSettings.rightToLeftInterfaceEnabled.toggle()
-        case .toggleTranslation, .toggleIgnoredLanguage:
-            guard let manager = hooks.accountManager else { return }
-            _ = updateBaseAppSettingsInteractively(accountManager: manager) { settings in
-                if action == .toggleTranslation { return settings.withUpdatedTranslateChannels(!settings.translateChats) }
-                var ignored = settings.doNotTranslate
-                if case let .toggleIgnoredLanguage(code) = requestAction.fields, !ignored.insert(code).inserted { ignored.remove(code) }
-                return settings.withUpdatedDoNotTranslate(ignored)
-            }.startStandalone()
         case .setPreload(let inputOn):
             _ = updateAutoplayMediaSettingsInteractively(postbox: engine.account.postbox) { $0.withUpdatedAutoplayPreloadVideos(inputOn) }.startStandalone()
         case .toggleDownload(let kind, _), .setDownloadSize(let kind, _):
@@ -2119,8 +2102,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setNewsTranslation(let inputLanguage, let inputExceptions):
             _ = engine.feed.setForYouTranslation(toLanguage: inputLanguage, doNotTranslateLanguages: inputExceptions.compactMap(\.asString)).startStandalone()
         case .setNewsInterests(let inputIds): _ = engine.feed.setInterestCategories(ids: inputIds.map(Int32.init(clamping:))).startStandalone()
-        case .dismissLanguageSuggestion(let inputCode):
-            _ = engine.localization.markSuggestedLocalizationAsSeenInteractively(languageCode: inputCode).startStandalone()
         case .toggleManagingBot(let inputId), .removeManagingBot(let inputId), .setDefaultRights(let inputId, _), .setBoostsToUnrestrict(let inputId, _), .setPaidMessagePrice(let inputId, _), .moreCommunityRequests(let inputId), .moreBoosters(let inputId), .reviewCommunityRequest(let inputId, _, _), .reviewAllCommunityRequests(let inputId, _), .moreJoinRequests(let inputId, _), .reviewJoinRequest(let inputId, _, _), .reviewAllJoinRequests(let inputId, _), .moreInviteImporters(let inputId, _, _), .moreInviteLinks(let inputId, _), .moreAffiliatePrograms(let inputId, _), .leaveAffiliateProgram(let inputId, _), .setStarRefProgram(let inputId, _, _), .openPeer(let inputId), .openBotApp(let inputId), .openMessage(let inputId, _), .mute(let inputId, _), .archive(let inputId, _), .pin(let inputId, _), .markRead(let inputId), .block(let inputId, _):
             if let id = peerId(inputId) { whenVisible(id) { [weak self] in self?.perform(on: id, requestAction, call) } }
         default: break
@@ -2597,9 +2578,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             complete(call, removal |> castError(String.self) |> mapToSignal { success -> Signal<Bool, String> in
                 success ? .single(true) : .fail("failed")
             }, value: Value.bool)
-        case .applyLanguage(let code):
-            guard let accountManager = hooks.accountManager else { return call.fail("unsupported") }
-            complete(call, engine.localization.downloadAndApplyLocalization(accountManager: accountManager, languageCode: code))
         case .sendGiftOffer: sendGiftOffer(requestWrite, call)
         case .checkOwnershipTransfer(let inputAdminId):
             guard let id = peerId(inputAdminId) else { return call.fail("invalid") }

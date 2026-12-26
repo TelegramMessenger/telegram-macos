@@ -71,7 +71,6 @@
   "TelegramEngineBackend -> CallDeviceRouting": "Chooses the microphone and speaker of a call by the same rules on every system",
   "TelegramEngineBackend -> ChatPermissions": "Asks itself whether the account may write in a chat instead of through a closure of the apps",
   "TelegramEngineBackend -> TextDetection": "Recognizes a copied link on systems without NSDataDetector",
-  "TelegramEngineBackend -> TranslationLanguages": "Lists the languages of the translation itself instead of through a closure of the apps",
   "HistoryPointer -> PlatformServices": "Uses the portable geometry types instead of importing CoreGraphics; builds on Linux and Windows",
   "LinkProgressHit -> PlatformServices": "Uses the portable geometry types instead of importing CoreGraphics; builds on Linux and Windows",
   "MessageSelection -> PlatformServices": "Selects text in the lines of the portable PlatformTextLine protocol; builds on Linux",

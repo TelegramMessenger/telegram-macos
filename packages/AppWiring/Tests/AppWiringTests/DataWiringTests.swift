@@ -4,6 +4,7 @@ import ColorPalette
 import FeatureScreensUI
 import Foundation
 import HiddenChats
+import InAppSettings
 import InputDataUI
 import LockdownMode
 import LoomCore
@@ -102,6 +103,24 @@ final class DataWiringTests: WiringTestCase {
         waitUntil("The chosen chat is listed") { titles() == ["Anna Lee"] }
         page.perform(try XCTUnwrap(LoomActionRequest(.resetNotifications, [])), call: call)
         waitUntil("Nothing is left after the reset") { titles() == [] }
+        stop()
+    }
+
+    func testTheLanguagePageShowsAndChangesWhatIsStored() throws {
+        let context = try account(), mirrored = FastSettings.rightToLeftInterfaceEnabled
+        defer { FastSettings.rightToLeftInterfaceEnabled = mirrored }
+        let pack = LocalizationInfo(languageCode: "custom", baseLanguageCode: nil, customPluralizationCode: nil, title: "Custom", localizedTitle: "My pack", isOfficial: false, totalStringCount: 1, translatedStringCount: 1, platformUrl: "")
+        _ = context.account.postbox.transaction { $0.setPreferencesEntry(key: PreferencesKeys.localizationListState, value: PreferencesEntry(LocalizationListState(availableOfficialLocalizations: [], availableSavedLocalizations: [pack]))) }.start()
+        let page = try XCTUnwrap(LanguagePage(LoomScreenArguments(account: context))), call = LoomCall(trust: .app) { _, _ in }
+        var shown: [Value?] = []
+        let stop = page.observe(try XCTUnwrap(LoomReadRequest(.languages, [])), call: call) {
+            if case let .record(values) = $0 { shown = ["saved", "translateChats", "ignoredCodes", "rightToLeftInterface"].map { values[$0] } }
+        }
+        waitUntil("The saved pack is listed") { shown == [[["code": "custom", "title": "Custom", "localized": "My pack"]], true, [], .bool(mirrored)] }
+        for (action, codes) in [(.removeLanguage, ["custom"]), (.toggleTranslation, []), (.toggleIgnoredLanguage, ["de"]), (.toggleIgnoredLanguage, ["fr"]), (.toggleIgnoredLanguage, ["de"]), (.toggleRTL, [])] as [(LoomAppDataAction, [Value])] {
+            page.perform(try XCTUnwrap(LoomActionRequest(action, codes)), call: call)
+        }
+        waitUntil("Every change is shown") { shown == [[], false, ["fr"], .bool(!mirrored)] }
         stop()
     }
 

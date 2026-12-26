@@ -231,7 +231,7 @@ final class LoomAppDataTests: XCTestCase {
             (.attachmentDraft, "attachmentDraft"), (.channelMembers, "channelMembers"),
             (.reactionNotifications, "notifications"), (.notificationPreferences, "notifications"), (.notificationCategory, "notifications"),
             (.notificationException, "notifications"), (.notificationSounds, "notifications"),
-            (.viewerStats, "storyViewers"), (.viewers, "storyViewers"), (.audienceNames, "storyPost"), (.albumStories, "storyAlbum"), (.mediaPanel, "storyMedia"), (.mediaGrid, "storyMedia"),
+            (.viewerStats, "storyViewers"), (.viewers, "storyViewers"), (.audienceNames, "storyPost"), (.albumStories, "storyAlbum"), (.mediaPanel, "storyMedia"), (.mediaGrid, "storyMedia"), (.languages, "language"),
         ]
         for (read, host) in hostedReads {
             XCTAssertEqual(read.route, .scoped, read.rawValue)
@@ -249,10 +249,10 @@ final class LoomAppDataTests: XCTestCase {
             (.moreChannelMembers, "channelMembers"),
             (.checkNewPasscode, "passcodeForm"), (.verifyCurrentPasscode, "passcodeForm"), (.applyPasscode, "passcodeForm"), (.measurePasscode, "passcodeForm"),
             (.toggleNotification, "notifications"), (.setExceptionStories, "notifications"), (.removeExceptions, "notifications"), (.setNotificationTone, "notifications"),
-            (.postStory, "storyPost"), (.savePostPreferences, "storyPost"), (.submitAlbumStories, "storyAlbum"), (.mediaLoadMore, "storyMedia"),
+            (.postStory, "storyPost"), (.savePostPreferences, "storyPost"), (.submitAlbumStories, "storyAlbum"), (.mediaLoadMore, "storyMedia"), (.removeLanguage, "language"), (.dismissLanguageSuggestion, "language"), (.toggleRTL, "language"),
         ]
         for (action, host) in hostedActions { XCTAssertEqual(action.hostKey, host, action.rawValue) }
-        XCTAssertEqual(LoomAppDataWrite.installSet.hostKey, "stickerGrid")
+        XCTAssertEqual([LoomAppDataWrite.installSet, .applyLanguage].map(\.hostKey), ["stickerGrid", "language"])
     }
 
     func testStatusEmojiUpdatesInPackOrderAndStopsWithTheScreen() throws {
