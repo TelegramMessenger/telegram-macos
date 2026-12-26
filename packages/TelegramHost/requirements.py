@@ -168,7 +168,6 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
     problems += checkout_problems(root, system, engine_staged, bool(unbuilt_calls), bool(unbuilt_ffmpeg))
     if system == "Linux":
         problems += [f"{folder} has a space in it, where FFmpeg and the call library don't build: move the checkout to a path without spaces" for folder in [*unbuilt_ffmpeg, *unbuilt_calls][:1] if " " in str(folder)]
-    # The Windows FFmpeg builder handles interrupted output itself.
     problems += interrupted_builds([*unbuilt_calls, *(unbuilt_ffmpeg if system != "Windows" else ())])
     if not engine_staged:
         problems.append("the engine is not staged: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
