@@ -130,6 +130,15 @@ final class WebappBrowserTests: WebPageTestCase {
         XCTAssertEqual(webViews.views.count, 2)
     }
 
+    func testTheFirstPageAppearsInsideTheWindow() throws {
+        var inWindow: [Bool] = []
+        ViewControllerLifecycleHooks.didAppear = { inWindow.append($0.hostWindow != nil) }
+        defer { ViewControllerLifecycleHooks.didAppear = nil }
+        try show("one")
+        wait { inWindow.count == 2 }
+        XCTAssertEqual(inWindow, [true, true])
+    }
+
     func testOpeningASiteAgainSelectsOrShakesItsTab() throws {
         try show("one")
         _ = try open("two")

@@ -25,7 +25,7 @@ public final class WebappBrowserController {
     let session: WebappBrowserSession
     private var visibilityGeneration: UInt64 = 0
     private(set) var isHidden = true
-    private var pendingDismiss: (() -> Void)?
+    private var pendingDismiss: (() -> Void)?, openInitialTab: (() -> Void)?
 
     public var window: PageWindow? { _window }
     public var publicState: Signal<[BrowserTabData], NoError> { session.publicState }
@@ -36,7 +36,7 @@ public final class WebappBrowserController {
         let size = CGSize(width: 420, height: min(420 + 420 * 0.7, screenHeight - 60))
         let frame = CGRect(origin: CGPoint(x: parent.origin.x + (parent.width - size.width) / 2, y: parent.origin.y + (parent.height - size.height) / 2), size: size)
         guard let browserWindow = (context.hostWindow as? PageWindow)?.makeBrowser(frame) as? BrowserWindow & HandlerWindow else { return nil }
-        let session = WebappBrowserSession(context: context, account: account, window: browserWindow, initialTab: initialTab, initialUniqueId: initialUniqueId, initialAnalyticsOrigin: initialOrigin)
+        let session = WebappBrowserSession(context: context, account: account, window: browserWindow)
         guard let key = session.register(),
               let screen = LoomScreens.controller("webapp.browser", context: context, state: ["session": .string(key)], native: ["media": { [weak session] element, _ in session?.makeMedia(element) } as LoomNativeControlFactory, "layers": { [weak session] in session?.hostedLayer($0) } as LoomHostedLayerFactory, "images": session.images as Any]) as? LoomScreenController else { return nil }
         screen.onPublish = { [weak session] in session?.perform($0) }
@@ -44,6 +44,7 @@ public final class WebappBrowserController {
         screen.analyticsContext = initialOrigin?.context ?? analyticsContext ?? Analytics.shared.unresolvedContext()
         self.context = context; self._window = browserWindow; self.screen = screen; self.session = session
         session.attach(owner: self, screen: screen)
+        openInitialTab = initialTab.map { tab in { [session] in session.insertTab(tab, inheritedOrigin: initialOrigin, uniqueId: initialUniqueId) } }
     }
 
     func addConfirmed(_ tab: BrowserTabData.Data, uniqueId: BrowserTabData.Unique? = nil, analyticsContext: AnalyticsContext?) {
@@ -65,6 +66,8 @@ public final class WebappBrowserController {
         isHidden = false
         screen.loadViewIfNeeded()
         browser.host(screen.view) { [weak screen] in screen?.viewDidResized($0) }
+        openInitialTab?()
+        openInitialTab = nil
         if wasHidden { screen.viewWillAppear(true) }
         _ = screen.handle("present")
         browser.makeKeyAndOrderFront(nil)
@@ -83,10 +86,7 @@ public final class WebappBrowserController {
             LoomModals.closeAll(in: browser)
         }
         screen.viewWillDisappear(true)
-        var completed = false
-        let finish: () -> Void = { [weak self] in
-            guard !completed else { return }
-            completed = true
+        pendingDismiss = { [weak self] in
             if let self {
                 guard self.visibilityGeneration == generation, self._window === browser else { completion(); return }
                 browser.orderOut(nil)
@@ -100,7 +100,6 @@ public final class WebappBrowserController {
             }
             completion()
         }
-        pendingDismiss = finish
         if !screen.handle("dismiss") { dismissed() }
     }
 
@@ -132,10 +131,6 @@ final class WebappBrowserSession {
     private weak var owner: WebappBrowserController?
     private weak var screen: LoomScreenController?
 
-    private var initialTab: BrowserTabData.Data?
-    private var initialUniqueId: BrowserTabData.Unique?
-    private var initialAnalyticsOrigin: BrowserAnalyticsOrigin?
-
     private let statePromise = ValuePromise<Snapshot>(Snapshot(), ignoreRepeated: true)
     private let stateValue = Atomic<Snapshot>(value: Snapshot())
     private let actionsDisposable = DisposableSet()
@@ -156,9 +151,8 @@ final class WebappBrowserSession {
         }
     }
 
-    init(context: any AccountContextProtocol, account: WebappBrowserAccount, window: PageWindow?, initialTab: BrowserTabData.Data?, initialUniqueId: BrowserTabData.Unique?, initialAnalyticsOrigin: BrowserAnalyticsOrigin?) {
-        self.context = context; self.account = account; self.window = window; self.initialTab = initialTab
-        self.initialUniqueId = initialUniqueId; self.initialAnalyticsOrigin = initialAnalyticsOrigin
+    init(context: any AccountContextProtocol, account: WebappBrowserAccount, window: PageWindow?) {
+        self.context = context; self.account = account; self.window = window
         pageFind.onStatusChange = { [weak self] status in
             self?.findResult.set(.record(["status": .string(status)]))
         }
@@ -222,10 +216,6 @@ final class WebappBrowserSession {
         actionsDisposable.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] _ in
             self?.updateState { $0.themeVersion += 1 }
         }))
-        if let initialTab {
-            insertTab(initialTab, inheritedOrigin: initialAnalyticsOrigin, uniqueId: initialUniqueId)
-            self.initialTab = nil; self.initialUniqueId = nil; self.initialAnalyticsOrigin = nil
-        }
     }
 
     func teardown() {
