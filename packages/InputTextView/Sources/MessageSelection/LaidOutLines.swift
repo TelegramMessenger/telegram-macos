@@ -33,26 +33,24 @@ public struct LaidOutLines<Line: PlatformTextLine> {
         return closest
     }
 
-    public func hit(at point: CGPoint) -> (index: Int, line: Int, height: CGFloat)? {
+    public func hit(at point: CGPoint) -> (index: Int, line: Int)? {
         let index = lineIndex(point)
         return index == -1 ? nil : hit(at: point, inLine: index, lineX: origins[index].x)
     }
 
-    public func hit(at point: CGPoint, inLine index: Int, lineX: CGFloat) -> (index: Int, line: Int, height: CGFloat)? {
+    public func hit(at point: CGPoint, inLine index: Int, lineX: CGFloat) -> (index: Int, line: Int)? {
         guard length > 0 else { return nil }
         let line = lines[index]
-        let metrics = line.metrics
         let x = point.x - lineX
-        guard metrics.width > x, x >= 0 else { return nil }
-        let position = min(max(0, line.index(at: CGPoint(x: x, y: point.y))), length - 1)
-        return (position, index, ceil(metrics.ascent + ceil(metrics.descent) + metrics.leading))
+        guard line.metrics.width > x, x >= 0 else { return nil }
+        return (min(max(0, line.index(at: CGPoint(x: x, y: point.y))), length - 1), index)
     }
 
-    public func rect(_ range: NSRange, line index: Int, height: CGFloat) -> CGRect {
-        let line = lines[index]
-        let start = line.offset(at: range.location)
-        let end = line.offset(at: NSMaxRange(range))
-        return CGRect(x: start + origins[index].x, y: origins[index].y, width: end - start, height: height)
+    public func rect(_ range: NSRange, line index: Int) -> CGRect {
+        let line = lines[index], origin = origins[index], metrics = line.metrics
+        let start = line.offset(at: range.location), end = line.offset(at: NSMaxRange(range))
+        return CGRect(x: origin.x + min(start, end), y: origin.y - lineHeight + 2,
+                      width: abs(end - start), height: lineHeight + ceil(metrics.descent - metrics.leading))
     }
 
     public func characterIndex(at point: CGPoint, inLine index: Int) -> Int {
@@ -113,13 +111,9 @@ public struct LaidOutLines<Line: PlatformTextLine> {
 
     public func frame(of range: NSRange) -> CGRect? {
         var frame: CGRect?
-        for (line, origin) in zip(lines, origins) {
-            guard let part = range.intersection(line.stringRange), part.length > 0 else { continue }
-            let metrics = line.metrics
-            let start = line.offset(at: part.location)
-            let end = line.offset(at: NSMaxRange(part))
-            let rect = CGRect(x: origin.x + min(start, end), y: origin.y - lineHeight + 2,
-                              width: abs(end - start), height: lineHeight + ceil(metrics.descent - metrics.leading))
+        for index in lines.indices.prefix(origins.count) {
+            guard let part = range.intersection(lines[index].stringRange), part.length > 0 else { continue }
+            let rect = rect(part, line: index)
             frame = frame.map { $0.union(rect) } ?? rect
         }
         return frame
