@@ -4278,3 +4278,10 @@ test "The document names the motion of the composer and the recording bar" {
     set(reducedMotion: true)
     expect(dictationMotion().duration == 0)
 }
+
+test "preview navigation and loading use the whole area without a composer" {
+    expect(floatingPlacement(["w": 400, "h": 500, "inputHeight": 52, "composer": false, "scrollerHidden": false]).nav[0].y == 430)
+    expect(floatingPlacement(["w": 400, "h": 500, "inputHeight": 52, "composer": false, "scrollerHidden": false, "badges": ["mentions": 1]]).nav[1].y == 380)
+    expect(floatingPlacement(["w": 400, "h": 500, "inputHeight": 52, "composer": false, "loading": true]).progress.y == 235)
+    expect(floatingPlacement(["w": 400, "h": 500, "inputHeight": 52, "composer": true, "scrollerHidden": false]).nav[0].y == 378)
+}

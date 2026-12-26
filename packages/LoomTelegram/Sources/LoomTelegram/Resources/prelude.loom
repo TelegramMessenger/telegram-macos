@@ -2914,6 +2914,8 @@ component ModalChromeHeader(header, height, titleOpacity) {
         }.pixelCenter("round").frame(height: height).fillWidth()
     }.frame(height: height).fillWidth().id("modal.header")
 }
+func folderDisplayPath(path) = regexMatches(path ?? "", "^[A-Za-z]:[/\\\\]") ? replace(path, "/", "\\") : path
+
 func acceptInk(destructive) = destructive == true ? "redText" : "accentText"
 func plainInk(destructive) = destructive == true ? "redText" : "accent"
 

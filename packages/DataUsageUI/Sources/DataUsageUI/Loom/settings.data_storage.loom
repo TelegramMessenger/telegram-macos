@@ -146,7 +146,7 @@ SettingsPage(ready: loaded, table: true, sections: [
         ["kind": "category", "id": "file", "title": l10n("DataAndStorage.AutomaticDownload.Files"), "value": categorySummary(data.file), "enabled": data.autoDownload],
         ["kind": "reset", "id": "reset", "title": l10n("DataAndStorage.AutomaticDownload.Reset"), "enabled": data.resetEnabled]]],
     ["rows": [
-        ["kind": "value", "id": "folder", "title": l10n("DataAndStorage.DownloadFolder"), "value": data.folder]]],
+        ["kind": "value", "id": "folder", "title": l10n("DataAndStorage.DownloadFolder"), "value": folderDisplayPath(data.folder)]]],
     ["gap": 16, "header": l10n("DataAndStorage.Autoplay.Header"), "rows": [
         ["kind": "switch", "id": "autoplayGifs", "title": l10n("DataAndStorage.Autoplay.GIFs"), "on": data.autoplayGifs],
         ["kind": "switch", "id": "autoplayVideos", "title": l10n("DataAndStorage.Autoplay.Videos"), "on": data.autoplayVideos]]],

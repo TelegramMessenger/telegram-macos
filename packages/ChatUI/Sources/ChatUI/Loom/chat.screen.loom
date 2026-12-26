@@ -531,7 +531,8 @@ func floatingButton(id, x, y, count, fadesIn) = ["id": id, "x": x, "y": y, "coun
 func floatingPlacement(g) {
     let x = g.w - 64 - (g.assistant ? 44 : 0)
     let navigationInset = g.recording ? 12 : 0
-    let bottom = g.h - g.inputHeight - 70 - navigationInset
+    let inputHeight = g.composer == false ? 0 : g.inputHeight
+    let bottom = g.h - inputHeight - 70 - navigationInset
     let mentions = g.badges.mentions > 0
     let reactions = g.badges.reactions > 0
     let votes = g.badges.pollVotes > 0
@@ -549,7 +550,7 @@ func floatingPlacement(g) {
             votes ? floatingButton("pollVotes", x, votesY, g.badges.pollVotes, true) : nil
         ], b => b != nil),
         "anchor": top == nil ? nil : top + navigationInset - (badge ? 6 : 0),
-        "progress": g.loading ? ["x": round((g.w - 30 + topicGapInset(g.vertical, 0)) / 2), "y": round((g.h - 30) / 2) - g.inputHeight / 2, "blur": g.serviceBlur] : nil
+        "progress": g.loading ? ["x": round((g.w - 30 + topicGapInset(g.vertical, 0)) / 2), "y": round((g.h - 30) / 2) - inputHeight / 2, "blur": g.serviceBlur] : nil
     ]
 }
 

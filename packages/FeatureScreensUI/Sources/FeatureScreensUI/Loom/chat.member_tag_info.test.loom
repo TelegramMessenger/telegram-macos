@@ -1,0 +1,8 @@
+test "the example follows its own role while the circle follows the member" {
+    set(badge: "member")
+    expect(circleColor() == "grayIcon" && exampleColor() == "green")
+    set(badge: "admin")
+    expect(circleColor() == "green" && exampleColor() == "green")
+    set(badge: "owner")
+    expect(circleColor() == "premiumViolet" && exampleColor() == "premiumViolet")
+}

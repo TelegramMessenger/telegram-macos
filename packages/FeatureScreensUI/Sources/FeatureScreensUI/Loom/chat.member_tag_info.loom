@@ -30,7 +30,8 @@ component TagPreviewBubble(label, fill = "", highlighted = false) {
 func isOwner() = badge == "owner"
 func isAdmin() = badge == "admin"
 func badgeColor() = isOwner() ? "premiumViolet" : isAdmin() ? "darkenedGreen" : "secondary"
-func circleColor() = isOwner() ? "premiumViolet" : isAdmin() ? "green" : "grayIcon"
+func exampleColor() = isOwner() ? "premiumViolet" : "green"
+func circleColor() = isOwner() || isAdmin() ? exampleColor() : "grayIcon"
 
 on dismiss() { emit("primary") }
 
@@ -60,7 +61,7 @@ InfoSheet(close: "icon.glassClose", blocks: [
             let exampleTag = l10n(isOwner() ? "UserTag.Info.OwnerTag" : "UserTag.Info.AdminTag")
             HStack(spacing: 10) {
                 TagPreviewBubble(label: memberTag)
-                TagPreviewBubble(label: exampleTag, fill: circleColor(), highlighted: true)
+                TagPreviewBubble(label: exampleTag, fill: exampleColor(), highlighted: true)
             }.justify(.center).frame(height: 92).fillWidth()
                 .accessibility(memberTag + ", " + exampleTag, role: "staticText").id("preview")
         }

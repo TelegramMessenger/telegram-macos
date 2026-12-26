@@ -81,7 +81,7 @@ FormPage(sections: [
     ["header": l10n("ChatExport.Controller.DateRange"), "rows": [
         ["kind": "selector", "id": "from", "title": l10n("ChatExport.Controller.RangeFrom"), "value": rangeDateTitle(from.start) ?? l10n("ChatExport.Controller.RangeOldest")],
         ["kind": "selector", "id": "until", "title": l10n("ChatExport.Controller.RangeTo"), "value": rangeDateTitle(until.start) ?? l10n("ChatExport.Controller.RangePresent")]]],
-    ["header": l10n("ChatExport.PathHeader"), "footer": folder.path, "plain": true, "rows": [["kind": "folder", "id": "folder"]]],
+    ["header": l10n("ChatExport.PathHeader"), "footer": folderDisplayPath(folder.path), "plain": true, "rows": [["kind": "folder", "id": "folder"]]],
     ["footer": l10n(encrypted ? "EncryptedExport.EncryptedDescription" : "EncryptedExport.RegularDescription"), "rows": [
         ["kind": "switch", "id": "encrypted", "title": l10n("EncryptedExport.EncryptExport"), "value": $encrypted]]]
 ]) {

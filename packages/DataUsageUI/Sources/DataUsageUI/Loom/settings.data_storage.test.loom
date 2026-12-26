@@ -77,3 +77,11 @@ test "the age verification cooldown names its end in the app language" {
     expect(verifyAgainText(["until": 1767225660, "now": 1767225600, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "You will be able to verify yourself again today at " + padStart(str(dateParts(1767225660).hour), 2, "0") + ":" + padStart(str(dateParts(1767225660).minute), 2, "0"))
     expect(contains(verifyAgainText(["until": 1767225600 + 86400 * 3, "now": 1767225600, "dates": ["h12": false, "monthFirst": false, "separator": "."]]), "again Jan "))
 }
+
+test "download folder shows drive paths with Windows separators and leaves Unix paths alone" {
+    set(data: [...data, "folder": "C:/Users/Lab/Downloads"])
+    expect(contains(element("folder").text, "C:\\Users\\Lab\\Downloads"))
+    expect(state("data").folder == "C:/Users/Lab/Downloads")
+    set(data: [...data, "folder": "/home/lab/Downloads"])
+    expect(contains(element("folder").text, "/home/lab/Downloads"))
+}
