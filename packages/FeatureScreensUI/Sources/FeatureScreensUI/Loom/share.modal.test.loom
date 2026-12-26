@@ -231,3 +231,9 @@ test "a pasted link searches for the person in it" {
     expect(query == "https://t.me/ada")
     expectCall("share.items", args: ["@ada", false, 0, "", "", false, true], count: 1)
 }
+
+test "the smiley puts an emoji into the comment at the caret" {
+    handle("togglePeer", args: ["300", "Lab Group", false, ""])
+    tap("emojiButton")
+    expectCall("share.showEmoji", args: ["comment", "emojiButton"])
+}

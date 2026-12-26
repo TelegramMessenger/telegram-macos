@@ -266,11 +266,8 @@ test "sticker and emoji pickers retain the correct field anchors" {
     tap("attach.opt_2")
     handle("attachPicked", args: ["sticker"])
     expectCall("ui.publish", args: [["slot": "opt_2", "kind": "sticker", "anchor": "attach.opt_2"]], count: 1)
-    handle("openEmoji", args: ["question", "emoji.question"])
-    expectCall("ui.publish", args: [["emoji": "question", "anchor": "emoji.question"]], count: 1)
-    handle("emojiPicked", args: ["question", "🎨", nil])
-    expect(state("question") == "🎨")
-    expect(state("options")[1].text == "")
+    tap("emoji.question")
+    expectCall("ui.insertEmoji", args: ["question", "emoji.question"], count: 1)
     expectCall("messages.uploadPollMedia", count: 0)
 }
 

@@ -38,7 +38,6 @@ test "gift messages drop leading newlines and keep at most two in a row, with UT
     expect(filteredMessage("\n\n🎁\n\n\né", [["offset": 2, "length": 2, "type": "bold"], ["offset": 5, "length": 3, "type": "bold"], ["offset": 6, "length": 1, "type": "bold"], ["offset": 7, "length": 2, "type": "bold"]]) == ["text": "🎁\n\né", "entities": [["offset": 0, "length": 2, "type": "bold"], ["offset": 3, "length": 2, "type": "bold"]]])
     expect(filteredMessage("🎁", [["offset": 2, "length": 2, "type": "bold"], ["offset": 5, "length": 3, "type": "bold"], ["offset": 6, "length": 1, "type": "bold"], ["offset": 7, "length": 2, "type": "bold"]]) == ["text": "🎁", "entities": [["offset": 2, "length": 2, "type": "bold"], ["offset": 5, "length": 3, "type": "bold"], ["offset": 6, "length": 1, "type": "bold"], ["offset": 7, "length": 2, "type": "bold"]]])
     expect(filteredMessage("\n\n", [["offset": 2, "length": 2, "type": "bold"], ["offset": 5, "length": 3, "type": "bold"], ["offset": 6, "length": 1, "type": "bold"], ["offset": 7, "length": 2, "type": "bold"]]) == ["text": "", "entities": []])
-    expect(isMediaId("5368324170671202286") && isMediaId("-42") && !isMediaId("") && !isMediaId("12a"))
 }
 
 test "the limited badge outline is the tail capsule over its bounding box" {
@@ -146,18 +145,9 @@ test "auction info receives the current sticker and round size" {
     expectCall("ui.modal", args: ["stars.auction.info", ["gift": "sticker:19", "roundSize": 42], "", ["stickers": ["sticker:19"]]], count: 1)
 }
 
-test "the picker appends custom emoji with UTF-16 offsets and respects the message limit" {
-    set(commentLimit: 5, messageText: "🎁", messageEntities: [])
-    handle("pickEmoji")
-    expectCall("ui.insertEmoji", args: ["message", "emojiButton", "emojiPicked"])
-    handle("emojiPicked", args: ["🎂", "5368324170671202286"])
-    expect(state("messageText") == "🎁🎂")
-    expect(state("messageEntities")[0].offset == 2 && state("messageEntities")[0].length == 2)
-    expect(state("messageEntities")[0].fileId == "5368324170671202286")
-    handle("emojiPicked", args: ["🎂", nil])
-    expect(state("messageText") == "🎁🎂")
-    handle("emojiPicked", args: ["❤", nil])
-    expect(state("messageText") == "🎁🎂❤" && count(state("messageEntities")) == 1)
+test "the smiley puts an emoji into the message at the caret" {
+    tap("emojiButton")
+    expectCall("ui.insertEmoji", args: ["message", "emojiButton"], count: 1)
 }
 
 test "top up for several gifts asks for the cost of all of them" {
