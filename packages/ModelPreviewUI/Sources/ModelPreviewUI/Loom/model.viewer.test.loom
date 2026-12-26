@@ -2,3 +2,9 @@ test "the file size is written as the region writes it" {
     set(title: "Duck", bytes: 5000000)
     expect(contains(element("info").text, "4" + substring(formatUnits(15, 1), 1, 2) + "8 MB"))
 }
+
+test "the model and its card start below the title" {
+    set(title: "cube.obj", bytes: 1024, format: "obj")
+    expect(element("scene").frame.y == 56 && element("scene").frame.x == 0)
+    expect(element("info").frame.y == 68 && element("info").frame.x == 16)
+}
