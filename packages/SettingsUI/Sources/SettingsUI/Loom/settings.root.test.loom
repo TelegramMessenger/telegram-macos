@@ -769,3 +769,12 @@ test "a settings search follows every letter" {
     set(query: "")
     expect(state("resultRounds") == 2)
 }
+
+test "a found power saving setting has the icon of General and one a section" {
+    set(data: ["ready": true], searching: true, query: "sticker", results: ["recentIds": nil, "faq": [], "items": [
+        ["id": "1", "title": ["text": "Archived Stickers"], "icon": "stickers", "breadcrumbs": []],
+        ["id": "2", "title": ["text": "Sticker Animations"], "icon": "general", "breadcrumbs": []],
+        ["id": "3", "title": ["text": "Emoji Animations"], "icon": "general", "breadcrumbs": []]
+    ]])
+    expect(element("1-icon").exists && element("2-icon").exists)
+}

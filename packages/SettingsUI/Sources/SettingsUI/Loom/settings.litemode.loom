@@ -16,6 +16,8 @@ state info = ["liquidGlass": false] from app.info()
 
 let liteKeys = ["video", "gif", "stickers", "emoji", "emoji_effects", "animations", "blur", "menu_animations"]
 
+func batteryInfo() = lowBattery == 100 ? l10n("LiteMode.LowPower.InfoFull") : l10n("LiteMode.LowPower.Info", "\(lowBattery)%")
+
 func toggleKey(name) {
     settings.set("power.keys", contains(keys, name) ? filter(keys, x => x != name) : keys + [name])
 }
@@ -32,7 +34,7 @@ on disabled(id) { ui.toast(l10n("LiteMode.DisableAlert")) }
 
 SettingsPage(sections: [
     ["footer": l10n("LiteMode.Info"), "rows": [["kind": "switch", "id": "enabled", "title": l10n("LiteMode.EnableText"), "on": saving]]],
-    ["header": l10n("LiteMode.LowPower"), "trailing": 0, "footer": lowBattery == 100 ? l10n("LiteMode.LowPower.InfoFull") : l10n("LiteMode.LowPower.Info", str(lowBattery)),
+    ["header": l10n("LiteMode.LowPower"), "trailing": 0, "footer": batteryInfo(),
      "rows": [["kind": "slider", "id": "lowBattery"]]],
     ["hidden": !info.liquidGlass, "footer": l10n("LiteMode.Key.liquidGlass.Info"),
      "rows": [["kind": "switch", "id": "liquidGlass", "title": l10n("LiteMode.Key.liquidGlass.Title"), "on": saving ? false : liquidGlass, "enabled": !saving]]],
