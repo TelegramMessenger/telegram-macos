@@ -1,4 +1,5 @@
 import Foundation
+import PathRaster
 
 struct PDFPen {
     private(set) var contours: [PDFContour] = []
@@ -37,8 +38,8 @@ struct PDFPen {
 final class PDFCompactFont {
     private static let mostSteps = 1 << 16, mostSubroutines = 1 << 18
 
-    private let file: PDFBytes, budget: PDFBudget
-    private var charstrings: [PDFBytes] = [], shared: [PDFBytes] = [], own: [[PDFBytes]] = [], owners: [Int] = [], matrices: [PDFMatrix] = []
+    private let file: FontBytes, budget: PDFBudget
+    private var charstrings: [FontBytes] = [], shared: [FontBytes] = [], own: [[FontBytes]] = [], owners: [Int] = [], matrices: [PDFMatrix] = []
     private var matrix = PDFMatrix(0.001, 0, 0, 0.001)
     private(set) var isKeyed = false
     private var hold: PDFHold?
@@ -46,7 +47,7 @@ final class PDFCompactFont {
     private var glyphs: [Int: Int] = [:], names: [String: Int] = [:]
     var count: Int { charstrings.count }
 
-    init?(_ file: PDFBytes, _ budget: PDFBudget) {
+    init?(_ file: FontBytes, _ budget: PDFBudget) {
         (self.file, self.budget) = (file, budget)
         guard let header = file.uint(2, 1), let (_, afterNames) = Self.list(file, header, budget), let (tops, afterTops) = Self.list(file, afterNames, budget), let top = tops.first,
               let (strings, afterStrings) = Self.list(file, afterTops, budget), let (subroutines, _) = Self.list(file, afterStrings, budget) else { return nil }
@@ -55,7 +56,7 @@ final class PDFCompactFont {
         (self.charstrings, shared) = (charstrings, subroutines)
         if let numbers = values[1207], numbers.count == 6 { matrix = PDFMatrix(numbers) }
         isKeyed = values[1230] != nil
-        func privates(_ values: [Int: [Double]]) -> [PDFBytes] {
+        func privates(_ values: [Int: [Double]]) -> [FontBytes] {
             guard let place = values[18], place.count == 2, let part = file.part(Self.whole(place[1]), Self.whole(place[0])), let start = Self.dictionary(part, budget)[19]?.first else { return [] }
             return Self.list(file, Self.whole(place[1]) + Self.whole(start), budget)?.0 ?? []
         }
@@ -88,12 +89,12 @@ final class PDFCompactFont {
 
     private static func whole(_ value: Double) -> Int { PDFCheck.nearest(value.isFinite ? value : 0, -1_000_000_000 ... 1_000_000_000) }
 
-    private static func list(_ file: PDFBytes, _ start: Int, _ budget: PDFBudget) -> ([PDFBytes], Int)? {
+    private static func list(_ file: FontBytes, _ start: Int, _ budget: PDFBudget) -> ([FontBytes], Int)? {
         guard let count = file.uint(start, 2) else { return nil }
         guard count > 0 else { return ([], start + 2) }
         guard let size = file.uint(start + 2, 1), (1 ... 4).contains(size), budget.spend(count, 16) else { return nil }
         let base = start + 2 + (count + 1) * size
-        var parts: [PDFBytes] = [], from = file.uint(start + 3, size) ?? 1
+        var parts: [FontBytes] = [], from = file.uint(start + 3, size) ?? 1
         for index in 1 ... count {
             guard let to = file.uint(start + 3 + index * size, size), to >= from, let part = file.part(base + from, to - from) else { return nil }
             parts.append(part)
@@ -102,8 +103,8 @@ final class PDFCompactFont {
         return (parts, base + from)
     }
 
-    private static func dictionary(_ file: PDFBytes, _ budget: PDFBudget) -> [Int: [Double]] {
-        let file = PDFBytes(file.bytes.prefix(1 << 16))
+    private static func dictionary(_ file: FontBytes, _ budget: PDFBudget) -> [Int: [Double]] {
+        let file = FontBytes(file.bytes.prefix(1 << 16))
         guard budget.spend(file.count, 16) else { return [:] }
         var values: [Int: [Double]] = [:], stack: [Double] = [], at = 0
         while let byte = file.uint(at, 1) {
@@ -221,8 +222,8 @@ final class PDFCompactFont {
         return pen.contours.map { PDFContour(points: $0.points.map { matrix($0) }, isClosed: true) }
     }
 
-    private func run(_ glyph: Int, _ own: [PDFBytes], _ pen: inout PDFPen, _ room: inout Int, _ depth: Int) {
-        var stack: [Double] = [], hints = 0, hasWidth = false, held = [Double](repeating: 0, count: 32), calls: [(PDFBytes, Int)] = [], code = charstrings[glyph], at = 0
+    private func run(_ glyph: Int, _ own: [FontBytes], _ pen: inout PDFPen, _ room: inout Int, _ depth: Int) {
+        var stack: [Double] = [], hints = 0, hasWidth = false, held = [Double](repeating: 0, count: 32), calls: [(FontBytes, Int)] = [], code = charstrings[glyph], at = 0
         func bias(_ count: Int) -> Int { count < 1240 ? 107 : count < 33900 ? 1131 : 32768 }
         func width(_ isExtra: Bool) {
             if !hasWidth, isExtra, !stack.isEmpty { stack.removeFirst() }

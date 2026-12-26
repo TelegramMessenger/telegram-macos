@@ -1,4 +1,5 @@
 import Foundation
+import PathRaster
 
 final class PortablePDFTypeface {
     struct Code: Hashable {
@@ -118,18 +119,18 @@ final class PortablePDFTypeface {
             }
         }
         places += Self.number(glyphs.count, 4)
-        var header = head.bytes
+        var header = Array(head.bytes)
         header.replaceSubrange(8 ..< 12, with: [0, 0, 0, 0])
         header.replaceSubrange(50 ..< 52, with: [0, 1])
-        var tables: [(String, [UInt8])] = [("glyf", glyphs), ("head", header), ("hhea", hhea.bytes), ("hmtx", widths.bytes), ("loca", places), ("maxp", maximums.bytes)]
+        var tables: [(String, [UInt8])] = [("glyf", glyphs), ("head", header), ("hhea", Array(hhea.bytes)), ("hmtx", Array(widths.bytes)), ("loca", places), ("maxp", Array(maximums.bytes))]
         for tag in ["cvt ", "fpgm", "prep"] {
-            if let table = face.table(tag) { tables.append((tag, table.bytes)) }
+            if let table = face.table(tag) { tables.append((tag, Array(table.bytes))) }
         }
         return Self.assemble(tables.sorted { $0.0 < $1.0 })
     }
 
     private static func components(_ outline: [UInt8]) -> [Int] {
-        let outline = FontBytes(bytes: outline)
+        let outline = FontBytes(outline)
         guard let contours = outline.uint(0, 2), contours >= 0x8000 else { return [] }
         var components: [Int] = [], at = 10
         while let flags = outline.uint(at, 2), let glyph = outline.uint(at + 2, 2), components.count < 256 {

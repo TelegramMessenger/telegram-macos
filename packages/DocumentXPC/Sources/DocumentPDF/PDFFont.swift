@@ -1,4 +1,5 @@
 import Foundation
+import PathRaster
 import Svg
 
 struct PDFCharacterMap {
@@ -170,7 +171,7 @@ final class PDFFont {
             if bytes[0] == 0x25 || bytes[0] == 0x80 {
                 if let font = PDFType1Font(bytes, file.budget) { program = .type1(font) }
             } else if bytes[0] == 1, bytes[1] == 0 {
-                if let font = PDFCompactFont(PDFBytes(bytes[...]), file.budget) { program = .compact(font) }
+                if let font = PDFCompactFont(FontBytes(bytes[...]), file.budget) { program = .compact(font) }
             } else if let font = PDFTrueType(bytes, file.budget) {
                 program = font.compact.flatMap({ PDFCompactFont($0, file.budget) }).map { .compact($0) } ?? .trueType(font)
             }
