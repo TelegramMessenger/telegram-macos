@@ -140,7 +140,7 @@ extension PositionEngine {
         out.openingFrameZero = true
         let lines = currentLines
         func pinned() -> Px {
-            enterPinned(.tucked)
+            mode = .pinned(.tucked)
             return pinOffset(.tucked)
         }
         func heldOrPinned(_ placement: Placement, kind: OpeningKind, yields: Bool) -> Px {
@@ -272,7 +272,7 @@ extension PositionEngine {
         case .pinned:
             return .pinned(.tucked)
         case .reading:
-            return capture(at: w).map { .reading($0) } ?? .empty
+            return .readingOrEmpty(capture(at: w))
         case .prompt(let id):
             return heldLanding(.prompt(id), allowsSlack: true)
         }
@@ -292,7 +292,7 @@ extension PositionEngine {
         let glideStillRunning = out.supersededGlide != nil && !out.suspended
         let still = abs(target - presented) <= epsilon && !glideStillRunning
         if instantly || still {
-            setMode(landingMode(landing, placed.landing, at: target))
+            mode = landingMode(landing, placed.landing, at: target)
             out.decision.ended.append(NavigationEnd(id: id, landed: true, reason: still ? .noMotion : .landed))
             highlight.startNow(id: id, now: s.time, visible: visible, into: &out.decision)
             if instantly && !still { out.instantPlacement = true }
@@ -369,7 +369,7 @@ extension PositionEngine {
                 out.decision.navigation = .cancel(nav.id)
                 highlight.drop(id: nav.id)
                 navigation = nil
-                setMode(capture(at: instant.offsetPx).map { .reading($0) } ?? .empty)
+                mode = .readingOrEmpty(capture(at: instant.offsetPx))
                 out.setAnchor(instant.anchor)
                 return instant.offsetPx
             }
@@ -415,9 +415,9 @@ extension PositionEngine {
         var result = target
         if landed, let placed {
             if checksOffset, case .pinned = nav.landing { result = placed.offsetPx }
-            setMode(landingMode(nav.landing, placed.landing, at: result))
+            mode = landingMode(nav.landing, placed.landing, at: result)
         } else {
-            setMode(capture(at: target).map { .reading($0) } ?? .empty)
+            mode = .readingOrEmpty(capture(at: target))
         }
         highlight.navigationEnded(end, targetVisiblePx: 0, thresholdPx: 0, now: s.time, visible: visible, into: &out.decision)
         return result
