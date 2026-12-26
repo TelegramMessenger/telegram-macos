@@ -36,6 +36,9 @@ def reference(work, request, pages=False):
     source.append(read(document / "DocumentIcons/PortableSVG.swift").split("public enum PortableFonts")[0])
     code = re.sub(r"^import (ContentDigest|BoundedInflate|PictureCompression|PathRaster|PlatformServices|Svg)$",
                   "", "\n".join(source), flags=re.M)
+    if pages:
+        code = code.replace("private let file: PDFFile\n    private let fonts:", "let file: PDFFile\n    private let fonts:")
+        code = code.replace("PDFBudget(PDFBudget.page, isCancelled: isCancelled)", "comparisonBudget(isCancelled)")
     (work / "core.swift").write_text(code, encoding="utf-8")
     (work / "main.swift").write_text(driver, encoding="utf-8")
     exe = work / ("reference" + EXE)
