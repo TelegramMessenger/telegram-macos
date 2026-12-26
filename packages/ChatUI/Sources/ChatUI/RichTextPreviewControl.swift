@@ -20,23 +20,9 @@ final class RichTextPreviewLayout {
         self.inlineHeight = inlineHeight
     }
 
-    private(set) lazy var layout = layoutInstantPageV2(webpage: Self.webpage(page), instantPage: page, boundingWidth: width, horizontalInset: 0, theme: theme)
+    private(set) lazy var layout = layoutInstantPageV2(webpage: .instantPagePlaceholder(page), instantPage: page, boundingWidth: width, horizontalInset: 0, theme: theme)
 
     private(set) lazy var height: CGFloat = inlineHeight ?? layout.items.lazy.map { $0.frame.maxY }.max() ?? layout.contentSize.height
-
-    static func webpage(_ page: InstantPage) -> TelegramMediaWebpage {
-        TelegramMediaWebpage(
-            webpageId: MediaId(namespace: 0, id: 0),
-            content: .Loaded(TelegramMediaWebpageLoadedContent(
-                url: "", displayUrl: "", hash: 0, type: nil,
-                websiteName: nil, title: nil, text: nil,
-                embedUrl: nil, embedType: nil, embedSize: nil, duration: nil,
-                author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false,
-                image: nil, file: nil, story: nil, attributes: [],
-                instantPage: page
-            ))
-        )
-    }
 }
 
 struct RichTextPreviewLayoutCache<Key: Equatable> {

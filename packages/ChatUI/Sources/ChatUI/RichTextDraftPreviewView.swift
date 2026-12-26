@@ -93,7 +93,7 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
         guard runtime.handle("measureDraft", [.double(width)]),
               let widths = runtime.value(of: "widths")?.asList, widths.count == 2,
               let fullWidth = widths[0].asFiniteDouble, let reservedWidth = widths[1].asFiniteDouble else { return 0 }
-        let webpage = RichTextPreviewLayout.webpage(instantPage)
+        let webpage = TelegramMediaWebpage.instantPagePlaceholder(instantPage)
         let ipTheme = ChatInstantPageTheme.buildInstantPageTheme(for: presentationTheme, isIncoming: true, isBubbled: false)
         func measure(_ pageWidth: CGFloat, reservesScroller: Bool) -> (InstantPageV2Layout, Value)? {
             let layout = layoutInstantPageV2(webpage: webpage, instantPage: instantPage, boundingWidth: pageWidth, horizontalInset: 0, theme: ipTheme)

@@ -165,19 +165,8 @@ private final class TranslateRichLayout {
     let fullHeight: CGFloat, collapsedHeight: CGFloat
 
     init(_ page: InstantPage, width: CGFloat, collapsedLimit: CGFloat, presentation: TelegramPresentationTheme) {
-        let webpage = TelegramMediaWebpage(
-            webpageId: MediaId(namespace: 0, id: 0),
-            content: .Loaded(TelegramMediaWebpageLoadedContent(
-                url: "", displayUrl: "", hash: 0, type: nil,
-                websiteName: nil, title: nil, text: nil,
-                embedUrl: nil, embedType: nil, embedSize: nil, duration: nil,
-                author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false,
-                image: nil, file: nil, story: nil, attributes: [],
-                instantPage: page
-            ))
-        )
         theme = ChatInstantPageTheme.buildInstantPageTheme(for: presentation, isIncoming: true, isBubbled: false)
-        layout = layoutInstantPageV2(webpage: webpage, instantPage: page, boundingWidth: width, horizontalInset: 0, theme: theme)
+        layout = layoutInstantPageV2(webpage: .instantPagePlaceholder(page), instantPage: page, boundingWidth: width, horizontalInset: 0, theme: theme)
         fullHeight = layout.items.map(\.frame.maxY).max() ?? layout.contentSize.height
         var snapped: CGFloat = 0
         for item in layout.items {

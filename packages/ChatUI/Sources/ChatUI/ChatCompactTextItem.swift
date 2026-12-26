@@ -516,8 +516,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                 return (0 ..< grouped.count).map { grouped.frame(at: $0) }
             }
         }
-        let webpage = RichTextPreviewLayout.webpage(page)
-        return layoutInstantPageV2(webpage: webpage, instantPage: page, boundingWidth: width, horizontalInset: 0, theme: theme,
+        return layoutInstantPageV2(webpage: .instantPagePlaceholder(page), instantPage: page, boundingWidth: width, horizontalInset: 0, theme: theme,
                                    toggledDetails: toggled ?? entry.additionalData.detailsExpanded, fitToWidth: true, computeRevealCharacterRects: reveal,
                                    codeSyntaxThemeKeys: ChatHistoryUIHooks.shared.generateSyntaxThemeParams(presentation, bubbled, isIncoming),
                                    codeTextColor: presentation.chat.bubble(isIncoming, bubbled).monospacedPre,
