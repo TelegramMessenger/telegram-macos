@@ -90,68 +90,30 @@ final class PDFCompactFont {
     private static func whole(_ value: Double) -> Int { PDFCheck.nearest(value.isFinite ? value : 0, -1_000_000_000 ... 1_000_000_000) }
 
     private static func list(_ file: FontBytes, _ start: Int, _ budget: PDFBudget) -> ([FontBytes], Int)? {
-        guard let count = file.uint(start, 2) else { return nil }
-        guard count > 0 else { return ([], start + 2) }
-        guard let size = file.uint(start + 2, 1), (1 ... 4).contains(size), budget.spend(count, 16) else { return nil }
-        let base = start + 2 + (count + 1) * size
-        var parts: [FontBytes] = [], from = file.uint(start + 3, size) ?? 1
-        for index in 1 ... count {
-            guard let to = file.uint(start + 3 + index * size, size), to >= from, let part = file.part(base + from, to - from) else { return nil }
-            parts.append(part)
-            from = to
-        }
-        return (parts, base + from)
+        file.cffIndex(at: start, spend: { budget.spend($0, 16) }) { file.part($0.lowerBound, $0.count) }
     }
 
     private static func dictionary(_ file: FontBytes, _ budget: PDFBudget) -> [Int: [Double]] {
         let file = FontBytes(file.bytes.prefix(1 << 16))
         guard budget.spend(file.count, 16) else { return [:] }
-        var values: [Int: [Double]] = [:], stack: [Double] = [], at = 0
-        while let byte = file.uint(at, 1) {
-            at += 1
-            switch byte {
-            case 0 ... 21:
-                var key = byte
-                if byte == 12 {
-                    key = 1200 + (file.uint(at, 1) ?? 0)
-                    at += 1
-                }
-                values[key] = stack
-                stack = []
-            case 28:
-                stack.append(file.short(at) ?? 0)
-                at += 2
-            case 29:
-                stack.append(Double(Int32(truncatingIfNeeded: file.uint(at, 4) ?? 0)))
-                at += 4
-            case 30:
-                var text = ""
-                reading: while let pair = file.uint(at, 1) {
-                    at += 1
-                    for digit in [pair >> 4, pair & 15] {
-                        switch digit {
-                        case 0 ... 9: text += String(digit)
-                        case 10: text += "."
-                        case 11: text += "e"
-                        case 12: text += "e-"
-                        case 14: text += "-"
-                        default: break reading
-                        }
+        return file.cffDictionary(0..<file.count, skipUnknown: true, limit: 512) { byte, at in
+            guard byte == 30 else { return file.cffInteger(byte, at: &at, missing: 0).map(Double.init) }
+            var text = ""
+            reading: while let pair = file.uint(at, 1) {
+                at += 1
+                for digit in [pair >> 4, pair & 15] {
+                    switch digit {
+                    case 0 ... 9: text += String(digit)
+                    case 10: text += "."
+                    case 11: text += "e"
+                    case 12: text += "e-"
+                    case 14: text += "-"
+                    default: break reading
                     }
                 }
-                stack.append(Double(text) ?? 0)
-            case 32 ... 246: stack.append(Double(byte - 139))
-            case 247 ... 250:
-                stack.append(Double((byte - 247) * 256 + (file.uint(at, 1) ?? 0) + 108))
-                at += 1
-            case 251 ... 254:
-                stack.append(Double(-(byte - 251) * 256 - (file.uint(at, 1) ?? 0) - 108))
-                at += 1
-            default: break
             }
-            if stack.count > 512 { return values }
-        }
-        return values
+            return Double(text) ?? 0
+        } ?? [:]
     }
 
     private func readOwners(_ start: Int) {
@@ -224,7 +186,6 @@ final class PDFCompactFont {
 
     private func run(_ glyph: Int, _ own: [FontBytes], _ pen: inout PDFPen, _ room: inout Int, _ depth: Int) {
         var stack: [Double] = [], hints = 0, hasWidth = false, held = [Double](repeating: 0, count: 32), calls: [(FontBytes, Int)] = [], code = charstrings[glyph], at = 0
-        func bias(_ count: Int) -> Int { count < 1240 ? 107 : count < 33900 ? 1131 : 32768 }
         func width(_ isExtra: Bool) {
             if !hasWidth, isExtra, !stack.isEmpty { stack.removeFirst() }
             hasWidth = true
@@ -240,45 +201,26 @@ final class PDFCompactFont {
             }
             at += 1
             switch byte {
-            case 28:
-                stack.append(code.short(at) ?? 0)
-                at += 2
-            case 32 ... 246: stack.append(Double(byte - 139))
-            case 247 ... 250:
-                stack.append(Double((byte - 247) * 256 + (code.uint(at, 1) ?? 0) + 108))
-                at += 1
-            case 251 ... 254:
-                stack.append(Double(-(byte - 251) * 256 - (code.uint(at, 1) ?? 0) - 108))
-                at += 1
+            case 28, 32 ... 254:
+                if let value = code.cffInteger(byte, at: &at, missing: 0) { stack.append(Double(value)) }
             case 255:
                 stack.append(Double(Int32(truncatingIfNeeded: code.uint(at, 4) ?? 0)) / 65536)
                 at += 4
-            case 1, 3, 18, 23:
+            case 1, 3, 18, 19, 20, 23:
                 width(stack.count % 2 == 1)
                 hints += stack.count / 2
+                if byte == 19 || byte == 20 { at += (hints + 7) / 8 }
                 stack = []
-            case 19, 20:
-                width(stack.count % 2 == 1)
-                hints += stack.count / 2
-                at += (hints + 7) / 8
+            case 4, 21, 22:
+                width(stack.count > (byte == 21 ? 2 : 1))
+                switch byte {
+                case 4: pen.move(PDFPoint(0, value(0)))
+                case 21: pen.move(PDFPoint(value(0), value(1)))
+                default: pen.move(PDFPoint(value(0), 0))
+                }
                 stack = []
-            case 21:
-                width(stack.count > 2)
-                pen.move(PDFPoint(value(0), value(1)))
-                stack = []
-            case 22:
-                width(stack.count > 1)
-                pen.move(PDFPoint(value(0), 0))
-                stack = []
-            case 4:
-                width(stack.count > 1)
-                pen.move(PDFPoint(0, value(0)))
-                stack = []
-            case 5:
-                for index in stride(from: 0, to: stack.count - 1, by: 2) { pen.line(PDFPoint(stack[index], stack[index + 1])) }
-                stack = []
-            case 6, 7:
-                for (index, step) in stack.enumerated() { pen.line((index % 2 == 0) == (byte == 6) ? PDFPoint(step, 0) : PDFPoint(0, step)) }
+            case 5, 6, 7:
+                Type2CharString.lines(byte, stack) { pen.line(PDFPoint($0, $1)) }
                 stack = []
             case 8, 24, 25:
                 var index = 0
@@ -304,16 +246,10 @@ final class PDFCompactFont {
                 }
                 stack = []
             case 30, 31:
-                var index = 0, isAcross = byte == 31
-                while index + 4 <= stack.count {
-                    let last = stack.count - index == 5 ? stack[index + 4] : 0, middle = PDFPoint(stack[index + 1], stack[index + 2])
-                    if isAcross { pen.curve(PDFPoint(stack[index], 0), middle, PDFPoint(last, stack[index + 3])) } else { pen.curve(PDFPoint(0, stack[index]), middle, PDFPoint(stack[index + 3], last)) }
-                    isAcross.toggle()
-                    index += 4
-                }
+                Type2CharString.alternatingCurves(byte, stack) { pen.curve(PDFPoint($0, $1), PDFPoint($2, $3), PDFPoint($4, $5)) }
                 stack = []
             case 10, 29:
-                let list = byte == 10 ? own : shared, index = Self.whole(stack.popLast() ?? 0) + bias(list.count)
+                let list = byte == 10 ? own : shared, index = Self.whole(stack.popLast() ?? 0) + Type2CharString.bias(list.count)
                 guard list.indices.contains(index), calls.count < 16 else { return }
                 calls.append((code, at))
                 (code, at) = (list[index], 0)

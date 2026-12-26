@@ -295,6 +295,10 @@ final class PlatformFormulaFontsTests: XCTestCase {
     func testAnOutlineRunsOnlyKnownCompleteCommands() {
         let square: [UInt8] = [149, 149, 21, 239, 239, 39, 6]
         XCTAssertEqual(font(square + [14])?.metrics(of: 0, size: 1000).bounds, CGRect(x: 10, y: 10, width: 100, height: 100))
+        let signed: [UInt8] = [28, 255, 254, 247, 0, 251, 0, 140, 5, 14]
+        XCTAssertEqual(font(signed)?.metrics(of: 0, size: 1000).bounds, CGRect(x: -110, y: 0, width: 110, height: 109))
+        XCTAssertNil(font([29, 0, 0, 0, 1, 6, 14]))
+        XCTAssertNil(font([139, 139, 139, 30, 14]))
         XCTAssertNil(font(square))
         XCTAssertNil(font(square + [28]))
         XCTAssertNil(font(square + [139, 13, 14]))
@@ -311,6 +315,8 @@ final class PlatformFormulaFontsTests: XCTestCase {
         XCTAssertEqual(box([0, 100, 100, 0, 0, -100], 8), CGRect(x: 0, y: 0, width: 100, height: 75))
         XCTAssertEqual(box([0, -100, 100, 0, 0, 100], 8), CGRect(x: 0, y: -75, width: 100, height: 75))
         XCTAssertEqual(box([10, 20, 30, 40, 50, 60], 8), CGRect(x: 0, y: 0, width: 90, height: 120))
+        XCTAssertEqual(box([1, 2, 3, 4, 5, 6, 7, 8, 9], 30), CGRect(x: 0, y: 0, width: 26, height: 19))
+        XCTAssertEqual(box([1, 2, 3, 4, 5, 6, 7, 8, 9], 31), CGRect(x: 0, y: 0, width: 17, height: 28))
         XCTAssertEqual(box([-10, 20, 30, -40], 5), CGRect(x: -10, y: -20, width: 30, height: 40))
         XCTAssertEqual(box([-10, 20, 30, -40], 6), CGRect(x: -10, y: -20, width: 30, height: 40))
         XCTAssertEqual(box([-10, 20, 30, -40], 7), CGRect(x: 0, y: -10, width: 20, height: 30).union(CGRect(x: -20, y: 20, width: 40, height: 0)))
