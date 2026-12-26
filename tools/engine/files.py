@@ -97,8 +97,14 @@ def remove(path):
         path.unlink()
 
 
+def check_mirror_target(target):
+    if extended(target).is_symlink():
+        raise ValueError(f"cannot mirror into symbolic link {target}")
+
+
 def mirror(source, target, kept=()):
     source, target = extended(source), extended(target)
+    check_mirror_target(target)
     target.mkdir(parents=True, exist_ok=True)
     names = set(os.listdir(source))
     for entry in os.listdir(target):
