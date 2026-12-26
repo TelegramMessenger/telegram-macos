@@ -101,7 +101,6 @@ let package = Package(
                 .product(name: "HiddenChats", package: "HiddenChats"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
-                .product(name: "EmojiCatalog", package: "EmojiCatalog"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "PeerDisplayName", package: "TelegramUtils"),
                 .product(name: "PlatformServices", package: "PlatformServices"),

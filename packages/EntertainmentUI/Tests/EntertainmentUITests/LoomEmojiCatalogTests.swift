@@ -3,7 +3,7 @@ import LoomCore
 import Postbox
 import TelegramCore
 import XCTest
-@testable import TelegramEngineBackend
+@testable import EntertainmentUI
 
 final class LoomEmojiCatalogTests: XCTestCase {
     private func file(_ id: Int64, alt: String? = nil, sticker: String? = nil, premium: Bool = false, mime: String = "application/x-tgsticker") -> TelegramMediaFile {
@@ -15,7 +15,7 @@ final class LoomEmojiCatalogTests: XCTestCase {
                                  videoThumbnails: [], immediateThumbnailData: nil, mimeType: mime, size: nil, attributes: attributes, alternativeRepresentations: [])
     }
 
-    private func lists(status: [TelegramMediaFile] = [], featured: [TelegramMediaFile] = [], top: [RecentReactionItem] = []) -> LoomEmojiWindow.Lists {
+    private func lists(status: [TelegramMediaFile] = [], featured: [TelegramMediaFile] = [], top: [RecentReactionItem] = []) -> PickerEmojiData.Lists {
         (media: ["recentStatus": status.map { RecentMediaItem($0) }, "featuredStatus": featured.map { RecentMediaItem($0) }],
          reactions: ["topReactions": top], gifts: [])
     }
@@ -34,7 +34,7 @@ final class LoomEmojiCatalogTests: XCTestCase {
     }
 
     func testEveryItemOfASnapshotCanBeChosenAndEachFileHasOneIdOfTheSharedCatalog() {
-        var index = LoomEmojiCatalog.Index()
+        var index = EmojiMedia.Index()
         let heart = file(1, alt: "❤️"), fire = file(2, alt: "🔥", premium: true), thumb = file(3, sticker: "👍")
         let fields = index.fill(status: true, defaults: [heart], lists: lists(status: [fire, heart], featured: [fire], top: [RecentReactionItem(.custom(.init(fire)))]),
                                 reactions: nil, clear: { self.file(0, mime: "bundle/clear") }, isDefault: { $0.fileId.id == 1 })
@@ -47,7 +47,7 @@ final class LoomEmojiCatalogTests: XCTestCase {
     }
 
     func testTheClearItemIsMarkedAndNotChoosableWithATimer() {
-        var index = LoomEmojiCatalog.Index()
+        var index = EmojiMedia.Index()
         let fields = index.fill(status: true, defaults: [], lists: lists(), reactions: nil, clear: { self.file(0, mime: "bundle/clear") }, isDefault: { _ in false })
         guard case let .record(clear) = fields["clear"] ?? .null else { return XCTFail("no clear item") }
         XCTAssertEqual(clear["clear"], .bool(true))
@@ -58,7 +58,7 @@ final class LoomEmojiCatalogTests: XCTestCase {
     }
 
     func testPremiumAndDefaultPackMarksComeFromTheSharedRecords() {
-        var index = LoomEmojiCatalog.Index()
+        var index = EmojiMedia.Index()
         let fields = index.fill(status: true, defaults: [], lists: lists(status: [file(1, alt: "🔥", premium: true), file(2, alt: "😀")]), reactions: nil,
                                 clear: { self.file(0) }, isDefault: { $0.fileId.id == 2 })
         let rows = records(fields["recentStatus"])
@@ -69,7 +69,7 @@ final class LoomEmojiCatalogTests: XCTestCase {
     }
 
     func testOnlyACustomEmojiFileIsMarkedCustomAndAReactionAnimationWithoutStickerTextIsNot() {
-        var index = LoomEmojiCatalog.Index()
+        var index = EmojiMedia.Index()
         let animation = file(7), custom = file(8, alt: "🔥")
         let fields = index.fill(status: false, defaults: [], lists: lists(top: [RecentReactionItem(.custom(.init(custom)))]), reactions: nil, clear: { self.file(0) }, isDefault: { _ in false })
         guard case let .record(reaction)? = records(fields["topReactions"]).first?["item"] else { return XCTFail("no reaction item") }
