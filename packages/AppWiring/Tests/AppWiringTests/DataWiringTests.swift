@@ -105,8 +105,9 @@ final class DataWiringTests: WiringTestCase {
         let context = try account(), arguments = LoomScreenArguments(account: context), page = try XCTUnwrap(ProxyConnections(arguments)), offer = try XCTUnwrap(ProxyOffer(arguments))
         var settings: [Value?] = [], rows: [LoomRecord] = [], saved = 0
         let call = LoomCall(trust: .app) { name, _ in saved += name == "saved" ? 1 : 0 }
-        let stops = [page.observe(try XCTUnwrap(LoomReadRequest(.proxySettings, [])), call: call) { value in settings = ["enabled", "calls"].map { value.record?[$0] } },
-                     page.observe(try XCTUnwrap(LoomReadRequest(.proxyServers, [])), call: call) { rows = $0.record?["saved"]?.asList?.compactMap(\.record) ?? [] }]
+        func fields(_ value: Value) -> LoomRecord { if case let .record(fields) = value { fields } else { [:] } }
+        let stops = [page.observe(try XCTUnwrap(LoomReadRequest(.proxySettings, [])), call: call) { value in settings = ["enabled", "calls"].map { fields(value)[$0] } },
+                     page.observe(try XCTUnwrap(LoomReadRequest(.proxyServers, [])), call: call) { rows = fields($0)["saved"]?.asList?.map(fields) ?? [] }]
         defer { stops.forEach { $0() } }
         func perform(_ host: any LoomAppDataHost, _ action: LoomAppDataAction, _ values: [Value]) throws { host.perform(try XCTUnwrap(LoomActionRequest(action, values)), call: call) }
         func shows(_ ports: [Value], active: Value?) -> Bool { rows.map { $0["port"] } == ports && rows.first { $0["active"] == true }?["port"] == active }
