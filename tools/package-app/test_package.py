@@ -1012,6 +1012,25 @@ class LinuxPackageTests(unittest.TestCase):
                 self.assertEqual(self.started(), arguments)
                 (self.root / "started").unlink(missing_ok=True)
 
+    @unittest.skipUnless(sys.platform == "linux" and os.geteuid() != 0, "needs Linux permissions for a non-root user")
+    def test_incomplete_uninstall_can_be_retried(self):
+        entry = self.installed()
+        locked = self.output / "en.lproj"
+        locked.chmod(0o555)
+        try:
+            result = self.script("uninstall")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("run uninstall again", result.stderr)
+            self.assertTrue((locked / "Localizable.strings").exists())
+            for name in ("uninstall", "add-to-menu", package.FILES):
+                self.assertTrue((self.output / name).is_file(), name)
+            self.assertFalse(entry.exists())
+        finally:
+            locked.chmod(0o755)
+        result = self.script("uninstall")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertFalse(self.output.exists() or entry.exists())
+
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_nothing_is_removed_after_a_mistake_or_when_the_accounts_stay(self):
         entry = self.installed()

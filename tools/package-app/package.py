@@ -119,10 +119,14 @@ for program in /proc/[0-9]*/exe; do
     esac
 done
 if [ $# -eq 1 ]; then "$here/Telegram" --remove-data || exit 1; fi
-"$here/add-to-menu" --remove
+"$here/add-to-menu" --remove || exit 1
 cd "$here" || exit 1
 folders=$(grep '/$' @FILES@)
-grep -v '/$' @FILES@ | tr '\n' '\0' | xargs -0 rm -f --
+grep -v -e '/$' -e '^add-to-menu$' -e '^uninstall$' -e '^@FILES@$' @FILES@ | tr '\n' '\0' | xargs -0 rm -f -- || {
+    echo 'Some Telegram files could not be removed; fix permissions and run uninstall again' >&2
+    exit 1
+}
+rm -f -- add-to-menu uninstall @FILES@ || exit 1
 printf '%s\n' "$folders" | tr '\n' '\0' | xargs -0 rmdir -- 2>/dev/null
 cd / && rmdir "$here" 2>/dev/null
 if [ -e "$here" ]; then echo "Removed Telegram. $here holds other files and stays"; else echo 'Removed Telegram'; fi
