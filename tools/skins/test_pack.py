@@ -309,6 +309,12 @@ class CompiledTests(unittest.TestCase):
             self.assertTrue(any("out of date" in line for line in lines), lines)
 
 
+def on_a_windows_code_page(command, run=subprocess.run, **options):
+    if options.get("text"):
+        options.setdefault("encoding", "cp1252")
+    return run(command, **options)
+
+
 class LoomOutputTests(unittest.TestCase):
     def test_utf8_loom_output_is_read_under_a_windows_code_page(self):
         message = "theme key \u201caccent\u201d is unknown"
@@ -318,7 +324,7 @@ class LoomOutputTests(unittest.TestCase):
             folder = Path(root)
             (folder / "skin.json").write_text("{}")
             replaced = {"loom_command": lambda *_: [sys.executable, "-c", script], "official_folders": lambda: [], "app_build": lambda: "1"}
-            with patch.dict(packer["validate"].__globals__, replaced), patch("subprocess._text_encoding", lambda: "cp1252"):
+            with patch.dict(packer["validate"].__globals__, replaced), patch("subprocess.run", on_a_windows_code_page):
                 refused = packer["validate"]([folder])
                 failed = packer["test_contracts"]()
         self.assertIn(message, refused[0])
