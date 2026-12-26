@@ -43,7 +43,7 @@ enum DataRemoval {
     }
 
     static func removeSharedFiles() throws {
-        #if os(Linux) || os(Windows)
+        #if os(Linux) || os(Android) || os(Windows)
         let files = FileManager.default, data = files.urls(for: .applicationSupportDirectory, in: .userDomainMask), caches = files.urls(for: .cachesDirectory, in: .userDomainMask)
         try (data.map { $0.appendingPathComponent(ApiEnvironment.group) } + caches.map { $0.appendingPathComponent("org.telegram.desktop-notifications") }).forEach(clear)
         try data.forEach(removeProgramFolders)

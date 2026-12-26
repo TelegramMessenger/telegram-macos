@@ -4,9 +4,13 @@ import PlatformServices
 
 enum WalletSecrets {
     static func open(in folder: URL) {
-        #if os(Linux)
+        #if os(Linux) || os(Android)
         var limit = rlimit(rlim_cur: 0, rlim_max: 0)
+        #if os(Android)
+        setrlimit(RLIMIT_CORE, &limit)
+        #else
         setrlimit(__rlimit_resource_t(RLIMIT_CORE.rawValue), &limit)
+        #endif
         #endif
         PasscodeSecrets.use(SecretsFile(file: SecretsFolder(folder: folder)))
         PasscodeSession.setApplicationAvailable(true)
