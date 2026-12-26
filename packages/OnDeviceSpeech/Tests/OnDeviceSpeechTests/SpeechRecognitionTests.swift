@@ -1,4 +1,5 @@
 import XCTest
+import PlatformTestSupport
 import Postbox
 @testable import OnDeviceSpeech
 
@@ -98,6 +99,11 @@ final class SpeechRecognitionTests: XCTestCase {
         XCTAssertEqual(try SpeechModelFiles(recognizer: moved, voiceDetector: second).identity, identity)
         XCTAssertThrowsError(try SpeechModelFiles(recognizer: try file("empty", []), voiceDetector: second))
         XCTAssertThrowsError(try SpeechModelFiles(recognizer: directory.appendingPathComponent("missing"), voiceDetector: second))
+    }
+
+    func testAPipeIsNotWaitedFor() throws {
+        let second = try file("second.model", [1, 2, 3])
+        XCTAssertFalse(NamedPipe.blocks(in: directory) { _ = try? SpeechModelFiles(recognizer: URL(fileURLWithPath: $0), voiceDetector: second) })
     }
 
     private static let recordedSpeech: [(name: String, language: String, samples: Int, session: String, file: String)] = [

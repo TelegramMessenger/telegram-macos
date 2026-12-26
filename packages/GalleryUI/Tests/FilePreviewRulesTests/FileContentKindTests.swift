@@ -1,4 +1,5 @@
 import FilePreviewRules
+import PlatformTestSupport
 import XCTest
 
 final class FileContentKindTests: XCTestCase {
@@ -30,6 +31,10 @@ final class FileContentKindTests: XCTestCase {
         XCTAssertNil(try mismatch(Array("plain text".utf8), named: "photo.jpg"))
         XCTAssertNil(try mismatch([0x4d, 0x5a], named: "photo.jpg"))
         XCTAssertNil(fileContentMismatch(path: folder.path + "/missing", fileName: "photo.jpg", allowsExtension: { _ in false }))
+    }
+
+    func testAPipeIsNotWaitedFor() {
+        XCTAssertFalse(NamedPipe.blocks(in: folder) { _ = fileContentMismatch(path: $0, fileName: "photo.jpg", allowsExtension: { _ in false }) })
     }
 
     func testANameWithoutAnExtensionIsJudgedByTheSavedFile() throws {

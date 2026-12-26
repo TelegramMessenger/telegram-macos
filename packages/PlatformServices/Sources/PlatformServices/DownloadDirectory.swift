@@ -22,16 +22,9 @@ enum DownloadDirectory {
         func absolute(_ key: String) -> String? { environment[key].flatMap { $0.unicodeScalars.first == "/" ? $0 : nil } }
         let home = absolute("HOME") ?? defaultHome
         let root = absolute("XDG_CONFIG_HOME") ?? home + "/.config"
-        let file = URL(fileURLWithPath: root + "/user-dirs.dirs").resolvingSymlinksInPath().path
+        let file = URL(fileURLWithPath: root + "/user-dirs.dirs").resolvingSymlinksInPath()
         let fallback = home + "/Downloads"
-        let limit = 65536
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: file),
-              attributes[.type] as? FileAttributeType == .typeRegular,
-              let size = attributes[.size] as? NSNumber, size.intValue <= limit,
-              let handle = FileHandle(forReadingAtPath: file) else { return fallback }
-        defer { handle.closeFile() }
-        let data = handle.readData(ofLength: limit + 1)
-        guard data.count <= limit, let text = String(data: data, encoding: .utf8) else { return fallback }
+        guard let data = PlatformRegularFiles().readFile(file, maximumBytes: 65536)?.bytes, let text = String(bytes: data, encoding: .utf8) else { return fallback }
         let lines = text.unicodeScalars.split(separator: "\n")
         return lines.reversed().lazy.compactMap { downloadPath($0, home: home) }.first ?? fallback
     }

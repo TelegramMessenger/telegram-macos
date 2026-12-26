@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 #if os(Windows)
 import BoundedInflate
 import WinSDK
@@ -14,12 +15,7 @@ public final class SpeechModelFiles: @unchecked Sendable {
 
         init(_ file: FileHandle) throws {
             var info = BY_HANDLE_FILE_INFORMATION()
-            guard GetFileType(file._handle) == DWORD(FILE_TYPE_DISK), GetFileInformationByHandle(file._handle, &info) else {
-                throw CocoaError(.fileReadUnknown)
-            }
-            guard info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) == 0, info.nFileSizeHigh > 0 || info.nFileSizeLow > 0 else {
-                throw CocoaError(.fileReadCorruptFile)
-            }
+            guard GetFileInformationByHandle(file._handle, &info) else { throw CocoaError(.fileReadUnknown) }
             volume = info.dwVolumeSerialNumber
             index = UInt64(info.nFileIndexHigh) << 32 | UInt64(info.nFileIndexLow)
         }
@@ -31,9 +27,6 @@ public final class SpeechModelFiles: @unchecked Sendable {
             var info = stat()
             guard fstat(file.fileDescriptor, &info) == 0 else {
                 throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-            }
-            guard info.st_mode & S_IFMT == S_IFREG, info.st_size > 0 else {
-                throw CocoaError(.fileReadCorruptFile)
             }
             device = info.st_dev
             inode = info.st_ino
@@ -56,9 +49,14 @@ public final class SpeechModelFiles: @unchecked Sendable {
     public let identity: Identity
 
     init(recognizer: URL, voiceDetector: URL) throws {
-        self.recognizer = try FileHandle(forReadingFrom: recognizer)
-        self.voiceDetector = try FileHandle(forReadingFrom: voiceDetector)
+        self.recognizer = try Self.open(recognizer)
+        self.voiceDetector = try Self.open(voiceDetector)
         self.identity = try Identity(recognizer: self.recognizer, voiceDetector: self.voiceDetector)
+    }
+
+    private static func open(_ url: URL) throws -> FileHandle {
+        guard let file = Platform.current.regularFiles.openReadOnly(url.path, maximumBytes: .max, followLinks: true) else { throw CocoaError(.fileReadCorruptFile) }
+        return file
     }
 
     static func unpack(_ source: URL, to destination: URL, maximumSize: Int = 256 * 1024 * 1024) -> Bool {
