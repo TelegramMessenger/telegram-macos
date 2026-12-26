@@ -74,13 +74,6 @@ func originalIconRecord() = general ? ["kind": "general", "fileId": "", "color":
     : ["kind": "letter", "fileId": "", "color": originalColor, "title": name]
 func pickerSpec() = icon.kind == "letter" ? "letter:" + str(icon.color) + ":" + name : "emoji:" + icon.fileId
 
-on change(name) {
-    if name == "forumInfo" || name == "pickerReady" {
-        editor = ["ready": (general || pickerReady) && forumInfo?.ready == true]
-        if name == "pickerReady" && pickerReady { emit("syncPicker") }
-    }
-}
-
 on syncPicker() {
     if !general { try { await ui.request(["syncPicker", pickerSpec()]) } catch _ {} }
 }
@@ -224,3 +217,4 @@ ZStack(alignment: .topLeading) {
             .accessibility(role: "none").hitThrough().id("flyingIcon")
     }
 }.fillWidth().fillHeight()
+    .onChange(of: (general || pickerReady) && forumInfo?.ready == true) { editor = ["ready": newValue] }

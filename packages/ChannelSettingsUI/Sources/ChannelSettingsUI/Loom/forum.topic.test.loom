@@ -111,3 +111,24 @@ test "the name of a new topic counts as unsaved until it is saved" {
     set(name: "News", saving: true)
     expect(!hasDraft())
 }
+
+test "a topic page is ready once its icon picker is" {
+    set(threadId: "5", name: "Chess", originalIcon: "77", pickerReady: false, editor: ["ready": false])
+    handle("appear")
+    expect(!editor.ready)
+    set(pickerReady: true)
+    expect(editor.ready)
+    expectCall("ui.request", args: [["syncPicker", "emoji:77"]], count: 1)
+}
+
+test "a topic page waits for the group, and General needs no icon picker" {
+    set(forumInfo: nil, editor: ["ready": false])
+    expect(!editor.ready)
+    set(forumInfo: ["ready": true])
+    expect(editor.ready)
+    set(pickerReady: false)
+    expect(!editor.ready)
+    set(threadId: "1")
+    handle("appear")
+    expect(editor.ready)
+}
