@@ -62,25 +62,6 @@ enum PeerInfoAppActions {
         AppActions.perform(.featureOpenQrStudio, context, (peerId, morphSource, analyticsContext))
     }
 
-    static func showUserTagInfoObserved(_ context: any AccountContextProtocol, _ tag: String, _ authorName: String, _ groupName: String, _ badgeType: AdminBadgeType, _ canEditRank: Bool, analyticsContext: AnalyticsContext) {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        let badge = badgeType == .owner ? "owner" : badgeType == .admin ? "admin" : "member"
-        let state: [String: Value] = [
-            "tag": .string(tag),
-            "authorName": .string(authorName),
-            "groupName": .string(groupName),
-            "badge": .string(badge),
-            "canEditRank": .bool(canEditRank),
-        ]
-        if let modal = LoomScreens.modal("chat.member_tag_info", context: context, state: state) {
-            modal.screen.analyticsContext = origin
-            modal.analyticsContext = origin
-            LoomScreens.present(modal, for: context.window)
-        }
-    }
-
     static func navigateToChatObserved(_ navigation: LoomNavigationHost?, _ context: any AccountContextProtocol, _ location: ChatLocation, _ mode: ChatMode, _ focus: ChatFocusTarget?, _ holder: Atomic<ChatLocationContextHolder?>?, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: location.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()

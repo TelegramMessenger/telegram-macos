@@ -382,7 +382,7 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
         case "tagInfo" where member.channelParticipant != nil && group?.groupAccess.highlightAdmins == true && !canEditTag(member):
             let tag = fields.count == 3 ? fields[2].text : ""
             guard !tag.isEmpty else { return }
-            PeerInfoAppActions.showUserTagInfoObserved(context, tag, member.peer.compactDisplayTitle, group?.compactDisplayTitle ?? "", member.badge, false, analyticsContext: target)
+            ChatNavigationHooks.showUserTagInfoObserved(context, tag, member.peer.compactDisplayTitle, group?.compactDisplayTitle ?? "", member.badge, analyticsContext: target)
         case "promote" where canPromote(member), "restrict" where canRestrict(member):
             guard let participant = member.channelParticipant else { return }
             let promote = fields[1].text == "promote"
