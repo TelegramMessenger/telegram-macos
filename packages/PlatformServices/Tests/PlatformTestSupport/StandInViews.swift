@@ -7,7 +7,8 @@ open class StandInHost: PlatformHost {
     open var isConcealed: Bool { false }
     open var hostWindow: PlatformWindow?
     public var parentHost: PlatformHost?, isHidden = false, alphaValue: CGFloat = 1
-    public let isFlipped: Bool, subhosts: [PlatformHost] = []
+    public let isFlipped: Bool
+    open var subhosts: [PlatformHost] { [] }
     public private(set) var layoutChanged: (() -> Void)?
 
     public init(frame: CGRect = CGRect(), isFlipped: Bool = true, parent: PlatformHost? = nil, window: PlatformWindow? = nil) {
@@ -22,7 +23,7 @@ open class StandInHost: PlatformHost {
     public func rect(_ rect: CGRect, fromHost source: PlatformHost?) -> CGRect { rect }
     public func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {}
     public func removeFromSuperview() {}
-    public func deliver(_ event: PlatformInputEvent) {}
+    open func deliver(_ event: PlatformInputEvent) {}
     public func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation {
         layoutChanged = changed
         return PlatformBlockObservation { [weak self] in self?.layoutChanged = nil }

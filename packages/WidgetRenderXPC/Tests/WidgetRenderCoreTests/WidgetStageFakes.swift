@@ -1,27 +1,6 @@
 import Foundation
 import PlatformServices
-
-final class StageTestObservation: PlatformObservation {
-    func cancel() {}
-}
-
-final class StageTestWindow: PlatformWindow {
-    let frame = CGRect.zero
-    let isKeyWindow = false
-    let canBecomeKey = false
-    let windowNumber = 7
-    let backingScaleFactor: CGFloat = 2
-    let visibleScreenFrame: CGRect? = nil
-    let contentHost: PlatformHost? = nil
-    let pointerLocation = CGPoint.zero
-    let isExposed = true
-    func hasFocus(in host: PlatformHost) -> Bool { false }
-    func orderFrontRegardless() {}
-    func setCaptureExclusion(_ rect: CGRect?) -> Bool { false }
-    func convertToScreen(_ rect: CGRect) -> CGRect { rect }
-    func convertFromScreen(_ rect: CGRect) -> CGRect { rect }
-    func host(at point: CGPoint) -> PlatformHost? { nil }
-}
+import PlatformTestSupport
 
 final class StageTestEvent: PlatformInputEvent {
     let pointer: PlatformStagePointer?
@@ -51,45 +30,26 @@ final class StageTestEvent: PlatformInputEvent {
     var deltaY: CGFloat { 0 }
 }
 
-final class StageTestHost: PlatformHost {
+final class StageTestHost: StandInHost {
     let name: String
     let children: [StageTestHost]
     var delivered: [StageTestEvent] = []
     var onDeliver: (() -> Void)?
-    var frame = CGRect.zero
-    var isHidden = false
-    var alphaValue: CGFloat = 1
+    override var subhosts: [PlatformHost] { children }
 
     init(_ name: String, _ children: [StageTestHost] = []) {
         (self.name, self.children) = (name, children)
+        super.init()
     }
 
-    var bounds: CGRect { frame }
-    var exposedBounds: CGRect { frame }
-    var isConcealed: Bool { false }
-    var isFlipped: Bool { true }
-    var hostWindow: PlatformWindow? { nil }
-    var parentHost: PlatformHost? { nil }
-    var subhosts: [PlatformHost] { children }
-    func isWithin(_ ancestor: PlatformHost) -> Bool { false }
-    func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { point }
-    func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint { point }
-    func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect { rect }
-    func rect(_ rect: CGRect, fromHost source: PlatformHost?) -> CGRect { rect }
-    func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {}
-    func removeFromSuperview() {}
-    func host(at point: CGPoint) -> PlatformHost? { self }
-    func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation { StageTestObservation() }
-    func observeHostWindow(_ changed: @escaping (PlatformWindow?) -> Void) -> PlatformObservation { StageTestObservation() }
-
-    func deliver(_ event: PlatformInputEvent) {
+    override func deliver(_ event: PlatformInputEvent) {
         (event as? StageTestEvent).map { delivered.append($0) }
         onDeliver?()
     }
 }
 
 final class StageTestStage: PlatformWidgetStage {
-    let window: PlatformWindow = StageTestWindow()
+    let window: PlatformWindow = HeadlessWindow(number: 7, scale: 2)
     let content: PlatformHost
     let contentFrame = CGRect.zero
     let rootLayer: AnyObject? = nil

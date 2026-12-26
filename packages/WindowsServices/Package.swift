@@ -21,7 +21,7 @@ let package = Package(
         .testTarget(name: "WindowsServicesTests", dependencies: [
             "WindowsServices",
             .product(name: "IsolatedProcess", package: "PlatformIsolation"),
-            .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformTestSupport", package: "PlatformServices"),
             .product(name: "PlatformWindows", package: "PlatformServices"),
         ]),
     ]

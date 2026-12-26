@@ -4,18 +4,7 @@ import PlatformTestSupport
 import XCTest
 
 final class DesktopLocalShortcutsTests: XCTestCase {
-    private final class Host: DesktopInputHost {
-        let currentEvent: DesktopInputEvent? = nil
-        let mouseLocation = CGPoint.zero
-        let pressedMouseButtons = 0
-        let keyboardLanguages: [String] = []
-        let keyboardLanguage: String? = nil
-        let keyboardSelectionDidChange = Notification.Name("DesktopLocalShortcutsTests.selection")
-        let idleTime: TimeInterval = 0
-        func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
-    }
-
-    private let input = DesktopInput(host: Host())
+    private let input = DesktopInput(host: StandInInput())
     private let window = HeadlessWindow(number: 7)
     private var received: [PlatformShortcutEvent] = []
     private var windows: [Int] = []
