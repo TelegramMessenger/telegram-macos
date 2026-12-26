@@ -1,3 +1,14 @@
+test "a pending step is silent and each error shakes once" {
+    set(data: ["ready": false])
+    handle("change", args: ["data"])
+    expectCall("ui.shakeWhole", count: 0)
+    set(data: ["ready": true, "locked": false, "error": "invalidCode", "errorRevision": 1, "kind": "word", "startsWith": nil, "number": ""])
+    handle("change", args: ["data"])
+    expectCall("ui.shakeWhole", args: ["wordBox"], count: 1)
+    handle("change", args: ["data"])
+    expectCall("ui.shakeWhole", count: 1)
+}
+
 test "only a wrong word is called incorrect" {
     set(data: ["ready": true, "locked": false, "error": "invalidCode", "errorRevision": 1, "kind": "word", "startsWith": nil, "number": ""])
     handle("change", args: ["data"])
