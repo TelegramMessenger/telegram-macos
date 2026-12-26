@@ -59,13 +59,19 @@ Keep `Coverage`, `Lines` and `Contours` between shapes: they keep their memory.
 - `Outlines::outline` spends `room` (start with `Outlines::MOST_STEPS`) for every contour, point and part, goes eight parts deep, and returns `false` when something is missing or the room is used up. What could be read stays in the list. `room` can end below zero.
 - `cff::index` asks `spend` before it reserves memory for its items.
 - No function panics on what a file contains.
-- `Coverage` keeps 12 bytes per column, two lists of edges (48 bytes each), 4 bytes per line of the shape and a list of crossings (16 bytes each) that holds 2048 of them or those of one line, whichever is more. It counts at most 33554432 rows. A width above 33554432 produces an empty raster before any column allocation.
+- `Coverage` keeps 12 bytes per column, 32 bytes per edge, 16 bytes per piece, 4 bytes per point of the longest polygon and, with 16 lines, up to 280 bytes per piece that passes through the same row. A piece is a run of edges that go only up or only down. It counts at most 16777216 rows. A width above 33554432 produces an empty raster before any column allocation.
 
 ## The same bits
 
-A cover is a sum of `f32`, so the order of the additions decides its last bit. The crate adds the parts of a pixel in the order of Swift: line by line from the top, from left to right in a line. The crossings of up to 2048 lines are computed edge by edge, and only the additions go line by line.
+A cover is a sum of `f32`, so the order of the additions decides its last bit. The crate adds the parts of a pixel in the order of Swift: line by line from the top, from left to right in a line. Everything else is free, and that is where the time is saved:
 
-`tests/swift.rs` compares the crate with recorded answers of Swift: 3000 random shapes and strokes with their coverage and pixels, all letters and characters of the four fonts in `skins/OfficialSkins/Fonts`, 2000 damaged fonts, 1000 cases with compact fonts and 320 with blend modes. One hash per case is in `tests/answers`, and 16 answers are there in full. The generator in `tests/cases` makes the same input from the same seed.
+- A polygon is cut into pieces where it turns between up and down, so a piece crosses a line once and keeps its place in the order from row to row.
+- The crossings of a piece with all lines of a row are computed at once, four lines at a time.
+- Pieces that share no pixel in a row are handled one after another. A piece that stands alone needs no order at all.
+- Up to 16 pieces that share pixels go line by line through small tables, more of them through one list that stays in order from line to line.
+- Such a list is repaired by moving neighbours. When that takes more than eight moves per piece, the crossings are distributed into as many slots as there are pieces, so crossings in a wild order cost no more than a sort.
+
+`tests/swift.rs` compares the crate with recorded answers of Swift: 3000 random shapes and strokes with their coverage and pixels, 1000 crowded, narrow or clipped shapes with 1 to 64 lines per row, all letters and characters of the four fonts in `skins/OfficialSkins/Fonts`, 2000 damaged fonts, 1000 cases with compact fonts and 320 with blend modes. One hash per case is in `tests/answers`, and 16 answers are there in full. The generator in `tests/cases` makes the same input from the same seed.
 
 Arcs use the sine and cosine of the system. Where these differ in the last bit from the system that recorded the answers, the cases with arcs are compared by the 16 full answers, with a tolerance.
 
@@ -75,4 +81,4 @@ cargo run --release -p path-raster --example compare -- shapes 0 100
 cargo run --release -p path-raster --example compare -- page 5
 ```
 
-The second command prints the hashes of cases 0 to 99, the third one measures a page of 4000 letters (`shape`, `tangle`, `strokes`, `glyphs` and `page`).
+The second command prints the hashes of cases 0 to 99, the third one measures a page of 4000 letters. There are `shape`, `tangle`, `strokes`, `glyphs` and `page`, and shapes that are hard on purpose: `spikes`, `hatching`, `scribble`, `band`, `stack`, `weave` and `dust`.

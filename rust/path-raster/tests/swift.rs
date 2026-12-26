@@ -24,6 +24,11 @@ fn shapes_and_strokes_are_the_same_as_in_swift() {
 }
 
 #[test]
+fn crowds_narrow_pictures_and_clipped_shapes_are_the_same_as_in_swift() {
+    compare("crowds", include_str!("answers/crowds.txt"), 1000, |_| false);
+}
+
+#[test]
 fn whole_answers_with_arcs_are_the_same_up_to_the_sine_of_the_system() {
     let mut cases = 0;
     for text in include_str!("answers/whole.txt").split("case ").skip(1) {
