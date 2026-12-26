@@ -59,7 +59,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 11 | [@savvax](https://github.com/savvax) | 3694 | Legend | 72 | 33 | 297 |
 | 12 | [@adirov](https://github.com/adirov) | 3295 | Legend | 51 | 28 | 413 |
-| 13 | [@prorok210](https://github.com/prorok210) | 3083 | Legend | 65 | 25 | 665 |
+| 13 | [@prorok210](https://github.com/prorok210) | 3158 | Legend | 66 | 26 | 665 |
 | 14 | [@Jevga22](https://github.com/Jevga22) | 2943 | Legend | 70 | 25 | 57 |
 | 15 | [@scarexx](https://github.com/scarexx) | 2820 | Legend | 92 | 28 | 154 |
 | 16 | [@vezmenov](https://github.com/vezmenov) | 2806 | Legend | 75 | 14 | 154 |
@@ -95,8 +95,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 46 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 47 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
 | 48 | [@ludislav](https://github.com/ludislav) | 990 | Legend | 29 | 7 | 30 |
-| 49 | [@tkorsi](https://github.com/tkorsi) | 963 | Legend | 18 | 11 | 3 |
-| 50 | [@waitmyhomie](https://github.com/waitmyhomie) | 956 | Legend | 27 | 3 | 185 |
+| 49 | [@waitmyhomie](https://github.com/waitmyhomie) | 971 | Legend | 28 | 3 | 185 |
+| 50 | [@tkorsi](https://github.com/tkorsi) | 963 | Legend | 18 | 11 | 3 |
 | 51 | [@v0id-core](https://github.com/v0id-core) | 920 | Legend | 45 | 6 | 16 |
 | 52 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 53 | [@SrlDnk](https://github.com/SrlDnk) | 861 | Legend | 27 | 6 | – |
