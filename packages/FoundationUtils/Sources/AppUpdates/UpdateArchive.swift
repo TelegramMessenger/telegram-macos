@@ -2,6 +2,9 @@ import ContentDigest
 import Foundation
 import FoundationUtils
 import PlatformServices
+#if os(Windows)
+import PlatformWindows
+#endif
 
 public enum UpdateFailure: LocalizedError, Equatable {
     case unsigned, unreadableFeed, damagedArchive, unexpectedContents, notWritable, notReplaced, stillRunning
@@ -35,24 +38,23 @@ enum UpdateArchive {
     }
 
     static func unpack(_ file: FileHandle, named archive: String, into folder: URL, program: String) throws -> (root: URL, files: [String]) {
-        let process = Process()
         #if os(Windows)
-        let system = ProcessInfo.processInfo.environment["SystemRoot"] ?? "C:\\Windows"
-        process.executableURL = URL(fileURLWithPath: system + "\\System32\\tar.exe")
-        process.arguments = ["-x", "-f", "../" + archive]
-        process.standardInput = FileHandle.nullDevice
+        let process = try WindowsProgram("\"\(WindowsProgram.systemFolder)\\tar.exe\" -x -f \"../\(archive)\"", in: folder)
+        let status = withExtendedLifetime(file) { process.waitUntilExit() }
         #else
+        let process = Process()
         process.executableURL = URL(fileURLWithPath: FileManager.default.isExecutableFile(atPath: "/usr/bin/tar") ? "/usr/bin/tar" : "/bin/tar")
         process.environment = ["PATH": "/usr/bin:/bin"]
         process.arguments = ["-x", "-f", "/dev/stdin"]
         process.standardInput = file
-        #endif
         process.currentDirectoryURL = folder
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
         withExtendedLifetime(file) { process.waitUntilExit() }
-        guard process.terminationStatus == 0 else { throw UpdateFailure.unexpectedContents }
+        let status = process.terminationStatus
+        #endif
+        guard status == 0 else { throw UpdateFailure.unexpectedContents }
         let roots = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
         guard roots.count == 1, let files = regularFiles(in: roots[0]), files.contains(program), !files.contains(where: { $0.lowercased().hasPrefix(UpdateInstallation.workName) }) else { throw UpdateFailure.unexpectedContents }
         return (roots[0], files)

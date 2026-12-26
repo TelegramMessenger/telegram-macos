@@ -19,13 +19,7 @@ public protocol WindowsApplicationHost: DesktopApplicationHost {
 
 public final class WindowsApplication: DesktopApplication, PlatformApplication {
     var program: String?
-    var start: (String, [String]) throws -> WindowsRestart = { program, arguments in
-#if os(Windows)
-        try WindowsRestart(program: program, programArguments: arguments)
-#else
-        throw CocoaError(.featureUnsupported)
-#endif
-    }
+    var start = WindowsRestart.start
     private let host: WindowsApplicationHost
     private let displayAwake: WindowsDisplayAwake?
     private var attentionRequests = 0
@@ -83,10 +77,10 @@ public final class WindowsApplication: DesktopApplication, PlatformApplication {
     }
     public func keepDisplayAwake(reason: String) -> PlatformObservation? { displayAwake?.request(reason: reason) }
 
-    private(set) var restart: WindowsRestart?
+    private(set) var restart: (() -> Bool)?
 
     public override func relaunchAfterExit() throws {
-        guard restart?.isWaiting != true else { return }
+        guard restart?() != true else { return }
         restart = nil
         var isDirectory: ObjCBool = false
         guard let program, !program.isEmpty, FileManager.default.fileExists(atPath: program, isDirectory: &isDirectory), !isDirectory.boolValue else {

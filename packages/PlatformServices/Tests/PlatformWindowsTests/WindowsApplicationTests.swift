@@ -500,7 +500,7 @@ final class WindowsApplicationTests: XCTestCase {
         var launches = 0
         app.start = { _, _ in
             launches += 1
-            return WindowsRestart { waiting }
+            return { waiting }
         }
         try app.relaunchAfterExit()
         try app.relaunchAfterExit()
@@ -519,7 +519,7 @@ final class WindowsApplicationTests: XCTestCase {
         app.start = { _, _ in
             launches += 1
             if launches == 1 { throw CocoaError(.fileReadNoPermission) }
-            return WindowsRestart { true }
+            return { true }
         }
         XCTAssertThrowsError(try app.relaunchAfterExit())
         XCTAssertNil(app.restart)
@@ -531,7 +531,7 @@ final class WindowsApplicationTests: XCTestCase {
         var launches = 0
         app.start = { _, _ in
             launches += 1
-            return WindowsRestart { true }
+            return { true }
         }
         for path in [nil, "", FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path] {
             app.program = path
