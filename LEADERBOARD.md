@@ -77,8 +77,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@Zhelobov](https://github.com/Zhelobov) | 1793 | Legend | 70 | 42 | 9 |
 | 29 | [@null00x](https://github.com/null00x) | 1746 | Legend | 33 | 17 | 391 |
 | 30 | [@null-nick](https://github.com/null-nick) | 1663 | Legend | 96 | 13 | 6 |
-| 31 | [@le-sanzhar](https://github.com/le-sanzhar) | 1595 | Legend | 25 | 13 | 319 |
-| 32 | [@Zebatuq](https://github.com/Zebatuq) | 1558 | Legend | 45 | 5 | 30 |
+| 31 | [@Zebatuq](https://github.com/Zebatuq) | 1596 | Legend | 46 | 5 | 30 |
+| 32 | [@le-sanzhar](https://github.com/le-sanzhar) | 1595 | Legend | 25 | 13 | 319 |
 | 33 | [@TinyFrontier](https://github.com/TinyFrontier) | 1534 | Legend | 24 | 15 | – |
 | 34 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 35 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
@@ -100,11 +100,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 51 | [@v0id-core](https://github.com/v0id-core) | 920 | Legend | 45 | 6 | 16 |
 | 52 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 53 | [@SrlDnk](https://github.com/SrlDnk) | 861 | Legend | 27 | 6 | – |
-| 54 | [@KLFzx](https://github.com/KLFzx) | 814 | Legend | 18 | 7 | 3 |
-| 55 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
-| 56 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 793 | Legend | 17 | 3 | 194 |
-| 57 | [@VolokhMike](https://github.com/VolokhMike) | 780 | Legend | 10 | 6 | 231 |
-| 58 | [@jettsba](https://github.com/jettsba) | 779 | Legend | 24 | 2 | 75 |
+| 54 | [@jettsba](https://github.com/jettsba) | 854 | Legend | 25 | 3 | 75 |
+| 55 | [@KLFzx](https://github.com/KLFzx) | 814 | Legend | 18 | 7 | 3 |
+| 56 | [@Sspozi](https://github.com/Sspozi) | 797 | Legend | 23 | 7 | – |
+| 57 | [@ghostoftheeleven](https://github.com/ghostoftheeleven) | 793 | Legend | 17 | 3 | 194 |
+| 58 | [@VolokhMike](https://github.com/VolokhMike) | 780 | Legend | 10 | 6 | 231 |
 | 59 | [@gulldan](https://github.com/gulldan) | 764 | Legend | 9 | 7 | 188 |
 | 60 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 61 | [@larrymandes](https://github.com/larrymandes) | 739 | Legend | 37 | 2 | 29 |
