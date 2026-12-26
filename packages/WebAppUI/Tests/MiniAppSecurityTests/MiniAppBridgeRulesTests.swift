@@ -80,6 +80,17 @@ final class MiniAppBridgeRulesTests: XCTestCase {
         XCTAssertEqual(MiniAppBridgeRules.shareToStory(payload: ["media_url": "https://cdn.example.com/a.png", "text": "Hi"]), MiniAppShareToStory(mediaUrl: "https://cdn.example.com/a.png", text: "Hi"))
     }
 
+    func testAFileIsWrittenUnderTheNameThatADownloadGetsHere() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        for raw in ["Report 12:30.pdf", "Who?.jpg", "a|b*.mp4", "NUL", "\"list\".csv", "отчёт 1.pdf"] {
+            guard case let .download(_, name, _) = MiniAppBridgeRules.downloadRequest(payload: ["url": "https://cdn.example.com/a", "file_name": raw]) else { return XCTFail(raw) }
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            XCTAssertNoThrow(try Data([1]).write(to: folder.appendingPathComponent(name), options: .atomic), raw)
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [name], raw)
+        }
+    }
+
     func testSwitchInlineSendDataCustomMethodAndWhitelistedBot() {
         XCTAssertNil(MiniAppBridgeRules.switchInlineQuery(payload: ["query": "q"], botUsername: nil))
         XCTAssertNil(MiniAppBridgeRules.switchInlineQuery(payload: ["query": "q"], botUsername: "  "))

@@ -40,6 +40,23 @@ func currencyMinorUnits(value: Double, decimalDigits: Int) -> Int64? {
     return Int64(exactly: (value * factor).rounded())
 }
 
+func appendGroupedUnsignedInteger(_ value: UInt64, _ groupingSeparator: String, to result: inout String) {
+    let digits = String(value)
+    let count = digits.utf8.count
+    guard !groupingSeparator.isEmpty, count > 3 else {
+        result.append(digits)
+        return
+    }
+    var end = digits.index(digits.startIndex, offsetBy: (count - 1) % 3 + 1)
+    result.append(contentsOf: digits[..<end])
+    while end != digits.endIndex {
+        result.append(groupingSeparator)
+        let next = digits.index(end, offsetBy: 3)
+        result.append(contentsOf: digits[end..<next])
+        end = next
+    }
+}
+
 public func formatCurrencyAmount(_ amount: Int64, currency: String, trimZeros: Bool = false) -> String {
     let entry = currencyFormatterEntry(currency)
     var result = ""
@@ -66,23 +83,7 @@ public func formatCurrencyAmount(_ amount: Int64, currency: String, trimZeros: B
         }
     }
 
-    var reversedInteger: [Character] = []
-    reversedInteger.reserveCapacity(26)
-    let reversedSeparator = entry.thousandsSeparator.reversed()
-    var count = 0
-    repeat {
-        if count > 0 && count % 3 == 0 {
-            reversedInteger.append(contentsOf: reversedSeparator)
-        }
-        let digit = integerPart % 10
-        integerPart /= 10
-        if let scalar = UnicodeScalar(UInt32(digit + 48)) {
-            reversedInteger.append(Character(scalar))
-        }
-        count += 1
-    } while integerPart > 0
-
-    result.append(contentsOf: reversedInteger.reversed())
+    appendGroupedUnsignedInteger(integerPart, entry.thousandsSeparator, to: &result)
     if !fractional.isEmpty {
         result.append(entry.decimalSeparator)
     }

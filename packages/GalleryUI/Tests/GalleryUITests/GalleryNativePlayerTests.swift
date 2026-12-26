@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import Postbox
 import SwiftSignalKit
@@ -10,22 +11,7 @@ final class GalleryNativePlayerTests: XCTestCase {
     func testBothPlayersPublishBufferingAndLayOutTheirNativeView() throws {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: path) }
-        initializeAccountManagement()
-        let key = try XCTUnwrap(ValueBoxEncryptionParameters.Key(data: Data(repeating: 7, count: 32)))
-        let salt = try XCTUnwrap(ValueBoxEncryptionParameters.Salt(data: Data(repeating: 9, count: 16)))
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: key, salt: salt)
-        let opened = expectation(description: "Opened temporary storage")
-        var storage: Postbox?
-        let setup = (openPostbox(basePath: path.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
-            |> deliverOnMainQueue).start(next: { result in
-                if case let .postbox(postbox) = result {
-                    storage = postbox
-                    opened.fulfill()
-                }
-            })
-        wait(for: [opened], timeout: 15)
-        setup.dispose()
-        let postbox = try XCTUnwrap(storage)
+        let postbox = try OfflineAccount.database(at: path.path)
         let resource = LocalFileMediaResource(fileId: 1, size: 128)
         let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 1), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 128, attributes: [], alternativeRepresentations: [])
         let reference = FileMediaReference.standalone(media: file)

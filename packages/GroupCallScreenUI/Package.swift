@@ -58,6 +58,7 @@ var package = Package(
             name: "GroupCallScreenUITests",
             dependencies: [
                 "GroupCallScreenUI",
+                .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
                 .product(name: "SharedCore", package: "SharedCore"),

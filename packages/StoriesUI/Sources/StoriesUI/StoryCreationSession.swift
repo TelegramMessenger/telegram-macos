@@ -763,6 +763,7 @@ private final class StoryCreationSession {
 
     private var storyPeriod = 24
     private var embeddedCanvas: LoomScreenHost?
+    private weak var appearedCanvas: LoomScreenHost?
     private var canvasEdits: (any StoryCanvasEdits)?
     private var animatedPhotoBase: PlatformImage?
     private var animatedPhoto: StoryPhotoPreviewAnimation?
@@ -1098,9 +1099,7 @@ private final class StoryCreationSession {
             }
             return control
         case "storyCreation:canvas":
-            return LoomHostedControl(canvasHost) { [weak self] _ in
-                if let self { self.embeddedCanvas?.view.frame = self.canvasHost.bounds }
-            }
+            return LoomHostedControl(canvasHost) { [weak self] _ in DispatchQueue.main.async { self?.canvasMounted() } }
         default:
             return nil
         }
@@ -2500,7 +2499,7 @@ private final class StoryCreationSession {
     }
 
     private func editMedia(tool: StoryCreationTool) {
-        guard let context, !busy, embeddedCanvas == nil, let source, let window else { return }
+        guard let context, !busy, embeddedCanvas == nil, let source, window != nil else { return }
         let playback = suspendPreview()
         let frame = source.videoDuration.flatMap { _ in source.videoFrame(at: playback.position) } ?? source.frame
         var values = adjustments
@@ -2530,15 +2529,19 @@ private final class StoryCreationSession {
         }
         embeddedCanvas = controller
         stageLayer.finishDualCameraSwap(revealInset: false)
-        let canvasBounds = CGRect(origin: .zero, size: viewportSize)
-        controller.loadViewIfNeeded(canvasBounds)
+        controller.loadViewIfNeeded(CGRect(origin: .zero, size: viewportSize))
         controller.viewWillAppear(false)
-        canvasHost.subviews.forEach { $0.removeFromSuperview() }
-        controller.view.frame = canvasBounds
         controller.view.autoresizingMask = [.width, .height]
         canvasHost.addSubview(controller.view)
         publishState()
-        window.makeFirstResponder(controller.firstResponder())
+    }
+
+    private func canvasMounted() {
+        guard let controller = embeddedCanvas else { return }
+        controller.view.frame = canvasHost.bounds
+        guard appearedCanvas !== controller else { return }
+        appearedCanvas = controller
+        window?.makeFirstResponder(controller.firstResponder())
         controller.viewDidAppear(true)
     }
 

@@ -57,7 +57,7 @@ let package = Package(
         .library(name: "TranslationLanguages", targets: ["TranslationLanguages"]),
     ],
     dependencies: [
-        .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "SharedCore", path: "../SharedCore"), .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "ApiCredentials", path: "../ApiCredentials"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "LiveCaptions", path: "../LiveCaptions"),
@@ -90,7 +90,7 @@ let package = Package(
         .testTarget(
             name: "OnDeviceSpeechTests",
             dependencies: [
-                "OnDeviceSpeech",
+                "OnDeviceSpeech", .product(name: "AccountTestSupport", package: "TelegramContext"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ] + documentProducts + macTestProducts + portableProducts,

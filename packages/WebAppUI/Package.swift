@@ -53,7 +53,7 @@ package = Package(
         .target(name: "MiniAppSecurity", dependencies: ["PlatformServices"]),
         .testTarget(name: "MiniAppSecurityTests", dependencies: ["MiniAppSecurity", "PlatformServices"]),
         .target(name: "WebAppState", dependencies: ["MiniAppSecurity", "PlatformServices", .product(name: "MessageTypes", package: "ChatModeTypes"), .product(name: "LoomCore", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")]),
-        .testTarget(name: "WebAppStateTests", dependencies: ["WebAppState", "MiniAppSecurity", "PlatformServices", .product(name: "LoomCore", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")]),
+        .testTarget(name: "WebAppStateTests", dependencies: ["WebAppState", .product(name: "AccountTestSupport", package: "TelegramContext"), "MiniAppSecurity", "PlatformServices", .product(name: "LoomCore", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")]),
         .target(
             name: "WebAppUI",
             dependencies: [

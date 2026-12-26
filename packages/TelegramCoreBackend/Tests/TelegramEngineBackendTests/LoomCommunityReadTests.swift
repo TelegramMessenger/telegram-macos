@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import Postbox
 import SwiftSignalKit
@@ -11,27 +12,6 @@ final class LoomCommunityReadTests: XCTestCase {
     override func tearDown() {
         try? FileManager.default.removeItem(at: root)
         super.tearDown()
-    }
-
-    private func database() throws -> Postbox {
-        initializeAccountManagement()
-        let key = try XCTUnwrap(ValueBoxEncryptionParameters.Key(data: Data(repeating: 7, count: 32)))
-        let salt = try XCTUnwrap(ValueBoxEncryptionParameters.Salt(data: Data(repeating: 9, count: 16)))
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: key, salt: salt)
-        let ready = expectation(description: "open isolated database")
-        var database: Postbox?
-        let request = (openPostbox(basePath: root.path, seedConfiguration: telegramPostboxSeedConfiguration,
-                                   encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0,
-                                   isMainProcess: true, isTemporary: false, isReadOnly: false, useCopy: false,
-                                   useCaches: true, removeDatabaseOnError: true) |> deliverOnMainQueue).start(next: { result in
-            guard case let .postbox(postbox) = result else { return }
-            database = postbox
-            let media = postbox.mediaBox
-            _ = combineLatest(media.storageBox.all(), media.cacheStorageBox.all()).startStandalone(completed: { ready.fulfill() })
-        })
-        wait(for: [ready], timeout: 10)
-        request.dispose()
-        return try XCTUnwrap(database)
     }
 
     private func save(_ peers: [Peer], in postbox: Postbox) {
@@ -50,7 +30,7 @@ final class LoomCommunityReadTests: XCTestCase {
     }
 
     func testLiveCommunitiesFollowStoredPeersInMembershipOrder() throws {
-        let postbox = try database()
+        let postbox = try OfflineAccount.database(at: root.path)
         let first = community(1, "One")
         let second = community(2, "Two")
         save([first], in: postbox)
@@ -75,7 +55,7 @@ final class LoomCommunityReadTests: XCTestCase {
     }
 
     func testHiddenChannelFollowsOnlyItsCurrentCommunity() throws {
-        let postbox = try database()
+        let postbox = try OfflineAccount.database(at: root.path)
         let first = community(1, "One")
         let second = community(2, "Two")
         let channel = PickerPeers.channel(3, "Channel", group: true, linkedCommunity: first.id)
@@ -104,7 +84,7 @@ final class LoomCommunityReadTests: XCTestCase {
     }
 
     func testRecentInlineBotsTrackPeerChangesAndKeepRatingsInListOrder() throws {
-        let postbox = try database()
+        let postbox = try OfflineAccount.database(at: root.path)
         func bot(_ id: Int64, _ name: String) -> TelegramUser {
             PickerPeers.user(id, name, bot: [], inlinePlaceholder: "Query")
         }

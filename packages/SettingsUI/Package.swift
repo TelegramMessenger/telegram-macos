@@ -68,7 +68,7 @@ package = Package(
     ] + enginePackage + macOnly.map { .package(name: $0, path: "../" + $0) } + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(name: "SettingsRules", dependencies: rules + ["SettingsState"], exclude: otherPlatforms, swiftSettings: portableOnly ? [.define("ENGINE_PROXY_CHECK")] : []),
-        .testTarget(name: "SettingsRulesTests", dependencies: rules + ["SettingsRules"], exclude: otherPlatforms),
+        .testTarget(name: "SettingsRulesTests", dependencies: rules + ["SettingsRules", .product(name: "AccountTestSupport", package: "TelegramContext")], exclude: otherPlatforms),
         .target(name: "SettingsState"),
         .testTarget(name: "SettingsStateTests", dependencies: ["SettingsState"]),
         .target(
@@ -100,7 +100,7 @@ package = Package(
             name: "SettingsUIAccountResetTests",
             dependencies: [
                 .product(name: "LoomUI", package: "Loom"),
-                "AccountResetSupport", "SettingsRules", "SettingsUI",
+                "AccountResetSupport", "SettingsRules", "SettingsUI", .product(name: "AccountTestSupport", package: "TelegramContext"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomPlugins", package: "LoomPlugins"),
                 .product(name: "LoomStore", package: "LoomStore"),

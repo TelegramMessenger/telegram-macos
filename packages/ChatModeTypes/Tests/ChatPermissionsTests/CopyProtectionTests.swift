@@ -58,6 +58,7 @@ final class CopyProtectionTests: XCTestCase {
     func testSecretChatAndExplicitPeerFallback() {
         let secret = TelegramSecretChat(id: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(5)), creationDate: 0, regularPeerId: friend.id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
         XCTAssertFalse(secret.isCopyProtected(cachedData: nil))
+        XCTAssertTrue(secret.isCopyProtected(cachedData: CachedUserData().withUpdatedFlags(.copyProtectionEnabled)))
         XCTAssertTrue(chatExportIsRestricted(peer: secret, cachedData: nil))
         XCTAssertFalse(chatExportIsRestricted(peer: friend, cachedData: nil))
         XCTAssertTrue(chatExportIsRestricted(peer: friend, cachedData: CachedUserData().withUpdatedFlags(.copyProtectionEnabled)))

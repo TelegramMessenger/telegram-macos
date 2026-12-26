@@ -286,11 +286,12 @@ final class MacApplication: PlatformApplication, PlatformInput {
         application?.terminate(nil)
     }
 
+    var restartArguments: [String] = []
     func relaunchAfterExit() throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", "while /bin/kill -0 \"$1\" 2>/dev/null; do /bin/sleep 0.1; done; exec /usr/bin/open -n \"$2\"",
-                             "telegram-relaunch", String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundleURL.path]
+        process.arguments = ["-c", "while /bin/kill -0 \"$0\" 2>/dev/null; do /bin/sleep 0.1; done; exec /usr/bin/open -n \"$@\"",
+                             String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundleURL.path, "--args"] + restartArguments
         try process.run()
     }
 

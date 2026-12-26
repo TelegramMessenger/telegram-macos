@@ -64,11 +64,7 @@ final class StartFolder {
 
     static func isMarked(_ folder: URL) -> Bool { PlatformFiles.kind(folder.appendingPathComponent(own)) == .file }
 
-    static func isOwn(_ folder: URL) -> Bool { isHome(folder) || isMarked(folder) }
-
-    private static func isHome(_ folder: URL) -> Bool { folder.standardizedFileURL.path == home.standardizedFileURL.path }
-
-    var relaunches: Bool { Self.isHome(url) }
+    static func isOwn(_ folder: URL) -> Bool { folder.standardizedFileURL.path == home.standardizedFileURL.path || isMarked(folder) }
 
     func erase() -> Bool {
         guard Self.isOwn(url), writeLocalWipeMarker(rootPath: url.path) else { return false }

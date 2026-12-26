@@ -19,7 +19,7 @@ import TelegramUtils
 import ThemeTestSupport
 import XCTest
 
-final class CommunityPageTests: XCTestCase {
+final class CommunityPageTests: AccountPageTestCase {
     private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString), window = PortableWindow(size: TelegramStart.size)
     private static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_002)), bob = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
     private static let topics = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(7_770_302))
@@ -62,24 +62,6 @@ final class CommunityPageTests: XCTestCase {
         try? FileManager.default.removeItem(at: folder)
     }
 
-    private static func wait(until isReady: () -> Bool) -> Bool {
-        let limit = Date(timeIntervalSinceNow: 60)
-        while !isReady() {
-            guard Date() < limit else { return false }
-            LoomNavigation.LoomHostMotion.advance(to: LoomNavigation.LoomHostMotion.now() + 1)
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
-        }
-        return true
-    }
-
-    private func value<T>(_ signal: Signal<T, NoError>) -> T? {
-        var value: T?
-        let work = (signal |> take(1) |> deliverOnMainQueue).start(next: { value = $0 })
-        defer { work.dispose() }
-        _ = Self.wait { value != nil }
-        return value
-    }
-
     private func key(_ id: PeerId) -> Value { .string(String(id.toInt64())) }
 
     private func community(_ flags: TelegramCommunityFlags, chats: [PeerId], requests: Int32? = nil) throws -> LoomScreenController {
@@ -102,15 +84,6 @@ final class CommunityPageTests: XCTestCase {
             return data["items"]?.asList?.count == chats.count
         })
         return page
-    }
-
-    private func press(_ id: String, in page: LoomScreenController) throws {
-        let view = try XCTUnwrap(page.loomView)
-        XCTAssertTrue(Self.wait { view.element(id: id) != nil })
-        let row = try XCTUnwrap(view.element(id: id))
-        var target = row.style.onTap == nil ? nil : row
-        row.forEachDescendant { if target == nil, $0.style.onTap != nil { target = $0 } }
-        view.runtime.perform(action: try XCTUnwrap(target?.style.onTap), on: target)
     }
 
     private func opens(_ id: String, _ action: () throws -> Void) rethrows -> Bool {

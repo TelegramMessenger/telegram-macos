@@ -1,3 +1,4 @@
+import AccountTestSupport
 import AppWiring
 import ChatCore
 import ChatModeTypes
@@ -214,7 +215,7 @@ final class PageWiringTests: WiringTestCase {
         }
 
         let emojiFile = makeCustomEmojiFile(id: 777, alt: "👍", pack: nil)
-        let offline = try OfflineAccount.open(at: folder().path, in: self)
+        let offline = try OfflineAccount.open(at: folder().path)
         let reactionContext = ReactionTestContext(offline, window: window, files: [777: emojiFile])
         addTeardownBlock { reactionContext.cleanup() }
 
@@ -269,7 +270,7 @@ final class PageWiringTests: WiringTestCase {
         defer { AudioPlayerUIHooks.install(previousAudio) }
 
         let primary = try account()
-        let fallback = WiredAccount(try OfflineAccount.open(at: folder().path, in: self), window: window, environment: environment, navigation: navigation)
+        let fallback = WiredAccount(try OfflineAccount.open(at: folder().path), window: window, environment: environment, navigation: navigation)
         addTeardownBlock { fallback.cleanup() }
 
         let primaryShell = RecordingMainShell(navigation: navigation)

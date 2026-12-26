@@ -12,6 +12,8 @@ import time
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from lint_common import (CountBaseline, SWIFT_PATHS, SWIFT_ROOTS, allow_entries, grown_totals, in_swift_roots as in_roots,
+                         lowered_counts, path_matcher, plural, production_swift, source_owner as package_of)
 import swift_masking
 
 BASELINE = "tools/lint-native-ui.baseline.json"
@@ -25,8 +27,6 @@ POLICY = ("Owner policy (2026-12-17): --ci fails on growth in the native UI grou
           "draw-override, ca-animation, layer-animation, menu-alert-popover); growth in the platform group (appkit-import, appkit-value, "
           "cg-drawing) is a warning. --update-baseline only lowers ceilings; --accept-growth records growth the owner approved.")
 ACCEPT_GROWTH = "python3 -B tools/lint-native-ui --accept-growth"
-SWIFT_ROOTS = ("packages/", "Telegram-Mac/", "TelegramShare/")
-EXCLUDED = ("submodules/", "third-party/", "packages/Loom/", "tools/agent-harness/")
 HIERARCHY_ONLY = ("packages/TGUIKit/", "packages/LoomAppKit/")
 LAB_FOLDER = re.compile(r"/Sources/\w*Lab/")
 LIBRARY_FILE = re.compile(r"Librar(?:y|ies)[^/]*\.swift$")
@@ -55,7 +55,6 @@ TINT_CALLS = frozenset(("clear", "clip", "fill", "draw", "setFillColor", "setBle
 SHAPE_TYPES = re.compile(r"\b(?:NSBezierPath|CGMutablePath|CGPath|CTLineDraw|CTFrameDraw|NSAttributedString|NSString)\b")
 
 NSVIEW_ROOTS = {name for name in VIEW_ROOTS if not name.endswith("Layer")}
-SWIFT_PATHS = [r + "*.swift" for r in SWIFT_ROOTS] + [":!" + e for e in EXCLUDED]
 VIEW_DECL = re.compile(r"\b(class|typealias)\s+(\w+)\s*(?:<[^{};=]*?>\s*)?([:=])\s*(?:\w+\s*\.\s*)*(\w+)")
 OWNER = re.compile(r"\b(?:class(?!\s+(?:func|var|let)\b)|extension|enum|struct|protocol|actor|func)\s+(\w+)|"
                    r"\b(?:let|var|typealias)\s+(\w+)|[{};\n]|\b\w+")
@@ -312,21 +311,8 @@ SHORT = {"view-subclass": "views", "legacy-controller": "ctrls", "generateImage"
          "appkit-import": "import", "appkit-value": "nsValue", "cg-drawing": "cgDraw"}
 
 
-def in_roots(path):
-    return path.endswith(".swift") and path.startswith(SWIFT_ROOTS) and not path.startswith(EXCLUDED)
-
-
 def counted(path):
-    if not in_roots(path) or path.startswith(HIERARCHY_ONLY) or LAB_FOLDER.search(path):
-        return False
-    return "/Tests/" not in path and not path.endswith("Tests.swift")
-
-
-def package_of(path):
-    parts = path.split("/")
-    if parts[0] == "packages" and len(parts) > 1:
-        return parts[1]
-    return parts[0]
+    return production_swift(path) and not path.startswith(HIERARCHY_ONLY) and not LAB_FOLDER.search(path)
 
 
 def code_part(text):
@@ -433,10 +419,11 @@ def scan(root):
         match = CLASS_DECLARATION.match(code)
         if match:
             hierarchy.add(match.group(1), match.group(2))
-            if counted(path):
-                declarations.append((path, number, match.group(1), match.group(2), text.strip()))
         if counted(path):
-            lines.append((path, number, code, text.strip()))
+            text = text.strip()
+            if match:
+                declarations.append((path, number, match.group(1), match.group(2), text))
+            lines.append((path, number, code, text))
     uses = []
     for path, number, name, parent, text in declarations:
         kind, ancestors = hierarchy.classify(parent)
@@ -452,12 +439,6 @@ def scan(root):
     uses.sort(key=lambda u: (u["path"], u["line"], u["pattern"]))
     mark_tints(root, uses)
     return uses
-
-
-def path_matcher(path):
-    prefix = path.endswith("/")
-    body = "".join("[^/]*" if part == "*" else re.escape(part) for part in re.split(r"(\*)", path))
-    return re.compile(body + (".*" if prefix else "") + r"\Z")
 
 
 class AllowEntry:
@@ -502,15 +483,7 @@ class AllowEntry:
 
 
 def load_allowlist(root):
-    path = os.path.join(root, ALLOWLIST)
-    try:
-        with open(path, encoding="utf-8") as handle:
-            data = json.load(handle)
-    except FileNotFoundError:
-        return []
-    raw_entries = data.get("allow") if isinstance(data, dict) else None
-    if not isinstance(raw_entries, list):
-        raise ValueError(f"{ALLOWLIST}: expected {{\"allow\": [entries]}}")
+    raw_entries = allow_entries(root, ALLOWLIST)
     entries = []
     problems = []
     known = {"path", "extends", "class", "patterns", "tints", "moved", "reason"}
@@ -563,76 +536,21 @@ def apply_allowlist(uses, entries):
     return remaining, allowed
 
 
-def counts_of(uses):
-    files = {}
-    for use in uses:
-        found = files.setdefault(use["path"], {})
-        found[use["pattern"]] = found.get(use["pattern"], 0) + 1
-    return {path: dict(sorted(found.items())) for path, found in sorted(files.items())}
-
-
-def pattern_totals(files):
-    totals = {name: 0 for name in PATTERN_NAMES}
-    for found in files.values():
-        for name, count in found.items():
-            totals[name] = totals.get(name, 0) + count
-    return totals
+baseline = CountBaseline(BASELINE, "pattern", PATTERN_NAMES)
+counts_of = baseline.counts
+pattern_totals = baseline.totals
+write_baseline = baseline.write
+load_baseline = baseline.load
 
 
 def group_totals(totals):
     return {group: sum(n for name, n in totals.items() if GROUP_OF.get(name) == group) for group, _ in GROUPS}
 
 
-def load_baseline(root):
-    path = os.path.join(root, BASELINE)
-    try:
-        with open(path, encoding="utf-8") as handle:
-            data = json.load(handle)
-    except FileNotFoundError:
-        return None
-    files = data.get("files")
-    if not isinstance(files, dict) or not all(isinstance(v, dict) and all(isinstance(n, int) for n in v.values()) for v in files.values()):
-        raise ValueError(f"{BASELINE}: \"files\" must map a path to {{pattern: count}}")
-    unknown = sorted({name for found in files.values() for name in found} - set(PATTERN_NAMES))
-    if unknown:
-        raise ValueError(f"{BASELINE}: unknown patterns {', '.join(unknown)}")
-    totals = pattern_totals(files)
-    if data.get("total") != sum(totals.values()) or data.get("patterns") != totals:
-        raise ValueError(f"{BASELINE}: \"total\" and \"patterns\" don't add up to \"files\"; change it only with --update-baseline")
-    return files
-
-
-def write_baseline(root, files):
-    files = {path: {name: n for name, n in sorted(found.items()) if n > 0} for path, found in sorted(files.items())}
-    files = {path: found for path, found in files.items() if found}
-    totals = pattern_totals(files)
-    lines = ["{", f"  \"total\": {sum(totals.values())},", "  \"patterns\": {"]
-    for index, name in enumerate(PATTERN_NAMES):
-        lines.append(f"    {json.dumps(name)}: {totals[name]}{',' if index + 1 < len(PATTERN_NAMES) else ''}")
-    lines.append("  },")
-    lines.append("  \"files\": {")
-    paths = list(files)
-    for index, path in enumerate(paths):
-        lines.append(f"    {json.dumps(path)}: {json.dumps(files[path])}{',' if index + 1 < len(paths) else ''}")
-    lines.append("  }")
-    lines.append("}")
-    with open(os.path.join(root, BASELINE), "w", encoding="utf-8") as handle:
-        handle.write("\n".join(lines) + "\n")
-
-
 def evaluate(remaining, ceilings):
-    current = counts_of(remaining)
-    new = []
-    for path, found in current.items():
-        for name, count in found.items():
-            ceiling = ceilings.get(path, {}).get(name, 0)
-            if count > ceiling:
-                lines = sorted({u["line"] for u in remaining if u["path"] == path and u["pattern"] == name})
-                new.append({"path": path, "pattern": name, "uses": count, "ceiling": ceiling, "lines": lines})
-    fixed = 0
-    for path, found in ceilings.items():
-        for name, ceiling in found.items():
-            fixed += max(0, ceiling - current.get(path, {}).get(name, 0))
+    current, new, fixed = baseline.evaluate(remaining, ceilings)
+    for entry in new:
+        entry["lines"] = sorted({u["line"] for u in remaining if u["path"] == entry["path"] and u["pattern"] == entry["pattern"]})
     return current, new, fixed
 
 
@@ -641,17 +559,11 @@ def update(root, current, ceilings, accept_new):
         write_baseline(root, current)
         return None
     if not accept_new:
-        kept = {}
-        for path, found in ceilings.items():
-            for name, ceiling in found.items():
-                count = min(ceiling, current.get(path, {}).get(name, 0))
-                if count:
-                    kept.setdefault(path, {})[name] = count
-        write_baseline(root, kept)
+        write_baseline(root, lowered_counts(current, ceilings))
         return None
     before = pattern_totals(ceilings)
     after = pattern_totals(current)
-    grown = [f"{name} {before.get(name, 0)} -> {after[name]}" for name in after if after[name] > before.get(name, 0)]
+    grown = grown_totals(after, before, after)
     if grown:
         return ("--accept-new records moved uses (a renamed or split file) only; these totals would grow: " + ", ".join(grown)
                 + ". Growth the owner approved is recorded with --accept-growth")
@@ -660,9 +572,9 @@ def update(root, current, ceilings, accept_new):
 
 
 def accept_growth(root, remaining, ceilings):
-    _, raised, _ = evaluate(remaining, ceilings or {})
+    current, raised, _ = evaluate(remaining, ceilings or {})
     before = pattern_totals(ceilings or {})
-    write_baseline(root, counts_of(remaining))
+    write_baseline(root, current)
     return raised, before
 
 
@@ -670,7 +582,7 @@ def print_raised(raised, before, after):
     print(f"--accept-growth raised {plural(len(raised), 'ceiling')} in {BASELINE} (owner-approved growth):")
     for entry in raised:
         print(f"  {entry['path']}: {entry['pattern']} ({GROUP_OF[entry['pattern']]}) {entry['ceiling']} -> {entry['uses']}")
-    grown = [f"{name} {before.get(name, 0)} -> {after[name]}" for name in PATTERN_NAMES if after[name] > before.get(name, 0)]
+    grown = grown_totals(PATTERN_NAMES, before, after)
     if grown:
         print("  totals: " + ", ".join(grown))
 
@@ -691,10 +603,6 @@ def package_table(remaining):
         groups = group_totals(row)
         rows.append((package, sum(row.values()), groups, row))
     return sorted(rows, key=lambda item: (-item[2]["ui"], -item[1], item[0]))
-
-
-def plural(count, word):
-    return f"{count} {word}" if count == 1 else f"{count} {word}s"
 
 
 def summary_line(totals, limits, allowed):
@@ -801,7 +709,6 @@ def main(argv):
         return 1
     remaining, allowed = apply_allowlist(uses, entries)
     added_views = [u for u in added_views if not any(e.moved and e.path_regex and e.path_regex.match(u["path"]) for e in entries)]
-    current = counts_of(remaining)
     raised = None
     if args.accept_growth and (added_views or added_images) and not args.json:
         print("--accept-growth recorded nothing: new NSView uses and generateDisplayImage calls can't be accepted")
@@ -811,7 +718,7 @@ def main(argv):
         if not args.json:
             print_raised(raised, before, pattern_totals(ceilings))
     elif args.update_baseline and not (added_views or added_images):
-        refusal = update(root, current, ceilings, args.accept_new)
+        refusal = update(root, counts_of(remaining), ceilings, args.accept_new)
         if refusal:
             print(f"error: {refusal}")
             return 1

@@ -6,7 +6,7 @@ public extension Peer {
         if self.isCopyProtectionEnabled {
             return true
         }
-        if self is TelegramUser, let cachedData = cachedData as? CachedUserData {
+        if self is TelegramUser || self is TelegramSecretChat, let cachedData = cachedData as? CachedUserData {
             return cachedData.flags.contains(.copyProtectionEnabled) || cachedData.flags.contains(.myCopyProtectionEnabled)
         }
         return false

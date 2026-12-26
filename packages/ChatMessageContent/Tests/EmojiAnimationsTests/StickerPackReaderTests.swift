@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import Postbox
 import SwiftSignalKit
@@ -9,27 +10,17 @@ final class StickerPackReaderTests: XCTestCase {
     private let pack = ItemCollectionId(namespace: Namespaces.ItemCollection.CloudAnimatedEmoji, id: 0)
 
     private func read(_ prepare: @escaping (Transaction) -> Void, wanted: Set<String>) throws -> (pack: StickerPackRead?, hash: Int32?) {
-        initializeAccountManagement()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         addTeardownBlock { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) } }
-        let encryption = ValueBoxEncryptionParameters(
-            forceEncryptionIfNoSet: false, key: try XCTUnwrap(ValueBoxEncryptionParameters.Key(data: Data(repeating: 7, count: 32))),
-            salt: try XCTUnwrap(ValueBoxEncryptionParameters.Salt(data: Data(repeating: 9, count: 16))))
+        let postbox = try OfflineAccount.database(at: root.path)
         let done = expectation(description: "read")
         var result: (StickerPackRead?, Int32?)?
         let pack = self.pack
-        let request = (openPostbox(basePath: root.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0,
-                                   isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
-        |> mapToSignal { opened -> Signal<(StickerPackRead?, Int32?), NoError> in
-            guard case let .postbox(postbox) = opened else { return .complete() }
-            return combineLatest(postbox.mediaBox.storageBox.totalSize(), postbox.mediaBox.cacheStorageBox.totalSize())
-            |> take(1)
-            |> mapToSignal { _ in postbox.transaction(prepare) }
-            |> mapToSignal { postbox.transaction { transaction in
+        let request = (postbox.transaction(prepare) |> mapToSignal {
+            postbox.transaction { transaction in
                 (readStickerPack(transaction: transaction, collectionId: pack, wanted: wanted), readStickerPackHash(transaction: transaction, collectionId: pack))
-            } }
-        }
-        |> deliverOnMainQueue).start(next: { value in
+            }
+        } |> deliverOnMainQueue).start(next: { value in
             result = value
             done.fulfill()
         })

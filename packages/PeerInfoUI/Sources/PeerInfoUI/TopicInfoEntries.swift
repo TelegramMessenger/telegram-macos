@@ -62,11 +62,11 @@ struct TopicInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
         case let .info(peerView, threadPeer, editable, threadData, threadId):
             return PeerInfoProfileHeader(initialSize, stableId: stableId.hashValue, context: arguments.context, arguments: arguments, peerView: peerView.view, threadData: threadData, threadId: threadId, viewType: viewType, editing: editable, threadPeer: threadPeer)
         case let .shareLink(link):
-            return TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: L.peerInfo.sharelink, copyMenuText: L.text.copyLabelShareLink, text: link, context: arguments.context, viewType: viewType, isTextSelectable: false, callback: { [weak arguments] in
+            return TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: editorTitle, copyMenuText: placement.role["copy"]?.asString ?? "", text: link, context: arguments.context, viewType: viewType, isTextSelectable: false, callback: { [weak arguments] in
                 arguments?.showShareLink(link)
             }, selectFullWord: true, _copyToClipboard: { [weak arguments] in arguments?.copy(link) })
         case let .media(media):
-            return PeerInfoSharedRows.media(initialSize, stableId: stableId.hashValue, media: media, viewType: viewType, arguments: arguments)
+            return mediaItem(initialSize, arguments, media)
         case .section:
             return PeerInfoRowItem(initialSize, height: 20, stableId: stableId.hashValue, viewType: .separator)
         }
@@ -83,8 +83,8 @@ func topicInfoEntries<Context: AccountContextProtocol>(
     arguments.threadData = threadData
     let link = topicShareLink(prefix: arguments.context.meUrlPrefix, publicAddress: group.addressName, groupId: group.id.id._internalGetInt64Value(), threadId: state.threadId)
     let controller = arguments.mediaController()
-    let plan = PeerInfoStructure.record("topicProfile", ["loaded": .bool(mediaTabsData.loaded && controller != nil), "collections": .int(mediaTabsData.collections.count)])
-    return Entry.entries(plan) { key in
+    let plan = PeerInfoStructure.record("topicProfile", ["loaded": .bool(mediaTabsData.loaded && controller != nil), "collections": .int(mediaTabsData.collections.count)], environment: PeerInfoPresentationLocalization.shared)
+    return Entry.entries(plan) { key, _ in
         switch key {
         case "header": return .info(view: .init(view: view, matchesSingleMissingPeer: true), threadPeer: threadPeer, editing: false, threadData: threadData, threadId: state.threadId)
         case "shareLink": return .shareLink(link)

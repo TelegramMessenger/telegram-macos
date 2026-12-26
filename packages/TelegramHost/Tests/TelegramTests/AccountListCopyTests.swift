@@ -33,6 +33,15 @@ final class AccountListCopyTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: list), signedOut)
     }
 
+    func testAListThatCannotBeReadAtTheMomentIsLeftAlone() throws {
+        try accounts.write(to: list)
+        AccountListCopy(in: folder).store()
+        let unread = Data(count: AccountListCopy.maximumLength + 1)
+        try unread.write(to: list)
+        XCTAssertFalse(AccountListCopy(in: folder).restore())
+        XCTAssertEqual(try Data(contentsOf: list), unread)
+    }
+
     func testADamagedListDoesNotReplaceTheCopy() throws {
         try accounts.write(to: list)
         AccountListCopy(in: folder).store()

@@ -1011,3 +1011,11 @@ test "Text editing veils the canvas with the scrim and the caption layer" {
     expect(element("canvas-edit-scrim").exists)
     expect(element("canvas-edit-scrim").frame.width == element("canvas-area").frame.width && element("canvas-edit-scrim").frame.height == element("canvas-area").frame.height)
 }
+
+test "The tool the editor opens with starts when the page is on display" {
+    handle("appear")
+    expectCall("ui.publish", args: [["resized"]], count: 1)
+    expectCall("ui.publish", args: [["didAppear"]], count: 0)
+    handle("appeared")
+    expectCall("ui.publish", args: [["didAppear"]], count: 1)
+}

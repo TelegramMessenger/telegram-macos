@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation; import PlatformServices
 import InputDataUI
 import LoomCore
@@ -27,7 +28,7 @@ final class PeerInfoEntryTests: XCTestCase {
             .init(placement: .init(section: 2, position: card, id: 121, order: 2123, action: nil), content: .about(text: "About", launchApp: false, agentSetup: false)),
             .init(placement: .init(section: 2, position: card, id: 121, order: 2123, action: nil), content: .about(text: "About", launchApp: true, agentSetup: true)),
             .init(placement: .init(section: 2, position: .legacy, id: 121, order: 2123, action: nil), content: .about(text: "About", launchApp: true)),
-            .init(placement: .init(section: 2, position: card, id: 122, order: 2127, action: nil), content: .aboutInfo(text: "About")),
+            .init(placement: .init(section: 2, position: card, id: 122, order: 2127, action: nil), content: .caption),
         ]
         XCTAssertTrue(original.isEqual(to: original))
         for change in changes { XCTAssertFalse(original.isEqual(to: change) || change.isEqual(to: original)) }
@@ -42,14 +43,12 @@ final class PeerInfoEntryTests: XCTestCase {
         XCTAssertEqual(agentId, AnyHashable("agent_info"))
         XCTAssertNotEqual(rowId, agentId)
 
-        typealias C = ChannelInfoEntry<EntryTestContext>
-        let p = PeerInfoPlacement(section: 6, position: card, id: 8, order: 6008, action: nil)
-        let missing = C(placement: p, content: .admins(count: nil))
-        let zero = C(placement: p, content: .admins(count: 0))
-        XCTAssertFalse(missing.isEqual(to: zero) || zero.isEqual(to: missing) || zero.isEqual(to: C(placement: p, content: .members(count: 0))))
-        let discussion = C(placement: p, content: .discussion(group: nil, participantsCount: nil))
+        func row(_ key: String, _ role: LoomRecord) -> ManagedInfoEntry<EntryTestContext> { .init(placement: .init(section: 6, position: card, id: 8, order: 6008, action: nil, key: key, role: role), content: .action) }
+        let missing = row("administrators", ["count": .null]), zero = row("administrators", ["count": 0])
+        XCTAssertFalse(missing.isEqual(to: zero) || zero.isEqual(to: missing) || zero.isEqual(to: row("members", ["count": 0])))
+        let discussion = row("discussion", ["detail": "Add"])
         XCTAssertTrue(discussion.isEqual(to: discussion))
-        XCTAssertFalse(discussion.isEqual(to: C(placement: p, content: .discussion(group: nil, participantsCount: 0))))
+        XCTAssertFalse(discussion.isEqual(to: row("discussion", ["detail": "@authors"])))
     }
 
     func testProfileHeaderComparisonPreservesMissingPeerAndObservedFields() throws {
@@ -59,8 +58,8 @@ final class PeerInfoEntryTests: XCTestCase {
             let p0 = PeerInfoPlacement(section: 1, position: card, id: 0, order: 100000, action: nil)
             func topic(_ v: PeerView) -> TopicInfoEntry<EntryTestContext> { .init(placement: p0, content: .info(view: .init(view: v, matchesSingleMissingPeer: true), threadPeer: nil, editing: false, threadData: thread, threadId: 1)) }
             func user(_ v: PeerView) -> UserInfoEntry<EntryTestContext> { .init(placement: .init(section: 1, position: card, id: 100, order: 1100, action: nil), content: .info(peerView: .init(view: v), editable: false, updatingPhotoState: nil, stories: nil, savedMuicProfileState: nil, isAgent: false, mutedByDefault: false)) }
-            func group(_ v: PeerView) -> GroupInfoEntry<EntryTestContext> { .init(placement: p0, content: .info(editingState: false, updatingPhotoState: nil, mutedByDefault: false, view: .init(view: v, matchesSingleMissingPeer: true))) }
-            func channel(_ v: PeerView) -> ChannelInfoEntry<EntryTestContext> { .init(placement: .init(section: 1, position: card, id: 0, order: 1000, action: nil), content: .info(editable: false, updatingPhotoState: nil, stories: nil, mutedByDefault: false, peerView: .init(view: v))) }
+            func group(_ v: PeerView) -> ManagedInfoEntry<EntryTestContext> { .init(placement: p0, content: .info(editable: false, updatingPhotoState: nil, stories: nil, mutedByDefault: false, peerView: .init(view: v, matchesSingleMissingPeer: true))) }
+            func channel(_ v: PeerView) -> ManagedInfoEntry<EntryTestContext> { .init(placement: .init(section: 1, position: card, id: 0, order: 1000, action: nil), content: .info(editable: false, updatingPhotoState: nil, stories: nil, mutedByDefault: false, peerView: .init(view: v))) }
 
             let missing = try peerView(postbox, id)
             XCTAssertTrue(user(missing).isEqual(to: user(missing)) && channel(missing).isEqual(to: channel(missing)))
@@ -282,8 +281,7 @@ final class PeerInfoEntryTests: XCTestCase {
         entries.compactMap { entry -> String? in
             if entry is PeerInfoLoomRowsEntry || entry is PeerInfoLoomEditEntry || (entry as? PeerInfoEditRow)?.editField != nil { return nil }
             if let r = entry as? UserInfoEntry<EntryTestContext> { switch r.content { case .info, .section, .media, .botProfileWidget: return nil; default: break } }
-            if let r = entry as? ChannelInfoEntry<EntryTestContext> { switch r.content { case .info, .section, .media: return nil; default: break } }
-            if let r = entry as? GroupInfoEntry<EntryTestContext> { switch r.content { case .info, .section, .media: return nil; default: break } }
+            if let r = entry as? ManagedInfoEntry<EntryTestContext> { switch r.content { case .info, .section, .media: return nil; default: break } }
             if let r = entry as? TopicInfoEntry<EntryTestContext> { switch r.content { case .info, .section, .media: return nil; default: break } }
             return "\(type(of: entry)):\(entry.stableId)"
         }
@@ -292,12 +290,7 @@ final class PeerInfoEntryTests: XCTestCase {
     private func withPostbox(_ body: (Postbox) throws -> Void) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) } }
-        initializeAccountManagement()
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: try XCTUnwrap(.init(data: Data(repeating: 7, count: 32))), salt: try XCTUnwrap(.init(data: Data(repeating: 9, count: 16))))
-        let signal = openPostbox(basePath: root.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption,
-                                 timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
-        let postbox = try read(signal |> mapToSignal { if case let .postbox(p) = $0 { return .single(p) }; return .complete() })
-        try body(postbox)
+        try body(OfflineAccount.database(at: root.path))
     }
 
     private func peerView(_ postbox: Postbox, _ id: PeerId) throws -> PeerView { try read(postbox.peerView(id: id)) }

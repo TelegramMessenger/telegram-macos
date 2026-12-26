@@ -168,10 +168,10 @@ class BuildTests(unittest.TestCase):
             self.check()
 
     def test_the_resources_of_a_program_come_with_it(self):
-        with patch.object(build, "SYSTEM", "Windows"), patch.object(build, "copy_swift_runtime", lambda output: None):
-            self.write("packages/Films/bin/Films_FilmService.resources/words.txt", "one")
+        with patch.object(build, "SYSTEM", "Windows"), patch.object(build, "copy_swift_runtime", lambda output: None), patch.object(build, "short_folder", return_value=contextlib.nullcontext([])):
+            self.write("packages/Films/bin/Films_FilmService.bundle/words.txt", "one")
             self.helpers()
-            copied = self.output / "Films_FilmService.resources/words.txt"
+            copied = self.output / "Films_FilmService.bundle/words.txt"
             copied.unlink()
             self.assertEqual(self.helpers(), [])
             self.assertEqual(copied.read_text(), "one")

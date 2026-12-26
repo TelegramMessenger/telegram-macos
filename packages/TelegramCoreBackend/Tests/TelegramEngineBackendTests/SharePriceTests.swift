@@ -1,35 +1,22 @@
+import AccountTestSupport
 import Foundation
 import LoomCore
 import LoomTelegramAPI
-import NetworkPrimitives
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 @testable import TelegramEngineBackend
 import XCTest
-#if canImport(OpenSSLEncryption)
-import OpenSSLEncryption
-private typealias Encryption = OpenSSLEncryptionProvider
-#else
-import EncryptionProvider
-private typealias Encryption = PortableEncryptionProvider
-#endif
+
+extension XCTestCase {
+    func wait(line: UInt = #line, until isDone: () -> Bool) throws {
+        let end = Date().addingTimeInterval(15)
+        while !isDone(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        try XCTUnwrap(isDone() ? true : nil, "nothing happened", line: line)
+    }
+}
 
 final class SharePriceTests: XCTestCase {
-    private final class SilentServer: NetworkEngineFactory, NetworkEngine, NetworkEngineSession, NetworkEngineRequestService {
-        let kind: NetworkEngineKind = .rust
-        let datacenterId = 2
-        var requestService: NetworkEngineRequestService { self }
-        func makeEngine(context: MTContext) -> NetworkEngine { self }
-        func makeSession(datacenterId: Int, role: NetworkEngineSessionRole, usageCalculationInfo: MTNetworkUsageCalculationInfo?, delegate: NetworkEngineSessionDelegate?) -> NetworkEngineSession { self }
-        func setPaused(_ paused: Bool) {}
-        func setOnline(_ online: Bool) {}
-        func awaitLaunchLead() {}
-        func addUpdateSink(_ sink: NetworkEngineUpdateSink) {}
-        func stop() {}
-        func add(_ request: NetworkEngineRequest) -> Disposable { EmptyDisposable }
-    }
-
     private final class Host: LoomShareHost {
         var submitted: [Int64: Int64]?
         var shareHasFolders: Bool { false }
@@ -68,20 +55,11 @@ final class SharePriceTests: XCTestCase {
         }
     }
 
-    private static let environment: Logger = {
-        let logger = Logger(rootPath: "", basePath: "")
-        (logger.logToFile, logger.logToConsole) = (false, false)
-        Logger.setSharedLogger(logger)
-        initializeAccountManagement()
-        return logger
-    }()
-
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     private var engine: TelegramEngine!
 
     override func setUpWithError() throws {
-        _ = Self.environment
-        engine = TelegramEngine(account: try account())
+        engine = TelegramEngine(account: try OfflineAccount.open(at: root.path).account)
     }
 
     override func tearDown() {
@@ -150,35 +128,5 @@ final class SharePriceTests: XCTestCase {
             XCTAssertEqual(listed[String(item.peer.id.toInt64())], Int(item.price), "list: \(item.name)")
             XCTAssertEqual(host.submitted?[item.peer.id.toInt64()] ?? 0, item.price, "sending: \(item.name)")
         }
-    }
-
-    private func account() throws -> Account {
-        let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root.path + "/accounts", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
-                                                                  accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: .init(data: Data(repeating: 7, count: 32))!, salt: .init(data: Data(repeating: 9, count: 16))!)
-        let network = NetworkInitializationArguments(apiId: 1, apiHash: "", languagesCategory: "macos", appVersion: "TelegramEngineBackendTests", voipMaxLayer: 92, voipVersions: [], appData: .single(nil),
-                                                     externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in .complete() }, autolockDeadine: .single(nil),
-                                                     encryptionProvider: Encryption(), deviceModelName: nil, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: SilentServer())
-        let methods = AccountAuxiliaryMethods(fetchResource: { _, _, _, _ in nil }, fetchResourceMediaReferenceHash: { _ in .single(nil) }, prepareSecretThumbnailData: { _ in nil }, backgroundUpload: { _, _, _ in .single(nil) })
-        let login = AccountBackupData(masterDatacenterId: 2, peerId: 1, masterDatacenterKey: Data(repeating: 0, count: 256), masterDatacenterKeyId: 1, notificationEncryptionKeyId: nil, notificationEncryptionKey: nil, additionalDatacenterKeys: [:])
-        var opened: Account?
-        let disposable = (manager.transaction { $0.createAuth([.environment(AccountEnvironmentAttribute(environment: .test))]) } |> mapToSignal { [root] record -> Signal<AccountResult, NoError> in
-            guard let record else { return .complete() }
-            return accountWithId(accountManager: manager, networkArguments: network, id: record.id, encryptionParameters: encryption, supplementary: false, isSupportUser: false, rootPath: root.path,
-                                 beginWithTestingEnvironment: true, backupData: login, auxiliaryMethods: methods, shouldKeepAutoConnection: false)
-        } |> mapToSignal { result -> Signal<Account, NoError> in
-            guard case let .authorized(account) = result else { return .complete() }
-            let media = account.postbox.mediaBox
-            return combineLatest(media.storageBox.totalSize(), media.cacheStorageBox.totalSize()) |> map { _ in account }
-        } |> take(1) |> deliverOnMainQueue).start(next: { opened = $0 })
-        defer { disposable.dispose() }
-        try wait { opened != nil }
-        return try XCTUnwrap(opened)
-    }
-
-    private func wait(line: UInt = #line, until isDone: () -> Bool) throws {
-        let end = Date().addingTimeInterval(15)
-        while !isDone(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-        try XCTUnwrap(isDone() ? true : nil, "nothing happened", line: line)
     }
 }

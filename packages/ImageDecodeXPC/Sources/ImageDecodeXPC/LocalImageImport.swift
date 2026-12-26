@@ -38,6 +38,16 @@ public func isImportableImageFile(_ url: URL) -> Bool {
     return importableImageTypes.contains { application.typeIdentifier(type, conformsTo: $0) }
 }
 
+public func localFileSize(_ path: String) -> Int? {
+    try? URL(fileURLWithPath: path).followingLinks.resourceValues(forKeys: [.fileSizeKey]).fileSize
+}
+
+public func droppedImageFile(_ paths: [String], limit: Int) -> URL? {
+    guard paths.count == 1, let size = localFileSize(paths[0]), size <= limit else { return nil }
+    let url = URL(fileURLWithPath: paths[0])
+    return isImportableImageFile(url) ? url : nil
+}
+
 private func imagePasteboardURL(_ pasteboard: PlatformPasteboardReading) -> URL? {
     guard let url = anyPasteboardURL(pasteboard), isImportableImageFile(url) else { return nil }
     return url

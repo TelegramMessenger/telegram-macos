@@ -44,6 +44,16 @@ final class ContextWiringTests: WiringTestCase {
         XCTAssertEqual(OpenedScreen.opened.count, 1)
     }
 
+    func testTheStoredChoiceOfLogsHoldsAtTheNextStart() throws {
+        let manager = try account().sharedContext.accountManager
+        _ = updateLoggingSettings(accountManager: manager) { $0.withUpdatedLogToFile(true) }.start()
+        waitUntil("The choice is stored") { Logger.shared.logToFile }
+        Logger.shared.logToFile = false
+        _ = WiredShared(accountManager: manager)
+        waitUntil("The log is written to a file") { Logger.shared.logToFile }
+        Logger.shared.logToFile = false
+    }
+
     func testAClosedAccountProtectsNoPartOfTheWindow() throws {
         let context = try account(), system = CaptureSystem(), view = LoomHostView(frame: CGRect(x: 10, y: 20, width: 30, height: 40))
         window.system = system

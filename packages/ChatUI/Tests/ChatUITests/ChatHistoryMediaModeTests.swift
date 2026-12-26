@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import BuildConfig
 import ChatCore
@@ -23,24 +24,9 @@ import PlatformServices; import LoomSignalBridge; import FoundationUtils; import
 import InputView
 import XCTest
 @testable import ChatUI
-#if canImport(OpenSSLEncryption)
-import OpenSSLEncryption
-private typealias Encryption = OpenSSLEncryptionProvider
-#else
-import EncryptionProvider
-private typealias Encryption = PortableEncryptionProvider
-#endif
 
 final class ChatHistoryMediaModeTests: XCTestCase {
     struct MentionLink { let username: String }
-
-    static let initializeAccountEnvironment: Void = {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-        let logger = Logger(rootPath: root, basePath: root + "/logs")
-        logger.logToFile = false; logger.logToConsole = false
-        Logger.setSharedLogger(logger)
-        initializeAccountManagement()
-    }()
 
     override func setUp() {
         super.setUp()
@@ -322,39 +308,9 @@ final class ChatHistoryMediaModeTests: XCTestCase {
     }
 
     func openAccount(at root: String) throws -> MediaModeTestContext {
-        _ = Self.initializeAccountEnvironment
-        let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true, accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: ValueBoxEncryptionParameters.Key(data: Data(repeating: 7, count: 32))!, salt: ValueBoxEncryptionParameters.Salt(data: Data(repeating: 9, count: 16))!)
-        let arguments = NetworkInitializationArguments(apiId: 1, apiHash: "", languagesCategory: "macos", appVersion: "ChatUITests", voipMaxLayer: 92, voipVersions: [], appData: .single(nil), externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in .complete() }, autolockDeadine: .single(nil), encryptionProvider: Encryption(), deviceModelName: nil, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: MediaModeOfflineEngine())
-        let auxiliary = AccountAuxiliaryMethods(fetchResource: { _, _, _, _ in nil }, fetchResourceMediaReferenceHash: { _ in .single(nil) }, prepareSecretThumbnailData: { _ in nil }, backgroundUpload: { _, _, _ in .single(nil) })
-        let ready = expectation(description: "Open offline account")
-        var context: MediaModeTestContext?
-        let disposable = (manager.transaction { transaction -> AccountRecordId in
-            let proxy = ProxyServerSettings(host: "127.0.0.1", port: 9, connection: .socks5(username: nil, password: nil))
-            transaction.updateSharedData(SharedDataKeys.proxySettings, { _ in PreferencesEntry(ProxySettings(enabled: true, servers: [proxy], activeServer: proxy, useForCalls: false)) })
-            let attributes: [TelegramAccountManagerTypes.Attribute] = [.environment(AccountEnvironmentAttribute(environment: .test))]
-            let id = transaction.createRecord(attributes)
-            transaction.updateRecord(id, { _ in AccountRecord(id: id, attributes: attributes, temporarySessionId: nil) })
-            return id
-        } |> mapToSignal { id in
-            openPostbox(basePath: root + "/" + accountRecordIdPathName(id) + "/postbox", seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: false, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
-            |> mapToSignal { result -> Signal<AccountRecordId, NoError> in
-                guard case let .postbox(postbox) = result else { return .complete() }
-                return postbox.transaction { transaction -> AccountRecordId in
-                    transaction.setState(AuthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: 2, peerId: peerId, state: nil, invalidatedChannels: []))
-                    return id
-                }
-            } |> take(1)
-        } |> mapToSignal { id in
-            accountWithId(accountManager: manager, networkArguments: arguments, id: id, encryptionParameters: encryption, supplementary: false, isSupportUser: false, rootPath: root, beginWithTestingEnvironment: true, backupData: nil, auxiliaryMethods: auxiliary, shouldKeepAutoConnection: false)
-        } |> deliverOnMainQueue).start(next: { result in
-            guard case let .authorized(account) = result, context == nil else { return }
-            context = MediaModeTestContext(account: account, accountManager: manager)
-            ready.fulfill()
-        })
-        wait(for: [ready], timeout: 60); disposable.dispose()
-        return try XCTUnwrap(context)
+        let manager = OfflineAccount.manager(at: root), proxy = ProxyServerSettings(host: "127.0.0.1", port: 9, connection: .socks5(username: nil, password: nil))
+        _ = manager.transaction { $0.updateSharedData(SharedDataKeys.proxySettings, { _ in PreferencesEntry(ProxySettings(enabled: true, servers: [proxy], activeServer: proxy, useForCalls: false)) }) }.start()
+        return MediaModeTestContext(account: try OfflineAccount.open(at: root, server: ReportingServer(), manager: manager).account, accountManager: manager)
     }
 }
 
@@ -362,26 +318,11 @@ enum OfflineRequests {
     static var received: ((NetworkEngineRequest) -> Void)?
 }
 
-private final class MediaModeOfflineEngine: NetworkEngineFactory, NetworkEngine {
-    let kind: NetworkEngineKind = .rust
-    var supportsWebProxy: Bool { true }
-    func makeEngine(context: MTContext) -> NetworkEngine { self }
-    func makeSession(datacenterId: Int, role: NetworkEngineSessionRole, usageCalculationInfo: MTNetworkUsageCalculationInfo?, delegate: NetworkEngineSessionDelegate?) -> NetworkEngineSession { MediaModeOfflineSession(datacenterId: datacenterId) }
-}
-
-private final class MediaModeOfflineSession: NetworkEngineSession, NetworkEngineRequestService {
-    let datacenterId: Int
-    var requestService: NetworkEngineRequestService { self }
-    init(datacenterId: Int) { self.datacenterId = datacenterId }
-    func add(_ request: NetworkEngineRequest) -> Disposable {
+private final class ReportingServer: OfflineServer {
+    override func add(_ request: NetworkEngineRequest) -> Disposable {
         OfflineRequests.received?(request)
-        return EmptyDisposable
+        return super.add(request)
     }
-    func setPaused(_ paused: Bool) {}
-    func setOnline(_ online: Bool) {}
-    func awaitLaunchLead() {}
-    func addUpdateSink(_ sink: NetworkEngineUpdateSink) {}
-    func stop() {}
 }
 
 private final class ReadTopic: ChatLocationContextHolder {

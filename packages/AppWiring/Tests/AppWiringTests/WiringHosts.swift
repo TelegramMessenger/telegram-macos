@@ -1,3 +1,4 @@
+import AccountTestSupport
 import AppWiring
 import BuildConfig
 import ColorPalette
@@ -17,6 +18,7 @@ import TelegramEngineBackend
 import TelegramHelpers
 import TelegramTheme
 import TelegramUtils
+import ThemeTestSupport
 import XCTest
 @testable import InputDataUI
 
@@ -158,6 +160,7 @@ class WiringTestCase: XCTestCase {
     override func setUp() {
         super.setUp()
         platform = Platform.current
+        LoomPictureBackends.current = BlankInkBackend()
         Platform.install(Platform.headless(pasteboard: pasteboard, filePanels: panels))
         TelegramUtilsHooks.install(.init(isLite: { _ in false }))
         LoomCompilation.compile = { (try LoomCompiler.compile($0, prelude: $1, libraries: $2, trust: $3), [:]) }
@@ -197,7 +200,7 @@ class WiringTestCase: XCTestCase {
 
     func account() throws -> WiredAccount {
         if let context { return context }
-        let opened = WiredAccount(try OfflineAccount.open(at: folder().path, in: self), window: window, environment: environment, navigation: navigation)
+        let opened = WiredAccount(try OfflineAccount.open(at: folder().path), window: window, environment: environment, navigation: navigation)
         context = opened
         let person = { [account = opened.account] (_: AccountEntry) -> Signal<AccountResult, NoError> in .single(.authorized(account)) }
         opened.sharedContext.openAccounts(with: OpenAccounts.Host(open: person, openSignIn: person, setup: { _ in }, cleanup: { .complete() }, signsInToTest: true))

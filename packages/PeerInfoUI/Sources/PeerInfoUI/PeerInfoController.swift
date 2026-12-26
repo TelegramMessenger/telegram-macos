@@ -253,6 +253,8 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         notice("muted", [.bool(!currentlyMuted)])
     }
 
+    func perform(_ key: String, _ role: LoomRecord) { assertionFailure("Unknown profile row \(key)") }
+
     func delete() { delete(force: false) }
 
     func delete(force: Bool) {

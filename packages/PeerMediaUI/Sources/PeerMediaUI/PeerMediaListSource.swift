@@ -29,7 +29,7 @@ typealias PeerMediaData = (
 
 public final class PeerMediaListSearch: PeerMediaSearchBase {}
 
-func listTab(_ context: any AccountContextProtocol, _ peerId: PeerId, _ threadInfo: ThreadInfo?, _ tags: MessageTags, _ chatInteraction: any PeerMediaChatInteraction, _ profileTheme: Signal<PeerMediaProfileColors?, NoError>, _ analyticsContext: AnalyticsContext) -> LoomScreenConfiguration? {
+func listTab(_ context: any AccountContextProtocol, _ peerId: PeerId, _ threadInfo: ThreadInfo?, _ tags: MessageTags, _ chatInteraction: ChatInteraction, _ profileTheme: Signal<PeerMediaProfileColors?, NoError>, _ analyticsContext: AnalyticsContext) -> LoomScreenConfiguration? {
     let search = PeerMediaListSearch()
     let list = PeerMediaListSource(context: context, peerId: peerId, threadInfo: threadInfo, tags: tags, interaction: chatInteraction, search: search)
     let state = Signal<Value, NoError> { [weak list] subscriber in
@@ -94,7 +94,7 @@ final class PeerMediaListSource {
     let peerId: PeerId
     let threadInfo: ThreadInfo?
     let tags: MessageTags
-    let interaction: any PeerMediaChatInteraction
+    let interaction: ChatInteraction
     let search: PeerMediaListSearch
     let presentation: PeerMediaListPresentation
 
@@ -132,7 +132,7 @@ final class PeerMediaListSource {
         }
     }
 
-    init(context: any AccountContextProtocol, peerId: PeerId, threadInfo: ThreadInfo?, tags: MessageTags, interaction: any PeerMediaChatInteraction, search: PeerMediaListSearch) {
+    init(context: any AccountContextProtocol, peerId: PeerId, threadInfo: ThreadInfo?, tags: MessageTags, interaction: ChatInteraction, search: PeerMediaListSearch) {
         self.context = context
         self.peerId = peerId
         self.threadInfo = threadInfo
@@ -169,7 +169,7 @@ final class PeerMediaListSource {
                 }))
             }
         }
-        disposables.add((interaction.selectionUpdates |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] _ in self?.schedulePublish() }))
+        disposables.add((interaction.selectionUpdates |> map { $0.value?.selectedIds } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] _ in self?.schedulePublish() }))
         disposables.add((combineLatest(appearanceSignal, profileTheme) |> deliverOnMainQueue).start(next: { [weak self] appearance, profile in
             guard let self else { return }
             presentedTheme = appearance.presentation
@@ -440,14 +440,14 @@ final class PeerMediaListSource {
             if action == "save" { saveAs(file, context: context, message: message) }
             else if resources[key]?.state.complete == true { showInFinder(file, account: context.account) }
         case "select":
-            interaction.toggleSelectedMessage(message.id)
+            interaction.update { $0.withToggledSelectedMessage(message.id) }
         case "forward":
             if canForwardMessage(message, chatInteraction: interaction) { interaction.forwardMessages([message]) }
         case "goto":
             focus(message.id, gallery: false)
         case "delete":
             if canDeleteMessage(message, account: context.account, chatLocation: interaction.chatLocation, mode: .history), !isRichSharedMediaItem(message) {
-                interaction.deleteMessages([message.id])
+                interaction.deleteMessages([message.id], nil)
             }
         default:
             break
@@ -456,6 +456,6 @@ final class PeerMediaListSource {
 
     private func focus(_ id: MessageId, gallery: Bool, scroll: Bool = true) {
         let state: TableScrollState = scroll ? .center(id: 0, innerId: nil, animated: false, focus: .init(focus: gallery), inset: 0) : .none(liveUpdate: false)
-        interaction.focusMessageId(id, state: state)
+        interaction.focusMessageId(nil, .init(messageId: id, string: nil), state)
     }
 }

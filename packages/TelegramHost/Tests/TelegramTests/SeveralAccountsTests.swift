@@ -1,10 +1,9 @@
+import AccountTestSupport
 import AppWiring
-import EncryptionProvider
 @testable import InputDataUI
 import LoomCore
 import LoomSignalBridge
 import LoomUI
-import NetworkPrimitives
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -18,39 +17,7 @@ import ThemeTestSupport
 import TelegramUtils
 import XCTest
 
-class OfflineAccountsTestCase: XCTestCase {
-    private final class SilentServer: NetworkEngineFactory, NetworkEngine, NetworkEngineSession, NetworkEngineRequestService {
-        let kind: NetworkEngineKind = .rust
-        let datacenterId = 2
-        var requestService: NetworkEngineRequestService { self }
-
-        func makeEngine(context: MTContext) -> NetworkEngine { self }
-        func makeSession(datacenterId: Int, role: NetworkEngineSessionRole, usageCalculationInfo: MTNetworkUsageCalculationInfo?, delegate: NetworkEngineSessionDelegate?) -> NetworkEngineSession { self }
-        func setPaused(_ paused: Bool) {}
-        func setOnline(_ online: Bool) {}
-        func awaitLaunchLead() {}
-        func addUpdateSink(_ sink: NetworkEngineUpdateSink) {}
-        func stop() {}
-        func add(_ request: NetworkEngineRequest) -> Disposable { EmptyDisposable }
-    }
-
-    static var loggers: [Logger] = []
-
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("several-accounts-" + UUID().uuidString)
-    var shared: StartShared!
-
-    func offlineHost() -> OpenAccounts.Host {
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: .init(data: Data(repeating: 7, count: 32))!, salt: .init(data: Data(repeating: 9, count: 16))!)
-        let network = NetworkInitializationArguments(apiId: 1, apiHash: "", languagesCategory: "macos", appVersion: "TelegramTests", voipMaxLayer: 92, voipVersions: [], appData: .single(nil),
-                                                     externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in .complete() }, autolockDeadine: .single(nil),
-                                                     encryptionProvider: PortableEncryptionProvider(), deviceModelName: nil, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: SilentServer())
-        let open = { [manager = shared.accountManager, root = folder.path] (entry: AccountEntry) in
-            accountWithId(accountManager: manager, networkArguments: network, id: entry.id, encryptionParameters: encryption, supplementary: true, isSupportUser: false, rootPath: root,
-                          beginWithTestingEnvironment: entry.isTesting, backupData: nil, auxiliaryMethods: telegramAccountAuxiliaryMethods)
-        }
-        return OpenAccounts.Host(open: open, openSignIn: open, setup: { _ in }, cleanup: { .complete() }, signsInToTest: true)
-    }
-
+extension XCTestCase {
     func value<T>(_ signal: Signal<T, NoError>, _ isExpected: @escaping (T) -> Bool = { _ in true }) -> T? {
         let arrives = expectation(description: "a value arrives")
         var result: T?
@@ -61,6 +28,22 @@ class OfflineAccountsTestCase: XCTestCase {
         wait(for: [arrives], timeout: 30)
         disposable.dispose()
         return result
+    }
+}
+
+class OfflineAccountsTestCase: XCTestCase {
+    static var loggers: [Logger] = []
+
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("several-accounts-" + UUID().uuidString)
+    var shared: StartShared!
+
+    func offlineHost() -> OpenAccounts.Host {
+        let network = OfflineAccount.network()
+        let open = { [manager = shared.accountManager, root = folder.path] (entry: AccountEntry) in
+            accountWithId(accountManager: manager, networkArguments: network, id: entry.id, encryptionParameters: OfflineAccount.encryption, supplementary: true, isSupportUser: false, rootPath: root,
+                          beginWithTestingEnvironment: entry.isTesting, backupData: nil, auxiliaryMethods: telegramAccountAuxiliaryMethods)
+        }
+        return OpenAccounts.Host(open: open, openSignIn: open, setup: { _ in }, cleanup: { .complete() }, signsInToTest: true)
     }
 
     fileprivate func person(_ id: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)) }

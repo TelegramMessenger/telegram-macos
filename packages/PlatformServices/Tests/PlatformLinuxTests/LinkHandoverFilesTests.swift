@@ -72,8 +72,8 @@ final class LinkHandoverFilesTests: XCTestCase {
 
     func testAMessageOfFilesThatIsNotRightIsNotTakenAndNotAnswered() throws {
         let copy = try listen(), head = Array(PlatformShareMessage.head.utf8)
-        for bytes in [head + [0] + Array("tg://resolve?domain=a".utf8), head + [0] + Array("relative".utf8), head + [0, 0x2F, 0], head + [0, 0x2F, 0xFF]] {
-            let client = try raw(bytes)
+        for tail: [UInt8] in [Array("\0tg://resolve?domain=a".utf8), Array("\0relative".utf8), [0, 0x2F, 0], [0, 0x2F, 0xFF]] {
+            let client = try raw(head + tail)
             XCTAssertThrowsError(try client.read(upTo: 1, for: 3))
         }
         XCTAssertEqual(files, [])

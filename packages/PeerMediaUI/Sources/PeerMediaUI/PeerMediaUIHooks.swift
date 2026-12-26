@@ -1,58 +1,16 @@
 import AppAnalytics
+import ChatCore
 import Foundation
-import LoomUI
 import PlatformServices
 import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
-import TelegramMedia
 import ChatModeTypes
 import ChatHistoryModel
 import LoomCore
 import InputDataUI
-
-public struct PeerMediaChatSelectionState: Equatable {
-    public let selectedIds: Set<MessageId>
-    public init(selectedIds: Set<MessageId>) { self.selectedIds = selectedIds }
-}
-
-public struct PeerMediaChatPresentation {
-    public let peer: Peer?
-    public let cachedData: CachedPeerData?
-    public let isSelecting: Bool
-    public let selectionState: PeerMediaChatSelectionState?
-
-    public init(peer: Peer?, cachedData: CachedPeerData?, isSelecting: Bool, selectionState: PeerMediaChatSelectionState?) {
-        self.peer = peer
-        self.cachedData = cachedData
-        self.isSelecting = isSelecting
-        self.selectionState = selectionState
-    }
-
-    public func isSelectedMessageId(_ id: MessageId) -> Bool {
-        selectionState?.selectedIds.contains(id) ?? false
-    }
-}
-
-public protocol PeerMediaChatInteraction: AnyObject, MessagePermissionSource {
-    var peerId: PeerId { get }
-    var chatLocation: ChatLocation { get }
-    var presentation: PeerMediaChatPresentation { get }
-    var presentationUpdates: Signal<PeerMediaChatPresentation, NoError> { get }
-    var selectionUpdates: Signal<PeerMediaChatSelectionState?, NoError> { get }
-    func toggleSelectedMessage(_ id: MessageId)
-    func setSelectedMessage(_ id: MessageId, selected: Bool)
-    func forwardMessages(_ messages: [Message])
-    func deleteMessages(_ messageIds: [MessageId])
-    func focusMessageId(_ messageId: MessageId, state: TableScrollState)
-    func inlineAudioPlayer(_ controller: APController)
-    func openInfo(_ peerId: PeerId, _ toChat: Bool, _ postId: MessageId?, _ action: ChatInitialAction?)
-    func applyProxy(_ settings: ProxyServerSettings)
-    func showPreviewSender(_ urls: [URL], _ asMedia: Bool)
-    func sendMedias(_ medias: [Media], caption: String, silent: Bool)
-}
 
 public protocol PeerMediaChatRowsHost: AnyObject {
     var referencePresentation: TelegramPresentationTheme? { get set }
@@ -104,7 +62,7 @@ final class PeerMediaTab: LoomBoundLibrary {
         } else if arguments.id == "peermedia.savedmessages" {
             let history = SavedMessagesHistory(context: context, peerId: peerId, isEmbeddedInProfile: embedded, profileTheme: theme, analyticsContext: origin)
             configuration = history.driver.configuration(search: history.search)
-        } else if let interaction: any PeerMediaChatInteraction = arguments.native("interaction"), let tags: MessageTags = arguments.native("tags") {
+        } else if let interaction: ChatInteraction = arguments.native("interaction"), let tags: MessageTags = arguments.native("tags") {
             if let page: PeerMediaPhotosPage = arguments.native("page") {
                 configuration = photosTab(context, interaction, arguments.native("thread"), peerId, tags, embedded, page, theme)
             } else {

@@ -19,7 +19,36 @@ import TelegramScreenBackend
 import ThemeTestSupport
 import XCTest
 
-final class AccountPagesTests: XCTestCase {
+class AccountPageTestCase: XCTestCase {
+    static func wait(until isReady: () -> Bool) -> Bool {
+        let limit = Date(timeIntervalSinceNow: 60)
+        while !isReady() {
+            guard Date() < limit else { return false }
+            LoomNavigation.LoomHostMotion.advance(to: LoomNavigation.LoomHostMotion.now() + 1)
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+        }
+        return true
+    }
+
+    func value<T>(_ signal: Signal<T, NoError>) -> T? {
+        var value: T?
+        let work = (signal |> take(1) |> deliverOnMainQueue).start(next: { value = $0 })
+        defer { work.dispose() }
+        _ = Self.wait { value != nil }
+        return value
+    }
+
+    func press(_ id: String, in page: LoomScreenController) throws {
+        let view = try XCTUnwrap(page.loomView)
+        XCTAssertTrue(Self.wait { view.element(id: id) != nil })
+        let row = try XCTUnwrap(view.element(id: id))
+        var target = row.style.onTap == nil ? nil : row
+        row.forEachDescendant { if target == nil, $0.style.onTap != nil { target = $0 } }
+        view.runtime.perform(action: try XCTUnwrap(target?.style.onTap), on: target)
+    }
+}
+
+final class AccountPagesTests: AccountPageTestCase {
     private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
     private static let me = peerId(Namespaces.Peer.CloudUser, 7_770_001), alice = peerId(Namespaces.Peer.CloudUser, 7_770_002), bob = peerId(Namespaces.Peer.CloudUser, 7_770_003)
     private static let group = peerId(Namespaces.Peer.CloudGroup, 7_770_100), channel = peerId(Namespaces.Peer.CloudChannel, 7_770_200), town = peerId(Namespaces.Peer.CloudChannel, 7_770_300)
@@ -60,24 +89,6 @@ final class AccountPagesTests: XCTestCase {
         if let start = Self.start { LoomModals.closeAll(in: start.window) }
     }
 
-    private static func wait(until isReady: () -> Bool) -> Bool {
-        let limit = Date(timeIntervalSinceNow: 60)
-        while !isReady() {
-            guard Date() < limit else { return false }
-            LoomNavigation.LoomHostMotion.advance(to: LoomNavigation.LoomHostMotion.now() + 1)
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
-        }
-        return true
-    }
-
-    private func value<T>(_ signal: Signal<T, NoError>) -> T? {
-        var value: T?
-        let work = (signal |> take(1) |> deliverOnMainQueue).start(next: { value = $0 })
-        defer { work.dispose() }
-        _ = Self.wait { value != nil }
-        return value
-    }
-
     private func finish<T>(_ signal: Signal<T, NoError>) {
         var isFinished = false
         let work = (signal |> deliverOnMainQueue).start(completed: { isFinished = true })
@@ -107,15 +118,6 @@ final class AccountPagesTests: XCTestCase {
             return page != nil
         }
         return try XCTUnwrap(page, "\(id): \(Self.problem)")
-    }
-
-    private func press(_ id: String, in page: LoomScreenController) throws {
-        let view = try XCTUnwrap(page.loomView)
-        XCTAssertTrue(Self.wait { view.element(id: id) != nil })
-        let row = try XCTUnwrap(view.element(id: id))
-        var target = row.style.onTap == nil ? nil : row
-        row.forEachDescendant { if target == nil, $0.style.onTap != nil { target = $0 } }
-        view.runtime.perform(action: try XCTUnwrap(target?.style.onTap), on: target)
     }
 
     private func text(_ id: PeerId) -> String { String(id.toInt64()) }

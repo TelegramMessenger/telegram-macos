@@ -1,8 +1,7 @@
-import EncryptionProvider
+import AccountTestSupport
 import Foundation
 import LoomCore
 import LoomTelegramAPI
-import NetworkPrimitives
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -12,28 +11,6 @@ import TelegramCore
 import XCTest
 
 final class WalletBackendTests: XCTestCase {
-    private final class SilentServer: NetworkEngineFactory, NetworkEngine, NetworkEngineSession, NetworkEngineRequestService {
-        let kind: NetworkEngineKind = .rust
-        let datacenterId = 2
-        var requestService: NetworkEngineRequestService { self }
-        func makeEngine(context: MTContext) -> NetworkEngine { self }
-        func makeSession(datacenterId: Int, role: NetworkEngineSessionRole, usageCalculationInfo: MTNetworkUsageCalculationInfo?, delegate: NetworkEngineSessionDelegate?) -> NetworkEngineSession { self }
-        func setPaused(_ paused: Bool) {}
-        func setOnline(_ online: Bool) {}
-        func awaitLaunchLead() {}
-        func addUpdateSink(_ sink: NetworkEngineUpdateSink) {}
-        func stop() {}
-        func add(_ request: NetworkEngineRequest) -> Disposable { EmptyDisposable }
-    }
-
-    private static let environment: Logger = {
-        let logger = Logger(rootPath: "", basePath: "")
-        (logger.logToFile, logger.logToConsole) = (false, false)
-        Logger.setSharedLogger(logger)
-        initializeAccountManagement()
-        return logger
-    }()
-
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     private var backend: LoomAppDataAccountBackend!
     private var wallet: WalletContext!
@@ -43,8 +20,7 @@ final class WalletBackendTests: XCTestCase {
     private var stakingAnswers: [[Value]] = []
 
     override func setUpWithError() throws {
-        _ = Self.environment
-        let engine = TelegramEngine(account: try account())
+        let engine = TelegramEngine(account: try OfflineAccount.open(at: root.path).account)
         let visibility = LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false) { _ in true }
         var hooks = LoomAppDataAccountHooks(visibility: .single(visibility))
         hooks.hostObject = { [unowned self] name, _ in name == "walletDestination" ? destination : nil }
@@ -62,30 +38,6 @@ final class WalletBackendTests: XCTestCase {
         AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
         Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
         super.tearDown()
-    }
-
-    private func account() throws -> Account {
-        let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root.path + "/accounts", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
-                                                                  accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: .init(data: Data(repeating: 7, count: 32))!, salt: .init(data: Data(repeating: 9, count: 16))!)
-        let network = NetworkInitializationArguments(apiId: 1, apiHash: "", languagesCategory: "macos", appVersion: "TelegramWalletBackendTests", voipMaxLayer: 92, voipVersions: [], appData: .single(nil),
-                                                     externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in .complete() }, autolockDeadine: .single(nil),
-                                                     encryptionProvider: PortableEncryptionProvider(), deviceModelName: nil, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: SilentServer())
-        let methods = AccountAuxiliaryMethods(fetchResource: { _, _, _, _ in nil }, fetchResourceMediaReferenceHash: { _ in .single(nil) }, prepareSecretThumbnailData: { _ in nil }, backgroundUpload: { _, _, _ in .single(nil) })
-        let login = AccountBackupData(masterDatacenterId: 2, peerId: 1, masterDatacenterKey: Data(repeating: 0, count: 256), masterDatacenterKeyId: 1, notificationEncryptionKeyId: nil, notificationEncryptionKey: nil, additionalDatacenterKeys: [:])
-        var opened: Account?
-        let disposable = (manager.transaction { $0.createAuth([.environment(AccountEnvironmentAttribute(environment: .test))]) } |> mapToSignal { [root] record -> Signal<AccountResult, NoError> in
-            guard let record else { return .complete() }
-            return accountWithId(accountManager: manager, networkArguments: network, id: record.id, encryptionParameters: encryption, supplementary: false, isSupportUser: false, rootPath: root.path,
-                                 beginWithTestingEnvironment: true, backupData: login, auxiliaryMethods: methods, shouldKeepAutoConnection: false)
-        } |> mapToSignal { result -> Signal<Account, NoError> in
-            guard case let .authorized(account) = result else { return .complete() }
-            let media = account.postbox.mediaBox
-            return combineLatest(media.storageBox.totalSize(), media.cacheStorageBox.totalSize()) |> map { _ in account }
-        } |> take(1) |> deliverOnMainQueue).start(next: { opened = $0 })
-        defer { disposable.dispose() }
-        try wait { opened != nil }
-        return try XCTUnwrap(opened)
     }
 
     private func wait(line: UInt = #line, until isDone: () -> Bool) throws {

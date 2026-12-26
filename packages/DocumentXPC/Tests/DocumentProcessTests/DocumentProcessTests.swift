@@ -15,49 +15,17 @@ import XCTest
 @testable import DocumentRecognitionService
 #endif
 
-private final class RecordingBackend: IsolatedBackend {
-    private let lock = NSLock()
-    private var frames: [Data] = []
-    private var started = 0
-
-    var launches: Int { lock.withLock { started } }
-    func sent(_ text: String) -> Int { lock.withLock { frames.filter { $0.range(of: Data(text.utf8)) != nil }.count } }
-
-    func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
-        let link = try ProcessIsolatedBackend(directory: DocumentProcessTests.programs).launch(helper, events: events)
-        lock.withLock { started += 1 }
-        return Connection(link) { [self] frame in lock.withLock { frames.append(frame) } }
-    }
-
-    private final class Connection: IsolatedConnection {
-        private let link: IsolatedConnection
-        private let record: (Data) -> Void
-
-        init(_ link: IsolatedConnection, record: @escaping (Data) -> Void) {
-            self.link = link
-            self.record = record
-        }
-
-        func send(_ frame: Data) {
-            record(frame)
-            link.send(frame)
-        }
-
-        func terminate() { link.terminate() }
-    }
-}
-
 final class DocumentProcessTests: XCTestCase {
     #if os(Windows)
-    fileprivate static let programs = try! IsolatedHelperFolder.make(Dictionary(uniqueKeysWithValues: IsolatedHelper.documentHelpers.map { ($0.name, $0.name) }), files: Array(resources))
+    private static let programs = try! IsolatedHelperFolder.make(Dictionary(uniqueKeysWithValues: IsolatedHelper.documentHelpers.map { ($0.name, $0.name) }), files: Array(resources))
     private static let resources = Set(IsolatedHelper.documentHelpers.flatMap { $0.files(in: URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()) })
 
     override class func tearDown() { IsolatedHelperFolder.remove(programs) }
     #else
-    fileprivate static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     #endif
     private static let card = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Иванов;Иван;;;\r\nFN:Иван Иванов\r\nTEL;TYPE=CELL:+14155552671\r\nEMAIL:ivan@example.org\r\nBDAY:1985-04-12\r\nEND:VCARD\r\n".utf8)
-    private let backend = RecordingBackend()
+    private let backend = RecordingBackend(ProcessIsolatedBackend(directory: DocumentProcessTests.programs))
     private var scratch = URL(fileURLWithPath: "")
     private var earlier: Set<HelperProcesses.ID> = []
 
@@ -1012,40 +980,6 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertNil(answer { client.importSanitizedText(data: Data("{\\rtf1 text}".utf8), format: .rtfd, completion: $0) } as DocumentAttributedText?)
         XCTAssertNil(poison)
         XCTAssertNotNil(html(client, "<p>next</p>"))
-    }
-
-    private func makePDF(pages: [(width: Int, height: Int, rgb: String)], encrypted: Bool = false) -> Data {
-        var body = Data("%PDF-1.4\n".utf8)
-        var offsets = [0]
-        func appendObject(_ content: String) {
-            offsets.append(body.count)
-            body.append(Data("\(offsets.count - 1) 0 obj\n\(content)\nendobj\n".utf8))
-        }
-        let kids = (0 ..< pages.count).map { "\(3 + $0 * 2) 0 R" }.joined(separator: " ")
-        appendObject("<< /Type /Catalog /Pages 2 0 R >>")
-        appendObject("<< /Type /Pages /Kids [\(kids)] /Count \(pages.count) >>")
-        for (index, page) in pages.enumerated() {
-            let stream = "\(page.rgb) rg 0 0 \(page.width) \(page.height) re f"
-            let contentNumber = 4 + index * 2
-            appendObject("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 \(page.width) \(page.height)] /Contents \(contentNumber) 0 R >>")
-            appendObject("<< /Length \(stream.utf8.count) >>\nstream\n\(stream)\nendstream")
-        }
-        let encryptClause: String
-        if encrypted {
-            let encryptNumber = offsets.count
-            let padding = String(repeating: "0", count: 32)
-            appendObject("<< /Filter /Standard /V 1 /R 2 /O (\(padding)) /U (\(padding)) /P -4 >>")
-            encryptClause = " /Encrypt \(encryptNumber) 0 R"
-        } else {
-            encryptClause = ""
-        }
-        let xrefOffset = body.count
-        body.append(Data("xref\n0 \(offsets.count)\n0000000000 65535 f \n".utf8))
-        for offset in offsets.dropFirst() {
-            body.append(Data(String(format: "%010d 00000 n \n", offset).utf8))
-        }
-        body.append(Data("trailer\n<< /Size \(offsets.count) /Root 1 0 R\(encryptClause) >>\nstartxref\n\(xrefOffset)\n%%EOF\n".utf8))
-        return body
     }
 
     private func assertColor(_ actual: [UInt8], equals expected: [UInt8], tolerance: Int = 2, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {

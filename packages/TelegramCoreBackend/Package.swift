@@ -97,7 +97,7 @@ let package = Package(
         .testTarget(
             name: "TelegramEngineBackendTests",
             dependencies: [
-                "TelegramEngineBackend",
+                "TelegramEngineBackend", .product(name: "AccountTestSupport", package: "TelegramContext"),
                 .product(name: "HiddenChats", package: "HiddenChats"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
@@ -144,8 +144,7 @@ if portableOnly {
         .target(name: "TelegramEngineBackend", dependencies: portableDependencies + [.product(name: "HiddenChats", package: "HiddenChats")]),
         .target(name: "TelegramScreenBackend", dependencies: ["TelegramEngineBackend", .product(name: "HiddenChats", package: "HiddenChats")] + screenDependencies),
         .testTarget(name: "TelegramEngineBackendTests", dependencies: [
-            "TelegramEngineBackend",
-            .product(name: "EncryptionProvider", package: "TelegramEngine"),
+            "TelegramEngineBackend", .product(name: "AccountTestSupport", package: "TelegramContext"),
             .product(name: "HiddenChats", package: "HiddenChats"),
             .product(name: "LoomUI", package: "Loom"),
         ] + securityKeys + portableDependencies),
@@ -159,7 +158,7 @@ if portableOnly {
         package.products.append(.library(name: "TelegramWalletBackend", targets: ["TelegramWalletBackend"]))
         package.targets += [
             .target(name: "TelegramWalletBackend", dependencies: ["TelegramEngineBackend"] + walletDependencies),
-            .testTarget(name: "TelegramWalletBackendTests", dependencies: ["TelegramWalletBackend", .product(name: "EncryptionProvider", package: "TelegramEngine")] + walletDependencies),
+            .testTarget(name: "TelegramWalletBackendTests", dependencies: ["TelegramWalletBackend", .product(name: "AccountTestSupport", package: "TelegramContext")] + walletDependencies),
         ]
     }
 }

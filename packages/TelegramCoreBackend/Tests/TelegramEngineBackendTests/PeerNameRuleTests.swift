@@ -6,7 +6,7 @@ import XCTest
 @testable import TelegramEngineBackend
 
 final class PeerNameRuleTests: XCTestCase {
-    private let records = LoomAppDataRecords(accountPeerId: PeerId(1), avatarName: { "peer:\($0.toInt64())" })
+    private let records = LoomAppDataRecords(accountPeerId: PeerId(1))
 
     private func user(_ first: String?, _ last: String?, phone: String? = nil, id: Int64 = 7) -> TelegramUser {
         TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: first, lastName: last,

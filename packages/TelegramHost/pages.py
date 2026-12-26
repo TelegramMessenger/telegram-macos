@@ -324,9 +324,23 @@ def clicks(program, pages, jobs, limit):
     return "Page\tControl\tAnswer\n" + "".join("\t".join(" ".join(field.split()) for field in row) + "\n" for row in sorted(rows))
 
 
+def default_program():
+    folder = PACKAGE / ".build"
+    if platform.system() != "Windows":
+        return folder / "debug/Telegram"
+    program = folder / "debug/Telegram.exe"
+    if program.is_file():
+        return program
+    machine = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "aarch64", "aarch64": "aarch64"}.get(platform.machine().lower())
+    candidates = [file for file in folder.glob("*-windows-msvc/debug/Telegram.exe") if file.is_file()]
+    if len(candidates) == 1 and candidates[0].parents[1].name.split("-")[0] == machine:
+        return candidates[0]
+    sys.exit(f"No unique Debug Telegram.exe for this Windows architecture in {folder}. Pass --program with the path printed by build.py.")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Opens every page of Telegram for Linux or Windows with the sample account and writes a table of what doesn't answer.")
-    parser.add_argument("--program", type=Path, default=PACKAGE / ".build/debug" / ("Telegram.exe" if platform.system() == "Windows" else "Telegram"), help="the Debug program that build.py made")
+    parser.add_argument("--program", type=Path, help="the Debug program that build.py made")
     parser.add_argument("--output", type=Path, help="the file for the table (default: the terminal)")
     parser.add_argument("--limit", type=float, default=30, help="seconds until a page counts as hanging")
     parser.add_argument("--jobs", type=int, default=4, help="programs at the same time for each appearance")
@@ -335,7 +349,7 @@ def main():
     options = parser.parse_args()
     if options.jobs < 1 or options.limit <= 0:
         parser.error("--jobs and --limit must be positive")
-    program = options.program.resolve()
+    program = (options.program or default_program()).resolve()
     pages = registry(program.parent)
     sources = {name: file.read_text(encoding="utf-8") for name, file in documents().items() if name in pages}
     if options.only:

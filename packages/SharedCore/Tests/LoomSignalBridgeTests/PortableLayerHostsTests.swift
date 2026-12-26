@@ -209,6 +209,24 @@ final class PortableLayerHostsTests: XCTestCase {
         XCTAssertEqual(PlatformImage(LoomImage(pixels, size: .zero)), .empty)
     }
 
+    func testTheDraggedPictureFollowsThePointer() throws {
+        let window = makeWindow(), view = LoomView(document: try LoomCompiler.compile("Rect()"), frame: CGRect(x: 10, y: 5, width: 150, height: 90), trust: .app), size = CGSize(width: 20, height: 16)
+        window.root.addSubview(view)
+        var ended: CGRect?
+        let drag = Hosts.current.dragToken("chat", PlatformPasteboardType("chat"), from: view, owner: view, event: event(.mouseDown, at: CGPoint(x: 20, y: 15), in: window), frame: CGRect(origin: CGPoint(x: 4, y: 6), size: size),
+                                           image: image(20, 16), size: size, moved: { _ in }, ended: { ended = $1 })
+        let picture = try XCTUnwrap(window.root.subviews.last as? LoomLayerView)
+        for (kind, x, y) in [(PlatformEventKind.mouseDragged, 21, 15), (.mouseDragged, 90, 60)] {
+            window.sendEvent(event(kind, at: CGPoint(x: x, y: y), in: window))
+            XCTAssertEqual(picture.frame, CGRect(origin: CGPoint(x: x - 6, y: y - 4), size: size))
+            XCTAssertEqual(picture.hosted.frame, CGRect(origin: .zero, size: size))
+        }
+        window.sendEvent(event(.mouseUp, at: CGPoint(x: 90, y: 60), in: window))
+        XCTAssertNil(picture.superview)
+        XCTAssertEqual(ended, CGRect(origin: CGPoint(x: 114, y: 96), size: size))
+        XCTAssertNotNil(drag)
+    }
+
     func testOpenMenusReportTheirScreenFrames() throws {
         let window = makeWindow()
         XCTAssertEqual(window.openMenuFrames, [])

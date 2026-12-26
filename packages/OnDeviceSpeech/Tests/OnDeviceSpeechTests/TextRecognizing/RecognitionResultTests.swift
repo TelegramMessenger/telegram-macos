@@ -1,3 +1,4 @@
+import AccountTestSupport
 import DocumentXPC
 import Foundation
 import PlatformServices
@@ -125,14 +126,9 @@ final class RecognitionResultTests: XCTestCase {
     }
 
     func testCodesFoundWithoutTextAreNotStoredAndAnEarlierAnswerIsUsed() throws {
-        initializeAccountManagement()
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("recognition-" + UUID().uuidString)
         defer { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: folder) } }
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: try XCTUnwrap(.init(data: Data(repeating: 7, count: 32))), salt: try XCTUnwrap(.init(data: Data(repeating: 9, count: 16))))
-        let postbox = try read(openPostbox(basePath: folder.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0,
-                                           isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
-            |> mapToSignal { opened -> Signal<Postbox, NoError> in if case let .postbox(postbox) = opened { return .single(postbox) } else { return .complete() } })
-        defer { for storage in [postbox.mediaBox.storageBox, postbox.mediaBox.cacheStorageBox] { _ = try? read(storage.totalSize()) } }
+        let postbox = try OfflineAccount.database(at: folder.path)
         let code = observation(.qr, "t.me/durov")
 
         XCTAssertEqual(recognize(postbox: postbox, answers: [.qr: [code]]).asked, [.textAndQR, .qr])

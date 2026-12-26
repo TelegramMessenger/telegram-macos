@@ -1,3 +1,4 @@
+import AccountTestSupport
 @testable import AppWiring
 import ChatListUI
 import Foundation
@@ -43,7 +44,7 @@ final class ChatWindowsTests: WiringTestCase {
 
     private func open(accounts count: Int) throws {
         for number in 0 ..< count {
-            let context = number == 0 ? try account() : WiredAccount(try OfflineAccount.open(at: folder().path, in: self), window: window, environment: environment, navigation: navigation)
+            let context = number == 0 ? try account() : WiredAccount(try OfflineAccount.open(at: folder().path), window: window, environment: environment, navigation: navigation)
             if number > 0 { addTeardownBlock { context.cleanup() } }
             parents.append(context)
             let shared = context.sharedContext, account = context.account

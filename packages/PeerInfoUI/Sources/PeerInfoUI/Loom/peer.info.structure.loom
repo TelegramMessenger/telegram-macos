@@ -1,4 +1,5 @@
 import text
+import counts from "telegram:counts"
 import rights from "telegram:rights"
 import "./peer.info.identity.loom"
 import "./peer.info.action-order.loom"
@@ -105,8 +106,8 @@ func profileActions(d) {
     return withFooter("actions", rows, !d.reaction && !d.selfPeer && d.verified ? ["verified"] : [])
 }
 
-func agentProfileRows(a) = a.items == nil && !a.failed ? [["id": "loading", "title": l10n("Agent.ProfileRow.LoadingProviders")]]
-    : a.failed ? [["id": "retry", "title": l10n("Agent.ProfileRow.LoadFailed")]]
+func agentProfileRows(a) = a.items == nil && !a.failed ? [["id": "loading", "loading": true, "enabled": false, "title": l10n("Agent.ProfileRow.LoadingProviders")]]
+    : a.failed ? [["id": "retry", "tone": "accent", "title": l10n("Agent.ProfileRow.LoadFailed")]]
     : count(a.items) == 0 ? [] : agentConnectionRows(a)
 
 func agentConnectionRows(a) {
@@ -121,7 +122,7 @@ func agentConnectionRows(a) {
     let canAdd = any(a.providers ?? [], p => !contains(a.items, p.id))
     return rows + (configured ? [["id": "model", "title": l10n("Agent.ProfileRow.Model"), "detail": model]] : [])
         + (configured && a.supportsEffort ? [["id": "effort", "title": l10n("Agent.ProfileRow.ReasoningEffort"), "detail": l10n(titles[effort])]] : [])
-        + (canAdd ? [["id": "add", "title": l10n("Agent.ProfileRow.AddAnotherProvider")]] : [])
+        + (canAdd ? [["id": "add", "tone": "accent", "icon": "provider", "title": l10n("Agent.ProfileRow.AddAnotherProvider")]] : [])
         + [["id": "info", "title": l10n("Agent.ProfileRow.DeleteProviderHint")]]
 }
 
@@ -190,10 +191,11 @@ let profileRowOrder = [
     "about": 123, "agentAbout": 123, "bio": 124, "notes": 125, "peerId": 126, "launch": 127, "privacy": 127
 ]
 
-func profileRow(key, position, index, action) {
-    let id = profileRowID[str(key)] ?? (200 + key)
-    return ["key": str(key), "position": position, "section": index, "action": action,
-        "id": id, "order": index * 1000 + (profileRowOrder[str(key)] ?? id)]
+func profileRow(key, position, index, action, d) {
+    let name = str(key)
+    let id = profileRowID[name] ?? (200 + key)
+    return ["key": name, "position": position, "section": index, "action": action, "role": d == nil ? nil : userRowText(name, d),
+        "id": id, "order": index * 1000 + (profileRowOrder[name] ?? id)]
 }
 
 func profileGap(index) {
@@ -201,16 +203,32 @@ func profileGap(index) {
     return ["rows": [["key": "gap", "id": id, "order": id, "section": index, "position": "legacy", "action": "gap"]]]
 }
 
-func profileSectionRows(group, index) {
+func profileSectionRows(group, index, d) {
     let n = count(group.rows)
     let edit = group.kind == "edit"
-    let heading = group.heading == nil ? [] : [profileRow(group.heading, "heading", index, nil)]
-    let body = map(range(n), i => profileRow(group.rows[i], profilePosition(i, n), index, edit && group.rows[i] != "editNotes" ? "row" : nil))
-    let footers = map(group.footers ?? [], key => profileRow(key, "footer", index, edit ? "standaloneFooter" : nil))
+    let heading = group.heading == nil ? [] : [profileRow(group.heading, "heading", index, nil, d)]
+    let body = map(range(n), i => profileRow(group.rows[i], profilePosition(i, n), index, edit && group.rows[i] != "editNotes" ? "row" : nil, d))
+    let footers = map(group.footers ?? [], key => profileRow(key, "footer", index, edit ? "standaloneFooter" : nil, d))
     let block = group.kind == "names" || edit ? nil : group.kind == "actions" ? 1000 + index : index
     let gap = index == 0 ? [] : [profileGap(index - 1)]
     return gap + [["id": block, "card": group.kind == "card", "rows": heading + body + footers]]
 }
+
+func affiliateTerms(d) {
+    let months = d.programMonths
+    let term = months == nil ? l10n("AffiliateProgram.DurationLifetime")
+        : months < 12 ? l10nPlural("Timer.Months", months) : l10nPlural("Timer.Years", floor(months / 12))
+    let whole = floor(d.commission / 10)
+    let tenth = d.commission - whole * 10
+    return str(whole) + (tenth == 0 ? "" : "." + str(tenth)) + "%, " + term
+}
+
+func blockTitle(d) = l10n(d.bot ? (d.blocked ? "PeerInfo.RestartBot" : "PeerInfo.StopBot") : d.blocked ? "PeerInfo.UnblockUser" : "PeerInfo.BlockUser")
+
+func warningRoles(scam, fake) = [
+    "scam": ["title": l10n("PeerInfo.scam"), "text": scam, "copy": l10n("Text.Copy")],
+    "fake": ["title": l10n("PeerInfo.fake"), "text": fake, "copy": l10n("Text.Copy")]
+]
 
 let userRowRoles = [
     "resetPhoto": ["peerStyle": "resetPhoto", "height": 42],
@@ -220,23 +238,80 @@ let userRowRoles = [
     "notes": ["kind": "notes"], "peerId": ["kind": "peerId"], "verified": ["verification": true]
 ]
 
+let userRowLabels = [
+    "phone": ["title": "PeerInfo.Phone", "copy": "Text.CopyLabel_PhoneNumber"],
+    "hiddenPhone": ["title": "PeerInfo.Phone", "copy": "Text.CopyLabel_PhoneNumber", "text": "NewContact.Phone.Hidden"],
+    "bio": ["title": "PeerInfo.bio", "copy": "Text.CopyLabel_Bio"],
+    "birthday": ["title": "PeerInfo.birthday", "copy": "Context.Copy"],
+    "notes": ["title": "PeerInfo.NotesLabel", "copy": "PeerInfo.NotesCopy", "text": "PeerInfo.NotesDescription"],
+    "location": ["title": "PeerInfo.Business.Location", "copy": "Text.Copy"],
+    "scam": ["title": "PeerInfo.scam", "copy": "Text.Copy", "text": "PeerInfo.ScamWarning"],
+    "fake": ["title": "PeerInfo.fake", "copy": "Text.Copy", "text": "PeerInfo.FakeWarning"],
+    "addContact": ["title": "PeerInfo.AddContact", "tone": "accent"],
+    "encryption": ["title": "PeerInfo.EncryptionKey"],
+    "reportReaction": ["title": "PeerInfo.ReportReaction", "tone": "destructive"],
+    "about": ["title": "PeerInfo.about", "copy": "Text.CopyLabel_About"],
+    "agentAbout": ["title": "PeerInfo.about", "copy": "Text.CopyLabel_About"],
+    "manager": ["title": "UserInfo.ManagedBotCreatedBy"],
+    "inviter": ["title": "UserInfo.Entries.InvitedBy", "missing": "UserInfo.Entries.Unavailable"],
+    "owner": ["title": "UserInfo.Entries.CurrentBotOwner", "missing": "UserInfo.Entries.Unavailable"],
+    "invite": ["title": "UserInfo.Entries.InviteToBot", "tone": "accent", "icon": "addTo"],
+    "group": ["title": "PeerInfo.BotAddTo", "tone": "accent"],
+    "groupInfo": ["title": "PeerInfo.BotAddTo.Info"],
+    "addCommunity": ["title": "UserInfo.AddBotToCommunity", "tone": "accent", "icon": "addTo"],
+    "communityInfo": ["title": "UserInfo.AddBotToCommunityInfo"],
+    "removeCommunity": ["title": "UserInfo.RemoveBotFromCommunityButton", "tone": "destructive"],
+    "affiliate": ["title": "PeerInfo.BotAffiliate"],
+    "stars": ["title": "PeerInfo.BotEdit.StarsBalance_New", "icon": "stars"],
+    "ton": ["title": "PeerInfo.BotEdit.TonBalance", "icon": "ton"],
+    "permissions": ["title": "PeerInfo.BotPermissions.Header"],
+    "emoji": ["title": "PeerInfo.BotPermissions.Status", "icon": "emojiStatus"],
+    "geo": ["title": "PeerInfo.BotPermissions.Geo", "icon": "geo"]
+]
+
+let userRowFacts = ["phone": 1, "about": 2, "agentAbout": 2, "affiliate": 3, "stars": 4, "ton": 5, "emoji": 6, "geo": 7, "manager": 8, "warning": 9, "block": 10, "launch": 11, "privacy": 12]
+
+func userRowText(key, d) {
+    let label = userRowLabels[key]
+    let fact = userRowFacts[key]
+    return fact != nil ? userRowFact(fact, label, d) : label == nil ? nil
+        : label.copy != nil ? ["title": l10n(label.title), "copy": l10n(label.copy), "text": label.text == nil ? nil : l10n(label.text)]
+        : ["title": l10n(label.title), "tone": label.tone, "icon": label.icon, "missing": label.missing == nil ? nil : l10n(label.missing)]
+}
+
+func userRowFact(kind, label, d) = kind == 1 ? ["title": startsWith(d.phone ?? "", "888") ? l10n("PeerInfo.AnonymousPhone") : l10n(label.title), "copy": l10n(label.copy)]
+    : kind == 2 ? ["title": l10n(label.title), "copy": l10n(label.copy), "launch": d.agentSetup ? l10n("UserInfo.Entries.AddAPIKey") : nil,
+        "text": (d.about ?? "") == "" ? l10n("UserInfo.Entries.ChatbotSetup") : d.about]
+    : kind == 3 ? ["title": l10n(label.title), "icon": d.editing ? nil : "affiliate", "detail": d.commission == nil ? l10n("AffiliateProgram.Off") : affiliateTerms(d)]
+    : kind == 4 ? ["title": l10n(label.title), "icon": label.icon, "amount": starsAmount(d.starsBalance ?? 0)]
+    : kind == 5 ? ["title": l10n(label.title), "icon": label.icon, "amount": d.tonBalance]
+    : kind == 6 ? ["title": l10n(label.title), "icon": label.icon, "on": true]
+    : kind == 7 ? ["title": l10n(label.title), "icon": label.icon, "on": d.geo == true]
+    : kind == 8 ? ["title": "</> " + l10n(label.title)]
+    : kind == 9 ? ["text": l10n("PeerInfo.UnofficialClient.Text", d.compactTitle ?? "")]
+    : kind == 10 ? ["title": blockTitle(d), "tone": "destructive"]
+    : kind == 11 ? ["markdown": l10n("BotInfo.LaunchInfo")]
+    : ["markdown": l10n("BotInfo.LaunchInfo.User", d.privacyUrl ?? l10n("BotInfo.LaunchInfo.PrivacyUrl"))]
+
+func starsAmount(stars) = stars == 0 ? "" : counts.grouped(l10nPlural("PeerInfo.BotEdit.StarsCount", stars), stars)
+
 func userEditorRoles(d) {
     let name = d.compactTitle ?? ""
-    let common = [...userRowRoles, "delete": ["title": l10n("PeerInfo.DeleteContact")],
-        "notesInfo": ["title": l10n("PeerInfo.NotesDescription")]]
+    let common = [...userRowRoles, "delete": ["tone": "destructive", "title": l10n("PeerInfo.DeleteContact")],
+        "notesInfo": ["footer": "notesFooter", "title": l10n("PeerInfo.NotesDescription")]]
     return d.editBot ? [...common,
         "botUsername": ["title": l10n("PeerInfo.BotEdit.Username"), "detail": "@" + (d.address ?? "")],
-        "verify": ["title": l10n("PeerInfo.VerifyAccounts")],
-        "intro": ["title": l10n("PeerInfo.BotEdit.Intro"), "command": "intro"],
-        "commands": ["title": l10n("PeerInfo.BotEdit.Commands"), "command": "commands"],
-        "settings": ["title": l10n("PeerInfo.BotEdit.Settings")],
-        "botInfo": ["title": l10n("PeerInfo.BotEdit.Info")]
+        "verify": ["title": l10n("PeerInfo.VerifyAccounts"), "detail": ""],
+        "intro": ["tone": "accent", "title": l10n("PeerInfo.BotEdit.Intro"), "command": "intro"],
+        "commands": ["tone": "accent", "title": l10n("PeerInfo.BotEdit.Commands"), "command": "commands"],
+        "settings": ["tone": "accent", "title": l10n("PeerInfo.BotEdit.Settings")],
+        "botInfo": ["footer": "botFooter", "title": l10n("PeerInfo.BotEdit.Info")]
     ] : [...common,
-        "suggestBirthday": ["title": l10n("PeerInfo.SuggestBirthday")],
-        "setPhoto": ["title": l10n("UserInfo.SetPhoto", name)],
-        "suggestPhoto": ["title": l10n("UserInfo.SuggestPhoto", name), "loading": d.suggesting == true],
-        "photoInfo": ["title": l10n("UserInfo.SetPhoto.BlockInfo", name)],
-        "resetPhoto": [...userRowRoles.resetPhoto, "title": l10n("UserInfo.ResetPhoto")]
+        "suggestBirthday": ["tone": "accent", "title": l10n("PeerInfo.SuggestBirthday")],
+        "setPhoto": ["tone": "accent", "title": l10n("UserInfo.SetPhoto", name)],
+        "suggestPhoto": ["tone": "accent", "title": l10n("UserInfo.SuggestPhoto", name), "loading": d.suggesting == true],
+        "photoInfo": ["footer": "photoFooter", "title": l10n("UserInfo.SetPhoto.BlockInfo", name)],
+        "resetPhoto": [...userRowRoles.resetPhoto, "tone": "accent", "title": l10n("UserInfo.ResetPhoto")]
     ]
 }
 
@@ -246,33 +321,36 @@ func profileContactActions(d) {
 }
 
 func profileContactRoles(d) = [...userRowRoles,
-    "shareContact": ["contactMode": 20, "title": l10n("PeerInfo.ContactActions.Share")],
-    "editContact": ["contactMode": 21, "title": l10n("PeerInfo.ContactActions.Edit")],
-    "delete": ["contactMode": 22, "title": l10n("PeerInfo.ContactActions.Delete")],
-    "block": ["contactMode": d.blocked ? 24 : 23, "title": d.blocked ? l10n("PeerInfo.ContactActions.Unblock") : l10n("PeerInfo.ContactActions.Block")]
+    "shareContact": ["contactMode": 20, "plain": true, "title": l10n("PeerInfo.ContactActions.Share")],
+    "editContact": ["contactMode": 21, "plain": true, "title": l10n("PeerInfo.ContactActions.Edit")],
+    "delete": ["contactMode": 22, "tone": "destructive", "title": l10n("PeerInfo.ContactActions.Delete")],
+    "block": ["contactMode": d.blocked ? 24 : 23, "tone": "destructive", "title": d.blocked ? l10n("PeerInfo.ContactActions.Unblock") : l10n("PeerInfo.ContactActions.Block")]
 ]
 
 func profilePage(d) {
     let widget = d.widget && d.userBot && !d.editing && !d.showsInfo
-    let header = ["rows": [profileRow(widget ? "widget" : "info", "single", 0, nil)]]
+    let header = ["rows": [profileRow(widget ? "widget" : "info", "single", 0, nil, nil)]]
     let agentRows = d.agent ? agentProfileRows(d.connections) : []
     let setup = d.connections.items != nil && count(d.connections.items) == 0
+    let facts = [...d, "agentRows": agentRows, "agentSetup": setup]
     let groups = (d.editing ? [section("names", ["firstName", "lastName"])] : [])
-        + profileSections([...d, "agentRows": agentRows, "agentSetup": setup])
-    let blocks = reduce(range(count(groups)), [header], (out, i) => out + profileSectionRows(groups[i], d.editing ? i : i + 1))
+        + profileSections(facts)
+    let blocks = reduce(range(count(groups)), [header], (out, i) => out + profileSectionRows(groups[i], d.editing ? i : i + 1, facts))
     let index = count(groups) - (d.editing ? 1 : 0)
     let media = d.missing ? nil : profileMedia(d)
     let gap = media != nil && count(last(blocks).rows) == 0 ? [] : [profileGap(index)]
-    let tail = media == nil ? [] : [["rows": [profileRow("media", "single", index + 1, nil)]]]
+    let tail = media == nil ? [] : [["rows": [profileRow("media", "single", index + 1, nil, nil)]]]
     let contacts = d.mediaList == true && d.contact && !d.secret && !d.selfPeer && !d.editing && !d.userBot && !d.missing
-    let commands = contacts ? profileSectionRows(section("actions", profileContactActions(d)), index + 2) : []
+    let commands = contacts ? profileSectionRows(section("actions", profileContactActions(d)), index + 2, facts) : []
     let inputs = !d.editing ? nil : [
         "firstName": ["id": "firstName", "text": d.firstName ?? ""],
         "lastName": ["id": "lastName", "text": d.lastName ?? "", "peer": d.userBot ? "bot" : "user"],
         "editNotes": ["id": "note", "text": d.noteText ?? ""],
         "notesInfo": ["notesFooter": true], "gap": ["height": 16]
     ]
-    return widget ? ["blocks": [header]] : ["roles": d.editing ? userEditorRoles(d) : contacts ? profileContactRoles(d) : d.selfPeer ? [...userRowRoles, "phone": ["field": "phone", "kind": "ownPhone"]] : userRowRoles, "inputs": inputs, "blocks": blocks + (contacts && media == nil ? [] : gap) + tail + commands, "media": media, "agentRows": agentRows,
+    let shown = d.editing ? userEditorRoles(facts) : contacts ? profileContactRoles(facts) : userRowRoles
+    let roles = d.selfPeer && !d.editing ? [...shown, "phone": [...shown.phone, "kind": "ownPhone"]] : shown
+    return widget ? ["blocks": [header]] : ["roles": roles, "inputs": inputs, "blocks": blocks + (contacts && media == nil ? [] : gap) + tail + commands, "media": media, "agentRows": agentRows,
         "setup": setup ? ["id": "info", "title": l10n("Agent.ProfileRow.SubscriptionRequired")] : nil]
 }
 
@@ -442,37 +520,46 @@ func managedEditorRoles(d, p, channel) {
         "requests": ["title": l10n("PeerInfo.MembersRequest"), "badge": editorCount(d.requests)],
         "welcomeMessages": ["title": l10n("WelcomeMessage.Title"), "detail": compact && d.hasWelcome && welcome != "" ? preview : editorSwitch(d.hasWelcome)],
         "color": ["title": l10n("PeerInfo.ChannelAppearance"), "boost": (d.level ?? 0) == 0 ? 1 : nil],
-        "reactions": ["title": l10n("PeerInfo.Reactions")],
-        "aboutFooter": ["title": l10n(channel ? "Channel.DescriptionHolderDescrpiton" : "PeerInfo.SetAboutDescription")],
-        "leave": ["title": compact ? l10n(channel ? "PeerInfo.Manage.DeleteChannel" : "PeerInfo.Manage.DeleteGroup") : l10n(channel ? "PeerInfo.DeleteChannel" : "PeerInfo.DeleteGroup"), "destructive": true]
+        "reactions": ["title": l10n("PeerInfo.Reactions"), "detail": d.reactions ?? ""],
+        "aboutFooter": ["footer": "aboutFooter", "title": l10n(channel ? "Channel.DescriptionHolderDescrpiton" : "PeerInfo.SetAboutDescription")],
+        "leave": ["title": compact ? l10n(channel ? "PeerInfo.Manage.DeleteChannel" : "PeerInfo.Manage.DeleteGroup") : l10n(channel ? "PeerInfo.DeleteChannel" : "PeerInfo.DeleteGroup"), "tone": "destructive"]
     ]
     return channel ? [...shared,
         "link": ["title": l10n(compact ? "PeerInfo.Manage.ChannelType" : "PeerInfo.ChannelType"), "context": l10n((d.address ?? "") == "" ? "Channel.Private" : "Channel.Public")],
         "postSuggestion": ["title": l10n("PeerInfo.DirectMessages.Text"), "detail": editorSwitch(d.linkedMonoforum)],
-        "autotranslate": ["title": l10n(compact ? "PeerInfo.Manage.Translate" : "PeerInfo.AutoTranslateMessages"), "draft": d.fieldLayout == 1],
+        "autotranslate": ["title": l10n(compact ? "PeerInfo.Manage.Translate" : "PeerInfo.AutoTranslateMessages"), "draft": d.fieldLayout == 1,
+            "on": d.translated == true, "enabled": (d.level ?? 0) >= (d.translateLevel ?? 0), "boost": (d.level ?? 0) >= (d.translateLevel ?? 0) ? nil : d.translateLevel],
         "signatures": ["title": l10n(compact ? "PeerInfo.Manage.Sign" : "PeerInfo.SignMessages")],
         "signatureProfiles": ["title": l10n("PeerInfo.SignProfiles")],
         "addToCommunity": ["title": l10n("PeerInfo.AddChannelCommunity")],
-        "removeFromCommunity": ["title": l10n(compact ? "PeerInfo.Manage.RemoveChannel" : "PeerInfo.RemoveChannelCommunity"), "destructive": true],
+        "removeFromCommunity": ["title": l10n(compact ? "PeerInfo.Manage.RemoveChannel" : "PeerInfo.RemoveChannelCommunity"), "tone": "destructive"],
         "administrators": ["title": l10n("PeerInfo.Administrators"), "detail": editorCount(d.adminCount)],
         "members": ["title": l10n("PeerInfo.Subscribers"), "detail": editorCount(d.memberCount)],
         "blocked": ["title": l10n(compact ? "PeerInfo.Manage.Removed" : "PeerInfo.RemovedUsers"), "detail": editorCount(d.blockedCount)],
         "recentActions": ["title": l10n(compact ? "PeerInfo.Manage.Recent" : "PeerInfo.RecentActions")],
         "discussion": ["title": l10n("PeerInfo.Discussion"), "detail": discussion ?? l10n(compact ? "PeerInfo.Manage.AddGroup" : "PeerInfo.Discussion.Add")],
-        "discussionFooter": ["title": l10n("PeerInfo.Discussion.Desc")]
+        "discussionFooter": ["footer": "discussionFooter", "title": l10n("PeerInfo.Discussion.Desc")]
     ] : [...shared,
         "groupType": ["title": l10n(compact ? "PeerInfo.Manage.GroupType" : "PeerInfo.GroupType"), "detail": l10n(d.hasAddress ? "PeerInfo.GroupType.Public" : "PeerInfo.GroupType.Private")],
         "preHistory": ["title": l10n("PeerInfo.PreHistory"), "context": l10n(d.historyVisible ? "PeerInfo.PreHistory.Visible" : "PeerInfo.PreHistory.Hidden")],
-        "topics": ["title": l10n("PeerInfo.Forum")], "forumFooter": ["title": l10n("PeerInfo.Forum.Info")],
+        "topics": ["title": l10n("PeerInfo.Forum"), "detail": "", "enabled": p.topics != "discussion" && p.topics != "participants", "limit": p.topics == "participants" ? p.minimumTopics : nil], "forumFooter": ["footer": "topicsFooter", "title": l10n("PeerInfo.Forum.Info")],
         "linkedChannel": ["title": l10n("PeerInfo.LinkedChannel"), "detail": discussion ?? ""],
         "stickerSet": ["title": l10n("PeerInfo.SetGroupStickersSet"), "detail": d.stickerTitle ?? ""],
         "permissions": ["title": l10n("PeerInfo.Permissions"), "detail": p.permissions ?? ""],
         "blocked": ["title": l10n(compact ? "PeerInfo.Manage.Removed" : "PeerInfo.BlackList"), "detail": editorCount(d.blockedCount)],
         "members": ["title": l10n("PeerInfo.Members"), "detail": str(d.memberCount ?? 0)],
+        "addToCommunity": ["tone": "accent", "title": l10n("GroupInfo.AddGroupToCommunity")],
         "administrators": ["title": l10n("PeerInfo.Administrators"), "detail": d.basic || d.adminCount == nil ? "" : str(d.adminCount)],
         "recentActions": ["title": l10n(compact ? "PeerInfo.Manage.Recent" : "PeerInfo.RecentActions")]
     ]
 }
+
+func managedRowRoles(d) = [
+    "administrators": ["icon": "admins", "title": l10n("PeerInfo.Administrators"), "count": d.adminCount],
+    "members": ["icon": "members", "title": l10n("PeerInfo.Subscribers"), "count": d.memberCount],
+    "blocked": ["icon": "removed", "title": l10n("PeerInfo.RemovedUsers"), "count": d.blockedCount],
+    "recentActions": ["icon": "recent", "title": l10n("PeerInfo.RecentActions")]
+]
 
 func compactEditorRows(p, channel) {
     let available = p.actions + p.admin
@@ -514,17 +601,29 @@ func managedProfile(d, channel) {
         "description": ["id": "about", "text": d.editDescription ?? ""], "aboutFooter": ["infoFooter": kind]
     ]
     let ids = channel ? channelRowID : groupRowID
+    let warnings = !d.scam && !d.fake ? [:] : warningRoles(l10n(channel ? "ChannelInfo.ScamWarning" : "GroupInfo.ScamWarning"), l10n(channel ? "ChannelInfo.FakeWarning" : "GroupInfo.FakeWarning"))
+    let compact = d.editing && d.fieldLayout == 1
     let editor = d.editing ? managedEditorRoles(d, p, channel) : [:]
+    let counters = channel && !compact && p.admin != [] ? managedRowRoles(d) : [:]
     let directoryRoles = !directory ? [:] : [
         "viewChannel": ["contactMode": 27, "title": l10n("Chat.Message.ViewChannel")],
         "members": ["contactMode": d.addMembers ? 31 : 28, "title": l10nPlural("PeerInfo.Directory.Subscribers", d.memberCount ?? 0)],
         "administrators": ["contactMode": 29, "title": d.adminCount == nil ? l10n("PeerInfo.Administrators") : l10nPlural("PeerInfo.Directory.Admins", d.adminCount)],
         "joinChannel": ["contactMode": 30, "title": l10n("PeerInfo.Directory.Join")]
     ]
-    let roles = [...editor, ...directoryRoles, "usernames": ["field": "username"], "about": ["field": d.sidebar ? "description" : "bio", "title": d.sidebar ? l10n("Channel.DescriptionHolder") : nil],
-        "leaveChannel": ["contactMode": 25, "title": l10n(directory ? "PeerInfo.Directory.Leave" : "PeerInfo.LeaveChannel")], "reportChannel": ["contactMode": 26, "title": l10n("PeerInfo.Report"), "destructive": true],
-        "verifiedInfo": ["verification": true, "rowId": ids.verifiedInfo]]
-    let compact = d.editing && d.fieldLayout == 1
+    let actions = p.actions + p.admin
+    let totals = !contains(actions, "stats") && !contains(actions, "balance") && !p.balance ? [:] : [
+        "stats": ["icon": "stats", "title": l10n("PeerInfo.StatAndBoosts"), "datacenter": d.datacenter, "ton": d.tonAllowed, "stars": d.starsAllowed],
+        "balance": ["icon": "balance", "title": l10n("PeerInfo.BotEdit.Balance"), "ton": channel && d.tonAllowed, "stars": !channel || d.starsAllowed]
+    ]
+    let footers = footer == [] ? [:] : [
+        "leaveChannel": ["contactMode": 25, "title": l10n(directory ? "PeerInfo.Directory.Leave" : "PeerInfo.LeaveChannel")],
+        "reportChannel": ["contactMode": 26, "title": l10n("PeerInfo.Report"), "tone": "destructive"]
+    ]
+    let removal = channel || p.community == [] ? [:] : ["removeFromCommunity": ["title": l10n("GroupInfo.RemoveGroupFromCommunity"), "tone": "destructive"]]
+    let roles = [...warnings, ...removal, ...editor, ...counters, ...totals, ...directoryRoles, ...footers, "usernames": ["field": "username"],
+        "verifiedInfo": ["text": l10n(channel ? "PeerInfo.VerificationInfo.Channel" : "PeerInfo.VerificationInfo.Group"), "verification": true, "rowId": ids.verifiedInfo],
+        "about": ["field": d.sidebar ? "description" : "bio", "title": l10n(d.sidebar ? "Channel.DescriptionHolder" : "PeerInfo.info"), "copy": l10n("Text.CopyLabel_About"), "text": channel ? d.about : p.about]]
     let rows = compact ? (d.missing || p.fields == [] ? [] : map(fields, r => [...r, "visible": true]))
         + compactEditorRows(p, channel) + managedMedia(p, channel ? 9 : 10)
         : fields + (channel ? channelRows : groupRows)
@@ -533,7 +632,7 @@ func managedProfile(d, channel) {
 
 on topicProfile(data) {
     let rows = managedRows(3, ["shareLink"], -3, nil) + managedMedia(["media": profileMedia(data)], 4)
-    result = ["roles": ["shareLink": ["kind": "topicAddress"]], "blocks": managedBlocks(rows, ["header": 0, "shareLink": 1, "media": 2], false)]
+    result = ["roles": ["shareLink": ["kind": "topicAddress", "title": l10n("PeerInfo.sharelink"), "copy": l10n("Text.CopyLabel_ShareLink")]], "blocks": managedBlocks(rows, ["header": 0, "shareLink": 1, "media": 2], false)]
 }
 
 func retyped(text, original) = text == nil || text == original || trim(text) == original ? nil : trim(text)

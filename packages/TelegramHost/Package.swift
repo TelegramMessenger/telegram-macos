@@ -56,7 +56,7 @@ let linuxTests: [String] = []
 let helperPackages: [String] = []
 let helperTests: [Target.Dependency] = []
 #else
-let helperPackages = ["AppAnalytics", "ChatHistoryModel", "GalleryUI", "LoomPlugins", "MediaRecorder", "OnDeviceSpeech", "PlatformIsolation", "PreviewSenderUI", "TelegramXPC"]
+let helperPackages = ["AppAnalytics", "ChatDrawnRows", "ChatHistoryModel", "GalleryUI", "LoomPlugins", "MediaRecorder", "OnDeviceSpeech", "PlatformIsolation", "PreviewSenderUI", "TelegramXPC"]
 let helperTests: [Target.Dependency] = [
     .product(name: "ApiCredentials", package: "ApiCredentials"),
     .product(name: "AppAnalytics", package: "AppAnalytics"),
@@ -65,6 +65,7 @@ let helperTests: [Target.Dependency] = [
     .product(name: "ChatCore", package: "ChatCore"),
     .product(name: "ChatHistoryModel", package: "ChatHistoryModel"),
     .product(name: "ChatInputPanel", package: "ChatInputPanel"),
+    .product(name: "ChatDrawnRows", package: "ChatDrawnRows"),
     .product(name: "ChatListUI", package: "ChatListUI"),
     .product(name: "ChatModeTypes", package: "ChatModeTypes"),
     .product(name: "ChatUI", package: "ChatUI"),
@@ -78,6 +79,7 @@ let helperTests: [Target.Dependency] = [
     .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
     .product(name: "LoomDesktopHost", package: "LoomDesktop"),
     .product(name: "LoomPlugins", package: "LoomPlugins"),
+    .product(name: "LoomTelegram", package: "LoomTelegram"),
     .product(name: "MediaRecorder", package: "MediaRecorder"),
     .product(name: "ModelPreviewGLTF", package: "ModelPreviewUI"),
     .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
@@ -152,7 +154,7 @@ let package = Package(
             .product(name: "TelegramHelpers", package: "TelegramHelpers"),
         ]),
         .testTarget(name: "TelegramTests", dependencies: [
-            "TelegramStart",
+            "TelegramStart", .product(name: "AccountTestSupport", package: "TelegramContext"),
             .product(name: "AppUpdates", package: "FoundationUtils"),
             .product(name: "AppWiring", package: "AppWiring"),
             .product(name: "FeatureScreensUI", package: "FeatureScreensUI"),

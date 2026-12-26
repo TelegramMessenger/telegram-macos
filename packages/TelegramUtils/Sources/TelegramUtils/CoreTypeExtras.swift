@@ -1,5 +1,6 @@
 import Foundation
 import ColorPalette
+import LoomUI
 import Strings
 import Postbox
 import SwiftSignalKit
@@ -179,6 +180,39 @@ public func mediaDecodeIdentity(_ resource: MediaResource, representation: Cache
     }
     let base = representation.map { "\(resource.id.stringRepresentation)|\($0.uniqueId)" } ?? resource.id.stringRepresentation
     return "cloud:\(base):\(data.count)"
+}
+
+public extension MediaResourceData {
+    func content(of resource: MediaResource, as representation: CachedMediaResourceRepresentation? = nil) -> (Data?, String?) {
+        let data = size == 0 ? nil : read()
+        return (data, mediaDecodeIdentity(resource, representation: representation, data: data, complete: complete))
+    }
+
+    func fullSizeImage(of resource: MediaResource, as representation: CachedMediaResourceRepresentation? = nil) -> ImageRenderData {
+        let (data, identity) = content(of: resource, as: representation)
+        return ImageRenderData(nil, data, complete, fullSizeIdentity: identity)
+    }
+}
+
+public func whileFetching<T, E, Source, Failure>(_ fetch: Signal<Source, Failure>?) -> (Signal<T, E>) -> Signal<T, E> {
+    { values in
+        Signal { subscriber in
+            let fetching = fetch?.start()
+            let reading = values.start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion)
+            return ActionDisposable {
+                fetching?.dispose()
+                reading.dispose()
+            }
+        }
+    }
+}
+
+public func withThumbnail(_ thumbnail: Signal<(Data?, String?), NoError>) -> (Signal<ImageRenderData, NoError>) -> Signal<ImageRenderData, NoError> {
+    { fullSize in
+        thumbnail |> mapToSignal { data, identity in
+            fullSize |> map { ImageRenderData(data, $0.fullSizeData, $0.fullSizeComplete, thumbnailIdentity: identity, fullSizeIdentity: $0.fullSizeIdentity) }
+        }
+    }
 }
 
 public func freeMediaFileResourceInteractiveFetched(postbox: Postbox, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, resource: MediaResource, range: (Range<Int64>, MediaBoxFetchPriority)? = nil) -> Signal<FetchResourceSourceType, FetchResourceError> {
