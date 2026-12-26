@@ -1,7 +1,0 @@
-component ScreenGlassGroup(width, height) {
-    ZStack(alignment: .topLeading) {
-        content
-    }
-        .frame(width: width, height: height)
-        .glassGroup(spacing: 5)
-}

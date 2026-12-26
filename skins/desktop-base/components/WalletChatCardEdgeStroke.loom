@@ -1,3 +1,0 @@
-component WalletChatCardEdgeStroke(line, edgePath, width, height) {
-    Path(edgePath).border("#FFFFFF", line).frame(width: width, height: height).pixelSnap(false)
-}

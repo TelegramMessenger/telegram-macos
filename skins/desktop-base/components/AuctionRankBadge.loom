@@ -1,5 +1,0 @@
-component AuctionRankBadge(place, ink, fill, width) {
-    ZStack {
-        Text(str(place)).font(size: 13, weight: .bold, design: .rounded).color(ink).lineLimit(1).offset(y: 1)
-    }.frame(width: width, height: 24).gradient(colors: fill, angle: 90).cornerRadius(12).accessibility(role: "none")
-}

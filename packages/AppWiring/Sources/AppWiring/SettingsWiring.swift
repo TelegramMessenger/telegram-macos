@@ -5,7 +5,6 @@ import ChatModeTypes
 import ChatUI
 import FeatureScreensUI
 import Foundation
-import FoundationUtils
 import GroupCallScreenUI
 import InlineStickerLayer
 import InputDataUI
@@ -97,7 +96,6 @@ extension LoomAppDataAccountHooks {
             guard let context else { return call.reply() }
             SettingsAgentSearch.openResult(context: context, id: id, index: index, call: call)
         }
-        clearRecentSettings = { [weak context] in context?.engine.clearRecentSettingsSearchItems() }
         themeDraft = { [manager = context.sharedContext.accountManager] call, title in
             if let title { return AppearanceThemeDraft.upload(call, title: title) }
             let palette = theme.colors.withUpdatedWallpaper(theme.wallpaper.paletteWallpaper)
@@ -111,10 +109,6 @@ extension LoomAppDataAccountHooks {
         pickAutoremoveChats = { [weak context] timeout, apply in
             guard let context else { return }
             LoomScreens.present("share.modal", context: context, native: ["share": SettingsAutoremoveCallbackObject(context, currentValue: timeout, callback: apply)], window: context.window)
-        }
-        solarTimes = { latitude, longitude in
-            guard let sun = SunTimes(date: Date(), timeZone: .current, latitude: latitude, longitude: longitude) else { return .null }
-            return ["sunset": .int(Int(sun.sunset.timeIntervalSince1970)), "sunrise": .int(Int(sun.sunrise.timeIntervalSince1970))]
         }
         locateNight = { call, apply in
             let schedule = requestUserLocation() |> take(1) |> mapToSignal { result -> Signal<AutoNightSchedule, UserLocationError> in

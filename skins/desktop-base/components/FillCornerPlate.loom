@@ -1,3 +1,0 @@
-component FillCornerPlate(fill, top = 0, bottom = 0, align = "topLeading") {
-    ZStack(alignment: align) { content }.background(fill).cornerRadius(topLeading: top, topTrailing: top, bottomLeading: bottom, bottomTrailing: bottom)
-}

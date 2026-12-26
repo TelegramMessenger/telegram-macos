@@ -589,7 +589,7 @@ public struct ChatLoomVisualBubble {
                         progress: shown, diameter: diameter, message: parent.id)
         cell.usesAuthenticInteractionStatus = autoplay && lite && !isHLS && !isSpoiler && !secret && !isPaid
         if let file, blur, !isSpoiler {
-            cell.visibleMediaFrame = playerFrame(file: file, size: size, blur: blur)
+            cell.visibleMediaFrame = playerFrame(file.dimensions?.size ?? size, size: size, blur: blur)
         }
         cell.progressIcon = icon
         cell.countdown = countdown
@@ -599,7 +599,7 @@ public struct ChatLoomVisualBubble {
             let reference = FileMediaReference.message(message: MessageReference(parent), media: file)
             store.registerPlayer(ChatLoomVisualPlayerConfig(source: playerSource, file: file, reference: reference, postbox: account.postbox, corners: corners,
                                                             fill: !blur, protected: parameters.isProtected, lite: lite), key: key)
-            cell.player = Player(source: playerSource, frame: playerFrame(file: file, size: size, blur: blur))
+            cell.player = Player(source: playerSource, frame: playerFrame(dimensions, size: size, blur: blur))
         }
 
         if let image, let video = image.video, !secret, !isSpoiler {
@@ -613,11 +613,7 @@ public struct ChatLoomVisualBubble {
                 let reference = FileMediaReference.message(message: MessageReference(parent), media: video)
                 store.registerPlayer(ChatLoomVisualPlayerConfig(source: source, file: video, reference: reference, postbox: account.postbox, corners: corners,
                                                                 fill: true, protected: parameters.isProtected, mode: .live), key: key)
-                let fitted = blur ? dimensions.aspectFitted(size) : size
-                let scale = System.backingScale
-                cell.live = Player(source: source, frame: CGRect(x: floorToScreenPixels(scale, (size.width - fitted.width) / 2),
-                                                                 y: floorToScreenPixels(scale, (size.height - fitted.height) / 2),
-                                                                 width: fitted.width, height: fitted.height))
+                cell.live = Player(source: source, frame: playerFrame(dimensions, size: size, blur: blur))
             }
         }
 
@@ -1162,7 +1158,7 @@ public final class ChatLoomVisualStore: LoomImageSource {
     public func tick(_ key: Int) {
         ticking.insert(key)
         guard ticker == nil else { return }
-        let ticker = Foundation.Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+        let ticker = PlatformTimer.runLoop(after: 1, repeats: true) { [weak self] _ in
             self?.fireTicks()
         }
         RunLoop.main.add(ticker, forMode: .common)

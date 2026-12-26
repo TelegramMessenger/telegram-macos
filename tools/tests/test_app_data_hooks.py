@@ -11,7 +11,10 @@ WIRING = REPO / "packages/AppWiring/Sources/AppWiring/AccountDataWiring.swift"
 SETTINGS = WIRING.with_name("SettingsWiring.swift")
 APP = REPO / "Telegram-Mac/packages-integration/hooks/LoomUIContextExtensions.swift"
 PORTABLE_HOST = REPO / "packages/TelegramHost/Sources/TelegramStart/StartContext.swift"
-ENGINE_DEFAULTS = {"storeFolder", "folderSharing"}
+CALLED_DIRECTLY = {
+    "avatarName", "canSend", "clearRecentSettings", "countryFlag", "folderSharing", "languageCatalog", "languageCode", "listDate",
+    "localizationRevision", "onlineCounts", "refreshSelection", "solarTimes", "stickerName", "storeFolder", "updateMemberRank", "workspace",
+}
 
 
 def section(text, start, end):
@@ -60,7 +63,10 @@ class AppDataHookTests(unittest.TestCase):
     def test_the_mac_app_installs_every_hook_before_the_backend_exists(self):
         hooks = declared(BACKEND.read_text())
         self.assertGreater(len(hooks), 100)
-        self.assertEqual(sorted(hooks - installed(SCREENS.read_text(), WIRING.read_text(), APP.read_text()) - ENGINE_DEFAULTS), [])
+        self.assertEqual(sorted(hooks - installed(SCREENS.read_text(), WIRING.read_text(), APP.read_text())), [])
+
+    def test_what_the_backend_calls_directly_is_no_hook(self):
+        self.assertEqual(sorted(CALLED_DIRECTLY & declared(BACKEND.read_text())), [])
 
     def test_the_mac_app_makes_the_backend_in_one_place(self):
         makers = sorted(

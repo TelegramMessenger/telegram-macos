@@ -758,6 +758,15 @@ test "section search opens with recents followed by FAQ and preserves the questi
 test "inline search sizes from the visible directory and restores the settings list on dismissal" {
     set(searching: true, results: ["recentIds": [], "items": [], "faq": []])
     expect(element("directory-scroll").exists ? !element("list").exists : element("list").exists)
+    expect(element("search-backdrop").frame == element("search-results").frame)
     set(searching: false)
     expect(element("list").exists && !element("directory-scroll").exists)
+}
+
+test "a settings search follows every letter" {
+    set(data: ["ready": true, "modal": true], searching: true, query: "p", searchInput: ["items": [], "faq": [], "recentIds": nil])
+    set(query: "pa")
+    expect(state("resultRounds") == 2)
+    set(query: "")
+    expect(state("resultRounds") == 2)
 }

@@ -43,7 +43,7 @@ class InputUndoLimitTests: XCTestCase {
             func inField(_ rect: CGRect) -> CGRect { container.convert(rect, from: input.textView.surface as? LoomView) }
             input.rightToLeftInterface = rightToLeft
             input.placeholderString = LoomCoreTextBackend.Label(input: NSAttributedString(string: "Message", attributes: [.font: LoomFont.systemFont(ofSize: 14)]))
-            input.updateLayout(size: CGSize(width: 300, height: 40), textHeight: input.textHeightForWidth(300), transition: .immediate)
+            input.updateLayout(size: CGSize(width: 300, height: 40), textHeight: input.textHeightForWidth(300))
             let label = try XCTUnwrap(container.subviews.first { !before.contains($0) }).frame.insetBy(dx: 2, dy: 3)
             let caret = inField(input.textView.caretRect(at: 0))
             XCTAssertEqual(rightToLeft ? caret.maxX : caret.minX, rightToLeft ? label.maxX : label.minX)

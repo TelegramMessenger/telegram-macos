@@ -149,7 +149,7 @@ extension TextRecognizing {
                 if let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), ["http", "https", "tg", "ton", "mailto"].contains(scheme) {
                     return trimmed
                 }
-                let matches = TextDetector.matches(in: trimmed, links: true, phoneNumbers: false)
+                let matches = TextDetector.links(in: trimmed)
                 guard matches.count == 1, matches[0].range == 0 ..< trimmed.utf16.count else { return nil }
                 return matches[0].url
             }

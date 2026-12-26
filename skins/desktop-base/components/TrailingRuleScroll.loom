@@ -1,3 +1,0 @@
-component TrailingRuleScroll() {
-    ScrollView { content }.border("separator", trailing: 1)
-}

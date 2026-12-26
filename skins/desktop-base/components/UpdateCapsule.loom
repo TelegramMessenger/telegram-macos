@@ -1,3 +1,0 @@
-component UpdateCapsule(width, tint, height = 40) {
-    ZStack { content }.frame(width: width, height: height).glass(radius: height / 2, tint: tint, interactive: true)
-}

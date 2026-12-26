@@ -50,6 +50,25 @@ final class FormulaMarksTests: XCTestCase {
         ], size: CGSize(width: 31, height: 25))
     }
 
+    func testTextDisplaysKeepRangesWithoutRetainingSourceAtoms() throws {
+        let font = try XCTUnwrap(MTFont(fonts: FakeFormulaFonts(), size: 20))
+        weak var digit: MTMathAtom?
+        weak var lastVariable: MTMathAtom?
+        let line: MTMathListDisplay
+        do {
+            let list = try XCTUnwrap(MTMathListBuilder.buildForAuthoring(fromString: "1+xy")?.finalized)
+            digit = list.atoms.first
+            lastVariable = list.atoms.last
+            line = try XCTUnwrap(MTTypesetter.createLineForMathList(list, font: font, style: .display, cramped: false))
+        }
+
+        XCTAssertNil(digit)
+        XCTAssertNil(lastVariable)
+        let runs = line.subDisplays.compactMap { $0 as? MTCTLineDisplay }
+        XCTAssertEqual(runs.map(\.text), ["1", "+", "𝑥𝑦"])
+        XCTAssertEqual(runs.map(\.range), [NSMakeRange(0, 1), NSMakeRange(1, 1), NSMakeRange(2, 2)])
+    }
+
     func testScriptsUseTheSmallerSizeAtTheRightEdge() throws {
         check(try formula("1^2_3"), [
             .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 8.92)),

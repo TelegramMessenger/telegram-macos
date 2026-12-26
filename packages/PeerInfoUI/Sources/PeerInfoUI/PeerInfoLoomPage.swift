@@ -1144,8 +1144,6 @@ extension PeerInfoLoomPage {
             context.copyAttributedText = nil
             context.copyText = { [weak self] text in
                 if let self, let view = self.screen?.loomView, let range = view.selectedTextRange {
-                    if let name = view.element(id: Self.headerIdentityNameID), view.hasTextSelection(in: name),
-                       self.headerBinding?.nameInteractions?.copy?() == true { return true }
                     for card in self.orderedCards {
                         if card.item.copySelection(in: view, range: range, text: text) { return true }
                     }
@@ -1213,7 +1211,7 @@ extension PeerInfoLoomPage {
             text.flatMap { interactions?.translate?($0, window) }
         }
         let items = LoomMenuHost.copyItems(linkTitle: nil, resolved: false, translation: translation) {
-            if let selected, interactions?.copy?() != true { Platform.current.pasteboard.copy(selected) }
+            if let selected { Platform.current.pasteboard.copy(selected) }
         }
         guard let event = request.event.platformEvent else { return false }
         LoomMenuHost.present(items, event: event, for: view)

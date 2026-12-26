@@ -1,3 +1,0 @@
-component TableRowFrame(rule = true) {
-    ZStack(alignment: .leading) { content }.border(.separator, bottom: rule ? 1 : 0)
-}

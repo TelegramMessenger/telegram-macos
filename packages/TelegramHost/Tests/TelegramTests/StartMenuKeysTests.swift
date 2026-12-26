@@ -24,4 +24,16 @@ final class StartMenuKeysTests: XCTestCase {
             XCTAssertEqual(FastSettings.interfaceScale, scale)
         }
     }
+
+    func testF11TurnsFullScreenOnAndOffOncePerPress() {
+        let window = PortableWindow(size: CGSize(width: 400, height: 300))
+        var turns: [Bool] = []
+        window.onToggleFullScreen = { turns.append($0) }
+        StartMenuKeys.install([:], in: window)
+        window.makeKeyAndOrderFront(nil)
+        for isARepeat in [false, true, true, false] {
+            window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, isARepeat: isARepeat, keyPress: KeyboardKey.F11.rawValue, location: .zero))
+        }
+        XCTAssertEqual(turns, [true, false])
+    }
 }

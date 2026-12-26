@@ -121,7 +121,7 @@ extension LoomAppDataAccountBackend {
             if let peer, source == "gift" { peers.append(peer._asPeer()) }
             var record: LoomRecord = ["source": .string(source), "currency": .string(ton ? "ton" : "stars"),
                 "suffix": .string(suffix), "requested": .optionalInt(requested), "peerTitle": .string(peer?._asPeer().displayTitle ?? ""),
-                "giftAvatar": .string(source == "gift" ? peer.map { hooks.avatarName($0.id) } ?? "" : ""),
+                "giftAvatar": .string(source == "gift" ? peer?.id.avatarName ?? "" : ""),
                 "blurEnabled": .bool(capabilities.blur), "tonTopUpAvailable": .bool(capabilities.topUp)]
             ledger.receipts.removeAll(keepingCapacity: true)
             ledger.plans.removeAll(keepingCapacity: true)
@@ -145,7 +145,7 @@ extension LoomAppDataAccountBackend {
                     "previewFile": .optionalString(file.map { String($0.fileId.id) }),
                     "paidImage": .optionalString(paid ? "media:" + media : nil),
                     "photo": .optionalString(photos[photo] == nil ? nil : "media:" + photo),
-                    "avatar": .optionalString(sender.map { hooks.avatarName($0.id) })])
+                    "avatar": .optionalString(sender?.id.avatarName)])
             })
             host?.bindPreviews(previews)
             let now = Int(Date().timeIntervalSince1970 + (hooks.context?.timeDifference ?? 0))
@@ -155,7 +155,7 @@ extension LoomAppDataAccountBackend {
                 ledger.plans[key] = plan.id
                 peers.append(plan.peer._asPeer())
                 photos[photo] = plan.photo
-                return ["key": .string(key), "avatar": .string(hooks.avatarName(plan.peer.id)), "title": .string(plan.peer._asPeer().displayTitle),
+                return ["key": .string(key), "avatar": .string(plan.peer.id.avatarName), "title": .string(plan.peer._asPeer().displayTitle),
                         "productPhoto": .string(plan.photo == nil ? "" : "media:" + photo), "productTitle": .string(plan.title ?? ""),
                         "cancelled": .bool(plan.flags.contains(.isCancelled)), "observedAt": .int(now),
                         "amount": .integer(plan.pricing.amount.value), "nanos": .integer(plan.pricing.amount.nanos), "renewDate": .integer(plan.untilDate)]

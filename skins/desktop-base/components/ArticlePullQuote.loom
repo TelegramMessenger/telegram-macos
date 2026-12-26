@@ -1,8 +1,0 @@
-component ArticlePullQuote(accent) {
-    ZStack(alignment: .topLeading) {
-        content
-        Icon(name: "Icon_RichText_QuoteOpen").color(accent).frame(width: 12, height: 10).margin(leading: 6, top: 6)
-    }
-        .background(color(accent, opacity: 0.1))
-        .cornerRadius(6)
-}

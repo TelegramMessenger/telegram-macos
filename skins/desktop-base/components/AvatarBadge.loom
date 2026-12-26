@@ -1,9 +1,0 @@
-component AvatarBadge(kind = "ai", ring = "") {
-    if kind == "hidden" {
-        ZStack(alignment: .topLeading) {
-            Image("community:hidden").tint(.grayIcon).frame(width: 12, height: 15).margin(leading: 4, top: 2)
-        }.frame(width: 20, height: 20).background(.card).cornerRadius(10)
-    } else {
-        AvatarBadgeAI(ring: ring)
-    }
-}

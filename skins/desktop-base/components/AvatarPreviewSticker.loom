@@ -1,9 +1,0 @@
-component AvatarPreviewSticker(source, width, height, still = false) {
-    ZStack {
-        if still {
-            Image(source).contentMode("stretch").frame(width: width, height: height).accessibility(role: "none")
-        } else {
-            Media(source).frame(width: width, height: height).accessibility(role: "none")
-        }
-    }.frame(width: width, height: height)
-}

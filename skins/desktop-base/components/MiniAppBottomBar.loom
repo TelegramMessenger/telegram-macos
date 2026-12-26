@@ -1,3 +1,0 @@
-component MiniAppBottomBar(fill, border) {
-    ZStack { content }.background(fill).border(border, top: 1)
-}

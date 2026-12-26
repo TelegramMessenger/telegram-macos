@@ -1,6 +1,0 @@
-component WalletChatCardAmount(integral, fractional, unit, smooth) {
-    Text(spans: [["text": integral, "rounded": true, "weight": "semibold", "size": 18, "color": "#FFFFFF"],
-            ["text": fractional, "rounded": true, "weight": "semibold", "size": 14, "color": "#FFFFFF"],
-            ["text": unit, "rounded": true, "weight": "semibold", "size": 18, "color": "#0FDDFF"]])
-        .lineLimit(1).smoothFonts(smooth).pixelSnap(false)
-}

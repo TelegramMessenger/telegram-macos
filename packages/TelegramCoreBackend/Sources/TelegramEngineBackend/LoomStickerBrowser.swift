@@ -1,3 +1,4 @@
+import InAppSettings
 import LoomCore
 import LoomTelegramAPI
 import Postbox
@@ -353,8 +354,7 @@ public final class LoomStickerBrowser {
                 } else if requestAction.operation == .unfavoriteSticker {
                     _ = removeSavedSticker(postbox: engine.account.postbox, mediaId: file.fileId).start()
                 } else if case .favoriteSticker(let event, _, let limit) = requestAction.fields {
-                    let save = addSavedSticker(postbox: engine.account.postbox, network: engine.account.network, file: file, limit: limit)
-                    _ = (save |> deliverOnMainQueue).start(error: { _ in call.send(event, [false]) }, completed: { call.send(event, [true]) })
+                    _ = (saveFavoriteSticker(file, engine: engine, limit: limit) |> deliverOnMainQueue).start(next: { call.send(event, [.bool($0 != nil)]) })
                 }
             }
         default: break

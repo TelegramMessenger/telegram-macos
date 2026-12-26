@@ -1,3 +1,0 @@
-component ListRowFrame(id, height = listRowHeight, enabled = true) {
-    HStack(spacing: 0) { content }.padding(h: rowInset).frame(minHeight: height).fillWidth().pressColor(.highlight).mask("row").disabled(!enabled).onTap { if enabled { emit("open", id) } else { emit("disabled", id) } }.onMenu { emit("menu", id) }.id(id)
-}

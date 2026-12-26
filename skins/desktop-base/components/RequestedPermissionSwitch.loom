@@ -1,4 +1,0 @@
-component RequestedPermissionSwitch(selected, enabled, id) {
-    Switch(on: selected).controlled().id(id)
-        .tint(enabled ? "accent" : "accent@0.6").offTint(enabled ? "red" : "red@0.6")
-}

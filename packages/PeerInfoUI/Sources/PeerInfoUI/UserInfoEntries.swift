@@ -1115,7 +1115,7 @@ struct UserInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
             let prefix = "\(clown) "
             let prefixLength = prefix.utf16.count
             var descriptionEntities = value.descriptionEntities
-            for entity in generateTextEntities(value.description, enabledTypes: [.url]) {
+            for entity in linkEntities(in: value.description) {
                 let hasOverlappingLink = descriptionEntities.contains(where: { current in
                     switch current.type {
                     case .Url, .TextUrl, .Email:

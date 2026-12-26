@@ -1,3 +1,0 @@
-component GlassTextButton(title, ink = "text", tint = nil, size = 13, width = 0, height = 34, radius = 999, appearance = nil, enabled = true, loading = false) {
-    TextButton(title: title, size: size, weight: "medium", color: ink, width: width, height: height, enabled: enabled, loading: loading).glass(radius: radius, tint: tint, appearance: appearance, interactive: true)
-}

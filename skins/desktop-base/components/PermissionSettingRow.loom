@@ -1,3 +1,0 @@
-component PermissionSettingRow() {
-    HStack(spacing: 0) { content }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().pressColor(.highlight)
-}

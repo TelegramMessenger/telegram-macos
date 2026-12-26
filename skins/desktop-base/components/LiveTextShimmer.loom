@@ -1,4 +1,0 @@
-component LiveTextShimmer(width, height) {
-    StickerShimmerSweep(colors: ["#74839133", "#74839159", "#74839133"], area: [width, height], at: [0, 0], outside: "#00000099",
-                        radius: 4, width: width, height: height)
-}

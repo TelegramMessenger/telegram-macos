@@ -36,8 +36,9 @@ extension OfflineAccountSeed {
                          authorId: line.author, text: line.text, attributes: line.allAttributes, media: line.media)
         }
         let group = TelegramGroup(id: id, title: "Message Lab", photo: [], participantCount: 3, role: .creator(rank: nil), membership: .Member, flags: [],
-                                  defaultBannedRights: nil, migrationReference: nil, creationDate: timestamp - 172_800, version: 0)
+                                  defaultBannedRights: .init(flags: [], untilDate: .max), migrationReference: nil, creationDate: timestamp - 172_800, version: 0)
         transaction.updatePeersInternal([group], update: { _, updated in updated })
+        storeMembers(of: id, about: "One message of every kind", transaction: transaction, timestamp: timestamp)
         transaction.updatePeerChatListInclusion(id, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
         _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
         for tag in [nil, .pinned, .photoOrVideo, .photo, .polls, .webPage] as [MessageTags?] {

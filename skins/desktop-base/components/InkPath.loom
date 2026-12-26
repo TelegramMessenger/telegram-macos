@@ -1,3 +1,0 @@
-component InkPath(path, ink) {
-    Path(path).fill(ink)
-}

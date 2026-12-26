@@ -1,7 +1,0 @@
-component PairingAction(title, primary, enabled) {
-    Button {
-        Text(title).font(.body).fontWeight("medium").color(primary ? "accentText" : "text").lineLimit(1).textAlign(.center).opacity(enabled ? 1 : 0.5)
-    }.spacing(0).justify(.center).pixelCenter("round").frame(height: 40).fillWidth().pressScale(1.03).pressOpacity(1).disabled(!enabled)
-        .frame(maxWidth: "infinity")
-        .glass(radius: 999, tint: primary ? .accent : .clear, interactive: enabled)
-}

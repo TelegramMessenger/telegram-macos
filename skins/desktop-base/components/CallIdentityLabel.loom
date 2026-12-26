@@ -1,9 +1,0 @@
-component CallIdentityLabel(text, role) {
-    if role == "name" {
-        Text(text).font(size: 26, weight: .medium).color("white").textAlign(.center).lineLimit(1)
-    } else if role == "timer" {
-        Text(text).font(size: 13, weight: .regular, design: .rounded).color("white").counter()
-    } else {
-        Text(text).font(size: 15, weight: .regular, design: .rounded).color("white").lineLimit(1)
-    }
-}

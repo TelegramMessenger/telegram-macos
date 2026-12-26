@@ -315,7 +315,7 @@ component InfoColumn(blocks: [InfoBlock], ready = true, color = "background", bo
     }.background(color).fillHeight()
 }
 component InfoClose(image = "icon.glassClose", inset = 10) {
-    ImageButton(image: image, width: 36, height: 36, scale: 1.03).glass(radius: 18).margin(top: inset, leading: inset)
+    ImageButton(image: image, width: 36, height: 36, scale: 1.03).glass(radius: 18, interactive: true).margin(top: inset, leading: inset)
         .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss").onTap { emit("dismiss") }
 }
 component InfoBlockView(b: InfoBlock) {
@@ -441,7 +441,7 @@ component InfoButton(title, radius = 20, inset = infoInset, id = "button") {
     TextButton(title: title, weight: "medium", color: "accentText", background: "accent", radius: radius, height: 40, scale: 1.03).pixelCenter("round").fillWidth().margin(h: inset).id(id).onTap { emit("button", id) }
 }
 component InfoGlassPill(title, inset = infoInset, top = 10, bottom = 10, id = "button") {
-    TextButton(title: title, size: 13, weight: "medium", color: "accentText", height: 40, scale: 1.03).fillWidth().glass(radius: 20, tint: .accent).id(id).onTap { emit("button", id) }.margin(h: inset, top: top, bottom: bottom)
+    TextButton(title: title, size: 13, weight: "medium", color: "accentText", height: 40, scale: 1.03).fillWidth().glass(radius: 20, tint: .accent, interactive: true).id(id).onTap { emit("button", id) }.margin(h: inset, top: top, bottom: bottom)
 }
 component InfoMessage(text, color = "text", font = "body", size = 0, weight = "medium", align = "floor", inset = infoInset, top = 0, bottom = 0, id = nil) {
     if align == "" {
@@ -469,9 +469,9 @@ component InfoPills(pills: [InfoPill], stack = false, spacing = 10, inset = info
 }
 component InfoPillButton(p: InfoPill) {
     if p.label != nil {
-        ModalWideButton(title: p.title, color: p.color ?? "accentText", loading: p.loading == true).glass(radius: 999, tint: p.tint).onTap { emit("button", p.id) }.accessibility(p.label, role: "button").id(p.id)
+        ModalWideButton(title: p.title, color: p.color ?? "accentText", loading: p.loading == true).glass(radius: 999, tint: p.tint, interactive: true).onTap { emit("button", p.id) }.accessibility(p.label, role: "button").id(p.id)
     } else {
-        ModalWideButton(title: p.title, color: p.color ?? "accentText", loading: p.loading == true).glass(radius: 999, tint: p.tint).onTap { emit("button", p.id) }.id(p.id)
+        ModalWideButton(title: p.title, color: p.color ?? "accentText", loading: p.loading == true).glass(radius: 999, tint: p.tint, interactive: true).onTap { emit("button", p.id) }.id(p.id)
     }
 }
 component ListPage(items, query, match = [], key = "id", placeholder = "", empty = "", emptyId = "empty", loading = false, limit = 200, separators = false, header = "", footer = "", top = sectionGap, ready = true, answered = true) {
@@ -2744,7 +2744,7 @@ component SheetIconButton(image, hardImage = false, tint = nil, appearance = nil
             }
         }.justify(.center).frame(width: 36, height: 36).hoverColor("#FFFFFF12").cornerRadius(18).ripple("#FFFFFF26")
     } else {
-        ImageButton(image: image, width: 36, height: 36, scale: 1.03, hardImage: hardImage).glass(radius: 18, tint: tint, appearance: appearance)
+        ImageButton(image: image, width: 36, height: 36, scale: 1.03, hardImage: hardImage).glass(radius: 18, tint: tint, appearance: appearance, interactive: true)
     }
 }
 component GlassTextButton(title, ink = "text", tint = nil, size = 13, width = 0, height = 34, radius = 999, appearance = nil, enabled = true, loading = false) {
@@ -2857,7 +2857,7 @@ component ModalChromeAcceptLabel(f, color) {
 component ModalChromeWideButton(f, color, height, background, capsule) {
     Button {
         ModalChromeAcceptLabel(f: f, color: color)
-    }.spacing(0).justify(.center).pixelCenter("round").frame(height: height).fillWidth().background(background).cornerRadius(background != "" && capsule ? height / 2 : 0, curve: "continuous").pressScale(1.03).pressOpacity(1).disabled(!f.enabled || f.loading).onTap { emit("accept") }.accessibility(label: f.label, value: f.loading ? f.busyLabel : f.subtitle).id("modal.accept")
+    }.spacing(0).justify(.center).pixelCenter("round").frame(height: height).fillWidth().background(background).cornerRadius(background != "" && capsule ? height / 2 : 0, curve: "continuous").pressScale(1.03).pressOpacity(1).disabled(!f.enabled || f.loading || f.hidden).onTap { emit("accept") }.accessibility(label: f.label, role: f.hidden ? "none" : "button", value: f.loading ? f.busyLabel : f.subtitle).id("modal.accept")
 }
 component ModalChromePlainAccept(f) {
     if f.subtitle == "" && !f.loading {
@@ -3322,7 +3322,7 @@ component EventLogFilterPill(title, loading = false) {
         ButtonLoading(loading: loading, color: "text", size: 14) {
             Label(text: title, role: .title)
         }
-    }.padding(h: 15).frame(height: 40).glass(radius: 20, shadow: false, border: true).pressScale(0.96)
+    }.padding(h: 15).frame(height: 40).glass(radius: 20, shadow: false, border: true, interactive: true).pressScale(0.96)
 }
 component ReportDetailsBlock(kind, text = "", counter = "", over = false) {
     if kind == "caption" {
@@ -3494,13 +3494,13 @@ component ActionButton(title = "", width = 0, height = 0, inset = 0, labelWidth 
             .glass(radius: height / 2, tint: "accent", tintAlpha: 0.96, appearance: "dark", border: true, shadow: false, interactive: false, look: "baked")
     } else if variant == "emphasized" {
         TextButton(title: title, size: 13, weight: "medium", color: "accentText", height: 40, scale: 1.03, enabled: enabled, loading: loading)
-            .fillWidth().glass(radius: 20, tint: .accent, tintAlpha: 1)
+            .fillWidth().glass(radius: 20, tint: .accent, tintAlpha: 1, interactive: true)
     } else if variant == "cta" {
         TextButton(title: title, size: 13, weight: "medium", color: "accentText", radius: 20, height: 40, scale: 1.03, enabled: enabled, loading: loading)
-            .fillWidth().glass(radius: 20, tint: .accent, tintAlpha: 1)
+            .fillWidth().glass(radius: 20, tint: .accent, tintAlpha: 1, interactive: true)
     } else if variant == "action" {
         TextButton(title: title, weight: "medium", color: ink, height: 40, scale: 1.03, enabled: enabled, loading: loading)
-            .fillWidth().glass(radius: 20, tint: "accent")
+            .fillWidth().glass(radius: 20, tint: "accent", interactive: true)
     } else if variant == "solid" {
         TextButtonFrame(title: title, enabled: enabled) { Label(text: title, role: .headline, tone: .onAccent).lineLimit(1) }
             .justify(.center).pixelCenter().frame(height: 40).fillWidth().grow()
@@ -3555,26 +3555,26 @@ component ActionButton(title = "", width = 0, height = 0, inset = 0, labelWidth 
                 .offset(x: inset, y: max(0, (height - labelHeight) / 2)).accessibility(role: "none")
         }.frame(width: width, height: height).background("editorFill").cornerRadius(height / 2, curve: "path").clip()
     } else {
-        TextButton(title: title, weight: "medium", color: "accentText", height: 40).fillWidth().glass(radius: 20, tint: .accent, tintAlpha: 1)
+        TextButton(title: title, weight: "medium", color: "accentText", height: 40).fillWidth().glass(radius: 20, tint: .accent, tintAlpha: 1, interactive: true)
     }
 }
 component IconAction(image = "", size = 36, enabled = true, scale = 0.96, palette = nil, variant = "standard") {
     if variant == "close" {
-        ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03).glass(radius: 999)
+        ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03).glass(radius: 999, interactive: true)
     } else if variant == "dismiss" {
-        ImageButton(image: "icon.glassClose", width: 36, height: 36, radius: 18, scale: 1.03).glass(radius: 18)
+        ImageButton(image: "icon.glassClose", width: 36, height: 36, radius: 18, scale: 1.03).glass(radius: 18, interactive: true)
     } else if variant == "musicClose" {
         ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03)
-            .glass(radius: 18, tint: palette == nil ? nil : palette.top, tintAlpha: palette == nil ? nil : 0.6, appearance: palette == nil ? nil : "dark").tint(palette == nil ? .text : .white)
+            .glass(radius: 18, tint: palette == nil ? nil : palette.top, tintAlpha: palette == nil ? nil : 0.6, appearance: palette == nil ? nil : "dark", interactive: true).tint(palette == nil ? .text : .white)
     } else if variant == "emoji" {
         ImageButton(image: "icon.chatEntertainment", width: 40, height: 40).accessibility(role: "button")
     } else if variant == "sheet" {
-        ImageButton(image: image, width: size, height: size).glass(radius: size / 2)
+        ImageButton(image: image, width: size, height: size).glass(radius: size / 2, interactive: true)
     } else if variant == "floating" {
-        ImageButton(image: image, width: size, height: size, scale: scale).glass(radius: size / 2, shadow: false, border: true)
+        ImageButton(image: image, width: size, height: size, scale: scale).glass(radius: size / 2, shadow: false, border: true, interactive: true)
     } else if variant == "primary" {
         ImageButton(image: image, width: 38, height: 38, scale: 1.03)
-            .glass(radius: 19, tint: .accent, tintAlpha: 1)
+            .glass(radius: 19, tint: .accent, tintAlpha: 1, interactive: true)
     } else if variant == "map" {
         Button {
             Icon(name: image)

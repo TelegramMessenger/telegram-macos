@@ -229,18 +229,9 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
         markup = measureMarkup(measured.geometry)
         bubbleForward = measureBubbleForward(width: size.width, media: geometry.media, leading: geometry.leading ?? isIncoming)
         setCaption(measured.caption)
-        captionInteractions.menuItems = { [weak self] type in
-            guard let self else { return .single([]) }
-            return ChatCompactRowsHooks.shared.chatMenuItems(self.parent, self.entry, (self.captionMenuText, type), self.chatInteraction)
-        }
-        captionInteractions.topWindow = { [weak self] in self?.menuAdditionView ?? .single(nil) }
-        captionInteractions.processURL = { [weak self] link in
-            guard let self else { return }
-            self.chatInteraction.processMessageLink(link, messageId: self.parent.id)
-        }
-        captionInteractions.copyToClipboard = { text in
-            Platform.current.pasteboard.copy(text)
-        }
+        captionInteractions.connect(self, menu: {
+            ChatCompactRowsHooks.shared.chatMenuItems($0.parent, $0.entry, ($0.captionMenuText, $1), $0.chatInteraction)
+        }, open: { $0.chatInteraction.processMessageLink($1, messageId: $0.parent.id) })
     }
 
     private func measureMarkup(_ geometry: ChatCompactMediaGeometry) -> ChatCompactChrome.Markup? {

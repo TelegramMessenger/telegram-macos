@@ -1,5 +1,0 @@
-component CanvasModeHighlight() {
-    Rect()
-        .background("#ffffff", opacity: 0.1)
-        .cornerRadius(17, curve: "continuous")
-}

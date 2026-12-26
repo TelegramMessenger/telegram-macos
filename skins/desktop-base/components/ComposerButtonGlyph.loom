@@ -1,7 +1,0 @@
-component ComposerButtonGlyph(icon, hover, width, height, picture = false) {
-    if picture {
-        Picture(name: icon).frame(width: width, height: height)
-    } else {
-        Icon(name: icon).hoverImage(hover).frame(width: width, height: height)
-    }
-}

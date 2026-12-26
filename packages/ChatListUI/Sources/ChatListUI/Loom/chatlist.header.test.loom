@@ -244,8 +244,10 @@ test "a swipe keeps the heading and its status in place" {
     expect(element("header-status").frame.x == element("header-title").frame.x + headingSize("Contacts", 200)[0] + 4)
     tap("header-status")
     expectEvent("status", count: 1)
-    set(swipe: 0)
+    set(swipe: 0.01)
     expect(element("header-title").frame.x == (296 - headingSize("Contacts", 200)[0]) / 2 && element("header-status").exists)
+    set(swipe: 0)
+    expect(!element("header-title").exists && !element("header-status").exists)
 }
 
 test "full forum captions leave room for titlebar controls and truncate within the existing width" {
@@ -368,4 +370,33 @@ test "the topic menu offers scoped search for multiple topics" {
 test "the reason of a move decides its duration and curve" {
     expect(moveSeconds("") == 0 && moveSeconds("settle") == 0.2 && moveSeconds("appear") == 0.4 && moveSeconds("dock") == 0.2)
     expect(moveCurve("settle") == "easeOut" && moveCurve("appear") == "spring" && moveCurve("dock") == "easeInOut")
+}
+
+test "an open forum leaves nothing hidden over its name" {
+    handle("configure", args: [["mode": "plain", "full": true, "single": true, "servers": true, "otherStories": true]])
+    set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
+    set(title: ["text": "Chats", "status": true])
+    set(facts: ["connecting": false, "proxy": true, "retina": true, "forum": true, "folders": false])
+    set(forum: ["title": "Lab Forum", "status": "3 members", "controlsInset": 72])
+    expect(element("header-forum").exists)
+    expect(!element("header-title").exists)
+    expect(!element("header-status").exists)
+    expect(!element("header-proxy").exists)
+    expect(!element("header-compose").exists)
+    expect(!element("header-stories").exists)
+}
+
+test "a swipe takes the chat list controls away only when they are gone from view" {
+    handle("configure", args: [["mode": "plain", "swipe": true, "single": true, "servers": true]])
+    set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(title: ["text": "Chats", "status": false])
+    set(facts: ["connecting": false, "proxy": true, "retina": true, "forum": true, "folders": false])
+    set(forum: ["title": "Lab Forum", "status": "3 members", "controlsInset": 0])
+    set(swipe: 0.5)
+    expect(element("header-title").exists && element("header-proxy").exists && element("header-forum").exists)
+    set(swipe: 0)
+    expect(!element("header-title").exists && !element("header-proxy").exists && element("header-forum").exists)
+    set(swipe: -1)
+    expect(element("header-title").exists && element("header-proxy").exists && !element("header-forum").exists)
 }

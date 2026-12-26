@@ -1,8 +1,0 @@
-component GiftBuilderTab(index, title, active, reduced) {
-    ZStack(alignment: .center) {
-        if active {
-            Rect().background(color(light: "text@0.075", dark: "text@0.1")).cornerRadius(17, curve: "continuous").margin(3).fillWidth().frame(height: 34).matchedGeometry("builderTabPill").animation(duration: reduced ? 0 : 0.4, curve: .spring)
-        }
-        Label(text: title, role: .title).lineLimit(1).padding(h: 12)
-    }.frame(minWidth: 92, height: 40).pixelCenter().pressOpacity(1).onTap { emit("selectSection", index) }.accessibility(title, role: "radioButton", value: active ? "1" : "0").id("tab.\(index)")
-}

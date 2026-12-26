@@ -1,3 +1,0 @@
-component BoostGiveawayPrepaidPicture(prepaid) {
-    Picture(name: prepaid.icon).frame(width: 35, height: 35).mask("thumb").margin(trailing: 10)
-}

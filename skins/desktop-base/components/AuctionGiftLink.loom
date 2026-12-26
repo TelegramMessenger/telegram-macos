@@ -1,4 +1,0 @@
-component AuctionGiftLink(spans, pending) {
-    RichLabel(spans: spans, role: .headline, tone: .accent).accessibility(role: "").textAlign(.center)
-        .padding(h: 34, v: 14).fillWidth().mask(pending ? "pending" : "")
-}

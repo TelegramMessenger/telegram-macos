@@ -1,8 +1,0 @@
-component SelfAuctionAvailabilityLabels(left, right, ink) {
-    HStack(spacing: 0) {
-        Text(left).lineLimit(1)
-        Spacer()
-        if right != "" { Text(right).lineLimit(1) }
-    }.font(size: 13, weight: .medium).color(ink).padding(h: 10).fillWidth().frame(height: 30)
-        .pixelCenter("round").accessibility("", role: "none")
-}

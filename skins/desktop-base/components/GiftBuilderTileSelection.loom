@@ -1,7 +1,0 @@
-component GiftBuilderTileSelection(ink, tileRadius, tileWidth, tileHeight) {
-    ZStack(alignment: .topLeading) {
-        Rect().border(ink, 2).cornerRadius(tileRadius, curve: "continuous").frame(width: tileWidth, height: tileHeight)
-        Rect().border(.background, 2.5).cornerRadius(tileRadius - 2, curve: "continuous").frame(width: tileWidth - 4, height: tileHeight - 4).offset(x: 2, y: 2)
-    }.frame(width: tileWidth, height: tileHeight).hitThrough().accessibility(role: "none")
-        .transition("springGrow@0.3/0.3/spring|fade/0.15")
-}

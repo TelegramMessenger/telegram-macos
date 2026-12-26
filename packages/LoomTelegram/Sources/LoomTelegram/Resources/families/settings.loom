@@ -292,7 +292,7 @@ component WallpaperPill(title, icon, colors, tint, tintAlpha, check = nil) {
         .pixelCenter()
         .padding(h: 10)
         .frame(height: 28)
-        .glass(radius: 14, tint: tint, tintAlpha: tintAlpha, appearance: "dark")
+        .glass(radius: 14, tint: tint, tintAlpha: tintAlpha, appearance: "dark", interactive: true)
         .pressScale(1.03)
 }
 component WallpaperButton(kind = "close", tint = nil, tintAlpha = nil) {
@@ -301,19 +301,19 @@ component WallpaperButton(kind = "close", tint = nil, tintAlpha = nil) {
             .pixelCenter()
             .fillWidth()
             .frame(height: 40)
-            .glass(radius: 999, tint: .accent, appearance: "dark")
+            .glass(radius: 999, tint: .accent, appearance: "dark", interactive: true)
             .pressScale(1.03)
     } else if kind == "round" {
         ZStack { content }
             .pixelCenter()
             .frame(width: 40, height: 40)
-            .glass(radius: 20, tint: tint, tintAlpha: tintAlpha, appearance: "dark")
+            .glass(radius: 20, tint: tint, tintAlpha: tintAlpha, appearance: "dark", interactive: true)
             .pressScale(1.03)
     } else {
         ZStack { content }
             .pixelCenter()
             .frame(width: 36, height: 36)
-            .glass(radius: 999)
+            .glass(radius: 999, interactive: true)
             .pressScale(1.03)
     }
 }
@@ -516,7 +516,7 @@ component SourcesDialogButton(title, color = "text", primary = false) {
     } else {
         ModalWideButton(title: title, color: color)
             .frame(maxWidth: "infinity")
-            .glass(radius: 999)
+            .glass(radius: 999, interactive: true)
     }
 }
 component StorageAudioToggle(playing, overlay = false) {
@@ -681,7 +681,7 @@ component ColorPurchaseButton(title, loading, width) {
             Label(text: title, role: .headline, tone: .onAccent).lineLimit(1).textAlign(.center)
         }
     }.spacing(0).justify(.center).pixelCenter("round").frame(width: width, height: 40)
-        .glass(radius: 999, tint: .accent).pressScale(1.03).pressOpacity(1)
+        .glass(radius: 999, tint: .accent, interactive: true).pressScale(1.03).pressOpacity(1)
 }
 component PairingAction(title, primary, enabled) {
     Button {

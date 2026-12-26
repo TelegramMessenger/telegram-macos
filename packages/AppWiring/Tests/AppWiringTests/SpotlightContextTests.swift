@@ -6,6 +6,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
+
 final class SpotlightContextTests: XCTestCase {
     private final class Index: PlatformSearchIndex {
         var onRequest: ((PlatformSearchRequest) -> Void)?
@@ -39,6 +40,7 @@ final class SpotlightContextTests: XCTestCase {
     private var accounts: [Account] = []
 
     override func setUpWithError() throws {
+        _ = OfflineAccount.environment
         try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
         manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
                                                               accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))

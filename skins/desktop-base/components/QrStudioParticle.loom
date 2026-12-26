@@ -1,8 +1,0 @@
-component QrStudioParticle(spark, ink, size) {
-    if spark {
-        Rect().gradient(colors: ["#ffffff", "#ffffff", "#ffffff@0.3", "#ffffff@0"], stops: [0, 0.294, 0.295, 1], type: "radial", start: [0.5, 0.5], end: [1, 1])
-            .frame(width: size, height: size)
-    } else {
-        Circle().fill(ink).frame(width: size, height: size)
-    }
-}

@@ -172,7 +172,7 @@ final class WalletLookup {
     private func publish() {
         host.update(peers + [owner].compactMap { $0 })
         func record(_ peer: EnginePeer, _ address: String?) -> Value {
-            Self.record(peer, title: host.title(peer), address: address, avatar: hooks.avatarName(peer.id))
+            Self.record(peer, title: host.title(peer), address: address, avatar: peer.id.avatarName)
         }
         func records(_ results: Results) -> Value { .list(results.peers.map { record($0, results.addresses?[$0.id]) }) }
         let recipient: Value = destination.map { item in

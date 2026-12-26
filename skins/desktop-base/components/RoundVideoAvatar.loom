@@ -1,4 +1,0 @@
-component RoundVideoAvatar(name, side, inset) {
-    Media(name).frame(width: side, height: side).margin(leading: inset, top: inset)
-        .cornerRadius(side / 2, curve: "continuous")
-}

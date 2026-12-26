@@ -194,7 +194,7 @@ enum ChatListFolderDrop {
             guard !context.isFrozen else {
                 return .single(.unchanged)
             }
-            let limit = context.isPremium ? context.premiumLimits.dialog_filters_chats_limit_premium : context.premiumLimits.dialog_filters_chats_limit_default
+            let limit = context.limit(.folderChats)
             return updateChatListFolder(context: context, filterId: { filterId }, canUpdate: { !context.isFrozen }) { filter in
                 chatListFolderDropUpdate(filter, peer: snapshot.peer, state: snapshot.folders, limit: limit)
             }
@@ -212,11 +212,7 @@ enum ChatListFolderDrop {
                 completed(added)
             }
             if case .includeLimitReached = result {
-                if context.isPremium {
-                    LoomAppUI.info(L.chatList.filterIncludeLimitReached, for: context.window)
-                } else {
-                    AppActions.perform(.featureShowPremiumLimit, context, (.chatInFolders, nil))
-                }
+                AppActions.perform(.featureShowPremiumLimit, context, (.chatInFolders, nil))
             }
         })
         return true

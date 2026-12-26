@@ -1,6 +1,0 @@
-component WalletImportWhyLink() {
-    Text {
-        Span(l10n("Wallet.ImportController.SecretPhraseInfo")).color(.listGray)
-        Span(l10n("Wallet.ImportController.Why")).color(.accent).link("wallet://secret-phrase-why")
-    }.font(.body).textAlign(.center).onLink { emit("walletImportWhyLinkLink", url) }.padding(top: 10).fillWidth().id("why_link")
-}

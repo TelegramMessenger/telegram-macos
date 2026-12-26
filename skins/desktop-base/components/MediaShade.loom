@@ -1,6 +1,0 @@
-component MediaShade(kind = "header") {
-    let style = mediaShadeStyles[kind] ?? mediaShadeStyles.header
-    let side = kind == "next" || kind == "prev"
-    let leading = kind == "prev"
-    ZStack {}.gradient(colors: style.colors, stops: style.stops, start: side ? (leading ? [1, 0.5] : [0, 0.5]) : [0.5, 0], end: side ? (leading ? [0, 0.5] : [1, 0.5]) : [0.5, 1]).flipsForRightToLeft()
-}

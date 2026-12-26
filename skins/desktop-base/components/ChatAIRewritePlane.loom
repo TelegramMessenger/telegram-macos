@@ -1,3 +1,0 @@
-component ChatAIRewritePlane(image, size) {
-    Image(image).contentMode("fit").frame(width: size, height: size)
-}

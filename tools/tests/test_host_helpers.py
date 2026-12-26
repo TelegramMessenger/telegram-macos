@@ -20,7 +20,7 @@ class HostHelpersTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             Path(folder, "Package.swift").touch()
             with mock.patch.object(build, "GRAMMARS", Path(folder, "grammars.dat")), mock.patch.object(build, "run") as run, \
-                    mock.patch.object(build, "SYSTEM", "Linux"), mock.patch.object(build.sys, "argv", ["build.py", "--engine", folder]):
+                    mock.patch.object(build, "SYSTEM", "Linux"), mock.patch.object(build.sys, "argv", ["build.py", "--engine", folder, "--unchecked"]):
                 with self.assertRaises(SystemExit) as stop:
                     build.main()
         self.assertIn("grammars.dat", str(stop.exception))

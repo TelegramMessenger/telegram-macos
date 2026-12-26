@@ -1,7 +1,0 @@
-component EmptyChatCaption(text, bubbled = false) {
-    slot content() {
-        TintedLabel(text: text, font: 13, ink: "emptyChatServiceText", weight: "medium")
-            .padding(leading: 8, top: 3, bottom: 3, trailing: 8)
-            .background(bubbled ? "emptyChatService" : "clear").cornerRadius(12)
-    }
-}

@@ -113,7 +113,8 @@ extension MediaDecodeFrames {
     private static let renderer = Platform.current.pictures.renderer(managesColor: false, keepsIntermediates: false)
 
     private static func preparedImage(_ source: PlatformPicture, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool) -> PlatformPicture? {
-        var image = source.transformed(by: AffineTransform(scaleByX: CGFloat(info.sampleAspectRatio), byY: 1)).transformed(by: info.turn)
+        let turn = AffineTransform(m11: info.turn.m11, m12: -info.turn.m12, m21: -info.turn.m21, m22: info.turn.m22, tX: 0, tY: 0)
+        var image = source.transformed(by: AffineTransform(scaleByX: CGFloat(info.sampleAspectRatio), byY: 1)).transformed(by: turn)
         let extent = image.extent
         guard [extent.size.width, extent.size.height].allSatisfy({ $0 > 0 && $0 < .greatestFiniteMagnitude }) else { return nil }
         image = image.transformed(by: AffineTransform(translationByX: -extent.origin.x, byY: -extent.origin.y))

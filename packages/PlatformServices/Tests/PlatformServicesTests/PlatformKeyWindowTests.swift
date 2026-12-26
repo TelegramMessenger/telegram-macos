@@ -1,12 +1,12 @@
 import XCTest
 @testable import PlatformServices
 
-final class PlatformKeyWindowTests: XCTestCase {
-    private final class FakeWindow {}
+class HeadlessWindowTestCase: XCTestCase {
+    final class FakeWindow {}
 
-    private var previous: PlatformServicing!
-    private var windows: HeadlessWindows!
-    private let first = FakeWindow(), second = FakeWindow()
+    var previous: PlatformServicing!
+    var windows: HeadlessWindows!
+    let first = FakeWindow(), second = FakeWindow()
 
     override func setUp() {
         super.setUp()
@@ -19,7 +19,9 @@ final class PlatformKeyWindowTests: XCTestCase {
         Platform.install(previous)
         super.tearDown()
     }
+}
 
+final class PlatformKeyWindowTests: HeadlessWindowTestCase {
     private var key: AnyObject? { Platform.current.application.keyWindow }
 
     func testNoWindowIsKeyUntilOneBecomesKey() {

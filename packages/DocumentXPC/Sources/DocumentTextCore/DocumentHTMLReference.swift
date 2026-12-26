@@ -12,7 +12,7 @@ enum DocumentHTMLReference {
         var name: UInt64 = 0
         var cursor = position + 1
         var unterminated: (value: Unicode.Scalar, end: Int)?
-        while cursor < bytes.count, cursor <= position + longestName, isAlphanumeric(bytes[cursor]) {
+        while cursor < bytes.count, cursor <= position + longestName, bytes[cursor].isASCIIAlphanumeric {
             name = name << 8 | UInt64(bytes[cursor])
             cursor += 1
             guard let value = named[name] else { continue }
@@ -20,8 +20,8 @@ enum DocumentHTMLReference {
             if value.value < 0x100, value != "'" { unterminated = (value, cursor) }
         }
         guard let end = unterminated?.end, end < bytes.count else { return unterminated }
-        let isUnknownName = bytes[end...].prefix(longestStandardName).first { !isAlphanumeric($0) } == UInt8(ascii: ";")
-        let isQueryItem = inAttribute && (bytes[end] == UInt8(ascii: "=") || isAlphanumeric(bytes[end]))
+        let isUnknownName = bytes[end...].prefix(longestStandardName).first { !$0.isASCIIAlphanumeric } == UInt8(ascii: ";")
+        let isQueryItem = inAttribute && (bytes[end] == UInt8(ascii: "=") || bytes[end].isASCIIAlphanumeric)
         return isUnknownName || isQueryItem ? nil : unterminated
     }
 
@@ -30,7 +30,7 @@ enum DocumentHTMLReference {
         let digits = start + (isHex ? 1 : 0)
         var cursor = digits
         var code: UInt32 = 0
-        while cursor < bytes.count, let digit = digit(bytes[cursor]), isHex || digit < 10 {
+        while cursor < bytes.count, let digit = bytes[cursor].asciiHexDigit, isHex || digit < 10 {
             code = min(code * (isHex ? 16 : 10) + UInt32(digit), 0x110000)
             cursor += 1
         }
@@ -38,14 +38,6 @@ enum DocumentHTMLReference {
         if cursor < bytes.count, bytes[cursor] == UInt8(ascii: ";") { cursor += 1 }
         if (0x80 ... 0x9f).contains(code) { code = windows1252[Int(code) - 0x80] }
         return (code == 0 ? "\u{fffd}" : Unicode.Scalar(code) ?? "\u{fffd}", cursor)
-    }
-
-    private static func digit(_ byte: UInt8) -> Int? {
-        byte < 0x80 ? Character(Unicode.Scalar(byte)).hexDigitValue : nil
-    }
-
-    private static func isAlphanumeric(_ byte: UInt8) -> Bool {
-        (byte | 0x20) &- 0x61 < 26 || byte &- 0x30 < 10
     }
 
     private static let windows1252: [UInt32] = [

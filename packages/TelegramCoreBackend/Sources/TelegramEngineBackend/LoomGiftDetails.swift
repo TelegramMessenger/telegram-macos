@@ -139,7 +139,7 @@ extension LoomAppDataAccountBackend {
             let width = host.ownerStatusWidth(owner)
             let text = owner._asPeer().displayTitle
             table["owner"] = ["title": .string(String(decoding: text.utf16.prefix(400_000), as: UTF16.self)),
-                "leftAvatar": .string(hooks.avatarName(owner.id)), "rightStatusWidth": .int(width ?? 0),
+                "leftAvatar": .string(owner.id.avatarName), "rightStatusWidth": .int(width ?? 0),
                 "rightStatus": .string(width == nil ? "" : "starGiftNft:status:\(owner.id.toInt64())")]
         } else if let name {
             table["ownerName"] = .string(name)
@@ -162,7 +162,7 @@ extension LoomAppDataAccountBackend {
             var message: LoomRecord = ["text": .string(text), "entities": hooks.displayEntities(input.entities ?? [])]
             if mode == "quickLook", unique != nil, input.nameHidden || sender != nil {
                 header["giftSender"] = .optionalString(sender?._asPeer().displayTitle)
-                message["avatar"] = .string(sender.map { hooks.avatarName($0.id) } ?? "")
+                message["avatar"] = .string(sender?.id.avatarName ?? "")
                 header["giftMessage"] = .record(message)
             } else { table["giftText"] = .record(message) }
         }
@@ -181,7 +181,7 @@ extension LoomAppDataAccountBackend {
             if mode == "previewWear", let peer = host.sourcePeer {
                 header["wearGift"] = ["title": .string(gift.title), "number": .integer(gift.number)]
                 header["wearPeerTitle"] = .optionalString(peer._asPeer().displayTitle)
-                header["avatarKey"] = .string(hooks.avatarName(peer.id))
+                header["avatarKey"] = .string(peer.id.avatarName)
             }
             if state.converted {
                 table["attributes"] = Self.giftTraits(gift)

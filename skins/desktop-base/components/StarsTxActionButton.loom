@@ -1,8 +1,0 @@
-component StarsTxActionButton(tx, upgrading) {
-    TextButton(title: l10n(tx.buttonTitleKey), loading: upgrading, size: 13, weight: "medium", color: "accentText", radius: 20, height: 40, scale: 1.03)
-        .fillWidth()
-        .glass(radius: 20, tint: "accent")
-        .margin(h: pageInset, top: 10, bottom: 20)
-        .onTap { emit("action") }
-        .id("actionButton")
-}

@@ -36,6 +36,7 @@ component SettingsRootHeader(title, modal = false, sidebar = false, smooth = fal
                     .accessibility(l10n("VoiceOver.Common.More"), role: "button")
                     .onTap { emit("open", "headerMenu") }.onLongPress { }.id("account-edit")
             }.fillWidth().opacity(searching ? 0 : 1).disabled(searching).animation(duration: 0.15, curve: "easeOut")
+                .focusable(!searching).accessibility(role: searching ? "none" : "")
             if modal {
                 IconAction(variant: .sheet, image: "icon.glassClose", size: 40)
                     .margin(leading: 0, trailing: 8)

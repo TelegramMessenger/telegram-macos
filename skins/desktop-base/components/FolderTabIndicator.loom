@@ -1,3 +1,0 @@
-component FolderTabIndicator() {
-    Surface(role: .accent).cornerRadius(2, curve: "drawn").hardEdges()
-}

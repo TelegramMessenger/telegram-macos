@@ -1,8 +1,0 @@
-component StoryStreamScroll(w, h, hidden, pinned) {
-    ScrollView(anchor: .bottom) { content }
-        .id("ssm.scroll")
-        .frame(width: w, height: max(0, h - 5))
-        .opacity(hidden ? 0 : 1)
-        .animation(duration: 0.2, curve: "easeOut")
-        .mask { StoryStreamListMask(w: w, h: h, pinned: pinned) }
-}

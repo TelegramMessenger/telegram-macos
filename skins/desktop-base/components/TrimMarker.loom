@@ -1,3 +1,0 @@
-component TrimMarker() {
-    Rect().fill("#ffffff").frame(width: 4, height: 44).cornerRadius(2).shadow(color: "#000000", radius: 5, x: 0, y: 2, opacity: 0.2)
-}

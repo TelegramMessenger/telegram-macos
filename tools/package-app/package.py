@@ -688,6 +688,10 @@ def without_network():
     return []
 
 
+def said(run):
+    return ((run.stdout or b"") + (run.stderr or b"")).decode(errors="replace")
+
+
 def smoke(package, program, arguments):
     with tempfile.TemporaryDirectory(prefix="Telegram package ", ignore_cleanup_errors=True) as scratch:
         folder = Path(scratch)
@@ -702,13 +706,13 @@ def smoke(package, program, arguments):
         shot = folder / "shot.png"
         try:
             result = subprocess.run([*without_network(), str(program), "--root", str(folder / "data"), *arguments, "--shot", str(shot)], cwd=folder, env=environment, capture_output=True, timeout=300)
-        except subprocess.TimeoutExpired:
-            sys.exit(f"{program.name} from {package.name} did not finish its screenshot in five minutes")
+        except subprocess.TimeoutExpired as stopped:
+            sys.exit(f"{program.name} from {package.name} did not finish its screenshot in five minutes\n{said(stopped)}")
         if result.returncode or not shot.exists():
-            sys.exit(f"{program.name} from {package.name} ended with code {result.returncode} and {'a' if shot.exists() else 'no'} screenshot\n{(result.stdout + result.stderr).decode(errors='replace')}")
+            sys.exit(f"{program.name} from {package.name} ended with code {result.returncode} and {'a' if shot.exists() else 'no'} screenshot\n{said(result)}")
         width, height, pixels = picture(shot.read_bytes())
         if len(pixels) < 16 or pixels.most_common(1)[0][1] > 0.99 * width * height:
-            sys.exit(f"the {width}x{height} screenshot of {package.name} is blank")
+            sys.exit(f"the {width}x{height} screenshot of {package.name} is blank\n{said(result)}")
         print(f"{package.name} starts and draws {len(pixels)} colours in {width}x{height}")
 
 
@@ -853,53 +857,58 @@ def main():
     os.environ.pop("CARGO_BUILD_TARGET", None)
     output = options.output.resolve()
     symbols = output.with_name(f"{output.name}-symbols")
+    kind, ending = {"Windows": ("zip", "zip"), "Linux": ("gztar", "tar.gz")}.get(SYSTEM, (None, None))
     if output.exists():
         sys.exit(f"{output.name} is already there: move it away or name a new folder")
     if symbols.exists():
         sys.exit(f"{symbols.name} is already beside the new folder: move it away, it belongs to an older package")
-    output.mkdir(parents=True)
-    archive = None
+    setup = output.with_name(f"{output.name}-setup.exe")
+    for older in [Path(f"{output}.{ending}")] * bool(kind) + [setup] * options.setup:
+        if older.exists():
+            sys.exit(f"{older.name} is already there: move it away, it belongs to an older package")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    unfinished = Path(tempfile.mkdtemp(prefix="unfinished-", dir=output.parent))
     try:
-        app.collect(output, *app.build(options.configuration))
-        (output / "Info.plist").write_bytes(plistlib.dumps(information))
+        folder = unfinished / output.name
+        folder.mkdir()
+        app.collect(folder, *app.build(options.configuration))
+        (folder / "Info.plist").write_bytes(plistlib.dumps(information))
         if SYSTEM == "Windows":
-            paths = [folder for folder in os.environ["PATH"].split(os.pathsep) if folder]
-            collect_runtime(output, architecture, [*swift_folders, *paths], visual_cpp_folders(architecture), system_folder())
+            paths = [one for one in os.environ["PATH"].split(os.pathsep) if one]
+            collect_runtime(folder, architecture, [*swift_folders, *paths], visual_cpp_folders(architecture), system_folder())
         if SYSTEM == "Linux":
             programs = [packed(program) for program in app.programs]
-            found = collect_libraries(output, programs, app.libraries())
+            found = collect_libraries(folder, programs, app.libraries())
             if app.library_licences is not None:
                 try:
-                    library_licences(output, found, app.library_licences)
+                    library_licences(folder, found, app.library_licences)
                 except SystemExit as missing:
                     if options.oldest_system:
                         raise
                     print(f"not ready to be given away: {missing}", file=sys.stderr)
-                rust_licences(output, app.rust_folders())
-            relocate(output, programs)
-            check_package(output, programs)
+                rust_licences(folder, app.rust_folders())
+            relocate(folder, programs)
+            check_package(folder, programs)
             if options.oldest_system:
-                check_versions(output, app.oldest)
+                check_versions(folder, app.oldest)
         if app.resources:
-            run(output / launched(app.programs), "--compile", output / app.resources)
+            run(folder / launched(app.programs), "--compile", folder / app.resources)
         if app.desktop and SYSTEM == "Linux":
-            list_files(output)
-        kind, ending = {"Windows": ("zip", "zip"), "Linux": ("gztar", "tar.gz")}.get(SYSTEM, (None, None))
-        archive = Path(f"{output}.{ending}") if kind else None
-        package = Path(shutil.make_archive(str(output), kind, output.parent, output.name)) if kind else output
-    except BaseException:
-        if archive:
-            archive.unlink(missing_ok=True)
-        for folder in (output, symbols):
-            shutil.rmtree(folder, ignore_errors=True)
-        raise
-    print(package)
+            list_files(folder)
+        package = Path(shutil.make_archive(str(folder), kind, unfinished, folder.name)) if kind else folder
+        if options.smoke:
+            smoke(package, launched(app.programs), app.smoke)
+        if options.setup:
+            windows_setup(app.tree, app.tree / app.setup, folder, architecture, information["CFBundleShortVersionString"])
+        for made in sorted(unfinished.iterdir(), key=Path.is_file):
+            made.replace(output.parent / made.name)
+    finally:
+        shutil.rmtree(unfinished, ignore_errors=True)
+    print(output.parent / package.name)
     if symbols.is_dir():
         print(f"keep {symbols}: crash reports of this package can only be read with it")
     if options.setup:
-        print(windows_setup(app.tree, app.tree / app.setup, output, architecture, information["CFBundleShortVersionString"]))
-    if options.smoke:
-        smoke(package, launched(app.programs), app.smoke)
+        print(setup)
 
 
 if __name__ == "__main__":

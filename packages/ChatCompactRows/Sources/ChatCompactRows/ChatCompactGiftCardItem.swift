@@ -219,20 +219,19 @@ public final class ChatCompactGiftCardItem: ChatCompactPillCardItem, ChatLoomGif
     public func open() -> Bool {
         guard let message else { return false }
         let context = self.context
-        let hooks = ChatNavigationHooks.shared
         switch data.source {
         case let .premium(months):
             context.showPremium(.gift(from: data.from, to: data.to, months: months, slug: nil, unclaimed: false))
         case let .stars(amount, date, _, from):
-            hooks.showGiftTransaction(context, from, Self.transaction(amount: amount, currency: .stars, date: date, peer: .unsupported, starGift: nil), .gift, nil)
+            showGiftTransaction(Self.transaction(amount: amount, currency: .stars, date: date, peer: .unsupported, starGift: nil), from: from, purpose: .gift, context: context)
         case let .ton(amount, date, _, from):
-            hooks.showGiftTransaction(context, from, Self.transaction(amount: amount, currency: .ton, date: date, peer: .unsupported, starGift: nil), .tonGift, nil)
+            showGiftTransaction(Self.transaction(amount: amount, currency: .ton, date: date, peer: .unsupported, starGift: nil), from: from, purpose: .tonGift, context: context)
         case let .starGift(amount, date, from, to, details):
             let transaction = Self.transaction(amount: amount, currency: .stars, date: date, peer: to.flatMap { .peer($0) } ?? .unsupported, starGift: details.gift)
             if let unique = details.gift.unique {
-                hooks.showCollectibleGift(context, unique, transaction, .starGift(details), false, nil)
+                showCollectibleGift(unique, transaction: transaction, purpose: .starGift(details), context: context)
             } else {
-                hooks.showGiftTransaction(context, from, transaction, .starGift(details), details.reference ?? .message(messageId: message.id))
+                showGiftTransaction(transaction, from: from, purpose: .starGift(details), reference: details.reference ?? .message(messageId: message.id), context: context)
             }
         case .boughtOnchainGift:
             return false

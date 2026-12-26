@@ -1,6 +1,8 @@
 import CallsUI
 import FeatureScreensUI
+import GalleryUI
 import GroupCallScreenUI
+import InAppSettings
 import InputDataUI
 import LoomUI
 import Postbox
@@ -11,6 +13,7 @@ import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramUtils
+import WebAppUI
 
 open class AppShared: SharedAccountCore, SharedAudioPlayer {
     public var peerCall: PeerCallScreen?
@@ -75,7 +78,11 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
         getCrossInlinePlayer()?.show(in: context.bindings.rootNavigation())
     }
 
-    public func accountClosed(_ id: AccountRecordId) {
+    open override func accountClosed(_ id: AccountRecordId) {
+        FastSettings.clear_uuid(id.int64)
+        BrowserStateContext.cleanup(id)
+        closePipVideo(accountId: id)
+        if viewer?.accountId == id { closeGalleryViewer(false) }
         if let call = getCrossAccountCallSession(), call.account.id == id {
             call.setToRemovableState()
             call.hangUpCurrentCall()

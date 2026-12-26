@@ -1,3 +1,0 @@
-component TrimHandle(width, trailing = false) {
-    Rect().fill("accent").frame(width: width, height: 40).cornerRadius(topLeading: trailing ? 0 : 4, topTrailing: trailing ? 4 : 0, bottomLeading: trailing ? 0 : 4, bottomTrailing: trailing ? 4 : 0)
-}

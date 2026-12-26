@@ -74,8 +74,8 @@ public enum SidebarLoomScreens {
             appearanceTick: { appearanceSignal |> map { _ in } },
             isPremium: { context.isPremium },
             limits: {
-                let l = context.premiumLimits
-                return (l.dialog_filters_chats_limit_default, l.dialog_filters_chats_limit_premium, l.communities_joined_limit_default, l.communities_joined_limit_premium, l.community_invites_limit_default, l.community_invites_limit_premium)
+                let limits = context.premiumLimits
+                return (limits.value(.folderChats, premium: false), limits.value(.folderChats, premium: true), context.limit(.folderChats), context.limit(.sharedFolders), context.limit(.folderLinks))
             },
             iconInfo: { filter in
                 let icon = FolderIcon(filter)

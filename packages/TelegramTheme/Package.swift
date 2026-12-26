@@ -28,6 +28,7 @@ let package = Package(
         .library(name: "ThemeInk", targets: ["ThemeInk"]),
         .library(name: "TelegramTheme", targets: ["TelegramTheme"]),
         .library(name: "TelegramThemeShare", targets: ["TelegramThemeShare"]),
+        .library(name: "ThemeTestSupport", targets: ["ThemeTestSupport"]),
     ],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
@@ -54,15 +55,10 @@ let package = Package(
             path: "Sources/TelegramThemeShare",
             exclude: ["ResourcesQueue.swift"],
             swiftSettings: [.define("SHARE")]),
+        .target(name: "ThemeTestSupport", dependencies: [loomUI, platformServices] + (portableOnly ? [loomCore] : [.product(name: "PlatformMac", package: "PlatformMac")]), path: "Tests/ThemeTestSupport", exclude: portableOnly ? [] : ["BlankInkBackend.swift"]),
         .testTarget(name: "TelegramThemeTests", dependencies: ["TelegramTheme"] + [sharedCore, loomCore, loomUI] + nativeTests + (portableOnly ? ["ThemeInk"] : []),
                     exclude: portableOnly ? nativeThemeTests : []),
-        .testTarget(name: "TelegramThemeShareTests", dependencies: ["TelegramThemeShare", sharedCore, loomCore, loomUI, loomNavigation] + nativeTests,
+        .testTarget(name: "TelegramThemeShareTests", dependencies: ["TelegramThemeShare", "ThemeTestSupport", sharedCore, loomCore, loomUI, loomNavigation] + nativeTests,
                     exclude: portableOnly ? nativeShareTests : []),
     ]
 )
-
-if portableOnly {
-    package.products.append(.library(name: "ThemeTestSupport", targets: ["ThemeTestSupport"]))
-    package.targets.first { $0.name == "TelegramThemeShareTests" }?.dependencies.append("ThemeTestSupport")
-    package.targets.append(.target(name: "ThemeTestSupport", dependencies: [loomCore, loomUI], path: "Tests/ThemeTestSupport"))
-}

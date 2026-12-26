@@ -274,7 +274,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
         return (size, fitsPlaceholder ? size.height : height)
     }
 
-    func layoutSubviews(transition: ContainedViewLayoutTransition = .immediate) {
+    func layoutSubviews(curve: LoomCurve? = nil) {
         if plainGrowing {
             let (editorSize, height) = inputTextViewSize(textView, width: view.bounds.width)
             var size = editorSize
@@ -282,24 +282,24 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
                 size.height = textView.interactions.max_height
             }
             textView.textAnchorHeight = size.height > editorSize.height ? editorSize.height : nil
-            placeEditor(size: size, textHeight: height, transition: transition)
+            placeEditor(size: size, textHeight: height, curve: curve)
             return
         }
         if let measurementWidth {
             let width = measurementWidth.resolve(availableWidth: view.bounds.width)
             let size = CGSize(width: width, height: view.bounds.height)
-            placeEditor(size: size, textHeight: textView.height(for: width), transition: transition)
+            placeEditor(size: size, textHeight: textView.height(for: width), curve: curve)
             return
         }
         guard let geometry = layoutGeometry(), let editorWidth = geometry["editorWidth"]?.asDouble else { return }
         let width = CGFloat(editorWidth)
         let (size, height) = textSize(width)
-        placeEditor(size: size, textHeight: height, transition: .immediate, geometry: geometry)
+        placeEditor(size: size, textHeight: height, geometry: geometry)
         if let counter { layoutCounter(counter, geometry: geometry) }
         updateDimming()
     }
 
-    private func placeEditor(size: CGSize, textHeight: CGFloat, transition: ContainedViewLayoutTransition, geometry: LoomRecord? = nil) {
+    private func placeEditor(size: CGSize, textHeight: CGFloat, curve: LoomCurve? = nil, geometry: LoomRecord? = nil) {
         let surface = loomSurface
         let asset: Value = surfaceEmoji.map { emoji in
             .record([
@@ -323,11 +323,11 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
             surface.updateNow()
         }
         let placedFrame = editor.frame
-        if transition.isAnimated, placedFrame != previousFrame, !previousFrame.isEmpty {
+        if curve != nil, placedFrame != previousFrame, !previousFrame.isEmpty {
             editor.frame = previousFrame
-            LoomViewSlot(editor).move(to: placedFrame, curve: transition.curve)
+            LoomViewSlot(editor).move(to: placedFrame, curve: curve)
         }
-        textView.view.updateLayout(size: size, textHeight: textHeight, transition: transition)
+        textView.view.updateLayout(size: size, textHeight: textHeight, curve: curve)
     }
 
     private func resolveContext() {
@@ -586,7 +586,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
         if matchesText(reported?.text, input.inputText) && reported?.entities == entities { return }
         reported = (input.inputText, entities)
         if plainGrowing {
-            layoutSubviews(transition: .animated(duration: 0.2, curve: .easeOut))
+            layoutSubviews(curve: LoomCurve(kind: .timing("easeOut"), duration: 0.2, delay: 0))
         }
         changed(.record(["text": .string(input.inputText), "entities": entities]))
         if isSecret { updateCounter(text: input.inputText) }

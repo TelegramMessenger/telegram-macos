@@ -1,3 +1,0 @@
-component ModelDetailsPanel() {
-    VStack(spacing: 2, alignment: .leading) { content }.padding(h: 12, v: 10).frame(maxWidth: 284).background("card@0.85").cornerRadius(10)
-}

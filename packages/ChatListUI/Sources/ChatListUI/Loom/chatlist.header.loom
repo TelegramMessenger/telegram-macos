@@ -34,18 +34,18 @@ component Slot(name, r, alpha = 1, value = 0) {
         .animation(duration: moveSeconds(move), curve: moveCurve(move))
 }
 
-component HeaderButton(kind, r, alpha, menu = false, minimised = false) {
+component HeaderButton(kind, r, alpha, menu = false, minimised = false, appear = "none") {
     let p = ["kind": kind, "connecting": facts.connecting, "enabled": facts.proxy, "minimised": minimised]
     if menu {
         ChatListHeaderButton(image: headerButtonImage(p), label: headerButtonLabel(p), id: "header-" + kind,
                              spinning: headerSpinning(p), retina: facts.retina, plain: kind != "proxy")
-            .margin(leading: r[0], top: r[1]).opacity(alpha).animation(duration: moveSeconds(move), curve: moveCurve(move)).transition("none|fade")
+            .margin(leading: r[0], top: r[1]).opacity(alpha).animation(duration: moveSeconds(move), curve: moveCurve(move)).transition(appear + "|fade")
             .onTap { emit("menu", kind) }.onMenu { emit("menu", kind) }.onLongPress { emit("menu", kind) }
     } else {
         ChatListHeaderButton(image: headerButtonImage(p), label: headerButtonLabel(p), id: "header-" + kind,
                              spinning: headerSpinning(p), retina: facts.retina, plain: kind != "proxy")
             .margin(leading: r[0], top: r[1]).opacity(alpha).animation(duration: moveSeconds(move), curve: moveCurve(move))
-            .transition(kind == "apps" ? "none" : kind == "proxy" ? "fade" : "none|fade")
+            .transition(kind == "apps" ? "none" : kind == "proxy" ? "fade" : appear + "|fade")
             .onTap { emit("activate", kind) }
     }
 }
@@ -77,8 +77,8 @@ component Title(r, size, show, alpha) {
         }
     }.frame(width: r[2], height: r[3]).margin(leading: r[0], top: r[1]).opacity(alpha)
         .animation(duration: moveSeconds(move), curve: moveCurve(move)).pressScale(1.03).pressOpacity(1)
-        .onTap { emit("title") }.id("header-title")
-        .accessibility(title.text, role: alpha <= 0 ? "none" : showsStatus ? "buttonWithChildren" : "button")
+        .onTap { emit("title") }.id("header-title").transition("fade")
+        .accessibility(title.text, role: showsStatus ? "buttonWithChildren" : "button")
 }
 
 component ForumLabel(value, role, frame) {
@@ -108,7 +108,7 @@ component ForumHeader(r, alpha, inset) {
             .accessibility(forum.title, role: "buttonWithChildren")
         HeaderButton(kind: "more", r: [options[0], options[1], options[2], options[3]], alpha: 1, menu: true)
     }.frame(width: r[2], height: r[3]).margin(leading: r[0], top: r[1]).opacity(alpha)
-        .animation(duration: moveSeconds(move), curve: moveCurve(move)).transition("none|fade").id("header-forum")
+        .animation(duration: moveSeconds(move), curve: moveCurve(move)).transition("fade").id("header-forum")
 }
 
 component ScrollUp(rect) {
@@ -154,7 +154,7 @@ ZStack(alignment: .topLeading) {
         Slot(name: "chatlist.header.search", r: editor, value: p.search ? 2 : 0).id("header-search")
     }
     let fadeStories = p.fadeStories && fraction == 0
-    if stories.shown && (!p.oneRow || !p.searching) {
+    if stories.shown && progress > 0 && (!p.oneRow || !p.searching) {
         let stripX = p.oneRow ? field[0] + field[2] - 66 - lock + max(0, 3 - stories.count) * 12 : heading.strip
         let collapsedY = f.search[1] + inner
         let expandedY = p.storiesBelow ? p.navigation + 5 : collapsedY
@@ -171,7 +171,7 @@ ZStack(alignment: .topLeading) {
         let searchSlot = p.oneRow ? [field[0] + 4, field[1] + inner, max(0, field[2] - 8 - reserve - lock), 30] : field
         Slot(name: "chatlist.header.search", r: searchSlot, value: p.search ? (p.oneRow ? 2 : p.contacts ? 3 : 1) : 0).id("header-search")
     }
-    if p.forumTitle && facts.forum {
+    if p.forumTitle && facts.forum && progress < 1 {
         ForumHeader(r: f.forum, alpha: 1 - progress, inset: p.full ? f.forumInset : nil)
     }
     ZStack(alignment: .topLeading) {
@@ -190,8 +190,8 @@ ZStack(alignment: .topLeading) {
         }
         if p.back {
             let alpha = p.fixedBack ? 1 : 1 - progress
-            if !(p.titled && alpha <= 0) {
-                HeaderButton(kind: "back", r: lowered(f.back, p.inlineBack && !p.topicBar ? shift : 0), alpha: alpha, minimised: p.mini)
+            if alpha > 0 {
+                HeaderButton(kind: "back", r: lowered(f.back, p.inlineBack && !p.topicBar ? shift : 0), alpha: alpha, minimised: p.mini, appear: "fade")
             }
         }
         if p.skin == "skin" && !(f.skinInTitle && progress <= 0) {
@@ -203,13 +203,13 @@ ZStack(alignment: .topLeading) {
         if p.apps && !(f.appsInTitle && progress < 1) {
             HeaderButton(kind: "apps", r: lowered(f.apps, f.appsInTitle ? 0 : shift), alpha: f.appsInTitle ? progress : 1)
         }
-        if p.title {
+        if p.title && progress > 0 {
             Title(r: [titleX, heading.y, heading.show ? withStatus : size[0], 20], size: size, show: heading.show, alpha: progress)
         }
-        if (p.compose ?? "") != "" {
-            HeaderButton(kind: p.compose, r: lowered(f.compose, p.inlineCompose ? shift : 0), alpha: p.inlineCompose ? 1 : progress, menu: true)
+        if (p.compose ?? "") != "" && (p.inlineCompose || progress > 0) {
+            HeaderButton(kind: p.compose, r: lowered(f.compose, p.inlineCompose ? shift : 0), alpha: p.inlineCompose ? 1 : progress, menu: true, appear: "fade")
         }
-        if p.proxy && !(p.oneRow && p.searching) {
+        if p.proxy && progress > 0 && !(p.oneRow && p.searching) {
             HeaderButton(kind: "proxy", r: p.oneRow ? lowered(f.proxy, shift) : f.proxy, alpha: progress)
         }
         Separator().frame(width: w, height: 1).margin(top: height - 1).opacity(p.border ? 1 : 0)

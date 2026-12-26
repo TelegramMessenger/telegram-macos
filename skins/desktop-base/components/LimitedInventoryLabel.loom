@@ -1,8 +1,0 @@
-component LimitedInventoryLabel(text, fill) {
-    ZStack(alignment: .topLeading) {
-        ColorFill(color: .grayIcon) {}.frame(width: text.width, height: text.height)
-        ColorFill(color: .accentText) {}.frame(width: max(0, min(text.width, fill)), height: text.height)
-    }.frame(width: text.width, height: text.height).mask {
-        TintedRichLabel(spans: text.spans).accessibility(role: "none")
-    }
-}

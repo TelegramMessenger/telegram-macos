@@ -1,5 +1,0 @@
-component FilledScroll(fill) {
-    ScrollView {
-        content
-    }.background(fill)
-}

@@ -1,7 +1,0 @@
-component QuickSwitcherRow(selected = false, strong = false, alignment = "leading") {
-    if alignment == "bottom" {
-        ZStack(alignment: .bottom) { content }.background(selected ? (strong ? "accent" : "accentSelect") : "card")
-    } else {
-        ZStack(alignment: .leading) { content }.background(selected ? (strong ? "accent" : "accentSelect") : "card")
-    }
-}

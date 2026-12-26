@@ -1,3 +1,0 @@
-component NewsInterestTag(on = false, height = 28) {
-    ZStack(alignment: .topLeading) { content }.background(on ? "accent" : "accent@0.1").cornerRadius(height / 2, curve: "continuous")
-}

@@ -1049,6 +1049,7 @@ private final class StoryCreationSession {
             self.publishState()
         }
         canvasHost.backgroundColor = PlatformColor(0x060606).cgColor
+        canvasHost.autoresizesSubviews = true
     }
 
     func register() -> String {
@@ -1098,8 +1099,7 @@ private final class StoryCreationSession {
             return control
         case "storyCreation:canvas":
             return LoomHostedControl(canvasHost) { [weak self] _ in
-                guard let self, let embedded = self.embeddedCanvas else { return }
-                embedded.view.frame = self.canvasHost.bounds
+                if let self { self.embeddedCanvas?.view.frame = self.canvasHost.bounds }
             }
         default:
             return nil
@@ -1111,7 +1111,7 @@ private final class StoryCreationSession {
         captionView.isEditable = canEdit
         captionView.interactions.inputIsEnabled = canEdit
         let (size, textHeight) = inputTextViewSize(captionView, width: max(1, width))
-        captionView.view.updateLayout(size: size, textHeight: textHeight, transition: .immediate)
+        captionView.view.updateLayout(size: size, textHeight: textHeight)
         if hostView?.window?.focusTarget === captionView.responder, textHeight > size.height {
             captionView.scrollToCursor()
         }
@@ -3453,7 +3453,7 @@ private final class StoryCreationSession {
     private func startRecordingClock(at startedAt: TimeInterval, elapsed: Double = 0) {
         stopRecordingClock()
         updateRecordingClock(elapsed: elapsed + ProcessInfo.processInfo.systemUptime - startedAt)
-        let timer = Foundation.Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+        let timer = PlatformTimer.runLoop(after: 0.1, repeats: true) { [weak self] _ in
             self?.updateRecordingClock(elapsed: elapsed + ProcessInfo.processInfo.systemUptime - startedAt)
         }
         recordingClock = timer

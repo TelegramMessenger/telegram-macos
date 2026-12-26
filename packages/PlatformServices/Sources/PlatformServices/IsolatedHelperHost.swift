@@ -1,5 +1,10 @@
 import Foundation
 
+public enum IsolatedCrashOwner {
+    public static var current: () -> UInt64 = { 0 }
+    public static var adopt: (UInt64) -> Void = { _ in }
+}
+
 public final class IsolatedHelperHost {
     public typealias Work = (_ request: IsolatedHelperRequest, _ isCancelled: @escaping () -> Bool) -> Result<Data, IsolatedFailureCode>
     public typealias MessageWork = (_ request: IsolatedHelperRequest, _ isCancelled: @escaping () -> Bool) -> Result<IsolatedMessage, IsolatedFailureCode>

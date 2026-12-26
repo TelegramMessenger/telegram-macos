@@ -7,7 +7,6 @@ import NetworkPrimitives
 import Postbox
 import TelegramContext
 import TelegramUtils
-import FoundationUtils
 import AccountResetSupport
 import InAppSettings
 import LoomCore

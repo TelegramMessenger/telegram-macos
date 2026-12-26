@@ -164,15 +164,6 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
             XCTAssertTrue(CFEqual(try XCTUnwrap(screen.colorSpace?.cgColorSpace), try XCTUnwrap(native.colorSpace?.cgColorSpace)))
         }
     }
-    func testStraightRGBAKeepsTransparentColorsAndChecksDimensions() throws {
-        let bytes = Data([230, 85, 12, 64, 127, 30, 20, 0])
-        let image = try XCTUnwrap(PlatformImage.straightRGBA(width: 2, height: 1, bytes: bytes))
-        XCTAssertEqual(image.alphaInfo, .last)
-        XCTAssertEqual((image.dataProvider?.data).map { $0 as Data }, bytes)
-        XCTAssertNil(PlatformImage.straightRGBA(width: 1, height: 1, bytes: bytes))
-        XCTAssertNil(PlatformImage.straightRGBA(width: Int.max, height: 2, bytes: bytes))
-    }
-
     func testCopyImageWritesPNGAndTIFFWithoutClearingOnConversionFailure() throws {
         final class MissingPixels: PlatformImageStorage {
             func pixels() -> PlatformPixels? { nil }

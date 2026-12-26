@@ -1,4 +1,0 @@
-component WalletStickerFace(extent, lift) {
-    ZStack { content }.frame(width: extent, height: extent).pixelSnap(false)
-        .shadow(color: "#000000", radius: 3 + 15 * lift, x: 0, y: 2 + 18 * lift, opacity: 0.3 * lift, path: false)
-}

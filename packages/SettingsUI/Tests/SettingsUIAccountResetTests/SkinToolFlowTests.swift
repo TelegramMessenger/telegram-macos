@@ -43,16 +43,8 @@ final class SkinToolFlowTests: XCTestCase {
         skins = TelegramSkins()
         let service = HeadlessIsolatedHelpers.service(.loomCompile) { request, _ in LoomCompileService.answer(request) }
         skins.compiler = LoomCompilerClient { service }
-        skins.install(LoomScreenResolver(directory: root.appendingPathComponent("Loom", isDirectory: true), prelude: LoomPrelude.telegram), makeImage: straightImage)
+        skins.install(LoomScreenResolver(directory: root.appendingPathComponent("Loom", isDirectory: true), prelude: LoomPrelude.telegram))
         drafts = try DeveloperDirectory.privateFolder(root.appendingPathComponent("Drafts", isDirectory: true))
-    }
-
-    private func straightImage(width: Int, height: Int, bytes: Data) -> LoomPixelImage? {
-        #if os(macOS)
-        return PlatformImage.straightRGBA(width: width, height: height, bytes: bytes)
-        #else
-        return LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: [UInt8](bytes))
-        #endif
     }
 
     override func tearDownWithError() throws {
@@ -90,7 +82,7 @@ final class SkinToolFlowTests: XCTestCase {
         reply = try call(.skin_contracts, ["query": "bubble background", "skin": "square"])
         let contract = try XCTUnwrap((reply["contracts"] as? [[String: Any]])?.first { $0["name"] as? String == "BubbleFrame" })
         XCTAssertEqual(contract["signature"] as? String, "BubbleFrame(b, m, flip = true, torn = false, fly = nil, selected = false)")
-        XCTAssertEqual(contract["implementedBy"] as? String, "desktop-base")
+        XCTAssertEqual(contract["implementedBy"] as? String, "builtin")
         XCTAssertEqual(contract["protected"] as? Bool, false)
 
         let broken = Self.squareBubble.replacingOccurrences(of: ".cornerRadius(4)", with: ".cornerRadius(4")

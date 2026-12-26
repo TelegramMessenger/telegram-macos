@@ -83,6 +83,8 @@ void isolated_process_kill(isolated_process process) {
 
 void isolated_process_wait(isolated_process process) { call(process, await_exit); }
 
+uint64_t isolated_process_culprit(isolated_process process) { return 0; }
+
 void isolated_process_close(isolated_process process) {
     int is_attached;
     JNIEnv *env = enter_machine(&is_attached);

@@ -55,7 +55,7 @@ func listItems() {
     let others = filter(distinctPeers(listedPeers()), p => !any(list.recent, r => r.peerId == p.peerId))
     let rows = (count(recent) > 0 ? [["kind": "header", "id": "recently"]] : []) + map(recent, p => peerItem(p, p.peerId != lastRecent))
         + (count(recent) > 0 ? [["kind": "header", "id": "popular"]] : []) + map(others, p => peerItem(p, true))
-    let tail = count(rows) == 0 ? [["kind": "empty", "id": "empty"]] : (mode == "accounts" && accountsRoom() > count(others) ? [["kind": "addAccount", "id": "addAccount"]] : [])
+    let tail = count(rows) == 0 ? [["kind": "empty", "id": "empty"]] : (mode == "accounts" && accountsRoom() > count(list.peers) ? [["kind": "addAccount", "id": "addAccount"]] : [])
     return rows + tail
 }
 func inForum() = forum != "" && topics != nil && topics.ready && topics.peer == forum && topics.generation == forumGeneration
@@ -151,9 +151,8 @@ on activate(id) {
         let item = find(items, x => x.id == id && selectable(x))
         if item != nil {
             if item.kind == "addAccount" {
-                let accounts = filter(items, x => x.kind == "peer")
-                if count(accounts) == list.accountsLimit && !any(accounts, a => a.premium) {
-                    navigate.accountsLimit(count(accounts))
+                if count(list.peers) == list.accountsLimit && !any(list.peers, a => a.premium) {
+                    navigate.accountsLimit(count(list.peers))
                 } else {
                     navigate.addAccount()
                 }

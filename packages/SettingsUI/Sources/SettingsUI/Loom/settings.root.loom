@@ -218,7 +218,7 @@ on change(name) {
         statusFlying = statusEffect.rect != nil
         settingsRoot.statusFlight(statusEffect.fileId, statusEffect.rect)
     }
-    if name == "searchInput" || (name == "query" && searching && query != "" && searchInput != nil && searchInput.recentIds == nil) {
+    if name == "searchInput" {
         if searchInput == nil {
             recentOrder = []
             results = nil
@@ -771,6 +771,12 @@ component SettingsHeader() {
         BorderedSearchInput(text: $query)
             .frame(height: 30).fillWidth().id("search")
             .onChange { settingsRoot.search(searching, newValue, hasResponder) }
+            .onChange(of: query) {
+                if searching && query != "" && searchInput.items != nil && searchInput.recentIds == nil {
+                    results = matchedSearchInput(searchInput)
+                    resultRounds = resultRounds + 1
+                }
+            }
             .onFocus {
                 if hasResponder != responder {
                     hasResponder = responder
@@ -891,7 +897,6 @@ component SettingsScrollBody() {
     }.fillWidth()
 }
 
-inline for layout in [0] {
 VStack(spacing: 0) {
 SettingsHeader()
 ZStack {
@@ -906,12 +911,14 @@ if !searching || !measureSettings {
                 SettingsScrollBody()
             }.fillWidth().fillHeight().opacity(searching ? 0 : 1).animation(duration: searchAnimated ? 0.2 : 0, curve: "easeOut")
         }
-    }.fillWidth().fillHeight().id("list")
+    }.fillWidth().fillHeight().focusable(!searching).accessibility(role: searching ? "none" : "").id("list")
 }
 if searching {
-    ZStack { if accountInfoLayout == 1 { SearchDirectory() } else { SearchResults() } }.fillWidth().fillHeight().transition(searchAnimated && searchFade ? "fade/0.25/easeOut|fade/0.25/spring" : "none")
+    ZStack {
+        Surface(role: .plain) {}.fillWidth().fillHeight().onTap { }.onMenu { }.accessibility(role: "none").id("search-backdrop")
+        if accountInfoLayout == 1 { SearchDirectory() } else { SearchResults() }
+    }.fillWidth().fillHeight().transition(searchAnimated && searchFade ? "fade/0.25/easeOut|fade/0.25/spring" : "none")
         .animation(duration: searchAnimated && searchFade ? 0.25 : 0, curve: "easeOut").id("search-results")
 }
 }.fillWidth().fillHeight()
 }.fillWidth().fillHeight()
-}

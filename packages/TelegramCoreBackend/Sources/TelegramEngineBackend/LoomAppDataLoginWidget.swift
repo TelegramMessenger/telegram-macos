@@ -20,7 +20,7 @@ extension LoomAppDataAccountBackend {
             let disposable = (target.animatedEmojies(codes) |> deliverOnMainQueue).start(next: { [hooks] stickers in
                 let files = stickers.values.map { $0.file._parse() }
                 hooks.presentStickers(files, call)
-                emit(.record(stickers.mapValues { .string(hooks.stickerName($0.file._parse()) + ":inline") }))
+                emit(.record(stickers.mapValues { .string($0.file._parse().stickerName + ":inline") }))
             })
             return { disposable.dispose() }
         }
@@ -43,7 +43,7 @@ extension LoomAppDataAccountBackend {
                         "id": .string(String(account.id.int64)),
                         "name": .string(peer.displayTitle),
                         "phone": .string((peer as? TelegramUser)?.phone ?? ""),
-                        "avatar": .string(hooks.avatarName(peer.id) + ":letters:14"),
+                        "avatar": .string(peer.id.avatarName + ":letters:14"),
                     ])
                 }),
             ]))
@@ -91,7 +91,7 @@ extension LoomAppDataAccountBackend {
                 if case let .request(domain, bot, client, flags, codes, _) = result {
                     hooks.present([bot], call)
                     let title = bot.displayTitle
-                    let avatar = hooks.avatarName(bot.id) + ":letters:24"
+                    let avatar = bot.id.avatarName + ":letters:24"
                     finish { call.reply(Self.loginWidgetPrompt(domain: domain, botTitle: title, avatar: avatar, client: client, flags: flags, codes: codes)) }
                 } else {
                     finish { call.fail("failed") }

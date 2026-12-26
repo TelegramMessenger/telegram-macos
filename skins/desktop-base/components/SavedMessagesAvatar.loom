@@ -1,6 +1,0 @@
-component SavedMessagesAvatar(size = 36) {
-    let side = min(50, max(0, size - 15))
-    ZStack {
-        Image("theme:Icon_SearchSaved:white").frame(width: side, height: side).contentMode("fit")
-    }.frame(width: size, height: size).gradient(colors: ["peerAvatarBlueTop", "peerAvatarBlueBottom"], start: [0.5, 0], end: [0.5, 0.8]).cornerRadius(size / 2).clip().accessibility(role: "none")
-}

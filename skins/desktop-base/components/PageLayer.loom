@@ -1,3 +1,0 @@
-component PageLayer(role = "page") {
-    ZStack(alignment: .topLeading) { content }.background(surfaceRoleFills[role] ?? "background")
-}

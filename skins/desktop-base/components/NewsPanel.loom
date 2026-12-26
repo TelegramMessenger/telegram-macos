@@ -1,3 +1,0 @@
-component NewsPanel() {
-    ZStack(alignment: .topLeading) { content }.background(.surface).cornerRadius(18, curve: "continuous")
-}

@@ -1,3 +1,0 @@
-component CanvasCaptionText(spans, shade) {
-    Text(spans: spans).shadow(color: "#000000", radius: shade.blur ?? 0, x: 0, y: shade.y ?? 0, opacity: shade.alpha ?? 0, path: false)
-}

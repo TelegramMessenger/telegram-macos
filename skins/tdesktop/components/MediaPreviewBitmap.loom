@@ -1,7 +1,0 @@
-component MediaPreviewBitmap(width, height, coarse) {
-    let side = coarse ? 10 : 48
-    let factor = side / max(1, max(width, height))
-    Image("source").contentMode("stretch")
-        .frame(width: max(1, round(width * factor)), height: max(1, round(height * factor)))
-        .accessibility(role: "none")
-}

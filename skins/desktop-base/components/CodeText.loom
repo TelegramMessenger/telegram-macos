@@ -1,3 +1,0 @@
-component CodeText(text) {
-    Text(text).font(size: 14, weight: "medium").monospaced().color(.accent)
-}

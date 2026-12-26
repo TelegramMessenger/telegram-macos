@@ -1,4 +1,0 @@
-component WalletStickerTipLabel(tipLabel, anchor) {
-    Text(tipLabel).font(size: 13, weight: .medium).color("white").textAlign(.center).smoothFonts(anchor.backingScale == 1)
-        .accessibility(role: "none")
-}

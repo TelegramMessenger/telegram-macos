@@ -22,11 +22,11 @@ extension LoomAppDataAccountBackend {
         case .timezones: return updates(engine.accountData.keepCachedTimeZoneListUpdated(), engine.accountData.cachedTimeZoneList()
                 |> filter { $0 != nil } |> map { .list(($0?.items ?? []).map(LoomAppDataBusinessRecords.timezone)) })
         case .businessIntro:
-            return engine.data.subscribe(EngineItem.Peer.BusinessIntro(id: me)) |> map { [name = hooks.stickerName] cached in
+            return engine.data.subscribe(EngineItem.Peer.BusinessIntro(id: me)) |> map { cached in
                 let intro: TelegramBusinessIntro? = if case let .known(value) = cached { value } else { nil }
                 let files = intro?.stickerFile.map { [$0] } ?? []
                 return LoomAppDataUpdate(.record(["enabled": .bool(intro != nil), "title": .string(intro?.title ?? ""), "text": .string(intro?.text ?? ""),
-                    "sticker": .string(intro?.stickerFile.map(name) ?? ""),
+                    "sticker": .string(intro?.stickerFile?.stickerName ?? ""),
                 ]), native: files)
             }
         case .quickReplies:
@@ -44,9 +44,8 @@ extension LoomAppDataAccountBackend {
                      "entities": entities(link.message, link.entities), "clicks": .integer(link.viewCount)]
                 }) })
         case .greetingSticker:
-            let name = hooks.stickerName
             return engine.stickers.randomGreetingSticker()
-            |> map { item in LoomAppDataUpdate(item.map { .string(name($0.file)) } ?? "", native: item.map { [$0.file] } ?? []) }
+            |> map { item in LoomAppDataUpdate(item.map { .string($0.file.stickerName) } ?? "", native: item.map { [$0.file] } ?? []) }
         default: return nil
         }
     }

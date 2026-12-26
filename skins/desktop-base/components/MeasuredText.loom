@@ -1,3 +1,0 @@
-component MeasuredText(spans, smooth = false, ink = nil) {
-    Text(spans: spans).smoothFonts(smooth).color(ink)
-}

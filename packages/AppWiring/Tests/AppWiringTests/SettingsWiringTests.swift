@@ -33,8 +33,9 @@ final class SettingsWiringTests: WiringTestCase {
         _ = context.account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [person]) { $1 } }.start(completed: { stored.fulfill() })
         wait(for: [stored], timeout: 30)
         var shown: LoomPixelImage?
-        let request = LoomPeerAvatars.make(account: context.account, fallback: nil).loadImage("peer:\(id.toInt64()):letters:30", size: CGSize(width: 120, height: 120), scale: 1) { image, _ in shown = image }
-        waitUntil("the letters of the person") { shown?.width == 120 }
+        let avatars = LoomPeerAvatars.make(account: context.account, fallback: nil)
+        let request = avatars.loadImage("peer:\(id.toInt64()):letters:30", size: CGSize(width: 120, height: 120), scale: 1) { image, _ in shown = image }
+        withExtendedLifetime(avatars) { waitUntil("the letters of the person") { shown?.width == 120 } }
         request?.cancel()
     }
 

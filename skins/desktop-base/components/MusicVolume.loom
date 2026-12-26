@@ -1,9 +1,0 @@
-component MusicVolume(volume, palette = nil) {
-    HStack(spacing: 10) {
-        Image(volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill").color(palette == nil ? color(.text, opacity: 0.73) : color(.white, opacity: 0.84)).frame(width: 15, height: 15)
-        Slider(volume ?? 0.8, lineWidth: 3)
-            .linear(["align": "center", "round": true, "live": true])
-            .background(color(palette == nil ? .text : .white, opacity: 0.19)).tint(palette == nil ? color(.text, opacity: 0.73) : color(.white, opacity: 0.84)).frame(width: 66, height: 15)
-            .id("volume").accessibility(l10n("VoiceOver.Common.Volume"), role: "slider", value: "\(round((volume ?? 0.8) * 100))%").onChange { emit("setVolume", newValue) }
-    }
-}

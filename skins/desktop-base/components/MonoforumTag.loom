@@ -1,5 +1,0 @@
-component MonoforumTag(text, active = false, width = nil, height = nil, smooth = false) {
-    ZStack {
-        Text(text).font(.chatListMonoForum).smoothFonts(smooth).color(active ? "chatHolderSelectedText" : "secondary").lineLimit(1).textAlign(.center)
-    }.frame(width: width, height: height).background(active ? "chatHolderSelected" : color("secondary", 0.15)).cornerRadius(5, curve: "continuous").hardEdges()
-}

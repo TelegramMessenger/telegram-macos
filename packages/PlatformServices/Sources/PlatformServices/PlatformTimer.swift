@@ -5,6 +5,10 @@ import WinSDK
 #endif
 
 public final class PlatformTimer {
+    public static func runLoop(after delay: TimeInterval, repeats: Bool, block: @escaping @Sendable (Timer) -> Void) -> Timer {
+        Timer(fire: Date(timeIntervalSinceNow: delay), interval: delay, repeats: repeats, block: block)
+    }
+
     private static let longest = 1_000_000_000.0
     private static let shortest = 0.001
 

@@ -2,17 +2,13 @@ import Foundation
 
 extension MTTypesetter {
 
-    /// Create a line for a math list using the new tokenization approach
-    /// This is an alternative to the existing createLineForMathList that uses
-    /// pre-tokenization and greedy line fitting
-    static func createLineForMathListWithTokenization(
+    static func createLineForMathList(
         _ mathList: MTMathList?,
         font: MTFont?,
         style: MTLineStyle,
-        cramped: Bool,
-        spaced: Bool,
-        maxWidth: CGFloat
+        cramped: Bool
     ) -> MTMathListDisplay? {
+        assert(font != nil)
         guard let mathList = mathList else { return nil }
         guard let font = font else { return nil }
         guard !mathList.atoms.isEmpty else {
@@ -20,25 +16,15 @@ extension MTTypesetter {
             return MTMathListDisplay(withDisplays: [], range: NSMakeRange(0, 0))
         }
 
-        // Phase 0: Preprocess atoms to fuse ordinary characters
-        // This is critical for accents and other structures where multi-character
-        // text like "xyzw" should stay together as a single atom
         let preprocessedAtoms = MTTypesetter.preprocessMathList(mathList)
 
-        // Phase 1: Tokenize atoms into breakable elements
-        let tokenizer = MTAtomTokenizer(font: font, style: style, cramped: cramped, maxWidth: maxWidth)
+        let tokenizer = MTAtomTokenizer(font: font, style: style, cramped: cramped)
         let elements = tokenizer.tokenize(preprocessedAtoms)
 
         guard !elements.isEmpty else { return nil }
 
-        // Phase 2: Fit elements into lines
-        let margin = spaced ? font.mathTable?.muUnit ?? 0 : 0
-        let fitter = MTLineFitter(maxWidth: maxWidth, margin: margin)
-        let fittedLines = fitter.fitLines(elements)
-
-        // Phase 3: Generate displays from fitted lines
         let generator = MTDisplayGenerator(font: font, style: style)
-        let displays = generator.generateDisplays(from: fittedLines, startPosition: CGPoint())
+        let displays = generator.generateDisplays(from: elements)
 
         // Determine range from atoms
         let range: NSRange
@@ -50,9 +36,6 @@ extension MTTypesetter {
             range = NSMakeRange(0, 0)
         }
 
-        // Create and return the math list display
-        let mathListDisplay = MTMathListDisplay(withDisplays: displays, range: range)
-
-        return mathListDisplay
+        return MTMathListDisplay(withDisplays: displays, range: range)
     }
 }

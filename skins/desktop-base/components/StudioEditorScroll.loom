@@ -1,3 +1,0 @@
-component StudioEditorScroll() {
-    ScrollView { content }.fillWidth().fillHeight().background(.editorBg)
-}

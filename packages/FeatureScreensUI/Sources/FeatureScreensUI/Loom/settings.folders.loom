@@ -21,6 +21,7 @@ state limits = nil from account.limits()
 state removing = ""
 state viewportWidth = 360
 
+func hasRoom() = folderCount() < (limits.current.folders ?? 0)
 func maxLimit() = limits.max.folders ?? 0
 func folderCount() = count(filter(data.filters, f => !f.all))
 
@@ -30,7 +31,7 @@ on open(id) {
     if id == "top" || id == "left" { folders.setSidebar(id == "left"); return }
     if contains(["text", "both", "icons", "default"], id) { settings.set("app.folder_tabs", id); return }
     if id == "add" {
-        if folderCount() < (limits.current.folders ?? 0) { folders.create() } else { folders.limitReached() }
+        if hasRoom() { folders.create() } else { folders.limitReached() }
     } else if id != "-1" {
         folders.open(id)
     }
@@ -171,7 +172,7 @@ component TabChoice(data, left = false) {
 SettingsPage(sections: [
     ["id": "intro"],
     ["id": "folders", "header": l10n(folderSettingsLayout == 1 ? "Folders.List.Title" : "ChatList.Filter.List.Header"), "footer": folderSettingsLayout == 1 ? nil : l10n("ChatList.Filter.List.Desc")],
-    ["id": "recommended", "hidden": count(data.suggested) == 0 || count(data.filters) >= 10, "header": l10n("ChatList.Filter.Recommended.Header")],
+    ["id": "recommended", "hidden": count(data.suggested) == 0 || !hasRoom(), "header": l10n("ChatList.Filter.Recommended.Header")],
     ["footer": l10n("ChatList.Folder.Tags.Info"), "rows": [
         ["kind": "switch", "id": "tags", "title": l10n("ChatList.Folder.Tags"), "on": data.showTags, "enabled": data.ready, "controlled": true]]],
     ["id": "tabs", "hidden": count(data.filters) == 0, "header": l10n("ChatList.Filter.TabBar.Header"), "footer": folderSettingsLayout == 1 ? nil : l10n("ChatList.Filter.TabBar.Desc")],

@@ -61,7 +61,7 @@ final class MessageFieldTests: XCTestCase {
         session = InputEditingSession(size: CGSize(width: 300, height: 200))
         let surface = try XCTUnwrap(session.makeLoomSurface())
         window.root.addSubview(surface)
-        session.updateLayout(frame: CGRect(x: 0, y: 0, width: 300, height: 200), textHeight: 200, transition: .immediate)
+        session.updateLayout(frame: CGRect(x: 0, y: 0, width: 300, height: 200), textHeight: 200)
         XCTAssertTrue(session.focus())
         XCTAssertIdentical(window.focusTarget, session.responder)
     }

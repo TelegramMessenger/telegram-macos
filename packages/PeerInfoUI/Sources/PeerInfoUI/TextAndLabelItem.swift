@@ -112,7 +112,6 @@ class TextAndLabelItem: PeerInfoRowItem {
             Platform.current.pasteboard.copy(wholeWordCopyText)
             return true
         }
-        if linkInteractions.copy?() == true { return true }
         let source = rowText.string as NSString
         guard range.location >= 0, range.length > 0, range.location <= source.length - range.length,
               source.substring(with: range) == text, let copy = rowText.selection(range) else { return false }

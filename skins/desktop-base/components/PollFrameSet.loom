@@ -1,8 +1,0 @@
-component PollFrameSet(e) {
-    ZStack(alignment: .topLeading) {
-        for f in e.fr key f.k {
-            Image(f.n).contentMode("stretch").frame(width: e.w, height: e.h).opacity(f.o)
-                .keyframes(opacity: f.ko, times: f.kt, duration: e.d)
-        }
-    }.frame(width: e.w, height: e.h).offset(x: e.x, y: e.y).id(e.i)
-}

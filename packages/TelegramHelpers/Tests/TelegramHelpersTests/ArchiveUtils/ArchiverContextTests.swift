@@ -103,10 +103,8 @@ final class ArchiverContextTests: XCTestCase {
         context.remove(source)
         guard case let .done(second)? = finish(source) else { return XCTFail("the second archive did not finish") }
         XCTAssertNotEqual(first, second)
-        for url in [first, second] {
-            XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
-            try? FileManager.default.removeItem(at: url)
-        }
+        XCTAssertEqual([first, second].map { FileManager.default.fileExists(atPath: $0.path) }, [false, true])
+        try? FileManager.default.removeItem(at: second)
     }
 
     func testArchivesLeftForADayAreRemovedWhenARunStartsButNotThoseOfRunsThatAreKept() throws {

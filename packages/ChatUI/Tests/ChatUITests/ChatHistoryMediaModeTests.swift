@@ -49,6 +49,9 @@ final class ChatHistoryMediaModeTests: XCTestCase {
         installChatHistoryTestHooks(mentionLink: { MentionLink(username: $0) }, inAppLink: { PreviewInAppLink() })
     }
 
+    func testAFilmFillsItsFrameWhenOnlyRoundingIsLeft() {
+        XCTAssertEqual([CGSize(width: 640, height: 360), CGSize(width: 360, height: 640)].map { ChatLoomVisualBubble.playerFrame($0, size: CGSize(width: 345, height: 194), blur: true).width }, [345, 109])
+    }
     func testVideoTimecodeKeepsOneSpoilerAndLinksToThePrivateChannel() throws {
         let context = try sharedCardAccount()
         let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(123))

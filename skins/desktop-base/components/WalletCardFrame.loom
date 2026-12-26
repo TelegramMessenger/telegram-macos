@@ -1,3 +1,0 @@
-component WalletCardFrame(width, height, radius) {
-    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height, alignment: .topLeading).cornerRadius(radius, curve: "continuous").clip()
-}

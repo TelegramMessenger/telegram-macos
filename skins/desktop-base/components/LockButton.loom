@@ -1,7 +1,0 @@
-component LockButton(title, icon = "") {
-    Button {
-        if icon != "" { Image(icon) }
-        Text(title).font(size: 14, weight: .medium).color(.accentText).lineLimit(1).textAlign(icon == "" ? "center" : nil)
-    }.justify(.center).pixelCenter("round").padding(h: 16).frame(height: 36).background(.accent)
-        .cornerRadius(18).pressScale(1.03).pressOpacity(1)
-}

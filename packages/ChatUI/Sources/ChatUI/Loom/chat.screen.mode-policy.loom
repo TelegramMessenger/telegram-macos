@@ -82,7 +82,7 @@ func headerBack(raw) = raw.depth > 1 && (!raw.empty || (raw.stackBack && raw.sin
 
 on format(raw) {
     output = raw.kind == "leave" ? leaveChat(raw)
-        : raw.kind == "primary" ? !raw.additional && raw.mode != "thread" && raw.mode != "scheduled" && raw.mode != "pinned"
+        : raw.kind == "primary" ? !raw.additional && !contains(["thread", "scheduled", "pinned", "custom", "customLink"], raw.mode)
         : raw.kind == "headerBack" ? headerBack(raw)
         : raw.kind == "backTitle" ? backTitle(raw)
         : raw.kind == "escape" ? escapeAction(raw)

@@ -88,13 +88,13 @@ extension LoomAppDataAccountBackend {
         var cached: (items: [WalletContext.Transaction], address: String, revision: Int, language: ObjectIdentifier)?
         var current = wallet.stateValue
         func rate(_ amount: Double, _ symbol: String) -> Value { ["rate": .double(amount), "symbol": .string(symbol)] }
-        let cancel = slot.subscribe { [weak slot, avatar = hooks.avatarName] in
+        let cancel = slot.subscribe { [weak slot] in
             guard let slot else { return }
             let (name, resolving, pending, language) = slot.dashboardState
             let items = current.transactions.items, address = current.walletAddress ?? "", fiat = current.fiat
             if cached?.items != items || cached?.address != address || cached?.revision != slot.historyRevision || cached?.language != language {
                 cached = (items, address, slot.historyRevision, language)
-                record["transactions"] = .list(items.map { Self.walletHistoryItem(slot.visibleTransaction($0), address: address, host: slot, avatar: avatar) })
+                record["transactions"] = .list(items.map { Self.walletHistoryItem(slot.visibleTransaction($0), address: address, host: slot, avatar: \.avatarName) })
             }
             publish(["accountName": .string(name), "resolvingSigningAccess": .bool(resolving), "pending": .string(pending),
                      "fiat": ["selected": fiat.selectedRate.map { rate($0.unitsPerGram, fiat.selectedCurrency.symbol) } ?? .null,

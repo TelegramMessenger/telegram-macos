@@ -83,10 +83,7 @@ test "the local live call hides the join button" {
     scenario("liveJoined")
     expect(element("open").text == "Live Stream 2  participants")
     expect(!element("timer").exists)
-    expect(element("join").frame.x == 345)
-    expect(element("join").frame.y == 8)
-    expect(element("join").frame.width == 45)
-    expect(!element("join").visible)
+    expect(!element("join").exists)
 }
 
 test "an empty scheduled call shows its countdown" {

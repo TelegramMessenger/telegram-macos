@@ -267,6 +267,12 @@ class LicenceTests(unittest.TestCase):
         self.assertEqual(sorted(path.relative_to(notices).as_posix() for path in notices.rglob("*") if path.is_file()), ["CRATES.txt", "used-1.0.0/LICENSE-MIT"])
         self.assertEqual((notices / "CRATES.txt").read_text(), "app-1.0.0: MIT, the crate holds no licence file\nbare-1.0.0: MIT, the crate holds no licence file\nused-1.0.0: MIT\n")
 
+    def test_the_unicode_licence_goes_with_the_icu_library_of_swift(self):
+        app = package.App(HOST)
+        name, = app.library_licences.get("lib_FoundationICU.so", [None])
+        self.assertIsNotNone(name)
+        self.assertIn(b"UNICODE LICENSE V3", package.licence_text(HOST, app.licenses[name]))
+
     def test_the_libraries_of_telegram_name_files_of_the_package(self):
         app = package.App(HOST)
         self.assertTrue(app.library_licences)
@@ -472,6 +478,50 @@ class TelegramPackageTests(unittest.TestCase):
         self.assertEqual(products, HOST / ".build/release")
         self.assertEqual([call.args[2:] for call in run.call_args_list], [(app.engine, engine), (app.script, "--configuration", "release", "--engine", engine)])
 
+    def test_cargo_outputs_stay_where_swift_and_packaging_look_for_them(self):
+        build = package.load(HOST / "build.py")
+
+        class ReachedSwift(Exception):
+            pass
+
+        with tempfile.TemporaryDirectory(prefix="Telegram cargo ") as scratch:
+            engine = Path(scratch).resolve() / "staged engine"
+            engine.mkdir()
+            (engine / "Package.swift").touch()
+            grammars = engine / "grammars.dat"
+            grammars.touch()
+            for system in ("Linux", "Windows", "Darwin"):
+                for target in (None, str(engine / "external target"), "relative target"):
+                    with self.subTest(system=system, target=target):
+                        outputs, variables = {}, {}
+
+                        def run(*command, **options):
+                            if command[0] == "cargo":
+                                cargo = command[:command.index("--")] if "--" in command else command
+                                destination = cargo[cargo.index("--target-dir") + 1] if "--target-dir" in cargo else os.environ.get("CARGO_TARGET_DIR", "target")
+                                cwd = Path(options["cwd"])
+                                outputs[cwd] = (cwd / destination / "release").resolve()
+                            elif command[:2] == ("swift", "build"):
+                                variables.update(options)
+                                raise ReachedSwift()
+                            else:
+                                self.fail(f"Unexpected command: {command}")
+
+                        environment = {} if target is None else {"CARGO_TARGET_DIR": target}
+                        with patch.dict(os.environ, environment, clear=True), patch.object(sys, "argv", ["build.py", "--engine", str(engine), "--jobs", "1", "--unchecked"]), \
+                                patch.object(build, "SYSTEM", system), patch.object(build, "run", side_effect=run), \
+                                patch.object(build, "GRAMMARS", grammars), patch.object(build, "rust_library"), \
+                                patch.object(build, "call_engine", return_value=engine / "calls/lib"), patch.object(build, "app_information", return_value={}), \
+                                patch.object(build, "windows_resource", return_value=engine / "Telegram.res"), \
+                                patch.object(build, "short_folder", return_value=contextlib.nullcontext([])), patch.object(build.shutil, "copyfile") as copy, \
+                                self.assertRaises(ReachedSwift):
+                            build.main()
+                        self.assertEqual(outputs, {engine / "native": engine / "native/target/release", build.WINDOW: build.LIBRARY})
+                        self.assertEqual(Path(variables["TELEGRAM_ENGINE"]), engine)
+                        self.assertEqual(Path(variables["LOOM_HOST_LIBRARY"]), build.LIBRARY)
+                        if system == "Windows":
+                            copy.assert_called_once_with(build.LIBRARY / "loom_gpui.dll.lib", build.LIBRARY / "loom_gpui.lib")
+
 
 class WindowsPackageTests(unittest.TestCase):
     def test_the_program_its_helpers_and_the_files_of_the_script_are_collected(self):
@@ -514,6 +564,98 @@ def build_helpers(output, jobs):
             self.assertEqual({path.relative_to(output).as_posix() for path in output.rglob("*") if path.is_file()},
                              {"Telegram.exe", "Helper.exe", "engine.dll", "LICENSE.txt", "duck.tgs", "en.lproj/Localizable.strings", "de.lproj/Localizable.strings",
                               "Some_Some.resources/screen.loomb", "Fonts_Fonts.resources/math.otf"})
+
+
+def packing_run(output, stop, *arguments):
+    windows = "--setup" in arguments
+    system, ending = ("Windows", "zip") if windows else ("Linux", "tar.gz")
+
+    def reach(step):
+        if step == stop:
+            os._exit(9)
+
+    def collect(folder, *_):
+        folder.with_name(f"{folder.name}-symbols").mkdir()
+        (folder / "Telegram").write_bytes(b"program")
+        reach("collect")
+
+    def archive(base, *_):
+        Path(f"{base}.{ending}").write_bytes(b"wh")
+        reach("archive")
+        Path(f"{base}.{ending}").write_bytes(b"whole")
+        return f"{base}.{ending}"
+
+    def setup(tree, script, folder, *_):
+        folder.with_name(f"{folder.name}-setup.exe").write_bytes(b"se")
+        reach("setup")
+        if stop == "refused":
+            sys.exit("ISCC failed")
+        folder.with_name(f"{folder.name}-setup.exe").write_bytes(b"setup")
+
+    def smoke(*_):
+        reach("smoke")
+        if stop == "blank":
+            sys.exit(f"the screenshot of new.{ending} is blank")
+
+    steps = ("check_paths", "collect_libraries", "relocate", "check_package", "check_assembler", "check_rust", "collect_runtime", "visual_cpp_folders", "system_folder", "setup_compiler")
+    with patch.object(package, "SYSTEM", system), patch.object(package, "swift_target", return_value=("x64", [])), patch.object(package, "windows_setup", setup), patch.object(package, "App") as app, patch.multiple(package, **{name: MagicMock() for name in steps}), \
+            patch.object(package, "app_information", return_value={"CFBundleShortVersionString": "13.5"}), patch.object(package, "smoke", smoke), \
+            patch.object(sys, "argv", ["package.py", output, *arguments]), patch("shutil.which"), patch("shutil.make_archive", archive):
+        made = app.return_value
+        made.script, made.resources, made.programs, made.library_licences = None, None, ["Telegram"], None
+        made.tree, made.setup, made.crates, made.window = Path(output).parent, "telegram.iss", {}, {"crate": "window"}
+        made.build.return_value = (None, None)
+        made.collect = collect
+        package.main()
+
+
+class WholePackageTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory(prefix="Telegram package ")
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name).resolve()
+
+    def pack(self, stop, *arguments):
+        command = "import sys, test_package; test_package.packing_run(*sys.argv[1:])"
+        return subprocess.run([sys.executable, "-B", "-c", command, str(self.root / "new"), stop, *arguments], cwd=Path(__file__).parent, capture_output=True, encoding="utf-8")
+
+    def published(self):
+        return [name for name in ("new", "new-symbols", "new.tar.gz", "new.zip", "new-setup.exe") if (self.root / name).exists()]
+
+    def test_a_killed_run_puts_nothing_under_the_names_of_a_package(self):
+        for stop in ("collect", "archive", "smoke"):
+            with self.subTest(stop):
+                self.assertEqual(self.pack(stop, "--smoke").returncode, 9)
+                self.assertEqual(self.published(), [])
+        done = self.pack("never", "--smoke")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.published(), ["new", "new-symbols", "new.tar.gz"])
+        self.assertEqual((self.root / "new.tar.gz").read_bytes(), b"whole")
+
+    def test_the_setup_program_takes_its_name_with_the_package(self):
+        for stop, code in (("setup", 9), ("refused", 1), ("blank", 1)):
+            with self.subTest(stop):
+                self.assertEqual(self.pack(stop, "--setup", "--smoke").returncode, code)
+                self.assertEqual(self.published(), [])
+        done = self.pack("never", "--setup")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.published(), ["new", "new-symbols", "new.zip", "new-setup.exe"])
+        self.assertEqual((self.root / "new-setup.exe").read_bytes(), b"setup")
+        self.assertIn(str(self.root / "new-setup.exe"), done.stdout)
+
+    def test_a_package_that_does_not_start_is_not_handed_out(self):
+        self.assertIn("is blank", self.pack("blank", "--smoke").stderr)
+        self.assertEqual(list(self.root.glob("*new*")), [])
+
+    def test_an_older_archive_or_setup_program_is_not_overwritten(self):
+        for name, arguments in (("new.tar.gz", ()), ("new-setup.exe", ("--setup",))):
+            with self.subTest(name):
+                older = self.root / name
+                older.write_bytes(b"older")
+                self.assertIn(f"{name} is already there", self.pack("never", *arguments).stderr)
+                self.assertEqual(older.read_bytes(), b"older")
+                self.assertEqual(list(self.root.glob("*new*")), [older])
+                older.unlink()
 
 
 @unittest.skipIf(os.name == "nt", "links and shell scripts of a Linux package")
@@ -586,7 +728,7 @@ class LinuxPackageTests(unittest.TestCase):
             package.app_information.return_value = {}
             app.return_value.script, app.return_value.resources, app.return_value.library_licences, app.return_value.programs = None, None, None, []
             app.return_value.build.return_value = (self.root, None)
-            app.return_value.collect.side_effect = lambda *_: symbols.mkdir()
+            app.return_value.collect.side_effect = lambda folder, *_: folder.with_name("new-symbols").mkdir()
             package.main()
             self.assertIn(f"keep {symbols}: crash reports of this package can only be read with it", printed.getvalue())
             shutil.rmtree(output)
@@ -605,8 +747,8 @@ class LinuxPackageTests(unittest.TestCase):
         output, symbols, archive = self.root / "new", self.root / "new-symbols", self.root / "new.tar.gz"
         steps = ("app_information", "check_paths", "collect_libraries", "relocate", "check_package", "check_assembler")
 
-        def cut_short(*_):
-            archive.write_bytes(b"half")
+        def cut_short(base, *_):
+            Path(f"{base}.tar.gz").write_bytes(b"half")
             raise OSError("no space left")
 
         with patch.object(package, "SYSTEM", "Linux"), patch.object(package, "App") as app, patch.multiple(package, **{name: MagicMock() for name in steps}), \
@@ -614,11 +756,11 @@ class LinuxPackageTests(unittest.TestCase):
             package.app_information.return_value = {}
             app.return_value.script, app.return_value.resources, app.return_value.library_licences, app.return_value.programs = None, None, None, []
             app.return_value.build.return_value = (self.root, None)
-            app.return_value.collect.side_effect = lambda *_: symbols.mkdir()
+            app.return_value.collect.side_effect = lambda folder, *_: folder.with_name("new-symbols").mkdir()
             for _ in range(2):
                 with self.assertRaisesRegex(OSError, "no space left"):
                     package.main()
-                self.assertEqual([path for path in (output, symbols, archive) if path.exists()], [])
+                self.assertEqual(list(self.root.glob("*new*")), [])
             output.mkdir()
             (output / "mine").write_bytes(b"x")
             with self.assertRaisesRegex(SystemExit, "new is already there"):
@@ -1054,7 +1196,7 @@ class SmokeTests(unittest.TestCase):
         self.assertIn("64 colours in 8x8", self.smoke('[ "$3" = --sample ] && cp "$(dirname "$0")/ready.png" "$7"', rows))
 
     def test_blank_and_failed_starts_are_reported(self):
-        for script, rows, message in (('cp "$(dirname "$0")/ready.png" "$7"', (b"\0" + bytes(32)) * 8, "is blank"), ("echo no display >&2; exit 3", None, "no display"), ("exit 0", None, "no screenshot")):
+        for script, rows, message in (('cp "$(dirname "$0")/ready.png" "$7"', (b"\0" + bytes(32)) * 8, "is blank"), ('echo no font >&2; cp "$(dirname "$0")/ready.png" "$7"', (b"\0" + bytes(32)) * 8, "is blank\nno font"), ("echo no display >&2; exit 3", None, "no display"), ("exit 0", None, "no screenshot")):
             with self.subTest(message), self.assertRaises(SystemExit) as stopped:
                 self.smoke(script, rows)
             self.assertIn(message, str(stopped.exception))

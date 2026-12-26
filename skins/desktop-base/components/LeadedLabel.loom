@@ -1,3 +1,0 @@
-component LeadedLabel(text, role = "primary", tone = "", points = 19) {
-    Label(text: text, role: role, tone: tone).lineHeight(points: points)
-}

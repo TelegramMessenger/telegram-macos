@@ -1,7 +1,0 @@
-component FolderDropPlate(frame, selected, impact = false, duration = 0.14) {
-    Rect().frame(width: frame[2], height: frame[3]).offset(x: frame[0], y: frame[1])
-        .background(selected ? color("accent", 0.14) : color("accent", 0)).cornerRadius(min(12, frame[3] / 2))
-        .animation(duration: duration, curve: "easeOut").colorAnimation(duration: 0.14, curve: "linear")
-        .keyframes(background: impact ? [color("accent", 0.049), color("accent", 0.091), color("accent", 0)] : [], times: [0, 0.25, 1], duration: 0.34)
-        .accessibility(role: "none")
-}

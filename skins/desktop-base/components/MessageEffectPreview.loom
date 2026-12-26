@@ -1,8 +1,0 @@
-component MessageEffectPreview(key, width, height) {
-    ZStack {
-        Rect().frame(width: 20, height: 20)
-            .gradient(colors: [color(.background), color(.background, 0)], type: "radial")
-            .accessibility(role: "none")
-        Media(key).frame(width: width, height: height).accessibility(role: "none").id("effect-artwork")
-    }
-}

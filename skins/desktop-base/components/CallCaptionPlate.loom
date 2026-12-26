@@ -1,4 +1,0 @@
-component CallCaptionPlate(width, height) {
-    Rect().frame(width: width, height: height)
-        .color("#111111@0.92").cornerRadius(12, curve: "continuous").border("#ffffff@0.16", 1).clip()
-}

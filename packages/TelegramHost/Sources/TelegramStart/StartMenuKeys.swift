@@ -24,5 +24,9 @@ enum StartMenuKeys {
                 return .invoked
             }
         }
+        window.set(.F11, nil, with: window) { [weak window] event in
+            if !event.isARepeat { window?.toggleFullScreen(nil) }
+            return .invoked
+        }
     }
 }

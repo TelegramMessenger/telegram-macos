@@ -1,3 +1,0 @@
-component RoundedPicture(name, radius = 0) {
-    Picture(name: name).cornerRadius(radius)
-}

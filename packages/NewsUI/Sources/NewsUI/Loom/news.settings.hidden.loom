@@ -21,11 +21,7 @@ func load(more) {
 }
 
 on change(slot) {
-    if slot == "query" {
-        items = []
-        nextOffset = nil
-        load(false)
-    } else if slot == "page" && page != nil && page.attempt == request.attempt {
+    if slot == "page" && page != nil && page.attempt == request.attempt {
         loading = false
         failed = page.failed
         items = request.offset == "" ? page.items : items + page.items
@@ -77,4 +73,8 @@ ListPage(items: items, key: "peerId", query: $query, placeholder: l10n("SearchFi
             ActionRow(title: l10n("News.ExpandedPostView.ShowMore"), id: "more")
         }
     }
+}.onChange(of: trim(query)) {
+    items = []
+    nextOffset = nil
+    load(false)
 }

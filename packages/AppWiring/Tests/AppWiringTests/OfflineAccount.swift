@@ -14,7 +14,7 @@ private typealias Encryption = PortableEncryptionProvider
 
 struct OfflineAccount {
     static let ownId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-    private static let environment: Void = {
+    static let environment: Void = {
         let logger = Logger(rootPath: "", basePath: "")
         (logger.logToFile, logger.logToConsole) = (false, false)
         Logger.setSharedLogger(logger)

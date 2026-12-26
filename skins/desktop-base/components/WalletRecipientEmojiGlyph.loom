@@ -1,3 +1,0 @@
-component WalletRecipientEmojiGlyph(size, ink, width, height) {
-    Text("").font(size: size, weight: .regular).textAlign(.center).lineLimit(1).color(ink).frame(width: width, height: height)
-}

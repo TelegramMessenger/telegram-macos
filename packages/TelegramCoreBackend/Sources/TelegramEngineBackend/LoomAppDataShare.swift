@@ -1,3 +1,4 @@
+import ChatPermissions
 import Foundation
 import InAppSettings
 import LoomCore
@@ -80,13 +81,13 @@ final class LoomShareSession {
     private func aiRow(_ target: AITarget) -> Value {
         guard let host else { return .null }
         let info = host.sharePeerDisplay(target.peer, rendered: nil, presence: nil, autoDeletion: nil)
-        return Self.makeRow(id: "ai:\(target.id)", kind: "ai", aiId: Int(target.id), avatar: hooks.avatarName(target.peer.id), title: info.title, tokenTitle: info.tokenTitle, status: target.status, photoBadge: target.badge ? "card" : "", selectable: false, separator: true)
+        return Self.makeRow(id: "ai:\(target.id)", kind: "ai", aiId: Int(target.id), avatar: target.peer.id.avatarName, title: info.title, tokenTitle: info.tokenTitle, status: target.status, photoBadge: target.badge ? "card" : "", selectable: false, separator: true)
     }
 
     private func secretRow(peer: Peer, secretPeerId: PeerId) -> Value {
         guard let host else { return .null }
         let info = host.sharePeerDisplay(peer, rendered: nil, presence: nil, autoDeletion: nil), idStr = String(secretPeerId.toInt64())
-        return Self.makeRow(id: "secret:\(idStr)", kind: "secret", peerId: idStr, avatar: hooks.avatarName(peer.id), title: info.title, tokenTitle: info.tokenTitle, isSelf: peer.id == engine.account.peerId, selectable: true, countsTowardLimit: info.countsTowardLimit)
+        return Self.makeRow(id: "secret:\(idStr)", kind: "secret", peerId: idStr, avatar: peer.id.avatarName, title: info.title, tokenTitle: info.tokenTitle, isSelf: peer.id == engine.account.peerId, selectable: true, countsTowardLimit: info.countsTowardLimit)
     }
 
     private func peerRow(peer: Peer, renderedPeer: RenderedPeer? = nil, presence: Any? = nil, autoDeletion: Int32? = nil, cachedData: CachedPeerData? = nil, section: String = "", selectable: Bool = true, premiumRequired: Bool = false) -> Value {
@@ -94,7 +95,7 @@ final class LoomShareSession {
         let info = host.sharePeerDisplay(peer, rendered: renderedPeer, presence: presence, autoDeletion: autoDeletion)
         let idStr = String(peer.id.toInt64()), isSelf = peer.id == engine.account.peerId
         return Self.makeRow(
-            id: "peer:\(idStr)", kind: "peer", peerId: idStr, avatar: hooks.avatarName(peer.id),
+            id: "peer:\(idStr)", kind: "peer", peerId: idStr, avatar: peer.id.avatarName,
             title: info.title, tokenTitle: info.tokenTitle, status: info.status, statusActive: info.statusActive, autoDeletion: autoDeletion,
             isScam: peer.isScam, isFake: peer.isFake, isPremium: peer.isPremium, hasEmojiStatus: peer.emojiStatus != nil, hasVerificationIcon: peer.verificationIconFileId != nil,
             isSelf: isSelf, isVerified: peer.isVerified, paidStars: isSelf ? 0 : Int(paidMessagePrice(peer: peer, cachedData: cachedData, isSecretChat: false)?.value ?? 0),
@@ -211,10 +212,10 @@ final class LoomShareSession {
                 guard let self, let view else { return }
                 var peerUpdates: [Peer] = []
                 let rows: [Value] = view.items.reversed().compactMap { item in
-                    guard let peer = item.peer, self.hooks.canSend(peer, true, nil) else { return nil }
+                    guard let peer = item.peer, peer.canSendMessage(true) else { return nil }
                     peerUpdates.append(peer)
                     let title = self.host?.sharePeerDisplay(peer, rendered: nil, presence: nil, autoDeletion: nil).title ?? ""
-                    return Self.makeRow(id: "topic:\(item.id)", kind: "topic", peerId: String(peerId.toInt64()), threadId: String(item.id), avatar: self.hooks.avatarName(peer.id), title: title, tokenTitle: title, selectable: false, separator: true)
+                    return Self.makeRow(id: "topic:\(item.id)", kind: "topic", peerId: String(peerId.toInt64()), threadId: String(item.id), avatar: peer.id.avatarName, title: title, tokenTitle: title, selectable: false, separator: true)
                 }
                 if !peerUpdates.isEmpty { self.host?.shareUpdateAvatars(peerUpdates) }
                 update(self.itemsPayload(rows: rows))
@@ -224,7 +225,7 @@ final class LoomShareSession {
         return (engine.account.postbox.combinedView(keys: [key]) |> map { $0.views[key] as? MessageHistoryThreadIndexView } |> filter { $0?.isLoading == false } |> take(1) |> deliverOnMainQueue |> afterDisposed { withExtendedLifetime(held) {} }).start(next: { [weak self] view in
             guard let self, let view, let peer = view.peer else { return }
             let rows: [Value] = view.items.reversed().compactMap { item in
-                guard let data = item.info.get(MessageHistoryThreadData.self), self.hooks.canSend(peer, true, data) else { return nil }
+                guard let data = item.info.get(MessageHistoryThreadData.self), peer.canSendMessage(true, threadData: data) else { return nil }
                 let info = data.info, iconKey = "\(peerId.toInt64())_\(item.id)_\(info.icon ?? 0)_\(info.iconColor)"
                 self.host?.shareRegisterTopicIcon(key: iconKey, fileId: info.icon, title: info.title, iconColor: info.iconColor, isGeneral: item.id == 1)
                 return Self.makeRow(id: "topic:\(item.id)", kind: "topic", peerId: String(peerId.toInt64()), threadId: String(item.id), topicMedia: "share:topic:\(iconKey)", title: info.title, tokenTitle: info.title, selectable: false, separator: true)

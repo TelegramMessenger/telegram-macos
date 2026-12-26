@@ -37,7 +37,7 @@ private enum StickerCreationPresentation {
     }
 
     static func feedback(_ result: String, title: String = "", context: any AccountContextProtocol, analyticsContext: AnalyticsContext, close: (() -> Void)? = nil) {
-        let limit = Int(context.premiumLimits.stickers_faved_limit_premium)
+        let limit = context.premiumLimits.value(.favoriteStickers, premium: true)
         guard case let .record(notice)? = resolve("feedback", [.string(result), .string(title), .int(limit)]),
               let text = notice["text"]?.asString else { return }
         if notice["close"]?.isTruthy == true { close?() }
@@ -140,23 +140,14 @@ private func startStickerWrite<T, E>(
 
 private func addStickerToFavorites(context: any AccountContextProtocol, image: EntertainmentStickerImage, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney?, gate: StickerWriteGate, done: @escaping () -> Void) {
     let upload = uploadedStickerFile(context: context, image: image)
-    |> mapToSignal { file -> Signal<SavedStickerUpdateResult?, NoError> in
+    |> mapToSignal { file -> Signal<Int?, NoError> in
         guard let file else { return .single(nil) }
-        return context.engine.stickers.saveStickerWithResult(file: file) |> map(Optional.init) |> `catch` { _ in .single(nil) }
+        return saveFavoriteSticker(file, engine: context.engine, limit: context.limit(.favoriteStickers))
     }
     guard let signal = gate.pass(upload) else { return }
-    _ = startStickerWrite(analyticsContext: analyticsContext, journey: journey, signal: signal, present: { pendingToast($0, for: context.window) }, next: { result, submission in
-        if let result { submission?.complete { result.locallyApplied ? .accepted : nil } }
-        let outcome: String
-        switch result?.result {
-        case .some(.generic):
-            outcome = "favoriteAdded"
-        case .some(.limitExceeded):
-            outcome = "favoriteLimit"
-        case .none:
-            submission?.complete { .retryableFailure(.requestFailed) }
-            outcome = "failed"
-        }
+    _ = startStickerWrite(analyticsContext: analyticsContext, journey: journey, signal: signal, present: { pendingToast($0, for: context.window) }, next: { count, submission in
+        submission?.complete { count == nil ? .retryableFailure(.requestFailed) : .accepted }
+        let outcome = count.map { context.premiumLimits.offersMore(.favoriteStickers, count: $0, isPremium: context.isPremium) ? "favoriteLimit" : "favoriteAdded" } ?? "failed"
         StickerCreationPresentation.feedback(outcome, context: context, analyticsContext: analyticsContext, close: done)
     })
 }

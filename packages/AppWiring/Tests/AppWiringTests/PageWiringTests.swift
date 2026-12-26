@@ -28,6 +28,7 @@ import TelegramCore
 import TelegramHelpers
 import TelegramMediaResources
 import TelegramTheme
+import TelegramUtils
 import ThemeSettings
 import XCTest
 
@@ -186,16 +187,13 @@ final class PageWiringTests: WiringTestCase {
         XCTAssertNotNil(fallback)
         XCTAssertEqual(fallback, LocalAnimatedSticker.custom_reaction.data)
 
-        let defaultPackFile = makeCustomEmojiFile(id: 1, alt: "⭐", pack: .id(id: 773947703670341676, accessHash: 0))
-        let secondDefaultPackFile = makeCustomEmojiFile(id: 2, alt: "⭐", pack: .id(id: 2964141614563343, accessHash: 0))
-        let iconStatusFile = makeCustomEmojiFile(id: 3, alt: "⭐", pack: .iconStatusEmoji)
-        let customPackFile = makeCustomEmojiFile(id: 4, alt: "⭐", pack: .id(id: 42, accessHash: 0))
-        let unpackedFile = makeCustomEmojiFile(id: 5, alt: "⭐", pack: nil)
-        XCTAssertTrue(SceneEffectsHooks.shared.isDefaultStatusesPack(defaultPackFile))
-        XCTAssertTrue(SceneEffectsHooks.shared.isDefaultStatusesPack(secondDefaultPackFile))
-        XCTAssertTrue(SceneEffectsHooks.shared.isDefaultStatusesPack(iconStatusFile))
-        XCTAssertFalse(SceneEffectsHooks.shared.isDefaultStatusesPack(customPackFile))
-        XCTAssertFalse(SceneEffectsHooks.shared.isDefaultStatusesPack(unpackedFile))
+        let packs: [(StickerPackReference?, Bool)] = [
+            (.id(id: 773947703670341676, accessHash: 0), true), (.id(id: 2964141614563343, accessHash: 0), true),
+            (.iconStatusEmoji, true), (.id(id: 42, accessHash: 0), false), (nil, false),
+        ]
+        for (index, (pack, expected)) in packs.enumerated() {
+            XCTAssertEqual(isDefaultStatusesPackId(makeCustomEmojiFile(id: Int64(index + 1), alt: "⭐", pack: pack).emojiReference), expected)
+        }
 
         let emojiFile = makeCustomEmojiFile(id: 777, alt: "👍", pack: nil)
         let offline = try OfflineAccount.open(at: folder().path, in: self)

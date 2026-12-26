@@ -1,6 +1,0 @@
-component CanvasDarkChecker(side) {
-    Svg("<svg width='40' height='40' viewBox='0 0 40 40'><rect width='40' height='40' fill='#000'/><g fill='none' stroke='#fff' stroke-opacity='0.17' stroke-width='1' stroke-dasharray='1 1'><path d='M0 0.5H40M0 2.5H40M0 4.5H40M0 6.5H40M0 8.5H40M0 10.5H40M0 12.5H40M0 14.5H40M0 16.5H40M0 18.5H40M0 20.5H40M0 22.5H40M0 24.5H40M0 26.5H40M0 28.5H40M0 30.5H40M0 32.5H40M0 34.5H40M0 36.5H40M0 38.5H40'/><path d='M1 1.5H41M1 3.5H41M1 5.5H41M1 7.5H41M1 9.5H41M1 11.5H41M1 13.5H41M1 15.5H41M1 17.5H41M1 19.5H41M1 21.5H41M1 23.5H41M1 25.5H41M1 27.5H41M1 29.5H41M1 31.5H41M1 33.5H41M1 35.5H41M1 37.5H41M1 39.5H41'/></g></svg>")
-        .frame(width: side, height: side)
-        .cornerRadius(side / 8, curve: "continuous")
-        .clip()
-}

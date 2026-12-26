@@ -44,6 +44,51 @@ final class ChatListTextTests: XCTestCase {
         return Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: text, attributes: attributes + [TextEntitiesMessageAttribute(entities: entities)], media: media, peers: SimpleDictionary([peerId: peer]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
+    func testMessageAttributesKeepTheFirstMatchOfEachType() {
+        let first = TextEntitiesMessageAttribute(entities: [.init(range: 0..<1, type: .Bold)])
+        let content = ConsumableContentMessageAttribute(consumed: false)
+        let value = message("a").withUpdatedAttributes([
+            content, first, TextEntitiesMessageAttribute(entities: []), ConsumableContentMessageAttribute(consumed: true)
+        ])
+
+        XCTAssertTrue(value.textEntities === first)
+        XCTAssertTrue(value.consumableContent === content)
+        XCTAssertNil(value.replyMarkup)
+        XCTAssertNil(value.withUpdatedAttributes([]).textEntities)
+    }
+
+    func testPresenceChecksAndScheduledFlagFallback() {
+        let plain = message()
+        XCTAssertFalse(plain.wasScheduled)
+        XCTAssertFalse(plain.hasInlineAttribute)
+        XCTAssertFalse(plain.isMediaSpoilered)
+        XCTAssertTrue(plain.withUpdatedFlags([.WasScheduled]).wasScheduled)
+
+        let marked = plain.withUpdatedAttributes([
+            InlineBotMessageAttribute(peerId: peerId, title: nil),
+            MediaSpoilerMessageAttribute(),
+            OutgoingScheduleInfoMessageAttribute(scheduleTime: 100, repeatPeriod: nil)
+        ])
+        XCTAssertTrue(marked.wasScheduled)
+        XCTAssertTrue(marked.hasInlineAttribute)
+        XCTAssertTrue(marked.isMediaSpoilered)
+    }
+
+    func testChatPeerUsesTheFirstSourceReference() throws {
+        let sender = try XCTUnwrap(message().author)
+        let account = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
+        let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3))
+        let channel = TelegramChannel(id: channelId, accessHash: nil, title: "Source", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+        let forward = MessageForwardInfo(author: sender, source: nil, sourceMessageId: nil, date: 1, authorSignature: nil, psaType: nil, flags: [])
+        let value = message().withUpdatedForwardInfo(forward).withUpdatedAuthor(nil).withUpdatedPeers(SimpleDictionary([sender.id: sender, channel.id: channel]))
+        let source = SourceReferenceMessageAttribute(messageId: MessageId(peerId: channelId, namespace: Namespaces.Message.Cloud, id: 1))
+        let other = SourceReferenceMessageAttribute(messageId: MessageId(peerId: account, namespace: Namespaces.Message.Cloud, id: 2))
+        let post = value.withUpdatedAttributes([source, other])
+        XCTAssertEqual(post.chatPeer(account)?.id, channelId)
+        XCTAssertEqual(post.chatPeer(peerId)?.id, sender.id)
+        XCTAssertEqual(value.withUpdatedAttributes([other, source]).chatPeer(account)?.id, sender.id)
+    }
+
     func testAPollOrChecklistPreviewShowsTheEmojiOfTheQuotedLine() {
         func emoji(_ location: Int, _ id: Int64) -> [MessageTextEntity] { [.init(range: location..<location + 2, type: .CustomEmoji(stickerPack: nil, fileId: id))] }
         let option = Data([1])

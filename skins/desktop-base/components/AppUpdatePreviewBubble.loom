@@ -1,5 +1,0 @@
-component AppUpdatePreviewBubble(fill) {
-    VStack(spacing: 0, alignment: .trailing) {
-        content
-    }.padding(h: 12, top: 10, bottom: 6).background(fill).cornerRadius(16, curve: "continuous")
-}

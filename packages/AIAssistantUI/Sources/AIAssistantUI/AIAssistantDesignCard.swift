@@ -6,7 +6,36 @@ import LoomCore
 import LoomUI
 import TelegramContext
 
-final class AIAssistantDesignCard: ChatEmbeddedCard {
+protocol AssistantEmbeddedCard: ChatEmbeddedCard {
+    var heightLock: NSLock { get }
+    var heights: [CGFloat: CGFloat] { get set }
+    var fallbackHeight: CGFloat { get }
+    func makeScreen(width: CGFloat) -> LoomEmbeddedScreen?
+}
+
+extension AssistantEmbeddedCard {
+    func estimatedHeight(for width: CGFloat) -> CGFloat {
+        heightLock.lock()
+        defer { heightLock.unlock() }
+        return heights[width] ?? fallbackHeight
+    }
+
+    func measure(width: CGFloat) -> CGFloat {
+        guard let view = makeScreen(width: width)?.view else { return estimatedHeight(for: width) }
+        let size = view.layoutEngine.size(view.runtime.root, CGSize(width: width, height: .infinity))
+        let height = size.height.isFinite ? ceil(size.height) : estimatedHeight(for: width)
+        heightLock.lock()
+        heights[width] = height
+        heightLock.unlock()
+        return height
+    }
+
+    func view(width: CGFloat) -> LoomView? {
+        makeScreen(width: width)?.view
+    }
+}
+
+final class AIAssistantDesignCard: AssistantEmbeddedCard {
     static let screenId = "ai.design.card"
     static let historyScreenId = "ai.design.history"
     static let moves: Set<String> = ["loom_undo", "loom_redo", "loom_goto", "loom_revert_screen"]
@@ -16,8 +45,9 @@ final class AIAssistantDesignCard: ChatEmbeddedCard {
     private(set) var revision = 0
     private weak var context: (any AccountContextProtocol)?
     private var screen: LoomEmbeddedScreen?
-    private let lock = NSLock()
-    private var heights: [CGFloat: CGFloat] = [:]
+    let heightLock = NSLock()
+    var heights: [CGFloat: CGFloat] = [:]
+    var fallbackHeight: CGFloat { design.request.isEmpty && design.summary.isEmpty ? 92 : 112 }
     var onAction: ((String) -> Void)?
 
     init(design: AIAssistantRecord.Design, context: (any AccountContextProtocol)?) {
@@ -45,32 +75,12 @@ final class AIAssistantDesignCard: ChatEmbeddedCard {
         self.design = design
         self.error = error
         revision += 1
-        lock.lock()
+        heightLock.lock()
         heights.removeAll()
-        lock.unlock()
+        heightLock.unlock()
         guard let view = screen?.view else { return }
         view.runtime.set("card", state)
         view.updateNow()
-    }
-
-    func estimatedHeight(for width: CGFloat) -> CGFloat {
-        lock.lock()
-        defer { lock.unlock() }
-        return heights[width] ?? (design.request.isEmpty && design.summary.isEmpty ? 92 : 112)
-    }
-
-    func measure(width: CGFloat) -> CGFloat {
-        guard let view = makeScreen(width: width)?.view else { return estimatedHeight(for: width) }
-        let size = view.layoutEngine.size(view.runtime.root, CGSize(width: width, height: .infinity))
-        let height = size.height.isFinite ? ceil(size.height) : estimatedHeight(for: width)
-        lock.lock()
-        heights[width] = height
-        lock.unlock()
-        return height
-    }
-
-    func view(width: CGFloat) -> LoomView? {
-        makeScreen(width: width)?.view
     }
 
     func handleKey(_ name: String) -> Bool {
@@ -80,7 +90,7 @@ final class AIAssistantDesignCard: ChatEmbeddedCard {
         return handled
     }
 
-    private func makeScreen(width: CGFloat) -> LoomEmbeddedScreen? {
+    func makeScreen(width: CGFloat) -> LoomEmbeddedScreen? {
         if let screen { return screen }
         guard Thread.isMainThread, let context, let environment = (context as? LoomUIContextProviding)?.loomUI,
               let screen = LoomEmbeddedScreen(.bundled(id: AIAssistantDesignCard.screenId, bundle: .module), environment: environment, account: context,

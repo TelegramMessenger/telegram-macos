@@ -1,3 +1,0 @@
-component WalletRecipientAddressLine(text, kern, ink, opacity, width, height) {
-    Text(text).font("walletAddress").kerning(kern).color(ink, opacity: opacity).frame(width: width, height: height, alignment: .leading)
-}

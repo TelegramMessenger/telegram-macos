@@ -1,7 +1,0 @@
-component StoryPreviewShade(width, height) {
-    ZStack(alignment: .topLeading) {
-        content
-        Rect().gradient(colors: ["#00000085", "#00000000", "#00000000", "#000000a8"], angle: 90, stops: [0, 0.19, 0.62, 1])
-            .frame(width: width, height: height)
-    }
-}

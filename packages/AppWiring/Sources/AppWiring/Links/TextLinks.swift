@@ -100,27 +100,11 @@ public var globalLinkExecutor: TextViewInteractions {
         case let .external(link, _):
             if LoomText.isValidEmail(link) { return .email }
             return telegram_me.contains(where: { link.contains($0 + "joinchat/") }) ? .inviteLink : .plain
-        case let .stickerPack(_, source, _, _):
-            switch source {
-            case .emoji: return .emojiPack
-            case .stickers: return .stickerPack
-            }
+        case .stickerPack(_, .emoji, _, _): return .emojiPack
+        case .stickerPack(_, .stickers, _, _): return .stickerPack
         case .joinchat, .botInvite: return .inviteLink
         default: return .plain
         }
-    }, localizeLinkCopy: { type in
-        copyContextText(from: type)
-    }, resolveLink: { link in
-        (link as? inAppLink)?.link
-    }, copyAttributedString: { string in
-        let legacy = ChatAttributedTextValue.legacy(string, linkURL: LinkHooks.shared.copiedLinkURL)
-        return copyToClipboard(legacy.copy.state, rtf: legacy.rtf)
-    }, translate: { text, window in
-        translationAction(text, window: window).flatMap { open in
-            LoomMenuHost.textItems("translation", facts: [:]) { _ in open() }.first
-        }
-    }, translation: { text, window in
-        translationAction(text, window: window)
     }, longHoverOnLink: { link, view in
         guard let link = link as? inAppLink, let view = view as? LoomView,
               let context = AppLinks.shared.current,
@@ -149,20 +133,32 @@ public var globalLinkExecutor: TextViewInteractions {
             return nil
         }
     })
+    interactions.localizeLinkCopy = { localizedString("Text.Context.Copy." + $0.rawValue) }
+    interactions.resolveLink = { ($0 as? inAppLink)?.link }
+    interactions.copyAttributedString = { copyWithFormat($0, linkURL: LinkHooks.shared.copiedLinkURL) }
+    interactions.translation = translationAction
+    interactions.translate = { text, window in
+        translationAction(text, window: window).flatMap { open in LoomMenuHost.textItems("translation", facts: [:]) { _ in open() }.first }
+    }
     interactions.copyValue = { value, range in value.copy(range, trims: false, linkURL: LinkHooks.shared.copiedLinkURL)?.write() == true }
     return interactions
 }
 
-func copyContextText(from type: LinkType) -> String {
-    switch type {
-    case .username: return L.text.contextCopyUsername
-    case .command: return L.text.contextCopyCommand
-    case .hashtag: return L.text.contextCopyHashtag
-    case .email: return L.text.contextCopyEmail
-    case .plain: return L.text.contextCopyLink
-    case .inviteLink: return L.text.contextCopyInviteLink
-    case .stickerPack: return L.text.contextCopyStickerPack
-    case .emojiPack: return L.text.contextCopyEmojiPack
-    case .code: return L.text.contextCopyCode
+private func copyWithFormat(_ text: NSAttributedString, linkURL: (Any) -> String?) -> Bool {
+    let (copy, rtf) = ChatAttributedTextValue.legacy(text, linkURL: linkURL)
+    return copyToClipboard(copy.state, rtf: rtf)
+}
+
+public extension LoomUIContext {
+    mutating func connectLinks() {
+        func native(_ value: Any) -> Any {
+            if let markdown = value as? LoomMarkdownLink { return inAppLink.callback(markdown.target, { _ in }) }
+            guard let target = value as? String else { return value }
+            if LoomText.isValidEmail(target) || URL(string: target)?.scheme?.isEmpty == false { return inAppLink.external(link: target, false) }
+            return inAppLink.callback(target, { _ in })
+        }
+        textMenu = { view, menu in view.showTextMenu(menu, nativeLink: native) }
+        copyText = { LoomView.copyTextToPasteboard($0) }
+        copyAttributedText = { copyWithFormat($0) { LinkHooks.shared.copiedLinkURL(native($0)) } }
     }
 }

@@ -1,5 +1,0 @@
-component PickerRim(material, dark = false) {
-    if material == "menu" {
-        Rect().fillWidth().fillHeight().cornerRadius(18, curve: "continuous").border(dark ? "#ffffff1a" : "#ffffff80", 1).hitThrough().accessibility(role: "none").aboveNatives().id("rim")
-    }
-}

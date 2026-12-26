@@ -1,5 +1,0 @@
-component GiftingFilterSegments(options, titles, id, filterId) {
-    Segments(titles: titles, selected: indexOf(options, filterId), overlapping: true)
-        .onChange { if options[newValue] != nil { emit("filterSelected", options[newValue]) } }
-        .id(id)
-}

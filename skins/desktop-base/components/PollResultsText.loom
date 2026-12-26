@@ -1,7 +1,0 @@
-component PollResultsText(spans, size, lines, id, data) {
-    if data.canCopy {
-        Text(spans: spans).font(size: size).color(.listGray).lineLimit(lines).selectable().id(id)
-    } else {
-        Text(spans: spans).font(size: size).color(.listGray).lineLimit(lines).id(id)
-    }
-}

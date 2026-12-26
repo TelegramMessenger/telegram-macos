@@ -199,3 +199,10 @@ test "bounded lists reserve their fixed controls outside the scrolling limit in 
     set(headerH: 62, fitLayer: false, layerListHeight: 730)
     expect(element("modal.container").frame.height == 801)
 }
+
+test "a hidden accept button of a glass footer takes no press" {
+    set(footer: mergeRecord(footer, ["layout": "glass", "hidden": false]))
+    expect(!element("modal.accept").disabled)
+    set(footer: mergeRecord(footer, ["layout": "glass", "hidden": true]))
+    expect(!element("modal.accept").exists || element("modal.accept").disabled)
+}

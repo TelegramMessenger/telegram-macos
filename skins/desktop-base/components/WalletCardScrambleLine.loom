@@ -1,3 +1,0 @@
-component WalletCardScrambleLine(spans, size, width, smooth) {
-    Text(spans: spans).font(size: size).fontDesign(.monospaced).smoothFonts(smooth).frame(width: width, alignment: .topLeading).pixelSnap(false)
-}

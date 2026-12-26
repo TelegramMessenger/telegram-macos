@@ -727,16 +727,13 @@ public class GalleryViewer {
                     return
                 }
                 guard let window = control?.hostWindow else { return }
-                let limit = context.isPremium ? context.premiumLimits.saved_gifs_limit_premium : context.premiumLimits.saved_gifs_limit_default
-                if limit <= savedGifs.count, !context.isPremium {
-                    LoomAppUI.toast(L.chat.contextFavoriteGifsLimitInfo("\(context.premiumLimits.saved_gifs_limit_premium)"), title: L.chat.contextFavoriteGifsLimitTitle, for: window, callback: { _ in
+                let limits = context.premiumLimits
+                if limits.saveGif(reference, postbox: context.account.postbox, count: savedGifs.count, isPremium: context.isPremium) {
+                    LoomAppUI.toast(L.chat.contextFavoriteGifsLimitInfo("\(limits.value(.savedGifs, premium: true))"), title: L.chat.contextFavoriteGifsLimitTitle, for: window, callback: { _ in
                         AppActions.perform(.featureShowPremiumLimit, context, (.savedGifs, nil))
                         self?.close()
                     })
-                    return
-                }
-                _ = addSavedGif(postbox: context.account.postbox, fileReference: reference).start()
-                if control?.hostWindow != nil {
+                } else {
                     self?.controls.notice("gifAdded")
                 }
             }

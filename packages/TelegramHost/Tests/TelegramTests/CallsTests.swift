@@ -20,7 +20,7 @@ import XCTest
 
 private final class CallStage: LoomWindowPresenter {
     let loading = ValuePromise(false), context: StartContext
-    var opened: [LoomPresentedWindow] = []
+    private(set) var opened: [LoomPresentedWindow] = []
     private(set) var shown: [LoomPresentedWindow] = []
     private let calls: IncomingCalls
 
@@ -50,13 +50,9 @@ private final class CallStage: LoomWindowPresenter {
 }
 
 extension AccountMediaTests {
-    private static let stage = CallStage(shared, account)
     private static let otherFriend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
 
-    private func openStage() -> CallStage {
-        Self.stage.opened = []
-        return Self.stage
-    }
+    private func openStage() -> CallStage { CallStage(Self.shared, Self.account) }
 
     private func settles(_ isReady: () -> Bool) -> Bool {
         Self.wait {

@@ -1,4 +1,0 @@
-component RevenueArtwork(image, size, radius) {
-    Image(image).frame(width: size, height: size)
-        .cornerRadius(radius, curve: "continuous").clip()
-}

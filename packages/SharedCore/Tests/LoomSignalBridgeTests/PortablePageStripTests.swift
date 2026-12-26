@@ -191,13 +191,13 @@ final class PortablePageStripTests: XCTestCase {
     func testPhotosFollowTheFingersSideBySide() {
         let viewer = Viewer(["a", "b", "c"], at: 1, frames: ["c": CGRect(x: 250, y: 0, width: 300, height: 600)])
         viewer.swipe(-100)
-        XCTAssertEqual(viewer.shown, ["b": 100 - 80, "c": 250 + 800 - 80])
+        XCTAssertEqual(viewer.shown, ["b": 20, "c": 970])
         XCTAssertEqual(viewer.source.events, ["began"])
         XCTAssertEqual([viewer.source.made, viewer.source.prepared], [["c"], ["c"]])
         viewer.scroll(.changed, -50)
-        XCTAssertEqual(viewer.shown, ["b": 100 - 120, "c": 250 + 800 - 120])
+        XCTAssertEqual(viewer.shown, ["b": -20, "c": 930])
         viewer.scroll(.changed, -1050)
-        XCTAssertEqual(viewer.shown, ["b": 100 - 800 - 40, "c": 250 - 40])
+        XCTAssertEqual(viewer.shown, ["b": -740, "c": 210])
         XCTAssertEqual(viewer.strip?.selectedIndex, 1)
     }
 
@@ -208,7 +208,7 @@ final class PortablePageStripTests: XCTestCase {
         XCTAssertEqual(viewer.source.events, ["began", "selected:2"])
         XCTAssertEqual(viewer.strip?.selectedIndex, 2)
         XCTAssertEqual((viewer.strip?.selectedPage as? FakePage)?.id, "c")
-        XCTAssertEqual(viewer.shown, ["b": 100 - 208, "c": 250 + 800 - 208])
+        XCTAssertEqual(viewer.shown, ["b": -108, "c": 842])
         viewer.advance(0.2)
         let moving = viewer.shown
         XCTAssertEqual((moving["c"] ?? 0) - (moving["b"] ?? 0), 950, accuracy: 0.02)
@@ -220,7 +220,7 @@ final class PortablePageStripTests: XCTestCase {
         viewer.advance(1)
         XCTAssertEqual(viewer.source.events, ["began", "selected:2", "ended"])
         viewer.swipe(200, 60)
-        XCTAssertEqual(viewer.shown, ["c": 250 + 208, "b": 100 - 800 + 208])
+        XCTAssertEqual(viewer.shown, ["c": 458, "b": -492])
         viewer.scroll(.ended, after: 0.2)
         viewer.advance(0.51)
         XCTAssertEqual(viewer.shown, ["b": 100])
@@ -232,7 +232,7 @@ final class PortablePageStripTests: XCTestCase {
         let viewer = Viewer(["a", "b", "c"], at: 1, frames: ["c": CGRect(x: 250, y: 0, width: 300, height: 600)])
         viewer.swipe(-300)
         viewer.pages.forEach(viewer.source.showPicture)
-        XCTAssertEqual(viewer.shown, ["b": 100 - 240, "c": 250 + 800 - 240])
+        XCTAssertEqual(viewer.shown, ["b": -140, "c": 810])
         viewer.scroll(.ended, after: 0.2)
         viewer.advance(0.1)
         let moving = viewer.shown
@@ -287,9 +287,9 @@ final class PortablePageStripTests: XCTestCase {
     func testFingersThatTurnBackShowTheOtherNeighbour() {
         let viewer = Viewer(["a", "b", "c"], at: 1)
         viewer.swipe(-100, 150)
-        XCTAssertEqual(viewer.shown, ["b": 100 + 40, "a": 100 - 800 + 40])
+        XCTAssertEqual(viewer.shown, ["b": 140, "a": -660])
         viewer.scroll(.changed, 250)
-        XCTAssertEqual(viewer.shown, ["b": 100 + 240, "a": 100 - 800 + 240])
+        XCTAssertEqual(viewer.shown, ["b": 340, "a": -460])
         viewer.scroll(.ended, after: 0.2)
         viewer.advance(0.51)
         XCTAssertEqual(viewer.shown, ["a": 100])
@@ -323,7 +323,7 @@ final class PortablePageStripTests: XCTestCase {
         viewer.swipe(100)
         viewer.source.isLocked = false
         viewer.scroll(.changed, 100, at: CGPoint(x: 400, y: 500))
-        XCTAssertEqual(viewer.shown, ["c": 100 + 160, "b": 100 - 800 + 160])
+        XCTAssertEqual(viewer.shown, ["c": 260, "b": -540])
         XCTAssertEqual(scrolls, 3)
     }
 
@@ -349,7 +349,7 @@ final class PortablePageStripTests: XCTestCase {
         let viewer = Viewer(["a", "b", "c", "d"], at: 0, frames: ["d": CGRect(x: 350, y: 50, width: 100, height: 500)])
         viewer.strip?.animateSelection(to: 3)
         XCTAssertEqual(viewer.source.events, ["began", "selected:3"])
-        XCTAssertEqual(viewer.shown, ["a": 100, "d": 350 + 800])
+        XCTAssertEqual(viewer.shown, ["a": 100, "d": 1150])
         viewer.advance(0.1)
         let moving = viewer.shown
         XCTAssertEqual((moving["d"] ?? 0) - (moving["a"] ?? 0), 1050, accuracy: 0.02)
@@ -493,7 +493,7 @@ final class PortablePageStripTests: XCTestCase {
         let viewer = Viewer(["a", "b", "c"], at: 1)
         viewer.host.setFrameSize(CGSize(width: 500, height: 600))
         viewer.swipe(-100)
-        XCTAssertEqual(viewer.shown, ["b": 100 - 50, "c": 100 + 500 - 50])
+        XCTAssertEqual(viewer.shown, ["b": 50, "c": 550])
     }
 
     func testLayerMountPlacementAndTint() {

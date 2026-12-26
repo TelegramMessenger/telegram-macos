@@ -222,18 +222,10 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
         super.init(size, stableId: entry.stableId)
         apply(layout)
         for caption in builtCaptions {
-            caption.interactions.menuItems = { [weak self, weak caption] type in
-                guard let self, let caption else { return .single([]) }
-                return chatMenuItems(for: caption.message, entry: self.entry, textLayout: (caption.menuText, type), chatInteraction: self.chatInteraction)
-            }
-            caption.interactions.topWindow = { [weak self] in self?.menuAdditionView ?? .single(nil) }
-            caption.interactions.processURL = { [weak self, weak caption] link in
-                guard let self, let caption else { return }
-                self.chatInteraction.processMessageLink(link, messageId: caption.message.id)
-            }
-            caption.interactions.copyToClipboard = { text in
-                Platform.current.pasteboard.copy(text)
-            }
+            let message = caption.message
+            caption.interactions.connect(self, menu: { [weak caption] row, type in
+                caption.map { chatMenuItems(for: message, entry: row.entry, textLayout: ($0.menuText, type), chatInteraction: row.chatInteraction) } ?? .single([])
+            }, open: { $0.chatInteraction.processMessageLink($1, messageId: message.id) })
         }
         for track in tracks {
             let parameters = track.parameters

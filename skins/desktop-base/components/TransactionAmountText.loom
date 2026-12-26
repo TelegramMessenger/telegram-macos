@@ -1,6 +1,0 @@
-component TransactionAmountText(integral, fraction, ink) {
-    Text {
-        Span(integral).font(size: 15, weight: .semibold)
-        Span(fraction).font(size: 12, weight: .semibold)
-    }.color(ink).lineLimit(1).offset(y: -1)
-}

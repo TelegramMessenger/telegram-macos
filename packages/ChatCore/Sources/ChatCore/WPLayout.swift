@@ -373,7 +373,7 @@ open class WPLayout: Equatable {
         if let uniqueGift {
             let context = self.context
             _ = chatInteraction.messageWait(context.engine.payments.getUniqueStarGift(slug: uniqueGift.slug), on: parent.id)?.start(next: { gift in
-                ChatNavigationHooks.shared.showCollectibleGift(context, gift, nil, nil, false, morphRegion)
+                showCollectibleGift(gift, context: context, morphRegion: morphRegion)
             }, error: { error in
                 switch error {
                 case .alreadyBurned:
@@ -386,7 +386,7 @@ open class WPLayout: Equatable {
         }
         if self.hasInstantPage {
             self.chatInteraction.reportFeedEvent?(self.parent.id, .openInstantView)
-            ChatNavigationHooks.shared.openBrowserTab(context, .instantView(url: self.content.url, webPage: parent.media[0] as! TelegramMediaWebpage, anchor: nil))
+            ChatNavigationHooks.shared.openBrowserTab(context, .instantView(url: self.content.url, webPage: parent.media[0] as! TelegramMediaWebpage, anchor: nil), nil)
         } else if let proxyConfig = self.proxyConfig {
             ChatNavigationHooks.shared.applyExternalProxy(proxyConfig, context.sharedContext.accountManager)
         } else if let adAttribute = parent.adAttribute {

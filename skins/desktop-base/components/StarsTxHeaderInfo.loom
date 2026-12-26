@@ -1,3 +1,0 @@
-component StarsTxHeaderInfo(tx) {
-    Text(spans: tx.infoSpans).font(size: tx.infoSize).color(tx.infoInk ?? (tx.isUniqueGift ? "white@0.6" : "text")).textAlign(.center).padding(bottom: tx.infoBottomPad).id("headerInfo")
-}

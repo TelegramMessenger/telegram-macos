@@ -1,4 +1,0 @@
-component StickerShimmerSweep(colors, area, at, outside, radius, width, height) {
-    Rect().gradient(type: "shimmer", colors: colors, band: 320, duration: 1.5, within: area, at: at, outside: outside)
-        .cornerRadius(radius).frame(width: width, height: height)
-}

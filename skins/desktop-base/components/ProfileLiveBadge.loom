@@ -1,7 +1,0 @@
-component ProfileLiveBadge(monochrome = false) {
-    ZStack(alignment: .center) {
-        ZStack(alignment: .center) {
-            Text("LIVE").font(size: 11, weight: .bold, design: .rounded).foreground(monochrome ? "accentText" : "white")
-        }.frame(width: 31, height: 17).background(monochrome ? "accent" : "#ff3777").cornerRadius(8.5)
-    }.frame(width: 35, height: 21).background("card").cornerRadius(10.5)
-}

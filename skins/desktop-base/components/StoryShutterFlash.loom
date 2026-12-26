@@ -1,4 +1,0 @@
-component StoryShutterFlash(width, height, restart) {
-    Rect().background("#000000").frame(width: width, height: height).opacity(0)
-        .keyframes(opacity: [1, 0], duration: 0.25, curve: "linear", restart: restart)
-}

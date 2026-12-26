@@ -1,7 +1,0 @@
-component StarsSparkles(width, height, white = true) {
-    let tint = white ? "#ffffff" : "#ffbe27"
-    Particles(image: "theme:star_reaction_particle:white", shape: "circle", mode: "surface", width: 0.7, height: 0.7,
-              birthRate: 20, lifetime: 1.5, velocity: 10, velocityRange: 3, scale: 0.2, scaleRange: 0.16,
-              direction: 0, emissionRange: 360, colors: [tint + "00", tint, tint, tint + "00"])
-        .frame(width: width, height: height).hitThrough().accessibility(role: "none")
-}

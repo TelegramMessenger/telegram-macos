@@ -1,8 +1,0 @@
-component MusicEqualizer(running, palette = nil) {
-    HStack(spacing: 2, alignment: .bottom) {
-        for bar in range(4) key bar {
-            Rect().fill(palette == nil ? .text : .white).frame(width: 2, height: 4 + 2 * (bar % 3)).cornerRadius(1)
-                .anchor(.bottom).keyframes(scaleY: running ? [1, 1.75 + 0.25 * (bar % 3)] : [], duration: 0.32 + 0.07 * bar, repeat: true, autoreverse: true, curve: "easeInOut")
-        }
-    }.frame(width: 17, height: 19, alignment: .bottom)
-}

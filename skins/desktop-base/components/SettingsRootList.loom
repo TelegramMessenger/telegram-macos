@@ -1,3 +1,0 @@
-component SettingsRootList() {
-    VStack(spacing: 0) { slot rows(true, false) {} }.padding(h: 12).fillWidth()
-}

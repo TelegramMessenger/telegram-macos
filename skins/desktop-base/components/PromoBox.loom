@@ -1,6 +1,0 @@
-component PromoBox(width, height) {
-    ZStack(alignment: .topLeading) {
-        content
-    }.frame(width: width, height: height)
-        .background(.accent, opacity: 0.1).cornerRadius(5)
-}

@@ -1,3 +1,0 @@
-component BodySpans(spans, variant = "body") {
-    Text(spans: spans).font(.body)
-}

@@ -1,5 +1,0 @@
-component ArticleParagraphSweep(width, height, x, y, reveal) {
-    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height)
-        .offset(x: x, y: y).pixelSnap(false)
-        .mask(reveal)
-}

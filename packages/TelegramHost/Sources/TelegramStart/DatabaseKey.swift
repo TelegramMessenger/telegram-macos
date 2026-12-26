@@ -1,7 +1,10 @@
 import BuildConfig
+import ContentDigest
 import Foundation
+import LoomUI
 import PlatformServices
 import Postbox
+import TelegramContext
 
 enum DatabaseKey {
     enum Failure: Error, Equatable, CustomStringConvertible {
@@ -35,14 +38,13 @@ enum DatabaseKey {
             default: throw Failure.damaged
             }
         }
-        guard let encryption = encryption(opened) else { throw Failure.damaged }
+        guard let encryption = databaseEncryptionParameters(opened) else { throw Failure.damaged }
         if deviceKey(account, secrets: secrets, create: false).status != .available { warn("The system keyring can't keep the key of the databases, so \(folder.path) holds it unprotected") }
         return (key, encryption)
     }
 
-    static func encryption(_ opened: DeviceSpecificEncryptionParameters) -> ValueBoxEncryptionParameters? {
-        guard let key = ValueBoxEncryptionParameters.Key(data: opened.key), let salt = ValueBoxEncryptionParameters.Salt(data: opened.salt) else { return nil }
-        return ValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: key, salt: salt)
+    static func screenSigner(_ encryption: ValueBoxEncryptionParameters) -> LoomOverrideSigner {
+        LoomOverrideSigner { Data(SHA256MAC(key: Array(encryption.key.data)).authenticate(Array("org.telegram.loom.override-key.v1".utf8))) }
     }
 
     static func forget(in folder: URL, secrets: PlatformSecrets) -> Bool {

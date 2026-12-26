@@ -1,7 +1,0 @@
-component GlassSegments(titles, selected, position, tint, alpha) {
-    Segments(titles: titles, selected: selected, position: position, fit: true)
-        .onChange { emit("select", newValue) }
-        .onTap { emit("tap") }
-        .onMenu { emit("menu", segment) }
-        .glass(radius: 20, tint: tint, tintAlpha: alpha)
-}

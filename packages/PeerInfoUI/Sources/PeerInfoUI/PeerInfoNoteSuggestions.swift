@@ -74,7 +74,7 @@ final class PeerInfoNoteSuggestions {
             reset()
             return
         }
-        panel?.updateRect(transition: .immediate)
+        panel?.updateRect()
     }
 
     func responderDidChange(_ editor: InputEditingSession) {

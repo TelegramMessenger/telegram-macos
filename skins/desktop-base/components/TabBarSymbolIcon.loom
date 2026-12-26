@@ -1,8 +1,0 @@
-component TabBarSymbolIcon(symbol, selected) {
-    let name = symbolAvailable(symbol) ? symbol : "puzzlepiece.extension"
-    if symbolAvailable(name) {
-        Image(name).symbol(size: 19, weight: .regular).color(selected ? "accentIcon" : "grayIcon").frame(width: 48, height: 32)
-    } else {
-        Icon(name: selected ? "icon.tabContactsActive" : "icon.tabContacts").frame(width: 48, height: 32)
-    }
-}
