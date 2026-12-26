@@ -133,8 +133,8 @@ func recentAnimated(recent, available, topics, topicIcon, mode, premium) {
 func unicodeItem(emoji, index, segment, dyes) {
     let base = emojiStripSkinTone(emoji)
     let dyed = segment == 0 || dyes[base] == nil ? nil : glyphs.dyedGlyph(base, dyes[base][0].modifier)
-    let display = segment == 0 ? emoji : (dyed.emoji ?? emojiNormalize(emoji))
-    return ["id": "s" + str(segment) + "_" + str(index) + "_" + display, "emoji": display, "unmodified": dyed.unmodified ?? base, "source": emoji]
+    let display = segment == 0 ? emoji : dyed ?? emojiNormalize(emoji)
+    return ["id": "s" + str(segment) + "_" + str(index) + "_" + display, "emoji": display, "unmodified": base, "source": emoji]
 }
 func unicodeCells(section, start, end) {
     let items = slice(section.items, start, end)
