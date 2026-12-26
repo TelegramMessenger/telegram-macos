@@ -69,7 +69,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 20 | [@shttrkk](https://github.com/shttrkk) | 2173 | Legend | 61 | 20 | 79 |
 | 21 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 22 | [@Ampermetorka](https://github.com/Ampermetorka) | 2063 | Legend | 41 | 20 | 76 |
-| 23 | [@vezmenov](https://github.com/vezmenov) | 2005 | Legend | 56 | 10 | 154 |
+| 23 | [@vezmenov](https://github.com/vezmenov) | 2043 | Legend | 57 | 10 | 154 |
 | 24 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 25 | [@Breakdownx](https://github.com/Breakdownx) | 1994 | Legend | 56 | 20 | 56 |
 | 26 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1914 | Legend | 76 | 11 | 329 |
@@ -91,8 +91,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 42 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 43 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 1031 | Legend | 24 | 11 | 9 |
 | 44 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
-| 45 | [@Zebatuq](https://github.com/Zebatuq) | 1004 | Legend | 32 | 2 | 30 |
-| 46 | [@lickovan2](https://github.com/lickovan2) | 975 | Legend | 22 | 10 | – |
+| 45 | [@lickovan2](https://github.com/lickovan2) | 1013 | Legend | 23 | 10 | – |
+| 46 | [@Zebatuq](https://github.com/Zebatuq) | 1004 | Legend | 32 | 2 | 30 |
 | 47 | [@tkorsi](https://github.com/tkorsi) | 963 | Legend | 18 | 11 | 3 |
 | 48 | [@TheStalin1](https://github.com/TheStalin1) | 939 | Legend | 78 | 3 | 58 |
 | 49 | [@ludislav](https://github.com/ludislav) | 915 | Legend | 28 | 6 | 30 |
@@ -137,10 +137,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 88 | [@0443n](https://github.com/0443n) | 365 | Core | 15 | 2 | 15 |
 | 89 | [@artembyblik337](https://github.com/artembyblik337) | 364 | Core | 19 | 0 | – |
 | 90 | [@LDY55](https://github.com/LDY55) | 349 | Core | 19 | 1 | 84 |
-| 91 | [@toolittlecakes](https://github.com/toolittlecakes) | 322 | Core | 12 | 1 | – |
-| 92 | [@expl9dE](https://github.com/expl9dE) | 320 | Core | 22 | 0 | 3 |
-| 93 | [@Igor-bite](https://github.com/Igor-bite) | 302 | Core | 6 | 2 | – |
-| 94 | [@Kapuletti27](https://github.com/Kapuletti27) | 302 | Core | 11 | 1 | – |
+| 91 | [@Kapuletti27](https://github.com/Kapuletti27) | 327 | Core | 12 | 1 | – |
+| 92 | [@toolittlecakes](https://github.com/toolittlecakes) | 322 | Core | 12 | 1 | – |
+| 93 | [@expl9dE](https://github.com/expl9dE) | 320 | Core | 22 | 0 | 3 |
+| 94 | [@Igor-bite](https://github.com/Igor-bite) | 302 | Core | 6 | 2 | – |
 | 95 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
 | 96 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 278 | Regular | 12 | 2 | – |
 | 97 | [@starsinc1708](https://github.com/starsinc1708) | 276 | Regular | 58 | 0 | – |
