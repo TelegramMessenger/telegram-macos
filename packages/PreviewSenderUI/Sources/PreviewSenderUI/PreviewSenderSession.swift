@@ -373,10 +373,8 @@ final class PreviewSenderArchiveReadiness {
     }
 }
 
-private final class PreviewSenderSession: LoomAttachmentDraft {
-    fileprivate var preferences: (() -> (Bool, CGFloat))?
-    fileprivate var filePath: ((TelegramMediaFile) -> Signal<String, NoError>)?
-    fileprivate var logImageEdit: (() -> Void)?
+private final class PreviewSenderSession {
+    private var pipelineStarted = false
     let context: any AccountContextProtocol
     let chat: ChatInteraction
     let draft: ChatInteraction
@@ -807,8 +805,13 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
 
     private var previewWindowHeight: CGFloat? { (hostModal?.window ?? context.window).contentHost?.frame.height }
 
+    fileprivate func startMediaPipelineIfNeeded() {
+        guard !pipelineStarted else { return }
+        pipelineStarted = true
+        setupMediaPipeline()
+    }
+
     fileprivate func setupMediaPipeline() {
-        guard let preferences else { return }
         let actionsDisposable = DisposableSet()
         disposable.set(actionsDisposable)
 
@@ -856,7 +859,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
             }
             return (previews, urlsAndState)
         } |> map { previews, request in
-            let (transition, preparations) = preparePreviewMedias(left: previousMedias.swap(previews), right: previews, isSecretRelated: isSecretRelated, account: account, dimension: preferences().1)
+            let (transition, preparations) = preparePreviewMedias(left: previousMedias.swap(previews), right: previews, isSecretRelated: isSecretRelated, account: account, dimension: FastSettings.photoDimension)
             return (transition, request, preparations)
         }
 
@@ -873,7 +876,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         prepareSenderOptions(_urls) { [weak self] options in
             guard let self else { return }
             guard let state = self.policy.initial(asMedia: self.asMedia, onlyMedia: options == [.media], canCollage: canCollagesFromUrl(self._urls),
-                wantsCollage: preferences().0, slowMode: self.chat.presentation.slowMode != nil, count: self._urls.count) else { return }
+                wantsCollage: FastSettings.isNeedCollage, slowMode: self.chat.presentation.slowMode != nil, count: self._urls.count) else { return }
             self.sendingState = state
             self.submitMediaRequest()
         }
@@ -1112,8 +1115,8 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
 
     private func promoteAppFileAndInsert(_ list: [URL], route: AnalyticsMediaJourney.Spec.Step) {
         guard !pendingActions.isClosed, !sent, let file = appFile, canAcceptAdditionalMedia(), !list.isEmpty else { return }
-        guard let filePath else { return }
-        appFilePromoteDisposable.set((filePath(file) |> deliverOnMainQueue).start(next: { [weak self] path in
+        let filePath = context.account.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1) |> map { $0.path }
+        appFilePromoteDisposable.set((filePath |> deliverOnMainQueue).start(next: { [weak self] path in
             guard let self, !self.pendingActions.isClosed, !self.sent, self.appFile != nil else { return }
             let ext: String
             if let nameExt = file.fileName?.pathWithSingleSlashes.pathExtension, !nameExt.isEmpty {
@@ -1488,7 +1491,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         })
         updateAttachments { $0.replace(url, with: new, keepsPreview: false) }
         analyticsMediaJourney?.step(.applyEditor)
-        logImageEdit?()
+        context.engine.accountData.addAppLogEvent(time: Date().timeIntervalSince1970, type: "image_editor_used", peerId: context.account.peerId, data: [:])
     }
 
     private func runVideoEditor(_ url: URL) {
@@ -2313,7 +2316,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
     }
 }
 
-public final class AttachmentComposer: LoomBoundLibrary {
+public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
     private static let rowPrefix = "previewSender.row:"
     private static let effectPrefix = "previewSender.effect:"
 
@@ -2369,15 +2372,20 @@ public final class AttachmentComposer: LoomBoundLibrary {
         ((controller as? LoomScreenModal)?.screen.host() as AttachmentComposer?)?.session
     }
 
-    public static func draft(_ call: LoomCall) -> ((any LoomAttachmentDraft), (@escaping () -> (Bool, CGFloat), @escaping (TelegramMediaFile) -> Signal<String, NoError>, @escaping () -> Void) -> Void)? {
-        guard let session = (call.host() as AttachmentComposer?)?.session else { return nil }
-        return (session, { preferences, path, log in
-            guard session.preferences == nil else { return }
-            session.preferences = preferences
-            session.filePath = path
-            session.logImageEdit = log
-            session.setupMediaPipeline()
-        })
+    public func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
+        guard request.operation == .attachmentDraft else { return {} }
+        session.startMediaPipelineIfNeeded()
+        return session.observeDraft(call, update)
+    }
+
+    public func perform(_ request: LoomActionRequest, call: LoomCall) {
+        switch request.fields {
+        case let .prepareAttachments(event):
+            session.prepareSend(event: event, call: call)
+        case let .sendAttachments(event, silent, schedule, spoiler, via):
+            session.send(event: event, silent: silent, schedule: schedule, asSpoiler: spoiler, viaName: via, call: call)
+        default: break
+        }
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {

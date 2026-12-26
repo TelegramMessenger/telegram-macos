@@ -228,6 +228,7 @@ final class LoomAppDataTests: XCTestCase {
             (.emojiWindow, "emojiWindow"), (.emojiCatalog, "emojiMedia"), (.loadSets, "stickerMedia"), (.setContents, "stickerMedia"),
             (.composer, "stickerMedia"), (.savedGifs, "pickerMedia"), (.gifRestriction, "pickerMedia"),
             (.emojiKeywords, "entertainment"), (.emojiFound, "entertainment"),
+            (.attachmentDraft, "attachmentDraft"), (.channelMembers, "channelMembers"),
         ]
         for (read, host) in hostedReads {
             XCTAssertEqual(read.route, .scoped, read.rawValue)
@@ -241,6 +242,9 @@ final class LoomAppDataTests: XCTestCase {
             (.deleteSet, "stickerMedia"), (.renameSet, "stickerMedia"), (.editSticker, "stickerMedia"), (.deleteSticker, "stickerMedia"), (.moveSticker, "stickerMedia"),
             (.searchGifs, "pickerMedia"), (.cancelGifSearch, "pickerMedia"), (.setGifSaved, "pickerMedia"),
             (.setFocusEmoji, "entertainment"), (.installSets, "entertainment"),
+            (.prepareAttachments, "attachmentDraft"), (.sendAttachments, "attachmentDraft"),
+            (.moreChannelMembers, "channelMembers"),
+            (.checkNewPasscode, "passcodeForm"), (.verifyCurrentPasscode, "passcodeForm"), (.applyPasscode, "passcodeForm"), (.measurePasscode, "passcodeForm"),
         ]
         for (action, host) in hostedActions { XCTAssertEqual(action.hostKey, host, action.rawValue) }
         XCTAssertEqual(LoomAppDataWrite.installSet.hostKey, "stickerGrid")
@@ -1648,7 +1652,7 @@ final class LoomAppDataTests: XCTestCase {
             (.videoRecorderSeekPreview, [[0.5, 2.0], .double(.nan), true]), (.videoRecorderSubmitAtLimit, [""]),
         ]
         for (action, args) in invalid { XCTAssertNil(action.normalized(args), "\(action.rawValue)(\(args))") }
-        for appAction: LoomAppDataAction in [.openModel, .showModelInFinder, .saveModelAs, .setShortcuts, .measurePasscode, .confirmDissolve, .confirmSlide, .confirmInteracting, .enableLockdown, .clipboardURL, .installUpdateWithNotes, .activateApp, .videoRecorderStart] {
+        for appAction: LoomAppDataAction in [.openModel, .showModelInFinder, .saveModelAs, .setShortcuts, .confirmDissolve, .confirmSlide, .confirmInteracting, .enableLockdown, .clipboardURL, .installUpdateWithNotes, .activateApp, .videoRecorderStart] {
             XCTAssertEqual(appAction.scope, .app, appAction.rawValue)
         }
     }

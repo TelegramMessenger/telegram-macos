@@ -22,8 +22,6 @@ import PeerInfoUI
 import PlatformServices
 import PollResultsUI
 import Postbox
-import PreviewSenderUI
-import QrStudioUI
 import StarsUI
 import StatisticsUI
 import SwiftSignalKit
@@ -178,23 +176,11 @@ public extension LoomAppDataAccountHooks {
                 return ActionDisposable { control = nil; subscription.dispose() }
             }
         }
-        channelMembers = { [weak context] id, call in
-            guard let context, let screen = call.ownerScreen else { return .complete() }
-            let mgr = context.peerChannelMemberCategoriesContextsManager, box = screen.hostObject("peers.channelMembers.map") { Atomic<[PeerId: RenderedChannelParticipant]>(value: [:]) }, ctrl = screen.hostObject("peers.channelMembers.ctrl") { Atomic<PeerChannelMemberCategoryControl?>(value: nil) }
-            return Signal { sub in
-                let c = Promise<[RenderedChannelParticipant]?>(nil), r = Promise<[RenderedChannelParticipant]?>(nil)
-                let (d1, _) = mgr.contacts(peerId: id, updated: { c.set(.single($0.list)) }), (d2, h) = mgr.recent(peerId: id, updated: { r.set(.single($0.list)) })
-                _ = ctrl.swap(h)
-                let d3 = combineLatest(c.get(), r.get()).start(next: { c, r in if let c, let r { _ = box.modify { var m = $0; for p in c + r { m[p.peer.id] = p }; return m } }; sub.putNext((c, r)) })
-                return ActionDisposable { _ = ctrl.swap(nil); d1.dispose(); d2.dispose(); d3.dispose() }
-            }
-        }
         analytics = { [weak context] call in
             guard let context else { return { nil } }
             let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext())
             return { origin.beginPresentation() }
         }
-        passcodeForm = PasscodeLoomScreens.form
         hiddenPhrase = { call, phrase, repeated, change, reply in
             guard call.ownerScreen?.screenId == "hiddenchats.phrase" else { return reply("unavailable") }
             updateHiddenSpacePhrase(account: account, phrase: phrase, repeated: repeated, change: change, reply: reply)
@@ -222,10 +208,6 @@ public extension LoomAppDataAccountHooks {
         newsSettings = NewsLoomScreens.settingsBinding
         newsFeed = NewsLoomScreens.feedBinding
         func binding<T: AnyObject, U>(_ name: String, _ read: @escaping (T) -> U) -> (LoomCall) -> U? { { ($0.host() ?? $0.ownerScreen?.hostObject(name) as T?).map(read) } }
-        func media<T: AnyObject, U: AnyObject>(_ key: String, _ create: @escaping (T) -> U) -> (LoomCall) -> U? {
-            { guard let screen = $0.ownerScreen, let source: T = screen.host() ?? screen.hostObject(key) else { return nil }
-              return screen.hostObject(key + ".catalog") { create(source) } }
-        }
         savedDialogs = {
             let dialogs = chatListViewForLocation(chatListLocation: .savedMessagesChats(peerId: account.peerId), location: .Initial(0, nil), filter: nil, account: account)
             return combineLatest(dialogs, HiddenChatsContext.context(for: account).visibility) |> deliverOnPrepareQueue
@@ -236,7 +218,6 @@ public extension LoomAppDataAccountHooks {
             return ChatListRowItem.dialogFields(peer: item.renderedPeer.peer?._asPeer(), peerId: item.renderedPeer.peerId, messages: item.messages.map { $0._asMessage() },
                                                 renderedPeer: item.renderedPeer, pinned: item.chatListIndex.pinningIndex != nil, muted: item.isMuted, context: context)
         }
-        attachments = AttachmentComposer.draft
         downloads = binding("downloads") { (source: DownloadResources) in (source.entries, source.query, source.bind, { $0.file }, source.attributes, source.status, source.perform) }
         communityDialogs = binding("communityDialogs") { (d: ChatListUI.CommunityDialogs) in (d.id, d.feed, d.previous, d.cache, d.message, d.peer, { d.admin }, d.remember, { ChatListRowItem.dialogClock }) }
         chatThemes = binding("themes.chat") { (assets: ChatThemeAssets) in assets.binding(LoomAppDataAccountBackend.chatThemeId) }
@@ -259,7 +240,6 @@ public extension LoomAppDataAccountHooks {
         wallpapersHost = { [weak context] in context.map(FeatureLoomScreens.wallpapersHost) }
         giveawayHost = { [weak context] in context.map(BoostLoomScreens.giveawayHost) }
         audioPlaylistHost = { [weak context] in context.map(FeatureLoomScreens.audioPlaylistHost) }
-        artwork = media("shareArtwork") { [diceCache = context.diceCache] (surface: QrCard.Session) in LoomShareArtwork(surface.artwork, diceCache.animatedEmojies) }
         starInvoice = binding("starInvoice") { (order: StarsUI.StarInvoice) in (order.source, order.fields, order.subscription, order.load, order.merchant, order.bind, order.pay) }
         premiumOrder = binding("premiumGift") { (order: PremiumGiftOrder) in (order.recipients, order.offers, order.begin, order.finish, order.checkout, order.purchase) }
         paidReaction = binding("paidReaction", \PaidReactionTarget.binding)
