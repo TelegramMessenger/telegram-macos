@@ -30,7 +30,6 @@ import MediaRecorder
 import ModelPreviewGLTF
 import PlatformServices
 import Postbox
-import PreviewSenderUI
 import SettingsUI
 import SwiftSignalKit
 import TelegramContext
@@ -43,6 +42,15 @@ import TelegramUtils
 import ThemeSettings
 import ThemeTestSupport
 import XCTest
+
+final class RequestedSendWindow: LoomBoundLibrary {
+    static var chat: ChatInteraction?
+
+    init?(_ arguments: LoomScreenArguments) {
+        Self.chat = arguments.native("interaction")
+        return nil
+    }
+}
 
 extension XCTestCase {
     static func wait(_ seconds: Double = 60, until isReady: () -> Bool) -> Bool {
@@ -1309,29 +1317,25 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testAClickOpensTheBotAndRequestsTheSendWindow() throws {
-        let context = started(), usual = PreviewSenderChatHooks.shared
-        var opening: ChatOpening?, asked: AnyObject?, hooks = usual
+        let context = started()
+        var opening: ChatOpening?
         AppActions.register(.chatOpen) { _, chat in opening = chat }
-        hooks.makeChatSession = { chat in
-            asked = chat
-            return nil
-        }
-        PreviewSenderChatHooks.install(hooks)
-        defer { PreviewSenderChatHooks.install(usual); ChatLoomScreens.register() }
+        LoomScreenIndex.added["media.preview_sender"] = LoomScreenEntry(source: .source("meta host = \"TelegramTests.RequestedSendWindow\"\nRect()"), header: LoomScreenHeader(id: "media.preview_sender"))
+        defer { LoomScreenIndex.added["media.preview_sender"] = nil; RequestedSendWindow.chat = nil; ChatLoomScreens.register() }
         try nameTheCrashBot(Self.friend)
         _ = try crash(context)
 
         try offeredCard(context).action()
         XCTAssertTrue(Self.wait { opening != nil })
         XCTAssertEqual(opening?.location, .peer(Self.friend))
-        XCTAssertNil(asked)
+        XCTAssertNil(RequestedSendWindow.chat)
 
         let page = try XCTUnwrap(LoomScreens.controller("sessions.renamedevice", environment: context.loomUI, account: self) as? LoomScreenModal).screen, chat = ChatInteraction(chatLocation: .peer(Self.friend), context: context)
         opening?.opened(page)
-        XCTAssertNil(asked)
+        XCTAssertNil(RequestedSendWindow.chat)
         page.pageSession = OpenedChat(chat)
         opening?.opened(page)
-        XCTAssertTrue(asked === chat)
+        XCTAssertTrue(RequestedSendWindow.chat === chat)
     }
 
     func testAClickSaysThatTheBotIsNotThere() throws {

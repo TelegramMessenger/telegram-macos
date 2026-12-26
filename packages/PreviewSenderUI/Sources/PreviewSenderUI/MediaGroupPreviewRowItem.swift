@@ -1,3 +1,4 @@
+import ChatMessageContent
 import Foundation
 import LoomCore
 import LoomTelegram
@@ -30,24 +31,22 @@ final class MediaGroupPreviewRowItem: PreviewSenderItem {
     var height: CGFloat { dimensions.height }
 
     init(_ initialSize: CGSize, messages: [Message], urls: [URL], keyForURL: (URL) -> String, renderingPreviews: [URL: LoomPixelImage], spoilers: [Bool], payAmount: Int64?, edit: @escaping (URL) -> Void, paint: @escaping (URL) -> Void, delete: @escaping (URL) -> Void, context: any AccountContextProtocol) {
-        let layout = PreviewSenderChatHooks.shared.makeGroupedLayout(messages)
-        layout?.measure(CGSize(width: initialSize.width, height: initialSize.width), preview: true)
-        dimensions = layout?.dimensions ?? .zero
+        let layout = GroupedLayout(messages)
+        layout.measure(CGSize(width: initialSize.width, height: initialSize.width), preview: true)
+        dimensions = layout.dimensions
         amount = payAmount
         var items: [String: MediaPreviewRowItem] = [:]
         var tiles: [Tile] = []
-        if let layout {
-            for (index, shown) in layout.messages.prefix(layout.count).enumerated() {
-                guard let i = messages.firstIndex(where: { $0.id == shown.id }),
-                      urls.indices.contains(i), spoilers.indices.contains(i), let media = shown.media.first else { continue }
-                let url = urls[i]
-                let frame = layout.frame(at: index)
-                let key = keyForURL(url)
-                let item = MediaPreviewRowItem(frame.size, media: media, context: context, isSpoiler: spoilers[i] || payAmount != nil,
-                    payAmount: nil, renderingPreview: renderingPreviews[url], edit: { edit(url) }, paint: { paint(url) }, delete: { delete(url) })
-                items[key] = item
-                tiles.append(Tile(key: key, facts: item.facts, x: frame.minX, y: frame.minY, w: frame.width, h: frame.height))
-            }
+        for (index, shown) in layout.messages.prefix(layout.count).enumerated() {
+            guard let i = messages.firstIndex(where: { $0.id == shown.id }),
+                  urls.indices.contains(i), spoilers.indices.contains(i), let media = shown.media.first else { continue }
+            let url = urls[i]
+            let frame = layout.frame(at: index)
+            let key = keyForURL(url)
+            let item = MediaPreviewRowItem(frame.size, media: media, context: context, isSpoiler: spoilers[i] || payAmount != nil,
+                payAmount: nil, renderingPreview: renderingPreviews[url], edit: { edit(url) }, paint: { paint(url) }, delete: { delete(url) })
+            items[key] = item
+            tiles.append(Tile(key: key, facts: item.facts, x: frame.minX, y: frame.minY, w: frame.width, h: frame.height))
         }
         self.items = items
         self.tiles = tiles
