@@ -8,11 +8,22 @@ import XCTest
 final class ResourceRegistrationTests: XCTestCase {
     func testAnExportedAnimationIsWrittenOnceToAnOwnedDirectory() throws {
         let name = UUID().uuidString
-        let path = try XCTUnwrap(LocalBundleResources.export(name: name, ext: "tgs", data: Data([1, 2])))
-        defer { try? FileManager.default.removeItem(atPath: path) }
-        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)), Data([1, 2]))
-        XCTAssertEqual(LocalBundleResources.export(name: name, ext: "tgs", data: Data([3])), path)
-        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)), Data([1, 2]))
+        let ext = "tgs-\(name)"
+        let bytes = Data(repeating: 1, count: 2 * 1024 * 1024)
+        DispatchQueue.concurrentPerform(iterations: 12) { _ in
+            XCTAssertNotNil(LocalBundleResources.export(name: name, ext: ext, data: bytes))
+        }
+        let path = try XCTUnwrap(LocalBundleResources.export(name: name, ext: ext, data: bytes))
+        let url = URL(fileURLWithPath: path)
+        let exports = try FileManager.default.contentsOfDirectory(at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == ext }
+        addTeardownBlock {
+            try exports.forEach(FileManager.default.removeItem(at:))
+        }
+        XCTAssertEqual(exports.map(\.lastPathComponent), [url.lastPathComponent])
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+        XCTAssertEqual(LocalBundleResources.export(name: name, ext: ext, data: Data([3])), path)
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
     }
 
     func testRegisteredResourcesDecodeAfterRepeatedRegistration() throws {
