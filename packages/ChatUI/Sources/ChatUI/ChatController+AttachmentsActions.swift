@@ -12,19 +12,7 @@ extension ChatController {
     func installAttachmentsActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
-        chatInteraction.attachFile = { [weak self] asMedia in
-            self?.openAttachmentFiles(asMedia: asMedia)
-        }
-        chatInteraction.attachPhotoOrVideo = { [weak self] type in
-            switch type {
-            case .photo:
-                self?.openAttachmentFiles(asMedia: true, mediaPicker: .photos, exts: FeatureFilePanelsHooks.photoExts)
-            case .video:
-                self?.openAttachmentFiles(asMedia: true, mediaPicker: .videos, exts: MediaFileKinds.filmExtensions)
-            case nil:
-                self?.openAttachmentFiles(asMedia: true, mediaPicker: .photosAndVideos)
-            }
-        }
+        chatInteraction.attachFiles = { [weak self] in self?.openAttachmentFiles($0) }
 
         chatInteraction.attachPicture = { [weak self] in
             let analyticsContext = self?.chatInteraction.captureAnalyticsContext()
@@ -85,11 +73,13 @@ extension ChatController {
         }
     }
 
-    private func openAttachmentFiles(asMedia: Bool, mediaPicker: ChatAttachmentPicker? = nil, exts: [String]? = nil) {
+    private func openAttachmentFiles(_ picker: ChatAttachmentPicker) {
+        let asMedia = picker != .files && picker != .folders
+        let exts: [String]? = picker == .photos ? FeatureFilePanelsHooks.photoExts : picker == .videos ? MediaFileKinds.filmExtensions : picker == .folders ? [] : nil
         let analyticsContext = chatInteraction.captureAnalyticsContext()
         guard let window else { return }
         let context = self.context
-        let journey = chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: mediaPicker == nil ? .attachFile : .attachPhotoVideo, mode: asMedia ? .media : .file, source: analyticsScreen)
+        let journey = chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: asMedia && picker != .media ? .attachPhotoVideo : .attachFile, mode: asMedia ? .media : .file, source: analyticsScreen)
         let selectionAction = chatInteraction.captureDeferredSendAction()
         if let slowMode = chatInteraction.presentation.slowMode, let errorText = slowMode.errorText {
             journey?.fail(.slowMode)
@@ -99,8 +89,7 @@ extension ChatController {
             }
             return
         }
-        guard mediaPicker != nil || chatInteraction.peer != nil else { return }
-        let picker = mediaPicker ?? (asMedia ? .media : .files)
+        guard chatInteraction.peer != nil else { return }
         guard chatInteraction.presentation.canAttach(picker) else {
             journey?.fail(.permission)
             if let text = chatInteraction.presentation.attachRestrictionText(picker) {

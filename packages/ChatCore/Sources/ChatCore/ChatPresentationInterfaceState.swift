@@ -199,6 +199,7 @@ public struct ChatBotManagerData : Equatable {
 
 public enum ChatAttachmentPicker {
     case files
+    case folders
     case media
     case photos
     case videos
@@ -209,7 +210,7 @@ public enum ChatAttachmentPicker {
 
     public var rights: [TelegramChatBannedRightsFlags] {
         switch self {
-        case .files:
+        case .files, .folders:
             return [.banSendFiles]
         case .media:
             return [.banSendPhotos, .banSendVideos, .banSendFiles, .banSendMusic, .banSendGifs, .banSendStickers]

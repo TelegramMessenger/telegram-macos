@@ -50,11 +50,9 @@ public struct WindowsFileDialogRequest: Equatable {
     public let options: WindowsFileDialogOptions
 
     public init(open request: PlatformOpenPanelRequest, host: PlatformPanelHost) {
-        let pickFolders = request.canChooseDirectories && !request.canChooseFiles
         var options: WindowsFileDialogOptions = [.forceFileSystem, .noChangeDir, .pathMustExist, .fileMustExist]
-        if pickFolders { options.insert(.pickFolders) }
+        if request.choosesOnlyFolders { options.insert(.pickFolders) }
         if request.allowsMultipleSelection { options.insert(.allowMultiSelect) }
-        let filters = pickFolders ? [] : Self.filters(extensions: request.allowedFileExtensions, contentTypes: request.allowedContentTypeIdentifiers)
         self.init(
             mode: .open,
             host: host,
@@ -63,24 +61,15 @@ public struct WindowsFileDialogRequest: Equatable {
             directoryURL: request.directoryURL,
             fileName: nil,
             defaultExtension: nil,
-            filters: filters,
+            filter: DesktopFileRules.windows.filter(for: request),
             options: options
         )
     }
 
     public init(save request: PlatformSavePanelRequest, host: PlatformPanelHost) {
-        let request = request.withoutBidiControls
-        let extensions = Self.sanitizedExtensions(request.allowedFileExtensions)
-        let filters = extensions.isEmpty ? [] : [Self.extensionFilter(extensions)]
+        let rules = DesktopFileRules.windows, filter = rules.filter(request.allowedFileExtensions), fileName = rules.suggestedName(for: request)
         var options: WindowsFileDialogOptions = [.forceFileSystem, .noChangeDir, .overwritePrompt, .pathMustExist]
-        if !filters.isEmpty { options.insert(.strictFileTypes) }
-        let fileName = Self.sanitizedFileName(request.nameFieldStringValue, extensions: extensions).flatMap { candidate -> String? in
-            guard candidate.utf16.count > 255 else { return candidate }
-            guard let shortened = PlatformSavePanelRequest.ComponentLimit.windows.suggestion(candidate, extensions: extensions),
-                  let checked = Self.sanitizedFileName(shortened, extensions: extensions), checked.utf16.count <= 255 else { return nil }
-            return checked
-        }
-        let defaultExtension = extensions.first ?? fileName.flatMap { Self.sanitizedExtensions([($0 as NSString).pathExtension]).first }
+        if filter != nil { options.insert(.strictFileTypes) }
         self.init(
             mode: .save,
             host: host,
@@ -88,8 +77,8 @@ public struct WindowsFileDialogRequest: Equatable {
             prompt: request.prompt,
             directoryURL: request.directoryURL,
             fileName: fileName,
-            defaultExtension: defaultExtension,
-            filters: filters,
+            defaultExtension: filter?.extensions.first ?? fileName.flatMap { rules.filter([($0 as NSString).pathExtension])?.extensions.first },
+            filter: filter,
             options: options
         )
     }
@@ -102,7 +91,7 @@ public struct WindowsFileDialogRequest: Equatable {
         directoryURL: URL?,
         fileName: String?,
         defaultExtension: String?,
-        filters: [WindowsFileFilter],
+        filter: DesktopFileFilter?,
         options: WindowsFileDialogOptions
     ) {
         self.mode = mode
@@ -111,89 +100,14 @@ public struct WindowsFileDialogRequest: Equatable {
         } else {
             self.ownerWindowHandle = nil
         }
-        self.title = Self.nonEmpty(title)
-        self.okButtonLabel = Self.nonEmpty(prompt).map { value in
-            var escaped = ""
-            escaped.reserveCapacity(value.utf8.count)
-            for scalar in value.unicodeScalars {
-                if scalar == "&" {
-                    escaped.append("&&")
-                } else {
-                    escaped.unicodeScalars.append(scalar)
-                }
-            }
-            return escaped
-        }
+        self.title = DesktopFileRules.label(title)
+        self.okButtonLabel = DesktopFileRules.label(prompt)?.replacingOccurrences(of: "&", with: "&&", options: .literal)
         self.initialDirectory = directoryURL.flatMap(WindowsFilePath.windowsPath(from:))
         self.fileName = fileName
         self.defaultExtension = defaultExtension
-        self.filters = filters
+        self.filters = filter.map { [WindowsFileFilter(name: $0.name, pattern: $0.extensions.map { "*." + $0 }.joined(separator: ";"))] } ?? []
         self.options = options
     }
-
-    private static func nonEmpty(_ text: String?) -> String? {
-        guard let text, !text.isEmpty, !text.utf8.contains(0) else { return nil }
-        return text
-    }
-
-    private static func filters(extensions: [String]?, contentTypes: [String]?) -> [WindowsFileFilter] {
-        if let extensions {
-            let clean = sanitizedExtensions(extensions)
-            return clean.isEmpty ? [] : [extensionFilter(clean)]
-        }
-        guard let contentTypes, !contentTypes.isEmpty else { return [] }
-        let mapping: [String: (String, [String])] = [
-            "public.image": ("Images", mediaFileExtensions(for: "public.image")),
-            "public.movie": ("Videos", mediaFileExtensions(for: "public.movie")),
-            "public.audio": ("Audio", mediaFileExtensions(for: "public.audio")),
-        ]
-        var names: [String] = []
-        var combined: [String] = []
-        var seen: Set<String> = []
-        for identifier in contentTypes {
-            guard let (label, exts) = mapping[identifier] else { return [] }
-            if !names.contains(label) { names.append(label) }
-            for ext in exts where seen.insert(ext).inserted {
-                combined.append(ext)
-            }
-        }
-        guard !combined.isEmpty else { return [] }
-        return [WindowsFileFilter(name: names.joined(separator: ", "), pattern: combined.map { "*.\($0)" }.joined(separator: ";"))]
-    }
-
-    private static func extensionFilter(_ extensions: [String]) -> WindowsFileFilter {
-        WindowsFileFilter(
-            name: extensions.map { "*.\($0)" }.joined(separator: ", "),
-            pattern: extensions.map { "*.\($0)" }.joined(separator: ";")
-        )
-    }
-
-    private static func sanitizedExtensions(_ raw: [String]?) -> [String] {
-        guard let raw else { return [] }
-        var result: [String] = []
-        var seen: Set<String> = []
-        for item in raw {
-            let trimmed = String(item.unicodeScalars.drop(while: { $0 == "." }))
-            guard !trimmed.isEmpty, !trimmed.hasSuffix("."),
-                  !trimmed.unicodeScalars.contains(where: PlatformDownloadName.isBidiControl),
-                  trimmed.utf8.allSatisfy({ byte in
-                      byte >= 33 && byte != 127 && !Self.illegalExtensionBytes.contains(byte)
-                  }) else { continue }
-            if seen.insert(trimmed.lowercased()).inserted {
-                result.append(trimmed)
-            }
-        }
-        return result
-    }
-
-    private static func sanitizedFileName(_ raw: String, extensions: [String]) -> String? {
-        guard let cleaned = PlatformDownloadName.windowsComponent(raw) else { return nil }
-        guard let first = extensions.first else { return cleaned }
-        let matches = extensions.contains { cleaned.lowercased().hasSuffix("." + $0.lowercased()) }
-        return matches ? cleaned : cleaned + "." + first
-    }
-
-    private static let illegalExtensionBytes: Set<UInt8> = Set("<>:\"/\\|?*;".utf8)
 }
 
 enum WindowsFilePath {

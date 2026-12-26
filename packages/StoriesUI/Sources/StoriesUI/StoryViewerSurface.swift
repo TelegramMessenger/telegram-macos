@@ -1564,11 +1564,7 @@ public enum StoryViewerLoomLibrary {
             chatSession.sendMedia = { [weak chatSession] in chatSession?.sendMediaObserved($0, journey: nil) }
             chatSession.sendMediaWithJourney = { forwardStoryMedia($0, $1, $2, nil) }
             chatSession.sendRecordingMediaWithAnalytics = { forwardStoryMedia($0, nil, $1, $2) }
-            chatSession.attachFile = { [weak self] _ in self?.handleSelectStoryAttachments(exts: nil, asMedia: false, entry: .attachFile) }
-            chatSession.attachPhotoOrVideo = { [weak self] type in
-                let exts = type == .photo ? FeatureFilePanelsHooks.photoExts : (type == .video ? FeatureFilePanelsHooks.videoExts : FeatureFilePanelsHooks.mediaExts)
-                self?.handleSelectStoryAttachments(exts: exts, asMedia: true, entry: .attachPhotoVideo)
-            }
+            chatSession.attachFiles = { [weak self] in self?.handleSelectStoryAttachments($0) }
         }
 
         private func makeOpenChatAction() -> (PeerId, MessageId?, ChatInitialAction?) -> Void {
@@ -2308,18 +2304,16 @@ public enum StoryViewerLoomLibrary {
             )
         }
 
-        private func handleSelectStoryAttachments(
-            exts: [String]?,
-            asMedia: Bool,
-            entry: AnalyticsMediaJourney.Spec.EntryPoint
-        ) {
+        private func handleSelectStoryAttachments(_ picker: ChatAttachmentPicker) {
+            let asMedia = picker != .files && picker != .folders
+            let exts: [String]? = picker == .photos ? FeatureFilePanelsHooks.photoExts : picker == .videos ? FeatureFilePanelsHooks.videoExts : asMedia ? FeatureFilePanelsHooks.mediaExts : picker == .folders ? [] : nil
             let context = self.context
             let chatSession = self.chatSession
             guard !self.closed,
                   let peerId = self.interactions.presentation.entryId,
                   self.interactions.presentation.mediaCall == nil else { return }
             let analyticsContext = chatSession.peer.map { chatSession.captureAnalyticsContext(sourcePeerId: $0.id).restricting(peerId: peerId) } ?? Analytics.shared.unresolvedContext()
-            let journey = chatSession.makeMediaAnalyticsJourney(context: analyticsContext, entry: entry, mode: asMedia ? .media : .file, source: .storiesViewer)
+            let journey = chatSession.makeMediaAnalyticsJourney(context: analyticsContext, entry: asMedia && picker != .media ? .attachPhotoVideo : .attachFile, mode: asMedia ? .media : .file, source: .storiesViewer)
             let replyAction = self.interactions.captureReplyAction()
             let composerAction = chatSession.captureDeferredSendAction()
             var resolved = false
