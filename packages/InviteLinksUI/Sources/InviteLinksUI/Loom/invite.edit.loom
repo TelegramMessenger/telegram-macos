@@ -37,6 +37,8 @@ state feeOn = false
 state fee = ""
 state saved = false
 state saving = false
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
 state heading = "EditInvitation.NewTitle"
 state button = ["title": "EditInvitation.OK.Create"]
 state canSave = false
@@ -45,6 +47,8 @@ state maxFeeConfig = nil from account.config("stars_subscription_amount_max")
 state clock = 0 from time.now(60000)
 state appLocale = nil from app.locale()
 
+func choices() = [name, approval, expires, uses, feeOn, fee]
+func hasDraft() = !saving && !saved && opened != nil && choices() != opened
 func never() = 2147483647
 func week() = 604800
 func maxFee() = maxFeeConfig ?? 2500
@@ -102,12 +106,14 @@ on prepare() {
         feeOn = invite.price != nil
         fee = invite.price != nil ? str(invite.price.stars) : ""
         initial = ["date": invite.expires, "count": uses, "approval": invite.approval, "title": invite.title]
+        opened = choices()
         heading = "EditInvitation.EditTitle"
         button = buttonState()
     }
 }
 
 on appear() {
+    if opened == nil { opened = choices() }
     emit("prepare")
     if isEditing {
         heading = "EditInvitation.EditTitle"

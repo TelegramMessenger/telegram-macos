@@ -21,7 +21,9 @@ state response = nil from messages.composeRich(request, edited)
 state result = nil
 state finished = false
 state button = ["title": "RichTextAiCompose.Generate", "enabled": true, "loading": false]
+state unsaved = false from ui.unsaved(hasDraft())
 
+func hasDraft() = !finished && trim(prompt) != ""
 func primaryButton() = ["title": result == nil ? "RichTextAiCompose.Generate" : "RichTextAiCompose.AddToPage", "enabled": !finished, "loading": request != nil]
 func errorKey(error) {
     let keys = [

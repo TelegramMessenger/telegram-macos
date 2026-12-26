@@ -1,3 +1,17 @@
+test "a reason or a comment counts as unsaved until it is sent" {
+    expect(!hasDraft())
+    tap("logs")
+    expect(!hasDraft())
+    tap("echo")
+    expect(hasDraft())
+    tap("echo")
+    expect(!hasDraft())
+    type("comment", "Froze")
+    expect(hasDraft())
+    handle("primary")
+    expect(!hasDraft())
+}
+
 test "picked reasons become hashtags in list order after the comment" {
     set(video: true)
     tap("echo")
