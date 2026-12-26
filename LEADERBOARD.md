@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 18133 | Legend | 236 | 130 | 4877 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 17596 | Legend | 825 | 132 | 3574 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 17611 | Legend | 826 | 132 | 3574 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 9688 | Legend | 143 | 78 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7679 | Legend | 355 | 62 | 3431 |
@@ -85,7 +85,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 36 | [@farmneft](https://github.com/farmneft) | 1449 | Legend | 55 | 21 | 346 |
 | 37 | [@ZHURIk29](https://github.com/ZHURIk29) | 1432 | Legend | 34 | 12 | 31 |
 | 38 | [@roxyash](https://github.com/roxyash) | 1427 | Legend | 25 | 12 | 56 |
-| 39 | [@waitmyhomie](https://github.com/waitmyhomie) | 1336 | Legend | 35 | 5 | 299 |
+| 39 | [@waitmyhomie](https://github.com/waitmyhomie) | 1411 | Legend | 36 | 6 | 299 |
 | 40 | [@Pilot767](https://github.com/Pilot767) | 1282 | Legend | 22 | 13 | 100 |
 | 41 | [@TheStalin1](https://github.com/TheStalin1) | 1229 | Legend | 97 | 3 | 58 |
 | 42 | [@lickovan2](https://github.com/lickovan2) | 1202 | Legend | 31 | 10 | – |
