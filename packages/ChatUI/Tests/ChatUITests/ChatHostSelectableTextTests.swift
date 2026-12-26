@@ -78,7 +78,7 @@ final class ChatHostSelectableTextTests: XCTestCase {
             let a = linkLabel.link(at: pt), b = linkHost.link(at: pt)
             XCTAssertTrue(a?.2 == b?.2 && a?.3 == b?.3 && (a?.0 as? String) == (b?.0 as? String))
             if a != nil { links += 1 }
-            XCTAssertEqual(linkLabel.formattedDate(at: pt)?.1, linkHost.formattedDate(at: pt)?.1)
+            XCTAssertTrue(linkLabel.formattedDate(at: pt) === linkHost.formattedDate(at: pt))
         }
         XCTAssertGreaterThan(links, 0)
         let mgr = SelectManager(), range = NSRange(location: 0, length: 12)

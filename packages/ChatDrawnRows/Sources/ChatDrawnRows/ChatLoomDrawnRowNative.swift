@@ -773,7 +773,7 @@ public final class ChatLoomDrawnRowNative {
         var date: TextViewFormattedDateData?
         if let text, item.chatInteraction.presentation.state != .selecting {
             let point = text.inner(local)
-            date = text.layout.formattedDate(at: point)?.0
+            date = text.layout.formattedDate(at: point)
             if date == nil { linkRange = text.link(at: point)?.2 }
             if text.selectable, target.isSelectable(text), !event.modifiers.contains(.shift),
                root.handlerWindow?.focusTarget === host?.drawnSelectManager.focus {
@@ -908,7 +908,7 @@ public final class ChatLoomDrawnRowNative {
                 }
             }
             guard event.clickCount == 1, !press.hadSelection || !current.selectable, !layout.hasSelectText || !current.selectable else { return }
-            if let date = press.date, let now = layout.formattedDate(at: point)?.0, now === date {
+            if let date = press.date, let now = layout.formattedDate(at: point), now === date {
                 if let pick = date.menuPick {
                     LoomMenuHost.show(TextViewFormattedDateData.menuDocument, bundle: LoomMenuHost.bundle, data: date.menuData, event: event, for: root, pick: pick)
                 }

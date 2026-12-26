@@ -39,17 +39,16 @@ extension ChatLaidOutText {
         let laidOut = laidOut
         guard let hit = laidOut.hit(at: point), let link = value.link(at: hit.index) else { return nil }
         let type = interactions.makeLinkType((link.value, value.substring(link.range) ?? ""))
-        return (link.value, type, link.range, laidOut.rect(link.range, line: hit.line, height: hit.height))
+        return (link.value, type, link.range, laidOut.rect(link.range, line: hit.line))
     }
 
-    public func formattedDate(at point: NSPoint) -> (TextViewFormattedDateData, NSRect)? {
+    public func formattedDate(at point: NSPoint) -> TextViewFormattedDateData? {
         let laidOut = laidOut
         let index = laidOut.lineIndex(point)
         guard index != -1 else { return nil }
         let paragraph = self as? TelegramTextLayout
         let x = paragraph.map { ($0.size.width - $0.lines[index].frame.width) * $0.lines[index].flush } ?? laidOut.origins[index].x
-        guard let hit = laidOut.hit(at: point, inLine: index, lineX: x), let date = value.formattedDate(at: hit.index) else { return nil }
-        return (date.data, laidOut.rect(date.range, line: index, height: hit.height).offsetBy(dx: paragraph == nil ? 0 : -laidOut.origins[index].x, dy: 0))
+        return laidOut.hit(at: point, inLine: index, lineX: x).flatMap { value.formattedDate(at: $0.index)?.data }
     }
 
     public func clearSelect() {
