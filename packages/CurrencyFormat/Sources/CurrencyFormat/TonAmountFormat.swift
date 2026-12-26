@@ -27,9 +27,7 @@ public func formatTonAmountText(_ value: Int64, showPlus: Bool = false, maxDecim
     if integerPart == 0 && magnitude != 0 && fractionalPartString.allSatisfy({ $0 == "0" }) {
         fractionalPartString = fullFractionalPart
     }
-    while fractionalPartString.hasSuffix("0") {
-        fractionalPartString.removeLast()
-    }
+    trimFractionZeros(&fractionalPartString)
 
     var balanceText = walletFormattedNumber(Int64(integerPart), walletGroupingSeparator)
     if !fractionalPartString.isEmpty {
@@ -47,6 +45,12 @@ public func formatTonAmountText(_ value: Int64, showPlus: Bool = false, maxDecim
 
 private let walletFullDecimalPositions = 9
 
+private func trimFractionZeros(_ digits: inout String) {
+    while digits.hasSuffix("0") {
+        digits.removeLast()
+    }
+}
+
 private func walletValueRoundsToZero(_ value: Double, decimalPositions: Int) -> Bool {
     return abs(value) < 0.5 / pow(10.0, Double(decimalPositions))
 }
@@ -54,40 +58,28 @@ private func walletValueRoundsToZero(_ value: Double, decimalPositions: Int) -> 
 public func formatFiatValue(_ value: Double, currencySymbol: String, maxDecimalPositions: Int = 2) -> String {
     let decimalSeparator = walletDecimalSeparator
     let groupingSeparator = walletGroupingSeparator
-    var decimalPositions = maxDecimalPositions
-    var dropsTrailingZeros = false
-    if maxDecimalPositions < walletFullDecimalPositions,
-       walletValueRoundsToZero(value, decimalPositions: maxDecimalPositions),
-       !walletValueRoundsToZero(value, decimalPositions: walletFullDecimalPositions) {
-        decimalPositions = walletFullDecimalPositions
-        dropsTrailingZeros = true
-    }
+    let needsFullPrecision = maxDecimalPositions < walletFullDecimalPositions
+        && walletValueRoundsToZero(value, decimalPositions: maxDecimalPositions)
+        && !walletValueRoundsToZero(value, decimalPositions: walletFullDecimalPositions)
+    let decimalPositions = needsFullPrecision ? walletFullDecimalPositions : maxDecimalPositions
     var formattedValue = String(
         format: "%0.\(decimalPositions)f",
         locale: Locale(identifier: "en_US_POSIX"),
         value
     )
-    if dropsTrailingZeros {
-        while formattedValue.hasSuffix("0") {
-            formattedValue.removeLast()
-        }
+    if needsFullPrecision {
+        trimFractionZeros(&formattedValue)
     }
-    formattedValue = formattedValue.replacingOccurrences(of: ".", with: decimalSeparator)
-    if let separatorCharacter = decimalSeparator.first, let dotIndex = formattedValue.firstIndex(of: separatorCharacter) {
-        let integerPartString = formattedValue[..<dotIndex]
-        if let integerPart = Int64(integerPartString) {
-            var modifiedIntegerPart = walletFormattedNumber(integerPart, groupingSeparator)
-            if integerPart == 0, integerPartString.hasPrefix("-") {
-                modifiedIntegerPart.insert("-", at: modifiedIntegerPart.startIndex)
-            }
-            let resultString = "\(currencySymbol)\(modifiedIntegerPart)\(formattedValue[dotIndex...])"
-            return resultString
-        }
+    if decimalSeparator != "." {
+        formattedValue = formattedValue.replacingOccurrences(of: ".", with: decimalSeparator)
     }
-    if let integerPart = Int64(formattedValue) {
-        return "\(currencySymbol)\(walletFormattedNumber(integerPart, groupingSeparator))"
+    let split = decimalSeparator.first.flatMap { formattedValue.firstIndex(of: $0) } ?? formattedValue.endIndex
+    guard let integer = Int64(formattedValue[..<split]) else { return currencySymbol + formattedValue }
+    var grouped = walletFormattedNumber(integer, groupingSeparator)
+    if integer == 0, split != formattedValue.endIndex, formattedValue.hasPrefix("-") {
+        grouped.insert("-", at: grouped.startIndex)
     }
-    return "\(currencySymbol)\(formattedValue)"
+    return "\(currencySymbol)\(grouped)\(formattedValue[split...])"
 }
 
 public func formatTonFiatValue(_ value: Int64, divide: Bool = true, rate: Double = 1.0, currencySymbol: String, maxDecimalPositions: Int = 2) -> String {
