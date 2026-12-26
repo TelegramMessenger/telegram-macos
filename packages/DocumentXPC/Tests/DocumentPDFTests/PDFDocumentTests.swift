@@ -58,6 +58,19 @@ final class PDFDocumentTests: XCTestCase {
         }
     }
 
+    func testBlendModesPreserveRGBWithHalfOpacity() throws {
+        let content = ".2 .4 .8 rg 0 0 40 20 re f /G gs 1 .5 0 rg 0 0 20 20 re f"
+        let cases: [(String, [UInt8])] = [
+            ("Hue", [105, 93, 105, 255]), ("Saturation", [40, 103, 230, 255]),
+            ("Color", [108, 92, 102, 255]), ("Luminosity", [79, 129, 230, 255]),
+            ("SoftLight", [83, 102, 184, 255]), ("ColorDodge", [153, 153, 204, 255]), ("ColorBurn", [51, 51, 102, 255])
+        ]
+        for (name, pixel) in cases {
+            let file = PDFSample.file(content, resources: "/ExtGState<</G<</ca .5/BM/\(name)>>>>")
+            try PDFSample.check(file, [(5, 10, pixel), (30, 10, [51, 102, 204, 255])], tolerance: 0)
+        }
+    }
+
     func testGradientsPatternsFormsAndTransparency() throws {
         let line = "/Shading<</S<</ShadingType 2/ColorSpace/DeviceRGB/Coords[0 0 40 0]/Function<</FunctionType 2/Domain[0 1]/C0[1 0 0]/C1[0 0 1]/N 1>>>>>>"
         try PDFSample.check(PDFSample.file("/S sh", resources: line), [(0, 10, PDFSample.red), (20, 10, [127, 0, 128, 255]), (39, 10, PDFSample.blue)], tolerance: 6)
