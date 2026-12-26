@@ -194,6 +194,7 @@ test "gift-in-telegram visibility" {
     expect(element("topBlockchainInfo").exists)
     expect(!element("bottomBlockchainInfo").exists)
     expect(element("profileVisibility").exists)
+    expect(endsWith(element("profileVisibility").text, fromCodepoints([160]) + ">](hide)") || endsWith(element("profileVisibility").text, fromCodepoints([160]) + ">](show)"))
     expect(!element("nameToggle").exists)
 }
 
