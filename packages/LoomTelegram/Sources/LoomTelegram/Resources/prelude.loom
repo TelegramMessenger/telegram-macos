@@ -557,25 +557,27 @@ component PromptInput(text, id, label, limit, issue) {
     }
 }
 component InputRow(text, id, placeholder = "", limit = 0, secure = false, counter = false, allow = "", prefix = "", suffix = "") {
-    FieldFrame(counter: counter && utf16(text) >= floor(limit / 3) * 2 && utf16(text) != limit ? str(limit - utf16(text)) : "", over: utf16(text) > limit) {
+    let nearsLimit = counter && utf16(text) >= floor(limit / 3) * 2
+    FieldFrame(counter: nearsLimit && utf16(text) != limit ? str(limit - utf16(text)) : "", over: utf16(text) > limit) {
         HStack(spacing: 0) {
             TextFieldFrame(focused: focusedField == id, error: counter && utf16(text) > limit, placeholder: placeholder, filled: utf16(text) > 0) {
                 slot input(fill, hint) {
                     TextField(hint, text: text).background(fill).secure(secure).limit(counter ? 0 : limit).allow(allow).prefix(prefix).suffix(suffix).id(id).fillWidth().onChange { emit("input", id, text) }.onTap { emit("submit", id) }
                 }
             }
-        }.padding(trailing: counter ? 20 : 0).fillWidth()
+        }.padding(trailing: nearsLimit ? 20 : 0).fillWidth()
     }
 }
 component SecretInputRow(secret, id, length = 0, placeholder = "", limit = 0, counter = false, secure = true) {
-    FieldFrame(counter: counter && length >= floor(limit / 3) * 2 && length != limit ? str(limit - length) : "", over: length > limit) {
+    let nearsLimit = counter && length >= floor(limit / 3) * 2
+    FieldFrame(counter: nearsLimit && length != limit ? str(limit - length) : "", over: length > limit) {
         HStack(spacing: 0) {
             TextFieldFrame(focused: focusedField == id, error: counter && length > limit, placeholder: placeholder, filled: length > 0) {
                 slot input(fill, hint) {
                     TextField(hint).background(fill).secure(secure).secretField(secret).limit(counter ? 0 : limit).id(id).fillWidth().onChange { emit("input", id, newValue.length) }.onTap { emit("submit", id) }
                 }
             }
-        }.padding(trailing: counter ? 20 : 0).fillWidth()
+        }.padding(trailing: nearsLimit ? 20 : 0).fillWidth()
     }
 }
 component ProfileIdentityField(text, id, placeholder) {
