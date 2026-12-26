@@ -8,15 +8,10 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 import XCTest
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 @testable import ChatUI
 
-final class ChatLoomDrawnRichTextTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class ChatLoomDrawnRichTextTests: ChatUITestCase {
     private func layout(_ blocks: [InstantPageBlock], width: CGFloat = 280) -> (InstantPageV2Layout, InstantPageTheme) {
         let pageTheme = ChatInstantPageTheme.buildInstantPageTheme(for: theme, isIncoming: true, isBubbled: true)
         let page = InstantPage(blocks: blocks, media: [:], isComplete: true, rtl: false, url: "", views: nil)

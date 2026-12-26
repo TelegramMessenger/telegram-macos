@@ -1,7 +1,6 @@
 import LoomCore
 import TelegramMedia; import PlatformServices
 import ChatCore
-import ChatDrawnRows
 import Postbox
 import SwiftSignalKit
 import LoomUI; import TelegramTheme; import FoundationUtils
@@ -78,28 +77,6 @@ public extension ChatLoomDrawnCard {
     }
 }
 
-extension ChatCompactAttachmentParameters: ChatDrawnAttachmentParameters {
-    public var drawnVoiceTranscription: ChatMediaVoiceLayoutParameters.TranscribeData? { voice?.transcription }
-    public var drawnWaveformWidth: CGFloat? { waveformWidth }
-    public var drawnFileThumb: LoomPixelImage? { fileThumb }
-    public func drawnTranscribeVoice() { voice?.transcribe() }
-    public func drawnShowVoicePlayer(_ controller: APController) { voice?.showPlayer(controller) }
-}
-
-extension ChatCompactMediaAudioItem: ChatDrawnRoundAudioRow {
-    public var drawnRoundMediaSize: CGSize { geometry.media.size }
-}
-
-extension ChatCompactStickerItem: ChatDrawnStaticStickerRow, ChatDrawnStickerMediaRow {
-    public var drawnStaticStickerFile: TelegramMediaFile? { staticSticker }
-    public var drawnStaticStickerContext: any AccountContextProtocol { context }
-    public var drawnStaticStickerMessage: Message? { message }
-    public var drawnStaticStickerContentFrame: CGRect { geometry.content }
-    public var drawnStickerPlays: Bool { media != nil && staticSticker == nil && !isLockdownPlaceholder }
-}
-
-extension ChatCompactCaption.Layout: ChatDrawnFoldedCaption {}
-extension ChatCompactMediaGeometry: ChatDrawnVisualGeometry {}
 extension ChatCompactAttachmentItem: ChatDrawnAudioRow {}
 extension ChatCompactMediaAudioItem: ChatDrawnAudioRow {}
 

@@ -277,7 +277,7 @@ public enum AppLibrary {
             if parts[0] == "message", parts.count == 4, let namespace = Int32(parts[2]), let id = Int32(parts[3]) {
                 context.pushChat(peer, focus: .init(messageId: MessageId(peerId: peer, namespace: namespace, id: id)), analyticsContext: origin)
             } else if parts[0] == "story", parts.count == 3, let id = Int32(parts[2]) {
-                ChatUIHooks.shared.showSingleStory(context, .init(peerId: peer, id: id), nil, nil, origin)
+                ChatUIHooks.showSingleStory(context, .init(peerId: peer, id: id), nil, nil, origin)
             }
         }
         accountAction("navigate.giftStore") { context, args, call in
@@ -434,7 +434,7 @@ public enum AppLibrary {
         accountAction("navigate.invite") { context, args, call in
             guard let hash = args.first?.asString, !hash.isEmpty, hash.utf8.count <= 256 else { return }
             weak var target = window(call)
-            execute(inapp: .joinchat(link: "", hash, context: context, callback: { peerId, _, _, _ in
+            execute(inapp: .route(.joinchat(link: "", hash), context, open: { peerId, _, _, _ in
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                     context.pushChat(peerId)
                     if let target { LoomModals.closeAll(in: target) }
@@ -443,7 +443,7 @@ public enum AppLibrary {
         }
         accountAction("navigate.giftCode") { context, args, _ in
             guard let slug = args.first?.asString, !slug.isEmpty, slug.utf8.count <= 256 else { return }
-            execute(inapp: .gift(link: "", slug: slug, context: context))
+            execute(inapp: .route(.gift(link: "", slug: slug), context))
         }
         accountAction("navigate.pushChat") { context, args, call in
             guard args.count == 2, let raw = Int64(args[0].text), (0..<(1 << 59)).contains(raw) else { return }
@@ -576,7 +576,7 @@ public enum AppLibrary {
         }
         accountAction("navigate.editSavedTag") { context, args, call in
             guard args.count >= 2, let reaction = LoomAppDataAccountBackend.reaction(args[0]), let window = window(call) else { return }
-            ChatNavigationHooks.shared.showEditTagLabelObserved(context, reaction, args[1].text, analyticsContext: call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext(), entry: args.count > 2 && args[2].text == "searchTagMenu" ? .searchTagMenu : nil) { LoomScreens.present($0, for: window) }
+            ChatNavigationHooks.showEditTagLabelObserved(context, reaction, args[1].text, analyticsContext: call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext(), entry: args.count > 2 && args[2].text == "searchTagMenu" ? .searchTagMenu : nil) { LoomScreens.present($0, for: window) }
         }
         libraries.implementAction("navigate.topUpInvoice") { _, call in (call.ownerScreen?.hostObject("starInvoice") as StarInvoice?)?.topUp(call) }
         accountAction("navigate.buyStars") { context, args, call in

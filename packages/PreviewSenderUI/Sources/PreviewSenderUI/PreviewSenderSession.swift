@@ -380,7 +380,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
     let context: any AccountContextProtocol
     let chat: ChatInteraction
     let draft: ChatInteraction
-    private let suggestions: InputContextHelper?
+    private let suggestions: InputContextHelper
     private let suggestionQuery = ChatContextQuerySubscription()
     private var suggestionResult: ChatPresentationInputQueryResult?
     let resolvedTheme: TelegramPresentationTheme
@@ -512,7 +512,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         self.context = context
         self.chat = chat
         draft = ChatInteraction(chatLocation: chat.chatLocation, context: context)
-        suggestions = (draft as? any InputContextInteraction).map { InputContextHelper(chatInteraction: $0) }
+        suggestions = InputContextHelper(chatInteraction: draft)
         self.resolvedTheme = presentation ?? theme
         self.analyticsContext = resolvedAnalytics
         self.storyAttachment = storyAttachment
@@ -561,7 +561,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         if !appearedOnce {
             appearedOnce = true
             mediaPreparationQueues.forEach { $0.isSuspended = false }
-            LoomPopovers.closeAll(in: InputDataUIHooks.shared.mainWindow())
+            LoomPopovers.closeAll(in: InputDataUIHooks.mainWindow())
             analyticsMediaJourney?.previewShown()
         }
         if let view = modal.screen.loomView {
@@ -1773,7 +1773,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         let state = textView.interactions.presentation.textInputState()
         guard chat.mode.customChatContents == nil,
               !state.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let marked = ChatAgentMarkup.encode(state), let transform = ChatAgentHooks.shared.transformInAccount,
+              let marked = ChatAgentMarkup.encode(state), let transform = ChatAgentHooks.transformInAccount,
               let signal = transform(context.peerId.toInt64(), chat.peerId, .caption, marked) else {
             return false
         }
@@ -2192,7 +2192,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         suggestionResult = result
         guard let view = loomView else { return }
         updateHelperLayout()
-        suggestions?.context(with: result, for: view, relativeView: ensureHelperAnchor(in: view), animated: true)
+        suggestions.context(with: result, for: view, relativeView: ensureHelperAnchor(in: view), animated: true)
     }
 
     func setCaptionPlaceholder(_ placeholder: String) {
@@ -2327,7 +2327,7 @@ public final class AttachmentComposer: LoomBoundLibrary {
         session = PreviewSenderSession(urls: args.native("urls") ?? [], appFile: args.native("appFile"), chat: chat,
             asMedia: args.state["asMedia"]?.isTruthy ?? true, caption: caption?.textInputState(), presentation: presentation,
             analyticsContext: args.native("analyticsContext"), storyAttachment: args.state["storyAttachment"]?.isTruthy == true, chatComposer: args.state["chatComposer"]?.isTruthy == true)
-        environment = presentation.flatMap { InputDataUIHooks.shared.loomEnvironment($0) }
+        environment = presentation.flatMap { InputDataUIHooks.loomEnvironment($0) }
     }
 
     public static func validated(_ preview: LoomScreenModal?, journey: AnalyticsMediaJourney?, validate: @escaping () -> Bool) -> LoomScreenModal? {
@@ -2355,7 +2355,7 @@ public final class AttachmentComposer: LoomBoundLibrary {
     }
 
     public static func hasPreviewSenderModal(above modal: ModalPresentable?) -> Bool {
-        let modals = LoomModals.controllers(in: modal?.modal?.window ?? InputDataUIHooks.shared.mainWindow())
+        let modals = LoomModals.controllers(in: modal?.modal?.window ?? InputDataUIHooks.mainWindow())
         let candidates: ArraySlice<ModalPresentable>
         if let modal, let index = modals.firstIndex(where: { $0 === modal }) {
             candidates = modals[(index + 1)...]

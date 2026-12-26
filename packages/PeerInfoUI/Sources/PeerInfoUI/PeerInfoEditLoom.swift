@@ -266,7 +266,7 @@ final class PeerInfoLoomEditItem: PeerInfoRowItem {
         cards.lazy.compactMap(\.rowRange).flatMap { $0 }.first { rows.indices.contains($0) && rows[$0].stableId == stableId }.map { "row:a\($0)" }
     }
     func tapAction(_ index: Int) { if cards.contains(where: { $0.rowRange?.contains(index) == true }), rows.indices.contains(index) { _ = rows[index].accessibilityPerformPress() } }
-    func openLink(_ value: String) { if let link = linkValue(value) { LinkHooks.shared.openLink(link) } }
+    func openLink(_ value: String) { if let link = linkValue(value) { LinkHooks.openLink(link) } }
     func linkValue(_ value: String) -> Any? { footers.values.lazy.compactMap { $0.linkValues[value] }.first }
 
     init(_ size: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, environment: LoomUIEnvironment,

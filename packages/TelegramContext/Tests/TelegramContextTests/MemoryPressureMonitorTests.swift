@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import PlatformServices
 import Postbox
@@ -48,16 +49,15 @@ final class MemoryPressureMonitorTests: XCTestCase {
     private var databases: Databases!, monitor: MemoryPressureMonitor?
 
     override class func setUp() {
+        _ = OfflineAccount.environment
         let logs = NSTemporaryDirectory() + "memory-pressure-tests-log", logger = Logger(rootPath: logs, basePath: logs)
         (logger.logToFile, logger.logToConsole) = (false, false)
         Logger.setSharedLogger(logger)
-        initializeAccountManagement()
     }
 
     override func setUp() {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        databases = Databases(accountManager: AccountManager(basePath: folder.path, isTemporary: true, isReadOnly: false, useCaches: false, removeDatabaseOnError: true,
-                                                             accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {})))
+        databases = Databases(accountManager: OfflineAccount.manager(at: folder.path, folder: nil, isTemporary: true, useCaches: false))
         databases.called = { [unowned self] in calls.append($0) }
         monitor = MemoryPressureMonitor(accounts: { [databases] in databases }, pressure: shortage, isActive: { [unowned self] in isActive }, isOnScreen: { [unowned self] in isOnScreen }, schedule: clock.schedule,
                                         trim: { [unowned self] in calls.append("trim"); return 0 }, purge: { [unowned self] in calls.append("purge") }, releaseUnused: { [unowned self] in calls.append("release unused") }, restore: { [unowned self] in calls.append("restore") })

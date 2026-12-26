@@ -1,1 +1,1 @@
-@_exported import ChatDrawnRows
+@_exported import ChatCompactRows

@@ -1,5 +1,6 @@
 import Foundation
 import LocalAgent
+import LoomCore
 
 extension AIAssistantStatusWidget.State {
     var card: AIAssistantStatusCard {
@@ -34,28 +35,8 @@ extension AIAssistantStatusWidget {
     }
 
     static func data(_ state: State, after: Int32?, detail: String? = nil) -> String {
-        let text = self.text(state)
-        return AIAssistantWidgetData.sortedJSON(Card(state: state, after: after, detail: detail).object(title: text.title, kicker: text.kicker, text: text.text, waitingTitle: L.aiAssistant.statusWidgetWaitingForModel))
-    }
-
-    private static func text(_ state: State) -> (title: String, kicker: String, text: String) {
-        switch state {
-        case .offline:
-            return (L.aiAssistant.statusWidgetDictatorNotRunning, L.aiAssistant.statusWidgetNotSent, L.aiAssistant.statusWidgetOpenDictatorInfo)
-        case .opening:
-            return (L.aiAssistant.statusWidgetOpeningDictator, L.aiAssistant.statusWidgetWaitingToConnect, L.aiAssistant.statusWidgetWaitingToConnectInfo)
-        case .retrying:
-            return (L.aiAssistant.statusWidgetSendingAgain, L.aiAssistant.statusWidgetConnecting, L.aiAssistant.statusWidgetTryingAgainInfo)
-        case .queued:
-            return (L.aiAssistant.statusWidgetAgentAway, L.aiAssistant.statusWidgetMessageSaved, L.aiAssistant.statusWidgetMessageSavedInfo)
-        case .checking:
-            return (L.aiAssistant.statusWidgetCheckingAgent, L.aiAssistant.statusWidgetMessageSaved, L.aiAssistant.statusWidgetCheckingAgentInfo)
-        case .replaying:
-            return (L.aiAssistant.statusWidgetAgentBack, L.aiAssistant.statusWidgetAnsweringNow, L.aiAssistant.statusWidgetAnsweringInfo)
-        case .answered:
-            return (L.aiAssistant.statusWidgetAgentBack, L.aiAssistant.statusWidgetAnswered, L.aiAssistant.statusWidgetAnsweredInfo)
-        case .superseded:
-            return (L.aiAssistant.statusWidgetDictatorWasNotRunning, L.aiAssistant.statusWidgetNotSent, L.aiAssistant.statusWidgetMessageNotSentInfo)
-        }
+        guard case let .record(text)? = AIAssistantBuiltInCard.rule("statusTexts", .string(state.rawValue)) else { return "" }
+        func string(_ key: String) -> String { text[key]?.asString ?? "" }
+        return AIAssistantWidgetData.sortedJSON(Card(state: state, after: after, detail: detail).object(title: string("title"), kicker: string("kicker"), text: string("text"), waitingTitle: string("waiting")))
     }
 }

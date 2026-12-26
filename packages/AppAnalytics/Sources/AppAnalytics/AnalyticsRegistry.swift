@@ -45,7 +45,7 @@ public enum AnalyticsEventName: String {
     case shortcutUse = "shortcut.use"
 }
 
-public enum AnalyticsScreen: String {
+public enum AnalyticsScreen: String, AnalyticsValue {
     case affiliateLink = "affiliate.link"
     case affiliateProgram = "affiliate.program"
     case affiliatePrograms = "affiliate.programs"
@@ -481,14 +481,14 @@ public enum AnalyticsScreen: String {
     case walletUnstake = "wallet.unstake"
 }
 
-public enum AnalyticsMenu: String {
+public enum AnalyticsMenu: String, AnalyticsValue {
     case chatListItem = "chat_list.item"
     case chatMessage = "chat.message"
     case chatHeader = "chat.header"
     case peerInfoMore = "peer_info.more"
 }
 
-public enum AnalyticsSetting: String {
+public enum AnalyticsSetting: String, AnalyticsValue {
     case notificationsPrivateChats = "notifications.private_chats"
     case notificationsGroups = "notifications.groups"
     case notificationsChannels = "notifications.channels"
@@ -517,7 +517,7 @@ public enum AnalyticsFlowOutcome: String {
 }
 
 public enum AnalyticsValues {
-    public enum Via: String {
+    public enum Via: String, AnalyticsValue {
         case click = "click"
         case tap = "tap"
         case rightClick = "right_click"
@@ -527,7 +527,7 @@ public enum AnalyticsValues {
         case dragDrop = "drag_drop"
         case other = "other"
     }
-    public enum PeerType: String {
+    public enum PeerType: String, AnalyticsValue {
         case user = "user"
         case bot = "bot"
         case group = "group"
@@ -536,14 +536,14 @@ public enum AnalyticsValues {
         case savedMessages = "saved_messages"
         case secretChat = "secret_chat"
     }
-    public enum Count: String {
+    public enum Count: String, AnalyticsValue {
         case _1 = "1"
         case _2_5 = "2_5"
         case _6_20 = "6_20"
         case _21_100 = "21_100"
         case _101_plus = "101_plus"
     }
-    public enum MessageKind: String {
+    public enum MessageKind: String, AnalyticsValue {
         case text = "text"
         case photo = "photo"
         case video = "video"
@@ -561,21 +561,21 @@ public enum AnalyticsValues {
         case contact = "contact"
         case dice = "dice"
     }
-    public enum CallDuration: String {
+    public enum CallDuration: String, AnalyticsValue {
         case under10s = "under_10s"
         case _10s_1m = "10s_1m"
         case _1m_5m = "1m_5m"
         case _5m_30m = "5m_30m"
         case _30m_plus = "30m_plus"
     }
-    public enum Platform: String {
+    public enum Platform: String, AnalyticsValue {
         case macos = "macos"
         case ios = "ios"
         case android = "android"
         case tdesktop = "tdesktop"
         case web = "web"
     }
-    public enum Layout: String {
+    public enum Layout: String, AnalyticsValue {
         case compact = "compact"
         case regular = "regular"
         case wide = "wide"
@@ -583,7 +583,7 @@ public enum AnalyticsValues {
 }
 
 public enum AnalyticsMenuItems {
-    public enum ChatListItem: String {
+    public enum ChatListItem: String, AnalyticsValue {
         case pin = "pin"
         case unpin = "unpin"
         case mute = "mute"
@@ -596,7 +596,7 @@ public enum AnalyticsMenuItems {
         case clearHistory = "clear_history"
         case delete = "delete"
     }
-    public enum ChatMessage: String {
+    public enum ChatMessage: String, AnalyticsValue {
         case reply = "reply"
         case forward = "forward"
         case copy = "copy"
@@ -612,7 +612,7 @@ public enum AnalyticsMenuItems {
         case react = "react"
         case readBy = "read_by"
     }
-    public enum ChatHeader: String {
+    public enum ChatHeader: String, AnalyticsValue {
         case search = "search"
         case mute = "mute"
         case unmute = "unmute"
@@ -624,7 +624,7 @@ public enum AnalyticsMenuItems {
         case addToFolder = "add_to_folder"
         case peerInfo = "peer_info"
     }
-    public enum PeerInfoMore: String {
+    public enum PeerInfoMore: String, AnalyticsValue {
         case share = "share"
         case block = "block"
         case unblock = "unblock"
@@ -665,7 +665,7 @@ public enum AnalyticsFlows {
             case rejected = "rejected"
             case cancel = "cancel"
         }
-        public enum Param: String, Hashable {
+        public enum Param: String {
             case entryPoint = "entry_point"
             case mediaMode = "media_mode"
             case replacementCount = "replacement_count"
@@ -673,30 +673,30 @@ public enum AnalyticsFlows {
             case scheduled = "scheduled"
             case lastBlocker = "last_blocker"
         }
-        public enum EntryPoint: String {
+        public enum EntryPoint: String, AnalyticsValue {
             case clipboard = "clipboard"
             case dropTarget = "drop_target"
             case replacementPicker = "replacement_picker"
             case attachment = "attachment"
             case photoEditor = "photo_editor"
         }
-        public enum MediaMode: String {
+        public enum MediaMode: String, AnalyticsValue {
             case media = "media"
             case file = "file"
         }
-        public enum ReplacementCount: String {
+        public enum ReplacementCount: String, AnalyticsValue {
             case _0 = "0"
             case _1 = "1"
             case _2_3 = "2_3"
             case _4_plus = "4_plus"
         }
-        public enum RetryCount: String {
+        public enum RetryCount: String, AnalyticsValue {
             case _0 = "0"
             case _1 = "1"
             case _2_3 = "2_3"
             case _4_plus = "4_plus"
         }
-        public enum LastBlocker: String {
+        public enum LastBlocker: String, AnalyticsValue {
             case preparation = "preparation"
             case captionLimit = "caption_limit"
             case permission = "permission"
@@ -726,33 +726,28 @@ public enum AnalyticsFlows {
             case acceptanceUnknown = "acceptance_unknown"
             case cancel = "cancel"
         }
-        public enum Param: String, Hashable {
+        public enum Param: String {
             case entryPoint = "entry_point"
             case retryCount = "retry_count"
             case lastBlocker = "last_blocker"
             case result = "result"
         }
-        public enum EntryPoint: String {
+        public enum EntryPoint: String, AnalyticsValue {
             case messageAction = "message_action"
             case albumAction = "album_action"
             case profileContact = "profile_contact"
             case gallerySelection = "gallery_selection"
             case galleryGroup = "gallery_group"
         }
-        public enum RetryCount: String {
-            case _0 = "0"
-            case _1 = "1"
-            case _2_3 = "2_3"
-            case _4_plus = "4_plus"
-        }
-        public enum LastBlocker: String {
+        public typealias RetryCount = AnalyticsFlows.ChatMediaEdit.RetryCount
+        public enum LastBlocker: String, AnalyticsValue {
             case premiumRequired = "premium_required"
             case slowModeWait = "slow_mode_wait"
             case slowModeComment = "slow_mode_comment"
             case pendingMessages = "pending_messages"
             case insufficientBalance = "insufficient_balance"
         }
-        public enum Result: String {
+        public enum Result: String, AnalyticsValue {
             case accepted = "accepted"
             case partiallyAccepted = "partially_accepted"
             case rejected = "rejected"
@@ -784,7 +779,7 @@ public enum AnalyticsFlows {
             case targetUnavailable = "target_unavailable"
             case cancel = "cancel"
         }
-        public enum Param: String, Hashable {
+        public enum Param: String {
             case entryPoint = "entry_point"
             case destination = "destination"
             case searchUsed = "search_used"
@@ -795,23 +790,23 @@ public enum AnalyticsFlows {
             case lastBlocker = "last_blocker"
             case result = "result"
         }
-        public enum EntryPoint: String {
+        public enum EntryPoint: String, AnalyticsValue {
             case messageSelection = "message_selection"
             case messageMenu = "message_menu"
             case moreMenu = "more_menu"
             case replacementMenu = "replacement_menu"
             case rowAction = "row_action"
         }
-        public enum Destination: String {
+        public enum Destination: String, AnalyticsValue {
             case chat = "chat"
             case topic = "topic"
         }
-        public enum SourceCoverage: String {
+        public enum SourceCoverage: String, AnalyticsValue {
             case complete = "complete"
             case partial = "partial"
             case unexpected = "unexpected"
         }
-        public enum Activation: String {
+        public enum Activation: String, AnalyticsValue {
             case rowAction = "row_action"
             case returnKey = "return_key"
             case numberShortcut = "number_shortcut"
@@ -819,18 +814,13 @@ public enum AnalyticsFlows {
             case sendButton = "send_button"
             case sendMenu = "send_menu"
         }
-        public enum RetryCount: String {
-            case _0 = "0"
-            case _1 = "1"
-            case _2_3 = "2_3"
-            case _4_plus = "4_plus"
-        }
-        public enum LastBlocker: String {
+        public typealias RetryCount = AnalyticsFlows.ChatMediaEdit.RetryCount
+        public enum LastBlocker: String, AnalyticsValue {
             case premiumRequired = "premium_required"
             case pollRestriction = "poll_restriction"
             case operationFailed = "operation_failed"
         }
-        public enum Result: String {
+        public enum Result: String, AnalyticsValue {
             case draftPrepared = "draft_prepared"
             case destinationReady = "destination_ready"
             case accepted = "accepted"
@@ -857,15 +847,15 @@ public enum AnalyticsFlows {
             case completionUnknown = "completion_unknown"
             case operationFailed = "operation_failed"
         }
-        public enum Param: String, Hashable {
+        public enum Param: String {
             case entryPoint = "entry_point"
             case result = "result"
         }
-        public enum EntryPoint: String {
+        public enum EntryPoint: String, AnalyticsValue {
             case directTarget = "direct_target"
             case topicTarget = "topic_target"
         }
-        public enum Result: String {
+        public enum Result: String, AnalyticsValue {
             case draftPrepared = "draft_prepared"
             case destinationReady = "destination_ready"
             case accepted = "accepted"
@@ -895,10 +885,10 @@ public enum AnalyticsFlows {
             case rejected = "rejected"
             case acceptanceUnknown = "acceptance_unknown"
         }
-        public enum Param: String, Hashable {
+        public enum Param: String {
             case result = "result"
         }
-        public enum Result: String {
+        public enum Result: String, AnalyticsValue {
             case targetUnavailable = "target_unavailable"
             case sourceUnavailable = "source_unavailable"
             case accepted = "accepted"
@@ -922,14 +912,14 @@ public enum AnalyticsFlows {
             case cancelPreview = "cancel_preview"
             case cancelPicker = "cancel_picker"
         }
-        public enum Param: String, Hashable {
+        public enum Param: String {
             case entryPoint = "entry_point"
             case result = "result"
         }
-        public enum EntryPoint: String {
+        public enum EntryPoint: String, AnalyticsValue {
             case miniAppRequest = "mini_app_request"
         }
-        public enum Result: String {
+        public enum Result: String, AnalyticsValue {
             case accepted = "accepted"
             case partiallyAccepted = "partially_accepted"
             case rejected = "rejected"
@@ -965,7 +955,7 @@ public enum AnalyticsFlows {
             case rejected = "rejected"
             case cancel = "cancel"
         }
-        public enum Param: String, Hashable {
+        public enum Param: String {
             case entryPoint = "entry_point"
             case via = "via"
             case destination = "destination"
@@ -975,14 +965,14 @@ public enum AnalyticsFlows {
             case silent = "silent"
             case lastBlocker = "last_blocker"
         }
-        public enum EntryPoint: String {
+        public enum EntryPoint: String, AnalyticsValue {
             case composerCreate = "composer_create"
             case packAddImage = "pack_add_image"
             case packAddExisting = "pack_add_existing"
             case packReplace = "pack_replace"
             case packRename = "pack_rename"
         }
-        public enum Destination: String {
+        public enum Destination: String, AnalyticsValue {
             case send = "send"
             case favorites = "favorites"
             case newPack = "new_pack"
@@ -990,17 +980,12 @@ public enum AnalyticsFlows {
             case replacement = "replacement"
             case rename = "rename"
         }
-        public enum ImageMode: String {
+        public enum ImageMode: String, AnalyticsValue {
             case cutout = "cutout"
             case wholeImage = "whole_image"
         }
-        public enum RetryCount: String {
-            case _0 = "0"
-            case _1 = "1"
-            case _2_3 = "2_3"
-            case _4_plus = "4_plus"
-        }
-        public enum LastBlocker: String {
+        public typealias RetryCount = AnalyticsFlows.ChatMediaEdit.RetryCount
+        public enum LastBlocker: String, AnalyticsValue {
             case imageUnreadable = "image_unreadable"
             case preparation = "preparation"
             case emptyName = "empty_name"
@@ -1041,7 +1026,7 @@ public enum AnalyticsFlows {
             case draftInserted = "draft_inserted"
             case cancel = "cancel"
         }
-        public enum Param: String, Hashable {
+        public enum Param: String {
             case recordingKind = "recording_kind"
             case surface = "surface"
             case initialMode = "initial_mode"
@@ -1052,33 +1037,33 @@ public enum AnalyticsFlows {
             case lastBlocker = "last_blocker"
             case result = "result"
         }
-        public enum RecordingKind: String {
+        public enum RecordingKind: String, AnalyticsValue {
             case voice = "voice"
             case video = "video"
         }
-        public enum Surface: String {
+        public enum Surface: String, AnalyticsValue {
             case chat = "chat"
             case storyReply = "story_reply"
         }
-        public enum InitialMode: String {
+        public enum InitialMode: String, AnalyticsValue {
             case hold = "hold"
             case locked = "locked"
         }
-        public enum SubmitVia: String {
+        public enum SubmitVia: String, AnalyticsValue {
             case release = "release"
             case sendControl = "send_control"
             case keyboard = "keyboard"
             case durationLimit = "duration_limit"
             case unknown = "unknown"
         }
-        public enum LastBlocker: String {
+        public enum LastBlocker: String, AnalyticsValue {
             case permission = "permission"
             case chatPermission = "chat_permission"
             case slowMode = "slow_mode"
             case preparation = "preparation"
             case enqueueRejected = "enqueue_rejected"
         }
-        public enum Result: String {
+        public enum Result: String, AnalyticsValue {
             case mediaAccepted = "media_accepted"
             case textAccepted = "text_accepted"
             case textPartiallyAccepted = "text_partially_accepted"
@@ -1131,7 +1116,7 @@ public enum AnalyticsFlows {
             case cancel = "cancel"
             case close = "close"
         }
-        public enum Param: String, Hashable {
+        public enum Param: String {
             case entryPoint = "entry_point"
             case via = "via"
             case mediaMode = "media_mode"
@@ -1143,7 +1128,7 @@ public enum AnalyticsFlows {
             case retryCount = "retry_count"
             case submissionResult = "submission_result"
         }
-        public enum EntryPoint: String {
+        public enum EntryPoint: String, AnalyticsValue {
             case attachFile = "attach_file"
             case attachPhotoVideo = "attach_photo_video"
             case imagePicker = "image_picker"
@@ -1151,13 +1136,13 @@ public enum AnalyticsFlows {
             case dropTarget = "drop_target"
             case unknown = "unknown"
         }
-        public enum MediaMode: String {
+        public enum MediaMode: String, AnalyticsValue {
             case media = "media"
             case file = "file"
             case archive = "archive"
             case mixed = "mixed"
         }
-        public enum AttachmentCount: String {
+        public enum AttachmentCount: String, AnalyticsValue {
             case _0 = "0"
             case _1 = "1"
             case _2_5 = "2_5"
@@ -1165,7 +1150,7 @@ public enum AnalyticsFlows {
             case _21_100 = "21_100"
             case _101_plus = "101_plus"
         }
-        public enum SubmitVia: String {
+        public enum SubmitVia: String, AnalyticsValue {
             case sendControl = "send_control"
             case enter = "enter"
             case cmdEnter = "cmd_enter"
@@ -1173,7 +1158,7 @@ public enum AnalyticsFlows {
             case direct = "direct"
             case unknown = "unknown"
         }
-        public enum LastBlocker: String {
+        public enum LastBlocker: String, AnalyticsValue {
             case emptySelection = "empty_selection"
             case sizeLimit = "size_limit"
             case unsupportedFormat = "unsupported_format"
@@ -1185,13 +1170,8 @@ public enum AnalyticsFlows {
             case fileUnavailable = "file_unavailable"
             case enqueueRejected = "enqueue_rejected"
         }
-        public enum RetryCount: String {
-            case _0 = "0"
-            case _1 = "1"
-            case _2_3 = "2_3"
-            case _4_plus = "4_plus"
-        }
-        public enum SubmissionResult: String {
+        public typealias RetryCount = AnalyticsFlows.ChatMediaEdit.RetryCount
+        public enum SubmissionResult: String, AnalyticsValue {
             case accepted = "accepted"
             case partiallyAccepted = "partially_accepted"
             case rejected = "rejected"
@@ -1221,8 +1201,8 @@ public enum AnalyticsFlows {
             case openStickers = "open_stickers"
             case delete = "delete"
         }
-        public enum Param: String, Hashable {
-            case none
+        public enum Param: String {
+            case none = "none"
         }
     }
     public enum PeerInfoVisibility: AnalyticsFlowSpec {
@@ -1251,21 +1231,21 @@ public enum AnalyticsFlows {
             case saveFailedLimit = "save_failed_limit"
             case saveFailed = "save_failed"
         }
-        public enum Param: String, Hashable {
+        public enum Param: String {
             case peerType = "peer_type"
             case entry = "entry"
             case initial = "initial"
             case result = "result"
         }
-        public enum Entry: String {
+        public enum Entry: String, AnalyticsValue {
             case create = "create"
             case edit = "edit"
         }
-        public enum Initial: String {
+        public enum Initial: String, AnalyticsValue {
             case `public` = "public"
             case `private` = "private"
         }
-        public enum Result: String {
+        public enum Result: String, AnalyticsValue {
             case `public` = "public"
             case `private` = "private"
         }
@@ -1280,8 +1260,8 @@ public enum AnalyticsFlows {
             case changePhoto = "change_photo"
             case setAutoDelete = "set_auto_delete"
         }
-        public enum Param: String, Hashable {
-            case none
+        public enum Param: String {
+            case none = "none"
         }
     }
     public enum SettingsPrivacyRule: AnalyticsFlowSpec {
@@ -1295,10 +1275,10 @@ public enum AnalyticsFlows {
             case addException = "add_exception"
             case removeException = "remove_exception"
         }
-        public enum Param: String, Hashable {
+        public enum Param: String {
             case rule = "rule"
         }
-        public enum Rule: String {
+        public enum Rule: String, AnalyticsValue {
             case lastSeen = "last_seen"
             case phoneNumber = "phone_number"
             case profilePhoto = "profile_photo"
@@ -1315,564 +1295,151 @@ public enum AnalyticsFlows {
 }
 
 extension AnalyticsFlow where Spec == AnalyticsFlows.ChatMediaEdit {
-    public func set(entryPoint value: AnalyticsFlows.ChatMediaEdit.EntryPoint?) {
-        setValue(.entryPoint, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(entryPoint v: AnalyticsFlows.ChatMediaEdit.EntryPoint) {
-        setValueIfAbsent(.entryPoint, .string(v.rawValue))
-    }
-    public func set(mediaMode value: AnalyticsFlows.ChatMediaEdit.MediaMode?) {
-        setValue(.mediaMode, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(mediaMode v: AnalyticsFlows.ChatMediaEdit.MediaMode) {
-        setValueIfAbsent(.mediaMode, .string(v.rawValue))
-    }
-    public func set(replacementCount value: AnalyticsFlows.ChatMediaEdit.ReplacementCount?) {
-        setValue(.replacementCount, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(replacementCount v: AnalyticsFlows.ChatMediaEdit.ReplacementCount) {
-        setValueIfAbsent(.replacementCount, .string(v.rawValue))
-    }
-    public func set(retryCount value: AnalyticsFlows.ChatMediaEdit.RetryCount?) {
-        setValue(.retryCount, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(retryCount v: AnalyticsFlows.ChatMediaEdit.RetryCount) {
-        setValueIfAbsent(.retryCount, .string(v.rawValue))
-    }
-    public func set(scheduled value: Bool?) {
-        setValue(.scheduled, value.map { v in .bool(v) })
-    }
-    public func setIfAbsent(scheduled v: Bool) {
-        setValueIfAbsent(.scheduled, .bool(v))
-    }
-    public func set(lastBlocker value: AnalyticsFlows.ChatMediaEdit.LastBlocker?) {
-        setValue(.lastBlocker, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(lastBlocker v: AnalyticsFlows.ChatMediaEdit.LastBlocker) {
-        setValueIfAbsent(.lastBlocker, .string(v.rawValue))
-    }
+    public func set(entryPoint value: AnalyticsFlows.ChatMediaEdit.EntryPoint?) { setValue(.entryPoint, value?.json) }
+    public func set(mediaMode value: AnalyticsFlows.ChatMediaEdit.MediaMode?) { setValue(.mediaMode, value?.json) }
+    public func set(replacementCount value: AnalyticsFlows.ChatMediaEdit.ReplacementCount?) { setValue(.replacementCount, value?.json) }
+    public func set(retryCount value: AnalyticsFlows.ChatMediaEdit.RetryCount?) { setValue(.retryCount, value?.json) }
+    public func set(scheduled value: Bool?) { setValue(.scheduled, value?.json) }
+    public func set(lastBlocker value: AnalyticsFlows.ChatMediaEdit.LastBlocker?) { setValue(.lastBlocker, value?.json) }
 }
 
 extension AnalyticsFlow where Spec == AnalyticsFlows.ChatShare {
-    public func set(entryPoint value: AnalyticsFlows.ChatShare.EntryPoint?) {
-        setValue(.entryPoint, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(entryPoint v: AnalyticsFlows.ChatShare.EntryPoint) {
-        setValueIfAbsent(.entryPoint, .string(v.rawValue))
-    }
-    public func set(retryCount value: AnalyticsFlows.ChatShare.RetryCount?) {
-        setValue(.retryCount, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(retryCount v: AnalyticsFlows.ChatShare.RetryCount) {
-        setValueIfAbsent(.retryCount, .string(v.rawValue))
-    }
-    public func set(lastBlocker value: AnalyticsFlows.ChatShare.LastBlocker?) {
-        setValue(.lastBlocker, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(lastBlocker v: AnalyticsFlows.ChatShare.LastBlocker) {
-        setValueIfAbsent(.lastBlocker, .string(v.rawValue))
-    }
-    public func set(result value: AnalyticsFlows.ChatShare.Result?) {
-        setValue(.result, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(result v: AnalyticsFlows.ChatShare.Result) {
-        setValueIfAbsent(.result, .string(v.rawValue))
-    }
+    public func set(entryPoint value: AnalyticsFlows.ChatShare.EntryPoint?) { setValue(.entryPoint, value?.json) }
+    public func set(retryCount value: AnalyticsFlows.ChatShare.RetryCount?) { setValue(.retryCount, value?.json) }
+    public func set(lastBlocker value: AnalyticsFlows.ChatShare.LastBlocker?) { setValue(.lastBlocker, value?.json) }
+    public func set(result value: AnalyticsFlows.ChatShare.Result?) { setValue(.result, value?.json) }
 }
 
 extension AnalyticsFlow where Spec == AnalyticsFlows.ChatForwardPicker {
-    public func set(entryPoint value: AnalyticsFlows.ChatForwardPicker.EntryPoint?) {
-        setValue(.entryPoint, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(entryPoint v: AnalyticsFlows.ChatForwardPicker.EntryPoint) {
-        setValueIfAbsent(.entryPoint, .string(v.rawValue))
-    }
-    public func set(destination value: AnalyticsFlows.ChatForwardPicker.Destination?) {
-        setValue(.destination, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(destination v: AnalyticsFlows.ChatForwardPicker.Destination) {
-        setValueIfAbsent(.destination, .string(v.rawValue))
-    }
-    public func set(searchUsed value: Bool?) {
-        setValue(.searchUsed, value.map { v in .bool(v) })
-    }
-    public func setIfAbsent(searchUsed v: Bool) {
-        setValueIfAbsent(.searchUsed, .bool(v))
-    }
-    public func set(sourceLookup value: Bool?) {
-        setValue(.sourceLookup, value.map { v in .bool(v) })
-    }
-    public func setIfAbsent(sourceLookup v: Bool) {
-        setValueIfAbsent(.sourceLookup, .bool(v))
-    }
-    public func set(sourceCoverage value: AnalyticsFlows.ChatForwardPicker.SourceCoverage?) {
-        setValue(.sourceCoverage, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(sourceCoverage v: AnalyticsFlows.ChatForwardPicker.SourceCoverage) {
-        setValueIfAbsent(.sourceCoverage, .string(v.rawValue))
-    }
-    public func set(activation value: AnalyticsFlows.ChatForwardPicker.Activation?) {
-        setValue(.activation, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(activation v: AnalyticsFlows.ChatForwardPicker.Activation) {
-        setValueIfAbsent(.activation, .string(v.rawValue))
-    }
-    public func set(retryCount value: AnalyticsFlows.ChatForwardPicker.RetryCount?) {
-        setValue(.retryCount, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(retryCount v: AnalyticsFlows.ChatForwardPicker.RetryCount) {
-        setValueIfAbsent(.retryCount, .string(v.rawValue))
-    }
-    public func set(lastBlocker value: AnalyticsFlows.ChatForwardPicker.LastBlocker?) {
-        setValue(.lastBlocker, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(lastBlocker v: AnalyticsFlows.ChatForwardPicker.LastBlocker) {
-        setValueIfAbsent(.lastBlocker, .string(v.rawValue))
-    }
-    public func set(result value: AnalyticsFlows.ChatForwardPicker.Result?) {
-        setValue(.result, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(result v: AnalyticsFlows.ChatForwardPicker.Result) {
-        setValueIfAbsent(.result, .string(v.rawValue))
-    }
+    public func set(entryPoint value: AnalyticsFlows.ChatForwardPicker.EntryPoint?) { setValue(.entryPoint, value?.json) }
+    public func set(destination value: AnalyticsFlows.ChatForwardPicker.Destination?) { setValue(.destination, value?.json) }
+    public func set(searchUsed value: Bool?) { setValue(.searchUsed, value?.json) }
+    public func set(sourceLookup value: Bool?) { setValue(.sourceLookup, value?.json) }
+    public func set(sourceCoverage value: AnalyticsFlows.ChatForwardPicker.SourceCoverage?) { setValue(.sourceCoverage, value?.json) }
+    public func set(activation value: AnalyticsFlows.ChatForwardPicker.Activation?) { setValue(.activation, value?.json) }
+    public func set(retryCount value: AnalyticsFlows.ChatForwardPicker.RetryCount?) { setValue(.retryCount, value?.json) }
+    public func set(lastBlocker value: AnalyticsFlows.ChatForwardPicker.LastBlocker?) { setValue(.lastBlocker, value?.json) }
+    public func set(result value: AnalyticsFlows.ChatForwardPicker.Result?) { setValue(.result, value?.json) }
 }
 
 extension AnalyticsFlow where Spec == AnalyticsFlows.ChatQuickForward {
-    public func set(entryPoint value: AnalyticsFlows.ChatQuickForward.EntryPoint?) {
-        setValue(.entryPoint, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(entryPoint v: AnalyticsFlows.ChatQuickForward.EntryPoint) {
-        setValueIfAbsent(.entryPoint, .string(v.rawValue))
-    }
-    public func set(result value: AnalyticsFlows.ChatQuickForward.Result?) {
-        setValue(.result, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(result v: AnalyticsFlows.ChatQuickForward.Result) {
-        setValueIfAbsent(.result, .string(v.rawValue))
-    }
+    public func set(entryPoint value: AnalyticsFlows.ChatQuickForward.EntryPoint?) { setValue(.entryPoint, value?.json) }
+    public func set(result value: AnalyticsFlows.ChatQuickForward.Result?) { setValue(.result, value?.json) }
 }
 
 extension AnalyticsFlow where Spec == AnalyticsFlows.PeerInfoShareOwnContact {
-    public func set(result value: AnalyticsFlows.PeerInfoShareOwnContact.Result?) {
-        setValue(.result, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(result v: AnalyticsFlows.PeerInfoShareOwnContact.Result) {
-        setValueIfAbsent(.result, .string(v.rawValue))
-    }
+    public func set(result value: AnalyticsFlows.PeerInfoShareOwnContact.Result?) { setValue(.result, value?.json) }
 }
 
 extension AnalyticsFlow where Spec == AnalyticsFlows.BotPreparedShare {
-    public func set(entryPoint value: AnalyticsFlows.BotPreparedShare.EntryPoint?) {
-        setValue(.entryPoint, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(entryPoint v: AnalyticsFlows.BotPreparedShare.EntryPoint) {
-        setValueIfAbsent(.entryPoint, .string(v.rawValue))
-    }
-    public func set(result value: AnalyticsFlows.BotPreparedShare.Result?) {
-        setValue(.result, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(result v: AnalyticsFlows.BotPreparedShare.Result) {
-        setValueIfAbsent(.result, .string(v.rawValue))
-    }
+    public func set(entryPoint value: AnalyticsFlows.BotPreparedShare.EntryPoint?) { setValue(.entryPoint, value?.json) }
+    public func set(result value: AnalyticsFlows.BotPreparedShare.Result?) { setValue(.result, value?.json) }
 }
 
 extension AnalyticsFlow where Spec == AnalyticsFlows.StickersEdit {
-    public func set(entryPoint value: AnalyticsFlows.StickersEdit.EntryPoint?) {
-        setValue(.entryPoint, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(entryPoint v: AnalyticsFlows.StickersEdit.EntryPoint) {
-        setValueIfAbsent(.entryPoint, .string(v.rawValue))
-    }
-    public func set(via value: AnalyticsValues.Via?) {
-        setValue(.via, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(via v: AnalyticsValues.Via) {
-        setValueIfAbsent(.via, .string(v.rawValue))
-    }
-    public func set(destination value: AnalyticsFlows.StickersEdit.Destination?) {
-        setValue(.destination, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(destination v: AnalyticsFlows.StickersEdit.Destination) {
-        setValueIfAbsent(.destination, .string(v.rawValue))
-    }
-    public func set(imageMode value: AnalyticsFlows.StickersEdit.ImageMode?) {
-        setValue(.imageMode, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(imageMode v: AnalyticsFlows.StickersEdit.ImageMode) {
-        setValueIfAbsent(.imageMode, .string(v.rawValue))
-    }
-    public func set(retryCount value: AnalyticsFlows.StickersEdit.RetryCount?) {
-        setValue(.retryCount, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(retryCount v: AnalyticsFlows.StickersEdit.RetryCount) {
-        setValueIfAbsent(.retryCount, .string(v.rawValue))
-    }
-    public func set(scheduled value: Bool?) {
-        setValue(.scheduled, value.map { v in .bool(v) })
-    }
-    public func setIfAbsent(scheduled v: Bool) {
-        setValueIfAbsent(.scheduled, .bool(v))
-    }
-    public func set(silent value: Bool?) {
-        setValue(.silent, value.map { v in .bool(v) })
-    }
-    public func setIfAbsent(silent v: Bool) {
-        setValueIfAbsent(.silent, .bool(v))
-    }
-    public func set(lastBlocker value: AnalyticsFlows.StickersEdit.LastBlocker?) {
-        setValue(.lastBlocker, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(lastBlocker v: AnalyticsFlows.StickersEdit.LastBlocker) {
-        setValueIfAbsent(.lastBlocker, .string(v.rawValue))
-    }
+    public func set(entryPoint value: AnalyticsFlows.StickersEdit.EntryPoint?) { setValue(.entryPoint, value?.json) }
+    public func set(via value: AnalyticsValues.Via?) { setValue(.via, value?.json) }
+    public func set(destination value: AnalyticsFlows.StickersEdit.Destination?) { setValue(.destination, value?.json) }
+    public func set(imageMode value: AnalyticsFlows.StickersEdit.ImageMode?) { setValue(.imageMode, value?.json) }
+    public func set(retryCount value: AnalyticsFlows.StickersEdit.RetryCount?) { setValue(.retryCount, value?.json) }
+    public func set(scheduled value: Bool?) { setValue(.scheduled, value?.json) }
+    public func set(silent value: Bool?) { setValue(.silent, value?.json) }
+    public func set(lastBlocker value: AnalyticsFlows.StickersEdit.LastBlocker?) { setValue(.lastBlocker, value?.json) }
 }
 
 extension AnalyticsFlow where Spec == AnalyticsFlows.ChatRecording {
-    public func set(recordingKind value: AnalyticsFlows.ChatRecording.RecordingKind?) {
-        setValue(.recordingKind, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(recordingKind v: AnalyticsFlows.ChatRecording.RecordingKind) {
-        setValueIfAbsent(.recordingKind, .string(v.rawValue))
-    }
-    public func set(surface value: AnalyticsFlows.ChatRecording.Surface?) {
-        setValue(.surface, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(surface v: AnalyticsFlows.ChatRecording.Surface) {
-        setValueIfAbsent(.surface, .string(v.rawValue))
-    }
-    public func set(initialMode value: AnalyticsFlows.ChatRecording.InitialMode?) {
-        setValue(.initialMode, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(initialMode v: AnalyticsFlows.ChatRecording.InitialMode) {
-        setValueIfAbsent(.initialMode, .string(v.rawValue))
-    }
-    public func set(via value: AnalyticsValues.Via?) {
-        setValue(.via, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(via v: AnalyticsValues.Via) {
-        setValueIfAbsent(.via, .string(v.rawValue))
-    }
-    public func set(submitVia value: AnalyticsFlows.ChatRecording.SubmitVia?) {
-        setValue(.submitVia, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(submitVia v: AnalyticsFlows.ChatRecording.SubmitVia) {
-        setValueIfAbsent(.submitVia, .string(v.rawValue))
-    }
-    public func set(scheduled value: Bool?) {
-        setValue(.scheduled, value.map { v in .bool(v) })
-    }
-    public func setIfAbsent(scheduled v: Bool) {
-        setValueIfAbsent(.scheduled, .bool(v))
-    }
-    public func set(oneTime value: Bool?) {
-        setValue(.oneTime, value.map { v in .bool(v) })
-    }
-    public func setIfAbsent(oneTime v: Bool) {
-        setValueIfAbsent(.oneTime, .bool(v))
-    }
-    public func set(lastBlocker value: AnalyticsFlows.ChatRecording.LastBlocker?) {
-        setValue(.lastBlocker, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(lastBlocker v: AnalyticsFlows.ChatRecording.LastBlocker) {
-        setValueIfAbsent(.lastBlocker, .string(v.rawValue))
-    }
-    public func set(result value: AnalyticsFlows.ChatRecording.Result?) {
-        setValue(.result, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(result v: AnalyticsFlows.ChatRecording.Result) {
-        setValueIfAbsent(.result, .string(v.rawValue))
-    }
+    public func set(recordingKind value: AnalyticsFlows.ChatRecording.RecordingKind?) { setValue(.recordingKind, value?.json) }
+    public func set(surface value: AnalyticsFlows.ChatRecording.Surface?) { setValue(.surface, value?.json) }
+    public func set(initialMode value: AnalyticsFlows.ChatRecording.InitialMode?) { setValue(.initialMode, value?.json) }
+    public func set(via value: AnalyticsValues.Via?) { setValue(.via, value?.json) }
+    public func set(submitVia value: AnalyticsFlows.ChatRecording.SubmitVia?) { setValue(.submitVia, value?.json) }
+    public func set(scheduled value: Bool?) { setValue(.scheduled, value?.json) }
+    public func set(oneTime value: Bool?) { setValue(.oneTime, value?.json) }
+    public func set(lastBlocker value: AnalyticsFlows.ChatRecording.LastBlocker?) { setValue(.lastBlocker, value?.json) }
+    public func set(result value: AnalyticsFlows.ChatRecording.Result?) { setValue(.result, value?.json) }
 }
 
 extension AnalyticsFlow where Spec == AnalyticsFlows.ChatMediaCompose {
-    public func set(entryPoint value: AnalyticsFlows.ChatMediaCompose.EntryPoint?) {
-        setValue(.entryPoint, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(entryPoint v: AnalyticsFlows.ChatMediaCompose.EntryPoint) {
-        setValueIfAbsent(.entryPoint, .string(v.rawValue))
-    }
-    public func set(via value: AnalyticsValues.Via?) {
-        setValue(.via, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(via v: AnalyticsValues.Via) {
-        setValueIfAbsent(.via, .string(v.rawValue))
-    }
-    public func set(mediaMode value: AnalyticsFlows.ChatMediaCompose.MediaMode?) {
-        setValue(.mediaMode, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(mediaMode v: AnalyticsFlows.ChatMediaCompose.MediaMode) {
-        setValueIfAbsent(.mediaMode, .string(v.rawValue))
-    }
-    public func set(attachmentCount value: AnalyticsFlows.ChatMediaCompose.AttachmentCount?) {
-        setValue(.attachmentCount, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(attachmentCount v: AnalyticsFlows.ChatMediaCompose.AttachmentCount) {
-        setValueIfAbsent(.attachmentCount, .string(v.rawValue))
-    }
-    public func set(submitVia value: AnalyticsFlows.ChatMediaCompose.SubmitVia?) {
-        setValue(.submitVia, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(submitVia v: AnalyticsFlows.ChatMediaCompose.SubmitVia) {
-        setValueIfAbsent(.submitVia, .string(v.rawValue))
-    }
-    public func set(scheduled value: Bool?) {
-        setValue(.scheduled, value.map { v in .bool(v) })
-    }
-    public func setIfAbsent(scheduled v: Bool) {
-        setValueIfAbsent(.scheduled, .bool(v))
-    }
-    public func set(silent value: Bool?) {
-        setValue(.silent, value.map { v in .bool(v) })
-    }
-    public func setIfAbsent(silent v: Bool) {
-        setValueIfAbsent(.silent, .bool(v))
-    }
-    public func set(lastBlocker value: AnalyticsFlows.ChatMediaCompose.LastBlocker?) {
-        setValue(.lastBlocker, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(lastBlocker v: AnalyticsFlows.ChatMediaCompose.LastBlocker) {
-        setValueIfAbsent(.lastBlocker, .string(v.rawValue))
-    }
-    public func set(retryCount value: AnalyticsFlows.ChatMediaCompose.RetryCount?) {
-        setValue(.retryCount, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(retryCount v: AnalyticsFlows.ChatMediaCompose.RetryCount) {
-        setValueIfAbsent(.retryCount, .string(v.rawValue))
-    }
-    public func set(submissionResult value: AnalyticsFlows.ChatMediaCompose.SubmissionResult?) {
-        setValue(.submissionResult, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(submissionResult v: AnalyticsFlows.ChatMediaCompose.SubmissionResult) {
-        setValueIfAbsent(.submissionResult, .string(v.rawValue))
-    }
+    public func set(entryPoint value: AnalyticsFlows.ChatMediaCompose.EntryPoint?) { setValue(.entryPoint, value?.json) }
+    public func set(via value: AnalyticsValues.Via?) { setValue(.via, value?.json) }
+    public func set(mediaMode value: AnalyticsFlows.ChatMediaCompose.MediaMode?) { setValue(.mediaMode, value?.json) }
+    public func set(attachmentCount value: AnalyticsFlows.ChatMediaCompose.AttachmentCount?) { setValue(.attachmentCount, value?.json) }
+    public func set(submitVia value: AnalyticsFlows.ChatMediaCompose.SubmitVia?) { setValue(.submitVia, value?.json) }
+    public func set(scheduled value: Bool?) { setValue(.scheduled, value?.json) }
+    public func set(silent value: Bool?) { setValue(.silent, value?.json) }
+    public func set(lastBlocker value: AnalyticsFlows.ChatMediaCompose.LastBlocker?) { setValue(.lastBlocker, value?.json) }
+    public func set(retryCount value: AnalyticsFlows.ChatMediaCompose.RetryCount?) { setValue(.retryCount, value?.json) }
+    public func set(submissionResult value: AnalyticsFlows.ChatMediaCompose.SubmissionResult?) { setValue(.submissionResult, value?.json) }
 }
 
 extension AnalyticsFlow where Spec == AnalyticsFlows.PeerInfoVisibility {
-    public func set(peerType value: AnalyticsValues.PeerType?) {
-        setValue(.peerType, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(peerType v: AnalyticsValues.PeerType) {
-        setValueIfAbsent(.peerType, .string(v.rawValue))
-    }
-    public func set(entry value: AnalyticsFlows.PeerInfoVisibility.Entry?) {
-        setValue(.entry, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(entry v: AnalyticsFlows.PeerInfoVisibility.Entry) {
-        setValueIfAbsent(.entry, .string(v.rawValue))
-    }
-    public func set(initial value: AnalyticsFlows.PeerInfoVisibility.Initial?) {
-        setValue(.initial, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(initial v: AnalyticsFlows.PeerInfoVisibility.Initial) {
-        setValueIfAbsent(.initial, .string(v.rawValue))
-    }
-    public func set(result value: AnalyticsFlows.PeerInfoVisibility.Result?) {
-        setValue(.result, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(result v: AnalyticsFlows.PeerInfoVisibility.Result) {
-        setValueIfAbsent(.result, .string(v.rawValue))
-    }
+    public func set(peerType value: AnalyticsValues.PeerType?) { setValue(.peerType, value?.json) }
+    public func set(entry value: AnalyticsFlows.PeerInfoVisibility.Entry?) { setValue(.entry, value?.json) }
+    public func set(initial value: AnalyticsFlows.PeerInfoVisibility.Initial?) { setValue(.initial, value?.json) }
+    public func set(result value: AnalyticsFlows.PeerInfoVisibility.Result?) { setValue(.result, value?.json) }
 }
 
 extension AnalyticsFlow where Spec == AnalyticsFlows.SettingsPrivacyRule {
-    public func set(rule value: AnalyticsFlows.SettingsPrivacyRule.Rule?) {
-        setValue(.rule, value.map { v in .string(v.rawValue) })
-    }
-    public func setIfAbsent(rule v: AnalyticsFlows.SettingsPrivacyRule.Rule) {
-        setValueIfAbsent(.rule, .string(v.rawValue))
-    }
+    public func set(rule value: AnalyticsFlows.SettingsPrivacyRule.Rule?) { setValue(.rule, value?.json) }
 }
 
 public enum AnalyticsSettingValues {
-    public enum NotificationsPrivateChats: String {
+    public enum NotificationsPrivateChats: String, AnalyticsValue {
         case enabled = "enabled"
         case disabled = "disabled"
     }
-    public enum NotificationsGroups: String {
-        case enabled = "enabled"
-        case disabled = "disabled"
-    }
-    public enum NotificationsChannels: String {
-        case enabled = "enabled"
-        case disabled = "disabled"
-    }
-    public enum NotificationsSound: String {
-        case enabled = "enabled"
-        case disabled = "disabled"
-    }
-    public enum AppearanceThemeMode: String {
+    public typealias NotificationsGroups = AnalyticsSettingValues.NotificationsPrivateChats
+    public typealias NotificationsChannels = AnalyticsSettingValues.NotificationsPrivateChats
+    public typealias NotificationsSound = AnalyticsSettingValues.NotificationsPrivateChats
+    public enum AppearanceThemeMode: String, AnalyticsValue {
         case light = "light"
         case dark = "dark"
         case system = "system"
     }
-    public enum PrivacyLastSeen: String {
+    public enum PrivacyLastSeen: String, AnalyticsValue {
         case everybody = "everybody"
         case contacts = "contacts"
         case nobody = "nobody"
     }
-    public enum PrivacyPhoneNumber: String {
-        case everybody = "everybody"
-        case contacts = "contacts"
-        case nobody = "nobody"
-    }
-    public enum PrivacyProfilePhoto: String {
-        case everybody = "everybody"
-        case contacts = "contacts"
-        case nobody = "nobody"
-    }
-    public enum PrivacyForwards: String {
-        case everybody = "everybody"
-        case contacts = "contacts"
-        case nobody = "nobody"
-    }
-    public enum PrivacyCalls: String {
-        case everybody = "everybody"
-        case contacts = "contacts"
-        case nobody = "nobody"
-    }
-    public enum PrivacyGroups: String {
-        case everybody = "everybody"
-        case contacts = "contacts"
-        case nobody = "nobody"
-    }
-    public enum PrivacyVoiceMessages: String {
-        case everybody = "everybody"
-        case contacts = "contacts"
-        case nobody = "nobody"
-    }
-    public enum PrivacyPasscode: String {
-        case enabled = "enabled"
-        case disabled = "disabled"
-    }
-    public enum PrivacyTwoStep: String {
-        case enabled = "enabled"
-        case disabled = "disabled"
-    }
-    public enum DataAutoplayGifs: String {
-        case enabled = "enabled"
-        case disabled = "disabled"
-    }
-    public enum DataAutoplayVideos: String {
-        case enabled = "enabled"
-        case disabled = "disabled"
-    }
-    public enum ChatSendWith: String {
+    public typealias PrivacyPhoneNumber = AnalyticsSettingValues.PrivacyLastSeen
+    public typealias PrivacyProfilePhoto = AnalyticsSettingValues.PrivacyLastSeen
+    public typealias PrivacyForwards = AnalyticsSettingValues.PrivacyLastSeen
+    public typealias PrivacyCalls = AnalyticsSettingValues.PrivacyLastSeen
+    public typealias PrivacyGroups = AnalyticsSettingValues.PrivacyLastSeen
+    public typealias PrivacyVoiceMessages = AnalyticsSettingValues.PrivacyLastSeen
+    public typealias PrivacyPasscode = AnalyticsSettingValues.NotificationsPrivateChats
+    public typealias PrivacyTwoStep = AnalyticsSettingValues.NotificationsPrivateChats
+    public typealias DataAutoplayGifs = AnalyticsSettingValues.NotificationsPrivateChats
+    public typealias DataAutoplayVideos = AnalyticsSettingValues.NotificationsPrivateChats
+    public enum ChatSendWith: String, AnalyticsValue {
         case enter = "enter"
         case cmdEnter = "cmd_enter"
     }
 }
 
-public enum AnalyticsSettingChange {
-    case notificationsPrivateChats(AnalyticsSettingValues.NotificationsPrivateChats)
-    case notificationsGroups(AnalyticsSettingValues.NotificationsGroups)
-    case notificationsChannels(AnalyticsSettingValues.NotificationsChannels)
-    case notificationsSound(AnalyticsSettingValues.NotificationsSound)
-    case appearanceThemeMode(AnalyticsSettingValues.AppearanceThemeMode)
-    case privacyLastSeen(AnalyticsSettingValues.PrivacyLastSeen)
-    case privacyPhoneNumber(AnalyticsSettingValues.PrivacyPhoneNumber)
-    case privacyProfilePhoto(AnalyticsSettingValues.PrivacyProfilePhoto)
-    case privacyForwards(AnalyticsSettingValues.PrivacyForwards)
-    case privacyCalls(AnalyticsSettingValues.PrivacyCalls)
-    case privacyGroups(AnalyticsSettingValues.PrivacyGroups)
-    case privacyVoiceMessages(AnalyticsSettingValues.PrivacyVoiceMessages)
-    case privacyPasscode(AnalyticsSettingValues.PrivacyPasscode)
-    case privacyTwoStep(AnalyticsSettingValues.PrivacyTwoStep)
-    case dataAutoplayGifs(AnalyticsSettingValues.DataAutoplayGifs)
-    case dataAutoplayVideos(AnalyticsSettingValues.DataAutoplayVideos)
-    case chatSendWith(AnalyticsSettingValues.ChatSendWith)
+public struct AnalyticsSettingChange {
+    public let setting: AnalyticsSetting, value: String
 
-    public var setting: AnalyticsSetting {
-        switch self {
-        case .notificationsPrivateChats: return .notificationsPrivateChats
-        case .notificationsGroups: return .notificationsGroups
-        case .notificationsChannels: return .notificationsChannels
-        case .notificationsSound: return .notificationsSound
-        case .appearanceThemeMode: return .appearanceThemeMode
-        case .privacyLastSeen: return .privacyLastSeen
-        case .privacyPhoneNumber: return .privacyPhoneNumber
-        case .privacyProfilePhoto: return .privacyProfilePhoto
-        case .privacyForwards: return .privacyForwards
-        case .privacyCalls: return .privacyCalls
-        case .privacyGroups: return .privacyGroups
-        case .privacyVoiceMessages: return .privacyVoiceMessages
-        case .privacyPasscode: return .privacyPasscode
-        case .privacyTwoStep: return .privacyTwoStep
-        case .dataAutoplayGifs: return .dataAutoplayGifs
-        case .dataAutoplayVideos: return .dataAutoplayVideos
-        case .chatSendWith: return .chatSendWith
-        }
-    }
-
-    public var value: String {
-        switch self {
-        case let .notificationsPrivateChats(v): return v.rawValue
-        case let .notificationsGroups(v): return v.rawValue
-        case let .notificationsChannels(v): return v.rawValue
-        case let .notificationsSound(v): return v.rawValue
-        case let .appearanceThemeMode(v): return v.rawValue
-        case let .privacyLastSeen(v): return v.rawValue
-        case let .privacyPhoneNumber(v): return v.rawValue
-        case let .privacyProfilePhoto(v): return v.rawValue
-        case let .privacyForwards(v): return v.rawValue
-        case let .privacyCalls(v): return v.rawValue
-        case let .privacyGroups(v): return v.rawValue
-        case let .privacyVoiceMessages(v): return v.rawValue
-        case let .privacyPasscode(v): return v.rawValue
-        case let .privacyTwoStep(v): return v.rawValue
-        case let .dataAutoplayGifs(v): return v.rawValue
-        case let .dataAutoplayVideos(v): return v.rawValue
-        case let .chatSendWith(v): return v.rawValue
-        }
-    }
-}
-
-public struct AnalyticsEvent {
-    public let name: AnalyticsEventName
-    public let params: [String: JSON]
-    public init(name: AnalyticsEventName, params: [String: JSON]) {
-        self.name = name
-        self.params = params
-    }
+    public static func notificationsPrivateChats(_ value: AnalyticsSettingValues.NotificationsPrivateChats) -> Self { Self(setting: .notificationsPrivateChats, value: value.rawValue) }
+    public static func notificationsGroups(_ value: AnalyticsSettingValues.NotificationsGroups) -> Self { Self(setting: .notificationsGroups, value: value.rawValue) }
+    public static func notificationsChannels(_ value: AnalyticsSettingValues.NotificationsChannels) -> Self { Self(setting: .notificationsChannels, value: value.rawValue) }
+    public static func notificationsSound(_ value: AnalyticsSettingValues.NotificationsSound) -> Self { Self(setting: .notificationsSound, value: value.rawValue) }
+    public static func appearanceThemeMode(_ value: AnalyticsSettingValues.AppearanceThemeMode) -> Self { Self(setting: .appearanceThemeMode, value: value.rawValue) }
+    public static func privacyLastSeen(_ value: AnalyticsSettingValues.PrivacyLastSeen) -> Self { Self(setting: .privacyLastSeen, value: value.rawValue) }
+    public static func privacyPhoneNumber(_ value: AnalyticsSettingValues.PrivacyPhoneNumber) -> Self { Self(setting: .privacyPhoneNumber, value: value.rawValue) }
+    public static func privacyProfilePhoto(_ value: AnalyticsSettingValues.PrivacyProfilePhoto) -> Self { Self(setting: .privacyProfilePhoto, value: value.rawValue) }
+    public static func privacyForwards(_ value: AnalyticsSettingValues.PrivacyForwards) -> Self { Self(setting: .privacyForwards, value: value.rawValue) }
+    public static func privacyCalls(_ value: AnalyticsSettingValues.PrivacyCalls) -> Self { Self(setting: .privacyCalls, value: value.rawValue) }
+    public static func privacyGroups(_ value: AnalyticsSettingValues.PrivacyGroups) -> Self { Self(setting: .privacyGroups, value: value.rawValue) }
+    public static func privacyVoiceMessages(_ value: AnalyticsSettingValues.PrivacyVoiceMessages) -> Self { Self(setting: .privacyVoiceMessages, value: value.rawValue) }
+    public static func privacyPasscode(_ value: AnalyticsSettingValues.PrivacyPasscode) -> Self { Self(setting: .privacyPasscode, value: value.rawValue) }
+    public static func privacyTwoStep(_ value: AnalyticsSettingValues.PrivacyTwoStep) -> Self { Self(setting: .privacyTwoStep, value: value.rawValue) }
+    public static func dataAutoplayGifs(_ value: AnalyticsSettingValues.DataAutoplayGifs) -> Self { Self(setting: .dataAutoplayGifs, value: value.rawValue) }
+    public static func dataAutoplayVideos(_ value: AnalyticsSettingValues.DataAutoplayVideos) -> Self { Self(setting: .dataAutoplayVideos, value: value.rawValue) }
+    public static func chatSendWith(_ value: AnalyticsSettingValues.ChatSendWith) -> Self { Self(setting: .chatSendWith, value: value.rawValue) }
 }
 
 public enum AnalyticsEventSpec {
-    public static let params: [AnalyticsEventName: Set<String>] = [
-        .appLaunch: ["start", "duration_ms"],
-        .appForeground: [],
-        .appBackground: ["duration_ms"],
-        .screenShow: ["screen", "source", "peer_type"],
-        .screenHide: ["screen", "duration_ms"],
-        .menuOpen: ["menu", "screen", "via"],
-        .menuSelect: ["menu", "item", "screen"],
-        .flowEnd: ["flow", "outcome", "steps", "step_count", "duration_ms", "source"],
-        .chatListFolderSelect: ["folder_kind", "via"],
-        .chatMessageSend: ["kind", "peer_type", "has_reply", "scheduled", "silent"],
-        .chatMessageForward: ["count", "target_count"],
-        .chatMessageEdit: ["kind"],
-        .chatMessageDelete: ["count", "for_everyone"],
-        .chatMessageReact: ["reaction_kind", "via"],
-        .chatMessageTranslate: [],
-        .chatAttachOpen: ["peer_type", "via"],
-        .chatAttachSelect: ["kind"],
-        .chatSearchOpen: ["via"],
-        .searchResultSelect: ["result_kind"],
-        .chatSavedTagEditSelect: ["entry"],
-        .peerInfoRecommendationSelect: ["kind", "selection"],
-        .storiesView: ["owner", "peer_type"],
-        .storiesReact: [],
-        .storiesReply: [],
-        .callStart: ["video"],
-        .callAccept: ["video"],
-        .callDecline: [],
-        .callEnd: ["duration", "video", "reason"],
-        .groupCallJoin: ["kind"],
-        .groupCallLeave: ["duration"],
-        .settingsChange: ["setting", "value"],
-        .botMiniAppOpen: ["entry"],
-        .linkOpen: ["link_kind"],
-        .starsPurchaseSuccess: ["stars"],
-        .shortcutUse: ["shortcut"],
-    ]
     public static let required: [AnalyticsEventName: Set<String>] = [
         .screenShow: ["screen"],
         .screenHide: ["screen"],
@@ -1887,20 +1454,20 @@ public enum AnalyticsEventSpec {
 }
 
 public enum AnalyticsEvents {
-    public enum AppLaunchStart: String {
+    public enum AppLaunchStart: String, AnalyticsValue {
         case cold = "cold"
         case warm = "warm"
     }
-    public enum ChatListFolderSelectFolderKind: String {
+    public enum ChatListFolderSelectFolderKind: String, AnalyticsValue {
         case allChats = "all_chats"
         case custom = "custom"
     }
-    public enum ChatMessageReactReactionKind: String {
+    public enum ChatMessageReactReactionKind: String, AnalyticsValue {
         case emoji = "emoji"
         case customEmoji = "custom_emoji"
         case paid = "paid"
     }
-    public enum ChatAttachSelectKind: String {
+    public enum ChatAttachSelectKind: String, AnalyticsValue {
         case photoVideo = "photo_video"
         case camera = "camera"
         case file = "file"
@@ -1911,7 +1478,7 @@ public enum AnalyticsEvents {
         case gift = "gift"
         case miniApp = "mini_app"
     }
-    public enum SearchResultSelectResultKind: String {
+    public enum SearchResultSelectResultKind: String, AnalyticsValue {
         case recent = "recent"
         case chat = "chat"
         case message = "message"
@@ -1923,36 +1490,36 @@ public enum AnalyticsEvents {
         case globalPeer = "global_peer"
         case globalPost = "global_post"
     }
-    public enum ChatSavedTagEditSelectEntry: String {
+    public enum ChatSavedTagEditSelectEntry: String, AnalyticsValue {
         case reactionMenu = "reaction_menu"
         case searchTagMenu = "search_tag_menu"
         case accessibility = "accessibility"
     }
-    public enum PeerInfoRecommendationSelectKind: String {
+    public enum PeerInfoRecommendationSelectKind: String, AnalyticsValue {
         case channel = "channel"
         case bot = "bot"
     }
-    public enum PeerInfoRecommendationSelectSelection: String {
+    public enum PeerInfoRecommendationSelectSelection: String, AnalyticsValue {
         case peer = "peer"
         case premium = "premium"
     }
-    public enum StoriesViewOwner: String {
+    public enum StoriesViewOwner: String, AnalyticsValue {
         case `self` = "self"
         case other = "other"
     }
-    public enum CallEndReason: String {
+    public enum CallEndReason: String, AnalyticsValue {
         case hangup = "hangup"
         case missed = "missed"
         case busy = "busy"
         case failed = "failed"
         case disconnected = "disconnected"
     }
-    public enum GroupCallJoinKind: String {
+    public enum GroupCallJoinKind: String, AnalyticsValue {
         case voiceChat = "voice_chat"
         case liveStream = "live_stream"
         case conference = "conference"
     }
-    public enum BotMiniAppOpenEntry: String {
+    public enum BotMiniAppOpenEntry: String, AnalyticsValue {
         case menuButton = "menu_button"
         case attach = "attach"
         case inlineButton = "inline_button"
@@ -1960,7 +1527,7 @@ public enum AnalyticsEvents {
         case mainApp = "main_app"
         case sideMenu = "side_menu"
     }
-    public enum LinkOpenLinkKind: String {
+    public enum LinkOpenLinkKind: String, AnalyticsValue {
         case peer = "peer"
         case message = "message"
         case invite = "invite"
@@ -1971,19 +1538,14 @@ public enum AnalyticsEvents {
         case external = "external"
         case other = "other"
     }
-    public enum StarsPurchaseSuccessStars: String {
+    public enum StarsPurchaseSuccessStars: String, AnalyticsValue {
         case under100 = "under_100"
         case _100_999 = "100_999"
         case _1000_9999 = "1000_9999"
         case _10000_plus = "10000_plus"
-        public init(bucketing value: Int) {
-            if value <= 99 { self = .under100; return }
-            if value <= 999 { self = ._100_999; return }
-            if value <= 9999 { self = ._1000_9999; return }
-            self = ._10000_plus
-        }
+        public init(bucketing value: Int) { self = value <= 99 ? .under100 : value <= 999 ? ._100_999 : value <= 9999 ? ._1000_9999 : ._10000_plus }
     }
-    public enum ShortcutUseShortcut: String {
+    public enum ShortcutUseShortcut: String, AnalyticsValue {
         case globalSearch = "global_search"
         case chatSearch = "chat_search"
         case nextChat = "next_chat"
@@ -1994,223 +1556,51 @@ public enum AnalyticsEvents {
         case settings = "settings"
         case lock = "lock"
     }
-    public static func appLaunch(start: AnalyticsEvents.AppLaunchStart? = nil, durationMs: Int? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = start { params["start"] = .string(v.rawValue) }
-        if let v = durationMs { params["duration_ms"] = .number(Double(v)) }
-        return AnalyticsEvent(name: .appLaunch, params: params)
-    }
-    public static func appForeground() -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        return AnalyticsEvent(name: .appForeground, params: params)
-    }
-    public static func appBackground(durationMs: Int? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = durationMs { params["duration_ms"] = .number(Double(v)) }
-        return AnalyticsEvent(name: .appBackground, params: params)
-    }
-    public static func screenShow(screen: AnalyticsScreen, source: AnalyticsScreen? = nil, peerType: AnalyticsValues.PeerType? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        params["screen"] = { (v: AnalyticsScreen) -> JSON in .string(v.rawValue) }(screen)
-        if let v = source { params["source"] = .string(v.rawValue) }
-        if let v = peerType { params["peer_type"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .screenShow, params: params)
-    }
-    public static func screenHide(screen: AnalyticsScreen, durationMs: Int? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        params["screen"] = { (v: AnalyticsScreen) -> JSON in .string(v.rawValue) }(screen)
-        if let v = durationMs { params["duration_ms"] = .number(Double(v)) }
-        return AnalyticsEvent(name: .screenHide, params: params)
-    }
-    public static func menuOpen(menu: AnalyticsMenu, screen: AnalyticsScreen? = nil, via: AnalyticsValues.Via? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        params["menu"] = { (v: AnalyticsMenu) -> JSON in .string(v.rawValue) }(menu)
-        if let v = screen { params["screen"] = .string(v.rawValue) }
-        if let v = via { params["via"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .menuOpen, params: params)
-    }
-    public static func chatListFolderSelect(folderKind: AnalyticsEvents.ChatListFolderSelectFolderKind? = nil, via: AnalyticsValues.Via? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = folderKind { params["folder_kind"] = .string(v.rawValue) }
-        if let v = via { params["via"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .chatListFolderSelect, params: params)
-    }
-    public static func chatMessageSend(kind: AnalyticsValues.MessageKind, peerType: AnalyticsValues.PeerType? = nil, hasReply: Bool? = nil, scheduled: Bool? = nil, silent: Bool? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        params["kind"] = { (v: AnalyticsValues.MessageKind) -> JSON in .string(v.rawValue) }(kind)
-        if let v = peerType { params["peer_type"] = .string(v.rawValue) }
-        if let v = hasReply { params["has_reply"] = .bool(v) }
-        if let v = scheduled { params["scheduled"] = .bool(v) }
-        if let v = silent { params["silent"] = .bool(v) }
-        return AnalyticsEvent(name: .chatMessageSend, params: params)
-    }
-    public static func chatMessageForward(count: AnalyticsValues.Count? = nil, targetCount: AnalyticsValues.Count? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = count { params["count"] = .string(v.rawValue) }
-        if let v = targetCount { params["target_count"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .chatMessageForward, params: params)
-    }
-    public static func chatMessageEdit(kind: AnalyticsValues.MessageKind? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = kind { params["kind"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .chatMessageEdit, params: params)
-    }
-    public static func chatMessageDelete(count: AnalyticsValues.Count? = nil, forEveryone: Bool? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = count { params["count"] = .string(v.rawValue) }
-        if let v = forEveryone { params["for_everyone"] = .bool(v) }
-        return AnalyticsEvent(name: .chatMessageDelete, params: params)
-    }
-    public static func chatMessageReact(reactionKind: AnalyticsEvents.ChatMessageReactReactionKind? = nil, via: AnalyticsValues.Via? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = reactionKind { params["reaction_kind"] = .string(v.rawValue) }
-        if let v = via { params["via"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .chatMessageReact, params: params)
-    }
-    public static func chatMessageTranslate() -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        return AnalyticsEvent(name: .chatMessageTranslate, params: params)
-    }
-    public static func chatAttachOpen(peerType: AnalyticsValues.PeerType? = nil, via: AnalyticsValues.Via? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = peerType { params["peer_type"] = .string(v.rawValue) }
-        if let v = via { params["via"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .chatAttachOpen, params: params)
-    }
-    public static func chatAttachSelect(kind: AnalyticsEvents.ChatAttachSelectKind? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = kind { params["kind"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .chatAttachSelect, params: params)
-    }
-    public static func chatSearchOpen(via: AnalyticsValues.Via? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = via { params["via"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .chatSearchOpen, params: params)
-    }
-    public static func searchResultSelect(resultKind: AnalyticsEvents.SearchResultSelectResultKind? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = resultKind { params["result_kind"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .searchResultSelect, params: params)
-    }
-    public static func chatSavedTagEditSelect(entry: AnalyticsEvents.ChatSavedTagEditSelectEntry) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        params["entry"] = { (v: AnalyticsEvents.ChatSavedTagEditSelectEntry) -> JSON in .string(v.rawValue) }(entry)
-        return AnalyticsEvent(name: .chatSavedTagEditSelect, params: params)
-    }
-    public static func peerInfoRecommendationSelect(kind: AnalyticsEvents.PeerInfoRecommendationSelectKind, selection: AnalyticsEvents.PeerInfoRecommendationSelectSelection) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        params["kind"] = { (v: AnalyticsEvents.PeerInfoRecommendationSelectKind) -> JSON in .string(v.rawValue) }(kind)
-        params["selection"] = { (v: AnalyticsEvents.PeerInfoRecommendationSelectSelection) -> JSON in .string(v.rawValue) }(selection)
-        return AnalyticsEvent(name: .peerInfoRecommendationSelect, params: params)
-    }
-    public static func storiesView(owner: AnalyticsEvents.StoriesViewOwner? = nil, peerType: AnalyticsValues.PeerType? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = owner { params["owner"] = .string(v.rawValue) }
-        if let v = peerType { params["peer_type"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .storiesView, params: params)
-    }
-    public static func storiesReact() -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        return AnalyticsEvent(name: .storiesReact, params: params)
-    }
-    public static func storiesReply() -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        return AnalyticsEvent(name: .storiesReply, params: params)
-    }
-    public static func callStart(video: Bool? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = video { params["video"] = .bool(v) }
-        return AnalyticsEvent(name: .callStart, params: params)
-    }
-    public static func callAccept(video: Bool? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = video { params["video"] = .bool(v) }
-        return AnalyticsEvent(name: .callAccept, params: params)
-    }
-    public static func callDecline() -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        return AnalyticsEvent(name: .callDecline, params: params)
-    }
-    public static func callEnd(duration: AnalyticsValues.CallDuration? = nil, video: Bool? = nil, reason: AnalyticsEvents.CallEndReason? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = duration { params["duration"] = .string(v.rawValue) }
-        if let v = video { params["video"] = .bool(v) }
-        if let v = reason { params["reason"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .callEnd, params: params)
-    }
-    public static func groupCallJoin(kind: AnalyticsEvents.GroupCallJoinKind? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = kind { params["kind"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .groupCallJoin, params: params)
-    }
-    public static func groupCallLeave(duration: AnalyticsValues.CallDuration? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = duration { params["duration"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .groupCallLeave, params: params)
-    }
-    public static func botMiniAppOpen(entry: AnalyticsEvents.BotMiniAppOpenEntry? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = entry { params["entry"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .botMiniAppOpen, params: params)
-    }
-    public static func linkOpen(linkKind: AnalyticsEvents.LinkOpenLinkKind? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = linkKind { params["link_kind"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .linkOpen, params: params)
-    }
-    public static func starsPurchaseSuccess(stars: AnalyticsEvents.StarsPurchaseSuccessStars? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = stars { params["stars"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .starsPurchaseSuccess, params: params)
-    }
-    public static func shortcutUse(shortcut: AnalyticsEvents.ShortcutUseShortcut? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = [:]
-        if let v = shortcut { params["shortcut"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .shortcutUse, params: params)
-    }
-    public static func menuSelect(chatListItem item: AnalyticsMenuItems.ChatListItem, screen: AnalyticsScreen? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = ["menu": .string(AnalyticsMenu.chatListItem.rawValue), "item": .string(item.rawValue)]
-        if let v = screen { params["screen"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .menuSelect, params: params)
-    }
-    public static func menuSelect(chatMessage item: AnalyticsMenuItems.ChatMessage, screen: AnalyticsScreen? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = ["menu": .string(AnalyticsMenu.chatMessage.rawValue), "item": .string(item.rawValue)]
-        if let v = screen { params["screen"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .menuSelect, params: params)
-    }
-    public static func menuSelect(chatHeader item: AnalyticsMenuItems.ChatHeader, screen: AnalyticsScreen? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = ["menu": .string(AnalyticsMenu.chatHeader.rawValue), "item": .string(item.rawValue)]
-        if let v = screen { params["screen"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .menuSelect, params: params)
-    }
-    public static func menuSelect(peerInfoMore item: AnalyticsMenuItems.PeerInfoMore, screen: AnalyticsScreen? = nil) -> AnalyticsEvent {
-        var params: [String: JSON] = ["menu": .string(AnalyticsMenu.peerInfoMore.rawValue), "item": .string(item.rawValue)]
-        if let v = screen { params["screen"] = .string(v.rawValue) }
-        return AnalyticsEvent(name: .menuSelect, params: params)
-    }
-    public static func settingsChange(_ change: AnalyticsSettingChange) -> AnalyticsEvent {
-        return AnalyticsEvent(name: .settingsChange, params: ["setting": .string(change.setting.rawValue), "value": .string(change.value)])
-    }
+    public static func appLaunch(start: AppLaunchStart? = nil, durationMs: Int? = nil) -> AnalyticsEvent { AnalyticsEvent(.appLaunch, ["start": start, "duration_ms": durationMs]) }
+    public static func appForeground() -> AnalyticsEvent { AnalyticsEvent(.appForeground) }
+    public static func appBackground(durationMs: Int? = nil) -> AnalyticsEvent { AnalyticsEvent(.appBackground, ["duration_ms": durationMs]) }
+    public static func screenShow(screen: AnalyticsScreen, source: AnalyticsScreen? = nil, peerType: AnalyticsValues.PeerType? = nil) -> AnalyticsEvent { AnalyticsEvent(.screenShow, ["screen": screen, "source": source, "peer_type": peerType]) }
+    public static func screenHide(screen: AnalyticsScreen, durationMs: Int? = nil) -> AnalyticsEvent { AnalyticsEvent(.screenHide, ["screen": screen, "duration_ms": durationMs]) }
+    public static func menuOpen(menu: AnalyticsMenu, screen: AnalyticsScreen? = nil, via: AnalyticsValues.Via? = nil) -> AnalyticsEvent { AnalyticsEvent(.menuOpen, ["menu": menu, "screen": screen, "via": via]) }
+    public static func chatListFolderSelect(folderKind: ChatListFolderSelectFolderKind? = nil, via: AnalyticsValues.Via? = nil) -> AnalyticsEvent { AnalyticsEvent(.chatListFolderSelect, ["folder_kind": folderKind, "via": via]) }
+    public static func chatMessageSend(kind: AnalyticsValues.MessageKind, peerType: AnalyticsValues.PeerType? = nil, hasReply: Bool? = nil, scheduled: Bool? = nil, silent: Bool? = nil) -> AnalyticsEvent { AnalyticsEvent(.chatMessageSend, ["kind": kind, "peer_type": peerType, "has_reply": hasReply, "scheduled": scheduled, "silent": silent]) }
+    public static func chatMessageForward(count: AnalyticsValues.Count? = nil, targetCount: AnalyticsValues.Count? = nil) -> AnalyticsEvent { AnalyticsEvent(.chatMessageForward, ["count": count, "target_count": targetCount]) }
+    public static func chatMessageEdit(kind: AnalyticsValues.MessageKind? = nil) -> AnalyticsEvent { AnalyticsEvent(.chatMessageEdit, ["kind": kind]) }
+    public static func chatMessageDelete(count: AnalyticsValues.Count? = nil, forEveryone: Bool? = nil) -> AnalyticsEvent { AnalyticsEvent(.chatMessageDelete, ["count": count, "for_everyone": forEveryone]) }
+    public static func chatMessageReact(reactionKind: ChatMessageReactReactionKind? = nil, via: AnalyticsValues.Via? = nil) -> AnalyticsEvent { AnalyticsEvent(.chatMessageReact, ["reaction_kind": reactionKind, "via": via]) }
+    public static func chatMessageTranslate() -> AnalyticsEvent { AnalyticsEvent(.chatMessageTranslate) }
+    public static func chatAttachOpen(peerType: AnalyticsValues.PeerType? = nil, via: AnalyticsValues.Via? = nil) -> AnalyticsEvent { AnalyticsEvent(.chatAttachOpen, ["peer_type": peerType, "via": via]) }
+    public static func chatAttachSelect(kind: ChatAttachSelectKind? = nil) -> AnalyticsEvent { AnalyticsEvent(.chatAttachSelect, ["kind": kind]) }
+    public static func chatSearchOpen(via: AnalyticsValues.Via? = nil) -> AnalyticsEvent { AnalyticsEvent(.chatSearchOpen, ["via": via]) }
+    public static func searchResultSelect(resultKind: SearchResultSelectResultKind? = nil) -> AnalyticsEvent { AnalyticsEvent(.searchResultSelect, ["result_kind": resultKind]) }
+    public static func chatSavedTagEditSelect(entry: ChatSavedTagEditSelectEntry) -> AnalyticsEvent { AnalyticsEvent(.chatSavedTagEditSelect, ["entry": entry]) }
+    public static func peerInfoRecommendationSelect(kind: PeerInfoRecommendationSelectKind, selection: PeerInfoRecommendationSelectSelection) -> AnalyticsEvent { AnalyticsEvent(.peerInfoRecommendationSelect, ["kind": kind, "selection": selection]) }
+    public static func storiesView(owner: StoriesViewOwner? = nil, peerType: AnalyticsValues.PeerType? = nil) -> AnalyticsEvent { AnalyticsEvent(.storiesView, ["owner": owner, "peer_type": peerType]) }
+    public static func storiesReact() -> AnalyticsEvent { AnalyticsEvent(.storiesReact) }
+    public static func storiesReply() -> AnalyticsEvent { AnalyticsEvent(.storiesReply) }
+    public static func callStart(video: Bool? = nil) -> AnalyticsEvent { AnalyticsEvent(.callStart, ["video": video]) }
+    public static func callAccept(video: Bool? = nil) -> AnalyticsEvent { AnalyticsEvent(.callAccept, ["video": video]) }
+    public static func callDecline() -> AnalyticsEvent { AnalyticsEvent(.callDecline) }
+    public static func callEnd(duration: AnalyticsValues.CallDuration? = nil, video: Bool? = nil, reason: CallEndReason? = nil) -> AnalyticsEvent { AnalyticsEvent(.callEnd, ["duration": duration, "video": video, "reason": reason]) }
+    public static func groupCallJoin(kind: GroupCallJoinKind? = nil) -> AnalyticsEvent { AnalyticsEvent(.groupCallJoin, ["kind": kind]) }
+    public static func groupCallLeave(duration: AnalyticsValues.CallDuration? = nil) -> AnalyticsEvent { AnalyticsEvent(.groupCallLeave, ["duration": duration]) }
+    public static func botMiniAppOpen(entry: BotMiniAppOpenEntry? = nil) -> AnalyticsEvent { AnalyticsEvent(.botMiniAppOpen, ["entry": entry]) }
+    public static func linkOpen(linkKind: LinkOpenLinkKind? = nil) -> AnalyticsEvent { AnalyticsEvent(.linkOpen, ["link_kind": linkKind]) }
+    public static func starsPurchaseSuccess(stars: StarsPurchaseSuccessStars? = nil) -> AnalyticsEvent { AnalyticsEvent(.starsPurchaseSuccess, ["stars": stars]) }
+    public static func shortcutUse(shortcut: ShortcutUseShortcut? = nil) -> AnalyticsEvent { AnalyticsEvent(.shortcutUse, ["shortcut": shortcut]) }
+    public static func menuSelect(chatListItem item: AnalyticsMenuItems.ChatListItem, screen: AnalyticsScreen? = nil) -> AnalyticsEvent { AnalyticsEvent(.menuSelect, ["menu": AnalyticsMenu.chatListItem, "item": item, "screen": screen]) }
+    public static func menuSelect(chatMessage item: AnalyticsMenuItems.ChatMessage, screen: AnalyticsScreen? = nil) -> AnalyticsEvent { AnalyticsEvent(.menuSelect, ["menu": AnalyticsMenu.chatMessage, "item": item, "screen": screen]) }
+    public static func menuSelect(chatHeader item: AnalyticsMenuItems.ChatHeader, screen: AnalyticsScreen? = nil) -> AnalyticsEvent { AnalyticsEvent(.menuSelect, ["menu": AnalyticsMenu.chatHeader, "item": item, "screen": screen]) }
+    public static func menuSelect(peerInfoMore item: AnalyticsMenuItems.PeerInfoMore, screen: AnalyticsScreen? = nil) -> AnalyticsEvent { AnalyticsEvent(.menuSelect, ["menu": AnalyticsMenu.peerInfoMore, "item": item, "screen": screen]) }
+    public static func settingsChange(_ change: AnalyticsSettingChange) -> AnalyticsEvent { AnalyticsEvent(.settingsChange, ["setting": change.setting, "value": change.value]) }
 }
 
 extension AnalyticsValues.Count {
-    public init(bucketing value: Int) {
-        if value <= 1 { self = ._1; return }
-        if value <= 5 { self = ._2_5; return }
-        if value <= 20 { self = ._6_20; return }
-        if value <= 100 { self = ._21_100; return }
-        self = ._101_plus
-    }
+    public init(bucketing value: Int) { self = value <= 1 ? ._1 : value <= 5 ? ._2_5 : value <= 20 ? ._6_20 : value <= 100 ? ._21_100 : ._101_plus }
 }
 
 extension AnalyticsValues.CallDuration {
-    public init(bucketing value: Int) {
-        if value <= 9 { self = .under10s; return }
-        if value <= 59 { self = ._10s_1m; return }
-        if value <= 299 { self = ._1m_5m; return }
-        if value <= 1799 { self = ._5m_30m; return }
-        self = ._30m_plus
-    }
+    public init(bucketing value: Int) { self = value <= 9 ? .under10s : value <= 59 ? ._10s_1m : value <= 299 ? ._1m_5m : value <= 1799 ? ._5m_30m : ._30m_plus }
 }
 
 enum AnalyticsValidationSpec {

@@ -18,10 +18,6 @@ enum FeatureScreensTestTheme {
         #if os(macOS)
         NSApplication.shared.setActivationPolicy(.accessory)
         #endif
-        let image = LoomImage(testPixels(24), size: CGSize(width: 24, height: 24))
-        TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in image }, liteMode: { .standart }
-        ))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), window: nil, animated: false)
     }()
 

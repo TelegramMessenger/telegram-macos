@@ -237,14 +237,15 @@ class MTMathAtom: CustomStringConvertible {
         }
     }
     
-    var description: String {
-        var string = ""
-        string += self.nucleus
-        if self.superScript != nil {
-            string += "^{\(self.superScript!.description)}"
+    fileprivate var baseDescription: String { nucleus }
+
+    final var description: String {
+        var string = baseDescription
+        if let superScript {
+            string += "^{\(superScript.description)}"
         }
-        if self.subScript != nil {
-            string += "_{\(self.subScript!.description)}"
+        if let subScript {
+            string += "_{\(subScript.description)}"
         }
         return string
     }
@@ -315,7 +316,7 @@ class MTFraction: MTMathAtom {
         self.hasRule = rule
     }
     
-    override var description: String {
+    fileprivate override var baseDescription: String {
         var string = self.hasRule ? "\\frac" : "\\atop"
         if !self.leftDelimiter.isEmpty {
             string += "[\(self.leftDelimiter)]"
@@ -324,12 +325,6 @@ class MTFraction: MTMathAtom {
             string += "[\(self.rightDelimiter)]"
         }
         string += "{\(self.numerator?.description ?? "placeholder")}{\(self.denominator?.description ?? "placeholder")}"
-        if self.superScript != nil {
-            string += "^{\(self.superScript!.description)}"
-        }
-        if self.subScript != nil {
-            string += "_{\(self.subScript!.description)}"
-        }
         return string
     }
     
@@ -356,19 +351,13 @@ class MTRadical: MTMathAtom {
         self.nucleus = ""
     }
     
-    override var description: String {
+    fileprivate override var baseDescription: String {
         var string = "\\sqrt"
         if self.degree != nil {
             string += "[\(self.degree!.description)]"
         }
         if self.radicand != nil {
             string += "{\(self.radicand?.description ?? "placeholder")}"
-        }
-        if self.superScript != nil {
-            string += "^{\(self.superScript!.description)}"
-        }
-        if self.subScript != nil {
-            string += "_{\(self.subScript!.description)}"
         }
         return string
     }
@@ -448,7 +437,7 @@ class MTInner: MTMathAtom {
         self.type = .inner
     }
     
-    override var description: String {
+    fileprivate override var baseDescription: String {
         var string = "\\inner"
         if self.leftBoundary != nil {
             string += "[\(self.leftBoundary!.nucleus)]"
@@ -456,12 +445,6 @@ class MTInner: MTMathAtom {
         string += "{\(self.innerList!.description)}"
         if self.rightBoundary != nil {
             string += "[\(self.rightBoundary!.nucleus)]"
-        }
-        if self.superScript != nil {
-            string += "^{\(self.superScript!.description)}"
-        }
-        if self.subScript != nil {
-            string += "_{\(self.subScript!.description)}"
         }
         return string
     }

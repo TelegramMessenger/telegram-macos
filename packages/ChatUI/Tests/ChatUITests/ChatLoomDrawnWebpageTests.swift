@@ -6,17 +6,12 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramMedia; import OnDeviceSpeech
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 @testable import ChatUI
 
-final class ChatLoomDrawnWebpageTests: XCTestCase {
+final class ChatLoomDrawnWebpageTests: ChatUITestCase {
     private final class EmptyHost: ChatLoomWebpageHost {
         var webpageLayout: WPLayout? { nil }
-    }
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
     }
 
     private func file(_ mime: String, _ attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {

@@ -109,7 +109,6 @@ extension ChatHistoryMediaModeTests {
 
     func testContactAndAttachmentRowsInSecretAndScheduledChats() throws {
         try cardContext { context, regular, history in
-            TelegramUtilsHooks.install(.init(isLite: { _ in false }))
             let secretId = PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(3))
             let secret = TelegramSecretChat(id: secretId, creationDate: 0, regularPeerId: regular.id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
             let secretInteraction = ChatInteraction(chatLocation: .peer(secretId), context: context, mode: .history)

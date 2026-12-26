@@ -7,6 +7,7 @@ import FeatureNavigation
 import FeatureScreensUI
 import Foundation
 import InputDataUI
+import Localization
 import LocalAnimations
 import LoomCompilerXPC
 import LoomCore
@@ -71,7 +72,7 @@ final class StartApp {
         shared = StartAccounts.open(folder, encryption: encryption, usesTestServers: usesTestServers)
         incomingCalls = IncomingCalls(shared)
         PasscodeCredentialHooks.install(.database(rootPath: { folder.url.path }, encryption: { folder.key }))
-        StartTheme.install { [shared] in shared.baseSettings.liteMode }
+        StartTheme.install()
         LottieRemoteHooks.install(log: warn)
         StartStore.install()
         AppHooks.installPeerBadges(beside: .init(claims: LocalAnimationLayers.claims, make: { [shared] element, _ in
@@ -81,6 +82,9 @@ final class StartApp {
         navigation.defaultEmpty.barTitle = ""
         libraries = StartLibraries(shared, window: window, updates: updates)
         WindowChrome.install()
+        #if DEBUG
+        LiveLoom.install(resolver: { [unowned self] in environment.resolver }, strings: { reloadEnglishCatalog(from: $0.appendingPathComponent("en.lproj/Localizable.strings")).map { ["en": $0] } })
+        #endif
         AppScenes.install()
         LoomScreenConfiguration.missingLibrary = { [unowned self] in
             warn($0)
@@ -89,7 +93,7 @@ final class StartApp {
         LoomScreenConfiguration.missingScreen = LoomScreenConfiguration.missingLibrary
         NavigationBarStyle.makeContext = { [unowned self] in environment.refreshTheme() }
         LoomModals.makeContext = NavigationBarStyle.makeContext
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { [unowned self] in StartTheme.environment(for: $0, app: environment) }, globalLinkExecutor: { globalLinkExecutor }))
+        InputDataUIHooks.install(mainWindow: { [window] in window }, loomEnvironment: { [unowned self] in StartTheme.environment(for: $0, app: environment) }, globalLinkExecutor: { globalLinkExecutor })
         AppHooks.installAvatars()
         LoomCompilerClient.install()
         screenUpdates.installWithSkins()
@@ -107,7 +111,6 @@ final class StartApp {
         installCalls(shared: { [shared] in shared }, accountContext: StartContext.current(for:), activeWindow: { [window] in window })
         HiddenChatsCoordinator.shared.install(rootPath: folder.url.path, accountManager: shared.accountManager, isPasscodeLocked: shared.isPasscodeLocked, context: { [weak self] in self?.context },
                                               showEmptyPage: { [weak self] in self?.main?.showEmptyPage(isPrivate: $0) }, closeWindows: { [chats] in chats.close(peerIds: $0, accountId: $1) })
-        TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { [shared] in shared.isLite($0) }))
         KeyboardShortcutsCatalog.install()
         window.rootController = navigation
         navigation.loadViewIfNeeded(window.root.bounds)
@@ -229,6 +232,7 @@ final class StartApp {
         main = context.map { MainWindow($0, window: window, first: shared.getLaunchActionOnce(for: $0.account.id)) }
         StartPlugins.activate(context, shared)
         hideContent(shared.lock.state.isPasscodeLocked)
+        TelegramLoomApps.activate(context, passcode: shared.isPasscodeLocked) { [weak shared] in shared?.refreshTray() }
         if context != nil { AppHooks.prepareMenuIcons() }
         if session != nil { signInDissolve.accountShown() }
         if let peerId = storyToOpen, let context {

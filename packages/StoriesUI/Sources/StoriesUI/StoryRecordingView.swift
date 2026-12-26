@@ -8,6 +8,7 @@ import SwiftSignalKit
 import InputDataUI
 import LoomCore
 import LoomUI
+import MediaRecorder
 import TelegramTheme
 
 
@@ -36,7 +37,7 @@ final class StoryRecorderOverlayWindowController {
     private var visible = false
     private(set) var removing = false
 
-    init?(bar: StoryInputBar, recorder: any StoryRecordingSession, state: StoryInteraction.State, arguments: StoryArguments, parent: RecorderWindow, animated: Bool) {
+    init?(bar: StoryInputBar, recorder: ChatRecordingState, state: StoryInteraction.State, arguments: StoryArguments, parent: RecorderWindow, animated: Bool) {
         self.bar = bar
         Self.serial += 1
         key = "storyInput:recording:\(Self.serial)"
@@ -55,10 +56,10 @@ final class StoryRecorderOverlayWindowController {
             "voiceWidth": .double(icons[.chatVoiceRecording].backingSize.width), "videoWidth": .double(icons[.chatVideoRecording].backingSize.width)
         ])
         func screen(_ frame: NSRect) -> LoomEmbeddedScreen? {
-            guard let environment = InputDataUIHooks.shared.loomEnvironment(darkAppearance) else { return nil }
+            guard let environment = InputDataUIHooks.loomEnvironment(darkAppearance) else { return nil }
             return LoomEmbeddedScreen(.bundled(id: "stories.viewer.recording", bundle: .module), environment: environment, account: nil,
                                       frame: frame, state: ["recordingIcons": .record(sizes), "recordingColors": palette,
-                                          "recordingAudio": .bool(recorder.isAudio), "recordingVoice": .bool(state.recordType == .voice),
+                                          "recordingAudio": .bool((recorder is ChatRecordingAudioState)), "recordingVoice": .bool(state.recordType == .voice),
                                           "recordingAnimated": .bool(animated)], images: images)
         }
         hud = screen(hudSize.bounds)
@@ -93,9 +94,9 @@ final class StoryRecorderOverlayWindowController {
         hud?.onEvent = { [weak self] name, _ in
             if name == "left" { self?.onLeft?() }
         }
-        statusDisposable.set(combineLatest(recorder.status |> deliverOnMainQueue, recorder.holdUpdates |> deliverOnMainQueue).start(next: { [weak self] state, hold in
+        statusDisposable.set(combineLatest(recorder.status |> deliverOnMainQueue, recorder.holdpromise.get() |> deliverOnMainQueue).start(next: { [weak self] state, hold in
             if case let .recording(duration) = state {
-                if duration > 0, recorder.isAudio {
+                if duration > 0, (recorder is ChatRecordingAudioState) {
                     recorder.analyticsRecordingJourney?.started()
                     recorder.analyticsRecordingJourney?.resumed()
                 }
@@ -175,7 +176,7 @@ final class StoryRecorderOverlayWindowController {
     }
 
     private func hold() {
-        arguments.interaction.presentation.inputRecording?.session.setHold(true)
+        arguments.interaction.presentation.inputRecording?.session.holdpromise.set(true)
         arguments.interaction.presentation.inputRecording?.session.analyticsRecordingJourney?.lock()
         
         let defaultY = restingOrigin.y

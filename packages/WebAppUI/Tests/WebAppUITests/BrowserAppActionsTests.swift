@@ -39,7 +39,6 @@ final class BrowserAppActionsTests: XCTestCase {
     override func tearDown() {
         AppActions.unregister(.browserClassifyLink)
         AppActions.unregister(.browserOpenLink)
-        AppActions.unregister(.browserResolveInstantView)
         AppActions.unregister(.browserOpenInvoice)
         AppActions.unregister(.browserUploadStory)
         super.tearDown()
@@ -48,17 +47,14 @@ final class BrowserAppActionsTests: XCTestCase {
     func testBrowserAppActionsRegisterByTypedKey() {
         XCTAssertEqual(AppAction<String, BrowserLinkKind>.browserClassifyLink.name, "browser.classifyLink")
         XCTAssertEqual(AppAction<(String, PlatformWindow?, Bool, () -> Void), Void>.browserOpenLink.name, "browser.openLink")
-        XCTAssertEqual(AppAction<String, Signal<TelegramMediaWebpage?, NoError>>.browserResolveInstantView.name, "browser.resolveInstantView")
         XCTAssertEqual(AppAction<(TelegramMediaInvoice, String, PlatformWindow, AnalyticsContext, (String) -> Void), Void>.browserOpenInvoice.name, "browser.openInvoice")
         XCTAssertEqual(AppAction<(String, Peer, String?, PlatformWindow), Void>.browserUploadStory.name, "browser.uploadStory")
         AppActions.register(.browserClassifyLink) { _, _ in .other }
         AppActions.register(.browserOpenLink) { _, _ in }
-        AppActions.register(.browserResolveInstantView) { _, _ in .single(nil) }
         AppActions.register(.browserOpenInvoice) { _, _ in }
         AppActions.register(.browserUploadStory) { _, _ in }
         XCTAssertTrue(AppActions.isRegistered(.browserClassifyLink))
         XCTAssertTrue(AppActions.isRegistered(.browserOpenLink))
-        XCTAssertTrue(AppActions.isRegistered(.browserResolveInstantView))
         XCTAssertTrue(AppActions.isRegistered(.browserOpenInvoice))
         XCTAssertTrue(AppActions.isRegistered(.browserUploadStory))
     }

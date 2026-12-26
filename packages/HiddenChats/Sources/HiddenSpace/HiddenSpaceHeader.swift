@@ -1,3 +1,4 @@
+import ContentDigest
 import Foundation
 
 struct HiddenSpaceSlotKeys {
@@ -17,7 +18,7 @@ struct HiddenSpaceHeader {
     static let slotCount = 32
     static let slotSize = 128
     static let nonceSize = 16
-    static let tagSize = HMACSHA256.length
+    static let tagSize = SHA256MAC.byteCount
     static let sealedSize = slotSize - nonceSize - tagSize
     static let slotsOffset = saltSize
     static let paddingOffset = slotsOffset + slotCount * slotSize
@@ -63,7 +64,7 @@ struct HiddenSpaceHeader {
 
     static func directoryName(salt: Data, index: Int) -> String {
         let digest = HiddenSpaceCrypto.sha256([directoryInfo, salt, Data(HiddenSpaceCrypto.bigEndianBytes(UInt32(index)))])
-        return digest.prefix(12).map { String(format: "%02x", $0) }.joined()
+        return SHA256Digest.hexadecimal(Array(digest.prefix(12)))
     }
 
     static func slotKeys(master: SecretBytes, salt: Data, index: Int) -> HiddenSpaceSlotKeys {

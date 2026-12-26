@@ -192,6 +192,21 @@ final class LottieLoomLayerTests: XCTestCase {
         }
     }
 
+    func testAFinishedAnimationIsDrawnAgainForANewScaleOfTheWindowWithoutPlayingAgain() throws {
+        let window = LoomViewWindow(size: CGSize(width: 100, height: 100)), player = LottiePlayerView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        window.root.addSubview(player)
+        self.window = window
+        player.set(LottieAnimation(compressed: Data([1]), key: .init(key: .bundle(UUID().uuidString), size: CGSize(width: 100, height: 100), backingScale: 1), cachePurpose: .none, playPolicy: .toEnd(from: 0)))
+        run(5) { player.currentState == .finished }
+        var seen: [[Int]] = []
+        window.backingScaleFactor = 2
+        run(0.5) {
+            if let image = player.player.frameLayer?.contents as? LoomPixelImage, seen.last?[0] != image.width || seen.last?[1] != Int(image.pixels[0]) { seen.append([image.width, Int(image.pixels[0])]) }
+            return false
+        }
+        XCTAssertEqual(seen, [[200, 11]])
+    }
+
     func testTheTintReachesTheRendererAndChangingItStartsOver() throws {
         var color = PlatformColor(red: 1, green: 0, blue: 0)
         let sticker = sticker(colors: { [LottieColor(keyPath: "", color: color)] })

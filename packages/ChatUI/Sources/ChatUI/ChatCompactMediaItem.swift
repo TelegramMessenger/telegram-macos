@@ -267,7 +267,7 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
                                       video: messages.count == 1 ? media as? TelegramMediaFile : nil, timecode: { timecodeSink.handler?($0) })
         }
         self.captionString = captionString
-        let captionInteractions: TextViewInteractions = LinkHooks.shared.globalLinkExecutor()
+        let captionInteractions: TextViewInteractions = LinkHooks.globalLinkExecutor()
         self.captionInteractions = captionInteractions
         let captionDecorations = ChatCompactCaption.decorations(captionString, presentation: presentation, incoming: incoming, bubbled: bubbled, interactions: captionInteractions,
                                                                   searchQuery: captionEntry.additionalData.highlightFoundText?.query)

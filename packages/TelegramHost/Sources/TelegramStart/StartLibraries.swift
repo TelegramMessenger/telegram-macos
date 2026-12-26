@@ -78,6 +78,9 @@ final class StartLibraries {
     static func context(_ libraries: LoomLibraries) -> LoomUIContext {
         var context = AppTheme.context(AppTheme.loomTheme(theme), libraries: libraries)
         context.locale = SystemLanguage.formats
+        #if DEBUG
+        context.liveAppearance = LiveLoom.appearance
+        #endif
         return context
     }
 }

@@ -8,7 +8,7 @@ extension LoomAppUI {
 
     private static let deletion = LoomDocumentEvaluator(
         id: "chat.delete.confirm", document: try? LoomScreenSource.bundled(id: "chat.delete.confirm", bundle: .module).bundledDocument(),
-        environment: { LoomMenuHost.Strings() }, libraries: .standard, trust: .app)
+        environment: { LoomStrings.shared }, libraries: .standard, trust: .app)
 
     public static func askToDelete(_ question: Value, for window: PlatformWindow, reply: @escaping (_ everyone: Bool, _ notice: DeletionNotice) -> Void) {
         guard case let .record(texts)? = deletion.value("format", [question], slot: "output"), case let .record(lockdown)? = texts["lockdown"],

@@ -50,7 +50,7 @@ func lottieRaster(from zippedData: Data, size: CGSize, scale: CGFloat, maxUnzip:
         return nil
     }
     return autoreleasepool {
-        MediaRenderHooks.shared.makeLottieRendererFromData(zippedData, nil, Int(maxUnzip)).flatMap { renderLottieFrameImage(renderer: $0, frame: 0, size: size, scale: scale) }
+        MediaRenderHooks.makeLottieRendererFromData(zippedData, nil, Int(maxUnzip)).flatMap { renderLottieFrameImage(renderer: $0, frame: 0, size: size, scale: scale) }
     }
 }
 
@@ -105,7 +105,7 @@ public func fetchCachedResourceRepresentation(account: Account, resource: MediaR
     } else if let representation = representation as? CachedScaledVideoFirstFrameRepresentation {
         return fetchCachedScaledVideoFirstFrameRepresentation(account: account, resource: resource, representation: representation)
     } else if let representation = representation as? CachedDiceRepresentation {
-        return MediaRenderHooks.shared.interactiveSymbolData(representation.emoji, false) |> map { values -> (String, Data?, TelegramMediaFile)? in
+        return MediaRenderHooks.interactiveSymbolData(representation.emoji, false) |> map { values -> (String, Data?, TelegramMediaFile)? in
             for value in values {
                 if value.0.withoutColorizer == representation.value {
                     return value
@@ -116,7 +116,7 @@ public func fetchCachedResourceRepresentation(account: Account, resource: MediaR
             return fetchCachedDiceRepresentation(data: data!.1!, representation: representation)
         }
     } else if let representation = representation as? CachedSlotMachineRepresentation {
-        return MediaRenderHooks.shared.interactiveSymbolData(slotsEmoji, false) |> filter { $0.count >= 21 } |> map { values -> [(Data?, Int32)] in
+        return MediaRenderHooks.interactiveSymbolData(slotsEmoji, false) |> filter { $0.count >= 21 } |> map { values -> [(Data?, Int32)] in
             var required: [(Data?, Int32)] = []
             required.append((values[1].1, 1))
             for (index, reel) in [representation.value.left, representation.value.center, representation.value.right].enumerated() {
@@ -297,7 +297,7 @@ private func fetchCachedAnimatedStickerRepresentation(account: Account, resource
                 decodeFallback: { isolatedCGImage(data: $0) }
             )
         }
-        if image == nil, compressed, let renderer = MediaRenderHooks.shared.makeLottieRendererFromData(data, representation.fitzModifier, 8 * 1024 * 1024) {
+        if image == nil, compressed, let renderer = MediaRenderHooks.makeLottieRendererFromData(data, representation.fitzModifier, 8 * 1024 * 1024) {
             image = renderLottieFrameImage(renderer: renderer, frame: 0, size: representation.size, scale: 2.0)
         }
         if let image = image, let path = writeCachedImageFile(image, type: "public.png", quality: 0.4) {
@@ -440,7 +440,7 @@ private func fetchCachedSlotRepresentation(data: [(Data, Int32)], representation
     return Signal { subscriber in
         var images: [LoomPixelImage] = []
         for (data, frame) in data {
-            guard let renderer = MediaRenderHooks.shared.makeLottieRendererFromData(data, nil, 8 * 1024 * 1024) else {
+            guard let renderer = MediaRenderHooks.makeLottieRendererFromData(data, nil, 8 * 1024 * 1024) else {
                 subscriber.putCompletion()
                 return EmptyDisposable
             }
@@ -467,7 +467,7 @@ private func fetchCachedSlotRepresentation(data: [(Data, Int32)], representation
 private func fetchCachedDiceRepresentation(data: Data, representation: CachedDiceRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
     return Signal { subscriber in
         if !data.isEmpty,
-           let renderer = MediaRenderHooks.shared.makeLottieRendererFromData(data, nil, 8 * 1024 * 1024),
+           let renderer = MediaRenderHooks.makeLottieRendererFromData(data, nil, 8 * 1024 * 1024),
            let colorImage = renderLottieFrameImage(renderer: renderer, frame: representation.value == diceIdle ? 0 : max(0, renderer.endFrame() - 1), size: representation.size, scale: 2.0) {
             if let path = writeCachedImageFile(colorImage, type: "public.png", quality: 0.4) {
                 subscriber.putNext(.temporaryPath(path))
@@ -481,7 +481,7 @@ private func fetchCachedDiceRepresentation(data: Data, representation: CachedDic
 public func getAnimatedStickerThumb(data: Data, size: CGSize = CGSize(width: 512, height: 512)) -> Signal<String?, NoError> {
     return .single(data) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { data -> String? in
         let image: LoomPixelImage?
-        if let renderer = MediaRenderHooks.shared.makeLottieRendererFromData(data, nil, 8 * 1024 * 1024) {
+        if let renderer = MediaRenderHooks.makeLottieRendererFromData(data, nil, 8 * 1024 * 1024) {
             image = renderLottieFrameImage(renderer: renderer, frame: 0, size: size, scale: 2.0)
         } else {
             image = isolatedWebPRaster(data)?.cgImage

@@ -7,24 +7,9 @@ import PlatformServices
 import XCTest
 
 final class LinuxPasskeysTests: XCTestCase {
-    private final class Window: PlatformWindow, PortalParentWindow {
+    private final class Window: HeadlessWindow, PortalParentWindow {
         let portalIdentifier = "x11:2a00"
         var onClose: (() -> Void)?
-        let isKeyWindow = true
-        let canBecomeKey = true
-        let windowNumber = 7
-        let backingScaleFactor: CGFloat = 1
-        let visibleScreenFrame: CGRect? = nil
-        let contentHost: PlatformHost? = nil
-        let pointerLocation: CGPoint = .zero
-        let frame: CGRect = .zero
-        let isExposed = true
-        func hasFocus(in host: PlatformHost) -> Bool { false }
-        func orderFrontRegardless() {}
-        func setCaptureExclusion(_ rect: CGRect?) -> Bool { true }
-        func convertToScreen(_ rect: CGRect) -> CGRect { rect }
-        func convertFromScreen(_ rect: CGRect) -> CGRect { rect }
-        func host(at point: CGPoint) -> PlatformHost? { nil }
 
         func observeClose(_ handler: @escaping () -> Void) -> PlatformObservation {
             onClose = handler

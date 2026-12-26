@@ -1,6 +1,5 @@
 import Foundation
 import ChatCore
-import ChatDrawnRows
 
 public enum ChatLoomDrawnAudioGroup {
     public static func addTracks(_ tracks: [ChatLoomDrawnAudio.Track], frames: [CGRect], item: ChatHistoryMessageRow,

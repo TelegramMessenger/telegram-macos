@@ -1,6 +1,5 @@
 import TelegramMedia; import PlatformServices; import OnDeviceSpeech
 import ChatCore
-import ChatDrawnRows
 import Foundation
 import ChatHistoryModel
 import ChatModeTypes
@@ -83,7 +82,7 @@ public final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompact
     private let captionDecorations: ChatCompactTextLayout.Decorations?
     private let markupSource: ChatCompactChrome.MarkupSource?
     private var captionRich: ChatCompactCaption.Rich?
-    private let captionInteractions: TextViewInteractions = LinkHooks.shared.globalLinkExecutor()
+    private let captionInteractions: TextViewInteractions = LinkHooks.globalLinkExecutor()
     public private(set) var caption: ChatHostSelectableText?
     private var hasThumb: Bool { kind == .file && !file.previewRepresentations.isEmpty }
     private let showsModel: Bool
@@ -180,7 +179,7 @@ public final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompact
         let color = explicit == .revealed(false) ? grayText : presentation.chat.bubble(incoming, bubbled).text
         let pending = explicit == .loading || result?.isPending == true
         guard let state = finished && (explicit == nil || query != nil) ? TranscribeAudioState.revealed(true) : explicit else {
-            let locked = context.audioTranscriptionTrial.cooldownUntilTime.map { $0 > Int32(Date().timeIntervalSince1970) } ?? false
+            let locked = context.audioTranscriptionTrial.cooldownUntilTime.map { $0 > context.timestamp } ?? false
             return .init(state: result != nil ? .state(.collapsed(true)) : locked ? .locked : .possible, transcript: nil, isPending: pending, fontColor: color, backgroundColor: background)
         }
         let translation = entry.additionalData.transcribeTranslate.flatMap { $0.isEmpty ? nil : $0 }
@@ -314,7 +313,7 @@ public final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompact
         parameters.showMedia = { [weak self] message in self?.openGallery(message) }
         guard makeSize(size.width, oldWidth: 0), captionString == nil || layout.caption != nil else { return nil }
         captionInteractions.connect(self, menu: {
-            ChatCompactRowsHooks.shared.chatMenuItems($0.attachment, $0.entry, ($0.captionMenuText, $1), $0.chatInteraction)
+            ChatDrawnRowsHooks.chatMenuItems($0.attachment, $0.entry, ($0.captionMenuText, $1), $0.chatInteraction)
         }, open: { $0.chatInteraction.processMessageLink($1, messageId: $0.attachment.id) })
     }
 
@@ -514,7 +513,7 @@ public final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompact
 
     public override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         guard !context.isFrozen else { return .single([]) }
-        return ChatCompactRowsHooks.shared.chatMenuItems(attachment, entry, captionMenuText.map { ($0, nil) }, chatInteraction)
+        return ChatDrawnRowsHooks.chatMenuItems(attachment, entry, captionMenuText.map { ($0, nil) }, chatInteraction)
     }
 
     public var historyRowActions: ChatHistoryRowActions {

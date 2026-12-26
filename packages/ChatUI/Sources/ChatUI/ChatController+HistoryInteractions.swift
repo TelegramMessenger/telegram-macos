@@ -78,7 +78,7 @@ extension ChatController {
                 guard let item = item as? ChatHistoryMessageRow, let message = item.message else {
                     return .other
                 }
-                if !message.flags.contains(.Incoming), abs(Int32(Date().timeIntervalSince1970) - message.timestamp) < 120 {
+                if !message.flags.contains(.Incoming), abs(Int(context.timestamp) - Int(message.timestamp)) < 120 {
                     return .prompt
                 }
                 return .message

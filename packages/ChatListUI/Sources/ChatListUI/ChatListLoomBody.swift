@@ -1237,7 +1237,7 @@ final class ChatListLoomBody {
         }
 
         override func playbackChanged() {
-            plays = isPlayable && !TelegramUtilsHooks.shared.isLite(.emoji)
+            plays = isPlayable && !isLite(.emoji)
             icon?.isPlayable = plays
         }
     }

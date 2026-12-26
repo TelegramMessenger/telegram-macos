@@ -88,10 +88,10 @@ final class StoryViewerScrollTests: XCTestCase {
     func testOverlaysKeepPageCoordinatesInsideTheMovingContainerAndTakeHitsOutsideIt() throws {
         StoriesTestTheme.installWithApplication()
         let loomTheme = LoomTheme(colors: [:], isDark: false)
-        InputDataUIHooks.install(InputDataUIHooks(
+        InputDataUIHooks.install(
             mainWindow: { Window(contentRect: .zero, styleMask: [], backing: .buffered, defer: false) },
             loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: loomTheme, localize: { $0 }) } }
-        ))
+        )
         let bounds = NSRect(x: 0, y: 0, width: 900, height: 700)
         let data: LoomRecord = ["viewportWidth": .int(900), "viewportHeight": .int(700), "contentWidth": .int(360)]
         let view = try viewerView(data, frame: bounds)

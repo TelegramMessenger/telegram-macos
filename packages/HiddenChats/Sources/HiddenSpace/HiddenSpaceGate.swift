@@ -1,3 +1,4 @@
+import ContentDigest
 import Foundation
 
 public final class HiddenSpaceGate {
@@ -106,8 +107,10 @@ public final class HiddenSpaceGate {
     }
 
     private func fingerprint(_ password: SecretBytes) -> Data {
-        let mac = HMACSHA256(key: self.fingerprintKey)
-        mac.update(password)
-        return mac.finalize().copyData()
+        var mac = self.fingerprintKey.withBytes(SHA256MAC.init)
+        password.withBytes { mac.update($0) }
+        var tag = mac.finalizeAndWipe()
+        defer { SecretBytes.wipe(&tag) }
+        return Data(tag)
     }
 }

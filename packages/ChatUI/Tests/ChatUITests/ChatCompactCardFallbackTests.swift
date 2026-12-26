@@ -13,13 +13,10 @@ import XCTest
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
-    private final class GiveawayOpaqueLink: NSObject {}
-
     func testLinkButtonsAskBeforeTheyOpenTheirAddress() throws {
-        var opened: [String?] = []
-        installChatHistoryTestHooks()
-        ChatHistoryLink.inAppLink = { url, _, _, _, _, _, _, _, confirm in PreviewInAppLink(link: "\(url) \(confirm)") }
-        ChatHistoryLink.executeLink = { link, _ in opened.append((link as? PreviewInAppLink)?.link) }
+        var opened: [String] = []
+        inAppLink.execute = { link, _ in if case let .external(url, confirm) = link { opened.append("\(url) \(confirm)") } }
+        defer { inAppLink.execute = { _, _ in } }
         try cardContext { _, peer, interaction in
             interaction.processRichTextButton(.init(title: "Open", titleWhenForwarded: nil, action: .url("https://example.com/page"), style: nil), in: cardMessage(chat: peer, media: []))
         }
@@ -27,10 +24,8 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testInvoiceGiveawayAndTodoCardFallbacksAndReplies() throws {
-        LinkHooks.install(.init(callbackLink: { _, _ in GiveawayOpaqueLink() },
-                                openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text }))
         try cardContext { context, peer, interaction in
-            installLinkDetectingHooks()
+            installChatHistoryTestHooks()
             func invoice(_ desc: String, photo: [TelegramMediaFileAttribute]? = nil) -> TelegramMediaInvoice {
                 TelegramMediaInvoice(title: "Lab sneakers", description: desc, photo: photo.map { .init(resource: LocalFileMediaResource(fileId: 41), mimeType: "image/jpeg", size: 0, attributes: $0) },
                                      receiptMessageId: nil, currency: "XTR", totalAmount: 1999, startParam: "lab", extendedMedia: nil, subscriptionPeriod: nil, flags: [], version: TelegramMediaInvoice.lastVersion)
@@ -92,8 +87,6 @@ final class ChatCompactContactCardTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        LinkHooks.install(.init(callbackLink: { text, _ in text },
-                                openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text }))
         installChatHistoryTestHooks()
     }
 

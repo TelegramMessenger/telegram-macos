@@ -1,4 +1,5 @@
 import ContentDigest
+import PlatformServices
 
 enum SecurityKeyCommand: UInt8 {
     case makeCredential = 1, getAssertion = 2, getInfo = 4, clientPIN = 6, getNextAssertion = 8, selection = 11
@@ -43,15 +44,7 @@ struct SecurityKeySignature {
     let bytes: [UInt8]
 
     init?(_ value: CBORValue?) {
-        guard let bytes = value?.data, bytes.count > 2, bytes[0] == 0x30, Int(bytes[1]) == bytes.count - 2 else { return nil }
-        var rest = bytes[2...]
-        for _ in 0 ..< 2 {
-            guard rest.popFirst() == 2, let count = rest.popFirst(), count <= rest.count else { return nil }
-            let number = rest.prefix(Int(count)), digits = number.drop { $0 == 0 }
-            guard let first = digits.first, digits.count <= 32, number.count == digits.count + (first < 0x80 ? 0 : 1) else { return nil }
-            rest = rest.dropFirst(Int(count))
-        }
-        guard rest.isEmpty else { return nil }
+        guard let bytes = value?.data, PlatformDERECDSASignature(bytes, maximumComponentBytes: 32) != nil else { return nil }
         self.bytes = bytes
     }
 }

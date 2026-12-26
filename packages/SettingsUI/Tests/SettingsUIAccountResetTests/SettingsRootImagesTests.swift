@@ -19,7 +19,7 @@ final class SettingsRootImagesTests: XCTestCase {
     }
 
     func testABotPictureIsServedAsItWasDecodedAndLeavesWithItsBot() throws {
-        let picture = try XCTUnwrap(TelegramThemeHooks.shared.image(.iconSettingsBotCap).precomposed())
+        let picture = try XCTUnwrap(themeImage(.iconSettingsBotCap).precomposed())
         XCTAssertTrue(served("bot:7:file", bots: ["bot:7:file": picture]) === picture)
         XCTAssertNil(served("bot:7:file"))
     }

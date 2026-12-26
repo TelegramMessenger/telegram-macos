@@ -171,7 +171,7 @@ extension ChatController {
                         return
                     }
                     let url = URL(fileURLWithPath: path)
-                    let editResult = ChatNavigationHooks.shared.editImageObserved(context, url, editState.editedData, analyticsContext: analyticsContext, cancelled: { [weak self] in
+                    let editResult = ChatNavigationHooks.editImageObserved(context, url, editState.editedData, analyticsContext: analyticsContext, cancelled: { [weak self] in
                         self?.chatInteraction.cancelMediaReplacement(replacement)
                     }, dismissed: { [weak self] in
                         self?.chatInteraction.discardMediaReplacement(replacement)

@@ -1,4 +1,4 @@
-import AppWiring
+import ChatCore; import AppWiring
 import PlatformServices
 #if !APP_STORE
 import Foundation

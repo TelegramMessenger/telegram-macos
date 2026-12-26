@@ -357,12 +357,11 @@ private func detectedPreviewUrl(_ chatPresentationInterfaceState: ChatPresentati
 }
 
 private func previewLink(_ url: String, context: any AccountContextProtocol) -> (url: String, canPrompt: Bool)? {
-    guard ChatHistoryUIHooks.isInstalled else { return nil }
-    let link = ChatHistoryLink.inApp(for: url as NSString, context: context, openInfo: { _, _, _, _ in }, hashtag: { _ in }, command: { _ in }, applyProxy: { _ in })
-    switch link.chatHistoryInAppLink {
+    let link = inApp(for: url as NSString, context: context, openInfo: { _, _, _, _ in }, hashtag: { _ in }, command: { _ in }, applyProxy: { _ in })
+    switch link {
     case let .external(target, _): return (target, true)
     case let .followResolvedName(_, username, _, _, _, _, _) where !username.hasPrefix("_private_"): return (url, true)
-    case let .botInvite(target), let .joinchat(target), let .wallpaper(target, _, _), let .preview(target): return (target, false)
+    case let .route(.botInvite(target, _), _, _), let .route(.joinchat(target, _), _, _), let .route(.wallpaper(target, _), _, _), let .route(.theme(target, _), _, _): return (target, false)
     default: return nil
     }
 }

@@ -14,6 +14,15 @@ public struct CachedSearchMessages : Equatable {
     }
 }
 
+#if !SHARE
+public protocol WindowPanes: AnyObject {
+    var offersEmoji: Bool { get }
+    var showsEmoji: Bool { get }
+    func focusEmoji(_ visible: Bool, animated: Bool)
+    func setTopics(owner: LoomScreenHost, page: LoomScreenHost?, open: Bool)
+}
+#endif
+
 public final class AccountContextBindings {
     #if !SHARE
     public let rootNavigation: () -> LoomNavigationHost
@@ -23,6 +32,7 @@ public final class AccountContextBindings {
     public let switchSplitLayout:(SplitViewState)->Void
     public let needFullsize:()->Void
     public var doGlobalBackgroundAction: () -> Void = { }
+    public weak var panes: (any WindowPanes)?
     public init(rootNavigation: @escaping() -> LoomNavigationHost = { fatalError() }, mainController: @escaping() -> LoomController = { fatalError() }, globalSearch: @escaping(String, PeerId?, CachedSearchMessages?) -> Void = { _, _, _ in fatalError() }, entertainment: @escaping()->LoomController = { fatalError() }, switchSplitLayout: @escaping(SplitViewState)->Void = { _ in fatalError() }, needFullsize: @escaping() -> Void = { fatalError() }) {
         self.rootNavigation = rootNavigation
         self.mainController = mainController

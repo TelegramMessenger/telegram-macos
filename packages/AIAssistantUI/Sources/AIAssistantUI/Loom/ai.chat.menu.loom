@@ -1,0 +1,29 @@
+state items = []
+
+on menu(m) {
+    items = chatMenu(m)
+}
+
+func entries(m) {
+    let new = m.embedded || (!m.newChatButton && (m.ordinary || m.temporary)) ? ["new"] : []
+    let first = new + (m.ordinary && !m.embedded ? ["temporary"] : [])
+    let rest = m.embedded ? [] : (count(first) > 0 ? ["-"] : []) + (m.chips ? ["chips"] : []) + ["shortcut", "library"] + (m.recoverable ? ["recover"] : [])
+    return first + rest + (m.clearable ? ["-", "clear"] : [])
+}
+
+func texts(id, m) = [
+    "new": ["Chats.NewChat", "menu_edit"],
+    "temporary": ["Chats.NewTemporaryChat", "menu_secret_chat"],
+    "chips": [m.chipsHidden ? "Shortcuts.ShowShortcuts" : "Shortcuts.HideShortcuts", "menu_apps"],
+    "shortcut": ["Shortcuts.NewShortcut", "menu_add"],
+    "library": ["Shortcuts.ShortcutLibrary", "menu_folder"],
+    "recover": ["Chats.RecoverSavedRequest", "menu_edit"],
+    "clear": ["Chats.ClearChat", "menu_clear_history"]
+][id]
+
+func row(id, text) = text == nil ? ["separator": true]
+    : [...(id == "clear" ? ["destructive": true] : [:]), "title": l10n("AIAssistant." + text[0]), "icon": text[1], "id": id]
+
+export func chatMenu(m) = map(entries(m), id => row(id, texts(id, m)))
+
+VStack {}

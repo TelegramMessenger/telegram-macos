@@ -167,7 +167,7 @@ final class WebappBrowserSession {
     deinit { actionsDisposable.dispose() }
 
     func register() -> String? {
-        guard let (key, close) = BrowserHooks.shared.browser?(context, recordSignal, findResult.get(), { [weak self] in self?.start() }) else { return nil }
+        guard let (key, close) = BrowserHooks.browser?(context, recordSignal, findResult.get(), { [weak self] in self?.start() }) else { return nil }
         actionsDisposable.add(ActionDisposable(action: close))
         return key
     }
@@ -586,7 +586,7 @@ final class WebappBrowserPageEntry {
         let presentation = analyticsOrigin.context.beginPresentation(); defer { presentation.end() }
         guard let session else { return }
         let pending = data.data.peer.flatMap { peer in
-            BrowserHooks.shared.prepareWebApp?(context, data.data, peer._asPeer().botInfo?.flags.contains(.canBeAddedToAttachMenu) == true, generateWebAppThemeParams(theme))
+            BrowserHooks.prepareWebApp?(context, data.data, peer._asPeer().botInfo?.flags.contains(.canBeAddedToAttachMenu) == true, generateWebAppThemeParams(theme))
         }
         if let pending {
             request = pending.0

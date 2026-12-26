@@ -47,7 +47,7 @@ final class AIAssistantShortcuts {
 
     private static let hiddenKey = "aiAssistantShortcutChipsHidden"
 
-    private var chipsHidden: Bool {
+    var chipsHidden: Bool {
         get {
             return UserDefaults.settings.bool(forKey: AIAssistantShortcuts.hiddenKey)
         }
@@ -77,25 +77,7 @@ final class AIAssistantShortcuts {
         }
     }
 
-    func menuItems(_ contents: AIAssistantChatContents) -> [ContextMenuItem] {
-        var items: [ContextMenuItem] = []
-        if !storedChips(contents).isEmpty {
-            items.append(ContextMenuItem(chipsHidden ? L.aiAssistant.shortcutsShowShortcuts : L.aiAssistant.shortcutsHideShortcuts, handler: { [weak self] in
-                guard let self else {
-                    return
-                }
-                self.chipsHidden = !self.chipsHidden
-            }, itemImage: "menu_apps"))
-        }
-        items.append(ContextMenuItem(L.aiAssistant.shortcutsNewShortcut, handler: { [weak self, weak contents] in
-            self?.chipsHidden = false
-            self?.edit(nil, window: contents?.floatingWindow)
-        }, itemImage: "menu_add"))
-        items.append(ContextMenuItem(L.aiAssistant.shortcutsShortcutLibrary, handler: { [weak self, weak contents] in
-            self?.openLibrary(contents: contents)
-        }, itemImage: "menu_folder"))
-        return items
-    }
+    func hasChips(_ contents: AIAssistantChatContents) -> Bool { !storedChips(contents).isEmpty }
 
     static let messageChipLimit = 8
 

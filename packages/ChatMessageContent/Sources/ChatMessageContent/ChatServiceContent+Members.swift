@@ -88,7 +88,7 @@ extension ChatServiceContent {
                   let peer = message.peers[peerIds[index]] else { continue }
             let range = list.append(string: peer.displayTitle, color: grayTextColor, font: .medium(theme.fontSize))
             guard range.location != NSNotFound else { continue }
-            let link = ChatHistoryLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: false, postId: nil, callback: chatInteraction.openInfo)
+            let link = inAppLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: false, postId: nil, callback: chatInteraction.openInfo)
             list.add(link: link, for: range, color: grayTextColor)
             if let leading = member["leading"]?.asString, !leading.isEmpty {
                 list.insert(ChatTextComposer(leading), at: range.location)

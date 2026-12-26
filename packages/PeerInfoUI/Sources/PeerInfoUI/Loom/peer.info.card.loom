@@ -122,11 +122,28 @@ func infoLayout(row, data) {
     if r.kind == "hours" { return hoursMeasured(r, data) }
     if r.name == nil { return r }
     if r.contactMode != nil { return [...r, "height": r.contactMode == 27 ? 58 : 42] }
-    if r.kind == "action" { return actionMeasured(r, data) }
+    if r.kind == "action" { return actionMeasured(actionFacts(r, data), data) }
     if r.kind == "personalChannel" { return channelMeasured(r, data) }
     if r.kind == "community" { return communityMeasured(r) }
     if r.kind == "location" { return locationMeasured(r, data) }
     return r
+}
+
+func actionFacts(r, data) {
+    let role = r.role
+    let accessory = profileAccessory(r)
+    let modern = r.position != "legacy"
+    let carded = r.hasCard != nil
+    let agent = carded && role.connection != nil
+    return role == nil ? r : [...r, "isActionRow": true, "rightEdge": r.layoutWidth - r.rightInset, "titleInset": r.leftInset, "leadingInset": carded ? r.leftInset : nil,
+        "titleTopInset": modern ? r.topInset : nil, "titleBottomInset": modern ? r.bottomInset : nil,
+        "agentName": agent ? role.title : nil, "vendor": agent ? role.vendor : nil,
+        "next": contains(["next", "detail", "count", "balance"], accessory) ? data.arrow : nil,
+        "context": accessory == "detail" ? role.detail : nil, "contextCount": accessory == "count" ? role.count : nil,
+        "contextColor": r.quietInk, "contextFill": r.fill, "contextOnly": accessory == "context",
+        "balance": accessory == "balance" ? r.balance : nil, "balanceColor": r.quietInk,
+        "check": accessory == "check" ? [...r.check, "on": role.selected] : nil,
+        "loading": accessory == "loading" ? ["color": r.spinnerInk] : nil, "permissionSwitch": accessory == "switch" ? ["on": role.on] : nil]
 }
 
 func actionContext(r) {

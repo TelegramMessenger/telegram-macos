@@ -1,3 +1,4 @@
+import TelegramEngineBackend
 import Foundation
 import ChatPermissions
 import LoomUI; import PlatformServices
@@ -70,7 +71,7 @@ extension ChatController {
             if !self.sentPromptKeepsPlace {
                 self.chatInteraction.scrollToLatest(true)
             }
-            ChatUIHooks.shared.closeEntertainmentPopover(self.context)
+            (self.context.bindings.entertainment() as? LoomScreenHost)?.closePopover()
             self.context.cancelGlobalSearch.set(true)
         }
 
@@ -437,7 +438,7 @@ extension ChatController {
                                 let disablePreview = disabledUrl != nil && (urlPreview == nil || urlPreview?.0 == disabledUrl)
                                 makeTextSignal = { [weak controller] textContext in
                                     guard let controller else { submission?.discard(); return .complete() }
-                                    if customChatContents == nil, let observe = ChatAgentHooks.shared.observeInAccount {
+                                    if customChatContents == nil, let observe = ChatAgentHooks.observeInAccount {
                                         observe(context.peerId.toInt64(), peerId, controller.chatInteraction.peer?.displayTitle ?? "", .messageSent(text: presentation.inputForSending.inputText))
                                     }
                                     let sendObservation = controller.makeMessageSendObservation(.text, analyticsContext: textContext, scheduled: atDate != nil, silent: silent)
@@ -816,8 +817,7 @@ extension ChatController {
                 }
                 
                 let reveal: (StickerFrameSource) -> Void = { source in
-                    guard ChatHistoryUIHooks.isInstalled else { return }
-                    let show = ChatHistoryUIHooks.shared.makeReactionsWindow(context, peerId, selectedItems, .messageEffects, { sticker, fromRect in
+                    let show = ChatHistoryUIHooks.makeReactionsWindow(context, peerId, selectedItems, .messageEffects, { sticker, fromRect in
                         update(sticker.file.fileId.id, fromRect)
                     }, nil)
                     ChatReactionSlot.reveal(source, using: show)
@@ -1347,7 +1347,7 @@ extension ChatController {
                                 journey?.blocked(.missingFiles)
                             }
                             journey?.selected(count: updated.count, mode: asMedia ? .media : .file)
-                            ChatUIHooks.shared.showPreviewSender(updated, self.chatInteraction, asMedia, caption, analyticsContext, journey, { [weak self] in
+                            ChatUIHooks.showPreviewSender(updated, self.chatInteraction, asMedia, caption, analyticsContext, journey, { [weak self] in
                                 guard let self else { return false }
                                 guard let navigation = self.navigationController else { return true }
                                 return navigation.controller === self.page
@@ -1412,8 +1412,8 @@ extension ChatInteraction {
             custom()
             _ = origin.preservingPresentation(contents.enqueueMessages(messages: [draft])).start()
         } else {
-            let enqueue = ChatUIHooks.shared.draftMessages(interactionContext).enqueue
-            _ = origin.preservingPresentation(enqueue(peerId, draft)).start(next: sent, completed: completed)
+            let enqueued = (interactionContext as? any LoomAppDataAccountProviding)?.loomAppData.draftMessages().enqueue(peerId, draft)
+            _ = origin.preservingPresentation(enqueued ?? .complete()).start(next: sent, completed: completed)
         }
         update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(nil) } }
         if mode != .scheduled && attributes.contains(where: { $0 is OutgoingScheduleInfoMessageAttribute }) {

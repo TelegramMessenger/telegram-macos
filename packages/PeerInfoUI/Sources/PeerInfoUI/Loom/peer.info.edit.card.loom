@@ -12,6 +12,16 @@ func editLabel(value, font, ink, width, weight, lines) {
     return ["spans": spans, "size": font, "weight": weight, "w": extent[0], "h": extent[1]]
 }
 
+func editActionFacts(r, data) {
+    let role = r.role
+    let accessory = profileAccessory(r)
+    let detail = accessory == "context" ? role.context : accessory == "detail" ? role.detail : ""
+    return role == nil ? [...r, "sampleName": data.sampleName] : [...r, "sampleName": data.sampleName, "nameInk": r.enabled ? r.nameColor : r.disabledInk, "arrowInk": contains(["next", "detail", "count"], accessory) ? r.quietInk : nil,
+        "swatches": role.swatches, "countText": accessory == "badge" ? role.badge : nil, "countInk": r.badgeInk, "countFill": r.badgeFill,
+        "toggle": accessory == "switch" ? ["on": role.on, "enabled": r.enabled] : nil, "loading": accessory == "loading" ? [:] : nil,
+        "contextOnly": accessory == "context", "detail": detail == "" ? nil : detail, "detailInk": r.quietInk, "detailFill": r.fill, "boostLevel": role.boost]
+}
+
 func editActionLabel(row) = row.peerStyle == "resetPhoto" ? trim(row.name) : nameMark.spokenName(row.name, row)
 
 func editActionPress(row) = row.highlight == nil ? "highlight" : row.peerId == nil || row.transparentHighlight ? "clear" : row.highlight
@@ -312,7 +322,7 @@ component EditActionRows(pressedValue, card, data) {
             } else if r.kind == "footer" {
                 EditFooter(r: r, key: data.key)
             } else {
-                let action = editActionStyle([...r, "sampleName": data.sampleName], data)
+                let action = editActionStyle(editActionFacts(r, data), data)
                 ProfileRowFrame(fill: editRowFill(data), space: editRowSpace(data, r.id), corners: action.corners) {
                     EditActionRow(pressedValue: pressedValue, raw: action, key: data.key).id(data.key + "row:" + r.id)
                 }

@@ -32,6 +32,7 @@
   "libraries": {
     "libloom_gpui.so": ["LICENSE-Loom.txt", "LICENSE-IBM-Plex.txt"],
     "libcall_engine.so": ["LICENSE-WebRTC.txt", "LICENSE-tgcalls.txt"],
+    "libcall_media.so": ["LICENSE-WebRTC.txt"],
     "lib_FoundationICU.so": ["LICENSE-ICU.txt"]
   },
   "rustCrates": ["engine:native", "../Loom/Devkit/gpui", "../Loom/Devkit/media", "../../submodules/tlottie"],

@@ -1,7 +1,7 @@
 import Colors
 import Foundation
 import ChatCore
-import ChatDrawnRows
+import ChatCompactRows
 import ChatHistoryModel
 import ChatModeTypes
 import InAppSettings
@@ -175,7 +175,7 @@ final class ChatLoomHistoryDateItem: ChatLoomHistorySeparatorItem, ChatHistoryDa
 final class ChatLoomHistoryTopicItem: ChatLoomHistorySeparatorItem {
     var context: (any AccountContextProtocol)? { interaction?.interactionContext }
     var color: PlatformColor { presentation.chatServiceItemTextColor }
-    var allowsBlur: Bool { !TelegramUtilsHooks.shared.isLite(.blur) }
+    var allowsBlur: Bool { !isLite(.blur) }
     override func accessibilityPerformPress() -> Bool {
         ChatLoomDrawnService.perform(.topic, item: self)
     }

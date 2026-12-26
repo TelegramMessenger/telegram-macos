@@ -1,7 +1,7 @@
 import ChatCore
 import Foundation
 import LoomUI
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 import ChatHistoryModel
 import HostedRows
 import InlineStickerLayer
@@ -123,11 +123,17 @@ extension ChatHistoryMediaModeTests {
 
         let elsewhere = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(4)), name: "Alice")
         let foreign = try previewItem(tagEntry(nil, renderType: .list, replyTo: cardMessage(id: 9, chat: elsewhere, media: []).withUpdatedText(text)), interaction: interaction)
+        let friend = cardMessage(id: 9, chat: elsewhere, media: []), locked = CachedUserData().withUpdatedFlags(.copyProtectionEnabled)
+        for parent in [friend, source] {
+            let quoted = ReplyModel(message: parent, replyMessageId: friend.id, context: interaction.interactionContext, replyMessage: friend)
+            XCTAssertEqual(quoted.replyIsCopyProtected(cachedData: locked), parent === friend)
+            XCTAssertFalse(quoted.replyIsCopyProtected(cachedData: CachedUserData()))
+        }
         XCTAssertEqual(try XCTUnwrap(foreign.previewReply).measuredHistoryHeader?.layout.embeddedItems.count, 1)
         rebind(row, foreign); XCTAssertTrue(previewReplySurface(in: row) === surface && surface.subviews.isEmpty)
 
         let protItem = try previewItem(tagEntry(nil, renderType: .bubble, replyTo: source.withUpdatedFlags(.CopyProtected)), interaction: interaction)
-        XCTAssertTrue(try XCTUnwrap(protItem.previewReply).replyIsCopyProtected)
+        XCTAssertTrue(try XCTUnwrap(protItem.previewReply).replyIsCopyProtected(cachedData: nil))
         rebind(row, protItem)
         let protSurf = try XCTUnwrap(previewReplySurface(in: row))
         XCTAssertTrue(protSurf === surface && protSurf.subviews.isEmpty)
@@ -156,7 +162,7 @@ extension ChatHistoryMediaModeTests {
 
         let prot = photoReply(id: 97013, msgId: 14, prot: true), pThumb = try XCTUnwrap(prot.thumbnail(scale: System.backingScale))
         let pSurf = ChatLoomReplySurface(context: prot.context, document: doc, bounds: CGRect(origin: .zero, size: prot.size), theme: .light)
-        XCTAssertTrue(prot.replyIsCopyProtected && pSurf.updateTextPreview(model: prot, frame: CGRect(origin: .zero, size: prot.size)) && pSurf.view.element(id: "preview-reply") != nil && pSurf.view.theme.images?(pThumb.name) == nil)
+        XCTAssertTrue(prot.replyIsCopyProtected(cachedData: nil) && pSurf.updateTextPreview(model: prot, frame: CGRect(origin: .zero, size: prot.size)) && pSurf.view.element(id: "preview-reply") != nil && pSurf.view.theme.images?(pThumb.name) == nil)
         pSurf.view.runtime.root.forEachDescendant { XCTAssertNotEqual($0.style.image, pThumb.name) }
     }
 

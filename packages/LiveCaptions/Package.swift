@@ -112,7 +112,7 @@ package.dependencies.removeAll { ["BoundedInflate", "PlatformIsolation", "Platfo
 package.products.removeAll { $0.name != "LiveCaptions" }
 package.targets.removeAll { ["TinyASR", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsServiceRunner", "LiveCaptionsCoreTests"].contains($0.name) }
 package.targets.append(.testTarget(
-    name: "CallCaptionsEngineTests",
+    name: "CaptionResamplerTests",
     dependencies: ["LiveCaptions"],
     path: "Tests/LiveCaptionsCoreTests",
     exclude: ["CaptionProcessTests.swift", "CaptionRecognizerTests.swift", "LiveCaptionsKnownAnswerTests.swift", "LiveCaptionsCorpusTests.swift"]))

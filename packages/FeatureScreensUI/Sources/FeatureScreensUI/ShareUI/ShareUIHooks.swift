@@ -25,20 +25,7 @@ public protocol ShareCommentAssistant: AnyObject {
     func close()
 }
 
-public struct ShareUIHooks {
-    public var makeCommentAssistant: (any AccountContextProtocol, TelegramPresentationTheme?, AnalyticsContext, @escaping (String, String?) -> Void, @escaping (String, [ChatTextInputAttribute]) -> Void) -> (any ShareCommentAssistant)? = { _, _, _, _, _ in nil }
-    public var openForumTopic: (Int64, PeerId, any AccountContextProtocol, ChatInitialAction?, Bool, AnalyticsContext?) -> Signal<Bool, NoError> = { _, _, _, _, _, _ in .single(false) }
-    public var clearChatSelection: (LoomNavigationHost) -> Void = { _ in }
-    public var tryApplyReplyInCurrentChat: (LoomNavigationHost, PeerId, EngineMessageReplySubject) -> Bool = { _, _, _ in false }
-    public var tryApplyForwardInCurrentChat: (LoomNavigationHost, PeerId?, [MessageId], ChatTextInputState?, AnalyticsContext) -> Bool = { _, _, _, _, _ in false }
-    public var hasChatController: (LoomNavigationHost, PeerId) -> Bool = { _, _ in false }
-    public var inheritChatAnalyticsContext: (LoomScreenHost, AnalyticsContext) -> Void = { _, _ in }
-    public init() {}
-
-    public private(set) static var shared = ShareUIHooks()
-
-    public static func install(_ hooks: ShareUIHooks) {
-        assert(Thread.isMainThread, "ShareUIHooks.install must be called on the main thread")
-        shared = hooks
-    }
+public enum ShareUIHooks {
+    public static var makeCommentAssistant: (any AccountContextProtocol, TelegramPresentationTheme?, AnalyticsContext, @escaping (String, String?) -> Void, @escaping (String, [ChatTextInputAttribute]) -> Void) -> (any ShareCommentAssistant)? = { _, _, _, _, _ in nil }
+    public static var openForumTopic: (Int64, PeerId, any AccountContextProtocol, ChatInitialAction?, Bool, AnalyticsContext?) -> Signal<Bool, NoError> = { _, _, _, _, _, _ in .single(false) }
 }

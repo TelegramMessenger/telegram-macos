@@ -503,7 +503,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         let key = element.style.image.split(separator: ":", maxSplits: 2)
         guard key.count == 3, key[0] == "settingsRootVideo", let video = headerVideo,
               key[2] == video.resource.id.stringRepresentation,
-              let layer = SettingsHooks.shared.makeAvatarVideoLayer(context, video, String(key[1])) else { return nil }
+              let layer = SettingsHooks.makeAvatarVideoLayer(context, video, String(key[1])) else { return nil }
         avatarVideoLayer = layer
         return layer
     }

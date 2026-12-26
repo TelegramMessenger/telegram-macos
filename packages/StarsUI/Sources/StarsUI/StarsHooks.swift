@@ -44,23 +44,6 @@ public extension AppAction where Input == (PlatformWindow, StarGift.UniqueGift),
     static var starsGiftMoveToGiftsAction: Self { .init("stars.giftMoveToGiftsAction") }
 }
 
-public struct StarsHooks {
-    public var onchainGiftTransferAddress: ((String) -> String?)?
-    public var restrictGiftResaleToStars = false
-
-    public func allowsGiftResaleListing(_ gift: StarGift.UniqueGift) -> Bool {
-        gift.allowsResaleListing(onlyForStars: restrictGiftResaleToStars)
-    }
-
-    public init() {}
-
-    public private(set) static var shared = StarsHooks()
-
-    public static func install(_ hooks: StarsHooks) {
-        shared = hooks
-    }
-}
-
-public func installStarsHooks(_ hooks: StarsHooks) {
-    StarsHooks.install(hooks)
+public enum StarsHooks {
+    public static var onchainGiftTransferAddress: ((String) -> String?)?
 }

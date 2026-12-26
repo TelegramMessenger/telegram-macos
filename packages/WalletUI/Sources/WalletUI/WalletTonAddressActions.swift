@@ -40,7 +40,7 @@ public func walletTonAddressActions(context: any AccountContextProtocol, walletC
             guard let encodedAddress = address.addingPercentEncoding(withAllowedCharacters: CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) else {
                 return
             }
-            LinkHooks.shared.openExternalLink(baseUrl + encodedAddress, false)
+            LinkHooks.openExternalLink(baseUrl + encodedAddress, false)
         })
     }
 }

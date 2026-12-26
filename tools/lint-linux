@@ -376,7 +376,7 @@ class Checker:
             return {"state": "blocked", "by": [f"{os.path.relpath(os.path.realpath(absent[0]), self.graph.root)} (not checked out)"], "absent": [submodule] if submodule else []}
         swift = [path for path in files if path.endswith(".swift")]
         clang = [path for path in files if path.endswith(CLANG_SOURCES)]
-        digest = hashlib.sha256(json.dumps([CACHE_FORMAT, self.toolchain.version, self.toolchain.flags[:2], module.name, module.record, module.view, module.standards]).encode())
+        digest = hashlib.sha256(json.dumps([CACHE_FORMAT, self.toolchain.version, self.toolchain.flags[:2], module.package, module.name, module.record, module.view, module.standards]).encode())
         for label, path in module.inputs():
             digest.update(label.encode())
             with open(path, "rb") as handle:

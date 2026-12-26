@@ -49,6 +49,8 @@ public final class LottieLayerPlayer: LottieFramePlayback {
         rendering?.context?.playAgain()
     }
 
+    public func stop() { [rendering, outgoing].forEach { $0?.context = nil } }
+
     public func resize(_ size: CGSize) {
         layer.frame.size = size
         [rendering, outgoing].forEach { $0?.layer.frame = CGRect(origin: .zero, size: size) }
@@ -56,8 +58,9 @@ public final class LottieLayerPlayer: LottieFramePlayback {
 
     public func updateBackingScale(_ scale: Int) {
         guard let animation, animation.backingScale != scale else { return }
-        let resized = animation.withUpdatedBackingScale(scale)
+        var resized = animation.withUpdatedBackingScale(scale)
         if currentState == .finished {
+            if resized.playPolicy == .toEnd(from: .max) { resized = resized.withUpdatedPolicy(.toEnd(from: .max)) }
             resized.onFinish = nil
             resized.triggerOn = nil
         }

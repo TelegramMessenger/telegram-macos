@@ -3,24 +3,6 @@ import PlatformServices
 import XCTest
 
 final class DesktopInputTests: XCTestCase {
-    private final class FakeWindow: PlatformWindow {
-        let frame = CGRect.zero
-        let isKeyWindow = true
-        let canBecomeKey = true
-        let windowNumber = 7
-        let backingScaleFactor: CGFloat = 2
-        let visibleScreenFrame: CGRect? = CGRect(x: 0, y: 0, width: 100, height: 100)
-        let contentHost: PlatformHost? = nil
-        let pointerLocation: CGPoint = .zero
-        let isExposed = true
-        func hasFocus(in host: PlatformHost) -> Bool { false }
-        func orderFrontRegardless() {}
-        func setCaptureExclusion(_ rect: CGRect?) -> Bool { true }
-        func convertToScreen(_ rect: CGRect) -> CGRect { rect }
-        func convertFromScreen(_ rect: CGRect) -> CGRect { rect }
-        func host(at point: CGPoint) -> PlatformHost? { nil }
-    }
-
     private final class FakeHost: DesktopInputHost {
         var currentEvent: DesktopInputEvent?
         var mouseLocation: CGPoint = .zero
@@ -107,7 +89,7 @@ final class DesktopInputTests: XCTestCase {
     }
 
     func testEventCopyRemovesOnlyRequestedPlatformModifiers() {
-        let window = FakeWindow()
+        let window = HeadlessWindow(number: 7, scale: 2, screen: CGRect(x: 0, y: 0, width: 100, height: 100))
         let original = DesktopInputEvent(typeMask: keyDown, kind: .mouseDown, timestamp: 12.5, hostWindow: window, clickCount: 2, stage: 3, characters: "x", charactersIgnoringModifiers: "x", scrollingDeltaX: 4, scrollingDeltaY: 5, hasPreciseScrollingDeltas: true, keyCode: 13, keyPress: 7, modifiers: [.shift, .control, .alt, .meta, .extended], location: CGPoint(x: 1, y: 2), buttonCount: 1, scrollPhase: .began, momentumScrollPhase: .active, deltaX: 8, deltaY: 9)
         let copied = original.removingModifiers([.control, .command]) as? DesktopInputEvent
         XCTAssertEqual(copied?.keyModifiers, [.shift, .alt, .extended])
@@ -132,7 +114,7 @@ final class DesktopInputTests: XCTestCase {
     }
 
     func testEventCarriesPlatformMetadata() {
-        let window = FakeWindow()
+        let window = HeadlessWindow(number: 7, scale: 2, screen: CGRect(x: 0, y: 0, width: 100, height: 100))
         let event = DesktopInputEvent(typeMask: keyDown, kind: .keyDown, timestamp: 12.5, hostWindow: window, clickCount: -1, stage: -2, isARepeat: true, characters: "\r", charactersIgnoringModifiers: "\r", scrollingDeltaX: .nan, scrollingDeltaY: 2.5, hasPreciseScrollingDeltas: true, keyCode: 28, keyPress: 0x24, modifiers: .control, location: CGPoint(x: 3, y: 4), buttonCount: 1, scrollPhase: .began, momentumScrollPhase: .ended, deltaX: .infinity, deltaY: -4)
         XCTAssertEqual(event.kind, .keyDown)
         XCTAssertEqual(event.timestamp, 12.5)
@@ -190,7 +172,7 @@ final class DesktopInputTests: XCTestCase {
 
     func testPointerEventCarriesKindWindowAndPortableMask() {
         let input = DesktopInput(host: FakeHost())
-        let window = FakeWindow()
+        let window = HeadlessWindow(number: 7, scale: 2, screen: CGRect(x: 0, y: 0, width: 100, height: 100))
         let event = input.pointerEvent(.mouseDown, at: CGPoint(x: 9, y: 10), in: window) as? DesktopInputEvent
         XCTAssertEqual(event?.kind, .mouseDown)
         XCTAssertEqual(event?.typeMask, DesktopInputEvent.mask(for: .mouseDown))

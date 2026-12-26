@@ -11,7 +11,6 @@ final class PeerStatusTests: XCTestCase {
         let storage = try openFixturePostbox()
         let group = channel(1, info: .group(.init(flags: [])))
         let broadcast = channel(2, info: .broadcast(.init(flags: [])))
-        TelegramUtilsHooks.install(.init(isLite: { _ in false }))
         let first = expectation(description: "Installed group and channel")
         let summary = CachedChannelParticipantsSummary(memberCount: 42, adminCount: nil, bannedCount: nil, kickedCount: nil)
         let setup = storage.transaction { transaction in

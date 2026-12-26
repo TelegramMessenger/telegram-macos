@@ -1,6 +1,6 @@
 import Foundation
 import ChatCore
-import ChatDrawnRows
+import ChatCompactRows
 import PlatformServices; import FoundationUtils
 import TelegramCore
 import Postbox

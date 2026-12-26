@@ -157,7 +157,7 @@ private final class WebbotShareMessagePreviewMedia: LoomHostProvider {
         }
         let delivery = analyticsContext?.beginPresentation()
         defer { delivery?.end() }
-        let preview = BrowserHooks.shared.makeSharePreviewMessage(CGSize(width: width, height: 0), context, message) { [weak self] in
+        let preview = BrowserHooks.makeSharePreviewMessage(CGSize(width: width, height: 0), context, message) { [weak self] in
             (self?.host?.control.view.superview as? LoomView)?.invalidateMedia { $0 == Self.source }
         }
         self.preview = preview

@@ -11,7 +11,7 @@ final class ThemeDissolveRun {
     static let longestWait = 1.5
 
     let host: LoomLayerHost
-    private let images = SceneSnapshots()
+    private let images = LoomSnapshotImages()
     private let snapshot: LoomPixelImage
     private let windowID: ObjectIdentifier
     private var link: LoomFrameLink?
@@ -24,7 +24,7 @@ final class ThemeDissolveRun {
     init?(window: PlatformWindow, contentView: PlatformHost, image: LoomPixelImage, intoDark: Bool, bubbled: Bool?, radial: Bool) {
         windowID = ObjectIdentifier(window)
         snapshot = image
-        images["snapshot"] = image
+        images.set(image, for: "snapshot")
         let size = contentView.bounds.size
         let state: [String: Value] = ["width": .double(Double(size.width)), "height": .double(Double(size.height)), "image": .string("snapshot"),
                                       "mirrored": .bool(bubbled ?? !intoDark), "radial": .bool(radial)]

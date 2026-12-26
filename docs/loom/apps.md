@@ -2,7 +2,7 @@
 
 A Loom app is one Loom document that runs as its own app next to Telegram: its own process, its own window and its own Dock icon. A developer builds it over MCP, with the Loom Developer tools, and sees every edit live. Like plugins, Loom apps aren't public yet: the feature is in direct-download builds only and has no catalog. They need macOS 10.15 or later, like everything that runs Loom code at `user` trust; on 10.13 and 10.14 Telegram refuses to start them and the host quits.
 
-Code: `packages/LoomApps` (`LoomAppsCore`, `LoomAppsHost`, `LoomAppsBridge`), the helper target `LoomAppsHost` (`Telegram-Mac/LoomAppsHost`), and `Telegram-Mac/packages-integration/hooks/LoomAppsInstall.swift`.
+Code: `packages/LoomApps` (`LoomAppsCore`, `LoomAppsHost`, `LoomAppsBridge`), the helper target `LoomAppsHost` (`Telegram-Mac/LoomAppsHost`), and `packages/AppWiring/Sources/AppWiring/LoomAppsWiring.swift`, which connects the apps to the open account in the Mac app and in the app for Linux and Windows. `Telegram-Mac/packages-integration/hooks/LoomAppsInstall.swift` keeps the Mac's menu, its alert and the tools of Loom Developer.
 
 ## Process model
 
@@ -32,13 +32,14 @@ The model is the plugins' `telegram.*` model, enforced in Telegram:
 
 - The manifest lists permissions with the plugin names (`chats.read`, `messages.read`, `messages.write`, …). The first run, and any run after the manifest asks for more, shows a consent alert in Telegram. Approvals are stored per app, and a manifest that drops a permission drops its approval.
 - Every `subscribe` and `call` is checked again in Telegram by `LoomAppPolicy`: the function must exist, need a permission the user approved, and take valid arguments (the same `TelegramReadArguments` validators). Limits: 16 subscriptions, 8 pending calls, 8 arguments and 2 MiB per emitted value. The host's own library enforces the grants too, but only Telegram's check counts.
-- **Reads** go through Telegram's read backend, with hidden chats and secret chats filtered out exactly as for plugins. While Telegram is locked with a passcode, every app quits and none can start.
+- **Reads** go through Telegram's read backend, with hidden chats and secret chats filtered out exactly as for plugins. While Telegram is locked with a passcode, every app quits and none can start. The app for Linux and Windows has no lock screen yet, so there an account with a passcode counts as locked.
 - **Writes** go through `TelegramWriteBroker` in Telegram. Every write shows a confirmation alert in Telegram with the exact preview, and only Telegram's approval (`TelegramWriteHostAuthority`) can complete it. The host can't confirm anything.
+- **The questions** go through one check in `TelegramLoomApps`: without an open account, or while Telegram is locked, the answer is no without a question, and a yes given after the account changed or Telegram was locked counts as no. The Mac shows an `NSAlert`, the app for Linux and Windows the Loom alert.
 - `plugin.openChat(peerId)` asks Telegram to open a visible chat and bring its window forward.
 
 ## Lifecycle
 
-- **Launch.** From the app menu's **Loom Apps** submenu, or `loom_run_app`. Telegram asks for consent if needed, starts the host, waits for `ready`, sends `hello` and the compiled document. The host sets the Dock icon, opens the window and renders.
+- **Launch.** From the **Loom Apps** submenu, in the app menu on the Mac and in the menu of the tray icon in the other app, or `loom_run_app`. The Windows program has no tray icon yet. Telegram asks for consent if needed, starts the host, waits for `ready`, sends `hello` and the compiled document. The host sets the Dock icon, opens the window and renders.
 - **Live code.** Telegram checks `main.loom` twice a second, recompiles a changed file off the main thread and sends the new document. The host reloads it in place (`LoomView.reload`), so state with the same slots survives. A compile error keeps the old document on screen with a red notice and returns the error to the tool.
 - **Quit.** Closing the window or ⌘Q quits the app. **Loom Apps** or `loom_stop_app` sends `quit` and terminates the process after 2 s. Quitting Telegram, switching accounts or locking Telegram stops every app. If Telegram crashes or is killed, the host reads end-of-file on its pipe and exits.
 - **Crash isolation.** The host shares no memory, files or locks with Telegram. Telegram watches the process: a crash is logged (`crashed (signal 11)`), the app can be started again, and Telegram keeps running.
@@ -61,7 +62,7 @@ Open **Settings → Developer → Loom Developer** and connect a tool ([loom-dev
 
 **Install Chats Glance** in the **Loom Apps** menu installs and runs the demo: the top unread chats, with a click opening the chat in Telegram.
 
-The **Loom Apps** menu appears in Debug builds, once an app exists, or after `defaults write <Telegram bundle id> LoomAppsEnabled -bool YES`.
+The **Loom Apps** menu appears in Debug builds, once an app exists, or after `defaults write <Telegram bundle id> LoomAppsEnabled -bool YES`. The rows come from `TelegramLoomApps.menu` on every system.
 
 ## App Store
 
@@ -73,7 +74,7 @@ The feature is out of App Store builds: the installer is `#if !APP_STORE`, and t
 
 ## What's next
 
-- Per-app Dock names (the wrapper above) and a Loom-drawn consent and write sheet instead of `NSAlert`.
+- Per-app Dock names (the wrapper above) and the Loom alert of Linux and Windows instead of `NSAlert` on the Mac.
 - An app list in Loom Developer instead of the menu, with logs and a stop button.
 - More of the plugin surface where it makes sense: `store.*` with a per-app quota, notifications, `plugin.request` for adding permissions at run time.
 - Share an app: export `manifest.json`, `main.loom` and the icon, and install with the same consent; signing and review if apps ever become public.

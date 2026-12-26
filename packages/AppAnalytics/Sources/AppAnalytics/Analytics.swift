@@ -2,6 +2,35 @@ import Foundation
 import TelegramCore
 import Postbox
 
+public protocol AnalyticsValue {
+    var json: JSON { get }
+}
+
+extension AnalyticsValue where Self: RawRepresentable, RawValue == String {
+    public var json: JSON { .string(rawValue) }
+}
+
+extension String: AnalyticsValue {
+    public var json: JSON { .string(self) }
+}
+
+extension Bool: AnalyticsValue {
+    public var json: JSON { .bool(self) }
+}
+
+extension Int: AnalyticsValue {
+    public var json: JSON { .number(Double(self)) }
+}
+
+public struct AnalyticsEvent {
+    public let name: AnalyticsEventName, params: [String: JSON]
+
+    init(_ name: AnalyticsEventName, _ values: [String: (any AnalyticsValue)?] = [:]) {
+        self.name = name
+        params = values.compactMapValues { $0?.json }
+    }
+}
+
 public final class Analytics {
     public typealias Sink = (_ type: String, _ data: JSON) -> Void
 

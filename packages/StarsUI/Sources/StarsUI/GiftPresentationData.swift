@@ -44,7 +44,7 @@ extension GiftPresentation {
 
     private func detailRecord() -> Value {
         let (mode, analytics) = state.source.screenPresentation, input = state.purpose?.giftDetails, id = context.peerId
-        let restrictsResale = StarsHooks.shared.restrictGiftResaleToStars
+        let restrictsResale = StarGift.UniqueGift.resaleOnlyForStars
         var data: LoomRecord = ["ready": true, "mode": .string(mode), "converted": .bool(state.converted),
             "analytics": .string(analytics.rawValue), "acceptsOnchainGift": .bool(state.acceptsOnchainGift), "isConfirmingOnchainSale": .bool(state.isConfirmingOnchainSale),
             "transactionTitle": .optionalString(state.transaction?.title), "canManageOwner": .bool(state.canManageOwner),
@@ -63,7 +63,7 @@ extension GiftPresentation {
                 "rightStatus": .string(width == nil ? "" : "starGiftNft:status:\(owner.id.toInt64())")]
         } else if let name = state.ownerName {
             table["ownerName"] = .string(name)
-            if state.isTonOwner { table["transferAddress"] = .optionalString(StarsHooks.shared.onchainGiftTransferAddress?(name)) }
+            if state.isTonOwner { table["transferAddress"] = .optionalString(StarsHooks.onchainGiftTransferAddress?(name)) }
         }
         if mode == "upgrade" || mode == "giftUpgrade" {
             var pricing: LoomRecord = [:]
@@ -124,7 +124,7 @@ extension GiftPresentation {
             if data["mode"]?.text == "quickLook" {
                 let listing = gift.usesOnchainSale ? prices.first { $0.currency == .ton } : price
                 data["listing"] = listing.map { ["currency": .string($0.currency == .ton ? "ton" : "stars"), "value": .integer($0.amount.value)] } ?? .null
-                data["allowsListing"] = .bool(!gift.usesOnchainSale && listing != nil && StarsHooks.shared.allowsGiftResaleListing(gift))
+                data["allowsListing"] = .bool(!gift.usesOnchainSale && listing != nil && gift.allowsResaleListing())
                 data["fixedSale"] = .bool(gift.flags.contains(.isFixedSale))
                 data["buyingForSelf"] = .bool(toPeerId == id)
                 header["quickAction"] = .record([

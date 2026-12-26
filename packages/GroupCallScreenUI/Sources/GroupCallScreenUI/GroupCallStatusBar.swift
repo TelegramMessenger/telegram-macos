@@ -7,12 +7,6 @@ import PlatformServices
 import TelegramContext
 import TelegramTheme
 
-private final class GroupCallStatusStrings: LoomEnvironment {
-    func localized(_ key: String) -> String {
-        Localization.translate(key: key, [])
-    }
-}
-
 final class GroupCallStatusBar: LoomRuntimeDelegate {
     private static let document: Document = {
         let source = LoomScreenSource.bundled(id: "calls.groupcall.statusbar", bundle: .module)
@@ -47,7 +41,7 @@ final class GroupCallStatusBar: LoomRuntimeDelegate {
     init(sharedContext: any SharedAccountContextProtocol, pick: @escaping (String) -> Void) {
         self.sharedContext = sharedContext
         self.pick = pick
-        runtime = LoomRuntime(document: Self.document, environment: GroupCallStatusStrings(), trust: .app)
+        runtime = LoomRuntime(document: Self.document, environment: LoomStrings.shared, trust: .app)
         runtime.delegate = self
     }
 
@@ -82,12 +76,12 @@ final class GroupCallStatusBar: LoomRuntimeDelegate {
         let items: [ContextMenuItem] = rows.compactMap { value in
             guard case let .record(row) = value, let title = row["title"]?.asString, let id = row["id"]?.asString,
                   let icon = (row["icon"]?.asString).flatMap(TelegramThemeImage.init) else { return nil }
-            return ContextMenuItem(title, handler: { [weak self] in self?.pick(id) }, image: TelegramThemeHooks.shared.image(icon))
+            return ContextMenuItem(title, handler: { [weak self] in self?.pick(id) }, image: themeImage(icon))
         }
         sharedContext.callStatusBarMenuItems = items.isEmpty ? nil : { items }
     }
 
     private func restoreStatusIcon() {
-        GroupCallScreenUIHooks.shared.forceUpdateStatusBarIconByDockTile(sharedContext)
+        GroupCallScreenUIHooks.forceUpdateStatusBarIconByDockTile(sharedContext)
     }
 }

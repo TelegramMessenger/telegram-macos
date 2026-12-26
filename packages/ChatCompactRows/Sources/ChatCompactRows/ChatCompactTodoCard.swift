@@ -1,7 +1,6 @@
 import LoomCore
 import Foundation
 import ChatCore
-import ChatDrawnRows
 import InputTextView
 import Postbox
 import TelegramContext

@@ -18,7 +18,7 @@ extension LoomAppDataAccountBackend {
         let origin = input.origin(nil, [])
         let held = origin.begin()
         defer { withExtendedLifetime(held) {} }
-        let title = LoomTelegramReadHooks.current.peerDisplayTitle
+        let title = LoomTelegramReadHooks.peerDisplayTitle
         if read == .messageModeration {
             let channel = input.channel
             emit([

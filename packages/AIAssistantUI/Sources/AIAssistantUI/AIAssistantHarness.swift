@@ -18,7 +18,7 @@ extension AIAssistantService {
         } else if let url = Platform.current.workspace.urlForApplication(withBundleIdentifier: harnessBundleIdentifier) {
             Platform.current.workspace.open(url)
         } else {
-            LoomAppUI.toast(L.aiAssistant.settingsControllerDictatorNotInstalled, for: InputDataUIHooks.shared.mainWindow())
+            LoomAppUI.toast(L.aiAssistant.settingsControllerDictatorNotInstalled, for: InputDataUIHooks.mainWindow())
         }
     }
 }

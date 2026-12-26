@@ -20,23 +20,9 @@ final class RichTextPreviewLayout {
         self.inlineHeight = inlineHeight
     }
 
-    private(set) lazy var layout = layoutInstantPageV2(webpage: Self.webpage(page), instantPage: page, boundingWidth: width, horizontalInset: 0, theme: theme)
+    private(set) lazy var layout = layoutInstantPageV2(webpage: TelegramMediaWebpage(page: page), instantPage: page, boundingWidth: width, horizontalInset: 0, theme: theme)
 
     private(set) lazy var height: CGFloat = inlineHeight ?? layout.items.lazy.map { $0.frame.maxY }.max() ?? layout.contentSize.height
-
-    static func webpage(_ page: InstantPage) -> TelegramMediaWebpage {
-        TelegramMediaWebpage(
-            webpageId: MediaId(namespace: 0, id: 0),
-            content: .Loaded(TelegramMediaWebpageLoadedContent(
-                url: "", displayUrl: "", hash: 0, type: nil,
-                websiteName: nil, title: nil, text: nil,
-                embedUrl: nil, embedType: nil, embedSize: nil, duration: nil,
-                author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false,
-                image: nil, file: nil, story: nil, attributes: [],
-                instantPage: page
-            ))
-        )
-    }
 }
 
 struct RichTextPreviewLayoutCache<Key: Equatable> {
@@ -53,7 +39,7 @@ struct RichTextPreviewLayoutCache<Key: Equatable> {
         let page = page()
         let pageTheme = ChatInstantPageTheme.buildInstantPageTheme(for: theme, isIncoming: true, isBubbled: false)
         if measurer == nil {
-            measurer = InstantPageInlineHooks.shared.makeSurface(account)
+            measurer = InstantPageInlineHooks.makeSurface(account)
         }
         let preview = RichTextPreviewLayout(width: width, theme: pageTheme, page: page, inlineHeight: measurer?.update(page: page, theme: pageTheme, width: width))
         cached = (key, appearance, preview)
@@ -84,7 +70,7 @@ final class RichTextPreviewControl: LoomHostedControl {
         self.key = key
         self.previewLayout = previewLayout
         if inline {
-            guard let surface = InstantPageInlineHooks.shared.makeSurface(context) else { return nil }
+            guard let surface = InstantPageInlineHooks.makeSurface(context) else { return nil }
             self.surface = .inline(surface)
             super.init(surface.view)
         } else {

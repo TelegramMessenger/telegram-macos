@@ -1,6 +1,5 @@
 import ChatCompactRows
 import ChatCore; import FeatureNavigation
-import ChatDrawnRows
 import ChatMessageContent
 import CurrencyFormat
 import InAppSettings
@@ -550,7 +549,7 @@ enum ChatLoomDrawnStickerActions {
             case dartSymbol: text = L.chat.emojiDartResultNew
             default: text = L.chat.emojiDefResultNew(dice.emoji)
             }
-            LoomTooltip.show(at: .init(view: anchor.view, rect: anchor.rect), text: text, openLink: LinkHooks.shared.openLink,
+            LoomTooltip.show(at: .init(view: anchor.view, rect: anchor.rect), text: text, openLink: LinkHooks.openLink,
                     button: (L.chat.emojiSend, { [weak interaction] in interaction?.sendPlainText(dice.emoji) }),
                     offset: NSMakePoint(0, -30))
         }

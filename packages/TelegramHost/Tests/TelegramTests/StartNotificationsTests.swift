@@ -1,3 +1,4 @@
+import AccountTestSupport
 import AppWiring
 import Foundation
 import LoomSignalBridge
@@ -36,9 +37,7 @@ final class StartNotificationsTests: XCTestCase {
         let previous = Platform.current, workspace = LockedWorkspace(), folder = FileManager.default.temporaryDirectory.appendingPathComponent("start-notifications-" + UUID().uuidString)
         Platform.install(Platform.headless(workspace: workspace))
         defer { Platform.install(previous) }
-        initializeAccountManagement()
-        let manager = AccountManager<TelegramAccountManagerTypes>(basePath: folder.path, isTemporary: true, isReadOnly: false, useCaches: false, removeDatabaseOnError: true,
-                                                                  accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
+        let manager = OfflineAccount.manager(at: folder.path, folder: nil, isTemporary: true, useCaches: false)
         let shared = AppShared(accountManager: manager)
         shared.lock.start(AppLock.Host(windows: { [] }, hideContent: { _ in }, erase: { false }))
         var states: [Bool] = []

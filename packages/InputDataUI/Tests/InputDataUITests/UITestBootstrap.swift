@@ -34,13 +34,7 @@ enum UITestBootstrap {
             _ = image.setName(name)
             retained.append(image)
         }
-        let image: (TelegramThemeImage) -> LoomImage = { LoomImage(TestImages.theme($0)) }
-        #else
-        let image: (TelegramThemeImage) -> LoomImage = { _ in LoomImage(pixels(16, 16), size: CGSize(width: 16, height: 16)) }
         #endif
-        TelegramThemeHooks.install(TelegramThemeHooks(
-            image: image,
-            liteMode: { .standart }))
         let telegramTheme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
         telegramUpdateTheme(telegramTheme, window: nil, animated: false)
     }()
@@ -133,10 +127,6 @@ enum TestImages {
         return image.representations.isEmpty ? nil : image
     }
     static func named(_ name: String) -> NSImage { index[key(name)].flatMap(load) ?? stub(name) }
-    static func theme(_ value: TelegramThemeImage) -> NSImage {
-        let name = key(String(describing: value))
-        return (index[name] ?? index[name + "color"]).flatMap(load) ?? stub(name)
-    }
     static func stub(_ name: String) -> NSImage {
         let hash = name.unicodeScalars.reduce(5381) { ($0 &* 33) &+ Int($1.value) }, offset = CGFloat((hash & 0x7fffffff) % 12)
         return NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in

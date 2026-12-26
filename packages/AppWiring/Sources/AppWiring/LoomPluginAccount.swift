@@ -1,3 +1,4 @@
+import ChatModeTypes
 import Foundation
 import HiddenChats
 import ImageDecodeXPC
@@ -168,9 +169,10 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
             }
             let peerId = PeerId(namespace: ._internalFromInt32Value(message.peer.namespace), id: ._internalFromInt64Value(message.peer.id))
             let messageId = MessageId(peerId: peerId, namespace: message.namespace, id: message.id)
-            signal = account.postbox.transaction { $0.getMessage(messageId) }
-                |> mapToSignal { message -> Signal<LoomPixelImage?, NoError> in
-                    guard let message, !message.containsSecretMedia, !message.isCopyProtected(),
+            signal = account.postbox.transaction { $0.getMessage(messageId).map { [$0] } ?? [] }
+                |> mapToSignal(context.engine.markingCopyProtected)
+                |> mapToSignal { messages -> Signal<LoomPixelImage?, NoError> in
+                    guard let message = messages.first, !message.containsSecretMedia, !message.isCopyProtected(),
                           let photo = message.media.first(where: { $0 is TelegramMediaImage }) as? TelegramMediaImage else { return .single(nil) }
                     return Self.cachedThumbnail(account, representations: photo.representations, inline: photo.immediateThumbnailData, maxPixelSize: maxPixelSize)
                 }
@@ -299,45 +301,45 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
         guard observing != observingMessages else { return }
         observingMessages = observing
         guard observing, let context else { messagesDisposable.set(nil); return }
-        let subscriptions = DisposableSet()
-        subscriptions.add((context.account.stateManager.notificationMessages |> deliverOnMainQueue).start(next: { [weak self] batches in
+        let subscriptions = DisposableSet(), engine = context.engine
+        subscriptions.add((Self.incomingMessages(engine) |> deliverOnMainQueue).start(next: { [weak self] messages in
             guard let self else { return }
-            for (messages, _, _, _) in batches.prefix(16) {
-                for message in messages.prefix(32) where message.flags.contains(.Incoming) && self.canDispatch(message) {
-                    guard !self.recentMessages.contains(message.id) else { continue }
-                    self.recentMessages.append(message.id)
-                    if self.recentMessages.count > 128 { self.recentMessages.removeFirst() }
-                    let peer = TelegramLoomPlugins.pluginPeer(message.id.peerId)
-                    let id = TelegramLoomPlugins.pluginMessage(message.id).id
-                    let mention = message.attributes.contains { $0 is ConsumablePersonalMentionMessageAttribute }
-                    let reply = message.attributes.contains { $0 is ReplyMessageAttribute }
-                    let hasMedia = !message.media.isEmpty
-                    let timestamp = Int(message.timestamp)
-                    let chatKind: String?
-                    if let user = message.peers[message.id.peerId] as? TelegramUser {
-                        chatKind = user.botInfo == nil ? "user" : "bot"
-                    } else if let channel = message.peers[message.id.peerId] as? TelegramChannel {
-                        if case .broadcast = channel.info { chatKind = "channel" } else { chatKind = "group" }
-                    } else {
-                        chatKind = message.peers[message.id.peerId] is TelegramGroup ? "group" : nil
-                    }
-                    let payload = TelegramEventRecords.newMessage(
-                        timestamp: timestamp, peerId: peer.id, messageId: id, message: project(message),
-                        threadId: message.threadId.map { .string(String($0)) } ?? .null,
-                        isMention: mention, isReply: reply, hasMedia: hasMedia
-                    )
-                    self.runtime.dispatchEvent(TelegramEvent(
-                        kind: .newMessage, timestamp: timestamp, peerId: TelegramReadPeerID(peer.id),
-                        messageId: TelegramReadMessageID(id), payload: payload,
-                        metadata: TelegramEventMetadata(isMention: mention, isReply: reply, hasMedia: hasMedia,
-                                                        chatKind: chatKind, text: message.text)
-                    ))
+            for message in messages where self.canDispatch(message) {
+                guard !self.recentMessages.contains(message.id) else { continue }
+                self.recentMessages.append(message.id)
+                if self.recentMessages.count > 128 { self.recentMessages.removeFirst() }
+                let peer = TelegramLoomPlugins.pluginPeer(message.id.peerId)
+                let id = TelegramLoomPlugins.pluginMessage(message.id).id
+                let mention = message.attributes.contains { $0 is ConsumablePersonalMentionMessageAttribute }
+                let reply = message.attributes.contains { $0 is ReplyMessageAttribute }
+                let hasMedia = !message.media.isEmpty
+                let timestamp = Int(message.timestamp)
+                let chatKind: String?
+                if let user = message.peers[message.id.peerId] as? TelegramUser {
+                    chatKind = user.botInfo == nil ? "user" : "bot"
+                } else if let channel = message.peers[message.id.peerId] as? TelegramChannel {
+                    if case .broadcast = channel.info { chatKind = "channel" } else { chatKind = "group" }
+                } else {
+                    chatKind = message.peers[message.id.peerId] is TelegramGroup ? "group" : nil
                 }
+                let payload = TelegramEventRecords.newMessage(
+                    timestamp: timestamp, peerId: peer.id, messageId: id, message: project(message),
+                    threadId: message.threadId.map { .string(String($0)) } ?? .null,
+                    isMention: mention, isReply: reply, hasMedia: hasMedia
+                )
+                self.runtime.dispatchEvent(TelegramEvent(
+                    kind: .newMessage, timestamp: timestamp, peerId: TelegramReadPeerID(peer.id),
+                    messageId: TelegramReadMessageID(id), payload: payload,
+                    metadata: TelegramEventMetadata(isMention: mention, isReply: reply, hasMedia: hasMedia,
+                                                    chatKind: chatKind, text: message.text)
+                ))
             }
         }))
-        subscriptions.add((context.account.stateManager.reactionNotifications |> deliverOnMainQueue).start(next: { [weak self] events in
+        subscriptions.add((context.account.stateManager.reactionNotifications |> mapToQueue { events in
+            engine.markingCopyProtected(events.prefix(64).map(\.2)) |> map { Array(zip(events, $0)) }
+        } |> deliverOnMainQueue).start(next: { [weak self] events in
             guard let self else { return }
-            for (actor, reaction, message, time) in events.prefix(64) where self.canDispatch(message) {
+            for ((actor, reaction, _, time), message) in events where self.canDispatch(message) {
                 let peer = telegramReadPeerKey(message.id.peerId)
                 let id = TelegramLoomPlugins.pluginMessage(message.id).id
                 let timestamp = Int(time)
@@ -391,19 +393,23 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
             }
             ringing = current
         }))
-        subscriptions.add((context.account.stateManager.notificationMessages |> deliverOnMainQueue).start(next: { [weak self] batches in
+        subscriptions.add((Self.incomingMessages(context.engine) |> deliverOnMainQueue).start(next: { [weak self] messages in
             guard let self else { return }
-            for (messages, _, _, _) in batches.prefix(16) {
-                for message in messages.prefix(32) where message.flags.contains(.Incoming) && self.canDispatch(message) {
-                    guard let action = message.media.first as? TelegramMediaAction,
-                          case let .phoneCall(callId, .missed?, _, isVideo) = action.action,
-                          missed.insert(callId).inserted else { continue }
-                    self.runtime.dispatchEvent(.incomingCall(timestamp: Int(message.timestamp),
-                        peerId: telegramReadPeerKey(message.id.peerId), callId: String(callId), state: "missed", isVideo: isVideo))
-                }
+            for message in messages where self.canDispatch(message) {
+                guard let action = message.media.first as? TelegramMediaAction,
+                      case let .phoneCall(callId, .missed?, _, isVideo) = action.action,
+                      missed.insert(callId).inserted else { continue }
+                self.runtime.dispatchEvent(.incomingCall(timestamp: Int(message.timestamp),
+                    peerId: telegramReadPeerKey(message.id.peerId), callId: String(callId), state: "missed", isVideo: isVideo))
             }
         }))
         callsDisposable.set(subscriptions)
+    }
+
+    private static func incomingMessages(_ engine: TelegramEngine) -> Signal<[Message], NoError> {
+        engine.account.stateManager.notificationMessages |> mapToQueue { batches in
+            engine.markingCopyProtected(batches.prefix(16).flatMap { $0.0.prefix(32).filter { $0.flags.contains(.Incoming) } })
+        }
     }
 
     func canDispatch(_ message: Message) -> Bool {

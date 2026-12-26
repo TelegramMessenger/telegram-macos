@@ -41,7 +41,7 @@ extension StoryInputBar {
             }
         }
         textView.context = arguments?.context
-        textView.inputTheme = .init(quote: .init(foreground: colors, icon: PlatformImage(TelegramThemeHooks.shared.image(.iconQuote)), collapse: PlatformImage(TelegramThemeHooks.shared.image(.iconQuoteCollapse)), expand: PlatformImage(TelegramThemeHooks.shared.image(.iconQuoteExpand))), indicatorColor: darkAppearance.inputTheme.indicatorColor, backgroundColor: darkAppearance.inputTheme.backgroundColor, selectingColor: darkAppearance.inputTheme.selectingColor, textColor: darkAppearance.inputTheme.textColor, accentColor: darkAppearance.inputTheme.accentColor, grayTextColor: darkAppearance.inputTheme.grayTextColor, fontSize: darkAppearance.inputTheme.fontSize)
+        textView.inputTheme = .init(quote: .init(foreground: colors, icon: PlatformImage(themeImage(.iconQuote)), collapse: PlatformImage(themeImage(.iconQuoteCollapse)), expand: PlatformImage(themeImage(.iconQuoteExpand))), indicatorColor: darkAppearance.inputTheme.indicatorColor, backgroundColor: darkAppearance.inputTheme.backgroundColor, selectingColor: darkAppearance.inputTheme.selectingColor, textColor: darkAppearance.inputTheme.textColor, accentColor: darkAppearance.inputTheme.accentColor, grayTextColor: darkAppearance.inputTheme.grayTextColor, fontSize: darkAppearance.inputTheme.fontSize)
         self.updateInputState(animated: true)
         
         if let input = arguments?.interaction.presentation.findInput(groupId) {

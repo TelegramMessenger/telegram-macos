@@ -191,9 +191,33 @@ typedef struct {
     int32_t rotation;
 } CallEngineFilm;
 
+CALL_ENGINE_ENUM(CallEngineDecoderStep) {
+    CallEngineDecoderOpen,
+    CallEngineDecoderAsk,
+    CallEngineDecoderClose
+};
+
+CALL_ENGINE_ENUM(CallEngineDecoderKind) {
+    CallEngineDecoderAudio = 1,
+    CallEngineDecoderVideo
+};
+
+typedef struct {
+    CallEngineDecoderStep step;
+    CallEngineDecoderKind kind;
+    size_t byteCount;
+} CallEngineDecoderMessage;
+
 CALL_ENGINE_API void call_engine_set_wake(void (*_Nonnull wake)(CallEngineID));
 CALL_ENGINE_API void call_engine_set_log(void (*_Nonnull log)(const char *_Nonnull));
 CALL_ENGINE_API void call_engine_prepare_to_quit(void);
+
+CALL_ENGINE_API void call_engine_decode_here(void);
+CALL_ENGINE_API bool call_engine_next_decoder_message(CallEngineID decoder, CallEngineDecoderMessage *_Nonnull message);
+CALL_ENGINE_API size_t call_engine_decoder_message_bytes(CallEngineID decoder, uint8_t *_Nonnull bytes, size_t capacity);
+CALL_ENGINE_API void call_engine_decoder_answer(CallEngineID decoder, const uint8_t *_Nonnull bytes, size_t count);
+CALL_ENGINE_API void call_engine_decoder_ended(CallEngineID decoder);
+
 CALL_ENGINE_API size_t call_engine_version_count(void);
 CALL_ENGINE_API const char *_Nonnull call_engine_version(size_t index);
 

@@ -26,17 +26,6 @@ private final class ScriptedPanels: PlatformFilePanels {
     }
 }
 
-private final class Window: PlatformWindow {
-    let frame = CGRect.zero, isKeyWindow = true, canBecomeKey = true, windowNumber = 1, backingScaleFactor: CGFloat = 1
-    let visibleScreenFrame: CGRect? = nil, contentHost: PlatformHost? = nil, pointerLocation = CGPoint.zero, isExposed = true
-    func hasFocus(in _: PlatformHost) -> Bool { false }
-    func orderFrontRegardless() {}
-    func setCaptureExclusion(_: CGRect?) -> Bool { true }
-    func convertToScreen(_ rect: CGRect) -> CGRect { rect }
-    func convertFromScreen(_ rect: CGRect) -> CGRect { rect }
-    func host(at _: CGPoint) -> PlatformHost? { nil }
-}
-
 final class FilePanelsTests: XCTestCase {
     private let panels = ScriptedPanels(), previous = Platform.current
     private let presentToast = LoomToast.presentProvider
@@ -67,7 +56,7 @@ final class FilePanelsTests: XCTestCase {
     }
 
     func testOnlyFilesOfTheOfferedKindsAreHandedOn() {
-        let window = Window()
+        let window = HeadlessWindow()
         panels.answer = folder.appendingPathComponent("photo.PNG")
         XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(with: ["png"], allowMultiple: false, for: window, appearance: .light, completion: $0) }, [[folder.appendingPathComponent("photo.PNG").path]])
         XCTAssertEqual(panels.opened?.allowsMultipleSelection, false)
@@ -78,7 +67,7 @@ final class FilePanelsTests: XCTestCase {
     }
 
     func testAJFIFPictureIsOfferedWhereItGoesOutAsAPhoto() {
-        let window = Window(), known = ["png", "jpg", "jpeg", "tiff", "heic"], films = ["mp4", "mov", "avi", "gif", "m4v"]
+        let window = HeadlessWindow(), known = ["png", "jpg", "jpeg", "tiff", "heic"], films = ["mp4", "mov", "avi", "gif", "m4v"]
         panels.answer = folder.appendingPathComponent("photo.JFIF")
         for (types, chosen) in [([:], []), (["jfif": "image/jpeg"], [folder.appendingPathComponent("photo.JFIF").path])] {
             panels.types = types
@@ -92,7 +81,7 @@ final class FilePanelsTests: XCTestCase {
     }
 
     func testSavingReplacesTheChosenFileAndAFailedCopyKeepsIt() throws {
-        let window = Window()
+        let window = HeadlessWindow()
         let source = folder.appendingPathComponent("source"), chosen = folder.appendingPathComponent("chosen.txt")
         try Data("new".utf8).write(to: source)
         try Data("old".utf8).write(to: chosen)
@@ -110,7 +99,7 @@ final class FilePanelsTests: XCTestCase {
     }
 
     func testAFolderIsHandedOnOnlyWhereFoldersCanBeChosen() throws {
-        let window = Window(), album = folder.appendingPathComponent("album")
+        let window = HeadlessWindow(), album = folder.appendingPathComponent("album")
         try FileManager.default.createDirectory(at: album, withIntermediateDirectories: true)
         panels.answer = album
         XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(with: ["png"], canChooseDirectories: true, for: window, appearance: .light, completion: $0) }, [[album.path]])
@@ -118,7 +107,7 @@ final class FilePanelsTests: XCTestCase {
     }
 
     func testPickingAFolderAsksForFoldersOnlyAndACancelReportsNothing() {
-        let window = Window()
+        let window = HeadlessWindow()
         var picked: [String] = []
         panels.answer = folder
         FeatureFilePanelsHooks.selectFolder(for: window) { picked.append($0) }
@@ -133,7 +122,7 @@ final class FilePanelsTests: XCTestCase {
     }
 
     func testAPanelThatFailsIsAnnouncedOnceInItsWindowAndACancelIsNot() {
-        let window = Window()
+        let window = HeadlessWindow()
         func open() -> [[String]?] { result { FeatureFilePanelsHooks.filePanel(for: window, appearance: .light, cancelled: { XCTFail("a failure is no cancel") }, completion: $0) } }
         panels.fails = true
         XCTAssertEqual(open(), [nil])
@@ -156,13 +145,13 @@ final class FilePanelsTests: XCTestCase {
 
     func testAPlatformWithoutAFileDialogSaysThatItFailed() {
         Platform.install(Platform.headless())
-        XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(for: Window(), appearance: .light, completion: $0) }, [nil])
+        XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(for: HeadlessWindow(), appearance: .light, completion: $0) }, [nil])
         settle()
         XCTAssertEqual(notices.count, 1)
     }
 
     func testSavingAFileOverItselfSucceedsAndACancelReportsNothing() throws {
-        let window = Window(), file = folder.appendingPathComponent("note.txt")
+        let window = HeadlessWindow(), file = folder.appendingPathComponent("note.txt")
         try Data("kept".utf8).write(to: file)
         var saved: [String] = []
         panels.answer = file
@@ -181,7 +170,7 @@ final class FilePanelsTests: XCTestCase {
         defer { FeatureFilePanelsHooks.showSavedPathSuccess = previous }
         var announced: [String] = []
         FeatureFilePanelsHooks.showSavedPathSuccess = { announced.append($0) }
-        let window = Window(), source = folder.appendingPathComponent("source"), chosen = folder.appendingPathComponent("chosen.jpg")
+        let window = HeadlessWindow(), source = folder.appendingPathComponent("source"), chosen = folder.appendingPathComponent("chosen.jpg")
         try Data("picture".utf8).write(to: source)
         panels.answer = chosen
         XCTAssertEqual(result { FeatureFilePanelsHooks.savePanel(file: folder.path + "/missing", ext: "jpg", for: window, completion: $0) }, [nil])
@@ -195,6 +184,6 @@ final class FilePanelsTests: XCTestCase {
 
     func testAPanelDroppedWithoutAnAnswerStillAnswers() {
         panels.silent = true
-        XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(for: Window(), appearance: .light, completion: $0) }, [nil])
+        XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(for: HeadlessWindow(), appearance: .light, completion: $0) }, [nil])
     }
 }

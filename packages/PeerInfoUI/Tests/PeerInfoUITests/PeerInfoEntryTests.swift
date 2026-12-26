@@ -115,7 +115,7 @@ final class PeerInfoEntryTests: XCTestCase {
     }
 
     func testPeerEntriesMapToPageSlotsAndWireHeaderEffectsAndNoteField() throws {
-        InputDataUIHooks.install(.init(mainWindow: { fatalError() }))
+        InputDataUIHooks.install(mainWindow: { fatalError() })
         UITestBootstrap.install()
         try withPostbox { postbox in
             let accountId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
@@ -226,7 +226,7 @@ final class PeerInfoEntryTests: XCTestCase {
     }
 
     func testTheMuteButtonOfAProfileAsksTheRuleForTheChatAndForTheTopic() throws {
-        InputDataUIHooks.install(.init(mainWindow: { fatalError() }))
+        InputDataUIHooks.install(mainWindow: { fatalError() })
         UITestBootstrap.install()
         try withPostbox { postbox in
             let now: Int32 = 1_800_000_000

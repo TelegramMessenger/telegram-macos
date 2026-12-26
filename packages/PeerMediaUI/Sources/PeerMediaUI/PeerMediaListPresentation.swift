@@ -232,7 +232,7 @@ final class PeerMediaListPresentation {
 
     private func linkRow(_ message: Message, id: String, interface: ChatInteraction) -> [String: Value] {
         var fields = SharedMediaRow.link.fields(message, message.anyMedia, webURL: { url in
-            guard case let .external(address, _) = self.chatLink(url, interface: interface).chatHistoryInAppLink,
+            guard case let .external(address, _) = self.chatLink(url, interface: interface),
                   let web = URL(string: address), ["http", "https"].contains(web.scheme?.lowercased() ?? ""), web.host != nil else { return nil }
             return address
         })
@@ -253,26 +253,19 @@ final class PeerMediaListPresentation {
         return fields
     }
 
-    func chatLink(_ url: String, interface: ChatInteraction) -> ChatHistoryInAppLinkValue {
-        ChatHistoryLink.inApp(
-            for: url as NSString,
-            context: context,
-            peerId: interface.peerId,
-            openInfo: interface.openInfo,
-            applyProxy: interface.applyProxy,
-            confirm: false
-        )
+    func chatLink(_ url: String, interface: ChatInteraction) -> inAppLink {
+        inApp(for: url as NSString, context: context, peerId: interface.peerId, openInfo: interface.openInfo, applyProxy: interface.applyProxy)
     }
 
-    private func previewLinks(in text: String, interface: ChatInteraction) -> [(entity: MessageTextEntity, url: String, link: ChatHistoryInAppLinkValue)] {
+    private func previewLinks(in text: String, interface: ChatInteraction) -> [(entity: MessageTextEntity, url: String, link: inAppLink)] {
         detectedTextLinks(in: text).map { match in
-            let link = ChatHistoryLink.inApp(for: match.text as NSString, context: context, openInfo: interface.openInfo)
+            let link = inApp(for: match.text as NSString, context: context, openInfo: interface.openInfo)
             let entity = MessageTextEntity(range: match.range.location ..< NSMaxRange(match.range), type: .TextUrl(url: link.link))
             return (entity, link.link, link)
         }
     }
 
-    func previewLink(_ url: String, message: Message, interface: ChatInteraction) -> ChatHistoryInAppLinkValue? {
+    func previewLink(_ url: String, message: Message, interface: ChatInteraction) -> inAppLink? {
         guard let webpage = message.anyMedia as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content,
               let subtitle = content.text else { return nil }
         return previewLinks(in: subtitle, interface: interface).first { $0.url == url }?.link
@@ -395,7 +388,7 @@ struct PeerMediaListChromeCache {
             "unselectedImage": .string(storeIcon("unselected", unselectedImage)),
         ]
         if kind == "music", let profile {
-            let note = TelegramThemeHooks.shared.image(.iconMusicPlayerSmallAlbumArtPlaceholder)
+            let note = themeImage(.iconMusicPlayerSmallAlbumArtPlaceholder)
             if let image = note.cgImage {
                 baseRecord["note"] = .string(storeIcon("note", image))
                 baseRecord["noteWidth"] = .double(note.size.width)

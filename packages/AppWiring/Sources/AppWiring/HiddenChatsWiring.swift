@@ -64,7 +64,6 @@ public final class HiddenChatsCoordinator {
         self.showEmptyPage = showEmptyPage
         self.closeWindows = closeWindows
         HiddenChatsStorage.accountManager = accountManager
-        installHiddenSpaceBackend()
         HiddenChatsEntry.shared.configure(directory: URL(fileURLWithPath: rootPath).appendingPathComponent("hidden-space", isDirectory: true))
         HiddenChatsEntry.shared.enter = { [weak self] account, slot, origin in
             self?.enter(account: account, slot: slot, origin: origin)

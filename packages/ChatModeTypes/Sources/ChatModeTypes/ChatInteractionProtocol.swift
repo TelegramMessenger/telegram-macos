@@ -5,6 +5,11 @@ import Postbox
 import TelegramContext
 import TelegramUtils
 
+public protocol ChatEntertainmentPanel: AnyObject {
+    func update(with chatInteraction: any ChatInteractionProtocol)
+    func prepareForPresentation()
+}
+
 public struct ChatStickerPresentation {
     public let restriction: String?
     public let canSchedule: Bool

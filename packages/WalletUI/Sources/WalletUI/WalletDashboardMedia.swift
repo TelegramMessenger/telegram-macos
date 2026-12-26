@@ -13,6 +13,7 @@ import AppAnalytics
 import LoomCore
 import LoomUI
 import LoomTelegram
+import TelegramEngineBackend
 
 @available(macOS 10.15, *)
 public final class WalletHomeLoomSession: LoomBoundLibrary {
@@ -25,15 +26,15 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     let avatars: any FeaturePeerAvatarSource
     weak var modal: LoomScreenModal?
     private weak var screen: LoomScreenController?
-    private let flights = WalletPendingTransferAnimation()
-    public private(set) var historyRevision = 0
+    let flights = WalletPendingTransferAnimation()
+    private(set) var historyRevision = 0
 
     private let actionsDisposable = DisposableSet()
     private let waltBalanceDisposable = MetaDisposable()
     private let signingAccessDisposable = MetaDisposable()
     private let restoreAuthorization: WalletFlowAuthorization
-    public let page = MetaDisposable()
-    public var refresh: ((Bool) -> Void)?
+    let page = MetaDisposable()
+    var refresh: ((Bool) -> Void)?
     private var balanceURL: String?
 
     private(set) var state: WalletHomeState
@@ -68,7 +69,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
             return PremiumScene("diamond", document: "diamond", element: element, environment: loomUI, account: context)
         }
         images.register("theme:GiftRibbon") { _, _, _, deliver in
-            deliver(TelegramThemeHooks.shared.image(.giftRibbon).precomposed(), true)
+            deliver(themeImage(.giftRibbon).precomposed(), true)
             return nil
         }
         WalletCollectibleImages.register(images, context: context, item: { [weak self] address in
@@ -99,15 +100,15 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
 
     }
 
-    public func configure(_ config: WalletConfiguration) {
+    func configure(_ config: WalletConfiguration) {
         collectables.updateConfiguration(config)
     }
 
-    public func setAccount(_ peer: EnginePeer?) {
+    func setAccount(_ peer: EnginePeer?) {
         update { $0.accountName = peer.map { $0._asPeer().displayTitle } ?? "" }
     }
 
-    public func setBalanceURL(_ url: String?, available: Bool) {
+    func setBalanceURL(_ url: String?, available: Bool) {
         balanceURL = url
         if available, let url { openPendingWaltBalanceUrl(url) }
     }
@@ -144,7 +145,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         }
     }
 
-    public func subscribe(_ update: @escaping () -> Void) -> () -> Void {
+    func subscribe(_ update: @escaping () -> Void) -> () -> Void {
         media.grid.update(state.walletState?.collectibles.items ?? [])
         return publisher.subscribe(initial: .null) { _ in update() }
     }
@@ -164,7 +165,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         }
     }
 
-    public func attach(_ call: LoomCall) {
+    func attach(_ call: LoomCall) {
         if screen == nil { screen = call.walletScreen }
         if let view = call.origin as? LoomView {
             gramTip.attach(view)
@@ -173,7 +174,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         }
     }
 
-    public func receive(_ walletState: WalletContext.State) {
+    func receive(_ walletState: WalletContext.State) {
         let previousWalletState = state.walletState
         if walletState.collectibles.items != previousWalletState?.collectibles.items {
             let known = Set(previousWalletState?.collectibles.items.map(\.address) ?? [])
@@ -225,11 +226,11 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         gramTip.visibilityChanged(false)
     }
 
-    public func showCard(_ balance: Int64?) {
+    func showCard(_ balance: Int64?) {
         media.cardSession.show(balance: balance, fiatRates: state.walletState.map(walletFiatRates) ?? .null, name: state.accountName, address: state.walletState?.walletAddress ?? "")
     }
 
-    public func tabChanged() {
+    func tabChanged() {
         media.grid.refreshVisibility()
         DispatchQueue.main.async { [weak self] in
             self?.flights.track()
@@ -265,7 +266,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
             guard let self, !self.invalidated else { return false }
             let walletState = self.walletContext.stateValue
             let transaction = walletState.transactions.items.first { $0.presentationId == id }
-            let record = transaction.flatMap { self.flightRecord?($0) } ?? .null
+            let record = transaction.map { ["history": .bool($0.isVisibleInWalletHistory), "status": LoomAppDataAccountBackend.walletStatus($0)] as Value } ?? .null
             guard let screen = self.screen, screen.handle("askTransferFlies", [record, .bool(source.map { $0.window == nil } ?? false)]),
                   screen.loomView?.runtime.value(of: "transferFliesAnswer")?.isTruthy == true else { return false }
             if self.state.walletState != walletState { self.receive(walletState) }
@@ -367,19 +368,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         })
     }
 
-    public func openAccountProtection() {
-        openWalletSettingsPage("settings.twostep", context: context)
-    }
-
-    public func openEarnings() {
-        context.showStars(currency: .ton)
-    }
-
-    public func openSettings() {
-        LoomScreens.present("wallet.settings", context: context, native: ["wallet": walletContext])
-    }
-
-    public func openWaltBalance(_ request: Signal<String?, NoError>) {
+    func openWaltBalance(_ request: Signal<String?, NoError>) {
         let window = context.window
         if let url = balanceURL {
             if let navigate = walletOnrampNavigation(context, url) {
@@ -408,10 +397,6 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         }
     }
 
-    public func openPasscode() {
-        openWalletSettingsPage("settings.passcode_settings", context: context, state: ["installsForWallet": .bool(true)])
-    }
-
     static func transaction(in transactions: [WalletContext.Transaction], presentationId: String, at index: Int?) -> WalletContext.Transaction? {
         if let index, transactions.indices.contains(index), transactions[index].presentationId == presentationId {
             return transactions[index]
@@ -429,36 +414,14 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         }
     }
 
-    public var flightRecord: ((WalletContext.Transaction) -> Value)?
-    public var dashboardState: (String, Bool, String, ObjectIdentifier) {
-        (state.accountName, state.isResolvingSigningAccess, state.pendingControl, ObjectIdentifier(appAppearance.language))
-    }
-    public func visibleTransaction(_ tx: WalletContext.Transaction) -> WalletContext.Transaction {
-        walletTransactionHidingPeer(tx, visibility: state.hiddenChats)
-    }
-    public func title(_ peer: EnginePeer) -> String {
-        peer._asPeer().displayTitle
-    }
-
-    private static func morphSource(_ id: String, call: LoomCall) -> LoomModalSource? {
+    func morphSource(_ id: String, call: LoomCall) -> LoomModalSource? {
         guard let view = call.origin as? LoomView else { return nil }
         return .element(id, in: view)
     }
 
-    public func hide(_ ids: [String]) { collectables.hide(Set(ids)) }
-    public func endTransfer(_ id: String) { flights.end(id) }
-    public func showNotice(_ kind: String) { showWalletNotice(kind, context: context, for: context.window) }
-    public func receiveFunds(_ call: LoomCall) { openReceive(Self.morphSource("actionReceive", call: call)) }
-    public func sendFunds(_ call: LoomCall) { send(Self.morphSource("actionSend", call: call)) }
-    public func restoreSend(_ call: LoomCall) {
-        let source = Self.morphSource("actionSend", call: call)
+    func restoreSend(_ call: LoomCall) {
+        let source = morphSource("actionSend", call: call)
         enterPhrase { [weak self] in self?.presentSend(source) }
-    }
-    public func stake(_ mode: String, amount: Value, closesAt: Value, source: String?, call: LoomCall) {
-        openStaking(mode: mode, amount: amount, closesAt: closesAt, morphSource: source.flatMap { Self.morphSource($0, call: call) })
-    }
-    public func transaction(_ id: String, source: String?, index: Int?, call: LoomCall) {
-        openTransaction(id, at: index, morphSource: source.flatMap { Self.morphSource($0, call: call) })
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {

@@ -121,12 +121,4 @@ public struct CaptionResampler {
         }
         return lanes.sum() + pending[front] * centerWeight
     }
-
-    public static func rms(_ samples: [Float]) -> Float {
-        guard !samples.isEmpty else {
-            return 0
-        }
-        let energy = samples.reduce(0.0) { $0 + Double($1) * Double($1) }
-        return Float((energy / Double(samples.count)).squareRoot())
-    }
 }

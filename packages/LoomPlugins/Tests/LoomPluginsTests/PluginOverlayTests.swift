@@ -7,24 +7,8 @@ import LoomCore
 import XCTest
 @testable import LoomPlugins
 
-final class PluginOverlayTests: XCTestCase {
+final class PluginOverlayTests: PluginOverlayTestCase {
     private typealias JSON = [String: Any]
-    private let pluginID = "org.example.overlay"
-
-    private static let snow = """
-    state context = [:]
-    ZStack {
-        Particles(birthRate: 6, lifetime: 12, velocity: 40, direction: 90, color: "#ffffff", image: "snowflake", size: 16, y: 0, height: 0, shape: "line").fillWidth().fillHeight().id("flakes")
-        Rectangle().fillWidth().fillHeight().shader("shimmer", animated: true).opacity(0.2)
-    }.fillWidth().fillHeight()
-    """
-
-    private func files(_ source: String, entries: [JSON]? = nil, grants: [String] = ["ui.overlay"], version: String = "1.0.0") throws -> [String: Data] {
-        try pluginFixtureFiles(id: pluginID, name: "Overlay", source: source, version: version,
-                               permissions: pluginFixturePermissions(grants, required: true),
-                               entries: entries ?? [["id": "snow", "point": "overlay", "document": "main", "title": "Snow", "target": "screen:audio.profileplayer"]])
-    }
-
     private func refusal(_ source: String) -> String? {
         do {
             _ = try LoomPluginPackage(files: files(source))

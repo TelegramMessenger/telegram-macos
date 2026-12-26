@@ -34,16 +34,15 @@ final class WebappBrowserTests: WebPageTestCase {
     override func setUp() {
         super.setUp()
         var start: () -> Void = {}
-        var hooks = makeHooks()
-        hooks.browser = { [unowned self] _, tabs, found, begin in
+        installPage()
+        BrowserHooks.browser = { [unowned self] _, tabs, found, begin in
             (sources, start) = (["webApps.tabs": tabs, "webApps.findResult": found], begin)
             return ("browser", {})
         }
-        hooks.linkAuthorization = { _, _ in (key: "login", cancel: {}, close: {}) }
-        hooks.prepareWebApp = { [unowned self] _, _, _, _ in
+        BrowserHooks.linkAuthorization = { _, _ in (key: "login", cancel: {}, close: {}) }
+        BrowserHooks.prepareWebApp = { [unowned self] _, _, _, _ in
             ("ticket", { [unowned self] in cancelled += 1 }, Signal { [unowned self] in answer = $0; return EmptyDisposable })
         }
-        BrowserHooks.install(hooks)
         for name in ["webApps.tabs", "webApps.findResult"] {
             libraries.implementSource(name) { [unowned self] _, _, update in
                 let disposable = sources[name]?.start(next: { [weak self] in self?.latest[name] = $0; update($0) })

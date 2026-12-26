@@ -13,7 +13,7 @@ import Colors; import FoundationUtils
 import LoomAppKit
 #endif
 import InputView
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 @testable import ChatUI
 import LoomCompiler
 

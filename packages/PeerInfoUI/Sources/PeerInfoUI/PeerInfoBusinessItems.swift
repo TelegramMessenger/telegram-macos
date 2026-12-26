@@ -1,3 +1,4 @@
+import InputDataUI
 import Foundation
 import TelegramCore
 import Postbox
@@ -19,7 +20,7 @@ private func businessHoursPresentation(_ hours: TelegramBusinessHours, date: Dat
     let now = profileBusinessWeekNow(zone: businessZone, date: date)
     let localOffset = profileTimezoneOffsetMinutes(businessZone: businessZone, deviceZone: deviceZone, date: date)
     guard let runtime = try? PeerInfoStructure.makeRuntime(document: "peer.info.business-hours",
-                                                          environment: PeerInfoPresentationLocalization.shared) else { return [:] }
+                                                          environment: LoomStrings.shared) else { return [:] }
     let intervals = hours.weeklyTimeIntervals.map { Value.record(["start": .int($0.startMinute), "end": .int($0.endMinute)]) }
     let data: Value = .record([
         "today": .int(now.dayIndex), "weekMinute": .int(now.weekMinute), "intervals": .list(intervals),

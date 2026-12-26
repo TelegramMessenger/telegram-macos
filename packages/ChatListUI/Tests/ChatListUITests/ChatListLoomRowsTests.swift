@@ -18,7 +18,6 @@ final class ChatListLoomRowsTests: XCTestCase {
         super.setUp()
         UITestBootstrap.install()
         installChatListActions()
-        TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { _ in false }))
     }
 
     func testActivityBatchKeepsTheResolvedTextPaletteAndAnimation() throws {

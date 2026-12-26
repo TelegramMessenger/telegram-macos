@@ -5,25 +5,16 @@ import PlatformServices
 import XCTest
 
 final class CaptureExclusionManagerTests: XCTestCase {
-    private final class Window: NSObject, PlatformWindow {
-        var frame = CGRect(x: 10, y: 20, width: 360, height: 240)
+    private final class Window: HeadlessWindow {
         var updates: [CGRect?] = []
-        func setCaptureExclusion(_ rect: CGRect?) -> Bool { updates.append(rect); return true }
+
+        init() { super.init(CGRect(x: 10, y: 20, width: 360, height: 240), scale: 2) }
+
+        override func setCaptureExclusion(_ rect: CGRect?) -> Bool { updates.append(rect); return true }
         func resize(to height: CGFloat) {
             frame.size.height = height
             NotificationCenter.default.post(name: Platform.current.application.notification(.windowDidResize), object: self)
         }
-
-        let isKeyWindow = true, canBecomeKey = true, isExposed = true
-        let windowNumber = 1, backingScaleFactor: CGFloat = 2
-        let visibleScreenFrame: CGRect? = nil
-        let contentHost: PlatformHost? = nil
-        let pointerLocation: CGPoint = .zero
-        func hasFocus(in host: PlatformHost) -> Bool { false }
-        func orderFrontRegardless() {}
-        func convertToScreen(_ rect: CGRect) -> CGRect { rect }
-        func convertFromScreen(_ rect: CGRect) -> CGRect { rect }
-        func host(at point: CGPoint) -> PlatformHost? { nil }
     }
 
     private final class Host: PlatformHost {

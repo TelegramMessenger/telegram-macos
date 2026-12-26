@@ -1,3 +1,4 @@
+import ContentDigest
 import Foundation
 import LoomAssetCore
 import LoomAssetWire
@@ -6,28 +7,9 @@ import LoomPluginsTestSupport
 import XCTest
 @testable import LoomPluginsCore
 
-final class PluginBotTests: XCTestCase {
+final class PluginBotTests: PluginBotTestCase {
     private typealias JSON = [String: Any]
     private let key = "00112233445566778899aabbccddeeff"
-    private let bot: JSON = ["username": "terminal_farm_game", "origin": "https://app9248632448.tgcloud.ai", "key": "00112233445566778899aabbccddeeff"]
-
-    private let source = """
-    import bot
-    state context = [:]
-    state answer = nil
-    state failure = nil
-    on hello() {
-        failure = nil
-        try { answer = await bot.call("hello", ["x": 1]) } catch err { failure = err }
-    }
-    Text("Farm")
-    """
-
-    private func files(bot: JSON?, grants: [String] = ["bot.call"], source: String? = nil) throws -> [String: Data] {
-        try pluginFixtureFiles(id: "org.example.farm", name: "Farm", source: source ?? self.source, version: "2.7.0",
-                               permissions: pluginFixturePermissions(grants, reason: "Play with other players"), bot: bot)
-    }
-
     private func manifest(bot: JSON?, grants: [String] = ["bot.call"]) throws -> LoomPluginManifest {
         let manifest = try JSONDecoder().decode(LoomPluginManifest.self, from: try XCTUnwrap(files(bot: bot, grants: grants, source: "Text(\"x\")")["plugin.json"]))
         try manifest.validate(engine: .current)
@@ -60,10 +42,10 @@ final class PluginBotTests: XCTestCase {
 
     func testSigningVectors() throws {
         let jefe = Array("Jefe".utf8), message = Array("what do ya want for nothing?".utf8)
-        XCTAssertEqual(LoomPluginBot.hex(LoomPluginBot.hmacSHA256(key: jefe, message: message)),
+        XCTAssertEqual(SHA256Digest.hexadecimal(SHA256MAC(key: jefe).authenticate(message)),
                        "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
         let long = [UInt8](repeating: 0xaa, count: 131), text = Array("Test Using Larger Than Block-Size Key - Hash Key First".utf8)
-        XCTAssertEqual(LoomPluginBot.hex(LoomPluginBot.hmacSHA256(key: long, message: text)),
+        XCTAssertEqual(SHA256Digest.hexadecimal(SHA256MAC(key: long).authenticate(text)),
                        "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54")
         XCTAssertEqual(LoomPluginBot.signature(key: key, name: "hello", timestamp: 1765100000, payload: #"{"x":1}"#),
                        "114dc472fd7ae23a7cbc7b31b722f4b6f8c9bdbea77f267b98b03737b004551b",

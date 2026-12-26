@@ -1,4 +1,4 @@
-import PlatformServices
+import ChatCore; import PlatformServices
 import InAppSettings
 import ChatHistoryModel
 import ChatModeTypes
@@ -362,7 +362,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                                                       mediaDuration: hasBlocks ? ChatMessageTimecode.mediaDuration(for: message) : nil)
                 .flatMap({ spans in
                     guard message.id.peerId.namespace == Namespaces.Peer.SecretChat else { return spans }
-                    let detected = ChatHistoryLink.linkValues(in: spans.string, type: [.Url, .Mention], context: context, openInfo: interaction.openInfo)
+                    let detected = linkValues(in: spans.string, type: [.Url, .Mention], context: context, openInfo: interaction.openInfo)
                     return spans.overlaying(links: detected, color: chat.bubble(isIncoming, bubbled).link)
                 }) ?? ChatTextSpans(sourceText, color: chat.bubble(isIncoming, bubbled).text, font: .normal(presentation.fontSize))
             body = spans.string
@@ -516,10 +516,9 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                 return (0 ..< grouped.count).map { grouped.frame(at: $0) }
             }
         }
-        let webpage = RichTextPreviewLayout.webpage(page)
-        return layoutInstantPageV2(webpage: webpage, instantPage: page, boundingWidth: width, horizontalInset: 0, theme: theme,
+        return layoutInstantPageV2(webpage: TelegramMediaWebpage(page: page), instantPage: page, boundingWidth: width, horizontalInset: 0, theme: theme,
                                    toggledDetails: toggled ?? entry.additionalData.detailsExpanded, fitToWidth: true, computeRevealCharacterRects: reveal,
-                                   codeSyntaxThemeKeys: ChatHistoryUIHooks.shared.generateSyntaxThemeParams(presentation, bubbled, isIncoming),
+                                   codeSyntaxThemeKeys: generateSyntaxThemeParams(presentation, bubbled: bubbled, isIncoming: isIncoming),
                                    codeTextColor: presentation.chat.bubble(isIncoming, bubbled).monospacedPre,
                                    collageMosaic: collageMosaic,
                                    mediaBleed: bubbled ? ChatCompactRowGeometry.bubbleInset - 1 : 0,
@@ -928,7 +927,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
 
     private func bodyInteractions() -> TextViewInteractions {
-        let interactions: TextViewInteractions = LinkHooks.shared.globalLinkExecutor()
+        let interactions: TextViewInteractions = LinkHooks.globalLinkExecutor()
         let messageId = message?.id
         let linkType = interactions.makeLinkType
         interactions.processURL = { [weak self, weak chatInteraction] link in
@@ -968,7 +967,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                 interaction.openPhoneNumberContextMenu(String(url.dropFirst("tel:".count)))
             } else {
                 let confirm = url != link.displayed && !url.hasPrefix("#")
-                let value = ChatHistoryLink.inApp(for: url as NSString, context: interaction.interactionContext,
+                let value = inApp(for: url as NSString, context: interaction.interactionContext,
                                                   openInfo: interaction.openInfo, hashtag: interaction.hashtag,
                                                   command: interaction.sendPlainText, applyProxy: interaction.applyProxy, confirm: confirm)
                 interaction.processMessageLink(value, messageId: message.id)

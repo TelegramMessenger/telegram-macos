@@ -102,7 +102,7 @@ public final class InputContextHelper {
     private let disposable = MetaDisposable(), loadMoreDisposable = MetaDisposable()
     private let highlightInsteadOfSelect: Bool
     private let context: any AccountContextProtocol
-    private let chatInteraction: any InputContextInteraction
+    private let chatInteraction: ChatInteraction
     private let loomRecords = InputContextLoomRecordCache()
     private var loomHost: InputContextLoomHost?
     private var attemptedLoom = false
@@ -118,8 +118,9 @@ public final class InputContextHelper {
     public var getHeight: (() -> CGFloat)?
     public var fullWidthInset: CGFloat?
     public var didScroll: (() -> Void)?
+    public var launchSendFlight: ((LoomView, Element, MediaId) -> Void)?
 
-    public init(chatInteraction: any InputContextInteraction, highlightInsteadOfSelect: Bool = false) {
+    public init(chatInteraction: ChatInteraction, highlightInsteadOfSelect: Bool = false) {
         self.chatInteraction = chatInteraction
         self.context = chatInteraction.context
         self.highlightInsteadOfSelect = highlightInsteadOfSelect
@@ -262,7 +263,7 @@ public final class InputContextHelper {
         }))
     }
 
-    public func entries(for result: ChatPresentationInputQueryResult?, initialSize: NSSize, chatInteraction: any InputContextInteraction) -> Signal<[InputContextEntry], NoError> {
+    public func entries(for result: ChatPresentationInputQueryResult?, initialSize: NSSize, chatInteraction: ChatInteraction) -> Signal<[InputContextEntry], NoError> {
         guard let result else { return .single([]) }
         return Signal { subscriber in
             var entries: [InputContextEntry] = []

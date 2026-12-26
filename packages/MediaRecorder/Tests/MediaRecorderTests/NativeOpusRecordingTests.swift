@@ -7,21 +7,7 @@ import XCTest
 @testable import MediaRecorder
 @testable import VoiceRecording
 
-final class NativeOpusRecordingTests: XCTestCase {
-    private var paths: [String] = []
-
-    override func tearDown() {
-        for path in paths { try? FileManager.default.removeItem(atPath: path) }
-        paths = []
-        super.tearDown()
-    }
-
-    private func temporaryPath(_ name: String) -> String {
-        let path = NSTemporaryDirectory() + "\(name)-\(UUID().uuidString).ogg"
-        paths.append(path)
-        return path
-    }
-
+final class NativeOpusRecordingTests: MediaRecorderTestCase {
     private func encodedSource() throws -> String {
         let path = temporaryPath("native-opus")
         let file = VoiceFile(path: path)

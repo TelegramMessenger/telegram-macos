@@ -226,7 +226,7 @@ public final class ChatWalletTransferAnimation {
         guard let context = self.chatInteraction?.context else {
             return nil
         }
-        return ChatHistoryUIHooks.shared.walletHooks.walletContext(context)?.chatTransferSnapshot
+        return ChatHistoryUIHooks.walletHooks.walletContext(context)?.chatTransferSnapshot
     }
 
     private var reduceMotion: Bool {

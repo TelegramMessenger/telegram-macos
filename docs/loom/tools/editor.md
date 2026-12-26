@@ -2,7 +2,7 @@
 
 > The engine parts of this page are mirrored to the engine repo as [docs/tools/editor.md](https://github.com/TelegramMessenger/Loom/blob/main/docs/tools/editor.md). Edit them there first, then copy the change here. The Telegram parts (how the app opens the editor and the Telegram gallery pages) live only here.
 
-`LoomEditorView` and `LoomEditorBrowserView` (`packages/Loom/Sources/LoomTools/Editor/`) form the developer window shared by the app, LoomLab, AssistantStudio and the UI tests.
+`LoomEditorView` (`packages/Loom/Sources/LoomTools/Mac/`) is the developer window of the app.
 
 ## Window layout
 
@@ -118,4 +118,3 @@ The **Tree** tab (next to State and Events) shows the element tree of the previe
 These calls drive the editor the same way the tests and the shot tool do, and agents can use them:
 - `type`, `select`, `acceptCompletion`, `triggerCompletion`, `moveCompletion`, `showSignatureHelp`, `hoverCode(at:)`, `hoverCode(symbol:)`, `hideCodeHover`, `jumpToDefinition(at:)`, `jumpToDefinition(symbol:)`, `setLibraryBrowserVisible`, `searchLibraryBrowser`, `filterLibraryBrowser`, `selectLibraryBrowserItem`, `insertSelectedLibraryBrowserItem`, `pick(previewPoint:)`, `hover(previewPoint:)`, `setInspecting`, `selectTheme`, `selectWidth`, `showTree`, `selectInTree`;
 - read back `source`, `title`, `selectedCode`, `completionLabels`, `completionItems`, `completionSelectedDoc`, `signatureHelp`, `isSignaturePopoverVisible`, `hoveredDoc`, `isLibraryBrowserVisible`, `libraryBrowserItems`, `libraryBrowserSelectedDoc`, `errorText`, `outlinedNodes`, `treeRows`, `treeSelection`.
-- `LoomEditorBrowserView` / `LoomEditorBrowserWindow` put a sidebar of `LoomEditorBrowserItem`s (title, subtitle, a configuration factory) beside the editor; the app uses it for the screen list and the gallery, LoomLab for its main window.

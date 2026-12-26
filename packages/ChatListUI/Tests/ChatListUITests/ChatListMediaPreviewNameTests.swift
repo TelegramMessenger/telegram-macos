@@ -1,4 +1,4 @@
-import Postbox; import TelegramCore; import TelegramMedia
+import AccountTestSupport; import Postbox; import TelegramCore; import TelegramMedia
 import XCTest
 @testable import ChatListUI
 
@@ -64,5 +64,18 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
         XCTAssertEqual(match.message.id, msg2.id); XCTAssertEqual(match.media.id, m2.id)
         let stale = makeMessage(id: 2, stableVersion: 99, media: [m2])
         for rows: [Message]? in [nil, [msg1], [msg1, stale]] { XCTAssertNil(ChatListLoomRows.matchingPreviewMedia(for: validName, context: context) { _ in rows }) }
+    }
+
+    func testThePreviewOfAProtectedPrivateChatIsProtected() throws {
+        let chats = try PrivateChats()
+        defer { chats.close() }
+        let items = [chats.open, chats.locked].map { message in
+            let item = ChatListLoomBench.sampleItems([message.peers[message.id.peerId]!], base: 1)[0]
+            return item.withUpdatedCommunitySummary(messages: [EngineMessage(message)], readCounters: item.readCounters)
+        }
+        let list = EngineChatList(items: items, groupItems: [], additionalItems: [], hasEarlier: false, hasLater: false, isLoading: false)
+        let shown = try chats.value(chats.engine.protectingPreviews(of: list)).items
+        XCTAssertEqual(shown.map(\.readCounters), items.map(\.readCounters))
+        XCTAssertEqual(shown.map { $0.messages[0]._asMessage().isCopyProtected() }, [false, true])
     }
 }

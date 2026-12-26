@@ -48,7 +48,7 @@ public final class TelegramStoryRepostPeerObject: SyntheticPeer {
     public var displayTitle: String? { L.peer.reportStory }
 
     public var icon: EmptyAvatartType? {
-        .icon(colors: (theme.colors.peerColors(4).top.cgColor, theme.colors.peerColors(4).bottom.cgColor), icon: TelegramThemeHooks.shared.image(.iconStoryRepost).precomposed(), iconSize: NSMakeSize(36, 36), cornerRadius: nil)
+        .icon(colors: (theme.colors.peerColors(4).top.cgColor, theme.colors.peerColors(4).bottom.cgColor), icon: themeImage(.iconStoryRepost).precomposed(), iconSize: NSMakeSize(36, 36), cornerRadius: nil)
     }
 }
 
@@ -64,8 +64,8 @@ public final class TelegramFilterCategory: SyntheticPeer {
         ChatListFilterPeerCategories.excludeArchived.rawValue: ({ L.chatList.filterArchive }, 5, { theme.icons[.chat_filter_archive_avatar] }),
         ChatListFilterPeerCategories.existingChats.rawValue: ({ L.chatList.filterExistingChats }, 2, { theme.icons[.chat_filter_existing_chats] }),
         ChatListFilterPeerCategories.newChats.rawValue: ({ L.chatList.filterNewChats }, 2, { theme.icons[.chat_filter_new_chats] }),
-        ChatListFilterPeerCategories.premiumUsers.rawValue: ({ L.chatList.filterPremiumUsers }, nil, { TelegramThemeHooks.shared.image(.iconPeerPremium).precomposed(.white) }),
-        ChatListFilterPeerCategories.miniApps.rawValue: ({ L.chatList.filterMiniApps }, nil, { TelegramThemeHooks.shared.image(.iconFilterBots).precomposed(.white) }),
+        ChatListFilterPeerCategories.premiumUsers.rawValue: ({ L.chatList.filterPremiumUsers }, nil, { themeImage(.iconPeerPremium).precomposed(.white) }),
+        ChatListFilterPeerCategories.miniApps.rawValue: ({ L.chatList.filterMiniApps }, nil, { themeImage(.iconFilterBots).precomposed(.white) }),
     ]
 
     public var id: PeerId

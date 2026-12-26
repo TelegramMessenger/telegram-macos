@@ -112,7 +112,7 @@ final class PortableActionWiringTests: WiringTestCase {
 
     func testPeerInfoInviteLinksAndFragmentActionsAreWired() throws {
         AppHooks.install { nil }
-        AppHooks.installProfile(WiredAccount.self)
+        AppHooks.installProfile()
         XCTAssertTrue(AppActions.isRegistered(.peerInfoMakeInviteLinksManager) && AppActions.isRegistered(.peerInfoOpenFragment))
 
         let context = try account()

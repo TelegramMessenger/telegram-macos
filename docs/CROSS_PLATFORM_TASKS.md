@@ -444,7 +444,7 @@ Message and story notification pipelines carry NSImage through batching and lock
 
 The QR renderer combines cutout size, marker locations and per-cell corner decisions with CGContext drawing. Another renderer needs the same matrix and geometry.
 
-**Files** [`packages/TelegramHelpers/Sources/TelegramHelpers/QRCodeUtils/QRCode.swift`](../packages/TelegramHelpers/Sources/TelegramHelpers/QRCodeUtils/QRCode.swift)
+**Files** [`packages/TelegramUtils/Sources/TelegramUtils/QRCode.swift`](../packages/TelegramUtils/Sources/TelegramUtils/QRCode.swift)
 
 **Acceptance criteria**
 
@@ -1114,13 +1114,13 @@ Header bubbles and panels construct left-button events for actions.
 
 Three context menu paths synthesize right clicks in row code.
 
-**Files** [`packages/ChatDrawnRows/Sources/ChatDrawnRows/ChatLoomDrawnRowNative.swift`](../packages/ChatDrawnRows/Sources/ChatDrawnRows/ChatLoomDrawnRowNative.swift), [`packages/HostedRows/Sources/HostedRows/HostedRowView.swift`](../packages/HostedRows/Sources/HostedRows/HostedRowView.swift), [`packages/ChatUI/Sources/ChatUI/ChatMessagePreview.swift`](../packages/ChatUI/Sources/ChatUI/ChatMessagePreview.swift), [`packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift), [`packages/PlatformMac/Sources/PlatformMac/MacInput.swift`](../packages/PlatformMac/Sources/PlatformMac/MacInput.swift), [`packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift`](../packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift)
+**Files** [`packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnRowNative.swift`](../packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnRowNative.swift), [`packages/HostedRows/Sources/HostedRows/HostedRowView.swift`](../packages/HostedRows/Sources/HostedRows/HostedRowView.swift), [`packages/ChatUI/Sources/ChatUI/ChatMessagePreview.swift`](../packages/ChatUI/Sources/ChatUI/ChatMessagePreview.swift), [`packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift), [`packages/PlatformMac/Sources/PlatformMac/MacInput.swift`](../packages/PlatformMac/Sources/PlatformMac/MacInput.swift), [`packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift`](../packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift)
 
 **Acceptance criteria**
 
 - [ ] Use `Platform.current.input` for the shared pointer event factory. Reuse or add the AppKit-free request and headless implementation. Supply window-local anchor points and keep the current nil-event fallback in each presenter. Leave row layout untouched.
 - [ ] Replay a keyboard menu on a scrolled row, a preview and a detached row. Verify the correct message, button and anchor without posting a global event.
-- [ ] Reduce `NSEvent.mouseEvent(` references in these callers from 3 to 0. Lower the Swift line count for **packages/ChatDrawnRows:sources** in `python3 -B tools/lint-swift-size --json`. Keep `tools/lint-platform --ci` at 0.
+- [ ] Reduce `NSEvent.mouseEvent(` references in these callers from 3 to 0. Lower the Swift line count for **packages/ChatCompactRows:sources** in `python3 -B tools/lint-swift-size --json`. Keep `tools/lint-platform --ci` at 0.
 
 <a id="task-57"></a>
 
@@ -1374,7 +1374,7 @@ The composer shortens attached and current chat names with `shortPlaceholderTitl
 
 The local `memberText` helper resolves an optional expiry string before invoking the event log document.
 
-**Files** [`packages/FeatureScreensUI/Sources/FeatureScreensUI/ChannelAdminUI/ChannelEventLogItem.swift`](../packages/FeatureScreensUI/Sources/FeatureScreensUI/ChannelAdminUI/ChannelEventLogItem.swift), [`packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom/channel.eventlog.message.loom`](../packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom/channel.eventlog.message.loom)
+**Files** [`packages/FeatureScreensUI/Sources/FeatureScreensUI/ChannelAdminUI/ChannelEventLogItem.swift`](../packages/FeatureScreensUI/Sources/FeatureScreensUI/ChannelAdminUI/ChannelEventLogItem.swift), [`packages/ChatUI/Sources/ChatUI/Loom/channel.eventlog.message.loom`](../packages/ChatUI/Sources/ChatUI/Loom/channel.eventlog.message.loom)
 
 **Acceptance criteria**
 
@@ -1500,7 +1500,7 @@ The avatar preview and the composite image path use separate background drawing 
 
 The pattern loader allocates a second bitmap to multiply a prepared image by a color.
 
-**Files** [`packages/ChatDrawnRows/Sources/ChatDrawnRows/ChatLoomDrawnWebpageMedia.swift`](../packages/ChatDrawnRows/Sources/ChatDrawnRows/ChatLoomDrawnWebpageMedia.swift), [`packages/ChatUI/Sources/ChatUI/Loom/chat.history.drawn.webpage.loom`](../packages/ChatUI/Sources/ChatUI/Loom/chat.history.drawn.webpage.loom)
+**Files** [`packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnWebpageMedia.swift`](../packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnWebpageMedia.swift), [`packages/ChatUI/Sources/ChatUI/Loom/chat.history.drawn.webpage.loom`](../packages/ChatUI/Sources/ChatUI/Loom/chat.history.drawn.webpage.loom)
 
 **Acceptance criteria**
 
@@ -1514,7 +1514,7 @@ The pattern loader allocates a second bitmap to multiply a prepared image by a c
 
 The host text painter constructs a separate arrow for folded block quotes.
 
-**Files** [`packages/ChatDrawnRows/Sources/ChatDrawnRows/ChatLoomDrawnHostText.swift`](../packages/ChatDrawnRows/Sources/ChatDrawnRows/ChatLoomDrawnHostText.swift), [`packages/ChatUI/Sources/ChatUI/Loom/chat.history.drawn.hosttext.loom`](../packages/ChatUI/Sources/ChatUI/Loom/chat.history.drawn.hosttext.loom)
+**Files** [`packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnHostText.swift`](../packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnHostText.swift), [`packages/ChatUI/Sources/ChatUI/Loom/chat.history.drawn.hosttext.loom`](../packages/ChatUI/Sources/ChatUI/Loom/chat.history.drawn.hosttext.loom)
 
 **Acceptance criteria**
 
@@ -1698,13 +1698,13 @@ The quick preview walks media elements and checks visibility while resolving a n
 
 The link indicator decides which anchor owns both the press and current point while also reading theme colors.
 
-**Files** [`packages/ChatDrawnRows/Sources/ChatDrawnRows/ChatLoomDrawnLinkProgress.swift`](../packages/ChatDrawnRows/Sources/ChatDrawnRows/ChatLoomDrawnLinkProgress.swift), [`packages/ChatDrawnRows/Package.swift`](../packages/ChatDrawnRows/Package.swift). Create `packages/ChatDrawnRows/Sources/LinkProgressHit/LinkProgressHit.swift`. Create `packages/ChatDrawnRows/Tests/LinkProgressHitTests/LinkProgressHitTests.swift`
+**Files** [`packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnLinkProgress.swift`](../packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnLinkProgress.swift), [`packages/ChatCompactRows/Package.swift`](../packages/ChatCompactRows/Package.swift). Create `packages/ChatCompactRows/Sources/LinkProgressHit/LinkProgressHit.swift`. Create `packages/ChatCompactRows/Tests/LinkProgressHitTests/LinkProgressHitTests.swift`
 
 **Acceptance criteria**
 
 - [ ] Resolve ordered anchor IDs and rectangles to an optional block or button hit. Leave palette lookup, message lookup and motion settings at the caller. Use a dependency-free target in this package and delete the old implementation. Keep macOS dependencies out of Linux resolution.
-- [ ] Test nested webpage media, missing parent, overlapping markup buttons, release outside and a press on a different anchor. Match last-hit precedence. On Linux run `swift build --package-path packages/ChatDrawnRows --target LinkProgressHit` and the portable tests. Check the macOS caller too.
-- [ ] Reduce `anchor.frame.contains(pressed)` occurrences in the original file from 1 to 0. Lower the Swift line count for **packages/ChatDrawnRows:sources** in `python3 -B tools/lint-swift-size --json`. Keep AppKit imports in the portable target at 0.
+- [ ] Test nested webpage media, missing parent, overlapping markup buttons, release outside and a press on a different anchor. Match last-hit precedence. On Linux run `swift build --package-path packages/ChatCompactRows --target LinkProgressHit` and the portable tests. Check the macOS caller too.
+- [ ] Reduce `anchor.frame.contains(pressed)` occurrences in the original file from 1 to 0. Lower the Swift line count for **packages/ChatCompactRows:sources** in `python3 -B tools/lint-swift-size --json`. Keep AppKit imports in the portable target at 0.
 
 <a id="task-97"></a>
 
@@ -2162,7 +2162,7 @@ A render reply carries the frames and the render time, so the client still flags
 
 DocumentService, DocumentFastService and DocumentRecognitionService share a protocol. Task 130 handles text and contacts.
 
-**Files** [`packages/DocumentXPC/Sources/DocumentServer/DocumentService.swift`](../packages/DocumentXPC/Sources/DocumentServer/DocumentService.swift), [`packages/DocumentXPC/Sources/DocumentServer/DocumentSVGPreflight.swift`](../packages/DocumentXPC/Sources/DocumentServer/DocumentSVGPreflight.swift), [`packages/DocumentXPC/Sources/DocumentXPC/DocumentProtocol.swift`](../packages/DocumentXPC/Sources/DocumentXPC/DocumentProtocol.swift), [`packages/DocumentXPC/Sources/DocumentXPC/DocumentClient.swift`](../packages/DocumentXPC/Sources/DocumentXPC/DocumentClient.swift)
+**Files** [`packages/DocumentXPC/Sources/DocumentServer/DocumentService.swift`](../packages/DocumentXPC/Sources/DocumentServer/DocumentService.swift), [`packages/Svg/Sources/Svg/SvgPreflight.swift`](../packages/Svg/Sources/Svg/SvgPreflight.swift), [`packages/DocumentXPC/Sources/DocumentXPC/DocumentProtocol.swift`](../packages/DocumentXPC/Sources/DocumentXPC/DocumentProtocol.swift), [`packages/DocumentXPC/Sources/DocumentXPC/DocumentClient.swift`](../packages/DocumentXPC/Sources/DocumentXPC/DocumentClient.swift)
 
 **Acceptance criteria**
 
@@ -2176,7 +2176,7 @@ DocumentService, DocumentFastService and DocumentRecognitionService share a prot
 
 The document workers need portable text and contact records for imports, including HTML received from outside the app.
 
-**Files** [`packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift`](../packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift), [`packages/DocumentXPC/Sources/DocumentServer/DocumentMarkdownPreparation.swift`](../packages/DocumentXPC/Sources/DocumentServer/DocumentMarkdownPreparation.swift), [`packages/DocumentXPC/Sources/DocumentServer/DocumentContactParser.swift`](../packages/DocumentXPC/Sources/DocumentServer/DocumentContactParser.swift), [`packages/DocumentXPC/Sources/DocumentXPC/DocumentTextWire.swift`](../packages/DocumentXPC/Sources/DocumentXPC/DocumentTextWire.swift), [`packages/DocumentXPC/Sources/DocumentXPC/DocumentContactWire.swift`](../packages/DocumentXPC/Sources/DocumentXPC/DocumentContactWire.swift)
+**Files** [`packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift`](../packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift), [`packages/DocumentXPC/Sources/DocumentTextCore/DocumentMarkdownPreparation.swift`](../packages/DocumentXPC/Sources/DocumentTextCore/DocumentMarkdownPreparation.swift), [`packages/DocumentXPC/Sources/DocumentServer/DocumentContactParser.swift`](../packages/DocumentXPC/Sources/DocumentServer/DocumentContactParser.swift), [`packages/DocumentXPC/Sources/DocumentMessages/DocumentTextWire.swift`](../packages/DocumentXPC/Sources/DocumentMessages/DocumentTextWire.swift), [`packages/DocumentXPC/Sources/DocumentMessages/DocumentContactWire.swift`](../packages/DocumentXPC/Sources/DocumentMessages/DocumentContactWire.swift)
 
 **Acceptance criteria**
 
@@ -2887,7 +2887,7 @@ Keyboard and pointer menus should land on the same item on every host. Replace s
 
 **Expert · 100 points · 4 days**. The [leaderboard](https://github.com/TelegramMessenger/telegram-macos/blob/loom/LEADERBOARD.md) awards collectible Telegram gifts. Final scores depend on PR quality.
 
-**Files** [`packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift), [`packages/PlatformMac/Sources/PlatformMac/MacInput.swift`](../packages/PlatformMac/Sources/PlatformMac/MacInput.swift), [`packages/InputDataUI/Sources/InputDataUI/LoomScreenController+Menu.swift`](../packages/InputDataUI/Sources/InputDataUI/LoomScreenController+Menu.swift), [`packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputSendModel.swift`](../packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputSendModel.swift), [`packages/ChatDrawnRows/Sources/ChatDrawnRows/ChatLoomDrawnRowNative.swift`](../packages/ChatDrawnRows/Sources/ChatDrawnRows/ChatLoomDrawnRowNative.swift), [`packages/ChatListUI/Sources/ChatListUI/SearchController.swift`](../packages/ChatListUI/Sources/ChatListUI/SearchController.swift)
+**Files** [`packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift), [`packages/PlatformMac/Sources/PlatformMac/MacInput.swift`](../packages/PlatformMac/Sources/PlatformMac/MacInput.swift), [`packages/InputDataUI/Sources/InputDataUI/LoomScreenController+Menu.swift`](../packages/InputDataUI/Sources/InputDataUI/LoomScreenController+Menu.swift), [`packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputSendModel.swift`](../packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputSendModel.swift), [`packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnRowNative.swift`](../packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnRowNative.swift), [`packages/ChatListUI/Sources/ChatListUI/SearchController.swift`](../packages/ChatListUI/Sources/ChatListUI/SearchController.swift)
 
 **Read** [AGENTS.md](../AGENTS.md) and [the contributor guide](https://github.com/TelegramMessenger/telegram-macos/blob/loom/CONTRIBUTING.md). See [`docs/ARCHITECTURE.md`](ARCHITECTURE.md). Include the cases and file lists from [#683](https://github.com/TelegramMessenger/telegram-macos/issues/683), [#684](https://github.com/TelegramMessenger/telegram-macos/issues/684), [#685](https://github.com/TelegramMessenger/telegram-macos/issues/685), [#686](https://github.com/TelegramMessenger/telegram-macos/issues/686), [#687](https://github.com/TelegramMessenger/telegram-macos/issues/687), [#688](https://github.com/TelegramMessenger/telegram-macos/issues/688).
 
@@ -2961,7 +2961,7 @@ Run the complete hit decision for history indicators, picker previews and link p
 
 **Hard · 50 points · 3 days**. The [leaderboard](https://github.com/TelegramMessenger/telegram-macos/blob/loom/LEADERBOARD.md) awards collectible Telegram gifts. Final scores depend on PR quality.
 
-**Files** [`packages/ChatCore/Sources/ChatCore/ChatHistoryScrollerGesture.swift`](../packages/ChatCore/Sources/ChatCore/ChatHistoryScrollerGesture.swift), [`packages/EntertainmentUI/Sources/EntertainmentUI/PickerPressPreview.swift`](../packages/EntertainmentUI/Sources/EntertainmentUI/PickerPressPreview.swift), [`packages/ChatDrawnRows/Sources/ChatDrawnRows/ChatLoomDrawnLinkProgress.swift`](../packages/ChatDrawnRows/Sources/ChatDrawnRows/ChatLoomDrawnLinkProgress.swift), [`packages/ChatCore/Package.swift`](../packages/ChatCore/Package.swift), [`packages/EntertainmentUI/Package.swift`](../packages/EntertainmentUI/Package.swift), [`packages/ChatDrawnRows/Package.swift`](../packages/ChatDrawnRows/Package.swift)
+**Files** [`packages/ChatCore/Sources/ChatCore/ChatHistoryScrollerGesture.swift`](../packages/ChatCore/Sources/ChatCore/ChatHistoryScrollerGesture.swift), [`packages/EntertainmentUI/Sources/EntertainmentUI/PickerPressPreview.swift`](../packages/EntertainmentUI/Sources/EntertainmentUI/PickerPressPreview.swift), [`packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnLinkProgress.swift`](../packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnLinkProgress.swift), [`packages/ChatCore/Package.swift`](../packages/ChatCore/Package.swift), [`packages/EntertainmentUI/Package.swift`](../packages/EntertainmentUI/Package.swift), [`packages/ChatCompactRows/Package.swift`](../packages/ChatCompactRows/Package.swift)
 
 **Read** [AGENTS.md](../AGENTS.md) and [the contributor guide](https://github.com/TelegramMessenger/telegram-macos/blob/loom/CONTRIBUTING.md). See [`docs/ARCHITECTURE.md`](ARCHITECTURE.md). Include the cases and file lists from [#723](https://github.com/TelegramMessenger/telegram-macos/issues/723), [#726](https://github.com/TelegramMessenger/telegram-macos/issues/726), [#727](https://github.com/TelegramMessenger/telegram-macos/issues/727).
 
@@ -3487,7 +3487,7 @@ Includes the regression cases from [#714](https://github.com/TelegramMessenger/t
 
 **Source files and line counts**
 
-- Under `packages/ChatDrawnRows/Sources/` — `ChatDrawnRows/ChatLoomDrawnRowChrome.swift` (541), `ChatDrawnRows/ChatLoomDrawnRowNative.swift` (1,752), `ChatDrawnRows/ChatLoomDrawnHostText.swift` (809), `ChatDrawnRows/ChatLoomDrawnWebpage.swift` (276), `ChatDrawnRows/ChatLoomDrawnWebpageMedia.swift` (763), `ChatDrawnRows/ChatLoomDrawnReply.swift` (258), `ChatDrawnRows/ChatLoomDrawnRecords.swift` (139), `ChatDrawnRows/ChatLoomTextBubble.swift` (1,606), `ChatDrawnRows/ChatPreviewChromeSurface.swift` (397), `ChatDrawnRows/MemberTagTextMotion.swift` (167)
+- Under `packages/ChatCompactRows/Sources/` — `ChatCompactRows/Drawn/ChatLoomDrawnRowChrome.swift` (541), `ChatCompactRows/Drawn/ChatLoomDrawnRowNative.swift` (1,752), `ChatCompactRows/Drawn/ChatLoomDrawnHostText.swift` (809), `ChatCompactRows/Drawn/ChatLoomDrawnWebpage.swift` (276), `ChatCompactRows/Drawn/ChatLoomDrawnWebpageMedia.swift` (763), `ChatCompactRows/Drawn/ChatLoomDrawnReply.swift` (258), `ChatCompactRows/Drawn/ChatLoomDrawnRecords.swift` (139), `ChatCompactRows/Drawn/ChatLoomTextBubble.swift` (1,606), `ChatCompactRows/Drawn/ChatPreviewChromeSurface.swift` (397), `ChatCompactRows/Drawn/MemberTagTextMotion.swift` (167)
 - Under `packages/ChatUI/Sources/` — `ChatUI/ChatLoomDrawnWebpage+ChatUI.swift` (655), `ChatUI/ChatLoomDrawnWebpageArticle.swift` (166), `ChatUI/ChatDrawnRowsAdapters.swift` (366), `ChatUI/Loom/chat.history.drawn.chrome.loom` (9), `ChatUI/Loom/chat.history.drawn.hosttext.loom` (3), `ChatUI/Loom/chat.history.drawn.webpage.loom` (39), `ChatUI/Loom/chat.history.drawn.bubble.loom` (83), `ChatUI/Loom/chat.history.drawn.reply.loom` (4)
 
 **Independently mergeable PRs**
@@ -3503,7 +3503,7 @@ Includes the regression cases from [#714](https://github.com/TelegramMessenger/t
 - [ ] Compare translucent edges, dark and light tints, missing image and recoloring the same image. Verify reuse cannot deliver a stale pattern. Reduce `cg-drawing` in `ChatLoomDrawnWebpageMedia.swift` from 1 to 0 in `python3 -B tools/lint-native-ui --all`. Add no drawing hits elsewhere.
 - [ ] Snapshot folded and expanded quotes, right-to-left text and a short last line. Verify arrow direction and the existing toggle target at both scales. Reduce `cg-drawing` in `ChatLoomDrawnHostText.swift` from 4 to at most 3 in `python3 -B tools/lint-native-ui --all`. Add no drawing hits elsewhere.
 - [ ] For the listed Swift paths, reduce `tools/lint-native-ui.baseline.json` hits from **17 to ≤13** and live `python3 -B tools/lint-native-ui` hits from **17 to ≤13**. Remove real dependencies and lower their ceilings. Add no allowlist entries.
-- [ ] Reduce the listed Swift total below **7,895** and lower each source unit in `python3 -B tools/lint-swift-size --json` from its PR base. Census values were `packages/ChatDrawnRows:sources` 17,697, `packages/ChatUI:sources` 47,438. Report before and after counts.
+- [ ] Reduce the listed Swift total below **7,895** and lower each source unit in `python3 -B tools/lint-swift-size --json` from its PR base. Census values were `packages/ChatCompactRows:sources` 17,697, `packages/ChatUI:sources` 47,438. Report before and after counts.
 - [ ] Keep `python3 -B tools/lint-libraries` at **0 matching libraries and 0 banned uses in scope**. The Swift inventory has 34 literal or shaped record construction sites. Replace the presentation records for this feature with typed facts. The only repository match is in TelegramShare, outside this task.
 
 <a id="task-199"></a>

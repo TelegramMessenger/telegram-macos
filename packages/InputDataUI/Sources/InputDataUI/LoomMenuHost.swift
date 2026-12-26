@@ -64,19 +64,6 @@ public final class LoomMenuHost: ContextMenuSource {
 
     private struct Key: Hashable { let id: String, bundle: ObjectIdentifier }
 
-    final class Strings: LoomEnvironment {
-        var loomLocale: Locale { SystemLanguage.formats }
-
-        func localized(_ key: String) -> String { translate(key: key, []) }
-
-        func formatted(_ key: String, _ args: [Value]) -> String? {
-            translate(key: key, args.map { argument -> CVarArg in
-                if case let .int(number) = argument { return number }
-                return argument.text
-            })
-        }
-    }
-
     private static var screens: [Key: LoomEmbeddedScreen] = [:]
     private static var readers: [Key: LoomRuntime] = [:]
     private static var palette: (colors: ColorPalette, context: LoomUIContext)?
@@ -240,7 +227,7 @@ public final class LoomMenuHost: ContextMenuSource {
         #endif
         guard let latest = try? LoomScreenSource.bundled(id: id, bundle: bundle).bundledDocument() else { return nil }
         if let runtime = readers[key], runtime.document == latest { return runtime }
-        let runtime = LoomRuntime(document: latest, environment: Strings(), trust: .app)
+        let runtime = LoomRuntime(document: latest, environment: LoomStrings.shared, trust: .app)
         readers[key] = runtime
         return runtime
     }
@@ -248,7 +235,7 @@ public final class LoomMenuHost: ContextMenuSource {
     private static func screen(_ id: String, bundle: Bundle, account: AnyObject?) -> LoomEmbeddedScreen? {
         let key = Key(id: id, bundle: ObjectIdentifier(bundle))
         if let screen = screens[key], screen.account === account { return screen }
-        guard let environment = (account as? LoomUIContextProviding)?.loomUI ?? InputDataUIHooks.shared.loomEnvironment(theme),
+        guard let environment = (account as? LoomUIContextProviding)?.loomUI ?? InputDataUIHooks.loomEnvironment(theme),
               let screen = LoomEmbeddedScreen(.bundled(id: id, bundle: bundle), environment: environment, account: account, frame: .zero, rendersInitially: false) else { return nil }
         screens[key]?.view.removeFromSuperview()
         screens[key] = screen
@@ -257,7 +244,7 @@ public final class LoomMenuHost: ContextMenuSource {
 
     private static func paletteContext(_ colors: ColorPalette) -> LoomUIContext? {
         if let palette, palette.colors == colors { return palette.context }
-        guard let context = InputDataUIHooks.shared.loomEnvironment(theme.withUpdatedColors(colors))?.context else { return nil }
+        guard let context = InputDataUIHooks.loomEnvironment(theme.withUpdatedColors(colors))?.context else { return nil }
         palette = (colors, context)
         return context
     }

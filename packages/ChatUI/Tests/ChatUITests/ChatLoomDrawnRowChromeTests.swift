@@ -6,15 +6,10 @@ import InputTextView
 import InputView
 import LoomCore; import LoomUI
 import XCTest
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 
-final class ChatLoomDrawnRowChromeTests: XCTestCase {
+final class ChatLoomDrawnRowChromeTests: ChatUITestCase {
     private let imageSize = CGSize(width: 24, height: 24)
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
 
     private func text(_ string: String) -> TelegramTextLayout {
         TelegramTextLayout(LoomCoreTextBackend.Label(string, font: .systemFont(ofSize: 13), color: LoomTheme.rgb(0)), width: 200)

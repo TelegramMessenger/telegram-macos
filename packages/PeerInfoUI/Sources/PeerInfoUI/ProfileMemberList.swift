@@ -1,4 +1,6 @@
+import TelegramEngineBackend
 import AppAnalytics
+import ChatCore
 import ChatHistoryModel
 import Foundation
 import InputDataUI
@@ -12,15 +14,7 @@ import TelegramTheme
 import TelegramUtils
 import Colors
 
-public protocol ProfileMemberSource: AnyObject {
-    var peerId: PeerId { get }
-    func rows(_ peerView: Signal<PeerView, NoError>, stories: @escaping (Set<PeerId>) -> Signal<[PeerId: PeerStoryStats], NoError>, activities: Signal<[PeerId: PeerInputActivity], NoError>) -> Signal<Value, NoError>
-    func loadMore()
-    func refresh(_ visible: [PeerId], run: ([PeerId]) -> Void)
-    func remove(_ id: PeerId, peer: Signal<EnginePeer?, NoError>, request: Signal<Void, NoError>, failed: @escaping () -> Void)
-}
-
-final class ProfileMemberList<Context: AccountContextProtocol>: ProfileMemberSource, LoomScreenLibrary {
+final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrary {
     private struct Member {
         var peer: Peer
         var presence: TelegramUserPresence?
@@ -78,7 +72,9 @@ final class ProfileMemberList<Context: AccountContextProtocol>: ProfileMemberSou
         self.peerId = peerId
         self.origin = origin
         self.images = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
-        source = PeerInfoUIHooks.shared.members?(context, self)
+        source = (context as? any LoomAppDataAccountProviding)?.loomAppData.memberList(peerId: peerId, rows: rows, loadMore: { [weak self] in self?.loadMore() }, refresh: { [weak self] in self?.refresh($0, run: $1) },
+            remove: { [weak self] in self?.remove($0, peer: $1, request: $2, failed: $3) },
+            ban: { context.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peerId, memberId: $0, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max)) })
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
@@ -381,7 +377,7 @@ final class ProfileMemberList<Context: AccountContextProtocol>: ProfileMemberSou
             PeerInfoSession<Context>.push(navigation: context.bindings.rootNavigation(), context: context, peerId: id, analyticsContext: target)
         case "editTag" where canEditTag(member):
             if let participant = member.channelParticipant {
-                PeerInfoAppActions.showChannelParticipantObserved(context, peerId, participant, analyticsContext: target)
+                showChannelParticipant(context, peerId, participant, analyticsContext: target)
             }
         case "tagInfo" where member.channelParticipant != nil && group?.groupAccess.highlightAdmins == true && !canEditTag(member):
             let tag = fields.count == 3 ? fields[2].text : ""

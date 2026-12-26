@@ -32,7 +32,7 @@ final class ThemeThumbnailTests: XCTestCase {
     #endif
 
     func testThemePreviewsPreserveDimensionsAndDeliverOnce() throws {
-        try installPreviewArtwork(scale: 1)
+        usePreviewScale(scale: 1)
         let color: UInt32 = 0xff456789
         let palette = dayClassicPalette
         let previews: [(CGSize, Signal<LoomPixelImage, NoError>)] = [
@@ -56,7 +56,7 @@ final class ThemeThumbnailTests: XCTestCase {
     }
 
     func testPlainBackgroundContainsNoPrecomposedMessageArtwork() throws {
-        try installPreviewArtwork()
+        usePreviewScale()
         for scale: CGFloat in [1, 2] {
             System.updateScaleFactor(scale)
             for palette in [dayClassicPalette, darkPalette] {
@@ -82,12 +82,12 @@ final class ThemeThumbnailTests: XCTestCase {
     }
 
     func testFullThemePreviewKeepsSolidWallpaperAndPlainChatCanvas() throws {
-        try installPreviewArtwork(scale: 1)
+        usePreviewScale(scale: 1)
         let blue: UInt32 = 0xff456789
         let palette = dayClassicPalette
-        let plain = renderThemePreview(for: palette, wallpaper: .none, backgroundMode: .color(color: LoomTheme.rgb(blue)), artwork: TelegramThemeHooks.shared.image)
-        let ignored = renderThemePreview(for: palette, wallpaper: .none, backgroundMode: .color(color: LoomTheme.rgb(0x894567)), artwork: TelegramThemeHooks.shared.image)
-        let wallpaper = renderThemePreview(for: palette, wallpaper: .color(blue), backgroundMode: .color(color: LoomTheme.rgb(blue)), artwork: TelegramThemeHooks.shared.image)
+        let plain = renderThemePreview(for: palette, wallpaper: .none, backgroundMode: .color(color: LoomTheme.rgb(blue)))
+        let ignored = renderThemePreview(for: palette, wallpaper: .none, backgroundMode: .color(color: LoomTheme.rgb(0x894567)))
+        let wallpaper = renderThemePreview(for: palette, wallpaper: .color(blue), backgroundMode: .color(color: LoomTheme.rgb(blue)))
         func color(_ image: LoomPixelImage) throws -> UInt32 { try XCTUnwrap(LoomImage(image).pixels?[260, 105]).argb }
         XCTAssertEqual(wallpaper.pixelSize, CGSize(width: 320, height: 320))
         let canvas = try color(plain)
@@ -96,12 +96,12 @@ final class ThemeThumbnailTests: XCTestCase {
     }
 
     func testFullPreviewBubblePlacementAndGradientDirection() throws {
-        try installPreviewArtwork()
+        usePreviewScale()
         for scale: CGFloat in [1, 2] {
             System.updateScaleFactor(scale)
             for stops in ["#ff0000", "#ff0000,#0000ff"] {
                 let palette = try XCTUnwrap(importPalette(contents: "name = Preview\nbubbleBackground_incoming = #00ff00\nbubbleBackground_outgoing = \(stops)"))
-                let image = renderThemePreview(for: palette, wallpaper: .color(0xff000000), backgroundMode: .color(color: LoomTheme.rgb(0)), artwork: TelegramThemeHooks.shared.image)
+                let image = renderThemePreview(for: palette, wallpaper: .color(0xff000000), backgroundMode: .color(color: LoomTheme.rgb(0)))
                 let pixels = try XCTUnwrap(LoomImage(image).pixels)
                 func sample(_ x: Int, _ y: Int) throws -> PlatformColor { try XCTUnwrap(pixels[x * Int(scale), y * Int(scale)]) }
                 XCTAssertGreaterThan(try sample(85, 215).greenComponent, 0.9)
@@ -118,14 +118,9 @@ final class ThemeThumbnailTests: XCTestCase {
         }
     }
 
-    private func installPreviewArtwork(scale: CGFloat = System.backingScale) throws {
+    private func usePreviewScale(scale: CGFloat = System.backingScale) {
         let previousScale = System.backingScale
         addTeardownBlock { System.updateScaleFactor(previousScale) }
         System.updateScaleFactor(scale)
-        let (width, height) = try XCTUnwrap(LoomRuntimeLimits.bitmap(width: 14, height: 9, scale: scale))
-        let white = [UInt8](repeating: 255, count: width * height * 4)
-        let image = try XCTUnwrap(LoomBitmap.image(white, width: width, height: height, bytesPerRow: width * 4, space: deviceColorSpace))
-        let artwork = LoomImage(image, size: image.pixelSize)
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in artwork }, liteMode: { .standart }))
     }
 }

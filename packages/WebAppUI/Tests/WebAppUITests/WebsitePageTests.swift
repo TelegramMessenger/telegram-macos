@@ -25,12 +25,11 @@ final class WebsitePageTests: WebPageTestCase {
 
     override func setUp() {
         super.setUp()
-        var hooks = makeHooks()
-        hooks.linkAuthorization = { [unowned self] _, request in
+        installPage()
+        BrowserHooks.linkAuthorization = { [unowned self] _, request in
             self.request = request
             return (key: "page", cancel: { [unowned self] in login.append("cancel") }, close: { [unowned self] in login.append("close") })
         }
-        BrowserHooks.install(hooks)
         libraries.implementAction("messages.authorizeLink") { [unowned self] values, _ in tokens.append(values.last?.text ?? "") }
     }
 

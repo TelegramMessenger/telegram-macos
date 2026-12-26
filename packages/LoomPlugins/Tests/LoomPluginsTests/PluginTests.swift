@@ -13,27 +13,10 @@ import XCTest
 @_spi(LoomPluginTools) @testable import LoomPlugins
 @_spi(LoomPluginTools) @testable import LoomPluginsCore
 
-final class PluginTests: PluginArchiveTestCase {
+final class PluginTests: PluginExampleTestCase {
     private typealias JSON = [String: Any]
     private let peer = LoomPluginPeer(namespace: 0, id: 42)
     private var message: LoomPluginMessage { LoomPluginMessage(peer: peer, namespace: 0, id: 7) }
-    private let source = "state context = [:]\non invoke(input) {}\nText(context.point)"
-
-    private func entry(_ point: LoomPluginPoint, id: String? = nil, trigger: String? = nil) -> JSON {
-        var result: JSON = ["id": id ?? point.rawValue.lowercased(), "point": point.rawValue, "document": "main", "title": "Example"]
-        if let trigger { result["trigger"] = trigger }
-        if point == .timer { result["interval"] = 60 }
-        if point == .overlay { result["target"] = "chat" }
-        return result
-    }
-
-    private func files(id: String = "org.example.tests", version: String = "1.0.0", source: String? = nil,
-                       grants: [String] = [], entries: [JSON]? = nil,
-                       change: (inout JSON) -> Void = { _ in }) throws -> [String: Data] {
-        try pluginFixtureFiles(id: id, name: "Example", source: source ?? self.source, version: version,
-                               permissions: pluginFixturePermissions(grants), entries: entries ?? [entry(.settings)], change: change)
-    }
-
     private func scratch() throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("loom-plugins-test-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

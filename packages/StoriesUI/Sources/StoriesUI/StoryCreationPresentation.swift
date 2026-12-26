@@ -10,7 +10,7 @@ func showStoryCreator(context: any AccountContextProtocol, window: PlatformWindo
     let existing = LoomModals.controllers(in: window).contains {
         ($0 as? LoomScreenModal)?.screen.screenId == "stories.creation"
     }
-    guard !existing, let environment = InputDataUIHooks.shared.loomEnvironment(darkAppearance) else { return }
+    guard !existing, let environment = InputDataUIHooks.loomEnvironment(darkAppearance) else { return }
     let bundle = StoryCreationSurface.make(context: context, initialSender: sender.map { String($0.toInt64()) } ?? "")
     LoomModalMorphContext.withSource(host: source) {
         guard let modal = LoomScreens.modal("stories.creation", environment: environment, account: context, state: ["session": .string(bundle.key)],

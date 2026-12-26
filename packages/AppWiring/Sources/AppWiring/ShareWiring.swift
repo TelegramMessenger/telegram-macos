@@ -3,64 +3,21 @@ import ChatCore
 import ChatInputPanel
 import ChatInputText
 import ChatListUI
-import ChatModeTypes
-import ChatUI
 import EntertainmentUI
 import FeatureScreensUI
 import InputDataUI
-import InputView
 import LoomUI
 import Postbox
-import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
 
-public func shareHooks() -> ShareUIHooks {
-    var hooks = ShareUIHooks()
-    hooks.makeCommentAssistant = { context, presentation, origin, onEmoji, onMention in
+func connectSharing() {
+    ShareUIHooks.makeCommentAssistant = { context, presentation, origin, onEmoji, onMention in
         AppShareCommentAssistant(context: context, presentation: presentation, origin: origin, onEmoji: onEmoji, onMention: onMention)
     }
-    hooks.openForumTopic = { threadId, peerId, context, initialAction, isMonoforum, analyticsContext in
+    ShareUIHooks.openForumTopic = { threadId, peerId, context, initialAction, isMonoforum, analyticsContext in
         ForumUI.openTopic(threadId, peerId: peerId, context: context, animated: true, addition: true, initialAction: initialAction, isMonoforum: isMonoforum, analyticsContext: analyticsContext)
     }
-    hooks.clearChatSelection = { navigation in
-        openedChat(navigation.controller)?.chatInteraction.update({ $0.withoutSelectionState() })
-    }
-    hooks.tryApplyReplyInCurrentChat = { navigation, peerId, subject in
-        guard let controller = openedChat(navigation.controller), controller.chatInteraction.chatLocation == .peer(peerId) else {
-            return false
-        }
-        controller.chatInteraction.update({ current in
-            current.withoutSelectionState().updatedInterfaceState {
-                $0.withUpdatedReplyMessageId(subject)
-            }
-        })
-        return true
-    }
-    hooks.tryApplyForwardInCurrentChat = { navigation, peerId, messageIds, comment, origin in
-        guard let controller = openedChat(navigation.controller) else { return false }
-        let interaction = controller.chatInteraction
-        if let peerId, interaction.chatLocation != .peer(peerId) || interaction.mode != .history { return false }
-        controller.inheritAnalyticsContext(origin)
-        interaction.update { current in
-            current.withoutSelectionState().updatedInterfaceState { state in
-                let updated = state.withUpdatedForwardMessageIds(messageIds)
-                return peerId == nil ? updated : updated.withUpdatedInputState(comment ?? current.effectiveInput)
-            }
-        }
-        return true
-    }
-    hooks.hasChatController = { navigation, peerId in
-        navigation.stack.first { openedChat($0)?.chatInteraction.peerId == peerId } != nil
-    }
-    hooks.inheritChatAnalyticsContext = { controller, origin in
-        openedChat(controller)?.inheritAnalyticsContext(origin)
-    }
-    return hooks
-}
-
-private func openedChat(_ screen: LoomScreenHost?) -> (any ChatInterfaceController)? {
-    (screen as? LoomScreenController)?.pageSession as? any ChatInterfaceController
 }
 
 private final class AppShareCommentAssistant: ShareCommentAssistant {

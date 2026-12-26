@@ -42,7 +42,7 @@ Destructive actions and assistant retain Ask because both actually had Lockdown 
 | EXTENDED | Stars/gifts, message jump and open-if-not-current | `StarsHooksInstall` |
 | EXTENDED | Entertainment/sticker links, both analytics variants | `EntertainmentUIHooksInstall` |
 | EXTENDED | Similar-peer and groups-in-common suggestions, both variants | `SimilarPeersHooksInstall`, `GroupsInCommonHooksInstall` |
-| EXTENDED | Gallery message/chat and caption target navigation | `GalleryUIHooksInstall`; existing-current-chat branches remain direct |
+| EXTENDED | Gallery message/chat and caption target navigation | `GalleryWiring`; existing-current-chat branches remain direct |
 | EXTENDED | Boost chat and gift-code message; statistics message, both variants | `BoostHooksInstall`, `GiftLinkModalController`, `StatisticsHooksInstall` |
 | EXTENDED | Passkeys appeal/support; wallet chat and onramp callbacks | `PasskeysHooksInstall`, `WalletUIIntegration` |
 | EXTENDED | Chat-list appeal/custom links and birthdays | `ChatListController`, `ChatListBirthdayItem` |

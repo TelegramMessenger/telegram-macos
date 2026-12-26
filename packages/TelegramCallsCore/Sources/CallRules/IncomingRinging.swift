@@ -37,6 +37,10 @@ package enum ConferenceInvitationStatus: Equatable {
     }
 }
 
+package func conferenceInvitationHasExpired(sentAt: Int32, timeout: Int32, now: Int32) -> Bool {
+    Int(sentAt) + Int(timeout) <= Int(now)
+}
+
 public func conferenceInvitationStates(_ engine: TelegramEngine, _ source: MessageId, ringing: Double = 90) -> Signal<CallSessionState, NoError> {
     conferenceInvitationStates(engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: source)) |> map { $0?.media ?? [] }, ringing: ringing)
 }

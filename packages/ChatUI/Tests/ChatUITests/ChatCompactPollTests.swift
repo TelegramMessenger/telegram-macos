@@ -21,8 +21,6 @@ final class ChatCompactPollSolutionTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        LinkHooks.install(.init(callbackLink: { text, _ in text },
-                                openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text }))
     }
 
     private func quizPoll(id: Int64, selected: UInt8?, solution: TelegramMediaPollResults.Solution? = nil, isClosed: Bool = false, deadlineTimeout: Int32? = nil) -> TelegramMediaPoll {

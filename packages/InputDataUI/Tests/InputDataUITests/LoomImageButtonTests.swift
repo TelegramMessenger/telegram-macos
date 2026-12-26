@@ -8,9 +8,6 @@ import LoomUI
 final class LoomImageButtonTests: XCTestCase {
     override func setUp() {
         UITestBootstrap.install()
-        if InputDataUIHooks.current == nil {
-            InputDataUIHooks.install(InputDataUIHooks(mainWindow: { fatalError("Unexpected window access") }))
-        }
     }
     private func click(_ loom: LoomView, id: String) throws {
         loom.updateNow()

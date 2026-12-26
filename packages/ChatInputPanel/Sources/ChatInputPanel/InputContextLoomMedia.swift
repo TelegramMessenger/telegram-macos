@@ -25,7 +25,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     private var offset: Value { view?.firstScroll().map { loomD($0.scrollOffset.y) } ?? .null }
     weak var view: LoomView?
     weak var helper: InputContextHelper?
-    private weak var chatInteraction: (any InputContextInteraction)?
+    private weak var chatInteraction: ChatInteraction?
     private let widgetHeights: InputContextLoomWidgetHeights
     var onWidgetHeight: ((String, CGFloat) -> Void)?
     var transfers: (key: String, close: () -> Void) = ("", {})
@@ -33,7 +33,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     var inputText: String { chatInteraction?.presentation.effectiveInput.inputText ?? "" }
     var emojis: [String: TextInputTextCustomEmojiAttribute] { rows.emojis }
 
-    init(chatInteraction: (any InputContextInteraction)?, widgetHeights: InputContextLoomWidgetHeights = .init()) {
+    init(chatInteraction: ChatInteraction?, widgetHeights: InputContextLoomWidgetHeights = .init()) {
         self.chatInteraction = chatInteraction
         self.widgetHeights = widgetHeights
     }
@@ -150,7 +150,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         return file
     }
 
-    private func replaceQuery(_ interaction: any InputContextInteraction, entry: InputContextEntry, cell: Int?, text: String) {
+    private func replaceQuery(_ interaction: ChatInteraction, entry: InputContextEntry, cell: Int?, text: String) {
         let input = interaction.presentation.effectiveInput
         guard let range = textInputStateContextQueryRangeAndType(input, includeContext: false)?.0 else { return }
         let string = input.inputText
@@ -231,7 +231,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         switch entry {
         case let .sticker(row) where row.results.indices.contains(cell):
             let file = row.results[cell].file
-            if !silent && !schedule, let artwork = mediaArtwork(key) { chatInteraction.launchMediaSendFlight(artwork.view, artwork.element, file.fileId) }
+            if !silent && !schedule, let artwork = mediaArtwork(key) { helper?.launchSendFlight?(artwork.view, artwork.element, file.fileId) }
             chatInteraction.sendAppFile(file, silent, nil, schedule, nil, nil, nil)
             chatInteraction.clearInput()
         case let .contextMediaResult(_, collection?, row) where !silent && !schedule && row.results.indices.contains(cell):

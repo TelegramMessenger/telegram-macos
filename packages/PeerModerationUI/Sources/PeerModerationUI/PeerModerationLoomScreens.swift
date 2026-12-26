@@ -19,22 +19,9 @@ public enum PeerModerationTagRankType {
     case owner
 }
 
-public struct PeerModerationHooks {
-    public var makeTagPreviewItem: (CGFloat, any AccountContextProtocol, Peer, String, PeerModerationTagRankType, String, TelegramPresentationTheme, @escaping () -> NSRect) -> HostedRowItem = { width, _, _, _, _, _, _, _ in
+public enum PeerModerationHooks {
+    public static var makeTagPreviewItem: (CGFloat, any AccountContextProtocol, Peer, String, PeerModerationTagRankType, String, TelegramPresentationTheme, @escaping () -> NSRect) -> HostedRowItem = { width, _, _, _, _, _, _, _ in
         HostedRowItem(NSSize(width: width + 40, height: 0), stableId: UInt32.random(in: .min ... .max))
-    }
-
-    public init() {}
-
-    private static var _shared: PeerModerationHooks?
-
-    public static var shared: PeerModerationHooks {
-        return _shared ?? PeerModerationHooks()
-    }
-
-    public static func install(_ hooks: PeerModerationHooks) {
-        assert(Thread.isMainThread, "PeerModerationHooks.install must be called on the main thread")
-        _shared = hooks
     }
 }
 

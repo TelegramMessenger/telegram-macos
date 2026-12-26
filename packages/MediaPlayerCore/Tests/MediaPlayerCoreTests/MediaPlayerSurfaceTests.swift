@@ -312,28 +312,9 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         var notifications = 0
         surface.hasSentFramesToDisplay = { notifications += 1 }
 
-        func submitFrame(_ player: VideoPlayerProxyContext<MediaPlayerSurface>) throws {
-            let frame = try makeFrame(at: .zero, duration: CMTime(value: 1, timescale: 30))
-            var pending = true
-            let drained = expectation(description: "Submitted the story frame")
-            player.takeFrameAndQueue = (.mainQueue(), {
-                if pending {
-                    pending = false
-                    return .frame(frame)
-                }
-                drained.fulfill()
-                return .finished
-            })
-            let clock = try makeTimebase(at: .zero)
-            player.state = (clock, true, 0, 1)
-            wait(for: [drained], timeout: 2)
-            player.state = (clock, false, 0, 1)
-            XCTAssertTrue(layer.controlTimebase === clock)
-        }
-
         let first = VideoPlayerProxyContext<MediaPlayerSurface>()
         first.node = surface
-        try submitFrame(first)
+        try submitFrame(first, to: layer)
         let originalClock = layer.controlTimebase
         first.node = surface
         XCTAssertTrue(layer.controlTimebase === originalClock)
@@ -342,8 +323,27 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         let next = VideoPlayerProxyContext<MediaPlayerSurface>()
         next.node = surface
         XCTAssertNil(layer.controlTimebase)
-        try submitFrame(next)
+        try submitFrame(next, to: layer)
         XCTAssertEqual(notifications, 2)
+    }
+
+    private func submitFrame(_ player: VideoPlayerProxyContext<MediaPlayerSurface>, to layer: AVSampleBufferDisplayLayer) throws {
+        let frame = try makeFrame(at: .zero, duration: CMTime(value: 1, timescale: 30))
+        var pending = true
+        let drained = expectation(description: "Submitted the story frame")
+        player.takeFrameAndQueue = (.mainQueue(), {
+            if pending {
+                pending = false
+                return .frame(frame)
+            }
+            drained.fulfill()
+            return .finished
+        })
+        let clock = try makeTimebase(at: .zero)
+        player.state = (clock, true, 0, 1)
+        wait(for: [drained], timeout: 2)
+        player.state = (clock, false, 0, 1)
+        XCTAssertTrue(layer.controlTimebase === clock)
     }
 
     func testRetryAfterRemovingTheFailedImageReleasesClockAndSignalsTheNewFrame() throws {
@@ -353,24 +353,7 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         var notifications = 0
         surface.hasSentFramesToDisplay = { notifications += 1 }
 
-        func display() throws {
-            let frame = try makeFrame(at: .zero, duration: CMTime(value: 1, timescale: 30))
-            var pending = true
-            let drained = expectation(description: "Frame submitted")
-            player.takeFrameAndQueue = (.mainQueue(), {
-                if pending {
-                    pending = false
-                    return .frame(frame)
-                }
-                drained.fulfill()
-                return .finished
-            })
-            let clock = try makeTimebase(at: .zero)
-            player.state = (clock, true, 0, 1)
-            wait(for: [drained], timeout: 2)
-            player.state = (clock, false, 0, 1)
-            XCTAssertTrue(surface.videoLayer?.controlTimebase === clock)
-        }
+        func display() throws { try submitFrame(player, to: XCTUnwrap(surface.videoLayer)) }
 
         try display()
         XCTAssertEqual(notifications, 1)

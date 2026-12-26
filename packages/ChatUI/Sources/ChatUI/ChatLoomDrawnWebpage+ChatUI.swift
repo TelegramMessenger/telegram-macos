@@ -1,5 +1,5 @@
 import ChatCore
-import ChatDrawnRows
+import ChatCompactRows
 import LoomCore
 import LoomUI
 import Postbox
@@ -101,23 +101,13 @@ extension ChatLoomDrawnWebpage {
             let name = store("\(imagePrefix)theme:\(token):\(content.hash):\(argumentsToken(arguments))", .transform(signal: signal, arguments: arguments))
             guard chrome.element(.source("wpImage", name, rect, mode: "stretch")) else { return false }
             chrome.anchor("webpage:media", rect)
-        } else if let wallpaper = layout.wallpaper {
-            switch wallpaper.chatHistoryInAppLink {
-            case let .wallpaper(_, _, preview):
-                switch preview {
-                case let .gradient(_, colors, settings):
-                    guard let arguments = layout.imageArguments else { return false }
-                    let size = arguments.boundingSize
-                    let rect = CGRect(origin: CGPoint(x: layout.contentRect.width - size.width, y: 0), size: size).offsetBy(dx: container.minX, dy: container.minY)
-                    guard ChatLoomDrawnChrome.valid(rect) else { return false }
-                    guard chrome.element(ChatLoomDrawnWebpageMedia.wallpaperElement("wpWallGradient", colors: colors.map { PlatformColor(argb: $0) }, frame: rect, rotation: settings.rotation)) else { return false }
-                    chrome.anchor("webpage:media", rect)
-                default:
-                    break
-                }
-            default:
-                break
-            }
+        } else if case let .route(.wallpaper(_, .gradient(_, colors, settings)), _, _)? = layout.wallpaper {
+            guard let arguments = layout.imageArguments else { return false }
+            let size = arguments.boundingSize
+            let rect = CGRect(origin: CGPoint(x: layout.contentRect.width - size.width, y: 0), size: size).offsetBy(dx: container.minX, dy: container.minY)
+            guard ChatLoomDrawnChrome.valid(rect) else { return false }
+            guard chrome.element(ChatLoomDrawnWebpageMedia.wallpaperElement("wpWallGradient", colors: colors.map { PlatformColor(argb: $0) }, frame: rect, rotation: settings.rotation)) else { return false }
+            chrome.anchor("webpage:media", rect)
         }
 
         if layout.isStickerPreview, let imageSize = layout.imageSize {
@@ -198,27 +188,6 @@ extension ChatLoomDrawnWebpage {
             guard addAction(actionText, layout: layout, container: container, to: &chrome) else { return false }
         }
         return true
-    }
-
-    static func stickerFile(argument: String, host: ChatLoomWebpageHost) -> ChatLoomDrawnFileStickerLayer.Source? {
-        let parts = argument.split(separator: ".", maxSplits: 1).map(String.init)
-        guard parts.count == 2, let layout = host.webpageLayout else { return nil }
-        if parts[0] == "sticker" {
-            guard let media = layout as? WPMediaLayout, let file = media.media as? TelegramMediaFile else { return nil }
-            return (file, media.context)
-        }
-        guard let article = layout as? WPArticleLayout, let last = parts[1].split(separator: "~").last, let value = Int64(last) else { return nil }
-        if parts[0] == "tile", let index = Int(exactly: value), article.stickerFiles.indices.contains(index) {
-            return (article.stickerFiles[index], article.context)
-        }
-        if parts[0] == "gsticker", let group = article.groupLayout, let index = Int(exactly: value), index >= 0, index < group.count,
-           let file = group.messages[index].media.first as? TelegramMediaFile {
-            return (file, article.context)
-        }
-        if parts[0] == "prize", let file = article.auctionAttribute?.gift.generic?.file {
-            return (file, article.context)
-        }
-        return nil
     }
 }
 
@@ -554,20 +523,18 @@ extension ChatLoomDrawnRichActions {
                 }
             } ?? []
             let anchor = extractAnchor(from: layout.parent.text, matching: layout.content.url, links: links)
-            ChatNavigationHooks.shared.openBrowserTab(layout.context, .instantView(url: layout.content.url, webPage: layout.parent.media[0] as! TelegramMediaWebpage, anchor: anchor), nil)
+            ChatNavigationHooks.openBrowserTab(layout.context, .instantView(url: layout.content.url, webPage: layout.parent.media[0] as! TelegramMediaWebpage, anchor: anchor), nil)
             return
         }
         if layout.isGalleryAssemble {
             layout.chatInteraction.openGallery(layout.parent, from: layout.historyModel)
         } else if layout.isStory {
             layout.openStory()
-        } else if let wallpaper = layout.wallpaper {
-            ChatHistoryLink.execute(inapp: wallpaper)
-        } else if let link = layout.themeLink {
-            ChatHistoryLink.execute(inapp: link)
+        } else if let link = layout.wallpaper ?? layout.themeLink {
+            link.open()
         } else if !layout.content.url.isEmpty {
             let safe = layout.parent.webpagePreviewAttribute?.isSafe == true
-            layout.chatInteraction.processMessageLink(ChatHistoryLink.external(link: layout.content.url, !safe), messageId: layout.parent.id)
+            layout.chatInteraction.processMessageLink(inAppLink.external(link: layout.content.url, !safe), messageId: layout.parent.id)
         }
     }
 
@@ -578,7 +545,7 @@ extension ChatLoomDrawnRichActions {
             layout.invokeAction(morphRegion: morph)
             return true
         case "webpage:whatThis":
-            ChatHistoryUIHooks.shared.showFragmentAdsInfo(layout.context, layout.parent, layout.chatInteraction, morph.map { .region($0) } ?? .automatic)
+            ChatHistoryUIHooks.showFragmentAdsInfo(layout.context, layout.parent, layout.chatInteraction, morph.map { .region($0) } ?? .automatic)
             return true
         case "webpage:adHide":
             layout.premiumBoarding()

@@ -1,4 +1,4 @@
-add_compile_options(-ffile-prefix-map=${CALLS_OUTPUT}=.)
+add_compile_options(-ffile-prefix-map=${repository_loc}=. -ffile-prefix-map=${CALLS_OUTPUT}=.)
 
 file(GLOB platform_sources
     ${webrtc_loc}/modules/audio_device/linux/*.cc

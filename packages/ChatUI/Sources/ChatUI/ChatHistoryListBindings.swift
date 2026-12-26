@@ -73,10 +73,10 @@ final class ChatLoomHistoryList: ChatLoomDrawnCardList {
         root.mediaFollowsScroll = Self.mediaFollowsScroll
         screen.bindLazyRowResources = { [weak self] view in
             guard let self else { return }
+            _ = self.bindDrawnRows(to: view, owner: owner)
             self.attachedImagesIdentity = nil
             self.chainAttachedImages()
             view.configureTable(from: view.runtime.document, margin: Self.lazyMarginOverride, keep: Self.lazyKeepOverride)
-            _ = self.bindDrawnRows(to: view, owner: owner)
         }
         root.configureTable(from: screen.document, margin: Self.lazyMarginOverride, keep: Self.lazyKeepOverride)
         chainAttachedImages()
@@ -95,7 +95,7 @@ final class ChatLoomHistoryList: ChatLoomDrawnCardList {
         drawnAssistantTheme = .some(value)
         return value
     }
-    static var themeContext: (TelegramPresentationTheme) -> LoomUIContext? = { InputDataUIHooks.shared.loomEnvironment($0)?.context }
+    static var themeContext: (TelegramPresentationTheme) -> LoomUIContext? = { InputDataUIHooks.loomEnvironment($0)?.context }
 
     func drawnReference(for row: HostedRowItem?) -> Reference? {
         let message = row as? ChatHistoryMessageRow

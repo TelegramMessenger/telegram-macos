@@ -91,7 +91,7 @@ func chatOpenAttachBot(context: any AccountContextProtocol, peerId: PeerId, thre
             guard !opened else { return }
             opened = true
             let tab: ChatBrowserTab = .webapp(bot: .init(peer), peerId: peerId, buttonText: "", url: nil, payload: payload, threadId: threadId, replyTo: replyId, fromMenu: false)
-            ChatNavigationHooks.shared.openBrowserTabObserved(context, tab, analyticsContext: botOrigin)
+            ChatNavigationHooks.openBrowserTabObserved(context, tab, analyticsContext: botOrigin)
         }
         guard peer.isVerified || peer.botInfo != nil else { return }
         guard let attach else { open(); return }
@@ -129,7 +129,7 @@ public func chatOpenAttachMenuBot(_ bot: AttachMenuBot, context: any AccountCont
     let open: () -> Void = {
         guard !opened else { return }
         opened = true
-        ChatNavigationHooks.shared.openBrowserTabObserved(context, .webapp(bot: bot.peer, peerId: peerId, buttonText: "", url: nil, payload: nil, threadId: threadId, replyTo: replyId, fromMenu: false), analyticsContext: origin)
+        ChatNavigationHooks.openBrowserTabObserved(context, .webapp(bot: bot.peer, peerId: peerId, buttonText: "", url: nil, payload: nil, threadId: threadId, replyTo: replyId, fromMenu: false), analyticsContext: origin)
     }
     if bot.flags.contains(.showInSettingsDisclaimer) || bot.flags.contains(.notActivated) {
         let (data, installBot) = chatAttachBotDisclaimer(bot)

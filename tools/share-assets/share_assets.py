@@ -19,7 +19,6 @@ SHARE_CATALOG = os.path.join(ROOT, 'TelegramShare/Assets.xcassets')
 SHARE_THEME_FILE = os.path.join(ROOT, 'TelegramShare/ShareThemeImages.swift')
 VECTOR_ICONS = os.path.join(ROOT, 'packages/TelegramTheme/Sources/TelegramTheme/Icons')
 SHARE_TEST_FILE = os.path.join(ROOT, 'packages/TelegramTheme/Tests/TelegramThemeShareTests/ShareThemeAssets.swift')
-HOOKS = os.path.join(ROOT, 'Telegram-Mac/packages-integration/hooks/TelegramThemeHooksInstall.swift')
 THEME_IMAGES = os.path.join(ROOT, 'packages/TelegramTheme/Sources/TelegramTheme/TelegramThemeHooks.swift')
 APPEARANCE = os.path.join(ROOT, 'packages/TelegramTheme/Sources/TelegramTheme/Appearance.swift')
 ICONS_THEME = os.path.join(ROOT, 'packages/TelegramIconsTheme/Sources/TelegramIconsTheme.swift')
@@ -31,6 +30,7 @@ SHARE_PACKAGES = [
     'TelegramContext', 'TelegramIconsTheme', 'TelegramTheme', 'TelegramUtils', 'ThemeSettings',
 ]
 SKIP_FILES = {os.path.basename(APPEARANCE), os.path.basename(THEME_IMAGES)}
+THEME_IMAGE_USE = r'\bthemeImage\(\.(\w+)\)'
 VECTOR_LOOKUPS = ('TelegramVectorIcons.named(', 'TelegramVectorIcons.image(named: ', 'LoomImageNames.named(', 'shareNamedImage(')
 
 
@@ -120,7 +120,7 @@ def appearance_mapping(hooks):
     if table:
         body = table.group(1)
         outside = source[:table.start()] + source[table.end():]
-        eager.update(re.findall(r'\.image\(\.(\w+)\)', outside))
+        eager.update(re.findall(THEME_IMAGE_USE, outside))
         custom_split = body.find('let custom:')
         tables_part = body[:custom_split] if custom_split != -1 else body
         custom_part = body[custom_split:] if custom_split != -1 else ''
@@ -138,14 +138,14 @@ def appearance_mapping(hooks):
             if match and match.group(1) in icon_keys:
                 current_key = match.group(1)
             if current_key is not None:
-                result[current_key].extend(re.findall(r'\.image\(\.(\w+)\)', line))
+                result[current_key].extend(re.findall(THEME_IMAGE_USE, line))
     else:
         for line in source.splitlines():
             match = re.match(r'\s*(\w+): \{(.*)\},?\s*$', line)
             if match:
-                result[match.group(1)] = re.findall(r'\.image\(\.(\w+)\)', match.group(2))
+                result[match.group(1)] = re.findall(THEME_IMAGE_USE, match.group(2))
             else:
-                eager.update(re.findall(r'\.image\(\.(\w+)\)', line))
+                eager.update(re.findall(THEME_IMAGE_USE, line))
     return result, eager
 
 
@@ -165,7 +165,7 @@ def collect():
     theme_cases = set(eager)
     accessors = set()
     for path in files:
-        if os.path.abspath(path) == os.path.abspath(HOOKS) or os.path.abspath(path) == os.path.abspath(SHARE_THEME_FILE):
+        if os.path.abspath(path) == os.path.abspath(SHARE_THEME_FILE):
             continue
         text = read(path)
         for m in re.finditer(r'"([A-Za-z0-9_\-]+)"', text):
@@ -180,7 +180,7 @@ def collect():
                 sys.exit('%s: no asset for the symbol .%s' % (os.path.relpath(path, ROOT), sym))
             names.add(symbols[sym])
             by_name.add(symbols[sym])
-        theme_cases.update(re.findall(r'\.image\(\.(\w+)\)', text))
+        theme_cases.update(re.findall(THEME_IMAGE_USE, text))
         for icon in re.findall(r'theme\.icons\[\.(\w+)\]', text):
             if icon in appearance:
                 accessors.add(icon)
@@ -214,8 +214,6 @@ def write_catalog(target, sets, names):
 
 def theme_source():
     lines = ['import CoreGraphics; import Foundation', 'import LoomCore', 'import LoomUI', 'import TelegramIconsTheme', '',
-             'func shareThemeHookImage(_ image: TelegramThemeImage) -> LoomImage {',
-             '    shareNamedImage(image.rawValue) ?? shareThemeFallbackImage(image.rawValue)', '}', '',
               'private let containingAppBundle: Bundle? = {',
               '    let appex = Bundle.main.bundleURL',
               '    guard appex.pathExtension == "appex" else {',
@@ -248,12 +246,7 @@ def theme_source():
               '}',
               '',
               'func shareNamedImage(_ name: String) -> LoomImage? {',
-              '    shareVectorTableImage(name) ?? LoomImage(named: name)',
-              '}',
-              '',
-              'private func shareThemeFallbackImage(_ name: String) -> LoomImage {',
-              '    if let bundle = containingAppBundle, let image = LoomImage(named: name, in: bundle), image.cgImage != nil { return image }',
-              '    return LoomImage(CGContext.bitmap(size: CGSize(width: 1, height: 1), scale: 1, clear: true).makeImage()!)',
+              '    shareVectorTableImage(name) ?? LoomImage(named: name) ?? containingAppBundle.flatMap { LoomImage(named: name, in: $0) }',
               '}',
               '']
     return '\n'.join(lines)

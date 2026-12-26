@@ -589,8 +589,7 @@ final class ScreensTests: XCTestCase {
 
     func testTheProgramInstallsTheHooksOfTheProfile() {
         StartChat.install(StartChatWindows.make())
-        let hooks = PeerInfoUIHooks.shared
-        XCTAssertTrue(hooks.members != nil && hooks.profileMedia != nil && hooks.makeMediaPhotosPage() != nil && AppActions.isRegistered(.peerInfoMakeInviteLinksManager))
+        XCTAssertTrue(PeerInfoUIHooks.makeMediaPhotosPage() != nil && AppActions.isRegistered(.peerInfoMakeInviteLinksManager))
     }
 
     func testTheBackButtonGoesFromTheProfileToTheChat() throws {

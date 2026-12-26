@@ -243,7 +243,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
                 "items": .list(items),
                 "glass": .bool(glass && !compact), "compact": .bool(compact),
                 "plain": .bool(!System.blurEnabled),
-                "lite": .bool(TelegramUtilsHooks.shared.isLite(.blur)),
+                "lite": .bool(isLite(.blur)),
                 "canAddLarge": .bool(false),
             ]
             runtime = LoomRuntime(document: ContextAddReactionsListView.stripDocument, initialState: ["items": .list(items), "compact": .bool(compact), "liteEmoji": .bool(context.isLite(.emoji))], trust: .app)
@@ -596,7 +596,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
     }
 
     public var canAppearFromCursor: Bool {
-        return usesGlass && screen?.view.runtime.value(of: "bubble")?.isTruthy == true && !TelegramUtilsHooks.shared.isLite(.animations)
+        return usesGlass && screen?.view.runtime.value(of: "bubble")?.isTruthy == true && !isLite(.animations)
     }
 
     public func appearFromCursor(_ point: NSPoint) {

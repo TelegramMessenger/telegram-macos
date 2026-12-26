@@ -1,4 +1,5 @@
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 
 public extension Peer {
@@ -19,5 +20,21 @@ public extension Message {
             return true
         }
         return (peer ?? self.peers[self.id.peerId])?.isCopyProtected(cachedData: cachedData) == true
+    }
+}
+
+public extension TelegramEngine {
+    func copyProtectedChats(_ ids: Set<PeerId>) -> Signal<Set<PeerId>, NoError> {
+        let users = ids.filter { $0.namespace == Namespaces.Peer.CloudUser }
+        guard !users.isEmpty else { return .single([]) }
+        return account.postbox.transaction { transaction in
+            users.filter { transaction.getPeer($0)?.isCopyProtected(cachedData: transaction.getPeerCachedData(peerId: $0)) == true }
+        }
+    }
+
+    func markingCopyProtected(_ messages: [Message]) -> Signal<[Message], NoError> {
+        copyProtectedChats(Set(messages.map(\.id.peerId))) |> map { chats in
+            messages.map { chats.contains($0.id.peerId) ? $0.withUpdatedFlags($0.flags.union(.CopyProtected)) : $0 }
+        }
     }
 }

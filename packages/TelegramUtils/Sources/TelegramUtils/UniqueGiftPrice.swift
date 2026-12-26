@@ -23,8 +23,8 @@ extension StarGift.UniqueGift {
         return self.resellAmounts?.first(where: { $0.currency == currency })
     }
 
-    public func allowsResaleListing(onlyForStars: Bool) -> Bool {
-        guard onlyForStars else { return true }
-        return !usesOnchainSale && !resellForTonOnly && (resell(.stars)?.amount ?? .zero) > .zero
+    public static var resaleOnlyForStars = false
+    public func allowsResaleListing(onlyForStars: Bool = resaleOnlyForStars) -> Bool {
+        !onlyForStars || !usesOnchainSale && !resellForTonOnly && (resell(.stars)?.amount ?? .zero) > .zero
     }
 }

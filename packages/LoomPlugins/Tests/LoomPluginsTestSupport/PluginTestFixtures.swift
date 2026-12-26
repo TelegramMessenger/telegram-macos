@@ -47,3 +47,59 @@ public func pluginFixturePermissions(_ ids: [String], required: Bool = false, re
 public func pluginFixturePermissions(_ grants: [String: Bool]) -> [PluginFixtureJSON] {
     grants.sorted { $0.key < $1.key }.map { ["id": $0.key, "required": $0.value, "reason": "Needed for the test"] }
 }
+
+open class PluginBotTestCase: XCTestCase {
+    public let bot: PluginFixtureJSON = ["username": "terminal_farm_game", "origin": "https://app9248632448.tgcloud.ai", "key": "00112233445566778899aabbccddeeff"]
+    public let source = """
+    import bot
+    state context = [:]
+    state answer = nil
+    state failure = nil
+    on hello() {
+        failure = nil
+        try { answer = await bot.call("hello", ["x": 1]) } catch err { failure = err }
+    }
+    Text("Farm")
+    """
+
+    public func files(bot: PluginFixtureJSON?, grants: [String] = ["bot.call"], source: String? = nil) throws -> [String: Data] {
+        try pluginFixtureFiles(id: "org.example.farm", name: "Farm", source: source ?? self.source, version: "2.7.0",
+                               permissions: pluginFixturePermissions(grants, reason: "Play with other players"), bot: bot)
+    }
+}
+
+open class PluginExampleTestCase: PluginArchiveTestCase {
+    public let source = "state context = [:]\non invoke(input) {}\nText(context.point)"
+
+    public func entry(_ point: LoomPluginPoint, id: String? = nil, trigger: String? = nil) -> PluginFixtureJSON {
+        var result: PluginFixtureJSON = ["id": id ?? point.rawValue.lowercased(), "point": point.rawValue, "document": "main", "title": "Example"]
+        if let trigger { result["trigger"] = trigger }
+        if point == .timer { result["interval"] = 60 }
+        if point == .overlay { result["target"] = "chat" }
+        return result
+    }
+
+    public func files(id: String = "org.example.tests", version: String = "1.0.0", source: String? = nil,
+                       grants: [String] = [], entries: [PluginFixtureJSON]? = nil,
+                       change: (inout PluginFixtureJSON) -> Void = { _ in }) throws -> [String: Data] {
+        try pluginFixtureFiles(id: id, name: "Example", source: source ?? self.source, version: version,
+                               permissions: pluginFixturePermissions(grants), entries: entries ?? [entry(.settings)], change: change)
+    }
+}
+
+open class PluginOverlayTestCase: XCTestCase {
+    public let pluginID = "org.example.overlay"
+    public static let snow = """
+    state context = [:]
+    ZStack {
+        Particles(birthRate: 6, lifetime: 12, velocity: 40, direction: 90, color: "#ffffff", image: "snowflake", size: 16, y: 0, height: 0, shape: "line").fillWidth().fillHeight().id("flakes")
+        Rectangle().fillWidth().fillHeight().shader("shimmer", animated: true).opacity(0.2)
+    }.fillWidth().fillHeight()
+    """
+
+    public func files(_ source: String, entries: [PluginFixtureJSON]? = nil, grants: [String] = ["ui.overlay"], version: String = "1.0.0") throws -> [String: Data] {
+        try pluginFixtureFiles(id: pluginID, name: "Overlay", source: source, version: version,
+                               permissions: pluginFixturePermissions(grants, required: true),
+                               entries: entries ?? [["id": "snow", "point": "overlay", "document": "main", "title": "Snow", "target": "screen:audio.profileplayer"]])
+    }
+}

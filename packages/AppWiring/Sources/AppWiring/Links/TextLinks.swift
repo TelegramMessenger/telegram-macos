@@ -1,4 +1,4 @@
-import InputDataUI
+import ChatCore; import InputDataUI
 import LoomCore
 import LoomUI
 import FeatureScreensUI
@@ -14,21 +14,6 @@ import TelegramCore
 import TelegramTheme
 import TelegramLinks
 import TelegramUtils
-
-func detectedLinkValues(in string: String, type: [MessageTextEntityType], onlyInApp: Bool = false, context: (any AppAccountContext)? = nil, openInfo: ((PeerId, Bool, MessageId?, ChatInitialAction?) -> Void)? = nil, hashtag: ((String) -> Void)? = nil, command: ((String) -> Void)? = nil, applyProxy: ((ProxyServerSettings) -> Void)? = nil, dotInMention: Bool = false) -> [(range: NSRange, value: Any)] {
-    let allowed = ["telegram.org", "telegram.dog", "telegram.me", "telegra.ph", "telesco.pe"]
-    return detectedTextLinks(in: string, mentions: type.contains(.Mention), hashtags: type.contains(.Hashtag), commands: type.contains(.BotCommand), dotInMention: dotInMention).compactMap { detected -> (range: NSRange, value: Any)? in
-        let (range, sublink) = (detected.range, detected.text)
-        guard let context else {
-            return onlyInApp ? nil : (range, inAppLink.external(link: sublink, false))
-        }
-        let link = inApp(for: sublink as NSString, context: context, openInfo: openInfo, hashtag: hashtag, command: command, applyProxy: applyProxy)
-        guard onlyInApp, case let .external(external, _) = link else { return (range, link) }
-        guard let url = URL(string: external) else { return nil }
-        if let host = url.host, allowed.contains(host) { return (range, inAppLink.external(link: sublink, false)) }
-        return allowed.contains(external) ? (range, inAppLink.external(link: sublink, false)) : nil
-    }
-}
 
 private final class HoverLinkAvatar: LoomImageSource {
     static let name = "hoverLink:avatar"
@@ -100,9 +85,9 @@ public var globalLinkExecutor: TextViewInteractions {
         case let .external(link, _):
             if LoomText.isValidEmail(link) { return .email }
             return telegram_me.contains(where: { link.contains($0 + "joinchat/") }) ? .inviteLink : .plain
-        case .stickerPack(_, .emoji, _, _): return .emojiPack
-        case .stickerPack(_, .stickers, _, _): return .stickerPack
-        case .joinchat, .botInvite: return .inviteLink
+        case .route(.stickerPack(_, .emoji, _), _, _): return .emojiPack
+        case .route(.stickerPack(_, .stickers, _), _, _): return .stickerPack
+        case .route(.joinchat, _, _), .route(.botInvite, _, _): return .inviteLink
         default: return .plain
         }
     }, longHoverOnLink: { link, view in
@@ -117,7 +102,7 @@ public var globalLinkExecutor: TextViewInteractions {
                 view.removeAllToolTips()
                 showHoverMenu(name: peer._asPeer().displayTitle, peer: peer._asPeer(), link: link, context: context, event: event, view: view)
             })
-        case let .joinchat(_, hash, _, _):
+        case let .route(.joinchat(_, hash), _, _):
             return (context.engine.peers.joinLinkInformation(hash) |> deliverOnMainQueue).start(next: { result in
                 view.removeAllToolTips()
                 switch result {
@@ -135,12 +120,12 @@ public var globalLinkExecutor: TextViewInteractions {
     })
     interactions.localizeLinkCopy = { localizedString("Text.Context.Copy." + $0.rawValue) }
     interactions.resolveLink = { ($0 as? inAppLink)?.link }
-    interactions.copyAttributedString = { copyWithFormat($0, linkURL: LinkHooks.shared.copiedLinkURL) }
+    interactions.copyAttributedString = { copyWithFormat($0, linkURL: { ($0 as? inAppLink)?.copied }) }
     interactions.translation = translationAction
     interactions.translate = { text, window in
         translationAction(text, window: window).flatMap { open in LoomMenuHost.textItems("translation", facts: [:]) { _ in open() }.first }
     }
-    interactions.copyValue = { value, range in value.copy(range, trims: false, linkURL: LinkHooks.shared.copiedLinkURL)?.write() == true }
+    interactions.copyValue = { value, range in value.copy(range, trims: false, linkURL: { ($0 as? inAppLink)?.copied })?.write() == true }
     return interactions
 }
 
@@ -159,6 +144,6 @@ public extension LoomUIContext {
         }
         textMenu = { view, menu in view.showTextMenu(menu, nativeLink: native) }
         copyText = { LoomView.copyTextToPasteboard($0) }
-        copyAttributedText = { copyWithFormat($0) { LinkHooks.shared.copiedLinkURL(native($0)) } }
+        copyAttributedText = { copyWithFormat($0) { (native($0) as? inAppLink)?.copied } }
     }
 }

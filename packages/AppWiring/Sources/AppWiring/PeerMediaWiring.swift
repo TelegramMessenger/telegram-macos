@@ -5,7 +5,6 @@ import ChatModeTypes
 import ChatUI
 import Foundation
 import InputDataUI
-import InputView
 import LoomCore
 import PeerMediaUI
 import PlatformServices
@@ -14,11 +13,9 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 
-public func peerMediaHooks() -> PeerMediaUIHooks {
-    var hooks = PeerMediaUIHooks()
-    hooks.makeChatRowsHost = { PeerMediaChatRowsHostAdapter(context: $0, chatLocation: $1, mode: $2, isPeerSavedMessages: $3, origin: $4) }
-    hooks.profileColors = peerMediaProfileColors
-    return hooks
+func connectPeerMedia() {
+    PeerMediaUIHooks.makeChatRowsHost = { PeerMediaChatRowsHostAdapter(context: $0, chatLocation: $1, mode: $2, isPeerSavedMessages: $3, origin: $4) }
+    PeerMediaUIHooks.profileColors = peerMediaProfileColors
 }
 
 private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
@@ -35,7 +32,7 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
             if toChat {
                 context.openChat(.peer(peerId), focus: .init(messageId: postId), action: action, additional: true, analyticsContext: analyticsContext)
             } else {
-                ChatUIHooks.shared.pushPeerInfoObserved(nil, context, peerId, nil, nil, nil, nil, analyticsContext: analyticsContext)
+                ChatUIHooks.pushPeerInfoObserved(nil, context, peerId, nil, nil, nil, nil, analyticsContext: analyticsContext)
             }
         }
         interaction.openInfoWithAnalytics = openInfo

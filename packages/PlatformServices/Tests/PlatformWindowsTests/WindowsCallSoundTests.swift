@@ -18,6 +18,7 @@ final class WindowsCallSoundTests: XCTestCase, CallSoundChecks {
         let sampleRate: Int
         let replies = Shared<[WindowsMicrophoneReply]>([])
         let closings = Shared(0)
+        let onClose = Shared<(() -> Void)?>(nil)
         let reads = Shared(0)
         let allowedReads = Shared(Int.max)
         private let ready: () -> Void
@@ -25,16 +26,16 @@ final class WindowsCallSoundTests: XCTestCase, CallSoundChecks {
         init(sampleRate: Int, ready: @escaping () -> Void) { (self.sampleRate, self.ready) = (sampleRate, ready) }
 
         func read() -> WindowsMicrophoneReply {
-            let count = reads.change { reads in
-                reads += 1
-                return reads
-            }
-            _ = allowedReads.wait { $0 >= count }
+            reads.change { $0 += 1 }
+            _ = allowedReads.wait { [count = reads.value] in $0 >= count }
             return replies.change { $0.isEmpty ? .nothing : $0.removeFirst() }
         }
 
         func lose() { answer(.ended(.lost)) }
-        func close() { closings.change { $0 += 1 } }
+        func close() {
+            onClose.value?()
+            closings.change { $0 += 1 }
+        }
 
         func answer(_ reply: WindowsMicrophoneReply) {
             replies.change { $0.append(reply) }
@@ -130,7 +131,11 @@ final class WindowsCallSoundTests: XCTestCase, CallSoundChecks {
         }
     }
 
-    func testALostMicrophoneIsOpenedAgainAfterHalfASecondWithoutItsOldVoice() throws { try checkRecovery() }
+    func testALostMicrophoneIsOpenedAgainAfterHalfASecondWithoutItsOldVoice() throws {
+        try checkRecovery { voice, source in
+            voice.onClose.change { $0 = { [weak self] in XCTAssertEqual(self?.hear(source).map(\.isRemote), [true]) } }
+        }
+    }
 
     func testTheMicrophoneKeepsAtMostOneSecondThatWaits() throws { try checkWaitingSound(retry: false) }
 

@@ -15,6 +15,10 @@ import SharedCore
 import LocalAnimations
 import TelegramMediaResources
 import MediaDecodeXPC
+import GalleryUI
+import GroupCallScreenUI
+import HTMLBubbles
+import WidgetEngineXPC
 import MediaRecorder
 import AssistantStudio
 #if !APP_STORE
@@ -22,6 +26,7 @@ import SettingsUI
 import AccountResetSupport
 #endif
 import PlatformMac
+import TelegramTheme
 
 MacPlatform.install()
 
@@ -85,8 +90,8 @@ LoomDebugEditor.installLiveReload()
 
 let hookInstallers: [() -> Void] = [
     installModalChrome,
-    installTelegramThemeHooks,
-    installInputDataUIHooks,
+    { TelegramThemeHooks.platformImage = PlatformImage.init },
+    { InputDataUIHooks.install(mainWindow: { mainWindow }, loomEnvironment: telegramLoomEnvironment, globalLinkExecutor: { globalLinkExecutor }) },
     LoomTooltip.install,
     installLoomScreens,
     installLoomUpdates,
@@ -103,16 +108,23 @@ let hookInstallers: [() -> Void] = [
     },
     installCallUIHooks,
     installStarsUIHooks,
-    installMediaRecorderUIHooks,
-    installGalleryUIHooks,
+    AppHooks.installMediaRecorder,
     installSettingsUIHooks,
     installKeyboardShortcuts,
-    installWidgetEngineService,
+    {
+        WidgetEngineXPC.install()
+        HTMLWidgetSnapshot.previewHostFactory = { WidgetEngineXPC.makePreviewHost(html: $0, theme: $1, width: $2, options: $3, renderer: $4) }
+    },
     installChatHistoryUIHooks,
     installChatInputUIHooks,
     installChatUIHooks,
     installEntertainment,
-    installGroupCallScreenUIHooks,
+    {
+        GroupCallScreenUIHooks.updateCurrentGroupCallValue = { [update = GroupCallScreenUIHooks.updateCurrentGroupCallValue] sharedContext, value in
+            update(sharedContext, value)
+            observeAIAssistantGroupCall(value)
+        }
+    },
     installChatListActions,
     installPeerInfoUIHooks,
     installAIAssistantHooks,
@@ -125,6 +137,7 @@ let hookInstallers: [() -> Void] = [
 hookInstallers.forEach { $0() }
 #if DEBUG
 LaunchTimeline.mark("main.hooksInstalled")
+GalleryHooks.previewLoomFile = LoomDebugPreview.open
 DispatchQueue.main.async { LoomDebugEditor.install(); DevInspector.install(); Mockups.install() }
 #endif
 

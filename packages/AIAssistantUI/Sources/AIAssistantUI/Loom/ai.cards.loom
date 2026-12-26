@@ -1,0 +1,122 @@
+state output = nil
+
+func isText(v) = v != nil && v == str(v)
+func textOf(v) = isText(v) ? v : ""
+func whole(v) = v == nil || isText(v) ? nil : floor(v)
+func tally(v) = max(0, whole(v) ?? 0)
+func joined(parts, separator) = join(filter(parts, p => p != ""), separator)
+
+func planKicker(steps, state) = l10nPlural("AIAssistant.PlanWidget.Steps", steps)
+    + (state == "approved" ? l10n("AIAssistant.PlanWidget.Approved") : l10n("AIAssistant.PlanWidget.NothingChangesUntilYouRunIt"))
+
+func statusTexts(state) {
+    let info = [
+        "offline": ["DictatorNotRunning", "NotSent", "OpenDictatorInfo"],
+        "opening": ["OpeningDictator", "WaitingToConnect", "WaitingToConnectInfo"],
+        "retrying": ["SendingAgain", "Connecting", "TryingAgainInfo"],
+        "queued": ["AgentAway", "MessageSaved", "MessageSavedInfo"],
+        "checking": ["CheckingAgent", "MessageSaved", "CheckingAgentInfo"],
+        "replaying": ["AgentBack", "AnsweringNow", "AnsweringInfo"],
+        "answered": ["AgentBack", "Answered", "AnsweredInfo"],
+        "superseded": ["DictatorWasNotRunning", "NotSent", "MessageNotSentInfo"]
+    ][state]
+    let texts = map(info, key => l10n("AIAssistant.StatusWidget." + key))
+    return ["title": texts[0], "kicker": texts[1], "text": texts[2], "waiting": l10n("AIAssistant.StatusWidget.WaitingForModel")]
+}
+
+func statusCard(d) {
+    let badge = ["offline": "!", "opening": "!", "retrying": "!", "queued": "…", "checking": "…", "replaying": "…", "answered": "✓", "superseded": "✓"][textOf(d.state)]
+    let title = textOf(d.title)
+    return badge == nil || title == "" ? nil : ["badge": badge, "title": title, "subtitle": textOf(d.kicker), "body": textOf(d.text)]
+}
+
+func loopCard(d) {
+    let id = whole(d.id)
+    let ended = d.ended == true
+    let running = d.running == true
+    let title = textOf(d.title)
+    let quiet = tally(d.quiet)
+    let kicker = joined([l10n("AIAssistant.BuiltInCard.Loop", id), textOf(d.pace)], " · ")
+    let activity = ended ? l10nPlural("AIAssistant.BuiltInCard.LoopStopped", tally(d.runs)) : joined([
+        running ? l10n("AIAssistant.BuiltInCard.LoopRunning") : l10n("AIAssistant.BuiltInCard.LoopWaiting"),
+        l10n("AIAssistant.BuiltInCard.LoopRuns", tally(d.runs)),
+        quiet > 0 ? l10n("AIAssistant.BuiltInCard.LoopQuiet", quiet) : ""], " · ")
+    return id == nil ? nil : ["badge": ended ? "✓" : "↻", "title": title == "" ? kicker : title, "subtitle": title == "" ? "" : kicker,
+        "body": joined([activity, ended ? "" : textOf(d.reason)], "\n"), "countdown": ended || running ? nil : whole(d.next)]
+}
+
+func planCard(d) = ["badge": d.state == "approved" ? "✓" : "≡", "title": d.title, "subtitle": planKicker(count(d.steps), d.state), "body": d.note, "steps": d.steps]
+
+func answers(action, always, dictator) = filter([
+    ["title": l10n("Alert.Cancel"), "request": "confirm:no"],
+    ["title": action, "request": "confirm:yes"],
+    always == "" ? nil : ["title": always, "request": "confirm:always"],
+    dictator ? ["title": l10n("AIAssistant.SetupStage.OpenDictator"), "request": "confirm:dictator"] : nil
+], b => b != nil)
+
+func confirmCard(d) {
+    let title = textOf(d.title)
+    let ending = ["approved": ["✓", "Approved"], "declined": ["×", "Cancelled"], "expired": ["×", "Expired"]][textOf(d.state)]
+    let action = textOf(d.action)
+    let reset = textOf(d.reset)
+    if title == "" || (ending == nil && d.state != "pending") { return nil }
+    if ending != nil {
+        return ["badge": ending[0], "title": title, "subtitle": l10n("AIAssistant.BuiltInCard.Confirm" + ending[1]), "body": textOf(d.text),
+            "footer": l10n("AIAssistant.BuiltInCard.Confirm" + ending[1] + "Detail")]
+    }
+    return ["badge": "!", "title": title, "subtitle": l10n("AIAssistant.BuiltInCard.ConfirmWaiting"), "body": joined([textOf(d.text), textOf(d.once), reset], "\n\n"),
+        "buttons": answers(action == "" ? l10n("Alert.OK") : action, textOf(d.always), reset != ""), "countdown": whole(d.expires)]
+}
+
+func draftCard(d) {
+    let pending = d.state == "pending"
+    let status = pending ? (d.sending ? l10n("AIAssistant.ChatContents.Sending") : l10n("AIAssistant.BuiltInCard.ConfirmWaiting"))
+        : d.state == "sent" ? (d.scheduled == true ? l10n("AIAssistant.ChatContents.Scheduled") : l10n("AIAssistant.ChatContents.Sent"))
+        : d.state == "declined" ? l10n("AIAssistant.ChatContents.NotSent")
+        : d.state == "expired" ? l10n("AIAssistant.ChatContents.Expired") : l10n("AIAssistant.ChatContents.InChat")
+    return ["badge": "✉", "title": l10n("AIAssistant.ChatContents.ToChat", d.chat), "subtitle": status,
+        "body": pending ? joined([d.once ?? "", d.reset ?? ""], "\n\n") : "",
+        "buttons": pending && !d.sending ? answers(d.action, d.always ?? "", d.reset != nil) : []]
+}
+
+func transcriptCard(d) {
+    let live = d.state == "live"
+    let speakers = tally(d.speakers)
+    let lines = tally(d.lines)
+    let start = whole(d.started)
+    let said = lines > 0 ? l10nPlural("AIAssistant.BuiltInCard.TranscriptLines", lines)
+        : live ? l10n("Chat.Transcription.Listening") : l10n("AIAssistant.LiveTranscript.NothingWasSaid")
+    let speaking = !live ? "" : isText(d.speaking) ? l10n("AIAssistant.BuiltInCard.TranscriptSpeaking", d.speaking) : l10n("AIAssistant.BuiltInCard.TranscriptWaiting")
+    return !live && d.state != "ended" ? nil : ["badge": live ? "●" : "✓",
+        "title": joined([live ? l10n("AIAssistant.BuiltInCard.LiveTranscript") : l10n("AIAssistant.BuiltInCard.Transcript"), textOf(d.title)], " · "),
+        "subtitle": joined([speakers > 0 ? l10nPlural("AIAssistant.BuiltInCard.TranscriptSpeakers", speakers) : "", said,
+            live ? "" : l10n("AIAssistant.BuiltInCard.TranscriptEnded")], " · "),
+        "body": joined([speaking, textOf(d.error)], "\n"),
+        "buttons": live ? [["title": l10n("AIAssistant.LiveTranscript.StopTheLiveTranscript"), "request": "live:stop"]] : [],
+        "elapsed": start == nil ? nil : [start, live ? nil : whole(d.ended) ?? start]]
+}
+
+func cardButtons(kind, state) = map([
+    "status": [
+        "offline": [["Retry", true, "retry"], ["OpenDictator", true, "open"]],
+        "opening": [["Retry", true, "retry"], ["Opening", false, "open"]],
+        "retrying": [["Retrying", false, nil], ["OpenDictator", true, "open"]],
+        "queued": [["RetryNow", true, "replay"], ["OpenDictator", true, "open"]],
+        "checking": [["Checking", false, nil], ["OpenDictator", true, "open"]],
+        "replaying": [["Stop", true, "stopReplay"], ["OpenDictator", true, "open"]]
+    ],
+    "loop": ["going": [["StopLoop", true, "stopLoop"]]],
+    "plan": ["ready": [["RunPlan", true, "run"], ["Edit", true, "edit"]]]
+][kind][state] ?? [], b => ["title": l10n("AIAssistant.ChatContents." + b[0]), "ready": b[1], "request": b[2]])
+
+on buttons(kind, state) { output = cardButtons(kind, state) }
+on statusTexts(state) { output = statusTexts(state) }
+on planKicker(steps, state) { output = planKicker(steps, state) }
+on status(d) { output = statusCard(d) }
+on loop(d) { output = loopCard(d) }
+on plan(d) { output = planCard(d) }
+on confirm(d) { output = confirmCard(d) }
+on transcript(d) { output = transcriptCard(d) }
+on draft(d) { output = draftCard(d) }
+
+VStack {}

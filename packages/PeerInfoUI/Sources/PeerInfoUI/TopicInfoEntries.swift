@@ -83,7 +83,7 @@ func topicInfoEntries<Context: AccountContextProtocol>(
     arguments.threadData = threadData
     let link = topicShareLink(prefix: arguments.context.meUrlPrefix, publicAddress: group.addressName, groupId: group.id.id._internalGetInt64Value(), threadId: state.threadId)
     let controller = arguments.mediaController()
-    let plan = PeerInfoStructure.record("topicProfile", ["loaded": .bool(mediaTabsData.loaded && controller != nil), "collections": .int(mediaTabsData.collections.count)], environment: PeerInfoPresentationLocalization.shared)
+    let plan = PeerInfoStructure.record("topicProfile", ["loaded": .bool(mediaTabsData.loaded && controller != nil), "collections": .int(mediaTabsData.collections.count)], environment: LoomStrings.shared)
     return Entry.entries(plan) { key, _ in
         switch key {
         case "header": return .info(view: .init(view: view, matchesSingleMissingPeer: true), threadPeer: threadPeer, editing: false, threadData: threadData, threadId: state.threadId)

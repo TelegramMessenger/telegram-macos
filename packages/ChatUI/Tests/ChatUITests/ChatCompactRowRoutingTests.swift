@@ -1,4 +1,4 @@
-import Foundation
+import ChatCore; import Foundation
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
@@ -80,8 +80,6 @@ extension ChatHistoryMediaModeTests {
 
     func testEveryActionWithAServiceTextStandsInTheServiceRow() throws {
         applyMacEnglishStrings()
-        struct CallbackLink { let open: (String) -> Void }
-        LinkHooks.install(.init(callbackLink: { _, open in CallbackLink(open: open) }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text }))
         try cardContext { context, friend, _ in
             let group = makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(403)), title: "Crew", info: .group(.init(flags: [])))
             let interaction = ChatInteraction(chatLocation: .peer(group.id), context: context, mode: .history)
@@ -111,7 +109,7 @@ extension ChatHistoryMediaModeTests {
                     let spans = (row as? ChatLoomHistoryServiceItem)?.serviceText.spans
                     XCTAssertEqual(spans?.string, text)
                     XCTAssertEqual(spans.map { spans in spans.links.sorted { $0.range.location < $1.range.location }.map { (spans.string as NSString).substring(with: $0.range) } }, links, text)
-                    spans?.links.forEach { ($0.value as? CallbackLink)?.open("") }
+                    spans?.links.forEach { if case let .callback(_, open)? = $0.value as? inAppLink { open("") } }
                 }
             }
             XCTAssertEqual(joined, [5, 5, 7, 7, 8, 8])
@@ -124,7 +122,6 @@ extension ChatHistoryMediaModeTests {
     func testWebPSearchHighlightBigEmojiAccessibilityAndTranscriptionRouting() throws {
         applyMacEnglishStrings()
         try cardContext { _, peer, interaction in
-            TelegramUtilsHooks.install(.init(isLite: { _ in false }))
             let limit: Int64 = 512 * 1024
             let stickerAttr = TelegramMediaFileAttribute.Sticker(displayText: "", packReference: nil, maskData: nil)
             let dimsAttr = TelegramMediaFileAttribute.ImageSize(size: PixelDimensions(width: 512, height: 256))

@@ -38,17 +38,6 @@ struct ChatListSlots {
 }
 
 final class ChatListShell {
-    private final class Strings: LoomEnvironment {
-        func localized(_ key: String) -> String { translate(key: key, []) }
-
-        func formatted(_ key: String, _ args: [Value]) -> String? {
-            translate(key: key, args.map { value -> CVarArg in
-                if case let .int(n) = value { return n }
-                return value.text
-            })
-        }
-    }
-
     private static let source = LoomScreenSource.bundled(id: "chatlist.shell", bundle: .module)
 
     private static let bundled: Document = {
@@ -83,7 +72,7 @@ final class ChatListShell {
     private var runtime: LoomRuntime {
         let document = Self.document
         if let built, built.generation == Self.generation { return built.runtime }
-        let runtime = LoomRuntime(document: document, environment: Strings(), libraries: .standard, trust: .app)
+        let runtime = LoomRuntime(document: document, environment: LoomStrings.shared, libraries: .standard, trust: .app)
         built = (runtime, Self.generation)
         placement = Layout()
         viewportLayout = Layout()
@@ -97,7 +86,7 @@ final class ChatListShell {
     #else
     private static let document = bundled
     private let isStale = false
-    private lazy var runtime = LoomRuntime(document: Self.document, environment: Strings(), libraries: .standard, trust: .app)
+    private lazy var runtime = LoomRuntime(document: Self.document, environment: LoomStrings.shared, libraries: .standard, trust: .app)
     #endif
 
     private(set) lazy var panels = ChatListSlots(runtime.value(of: "panels"))

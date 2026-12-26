@@ -84,7 +84,8 @@ extension ChatHistoryMediaModeTests {
         UITestBootstrap.install()
         let shared = try sharedCardAccount(), context = LoomMediaTestContext(account: shared.account, accountManager: shared.accountManager)
         var counts = (sent: 0, cleared: 0)
-        MediaRecorderHooks.install(.init(setPendingRecording: { _, _, _, _ in counts.sent += 1 }, clearRecordingState: { _ in counts.cleared += 1 }))
+        MediaRecorderHooks.setPendingRecording = { _, _, _, _ in counts.sent += 1 }
+        MediaRecorderHooks.clearRecordingState = { _ in counts.cleared += 1 }
         let window = UITestBootstrap.pointerWindow(size: CGSize(width: 504, height: 300))
         context.playbackWindow = window
         let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history), recorder = ScriptedRecorder(autohold: false)

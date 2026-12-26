@@ -1,7 +1,6 @@
 import LoomCore; import Foundation
 import Colors
 import ChatCore
-import ChatDrawnRows
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
@@ -143,9 +142,9 @@ public final class ChatCompactAssistantWidgetItem: HostedRowItem {
         }
 
         let contents = chatInteraction.mode.customChatContents
-        let actions: [(String, Bool, () -> Void)]
+        let actions: [ChatCustomCardButton]
         if card.kind == .status || card.kind == .loop || card.kind == .plan {
-            actions = contents?.sideAction(message)?.buttons.map { ($0.label, $0.state == .ready, $0.invoke) } ?? []
+            actions = contents?.cardButtons(message) ?? []
         } else {
             let id = message.id
             actions = card.buttons.map { button in

@@ -13,7 +13,7 @@ import TelegramUtils
 import HostedRows
 import Foundation; import FoundationUtils; import Colors
 import ChatCore
-import ChatDrawnRows
+import ChatCompactRows
 import Strings
 
 public enum ChatMessagePreview {
@@ -711,7 +711,7 @@ private enum ChatPreviewRowPlan {
             "chrome": .bool(chrome), "list": .bool(item.isList), "bubbled": .bool(item.isBubbled),
             "listHeader": .bool(item.listHeader != nil), "floatingAvatar": .bool(item.canHasFloatingPhoto),
             "premium": .bool(premium), "video": .bool(video),
-            "animationsLite": .bool(TelegramUtilsHooks.shared.isLite(.animations)),
+            "animationsLite": .bool(isLite(.animations)),
             "stampHeight": .double(Double(ChatCompactRowGeometry.rightHeight)), "rtl": .bool(LoomView.interfaceRightToLeft),
             "state": right?.state.map(rect) ?? .null, "read": right?.read.map(rect) ?? .null
         ])])

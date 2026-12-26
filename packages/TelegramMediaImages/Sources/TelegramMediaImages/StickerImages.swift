@@ -4,27 +4,25 @@ import TelegramCore
 import Foundation
 import Postbox
 import LoomUI
-import RangeSet
 import FoundationUtils
 import TelegramUtils
 
 public func chatMessageSlotSticker(postbox: Postbox, value: SlotMachineValue, scale: CGFloat, size: NSSize, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
-    let resource = LocalFileReferenceMediaResource(localFilePath: "", randomId: 0)
-    let representation = CachedSlotMachineRepresentation(value: value, size: size)
-    let signal: Signal<ImageRenderData, NoError> = postbox.mediaBox.cachedResourceRepresentation(resource, representation: representation, complete: true, fetch: true, attemptSynchronously: synchronousLoad) |> map { data in
-        if data.complete {
-            let bytes = data.read()
-            return ImageRenderData(nil, bytes, true, fullSizeIdentity: mediaDecodeIdentity(resource, representation: representation, data: bytes))
-        } else {
-            return ImageRenderData(nil, nil, false)
-        }
-        } |> runOn(synchronousLoad ? .mainQueue() : resourcesQueue)
-    
-    return signal |> map { data in
-        return ImageDataTransformation(data: data, execute: { arguments, data in
-            return drawPrerenderedSticker(arguments: arguments, data: data, scale: scale)
-        })
-    }
+    prerenderedSticker(postbox: postbox, resource: LocalFileReferenceMediaResource(localFilePath: "", randomId: 0),
+                       representation: CachedSlotMachineRepresentation(value: value, size: size), scale: scale, synchronousLoad: synchronousLoad)
+}
+
+func prerenderedStickerTransformation(_ data: MediaResourceData, resource: MediaResource, representation: CachedMediaResourceRepresentation, scale: CGFloat) -> ImageDataTransformation {
+    let bytes = data.complete ? data.read() : nil
+    return ImageDataTransformation(data: ImageRenderData(nil, bytes, data.complete, fullSizeIdentity: mediaDecodeIdentity(resource, representation: representation, data: bytes)), execute: { arguments, data in
+        drawPrerenderedSticker(arguments: arguments, data: data, scale: scale)
+    })
+}
+
+private func prerenderedSticker(postbox: Postbox, resource: MediaResource, representation: CachedMediaResourceRepresentation, scale: CGFloat, synchronousLoad: Bool) -> Signal<ImageDataTransformation, NoError> {
+    postbox.mediaBox.cachedResourceRepresentation(resource, representation: representation, complete: true, fetch: true, attemptSynchronously: synchronousLoad)
+    |> map { prerenderedStickerTransformation($0, resource: resource, representation: representation, scale: scale) }
+    |> runOn(synchronousLoad ? .mainQueue() : resourcesQueue)
 }
 
 func drawPrerenderedSticker(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> LoomPicture? {
@@ -43,21 +41,6 @@ func drawPrerenderedSticker(arguments: TransformImageArguments, data: ImageRende
 }
 
 public func chatMessageDiceSticker(postbox: Postbox, file: TelegramMediaFile, emoji: String, value: String, scale: CGFloat, size: NSSize, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
-    
-    
-    let representation = CachedDiceRepresentation(emoji: emoji, value: value, size: size)
-    let signal: Signal<ImageRenderData, NoError> = postbox.mediaBox.cachedResourceRepresentation(file.resource, representation: representation, complete: true, fetch: true, attemptSynchronously: synchronousLoad) |> map { data in
-        if data.complete {
-            let bytes = data.read()
-            return ImageRenderData(nil, bytes, true, fullSizeIdentity: mediaDecodeIdentity(file.resource, representation: representation, data: bytes))
-        } else {
-            return ImageRenderData(nil, nil, false)
-        }
-    } |> runOn(synchronousLoad ? .mainQueue() : resourcesQueue)
-    
-    return signal |> map { data in
-        return ImageDataTransformation(data: data, execute: { arguments, data in
-            return drawPrerenderedSticker(arguments: arguments, data: data, scale: scale)
-        })
-    }
+    prerenderedSticker(postbox: postbox, resource: file.resource, representation: CachedDiceRepresentation(emoji: emoji, value: value, size: size),
+                       scale: scale, synchronousLoad: synchronousLoad)
 }

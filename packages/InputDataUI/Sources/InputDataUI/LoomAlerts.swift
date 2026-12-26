@@ -102,7 +102,7 @@ public struct ModalAlertRequest {
 }
 
 public enum AlertsLoomScreens {
-    public static var environment: (TelegramPresentationTheme) -> LoomUIEnvironment? = { InputDataUIHooks.current?.loomEnvironment($0) }
+    public static var environment: (TelegramPresentationTheme) -> LoomUIEnvironment? = { InputDataUIHooks.loomEnvironment($0) }
     public static var loomBundle: Bundle { .module }
     public static var makeAlert: (ModalAlertRequest) -> LoomScreenLibrary? = { ModalAlertHostBackend.Session($0) }
 }

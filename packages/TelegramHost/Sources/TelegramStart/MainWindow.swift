@@ -33,9 +33,7 @@ final class MainWindow {
             window.minSize = change.minimum
             if let frame = change.frame { window.setFrame(frame, display: true) }
         }
-        var hooks = FeatureNavigationHooks.shared
-        hooks.isEmptyChatController = HiddenChatsCoordinator.isEmptyPage
-        FeatureNavigationHooks.install(hooks)
+        FeatureNavigationHooks.isEmptyChatController = HiddenChatsCoordinator.isEmptyPage
         window.rootController = pages
         context.sharedContext.lock.installShortcut(in: context, for: self)
         installSearch("quick_search", in: window) { [weak context] in _ = context.map { LoomScreens.open("quick.switcher", context: $0) } }

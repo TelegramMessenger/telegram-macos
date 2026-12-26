@@ -29,7 +29,6 @@ public final class AIAssistantChats {
     public static var installProject: ((any AccountContextProtocol, [String: String]) -> Void)?
     static let storeFullText = L.aiAssistant.chatsChatLimitReached
     static let storageUnavailableText = L.aiAssistant.chatsHistoryUnavailable
-    static let newTemporaryChatTitle = L.aiAssistant.chatsNewTemporaryChat
     static let groupsFeature = "groups"
 
     static var groupsSupported: Bool {
@@ -619,15 +618,23 @@ public final class AIAssistantChats {
 
     func headerMenuItems(for contents: AIAssistantChatContents) -> [ContextMenuItem] {
         let conversation = store.conversation(contents.conversationId)
-        let menu = AssistantChatMenu(isEmbedded: contents.isInEditor, hasNewChatButton: headerOffersNewChat(contents), hasRecoverableRequest: contents.hasRecoverableRequest, hasSomethingToClear: !contents.isEmpty || contents.holdsCopyKeptAside)
-        return menu.entries(for: conversation).flatMap { entry -> [ContextMenuItem] in
-            switch entry {
-            case .newChat: return [ContextMenuItem(L.aiAssistant.chatsNewChat, handler: { [weak self] in self?.newChat(from: contents, project: conversation?.project) }, itemImage: "menu_edit")]
-            case .newTemporaryChat: return [ContextMenuItem(AIAssistantChats.newTemporaryChatTitle, handler: { [weak self] in self?.newTemporaryChat(from: contents) }, itemImage: "menu_secret_chat")]
-            case .shortcuts: return shortcuts.menuItems(contents)
-            case .recoverRequest: return [ContextMenuItem(L.aiAssistant.chatsRecoverSavedRequest, handler: { [weak contents] in contents?.recoverSavedRequest() }, itemImage: "menu_edit")]
-            case .clearChat: return [clearChatItem(contents)]
-            case .separator: return [ContextMenuItem.separator()]
+        let facts: [String: Value] = ["embedded": .bool(contents.isInEditor), "newChatButton": .bool(headerOffersNewChat(contents)),
+                                      "recoverable": .bool(contents.hasRecoverableRequest), "clearable": .bool(!contents.isEmpty || contents.holdsCopyKeptAside),
+                                      "ordinary": .bool(conversation.map { $0.isMain || $0.isDisposable } ?? true), "temporary": .bool(conversation?.isTemporary == true),
+                                      "chips": .bool(shortcuts.hasChips(contents)), "chipsHidden": .bool(shortcuts.chipsHidden)]
+        return LoomMenuHost.items("ai.chat.menu", bundle: .module, data: .record(LoomRecord(facts))) { [weak self, weak contents] id in
+            guard let self, let contents else { return }
+            switch id.asString {
+            case "new": newChat(from: contents, project: conversation?.project)
+            case "temporary": newTemporaryChat(from: contents)
+            case "chips": shortcuts.chipsHidden.toggle()
+            case "shortcut":
+                shortcuts.chipsHidden = false
+                shortcuts.edit(nil, window: contents.floatingWindow)
+            case "library": shortcuts.openLibrary(contents: contents)
+            case "recover": contents.recoverSavedRequest()
+            case "clear": clearChat(contents)
+            default: break
             }
         }
     }
@@ -655,16 +662,11 @@ public final class AIAssistantChats {
         floating.show(id)
     }
 
-    private func clearChatItem(_ contents: AIAssistantChatContents) -> ContextMenuItem {
-        ContextMenuItem(L.aiAssistant.chatsClearChat, handler: { [weak contents] in
-            guard let contents, let window = contents.window() else {
-                contents?.clearHistory()
-                return
-            }
-            LoomAppUI.ask(L.aiAssistant.chatsClearChatConfirmation, title: L.aiAssistant.chatsClearChat, ok: L.aiAssistant.chatsClear, for: window) { [weak contents] answer in
-                if answer.ok { contents?.clearHistory() }
-            }
-        }, destructive: true, itemImage: "menu_clear_history")
+    private func clearChat(_ contents: AIAssistantChatContents) {
+        guard let window = contents.window() else { return contents.clearHistory() }
+        LoomAppUI.ask(L.aiAssistant.chatsClearChatConfirmation, title: L.aiAssistant.chatsClearChat, ok: L.aiAssistant.chatsClear, for: window) { [weak contents] answer in
+            if answer.ok { contents?.clearHistory() }
+        }
     }
 
     private var agentPeers: [Int: Peer] = [:]

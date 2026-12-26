@@ -4,7 +4,7 @@ import LoomCore
 import LoomUI
 import SwiftSignalKit
 import LoomSignalBridge; import PlatformServices; import Colors
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 @testable import ChatUI
 
 final class ChatLoomBubbleImagesTests: XCTestCase {

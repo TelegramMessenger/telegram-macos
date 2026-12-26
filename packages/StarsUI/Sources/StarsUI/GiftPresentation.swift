@@ -108,7 +108,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         var dropDetailsStars: Int64? { purpose?.giftDetails?.dropOriginalDetailsStars }
 
         func canBuyOnchainGift(_ gift: StarGift.UniqueGift, context: any AccountContextProtocol) -> Bool {
-            !StarsHooks.shared.restrictGiftResaleToStars && gift.isListedOnchain && (!isBuyingForAnotherPeer || gift.flags.contains(.isFixedSale))
+            !StarGift.UniqueGift.resaleOnlyForStars && gift.isListedOnchain && (!isBuyingForAnotherPeer || gift.flags.contains(.isFixedSale))
                 && AppActions.perform(.starsCanManageOnchainGift, context, gift) != true
         }
 
@@ -517,7 +517,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                     return
                 }
 
-                if !state.canManage, gift.resell != nil, StarsHooks.shared.allowsGiftResaleListing(gift) {
+                if !state.canManage, gift.resell != nil, gift.allowsResaleListing() {
                     GiftResalePurchase.start(context: context, gift: gift, toPeerId: toPeerId, window: window, morphSource: morphSource, giftsContext: giftsContext, resaleContext: resaleContext, disposables: actionsDisposable, call: call, onPurchase: onPurchase, onFinish: {
                         call.send(event, [])
                     })
@@ -594,7 +594,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
 
     func moveToGifts() {
         let uniqueGift = state.gift.unique
-        guard !StarsHooks.shared.restrictGiftResaleToStars, let uniqueGift else { return }
+        guard !StarGift.UniqueGift.resaleOnlyForStars, let uniqueGift else { return }
         (AppActions.perform(.starsGiftMoveToGiftsAction, context, (context.hostWindow, uniqueGift)) ?? nil)?()
     }
 
@@ -602,10 +602,10 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         let window = resolveWindow(call)
         guard let uniqueGift = state.gift.unique else { return }
         do {
-            if !StarsHooks.shared.restrictGiftResaleToStars, AppActions.perform(.starsCanMakeOnchainGiftOffer, context, uniqueGift) == true {
+            if !StarGift.UniqueGift.resaleOnlyForStars, AppActions.perform(.starsCanMakeOnchainGiftOffer, context, uniqueGift) == true {
                 StarGiftOnchainOfferFundingForm.present(context, window, uniqueGift)
             } else if let peer = state.owner {
-                let restrictsTrading = StarsHooks.shared.restrictGiftResaleToStars
+                let restrictsTrading = StarGift.UniqueGift.resaleOnlyForStars
                 if let controller = LoomScreens.controller(
                     "stars.gift_offer",
                     context: context,
@@ -629,12 +629,12 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     private func showLockedGiftAction(window: PlatformWindow, onDeinit: @escaping () -> Void = {}) {
         let title = L.starGift.actionLockedTitle
         let text = L.starGift.actionLockedText
-        if StarsHooks.shared.restrictGiftResaleToStars {
+        if StarGift.UniqueGift.resaleOnlyForStars {
             LoomAppUI.info(text, title: title, for: window) { _ in onDeinit() }
         } else {
             LoomAppUI.ask(text, title: title, ok: L.starGift.actionLockedOpen, for: window) { answer in
                 if answer.ok {
-                    LinkHooks.shared.openExternalLink(L.starGift.actionLockedURL, false)
+                    LinkHooks.openExternalLink(L.starGift.actionLockedURL, false)
                 }
                 onDeinit()
             }
@@ -678,7 +678,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
 
     private func performSell(_ gift: StarGift.UniqueGift, updatePrice: Bool, window: PlatformWindow) {
         if gift.usesOnchainSale {
-            guard !state.isConfirmingOnchainSale, !StarsHooks.shared.restrictGiftResaleToStars else { return }
+            guard !state.isConfirmingOnchainSale, !StarGift.UniqueGift.resaleOnlyForStars else { return }
             guard AppActions.perform(.starsCanManageOnchainGift, context, gift) == true else {
                 showLockedGiftAction(window: window)
                 return

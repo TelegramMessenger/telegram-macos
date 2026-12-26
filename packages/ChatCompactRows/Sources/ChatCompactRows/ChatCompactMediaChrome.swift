@@ -1,6 +1,5 @@
 import Foundation
 import ChatCore
-import ChatDrawnRows
 import HostedRows; import PlatformServices
 import Postbox
 import TelegramCore
@@ -146,7 +145,7 @@ extension ChatCompactMediaChromeRow {
         for message in group { origin = origin.restricting(peerId: message.id.peerId) }
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
-        ChatHistoryUIHooks.shared.showShareMessagesObserved(context, message, groupedMessages: group, analyticsContext: origin)
+        ChatHistoryUIHooks.showShareMessagesObserved(context, message, groupedMessages: group, analyticsContext: origin)
         return true
     }
 

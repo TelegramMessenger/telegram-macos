@@ -8,20 +8,6 @@ import Colors; import FoundationUtils
 import SwiftSignalKit
 import TelegramTheme
 
-enum PeerInfoInteractedType: Equatable {
-    case none
-    case next
-    case nextContext(String)
-    case nextCount(Int32?)
-    case colorSwatches(Value)
-    case balance([PeerInfoBalancePart])
-    case selectable(Bool)
-    case switchable(Bool)
-    case context(String)
-    case loading
-    case badge(String, PlatformColor)
-}
-
 typealias PeerInfoRowPosition = PeerInfoLayout.PeerInfoRowPosition
 
 enum PeerInfoViewType: Equatable {
@@ -145,7 +131,6 @@ class PeerInfoRowItem: HostedRowItem {
     var inset: PlatformEdgeInsets { outerInset }
     private let outerInset: PlatformEdgeInsets
     let action: () -> Void
-    let type: PeerInfoInteractedType
     let viewType: PeerInfoViewType
     let customTheme: PeerInfoRowTheme?
     private(set) var cardLayout: PeerInfoCardLayout?
@@ -154,8 +139,7 @@ class PeerInfoRowItem: HostedRowItem {
         return customTheme?.backgroundColor ?? super.backdorColor
     }
 
-    init(_ initialSize: CGSize, height: CGFloat = 40.0, stableId: AnyHashable = UInt32.random(in: .min ... .max), type: PeerInfoInteractedType = .none, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, inset: PlatformEdgeInsets = PlatformEdgeInsets(left: 20, right: 20), enabled: Bool = true, customTheme: PeerInfoRowTheme? = nil) {
-        self.type = type
+    init(_ initialSize: CGSize, height: CGFloat = 40.0, stableId: AnyHashable = UInt32.random(in: .min ... .max), viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, inset: PlatformEdgeInsets = PlatformEdgeInsets(left: 20, right: 20), enabled: Bool = true, customTheme: PeerInfoRowTheme? = nil) {
         _height = height
         self.outerInset = inset
         self.customTheme = customTheme
@@ -205,28 +189,35 @@ class PeerInfoButtonRowItem: PeerInfoRowItem {
 }
 
 final class PeerInfoActionRowItem: PeerInfoRowItem {
-    let avatarPeer: Peer?
-    let provider: LoomRecord?
-    let name: String
-    let nameColor: PlatformColor
-    let icon: LoomPixelImage?
+    let role: LoomRecord, avatarPeer: Peer?, balance: [PeerInfoBalancePart]?, icon: LoomPixelImage?
+    var name: String { role["title"]?.asString ?? "" }
+    var isAgent: Bool { role["connection"] != nil }
     var inviteMember: (() -> Void)?
-    let disabledAction: (() -> Void)?
-    let boostLevelBadge: Int?
     private let menuItems: (() -> [ContextMenuItem])?
 
-    var leadingIconSize: CGSize? { provider == nil ? icon?.systemSize : CGSize(width: 30, height: 30) }
+    var leadingIconSize: CGSize? { isAgent ? CGSize(width: 30, height: 30) : icon?.systemSize }
 
-    init(_ initialSize: CGSize, stableId: AnyHashable = UInt32.random(in: .min ... .max), name: String, avatarPeer: Peer? = nil, provider: LoomRecord? = nil, icon: LoomPixelImage? = nil, nameColor: PlatformColor = theme.colors.text, type: PeerInfoInteractedType = .none, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, enabled: Bool = true, disabledAction: (() -> Void)? = nil, menuItems: (() -> [ContextMenuItem])? = nil, customTheme: PeerInfoRowTheme? = nil, boostLevelBadge: Int? = nil) {
+    init(_ initialSize: CGSize, stableId: AnyHashable = UInt32.random(in: .min ... .max), role: LoomRecord, avatarPeer: Peer? = nil, balance: [PeerInfoBalancePart]? = nil, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, menuItems: (() -> [ContextMenuItem])? = nil, customTheme: PeerInfoRowTheme? = nil) {
+        self.role = role
         self.avatarPeer = avatarPeer
-        self.provider = provider
-        self.boostLevelBadge = boostLevelBadge
-        self.name = name
+        self.balance = balance
+        self.icon = role["icon"]?.asString.flatMap(peerInfoRowIcon)
         self.menuItems = menuItems
-        self.nameColor = nameColor
-        self.icon = icon
-        self.disabledAction = disabledAction
-        super.init(initialSize, height: 0, stableId: stableId, type: type, viewType: viewType, action: action, enabled: enabled, customTheme: customTheme)
+        super.init(initialSize, height: 0, stableId: stableId, viewType: viewType, action: action, enabled: role["enabled"] != .bool(false), customTheme: customTheme)
+    }
+
+    func record(id: String, index: Int) -> LoomRecord {
+        func hex(_ own: KeyPath<PeerInfoRowTheme, PlatformColor>, _ color: PlatformColor) -> Value { .string(PeerInfoLoomRowsItem.hex(customTheme?[keyPath: own] ?? color)) }
+        let insets = viewType.innerInset, colors = theme.colors, tone = role["tone"]?.asString
+        return [
+            "id": .string(id), "index": .int(index), "kind": "action", "role": .record(role), "enabled": .bool(enabled), "height": .double(height), "position": viewType.documentPosition,
+            "name": .string(name), "nameSize": .double(LoomFont.normal(.title).pointSize),
+            "nameColor": tone == "accent" ? hex(\.accentColor, colors.accent) : tone == "destructive" ? hex(\.redColor, colors.redUI) : .string(PeerInfoLoomRowsItem.hex(colors.text)),
+            "quietInk": hex(\.grayTextColor, colors.grayText),
+            "fill": (customTheme?.backgroundColor ?? colors.background).alphaComponent > 0 ? hex(\.backgroundColor, colors.background) : .null,
+            "layoutWidth": .double(blockWidth), "outerInset": .double(inset.left), "leftInset": .double(insets.left), "rightInset": .double(insets.right),
+            "topInset": .double(insets.top), "bottomInset": .double(insets.bottom),
+        ]
     }
 
     override var height: CGFloat {
@@ -250,25 +241,14 @@ final class PeerInfoActionRowItem: PeerInfoRowItem {
     }
 
     override var accessibilityValue: String? {
-        switch type {
-        case let .context(value), let .nextContext(value), let .badge(value, _):
-            return value.isEmpty ? nil : value
-        default:
-            return nil
-        }
+        ["context", "badge", "detail"].lazy.compactMap { self.role[$0]?.asString }.first { !$0.isEmpty }
     }
 
     override var accessibilityRole: PlatformAccessibilityRole? {
-        switch type {
-        case .switchable:
-            return .checkBox
-        case .selectable:
-            return .radioButton
-        case .loading:
-            return .busyIndicator
-        default:
-            return .button
-        }
+        if role["loading"] == .bool(true) { return .busyIndicator }
+        if case .bool? = role["on"] { return .checkBox }
+        if case .bool? = role["selected"] { return .radioButton }
+        return .button
     }
 
     override var accessibilityIsEnabled: Bool { enabled }
@@ -278,11 +258,7 @@ final class PeerInfoActionRowItem: PeerInfoRowItem {
     }
 
     override func accessibilityPerformPress() -> Bool {
-        if enabled {
-            action()
-        } else {
-            disabledAction?()
-        }
+        action()
         return true
     }
 }
@@ -292,5 +268,4 @@ enum PeerInfoRowTextType {
     case text(PeerInfoRowText)
     case spans([LoomCoreTextBackend.Label.Span])
     case markdown(String, linkHandler: (String) -> Void)
-
 }

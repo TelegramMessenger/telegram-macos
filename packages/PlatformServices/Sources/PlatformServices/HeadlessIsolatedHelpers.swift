@@ -50,6 +50,7 @@ public final class HeadlessIsolatedHelpers: IsolatedBackend {
     public func handleChannels(_ name: String, _ make: @escaping () -> IsolatedChannelHost) { lock.withLock { channelHosts[name] = make } }
     public func crash(_ name: String) { lock.withLock { running[name] }?.crash() }
     public func holdsPriority(_ name: String) -> Bool { lock.withLock { running[name] }?.holdsPriority == true }
+    public func isRunning(_ name: String) -> Bool { lock.withLock { running[name] }?.isRunning == true }
     public func launchCount(of name: String) -> Int { lock.withLock { launches[name] ?? 0 } }
     public func receivedPayloads(of name: String) -> [Data] { lock.withLock { payloads[name] ?? [] } }
 
@@ -82,6 +83,7 @@ private final class HeadlessIsolatedConnection: IsolatedConnection {
     private var events: ((IsolatedConnectionEvent) -> Void)?
     private var isHeld = false
     var holdsPriority: Bool { queue.sync { isHeld && events != nil } }
+    var isRunning: Bool { queue.sync { events != nil } }
 
     init(helper: IsolatedHelper, honorsCancellation: Bool, channels: IsolatedChannelHost?, events: @escaping (IsolatedConnectionEvent) -> Void,
          handler: @escaping HeadlessIsolatedHelpers.Handler) {

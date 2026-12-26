@@ -176,13 +176,13 @@ public final class CustomReactionEffect {
                 return .single(nil)
             }
         } |> map { data in
-            guard let data = data ?? SceneEffectsHooks.shared.customReactionFallbackData() else {
+            guard let data = data ?? SceneEffectsHooks.customReactionFallbackData() else {
                 return nil
             }
             return LottieAnimation(compressed: data, key: .init(key: .bundle("custom_\(arc4random64())"), size: size, backingScale: System.backingScale.animationScale, fitzModifier: nil), cachePurpose: .none, playPolicy: .onceEnd)
         } |> deliverOnMainQueue
 
-        let fileSignal = SceneEffectsHooks.shared.loadCustomReactionFileAndAnimation(context, fileId, size)
+        let fileSignal = SceneEffectsHooks.loadCustomReactionFileAndAnimation(context, fileId, size)
         disposable.set((combineLatest(signal, fileSignal) |> deliverOnMainQueue).start(next: { [weak self] animation, file in
             guard let self, let statusFile = file.0 else {
                 return
@@ -213,7 +213,7 @@ public final class CustomReactionEffect {
             strike.prepare(context: context, fileId: fileId, file: file)
             return strike
         case "reaction.emoji":
-            return Hosts.current.sizedLayer(SceneEffectsHooks.shared.inlineStickerContent(context, fileId, file))
+            return Hosts.current.sizedLayer(SceneEffectsHooks.inlineStickerContent(context, fileId, file))
         default:
             return nil
         }
@@ -235,7 +235,7 @@ public final class CustomReactionEffect {
 private extension ParticleStage {
     func prepare(context: any AccountContextProtocol, fileId: Int64, file: TelegramMediaFile?) {
         onLayout = { [weak self] size in
-            let sticker = SceneEffectsHooks.shared.inlineStickerContent(context, fileId, file)
+            let sticker = SceneEffectsHooks.inlineStickerContent(context, fileId, file)
             self?.burst(.strike, size: size) { particle, sprite in Self.fill(sprite, with: sticker, size: particle.size) }
         }
     }

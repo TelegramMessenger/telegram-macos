@@ -13,7 +13,7 @@ final class ChatHistoryProjectionTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        TelegramUtilsHooks.install(.init(isLite: { _ in true }))
+        saveEffects()
     }
 
     private func makeUser(_ id: PeerId, name: String = "Alice", botFlags: BotUserInfoFlags = []) -> TelegramUser {

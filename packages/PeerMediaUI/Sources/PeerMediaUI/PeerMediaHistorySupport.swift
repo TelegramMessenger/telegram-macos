@@ -264,7 +264,7 @@ final class PeerMediaChatRowsDriver {
         self.appearance = sharedMediaAppearance(appAppearance, isEmbeddedInProfile: isEmbeddedInProfile, profileTheme: nil)
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
         self.analyticsContext = origin
-        self.rows = PeerMediaUIHooks.shared.makeChatRowsHost(context, config.chatLocation, config.mode, config.isSavedMessages, origin)
+        self.rows = PeerMediaUIHooks.makeChatRowsHost(context, config.chatLocation, config.mode, config.isSavedMessages, origin)
         location.set(.single(currentLocation))
     }
 

@@ -1,5 +1,5 @@
 import ChatCore
-import ChatDrawnRows
+import ChatCompactRows
 import TelegramMedia
 import ColorPalette
 import FoundationUtils
@@ -64,7 +64,7 @@ extension ChatLoomDrawnPoll {
     private static let actionLayouts = ChatLoomDrawnCache<String, TelegramTextLayout>(limit: 32)
 
     static func addOptionIcon(_ color: PlatformColor) -> LoomPixelImage {
-        addOptionIcons.value("\(color.argb)|\(System.backingScale)") { TelegramThemeHooks.shared.image(.menuAdd).precomposed(color) }
+        addOptionIcons.value("\(color.argb)|\(System.backingScale)") { themeImage(.menuAdd).precomposed(color) }
     }
 
     static func addOptionLabel(_ color: PlatformColor, width: CGFloat) -> TelegramTextLayout {
@@ -200,7 +200,7 @@ extension ChatLoomDrawnPoll {
         let title: ChatDrawnSelectableText
         let titleShimmer: LoomPixelImage?
         let description: ChatDrawnSelectableText?
-        let foldedDescription: (any ChatDrawnFoldedCaption)?
+        let foldedDescription: ChatCompactCaption.Layout?
         let type: ChatDrawnSelectableText
         let total: ChatDrawnSelectableText?
         let actionText: String?
@@ -486,7 +486,7 @@ extension ChatLoomDrawnPoll {
     private static let explanationCloseIcons = ChatLoomDrawnCache<String, LoomPixelImage>(limit: 16)
 
     static func explanationCloseIcon(_ color: PlatformColor) -> LoomPixelImage {
-        explanationCloseIcons.value("\(color.argb)|\(System.backingScale)") { TelegramThemeHooks.shared.image(.iconBrowserCloseTab).precomposed(color) }
+        explanationCloseIcons.value("\(color.argb)|\(System.backingScale)") { themeImage(.iconBrowserCloseTab).precomposed(color) }
     }
 
     static func addExplanation(_ explanation: Explanation, frame: CGRect, message: Message, scale: CGFloat, to chrome: inout ChatLoomDrawnChrome) -> Bool {

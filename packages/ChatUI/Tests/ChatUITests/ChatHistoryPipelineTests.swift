@@ -6,6 +6,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
+import TelegramUtils
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
 import XCTest
 @testable import ChatUI
@@ -112,6 +113,26 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(split.map(\.0.updated.count), [12, 13])
             XCTAssertEqual(collectTransitions(from: fromBase, to: makeHistoryView(base + [.bottom(theme)], interaction: interaction), interaction: interaction, scrollPosition: nil, reason: .Generic(type: .Generic)).first?.0.state, .saveVisible(.lower, false))
             XCTAssertEqual(collectTransitions(from: fromBase, to: makeHistoryView(base + [.topThreadInset(20, base[0].index, .bubble)], interaction: interaction), interaction: interaction, scrollPosition: nil, reason: .Generic(type: .Generic)).first?.0.state, .none(liveUpdate: true))
+        }
+    }
+
+    func testTheRowsOfAnOpenChatFollowTheTimeZone() throws {
+        try cardContext { _, peer, interaction in
+            let previous = NSTimeZone.default
+            defer { NSTimeZone.default = previous }
+            let entry = bubbleTestEntry(cardMessage(id: 1, chat: peer, media: []).withUpdatedText("Hello"))
+            func view(_ zone: String) throws -> ChatHistoryView {
+                NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: zone))
+                return makeHistoryView([entry], interaction: interaction)
+            }
+            func rows(from: ChatHistoryView, to: ChatHistoryView) -> [String?] {
+                collectTransitions(from: from, to: to, interaction: interaction, scrollPosition: nil, reason: .Generic(type: .Generic))
+                    .flatMap(\.0.updated).map { ($0.1 as? ChatCompactTextItem)?.dateText?.string }
+            }
+            let dubai = try view("Asia/Dubai")
+            XCTAssertEqual(rows(from: dubai, to: try view("Asia/Dubai")), [])
+            let tokyo = try view("Asia/Tokyo"), date = Date(timeIntervalSince1970: TimeInterval(entry.index.timestamp))
+            XCTAssertEqual(rows(from: dubai, to: tokyo), [DateSelectorUtil.shortFormatTime(date)])
         }
     }
 

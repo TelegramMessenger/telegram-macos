@@ -371,31 +371,60 @@ private struct RasterPaint {
         return lo ..< hi
     }
 
+    private enum GlyphRun {
+        case direct(Int)
+        case masked(active: Range<Int>, inner: Range<Int>)
+    }
+
     @inline(__always)
-    private func fillGlyphMask(row: Int, limit: Range<Int>, glyphs: [PlacedGlyph], mask: inout [Float]) -> Range<Int> {
-        let indices = rowBuckets[row - rows.lowerBound]
-        guard !indices.isEmpty, !limit.isEmpty else { return 0 ..< 0 }
-        var clearMin = mask.count, clearMax = 0
-        for gi in indices {
-            let cols = glyphs[gi].columns
-            if cols.upperBound <= limit.lowerBound || cols.lowerBound >= limit.upperBound { continue }
-            if cols.lowerBound < clearMin { clearMin = cols.lowerBound }
-            if cols.upperBound > clearMax { clearMax = cols.upperBound }
+    private func forEachGlyphRun(_ glyphs: [PlacedGlyph], row: Int, vertical: Float, isSolid: Bool, square: Float,
+                                 shape: RoundedRow, mask: inout [Float], draw: (GlyphRun, [Float]) -> Void) {
+        let clipToEllipse = !isSolid && isEdgeTransparent
+        if clipToEllipse && square >= 1 { return }
+        let bucket = row - rows.lowerBound
+        let indices = rowBuckets[bucket]
+        guard !indices.isEmpty else { return }
+        let limit = clipToEllipse ? ellipseRange(within: columns, square: square) : columns
+        guard !limit.isEmpty else { return }
+
+        func drawMask(_ active: Range<Int>) {
+            let inner = vertical < 1 ? active.lowerBound ..< active.lowerBound : shape.solid.clamped(to: clipInside).clamped(to: active)
+            draw(.masked(active: active, inner: inner), mask)
         }
-        guard clearMin < clearMax else { return 0 ..< 0 }
-        let activeLo = max(limit.lowerBound, clearMin), activeHi = min(limit.upperBound, clearMax)
-        guard activeLo < activeHi else { return 0 ..< 0 }
-        for x in clearMin ..< clearMax { mask[x] = 0 }
-        for gi in indices {
-            let cols = glyphs[gi].columns
-            if cols.upperBound <= limit.lowerBound || cols.lowerBound >= limit.upperBound { continue }
-            glyphs[gi].screen(onto: &mask, row: row)
+
+        if !rowDisjoint[bucket] {
+            var start = mask.count, end = 0
+            for index in indices {
+                let cols = glyphs[index].columns
+                guard cols.overlaps(limit) else { continue }
+                start = min(start, cols.lowerBound)
+                end = max(end, cols.upperBound)
+            }
+            guard start < end else { return }
+            for x in start ..< end { mask[x] = 0 }
+            for index in indices where glyphs[index].columns.overlaps(limit) {
+                glyphs[index].screen(onto: &mask, row: row)
+            }
+            drawMask((start ..< end).clamped(to: limit))
+            return
         }
-        return activeLo ..< activeHi
+        let rowInner = vertical < 1 ? (0 ..< 0) : shape.solid.clamped(to: clipInside).clamped(to: limit)
+        for index in indices {
+            let cols = glyphs[index].columns
+            guard cols.overlaps(limit) else { continue }
+            if !isSolid && square < 1 && cols.lowerBound >= rowInner.lowerBound && cols.upperBound <= rowInner.upperBound {
+                draw(.direct(index), mask)
+            } else {
+                for x in cols { mask[x] = 0 }
+                glyphs[index].screen(onto: &mask, row: row)
+                drawMask(cols.clamped(to: limit))
+            }
+        }
     }
 
     #if compiler(>=6.4) && _endian(little)
     @available(macOS 26.0, *)
+    @inline(never)
     private func blendMaskedRange(into words: inout MutableSpan<UInt32>, rowStart: Int, active: Range<Int>, inner: Range<Int>, vertical: Float, isSolid: Bool, square: Float, shape: RoundedRow, maskSpan: Span<Float>, rampSpan: Span<SIMD4<Float>>) {
         forEachMaskedSample(active: active, inner: inner, vertical: vertical, isSolid: isSolid, square: square,
                             shape: shape, mask: { maskSpan[$0] }, ramp: { rampSpan[$0] }) { x, sample, coverage in
@@ -410,34 +439,15 @@ private struct RasterPaint {
         let dy = isSolid ? 0 : (Float(row) + 0.5 - center.y) * slope.y
         let square = dy * dy
         if let glyphs = glyphs {
-            if !isSolid && isEdgeTransparent && square >= 1 { return }
-            let bucketIdx = row - rows.lowerBound
-            let indices = rowBuckets[bucketIdx]
-            guard !indices.isEmpty else { return }
-            let colLimit = (!isSolid && isEdgeTransparent) ? ellipseRange(within: columns, square: square) : columns
-            guard !colLimit.isEmpty else { return }
             let rampSpan = ramp.span
-            if rowDisjoint[bucketIdx] {
-                let rowInner = vertical < 1 ? (0 ..< 0) : shape.solid.clamped(to: clipInside).clamped(to: colLimit)
-                for gi in indices {
-                    let cols = glyphs[gi].columns
-                    if cols.upperBound <= colLimit.lowerBound || cols.lowerBound >= colLimit.upperBound { continue }
-                    if !isSolid && square < 1 && cols.lowerBound >= rowInner.lowerBound && cols.upperBound <= rowInner.upperBound {
-                        glyphs[gi].blendDirectGradient(into: &words, rowStart: rowStart, row: row, centerX: center.x, slopeX: slope.x, square: square, rampSpan: rampSpan)
-                    } else {
-                        for x in cols { mask[x] = 0 }
-                        glyphs[gi].screen(onto: &mask, row: row)
-                        let active = cols.clamped(to: colLimit)
-                        let inner = vertical < 1 ? active.lowerBound ..< active.lowerBound : shape.solid.clamped(to: clipInside).clamped(to: active)
-                        blendMaskedRange(into: &words, rowStart: rowStart, active: active, inner: inner, vertical: vertical, isSolid: isSolid, square: square, shape: shape, maskSpan: mask.span, rampSpan: rampSpan)
-                    }
+            forEachGlyphRun(glyphs, row: row, vertical: vertical, isSolid: isSolid, square: square, shape: shape, mask: &mask) { run, mask in
+                switch run {
+                case let .direct(index):
+                    glyphs[index].blendDirectGradient(into: &words, rowStart: rowStart, row: row, centerX: center.x, slopeX: slope.x, square: square, rampSpan: rampSpan)
+                case let .masked(active, inner):
+                    blendMaskedRange(into: &words, rowStart: rowStart, active: active, inner: inner, vertical: vertical, isSolid: isSolid, square: square, shape: shape, maskSpan: mask.span, rampSpan: rampSpan)
                 }
-                return
             }
-            let active = fillGlyphMask(row: row, limit: colLimit, glyphs: glyphs, mask: &mask)
-            guard !active.isEmpty else { return }
-            let inner = vertical < 1 ? active.lowerBound ..< active.lowerBound : shape.solid.clamped(to: clipInside).clamped(to: active)
-            blendMaskedRange(into: &words, rowStart: rowStart, active: active, inner: inner, vertical: vertical, isSolid: isSolid, square: square, shape: shape, maskSpan: mask.span, rampSpan: rampSpan)
             return
         }
         let inner = vertical < 1 ? columns.lowerBound ..< columns.lowerBound : shape.solid.clamped(to: clipInside)
@@ -527,6 +537,7 @@ private struct RasterPaint {
         }
     }
 
+    @inline(never)
     private func blendMaskedRangeLine(into line: inout [UInt32], active: Range<Int>, inner: Range<Int>, vertical: Float, isSolid: Bool, square: Float, shape: RoundedRow, mask: [Float]) {
         forEachMaskedSample(active: active, inner: inner, vertical: vertical, isSolid: isSolid, square: square,
                             shape: shape, mask: { mask[$0] }, ramp: { ramp[$0] }) { x, sample, coverage in
@@ -582,33 +593,14 @@ private struct RasterPaint {
         let dy = isSolid ? 0 : (Float(row) + 0.5 - center.y) * slope.y
         let square = dy * dy
         if let glyphs = glyphs {
-            if !isSolid && isEdgeTransparent && square >= 1 { return }
-            let bucketIdx = row - rows.lowerBound
-            let indices = rowBuckets[bucketIdx]
-            guard !indices.isEmpty else { return }
-            let colLimit = (!isSolid && isEdgeTransparent) ? ellipseRange(within: columns, square: square) : columns
-            guard !colLimit.isEmpty else { return }
-            if rowDisjoint[bucketIdx] {
-                let rowInner = vertical < 1 ? (0 ..< 0) : shape.solid.clamped(to: clipInside).clamped(to: colLimit)
-                for gi in indices {
-                    let cols = glyphs[gi].columns
-                    if cols.upperBound <= colLimit.lowerBound || cols.lowerBound >= colLimit.upperBound { continue }
-                    if !isSolid && square < 1 && cols.lowerBound >= rowInner.lowerBound && cols.upperBound <= rowInner.upperBound {
-                        glyphs[gi].blendDirectGradientLine(into: &line, row: row, centerX: center.x, slopeX: slope.x, square: square, ramp: ramp)
-                    } else {
-                        for x in cols { mask[x] = 0 }
-                        glyphs[gi].screen(onto: &mask, row: row)
-                        let active = cols.clamped(to: colLimit)
-                        let inner = vertical < 1 ? active.lowerBound ..< active.lowerBound : shape.solid.clamped(to: clipInside).clamped(to: active)
-                        blendMaskedRangeLine(into: &line, active: active, inner: inner, vertical: vertical, isSolid: isSolid, square: square, shape: shape, mask: mask)
-                    }
+            forEachGlyphRun(glyphs, row: row, vertical: vertical, isSolid: isSolid, square: square, shape: shape, mask: &mask) { run, mask in
+                switch run {
+                case let .direct(index):
+                    glyphs[index].blendDirectGradientLine(into: &line, row: row, centerX: center.x, slopeX: slope.x, square: square, ramp: ramp)
+                case let .masked(active, inner):
+                    blendMaskedRangeLine(into: &line, active: active, inner: inner, vertical: vertical, isSolid: isSolid, square: square, shape: shape, mask: mask)
                 }
-                return
             }
-            let active = fillGlyphMask(row: row, limit: colLimit, glyphs: glyphs, mask: &mask)
-            guard !active.isEmpty else { return }
-            let inner = vertical < 1 ? active.lowerBound ..< active.lowerBound : shape.solid.clamped(to: clipInside).clamped(to: active)
-            blendMaskedRangeLine(into: &line, active: active, inner: inner, vertical: vertical, isSolid: isSolid, square: square, shape: shape, mask: mask)
             return
         }
         let inner = vertical < 1 ? columns.lowerBound ..< columns.lowerBound : shape.solid.clamped(to: clipInside)
@@ -733,6 +725,7 @@ private struct PlacedGlyph {
 
     #if compiler(>=6.4) && _endian(little)
     @available(macOS 26.0, *)
+    @inline(__always)
     func blendDirectGradient(into words: inout MutableSpan<UInt32>, rowStart: Int, row: Int, centerX: Float, slopeX: Float, square: Float, rampSpan: Span<SIMD4<Float>>) {
         let sSpan = samples4.span, wSpan = rows.weights.span
         forEachGradientSample(row: row, centerX: centerX, slopeX: slopeX, square: square,

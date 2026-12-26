@@ -190,7 +190,7 @@ extension SettingsRootLoom {
                 presentController(controller, main: true)
             }
         case .update:
-            if SettingsHooks.shared.appUpdateState() != nil, let controller = LoomScreens.controller("settings.appupdate", context: context) as? LoomScreenHost {
+            if SettingsHooks.appUpdateState() != nil, let controller = LoomScreens.controller("settings.appupdate", context: context) as? LoomScreenHost {
                 presentController(controller, main: true)
             }
         case .premium, .business:

@@ -26,13 +26,6 @@ import ThemeSettings
 
 extension PeerInfoSession: @retroactive SettingsPeerInfoController {}
 
-extension inAppLink: SettingsSearchInAppLinkValue {
-    public var settingsSearchInAppLink: SettingsSearchInAppLink {
-        guard case let .instantView(link, webpage, anchor) = self else { return .other }
-        return .instantView(link: link, webpage: webpage, anchor: anchor)
-    }
-}
-
 extension ChatLoomAppearancePreview: @retroactive AppearanceDrawnPreview {
     public func update(messages: [Message], bubbled: Bool, presentation: TelegramPresentationTheme) {
         update(entries: messages.map { previewEntry($0, bubbled: bubbled) }, presentation: presentation)
@@ -44,21 +37,18 @@ func previewEntry(_ message: Message, bubbled: Bool) -> ChatHistoryEntry {
 }
 
 func installSettings(appUpdateState: @escaping () -> Signal<Value?, NoError>?) {
-    var hooks = SettingsHooks(themePreviewPNG: { Platform.current.pngData(AppTheme.preview($0, wallpaper: $1, backgroundMode: $2)) }, executeInAppLink: { link in
-        if let link = link as? inAppLink { execute(inapp: link) }
-    }, resolveInstantViewUrl: { account, url in
-        resolveInstantViewUrl(account: account, url: url) |> map { $0 as SettingsSearchInAppLinkValue }
-    }, instantViewInAppLink: { inAppLink.instantView(link: $0, webpage: $1, anchor: $2) }, appUpdateState: appUpdateState)
-    hooks.makeDrawnChatPreview = { context, accent in
+    SettingsHooks.themePreviewPNG = { Platform.current.pngData(AppTheme.preview($0, wallpaper: $1, backgroundMode: $2)) }
+    SettingsHooks.appUpdateState = appUpdateState
+    SettingsHooks.makeDrawnChatPreview = { context, accent in
         let interaction = ChatInteraction(chatLocation: .peer(accent ? PeerId(0) : context.peerId), context: context, isLogInteraction: !accent, disableSelectAbility: true)
         return ChatLoomAppearancePreview(interaction: interaction, layout: accent ? .accent : .settings)
     }
-    hooks.makeThemeChatPreview = { context, editing in
+    SettingsHooks.makeThemeChatPreview = { context, editing in
         ChatLoomAppearancePreview(interaction: ChatInteraction(chatLocation: .peer(PeerId(0)), context: context, isLogInteraction: false, disableSelectAbility: true), layout: editing ? .editor : .theme)
     }
-    hooks.makeAvatarVideoLayer = SettingsRootAvatarVideoLayer.init
-    hooks.importWallpaperImage = { importWallpaperImage(postbox: $0.postbox, data: $1) }
-    SettingsHooks.install(hooks)
+    SettingsHooks.makeAvatarVideoLayer = SettingsRootAvatarVideoLayer.init
+    SettingsHooks.importWallpaperImage = { importWallpaperImage(postbox: $0.postbox, data: $1) }
+    SettingsHooks.install()
     registerAvatarAppActions()
 }
 
@@ -83,7 +73,7 @@ extension LoomAppDataAccountHooks {
         themeDraft = { [manager = context.sharedContext.accountManager] call, title in
             if let title { return AppearanceThemeDraft.upload(call, title: title) }
             let palette = theme.colors.withUpdatedWallpaper(theme.wallpaper.paletteWallpaper)
-            let preview = SettingsHooks.shared.themePreviewPNG(palette, theme.wallpaper.wallpaper, theme.backgroundMode)
+            let preview = SettingsHooks.themePreviewPNG(palette, theme.wallpaper.wallpaper, theme.backgroundMode)
             return (nil, palette.toString, preview, { cloud in updateThemeInteractivetly(accountManager: manager) { $0.withUpdatedCloudTheme(cloud) } })
         }
         choosePalette = AppearanceThemeDraft.choosePalette

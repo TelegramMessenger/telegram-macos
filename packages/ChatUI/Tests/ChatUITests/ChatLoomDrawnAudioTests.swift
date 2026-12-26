@@ -4,15 +4,10 @@ import InlineStickerLayer
 import LoomCore; import LoomUI
 import TelegramMedia; import OnDeviceSpeech
 import XCTest
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 @testable import ChatUI
 
-final class ChatLoomDrawnAudioTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class ChatLoomDrawnAudioTests: ChatUITestCase {
     private func text(_ string: String) -> TelegramTextLayout {
         TelegramTextLayout(.initialize(string: string, color: .black, font: .systemFont(ofSize: 13)), width: 200)
     }

@@ -45,9 +45,10 @@ public struct OfflineAccount {
     public let account: Account
     public let manager: Manager
 
-    public static func manager(at root: String) -> Manager {
+    public static func manager(at root: String, folder: String? = "accounts", isTemporary: Bool = false, useCaches: Bool = true) -> Manager {
         _ = environment
-        return Manager(basePath: root + "/accounts", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
+        let path = folder.map { root + "/" + $0 } ?? root
+        return Manager(basePath: path, isTemporary: isTemporary, isReadOnly: false, useCaches: useCaches, removeDatabaseOnError: true,
                        accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
     }
 
@@ -94,7 +95,7 @@ public struct OfflineAccount {
         combineLatest(media.storageBox.totalSize(), media.cacheStorageBox.totalSize()) |> map { _ in }
     }
 
-    private static func first<T>(_ signal: Signal<T, NoError>) throws -> T {
+    static func first<T>(_ signal: Signal<T, NoError>) throws -> T {
         var value: T?
         let disposable = (signal |> take(1) |> deliverOnMainQueue).start(next: { value = $0 })
         defer { disposable.dispose() }

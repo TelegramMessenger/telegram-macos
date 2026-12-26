@@ -147,10 +147,10 @@ struct IsolatedSession {
 
     private var hasWork: Bool { !queue.isEmpty || !posts.isEmpty }
 
-    mutating func post(_ message: IsolatedMessage, now: TimeInterval) {
+    mutating func post(_ message: IsolatedMessage, under lease: UInt64, now: TimeInterval) {
         expire(now)
         defer { pump(now) }
-        guard messages?.accepts(message, fromHelper: false) == true else { return }
+        guard leases.contains(lease), messages?.accepts(message, fromHelper: false) == true else { return }
         guard message.data.count <= limits.maximumBytes - posts.reduce(0, { $0 + $1.data.count }) else {
             return lose(.overloaded, blaming: [], generation: generation, now: now)
         }
@@ -184,6 +184,12 @@ struct IsolatedSession {
     mutating func release(_ lease: UInt64, now: TimeInterval) {
         expire(now)
         leases.remove(lease)
+        pump(now)
+    }
+
+    mutating func giveUp(under lease: UInt64, now: TimeInterval) {
+        expire(now)
+        if isReady, leases.contains(lease) { lose(.timeLimitExceeded, blaming: [], generation: generation, now: now) }
         pump(now)
     }
 

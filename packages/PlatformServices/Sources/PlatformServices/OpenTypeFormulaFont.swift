@@ -125,48 +125,11 @@ extension FontBytes {
     func text(_ range: Range<Int>) -> String { String(decoding: bytes[range], as: UTF8.self) }
 
     func index(at start: Int) -> (items: [Range<Int>], end: Int)? {
-        guard let count = uint(start, 2) else { return nil }
-        guard count > 0 else { return ([], start + 2) }
-        guard let size = uint(start + 2, 1), (1...4).contains(size) else { return nil }
-        let base = start + 2 + (count + 1) * size
-        let ends = (0...count).compactMap { uint(start + 3 + $0 * size, size) }.map { base + $0 }
-        guard ends.count == count + 1, ends[count] <= bytes.count, zip(ends, ends.dropFirst()).allSatisfy({ $0 <= $1 }) else { return nil }
-        return (zip(ends, ends.dropFirst()).map { $0..<$1 }, ends[count])
-    }
-
-    func operand(_ at: inout Int) -> Int? {
-        guard let first = uint(at, 1) else { return nil }
-        let size = first == 28 ? 2 : first == 29 ? 4 : first > 246 ? 1 : 0
-        guard let rest = uint(at + 1, size) else { return nil }
-        at += 1 + size
-        switch first {
-        case 28: return Int(Int16(truncatingIfNeeded: rest))
-        case 29: return Int(Int32(truncatingIfNeeded: rest))
-        case 32...246: return first - 139
-        case 247...250: return (first - 247) * 256 + rest + 108
-        case 251...254: return (251 - first) * 256 - rest - 108
-        default: return nil
-        }
+        cffIndex(at: start) { $0.upperBound <= count ? $0 : nil }
     }
 
     func dictionary(_ range: Range<Int>) -> [Int: [Int]]? {
-        var entries: [Int: [Int]] = [:], operands: [Int] = [], at = range.lowerBound
-        while at < range.upperBound {
-            var key = Int(bytes[at])
-            guard key < 22 else {
-                guard let value = operand(&at) else { return nil }
-                operands.append(value)
-                continue
-            }
-            at += 1
-            if key == 12 {
-                key = 1200 + (uint(at, 1) ?? 0)
-                at += 1
-            }
-            entries[key] = operands
-            operands = []
-        }
-        return entries
+        cffDictionary(range) { cffInteger($0, at: &$1) }
     }
 }
 
@@ -226,22 +189,21 @@ private struct GlyphOutlines {
         while at < range.upperBound {
             guard steps < Self.maximumSteps else { return false }
             steps += 1
-            let command = file.bytes[at]
+            let command = Int(file.bytes[at])
+            at += 1
             switch command {
+            case 32...246 where pen.stack.count < 48: pen.stack.append(command - 139)
             case 28, 247...254:
-                guard pen.stack.count < 48, let value = file.operand(&at) else { return false }
+                guard pen.stack.count < 48, let value = file.cffInteger(command, at: &at) else { return false }
                 pen.stack.append(value)
-                continue
-            case 32...246 where pen.stack.count < 48: pen.stack.append(Int(command) - 139)
             case 10:
-                let bias = subroutines.count < 1240 ? 107 : subroutines.count < 33900 ? 1131 : 32768
+                let bias = Type2CharString.bias(subroutines.count)
                 guard let number = pen.stack.popLast(), subroutines.indices.contains(number + bias),
                       run(subroutines[number + bias], pen: &pen, depth: depth + 1, steps: &steps) else { return false }
             case 11, 14: return true
             default:
                 guard pen.draw(command) else { return false }
             }
-            at += 1
         }
         return false
     }
@@ -260,28 +222,19 @@ private struct OutlinePen {
         stack.reserveCapacity(48)
     }
 
-    mutating func draw(_ command: UInt8) -> Bool {
+    mutating func draw(_ command: Int) -> Bool {
         defer { stack.removeAll(keepingCapacity: true) }
         let count = stack.count
         switch command {
         case 4 where count >= 1: move(0, stack[count - 1])
         case 21 where count >= 2: move(stack[count - 2], stack[count - 1])
         case 22 where count >= 1: move(stack[count - 1], 0)
-        case 5 where count % 2 == 0:
-            for i in stride(from: 0, to: count, by: 2) { line(stack[i], stack[i + 1]) }
-        case 6, 7:
-            for i in 0..<count { (command == 6) == (i % 2 == 0) ? line(stack[i], 0) : line(0, stack[i]) }
+        case 5 where count % 2 == 0, 6, 7:
+            Type2CharString.lines(command, stack) { line($0, $1) }
         case 8 where count % 6 == 0:
             for i in stride(from: 0, to: count, by: 6) { curve(stack[i], stack[i + 1], stack[i + 2], stack[i + 3], stack[i + 4], stack[i + 5]) }
         case 30 where count % 4 < 2, 31 where count % 4 < 2:
-            for i in stride(from: 0, to: count - 3, by: 4) {
-                let last = count - i == 5 ? stack[i + 4] : 0
-                if (command == 31) == (i % 8 == 0) {
-                    curve(stack[i], 0, stack[i + 1], stack[i + 2], last, stack[i + 3])
-                } else {
-                    curve(0, stack[i], stack[i + 1], stack[i + 2], stack[i + 3], last)
-                }
-            }
+            Type2CharString.alternatingCurves(command, stack) { curve($0, $1, $2, $3, $4, $5) }
         default: return false
         }
         return true

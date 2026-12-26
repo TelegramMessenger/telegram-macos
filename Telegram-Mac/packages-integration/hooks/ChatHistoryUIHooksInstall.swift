@@ -150,10 +150,8 @@ extension WalletContext: @retroactive ChatWalletContext {
 }
 
 func installChatHistoryUIHooks() {
-    var hooks = AppHooks.history
-    hooks.checkForUpdates = { (Platform.current.application.delegate as? AppDelegate)?.checkForUpdates("") }
-    hooks.wallet = makeChatHistoryWalletHooks()
-    ChatHistoryUIHooks.install(hooks)
+    ChatHistoryUIHooks.checkForUpdates = { (Platform.current.application.delegate as? AppDelegate)?.checkForUpdates("") }
+    ChatHistoryUIHooks.wallet = makeChatHistoryWalletHooks()
 }
 
 @available(macOS 10.15, *)

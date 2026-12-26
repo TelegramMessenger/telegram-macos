@@ -63,6 +63,7 @@ package = Package(
             name: "DataUsageUITests",
             dependencies: [
                 "DataUsageUI",
+                .product(name: "AccountTestSupport", package: "TelegramContext"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),

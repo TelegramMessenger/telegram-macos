@@ -2,7 +2,6 @@ import Foundation
 import XCTest
 import ChatCompactRows
 import ChatCore
-import ChatDrawnRows
 import ChatHistoryModel
 import HostedRows
 import InputDataUI

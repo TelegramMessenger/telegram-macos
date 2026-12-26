@@ -4,7 +4,6 @@ import LoomCore; import TelegramTheme
 import LoomUI
 import Foundation
 import ChatCore
-import ChatDrawnRows
 import ChatModeTypes
 import InlineStickerLayer
 import InputTextView

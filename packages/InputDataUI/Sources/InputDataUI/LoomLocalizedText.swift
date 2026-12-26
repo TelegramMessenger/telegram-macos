@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore
+import PlatformServices
 import Localization
 
 public extension Value {
@@ -16,4 +17,12 @@ public extension Value {
         let text = translate(key: key, arguments.map { $0.localizedArgument })
         return text == "UndefinedKey" ? nil : text
     }
+}
+
+public final class LoomStrings: LoomEnvironment {
+    public static let shared = LoomStrings()
+    public var loomLocale: Locale { SystemLanguage.formats }
+
+    public func localized(_ key: String) -> String { _NSLocalizedString(key) }
+    public func formatted(_ key: String, _ args: [Value]) -> String? { Value.localized(key, args) }
 }

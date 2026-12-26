@@ -1,6 +1,5 @@
 import ChatCompactRows
 import ChatCore
-import ChatDrawnRows
 import ColorPalette
 import Foundation
 import HostedRows
@@ -185,7 +184,6 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testServiceCardAndContentFallbackRowsRepublishOnWidthResize() throws {
-        TelegramUtilsHooks.install(.init(isLite: { _ in false }))
         let (list, view, width, presentation) = try ChatLoomHistoryListSparseTests.makeAttachedList()
         let context = try sharedCardAccount()
         let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77))

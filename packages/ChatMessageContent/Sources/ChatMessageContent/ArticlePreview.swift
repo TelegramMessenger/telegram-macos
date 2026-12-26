@@ -16,7 +16,7 @@ let articleEnvironment = LoomUIEnvironment {
     var palette = LoomTheme.light
     palette.images = { name in
         switch name {
-        case "articleCheck": return TelegramThemeHooks.shared.image(.iconPollSelected).precomposed()
+        case "articleCheck": return themeImage(.iconPollSelected).precomposed()
         case "Icon_Quote", "Icon_CopyCode", "Icon_RichText_QuoteOpen", "Icon_RichText_QuoteClose":
             return TelegramVectorIcons.named(name)?.precomposed()
         case "articleAction.url": return instantPageButtonActionIcon(.url)
@@ -25,8 +25,8 @@ let articleEnvironment = LoomUIEnvironment {
         case "articleAction.web": return instantPageButtonActionIcon(.web)
         case "articleAction.copy": return instantPageButtonActionIcon(.copy)
         case "articleAction.payment": return instantPageButtonActionIcon(.payment)
-        case "articleUnsupportedBackground": return TelegramThemeHooks.shared.image(.iconUnsupportedBackground).precomposed()
-        case "articleUnsupportedForeground": return TelegramThemeHooks.shared.image(.iconUnsupportedForeground).precomposed()
+        case "articleUnsupportedBackground": return themeImage(.iconUnsupportedBackground).precomposed()
+        case "articleUnsupportedForeground": return themeImage(.iconUnsupportedForeground).precomposed()
         default: return nil
         }
     }

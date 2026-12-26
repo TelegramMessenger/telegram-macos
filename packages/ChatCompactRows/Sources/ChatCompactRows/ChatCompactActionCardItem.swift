@@ -1,7 +1,6 @@
 import InputDataUI
 import Foundation
 import ChatCore
-import ChatDrawnRows
 import ChatHistoryModel
 import ChatMessageContent
 import HostedRows
@@ -170,7 +169,7 @@ public final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomG
         switch content {
         case let .suggestPhoto(data):
             if data.isIncoming {
-                ChatNavigationHooks.shared.openPhotoEditor(context, data.image)
+                ChatNavigationHooks.openPhotoEditor(context, data.image)
             } else {
                 interaction.openGallery(message)
             }

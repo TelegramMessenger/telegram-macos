@@ -30,7 +30,7 @@ extension LoomView: @retroactive MediaGroupSliderSelectionProviding {
 final class RichTextEditorCoordinator {
     static var cellHighlightColor: PlatformColor { presentation.colors.accent.withAlphaComponent(0.2) }
 
-    static func menuIcon(_ resource: TelegramThemeImage) -> LoomImage { TelegramThemeHooks.shared.image(resource) }
+    static func menuIcon(_ resource: TelegramThemeImage) -> LoomImage { themeImage(resource) }
 
     static func presentEmojiPicker(_ editor: RichTextEditorView, context: any AccountContextProtocol, cache: EmojiFileCache,
                                    in view: LoomView, element id: String, analyticsContext: AnalyticsContext) -> LoomPopoverHandle? {
@@ -171,7 +171,11 @@ final class RichTextEditorCoordinator {
     static func installSyntaxHighlighter(on editor: RichTextEditorView,
                                                 theme: @escaping () -> TelegramPresentationTheme) {
         editor.registerSyntaxHighlighter { language, code, completion in
-            ChatInputUIHooks.shared.highlightRichTextSyntax(language, code, theme, completion)
+            let theme = theme()
+            let colors = SyntaxterTheme(dark: theme.colors.isDark, textColor: theme.colors.text, fontSize: 14, themeKeys: generateSyntaxThemeParams(theme, bubbled: false, isIncoming: false))
+            CodeSyntax.syntax(code: code, language: language, theme: colors) { highlighted in
+                DispatchQueue.main.async { completion(highlighted.map { $0.spans.map { RichTextSyntaxToken(range: $0.range, color: $0.color) } }) }
+            }
         }
     }
 
@@ -516,7 +520,7 @@ final class RichTextEditorCoordinator {
 
     static func presentLatexPrompt(_ editor: RichTextEditorView, context: any AccountContextProtocol) {
         guard !editor.hasStructuralTableSelection else { return }
-        guard let base = InputDataUIHooks.shared.loomEnvironment(theme),
+        guard let base = InputDataUIHooks.loomEnvironment(theme),
               let controller = LoomScreens.modal(
                   "chat.rich_editor.formula",
                   environment: base,
@@ -672,7 +676,7 @@ final class RichTextEditorCoordinator {
                       editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == mediaID,
                       let path = MediaBoxContent.temporaryCopy(path: data.storagePath, fileName: "image.\(kMediaImageExt)") else { return .complete() }
                 let url = URL(fileURLWithPath: path)
-                let editResult = ChatNavigationHooks.shared.editImageObserved(context, url, nil, analyticsContext: current)
+                let editResult = ChatNavigationHooks.editImageObserved(context, url, nil, analyticsContext: current)
                 return current.preservingPresentation(editResult |> take(1) |> deliverOnMainQueue
                     |> mapToSignal { [weak editor] new, _ -> Signal<Media, NoError> in
                         let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin)

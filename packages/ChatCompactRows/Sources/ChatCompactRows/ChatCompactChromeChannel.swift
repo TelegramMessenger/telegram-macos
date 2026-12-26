@@ -1,7 +1,6 @@
 import Foundation
 import LoomUI; import PlatformServices
 import ChatCore
-import ChatDrawnRows
 import ChatModeTypes
 import Postbox
 import Strings

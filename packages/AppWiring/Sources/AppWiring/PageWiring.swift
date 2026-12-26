@@ -3,9 +3,7 @@ import CallsUI
 import ChannelSettingsUI
 import ChatCore
 import ChatHistoryModel
-import ChatModeTypes
 import ChatUI
-import Colors
 import EntertainmentUI
 import FeatureNavigation
 import FeatureScreensUI
@@ -14,12 +12,11 @@ import GalleryUI
 import GroupCallScreenUI
 import InAppSettings
 import InlineStickerLayer
-import InlineStickers
 import InputDataUI
-import InputView
 import InstantPageUI
 import LocalAnimations
 import LockdownDialogs
+import LoomCore
 import LoomUI
 import LottiePlayer
 import PeerModerationUI
@@ -34,7 +31,6 @@ import StoriesUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMedia
 import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
@@ -43,25 +39,32 @@ import WebAppUI
 public extension AppHooks {
     internal static func installPages() {
         LottiePlayerView.registerAnimationSlot()
-        LockdownDialogsHooks.install(lockdownDialogs)
-        SceneEffectsHooks.install(sceneEffects)
-        FeatureNavigationHooks.install(featureNavigation)
-        BrowserHooks.install(browserHooks())
+        LockdownDialogsHooks.renderLockFrames = renderLockFrames
+        connectSceneEffects()
+        FeatureNavigationHooks.hasFeatureModal = hasFeatureModal
+        FeatureNavigationHooks.requestUserLocation = LocationNavigation.requestLocation
+        connectBrowser()
         WebAppLoomScreens.register()
         InstantPageInlineViews.install()
-        GalleryHooks.install(galleryHooks())
-        GroupCallScreenUIHooks.install(groupCallHooks())
-        AppActions.register(.groupCallShowReactionsWindow) { context, input in
-            ReactionsWindowController(context, peerId: input.0, selectedItems: [], react: input.1, onClose: input.2, presentation: input.3, name: input.4, moveTop: true, parentWindow: input.5 as? HandlerWindow).show(input.6)
+        connectGallery()
+        GalleryHooks.install()
+        connectGroupCalls()
+        AppActions.register(.featureShowReactionsWindow) { context, input in
+            let selected: [EmojiesSectionRowItem.SelectedItem] = input.selected.compactMap {
+                switch $0 {
+                case let .builtin(emoji): return .init(source: .builtin(emoji), type: .transparent)
+                case let .custom(fileId): return .init(source: .custom(fileId), type: .transparent)
+                case .stars: return nil
+                }
+            }
+            ReactionsWindowController(context, peerId: input.peerId, selectedItems: selected, react: input.react, onClose: input.onClose, presentation: input.presentation, name: input.name, moveTop: input.window != nil, parentWindow: input.window as? HandlerWindow).show(input.source)
         }
         AppActions.register(.avatarEditorMakeStickerPremiumPreview) { context, _ in StickerPremiumPreview(account: context.account) }
         CallsLoomScreens.register()
-        WallpaperHooks.install(WallpaperHooks(makeChatPreview: { context in
+        WallpaperHooks.makeChatPreview = { context in
             let interaction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context, disableSelectAbility: true)
             return ChatLoomAppearancePreview(interaction: interaction, layout: .wallpaper)
-        }, animatedEmojies: { context, emojis in
-            return context.diceCache.animatedEmojies(for: emojis)
-        }))
+        }
         installStars()
         installSelectColors()
         DateSelectorAppActions.install()
@@ -72,8 +75,12 @@ public extension AppHooks {
         PreviewSenderChatHooks.install(previewSenderChatHooks())
         PreviewSenderImageEditorHooks.install(previewSenderEditorHooks())
         installPreviewSenderAppActions()
-        PollResultsHooks.install(pollResultsHooks())
-        StoriesHooks.install(storiesHooks())
+        PollResultsHooks.agentRewrite = { ChatAgentHooks.transformInAccount?($0, $1, .poll, $2) }
+        PollResultsHooks.agentGlow = { host, rect, radius in
+            let glow = InputDataUIHooks.loomEnvironment(theme).flatMap { ChatAgentGlow(host: host, rect: rect, cornerRadius: radius, environment: $0) }
+            return { glow?.finish() }
+        }
+        connectStories()
         StoriesLoomScreens.register()
         installImageCanvasActions()
         register(.qrStudioMakeEmojiPicker, or: nil) { context, input in
@@ -90,69 +97,53 @@ public extension AppHooks {
         }
     }
 
-    static var lockdownDialogs: LockdownDialogsHooks {
-        LockdownDialogsHooks(renderLockFrames: { scale in
-            guard let data = LocalAnimatedSticker.menu_lock.data else { return [] }
-            let colors = [LottieColor(keyPath: "**", color: .white)]
-            let key = LottieAnimationEntryKey(key: .bundle(LocalAnimatedSticker.menu_lock.rawValue), size: CGSize(width: 24, height: 24), backingScale: scale, colors: colors)
-            guard let renderer = LottieAnimation(compressed: data, key: key, cachePurpose: .none, colors: colors).initialize() else { return [] }
-            return (0...10).map { renderer.renderWaiting(at: Int32($0), timeout: 1)?.image }
-        })
+    private static func renderLockFrames(scale: Int) -> [LoomPixelImage?] {
+        guard let data = LocalAnimatedSticker.menu_lock.data else { return [] }
+        let colors = [LottieColor(keyPath: "**", color: .white)]
+        let key = LottieAnimationEntryKey(key: .bundle(LocalAnimatedSticker.menu_lock.rawValue), size: CGSize(width: 24, height: 24), backingScale: scale, colors: colors)
+        guard let renderer = LottieAnimation(compressed: data, key: key, cachePurpose: .none, colors: colors).initialize() else { return [] }
+        return (0...10).map { renderer.renderWaiting(at: Int32($0), timeout: 1)?.image }
     }
 
-    static var sceneEffects: SceneEffectsHooks {
-        SceneEffectsHooks(
-            customReactionFallbackData: {
-                LocalAnimatedSticker.custom_reaction.data
-            },
-            loadCustomReactionFileAndAnimation: { context, fileId, size in
-                context.inlinePacksContext.load(fileId: fileId) |> mapToSignal { file in
-                    guard let file, let emoji = file.customEmojiText else { return .single((file, nil)) }
-                    return context.reactions.stateValue
-                    |> take(1) |> mapToSignal { value in
-                        guard let animation = value?.reactions.first(where: { $0.value == .builtin(emoji) })?.aroundAnimation?._parse() else {
-                            return .single((file, nil))
-                        }
-                        return context.account.postbox.mediaBox.resourceData(animation.resource)
-                        |> take(1)
-                        |> map { data in
-                            guard data.complete, let bytes = data.read() else { return (file, nil) }
-                            let key = LottieAnimationEntryKey(key: .bundle("_status_effect_\(animation.fileId.id)"), size: size, backingScale: System.backingScale.animationScale, mirror: false)
-                            return (file, LottieAnimation(compressed: bytes, key: key, cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd))
-                        }
+    private static func connectSceneEffects() {
+        SceneEffectsHooks.install()
+        SceneEffectsHooks.customReactionFallbackData = {
+            LocalAnimatedSticker.custom_reaction.data
+        }
+        SceneEffectsHooks.loadCustomReactionFileAndAnimation = { context, fileId, size in
+            context.inlinePacksContext.load(fileId: fileId) |> mapToSignal { file in
+                guard let file, let emoji = file.customEmojiText else { return .single((file, nil)) }
+                return context.reactions.stateValue
+                |> take(1) |> mapToSignal { value in
+                    guard let animation = value?.reactions.first(where: { $0.value == .builtin(emoji) })?.aroundAnimation?._parse() else {
+                        return .single((file, nil))
+                    }
+                    return context.account.postbox.mediaBox.resourceData(animation.resource)
+                    |> take(1)
+                    |> map { data in
+                        guard data.complete, let bytes = data.read() else { return (file, nil) }
+                        let key = LottieAnimationEntryKey(key: .bundle("_status_effect_\(animation.fileId.id)"), size: size, backingScale: System.backingScale.animationScale, mirror: false)
+                        return (file, LottieAnimation(compressed: bytes, key: key, cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd))
                     }
                 }
-            },
-            inlineStickerContent: { context, fileId, file in
-                .init { size in
-                    let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, checkStatus: true)
-                    sticker.isPlayable = true
-                    return sticker
-                }
-            }
-        )
-    }
-
-    static func audioPlayer(_ account: @escaping () -> (any AppAccountContext)?) -> AudioPlayerUIHooks {
-        var hooks = AudioPlayerUIHooks()
-        hooks.focusSearch = { context, text in
-            (context.mainShell ?? account()?.mainShell)?.focusSearch(animated: true, text: text)
-        }
-        return hooks
-    }
-
-    static var featureNavigation: FeatureNavigationHooks {
-        var hooks = FeatureNavigationHooks()
-        hooks.hasFeatureModal = { kind, modal in
-            switch kind {
-            case .premiumBoarding:
-                return findPremiumBoarding(in: modal?.window, isAboveTo: modal) != nil
-            case .previewSender:
-                return AttachmentComposer.hasPreviewSenderModal(above: modal)
             }
         }
-        hooks.requestUserLocation = LocationNavigation.requestLocation
-        return hooks
+        SceneEffectsHooks.inlineStickerContent = { context, fileId, file in
+            .init { size in
+                let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, checkStatus: true)
+                sticker.isPlayable = true
+                return sticker
+            }
+        }
+    }
+
+    private static func hasFeatureModal(_ kind: FeatureModalKind, _ modal: ModalPresentable?) -> Bool {
+        switch kind {
+        case .premiumBoarding:
+            return findPremiumBoarding(in: modal?.window, isAboveTo: modal) != nil
+        case .previewSender:
+            return AttachmentComposer.hasPreviewSenderModal(above: modal)
+        }
     }
 }
 
@@ -165,14 +156,4 @@ extension ChatLoomAppearancePreview: @retroactive WallpaperChatPreview {
         }
         self.update(entries: entries, presentation: presentation)
     }
-}
-
-func pollResultsHooks() -> PollResultsHooks {
-    var hooks = PollResultsHooks()
-    hooks.agentRewrite = { ChatAgentHooks.shared.transformInAccount?($0, $1, .poll, $2) }
-    hooks.agentGlow = { host, rect, radius in
-        let glow = InputDataUIHooks.shared.loomEnvironment(theme).flatMap { ChatAgentGlow(host: host, rect: rect, cornerRadius: radius, environment: $0) }
-        return { glow?.finish() }
-    }
-    return hooks
 }

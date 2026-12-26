@@ -32,7 +32,9 @@ public func folderWindow(_ frame: CGRect, screen: CGRect?, fixed: Bool, width: C
     return (CGRect(x: movable ? min(max(screen.minX, x), screen.maxX - size) : frame.minX, y: frame.minY, width: size, height: frame.height), minimum)
 }
 
-public final class MainPanes<Context: AppAccountContext> {
+private let emojiToggles = ValuePipe<Bool>()
+
+public final class MainPanes<Context: AppAccountContext>: WindowPanes {
     public let columns: WindowColumns
     public var layoutWillChange: ((SplitViewState) -> Void)?
     public var placesBar = true
@@ -101,6 +103,8 @@ public final class MainPanes<Context: AppAccountContext> {
             split?.needsLayout = true
         }, needFullsize: { [weak split] in split?.needFullsize() })
         context.bindings.doGlobalBackgroundAction = turnWallpaper
+        context.bindings.panes = self
+        subscriptions.add(emojiToggles.signal().start(next: { [weak self] in self?.toggleEmoji($0) }))
     }
 
     deinit {
@@ -319,9 +323,13 @@ public final class MainPanes<Context: AppAccountContext> {
     }
 
     public func focusEmoji(_ visible: Bool, animated: Bool) {
-        if animated && visible { infoRequested = false }
-        if animated { prefersEmoji = visible }
-        updateTrailing(animated: true, replacementIsPop: !animated || !visible)
+        if animated { emojiToggles.putNext(visible) } else { updateTrailing(animated: true, replacementIsPop: true) }
+    }
+
+    private func toggleEmoji(_ visible: Bool) {
+        if visible { infoRequested = false }
+        prefersEmoji = visible
+        updateTrailing(animated: true, replacementIsPop: !visible)
     }
 
     private var chat: ChatController<Context>? { ChatController<Context>.binding(pages.controller) }

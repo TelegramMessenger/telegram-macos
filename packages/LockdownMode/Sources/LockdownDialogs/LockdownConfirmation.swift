@@ -10,7 +10,7 @@ import FoundationUtils
 import PlatformServices
 
 public func presentLockdownActionConfirmation(for window: PlatformWindow, title: String, information: String, action: String, completion: @escaping (Bool) -> Void) {
-    guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),
+    guard let environment = InputDataUIHooks.loomEnvironment(theme),
           let controller = LoomScreens.modal("alerts.lockdown_confirm", environment: environment, state: ["title": .string(title), "information": .string(LoomAsk.plainBounded(information, limit: LoomAsk.plainTextLimit)), "action": .string(action)],
                                              native: ["session": LockdownConfirmationSession(completion: completion)]) else { return }
     LoomScreens.present(controller, for: window, style: .alert)
@@ -49,7 +49,7 @@ final class LockdownConfirmationSession: LoomScreenLibrary {
             done()
             return
         }
-        cancelDestruction = LockdownDialogsHooks.shared.startRadialDust(panel, host, view, center, backdrop, { [weak slider] in
+        cancelDestruction = LockdownDialogsHooks.startRadialDust(panel, host, view, center, backdrop, { [weak slider] in
             slider?.prepareDestructionSnapshot()
         }, { [weak self] in
             self?.cancelDestruction = nil
@@ -348,7 +348,7 @@ private final class ConfirmationLockAnimation {
     private func prepare(scale: Int) {
         guard backingScale != scale else { return }
         backingScale = scale
-        let render = LockdownDialogsHooks.shared.renderLockFrames
+        let render = LockdownDialogsHooks.renderLockFrames
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let images = render(scale)
             DispatchQueue.main.async { [weak self] in

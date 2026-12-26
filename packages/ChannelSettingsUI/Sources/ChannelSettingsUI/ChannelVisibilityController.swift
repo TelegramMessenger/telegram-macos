@@ -37,8 +37,8 @@ final class ChannelVisibilitySession: LoomBoundLibrary {
         switch command {
         case "seed":
             guard args.count == 2 else { return }
-            flow.setIfAbsent(peerType: args[0].text == "broadcast" ? .channel : .group)
-            flow.setIfAbsent(initial: args[1].text.isEmpty ? .private : .public)
+            flow.setValueIfAbsent(.peerType, (args[0].text == "broadcast" ? AnalyticsValues.PeerType.channel : .group).json)
+            flow.setValueIfAbsent(.initial, (args[1].text.isEmpty ? AnalyticsFlows.PeerInfoVisibility.Initial.private : .public).json)
         case "step":
             if let raw = args.first?.asString, let step = AnalyticsFlows.PeerInfoVisibility.Step(rawValue: raw) {
                 flow.step(step)

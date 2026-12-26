@@ -74,7 +74,7 @@ final class ProfileGiftSprite {
         }
         guard let model else { return nil }
         plainSticker = LoomSkinHost.token("profileGiftGlass", screen: "peerinfo.root") == 0
-        isGlass = !plainSticker && LoomShaders.isAvailable
+        isGlass = !plainSticker && LoomShaders.shadesDocumentsOnGraphicsCard
         self.gift = gift
         let light = tint.sRGB
         self.lightColor = SIMD3(Float(light.redComponent), Float(light.greenComponent), Float(light.blueComponent))
@@ -420,7 +420,7 @@ final class ProfileGiftOrbitDriver {
         musicPeerId = peer.id
         let subscription = MetaDisposable()
         musicSubscription.set(subscription)
-        subscription.set((PeerInfoUIHooks.shared.profileMusicPlayback(context, peer.id)
+        subscription.set((profileMusicPlayers(context, peer.id) |> mapToSignal { $0?.playbackPlayer ?? .single(nil) }
         |> distinctUntilChanged(isEqual: { $0 === $1 })
         |> deliverOnMainQueue).start(next: { [weak self] player in
             self?.music.setPlayer(player)

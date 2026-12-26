@@ -149,7 +149,7 @@ static void waitReady(Transport &transport) {
 static void lateDecodeKeepsStreamOrder(xpc_endpoint_t live) {
     setLabEndpoint(live);
     auto packets = encode(12);
-    auto transport = makeXpcTransport(1);
+    auto transport = makeTransport(1);
     waitReady(*transport);
     for (int i = 0; i < 6; ++i) {
         PlayoutScope scope;
@@ -260,7 +260,7 @@ static void slowHelperKeepsConnection(xpc_endpoint_t live) {
     StallRun run;
     run.packets = encode(100);
     auto created = &run.created;
-    run.decoder = makeProxy(1, [created] { created->fetch_add(1); return makeXpcTransport(1); });
+    run.decoder = makeProxy(1, [created] { created->fetch_add(1); return makeTransport(1); });
     auto late = labLatePending();
     auto start = now();
     while (run.tick(0, 0) != Tick::decoded) {
@@ -287,7 +287,7 @@ static void repeatedStallsNeverOpenBreaker(xpc_endpoint_t live) {
     StallRun run;
     run.packets = encode(170);
     auto created = &run.created;
-    run.decoder = makeProxy(1, [created] { created->fetch_add(1); return makeXpcTransport(1); });
+    run.decoder = makeProxy(1, [created] { created->fetch_add(1); return makeTransport(1); });
     auto start = now();
     while (run.tick(0, 0) != Tick::decoded) {
         require(now() - start < 2 * NSEC_PER_SEC, "connects");
@@ -315,7 +315,7 @@ static void invalidatedConnectionRecoversQuickly(xpc_endpoint_t live) {
     auto created = &run.created;
     auto peers = livePeerCount();
     auto holds = liveHolds.load();
-    run.decoder = makeProxy(1, [created] { created->fetch_add(1); return makeXpcTransport(1); });
+    run.decoder = makeProxy(1, [created] { created->fetch_add(1); return makeTransport(1); });
     auto peer = waitForLivePeer(peers);
     require(peer != nullptr, "the helper accepted the decoder's connection");
     auto begin = now();
@@ -360,7 +360,7 @@ static void steadyDecodeUnderLoad(xpc_endpoint_t live, int hogs, bool timeshare)
     StallRun run;
     run.packets = encode(300);
     auto created = &run.created;
-    run.decoder = makeProxy(1, [created] { created->fetch_add(1); return makeXpcTransport(1); });
+    run.decoder = makeProxy(1, [created] { created->fetch_add(1); return makeTransport(1); });
     int pending = 0, failed = 0, streak = 0, longest = 0;
     auto start = now();
     for (size_t index = 0; index < 300; ++index) {
@@ -389,7 +389,7 @@ static void deadHelperBacksOff(xpc_endpoint_t dead, xpc_endpoint_t live) {
     require(gateBefore.decoders == 0 && gateBefore.failures == 0, "gate starts closed");
     std::atomic<int> created{0};
     std::vector<std::unique_ptr<webrtc::AudioDecoder>> decoders;
-    for (int i = 0; i < 11; ++i) decoders.push_back(makeProxy(1, [&created] { created.fetch_add(1); return makeXpcTransport(1); }));
+    for (int i = 0; i < 11; ++i) decoders.push_back(makeProxy(1, [&created] { created.fetch_add(1); return makeTransport(1); }));
     uint8_t packet[60] = {0x78};
     int held = 0;
     int dropped = 0;
@@ -437,6 +437,7 @@ static void deadHelperBacksOff(xpc_endpoint_t dead, xpc_endpoint_t live) {
 }
 
 struct Script {
+    std::atomic<int> concealments{0};
     std::atomic<int> resets{0};
     std::atomic<int> decodes{0};
     std::atomic<int> pendingAt{-1};
@@ -474,6 +475,7 @@ public:
             result.count = 960;
             for (int i = 0; i < 960; ++i) result.pcm[i] = int16_t(4000 * std::sin(i * 2 * M_PI / 96));
         } else if (operation == Operation::plc) {
+            script_->concealments.fetch_add(1);
             result.count = int(requested);
         } else if (operation == Operation::reset) {
             script_->resets.fetch_add(1);
@@ -496,6 +498,18 @@ public:
 private:
     std::shared_ptr<Script> script_;
 };
+
+static void concealmentAsksOnlyWhenTheHelperMakesIt() {
+    for (bool generatePlc : {false, true}) {
+        auto script = std::make_shared<Script>();
+        DecoderOptions options;
+        options.generatePlc = generatePlc;
+        auto decoder = makeProxy(1, [script] { return std::make_unique<ScriptedTransport>(script); }, options);
+        webrtc::BufferT<int16_t> pcm;
+        decoder->GeneratePlc(480, &pcm);
+        require(script->concealments.load() == int(generatePlc) && pcm.size() == (generatePlc ? 480u : 0u), "the helper is asked only when the trial is on");
+    }
+}
 
 static void missedDecodeDoesNotResetDecoder() {
     auto script = std::make_shared<Script>();
@@ -1248,6 +1262,7 @@ int main() {
         tests.push_back({"invalidated connection recovers after a short backoff", [live] { invalidatedConnectionRecoversQuickly(live); }});
         tests.push_back({"dead helper backs off and holds packets", [dead, live] { deadHelperBacksOff(dead, live); }});
         tests.push_back({"NetEq missed decode keeps decoder state", missedDecodeDoesNotResetDecoder});
+        tests.push_back({"concealment asks the helper only when it makes it", concealmentAsksOnlyWhenTheHelperMakesIt});
         tests.push_back({"NetEq does not count held frames", heldFramesAreNotCounted});
         tests.push_back({"mixer fans out once per tick and survives churn", mixerFansOutOncePerTick});
         tests.push_back({"video deadline scales with pixel count", videoDeadlineScalesWithPixels});

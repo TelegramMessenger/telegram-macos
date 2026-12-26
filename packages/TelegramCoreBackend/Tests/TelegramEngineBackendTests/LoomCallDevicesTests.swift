@@ -1,3 +1,4 @@
+import AccountTestSupport
 import InAppSettings
 import LoomCore
 import LoomTelegramAPI
@@ -12,9 +13,7 @@ final class LoomCallDevicesTests: XCTestCase {
     private let source = HeadlessCaptureDevices(microphones: ["built-in", "headset"].map { HeadlessMicrophoneInput(uniqueID: $0) })
     private lazy var manager: AccountManager<TelegramAccountManagerTypes> = {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        initializeAccountManagement()
-        let manager = AccountManager<TelegramAccountManagerTypes>(basePath: folder.path, isTemporary: true, isReadOnly: false, useCaches: false, removeDatabaseOnError: true,
-                                                                  accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
+        let manager = OfflineAccount.manager(at: folder.path, folder: nil, isTemporary: true, useCaches: false)
         addTeardownBlock {
             let opened = XCTestExpectation(description: "Account manager opened")
             let request = combineLatest(manager.transaction { _ in () }, manager.mediaBox.storageBox.all(), manager.mediaBox.cacheStorageBox.all()).start(completed: { opened.fulfill() })

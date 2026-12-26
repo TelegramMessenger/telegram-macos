@@ -120,7 +120,7 @@ enum LoomAlertsBackend {
         }
         let pres = (request.theme as? TelegramPresentationTheme) ?? theme
         weak var modal: NoticeModal?
-        guard let env = InputDataUIHooks.shared.loomEnvironment(pres),
+        guard let env = InputDataUIHooks.loomEnvironment(pres),
               let controller = LoomScreens.controller("alerts.toast", environment: env, state: state, native: ["libraries": toastLibraries(request.callback)], onResult: { _ in modal?.close() }, onClose: request.closed) as? LoomScreenController else {
             request.closed?(); return nil
         }
@@ -141,7 +141,7 @@ enum LoomAlertsBackend {
         let timing = LoomSkinHost.toast(screen: "alerts.toast")
         let state: [String: Value] = ["timing": timing.record, "kind": .string("success"), "seconds": .double(seconds), "icon": .record(LoomRecord(["name": .string("toast:icon"), "width": .double(Double(icon.backingSize.width)), "height": .double(Double(icon.backingSize.height))]))]
         var close: (() -> Void)?
-        guard let env = InputDataUIHooks.shared.loomEnvironment(theme),
+        guard let env = InputDataUIHooks.loomEnvironment(theme),
               let controller = LoomScreens.controller("alerts.toast", environment: env, state: state, native: ["libraries": toastLibraries(), "images": ToastIconSource(icon: icon)], onResult: { _ in close?() }) as? LoomScreenController,
               let notice = presentNotice(controller, size: CGSize(width: 80, height: 80), for: window, closable: true, fades: timing.fadeIn > 0) else { return nil }
         close = notice
@@ -175,7 +175,7 @@ enum LoomAlertsBackend {
         func cancelOnce() { guard cancellable, !disposed else { return }; disposed = true; cancel() }
         var closeModal: () -> Void = {}
         let data: Value = .record(["mode": .string("pending"), "cancellable": .bool(cancellable), "hairline": .double(Double(System.pixel))])
-        guard let env = InputDataUIHooks.shared.loomEnvironment(theme),
+        guard let env = InputDataUIHooks.loomEnvironment(theme),
               let controller = LoomScreens.controller("alerts.progress_modal", environment: env, state: ["data": data], onResult: { r in if r == .string("cancel") { cancelOnce() }; closed = true; closeModal() }) as? LoomScreenController else { return nil }
         controller.onClose = { if !closed { closed = true; cancelOnce() } }
         guard let notice = presentNotice(controller, size: CGSize(width: 44, height: 44), for: window, closable: false) else { return nil }
@@ -252,7 +252,7 @@ enum ModalAlertHostBackend {
         let screen: LoomEmbeddedScreen, control: LoomDocumentModalView.HostedControl
         private var appliedState: [String: Value], hadMedia: Bool, hadMediaMeasure: Bool, hadLayers: Bool
         init?(session: Session, region: ModalAlertData.LoomRegion, size: CGSize) {
-            guard size.width > 0, let env = InputDataUIHooks.shared.loomEnvironment(session.currentPresentation),
+            guard size.width > 0, let env = InputDataUIHooks.loomEnvironment(session.currentPresentation),
                   let screen = LoomEmbeddedScreen(region.source, environment: env, account: region.account, frame: CGRect(origin: .zero, size: size), state: region.state, libraries: region.libraries, images: region.images, media: region.media, mediaMeasure: region.mediaMeasure, layers: region.layers, automaticallyUpdatesAppearance: session.fixedPresentation == nil, rendersInitially: false, hostTextRegistry: region.hostText) else { return nil }
             if let fixed = session.fixedPresentation { screen.presentationOverride = fixed }
             screen.view.backgroundToken = "clear"; screen.view.acceptsFocus = false; screen.onEvent = region.onEvent
@@ -317,7 +317,7 @@ enum ModalAlertHostBackend {
         deinit { close() }
         func bind(_ screen: inout LoomScreenConfiguration) {
             let libraries = LoomTelegramLibraries.requests { [weak self] name, args, call in
-                if name == "openLink", let t = args.first?.asString, let link = self?.resolveLink(t) { LinkHooks.shared.openLink(link) }
+                if name == "openLink", let t = args.first?.asString, let link = self?.resolveLink(t) { LinkHooks.openLink(link) }
                 call.reply(.null)
             }
             libraries.linkValue = { [weak self] in self?.resolveLink($0) }
@@ -401,13 +401,13 @@ enum ModalAlertHostBackend {
             return slot
         }
         func resolveLink(_ target: String) -> Any? {
-            if target.hasPrefix("md:") { return LinkHooks.shared.markdownLink(String(target.dropFirst(3))) }
-            if target.hasPrefix("ext:") { return LinkHooks.shared.externalLink(String(target.dropFirst(4)), false) }
+            if target.hasPrefix("md:") { return LinkHooks.makeLink(String(target.dropFirst(3)), true) }
+            if target.hasPrefix("ext:") { return LinkHooks.makeLink(String(target.dropFirst(4)), false) }
             if target.hasPrefix("rich:") { return Self.richLink(data.richInfo, String(target.dropFirst(5))) }
             if target.hasPrefix("note:") { return Self.richLink(data.footerNote?.text, String(target.dropFirst(5))) }
             return nil
         }
-        private static func richLink(_ rich: ModalAlertData.RichText?, _ key: String) -> Any? { rich.flatMap { $0.link?(key) ?? ($0.markdown ? LinkHooks.shared.markdownLink(key) : nil) } }
+        private static func richLink(_ rich: ModalAlertData.RichText?, _ key: String) -> Any? { rich.flatMap { $0.link?(key) ?? ($0.markdown ? LinkHooks.makeLink(key, true) : nil) } }
         func makeRecord() -> Value {
             let colors = currentPresentation.colors
             let desc: Value = data.description.map { .record(["text": .string($0.string), "onlyWhenEnabled": .bool($0.onlyWhenEnabled)]) } ?? .null

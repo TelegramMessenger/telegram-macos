@@ -29,7 +29,7 @@ final class AccountQuestionsTests: XCTestCase {
     private static var context: StartContext?, libraries: StartLibraries?, account: Disposable?, logger: Logger?, problem = "the account is not open"
 
     override class func setUp() {
-        StartTheme.install { .standart }
+        StartTheme.install()
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let opened = try StartFolder(folder.appendingPathComponent("root"), warn: { _ in })

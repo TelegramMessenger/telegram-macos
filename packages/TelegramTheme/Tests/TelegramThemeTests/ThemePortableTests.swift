@@ -18,8 +18,6 @@ final class ThemePortableTests: XCTestCase {
     }
 
     override func setUp() {
-        let artwork = LoomImage(picture(18), size: CGSize(width: 18, height: 18))
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in artwork }, liteMode: { .standart }))
         #if !os(macOS)
         LoomPictureBackends.current = ThemeInkBackend()
         #endif

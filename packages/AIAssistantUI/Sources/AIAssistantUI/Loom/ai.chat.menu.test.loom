@@ -1,0 +1,37 @@
+test "an ordinary chat offers a temporary one" {
+    expect(entries(["embedded": false, "newChatButton": true, "recoverable": false, "clearable": false, "ordinary": true, "temporary": false, "chips": false, "chipsHidden": false]) == ["temporary", "-", "shortcut", "library"])
+    expect(entries(["embedded": false, "newChatButton": true, "recoverable": false, "clearable": false, "ordinary": false, "temporary": false, "chips": false, "chipsHidden": false]) == ["shortcut", "library"])
+    expect(entries(["embedded": false, "newChatButton": true, "recoverable": false, "clearable": false, "ordinary": false, "temporary": true, "chips": false, "chipsHidden": false]) == ["shortcut", "library"])
+}
+
+test "a new chat is in the menu when the header has no button" {
+    expect(entries(["embedded": false, "newChatButton": false, "recoverable": false, "clearable": false, "ordinary": true, "temporary": false, "chips": false, "chipsHidden": false]) == ["new", "temporary", "-", "shortcut", "library"])
+    expect(entries(["embedded": false, "newChatButton": false, "recoverable": false, "clearable": false, "ordinary": false, "temporary": true, "chips": false, "chipsHidden": false]) == ["new", "-", "shortcut", "library"])
+    expect(entries(["embedded": false, "newChatButton": false, "recoverable": false, "clearable": false, "ordinary": false, "temporary": false, "chips": false, "chipsHidden": false]) == ["shortcut", "library"])
+}
+
+test "a request that can be recovered and a chat that can be cleared" {
+    expect(entries(["embedded": false, "newChatButton": true, "recoverable": true, "clearable": false, "ordinary": false, "temporary": false, "chips": false, "chipsHidden": false]) == ["shortcut", "library", "recover"])
+    expect(entries(["embedded": false, "newChatButton": true, "recoverable": true, "clearable": true, "ordinary": false, "temporary": false, "chips": false, "chipsHidden": false]) == ["shortcut", "library", "recover", "-", "clear"])
+}
+
+test "the chat of an editor offers only a new one" {
+    expect(entries(["embedded": true, "newChatButton": true, "recoverable": true, "clearable": false, "ordinary": true, "temporary": false, "chips": false, "chipsHidden": false]) == ["new"])
+    expect(entries(["embedded": true, "newChatButton": true, "recoverable": true, "clearable": true, "ordinary": true, "temporary": false, "chips": false, "chipsHidden": false]) == ["new", "-", "clear"])
+}
+
+test "the rows keep their titles and icons" {
+    handle("menu", args: [["embedded": false, "newChatButton": false, "recoverable": true, "clearable": true, "ordinary": true, "temporary": false, "chips": true, "chipsHidden": false]])
+    expect(state("items") == [
+        ["title": "New Chat", "icon": "menu_edit", "id": "new"],
+        ["title": "New Temporary Chat", "icon": "menu_secret_chat", "id": "temporary"],
+        ["separator": true],
+        ["title": "Hide Shortcuts", "icon": "menu_apps", "id": "chips"],
+        ["title": "New Shortcut", "icon": "menu_add", "id": "shortcut"],
+        ["title": "Shortcut Library", "icon": "menu_folder", "id": "library"],
+        ["title": "Recover saved request", "icon": "menu_edit", "id": "recover"],
+        ["separator": true],
+        ["title": "Clear Chat", "icon": "menu_clear_history", "id": "clear", "destructive": true]
+    ])
+    expect(chatMenu(["embedded": false, "newChatButton": true, "recoverable": false, "clearable": false, "ordinary": false, "temporary": false, "chips": true, "chipsHidden": true])[0].title == "Show Shortcuts")
+}

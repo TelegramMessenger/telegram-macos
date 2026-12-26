@@ -4,6 +4,7 @@ import PlatformServices
 import SwiftSignalKit
 import Postbox
 import TelegramCore
+import TelegramEngineBackend
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -148,11 +149,11 @@ func submitWalletTransferDetached(context: any AccountContextProtocol, walletCon
     let analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: recipientPeerId ?? context.peerId, inherited: analyticsContext)
     let presentation = analyticsContext.beginPresentation()
     defer { withExtendedLifetime(presentation) {} }
-    let submission = WalletUIHooks.shared?.submit(walletContext, prepared, recipientPeerId, session) ?? .fail(.unavailable)
+    let submission = LoomAppDataAccountBackend.submitTransfer(walletContext, prepared, recipientPeerId, session)
     let collectible = showTransferSuccess && prepared.collectible != nil
     let destination = prepared.recipient
     watchWalletSubmission(analyticsContext, window, submission, submitted: submitted, released: { session?.invalidate() }, confirmed: {
-        guard collectible, let base = InputDataUIHooks.shared.loomEnvironment(theme) else { return }
+        guard collectible, let base = InputDataUIHooks.loomEnvironment(theme) else { return }
         let address = WalletContext.transferAddress(from: destination, preserveBounce: true) ?? destination
         let recipient = Value.record(["name": recipientName.map(Value.string) ?? .null, "address": .string(address)])
         let feedbackPresentation = recipientPeerId.map { _ in analyticsContext.beginPresentation() }
@@ -202,7 +203,7 @@ public final class WalletSendSession: LoomBoundLibrary {
     let transferAnimation: WalletSendTransferAnimation?
     let transferAnimationWillStart: ((String) -> Void)?
     let completed: (() -> Void)?
-    public let staking: Bool
+    let staking: Bool
     weak var signing: WalletSigning?
 
     private let actionsDisposable = DisposableSet()
@@ -269,15 +270,13 @@ public final class WalletSendSession: LoomBoundLibrary {
 
     }
 
-    public var register: ((WalletContext.WalletInfo, PeerId, LoomTransferOrder, Data?) -> Signal<(String, Signal<LoomTransferEvent, WalletContext.WalletError>), WalletContext.WalletError>)?
-    private var quote: ((String, WalletContext.TransferFeeComment) -> Signal<Int64, WalletContext.WalletError>)?
-    public var peerId: PeerId? { stateValue.with { $0.selectedPeer?.id } }
-    public var address: String? { stateValue.with { $0.resolved?.address } }
-    public var locked: Bool { lockedPeerPublicKey != nil }
+    private var estimatesFees = false
+    var address: String? { stateValue.with { $0.resolved?.address } }
+    var locked: Bool { lockedPeerPublicKey != nil }
 
-    public func connect(_ quote: @escaping (String, WalletContext.TransferFeeComment) -> Signal<Int64, WalletContext.WalletError>) {
-        guard self.quote == nil else { return }
-        self.quote = quote
+    func startFeeEstimates() {
+        guard !estimatesFees else { return }
+        estimatesFees = true
         if !staking { observeFeeRequest() }
     }
 
@@ -302,25 +301,7 @@ public final class WalletSendSession: LoomBoundLibrary {
         })
     }
 
-    public var draftInput: (amount: Int64, revision: Int, comment: String?, loading: Bool, resolving: Bool, authorizing: Bool, sending: Bool) {
-        stateValue.with { ($0.amount, $0.revision, $0.comment, $0.isLoading, $0.isResolving, $0.isResolvingSigningAccess, $0.isSending) }
-    }
-
-    public var feeInput: (requested: Bool, matches: Bool?, fee: Int64?, quota: WalletGaslessInfo?) {
-        stateValue.with { state in
-            let request = walletSendFeeRequest(state)
-            return (request != nil, state.feeEstimate.map { $0.request == request }, state.feeEstimate?.fee, state.gaslessInfo)
-        }
-    }
-
-    public var draftAppearance: (peer: EnginePeer?, title: String, family: String, scale: Double, digits: Int, time: Double) {
-        let state = stateValue.with { $0 }
-        let peer = state.selectedPeer ?? walletSendLinkedPeer(state)
-        let title = peer.map { $0._asPeer().displayTitle } ?? ""
-        return (peer, title, theme.fonts.id, Double(Platform.current.screens.main?.backingScaleFactor ?? 2), currencyDecimalDigits(state.currency.code), PlatformClock.now)
-    }
-
-    public func subscribe(_ update: @escaping () -> Void) -> () -> Void {
+    func subscribe(_ update: @escaping () -> Void) -> () -> Void {
         let disposable = combineLatest(queue: .mainQueue(), statePromise.get(), appearanceSignal).start(next: { [weak self] state, _ in
             guard let self else { return }
             if let peer = state.selectedPeer ?? walletSendLinkedPeer(state) { self.avatars.update([peer._asPeer()]) }
@@ -350,7 +331,7 @@ public final class WalletSendSession: LoomBoundLibrary {
         }
     }
 
-    public func link(_ peer: EnginePeer, address: String) {
+    func link(_ peer: EnginePeer, address: String) {
         walletContext.rememberWalletPeer(peer, address: address)
         updateState { $0.linkedPeer = WalletSendLinkedPeer(address: address, peer: peer) }
     }
@@ -362,8 +343,10 @@ public final class WalletSendSession: LoomBoundLibrary {
                 $0.feeEstimate = nil
             }
         }
-        guard let quote else { return }
-        let estimate = quote(request.address, WalletContext.TransferFeeComment(request.comment))
+        let wallet = walletContext
+        let ready = wallet.state |> filter { $0.activeOperation == nil } |> take(1) |> castError(WalletContext.WalletError.self)
+        let estimate = Signal<Int64, WalletContext.WalletError>.complete() |> delay(0.4, queue: .mainQueue())
+        |> then(ready |> mapToSignal { _ in wallet.estimateTransferFee(address: request.address, comment: WalletContext.TransferFeeComment(request.comment)) |> map { $0.fee } })
         |> map { WalletSendFeeEstimate<WalletContext.WalletError>(request: request, fee: $0) }
         |> `catch` { error in
             Signal<WalletSendFeeEstimate<WalletContext.WalletError>, NoError>.single(WalletSendFeeEstimate(request: request, fee: nil, error: error))
@@ -395,14 +378,14 @@ public final class WalletSendSession: LoomBoundLibrary {
         }))
     }
 
-    public func configure(_ config: WalletConfiguration) {
+    func configure(_ config: WalletConfiguration) {
         updateState {
             $0.gaslessMinAmount = config.transferGaslessMinAmount
             $0.minimumAmount = config.transferMinAmount
         }
     }
 
-    public func receive(_ walletState: WalletContext.State) {
+    func receive(_ walletState: WalletContext.State) {
         if case let .wallet(previousInfo) = self.stateValue.with({ $0.walletPhase }) {
             switch walletState.phase {
             case let .wallet(info) where previousInfo.address == info.address && previousInfo.publicKey == info.publicKey:
@@ -437,7 +420,7 @@ public final class WalletSendSession: LoomBoundLibrary {
         }
     }
 
-    public func resolve(_ address: String?, publicKey: Data?) {
+    func resolve(_ address: String?, publicKey: Data?) {
         guard let peer = stateValue.with({ $0.selectedPeer }) else { return }
         if let current = self.address {
             if let address { walletContext.rememberWalletPeer(peer, address: address) }
@@ -456,9 +439,22 @@ public final class WalletSendSession: LoomBoundLibrary {
         }
     }
 
-    public func dismiss() { closeWithoutConfirmation(animationType: .common) }
+    func perform(_ request: LoomActionRequest) {
+        switch request.fields {
+        case .setTransferAmount(let nanograms, let refresh): if let value = Value.double(nanograms).asInt { setAmount(Int64(value), refresh: refresh) }
+        case .submitTransfer: submit()
+        case .transferComment: editComment()
+        case .transferDetails: showRecipientInfo()
+        case .transferPeer: openPeer()
+        case .cancelTransfer: cancelSend()
+        case .dismissTransfer: closeWithoutConfirmation(animationType: .common)
+        case .prepareTransfer: prepareTransfer()
+        case .launchTransfer(let fly): launchTransfer(fly: fly)
+        default: break
+        }
+    }
 
-    public func setAmount(_ amount: Int64, refresh: Bool) {
+    func setAmount(_ amount: Int64, refresh: Bool) {
         guard signing?.busy != true, amount >= 0 else { return }
         updateState { current in
             current.amount = amount
@@ -466,7 +462,7 @@ public final class WalletSendSession: LoomBoundLibrary {
         }
     }
 
-    public func deposit(anchor: String?, call: LoomCall) {
+    func deposit(anchor: String?, call: LoomCall) {
         guard case let .wallet(info) = walletContext.stateValue.phase else {
             return
         }
@@ -477,7 +473,7 @@ public final class WalletSendSession: LoomBoundLibrary {
         presentChild("wallet.receive", analyticsContext, window, state: ["address": .string(info.address)], native: ["wallet": walletContext], source: morphSource ?? .automatic)
     }
 
-    public func editComment() {
+    func editComment() {
         let current = stateValue.with { $0 }
         presentChild("wallet.sendComment", analyticsContext, window, state: ["comment": .string(walletTransactionComment(current.comment) ?? ""), "isPublic": .bool(current.isCommentPublic)]) { [weak self] result in
             guard case let .record(record) = result else { return }
@@ -488,7 +484,7 @@ public final class WalletSendSession: LoomBoundLibrary {
         }
     }
 
-    public func showRecipientInfo() {
+    func showRecipientInfo() {
         let state = stateValue.with { $0 }
         let recipientPeer = state.isPeerMode ? state.selectedPeer : walletSendLinkedPeer(state)
         let recipientAddress = state.resolved?.address ?? ""
@@ -499,13 +495,13 @@ public final class WalletSendSession: LoomBoundLibrary {
         let openPeer: (() -> Void)? = canOpenPeer ? recipientPeer.map { peer in
             { [weak self] in self?.openLinkedPeer(peer) }
         } : nil
-        guard let base = InputDataUIHooks.shared.loomEnvironment(walletAlertPresentation) else { return }
+        guard let base = InputDataUIHooks.loomEnvironment(walletAlertPresentation) else { return }
         LoomScreens.present("wallet.recipientInfo", environment: base, account: context, for: window,
                             state: ["peerId": recipientPeer.map { .string(String($0.id.toInt64())) } ?? .null, "address": .string(recipientAddress), "linksPeer": .bool(openPeer != nil)], native: ["presentation": walletAlertPresentation],
                             style: .alert, onResult: { if $0.asString == "openPeer" { openPeer?() } })
     }
 
-    public func openPeer() {
+    func openPeer() {
         let state = stateValue.with { $0 }
         let recipientPeer = state.isPeerMode ? state.selectedPeer : walletSendLinkedPeer(state)
         guard let recipientPeer, walletSendCanOpenRecipientChat(state) else {
@@ -519,7 +515,7 @@ public final class WalletSendSession: LoomBoundLibrary {
         context.pushChat(linkedPeer.id)
     }
 
-    public func cancelSend() {
+    func cancelSend() {
         sendDisposable.set(nil)
         transferLaunch = nil
         updateState { $0.isSending = false }
@@ -567,13 +563,13 @@ public final class WalletSendSession: LoomBoundLibrary {
         }
     }
 
-    public func prepareTransfer() {
+    func prepareTransfer() {
         let prepare = transferPreparation
         transferPreparation = nil
         prepare?()
     }
 
-    public func launchTransfer(fly: Bool) {
+    func launchTransfer(fly: Bool) {
         let launch = transferLaunch
         transferLaunch = nil
         launch?(fly)
@@ -599,7 +595,7 @@ public final class WalletSendSession: LoomBoundLibrary {
             }
             showWalletErrorNotice("transferFailed", error, context: context, for: targetWindow)
         }
-        guard let register, let recipientPeerId = state.selectedPeer?.id, case let .wallet(info) = state.walletPhase, let feeRequest = walletSendFeeRequest(state) else {
+        guard let recipientPeerId = state.selectedPeer?.id, case let .wallet(info) = state.walletPhase, let feeRequest = walletSendFeeRequest(state) else {
             finish(.unavailable)
             return
         }
@@ -612,12 +608,12 @@ public final class WalletSendSession: LoomBoundLibrary {
         |> filter { $0 != .estimating }
         |> take(1)
         |> castError(WalletContext.WalletError.self)
-        |> mapToSignal { readiness -> Signal<(String, Signal<LoomTransferEvent, WalletContext.WalletError>), WalletContext.WalletError> in
+        |> mapToSignal { [walletContext] readiness -> Signal<(String, Signal<LoomTransferEvent, WalletContext.WalletError>), WalletContext.WalletError> in
             switch readiness {
             case let .ready(fee):
                 let order = LoomTransferOrder(address: resolved.address, amount: state.amount, sendAll: walletShouldSendAll(state),
                                               comment: comment, encrypted: !state.isCommentPublic, estimatedFee: fee)
-                return register(info, recipientPeerId, order, state.recipientPublicKey)
+                return LoomAppDataAccountBackend.registerOrder(order, wallet: walletContext, identity: info, peer: recipientPeerId, key: state.recipientPublicKey)
             case let .failed(error): return .fail(error)
             case .estimating, .changed: return .fail(.authorizationCancelled)
             }
@@ -634,7 +630,7 @@ public final class WalletSendSession: LoomBoundLibrary {
         }))
     }
 
-    public func submit() {
+    func submit() {
         let analyticsContext = self.analyticsContext
         let presentation = analyticsContext.beginPresentation()
         defer { withExtendedLifetime(presentation) {} }
@@ -718,7 +714,6 @@ public final class WalletSendSession: LoomBoundLibrary {
 
     public func attach(_ screen: LoomScreenController) {
         guard let modal = screen.hostModal ?? parent else { return }
-        _ = screen.hostObject("transferDraft") { self }
         self.modal = modal
         self.screen = screen
         hero.onHold = { [weak screen] in _ = screen?.handle("openingInterrupted") }

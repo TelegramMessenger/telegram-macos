@@ -4,20 +4,6 @@ import PlatformWindows
 import XCTest
 
 final class WindowsWebEmbedTests: XCTestCase {
-    private final class Window: PlatformWindow {
-        let frame = CGRect.zero, isKeyWindow = true, canBecomeKey = true, windowNumber = 1, backingScaleFactor: CGFloat = 1
-        let visibleScreenFrame: CGRect? = nil, contentHost: PlatformHost? = nil, pointerLocation = CGPoint.zero, isExposed = true, isFullScreen = false
-        var isMovable = true
-        func hasFocus(in host: PlatformHost) -> Bool { false }
-        func orderFrontRegardless() {}
-        func setCaptureExclusion(_ rect: CGRect?) -> Bool { false }
-        func convertToScreen(_ rect: CGRect) -> CGRect { rect }
-        func convertFromScreen(_ rect: CGRect) -> CGRect { rect }
-        func host(at point: CGPoint) -> PlatformHost? { nil }
-        func replaceEditedText(of field: AnyObject, with text: String) {}
-        func setTitle(_ title: String) {}
-    }
-
     private let browser = FakeWebBrowser(answer: "{}", recordCalls: true), video = "https://video.test/embed?id=1"
     private var navigations: [PlatformWebNavigation] = [], events: [[String]] = [], answers: [(Bool) -> Void] = []
     private var allows: Bool? = true
@@ -85,7 +71,7 @@ final class WindowsWebEmbedTests: XCTestCase {
     }
 
     func testAClickedLinkIsReportedWithItsWindowAndCanBeRefused() throws {
-        let host = FakeWebPageHost(), window = Window()
+        let host = FakeWebPageHost(), window = HeadlessWindow()
         browser.host = host
         let embed = try XCTUnwrap(open(url: video)), page = try XCTUnwrap(browser.pages.first)
         XCTAssertTrue(page.start(video))

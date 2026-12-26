@@ -75,7 +75,7 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
     func card(_ unique: StarGift.UniqueGift, _ key: String, _ listed: Bool) -> Value? {
         guard unique.file != nil else { return nil }
         if listed {
-            guard StarsHooks.shared.allowsGiftResaleListing(unique), unique.isListedOnchain ? unique.resell(.ton) != nil : unique.resellStars(context) != nil else { return nil }
+            guard unique.allowsResaleListing(), unique.isListedOnchain ? unique.resell(.ton) != nil : unique.resellStars(context) != nil else { return nil }
         }
         return cards.record(key: key, input: unique) { cards.uniqueRecord(unique, showNumber: true, key: key) }
     }
@@ -146,7 +146,7 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
     }
     func buy(_ event: String, _ id: String, _ call: LoomCall) {
         guard craftPickerMode.isEmpty, let listedGift = self.listings[id], let resale = self.resale else { return }
-        if let craftGiftsContext, peerId == context.peerId, !StarsHooks.shared.restrictGiftResaleToStars, listedGift.isListedOnchain, listedGift.flags.contains(.isFixedSale) {
+        if let craftGiftsContext, peerId == context.peerId, !StarGift.UniqueGift.resaleOnlyForStars, listedGift.isListedOnchain, listedGift.flags.contains(.isFixedSale) {
             let purchased = purchaseHandler(event, call)
             AppActions.perform(.starsBuyCraftGift, context, (call.window(in: context), listedGift, { gift in
                 resale.reload()
@@ -155,7 +155,7 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
             }))
             return
         }
-        guard listedGift.resell != nil, !listedGift.usesOnchainSale, StarsHooks.shared.allowsGiftResaleListing(listedGift) else {
+        guard listedGift.resell != nil, !listedGift.usesOnchainSale, listedGift.allowsResaleListing() else {
             openListing(event, id, call)
             return
         }

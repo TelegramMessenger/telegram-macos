@@ -1,3 +1,4 @@
+import ChatMessageContent
 import Foundation
 import ColorPalette
 import FoundationUtils
@@ -47,7 +48,7 @@ final class ChannelWallpapersHost: LoomImageSource, LoomBoundLibrary {
     func observe(installed: Signal<TelegramWallpaper?, NoError>, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         update(record(loaded: false))
         let themes = accountChatThemes(for: context) |> mapToSignal { [context] themes in
-            WallpaperHooks.shared.animatedEmojies(context, Set(themes.map { $0.0.id })) |> map { (themes, $0) }
+            context.diceCache.animatedEmojies(for: Set(themes.map { $0.0.id })) |> map { (themes, $0) }
         }
         return (combineLatest(themes, installed) |> deliverOnMainQueue).start(next: { [weak self] themesAndStickers, installed in
             guard let self else { return }
@@ -103,7 +104,7 @@ final class ChannelWallpapersHost: LoomImageSource, LoomBoundLibrary {
     private func record(loaded: Bool, custom: Value = .null, installedTheme: String = "", tiles: [Value] = []) -> Value {
         .record([
             "ready": true, "loaded": .bool(loaded), "boostLevel": .int(Int(boostLevel)),
-            "iconWidth": .double(Double(TelegramThemeHooks.shared.image(.iconAttachPhoto).size.width)), "dark": .bool(theme.colors.isDark),
+            "iconWidth": .double(Double(themeImage(.iconAttachPhoto).size.width)), "dark": .bool(theme.colors.isDark),
             "custom": custom, "installedTheme": .string(installedTheme), "tiles": .list(tiles),
         ])
     }
@@ -193,7 +194,7 @@ final class WallpaperPickerHost: LoomBoundLibrary {
 
 final class WallpaperPreviewHost: LoomImageSource, LoomBoundLibrary {
     let context: any AccountContextProtocol, source: WallpaperSource, modalSize: NSSize, initialWallpaper: Wallpaper, onComplete: ((TelegramWallpaper?) -> Void)?
-    private lazy var chatPreview = WallpaperHooks.shared.makeChatPreview(context)
+    private lazy var chatPreview = WallpaperHooks.makeChatPreview(context)
     private var previewRevision: Int?, previewSample: Value = .null, themeRevision = 0
     private var loadedImage: LoomPixelImage?, loadedKey = "", imageSize: NSSize = .zero
     private var patternById: [String: Wallpaper] = [:], currentColors: [UInt32] = []

@@ -14,26 +14,8 @@ final class DesktopLocalShortcutsTests: XCTestCase {
         func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
     }
 
-    private final class Window: PlatformWindow {
-        let frame = CGRect.zero
-        let isKeyWindow = true
-        let canBecomeKey = true
-        let windowNumber = 7
-        let backingScaleFactor: CGFloat = 1
-        let visibleScreenFrame: CGRect? = nil
-        let contentHost: PlatformHost? = nil
-        let pointerLocation = CGPoint.zero
-        let isExposed = true
-        func hasFocus(in host: PlatformHost) -> Bool { false }
-        func orderFrontRegardless() {}
-        func setCaptureExclusion(_ rect: CGRect?) -> Bool { false }
-        func convertToScreen(_ rect: CGRect) -> CGRect { rect }
-        func convertFromScreen(_ rect: CGRect) -> CGRect { rect }
-        func host(at point: CGPoint) -> PlatformHost? { nil }
-    }
-
     private let input = DesktopInput(host: Host())
-    private let window = Window()
+    private let window = HeadlessWindow(number: 7)
     private var received: [PlatformShortcutEvent] = []
     private var windows: [Int] = []
     private var observation: PlatformObservation?

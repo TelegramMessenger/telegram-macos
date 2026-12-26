@@ -103,13 +103,14 @@ extension TelegramEngine {
 }
 
 extension LoomAppDataAccountBackend {
-    public func profileMediaSources(peer: PeerId, bot: Bool, archive: Bool) -> (
+    public typealias ProfileMediaSources = (
         stories: StoryListContext, archive: StoryListContext?, peer: Signal<PeerView, NoError>, tracked: Signal<PeerView, NoError>,
         messages: ([MessageId]) -> Signal<[Message], NoError>, history: (ChatLocationInput, HistoryViewInputTag?) -> Signal<(Bool, Bool), NoError>,
         hasSaved: Signal<Bool, NoError>, mainTab: Signal<TelegramProfileTab?, NoError>,
         commonGroups: Signal<Int32, NoError>, channels: Signal<(Bool, Int32), NoError>, bots: Signal<Int32, NoError>,
         savedMessages: Signal<Int32, NoError>, saved: Signal<Int32, NoError>, gifts: Signal<Int32, NoError>,
-        summaries: (PeerId, Int64?, [MessageTags]) -> Signal<[MessageTags: Int32], NoError>, connect: (AppValueSignal, @escaping () -> Void) -> (String, () -> Void)) {
+        summaries: (PeerId, Int64?, [MessageTags]) -> Signal<[MessageTags: Int32], NoError>, connect: (AppValueSignal, @escaping () -> Void) -> (String, () -> Void))
+    public func profileMediaSources(peer: PeerId, bot: Bool, archive: Bool) -> ProfileMediaSources {
         let engine = self.engine, account = engine.account, stories: StoryListContext = bot
             ? BotPreviewStoryListContext(account: account, engine: engine, peerId: peer, language: nil, assumeEmpty: false)
             : PeerStoryListContext(account: account, peerId: peer, isArchived: false, folderId: nil)

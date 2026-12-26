@@ -1,5 +1,6 @@
 import AccountTestSupport
 import AppWiring
+import ChatCore
 @testable import InputDataUI
 import LoomCore
 import LoomSignalBridge
@@ -29,6 +30,34 @@ extension XCTestCase {
         disposable.dispose()
         return result
     }
+
+    func person(_ id: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)) }
+
+    func signIn(_ id: Int64, to account: UnauthorizedAccount, of manager: AccountManager<TelegramAccountManagerTypes>, state: PreferencesEntry? = nil) {
+        let user = TelegramUser(id: person(id), accessHash: nil, firstName: "Person \(id)", lastName: nil, username: nil, phone: id == 2 ? "15550100" : nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        _ = value(account.postbox.transaction { transaction in
+            transaction.setPreferencesEntry(key: PreferencesKeys.simBindState, value: state)
+            transaction.updatePeersInternal([user]) { $1 }
+            transaction.setState(AuthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: 2, peerId: user.id, state: nil, invalidatedChannels: []))
+        })
+        _ = value(manager.transaction { transaction in
+            transaction.updateRecord(account.id) { _ in AccountRecord(id: account.id, attributes: [.environment(AccountEnvironmentAttribute(environment: .test)), .sortOrder(AccountSortOrderAttribute(order: Int32(id)))], temporarySessionId: nil) }
+            transaction.setCurrentId(account.id)
+            transaction.removeAuth()
+        })
+    }
+}
+
+extension OpenAccounts.Host {
+    static func offline(at root: String, manager: OfflineAccount.Manager, server: OfflineServer = OfflineServer(),
+                        encryption: ValueBoxEncryptionParameters = OfflineAccount.encryption, supplementary: Bool = true) -> OpenAccounts.Host {
+        let network = OfflineAccount.network(server)
+        let open = { (entry: AccountEntry) in
+            accountWithId(accountManager: manager, networkArguments: network, id: entry.id, encryptionParameters: encryption, supplementary: supplementary,
+                          isSupportUser: false, rootPath: root, beginWithTestingEnvironment: entry.isTesting, backupData: nil, auxiliaryMethods: telegramAccountAuxiliaryMethods)
+        }
+        return OpenAccounts.Host(open: open, openSignIn: open, setup: { _ in }, cleanup: { .complete() }, signsInToTest: true)
+    }
 }
 
 class OfflineAccountsTestCase: XCTestCase {
@@ -38,15 +67,8 @@ class OfflineAccountsTestCase: XCTestCase {
     var shared: StartShared!
 
     func offlineHost() -> OpenAccounts.Host {
-        let network = OfflineAccount.network()
-        let open = { [manager = shared.accountManager, root = folder.path] (entry: AccountEntry) in
-            accountWithId(accountManager: manager, networkArguments: network, id: entry.id, encryptionParameters: OfflineAccount.encryption, supplementary: true, isSupportUser: false, rootPath: root,
-                          beginWithTestingEnvironment: entry.isTesting, backupData: nil, auxiliaryMethods: telegramAccountAuxiliaryMethods)
-        }
-        return OpenAccounts.Host(open: open, openSignIn: open, setup: { _ in }, cleanup: { .complete() }, signsInToTest: true)
+        .offline(at: folder.path, manager: shared.accountManager)
     }
-
-    fileprivate func person(_ id: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)) }
 
     func signIn(_ id: Int64, state: PreferencesEntry? = nil) throws {
         let (account, others) = try XCTUnwrap(value(shared.openAccounts.signIns, { $0 != nil }) ?? nil)
@@ -54,18 +76,8 @@ class OfflineAccountsTestCase: XCTestCase {
         XCTAssertEqual(others.compactMap { $0.0 }, id == 3 ? ["15550100"] : [])
         XCTAssertTrue(others.allSatisfy { $0.2 })
         XCTAssertTrue(account.testingEnvironment)
-        let user = TelegramUser(id: person(id), accessHash: nil, firstName: "Person \(id)", lastName: nil, username: nil, phone: id == 2 ? "15550100" : nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        _ = value(account.postbox.transaction { transaction in
-            transaction.setPreferencesEntry(key: PreferencesKeys.simBindState, value: state)
-            transaction.updatePeersInternal([user]) { $1 }
-            transaction.setState(AuthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: 2, peerId: user.id, state: nil, invalidatedChannels: []))
-        })
-        _ = value(shared.accountManager.transaction { transaction in
-            transaction.updateRecord(account.id) { _ in AccountRecord(id: account.id, attributes: [.environment(AccountEnvironmentAttribute(environment: .test)), .sortOrder(AccountSortOrderAttribute(order: Int32(id)))], temporarySessionId: nil) }
-            transaction.setCurrentId(account.id)
-            transaction.removeAuth()
-        })
-        XCTAssertEqual(value(shared.activeAccounts) { $0.primary?.peerId == user.id }?.accounts.count, Int(id))
+        signIn(id, to: account, of: shared.accountManager, state: state)
+        XCTAssertEqual(value(shared.activeAccounts) { $0.primary?.peerId == self.person(id) }?.accounts.count, Int(id))
     }
 }
 
@@ -74,7 +86,7 @@ final class SeveralAccountsTests: OfflineAccountsTestCase {
     private var libraries: StartLibraries!
 
     override func setUpWithError() throws {
-        StartTheme.install { .standart }
+        StartTheme.install()
         let opened = try StartFolder(folder, warn: { _ in })
         shared = StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true)
         Self.loggers.append(.shared)
@@ -211,12 +223,12 @@ final class SeveralAccountsTests: OfflineAccountsTestCase {
         let usual = Platform.current
         Platform.install(Platform.headless(capturePermissions: HeadlessCapturePermissions(statuses: [.audio: .granted])))
         addTeardownBlock { Platform.install(usual) }
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { _ in environment }))
+        InputDataUIHooks.install(mainWindow: { [window] in window }, loomEnvironment: { _ in environment })
         TelegramPeerAvatars.install()
-        TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { host.isLite($0) }))
         installCalls(shared: { host }, accountContext: { $0 == account.id ? context : nil }, activeWindow: { [window] in window })
         AppHooks.install { nil }
-        let calling = AppHooks.navigation.startPhoneCall(context, person(9), false)
+        AppHooks.installChat()
+        let calling = ChatNavigationHooks.startPhoneCall(context, person(9), false)
         defer { calling.dispose() }
         let song = folder.appendingPathComponent("song.mp3")
         try Data().write(to: song)

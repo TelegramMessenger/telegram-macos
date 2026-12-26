@@ -1,4 +1,5 @@
 import AppWiring
+import ChatCore
 import HiddenChats
 import LoomNavigation
 import LoomUI
@@ -76,7 +77,7 @@ final class RunningCallTests: XCTestCase, LoomWindowPresenter {
         let context = try XCTUnwrap(StartContext.current), shared = context.sharedContext, first = context.account.id
         LoomPresentedWindow.presenter = self
 
-        let starting = AppHooks.navigation.startPhoneCall(context, AccountMediaTests.friend, false)
+        let starting = ChatNavigationHooks.startPhoneCall(context, AccountMediaTests.friend, false)
         defer { starting.dispose() }
         XCTAssertTrue(settles { shared.hasActiveCall && shown.count == 1 && hasBar })
         let call = try XCTUnwrap(shared.getCrossAccountCallSession())

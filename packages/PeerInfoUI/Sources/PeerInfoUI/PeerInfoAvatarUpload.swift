@@ -30,7 +30,7 @@ extension PeerInfoManagedArguments {
                 case "select":
                     select()
                 case "customize":
-                    PeerInfoUIHooks.shared.showAvatarConstructor(context, photo, video)
+                    PeerInfoUIHooks.showAvatarConstructor(context, photo, video)
                 default:
                     break
                 }
@@ -182,7 +182,7 @@ func peerInfoAvatarFilePicker(
                 if let image {
                     photo(.single(image))
                 } else {
-                    PeerInfoUIHooks.shared.selectVideoAvatar(context, path, prompt(), video, confirm)
+                    PeerInfoUIHooks.selectVideoAvatar(context, path, prompt(), video, confirm)
                 }
             }
         }

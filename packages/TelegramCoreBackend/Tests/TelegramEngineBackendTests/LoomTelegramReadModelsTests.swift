@@ -604,13 +604,13 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     func testRankedSearchOnlyBuildsAuthorsOnTheRequestedPage() {
         let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
         let author = makeUser(peerId, "Lee", nil)
-        let original = LoomTelegramReadHooks.current
-        defer { LoomTelegramReadHooks.install(original) }
+        let original = LoomTelegramReadHooks.peerDisplayLetters
+        defer { LoomTelegramReadHooks.peerDisplayLetters = original }
         var projections = 0
-        LoomTelegramReadHooks.install(.init(peerDisplayTitle: original.peerDisplayTitle, peerDisplayLetters: { _ in
+        LoomTelegramReadHooks.peerDisplayLetters = { _ in
             projections += 1
             return ["L"]
-        }))
+        }
         let other = contact(2, "Other")._asPeer()
         let messages = (1...100).map { index in
             textEntry(1, Int32(index), index <= 80 ? "match" : "other", author: index <= 5 ? author : other).message
@@ -924,13 +924,13 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     }
 
     func testChatListEventsOnlyReadVisibleIdsInPageOrder() {
-        let original = LoomTelegramReadHooks.current
-        defer { LoomTelegramReadHooks.install(original) }
+        let original = LoomTelegramReadHooks.peerDisplayTitle
+        defer { LoomTelegramReadHooks.peerDisplayTitle = original }
         var titles = 0
-        LoomTelegramReadHooks.install(.init(peerDisplayTitle: { _ in
+        LoomTelegramReadHooks.peerDisplayTitle = { _ in
             titles += 1
             return "unused"
-        }, peerDisplayLetters: original.peerDisplayLetters))
+        }
         let visibility = LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false) { $0.id._internalGetInt64Value() != 6 }
         let hole = ChatListEntry.HoleEntry(ChatListHole(index: .absoluteUpperBound()))
         let mixed = [eventEntry(1), hole, eventEntry(2, missing: true), eventEntry(3, renderedId: 6),
@@ -955,13 +955,13 @@ final class LoomTelegramReadModelsTests: XCTestCase {
     }
 
     func testPeerAndAuthorProjectionShareFieldsButOnlyValidAuthorsNeedInitials() {
-        let hooks = LoomTelegramReadHooks.current
-        defer { LoomTelegramReadHooks.install(hooks) }
+        let hooks = LoomTelegramReadHooks.peerDisplayLetters
+        defer { LoomTelegramReadHooks.peerDisplayLetters = hooks }
         var letters: [PeerId] = []
-        LoomTelegramReadHooks.install(.init(peerDisplayTitle: hooks.peerDisplayTitle, peerDisplayLetters: { peer in
+        LoomTelegramReadHooks.peerDisplayLetters = { peer in
             letters.append(peer.id)
             return ["A", "B"]
-        }))
+        }
         for (first, last, title) in [("Alice", "Smith", "Alice Smith"), (nil, "Smith", "Smith"), ("Alice", "", "Alice"),
                                      ("", nil, ""), ("  ", "Smith", "   Smith"), ("Éva", "王", "Éva 王")] {
             let id = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
@@ -1025,13 +1025,13 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         let entries = [textEntry(7, 1, "first", author: first), textEntry(8, 2, "second", author: next),
                        textEntry(8, 3, "third", author: first), textEntry(9, 4, "anonymous"),
                        textEntry(8, 5, "last", author: next)]
-        let hooks = LoomTelegramReadHooks.current
-        defer { LoomTelegramReadHooks.install(hooks) }
+        let hooks = LoomTelegramReadHooks.peerDisplayLetters
+        defer { LoomTelegramReadHooks.peerDisplayLetters = hooks }
         var calls = 0
-        LoomTelegramReadHooks.install(.init(peerDisplayTitle: hooks.peerDisplayTitle, peerDisplayLetters: { peer in
+        LoomTelegramReadHooks.peerDisplayLetters = { peer in
             calls += 1
             return peer === first ? ["A"] : ["B"]
-        }))
+        }
         let search = SearchMessagesResult(messages: entries.map(\.message), readStates: [:], threadInfo: [:], totalCount: 10, completed: false)
         let view = MessageHistoryView(tag: nil, namespaces: .all, entries: entries, holeEarlier: false, holeLater: false, isLoading: false)
         let expectedSearch = entries.map { project($0.message) }
@@ -1110,13 +1110,13 @@ final class LoomTelegramReadModelsTests: XCTestCase {
             (Namespaces.Message.Cloud, .idBased(maxIncomingReadId: 5, maxOutgoingReadId: 0, maxKnownId: 9, count: 4, markedUnread: false))
         ])
         let view = MessageHistoryView(base: base, fixed: nil, transient: .peer([peer: state]))
-        let hooks = LoomTelegramReadHooks.current
-        defer { LoomTelegramReadHooks.install(hooks) }
+        let hooks = LoomTelegramReadHooks.peerDisplayLetters
+        defer { LoomTelegramReadHooks.peerDisplayLetters = hooks }
         var calls = 0
-        LoomTelegramReadHooks.install(.init(peerDisplayTitle: hooks.peerDisplayTitle, peerDisplayLetters: { _ in
+        LoomTelegramReadHooks.peerDisplayLetters = { _ in
             calls += 1
             return ["K"]
-        }))
+        }
         let expected = entries.enumerated().map { index, entry in index < 5 ? project(entry) : project(entry.message) }
         for count in [0, 2, 5, 9, 12] {
             let latest = latestReadEntries(view, count: count)
@@ -1183,12 +1183,12 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
         let author = makeUser(peerId, nil, nil)
         let entry = textEntry(42, 100, "Hello", messageId: 7, author: author)
-        let original = LoomTelegramReadHooks.current
-        defer { LoomTelegramReadHooks.install(original) }
-        LoomTelegramReadHooks.install(.init(peerDisplayTitle: original.peerDisplayTitle, peerDisplayLetters: { peer in
+        let original = LoomTelegramReadHooks.peerDisplayLetters
+        defer { LoomTelegramReadHooks.peerDisplayLetters = original }
+        LoomTelegramReadHooks.peerDisplayLetters = { peer in
             XCTAssertEqual(peer.id, peerId)
             return ["D"]
-        }))
+        }
 
         guard case let .record(history) = project(entry),
               case let .record(event) = project(entry.message),

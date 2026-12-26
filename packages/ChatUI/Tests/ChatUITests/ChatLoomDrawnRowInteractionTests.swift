@@ -12,16 +12,11 @@ import PlatformServices
 import LoomAppKit
 #endif
 import InputView
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 @testable import ChatUI
 
-final class ChatLoomDrawnRowInteractionTests: XCTestCase {
+final class ChatLoomDrawnRowInteractionTests: ChatUITestCase {
     private typealias Progress = ChatLoomDrawnLinkProgress
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
 
     private func textLayout(_ string: String, link: NSRange? = nil, date: NSRange? = nil) -> TelegramTextLayout {
         let text = NSMutableAttributedString(string: string, attributes: [.font: LoomFont.systemFont(ofSize: 14), .foregroundColor: PlatformColor.black.textValue])

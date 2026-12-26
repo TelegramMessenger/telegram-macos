@@ -261,7 +261,7 @@ extension SettingsAgentAppearance {
             let cloud: TelegramWallpaper = colors.count == 1 ? .color(first) : .gradient(.init(id: nil, colors: colors, settings: WallpaperSettings(colors: colors)))
             return install(Wallpaper(cloud), nil)
         case let .image(data, blur):
-            return SettingsHooks.shared.importWallpaperImage(account, data) |> mapToSignal { representations -> Signal<String?, NoError> in
+            return SettingsHooks.importWallpaperImage(account, data) |> mapToSignal { representations -> Signal<String?, NoError> in
                 guard let representations else {
                     return .single("The image didn't open; use a JPEG or PNG larger than 500×500 and under 10 MB") //TODOLANG
                 }
@@ -430,7 +430,7 @@ extension SettingsAgentAppearance {
             return .single((nil, "The theme file couldn't be written. Try again.")) //TODOLANG
         }
         let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: arc4random64(), isUniquelyReferencedTemporaryFile: true, size: (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.int64Value)
-        let thumbnail = SettingsHooks.shared.themePreviewPNG(palette, wallpaper, current.backgroundMode)
+        let thumbnail = SettingsHooks.themePreviewPNG(palette, wallpaper, current.backgroundMode)
         let record: (TelegramTheme?) -> Signal<Void, NoError> = { cloud in
             updateThemeInteractivetly(accountManager: accountManager, f: { settings in
                 var settings = settings.withUpdatedPalette(palette).withUpdatedCloudTheme(cloud)

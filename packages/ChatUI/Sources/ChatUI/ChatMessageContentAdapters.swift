@@ -50,7 +50,7 @@ extension ChatLoomHistoryServiceItem {
     func openWalletTransfer(decryptComment: Bool, morphRegion: @escaping () -> ModalMorphRegion?) {
         guard let data = walletTransferData, let message else { return }
         let context = self.context
-        let hooks = ChatHistoryUIHooks.shared.walletHooks
+        let hooks = ChatHistoryUIHooks.walletHooks
         guard let wallet = hooks.walletContext(context) else { return }
         guard context.appConfiguration.getBoolValue("wallet_available", orElse: false) else {
             LoomAppUI.toast(L.chat.serviceItemWalletUnavailable, for: context.window)

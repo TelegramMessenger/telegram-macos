@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 @testable import ChatUI
 
 final class ChatDrawnRowRightToLeftStatusTests: XCTestCase {

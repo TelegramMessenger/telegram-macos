@@ -23,7 +23,7 @@ final class TagPreviewMessage {
         self.width = width
         self.tag = tag
         self.presentation = presentation
-        item = PeerModerationHooks.shared.makeTagPreviewItem(width, context, peer, tag, rankType, L.channelParticipant.previewMessage, presentation, viewport)
+        item = PeerModerationHooks.makeTagPreviewItem(width, context, peer, tag, rankType, L.channelParticipant.previewMessage, presentation, viewport)
         _ = item.makeSize(width, oldWidth: 0)
     }
 }

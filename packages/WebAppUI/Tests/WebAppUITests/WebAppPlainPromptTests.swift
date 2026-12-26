@@ -8,10 +8,6 @@ import InputDataUI
 
 final class WebAppPlainPromptTests: XCTestCase {
     private static let themeInstalled: Void = {
-        let image = LoomImage(size: CGSize(width: 24, height: 24))
-        TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in image }, liteMode: { .standart }
-        ))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init()), animated: false)
     }()
 

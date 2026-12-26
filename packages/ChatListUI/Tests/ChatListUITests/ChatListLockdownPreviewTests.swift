@@ -20,7 +20,6 @@ final class ChatListLockdownPreviewTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install(); installChatListActions()
-        TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { _ in false }))
         LockdownMode.defaults = UserDefaults(suiteName: suite)!
     }
 

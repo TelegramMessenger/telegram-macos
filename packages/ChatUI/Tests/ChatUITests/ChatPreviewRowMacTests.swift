@@ -1,6 +1,6 @@
 import AppKit
 import ChatCore
-import ChatDrawnRows
+import ChatCompactRows
 import ChatModeTypes
 import Colors
 import FoundationUtils
@@ -85,7 +85,7 @@ extension ChatHistoryMediaModeTests {
         rebind(row, foreign); XCTAssertTrue(previewReplySurface(in: row) === surface && surface.subviews.isEmpty)
 
         let protItem = try previewItem(tagEntry(nil, renderType: .bubble, replyTo: source.withUpdatedFlags(.CopyProtected)), interaction: interaction)
-        XCTAssertTrue(try XCTUnwrap(protItem.previewReply).replyIsCopyProtected)
+        XCTAssertTrue(try XCTUnwrap(protItem.previewReply).replyIsCopyProtected(cachedData: nil))
         window.sharingType = .none; rebind(row, protItem)
         let protSurf = try XCTUnwrap(previewReplySurface(in: row))
         XCTAssertTrue(protSurf === surface && protSurf.subviews.isEmpty && !protSurf.acceptsFirstResponder && window.sharingType == .none && protSurf.selectedText == nil && protSurf.selectedAttributedText == nil)
@@ -138,8 +138,7 @@ extension ChatHistoryMediaModeTests {
         let attrs = [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 20 ..< 26, type: .TextUrl(url: "https://telegram.org"))])]
         let interaction = try previewInteraction(selects: true)
         var opened: [Any] = []
-        InputDataUIHooks.install(.init(mainWindow: { preconditionFailure() }, globalLinkExecutor: { TextViewInteractions(processURL: { opened.append($0) }) }))
-        LinkHooks.install(.init(callbackLink: { v, _ in v }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, t in t }))
+        InputDataUIHooks.install(mainWindow: { preconditionFailure() }, globalLinkExecutor: { TextViewInteractions(processURL: { opened.append($0) }) })
         let entry = tagEntry(nil, renderType: .bubble, text: text, attributes: attrs)
         let item = try previewItem(entry, interaction: interaction), previewLabel = try XCTUnwrap(item.previewText as? TelegramTextLayout)
         var menuReqs: [Bool] = []; previewLabel.interactions.menuItems = { menuReqs.append($0 != nil); return .complete() }

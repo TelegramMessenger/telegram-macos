@@ -15,9 +15,6 @@ enum HostedRowsTestBootstrap {
         #endif
         System.updateScaleFactor(2)
         System.liquidGlass = false
-        TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in LoomImage(size: CGSize(width: 16, height: 16)) },
-            liteMode: { .standart }))
         let telegramTheme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
         telegramUpdateTheme(telegramTheme, window: nil, animated: false)
     }()

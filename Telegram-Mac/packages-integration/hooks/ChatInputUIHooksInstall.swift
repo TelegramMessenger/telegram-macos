@@ -1,7 +1,4 @@
 import LoomCore; import QuartzCore
-import InstantPageRendering
-import SwiftSignalKit
-import RichTextEditorViews
 import ChatUI
 import WalletUI
 import WalletContext
@@ -48,43 +45,5 @@ private func makeChatInputWalletHooks() -> Any? {
 }
 
 func installChatInputUIHooks() {
-    func matchesContext(_ predicate: (AuthorizedApplicationContext) -> Bool) -> Bool {
-        var matched = false
-        appDelegate?.enumerateApplicationContexts { if predicate($0) { matched = true } }
-        return matched
-    }
-    let hooks = ChatInputUIHooks(bindEntertainment: { chat in
-        EntertainmentPanel.binding(chat.context.bindings.entertainmentViewController)?.update(with: chat)
-    }, wallet: makeChatInputWalletHooks(), highlightRichTextSyntax: { language, code, theme, completion in
-        let presentationTheme = theme()
-        let themeKeys = generateSyntaxThemeParams(presentationTheme, bubbled: false, isIncoming: false)
-        let fontSize: CGFloat = 14
-        let syntaxTheme = SyntaxterTheme(dark: presentationTheme.colors.isDark,
-                                               textColor: presentationTheme.colors.text,
-                                               textFont: LoomFont.code(fontSize),
-                                               italicFont: LoomFont.italicMonospace(fontSize),
-                                               mediumFont: LoomFont.semiboldMonospace(fontSize),
-                                               themeKeys: themeKeys)
-        CodeSyntax.syntax(code: code, language: language, theme: syntaxTheme) { highlighted in
-            guard let highlighted else {
-                DispatchQueue.main.async {
-                    completion(nil)
-                }
-                return
-            }
-            let tokens = highlighted.spans.map { RichTextSyntaxToken(range: $0.range, color: $0.color) }
-            DispatchQueue.main.async {
-                completion(tokens)
-            }
-        }
-    }, isEntertainmentSidebarAvailable: { window in
-        matchesContext { $0.context.window === window && $0.panes.offersEmoji }
-    }, updateEntertainmentSidebar: { animated in
-        appDelegate?.enumerateApplicationContexts { applicationContext in
-            applicationContext.panes.focusEmoji(FastSettings.sidebarShown, animated: animated)
-        }
-    }, isEntertainmentSidebarVisible: { window in
-        matchesContext { $0.context.window === window && $0.panes.showsEmoji }
-    })
-    ChatInputUIHooks.install(hooks)
+    ChatInputUIHooks.wallet = makeChatInputWalletHooks()
 }

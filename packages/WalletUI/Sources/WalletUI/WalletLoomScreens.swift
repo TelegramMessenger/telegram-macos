@@ -74,7 +74,7 @@ public final class WalletAlertTheme: LoomBoundLibrary {
     private let environment: LoomUIEnvironment
 
     public init?(_ arguments: LoomScreenArguments) {
-        guard let environment = InputDataUIHooks.shared.loomEnvironment(walletAlertPresentation) else { return nil }
+        guard let environment = InputDataUIHooks.loomEnvironment(walletAlertPresentation) else { return nil }
         self.environment = environment
     }
 

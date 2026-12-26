@@ -1,17 +1,14 @@
 import AppWiring
 import Foundation
-import InAppSettings
 import LocalAnimations
 import InputDataUI
 import LoomUI
-import TelegramContext
 import TelegramTheme
 
 enum StartTheme {
     static let menuIcons = MenuIconFrames()
 
-    static func install(liteMode: @escaping () -> LiteMode) {
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { TelegramVectorIcons.named($0.rawValue) ?? LoomImage(size: CGSize(width: 1, height: 1)) }, liteMode: liteMode))
+    static func install() {
         LoomImageNames.named = TelegramVectorIcons.bundledNamed
         setDefaultTheme()
         AppTheme.installHostFonts()

@@ -46,7 +46,7 @@ final class LinuxFileWatch: PlatformObservation, @unchecked Sendable {
         for file in files {
             let folder = (file as NSString).deletingLastPathComponent
             for path in [folder, (folder as NSString).deletingLastPathComponent] {
-                folders[path] = folders[path] ?? Platform.current.regularFiles.observeDirectory(path, queue: queue) { [weak self] _ in self?.look() }
+                folders[path] = folders[path] ?? Platform.current.regularFiles.observeDirectory(path, includingLinuxFileWrites: true, queue: queue) { [weak self] _ in self?.look() }
                 if folders[path] != nil { break }
             }
         }

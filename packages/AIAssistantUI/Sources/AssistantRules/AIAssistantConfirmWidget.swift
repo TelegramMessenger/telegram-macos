@@ -29,13 +29,6 @@ public enum AIAssistantConfirmWidget {
         return data == alwaysRequest
     }
 
-    public static func deadline(_ data: [String: Any]) -> Int32? {
-        guard data["state"] as? String == State.pending.rawValue else {
-            return nil
-        }
-        return (data["expires"] as? NSNumber)?.int32Value
-    }
-
     public static func expired(_ data: String?) -> String? {
         guard let data, var object = (try? JSONSerialization.jsonObject(with: Data(data.utf8))) as? [String: Any], object["state"] as? String == State.pending.rawValue else {
             return data

@@ -50,7 +50,7 @@ extension ChatControllerView {
             hasHistory: (presentation.historyCount ?? 0) > 0,
             selecting: presentation.state == .selecting,
             assistant: chatInteraction.assistantLayout && presentation.selectionState != nil, recording: presentation.recordingState != nil,
-            blur: System.blurEnabled, serviceBlur: (chatTheme ?? theme).shouldBlurService && !TelegramUtilsHooks.shared.isLite(.blur)
+            blur: System.blurEnabled, serviceBlur: (chatTheme ?? theme).shouldBlurService && !isLite(.blur)
         )
         return [facts.loomValue, .record(bubblesView.barFacts(for: width))]
     }
@@ -110,6 +110,7 @@ public final class ChatControllerView: ChatInputDelegate {
         self.chatInteraction = chatInteraction
         header = ChatHeaderController(chatInteraction)
         inputContextHelper = InputContextHelper(chatInteraction: chatInteraction)
+        inputContextHelper.launchSendFlight = { [weak chatInteraction] in chatInteraction?.launchMediaSendFlight($0, $1, $2) }
 
         guard let host = ChatScreenLoomHost(context: chatInteraction.interactionContext, frame: frameRect, chatTheme: theme, page: page) else {
             fatalError("chat screen did not open")

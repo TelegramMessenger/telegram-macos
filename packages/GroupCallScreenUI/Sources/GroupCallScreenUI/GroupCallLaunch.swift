@@ -29,7 +29,7 @@ public func getGroupCallPanelData(context: any AccountContextProtocol, peerId: P
         }
         |> mapToSignal { activeCall, isChannel -> Signal<GroupCallPanelData?, NoError> in
             guard let activeCall else { return .single(nil) }
-            return GroupCallScreenUIHooks.shared.groupCallContext(context.sharedContext) |> mapToSignal { groupCall in
+            return GroupCallScreenUIHooks.groupCallContext(context.sharedContext) |> mapToSignal { groupCall in
                 if let groupCall, groupCall.call.peerId == peerId && groupCall.call.account.id == account.id {
                     return groupCall.call.summaryState |> map { summary in
                         GroupCallPanelData(peerId: peerId, isChannel: isChannel, info: summary?.info, topParticipants: summary?.topParticipants ?? [], participantCount: summary?.participantCount ?? 0, activeSpeakers: summary?.activeSpeakers ?? [], groupCall: groupCall)
@@ -51,11 +51,11 @@ public func getGroupCallPanelData(context: any AccountContextProtocol, peerId: P
 }
 
 private func leaveCurrentCall(context: any AccountContextProtocol, for peerId: PeerId?, agreed: CallSessionInternalId?) -> Signal<Void, NoError> {
-    let hooks = GroupCallScreenUIHooks.shared, current = hooks.currentCall(context.sharedContext)
+    let current = GroupCallScreenUIHooks.currentCall(context.sharedContext)
     switch GroupCallEntry(current: current, agreedToLeave: agreed) {
     case .join: return .single(())
     case .leaveCurrentCall: return context.sharedContext.endCurrentCall() |> map { _ in }
-    case .askToLeaveCurrentCall: return hooks.makeNewVoiceChatConfirmation(context, peerId) |> mapToSignal { _ in leaveCurrentCall(context: context, for: peerId, agreed: current) }
+    case .askToLeaveCurrentCall: return GroupCallScreenUIHooks.makeNewVoiceChatConfirmation(context, peerId) |> mapToSignal { _ in leaveCurrentCall(context: context, for: peerId, agreed: current) }
     }
 }
 
@@ -64,7 +64,7 @@ public func requestOrJoinGroupCall(context: any AccountContextProtocol, peerId: 
     let sharedContext = context.sharedContext
     let account = context.account
     return combineLatest(queue: .mainQueue(), sharedContext.activeAccounts |> take(1), account.postbox.loadedPeerWithId(peerId)) |> mapToSignal { _, peer in
-        if let existing = GroupCallScreenUIHooks.shared.getCrossAccountGroupCall(sharedContext), existing.call.peerId == peerId, existing.call.account.id == account.id {
+        if let existing = GroupCallScreenUIHooks.getCrossAccountGroupCall(sharedContext), existing.call.peerId == peerId, existing.call.account.id == account.id {
             if let joinHash { existing.call.joinAsSpeakerIfNeeded(joinHash) }
             return .single(existing)
         }
@@ -79,7 +79,7 @@ public func requestOrJoinConferenceCall(context: any AccountContextProtocol, ini
     let sharedContext = context.sharedContext
     let account = context.account
     return (sharedContext.activeAccounts |> take(1)) |> mapToSignal { _ in
-        if let existing = GroupCallScreenUIHooks.shared.getCrossAccountGroupCall(sharedContext), existing.call.callId == initialInfo.id, existing.call.account.id == account.id {
+        if let existing = GroupCallScreenUIHooks.getCrossAccountGroupCall(sharedContext), existing.call.callId == initialInfo.id, existing.call.account.id == account.id {
             return .single(existing)
         }
         return leaveCurrentCall(context: context, for: nil, agreed: nil)
@@ -104,7 +104,7 @@ private func startGroupCall(context: any AccountContextProtocol, peerId: PeerId?
 
 enum GroupCallNotices {
     static func show(_ event: String, _ arguments: [Value] = [], for window: PlatformWindow, onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil) {
-        guard let environment = InputDataUIHooks.shared.loomEnvironment(theme), LoomScreens.notice(.bundled(id: "calls.groupcall.notices", bundle: .module), environment: environment, account: nil, event: event, arguments: arguments, for: window, onResult: onResult, onClose: onClose) else {
+        guard let environment = InputDataUIHooks.loomEnvironment(theme), LoomScreens.notice(.bundled(id: "calls.groupcall.notices", bundle: .module), environment: environment, account: nil, event: event, arguments: arguments, for: window, onResult: onResult, onClose: onClose) else {
             onClose?()
             return
         }
@@ -112,8 +112,8 @@ enum GroupCallNotices {
 }
 
 public func createVoiceChat(context: any AccountContextProtocol, peerId: PeerId, canBeScheduled: Bool = false) {
-    let current = GroupCallScreenUIHooks.shared.currentCall(context.sharedContext)
-    let confirmation = GroupCallScreenUIHooks.shared.makeNewVoiceChatConfirmation(context, peerId) |> deliverOnMainQueue |> mapToSignalPromotingError { _ in
+    let current = GroupCallScreenUIHooks.currentCall(context.sharedContext)
+    let confirmation = GroupCallScreenUIHooks.makeNewVoiceChatConfirmation(context, peerId) |> deliverOnMainQueue |> mapToSignalPromotingError { _ in
         Signal<(GroupCallInfo?, PeerId), CreateGroupCallError> { subscriber in
             let disposable = MetaDisposable()
             let create: (PeerId, Date?, Bool) -> Void = { joinAs, schedule, isStream in
@@ -123,7 +123,7 @@ public func createVoiceChat(context: any AccountContextProtocol, peerId: PeerId,
                     subscriber.putCompletion()
                 }, error: subscriber.putError))
             }
-            GroupCallScreenUIHooks.shared.selectGroupCallJoiner(context, peerId, create, canBeScheduled)
+            GroupCallScreenUIHooks.selectGroupCallJoiner(context, peerId, create, canBeScheduled)
             return ActionDisposable { disposable.dispose() }
         } |> runOn(.mainQueue())
     }

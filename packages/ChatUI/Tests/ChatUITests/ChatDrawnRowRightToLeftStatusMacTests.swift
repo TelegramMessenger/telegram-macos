@@ -4,7 +4,7 @@ import XCTest
 import ChatCore
 import LoomAppKit
 import LoomUI
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 @testable import ChatUI
 
 extension ChatDrawnRowRightToLeftStatusTests {

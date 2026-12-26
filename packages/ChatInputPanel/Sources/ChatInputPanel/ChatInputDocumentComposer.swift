@@ -202,7 +202,7 @@ final class ChatInputDocumentComposer {
             var isNew = false
             if let view = richDraftPreview {
                 current = view
-            } else if let created = ChatInputPanelHooks.shared.makeRichDraftPreview() {
+            } else if let created = ChatInputPanelHooks.makeRichDraftPreview() {
                 current = created
                 current.onSend = { [weak self] in self?.sendRichDraft?() }
                 current.onEditorContentChange = { [weak self] in self?.richDraftContentChanged?() }

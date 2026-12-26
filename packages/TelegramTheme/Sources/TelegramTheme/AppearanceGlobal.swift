@@ -12,10 +12,12 @@ public final class Appearance : ValueEquatable {
     public let language: TelegramLocalization
     public var presentation: TelegramPresentationTheme
     public let rightToLeft: Bool
-    public init(language: TelegramLocalization, presentation: TelegramPresentationTheme, rightToLeft: Bool = LoomInterfaceDirection.isRightToLeft) {
+    public let timeZone: String
+    public init(language: TelegramLocalization, presentation: TelegramPresentationTheme, rightToLeft: Bool = LoomInterfaceDirection.isRightToLeft, timeZone: String = NSTimeZone.default.identifier) {
         self.language = language
         self.presentation = presentation
         self.rightToLeft = rightToLeft
+        self.timeZone = timeZone
     }
     
     public var languageCode: String {
@@ -29,7 +31,7 @@ public final class Appearance : ValueEquatable {
 
 extension Appearance {
     public func isValueEqual(to rhs: Appearance) -> Bool {
-        return language === rhs.language && presentation === rhs.presentation && rightToLeft == rhs.rightToLeft
+        return language === rhs.language && presentation === rhs.presentation && rightToLeft == rhs.rightToLeft && timeZone == rhs.timeZone
     }
 }
 
@@ -56,6 +58,11 @@ public var appAppearance:Appearance {
 }
 
 final class AppearanceObservers {
+    private struct Clock: Equatable {
+        let day: Int32
+        let timeZone = NSTimeZone.default.identifier
+    }
+
     private let currentDay: () -> Int32
     private let notificationCenter: NotificationCenter
     private let observers = Bag<Subscriber<Appearance, NoError>>()
@@ -65,7 +72,7 @@ final class AppearanceObservers {
     private var language: TelegramLocalization?
     private var presentation: TelegramPresentationTheme?
     private var revision = 0
-    private let observedDay = Atomic<Int32?>(value: nil)
+    private let observedClock = Atomic<Clock?>(value: nil)
     private var notifications: [NSObjectProtocol] = []
     private(set) var timer: SwiftSignalKit.Timer?
     private var stopScheduled = false
@@ -87,16 +94,16 @@ final class AppearanceObservers {
         return timeinfo.tm_year * 1000 + timeinfo.tm_yday
     }
 
-    private func observeDay() {
-        _ = observedDay.swap(currentDay())
+    private func observeClock() {
+        _ = observedClock.swap(Clock(day: currentDay()))
         guard timer == nil else { return }
-        let update: () -> Void = { [weak self, observedDay, currentDay] in
-            guard let previous = observedDay.with({ $0 }), previous != currentDay() else { return }
+        let update: () -> Void = { [weak self, observedClock, currentDay] in
+            guard let previous = observedClock.with({ $0 }), previous != Clock(day: currentDay()) else { return }
             Queue.mainQueue().async {
-                guard let self, self.observedDay.with({ $0 }) == previous else { return }
-                let value = self.currentDay()
+                guard let self, self.observedClock.with({ $0 }) == previous else { return }
+                let value = Clock(day: self.currentDay())
                 guard previous != value else { return }
-                _ = self.observedDay.swap(value)
+                _ = self.observedClock.swap(value)
                 self.publish()
             }
         }
@@ -122,8 +129,8 @@ final class AppearanceObservers {
         notifications.removeAll()
     }
 
-    private func stopObservingDay() {
-        _ = observedDay.swap(nil)
+    private func stopObservingClock() {
+        _ = observedClock.swap(nil)
         guard !stopScheduled else { return }
         stopScheduled = true
         DispatchQueue.main.async { [weak self] in
@@ -144,7 +151,7 @@ final class AppearanceObservers {
 
     private func add(_ subscriber: Subscriber<Appearance, NoError>) -> Disposable {
         if observers.isEmpty {
-            observeDay()
+            observeClock()
             languageSubscription = languageSignal.start(next: { [weak self] language in
                 guard let self else { return }
                 self.language = language
@@ -169,7 +176,7 @@ final class AppearanceObservers {
             Queue.mainQueue().async {
                 self.observers.remove(index)
                 if self.observers.isEmpty {
-                    self.stopObservingDay()
+                    self.stopObservingClock()
                     self.languageSubscription?.dispose()
                     self.languageSubscription = nil
                     self.themeSubscription?.dispose()

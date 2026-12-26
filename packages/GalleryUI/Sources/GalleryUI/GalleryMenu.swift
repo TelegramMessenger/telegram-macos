@@ -13,14 +13,14 @@ enum GalleryMenuPresentation {
     static func run(in view: LoomView, options: LoomMenuOptions, _ body: () -> Void) {
         var options = options
         options.presentation = darkPalette
-        options.context = InputDataUIHooks.shared.loomEnvironment(theme.withUpdatedColors(darkPalette))?.context
+        options.context = InputDataUIHooks.loomEnvironment(theme.withUpdatedColors(darkPalette))?.context
         view.withMenu(options, body)
     }
 
     static func runInAppTheme(in view: LoomView, event: PlatformInputEvent, anchor: PlatformHost, _ body: () -> Void) {
         var options = LoomMenuOptions(event: event, anchor: anchor)
         options.presentation = theme.colors
-        options.context = InputDataUIHooks.shared.loomEnvironment(theme)?.context
+        options.context = InputDataUIHooks.loomEnvironment(theme)?.context
         view.withMenu(options, body)
     }
 

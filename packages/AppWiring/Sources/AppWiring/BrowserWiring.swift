@@ -3,10 +3,8 @@ import ChatUI
 import Foundation
 import HTMLBubbles
 import HostedRows
-import InstantPageRendering
 import InstantPageUI
 import LockdownMode
-import LoomSignalBridge
 import LoomUI
 import PlatformServices
 import Postbox
@@ -167,8 +165,8 @@ private final class AppBrowserSharePreviewHost: HostedRowOwner, HTMLTwidgetHisto
     func twidgetRect(of item: HostedRowItem) -> CGRect { item === self.item ? control.view.bounds : .zero }
 }
 
-public func browserHooks() -> BrowserHooks {
-    var hooks = BrowserHooks(makeSharePreviewMessage: { initialSize, context, message, heightDidChange in
+func connectBrowser() {
+    BrowserHooks.makeSharePreviewMessage = { initialSize, context, message, heightDidChange in
         let interactions = ChatInteraction(chatLocation: .peer(context.peerId), context: context, isLogInteraction: true)
         let entry = ChatHistoryEntry.MessageEntry(message, .init(message), true, theme.bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
         let item: HostedRowItem
@@ -178,16 +176,15 @@ public func browserHooks() -> BrowserHooks {
             item = ChatMessagePreview.makeRow(initialSize, entry: entry, interaction: interactions, presentation: theme)
         }
         return AppBrowserSharePreviewMessage(item, text: message.text)
-    }, makeInstantViewSession: { context, webPage, url, anchor in
-        InstantViewBrowserSession(context: context, webPage: webPage, url: url, anchor: anchor)
-    })
-    hooks.browser = { context, tabs, find, start in
+    }
+    BrowserHooks.makeInstantViewSession = { InstantViewBrowserSession(context: $0, webPage: $1, url: $2, anchor: $3) }
+    BrowserHooks.browser = { context, tabs, find, start in
         (context as? any AppAccountContext)?.loomAppData.browser(tabs: tabs, find: find, start: start)
     }
-    hooks.webPage = { context, state, dispatch in
+    BrowserHooks.webPage = { context, state, dispatch in
         (context as? any AppAccountContext)?.loomAppData.webPage(state: state, dispatch: dispatch)
     }
-    hooks.prepareWebApp = { context, tab, attach, theme in
+    BrowserHooks.prepareWebApp = { context, tab, attach, theme in
         guard let context = context as? any AppAccountContext, let id = tab.peer?.id else { return nil }
         let app: LoomAppDataAccountBackend.WebApp
         switch tab {
@@ -199,11 +196,7 @@ public func browserHooks() -> BrowserHooks {
         }
         return context.loomAppData.prepareWebApp(app, bot: id, attach: attach, theme: theme)
     }
-    hooks.linkAuthorization = { context, request in
+    BrowserHooks.linkAuthorization = { context, request in
         (context as? any AppAccountContext)?.loomAppData.linkAuthorization(request)
     }
-    hooks.game = { context, id, present, recipients in
-        (context as? any AppAccountContext)?.loomAppData.game(messageId: id, present: present, recipients: recipients)
-    }
-    return hooks
 }

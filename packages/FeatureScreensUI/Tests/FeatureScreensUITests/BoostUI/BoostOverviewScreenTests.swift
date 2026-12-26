@@ -1,6 +1,5 @@
 import FeatureNavigation
 import InputDataUI
-@testable import struct InputDataUI.InputDataUIHooks
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -16,7 +15,6 @@ final class BoostOverviewScreenTests: XCTestCase {
     override func setUp() {
         super.setUp()
         FeatureScreensTestTheme.install()
-        if InputDataUIHooks.current == nil { InputDataUIHooks.install(.init(mainWindow: { fatalError("Unexpected main window access") })) }
     }
 
     private func channel(_ id: Int64, username: String?, group: Bool, creator: Bool) -> TelegramChannel {

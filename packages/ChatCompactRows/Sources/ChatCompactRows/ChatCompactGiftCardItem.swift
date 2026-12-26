@@ -1,6 +1,5 @@
 import Foundation
 import ChatCore
-import ChatDrawnRows
 import ChatHistoryModel
 import ChatMessageContent
 import InlineStickerLayer
@@ -32,7 +31,7 @@ public class ChatCompactPillCardItem: ChatCompactServiceCardItem {
         self.pillWidth = width
         self.pillText = pillText
         self.pill = pillText.map {
-            Self.makePill($0, width: width, interactions: LinkHooks.shared.globalLinkExecutor(), presentation: presentation)
+            Self.makePill($0, width: width, interactions: LinkHooks.globalLinkExecutor(), presentation: presentation)
         }
         super.init(size, entry: entry, interaction: interaction, presentation: presentation, message: message, header: nil, channelCommentButton: channelCommentButton)
     }

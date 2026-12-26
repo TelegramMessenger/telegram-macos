@@ -90,7 +90,7 @@ extension ChatLoomDrawnWebpage {
     static func addAuction(_ layout: WPArticleLayout, attribute: TelegramMediaWebpageGiftAuctionAttribute, frame: CGRect, token: String,
                            to chrome: inout ChatLoomDrawnChrome) -> Bool {
         let gift = attribute.gift.generic, filter = theme.contentFilter
-        let particle = ChatLoomDrawnWebpageMedia.icon("wpAuctionParticle") { TelegramThemeHooks.shared.image(.starReactionParticle).precomposed(.white) }
+        let particle = ChatLoomDrawnWebpageMedia.icon("wpAuctionParticle") { themeImage(.starReactionParticle).precomposed(.white) }
         return chrome.element(custom("wpAuction", id: "wpAuction.\(token).\(attribute.endDate)", media: gift.map { "prize.\(token)~\($0.file.fileId.id)" }, frame: frame, Auction(
             title: gift?.title ?? "", left: Int(gift?.availability?.remains ?? 0), end: Int(attribute.endDate), now: Int(layout.context.timestamp),
             start: gift?.auctionStartDate.map(Int.init), sold: gift?.soldOut != nil, skew: layout.context.timeDifference,

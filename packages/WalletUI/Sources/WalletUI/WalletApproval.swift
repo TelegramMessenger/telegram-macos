@@ -14,10 +14,10 @@ import WalletEngineFFI
 @available(macOS 10.15, *)
 public final class WalletApproval {
     private let context: any AccountContextProtocol
-    public let wallet: WalletContext
-    public let connection: WalletContext.TonConnectRequest?
-    public let operation: WalletContext.TonConnectOperationRequest?
-    public let botName: String?
+    let wallet: WalletContext
+    let connection: WalletContext.TonConnectRequest?
+    let operation: WalletContext.TonConnectOperationRequest?
+    let botName: String?
     private let inputDelay: TimeInterval
     private let showSuccess: Bool
     private let authorize: (@escaping (Result<Void, WalletContext.WalletError>) -> Void) -> Void
@@ -142,23 +142,23 @@ public final class WalletApproval {
         }
     }
 
-    public func observe(_ call: LoomCall) -> Signal<(Bool, Bool, Int, Bool), NoError> {
+    func observe(_ call: LoomCall) -> Signal<(Bool, Bool, Int, Bool), NoError> {
         if let view = call.origin as? LoomView { (card ?? transfer).install(in: view) }
         return changes.get() |> map { [weak self] revision in
             (self?.inputOpen == true, self?.processing == true, revision, self?.icon != nil)
         }
     }
 
-    public func render(_ state: WalletContext.State, owner: String) {
+    func render(_ state: WalletContext.State, owner: String) {
         card?.show(balance: state.balance.currentValue, fiatRates: walletFiatRates(state), name: owner, address: state.phase.walletInfo?.address ?? "")
     }
 
-    public func decodeCell(_ schema: String, _ cell: Data, _ testnet: Bool) -> [(String, String, Int)] {
+    static func decodeCell(_ schema: String, _ cell: Data, _ testnet: Bool) -> [(String, String, Int)] {
         guard case let .decoded(fields) = decodeTonConnectSignDataCell(schema: schema, cell: cell, testnet: testnet) else { return [] }
         return fields.map { ($0.name, $0.value, Int($0.depth)) }
     }
 
-    public func approve(_ notices: LoomRecord) {
+    func approve(_ notices: LoomRecord) {
         guard inputOpen else { return }
         let window = context.window
         walletBeginTonConnectApproval(isProcessing: processing, requiresAuthorization: operation != nil, setProcessing: { [weak self] value in
@@ -170,6 +170,6 @@ public final class WalletApproval {
         }, failure: { [context] in showWalletNotice("approvalFailed", notices.dictionary, context: context, for: window) })
     }
 
-    public func reject() { completion.rejectAndClose(cancelled: cancelled, close: { [weak self] in self?.modal?.closeDirectly() }) }
+    func reject() { completion.rejectAndClose(cancelled: cancelled, close: { [weak self] in self?.modal?.closeDirectly() }) }
     public func dismiss() { completion.dismiss { [weak self] in self?.modal?.closeDirectly() } }
 }

@@ -171,7 +171,7 @@ public struct PhotoshopPicture: RowPicture {
         let colors: TIFFPainter.Colors
         switch mode {
         case .bitmap: colors = .table([SIMD3(repeating: 255), .zero])
-        case .gray, .duotone: colors = .table((0 ..< levels).map { SIMD3(repeating: profile?.gray($0) ?? scale[$0]) })
+        case .gray, .duotone: colors = .table((0 ..< levels).map { profile?.grayColor($0) ?? SIMD3(repeating: scale[$0]) })
         case .indexed: colors = .table((palette.lowerBound ..< palette.lowerBound + 256).map { SIMD3(bytes[$0], bytes[$0 + 256], bytes[$0 + 512]) })
         case .rgb: colors = profile.map { .profile($0) } ?? .rgb
         case .cmyk: colors = .cmyk(self.profile.flatMap { TIFFCMYK(bytes[$0], levels: levels) })

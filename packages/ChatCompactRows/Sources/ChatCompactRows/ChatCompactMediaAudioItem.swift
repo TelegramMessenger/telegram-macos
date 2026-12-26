@@ -1,6 +1,5 @@
 import Foundation; import PlatformServices
 import ChatCore
-import ChatDrawnRows
 import ChatHistoryModel
 import ChatMessageContent
 import ChatModeTypes
@@ -48,7 +47,7 @@ public final class ChatCompactMediaAudioItem: ChatCompactBubbleItem, ChatCompact
     private let captionDecorations: ChatCompactTextLayout.Decorations?
     private let captionRich: ChatCompactCaption.Rich?
     private var captionLayout: ChatCompactCaption.Layout?
-    private let captionInteractions: TextViewInteractions = LinkHooks.shared.globalLinkExecutor()
+    private let captionInteractions: TextViewInteractions = LinkHooks.globalLinkExecutor()
     public private(set) var caption: ChatHostSelectableText?
     public override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != parent.id }
 
@@ -160,7 +159,7 @@ public final class ChatCompactMediaAudioItem: ChatCompactBubbleItem, ChatCompact
                 state = local.state
                 pending = local.pending
             } else {
-                let locked = (context.audioTranscriptionTrial.cooldownUntilTime ?? 0) > Int32(Date().timeIntervalSince1970)
+                let locked = (context.audioTranscriptionTrial.cooldownUntilTime ?? 0) > context.timestamp
                 if let current = entry.additionalData.transribeState {
                     state = .state(current)
                 } else if message.audioTranscription != nil {
@@ -215,7 +214,7 @@ public final class ChatCompactMediaAudioItem: ChatCompactBubbleItem, ChatCompact
         bubbleForward = measureBubbleForward(width: size.width, media: geometry.media, leading: geometry.leading ?? isIncoming)
         setCaption(measured.caption)
         captionInteractions.connect(self, menu: {
-            ChatCompactRowsHooks.shared.chatMenuItems($0.parent, $0.entry, ($0.captionMenuText, $1), $0.chatInteraction)
+            ChatDrawnRowsHooks.chatMenuItems($0.parent, $0.entry, ($0.captionMenuText, $1), $0.chatInteraction)
         }, open: { $0.chatInteraction.processMessageLink($1, messageId: $0.parent.id) })
     }
 
@@ -355,7 +354,7 @@ public final class ChatCompactMediaAudioItem: ChatCompactBubbleItem, ChatCompact
     private var captionMenuText: ChatDrawnSelectableText? { caption as ChatDrawnSelectableText? ?? captionLayout?.menuText }
 
     public override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
-        ChatCompactRowsHooks.shared.chatMenuItems(parent, entry, (captionMenuText, nil), chatInteraction)
+        ChatDrawnRowsHooks.chatMenuItems(parent, entry, (captionMenuText, nil), chatInteraction)
     }
     public override var menuAdditionView: Signal<PlatformWindow?, NoError> { historyRowActions.menuAdditionView() }
     public override var menuSideView: Signal<PlatformWindow?, NoError> { historyRowActions.menuSideView() }

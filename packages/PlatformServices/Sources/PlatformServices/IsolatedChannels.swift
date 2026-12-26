@@ -93,8 +93,8 @@ public final class IsolatedChannel {
     public func close() {
         lock.withLock { isClosed = true }
         guard end() else { return }
-        table.remove(self)
         table.post(.close, self)
+        table.remove(self)
     }
 
     func begin(_ make: @escaping () -> Handlers?) {
@@ -284,7 +284,7 @@ public final class IsolatedChannels {
     private let lock = NSRecursiveLock()
     private let routeLock = NSLock()
     private var route: (table: IsolatedChannelTable?, lastEpoch: UInt64) = (nil, 0)
-    private var active: (table: IsolatedChannelTable, service: IsolatedService, lease: IsolatedLease?)? {
+    private var active: (table: IsolatedChannelTable, service: IsolatedService, lease: IsolatedLease)? {
         didSet { routeLock.withLock { route.table = active?.table } }
     }
     private var lastID: UInt64 = 0
@@ -310,6 +310,13 @@ public final class IsolatedChannels {
         return channel
     }
 
+    public func giveUpHelper(of channel: IsolatedChannel) {
+        lock.lock()
+        let lease = active?.table[channel.id] === channel ? active?.lease : nil
+        lock.unlock()
+        lease?.giveUpHelper()
+    }
+
     public func holdPriority(_ held: Bool, for channel: IsolatedChannel) {
         lock.lock()
         defer { lock.unlock() }
@@ -329,11 +336,11 @@ public final class IsolatedChannels {
             route.lastEpoch += 1
             return route.lastEpoch
         }
-        let table = IsolatedChannelTable(epoch: epoch, maximumMessageBytes: limits.maximumChannelMessageBytes, send: service.post)
-        table.onRemove = { [weak self, weak table] in table.map { self?.prune($0) } }
         service.receive { [weak self] message in self?.receive(message) ?? true }
-        active = (table, service, nil)
-        active?.lease = service.lease { [weak self, weak table] in table.map { self?.lose($0) } }
+        let lease = service.lease { [weak self] in self?.lose(epoch) }
+        let table = IsolatedChannelTable(epoch: epoch, maximumMessageBytes: limits.maximumChannelMessageBytes, send: { [weak lease] in lease?.post($0) })
+        table.onRemove = { [weak self, weak table] in table.map { self?.prune($0) } }
+        active = (table, service, lease)
         return table
     }
 
@@ -345,14 +352,15 @@ public final class IsolatedChannels {
         if table.isEmpty { active = nil }
     }
 
-    private func lose(_ table: IsolatedChannelTable) {
+    private func lose(_ epoch: UInt64) {
         lock.lock()
-        if active?.table === table {
+        let lost = active?.table.epoch == epoch ? active?.table : nil
+        if lost != nil {
             holders = []
             active = nil
         }
         lock.unlock()
-        table.end()
+        lost?.end()
     }
 
     private func receive(_ message: IsolatedMessage) -> Bool {

@@ -231,7 +231,7 @@ final class ChatPromoLoomView: ChatHeaderLoomPanelView {
             switch kind {
             case .proxy: chatInteraction.openProxySettings()
             case .psa:
-                if let link = kind.learnMore { LinkHooks.shared.openExternalLink(link, false) }
+                if let link = kind.learnMore { LinkHooks.openExternalLink(link, false) }
             }
         default: break
         }
@@ -253,7 +253,7 @@ final class ChatGroupCallLoomView: ChatHeaderLoomPanelView {
         (images as? any LoomPeerAvatarSource)?.update(peers)
         let facts: LoomRecord = [
             "dates": LoomDateSettings.value,
-            "now": .double(Date().timeIntervalSince1970),
+            "now": .double(chatInteraction.interactionContext.serverNow),
             "scheduledAt": call.activeCall.scheduleTimestamp.map { .int(Int($0)) } ?? .null,
             "participantCount": call.data.map { .int($0.participantCount) } ?? .null,
             "isLive": .bool(call.isLive),

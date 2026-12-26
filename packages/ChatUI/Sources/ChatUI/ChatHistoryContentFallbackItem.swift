@@ -119,14 +119,14 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
         if !restricted && ChatMessageEligibility.hasUnsupportedAttachment(message) {
             let action = ChatCompactUnsupportedItem.updateLink(color: presentation.chat.bubble(incoming, bubbled).link, font: .medium(presentation.fontSize))
             let paragraph = action.paragraph
-            self.updateLayout = ChatResizableLabel(paragraph.spans, interactions: LinkHooks.shared.globalLinkExecutor(), mayItems: false, alwaysStaticItems: true) {
+            self.updateLayout = ChatResizableLabel(paragraph.spans, interactions: LinkHooks.globalLinkExecutor(), mayItems: false, alwaysStaticItems: true) {
                 paragraph.layout(width: $0, lineLimit: 1)
             }
         } else {
             self.updateLayout = nil
         }
         let paragraph = (body ?? ChatTextSpans(text, color: color, font: links.isEmpty ? font : .normal(presentation.fontSize))).paragraph
-        self.textLayout = ChatResizableLabel(paragraph.spans, interactions: LinkHooks.shared.globalLinkExecutor(),
+        self.textLayout = ChatResizableLabel(paragraph.spans, interactions: LinkHooks.globalLinkExecutor(),
                                              mayItems: !message.isCopyProtected(cachedData: interaction.presentation.cachedData), alwaysStaticItems: true) {
             paragraph.layout(width: $0)
         }

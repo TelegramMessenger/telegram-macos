@@ -24,19 +24,6 @@ public:
     }) {}
 };
 
-inline std::shared_ptr<const std::vector<uint8_t>> sharedDnnWeights(const uint8_t *bytes, size_t size) {
-    static std::mutex mutex;
-    static std::weak_ptr<const std::vector<uint8_t>> cached;
-    if (!bytes || !size || size > maximumDnnWeightsBytes) return nullptr;
-    std::lock_guard<std::mutex> lock(mutex);
-    if (auto current = cached.lock()) {
-        if (current->size() == size && std::equal(current->begin(), current->end(), bytes)) return current;
-    }
-    auto value = std::make_shared<const std::vector<uint8_t>>(bytes, bytes + size);
-    cached = value;
-    return value;
-}
-
 class ServiceSession {
 public:
     ~ServiceSession() {
@@ -176,8 +163,8 @@ private:
         }
         if (respond) response_.signal();
     }
-    Signal request_;
-    Signal response_;
+    SharedSignal request_;
+    SharedSignal response_;
     std::thread worker_;
     std::atomic<bool> stopping_{false};
     std::atomic<uint64_t> startedAt_{0};

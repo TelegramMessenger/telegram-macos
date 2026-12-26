@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import XCTest
 @testable import LoomCore
@@ -283,16 +284,15 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
     }
 
     func testTheQuestionOfTheLockStandsOverItAndOtherAlertsStayUnderIt() throws {
-        let window = FeatureTestWindow(CGSize(width: 500, height: 500)), hooks = InputDataUIHooks.current, libraries = LoomTelegramLibraries.registry()
+        let window = FeatureTestWindow(CGSize(width: 500, height: 500)), hooks = (InputDataUIHooks.mainWindow, InputDataUIHooks.loomEnvironment), libraries = LoomTelegramLibraries.registry()
         let environment = LoomUIEnvironment {
             var context = LoomUIContext(theme: .light, localize: { $0 })
             context.libraries = libraries
             return context
         }
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { window }, loomEnvironment: { _ in environment }))
-        defer { if let hooks { InputDataUIHooks.install(hooks) } }
-        let logs = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-        Logger.setSharedLogger(Logger(rootPath: logs, basePath: logs))
+        InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in environment })
+        defer { InputDataUIHooks.install(mainWindow: hooks.0, loomEnvironment: hooks.1) }
+        _ = OfflineAccount.environment
         let session = ColdStartLock(status: .wrongPasscode, passcode: .set, checkNextValue: { _ in .wrongPasscode }, retry: { .wrongPasscode }, passcodeState: { .set }, logoutImpl: { .single(false) })
         let lock = try XCTUnwrap(LoomScreens.modal("passcode.coldstart", environment: environment, native: ["lock": session]))
         LoomScreens.present(lock, for: window, style: .overlay)

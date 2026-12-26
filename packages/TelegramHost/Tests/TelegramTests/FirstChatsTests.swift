@@ -97,17 +97,12 @@ final class FirstChatsTests: XCTestCase {
         defer { (LoomPictureBackends.current, LoomScreenConfiguration.missingLibrary) = (pictures, missing) }
         LoomPictureBackends.current = BlankInkBackend()
         LoomScreenConfiguration.missingLibrary = { _ in }
-        StartTheme.install { .standart }
+        StartTheme.install()
         let opened = try StartFolder(folder, warn: { _ in })
         let shared = StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true)
         Self.loggers.append(.shared)
-        let network = OfflineAccount.network(server)
-        let encryption = try XCTUnwrap(opened.encryption), root = folder.path
-        let open = { [manager = shared.accountManager] (entry: AccountEntry) in
-            accountWithId(accountManager: manager, networkArguments: network, id: entry.id, encryptionParameters: encryption, supplementary: false, isSupportUser: false, rootPath: root,
-                          beginWithTestingEnvironment: entry.isTesting, backupData: nil, auxiliaryMethods: telegramAccountAuxiliaryMethods)
-        }
-        shared.openAccounts(with: OpenAccounts.Host(open: open, openSignIn: open, setup: { _ in }, cleanup: { .complete() }, signsInToTest: true))
+        shared.openAccounts(with: .offline(at: folder.path, manager: shared.accountManager, server: server,
+                                            encryption: try XCTUnwrap(opened.encryption), supplementary: false))
         let presence = AccountPresence(shared.openAccounts)
         defer { _ = presence }
         shared.openAccounts.start()
@@ -126,7 +121,7 @@ final class FirstChatsTests: XCTestCase {
 
         let libraries = StartLibraries(shared, window: window), environment = LoomUIEnvironment { libraries.context() }
         AppHooks.install { nil }
-        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { _ in environment }))
+        InputDataUIHooks.install(mainWindow: { [window] in window }, loomEnvironment: { _ in environment })
         installChatListActions()
         installLinks(AppLinks(window: { [window] in window }))
         StartChat.install(StartChatWindows.make())

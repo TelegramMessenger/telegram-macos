@@ -35,7 +35,7 @@ final class ForumSidebarSession<Context: AccountContextProtocol>: LoomPageConten
     deinit { stats?.dispose() }
     private var presented = false
     private var pending: (() -> Void)?
-    private lazy var rows = ChatUIHooks.shared.makeForumSidebarRows?(context, { [weak self] threadId, messageId in
+    private lazy var rows = ChatUIHooks.makeForumSidebarRows?(context, { [weak self] threadId, messageId in
         self?.owner?.selectSidebarChat(threadId: threadId, messageId: messageId)
         self?.page?.handle("selected")
     })
@@ -66,11 +66,11 @@ final class ForumSidebarSession<Context: AccountContextProtocol>: LoomPageConten
             case "dismiss": self.owner?.genericView.screenHost.update("sidebar", .bool(false))
             case "navigate":
                 guard let owner = self.owner, let chat = owner.page else { return }
-                ChatUIHooks.shared.updateForumSidebarPane?(context, chat, self.page, owner.genericView.forumSidebarOpen)
+                context.bindings.panes?.setTopics(owner: chat, page: self.page, open: owner.genericView.forumSidebarOpen)
             case "newTopic":
                 guard let owner = self.owner, !context.isFrozen, context.bindings.rootNavigation().controller === owner.page,
                       let channel = owner.chatInteraction.presentation.mainPeer as? TelegramChannel, channel.hasPermission(.createTopics) else { return }
-                ChatUIHooks.shared.createForumTopic(channel.id, context)
+                ChatUIHooks.createForumTopic(channel.id, context)
             default: break
             }
         }

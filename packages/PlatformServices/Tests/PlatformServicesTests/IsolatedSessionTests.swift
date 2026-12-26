@@ -351,6 +351,20 @@ final class IsolatedSessionTests: XCTestCase {
         XCTAssertEqual(harness.launched, [1])
     }
 
+    func testAHelperThatADiskStartsSlowlyIsNotGivenUp() {
+        var harness = Harness(messages: IsolatedMessageLimits(maximumBytes: 1))
+        let lease = harness.session.lease(now: harness.now)
+        func giveUp() { harness.session.giveUp(under: lease, now: harness.now); harness.collect() }
+        harness.session.post(IsolatedMessage(Data([1])), under: lease, now: harness.now)
+        harness.advance(20)
+        giveUp()
+        XCTAssertEqual(harness.terminated, [])
+        harness.ready()
+        giveUp()
+        XCTAssertEqual(harness.terminated, [1])
+        XCTAssertEqual(harness.lost, [lease])
+    }
+
     func testRepeatedCrashesSlowTheRelaunchAndASuccessResetsIt() {
         var harness = started()
         harness.disconnect(1)

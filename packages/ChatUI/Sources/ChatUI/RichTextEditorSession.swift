@@ -1,3 +1,4 @@
+import TelegramEngineBackend
 import PlatformServices
 import LoomTelegramAPI
 import ChatInputPanel
@@ -658,7 +659,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
                     if let message = self.editing {
                         let id = message.id
                         let schedule = message.isScheduledMessage ? OutgoingScheduleInfoMessageAttribute(scheduleTime: message.scheduleTime ?? message.timestamp, repeatPeriod: message.scheduleRepeatPeriod) : nil
-                        let edit = ChatUIHooks.shared.draftMessages(context).edit(id, text, fields, schedule)
+                        let edit = (context as? any LoomAppDataAccountProviding)?.loomAppData.draftMessages().edit(id, text, fields, schedule) ?? .complete()
                         _ = source.preservingPresentation(edit).start(next: { [weak chat] result in
                             guard case .done(true) = result else { return }
                             chat?.update { state in
@@ -825,7 +826,7 @@ private enum RichMediaControls {
         return LoomClosureImageSource(prefix: "richMedia:") { name in
             if let image = rendered[name] { return image }
             guard let resource = resources[name] else { return nil }
-            let image = TelegramThemeHooks.shared.image(resource).precomposed(tint)
+            let image = themeImage(resource).precomposed(tint)
             rendered[name] = image
             return image
         }
@@ -913,7 +914,7 @@ func showRichTextEditor(chatInteraction chat: ChatInteraction, editing: Message?
     case let .refetching(id):
         let original = chat.presentation.interfaceState.editState?.message.id
         let origin = chat.captureAnalyticsContext(sourcePeerId: id.peerId)
-        _ = origin.preservingPresentation(ChatUIHooks.shared.draftMessages(context).load(id)).start(next: { message in
+        _ = origin.preservingPresentation((context as? any LoomAppDataAccountProviding)?.loomAppData.draftMessages().load(id) ?? .complete()).start(next: { message in
             guard let message, message.id == id, original == chat.presentation.interfaceState.editState?.message.id,
                   let rich = message.attributes.compactMap({ $0 as? RichTextMessageAttribute }).first else { return }
             let current = message.containsSecretMedia ? Analytics.shared.unresolvedContext() : chat.captureAnalyticsContext(inherited: origin).restricting(peerId: id.peerId)

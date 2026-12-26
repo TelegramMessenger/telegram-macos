@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Postbox
 import TelegramCore
 import XCTest
@@ -74,5 +75,12 @@ final class CopyProtectionTests: XCTestCase {
         XCTAssertFalse(detachedUserMessage.isCopyProtected(cachedData: lockedUser))
         XCTAssertTrue(detachedUserMessage.isCopyProtected(cachedData: lockedUser, peer: friend))
         XCTAssertTrue(bareMessage(peerId: friend.id, flags: [.CopyProtected]).isCopyProtected(cachedData: nil))
+    }
+
+    func testLoadedMessagesOfAProtectedPrivateChatAreMarked() throws {
+        let chats = try PrivateChats()
+        defer { chats.close() }
+        XCTAssertEqual(try chats.value(chats.engine.markingCopyProtected([chats.open, chats.locked])).map { $0.isCopyProtected() }, [false, true])
+        XCTAssertEqual(try chats.value(chats.engine.copyProtectedChats([chats.open.id.peerId, chats.locked.id.peerId])), [chats.locked.id.peerId])
     }
 }

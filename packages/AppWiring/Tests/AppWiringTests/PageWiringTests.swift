@@ -5,7 +5,7 @@ import ChatModeTypes
 import ColorPalette
 import Colors
 import FeatureNavigation
-import FeatureScreensUI
+@testable import FeatureScreensUI
 import Foundation
 import GroupCallScreenUI
 import InlineStickerLayer
@@ -15,6 +15,7 @@ import InstantPageRendering
 import LocalAnimations
 import Localization
 import LockdownDialogs
+import LoomCompiler
 import LoomCore
 import LoomNavigation
 import LoomUI
@@ -27,6 +28,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramHelpers
+import TelegramMedia
 import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
@@ -77,10 +79,8 @@ final class PageWiringTests: WiringTestCase {
     func testGroupCallsAndFeaturesAreConnectedForEveryApp() {
         AppHooks.install { nil }
         XCTAssertTrue(AppActions.isRegistered(.featureShowSavedToDownloads))
-        XCTAssertNotNil(GroupCallScreenUIHooks.shared.callRoom)
-        XCTAssertNotNil(GroupCallScreenUIHooks.shared.settingsSession)
-        XCTAssertNil(GroupCallScreenUIHooks.shared.findRichInput(LoomHostView(frame: .zero), "missing"))
-        XCTAssertFalse(FeatureNavigationHooks.shared.hasFeatureModal(.previewSender, nil))
+        XCTAssertNil(GroupCallScreenUIHooks.findRichInput(LoomHostView(frame: .zero), "missing"))
+        XCTAssertFalse(FeatureNavigationHooks.hasFeatureModal(.previewSender, nil))
     }
 
     func testANewThemeUncoversTheWindowFromTheOldColorsInEveryApp() {
@@ -100,11 +100,11 @@ final class PageWiringTests: WiringTestCase {
     func testMiniAppsAndArticlesOpenInEveryApp() throws {
         AppActions.unregister(.featureOpenMainMiniApp)
         AppActions.unregister(.featureHasOpenMiniApps)
-        InstantPageInlineHooks.install(InstantPageInlineHooks(makeSurface: { _ in nil }))
+        InstantPageInlineHooks.makeSurface = { _ in nil }
         AppHooks.install { nil }
         XCTAssertTrue(AppActions.isRegistered(.featureOpenInstantView) && AppActions.isRegistered(.featureOpenAttachMenuBot) && AppActions.isRegistered(.featureBringMiniAppsToFront))
         let context = try account()
-        XCTAssertNotNil(InstantPageInlineHooks.shared.makeSurface(context))
+        XCTAssertNotNil(InstantPageInlineHooks.makeSurface(context))
         var open: [Bool] = []
         let watch = try XCTUnwrap(AppActions.perform(.featureHasOpenMiniApps, context)).start(next: { open.append($0) })
         waitUntil("no open mini app") { open == [false] }
@@ -119,26 +119,48 @@ final class PageWiringTests: WiringTestCase {
         XCTAssertNotNil(LoomMediaControl.menu("lottie:menu_copy:menu"))
     }
 
+    func testAnimatedPicturesOfAPageAreDrawnAgainWhenTheScaleChanges() throws {
+        let previousRenderer = makeLottieRenderer, scale = System.backingScale
+        defer {
+            makeLottieRenderer = previousRenderer
+            System.updateScaleFactor(scale)
+            LocalBundleResources.install(StubBundleResources([:]))
+        }
+        LocalBundleResources.install(StubBundleResources([LocalAnimatedSticker.menu_lock.rawValue: Data([1])]))
+        makeLottieRenderer = { _, _, _ in RecordingLottieBridge() }
+        var shown: Element?
+        let view = LoomView(document: try LoomCompiler.compile("Media(\"lottie:menu_lock:once\").frame(width: 40, height: 40)"), context: LoomUIContext(theme: .light, localize: { $0 }),
+                            frame: CGRect(x: 0, y: 0, width: 40, height: 40), layers: { shown = $0; return nil }, trust: .app)
+        view.updateNow()
+        let element = try XCTUnwrap(shown), control = try XCTUnwrap(LoomMediaControl.make(element, context: try account()) as? LoomMediaControl)
+        window.root.addSubview(control.view)
+        for scale in [1, 2] {
+            System.updateScaleFactor(CGFloat(scale))
+            control.update(element, theme: .light, animated: false)
+            waitUntil("a picture at \(scale)") { (control.view.layer?.sublayers?.last?.contents as? LoomPixelImage)?.width == 40 * scale }
+        }
+    }
+
     func testThePollComposerAsksTheAgentOfTheChat() throws {
-        let previous = ChatAgentHooks.shared
-        defer { ChatAgentHooks.install(previous) }
+        let previous = ChatAgentHooks.transformInAccount
+        defer { ChatAgentHooks.transformInAccount = previous }
         AppHooks.install { nil }
         let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(5))
-        ChatAgentHooks.install(ChatAgentHooks(transformInAccount: { account, peer, event, text in
+        ChatAgentHooks.transformInAccount = { account, peer, event, text in
             guard case .poll = event else { return nil }
             return .single("\(account ?? 0) \(peer == peerId) \(text)")
-        }))
+        }
         var rewritten: String?
-        _ = try XCTUnwrap(PollResultsHooks.shared.agentRewrite?(1, peerId, "poll")).start(next: { rewritten = $0 })
+        _ = try XCTUnwrap(PollResultsHooks.agentRewrite?(1, peerId, "poll")).start(next: { rewritten = $0 })
         XCTAssertEqual(rewritten, "1 true poll")
-        PollResultsHooks.shared.agentGlow?(LoomView(frame: .zero), .zero, 10)()
+        PollResultsHooks.agentGlow?(LoomView(frame: .zero), .zero, 10)()
     }
 
     func testLockdownDialogsHooksAndAnimationSlotAreInstalled() {
-        let previousLockdown = LockdownDialogsHooks.shared
+        let previousLockdown = LockdownDialogsHooks.renderLockFrames
         let previousRenderer = makeLottieRenderer
         defer {
-            LockdownDialogsHooks.install(previousLockdown)
+            LockdownDialogsHooks.renderLockFrames = previousLockdown
             makeLottieRenderer = previousRenderer
             LocalBundleResources.install(StubBundleResources([:]))
         }
@@ -157,7 +179,7 @@ final class PageWiringTests: WiringTestCase {
         let slot = LoomNativeSlots.slot("lottie.once", ("lock", Data(), CGSize(width: 24, height: 24), true))
         XCTAssertNotNil(slot)
 
-        let frames = LockdownDialogsHooks.shared.renderLockFrames(2)
+        let frames = LockdownDialogsHooks.renderLockFrames(2)
         XCTAssertEqual(receivedData, LocalAnimatedSticker.menu_lock.data)
         XCTAssertEqual(frames.count, 11)
         XCTAssertEqual(bridge.renderedFrames, Array(0...10).map(Int32.init))
@@ -166,11 +188,11 @@ final class PageWiringTests: WiringTestCase {
         XCTAssertTrue(frames.allSatisfy { $0?.width == 48 && $0?.height == 48 })
 
         makeLottieRenderer = { _, _, _ in nil }
-        XCTAssertTrue(LockdownDialogsHooks.shared.renderLockFrames(2).isEmpty)
+        XCTAssertTrue(LockdownDialogsHooks.renderLockFrames(2).isEmpty)
 
         var finished = false
         let host = LoomHostView(frame: .zero)
-        let cancel = LockdownDialogsHooks.shared.startRadialDust(host, host, host, .zero, host, {}, { finished = true })
+        let cancel = LockdownDialogsHooks.startRadialDust(host, host, host, .zero, host, {}, { finished = true })
         XCTAssertTrue(finished)
         cancel()
     }
@@ -202,7 +224,7 @@ final class PageWiringTests: WiringTestCase {
 
         AppHooks.install { nil }
 
-        let fallback = SceneEffectsHooks.shared.customReactionFallbackData()
+        let fallback = SceneEffectsHooks.customReactionFallbackData()
         XCTAssertNotNil(fallback)
         XCTAssertEqual(fallback, LocalAnimatedSticker.custom_reaction.data)
 
@@ -219,7 +241,7 @@ final class PageWiringTests: WiringTestCase {
         let reactionContext = ReactionTestContext(offline, window: window, files: [777: emojiFile])
         addTeardownBlock { reactionContext.cleanup() }
 
-        let content = SceneEffectsHooks.shared.inlineStickerContent(reactionContext, 777, emojiFile)
+        let content = SceneEffectsHooks.inlineStickerContent(reactionContext, 777, emojiFile)
         let layer = content.make?(CGSize(width: 32, height: 32)) as? InlineStickerItemLayer
         XCTAssertNotNil(layer)
         XCTAssertEqual(layer?.isPlayable, true)
@@ -227,7 +249,7 @@ final class PageWiringTests: WiringTestCase {
         func loadReaction(_ id: Int64) -> (TelegramMediaFile?, LottieAnimation?)? {
             var loaded: (TelegramMediaFile?, LottieAnimation?)?
             let done = expectation(description: "Load custom reaction \(id)")
-            let disposable = (SceneEffectsHooks.shared.loadCustomReactionFileAndAnimation(reactionContext, id, CGSize(width: 32, height: 32)) |> take(1) |> deliverOnMainQueue).start(next: { value in
+            let disposable = (SceneEffectsHooks.loadCustomReactionFileAndAnimation(reactionContext, id, CGSize(width: 32, height: 32)) |> take(1) |> deliverOnMainQueue).start(next: { value in
                 loaded = value
                 done.fulfill()
             })
@@ -265,42 +287,31 @@ final class PageWiringTests: WiringTestCase {
         XCTAssertEqual(withAround?.1?.key.key, .bundle("_status_effect_778"))
     }
 
-    func testAudioPlayerFocusSearchRoutesToAccountMainShellAndFallsBack() throws {
-        let previousAudio = AudioPlayerUIHooks.shared
-        defer { AudioPlayerUIHooks.install(previousAudio) }
+    func testTheSearchForAnArtistOpensInTheAccountThatPlaysElseInTheAccountOfThePage() throws {
+        let playing = try account(), own = WiredAccount(try OfflineAccount.open(at: folder().path), window: window, environment: environment, navigation: navigation)
+        addTeardownBlock { own.cleanup() }
+        let shells = [RecordingMainShell(navigation: navigation), RecordingMainShell(navigation: navigation)]
+        for (context, shell) in zip([playing, own], shells) {
+            let host = try LoomScreenController(.source("Rect()"), environment: environment)
+            _ = host.hostObject("main.shell") { Weak<AnyObject>(shell) }
+            screens.append(host)
+            context.bindings = AccountContextBindings(rootNavigation: { [navigation] in navigation }, mainController: { host })
+        }
+        let singer = EnginePeer(TelegramUser(id: playing.peerId, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
+        let song = makeCustomEmojiFile(id: 9, alt: "", pack: nil)
+        let player = APProfileSavedController(context: playing, peer: singer, profileMusicContext: ProfileSavedMusicContext(account: playing.account, peerId: singer.id), selectedFile: song)
+        let scope = try XCTUnwrap(AudioPlaylistScope(LoomScreenArguments(account: playing, native: ["player": player, "profile": (singer, song)])))
+        let call = try call(from: playing)
+        _ = call.ownerScreen?.hostObject("audioPlaylist") { scope }
+        let search = FeatureLoomScreens.audioPlaylistHost(own).searchArtist
 
-        let primary = try account()
-        let fallback = WiredAccount(try OfflineAccount.open(at: folder().path), window: window, environment: environment, navigation: navigation)
-        addTeardownBlock { fallback.cleanup() }
-
-        let primaryShell = RecordingMainShell(navigation: navigation)
-        let fallbackShell = RecordingMainShell(navigation: navigation)
-        let primaryHost = try LoomScreenController(.source("Rect()"), environment: environment)
-        let fallbackHost = try LoomScreenController(.source("Rect()"), environment: environment)
-        _ = primaryHost.hostObject("main.shell") { Weak<AnyObject>(primaryShell) }
-        _ = fallbackHost.hostObject("main.shell") { Weak<AnyObject>(fallbackShell) }
-        screens.append(contentsOf: [primaryHost, fallbackHost])
-
-        primary.bindings = AccountContextBindings(rootNavigation: { [navigation] in navigation }, mainController: { primaryHost })
-        fallback.bindings = AccountContextBindings(rootNavigation: { [navigation] in navigation }, mainController: { fallbackHost })
-
-        AppHooks.install { fallback }
-        AudioPlayerUIHooks.shared.focusSearch(primary, "Daft Punk")
-        XCTAssertEqual(primaryShell.searches.count, 1)
-        XCTAssertEqual(primaryShell.searches.first?.animated, true)
-        XCTAssertEqual(primaryShell.searches.first?.text, "Daft Punk")
-        XCTAssertTrue(fallbackShell.searches.isEmpty)
-
-        primary.bindings = AccountContextBindings(rootNavigation: { [navigation] in navigation }, mainController: { LoomScreenHost() })
-        AudioPlayerUIHooks.shared.focusSearch(primary, "Boards of Canada")
-        XCTAssertEqual(fallbackShell.searches.count, 1)
-        XCTAssertEqual(fallbackShell.searches.first?.animated, true)
-        XCTAssertEqual(fallbackShell.searches.first?.text, "Boards of Canada")
-
-        AppHooks.install { nil }
-        AudioPlayerUIHooks.shared.focusSearch(primary, "Ignored")
-        XCTAssertEqual(primaryShell.searches.count, 1)
-        XCTAssertEqual(fallbackShell.searches.count, 1)
+        search(call, "Daft Punk")
+        playing.bindings = AccountContextBindings(rootNavigation: { [navigation] in navigation }, mainController: { LoomScreenHost() })
+        search(call, "Boards of Canada")
+        own.bindings = playing.bindings
+        search(call, "Ignored")
+        XCTAssertEqual(shells.map { $0.searches.map(\.text) }, [["Daft Punk"], ["Boards of Canada"]])
+        XCTAssertTrue(shells.allSatisfy { $0.searches.allSatisfy(\.animated) })
     }
 
     private func makeCustomEmojiFile(id: Int64, alt: String, pack: StickerPackReference?) -> TelegramMediaFile {

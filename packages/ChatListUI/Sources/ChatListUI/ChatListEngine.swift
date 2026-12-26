@@ -1,3 +1,4 @@
+import ChatModeTypes
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -8,8 +9,16 @@ extension TelegramEngine {
         getPeerView(peerId: id, postbox: account.postbox) |> map { $0.map { PeerEquatable($0) } }
     }
 
-    func chatListDownloads() -> Signal<[RenderedRecentDownloadItem], NoError> {
-        recentDownloadItems(postbox: account.postbox)
+    func protectingPreviews(of list: EngineChatList) -> Signal<EngineChatList, NoError> {
+        let pictured = list.items.flatMap(\.messages).filter { $0.media.contains { $0 is TelegramMediaImage || $0 is TelegramMediaFile } }
+        return copyProtectedChats(Set(pictured.map(\.id.peerId))) |> map { chats in
+            chats.isEmpty ? list : EngineChatList(items: list.items.map { item in
+                guard item.messages.contains(where: { chats.contains($0.id.peerId) }) else { return item }
+                return item.withUpdatedCommunitySummary(messages: item.messages.map { message in
+                    chats.contains(message.id.peerId) ? EngineMessage(message._asMessage().withUpdatedFlags(message.flags.union(.CopyProtected))) : message
+                }, readCounters: item.readCounters)
+            }, groupItems: list.groupItems, additionalItems: list.additionalItems, hasEarlier: list.hasEarlier, hasLater: list.hasLater, isLoading: list.isLoading)
+        }
     }
 
     func chatListForum(_ id: PeerId) -> Signal<PeerListState.ForumData?, NoError> {

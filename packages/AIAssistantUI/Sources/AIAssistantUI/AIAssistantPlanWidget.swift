@@ -1,6 +1,7 @@
 import Foundation
 import LocalAgent
 import LoomAssetClient
+import LoomCore
 
 enum AIAssistantPlanWidget {
     enum State: String {
@@ -21,18 +22,8 @@ enum AIAssistantPlanWidget {
         return AIAssistantRecord.Widget(html: html, width: 0, height: 0, data: data(plan, state: state))
     }
 
-    static func kicker(_ plan: AIAssistantPlan, state: State) -> String {
-        let steps = L.aiAssistant.planWidgetSteps(plan.steps.count)
-        switch state {
-        case .ready:
-            return steps + L.aiAssistant.planWidgetNothingChangesUntilYouRunIt
-        case .approved:
-            return steps + L.aiAssistant.planWidgetApproved
-        }
-    }
-
     static func data(_ plan: AIAssistantPlan, state: State) -> String {
-        let object: [String: Any] = ["v": 1, "state": state.rawValue, "title": plan.title, "steps": plan.steps, "note": plan.note, "kicker": kicker(plan, state: state)]
+        let object: [String: Any] = ["v": 1, "state": state.rawValue, "title": plan.title, "steps": plan.steps, "note": plan.note, "kicker": AIAssistantBuiltInCard.rule("planKicker", .int(plan.steps.count), .string(state.rawValue))?.asString ?? ""]
         let text = AIAssistantWidgetData.sortedJSON(object)
         if !plan.steps.isEmpty {
             remember(Card(plan: plan, state: state), for: text)
@@ -72,7 +63,7 @@ enum AIAssistantPlanWidget {
             var card: Card?
             var malformed = false
             do {
-                card = (try LoomAssetClient.shared.value(Data(text.utf8), operation: .json).foundationObject as? [String: Any]).flatMap(self.card(from:))
+                card = self.card(from: try LoomAssetClient.shared.value(Data(text.utf8), operation: .json).loomValue)
                 malformed = card == nil
             } catch LoomAssetClient.Failure.malformed {
                 malformed = true
@@ -94,10 +85,10 @@ enum AIAssistantPlanWidget {
         return nil
     }
 
-    static func card(from object: [String: Any]) -> Card? {
-        guard let state = (object["state"] as? String).flatMap(State.init), let steps = object["steps"] as? [String], !steps.isEmpty else {
-            return nil
-        }
-        return Card(plan: AIAssistantPlan(title: object["title"] as? String ?? AIAssistantPlan.defaultTitle, steps: steps, note: object["note"] as? String ?? ""), state: state)
+    static func card(from data: Value) -> Card? {
+        guard case let .record(object) = data, let state = object["state"]?.asString.flatMap(State.init), let list = object["steps"]?.asList, !list.isEmpty else { return nil }
+        let steps = list.compactMap(\.asString)
+        guard steps.count == list.count else { return nil }
+        return Card(plan: AIAssistantPlan(title: object["title"]?.asString ?? AIAssistantPlan.defaultTitle, steps: steps, note: object["note"]?.asString ?? ""), state: state)
     }
 }

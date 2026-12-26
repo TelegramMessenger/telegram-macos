@@ -11,7 +11,6 @@ import XCTest
 extension ChatHistoryMediaModeTests {
     func testForwardedAndRepliedLocationsKeepTheirHeadersInBubbleAndListMode() throws {
         try cardContext { _, peer, interaction in
-            TelegramUtilsHooks.install(.init(isLite: { _ in false }))
             let author = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3)), name: "Alice")
             let target = bubbleMessage(id: 5, flags: [.Incoming], peer: peer, author: peer, media: [])
             let forwards: [(String, MessageForwardInfo)] = [

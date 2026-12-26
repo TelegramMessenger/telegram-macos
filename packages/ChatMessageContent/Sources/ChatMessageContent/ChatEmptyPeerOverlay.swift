@@ -86,7 +86,7 @@ final class ChatEmptyPeerOverlay {
         }
         let art = item.managedBotColors.map { colors in
             func icon(_ name: TelegramThemeImage) -> Value {
-                let icon = TelegramThemeHooks.shared.image(name)
+                let icon = themeImage(name)
                 guard let image = icon.cgImage else { return .null }
                 return assetRecord(.image(image), key: name.rawValue, size: icon.size)
             }

@@ -1,3 +1,4 @@
+import TelegramMedia
 import ChatModeTypes
 import PeerInfoHeaderActions
 import Foundation; import PlatformServices
@@ -6,6 +7,7 @@ import ColorPalette
 import CurrencyFormat
 import HostedRows
 import ImageDecodeXPC
+import InAppSettings
 import InlineStickerLayer
 import InputDataUI
 import InputView
@@ -102,7 +104,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
     var headerProfile: PeerInfoHeaderProfileKey { .init(account: context.peerId, peer: peerView.peerId, thread: threadId) }
     private let badges: (left: Value, right: Value)
     var profileNameInteractions = TextViewInteractions()
-    var result: PeerStatusStringResult { didSet { if oldValue.title != result.title { profileNameInteractions = LinkHooks.shared.globalLinkExecutor() } } }
+    var result: PeerStatusStringResult { didSet { if oldValue.title != result.title { profileNameInteractions = LinkHooks.globalLinkExecutor() } } }
 
     var usesCompactDetachedHeader: Bool { model["detached"]?.isTruthy == true && scrollHost?.window?.isFullScreen != true && width < 650 }
     override var inset: PlatformEdgeInsets { usesCompactDetachedHeader ? PlatformEdgeInsets() : super.inset }
@@ -183,7 +185,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
                                   "group": .bool(peer.map { $0.isGroup || $0.isSupergroup || $0.isGigagroup } == true), "members": .int(Int((peerView.cachedData as? CachedChannelData)?.participantsSummary.memberCount ?? 0))]),
             "wallet": wallet, "external": .bool(context.isExternal), "emojiId": .bool(peer?.profileBackgroundEmojiId != nil), "background": .string(PeerInfoLoomRowsItem.hex(theme.colors.background)),
         ]
-        let model = PeerInfoStructure.record("headerRow", facts, environment: PeerInfoPresentationLocalization.shared)
+        let model = PeerInfoStructure.record("headerRow", facts, environment: LoomStrings.shared)
         (self.model, self.flags, self.palette) = (model, PeerInfoHeaderInk.record(model["flags"]), PeerInfoHeaderInk.record(model["palette"]))
         self.canExpandAvatar = self.flags["canExpandAvatar"]?.isTruthy == true
         let music = model["music"]?.asString
@@ -206,7 +208,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
             "right": badges.right, "left": badges.left, "legacy": .bool(viewType == .legacy),
             "navigation": .double(PeerInfoView<Context>.navigationHeight), "spacing": .double(PeerInfoView<Context>.profileSectionSpacing),
             "detachedSide": .double(12)
-        ], environment: PeerInfoPresentationLocalization.shared)
+        ], environment: LoomStrings.shared)
         headerActions = model["actions"]?.isTruthy == true ? peerInfoHeaderActions(
             arguments: arguments, peerView: peerView, peer: peer, threadId: threadId, usesProfileLayout: usesProfileLayout,
             profileBandWidth: profileBandWidth, colored: colorfulProfile, accent: PeerInfoLoomRowsItem.hex(PeerInfoHeaderInk.color(palette["accent"])),
@@ -224,13 +226,22 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
 
     func makeHeaderBinding(page: PeerInfoLoomPage) -> PeerInfoHeaderBindingHost { PeerInfoHeaderBinding<Context>(page: page) }
     func showStatusUnlocker() { if let peer { LoomScreens.present("premium.privacy_upsell", context: context, state: ["peerId": .string(String(peer.id.toInt64()))]) } }
-    func openNavigationTopics() { if let peer, isTopic { PeerInfoUIHooks.shared.openForum(peer.id, true, context) } }
+    func openNavigationTopics() { if let peer, isTopic { PeerInfoUIHooks.openForum(peer.id, true, context) } }
     func openWalletBalance(morphSource: (() -> LoomHost?)? = nil) { if #available(macOS 10.15, *), let peer { PeerInfoAppActions.showPeerBalanceObserved(context, peer, morphSource, analyticsContext: arguments.captureAnalyticsContext()) } }
     func openProfileMusic() {
         guard let profileSavedMusic, let musicFile, let peer = peer.flatMap(EnginePeer.init) else { return }
-        if let active = PeerInfoUIHooks.shared.activeProfileMusic(context, peer.id) {
-            PeerInfoUIHooks.shared.showProfileMusicPlayerList(context, peer, active.playing ?? musicFile, active.state, active.context)
-        } else { PeerInfoUIHooks.shared.startProfileMusic(context, peer, profileSavedMusic, musicFile, savedMusic) }
+        var file = musicFile
+        let player: APProfileSavedController
+        if let active = profileMusicPlayer(APController.current(context), peerId: peer.id, context) {
+            player = active
+            if case let .savedMusic(reference, _)? = active.currentSong?.entry { file = reference.media }
+        } else {
+            player = APProfileSavedController(context: context, peer: peer, profileMusicContext: profileSavedMusic, selectedFile: musicFile, baseRate: FastSettings.playingMusicRate, volume: FastSettings.volumeRate)
+            player.show()
+            player.start()
+        }
+        guard APController.current(context) === player else { return }
+        LoomScreens.present("audio.profileplayer", context: context, native: ["player": player, "profile": (peer, file)])
     }
     func openPeerStory() {
         guard let peerId = peer?.id else { return }

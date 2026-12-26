@@ -2,8 +2,7 @@
 #include "../service/CallsNativeThreads.hpp"
 #include "../audio/Service.hpp"
 #include "CallsMediaTransport.hpp"
-#include "modules/video_coding/include/video_error_codes.h"
-#include <cmath>
+#include "PictureSession.hpp"
 #include "Wire.hpp"
 #include "SurfacePool.hpp"
 #include "CallsFaultMarker.hpp"
@@ -32,9 +31,8 @@ struct Surface {
     ~Surface() { surfaceBytes.fetch_sub(size); }
 };
 
-class Session : public webrtc::DecodedImageCallback {
+class Session {
 public:
-    ~Session() { decoder_.reset(); }
     bool holdAudio(xpc_object_t request, xpc_object_t reply) { return audio_.hold(request, reply); }
     void process(xpc_object_t request, xpc_object_t reply) {
         std::atomic_store(&activeMarker_, std::shared_ptr<calls::FaultMarker>());
@@ -61,44 +59,22 @@ public:
         xpc_dictionary_set_bool(reply, "frame", false);
         xpc_dictionary_set_int64(reply, "status", WEBRTC_VIDEO_CODEC_ERROR);
         xpc_dictionary_set_uint64(reply, "pid", getpid());
-        size_t size = 0;
-        auto bytes = static_cast<const uint8_t *>(xpc_dictionary_get_data(request, "bytes", &size));
-        auto width = xpc_dictionary_get_uint64(request, "width");
-        auto height = xpc_dictionary_get_uint64(request, "height");
-        if (!bytes || size == 0 || size > maximumEncodedBytes || width > maximumDimension || height > maximumDimension || width * height > maximumPixels || surfaces_.outstanding() >= 6) return;
-        auto codec = xpc_dictionary_get_int64(request, "codec");
-        if (codec != webrtc::kVideoCodecVP8 && codec != webrtc::kVideoCodecVP9 && codec != webrtc::kVideoCodecAV1) return;
-        auto cores = xpc_dictionary_get_int64(request, "cores");
-        if (cores < 1 || cores > 8) return;
-        if (decoder_ && codec != codec_) return;
-        if (!decoder_) {
-            if (!xpc_dictionary_get_bool(request, "key")) return;
-            codec_ = static_cast<webrtc::VideoCodecType>(codec);
-            decoder_ = makeSoftwareDecoder(codec_);
-            webrtc::VideoDecoder::Settings settings;
-            settings.set_codec_type(codec_);
-            settings.set_number_of_cores(int(cores));
-            settings.set_max_render_resolution(webrtc::RenderResolution(3840, 2160));
-            settings.set_buffer_pool_size(6);
-            if (!decoder_ || !decoder_->Configure(settings)) { decoder_.reset(); return; }
-            decoder_->RegisterDecodeCompleteCallback(this);
-        }
-        webrtc::EncodedImage image;
-        image.SetEncodedData(webrtc::EncodedImageBuffer::Create(bytes, size));
-        image._encodedWidth = uint32_t(width);
-        image._encodedHeight = uint32_t(height);
-        image.SetRtpTimestamp(uint32_t(xpc_dictionary_get_uint64(request, "timestamp")));
-        image.ntp_time_ms_ = xpc_dictionary_get_int64(request, "ntp");
-        image.SetFrameType(xpc_dictionary_get_bool(request, "key") ? webrtc::VideoFrameType::kVideoFrameKey : webrtc::VideoFrameType::kVideoFrameDelta);
-        std::optional<webrtc::ColorSpace> color;
-        if (!getColor(request, color)) return;
-        image.SetColorSpace(color);
-        frame_.reset();
-        qp_.reset();
+        EncodedPicture picture;
+        picture.codec = xpc_dictionary_get_int64(request, "codec");
+        picture.cores = xpc_dictionary_get_int64(request, "cores");
+        picture.bytes = static_cast<const uint8_t *>(xpc_dictionary_get_data(request, "bytes", &picture.size));
+        picture.width = xpc_dictionary_get_uint64(request, "width");
+        picture.height = xpc_dictionary_get_uint64(request, "height");
+        picture.timestamp = uint32_t(xpc_dictionary_get_uint64(request, "timestamp"));
+        picture.ntp = xpc_dictionary_get_int64(request, "ntp");
+        picture.render = xpc_dictionary_get_int64(request, "render");
+        picture.isKey = xpc_dictionary_get_bool(request, "key");
+        picture.missesFrames = xpc_dictionary_get_bool(request, "missing");
+        if (surfaces_.outstanding() >= 6 || !getColor(request, picture.color)) return;
 #if CALLS_REMOTE_VIDEO_LAB
         auto decodeStart = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
 #endif
-        auto status = decoder_->Decode(image, xpc_dictionary_get_bool(request, "missing"), xpc_dictionary_get_int64(request, "render"));
+        auto status = pictures_.decode(picture);
 #if CALLS_REMOTE_VIDEO_LAB
         if (strcmp(op, "worker_crash") == 0 && faultDomain_->crashWorker()) {
             for (;;) pause();
@@ -106,10 +82,8 @@ public:
         auto surfaceStart = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
         xpc_dictionary_set_uint64(reply, "decode_ns", surfaceStart - decodeStart);
 #endif
-        if (status < 0) frame_.reset();
-        if (frame_) {
-            auto buffer = frame_->video_frame_buffer()->ToI420();
-            if (!buffer || buffer->width() <= 0 || buffer->height() <= 0 || buffer->width() > maximumDimension || buffer->height() > maximumDimension || int64_t(buffer->width()) * buffer->height() > maximumPixels) return;
+        if (auto frame = pictures_.frame()) {
+            auto buffer = &pictures_.planes();
             auto output = surfaces_.acquire(buffer->width(), buffer->height(), [&](int width, int height) -> std::unique_ptr<Surface> {
                 auto surface = std::make_unique<Surface>();
                 surface->value = media::I420Surface::create(width, height);
@@ -131,17 +105,17 @@ public:
             mach_port_deallocate(mach_task_self(), port);
             xpc_dictionary_set_uint64(reply, "width", buffer->width());
             xpc_dictionary_set_uint64(reply, "height", buffer->height());
-            xpc_dictionary_set_uint64(reply, "timestamp", frame_->rtp_timestamp());
-            xpc_dictionary_set_int64(reply, "time_us", frame_->timestamp_us());
-            xpc_dictionary_set_int64(reply, "qp", qp_ ? int(*qp_) : -1);
-            putColor(reply, frame_->color_space() ? &*frame_->color_space() : nullptr);
+            xpc_dictionary_set_uint64(reply, "timestamp", frame->rtp_timestamp());
+            xpc_dictionary_set_int64(reply, "time_us", frame->timestamp_us());
+            xpc_dictionary_set_int64(reply, "qp", pictures_.qp());
+            putColor(reply, frame->color_space() ? &*frame->color_space() : nullptr);
             xpc_dictionary_set_uint64(reply, "token", surfaces_.publish(std::move(output)));
             xpc_dictionary_set_bool(reply, "frame", true);
 #if CALLS_REMOTE_VIDEO_LAB
             xpc_dictionary_set_uint64(reply, "surface_allocations", allocations_);
 #endif
         }
-        frame_.reset();
+        pictures_.clear();
 #if CALLS_REMOTE_VIDEO_LAB
         xpc_dictionary_set_uint64(reply, "surface_ns", clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - surfaceStart);
 #endif
@@ -149,8 +123,6 @@ public:
         marker->complete();
         std::atomic_store(&activeMarker_, std::shared_ptr<calls::FaultMarker>());
     }
-    int32_t Decoded(webrtc::VideoFrame &frame) override { frame_ = frame; return 0; }
-    void Decoded(webrtc::VideoFrame &frame, std::optional<int32_t>, std::optional<uint8_t> qp) override { frame_ = frame; qp_ = qp; }
     std::atomic<uint64_t> started{0};
     uint64_t audioStartedAt() const { return audio_.startedAt(); }
     bool stopAudio() { return audio_.stop(); }
@@ -167,10 +139,7 @@ private:
     std::shared_ptr<calls::FaultMarker> activeMarker_;
     std::atomic<uint64_t> abandoned_{0};
     audio::ServiceSession audio_;
-    std::unique_ptr<webrtc::VideoDecoder> decoder_;
-    webrtc::VideoCodecType codec_ = webrtc::kVideoCodecGeneric;
-    std::optional<webrtc::VideoFrame> frame_;
-    std::optional<uint8_t> qp_;
+    PictureSession pictures_;
     SurfacePool<Surface> surfaces_;
     uint64_t allocations_ = 0;
 };

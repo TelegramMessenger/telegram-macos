@@ -69,14 +69,6 @@ private final class LoomDeveloperAssistantControl: LoomHostProvider {
     }
 }
 
-private final class LoomDeveloperFeedbackLocalization: LoomEnvironment {
-    func localized(_ key: String) -> String { translate(key: key, []) }
-
-    func formatted(_ key: String, _ args: [Value]) -> String? {
-        translate(key: key, args.map(\.text))
-    }
-}
-
 #if !canImport(Darwin)
 extension UndoManager: LoomUndoing {}
 #endif
@@ -105,7 +97,7 @@ final class LoomDeveloperWorkspace {
     let history: LoomDeveloperHistory
     private static let feedbackDocument = try? LoomScreenSource.bundled(id: "developer.workspace.feedback", bundle: .module).bundledDocument()
     private lazy var feedbackRuntime = Self.feedbackDocument.map {
-        LoomRuntime(document: $0, environment: LoomDeveloperFeedbackLocalization(), trust: .app)
+        LoomRuntime(document: $0, environment: LoomStrings.shared, trust: .app)
     }
     private var toast: Value = .null
     private var toastRevision = 0

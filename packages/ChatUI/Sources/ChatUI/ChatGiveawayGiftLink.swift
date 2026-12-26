@@ -15,7 +15,7 @@ enum ChatGiveawayGiftLink {
         
         if fromGiveaway {
             if let slug = slug {
-                ChatHistoryLink.execute(inapp: ChatHistoryLink.gift(link: "", slug: slug, context: context))
+                inAppLink.route(.gift(link: "", slug: slug), context).open()
             } else {
                 switch action.action {
                 case let .prizeStars(amount, _, boostPeerId, transactionId, giveawayMessageId):

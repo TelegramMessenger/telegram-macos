@@ -1,6 +1,5 @@
 import Foundation
 import ChatCore
-import ChatDrawnRows
 import LocalAnimations
 import LoomCore
 import Postbox

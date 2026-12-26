@@ -365,7 +365,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             }
         }))
     }
-    func togglePermissionsGeo() { PeerInfoUIHooks.shared.toggleWebAppLocationPermission(context, peerId) }
+    func togglePermissionsGeo() { PeerInfoUIHooks.toggleWebAppLocationPermission(context, peerId) }
 
     func toggleCopyProtection(_ enabled: Bool) {
         toggleCopyProtectionDisposable.set((context.engine.peers.toggleMessageCopyProtection(peerId: peerId, enabled: enabled) |> deliverOnMainQueue).start(next: { [weak self] result in
@@ -507,9 +507,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let peer = getPeerView(peerId: effectivePeerId, postbox: context.account.postbox) |> take(1) |> map {
             return $0?.id
         } |> filter { $0 != nil } |> map { $0! }
-        let call = peer |> mapToSignal {
-            PeerInfoUIHooks.shared.startPhoneCall(context, $0, isVideo)
-        } |> deliverOnMainQueue
+        let call = peer |> deliverOnMainQueue |> mapToSignal { id in Signal<Never, NoError> { _ in ChatNavigationHooks.startPhoneCall(context, id, isVideo) } }
         self.callDisposable.set(call.start())
     }
     
@@ -539,7 +537,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             let addSimple:()->Void = {
                 LoomAppUI.ask(L.confirm.addBotToGroup(values.source.displayTitle), for: context.window) { [weak self] answer in
                     guard answer.ok else { return }
-                    PeerInfoUIHooks.shared.addBotAsMember(context, values.dest, values.source, { [weak self] peerId in
+                    PeerInfoUIHooks.addBotAsMember(context, values.dest, values.source, { [weak self] peerId in
                         self?.peerChat(peerId, postId: nil)
                     }, { error in
                         LoomAppUI.info(error, for: context.window)
@@ -607,7 +605,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         confirmLockdownChatNavigation(context: context, peerId: peerId) { [weak self] in
             guard let self, let controller = (LoomScreens.controller("chat.screen", context: self.context, state: ["peerId": .int(Int(self.peerId.toInt64())), "additional": .bool(true)]) as? LoomScreenController) else { return }
             self.pushViewController(controller)
-            PeerInfoUIHooks.shared.openChatSearch(controller)
+            openChatSearch(controller)
         }
     }
 
@@ -996,7 +994,7 @@ struct UserInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
     }
 
     private static func peerLinkSpan<C: AccountContextProtocol>(_ title: String, peerId: PeerId, arguments: PeerInfoArguments<C>) -> LoomCoreTextBackend.Label.Span {
-        let link = ChatHistoryLink.peerInfo(link: "", peerId: peerId, action: nil, openChat: false, postId: nil, callback: { peerId, _, _, _ in arguments.peerInfo(peerId) })
+        let link = inAppLink.peerInfo(link: "", peerId: peerId, action: nil, openChat: false, postId: nil, callback: { peerId, _, _, _ in arguments.peerInfo(peerId) })
         var span = LoomCoreTextBackend.Label.Span(title, font: .normal(.text), color: (link == nil ? theme.colors.accent : presentation.colors.link).cgColor)
         span.linkValue = link
         return span
@@ -1029,7 +1027,7 @@ struct UserInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
             return footerItem(initialSize, color: contactEditTheme?.grayTextColor ?? theme.colors.listGrayText, link: link)
         case .caption:
             if let text = role["markdown"]?.asString {
-                return PeerInfoSectionTextItem.make(initialSize, stableId: sid, text: .markdown(text, linkHandler: { LinkHooks.shared.openExternalLink($0, false) }), viewType: viewType)
+                return PeerInfoSectionTextItem.make(initialSize, stableId: sid, text: .markdown(text, linkHandler: { LinkHooks.openExternalLink($0, false) }), viewType: viewType)
             }
             return viewType == .textTopItem ? PeerInfoSectionTextItem.make(initialSize, stableId: sid, text: .plain(editorTitle), viewType: viewType)
                 : PeerInfoSectionTextItem.make(initialSize, stableId: sid, text: editorTitle, viewType: viewType)
@@ -1093,7 +1091,7 @@ struct UserInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
                     items.append(ContextMenuItem.separator())
                 }
                 items.append(ContextMenuItem(disclaimer, handler: {
-                    LinkHooks.shared.openExternalLink("https://fragment.com", false)
+                    LinkHooks.openExternalLink("https://fragment.com", false)
                 }, itemImage: MenuAnimation.menu_show_info.rawValue, removeTail: false, overrideWidth: 200))
             }
             return TextAndLabelItem(initialSize, stableId: sid, label: editorTitle, copyMenuText: copyTitle, text: formatPhoneNumber(context: arguments.context, number: number), context: arguments.context, viewType: viewType, profileStyle: true, canCopy: canCopy, _copyToClipboard: {
@@ -1118,7 +1116,7 @@ struct UserInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
         case let .reportReaction(value): return actionItem(initialSize, arguments, action: { arguments.reportReaction(value) })
         case let .botProfileWidget(widget):
             guard let peer = arguments.peer as? TelegramUser,
-                  let row = PeerInfoUIHooks.shared.makeBotProfileWidgetRow(initialSize, sid, arguments.context, peer, widget, { peerId, toChat, postId, action in
+                  let row = PeerInfoUIHooks.makeBotProfileWidgetRow(initialSize, sid, arguments.context, peer, widget, { peerId, toChat, postId, action in
                       if toChat {
                           confirmLockdownChatNavigation(context: arguments.context, peerId: peerId) {
                               if let chat = (LoomScreens.controller("chat.screen", context: arguments.context, state: ["peerId": .int(Int(peerId.toInt64())), "additional": .bool(true)], native: ["focus": ChatFocusTarget(messageId: postId) as Any, "action": action as Any]) as? LoomScreenController) {
@@ -1218,7 +1216,7 @@ func userInfoEntries<Context: AccountContextProtocol>(view: PeerView, arguments:
         "starsBalance": .int(Int(stars?.currentBalance.amount.value ?? 0)), "tonBalance": ton.map { .string(formatCurrencyAmount($0.currentBalance.amount.value, currency: TON).prettyCurrencyNumberUsd) } ?? .null,
         "emoji": .bool(cached?.flags.contains(.botCanManageEmojiStatus) == true), "geo": webAppLocationAllowed.map(Value.bool) ?? .null,
         "mediaList": .bool(LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1), "showId": .bool(FastSettings.canViewPeerId)
-    ], environment: PeerInfoPresentationLocalization.shared)
+    ], environment: LoomStrings.shared)
 
     let agentRows = page["agentRows"]?.asList ?? []
     return Entry.entries(page, noteEntities: draft?.editingNotes?.entities ?? []) { key, role in

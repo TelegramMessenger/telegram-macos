@@ -9,19 +9,6 @@ import WinSDK
 @testable import HiddenChats
 @testable import HiddenSpace
 
-extension HiddenSpaceSlot: HiddenChatsSpaceSlot {
-}
-
-extension HiddenSpaceStore: HiddenChatsSpaceStore {
-    public func changePhrase(of slot: any HiddenChatsSpaceSlot, to phrase: String) throws -> any HiddenChatsSpaceSlot {
-        return try self.changePhrase(of: XCTUnwrap(slot as? HiddenSpaceSlot), to: phrase)
-    }
-
-    public func remove(_ slot: any HiddenChatsSpaceSlot) throws {
-        try self.remove(XCTUnwrap(slot as? HiddenSpaceSlot))
-    }
-}
-
 final class HiddenChatsDeleteSpaceTests: XCTestCase {
     private let phrase = "blue cat jumps"
     private let label = "hidden chats"

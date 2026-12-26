@@ -6,12 +6,7 @@ import LoomCore
 @testable import LoomUI
 import XCTest
 
-final class StarsEmitterPauseTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class StarsEmitterPauseTests: ChatUITestCase {
     func starChip() throws -> LoomView {
         LoomView(document: try LoomScreenSource.bundled(id: "chat.history.drawn.reaction-flight", bundle: ChatUIResources.bundle).bundledDocument(),
                  initialState: ["chips": [["id": "stars", "x": 5, "y": 5, "w": 58, "h": 28, "ix": 6, "iw": 20, "stars": true]]],

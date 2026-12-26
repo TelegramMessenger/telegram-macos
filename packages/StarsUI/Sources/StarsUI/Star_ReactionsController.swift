@@ -21,7 +21,7 @@ public final class PaidReactionTarget: LoomBoundLibrary {
         let message = arguments.native("message", as: Message.self).map { EngineMessage($0) }
         let live: (EnginePeer, [GroupCallMessagesContext.TopStarsItem], (Int) -> Void)? = arguments.native("live")
         guard let context = arguments.context, (message == nil) != (live == nil), let provider = context as? LoomUIContextProviding,
-              let environment = InputDataUIHooks.shared.loomEnvironment(arguments.native("presentation") ?? theme) else { return nil }
+              let environment = InputDataUIHooks.loomEnvironment(arguments.native("presentation") ?? theme) else { return nil }
         (self.context, self.environment) = (context, environment)
         images = LoomPeerAvatars.make(account: context.account, fallback: provider.loomImages, placeholderFont: { .avatar($0.width == 50 ? 18 : 13) })
         maximum = max(1, Int(context.appConfiguration.getGeneralValue("stars_paid_reaction_amount_max", orElse: 1)))

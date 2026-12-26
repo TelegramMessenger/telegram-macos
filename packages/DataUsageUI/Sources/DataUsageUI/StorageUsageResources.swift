@@ -14,19 +14,19 @@ enum StorageUsageResources {
         let image: LoomImage
         switch category {
         case .photos:
-            image = TelegramThemeHooks.shared.image(.iconSvgParticlePhotos)
+            image = themeImage(.iconSvgParticlePhotos)
         case .videos:
-            image = TelegramThemeHooks.shared.image(.iconSvgParticleVideos)
+            image = themeImage(.iconSvgParticleVideos)
         case .files:
-            image = TelegramThemeHooks.shared.image(.iconSvgParticleFiles)
+            image = themeImage(.iconSvgParticleFiles)
         case .music:
-            image = TelegramThemeHooks.shared.image(.iconSvgParticleMusic)
+            image = themeImage(.iconSvgParticleMusic)
         case .stickers:
             image = self.image("StorageParticleStickers")
         case .avatars:
             image = self.image("StorageParticleAvatars")
         case .other, .misc, .stories:
-            image = TelegramThemeHooks.shared.image(.iconSvgParticleOther)
+            image = themeImage(.iconSvgParticleOther)
         }
         return image.precomposed()
     }

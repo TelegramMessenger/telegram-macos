@@ -1,4 +1,4 @@
-import ChatDrawnRows
+import ChatCompactRows
 import InputDataUI
 import Localization
 import LoomCore
@@ -243,7 +243,7 @@ final class ChatLoomAvatar {
         ])])
         let flags: Value = .record([
             "premium": .bool(peer.isPremium), "video": .bool(peer.hasVideo),
-            "animationsLite": .bool(TelegramUtilsHooks.shared.isLite(.animations))
+            "animationsLite": .bool(isLite(.animations))
         ])
         let enabled = view.runtime.handle("deriveAvatarVideo", [flags]) && view.runtime.value(of: "avatarCanPlayVideo")?.isTruthy == true
         updateVideo(context: context, peer: peer, enabled: enabled)

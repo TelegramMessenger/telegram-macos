@@ -1,4 +1,4 @@
-import ChatDrawnRows
+import ChatCore; import ChatCompactRows
 import LoomCore
 import LoomUI
 import ChatHistoryModel
@@ -92,15 +92,15 @@ final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
 
     static func openAppUpdate() {
         #if APP_STORE
-        LinkHooks.shared.openExternalLink(itunesAppLink, false)
+        LinkHooks.openExternalLink(itunesAppLink, false)
         #else
-        ChatHistoryUIHooks.shared.checkForUpdates()
+        ChatHistoryUIHooks.checkForUpdates()
         #endif
     }
 
     static func updateLink(color: PlatformColor, font: LoomFont) -> ChatTextSpans {
         let title = L.chat.unsupportedUpdate
-        return ChatTextSpans(segments: [.init(title, link: LinkHooks.shared.callbackLink(title, { _ in openAppUpdate() }))], color: color, font: font)
+        return ChatTextSpans(segments: [.init(title, link: inAppLink.callback(title, { _ in openAppUpdate() }))], color: color, font: font)
     }
 
     override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
@@ -165,8 +165,8 @@ extension ChatCompactUnsupportedItem: HostedRowPreviewItem, ChatDrawnUnsupported
     func drawnAdmit(images: ChatLoomBubbleImages) -> ChatLoomTextBubble.Registered? {
         let pill = layout.pillRect(in: cardFrame)
         guard ChatLoomDrawnRecord.validRect(cardFrame), ChatLoomDrawnRecord.validRect(pill), cardFrame.contains(pill),
-              let background = TelegramThemeHooks.shared.image(.iconUnsupportedBackground).cgImage,
-              let foreground = TelegramThemeHooks.shared.image(.iconUnsupportedForeground).cgImage,
+              let background = themeImage(.iconUnsupportedBackground).cgImage,
+              let foreground = themeImage(.iconUnsupportedForeground).cgImage,
               let names = images.admit([background, foreground]) else { return nil }
         return .init(value: ["kind": "unsupported", "svc": true, "frame": ChatLoomDrawnRecord.rect(cardFrame), "card": warningCard,
                              "silhouette": .string(names[0]), "plane": .string(names[1])],

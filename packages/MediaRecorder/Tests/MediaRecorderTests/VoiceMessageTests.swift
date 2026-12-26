@@ -6,9 +6,8 @@ import XCTest
 @testable import MediaRecorder
 @testable import VoiceRecording
 
-final class VoiceMessageTests: XCTestCase {
+final class VoiceMessageTests: MediaRecorderTestCase {
     private var devices = HeadlessCaptureDevices()
-    private var paths: [String] = []
 
     override func setUp() {
         super.setUp()
@@ -18,31 +17,7 @@ final class VoiceMessageTests: XCTestCase {
 
     override func tearDown() {
         Platform.install(Platform.headless())
-        for path in paths { try? FileManager.default.removeItem(atPath: path) }
-        paths = []
         super.tearDown()
-    }
-
-    private func temporaryPath() -> String {
-        let path = NSTemporaryDirectory() + "voice-message-\(UUID().uuidString).ogg"
-        paths.append(path)
-        return path
-    }
-
-    private func first<T>(_ signal: Signal<T, NoError>) -> T {
-        var result: T?
-        let done = expectation(description: "signal")
-        let disposable = signal.start(next: { result = $0 }, completed: { done.fulfill() })
-        wait(for: [done], timeout: 30)
-        disposable.dispose()
-        return result!
-    }
-
-    private func started(_ path: String) -> ManagedAudioRecorder {
-        let recorder = ManagedAudioRecorder(liveUploading: nil, path: path)
-        recorder.start()
-        _ = first(recorder.previewData())
-        return recorder
     }
 
     private func samples(in path: String) throws -> [Int16] {

@@ -127,6 +127,8 @@ class Program:
         waiting = list(self.pages)
         while waiting:
             done = self.start(waiting[:PRESSES] if "click" in waiting[0] else waiting)
+            if done == 0:
+                sys.exit(f"The program made no page progress before {waiting[0]['id']}.")
             waiting = waiting[done:]
         return self
 
@@ -147,6 +149,10 @@ class Program:
                 process.kill()
                 process.wait()
 
+    def resume(self, what, page, opened, early):
+        print("\n".join([f"The program {what} after {page['id']} had closed, the next one goes on from there:", *early[-20:]]), file=sys.stderr, flush=True)
+        return opened
+
     def follow(self, process, lines, pages):
         opened, page, early = 0, None, []
         deadline = time.monotonic() + STARTUP
@@ -157,15 +163,24 @@ class Program:
                     raise queue.Empty
                 line = lines.get(timeout=remaining)
             except queue.Empty:
-                if not page:
-                    sys.exit("The program didn't get to the first page:\n" + "\n".join(early[-20:]))
-                page["end"] = "hangs"
-                return opened
+                if page:
+                    page["end"] = "hangs"
+                    return opened
+                if 0 < opened < len(pages):
+                    return self.resume("stopped answering", pages[opened - 1], opened, early)
+                expected = "page-end" if opened else "the first page"
+                sys.exit(f"The program didn't get to {expected}:\n" + "\n".join(early[-20:]))
             if line is None:
-                if not page:
-                    sys.exit(f"The program ended with {process.wait()} between two pages:\n" + "\n".join(early[-20:]))
-                page["end"] = "crashes"
-                return opened
+                if page:
+                    page["end"] = "crashes"
+                    return opened
+                if 0 < opened < len(pages):
+                    return self.resume("ended", pages[opened - 1], opened, early)
+                try:
+                    status = process.wait(timeout=max(0, deadline - time.monotonic()))
+                except subprocess.TimeoutExpired:
+                    sys.exit("The program closed its output without exiting:\n" + "\n".join(early[-20:]))
+                sys.exit(f"The program ended with {status} between two pages:\n" + "\n".join(early[-20:]))
             mark = MARK.match(line.strip())
             if not mark:
                 (page["log"] if page else early).append(clean(line.replace(self.folder or "\0", "…")))
@@ -176,8 +191,11 @@ class Program:
                 key = (mark[2], *pages[opened]["click"]) if pages and "click" in pages[opened] else mark[2]
                 page = self.results[key] = {"end": "opened", "log": [], "actions": set()}
                 opened += 1
-            elif mark[1] == "refused":
-                page["end"], page = "refused", None
+            elif mark[1] in ("refused", "closed"):
+                if mark[1] == "refused":
+                    page["end"] = "refused"
+                page = None
+                deadline = time.monotonic() + self.limit
             elif mark[1] == "press" and page:
                 page["actions"].clear()
                 page["log"].clear()
@@ -188,8 +206,6 @@ class Program:
                 page.update(json.loads(mark[2]))
             elif mark[1] == "action" and page:
                 page["actions"].add(mark[2])
-            elif mark[1] == "closed":
-                page = None
             elif mark[1] == "end":
                 return opened
 

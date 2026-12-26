@@ -46,7 +46,7 @@ extension ChatServiceContent {
                 composer.detectBoldColorInString(with: .medium(theme.fontSize))
             }
             if plan?["linkReceipt"]?.isTruthy == true, let media = invoice, let peer = invoicePeer {
-                composer.add(link:LinkHooks.shared.callbackLink("", { _ in
+                composer.add(link:inAppLink.callback("", { _ in
                     if currency == XTR {
                         _ = withLoomSpinner(context.engine.payments.requestBotPaymentReceipt(messageId: message.id), progress: LoomSpinnerBinding.current, window: context.window).startStandalone(next: { receipt in
                             if let transactionId = receipt.transactionId {
@@ -96,7 +96,7 @@ extension ChatServiceContent {
             let messageId: MessageId? = message.replyAttribute?.messageId
             
             if let messageId = messageId {
-                composer.add(link: LinkHooks.shared.callbackLink("", { [weak chatInteraction] _ in
+                composer.add(link: inAppLink.callback("", { [weak chatInteraction] _ in
                     chatInteraction?.focusMessageId(nil, .init(messageId: messageId, string: nil), .CenterEmpty)
                 }), for: composer.range, color: grayTextColor)
             }
@@ -114,7 +114,7 @@ extension ChatServiceContent {
             
             if let peer = message.author {
                 let transaction = StarsContext.State.Transaction(flags: [.isRefund], id: transactionId, count: .init(amount: .init(value: totalAmount, nanos: 0), currency: .stars), date: message.timestamp, peer: .peer(.init(peer)), title: nil, description: nil, photo: nil, transactionDate: nil, transactionUrl: nil, paidMessageId: nil, giveawayMessageId: nil, media: [], subscriptionPeriod: nil, starGift: nil, floodskipNumber: nil, starrefCommissionPermille: nil, starrefPeerId: nil, starrefAmount: nil, paidMessageCount: nil, premiumGiftMonths: nil, adsProceedsFromDate: nil, adsProceedsToDate: nil)
-                let link = LinkHooks.shared.callbackLink("", { _ in
+                let link = inAppLink.callback("", { _ in
                     if let modal = LoomScreens.modal("stars.transaction", context: context, state: ["fromPeerId": .string(String(context.peerId.toInt64()))], native: ["peer": EnginePeer(peer), "transaction": transaction]) {
                         LoomScreens.present(modal, for: context.window)
                     }
@@ -164,7 +164,7 @@ extension ChatServiceContent {
             composer.append(string: text, color: grayTextColor, font: .normal(theme.fontSize))
             if let start = plan?["start"]?.asInt, let length = plan?["length"]?.asInt, length > 0 {
                 let range = NSRange(location: start, length: length)
-                let link = ChatHistoryLink.peerInfo(link: "", peerId: message.id.peerId, action: nil, openChat: false, postId: nil, callback: chatInteraction.openInfo)
+                let link = inAppLink.peerInfo(link: "", peerId: message.id.peerId, action: nil, openChat: false, postId: nil, callback: chatInteraction.openInfo)
                 composer.add(link: link, for: range, color: grayTextColor)
                 composer.setFont(LoomFont.medium(theme.fontSize), range: range)
             }

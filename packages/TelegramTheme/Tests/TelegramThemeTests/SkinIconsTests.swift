@@ -28,22 +28,9 @@ final class SkinIconsTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        #if canImport(AppKit)
-        let dot = LoomRaster.image(in: CGSize(width: 20, height: 20).bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { [size = CGSize(width: 20, height: 20)] context in
-            context.clear(size.bounds)
-            context.setFillColor(CGColor(gray: 0, alpha: 1))
-            context.fill(CGRect(x: 9, y: 9, width: 2, height: 2))
-        })!
-        let placeholder = NSImage(cgImage: dot, size: NSSize(width: 20, height: 20))
-        let picture = { LoomImage(placeholder) }
-        #else
-        var drawing = LoomPictureDrawing(size: CGSize(width: 20, height: 20), space: deviceColorSpace)
-        drawing.fill(CGRect(x: 9, y: 9, width: 2, height: 2), PlatformColor.black.cgColor)
-        let dot = drawing.image()!
-        let picture = { LoomImage(dot, size: CGSize(width: 20, height: 20)) }
+        #if !canImport(AppKit)
         LoomPictureBackends.current = ThemeInkBackend(tracesPictures: true)
         #endif
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in picture() }, liteMode: { .standart }))
     }
 
     override func tearDown() {
@@ -112,17 +99,17 @@ final class SkinIconsTests: XCTestCase {
         let skinned = try XCTUnwrap(icons.image(named: "Icon_SearchField"))
         XCTAssertEqual(TelegramVectorIcons.image(named: "Icon_SearchField"), skinned)
         XCTAssertEqual(TelegramVectorIcons.named("Icon_SearchField"), skinned)
-        XCTAssertEqual(TelegramThemeHooks.shared.image(.iconSearchField), skinned)
+        XCTAssertEqual(themeImage(.iconSearchField), skinned)
         XCTAssertNotEqual(TelegramVectorIcons.bundledNamed("Icon_SearchField"), skinned)
         TelegramVectorIcons.bundled {
             XCTAssertNil(TelegramVectorIcons.activeSkin)
-            XCTAssertNotEqual(TelegramThemeHooks.shared.image(.iconSearchField), skinned)
+            XCTAssertNotEqual(themeImage(.iconSearchField), skinned)
             XCTAssertNil(TelegramVectorIcons.skinImage(named: "Icon_SearchField"))
             TelegramVectorIcons.bundled { XCTAssertNil(TelegramVectorIcons.activeSkin) }
             XCTAssertNil(TelegramVectorIcons.activeSkin)
         }
         XCTAssertTrue(TelegramVectorIcons.activeSkin === icons)
-        XCTAssertNotEqual(TelegramThemeHooks.shared.image(.iconSearchClear), skinned)
+        XCTAssertNotEqual(themeImage(.iconSearchClear), skinned)
         let other = DispatchQueue(label: "skin-icons-test")
         other.sync { XCTAssertTrue(TelegramVectorIcons.activeSkin === icons) }
     }

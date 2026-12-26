@@ -81,7 +81,7 @@ extension TelegramChatColors {
         return author.backgroundEmojiId
     }
     
-    private static let quoteBaseImage = TelegramThemeHooks.shared.image(.iconQuote)
+    private static let quoteBaseImage = themeImage(.iconQuote)
 
     private func replyQuote(_ message: Message?, context: any AccountContextProtocol, app: TelegramPresentationTheme, incoming: Bool, bubbled: Bool, hasBubble: Bool) -> LoomPixelImage {
         if !app.colors.parent.isMonochrome, incoming || !bubbled, let nameColor = replyAuthor(message)?.namePeerColor {

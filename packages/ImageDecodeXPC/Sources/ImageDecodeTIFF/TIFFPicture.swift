@@ -369,8 +369,8 @@ public struct TIFFPicture: RowPicture {
             if let grayProfile, blend == .associated {
                 colors = .profile(grayProfile)
             } else {
-                let tones = grayProfile.map { profile in (0 ..< levels).map { profile.gray($0) } } ?? scale
-                colors = .table((model == .white && (samples == 1 || compression == .jpeg) ? tones.reversed() : tones).map { SIMD3(repeating: $0) })
+                let tones = grayProfile.map { profile in (0 ..< levels).map { profile.grayColor($0) } } ?? scale.map { SIMD3(repeating: $0) }
+                colors = .table(model == .white && (samples == 1 || compression == .jpeg) ? tones.reversed() : tones)
             }
         case .palette:
             guard let map = directory.values(.colorMap, atMost: 3 * levels, in: file), map.count == 3 * levels, map.allSatisfy({ $0 <= 65535 }) else { return nil }

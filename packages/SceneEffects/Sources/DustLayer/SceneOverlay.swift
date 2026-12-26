@@ -4,22 +4,6 @@ import LoomUI
 import TelegramTheme
 import PlatformServices
 
-final class SceneSnapshots: LoomImageSource {
-    private(set) var images: [String: LoomPixelImage] = [:]
-
-    subscript(name: String) -> LoomPixelImage? {
-        get { images[name] }
-        set { images[name] = newValue }
-    }
-
-    func handles(_ name: String) -> Bool { images[name] != nil }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        update(images[name], false)
-        return nil
-    }
-}
-
 enum AppleChip {
     static let generation: Int = {
         #if arch(arm64) && canImport(Darwin)
@@ -39,14 +23,16 @@ enum AppleChip {
 
 enum SceneOverlay {
     static var isAvailable: Bool {
-        #if arch(arm64) || !canImport(Darwin)
+        #if !canImport(Darwin)
+        return !Platform.current.accessibility.reduceMotion && LoomShaders.isAvailable && !LoomView.input.reducesTransparency
+        #elseif arch(arm64)
         return !Platform.current.accessibility.reduceMotion && LoomShaders.isAvailable
         #else
         return false
         #endif
     }
 
-    static func host(_ id: String, state: [String: Value], in content: PlatformHost, scale: CGFloat, images: SceneSnapshots) -> LoomLayerHost? {
+    static func host(_ id: String, state: [String: Value], in content: PlatformHost, scale: CGFloat, images: LoomImageSource) -> LoomLayerHost? {
         guard let document = LoomArtwork.document(id, bundle: .module) else { return nil }
         let host = LoomArtwork.host(id, document: document, state: state, size: content.bounds.size, scale: scale, images: images)
         host.layer.zPosition = 10_000

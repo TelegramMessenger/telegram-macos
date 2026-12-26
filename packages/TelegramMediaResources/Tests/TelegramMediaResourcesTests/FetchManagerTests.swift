@@ -75,6 +75,20 @@ final class FetchManagerTests: XCTestCase {
         }
     }
 
+    func testFailedFullDownloadAfterUpgradingActivePartialDownload() throws {
+        try withDownloads { downloads in
+            let partial = downloads.start(file: 1, message: 1, userInitiated: false, ranges: IndexSet(integersIn: 0 ..< 1024))
+            XCTAssertTrue(waitUntil { downloads.requested == [1] })
+            let top = downloads.start(file: 2, message: 2)
+            XCTAssertTrue(waitUntil { downloads.requested == [1, 2] })
+            let full = downloads.start(file: 1, message: 1)
+            XCTAssertTrue(waitUntil { downloads.requested == [1, 2, 1] })
+            downloads.fail(2)
+            XCTAssertTrue(waitUntil { downloads.queued == [2] && partial.status == .Remote(progress: 0) && full.status == .Remote(progress: 0) })
+            XCTAssertEqual(top.status, .Fetching(isActive: true, progress: 0))
+        }
+    }
+
     func testFinishedAndCancelledDownloadsLetTheNextOneStart() throws {
         try withDownloads { downloads in
             let first = downloads.start(file: 1, message: 1)
@@ -247,11 +261,11 @@ private final class Downloads {
 
     private func id(_ message: Int32) -> MessageId { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: message) }
 
-    func start(file: Int64, message: Int32, userInitiated: Bool = true) -> Row {
+    func start(file: Int64, message: Int32, userInitiated: Bool = true, ranges: IndexSet = IndexSet(integersIn: 0 ..< Int(Int32.max))) -> Row {
         let media = makeTestFile(id: file)
         let user = TelegramUser(id: peerId, accessHash: nil, firstName: "Test", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         let reference = AnyMediaReference.message(message: MessageReference(peer: user, author: nil, id: id(message), timestamp: 1, incoming: true, secret: false, threadId: nil), media: media)
-        let row = Row(fetch: manager.interactivelyFetched(category: .file, location: .chat(peerId), locationKey: .messageId(id(message)), mediaReference: reference, resourceReference: reference.resourceReference(media.resource), ranges: IndexSet(integersIn: 0 ..< Int(Int32.max)), statsCategory: .file, elevatedPriority: false, userInitiated: userInitiated).start())
+        let row = Row(fetch: manager.interactivelyFetched(category: .file, location: .chat(peerId), locationKey: .messageId(id(message)), mediaReference: reference, resourceReference: reference.resourceReference(media.resource), ranges: ranges, statsCategory: .file, elevatedPriority: false, userInitiated: userInitiated).start())
         row.observation.set(manager.fetchStatus(category: .file, location: .chat(peerId), locationKey: .messageId(id(message)), resource: media.resource).start(next: { [weak row] in row?.status = $0 }))
         return row
     }

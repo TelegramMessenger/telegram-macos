@@ -13,14 +13,12 @@ import Colors; import FoundationUtils
 import LoomAppKit
 #endif
 import InputView
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 @testable import ChatUI
 import LoomCompiler
 
-final class ChatLoomTextBubbleTests: XCTestCase {
+final class ChatLoomTextBubbleTests: ChatUITestCase {
     private final class LinkValue: NSObject {}
-
-    override func setUp() { super.setUp(); UITestBootstrap.install() }
 
     func text(_ string: String, width: CGFloat = 200, extra: [NSAttributedString.Key: Any] = [:]) -> TelegramTextLayout {
         var attrs: [NSAttributedString.Key: Any] = [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: PlatformColor.black.textValue]

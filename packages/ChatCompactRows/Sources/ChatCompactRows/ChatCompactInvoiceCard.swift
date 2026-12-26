@@ -1,6 +1,5 @@
 import PlatformServices
 import ChatCore
-import ChatDrawnRows
 import CurrencyFormat
 import Postbox
 import TelegramCore
@@ -71,10 +70,10 @@ public struct ChatCompactInvoiceCard {
         if !media.description.isEmpty {
             segments += [.init("\n", font: .normal(.text)), .init(media.description, font: .normal(.text))]
         }
-        let linked = ChatTextSpans.linking(segments, links: ChatHistoryLink.linkValues(in: segments.map(\.text).joined(), type: [.Url], context: interaction.interactionContext),
+        let linked = ChatTextSpans.linking(segments, links: linkValues(in: segments.map(\.text).joined(), type: [.Url], context: interaction.interactionContext),
                                            color: linkColor)
         let text = ChatTextSpans(segments: linked, color: textColor, font: .normal(.text))
-        let interactions: TextViewInteractions = LinkHooks.shared.globalLinkExecutor()
+        let interactions: TextViewInteractions = LinkHooks.globalLinkExecutor()
         return Source(message: message, media: media, text: text, interactions: interactions,
                       photoSize: media.photo.flatMap(photoSize))
     }

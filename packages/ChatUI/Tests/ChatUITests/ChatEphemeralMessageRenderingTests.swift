@@ -4,17 +4,12 @@ import Postbox
 import TelegramCore
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import XCTest
-@testable import ChatDrawnRows
+@testable import ChatCompactRows
 @testable import ChatUI
 
-final class ChatEphemeralMessageRenderingTests: XCTestCase {
+final class ChatEphemeralMessageRenderingTests: ChatUITestCase {
     private let ownId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(11))
     private let botId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(12))
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
 
     private func message(namespace: MessageId.Namespace, incoming: Bool = false, text: String = "Private message", attributes: [MessageAttribute] = [], associated: Message? = nil) -> Message {
         let bot = makeChatTestUser(id: botId, firstName: "Helper", username: "helper_bot", botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil))

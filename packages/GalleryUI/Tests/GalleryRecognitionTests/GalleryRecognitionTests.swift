@@ -39,7 +39,6 @@ final class GalleryRecognitionTests: XCTestCase {
     #endif
 
     private static let installsTheme: Void = {
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(size: CGSize(width: 16, height: 16)) }, liteMode: { .standart }))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper()), animated: false)
     }()
 
