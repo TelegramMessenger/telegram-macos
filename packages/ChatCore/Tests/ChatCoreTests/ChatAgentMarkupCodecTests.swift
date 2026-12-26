@@ -1,5 +1,5 @@
 import XCTest
-@testable import ChatUI
+@testable import ChatCore
 
 final class ChatAgentMarkupCodecTests: XCTestCase {
     func testTagsRoundTripAndFollowARewrite() {

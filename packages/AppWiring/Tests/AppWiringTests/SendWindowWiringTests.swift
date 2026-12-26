@@ -20,9 +20,17 @@ final class SendWindowWiringTests: WiringTestCase {
 
     func testTheSendWindowOpensForAChatAndHasItsEmoji() throws {
         let context = try start(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
-        XCTAssertNotNil(PreviewSenderChatHooks.shared.makeChatSession(chat))
         XCTAssertNotNil(LoomScreens.modal("media.preview_sender", context: context, native: ["interaction": chat]))
         XCTAssertNotNil(AppActions.perform(.previewSenderMakeEmojies, context, theme) ?? nil)
+    }
+
+    func testTheSendWindowTakesTheTextOfTheChatAndGivesItBack() throws {
+        let context = try start(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
+        _ = chat.appendText("caption")
+        let composer = try XCTUnwrap(AttachmentComposer(LoomScreenArguments(account: context, native: ["interaction": chat])))
+        XCTAssertEqual(chat.presentation.effectiveInput.inputText, "")
+        composer.close()
+        XCTAssertEqual(chat.presentation.effectiveInput.inputText, "caption")
     }
 
     func testThePhotoEditorIsConnectedAndHasItsStickers() throws {

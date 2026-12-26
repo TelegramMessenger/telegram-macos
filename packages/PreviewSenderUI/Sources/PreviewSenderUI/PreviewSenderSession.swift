@@ -3,6 +3,8 @@ import FoundationUtils
 import AppAnalytics
 import ChatCore
 import ChatHistoryModel
+import ChatInputPanel
+import ChatMessageContent
 import ColorPalette
 import Foundation
 import ImageDecodeXPC
@@ -23,6 +25,7 @@ import SwiftSignalKit
 import Colors
 import TelegramContext
 import TelegramCore
+import TelegramHelpers
 import TelegramMediaResources
 import TelegramMediaImages
 import TelegramMedia
@@ -291,6 +294,8 @@ final class PreviewSenderCaptionControl: LoomHostProvider {
 }
 
 final class PreviewSenderArchiveReadiness {
+    private let archive: (LocalFileArchiveMediaResource) -> Signal<PreviewSenderArchiveState, NoError>
+    private let remove: (LocalFileArchiveMediaResource) -> Void
     private let disposable = MetaDisposable()
     private var states: [MediaResourceId: PreviewSenderArchiveState] = [:]
     private var observed: (resources: [LocalFileArchiveMediaResource], files: [URL]) = ([], [])
@@ -298,12 +303,28 @@ final class PreviewSenderArchiveReadiness {
     private(set) var isRetrying = false
     var retryFinished: () -> Void = {}
 
+    init(archive: @escaping (LocalFileArchiveMediaResource) -> Signal<PreviewSenderArchiveState, NoError> = PreviewSenderArchiveReadiness.pack,
+         remove: @escaping (LocalFileArchiveMediaResource) -> Void = { archiver.remove(.resource($0)) }) {
+        (self.archive, self.remove) = (archive, remove)
+    }
+
+    private static func pack(_ resource: LocalFileArchiveMediaResource) -> Signal<PreviewSenderArchiveState, NoError> {
+        archiver.archive(.resource(resource), startIfNeeded: true) |> map { status in
+            switch status {
+            case .waiting, .none: return .waiting
+            case let .fail(error): return error == .sizeLimit ? .tooLarge : .failed
+            case .progress: return .packing
+            case .done: return .ready
+            }
+        }
+    }
+
     func observe(_ resources: [LocalFileArchiveMediaResource], files: [URL] = []) {
         let ids = resources.map { $0.id }
         if ids != observed.resources.map({ $0.id }) || files != observed.files { (isFailureShown, isRetrying) = (false, false) }
         observed = (resources, files)
         let rendered = combineLatest(files.compactMap { PendingVideoRenders.shared.result(for: $0.path) }) |> deliverOnPrepareQueue
-        disposable.set((rendered |> mapToSignal { _ in
+        disposable.set((rendered |> mapToSignal { [archive] _ in
             combineLatest(resources.map { resource -> Signal<PreviewSenderArchiveState, NoError> in
                 let manager = FileManager.default
                 let copied = (try? manager.contentsOfDirectory(atPath: resource.path).count) ?? 0
@@ -317,7 +338,7 @@ final class PreviewSenderArchiveReadiness {
                         }
                     }) != nil else { return .single(.failed) }
                 }
-                return PreviewSenderChatHooks.shared.archiveResourceReady(resource)
+                return archive(resource)
             })
         } |> deliverOnMainQueue).start(next: { [weak self] statuses in
             guard let self else { return }
@@ -337,7 +358,7 @@ final class PreviewSenderArchiveReadiness {
     func retry() -> Bool {
         guard isFailureShown else { return isRetrying }
         (isFailureShown, isRetrying) = (false, true)
-        for resource in observed.resources where [.failed, .tooLarge].contains(state(resource.id)) { PreviewSenderChatHooks.shared.removeArchiveResource(resource) }
+        for resource in observed.resources where [.failed, .tooLarge].contains(state(resource.id)) { remove(resource) }
         states.removeAll()
         observe(observed.resources, files: observed.files)
         return true
@@ -357,7 +378,11 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
     fileprivate var filePath: ((TelegramMediaFile) -> Signal<String, NoError>)?
     fileprivate var logImageEdit: (() -> Void)?
     let context: any AccountContextProtocol
-    let chatSession: any PreviewSenderChatSession
+    let chat: ChatInteraction
+    let draft: ChatInteraction
+    private let suggestions: InputContextHelper?
+    private let suggestionQuery = ChatContextQuerySubscription()
+    private var suggestionResult: ChatPresentationInputQueryResult?
     let resolvedTheme: TelegramPresentationTheme
     let analyticsContext: AnalyticsContext
     private(set) var appFile: TelegramMediaFile?
@@ -384,7 +409,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
     private let disposable = MetaDisposable()
     private let presentationDisposables = DisposableSet()
     private let pasteDisposable = MetaDisposable()
-    private let richTextImportDisposable: any PreviewSenderDocumentPasteCoordinator = PreviewSenderChatHooks.shared.makeDocumentPasteCoordinator()
+    private let richTextImportDisposable = ChatDocumentPasteCoordinator()
     private let inputSwapDisposable = MetaDisposable()
     let storyAttachment: Bool
     private let chatComposer: Bool
@@ -471,7 +496,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
     init(
         urls: [URL],
         appFile: TelegramMediaFile?,
-        chatSession: any PreviewSenderChatSession,
+        chat: ChatInteraction,
         asMedia: Bool,
         caption: ChatTextInputState?,
         presentation: TelegramPresentationTheme?,
@@ -479,13 +504,15 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         storyAttachment: Bool = false,
         chatComposer: Bool = false
     ) {
-        let resolvedAnalytics = chatSession.captureAnalyticsContext(inherited: analyticsContext)
+        let resolvedAnalytics = chat.captureAnalyticsContext(inherited: analyticsContext ?? chat.captureAnalyticsContext())
         let analyticsPresentation = resolvedAnalytics.beginPresentation()
         defer { analyticsPresentation.end() }
 
-        let context = chatSession.context
+        let context = chat.context
         self.context = context
-        self.chatSession = chatSession
+        self.chat = chat
+        draft = ChatInteraction(chatLocation: chat.chatLocation, context: context)
+        suggestions = (draft as? any InputContextInteraction).map { InputContextHelper(chatInteraction: $0) }
         self.resolvedTheme = presentation ?? theme
         self.analyticsContext = resolvedAnalytics
         self.storyAttachment = storyAttachment
@@ -498,7 +525,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         let captionSize = CGSize(width: 202, height: 34)
         self.textView = InputEditingSession(size: captionSize)
 
-        self.chatSession.setInheritedAnalyticsContext(resolvedAnalytics)
+        draft.inheritedAnalyticsContext = resolvedAnalytics
         self.emoji?.analyticsContext = resolvedAnalytics
         configureTextView()
         configureContextInteraction()
@@ -517,7 +544,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         senderOptionsDisposable.dispose()
         archiveReadiness.dispose()
         inputSwapDisposable.dispose()
-        chatSession.disposeContextQuery()
+        suggestionQuery.cancel()
         mediaPreparationQueues.forEach { $0.cancelAllOperations(); $0.isSuspended = false }
         if !sent {
             for url in editedVideos.keys {
@@ -649,10 +676,10 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         textView.interactions.max_height = 180
         textView.interactions.min_height = 40
         textView.context = context
-        textView.isSecretChat = chatSession.peerId.namespace == Namespaces.Peer.SecretChat || chatSession.isSecretChat
+        textView.isSecretChat = chat.peerId.namespace == Namespaces.Peer.SecretChat || isSecretChat
         textView.analyticsContextProvider = { [weak self] in
             guard let self else { return Analytics.shared.unresolvedContext() }
-            return self.chatSession.captureAnalyticsContext(inherited: self.analyticsContext)
+            return self.chat.captureAnalyticsContext(inherited: self.analyticsContext)
         }
         textView.interactions.inputDidUpdate = { [weak self] state in
             self?.handleCaptionUpdated(state)
@@ -670,38 +697,48 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         if let caption {
             textView.set(caption)
         } else {
-            let input = chatSession.inputState
-            let messageEffect = chatSession.chatMessageEffect
+            let input = chat.presentation.interfaceState.inputState
             temporaryInputState = input
-            chatSession.setContextMessageEffect(messageEffect)
+            setMessageEffect(chat.presentation.interfaceState.messageEffect)
             textView.set(input)
-            chatSession.clearChatInputAndEffect()
+            chat.setSendWindowText { [weak draft] in draft?.presentation.effectiveInput }
+            chat.update {
+                $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState()).withUpdatedMessageEffect(nil) }
+            }
         }
         initialCaptionState = textView.inputTextState.textInputState().withUpdatedRange(0..<0)
         textView.placeholder = L.previewSender.commentPlaceholder
         recomputeComposerHeight()
     }
 
+    private var isSecretChat: Bool { chat.peer?.isSecretChat == true }
+    fileprivate var messageEffect: ChatInterfaceMessageEffect? { draft.presentation.interfaceState.messageEffect }
+
+    private func setMessageEffect(_ effect: ChatInterfaceMessageEffect?) {
+        draft.update { $0.updatedInterfaceState { $0.withUpdatedMessageEffect(effect) } }
+    }
+
     private func configureContextInteraction() {
-        chatSession.setContextMovePeerToInput { [weak self] peer in
+        draft.movePeerToInput = { [weak self] peer in
             guard let self else { return }
-            let textInputState = self.textView.inputTextState.textInputState()
-            self.chatSession.replaceContextMention(peer: peer, in: textInputState)
+            let input = self.textView.inputTextState.textInputState(), state = self.draft.presentation.state
+            let mention = state == .normal || state == .editing ? input.replacingMention(with: peer) : nil
+            self.draft.update { $0.withUpdatedEffectiveInputState(mention ?? input) }
         }
 
         guard let emojies else { return }
-        emojies.update(chatSession.peerId, { [weak self] emoji, _ in
-            self?.chatSession.appendContextText(Updated_ChatTextInputState(string: emoji))
+        emojies.update(chat.peerId, { [weak self] emoji, _ in
+            _ = self?.draft.appendText(Updated_ChatTextInputState(string: emoji))
             if let window = self?.textView.scrollView.window as? HandlerWindow ?? self?.hostModal?.window {
                 _ = window.makeFirstResponder(self?.textView.responder)
             }
         }, { [weak self] sticker, _, _, _, _ in
             let text = (sticker.file._parse().customEmojiText ?? sticker.file._parse().stickerText ?? clown).fixed
-            self?.chatSession.appendContextText(.animated(sticker.file._parse(), text: text))
+            _ = self?.draft.appendText(.animated(sticker.file._parse(), text: text))
             if let window = self?.textView.scrollView.window as? HandlerWindow ?? self?.hostModal?.window {
                 _ = window.makeFirstResponder(self?.textView.responder)
             }
-        }, chatSession.contextUnderlyingObject)
+        }, draft)
     }
 
     func installWindowHandlers(on window: HandlerWindow) {
@@ -724,7 +761,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         }
         for key in [KeyboardKey.UpArrow, .DownArrow] {
             window.set(key, nil, with: self, priority: .modal) { [weak self] _ in
-                self?.chatSession.hasContextQueryResult == true ? .rejected : .invokeNext
+                self?.suggestionResult != nil ? .rejected : .invokeNext
             }
         }
 
@@ -787,7 +824,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         }
 
         let archiveRandomId = UInt32.random(in: .min ... .max)
-        let isSecretRelated = chatSession.peerId.namespace == Namespaces.Peer.SecretChat
+        let isSecretRelated = chat.peerId.namespace == Namespaces.Peer.SecretChat
         let previousMedias = Atomic<[PreviewSenderPreparedMedia]>(value: [])
 
         let account = context.account
@@ -836,7 +873,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         prepareSenderOptions(_urls) { [weak self] options in
             guard let self else { return }
             guard let state = self.policy.initial(asMedia: self.asMedia, onlyMedia: options == [.media], canCollage: canCollagesFromUrl(self._urls),
-                wantsCollage: preferences().0, slowMode: self.chatSession.slowMode != nil, count: self._urls.count) else { return }
+                wantsCollage: preferences().0, slowMode: self.chat.presentation.slowMode != nil, count: self._urls.count) else { return }
             self.sendingState = state
             self.submitMediaRequest()
         }
@@ -1000,7 +1037,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
     }
 
     private var canHideAttachments: Bool {
-        appFile == nil && !chatSession.isSecretChat
+        appFile == nil && !isSecretChat
     }
 
     private func isAttachmentSpoiler(_ state: PreviewSenderSendingState, _ url: URL, _ media: Media) -> Bool {
@@ -1125,7 +1162,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         }
     }
 
-    func holdDrop() { heldDrop = chatSession.captureDeferredSendAction() }
+    func holdDrop() { heldDrop = chat.captureDeferredSendAction() }
 
     func chooseAttachments(replacing key: String? = nil) {
         guard !pendingActions.isClosed, !sent, canAcceptAdditionalMedia() else { return }
@@ -1149,7 +1186,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
 
     private func capturePendingAction() -> () -> Bool {
         let previewAction = pendingActions.capture()
-        let chatAction = chatSession.captureDeferredSendAction()
+        let chatAction = chat.captureDeferredSendAction()
         return { previewAction() && chatAction.takeIfCurrent() }
     }
 
@@ -1287,7 +1324,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
             let presentation = self.analyticsContext.beginPresentation()
             defer { presentation.end() }
             let dimensions = media.dimensions?.size
-            let resultAction = self.chatSession.captureDeferredSendAction()
+            let resultAction = self.chat.captureDeferredSendAction()
             let active = Atomic(value: true)
             let input = URL(fileURLWithPath: first)
             isolatedEditorImage(contentsOf: input) { [weak self] image in
@@ -1334,9 +1371,9 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
     }
 
     private var canSendStickers: Bool {
-        guard let peer = chatSession.peer else { return false }
+        guard let peer = chat.peer else { return false }
         let sticker = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 0), partialReference: nil, resource: LocalFileMediaResource(fileId: 0), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/webp", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil)], alternativeRepresentations: [])
-        return peer.canSendMessage(chatSession.isThreadMode, media: sticker, threadData: chatSession.threadInfo, cachedData: chatSession.cachedData)
+        return peer.canSendMessage(chat.mode.isThreadMode, media: sticker, threadData: chat.presentation.threadInfo, cachedData: chat.presentation.cachedData)
     }
 
     private func runEditor(_ url: URL, paint: Bool) {
@@ -1349,7 +1386,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         }
         guard let edit = attachmentEdits.begin(for: url, urls: _urls) else { return }
         editorDisposable.set(nil)
-        let chatAction = chatSession.captureDeferredSendAction()
+        let chatAction = chat.captureDeferredSendAction()
         let existingData = editedData[url]
         let originalUrl = existingData.flatMap { PreviewSenderImageEditorHooks.shared.originalUrl($0) } ?? url
         let decoded: Signal<LoomPixelImage?, NoError> = Signal { subscriber in
@@ -1457,7 +1494,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
     private func runVideoEditor(_ url: URL) {
         guard !pendingActions.isClosed, !sent, let edit = attachmentEdits.begin(for: url, urls: _urls) else { return }
         editorDisposable.set(nil)
-        let chatAction = chatSession.captureDeferredSendAction()
+        let chatAction = chat.captureDeferredSendAction()
         let presentation = analyticsContext.beginPresentation()
         defer { presentation.end() }
         let onCancelled: () -> Void = { [weak self] in
@@ -1503,7 +1540,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
 
     func openSendMenu(event: String, anchorId: String, entries: [Value], showEffects: Bool, effectsTitle: String, call: LoomCall) {
         guard let view = (call.origin as? LoomView) ?? loomView, let anchorControl = view.popoverAnchor(id: anchorId) else { return }
-        guard chatSession.peer != nil, chatSession.slowMode?.hasLocked != true, chatSession.isNormalState else { return }
+        guard chat.peer != nil, chat.presentation.slowMode?.hasLocked != true, chat.presentation.state == .normal else { return }
 
         let triggerEvent: PlatformInputEvent?
         if let menuEvent = view.menuInput {
@@ -1520,13 +1557,13 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
 
         let reactions: Signal<[AvailableMessageEffects.MessageEffect], NoError> = context.engine.stickers.availableMessageEffects() |> map { $0?.messageEffects ?? [] } |> deliverOnMainQueue |> take(1)
 
-        let peerId = chatSession.peerId
+        let peerId = chat.peerId
         let context = self.context
         let resolvedTheme = self.resolvedTheme
         _ = reactions.startStandalone(next: { [weak self, weak anchorControl] reactions in
             guard let self, let anchorControl, anchorControl.window != nil else { return }
             let openPremium = self.makeEffectPremiumAction()
-            let current = self.chatSession.contextMessageEffect
+            let current = self.messageEffect
             var selectedItems: [PreviewSenderEmojiSelectedItem] = []
             if let effect = current {
                 selectedItems.append(.init(source: .custom(effect.effect.effectSticker.fileId.id), type: .transparent))
@@ -1534,14 +1571,14 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
 
             let updateEffect: (Int64, CGRect?) -> Void = { [weak self] fileId, fromRect in
                 let effect = reactions.first(where: { $0.effectSticker.fileId.id == fileId })
-                let current = self?.chatSession.contextMessageEffect
+                let current = self?.messageEffect
                 let value: ChatInterfaceMessageEffect?
                 if let effect, current?.effect != effect {
                     value = ChatInterfaceMessageEffect(effect: effect, fromRect: fromRect)
                 } else {
                     value = nil
                 }
-                self?.chatSession.setContextMessageEffect(value)
+                self?.setMessageEffect(value)
             }
 
             let panel = PreviewSenderChatHooks.shared.makeMessageEffectsPanel(context, peerId, reactions, selectedItems, current, resolvedTheme, effectsTitle, openPremium, updateEffect)
@@ -1602,7 +1639,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         let via = submitVia(from: viaName)
 
         if schedule == "pick" {
-            guard let peer = chatSession.peer else { return }
+            guard let peer = chat.peer else { return }
             let scheduleAction = capturePendingAction()
             analyticsMediaJourney?.step(.openSchedule)
             FeatureNavigationAppActions.selectDateObserved(context, context.window, nil, nil, .schedule(peer.id), analyticsContext: analyticsContext, selectedAt: { [weak self] date, repeatPeriod in
@@ -1634,19 +1671,20 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
             sent = true
             pendingActions.invalidate()
             if atDate == nil, let source = mediaSendFlightRect() {
-                chatSession.launchMediaSendFlight(view: source.0, rect: source.1)
+                chat.sendFlight?.launch(from: source.0, rect: source.1)
             }
-            chatSession.sendAppFile(appFile, silent: silent, caption: caption, atDate: atDate)
+            chat.setSendWindowText { nil }
+            chat.sendAppFile(appFile, silent, nil, false, nil, caption, atDate)
             emoji?.closePopover()
             cleanup()
             call.send(event, [.string("sent"), .string("")])
             return
         }
 
-        let preview = stateValue.with { $0 }, state = preview.currentState, medias = preview.medias, peer = chatSession.peer, cachedData = chatSession.cachedData
+        let preview = stateValue.with { $0 }, state = preview.currentState, medias = preview.medias, peer = chat.peer, cachedData = chat.presentation.cachedData
         let check = PreviewSenderSendCheck(count: medias.count, firstTakesCaption: medias.first?.canHaveCaption == true, isCollage: state.isCollage,
-            slowMode: chatSession.slowMode.map { $0.hasLocked ? .locked : .active }, typedLength: inputState.length, hasText: !input.inputText.isEmpty)
-        let refusal = check.refusal(isReady: isCurrentMedia(preview) && !preview.isPreparing, boosts: cachedData is CachedChannelData ? chatSession.totalBoostNeed : nil,
+            slowMode: chat.presentation.slowMode.map { $0.hasLocked ? .locked : .active }, typedLength: inputState.length, hasText: !input.inputText.isEmpty)
+        let refusal = check.refusal(isReady: isCurrentMedia(preview) && !preview.isPreparing, boosts: cachedData is CachedChannelData ? chat.presentation.totalBoostNeed : nil,
             archive: { ((medias[$0] as? TelegramMediaFile)?.resource as? LocalFileArchiveMediaResource).map { archiveReadiness.state($0.id) } ?? .ready }, ban: { item, boosts in
                 let data: CachedPeerData? = boosts.flatMap { (cachedData as? CachedChannelData)?.withUpdatedAppliedBoosts($0) } ?? cachedData
                 guard let item else { return permissionText(from: peer, for: .banSendText, cachedData: data) }
@@ -1660,16 +1698,17 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         guard let delivery = policy.delivery(state, count: medias.count, firstInteractive: medias.firstIndex(where: { $0.isInteractiveMedia }), spoilers: spoilers) else {
             return call.send(event, PreviewSenderSendCheck.Refusal.preparing.answer)
         }
-        let effect = chatSession.contextMessageEffectValue, submissionAction = capturePendingSendAction(), submissionContext = analyticsContext
+        let effect = draft.presentation.messageEffect, submissionAction = capturePendingSendAction(), submissionContext = analyticsContext
         let invoke: (Bool?) -> Void = { [weak self] alwaysPaidMessage in
             guard let self, !self.pendingActions.isClosed, !self.sent, (self.hostModal?.window ?? self.loomView?.window) != nil, submissionAction() else { return }
             self.sent = true
             self.pendingActions.invalidate()
-            if let alwaysPaidMessage { self.chatSession.setAlwaysPaidMessage(alwaysPaidMessage) }
+            if let alwaysPaidMessage { self.chat.update { $0.withUpdatedAlwaysPaidMessage(alwaysPaidMessage) } }
             self.analyticsMediaJourney?.selected(count: self._urls.count, mode: state.analyticsMode)
             let submission = self.analyticsMediaJourney?.beginSubmission(parts: delivery.parts.count + 1, via: via, scheduled: atDate != nil, silent: silent)
-            self.chatSession.sendMessageObserved(silent: silent, atDate: atDate, effect: effect, submission: submission, part: 0)
-            if atDate == nil, let source = self.mediaSendFlightRect() { self.chatSession.launchMediaSendFlight(view: source.0, rect: source.1) }
+            self.chat.setSendWindowText { nil }
+            self.chat.sendMessageObserved(silent, atDate, effect, submission: submission, part: 0)
+            if atDate == nil, let source = self.mediaSendFlightRect() { self.chat.sendFlight?.launch(from: source.0, rect: source.1) }
             for (index, part) in delivery.parts.enumerated() {
                 guard self.validateSendSource() else {
                     submission?.discard()
@@ -1678,25 +1717,24 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
                 let batch: [Media] = state.payAmount.map { amount in
                     part.paid.map { TelegramMediaPaidContent(amount: amount, extendedMedia: medias[$0].map { .full(media: $0) }) }
                 } ?? Array(medias[part.items])
-                self.chatSession.sendMediasObserved(batch, input: part.takesCaption ? input : ChatTextInputState(),
-                    isCollage: part.isAlbum, additionalMessage: index == 0 ? additionalMessage : nil,
-                    silent: silent, atDate: atDate, isSpoiler: false, spoilerIndices: part.spoilers, effect: effect,
-                    leadingText: delivery.leading, submission: submission, part: index + 1)
+                self.chat.sendMediasObserved(batch, part.takesCaption ? input : ChatTextInputState(), part.isAlbum,
+                    index == 0 ? additionalMessage : nil, silent, atDate, false, effect, delivery.leading,
+                    submission: submission, part: index + 1, spoilerIndices: part.spoilers)
             }
             self.emoji?.closePopover()
             self.cleanup()
             call.send(event, [.string("sent"), .string("")])
         }
 
-        guard peer != nil, let payStars = chatSession.sendPaidMessageStars, let payment = check.payment(price: payStars.value, balance: chatSession.starsState?.balance.value) else { return invoke(nil) }
+        guard peer != nil, let payStars = chat.presentation.sendPaidMessageStars, let payment = check.payment(price: payStars.value, balance: chat.presentation.starsState?.balance.value) else { return invoke(nil) }
         let pay: (Bool?) -> Void = { [context] alwaysPaidMessage in
             if payment.isCovered { return invoke(alwaysPaidMessage) }
             guard submissionAction() else { return }
             context.showStars(.buy(amount: Int64(payment.stars)), analyticsContext: submissionContext)
         }
-        if chatSession.alwaysPaidMessage { return pay(nil) }
+        if chat.presentation.alwaysPaidMessage { return pay(nil) }
         paymentConfirmation = (submissionContext, { [weak self] result in
-            guard let self, !self.pendingActions.isClosed, !self.sent, self.chatSession.isPaidMessagePriceCurrent(payStars) else { return }
+            guard let self, !self.pendingActions.isClosed, !self.sent, chatPaidMessagePriceIsCurrent(self.chat, payStars) else { return }
             pay(result == .thrid)
         }, { [weak self] in
             guard submissionAction() else { return }
@@ -1733,13 +1771,12 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
             return false
         }
         let state = textView.interactions.presentation.textInputState()
-        guard !chatSession.hasCustomChatContents,
+        guard chat.mode.customChatContents == nil,
               !state.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let transformed = PreviewSenderChatHooks.shared.transformAgentCaption(chatSession.context.peerId.toInt64(), chatSession.peerId, state) else {
+              let marked = ChatAgentMarkup.encode(state), let transform = ChatAgentHooks.shared.transformInAccount,
+              let signal = transform(context.peerId.toInt64(), chat.peerId, .caption, marked) else {
             return false
         }
-        let marked = transformed.marked
-        let signal = transformed.signal
         let original = state.inputText
         agentCaptionToken += 1
         let token = agentCaptionToken
@@ -1749,7 +1786,6 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
             let rect = view.rect(of: box)
             if rect.width > 0, rect.height > 0 {
                 glow = PreviewSenderChatHooks.shared.makeAgentGlow(view, rect, min(18, rect.height / 2))
-                glow?.show()
             }
         }
         agentCaption = (token, disposable, glow)
@@ -1758,7 +1794,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
             self.agentCaption = nil
             pending.glow?.finish()
             guard self.textView.interactions.presentation.textInputState().inputText == original else { return }
-            if text != marked, let updated = PreviewSenderChatHooks.shared.decodeAgentCaption(text, state) {
+            if text != marked, let updated = ChatAgentMarkup.decode(text, original: state) {
                 self.textView.set(updated)
             }
             self.agentCaptionBypass = true
@@ -1796,8 +1832,8 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         guard let guardAction = childGuard else { return }
         childGuard = nil
         guard guardAction() else { return }
-        guard let totalBoostNeed = chatSession.totalBoostNeed, totalBoostNeed > 0 else { return }
-        chatSession.boostToUnrestrict(totalBoostNeed: totalBoostNeed)
+        guard let totalBoostNeed = chat.presentation.totalBoostNeed, totalBoostNeed > 0 else { return }
+        chat.boostToUnrestrict(.unblockText(totalBoostNeed))
     }
 
     func trackStep(_ step: String) {
@@ -1860,7 +1896,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
 
     func flyEffect(event: String, id: String, call: LoomCall) {
         DispatchQueue.main.async { [weak self] in
-            guard let self, !self.cleanedUp, let effect = self.chatSession.contextMessageEffect,
+            guard let self, !self.cleanedUp, let effect = self.messageEffect,
                   String(effect.effect.effectSticker.fileId.id) == id, let origin = effect.fromRect,
                   let view = self.loomView, let provider = self.context as? LoomUIContextProviding,
                   let content = self.context.window.contentHost else {
@@ -1909,7 +1945,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
                 self.removeEffectOverlay()
                 call.send(event, [.string(id)])
             }
-            self.chatSession.removeContextMessageEffectRect()
+            self.draft.update { $0.updatedInterfaceState { $0.withRemovedEffectRect() } }
         }
     }
 
@@ -1923,7 +1959,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         removeEffectOverlay()
         paymentConfirmation = nil
         presentationDisposables.dispose()
-        chatSession.disposeContextQuery()
+        suggestionQuery.cancel()
         pendingActions.close()
         pasteActions.close()
         pasteDisposable.dispose()
@@ -1944,13 +1980,16 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
             }
             promotedAppFileUrls.removeAll()
             analyticsMediaJourney?.discard()
-            chatSession.restoreChatInputAndEffect(temporaryInputState)
-            if closedDueToEmpty && chatSession.effectiveInput.inputText.isEmpty {
+            chat.update { [temporaryInputState, messageEffect] in
+                $0.updatedInterfaceState { (temporaryInputState.map($0.withUpdatedInputState) ?? $0).withUpdatedMessageEffect(messageEffect) }
+            }
+            chat.setSendWindowText { nil }
+            if closedDueToEmpty && chat.presentation.effectiveInput.inputText.isEmpty {
                 let input = textView.interactions.presentation.textInputState()
-                chatSession.setChatEffectiveInput(input)
+                chat.update { $0.withUpdatedEffectiveInputState(input) }
             }
             for resource in cachedArchiveResources {
-                PreviewSenderChatHooks.shared.removeArchiveResource(resource)
+                archiver.remove(.resource(resource))
             }
         }
         textInputSuggestionsView?.close(animated: false)
@@ -1962,7 +2001,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
     }
 
     private func handleCaptionUpdated(_ state: Updated_ChatTextInputState) {
-        chatSession.setContextEffectiveInput(state.textInputState())
+        draft.update { $0.withUpdatedEffectiveInputState(state.textInputState()) }
         captionControl?.requestCaretReveal()
         recomputeComposerHeight()
         publishStateIfReady()
@@ -1980,7 +2019,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
     private func receivePasteURLs(_ signal: Signal<[URL], NoError>, completion: @escaping ([URL]) -> Void) {
         guard !pendingActions.isClosed, !sent else { return }
         let pasteAction = pasteActions.captureToken()
-        let chatAction = chatSession.captureDeferredSendAction()
+        let chatAction = chat.captureDeferredSendAction()
         let subscription = MetaDisposable()
         pasteDisposable.set(subscription)
         guard !pendingActions.isClosed, !sent, pasteAction.isCurrent, chatAction.isAvailable else { return }
@@ -1992,19 +2031,19 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
 
     private func processPaste(_ pasteboard: PlatformPasteboard) -> Bool {
         guard !pendingActions.isClosed, !sent else { return false }
-        let result = PreviewSenderChatHooks.shared.canProcessPasteboard(pasteboard, context)
+        let result = InputPasteboardParser.canProccessPasteboard(pasteboard, context: context)
         let pasteRtf: () -> Bool = { [weak self] in
             guard let self, !self.pendingActions.isClosed, !self.sent else { return false }
             if let data = pasteboard.data(forType: PlatformPasteboardType("TelegramTextPboardType")) {
                 let decoder = AdaptedPostboxDecoder()
                 if let decoded = try? decoder.decode(ChatTextInputState.self, from: data) {
                     let state = decoded.unique(isPremium: self.context.isPremium)
-                    self.chatSession.appendContextText(state.textInputState())
+                    _ = self.draft.appendText(state.textInputState())
                     return true
                 }
             }
-            if let imported = PreviewSenderChatHooks.shared.pasteboardRichText(pasteboard) {
-                self.richTextImportDisposable.paste(imported, chatSession: self.chatSession) { [weak self] paste, insert in
+            if let imported = InputPasteboardParser.richText(pasteboard) {
+                self.richTextImportDisposable.paste(imported, interaction: self.draft) { [weak self] paste, insert in
                     guard let self, !self.pendingActions.isClosed, !self.sent else { return }
                     insert(paste.state)
                     if !paste.attachments.isEmpty {
@@ -2023,7 +2062,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         }
 
         if !result {
-            receivePasteURLs(PreviewSenderChatHooks.shared.pasteboardUrls(pasteboard, context), completion: { [weak self] urls in
+            receivePasteURLs(InputPasteboardParser.getPasteboardUrls(pasteboard, context: context), completion: { [weak self] urls in
                 if urls.isEmpty {
                     _ = pasteRtf()
                 } else {
@@ -2037,12 +2076,24 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
     }
 
     private func observePresentation() {
-        presentationDisposables.add(chatSession.observeContextUpdates { [weak self] input, oldInput, changedEffect, animated in
-            self?.applyCaption(input, previous: oldInput, changedEffect: changedEffect, animated: animated)
-        })
-        presentationDisposables.add(chatSession.observeChatRestrictions { [weak self] slowModeChanged, paidStarsChanged, effectiveInputChanged in
-            self?.applySendRestrictions(slowModeChanged: slowModeChanged, paidStarsChanged: paidStarsChanged, effectiveInputChanged: effectiveInputChanged)
-        })
+        var oldDraft = draft.presentation, oldChat = chat.presentation
+        let draftUpdates: Signal<ChatPresentationUpdate, NoError> = draft.presentationUpdates
+        presentationDisposables.add((draftUpdates |> distinctUntilChanged(isEqual: {
+            $0.value.effectiveInput == $1.value.effectiveInput && $0.value.interfaceState.messageEffect == $1.value.interfaceState.messageEffect
+        }) |> deliverOnMainQueue).start(next: { [weak self] update in
+            let old = oldDraft, new = update.value
+            oldDraft = new
+            self?.applyCaption(new.effectiveInput, previous: old.effectiveInput, changedEffect: new.interfaceState.messageEffect != old.interfaceState.messageEffect, animated: update.animated)
+        }))
+        let chatUpdates: Signal<ChatPresentationUpdate, NoError> = chat.presentationUpdates
+        presentationDisposables.add((chatUpdates |> distinctUntilChanged(isEqual: {
+            $0.value.slowMode == $1.value.slowMode && $0.value.sendPaidMessageStars == $1.value.sendPaidMessageStars
+                && $0.value.effectiveInput == $1.value.effectiveInput
+        }) |> deliverOnMainQueue).start(next: { [weak self] update in
+            let old = oldChat, new = update.value
+            oldChat = new
+            self?.applySendRestrictions(slowModeChanged: new.slowMode != old.slowMode, paidStarsChanged: new.sendPaidMessageStars != old.sendPaidMessageStars, effectiveInputChanged: new.effectiveInput != old.effectiveInput)
+        }))
     }
 
     private func applyCaption(_ input: ChatTextInputState, previous oldInput: ChatTextInputState, changedEffect: Bool, animated: Bool) {
@@ -2053,7 +2104,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
             updateInput(input, animated: animated)
         }
         if changedEffect {
-            if chatSession.contextMessageEffect == nil { removeEffectOverlay() }
+            if messageEffect == nil { removeEffectOverlay() }
             publishStateIfReady()
         }
         if input != oldInput {
@@ -2101,7 +2152,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
             let range = NSRange(string: input.inputText, range: stringRange)
             if !input.isAnimatedEmoji(at: range) {
                 let query = String(input.inputText[stringRange])
-                let signal = InputSwapSuggestionsPanelItems(query, peerId: chatSession.peerId, context: context) |> deliverOnMainQueue
+                let signal = InputSwapSuggestionsPanelItems(query, peerId: chat.peerId, context: context) |> deliverOnMainQueue
                 inputSwapDisposable.set(signal.start(next: { [weak self] files in
                     self?.updateTextInputSuggestions(files, range: range, animated: animated)
                 }))
@@ -2120,11 +2171,28 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
 
     private func updateContextQuery() {
         let state = textView.interactions.presentation.textInputState()
-        chatSession.updateContextQuery(state: state) { [weak self] in
-            guard let self, let view = self.loomView else { return nil }
-            self.updateHelperLayout()
-            return (view, self.ensureHelperAnchor(in: view))
+        guard let peer = chat.peer, let (range, types, _) = textInputStateContextQueryRangeAndType(state, includeContext: false),
+              types.contains(.emoji) || types.contains(.emojiFast) || (types.contains(.mention) && (peer.isGroup || peer.isSupergroup)) else {
+            suggestionQuery.cancel()
+            applySuggestions(nil)
+            return
         }
+        let text = String(state.inputText[range])
+        let input: ChatPresentationInputQuery = types.contains(.emoji) || types.contains(.emojiFast)
+            ? .emoji(text, firstWord: !types.contains(.emoji)) : .mention(query: text, includeRecent: false)
+        let query = chatContextQueryForSearchMention(chatLocations: [chat.chatLocation], input, currentQuery: suggestionQuery.current, context: context, filter: .filterSelf(includeNameless: true, includeInlineBots: false))
+        suggestionQuery.subscribe(query) { [weak self] transform in
+            guard let self else { return }
+            self.applySuggestions(transform(self.suggestionResult))
+        }
+    }
+
+    private func applySuggestions(_ result: ChatPresentationInputQueryResult?) {
+        guard result != suggestionResult else { return }
+        suggestionResult = result
+        guard let view = loomView else { return }
+        updateHelperLayout()
+        suggestions?.context(with: result, for: view, relativeView: ensureHelperAnchor(in: view), animated: true)
     }
 
     func setCaptionPlaceholder(_ placeholder: String) {
@@ -2159,7 +2227,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         case .cancelMediaRender: cancelRender()
         case let .openSendMenu(event, anchor, items, effects, title):
             openSendMenu(event: event, anchorId: anchor, entries: items, showEffects: effects, effectsTitle: title, call: call)
-        case .clearMessageEffect: chatSession.setContextMessageEffect(nil)
+        case .clearMessageEffect: setMessageEffect(nil)
         case let .captionReturn(event): returnKey(event: event, call: call)
         case .closeSentDraft: closeSent()
         case let .confirmDraftDiscard(event, title, text, ok): confirmDiscard(event: event, title: title, text: text, ok: ok, call: call)
@@ -2188,14 +2256,29 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         stateUpdate?(stateValueRecord())
     }
 
+    private var sendMode: String {
+        switch chat.mode {
+        case .scheduled: return "scheduled"
+        case .history, .thread, .customChatContents: return "normal"
+        case .pinned, .customLink, .preview: return "disabled"
+        }
+    }
+
+    private var isHistoryOrThread: Bool {
+        switch chat.mode {
+        case .history, .thread: return true
+        default: return false
+        }
+    }
+
     private func stateValueRecord() -> Value {
         let isAppFile = appFile != nil
         let mediaState = stateValue.with { $0 }
         let medias = mediaState.medias
         let options = isAppFile ? [] : cachedSenderOptions(_urls)
-        let peer = chatSession.peer
+        let peer = chat.peer
         let firstVideo = medias.first as? TelegramMediaFile
-        let cachedData = chatSession.cachedData as? CachedChannelData
+        let cachedData = chat.presentation.cachedData as? CachedChannelData
         var snapshot = PreviewSenderSnapshot(sendingState)
         (snapshot.ready, snapshot.isAppFile, snapshot.acceptsMoreMedia) = (isReady, isAppFile, !sent && canAcceptAdditionalMedia())
         (snapshot.canMedia, snapshot.mediaOnlyOptions) = (options.contains(.media), options == [.media])
@@ -2206,7 +2289,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         (snapshot.totalCount, snapshot.mediaCount) = isAppFile ? (1, 1) : (_urls.count, medias.count)
         (snapshot.firstCanHaveCaption, snapshot.firstIsImage) = (medias.first?.canHaveCaption == true, medias.first is TelegramMediaImage)
         (snapshot.firstIsVideo, snapshot.firstHasVideoCover) = (firstVideo?.isVideo == true, firstVideo?.videoCover != nil)
-        (snapshot.chatComposer, snapshot.hasPeer, snapshot.isSecretChat) = (chatComposer, peer != nil, chatSession.isSecretChat)
+        (snapshot.chatComposer, snapshot.hasPeer, snapshot.isSecretChat) = (chatComposer, peer != nil, isSecretChat)
         (snapshot.isChannel, snapshot.isUserPeer) = (peer?.isChannel == true, peer?.isUser == true)
         snapshot.paidMediaAllowed = cachedData?.flags.contains(.paidMediaAllowed) == true
         snapshot.isPreparing = !isAppFile && (senderOptionsPending || !isCurrentMedia(mediaState) || mediaState.isPreparing)
@@ -2214,12 +2297,12 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         snapshot.captionLength = textView.string().trimmed.length
         snapshot.captionDirty = initialCaptionState != textView.inputTextState.textInputState().withUpdatedRange(0..<0)
         (snapshot.composerHeight, snapshot.hasEmojiPicker, snapshot.peerTitle) = (Double(composerHeight), emoji != nil, peer?.displayTitle ?? "")
-        snapshot.paidMessageStarsPerItem = Int(chatSession.sendPaidMessageStars?.value ?? 0)
-        snapshot.effectOrigin = chatSession.contextMessageEffect?.fromRect != nil
-        snapshot.effectId = chatSession.contextMessageEffect.map { String($0.effect.effectSticker.fileId.id) } ?? ""
-        (snapshot.sendMode, snapshot.slowModeLocked, snapshot.slowModeActive) = (chatSession.sendMode.rawValue, chatSession.slowMode?.hasLocked == true, chatSession.slowMode != nil)
-        (snapshot.isNormalState, snapshot.isSelfChat) = (chatSession.isNormalState, peer?.id == context.peerId)
-        (snapshot.canScheduleWhenOnline, snapshot.historyOrThread) = (chatSession.canScheduleWhenOnline, chatSession.isHistoryOrThreadMode)
+        snapshot.paidMessageStarsPerItem = Int(chat.presentation.sendPaidMessageStars?.value ?? 0)
+        snapshot.effectOrigin = messageEffect?.fromRect != nil
+        snapshot.effectId = messageEffect.map { String($0.effect.effectSticker.fileId.id) } ?? ""
+        (snapshot.sendMode, snapshot.slowModeLocked, snapshot.slowModeActive) = (sendMode, chat.presentation.slowMode?.hasLocked == true, chat.presentation.slowMode != nil)
+        (snapshot.isNormalState, snapshot.isSelfChat) = (chat.presentation.state == .normal, peer?.id == context.peerId)
+        (snapshot.canScheduleWhenOnline, snapshot.historyOrThread) = (chat.presentation.canScheduleWhenOnline, isHistoryOrThread)
         snapshot.rows = rowEntries.map { entry in
             if let album = entry.item as? MediaGroupPreviewRowItem { return PreviewSenderRow(entry.key, albumHeight: album.height) }
             let single = entry.item as? MediaPreviewRowItem
@@ -2238,10 +2321,10 @@ public final class AttachmentComposer: LoomBoundLibrary {
     private let environment: LoomUIEnvironment?
 
     public init?(_ args: LoomScreenArguments) {
-        guard let interaction: AnyObject = args.native("interaction"), let chatSession = PreviewSenderChatHooks.shared.makeChatSession(interaction) else { return nil }
+        guard let chat: ChatInteraction = args.native("interaction") else { return nil }
         let presentation: TelegramPresentationTheme? = args.native("presentation")
         let caption: Updated_ChatTextInputState? = args.native("caption")
-        session = PreviewSenderSession(urls: args.native("urls") ?? [], appFile: args.native("appFile"), chatSession: chatSession,
+        session = PreviewSenderSession(urls: args.native("urls") ?? [], appFile: args.native("appFile"), chat: chat,
             asMedia: args.state["asMedia"]?.isTruthy ?? true, caption: caption?.textInputState(), presentation: presentation,
             analyticsContext: args.native("analyticsContext"), storyAttachment: args.state["storyAttachment"]?.isTruthy == true, chatComposer: args.state["chatComposer"]?.isTruthy == true)
         environment = presentation.flatMap { InputDataUIHooks.shared.loomEnvironment($0) }
@@ -2302,7 +2385,7 @@ public final class AttachmentComposer: LoomBoundLibrary {
         let libraries = LoomLibraries([LoomTelegramLibraries.app])
         LoomAttachmentCommand.install(libraries, height: { key, width in
             guard let item = session.rowItem(forKey: key) as? MediaPreviewRowItem else { return .null }
-            return .double(PreviewSenderChatHooks.shared.mediaContentSize(item.media, width).height)
+            return .double(ChatLayoutUtils.contentSize(for: item.media, with: width).height)
         }, perform: session.apply)
 
         (screen.environment, screen.libraries, screen.images) = (environment, libraries, session.images)
@@ -2317,7 +2400,7 @@ public final class AttachmentComposer: LoomBoundLibrary {
             return nil
         }
         screen.layers = { [weak session] element in
-            guard let session, let effect = session.chatSession.contextMessageEffect,
+            guard let session, let effect = session.messageEffect,
                   element.style.image == Self.effectPrefix + String(effect.effect.effectSticker.fileId.id) else { return nil }
             return session.sticker(effect.effect.effectSticker._parse(), size: element.frame.size)
         }

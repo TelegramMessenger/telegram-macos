@@ -1,5 +1,5 @@
 import Foundation
-import InputView
+import ChatInputText
 
 public enum ChatAgentMarkup {
     public static func encode(_ state: ChatTextInputState) -> String? {
