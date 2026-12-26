@@ -229,6 +229,33 @@ test "denied destinations leave the picker open for another recipient" {
     expectCall("ui.toast", count: 0)
 }
 
+test "closing the window asks before a written comment is lost" {
+    handle("close")
+    expectCall("ui.done", args: [false], count: 1)
+    type("comment", "Have a look")
+    handle("close")
+    tap("dismiss")
+    expectCall("ui.confirm", args: ["discarded", "Discard Changes", "Are you sure you want to discard all changes?", "Discard"], count: 2)
+    expectCall("ui.done", count: 1)
+    handle("discarded")
+    expectCall("ui.done", args: [false], count: 2)
+}
+
+test "a comment that came with the link, was sent or stays behind a forum closes without a question" {
+    set(comment: "Read this")
+    handle("appear")
+    handle("close")
+    expectCall("ui.done", args: [false], count: 1)
+    type("comment", " today")
+    set(submitting: true)
+    handle("close")
+    expectCall("ui.done", args: [false], count: 2)
+    set(submitting: false, destinations: [["kind": "forum", "peerId": "200", "monoforum": false, "title": "Lab Forum"]])
+    handle("close")
+    expect(!inDestination() && comment == "Read this today")
+    expectCall("ui.confirm", count: 0)
+}
+
 test "return in the comment sends to the recipient picked with the keyboard" {
     handle("moveHighlight", args: [1])
     handle("moveHighlight", args: [1])

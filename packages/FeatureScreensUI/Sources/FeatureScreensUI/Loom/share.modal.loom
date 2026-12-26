@@ -47,6 +47,7 @@ state messagesCount = 1
 state limit = 0
 state placeholderKey = "ShareModal.Search.Placeholder"
 state comment = ""
+state givenComment = ""
 state preview = false
 state commentEntities = []
 state query = ""
@@ -126,7 +127,10 @@ func paneScope() = items.scope ?? ""
 func paneKey() = paneScope() + ":" + str(shownFolder)
 func paneTransition() = paneMotion == "back" ? "slideLeftFade/0.3/spring|slideRightFade/0.3/spring" : "slideRightFade/0.3/spring|slideLeftFade/0.3/spring"
 
+func hasDraft() = !submitting && trim(comment) != "" && comment != givenComment
+
 on appear() {
+    givenComment = comment
     canConfirm = alwaysEnableDone || count(tokens) > 0 || (!defaultsApplied && hasDefaultSelection)
     if autoremove != nil { buttonState = ["title": l10n("GlobalTimer.Select.Apply", timer.timerPeriod(autoremove))] }
 }
@@ -185,8 +189,16 @@ on popDest() {
 }
 
 on dismissTapped() {
-    if inDestination() { emit("popDest") } else { ui.done(false) }
+    if inDestination() {
+        emit("popDest")
+    } else if hasDraft() {
+        ui.confirm("discarded", l10n("ChatList.Filter.Discard.Header"), l10n("ChatList.Filter.Discard.Text"), l10n("ChatList.Filter.Discard.OK"))
+    } else {
+        ui.done(false)
+    }
 }
+
+on discarded() { ui.done(false) }
 
 on close() { emit("dismissTapped") }
 
