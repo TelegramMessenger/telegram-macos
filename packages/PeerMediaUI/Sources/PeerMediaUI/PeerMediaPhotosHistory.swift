@@ -15,6 +15,7 @@ import TelegramMediaImages
 import TelegramUtils
 import LoomCore
 import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
 
 public final class PeerMediaPhotosPage: PeerMediaSearchBase {
@@ -24,26 +25,6 @@ public final class PeerMediaPhotosPage: PeerMediaSearchBase {
 func photosTab(_ context: any AccountContextProtocol, _ interaction: ChatInteraction, _ threadInfo: ThreadInfo?, _ peerId: PeerId, _ tags: MessageTags, _ isEmbeddedInProfile: Bool, _ page: PeerMediaPhotosPage, _ profileTheme: Signal<PeerMediaProfileColors?, NoError>) -> LoomScreenConfiguration? {
     let images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
     let history = PeerMediaPhotosHistory(context: context, chatInteraction: interaction, threadInfo: threadInfo, peerId: peerId, tags: tags, isEmbeddedInProfile: isEmbeddedInProfile, page: page, profileTheme: profileTheme, images: images)
-    let state = Signal<Value, NoError> { [weak history] subscriber in
-        guard let history else { return EmptyDisposable }
-        return ActionDisposable(action: history.subscribe(update: subscriber.putNext))
-    }
-    guard let appContext = context as? any LoomAppDataAccountProviding else { return nil }
-    let source = appContext.loomAppData.sharedMedia(
-        settings: appContext.mediaContentSettings.get(),
-        state: state,
-        page: { [weak history] provider in
-            if provider == "history" { history?.start() }
-            else if provider == "search" { history?.searchMore() }
-            else if let direction = PeerMediaHistoryDirection(rawValue: provider) { history?.page(direction) }
-        },
-        fetch: nil,
-        cancel: nil,
-        save: { [weak history] key, quality, reply in
-            guard let message = history?.message(key) else { return reply("") }
-            PeerMediaPhotoExports.save(message, quality: quality, context: context, reply: reply)
-        }
-    )
     let layers: LoomHostedLayerFactory = { element in
         let prefix = "peermedia:"
         guard element.style.image.hasPrefix(prefix) else { return nil }
@@ -52,10 +33,11 @@ func photosTab(_ context: any AccountContextProtocol, _ interaction: ChatInterac
         return GifPreviewPlaybackLayer(account: context.account, reference: .message(message: MessageReference(message), media: file), playbackVisibleAncestorID: key)
     }
     let analytics = tags.contains(.gif) ? "peer_info.media.gifs" : "peer_info.media.photos"
-    return LoomScreenConfiguration(title: " ", state: ["session": .string(source.key)], layers: layers, images: images, meta: ["analytics": .string(analytics)], onClose: source.close, configure: {
+    return LoomScreenConfiguration(title: " ", state: ["session": .string("shared")], layers: layers, images: images, meta: ["analytics": .string(analytics)], configure: {
         guard let screen = $0 as? LoomScreenController else { return }
         screen.isEmbeddedPage = true
         screen.scrollElasticity = .none
+        _ = screen.hostObject("page") { history }
         history.screen = screen
         screen.onPublish = history.publishAction
     })
@@ -104,7 +86,7 @@ private enum PeerMediaPhotoExports {
     }
 }
 
-final class PeerMediaPhotosHistory {
+final class PeerMediaPhotosHistory: LoomPageBackend {
     private struct Page: LoomEncodableRecord {
         let ready, loading: Bool
         let query: String
@@ -170,6 +152,42 @@ final class PeerMediaPhotosHistory {
         self.page = page
         self.profileTheme = profileTheme
         self.images = images
+    }
+
+    func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        switch read.fields {
+        case .sharedMedia:
+            return subscribe { emit(LoomAppDataUpdate($0)) }
+        case .mediaSensitivity:
+            return sharedMediaSensitivity(context, emit)
+        default:
+            return nil
+        }
+    }
+
+    func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        switch action.fields {
+        case .pageSharedMedia(_, let provider):
+            if provider == "history" { start() }
+            else if provider == "search" { searchMore() }
+            else if let direction = PeerMediaHistoryDirection(rawValue: provider) { page(direction) }
+            return true
+        case .enableSensitiveMedia:
+            context.engine.enableSensitiveMedia()
+            return true
+        default:
+            return false
+        }
+    }
+
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .saveSharedMedia(_, key, quality) = write.fields else { return false }
+        guard let message = message(key) else {
+            call.reply("")
+            return true
+        }
+        PeerMediaPhotoExports.save(message, quality: quality, context: context) { call.reply(.string($0)) }
+        return true
     }
 
     private var batch: Int { max(1, view?.runtime.value(of: "batch")?.asInt ?? 1) }
@@ -248,7 +266,9 @@ final class PeerMediaPhotosHistory {
             if changed { self.apply(nil, loading: true, reset: true) }
             if !search.request.isEmpty {
                 let target = SearchMessagesLocation.peer(peerId: peerId, fromId: nil, tags: tags, reactions: [], threadId: threadId, minDate: nil, maxDate: nil)
-                let results = (context as? any LoomAppDataAccountProviding)?.loomAppData.searchMedia(peerMediaSearchMessages, location: target, query: search.request, loadMore: searchLoadMore, pageDelay: 0.2) ?? .single([])
+                let results = peerMediaSearchMessages(loadMore: searchLoadMore) { cursor in
+                    context.engine.messages.searchMessages(location: target, query: search.request, state: cursor) |> delay(0.2, queue: .concurrentDefaultQueue())
+                }
                 return results
                     |> deliverOnMainQueue |> map { [weak self] messages in self?.apply(messages, loading: messages == nil) }
             }

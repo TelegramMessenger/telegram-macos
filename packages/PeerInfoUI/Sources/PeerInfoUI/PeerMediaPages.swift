@@ -7,6 +7,7 @@ import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import PeerInfoRules
 import PlatformServices
@@ -20,7 +21,7 @@ import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
 
-final class PeerMediaPages<Context: AccountContextProtocol> {
+final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     static var screenId: String { PeerMediaMyStories.screenId }
 
     static func pushMyStories(context: Context) {
@@ -54,10 +55,8 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     private let starGiftsProfile: ProfileGiftsContext?
     private var origin: AnalyticsContext
     let interactions: ChatInteraction
-    private let sources: LoomAppDataAccountBackend.ProfileMediaSources
-    private var storyListContext: StoryListContext { sources.stories }
-    private var archiveStoryListContext: StoryListContext? { sources.archive }
-    private var disconnect: (() -> Void)?
+    private let storyListContext: StoryListContext
+    private let archiveStoryListContext: StoryListContext?
     private var snapshot: LoomRecord = [
         "tabCandidates": .list([]), "openingTab": .null, "requestedTab": .null,
         "bot": .bool(false), "channel": .bool(false), "profile": .bool(false),
@@ -139,7 +138,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         }
     }
 
-    init?(context: Context, peerId: PeerId, threadInfo: ThreadInfo?, isBot: Bool, mode: PeerMediaCollectionMode?, analyticsContext: AnalyticsContext?, isProfileIntended: Bool, starGiftsProfile: ProfileGiftsContext?, myStoriesOnly: Bool, directory: (id: Int32, profile: PeerMediaPages<Context>?)?) {
+    init(context: Context, peerId: PeerId, threadInfo: ThreadInfo?, isBot: Bool, mode: PeerMediaCollectionMode?, analyticsContext: AnalyticsContext?, isProfileIntended: Bool, starGiftsProfile: ProfileGiftsContext?, myStoriesOnly: Bool, directory: (id: Int32, profile: PeerMediaPages<Context>?)?) {
         self.context = context
         self.peerId = peerId
         self.threadInfo = threadInfo
@@ -155,12 +154,16 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         self.origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
         self.interactions = ChatInteraction(chatLocation: .peer(peerId), context: context)
         self.interactions.inheritedAnalyticsContext = origin
-        guard let sources = directory?.profile?.sources ?? (context as? any LoomAppDataAccountProviding)?.loomAppData.profileMediaSources(peer: peerId, bot: isBot, archive: owner.hasArchive) else { return nil }
-        self.sources = sources
+        let defaultStories: StoryListContext = isBot
+            ? BotPreviewStoryListContext(account: context.account, engine: context.engine, peerId: peerId, language: nil, assumeEmpty: false)
+            : PeerStoryListContext(account: context.account, peerId: peerId, isArchived: false, folderId: nil)
+        self.storyListContext = directory?.profile?.storyListContext ?? defaultStories
+        self.archiveStoryListContext = directory?.profile?.archiveStoryListContext ?? (owner.hasArchive
+            ? PeerStoryListContext(account: context.account, peerId: peerId, isArchived: true, folderId: nil) : nil)
         self.directory = directory.map { entry in
             if let profile = entry.profile { return (entry.id, profile.tabsValue) }
             let mode = PeerMediaCollectionMode(rawValue: entry.id) ?? .photoOrVideo
-            let tabs = taggedMediaCounts(sources, peerId, nil, true) |> map { PeerMediaTabsData(collections: [mode], loaded: true, counts: $0) }
+            let tabs = taggedMediaCounts(context.engine, peerId, nil, true) |> map { PeerMediaTabsData(collections: [mode], loaded: true, counts: $0) }
             return (entry.id, tabs |> deliverOnMainQueue)
         }
         snapshot["profile"] = .bool(isProfileIntended)
@@ -171,7 +174,6 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     }
 
     deinit {
-        disconnect?()
         for subscription in [tabsDisposable, countersDisposable, peerDisposable, searchDisposable, deleteDisposable,
                              selectionMessagesDisposable, selectionDisposable, onlineMemberCountDisposable, giftIconsDisposable] {
             subscription.dispose()
@@ -187,11 +189,22 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         push(page)
     }
 
-    func connect() -> String {
-        let (key, close) = sources.connect(state.get()) { [weak self] in self?.start() }
-        disconnect = close
-        return key
+    func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard case .profileMedia = read.fields else { return nil }
+        start()
+        return (state.get() |> deliverOnMainQueue).start(next: { emit(LoomAppDataUpdate($0)) }).dispose
     }
+
+    func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .setMainTab(_, inputTab) = action.fields else { return false }
+        let tabs: [String: TelegramProfileTab] = ["media": .media, "files": .files, "links": .links, "music": .music, "voice": .voice, "gifs": .gifs, "posts": .posts, "gifts": .gifts]
+        if let tab = tabs[inputTab] {
+            _ = context.engine.peers.setMainProfileTab(peerId: peerId, tab: tab).startStandalone()
+        }
+        return true
+    }
+
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
 
     func perform(_ value: Value) {
         guard case let .list(command) = value, let name = command.first?.asString else { return }
@@ -260,17 +273,17 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
         let hasLoom = (context as? LoomUIContextProviding)?.loomUI != nil
         let hasCommonGroupsHook = LoomScreenRegistry.entry("profile.groupsincommon") != nil
         let tabs = peerMediaAvailableTabs(
-            sources: sources, context: context, peerId: peerId, threadInfo: threadInfo, owner: owner, hasLoom: hasLoom, hasCommonGroupsPage: hasCommonGroupsHook,
+            context: context, peerId: peerId, threadInfo: threadInfo, owner: owner, hasLoom: hasLoom, hasCommonGroupsPage: hasCommonGroupsHook,
             storyListContext: storyListContext, archiveStoryListContext: archiveStoryListContext, tagsList: Self.tagsList
         )
-        let counters = peerMediaCounters(sources: sources, context: context, peerId: peerId, threadInfo: threadInfo, owner: owner, storyListContext: storyListContext, archiveStoryListContext: archiveStoryListContext, splitMedia: usesMediaDirectory) |> deliverOnMainQueue
+        let counters = peerMediaCounters(context: context, peerId: peerId, threadInfo: threadInfo, owner: owner, storyListContext: storyListContext, archiveStoryListContext: archiveStoryListContext, splitMedia: usesMediaDirectory) |> deliverOnMainQueue
         if accountDirectory || usesMediaDirectory {
             profileTabs.set(combineLatest(queue: .mainQueue(), tabs, counters, directoryPreviews.get()) |> map {
                 PeerMediaTabsData(collections: peerMediaVisibleTabModes($0), loaded: $0.first?.hasLoaded ?? false, counts: $1, previews: $2)
             } |> distinctUntilChanged)
             if usesMediaDirectory { profileReady.set(.single(true)); return }
         }
-        let peer = sources.peer |> map { peerViewMainPeer($0) }
+        let peer = context.engine.loomProfileView(peerId: peerId) |> map { peerViewMainPeer($0) }
         countersDisposable.set(counters.start(next: { [weak self] in self?.set(["counts": peerMediaCountFacts($0)]) }))
         let initialMode = tabRequest.opening?.mode
         tabsDisposable.set((combineLatest(queue: .mainQueue(), tabs, peer)).start(next: { [weak self] tabs, peer in
@@ -319,7 +332,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
             |> deliverOnMainQueue
         selectionDisposable.set(selection.start(next: { [weak self] in self?.presentationChanged($0) }))
         let firstPeerView = ValuePromise<Bool>(ignoreRepeated: true)
-        let peerViews = isProfileIntended ? sources.tracked : sources.peer
+        let peerViews = isProfileIntended ? context.engine.loomReadPeerView(peerId) : context.engine.loomProfileView(peerId: peerId)
         peerDisposable.set((peerViews |> deliverOnMainQueue).start(next: { [weak self] view in
             guard let self else { return }
             let peer = peerViewMainPeer(view)
@@ -396,7 +409,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
             return
         }
         let context = self.context
-        selectionMessagesDisposable.set((sources.messages(Array(ids)) |> deliverOnMainQueue).start(next: { [weak self] messages in
+        selectionMessagesDisposable.set((context.engine.profileMessages(Array(ids)) |> deliverOnMainQueue).start(next: { [weak self] messages in
             guard let self else { return }
             let interactions = self.interactions
             let actions = peerMediaBasicActions(messages, selectedCount: ids.count, canDelete: { canDeleteMessage($0, account: context.account, chatLocation: interactions.chatLocation, mode: .history) && !isRichSharedMediaItem($0) }, canForward: { canForwardMessage($0, chatInteraction: interactions) })

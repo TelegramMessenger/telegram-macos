@@ -928,7 +928,7 @@ final class LoomAppDataTests: XCTestCase {
         let document = try LoomCompiler.compile(loomFixture("MediaHistorySubscriptionsAreSeparateForEachScreen"), libraries: LoomTelegramLibraries.registry(), trust: .app)
         func make(_ backend: FakeBackend) -> LoomRuntime {
             let libraries = LoomTelegramLibraries.registry()
-            LoomAppData.install(libraries, backend: { _, scope in scope == .mediaHistory ? backend : nil })
+            LoomAppData.install(libraries, backend: { _, scope in scope == .account ? backend : nil })
             let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
             runtime.activateSources()
             _ = runtime.flush()

@@ -193,6 +193,8 @@
   "loomc-telegram -> LoomCompilerCore": "loom skin-check runs the app's skin compiler and validation so a skin the app would refuse fails at pack time",
   "TelegramEngineBackend -> LoomTelegramAPI": "Implements the LoomTelegramAPI backend protocols (reads, writes, app data) over TelegramCore",
   "FeatureScreensUI -> LoomTelegramAPI": "Implements scoped feature session host protocols for LoomAppData",
+  "PeerMediaUI -> LoomTelegramAPI": "Implements scoped LoomPageBackend hosts for shared media, audio picker, and media history screens (#3885)",
+  "PeerInfoUI -> LoomTelegramAPI": "Implements scoped LoomPageBackend and LoomAppDataHost backends for profile media tabs and member lists (#3885)",
   "NewsUI -> FeatureNavigation": "Asks the main window whether the reader is still open before a post or its comments cover it.",
   "FeatureNavigation -> LoomTelegramAPI": "Answers the requests of the login question itself (#3885)",
   "FeatureNavigation -> SceneEffects": "Plays the confetti of SceneEffects for every screen, without a hook (#3885)",
