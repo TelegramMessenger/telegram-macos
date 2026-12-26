@@ -8,25 +8,13 @@ import TelegramTheme
 import ThemeSettings
 import XCTest
 
-final class ThemePortableTests: XCTestCase {
+final class ThemePortableTests: ThemeInkTestCase {
     private let palettes = [whitePalette, darkPalette, dayClassicPalette, nightAccentPalette, systemPalette, monochromePalette, monochromeDarkPalette]
 
     private func picture(_ side: Int, _ value: UInt8 = 255) -> LoomPixelImage {
         var drawing = LoomPictureDrawing(size: CGSize(width: side, height: side), space: deviceColorSpace)
         drawing.fill(drawing.bounds, PlatformColor(red: CGFloat(value) / 255, green: 0, blue: 0).cgColor)
         return drawing.image()!
-    }
-
-    override func setUp() {
-        #if !os(macOS)
-        LoomPictureBackends.current = ThemeInkBackend()
-        #endif
-    }
-
-    override func tearDown() {
-        #if !os(macOS)
-        LoomPictureBackends.current = nil
-        #endif
     }
 
     func testPalettesAndTheirIconsHaveTheSameColorsOnEveryPlatform() throws {

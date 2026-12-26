@@ -4,17 +4,7 @@ import LoomUI
 import XCTest
 import ThemeTestSupport
 
-final class MessageBubbleGeometryTests: XCTestCase {
-    #if !os(macOS)
-    override func setUp() {
-        LoomPictureBackends.current = BlankInkBackend()
-    }
-
-    override func tearDown() {
-        LoomPictureBackends.current = nil
-    }
-    #endif
-
+final class MessageBubbleGeometryTests: BlankInkTestCase {
     func testCornersAndTailForEveryNeighborAndDirection() {
         let cases: [(MessageBubbleImageNeighbors, [CGFloat], Bool)] = [
             (.none, [16, 16, 16, 16], true),

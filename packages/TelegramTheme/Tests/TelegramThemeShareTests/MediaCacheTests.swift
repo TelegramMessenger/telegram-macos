@@ -10,17 +10,7 @@ import XCTest
 import ThemeTestSupport
 import LoomCore
 
-final class MediaCacheTests: XCTestCase {
-    #if !os(macOS)
-    override func setUp() {
-        LoomPictureBackends.current = BlankInkBackend()
-    }
-
-    override func tearDown() {
-        LoomPictureBackends.current = nil
-    }
-    #endif
-
+final class MediaCacheTests: BlankInkTestCase {
     func testAvatarKeysUseTheExistingResourceAndPeerComparisons() {
         let peer = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(37))
         let size = CGSize(width: 20, height: 20)

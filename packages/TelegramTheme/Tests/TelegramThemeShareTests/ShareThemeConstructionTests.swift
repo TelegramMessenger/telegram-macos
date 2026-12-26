@@ -22,17 +22,7 @@ import LoomCore
 import LoomCompiler
 import LoomUI
 
-final class ShareThemeConstructionTests: XCTestCase {
-    #if !os(macOS)
-    override func setUp() {
-        LoomPictureBackends.current = BlankInkBackend()
-    }
-
-    override func tearDown() {
-        LoomPictureBackends.current = nil
-    }
-    #endif
-
+final class ShareThemeConstructionTests: BlankInkTestCase {
 #if canImport(AppKit)
     static func pixel() -> CGImage {
         let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!

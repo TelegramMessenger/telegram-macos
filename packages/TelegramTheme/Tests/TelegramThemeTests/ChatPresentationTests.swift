@@ -6,15 +6,9 @@ import LoomUI; import FoundationUtils; import Colors
 import LoomCore
 import XCTest
 
-final class ChatPresentationTests: XCTestCase {
+final class ChatPresentationTests: ThemeInkTestCase {
     #if !os(macOS)
-    override func setUp() {
-        LoomPictureBackends.current = ThemeInkBackend(lopsidedPictures: true)
-    }
-
-    override func tearDown() {
-        LoomPictureBackends.current = nil
-    }
+    override class var ink: ThemeInkBackend { ThemeInkBackend(lopsidedPictures: true) }
     #endif
 
     func testServiceGlyphsKeepSeparateLazyCacheEntries() {

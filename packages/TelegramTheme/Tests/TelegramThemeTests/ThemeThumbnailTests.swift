@@ -20,17 +20,7 @@ extension LoomImage.Pixels {
     }
 }
 
-final class ThemeThumbnailTests: XCTestCase {
-    #if !os(macOS)
-    override func setUp() {
-        LoomPictureBackends.current = ThemeInkBackend()
-    }
-
-    override func tearDown() {
-        LoomPictureBackends.current = nil
-    }
-    #endif
-
+final class ThemeThumbnailTests: ThemeInkTestCase {
     func testThemePreviewsPreserveDimensionsAndDeliverOnce() throws {
         usePreviewScale(scale: 1)
         let color: UInt32 = 0xff456789
