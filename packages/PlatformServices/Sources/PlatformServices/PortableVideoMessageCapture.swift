@@ -9,23 +9,6 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
         let makeWriter: (URL, PlatformMovieFormat) -> PlatformMovieWriter?
     }
 
-    private final class Take {
-        let url: URL
-        let writer: PlatformMovieWriter
-        var sound: PortableMovieSound
-        var startedAt: Int64?
-        var lastFrame: Int64 = 0
-        var frameLength: Int64 = 33_333_333
-
-        init(url: URL, writer: PlatformMovieWriter, soundRate: Int) { (self.url, self.writer, sound) = (url, writer, PortableMovieSound(rate: soundRate)) }
-
-        func discard() {
-            writer.cancel()
-            try? FileManager.default.removeItem(at: url)
-        }
-    }
-
-    private static let longestFrame: Int64 = 100_000_000
     let side: Int
     var preview: AnyObject { source.layer }
     private let source: Source
@@ -38,7 +21,7 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
     private var session: PlatformCameraSession?
     private var renderer: PortableVideoMessageRenderer?
     private var soundRate: Int?
-    private var take: Take?
+    private var take: PortableMovieTake?
     private var firstFrame: Int64?
     private var warmUp = 10
     private var state = (isReady: false, isWriting: false, isStopped: false, hasThumbnail: false)
@@ -74,8 +57,7 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
         guard let renderer, let soundRate, take == nil, !state.isStopped else { return }
         let url = URL(fileURLWithPath: path), format = PlatformMovieFormat(width: side, height: side, look: renderer.look, soundRate: soundRate, videoKilobits: kilobits.video, audioKilobits: kilobits.audio)
         try? FileManager.default.removeItem(at: url)
-        guard let writer = source.makeWriter(url, format) else { return fail(.unavailable) }
-        let take = Take(url: url, writer: writer, soundRate: soundRate)
+        guard let take = PortableMovieTake(url, format: format, makeWriter: source.makeWriter) else { return fail(.unavailable) }
         (self.take, state.isWriting) = (take, true)
         queue.async { [weak self] in
             guard let self, self.take === take else { return }
@@ -91,13 +73,8 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
             queue.async { [weak self] in self?.close(take, .ended(seconds: 0)) }
             return
         }
-        let last = max(take.lastFrame + take.frameLength, take.sound.end)
-        guard take.sound.fill(until: last, to: take.writer), let end = Self.stamp(last) else { return lose(take) }
-        take.writer.finish(at: end) { [weak self, queue] done in
-            queue.async {
-                if !done { try? FileManager.default.removeItem(at: take.url) }
-                self?.close(take, done ? .ended(seconds: end.seconds) : .failed(.unavailable))
-            }
+        take.finish(at: take.end, on: queue) { [weak self] seconds in
+            self?.close(take, seconds.map { .ended(seconds: $0) } ?? .failed(.unavailable))
         }
     }
 
@@ -113,13 +90,13 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
         feed.stop()
     }
 
-    private func close(_ take: Take, _ event: PlatformVideoMessageEvent) {
+    private func close(_ take: PortableMovieTake, _ event: PlatformVideoMessageEvent) {
         guard self.take === take else { return }
         self.take = nil
         notify(event)
     }
 
-    private func lose(_ take: Take) {
+    private func lose(_ take: PortableMovieTake) {
         state.isWriting = false
         take.discard()
         close(take, .failed(.unavailable))
@@ -142,14 +119,14 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
                 guard renderer != nil else { return notify(.failed(.unavailable)) }
                 getReady()
             } else if state.isWriting, let take {
-                record(frame, at: time, in: take)
+                if !take.append(at: time, frame: { render(frame, at: time) }) { lose(take) }
             }
         case let .sound(bytes, time):
             guard warmUp == 0 else { return warmUp -= 1 }
             soundRate = soundRate ?? feed.soundRate
             guard state.isWriting, let take else { return getReady() }
-            if let start = take.startedAt, !take.sound.add(bytes, until: time - start, limit: .max, to: take.writer) { return lose(take) }
-            notify(.level(Self.level(bytes), seconds: take.sound.seconds))
+            if !take.append(sound: bytes, at: time, limit: .max) { return lose(take) }
+            notify(.level(Self.level(bytes), seconds: take.soundSeconds))
         case .silent: notify(.failed(.deviceRemoved))
         case .ended: break
         }
@@ -161,25 +138,16 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
         notify(.ready)
     }
 
-    private func record(_ frame: PlatformVideoFrame, at time: Int64, in take: Take) {
-        let first = firstFrame ?? time, elapsed = time - (take.startedAt ?? time)
-        guard take.startedAt == nil || elapsed > take.lastFrame, let stamp = Self.stamp(elapsed),
-              let picture = renderer?.render(frame, decorationFrame: Int(max(0, time - first) / 33_333_333)) else { return }
+    private func render(_ frame: PlatformVideoFrame, at time: Int64) -> PlatformVideoFrame? {
+        let first = firstFrame ?? time
+        guard let picture = renderer?.render(frame, decorationFrame: Int(max(0, time - first) / 33_333_333)) else { return nil }
         firstFrame = first
         if !state.hasThumbnail, let image = VideoColors.image(picture) {
             state.hasThumbnail = true
             notify(.thumbnail(image))
         }
-        switch take.writer.append(picture, at: stamp) {
-        case .written:
-            if take.startedAt == nil { take.startedAt = time } else { (take.frameLength, take.lastFrame) = (min(elapsed - take.lastFrame, Self.longestFrame), elapsed) }
-            if !take.sound.fill(until: elapsed - PortableMovieSound.longestDelay, to: take.writer) { lose(take) }
-        case .skipped: break
-        case .failed: lose(take)
-        }
+        return picture
     }
-
-    private static func stamp(_ nanoseconds: Int64) -> PlatformVideoTime? { PlatformVideoTime(ticks: nanoseconds, timescale: 1_000_000_000) }
 
     private static func level(_ bytes: [UInt8]) -> Float {
         let count = bytes.count / 2
