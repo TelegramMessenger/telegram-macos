@@ -8,7 +8,7 @@ meta width = 360
 meta height = 400
 meta heightState = "viewportHeight"
 meta size = "fixed"
-meta fitHeight = 600
+meta sizeToWindow = "modalSize"
 meta structuralAnimation = 0
 meta background = "card"
 meta modalBackground = "card"
@@ -30,6 +30,7 @@ import timer from "telegram:timer"
 import nameMark from "telegram:peerStatus"
 
 let recipientHeight = 49
+state modalSize = nil
 state viewportHeight = 400
 state collectible = nil
 state autoremove = nil
@@ -131,6 +132,8 @@ on appear() {
     canConfirm = alwaysEnableDone || count(tokens) > 0 || (!defaultsApplied && hasDefaultSelection)
     if autoremove != nil { buttonState = ["title": l10n("GlobalTimer.Select.Apply", timer.timerPeriod(autoremove))] }
 }
+
+on windowSize(width, height) { modalSize = [360, min(600, max(400, height - 100), height - 60)] }
 
 on change(name) {
     if name == "items" && items.ready && shownFolder != folderId {

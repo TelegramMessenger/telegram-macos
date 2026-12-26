@@ -268,3 +268,12 @@ test "a new search starts at the top of the list" {
     handle("searchChanged", args: ["a"])
     expectCall("scroll.to", args: ["listScroll", "top", false], count: 1)
 }
+
+test "in a short window the picker leaves room for Done" {
+    handle("windowSize", args: [1280, 800])
+    expect(state("modalSize") == [360, 600])
+    handle("windowSize", args: [853, 480])
+    expect(state("modalSize") == [360, 400])
+    handle("windowSize", args: [640, 400])
+    expect(state("modalSize") == [360, 340])
+}
