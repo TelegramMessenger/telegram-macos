@@ -21,7 +21,6 @@ public enum WidgetServiceHelper {
         var limits = IsolatedLimits()
         limits.maximumRequests = WidgetRenderLimits.maxPendingPayloads
         limits.maximumBytes = WidgetRenderLimits.maxPendingPayloadBytes
-        limits.startupTime = 15
         limits.cancellationGrace = 15
         let operation = WidgetRenderOperation.decodePayload
         return IsolatedHelper(name: name, operations: [

@@ -221,7 +221,7 @@ final class IsolatedSessionTests: XCTestCase {
     }
 
     func testDeadlinesCoverQueuedActiveAndStartingRequests() {
-        var harness = started()
+        var harness = started { $0.startupTime = 3 }
         let queued = harness.submit(timeout: 0.5), patient = harness.submit()
         harness.advance(0.5)
         XCTAssertEqual(harness.error(queued), .deadlineExceeded)
@@ -338,6 +338,17 @@ final class IsolatedSessionTests: XCTestCase {
             XCTAssertEqual(harness.terminated, [1])
             XCTAssertTrue(harness.isReleased)
         }
+    }
+
+    func testAHelperThatADiskStartsSlowlyStillAnswers() {
+        var harness = Harness()
+        let id = harness.submit()
+        harness.advance(20)
+        XCTAssertNil(harness.results[id])
+        harness.ready()
+        harness.reply(1)
+        XCTAssertTrue(harness.succeeded(id))
+        XCTAssertEqual(harness.launched, [1])
     }
 
     func testRepeatedCrashesSlowTheRelaunchAndASuccessResetsIt() {
