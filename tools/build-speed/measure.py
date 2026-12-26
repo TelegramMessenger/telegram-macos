@@ -194,12 +194,14 @@ def main():
     parser.add_argument("--dd", help="on the Mac, the DerivedData folder, the same for every measurement")
     parser.add_argument("--xcode-package", metavar="NAME", help="on the Mac, build scheme NAME in packages/NAME instead of the app")
     parser.add_argument("--engine", default=os.environ.get("TELEGRAM_ENGINE"), help="on Linux and Windows, the staged engine that packages/TelegramHost/build.py needs (default: TELEGRAM_ENGINE)")
-    parser.add_argument("--runs", type=int, default=1, help="repeat the scenario and print the median and the range")
+    parser.add_argument("--runs", type=int, default=1, help="repeat the scenario and print the median and range only if every build succeeds")
     parser.add_argument("--out", default=".", help="folder for logs and results.jsonl")
     parser.add_argument("--site", nargs=2, metavar=("FILE", "ANCHOR"), help="edit this repo-relative file after the first occurrence of ANCHOR instead of the module's probe site")
     parser.add_argument("--label", default="")
     parser.add_argument("--build-arg", "--xcodebuild-arg", action="append", default=[], help="extra argument of xcodebuild or build.py, repeatable")
     args = parser.parse_args()
+    if args.runs < 1:
+        parser.error("--runs must be positive")
     if args.scenario in ("body", "public", "internal") and not (args.module in PROBE_SITES or args.site):
         parser.error("pick a module with a probe site or pass --site")
     if args.xcode_package:
@@ -219,8 +221,10 @@ def main():
         results.setdefault("edit", []).append(run(f"{label} edit {number + 1}", folder, args.out, args.build_arg, args.xcode_package, saved))
         if saved:
             results.setdefault("undo", []).append(run(f"{label} undo {number + 1}", folder, args.out, args.build_arg, args.xcode_package))
+    if any(result["status"] for runs in results.values() for result in runs):
+        sys.exit(f"A build failed. See {os.path.join(args.out, 'results.jsonl')} for each status and log.")
     for name, runs in results.items():
-        times = [result["wall_seconds"] for result in runs if result["status"] == 0]
+        times = [result["wall_seconds"] for result in runs]
         if len(times) > 1:
             print(f"{label} {name}: median {statistics.median(times)} s, {min(times)} to {max(times)} s, {len(times)} runs")
 

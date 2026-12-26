@@ -157,14 +157,19 @@ import sys
 from pathlib import Path
 
 target = os.environ["MEASURE_TEST_TARGET"]
+statuses = os.environ["MEASURE_TEST_STATUS"].split(",")
+status = statuses[0]
 probe = Path("Probe.swift")
 if probe.exists():
-    target += "Edited" if "_ = 0" in probe.read_text() else "Restored"
+    edited = "_ = 0" in probe.read_text()
+    target += "Edited" if edited else "Restored"
+    if not edited:
+        status = statuses[-1]
 if sys.platform == "darwin":
     print(f"Ld /tmp/{target}.o normal (in target '{target}')")
 else:
     print(f"[1/1] Linking {target}")
-sys.exit(int(os.environ["MEASURE_TEST_STATUS"]))
+sys.exit(int(status))
 """, encoding="utf-8")
         if sys.platform == "darwin":
             wrapper = self.root / "scripts/xcodebuild-debug.sh"
@@ -173,7 +178,7 @@ sys.exit(int(os.environ["MEASURE_TEST_STATUS"]))
                                shlex.quote(str(driver)) + ' "$@"\n')
             wrapper.chmod(0o755)
 
-    def measure_cli(self, target, *args, status=0):
+    def measure_cli(self, target, *args, status=0, expected=0):
         folder_arg = "--dd" if sys.platform == "darwin" else "--engine"
         process = subprocess.run(
             [sys.executable, "-B", str(self.script), *args, folder_arg, str(self.root),
@@ -181,8 +186,8 @@ sys.exit(int(os.environ["MEASURE_TEST_STATUS"]))
             env=dict(os.environ, MEASURE_TEST_TARGET=target, MEASURE_TEST_STATUS=str(status)),
             capture_output=True, text=True,
         )
-        if status == 0:
-            self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assertEqual(process.returncode, expected, process.stdout + process.stderr)
+        return process
 
     def rows(self):
         return [json.loads(line) for line in (self.out / "results.jsonl").read_text().splitlines()]
@@ -234,9 +239,33 @@ sys.exit(int(os.environ["MEASURE_TEST_STATUS"]))
                             ["FirstEdited", "FirstRestored", "SecondEdited", "SecondRestored"])
 
     def test_unsuccessful_build_log_is_retained_after_retry(self):
-        self.measure_cli("Failed", "noop", status=5)
+        self.measure_cli("Failed", "noop", status=5, expected=1)
         self.measure_cli("Retry", "noop")
         self.assert_history(["noop edit 1"] * 2, ["Failed", "Retry"], [5, 0])
+
+    def test_a_failed_edit_or_undo_keeps_all_logs_but_no_median(self):
+        probe = self.root / "Probe.swift"
+        original = b"func probe() {\n}\n"
+        probe.write_bytes(original)
+        for status in ("5,0", "0,5"):
+            with self.subTest(status=status):
+                process = self.measure_cli("Pair", "body", "--site", "Probe.swift", "func probe() {",
+                                           "--runs", "3", status=status, expected=1)
+                self.assertEqual(probe.read_bytes(), original)
+                self.assertNotIn("median", process.stdout)
+                self.assertIn("failed", process.stderr)
+        labels = [f"body {step} {i}" for i in range(1, 4) for step in ("edit", "undo")]
+        self.assert_history(labels * 2, ["PairEdited", "PairRestored"] * 6, [5, 0] * 3 + [0, 5] * 3)
+
+    def test_runs_must_be_positive(self):
+        for count in ("0", "-1"):
+            process = self.measure_cli("Empty", "noop", "--runs", count, expected=2)
+            self.assertIn("--runs", process.stderr)
+        self.assertEqual(list(self.out.iterdir()), [])
+
+    def test_successful_repetitions_still_print_the_median(self):
+        process = self.measure_cli("Done", "noop", "--runs", "2")
+        self.assertIn("noop edit: median", process.stdout)
 
 
 if __name__ == "__main__":
