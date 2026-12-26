@@ -6,15 +6,17 @@ import InputDataUI
 import LoomCore
 import PlatformServices; import FoundationUtils
 import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramMediaResources
 import TelegramUtils
 
-final class ForumTopicSession: LoomBoundLibrary {
+final class ForumTopicSession: LoomBoundLibrary, LoomPageBackend {
     let context: any AccountContextProtocol
     private var picker: (any EmojiPicker)?
     private let readyDisposable = MetaDisposable()
@@ -81,6 +83,26 @@ final class ForumTopicSession: LoomBoundLibrary {
             return LoomViewSlot(picker.controller.view, owner: picker.controller)
         }
         screen.layers = { [self] in ForumTopicSticker(source: $0.style.image, session: self) }
+    }
+
+    func observe(_: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? { nil }
+
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        let peers = backend.engine.peers
+        switch write.fields {
+        case let .createForumTopic(key, title, icon, color):
+            guard let id = backend.peerId(key) else { return false }
+            let color = color.flatMap(Int32.init(exactly:)) ?? [0x6FB9F0, 0xFFD67E, 0xCB86DB, 0x8EEE98, 0xFF93B2, 0xFB6F5F].randomElement()!
+            let create = peers.createForumChannelTopic(id: id, title: title, iconColor: color, iconFileId: icon.flatMap(Int64.init))
+            backend.whenVisible(id, otherwise: { call.fail("hidden") }) { backend.complete(call, create, value: { .string(String($0)) }, error: { "\($0)" }) }
+        case let .editForumTopic(key, thread, title, icon, hidden):
+            guard let id = backend.peerId(key), let threadId = Int64(thread) else { return false }
+            let edit = title.map { peers.editForumChannelTopic(id: id, threadId: threadId, title: $0, iconFileId: icon.flatMap(Int64.init)) } ?? .complete()
+            let hide = hidden.map { peers.setForumChannelTopicHidden(id: id, threadId: threadId, isHidden: $0) } ?? .complete()
+            backend.whenVisible(id, otherwise: { call.fail("hidden") }) { backend.complete(call, edit |> then(hide), error: { "\($0)" }) }
+        default: return false
+        }
+        return true
     }
 
     private func syncPicker(_ raw: String) {

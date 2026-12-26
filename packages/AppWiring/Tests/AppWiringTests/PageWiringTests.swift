@@ -9,6 +9,7 @@ import FeatureNavigation
 @testable import FeatureScreensUI
 import Foundation
 import GroupCallScreenUI
+import HiddenChats
 import InlineStickerLayer
 @testable import InlineStickers
 @testable import InputDataUI
@@ -90,6 +91,28 @@ final class PageWiringTests: WiringTestCase {
             transaction.updatePeersInternal([TelegramChannel(id: id, accessHash: .genericPublic(1), title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: [])), flags: [.isCreator], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)]) { $1 }
         }
         return WiredAccount(offline, window: window, environment: environment, navigation: navigation)
+    }
+
+    func testTheSettingsOfAHiddenChannelStayClosed() throws {
+        AppHooks.install { nil }
+        let id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), key = Value.peerKey(id), context = try channelAccount(id, server: PendingPageServer(""))
+        defer { context.cleanup() }
+        var shown: [Value] = [.null, .null], errors: [Value] = [], stops: [() -> Void] = []
+        let writes: [(String, LoomAppDataWrite, [Value])] = [("channel.visibility", .setVisibility, [key, ["approve": true]]), ("channel.discussion", .setDiscussionLink, [key, "", false]),
+                                                             ("channel.reactions", .setReactions, [key, ["allowed": "all"]]), ("forum.topic", .createForumTopic, [key, "Plans", .null, .null])]
+        let pages = try writes.map { try XCTUnwrap(LoomScreens.configuration($0.0, account: context, state: ["peerId": key, "peer": key, "threadId": "1"])?.hosts.first as? any LoomPageBackend, $0.0) }
+        for (index, read) in [LoomAppDataRead.visibility, .discussionLink].enumerated() {
+            stops.append(try XCTUnwrap(pages[index].observe(try XCTUnwrap(LoomReadRequest(read, [key])), LoomCall(trust: .app) { _, _ in }, context.loomAppData) { shown[index] = $0.value }))
+        }
+        waitUntil("Both pages show the channel") { (try? LoomRecordFields(shown[0]))?["kind"] == "broadcast" && (try? LoomRecordFields(shown[1]))?["mainCanPin"] == true }
+        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { $0.adding([id]) }.start()
+        waitUntil("A hidden channel shows nothing") { shown == [.null, .null] }
+        for (page, write) in zip(pages, writes) {
+            let token = LoomCallToken { if case let .failure(error) = $0 { errors.append(error.value) } }
+            XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(write.1, write.2)), LoomCall(trust: .app, token: token) { _, _ in }, context.loomAppData), write.0)
+        }
+        waitUntil("A hidden channel can't be changed") { errors == ["hidden", "hidden", "hidden", "hidden"] }
+        stops.forEach { $0() }
     }
 
     func testChannelReactionsShowsTheRequiredBoostLevel() throws {

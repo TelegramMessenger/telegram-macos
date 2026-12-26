@@ -6,6 +6,7 @@ meta closeButton = true
 meta width = 400
 meta height = 300
 meta returnKey = "primary"
+meta host = "ChannelSettingsUI.InactiveChannelsPage"
 meta analytics = "app.too_many_chats"
 
 import shared from "./channel.shared.loom"
