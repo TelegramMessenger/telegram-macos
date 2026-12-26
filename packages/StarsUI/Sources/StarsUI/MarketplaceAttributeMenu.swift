@@ -36,7 +36,7 @@ final class MarketplaceAttributeImages {
     }
 
     func source(fallback: LoomImageSource? = nil) -> LoomImageSource {
-        LoomChainedImageSource(.prefix(Self.prefix), fallback: fallback, fallbackOptions: .always) { [self] name, size, _, _, update in
+        LoomChainedImageSource(.prefix(Self.prefix), fallback: fallback) { [self] name, size, _, _, update in
             guard let (file, pattern) = stickers[String(name.dropFirst(Self.prefix.count))] else {
                 update(nil, false)
                 return nil

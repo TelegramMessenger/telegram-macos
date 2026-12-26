@@ -46,8 +46,8 @@ private final class InlinePeerAvatar: LoomHostedArtwork {
     deinit { disposable.dispose() }
 }
 
-private final class FallbackPeerAvatars: LoomPeerAvatarSource {
-    private let fallback: LoomImageSource?
+private final class FallbackPeerAvatars: LoomPeerAvatarSource, LoomLayeredImageSource {
+    let fallback: LoomImageSource?
     var loadsPlaceholdersSynchronously = false
     var inlineEmoji: ((_ id: String, _ size: CGSize, _ tint: LoomColor) -> LoomInlineMedia?)?
     init(fallback: LoomImageSource?) { self.fallback = fallback }
@@ -55,16 +55,7 @@ private final class FallbackPeerAvatars: LoomPeerAvatarSource {
     func update(_ peers: [Peer]) {}
     func replacePeers(_ peers: [Peer]) {}
     func updateAccount(_ account: Account, peer: Peer) {}
-    private func owns(_ name: String) -> Bool { name.hasPrefix("peer:") || name.hasPrefix("peerLook:") }
-    private func target(_ name: String) -> LoomImageSource? { owns(name) ? nil : fallback }
-    func handles(_ name: String) -> Bool { owns(name) || fallback?.handles(name) == true }
-    func appliesTransforms(_ name: String) -> Bool { target(name)?.appliesTransforms(name) == true }
-    func drawsRowThumbInWindowSpace(_ name: String) -> Bool { target(name)?.drawsRowThumbInWindowSpace(name) == true }
-    func imageSize(_ name: String, scale: CGFloat) -> CGSize? { target(name)?.imageSize(name, scale: scale) }
+    func owns(_ name: String) -> Bool { name.hasPrefix("peer:") || name.hasPrefix("peerLook:") }
+    func ownSize(_ name: String, scale: CGFloat) -> CGSize? { nil }
     func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? { inlineEmoji?(id, size, tint) ?? fallback?.inlineMedia(id, size: size, tint: tint) }
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard let fb = target(name) else { return nil }
-        return fb.appliesTransforms(name) ? fb.loadImage(name, size: size, scale: scale, options: options, update: update) : fb.loadImage(name, size: size, scale: scale, update: update)
-    }
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? { target(name)?.loadImage(name, size: size, scale: scale, update: update) }
 }

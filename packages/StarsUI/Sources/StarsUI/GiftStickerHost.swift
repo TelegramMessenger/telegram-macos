@@ -190,9 +190,9 @@ public final class GiftCardsLoom {
     }
 }
 
-final class GiftLoomImages<Owner: AnyObject>: LoomImageSource {
+final class GiftLoomImages<Owner: AnyObject>: LoomLayeredImageSource {
     private(set) weak var owner: Owner?
-    private let fallback: LoomImageSource?
+    let fallback: LoomImageSource?
     private let handlesImage: (Owner, String) -> Bool
     private let loadImage: (Owner, String, CGSize, @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest?
     private let makeInlineMedia: (Owner, String, CGSize) -> LoomInlineMedia?
@@ -206,37 +206,16 @@ final class GiftLoomImages<Owner: AnyObject>: LoomImageSource {
         self.makeInlineMedia = inlineMedia
     }
 
-    private func handlesLocalImage(_ name: String) -> Bool {
-        guard let owner else { return false }
-        return handlesImage(owner, name)
-    }
-
-    func handles(_ name: String) -> Bool {
-        handlesLocalImage(name) || fallback?.handles(name) == true
-    }
-
     func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         if let owner, let media = makeInlineMedia(owner, id, size) { return media }
         return fallback?.inlineMedia(id, size: size, tint: tint)
     }
 
-    func appliesTransforms(_ name: String) -> Bool {
-        !handlesLocalImage(name) && fallback?.appliesTransforms(name) == true
-    }
+    func owns(_ name: String) -> Bool { owner.map { handlesImage($0, name) } == true }
+    func ownSize(_ name: String, scale: CGFloat) -> CGSize? { nil }
 
-    func imageSize(_ name: String, scale: CGFloat) -> CGSize? {
-        handlesLocalImage(name) ? nil : fallback?.imageSize(name, scale: scale)
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        if let owner, handlesImage(owner, name) { return loadImage(owner, name, size, update) }
-        return fallback?.loadImage(name, size: size, scale: scale, update: update)
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        if let owner, handlesImage(owner, name) { return loadImage(owner, name, size, update) }
-        guard let fallback else { return nil }
-        return fallback.appliesTransforms(name) ? fallback.loadImage(name, size: size, scale: scale, options: options, update: update) : fallback.loadImage(name, size: size, scale: scale, update: update)
+    func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+        owner.flatMap { loadImage($0, name, size, update) }
     }
 }
 

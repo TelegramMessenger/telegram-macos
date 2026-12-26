@@ -69,22 +69,20 @@ private func webAppSecuredEventProxySource(trustedOrigin: String) -> String {
     """
 }
 
-final class WebpageModalImages: LoomImageSource {
-    private let fallback: LoomImageSource?
+final class WebpageModalImages: LoomLayeredImageSource {
+    let fallback: LoomImageSource?
     private let placeholderData: Data?
     init(placeholderData: Data? = nil, fallback: LoomImageSource? = nil) {
         self.placeholderData = placeholderData
         self.fallback = fallback
     }
 
-    func handles(_ name: String) -> Bool { name.hasPrefix("webpage:") || fallback?.handles(name) == true }
+    func owns(_ name: String) -> Bool { name == "webpage:placeholder" && placeholderData != nil }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        if name == "webpage:placeholder", let placeholderData {
-            let task = ImageDecodeClient.shared.stickerThumbnail(placeholderData, size: CGSize(width: 50, height: 50), scale: scale) { update($0, false) }
-            return LoomImageRequest(cancel: task.cancel)
-        }
-        return fallback?.loadImage(name, size: size, scale: scale, update: update)
+    func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+        guard let placeholderData else { return nil }
+        let task = ImageDecodeClient.shared.stickerThumbnail(placeholderData, size: CGSize(width: 50, height: 50), scale: scale) { update($0, false) }
+        return LoomImageRequest(cancel: task.cancel)
     }
 }
 
