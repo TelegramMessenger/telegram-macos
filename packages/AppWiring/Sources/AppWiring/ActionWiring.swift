@@ -95,12 +95,6 @@ public enum AppHooks {
         }
         hooks.requestConferenceCall = { requestOrJoinConferenceCall(context: $0, initialInfo: $1, reference: $2) |> map { _ in } }
         hooks.selectGroupCallJoiner = { selectGroupCallJoiner(context: $0, peerId: $1, completion: $2, waiting: ambientInlineWait($0.window, bound: true)) }
-        hooks.showChatExport = showChatExportModal(context:peer:)
-        hooks.showPaymentsReceipt = {
-            let preview = LoomMediaImages.invoice(context: $0, invoice: $2)
-            LoomScreens.open("payments.receipt", context: $0, state: preview.state.merging(["messageId": .int(Int($1.id))]) { $1 }, native: ["peerId": $1.peerId, "images": preview.images, "analyticsContext": $3 as Any], window: $0.window)
-        }
-        hooks.installAttachMenuBot = { installAttachMenuBot(context: $0, peer: $1, analyticsContext: $2, completion: $3) }
         hooks.openJoinChatBotWebView = { openJoinChatBotWebView(context: $0, botId: $1, url: $2, queryId: $3, joinedPeerId: $4, analyticsContext: $5) }
         return hooks
     }

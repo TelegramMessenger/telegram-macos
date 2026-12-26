@@ -733,7 +733,7 @@ private func buildChatMenuGeneralFacts(
         }
         actions["todoEdit"] = { [weak chatInteraction] in
             if let chatInteraction {
-                ChatNavigationHooks.shared.showNewTodo(chatInteraction, .edit(message, taskId: taskId), nil)
+                chatInteraction.showChecklist(.edit(message, taskId: taskId))
             }
         }
         actions["todoDelete"] = {

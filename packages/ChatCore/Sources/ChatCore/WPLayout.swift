@@ -388,7 +388,7 @@ open class WPLayout: Equatable {
             self.chatInteraction.reportFeedEvent?(self.parent.id, .openInstantView)
             ChatNavigationHooks.shared.openBrowserTab(context, .instantView(url: self.content.url, webPage: parent.media[0] as! TelegramMediaWebpage, anchor: nil), nil)
         } else if let proxyConfig = self.proxyConfig {
-            ChatNavigationHooks.shared.applyExternalProxy(proxyConfig, context.sharedContext.accountManager)
+            showProxy(proxyConfig, context: context)
         } else if let adAttribute = parent.adAttribute {
             Self.openAd(adAttribute, context: context, chatInteraction: chatInteraction)
         } else {

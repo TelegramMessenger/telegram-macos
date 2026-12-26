@@ -1,12 +1,13 @@
 title "NewTodo.Title.Create"
 meta presentation = "modal"
+meta host = "PollResultsUI.ChecklistScreen"
 meta closeButton = true
 meta button = "NewTodo.Action.Send"
 meta titleState = "titleKey"
 meta buttonState = "button"
 meta returnKey = "returnPressed"
 meta ready = "data"
-meta analytics = "chat.checklist_create"
+meta analytics = original.mode == "append" ? "chat.checklist_add_task" : "chat.checklist_create"
 requires account
 
 import "./poll.text.loom"

@@ -1,5 +1,5 @@
 import AppAnalytics
-import ChatPermissions
+import ChatInputText; import ChatPermissions
 import FeatureNavigation; import InputDataUI; import LoomUI
 import PlatformServices
 import Postbox
@@ -60,6 +60,11 @@ extension ChatInteraction {
             })
         }
     }
+}
+
+extension ChatInteraction: PollChatInteraction {
+    public func sendPoll(_ media: Media, caption: ChatTextInputState) { sendMedias([media], caption, false, nil, false, nil, false, nil, false) }
+    public func appendPollOption(_ messageId: MessageId, _ option: TelegramMediaPollOption) { addPollOption(messageId, option) }
 }
 
 extension ChatInteraction: LocationChatInteraction {

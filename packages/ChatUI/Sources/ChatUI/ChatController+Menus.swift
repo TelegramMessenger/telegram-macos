@@ -241,7 +241,7 @@ extension ChatController {
             self?.showChatThemeSelector()
         }
         actions["export"] = {
-            ChatNavigationHooks.shared.showChatExport(context, mainPeer)
+            LoomScreens.open("chat.export", context: context, native: ["peer": mainPeer], presentation: .modal)
         }
         actions["autoDelete"] = {
             clearHistory(context: context, peer: peer, mainPeer: mainPeer, canDeleteForAll: canDeleteForAll)
