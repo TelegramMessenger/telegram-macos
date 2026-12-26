@@ -2,6 +2,7 @@ import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import XCTest
 
 let testLogs: URL = {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("engine-tests-logs-" + UUID().uuidString)
@@ -10,6 +11,17 @@ let testLogs: URL = {
     Logger.shared.logToConsole = false
     return folder
 }()
+
+class FolderTestCase: XCTestCase {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("engine-tests-" + UUID().uuidString)
+
+    override func setUpWithError() throws {
+        _ = testLogs
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() { try? FileManager.default.removeItem(at: root) }
+}
 
 func awaited<T>(_ signal: Signal<T, NoError>) -> T? {
     let arrived = DispatchSemaphore(value: 0), value = Atomic<T?>(value: nil)

@@ -2,17 +2,7 @@ import PortableFoundation
 import Postbox
 import XCTest
 
-final class FileCallsTests: XCTestCase {
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent("engine-files-" + UUID().uuidString)
-
-    override func setUpWithError() throws {
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    }
-
-    override func tearDown() {
-        try? FileManager.default.removeItem(at: root)
-    }
-
+final class FileCallsTests: FolderTestCase {
     func testFilesAreReplacedAndDeleted() throws {
         try check(root.path)
     }
@@ -75,6 +65,19 @@ final class FileCallsTests: XCTestCase {
         for (name, copy) in ["a//é": "é", "a///日.pdf//": "日.pdf", "//": "file", "b.pdf": "b.pdf"] {
             XCTAssertEqual(MediaBoxPlaintextLeaseStore.shared.lease(sourcePath: root.appendingPathComponent("source").path, fileName: name)?.path.split(separator: "/").last.map(String.init), copy)
         }
+    }
+
+    func testAJumpAheadLeavesAHole() throws {
+        try write("a", to: "film")
+        let file = posix_open(root.path + "/film", POSIX_O_RDWR, 0), far: Int64 = 1 << 28
+        defer { posix_close(file) }
+        XCTAssertEqual(posix_lseek(file, far, 0), far)
+        XCTAssertEqual(posix_write(file, "b", 1), 1)
+        XCTAssertEqual(posix_pwrite(file, "c", 1, far * 2), 1)
+        var value = posix_stat()
+        XCTAssertEqual(posix_fstat(file, &value), 0)
+        XCTAssertEqual(value.st_size, far * 2 + 1)
+        XCTAssertLessThan(value.st_blocks * 512, 1 << 20)
     }
 
     private func write(_ text: String, to name: String) throws {

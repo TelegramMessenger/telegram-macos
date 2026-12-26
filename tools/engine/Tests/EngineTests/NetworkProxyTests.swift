@@ -7,7 +7,7 @@ import TelegramApi
 @testable import TelegramCore
 import XCTest
 
-final class NetworkProxyTests: XCTestCase {
+final class NetworkProxyTests: FolderTestCase {
     private final class QuietEngine: NetworkEngineFactory, NetworkEngine, NetworkEngineSession, NetworkEngineRequestService {
         let kind = NetworkEngineKind.rust, datacenterId = 2
         private(set) var context: MTContext!
@@ -62,8 +62,6 @@ final class NetworkProxyTests: XCTestCase {
     func testTheServerHearsOfADesktopAppWithTheThemesOfTheMac() throws {
         let engine = QuietEngine()
         let network = try makeNetwork(engine)
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("asked-" + UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
         let postbox = try XCTUnwrap(testPostbox(root))
         let formerList = ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.cachedThemesConfiguration, key: ValueBoxKey(length: 0))
         _ = awaited(postbox.transaction { $0.putItemCacheEntry(id: formerList, entry: CodableEntry(CachedThemesConfiguration(hash: 5))!) })
