@@ -14,7 +14,7 @@ extension Updated_ChatTextInputState {
     }
 
     public func storageText(fontSize: CGFloat, textColor: PlatformColor, accentTextColor: PlatformColor, spoilersRevealed: Bool, reusing live: NSAttributedString? = nil) -> NSAttributedString {
-        textAttributedStringForStateText(chatInputStateText(string, attributes: attributes, reusing: live), fontSize: fontSize, textColor: textColor, accentTextColor: accentTextColor, spoilersRevealed: spoilersRevealed, availableEmojis: [])
+        textAttributedStringForStateText(chatInputStateText(string, attributes: attributes, reusing: live), fontSize: fontSize, textColor: textColor, accentTextColor: accentTextColor, spoilersRevealed: spoilersRevealed)
     }
 }
 
@@ -43,7 +43,7 @@ private func composerFont(_ attributes: ChatTextFontAttributes, size: CGFloat) -
     }
 }
 
-public func textAttributedStringForStateText(_ stateText: NSAttributedString, fontSize: CGFloat, textColor: PlatformColor, accentTextColor: PlatformColor, spoilersRevealed: Bool, availableEmojis _: Set<String>) -> NSAttributedString {
+public func textAttributedStringForStateText(_ stateText: NSAttributedString, fontSize: CGFloat, textColor: PlatformColor, accentTextColor: PlatformColor, spoilersRevealed: Bool) -> NSAttributedString {
     let result = NSMutableAttributedString(string: stateText.string)
     let fullRange = NSRange(location: 0, length: result.length)
     
@@ -337,11 +337,11 @@ struct ComposerAttributeStyle: Equatable {
     let spoilersRevealed: Bool
 }
 
-public func refreshTextInputAttributes(_ textView: PlatformTextEditor, theme: InputViewTheme, spoilersRevealed: Bool, availableEmojis: Set<String>) {
-    refreshTextInputAttributes(textView: textView, primaryTextColor: theme.textColor, accentTextColor: theme.accentColor, baseFontSize: theme.fontSize, spoilersRevealed: spoilersRevealed, availableEmojis: availableEmojis)
+public func refreshTextInputAttributes(_ textView: PlatformTextEditor, theme: InputViewTheme, spoilersRevealed: Bool) {
+    refreshTextInputAttributes(textView: textView, primaryTextColor: theme.textColor, accentTextColor: theme.accentColor, baseFontSize: theme.fontSize, spoilersRevealed: spoilersRevealed)
 }
 
-func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: PlatformColor, accentTextColor: PlatformColor, baseFontSize: CGFloat, spoilersRevealed: Bool, availableEmojis _: Set<String>) {
+func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: PlatformColor, accentTextColor: PlatformColor, baseFontSize: CGFloat, spoilersRevealed: Bool) {
     
     let normalFont = LoomFont.normal(baseFontSize)
     let textStorage = textView.textStorage

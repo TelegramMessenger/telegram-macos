@@ -91,7 +91,7 @@ package = Package(
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "TelegramTheme", package: "TelegramTheme"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "UITestSupport", package: "TelegramUtils"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "PlatformServices", package: "PlatformServices"),

@@ -119,4 +119,4 @@ ZStack(alignment: .topLeading) {
             }
         }.margin(leading: 16, top: 12).zIndex(1).id("info")
     }
-}.fillWidth().fillHeight()
+}.padding(top: modalHeaderHeight).fillWidth().fillHeight()

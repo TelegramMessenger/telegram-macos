@@ -18,7 +18,7 @@ class ComposerEditorRefreshTests: XCTestCase {
     }
 
     private func refresh(_ view: PlatformTextEditor) {
-        refreshTextInputAttributes(textView: view, primaryTextColor: .black, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 13, spoilersRevealed: false, availableEmojis: [])
+        refreshTextInputAttributes(textView: view, primaryTextColor: .black, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 13, spoilersRevealed: false)
     }
 
     func testUnchangedComposerLayoutLeavesTheBackgroundLayerAlone() throws {
@@ -244,7 +244,7 @@ class ComposerEditorRefreshTests: XCTestCase {
         view.setSelectedRange(selection)
 
         for revealed in [false, true, false] {
-            refreshTextInputAttributes(textView: view, primaryTextColor: .black, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 13, spoilersRevealed: revealed, availableEmojis: [])
+            refreshTextInputAttributes(textView: view, primaryTextColor: .black, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 13, spoilersRevealed: revealed)
             let result = view.attributedString()
             let entities = chatTextAttributes(from: result)
             XCTAssertEqual(result.string, draft.inputText)
@@ -278,7 +278,7 @@ class ComposerEditorRefreshTests: XCTestCase {
             expected.setAttributedString(storage)
             let selection = view.selectedRange()
             for target in [reference, view] {
-                refreshTextInputAttributes(textView: target, primaryTextColor: color, accentTextColor: accent, baseFontSize: size, spoilersRevealed: reveal, availableEmojis: [])
+                refreshTextInputAttributes(textView: target, primaryTextColor: color, accentTextColor: accent, baseFontSize: size, spoilersRevealed: reveal)
             }
             XCTAssertEqual(view.selectedRange(), selection, line: line)
             XCTAssertEqual(chatTextAttributes(from: storage).sorted(), chatTextAttributes(from: expected).sorted(), line: line)
@@ -344,8 +344,8 @@ class ComposerEditorRefreshTests: XCTestCase {
         for revealed in [false, true, false] {
             let color: PlatformColor = revealed ? PlatformColor(0x0000ff) : .black
             let size: CGFloat = revealed ? 16 : 13
-            refreshTextInputAttributes(textView: view, primaryTextColor: color, accentTextColor: PlatformColor(0x0000ff), baseFontSize: size, spoilersRevealed: revealed, availableEmojis: [])
-            let expected = textAttributedStringForStateText(state, fontSize: size, textColor: color, accentTextColor: PlatformColor(0x0000ff), spoilersRevealed: revealed, availableEmojis: [])
+            refreshTextInputAttributes(textView: view, primaryTextColor: color, accentTextColor: PlatformColor(0x0000ff), baseFontSize: size, spoilersRevealed: revealed)
+            let expected = textAttributedStringForStateText(state, fontSize: size, textColor: color, accentTextColor: PlatformColor(0x0000ff), spoilersRevealed: revealed)
             for index in 0 ..< state.length {
                 var actualRun = storage.attributes(at: index, effectiveRange: nil)
                 var expectedRun = expected.attributes(at: index, effectiveRange: nil)
@@ -513,8 +513,8 @@ class ComposerEditorRefreshTests: XCTestCase {
         let state = chatInputStateText(draft.inputText, attributes: draft.attributes)
         storage.setAttributedString(state)
         for revealed in [false, true, false] {
-            let styled = textAttributedStringForStateText(state, fontSize: 13, textColor: .black, accentTextColor: PlatformColor(0x0000ff), spoilersRevealed: revealed, availableEmojis: [])
-            refreshTextInputAttributes(textView: view, primaryTextColor: .black, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 13, spoilersRevealed: revealed, availableEmojis: [])
+            let styled = textAttributedStringForStateText(state, fontSize: 13, textColor: .black, accentTextColor: PlatformColor(0x0000ff), spoilersRevealed: revealed)
+            refreshTextInputAttributes(textView: view, primaryTextColor: .black, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 13, spoilersRevealed: revealed)
             for text in [styled, storage] {
                 let colors = (0 ..< text.length).map { PlatformColor.attribute(text.attribute(.foregroundColor, at: $0, effectiveRange: nil)) }
                 XCTAssertEqual(Array(colors[0 ..< 4]), Array(repeating: revealed ? PlatformColor(0x0000ff) : .clear, count: 4))
@@ -883,7 +883,7 @@ class ComposerEditorRefreshTests: XCTestCase {
         XCTAssertTrue(input.loomEditor.editor.usesCalibratedTextDrawing)
         #endif
         input.textView.typingAttributes = [.font: LoomFont.bold(13), TextInputAttributes.bold: true]
-        refreshTextInputAttributes(textView: input.textView, primaryTextColor: .white, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 13, spoilersRevealed: false, availableEmojis: [])
+        refreshTextInputAttributes(textView: input.textView, primaryTextColor: .white, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 13, spoilersRevealed: false)
         XCTAssertEqual(LoomFont.attribute(input.textView.typingAttributes[.font]), LoomFont.normal(13))
         XCTAssertNil(input.textView.typingAttributes[TextInputAttributes.bold])
         let base = input.theme
@@ -892,7 +892,7 @@ class ComposerEditorRefreshTests: XCTestCase {
         input.textView.textStorage.setAttributedString(NSAttributedString(string: "qwefqwef", attributes: [.font: LoomFont.bold(16)]))
         input.textView.typingAttributes = [.font: LoomFont.bold(16), TextInputAttributes.bold: true]
         input.textView.setSelectedRange(NSRange(location: 8, length: 0))
-        refreshTextInputAttributes(textView: input.textView, primaryTextColor: .white, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 16, spoilersRevealed: false, availableEmojis: [])
+        refreshTextInputAttributes(textView: input.textView, primaryTextColor: .white, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 16, spoilersRevealed: false)
         XCTAssertEqual(LoomFont.attribute(input.textView.textStorage.attribute(.font, at: 0, effectiveRange: nil)), LoomFont.normal(16))
         XCTAssertEqual(LoomFont.attribute(input.textView.typingAttributes[.font]), LoomFont.normal(16))
         XCTAssertNil(input.textView.typingAttributes[TextInputAttributes.bold])

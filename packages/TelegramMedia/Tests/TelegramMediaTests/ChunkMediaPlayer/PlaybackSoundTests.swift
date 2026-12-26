@@ -4,7 +4,7 @@ import XCTest
 
 final class PlaybackSoundTests: XCTestCase {
     private func makePlayer(_ source: StubPlayerSource, sound: Bool = false) -> ChunkMediaPlayerV2 {
-        ChunkMediaPlayerV2(params: .init(useV2Reader: true), source: .custom(source), video: true, enableSound: sound, playerSurface: .init())
+        ChunkMediaPlayerV2(params: .init(), source: .custom(source), video: true, enableSound: sound, playerSurface: .init())
     }
 
     private func playToEnd(sound: Bool = false) -> (StubPlayerSource, ChunkMediaPlayerV2) {
@@ -32,7 +32,7 @@ final class PlaybackSoundTests: XCTestCase {
         for toggle in [false, true] {
             let (source, player) = playToEnd()
             player.seek(timestamp: 5, play: false)
-            if toggle { player.togglePlayPause(faded: false) } else { player.play() }
+            if toggle { player.togglePlayPause() } else { player.play() }
             XCTAssertEqual(source.seeks.map(\.position), [5]); XCTAssertEqual(source.playingPositions.first, 5)
             player.pause()
         }

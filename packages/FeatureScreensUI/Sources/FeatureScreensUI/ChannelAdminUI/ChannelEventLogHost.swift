@@ -4,11 +4,12 @@ import Foundation
 import InAppSettings
 import InputDataUI
 import InputView
-import LoomCore; import LoomTelegram; import LoomUI
+import LoomCore; import LoomTelegram; import LoomTelegramAPI; import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramScreenBackend
 import TelegramMedia
 import TelegramMediaImages
 import TelegramTheme
@@ -18,10 +19,10 @@ extension EventPeer: LoomEncodableRecord {}
 extension EventAdmins: LoomEncodableRecord {}
 extension AdminLogPage: LoomEncodableRecord {}
 
-final class ChannelEventLogHost: LoomBoundLibrary {
-    let context: any AccountContextProtocol
-    let peer: EnginePeer
-    let history: ChatEventLogHistoryHandle<LoomScreenConfiguration>
+final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
+    private let context: any AccountContextProtocol, peer: EnginePeer
+    private var log: ChannelAdminEventLogContext?
+    private let history: ChatEventLogHistoryHandle<LoomScreenConfiguration>
     private var entries: [String: ChannelAdminEventLogEntry] = [:]
     private var requestID = 0, focusTargets: [Int: ChatFocusTarget] = [:]
     private var audio: APController?
@@ -40,10 +41,55 @@ final class ChannelEventLogHost: LoomBoundLibrary {
     }
 
     func attach(_ screen: LoomScreenController) {
+        _ = screen.hostObject("recentActions") { self }
         screen.centerBarFactory = { [context, peer] in Self.titleBar($0, context: context, peer: peer) }
     }
 
-    func bind(_ call: LoomCall) -> () -> Void {
+    func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
+        guard case let .recentActionsHistory(query, flags, admins) = request.fields else { return {} }
+        let log = context.engine.peers.channelAdminEventLog(peerId: peer.id), unbind = bind(call)
+        self.log = log
+        let filter = ChannelAdminEventLogFilter(query: query.isEmpty ? nil : query, events: AdminLogEventsFlags(rawValue: UInt32(flags)), adminPeerIds: admins?.compactMap { Int64($0.text).map(PeerId.init) })
+        if filter.isEmpty { log.loadMoreEntries() } else { log.setFilter(filter) }
+        let disposable = (log.get() |> deliverOnMainQueue).start(next: { [weak self] result in
+            guard let self, self.log === log else { return }
+            update(page(result.0, more: result.1, complete: result.3))
+        })
+        return {
+            disposable.dispose()
+            unbind()
+        }
+    }
+
+    func perform(_ request: LoomActionRequest, call: LoomCall) {
+        switch request.fields {
+        case .recentActionsLoadMore: log?.loadMoreEntries()
+        case let .recentActionsMessages(ids, revealed, query, original): messages(ids.map(\.text), revealed: Set(revealed.map(\.text)), query: query, original: original)
+        case .recentActionsMenu(let items): menu(.list(items), call)
+        case .recentActionsOpenPeer(let id): if let id = Int64(id), let navigation = call.ownerScreen?.navigationController { context.openProfile(PeerId(id), in: navigation) }
+        case .recentActionsFocusMessage(let id): focusMessage(id, call)
+        case .recentActionsPlayAudio:
+            let shown = audio
+            audio = nil
+            shown?.show()
+        case .recentActionsRestoreAudio:
+            guard let audio = APController.current(context), let navigation = call.ownerScreen?.navigationController, navigation.hasHeader(.audio) else { return }
+            InlineAudioPlayer(controller: audio, context: context).show(in: navigation)
+        default: break
+        }
+    }
+
+    func write(_ request: LoomWriteRequest, call: LoomCall) {
+        guard case .recentActionsOpenFilters(let selection) = request.fields else { return }
+        let admins = context.peerChannelMemberCategoriesContextsManager.members(peer.id, .admins, 5000) |> filter { !$0.loading || !$0.participants.isEmpty } |> take(1) |> deliverOnMainQueue
+        call.onCancel(admins.start(next: { [context, peer] page in
+            LoomScreens.present("channel.eventfilter", context: context, state: ["model": EventAdmins(channel: peer._asPeer().isChannel, page.participants).loomValue, "selection": selection.map(Value.record) ?? .null],
+                                native: ["avatarPeers": page.participants.map { $0.peer._asPeer() }], onResult: { call.send("filtersApplied", [$0]) })
+            call.reply(.null)
+        }).dispose)
+    }
+
+    private func bind(_ call: LoomCall) -> () -> Void {
         let dispose = history.bind({ id in call.send("openPeer", [.string(String(id.toInt64()))]) }, { [context] id, message in
             let sensitive = context.isSensitive(message)
             let verify = context.contentConfig.canAdjustSensitiveContent && context.appConfiguration.getBoolValue("need_age_video_verification", orElse: false)
@@ -72,13 +118,13 @@ final class ChannelEventLogHost: LoomBoundLibrary {
         return { dispose(); appearance.dispose() }
     }
 
-    func page(_ events: [ChannelAdminEventLogEntry], more: Bool, complete: Bool) -> Value {
+    private func page(_ events: [ChannelAdminEventLogEntry], more: Bool, complete: Bool) -> Value {
         entries = Dictionary(events.map { (String($0.event.id), $0) }, uniquingKeysWith: { first, _ in first })
         avatars?.replacePeers(events.compactMap { $0.peers[$0.event.peerId] })
         return AdminLogPage(events: events.map { AdminLogFact(AdminLogItem($0), media: \.anyMedia) }, more: more, complete: complete).loomValue
     }
 
-    func messages(_ ids: [String], revealed: Set<String>, query: String, original: String) {
+    private func messages(_ ids: [String], revealed: Set<String>, query: String, original: String) {
         history.update(ids.compactMap { id in
             guard let entry = entries[id], let message = AdminLogItem(entry).message(original: original) else { return nil }
             let additional = MessageEntryAdditionalData(highlightFoundText: .init(query: query, isMessage: true), eventLog: entry.event, isRevealed: revealed.contains(id))
@@ -86,7 +132,7 @@ final class ChannelEventLogHost: LoomBoundLibrary {
         })
     }
 
-    func menu(_ rows: Value, _ call: LoomCall) {
+    private func menu(_ rows: Value, _ call: LoomCall) {
         let items = LoomMenuHost.items(rows, custom: { [self] fields in
             if let text = fields["translate"]?.asString {
                 return (LinkHooks.executor as? TextViewInteractions)?.translate?(text, context.window).map { [$0] } ?? []
@@ -105,26 +151,9 @@ final class ChannelEventLogHost: LoomBoundLibrary {
         call.ownerScreen?.loomView?.showMenu(items)
     }
 
-    func openFilters(_ admins: [RenderedChannelParticipant], _ selection: Value, _ call: LoomCall) {
-        LoomScreens.present("channel.eventfilter", context: context, state: ["model": EventAdmins(channel: peer._asPeer().isChannel, admins).loomValue, "selection": selection],
-                            native: ["avatarPeers": admins.map { $0.peer._asPeer() }], onResult: { call.send("filtersApplied", [$0]) })
-    }
-    func openPeer(_ id: PeerId, _ call: LoomCall) {
-        guard let navigation = call.ownerScreen?.navigationController else { return }
-        context.openProfile(id, in: navigation)
-    }
-    func focusMessage(_ id: Int, _ call: LoomCall) {
+    private func focusMessage(_ id: Int, _ call: LoomCall) {
         guard let focus = focusTargets.removeValue(forKey: id), let navigation = call.ownerScreen?.navigationController else { return }
         if let page = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.id.toInt64()))], native: ["focus": focus as Any]) as? LoomScreenController { navigation.push(page) }
-    }
-    func playAudio() {
-        guard let audio else { return }
-        self.audio = nil
-        audio.show()
-    }
-    func restoreAudio(_ call: LoomCall) {
-        guard let audio = APController.current(context), let navigation = call.ownerScreen?.navigationController, navigation.hasHeader(.audio) else { return }
-        InlineAudioPlayer(controller: audio, context: context).show(in: navigation)
     }
 
     static func titleBar(_ screen: LoomScreenController, context: any AccountContextProtocol, peer: EnginePeer) -> LoomEmbeddedScreen? {

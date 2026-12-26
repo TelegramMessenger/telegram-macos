@@ -61,7 +61,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         let postbox = engine.account.postbox
         diceCache = DiceCache(postbox: postbox, engine: engine)
         dockControl = DockControl(engine, accountManager: sharedContext.accountManager)
-        inlinePacksContext = InlineStickersContext(postbox: postbox, engine: engine)
+        inlinePacksContext = InlineStickersContext(engine: engine)
         fetchManager = FetchManagerImpl(postbox: postbox, storeManager: DownloadedMediaStoreManagerImpl(postbox: postbox))
         reactions = Reactions(engine)
         repliesPeerId = engine.account.testingEnvironment ? test_repliesPeerId : prod_repliesPeerId

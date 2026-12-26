@@ -7,10 +7,12 @@ import HiddenChats
 import InputDataUI
 import LockdownMode
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import PeerMediaUI
 import PlatformServices
 import Postbox
+@testable import SettingsUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -76,16 +78,31 @@ final class DataWiringTests: WiringTestCase {
     }
 
     func testAToneIsOneSoundFile() throws {
-        let context = try account(), call = try call(from: context), tone = try folder().appendingPathComponent("tone.m4a")
-        var chosen: [[String]] = []
-        context.hooks.chooseToneFiles(call) { chosen.append($0) }
-        waitUntil("A cancelled panel answers with nothing") { chosen == [[]] }
+        let context = try account(), tone = try folder().appendingPathComponent("tone.m4a")
+        var chosen: [String?] = []
+        NotificationPage.chooseToneFile(for: context.window) { chosen.append($0) }
+        waitUntil("A cancelled panel answers with nothing") { chosen == [nil] }
         panels.answer = tone
-        context.hooks.chooseToneFiles(call) { chosen.append($0) }
-        waitUntil("The chosen file is handed over") { chosen == [[], [tone.path]] }
+        NotificationPage.chooseToneFile(for: context.window) { chosen.append($0) }
+        waitUntil("The chosen file is handed over") { chosen == [nil, tone.path] }
         XCTAssertEqual(panels.opened.map(\.allowedFileExtensions), [["m4a"], ["m4a"]])
         XCTAssertEqual(panels.opened.map(\.allowsMultipleSelection), [false, false])
         XCTAssertEqual(panels.opened.map(\.canChooseDirectories), [false, false])
+    }
+
+    func testTheNotificationPageAddsAnExceptionAndResetsAll() throws {
+        let context = try account(), id = String(friend.toInt64())
+        _ = try store([], in: context)
+        let page = try XCTUnwrap(NotificationPage(LoomScreenArguments(account: context))), call = LoomCall(trust: .app) { _, _ in }
+        var shown: Value?
+        let stop = page.observe(try XCTUnwrap(LoomReadRequest(.notificationCategory, ["privateChats"])), call: call) { if case let .record(values) = $0 { shown = values["exceptions"] } }
+        func titles() -> [Value?]? { shown?.asList?.map { if case let .record(row) = $0 { row["title"] } else { nil } } }
+        waitUntil("No chat has a rule of its own") { titles() == [] }
+        page.perform(try XCTUnwrap(LoomActionRequest(.saveException, [.string(id), "privateChats", "off", "", ""])), call: call)
+        waitUntil("The chosen chat is listed") { titles() == ["Anna Lee"] }
+        page.perform(try XCTUnwrap(LoomActionRequest(.resetNotifications, [])), call: call)
+        waitUntil("Nothing is left after the reset") { titles() == [] }
+        stop()
     }
 
     func testCopiedTextReachesThePasteboard() throws {

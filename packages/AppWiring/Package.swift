@@ -24,7 +24,7 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"), ("TelegramUtils", "../TelegramUtils"), ("UniqueGiftBackground", "../UniqueGiftBackground"),
 ]
 
-let testDependencies: [Target.Dependency] = ["AppAnalytics", "AvatarEditorUI", "CallsUI", "ChatCore", "ChatExportUI", "ChatHistoryModel", "ChatListUI", "ChatModeTypes", "ChatUI", "EntertainmentUI", "FeatureNavigation", "FeatureScreensUI", "GroupCallScreenUI", "HiddenChats", "ImageCanvasUI", "InlineStickerLayer", "InputDataUI", "InputTextView", "InstantPageRendering", "LocalAnimations", "LoomTelegram", "LottiePlayer", "MediaRecorder", "PeerInfoUI", "PeerMediaUI", "PlatformServices", "PollResultsUI", "PreviewSenderUI", "QrStudioUI", "SceneEffects", "SettingsUI", "SharedCore", "StarsUI", "StoriesUI", "TelegramCallsCore", "TelegramContext", "TelegramHelpers", "TelegramMedia", "TelegramTheme", "TelegramUtils", "WebAppUI"].map { .product(name: $0, package: $0) }
+let testDependencies: [Target.Dependency] = ["AppAnalytics", "AvatarEditorUI", "CallsUI", "ChatCore", "ChatExportUI", "ChatHistoryModel", "ChatListUI", "ChatModeTypes", "ChatUI", "EntertainmentUI", "FeatureNavigation", "FeatureScreensUI", "GroupCallScreenUI", "HiddenChats", "ImageCanvasUI", "InlineStickerLayer", "InputDataUI", "InputTextView", "InstantPageRendering", "LocalAnimations", "LoomTelegram", "LoomTelegramAPI", "LottiePlayer", "MediaRecorder", "PeerInfoUI", "PeerMediaUI", "PlatformServices", "PollResultsUI", "PreviewSenderUI", "QrStudioUI", "SceneEffects", "SettingsUI", "SharedCore", "StarsUI", "StoriesUI", "TelegramCallsCore", "TelegramContext", "TelegramHelpers", "TelegramMedia", "TelegramTheme", "TelegramUtils", "WebAppUI"].map { .product(name: $0, package: $0) }
 
 let package = Package(
     name: "AppWiring",

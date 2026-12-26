@@ -152,7 +152,7 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
                 "botHasWebApp": botWebApp.map(Value.bool) ?? .null, "addressName": .optionalString(peer.addressName),
                 "canViewHistory": .bool(link.canViewHistory), "visible": link.visible.map(Value.bool) ?? .null,
                 "members": .optionalInt(data.memberCounts[peer.id]), "preview": best.map {
-                    chatListPreviewText(context: context, for: $0, messagesCount: messages.count, renderedPeer: EngineRenderedPeer(peer: peer), isPremium: context.isPremium).trimmed().loomModel(icons: true)
+                    chatListPreviewText(context: context, for: $0, messagesCount: messages.count, renderedPeer: EngineRenderedPeer(peer: peer)).trimmed().loomModel(icons: true)
                 } ?? .null,
                 "timestamp": .optionalInt(timestamp), "date": .optionalString(date),
                 "unread": .optionalInt(preview?.readCounters.count), "markedUnread": preview.map { .bool($0.readCounters.markedUnread) } ?? .null,

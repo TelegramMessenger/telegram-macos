@@ -4,6 +4,7 @@ import LoomCore; import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import UITestSupport
 import XCTest
 @testable import GalleryUI
 
@@ -41,7 +42,7 @@ final class GalleryEntryTests: XCTestCase {
 
     func testAnItemGivesItsLayerThePixelsOfThePhoto() throws {
         let pixels = try XCTUnwrap(LoomBitmap.image([UInt8](repeating: 255, count: 64), width: 4, height: 4, bytesPerRow: 16, space: LoomRasterSpace.sRGB))
-        let item = MGalleryItem(GalleryTestContext(), .media(image(1), 0, message(1)), CGSize(width: 600, height: 400)), view = item.singleView()
+        let item = MGalleryItem(TestAccountContext(), .media(image(1), 0, message(1)), CGSize(width: 600, height: 400)), view = item.singleView()
         item.view.set(.single(view))
         for turn in [nil, .right] as [GalleryTurn?] {
             item.image.set(.single(.image(LoomImage(pixels, size: CGSize(width: 2, height: 2)), turn)))

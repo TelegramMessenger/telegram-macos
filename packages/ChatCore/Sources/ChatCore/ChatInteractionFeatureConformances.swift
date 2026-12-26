@@ -28,8 +28,8 @@ extension ChatInteraction: ChatInteractionProtocol {
         presentationUpdates |> map { update in
             let state = update.value
             let restriction = state.peer.flatMap { permissionText(from: $0, for: .banSendStickers, cachedData: state.cachedData) }
-            return ChatStickerPresentation(hasPeer: state.peer != nil, restriction: restriction,
-                                           canSchedule: state.sendPaidMessageStars == nil, animated: update.animated)
+            return ChatStickerPresentation(restriction: restriction,
+                                           canSchedule: state.sendPaidMessageStars == nil)
         }
     }
     public func sendFile(_ file: TelegramMediaFile, silent: Bool, query: String?, scheduled: Bool, collectionId: ItemCollectionId?) {

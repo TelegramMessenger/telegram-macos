@@ -16,6 +16,8 @@ import TelegramEngineBackend
 import TelegramHelpers
 import TelegramScreenBackend
 @testable import TelegramStart
+import TelegramTheme
+import ThemeSettings
 import ThemeTestSupport
 import XCTest
 
@@ -289,6 +291,23 @@ final class AccountPagesTests: AccountPageTestCase {
         XCTAssertTrue(binding.saved == new && !binding.deleted)
         scope.result(nil)
         XCTAssertTrue(binding.saved == nil && binding.deleted)
+    }
+
+    func testTheMenuOfTheSettingsTabTurnsDarkModeOn() throws {
+        let context = try context, manager = context.sharedContext.accountManager, shell = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController()))
+        finish(updateAutoNightSettingsInteractively(accountManager: manager) { $0.withUpdatedSystemBased(false).withUpdatedSchedule(nil) })
+        let wasDark = theme.colors.isDark
+        shell.performSettingsAction("toggleDark")
+        XCTAssertTrue(Self.wait { value(themeSettingsView(accountManager: manager))?.defaultIsDark == !wasDark })
+    }
+
+    func testASkinWithoutTabsLeavesTheSettingsTabForTheChats() throws {
+        let context = try context, shell = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController())), split = LoomSkinHost.split
+        defer { LoomSkinHost.split = split; NotificationCenter.default.post(name: LoomSkinHost.changed, object: nil) }
+        shell.tabController.select(index: shell.settingsIndex)
+        LoomSkinHost.split = LoomRecord(["navigationTabHeight": .int(0)])
+        NotificationCenter.default.post(name: LoomSkinHost.changed, object: nil)
+        XCTAssertTrue(shell.tabController.tabBarHidden && shell.tabController.current === shell.navigation)
     }
 
     func testAnAdminOfAGroupOpensFromTheListOfAdmins() throws {

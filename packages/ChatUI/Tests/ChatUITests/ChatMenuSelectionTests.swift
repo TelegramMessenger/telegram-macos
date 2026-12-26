@@ -56,7 +56,7 @@ extension ChatHistoryMediaModeTests {
                 entities.append(MessageTextEntity(range: range.location ..< NSMaxRange(range), type: .BlockQuote(isCollapsed: false)))
             }
             let message = plainTextMessage(chat: peer, text: text).withUpdatedAttributes([TextEntitiesMessageAttribute(entities: entities)])
-            func makeItem() throws -> ChatCompactTextItem { try XCTUnwrap(ChatCompactTextItem(frame.size, entry: cardEntry(message), interaction: interaction, presentation: theme, channelCommentButton: false)) }
+            func makeItem() throws -> ChatCompactTextItem { try XCTUnwrap(ChatCompactTextItem(frame.size, entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme, channelCommentButton: false)) }
             var item = try makeItem()
             _ = item.makeSize(frame.width)
             model.merge(with: ChatHistoryTransition(deleted: [], inserted: [(0, item)], updated: [], state: .down(false)))

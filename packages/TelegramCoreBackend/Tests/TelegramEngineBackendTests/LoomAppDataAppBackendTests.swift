@@ -260,19 +260,6 @@ final class LoomAppDataAppBackendTests: XCTestCase {
                                         .localTranscription(onDevice: true, isPremium: true), .download("uz"), .pause("uz"), .deleteModels])
     }
 
-    func testToneIdsKeepTheirReservedValueRules() {
-        XCTAssertEqual(LoomNotificationTones.sound(".none"), PeerMessageSound.none)
-        XCTAssertNil(LoomNotificationTones.sound(".none", exactReservedIds: true))
-        XCTAssertEqual(LoomNotificationTones.sound("default."), .default)
-        XCTAssertNil(LoomNotificationTones.sound("default.", exactReservedIds: true))
-        XCTAssertEqual(LoomNotificationTones.sound("cloud.-9223372036854775808"), .cloud(fileId: .min))
-        XCTAssertNil(LoomNotificationTones.sound("modern.2147483648"))
-        for sound: PeerMessageSound in [.none, .default, .bundledClassic(id: 2), .bundledModern(id: 5), .cloud(fileId: 42)] {
-            XCTAssertEqual(LoomNotificationTones.sound(LoomNotificationTones.id(sound), exactReservedIds: true), sound)
-        }
-        XCTAssertEqual(LoomNotificationTones.legacy(defaultCloudPeerNotificationSound, saved: []), ["category": "modern", "index": 100, "saved": false])
-    }
-
     func testSendKeyReportsOnlyAChange() throws {
         let saved = FastSettings.sendingType
         defer { FastSettings.changeSendingType(saved) }

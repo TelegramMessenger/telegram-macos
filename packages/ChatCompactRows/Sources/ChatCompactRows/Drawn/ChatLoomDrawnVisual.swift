@@ -388,7 +388,7 @@ public struct ChatLoomVisualBubble {
         } else if let file = media as? TelegramMediaFile {
             let streams = file.isStreamable && parent.id.peerId.namespace != Namespaces.Peer.SecretChat
             if unsent {
-                base = combineLatest(chatMessageFileStatus(context: context, message: parent, file: file, approximateSynchronousValue: true),
+                base = combineLatest(chatMessageFileStatus(context: context, message: parent, file: file),
                                      account.pendingMessageManager.pendingMessageStatus(parent.id))
                     |> map { status, pending -> Status in
                         if let pending = pending.0 {
@@ -400,7 +400,7 @@ public struct ChatLoomVisualBubble {
             } else if file.resource is LocalFileVideoMediaResource {
                 base = .single(Status(.Local))
             } else {
-                base = chatMessageFileStatus(context: context, message: parent, file: file, approximateSynchronousValue: true)
+                base = chatMessageFileStatus(context: context, message: parent, file: file)
                     |> map { streams ? Status(.Local, $0) : Status($0) }
             }
         } else {

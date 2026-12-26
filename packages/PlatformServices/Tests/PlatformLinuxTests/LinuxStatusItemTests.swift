@@ -4,6 +4,7 @@ import PlatformServices
 import XCTest
 
 final class LinuxStatusItemTests: XCTestCase {
+    private let bus = Bus()
     private final class Bus: StatusNotifierBus {
         var registrations: [StatusNotifierItemDescriptor] = []
         var replies: [(Bool) -> Void] = []
@@ -51,7 +52,6 @@ final class LinuxStatusItemTests: XCTestCase {
     }
 
     func testDisabledSubmenuIgnoresChildActions() {
-        let bus = Bus()
         let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", menu: menu())
         bus.acceptLast()
         var actions: [String] = []
@@ -66,7 +66,6 @@ final class LinuxStatusItemTests: XCTestCase {
     }
 
     func testRegistersAndHandlesActivationAndMenuClicks() {
-        let bus = Bus()
         let item = LinuxStatusItem(bus: bus, id: "org.telegram.desktop", title: "Telegram", icon: PlatformStatusIcon(name: "tg"), tooltip: "Telegram", menu: menu())
         XCTAssertEqual(bus.registrations.count, 1)
         XCTAssertEqual(bus.registrations[0].iconName, "tg")
@@ -91,7 +90,6 @@ final class LinuxStatusItemTests: XCTestCase {
     }
 
     func testUpdatesIconTooltipMenuOnlyWhenAvailableAndChanged() {
-        let bus = Bus()
         bus.repliesImmediately = true
         let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", icon: PlatformStatusIcon(name: "old"))
         XCTAssertTrue(item.isAvailable)
@@ -108,7 +106,6 @@ final class LinuxStatusItemTests: XCTestCase {
     }
 
     func testNoTrayKeepsItemSilentAndPanelRestartRegistersAgain() {
-        let bus = Bus()
         bus.accept = false
         let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", icon: PlatformStatusIcon(name: "old"))
         bus.acceptLast()
@@ -136,7 +133,6 @@ final class LinuxStatusItemTests: XCTestCase {
     }
 
     func testLateAcceptanceCannotRestoreALostWatcher() throws {
-        let bus = Bus()
         let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram")
         bus.send(.watcherLost)
         item.setTooltip("offline")
@@ -150,7 +146,6 @@ final class LinuxStatusItemTests: XCTestCase {
     }
 
     func testOldReplyCannotResolvePendingRegistration() throws {
-        let bus = Bus()
         let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram")
         let oldReply = try XCTUnwrap(bus.replies.popLast())
         bus.send(.watcherAvailable)
@@ -164,7 +159,6 @@ final class LinuxStatusItemTests: XCTestCase {
     }
 
     func testOldRejectionCannotUndoNewRegistration() throws {
-        let bus = Bus()
         let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram")
         let oldReply = try XCTUnwrap(bus.replies.popLast())
         bus.send(.watcherLost)
@@ -177,7 +171,6 @@ final class LinuxStatusItemTests: XCTestCase {
     }
 
     func testRemovalInvalidatesPendingRegistration() throws {
-        let bus = Bus()
         let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram")
         item.setTooltip("pending")
         item.remove()
@@ -189,7 +182,6 @@ final class LinuxStatusItemTests: XCTestCase {
     }
 
     func testChangeWhileRegistrationPendingUpdatesAfterAccept() {
-        let bus = Bus()
         let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", icon: PlatformStatusIcon(name: "old"))
         item.setIcon(PlatformStatusIcon(name: "new"))
         bus.acceptLast()
@@ -199,7 +191,6 @@ final class LinuxStatusItemTests: XCTestCase {
     }
 
     func testInputRequiresAnActiveRegistration() {
-        let bus = Bus()
         let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", menu: menu())
         var actions: [String] = []
         item.onActivate = { actions.append("primary") }
@@ -225,7 +216,6 @@ final class LinuxStatusItemTests: XCTestCase {
     }
 
     func testDeinitRemovesRegistrationOnce() {
-        let bus = Bus()
         var item: LinuxStatusItem? = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", menu: menu())
         bus.acceptLast()
         XCTAssertEqual(item?.isAvailable, true)
@@ -234,7 +224,6 @@ final class LinuxStatusItemTests: XCTestCase {
     }
 
     func testRepeatedRemovalUnregistersOnceAndIgnoresEvents() {
-        let bus = Bus()
         let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", menu: menu())
         bus.acceptLast()
         var actions = 0
@@ -251,7 +240,6 @@ final class LinuxStatusItemTests: XCTestCase {
     }
 
     func testClicksArePartOfThePlatformItem() {
-        let bus = Bus()
         let item: PlatformStatusItem = LinuxStatusItem(bus: bus, id: "telegram", title: "Telegram")
         var ran: [String] = []
         item.onActivate = { ran.append("activate") }

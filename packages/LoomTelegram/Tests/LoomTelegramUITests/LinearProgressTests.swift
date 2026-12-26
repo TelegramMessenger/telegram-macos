@@ -6,11 +6,7 @@ import LoomTelegram
 
 final class LinearProgressTests: WindowTestCase {
     private func makeView(_ source: String) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: CGRect(x: 0, y: 0, width: 300, height: 100))
-        mountWindow(view, titled: true)
-        view.updateNow()
-        return view
+        try mountTitled(testView(source, 300, 100))
     }
 
     private func bar(_ view: LoomView) throws -> (Element, BarLayer, LoomLinearBar) {

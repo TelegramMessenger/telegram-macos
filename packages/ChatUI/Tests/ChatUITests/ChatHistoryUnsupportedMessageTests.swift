@@ -64,7 +64,7 @@ extension ChatHistoryMediaModeTests {
             let width: CGFloat = 420
             for flags: MessageFlags in [[.Incoming], []] {
                 let message = makeChatTestMessage(stableId: 81, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 81), timestamp: 1, flags: flags, author: peer, media: [TelegramMediaUnsupported()])
-                let item = try XCTUnwrap(ChatCompactUnsupportedItem.make(CGSize(width: width, height: 0), entry: cardEntry(message), interaction: interaction, presentation: theme, channelCommentButton: nil))
+                let item = try XCTUnwrap(ChatCompactUnsupportedItem.make(CGSize(width: width, height: 0), entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme, channelCommentButton: nil))
                 _ = item.makeSize(width, oldWidth: 0)
                 let measured = item.layout
                 XCTAssertTrue(item.drawnUpdateAction.name == measured.action && item.accessibilityLabel == measured.title && item.accessibilityValue == measured.subtitle)

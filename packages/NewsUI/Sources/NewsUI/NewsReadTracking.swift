@@ -5,15 +5,15 @@ import TelegramCore
 
 final class NewsReadTracking {
     private let window: NewsWindowActivity
-    private let service: any NewsFeedService
+    private let report: (PeerId, [TelegramMessageReadMetric]) -> Void
     private let tracker: MessageReadMetricsTracker
     private let subscription = MetaDisposable()
     private var pending: [TelegramMessageReadMetric] = []
     private var timer: SwiftSignalKit.Timer?
 
-    init(window: NewsWindowActivity, service: any NewsFeedService, surface: EngineFeedSurface) {
+    init(window: NewsWindowActivity, surface: EngineFeedSurface, report: @escaping (PeerId, [TelegramMessageReadMetric]) -> Void) {
         self.window = window
-        self.service = service
+        self.report = report
         self.tracker = MessageReadMetricsTracker(surface: surface)
         self.subscription.set(self.tracker.completedMetrics.start(next: { [weak self] metric in
             guard let self else { return }
@@ -44,7 +44,7 @@ final class NewsReadTracking {
         let metricsByPeer = Dictionary(grouping: self.pending, by: { $0.messageId.peerId })
         self.pending.removeAll()
         for (peerId, metrics) in metricsByPeer {
-            _ = self.service.reportReadMetrics(peerId: peerId, metrics: metrics).startStandalone()
+            self.report(peerId, metrics)
         }
     }
 

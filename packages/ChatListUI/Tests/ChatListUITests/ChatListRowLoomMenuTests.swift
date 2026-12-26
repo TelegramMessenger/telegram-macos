@@ -13,7 +13,7 @@ import Postbox
 final class ChatListRowLoomMenuTests: XCTestCase {
     override func setUp() {
         super.setUp()
-        UITestBootstrap.install()
+        TestTheme.scaledOnce
     }
 
     private func field(_ value: Value, _ key: String) -> Value? {

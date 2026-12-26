@@ -3,30 +3,23 @@ import Foundation
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class DesktopWindowStateTests: XCTestCase {
-    private final class Host: DesktopApplicationHost {
+    private final class Host: StandInApplicationHost, DesktopApplicationHost {
         private final class Native {}
-        let windows: [AnyObject] = [Native()]
-        var state = PlatformWindowState(isKey: true, isVisible: true, isOrderedIn: true)
         var badge: String?
-        var icon: PlatformApplicationIcon?
-        let isRightToLeft = false, effectiveAppearance = PlatformAppearance.light, deviceModelName = ""
-        let accentColor: PlatformDeviceRGBA? = nil
-        func quit() {}
-        func dispatchModalEvent(for window: AnyObject) -> Bool { false }
-        func sendAction(named name: String, from sender: AnyObject?) -> Bool { false }
-        func hide() {}
-        func setActivationPolicy(_ policy: PlatformActivationPolicy) {}
-        func makeStatusItem() -> PlatformStatusItem? { nil }
-        func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
+        var state = PlatformWindowState(isKey: true, isVisible: true, isOrderedIn: true)
+
+        init() {
+            super.init()
+            windows = [Native()]
+        }
+
         func windowState(_ window: AnyObject) -> PlatformWindowState { window === windows[0] ? state : PlatformWindowState() }
-        func windowHit(at point: CGPoint) -> PlatformWindowHit? { nil }
+        override func windowHit(at point: CGPoint) -> PlatformWindowHit? { nil }
         func observeWindow(_ window: AnyObject, events: [PlatformWindowEvent], handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-        func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
-        func relaunchAfterExit() throws {}
-        func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor { PlatformColor(red: 0, green: 0, blue: 0) }
     }
 
     private final class Application: DesktopApplication, PlatformApplication {
@@ -38,29 +31,14 @@ final class DesktopWindowStateTests: XCTestCase {
         func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
     }
 
-    private final class Services: PlatformServicing {
-        let base: PlatformServicing
-        let application: PlatformApplication
-        init(_ base: PlatformServicing, _ application: PlatformApplication) { (self.base, self.application) = (base, application) }
-        var workspace: PlatformWorkspace { base.workspace }
-        var accessibility: PlatformAccessibility { base.accessibility }
-        var pasteboard: PlatformPasteboard { base.pasteboard }
-        var screens: PlatformScreens { base.screens }
-        var cursor: PlatformCursor { base.cursor }
-        var haptics: PlatformHaptics { base.haptics }
-        var sounds: PlatformSounds { base.sounds }
-        var notifications: PlatformNotifications { base.notifications }
-        var filePanels: PlatformFilePanels { base.filePanels }
-        var sharing: PlatformSharing { base.sharing }
-        var mediaControls: PlatformMediaControls { base.mediaControls }
-        var capturePermissions: PlatformCapturePermissions { base.capturePermissions }
-        var location: PlatformLocation { base.location }
-        var userVerification: PlatformUserVerification { base.userVerification }
-        var input: PlatformInput { base.input }
-        var glass: PlatformGlassFactory { base.glass }
-        var formulaFonts: PlatformFormulaFonts { base.formulaFonts }
-        var compositor: PlatformCompositor { base.compositor }
-        func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
+    private final class Services: StandInServices, PlatformServicing {
+        private let running: PlatformApplication
+        override var application: PlatformApplication { running }
+
+        init(_ base: PlatformServicing, _ application: PlatformApplication) {
+            running = application
+            super.init(base)
+        }
     }
 
     private final class Presenter: LoomWindowPresenter {

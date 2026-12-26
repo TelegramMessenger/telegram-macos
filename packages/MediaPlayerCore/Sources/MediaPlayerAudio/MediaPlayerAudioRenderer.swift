@@ -492,7 +492,7 @@ public final class MediaPlayerAudioRenderer {
     
     public let clock: PlatformMediaClock
     
-    public init(playAndRecord _: Bool, forceAudioToSpeaker _: Bool, baseRate: Double, volume: Float, audioFeatureTap: (any MediaPlayerAudioTap)? = nil, audio: PlatformAudio = Platform.current.audio, updatedRate: @escaping () -> Void, audioPaused _: @escaping () -> Void) {
+    public init(baseRate: Double, volume: Float, audioFeatureTap: (any MediaPlayerAudioTap)? = nil, audio: PlatformAudio = Platform.current.audio, updatedRate: @escaping () -> Void) {
         
         
         audioPlayerRendererQueue.drain()

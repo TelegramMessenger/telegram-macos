@@ -175,7 +175,7 @@ private func confirmExternalLink(window: PlatformWindow, information: String, or
     }
     origin.perform {
         if LockdownMode.effectiveRule(for: .links) != .allow {
-            return confirmLockdownCategory(for: window, category: .links, title: L.inAppLinks.confirmOpenExternalHeader, information: information, action: L.inAppLinks.confirmOpenExternalOK, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: useLoomCaption, completion: complete)
+            return confirmLockdownCategory(for: window, category: .links, title: L.inAppLinks.confirmOpenExternalHeader, information: information, action: L.inAppLinks.confirmOpenExternalOK, blockedInformation: L.lockdown.blockedLinks, completion: complete)
         }
         LoomAppUI.ask(information, title: L.inAppLinks.confirmOpenExternalHeader, ok: L.inAppLinks.confirmOpenExternalOK, plain: true, for: window) { answer in
             complete(answer.ok)
@@ -194,12 +194,6 @@ func executeTrackedFeedMessageLink(_ link: inAppLink, report: @escaping (EngineF
 public func showPassportUnavailable(for window: PlatformWindow, cancellationURL: String?) {
     LoomAppUI.info(L.passport.notSupported, for: window) { answer in
         if answer.ok, let cancellationURL { execute(inapp: .external(link: cancellationURL, false), window: window) }
-    }
-}
-
-extension AppAccountContext {
-    func showStory(_ id: StoryId, from initial: StoryInitialIndex? = nil, analyticsContext: AnalyticsContext?, waiting: ((Signal<Never, NoError>) -> Signal<Never, NoError>)?, missing: (() -> Void)?) {
-        StoryViewerLoomLibrary.showSingleStory(context: self, storyId: id, initialId: initial, emptyCallback: missing, analyticsContext: analyticsContext, waiting: waiting)
     }
 }
 
@@ -227,7 +221,7 @@ public func execute(inapp: inAppLink, window: PlatformWindow? = nil, isExternal:
         default:
             let link = inapp.link
             if isAddressedTelegramLink(link) {
-                confirmLockdownCategory(for: window ?? AppLinks.shared.window(), category: .links, title: L.inApp.linksOpenLinkTitle, information: link, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: isExternal) { confirmed in
+                confirmLockdownCategory(for: window ?? AppLinks.shared.window(), category: .links, title: L.inApp.linksOpenLinkTitle, information: link, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { confirmed in
                     if confirmed { resolve(inapp) } else { afterComplete(false) }
                 }
                 return
@@ -560,7 +554,7 @@ private extension LinkResolver {
             if let messageId, controller?.chatLocation.peerId == messageId.peerId {
                 controller?.chatInteraction.openStoryObserved(messageId, .init(peerId: peer.id, id: storyId), analyticsContext: origin.context ?? Analytics.shared.unresolvedContext())
             } else {
-                context.showStory(.init(peerId: peer.id, id: storyId), analyticsContext: origin.context, waiting: ambientInlineWait(window)) { LoomAppUI.toast(L.story.errorNotExist, for: window) }
+                StoryViewerLoomLibrary.showSingleStory(context: context, storyId: .init(peerId: peer.id, id: storyId), emptyCallback: { LoomAppUI.toast(L.story.errorNotExist, for: window) }, analyticsContext: origin.context, waiting: ambientInlineWait(window))
             }
         })
     }
@@ -569,7 +563,7 @@ private extension LinkResolver {
         _ = pending(context.engine.peers.resolveMessageLink(slug: slug)).startStandalone(next: { link in
             guard let link else { LoomAppUI.toast(L.chatLink.unavailable, for: window); return }
             let navigation = context.bindings.rootNavigation()
-            let textState = ChatTextInputState(inputText: link.message, selectionRange: link.message.length ..< link.message.length, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: link.entities), associatedMedia: [:]))
+            let textState = ChatTextInputState(inputText: link.message, selectionRange: link.message.length ..< link.message.length, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: link.entities)))
             let action: ChatInitialAction = .inputText(text: textState, behavior: .automatic)
             if let current = chatSession(navigation.controller) {
                 if current.chatLocation.peerId == link.peer.id {

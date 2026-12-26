@@ -83,7 +83,7 @@ private func enqueueShareComment(context: any AccountContextProtocol, peerId: Pe
 }
 
 private func forwardWithOptionalComment(context: any AccountContextProtocol, peer: Peer, sendAs: PeerId?, peerId: PeerId, messageIds: [MessageId], threadId: Int64?, withoutSound: Bool, date: Date?, repeatPeriod: Int32?, paidStars: StarsAmount?, comment: ChatTextInputState?, captionAttributes: [MessageAttribute]) -> (forward: Signal<[MessageId?], NoError>, caption: Signal<[MessageId?], NoError>?) {
-    let forward = Sender.forwardMessages(messageIds: messageIds, context: context, peerId: peerId, replyId: nil, threadId: threadId, silent: FastSettings.isChannelMessagesMuted(peerId) || withoutSound, atDate: date, repeatPeriod: repeatPeriod, sendAsPeerId: sendAs, sendPaidMessageStars: paidStars)
+    let forward = Sender.forwardMessages(messageIds: messageIds, context: context, peerId: peerId, threadId: threadId, silent: FastSettings.isChannelMessagesMuted(peerId) || withoutSound, atDate: date, repeatPeriod: repeatPeriod, sendAsPeerId: sendAs, sendPaidMessageStars: paidStars)
     let caption = peer.canSendMessage() ? enqueueShareComment(context: context, peerId: peerId, threadId: threadId, comment: comment, baseAttributes: captionAttributes, sendAs: sendAs, replyTo: makeThreadReplySubject(peerId: peerId, threadId: threadId, isMonoforum: peer.isMonoForum)) : nil
     return (forward, caption)
 }
@@ -557,7 +557,7 @@ public final class ForwardMessagesObject: ShareObject {
                     let navigation = context.bindings.rootNavigation()
                     if peerId == context.peerId {
                         let commentPart: Signal<ShareDeliveryPart?, NoError> = enqueueShareComment(context: context, peerId: peerId, threadId: threadId, comment: nonEmptyComment).map { shareEnqueuePart($0) |> map(Optional.some) } ?? .single(nil)
-                        let forwardPart = shareEnqueuePart(Sender.forwardMessages(messageIds: resolvedIds, context: context, peerId: context.account.peerId, replyId: nil, threadId: threadId, silent: false, atDate: nil, sendAsPeerId: nil, sendPaidMessageStars: nil), expectedCount: resolvedIds.count)
+                        let forwardPart = shareEnqueuePart(Sender.forwardMessages(messageIds: resolvedIds, context: context, peerId: context.account.peerId, threadId: threadId, silent: false, atDate: nil, sendAsPeerId: nil, sendPaidMessageStars: nil), expectedCount: resolvedIds.count)
                         clearChatSelection(navigation)
                         return origin.preservingPresentation(combineLatest(commentPart, forwardPart) |> take(1) |> deliverOnMainQueue)
                         |> map { commentResult, forwardResult in

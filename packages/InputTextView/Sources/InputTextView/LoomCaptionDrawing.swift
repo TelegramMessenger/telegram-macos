@@ -23,14 +23,7 @@ extension LoomCaptionRuler {
 
 extension LoomCaptionSurface {
     public init(content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape, presentation: Presentation,
-                revealOnly: Bool = false, drawsBlockChrome: Bool = true, spoilerCanvasSize: CGSize? = nil) {
-        self.init(content: content, shape: shape, presentation: presentation, revealOnly: revealOnly,
-                  drawsBlockChrome: drawsBlockChrome, spoilerCanvasSize: spoilerCanvasSize, usesNativeBlockArtwork: false, includesLinks: true)
-    }
-
-    public init(content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape, presentation: Presentation,
-                revealOnly: Bool = false, drawsBlockChrome: Bool = true, spoilerCanvasSize: CGSize? = nil,
-                usesNativeBlockArtwork _: Bool, includesLinks: Bool) {
+                revealOnly: Bool = false, drawsBlockChrome: Bool = true, spoilerCanvasSize: CGSize? = nil, includesLinks: Bool = true) {
         self.init(content: content, shape: shape, includesLinks: includesLinks, ruler: .native,
                   plain: { (.normal(.text), TelegramTheme.presentation.colors.text.cgColor) }) { blocks, spoilerRects in
             let chrome = revealOnly || !drawsBlockChrome ? nil : CaptionBlocksInk(blocks: blocks, size: shape.size)

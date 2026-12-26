@@ -36,7 +36,7 @@ final class TextInputAttributeIdentityTests: XCTestCase {
         for range in ranges {
             storage.addAttribute(TextInputAttributes.textMention, value: comparableValue(sharing ? shared : ChatTextInputTextMentionAttribute(peerId: peer)), range: range)
         }
-        refreshTextInputAttributes(textView: view, primaryTextColor: .black, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 13, spoilersRevealed: false, availableEmojis: [])
+        refreshTextInputAttributes(textView: view, primaryTextColor: .black, accentTextColor: PlatformColor(0x0000ff), baseFontSize: 13, spoilersRevealed: false)
         var found: [NSRange] = []
         storage.enumerateAttribute(TextInputAttributes.textMention, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
             if value != nil { found.append(range) }

@@ -16,6 +16,7 @@ let package = Package(
             .product(name: "DocumentServer", package: "DocumentXPC"),
             .product(name: "FuzzDriver", package: "FuzzDriver"),
             .product(name: "IsolatedBulk", package: "PlatformMac"),
+            .product(name: "MacPixels", package: "PlatformMac"),
             .product(name: "PlatformServices", package: "PlatformServices"),
         ]),
     ]

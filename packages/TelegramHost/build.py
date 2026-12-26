@@ -27,13 +27,14 @@ sys.dont_write_bytecode = True
 sys.path[:0] = [str(ROOT / "tools/package-app"), str(ROOT / "core-xprojects")]
 import stamp
 from linked import LinkedSources
-from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, copy_data, windows_resource
+from package import ARCHITECTURES, PROGRAM, SYSTEM, app_information, copy_data, copy_swift_libraries, swift_target, windows_resource
 import requirements
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
 HELPER_FLAGS = ["--configuration", "release", "--manifest-cache", "none", *(["--disable-build-manifest-caching"] if SYSTEM == "Linux" else []), *VISUAL_STUDIO]
 HELPER_LIBRARIES = [("loom-media/build.sh", "loom_media", "packages/Loom/Devkit/media", ""), ("tlottie/build.sh", "tlottie", "submodules/tlottie", ""), ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower())]
 HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService"] + (["DocumentRecognitionService"] if SYSTEM != "Windows" else []), "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
 OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
+UNRECORDED = set()
 GRAMMARS = ROOT / "submodules/libprisma/libprisma/grammars.dat"
 
 
@@ -46,14 +47,27 @@ def architecture():
     return ARCHITECTURES.get(machine) or sys.exit(f"Unsupported call engine architecture: {machine}")
 
 
+def call_library():
+    return CALL_ENGINE / architecture() / "lib" / ("call_engine.dll" if SYSTEM == "Windows" else "libcall_engine.so")
+
+
 def call_engine(jobs=None):
-    arch = architecture()
-    library = CALL_ENGINE / arch / "lib" / ("call_engine.dll" if SYSTEM == "Windows" else "libcall_engine.so")
+    library = call_library()
     if jobs or not (library.parents[1] / "SHA256SUMS").is_file():
-        run(sys.executable, "-B", CALLS.with_name("calls_windows.py") if SYSTEM == "Windows" else CALLS, CALL_ENGINE, "--jobs", jobs or os.cpu_count() or 1, "--arch", arch)
+        run(sys.executable, "-B", CALLS.with_name("calls_windows.py") if SYSTEM == "Windows" else CALLS, CALL_ENGINE, "--jobs", jobs or os.cpu_count() or 1, "--arch", architecture())
     if not library.is_file():
         sys.exit(f"Call engine library not found: {library}")
     return library.parent
+
+
+def build_app(*command, **folders):
+    try:
+        run(*command, **folders)
+    except subprocess.CalledProcessError:
+        calls = CALL_ENGINE / architecture()
+        if SYSTEM != "Darwin" and calls.is_dir() and not stamp.saved(calls) and not (calls / stamp.UNFINISHED).is_file():
+            sys.exit(f"The app didn't build, and nothing says what {calls} was built from, so it may be older than its sources. Remove it and run build.py again")
+        raise
 
 
 def bash(script, *arguments):
@@ -92,11 +106,8 @@ def build_ffmpeg(jobs):
 
 
 def copy_swift_runtime(output):
-    runtime = next((Path(path) for path in os.get_exec_path() if (Path(path) / "swiftCore.dll").is_file()), None)
-    if runtime is None:
-        sys.exit("Add the Swift runtime folder to PATH: the helpers that run isolated load it from the folder of the app")
-    for library in runtime.glob("*.dll"):
-        shutil.copy2(library, output)
+    architecture, folders = swift_target()
+    copy_swift_libraries(output, architecture, [*folders, *os.get_exec_path()])
 
 
 def native_stamps(manifests):
@@ -104,7 +115,10 @@ def native_stamps(manifests):
     for name in sorted({name for manifest in manifests for name in re.findall(r"([\w.-]+)/build\b", manifest.read_text(encoding="utf-8"))}):
         folder = ROOT / "core-xprojects" / name / "build"
         stamps = sorted([*folder.glob(stamp.NAME), *folder.glob(f"*/{stamp.NAME}")])
-        if folder.is_dir() and (not stamps or any(folder.glob(stamp.UNFINISHED)) or any(folder.glob(f"*/{stamp.UNFINISHED}"))):
+        unfinished = any(folder.glob(stamp.UNFINISHED)) or any(folder.glob(f"*/{stamp.UNFINISHED}"))
+        if folder.is_dir() and not stamps and not unfinished:
+            UNRECORDED.add(folder)
+        if folder.is_dir() and (not stamps or unfinished):
             raise LookupError(f"nothing says what {folder} was built from")
         found[name] = [file.read_text().split() for file in stamps]
     return found
@@ -130,6 +144,7 @@ def fingerprint(sources, version, package, name):
 
 
 def fingerprints():
+    UNRECORDED.clear()
     os.environ["CLIENT_CALLS_LIBRARY"] = (CALL_ENGINE / architecture() / "lib").as_posix()
     sources, version = LinkedSources(), run("swift", "--version", output=subprocess.PIPE)
     sources.ask_together(ROOT / "packages" / package for package in HELPERS)
@@ -159,7 +174,8 @@ def check_helpers(ready):
     libraries = [name for script, name, sources, inside in HELPER_LIBRARIES if not rust_library(script, name, sources, inside=inside, build=False)]
     missing = libraries + [name for (_, name), one in known.items() if not is_ready(ready / name, name, one)]
     if missing:
-        sys.exit(f"--only-app needs the helpers of the same sources, and these are missing or older: {', '.join(missing)}. Run build.py once without it")
+        first = f"Remove {', '.join(map(str, sorted(UNRECORDED)))}, which nothing says what it was built from, and run" if UNRECORDED else "Run"
+        sys.exit(f"--only-app needs the helpers of the same sources, and these are missing or older: {', '.join(missing)}. {first} build.py once without it")
 
 
 def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers"):
@@ -274,7 +290,7 @@ def main():
     options = parser.parse_args()
     if SYSTEM not in ("Linux", "Windows", "Darwin"):
         sys.exit("The window of this app is ready on Linux, Windows and macOS only")
-    unbuilt_calls = [CALL_ENGINE] if SYSTEM != "Darwin" and not any(CALL_ENGINE.glob("*/lib/call_engine.dll" if SYSTEM == "Windows" else "*/lib/libcall_engine.so")) else []
+    unbuilt_calls = [CALL_ENGINE] if SYSTEM != "Darwin" and not call_library().is_file() else []
     unbuilt_ffmpeg = [FFMPEG] if SYSTEM == "Linux" and not any(FFMPEG.glob("*/include/libavformat/avformat.h")) else []
     if not options.unchecked:
         requirements.check(ROOT, SYSTEM, options.engine, unbuilt_calls, unbuilt_ffmpeg)
@@ -303,7 +319,7 @@ def main():
     if options.sample_account:
         flags += ["-Xswiftc", "-DSAMPLE_ACCOUNT"]
     with short_folder(scratch) as short:
-        run("swift", "build", *(["--build-tests"] if options.test else ["--product", "Telegram"]), *short, *flags, **folders)
+        build_app("swift", "build", *(["--build-tests"] if options.test else ["--product", "Telegram"]), *short, *flags, **folders)
     output = products(options.configuration, "--scratch-path", scratch, **folders)
     if SYSTEM != "Darwin":
         if options.only_app:

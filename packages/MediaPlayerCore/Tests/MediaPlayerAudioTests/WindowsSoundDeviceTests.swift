@@ -57,7 +57,7 @@ final class WindowsSoundDeviceTests: XCTestCase {
         let host = Host(), previous = Platform.current
         Platform.install(Platform.headless(audio: WindowsAudio(host: host)))
         defer { Platform.install(previous) }
-        let renderer = MediaPlayerAudioRenderer(playAndRecord: false, forceAudioToSpeaker: false, baseRate: 1, volume: 1, updatedRate: {}, audioPaused: {})
+        let renderer = MediaPlayerAudioRenderer(baseRate: 1, volume: 1, updatedRate: {})
         defer { renderer.stop() }
         renderer.flushBuffers(at: 0) {}
         renderer.start()

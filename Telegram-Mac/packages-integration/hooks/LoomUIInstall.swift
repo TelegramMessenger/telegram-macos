@@ -190,7 +190,7 @@ private func bundledIconsContext(_ context: LoomUIContext) -> LoomUIContext {
 
 func telegramBundledIconsLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomTheme {
     TelegramVectorIcons.bundled {
-        telegramLoomTheme(presentation.withIcons(generateBundledIcons(from: presentation.colors, bubbled: presentation.bubbled)), bundledIcons: true)
+        telegramLoomTheme(presentation.withIcons(generateBundledIcons(from: presentation.colors)), bundledIcons: true)
     }
 }
 

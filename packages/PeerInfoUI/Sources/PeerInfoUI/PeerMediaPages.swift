@@ -601,7 +601,10 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
 
     func escapeSelection() -> KeyHandlerResult {
         let stories = PeerMediaMyStories.binding(shownProfileMode.flatMap { controllers[$0] })
-        switch peerMediaNavigation.escape(selecting: interactions.presentation.isSelecting, showingStoryPage: stories != nil) {
+        switch peerMediaNavigation.escape(selecting: interactions.presentation.isSelecting, showingStoryPage: stories != nil, searching: snapshot["searching"]?.isTruthy == true) {
+        case .closeSearch:
+            closeSearch()
+            return .invoked
         case .clearSelection:
             interactions.update { $0.withoutSelectionState() }
             return .invoked

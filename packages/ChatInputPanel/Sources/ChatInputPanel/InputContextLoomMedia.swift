@@ -265,7 +265,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         return (String(parts[0]), String(parts[1]))
     }
 
-    static let stickerShimmer = InlineStickerItemLayer.Shimmer(circle: false, blankCornerRadius: 10)
+    static let stickerShimmer = InlineStickerItemLayer.Shimmer(blankCornerRadius: 10)
 
     static func layers(session: InputContextLoomMedia, context: any AccountContextProtocol) -> LoomHostedLayerFactory {
         { [weak session] element in
@@ -286,7 +286,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
                     return GifPreviewPlaybackLayer(account: context.account, reference: file, playbackVisibleAncestorID: key)
                 case let .photo(image): return InputContextThumbnailLayer(account: context.account, photo: image)
                 case let .sticker(_, file):
-                    return InputContextLoomStickerLayer(context: context, file: file, animatesInLiteMode: false, shimmer: .init(circle: false))
+                    return InputContextLoomStickerLayer(context: context, file: file, animatesInLiteMode: false, shimmer: .init())
                 }
             case let .contextResult(_, result, _) where session.widget(for: id, result: result) == nil:
                 switch InlineResultItem(result) {

@@ -612,7 +612,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     func showBotInfo() { updateState { $0.showsBotInfo = true } }
 
     func showBotWidget() {
-        confirmLockdownCategory(for: context.window, category: .miniApps, scope: .extended, title: L.lockdown.widgetRowItemLoadWidgetTitle, information: L.lockdown.confirmLoadWidgetBotInfo, action: L.lockdown.widgetRowItemLoadWidget, blockedInformation: L.lockdown.blockedWidgets, useLoomCaption: true) { [weak self] confirmed in
+        confirmLockdownCategory(for: context.window, category: .miniApps, scope: .extended, title: L.lockdown.widgetRowItemLoadWidgetTitle, information: L.lockdown.confirmLoadWidgetBotInfo, action: L.lockdown.widgetRowItemLoadWidget, blockedInformation: L.lockdown.blockedWidgets) { [weak self] confirmed in
             if confirmed {
                 self?.updateState { $0.showsBotInfo = false }
             }

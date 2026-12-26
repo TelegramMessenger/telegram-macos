@@ -2,6 +2,7 @@ import Dispatch
 import Foundation
 import PlatformServices
 @testable import PlatformWindows
+import PlatformTestSupport
 import XCTest
 
 final class WindowsFilePanelsTests: XCTestCase {
@@ -191,15 +192,11 @@ private func describe<Value>(_ result: PlatformPanelResult<Value>, _ value: (Val
 
 private final class FakeWindow: WindowsParentWindow {
     let windowHandle: UInt64
-    private var handlers: [UUID: () -> Void] = [:]
+    private let closes = Listeners<() -> Void>()
     init(windowHandle: UInt64) { self.windowHandle = windowHandle }
-    var observers: Int { handlers.count }
-    func observeClose(_ handler: @escaping () -> Void) -> PlatformObservation {
-        let id = UUID()
-        handlers[id] = handler
-        return PlatformBlockObservation { [weak self] in self?.handlers[id] = nil }
-    }
-    func close() { Array(handlers.values).forEach { $0() } }
+    var observers: Int { closes.count }
+    func observeClose(_ handler: @escaping () -> Void) -> PlatformObservation { closes.add(handler) }
+    func close() { closes.all.forEach { $0() } }
 }
 
 private final class FakeSession: WindowsFileDialogSession {

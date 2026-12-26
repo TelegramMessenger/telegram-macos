@@ -14,6 +14,7 @@ import TelegramIconsTheme
 import TelegramTheme
 import TelegramUtils
 import ThemeSettings
+import UITestSupport
 import XCTest
 @testable import GroupCallScreenUI
 
@@ -22,7 +23,7 @@ enum GroupCallInvitationScenarios {
 #if canImport(AppKit)
         _ = NSApplication.shared
 #endif
-        telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), window: nil, animated: false)
+        TestTheme.once
     }()
 
     static func id(_ value: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(value)) }

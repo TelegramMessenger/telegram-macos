@@ -172,6 +172,7 @@ final class StartShareTests: XCTestCase {
         XCTAssertEqual(take("--day", "--share", "a").rest, ["--day"])
         XCTAssertTrue(take("--share", "--", "-x").files == ["-x"])
         XCTAssertTrue(take("--share").files == [])
+        XCTAssertTrue(take(root.path, "b").files == [root.path, "b"], "files that were dropped on the program")
         XCTAssertNil(take("--day", "a").files)
         XCTAssertNil(take("--", "--share", "a").files, "after the mark of the desktop everything is data")
         XCTAssertEqual(take("--", "--share", "a").rest, ["--", "--share", "a"])

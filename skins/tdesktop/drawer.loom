@@ -151,7 +151,7 @@ VStack(spacing: 0, alignment: .leading) {
         }.fillWidth()
     }.grow()
     VStack(spacing: 4, alignment: .leading) {
-        Text("Telegram macOS").font(size: 14, weight: .bold).color(.secondary).lineLimit(1)
+        Text(l10n("Appearance.Skin.AppName")).font(size: 14, weight: .bold).color(.secondary).lineLimit(1)
         Text(l10n("SessionModal.Controller.Version") + " " + (data.version ?? "")).font(size: 14).color(.secondary).lineLimit(1).id("version")
     }.padding(leading: 27, bottom: 19).frame(height: 88).justify(.end).fillWidth()
 }.fillHeight().fillWidth().background(.card)

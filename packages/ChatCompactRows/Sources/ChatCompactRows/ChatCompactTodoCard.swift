@@ -15,7 +15,7 @@ public enum ChatCardText {
     case emoji(ChatTextSpans)
 
     public init(_ text: String, color: PlatformColor, font: LoomFont, entities: [MessageTextEntity] = [],
-                associatedMedia: [MediaId: Media] = [:], isPremium _: Bool = false, strike: Bool = false) {
+                associatedMedia: [MediaId: Media] = [:], strike: Bool = false) {
         let source = text as NSString
         let emoji = entities.compactMap { entity -> (range: NSRange, fileId: Int64)? in
             guard case let .CustomEmoji(_, fileId) = entity.type else { return nil }
@@ -92,13 +92,13 @@ public struct ChatCompactTodoCard {
         todo.flags.contains(.othersCanComplete) || message.author?.id == context.peerId
     }
 
-    public static func handles(_ message: Message, context _: any AccountContextProtocol) -> Bool {
+    public static func handles(_ message: Message) -> Bool {
         guard let todo = message.media.first as? TelegramMediaTodo, !todo.items.isEmpty, !todo.text.isEmpty else { return false }
         return todo.items.allSatisfy { !$0.text.isEmpty }
     }
 
     public static func source(_ message: Message, context: any AccountContextProtocol, presentation: TelegramPresentationTheme, isIncoming: Bool, isBubbled: Bool = true) -> Source? {
-        guard handles(message, context: context), let todo = message.media.first as? TelegramMediaTodo else { return nil }
+        guard handles(message), let todo = message.media.first as? TelegramMediaTodo else { return nil }
         let chat = presentation.chat
         let textColor = chat.bubble(isIncoming, isBubbled).text
         let grayColor = chat.bubble(isIncoming, isBubbled).grayText
@@ -108,7 +108,7 @@ public struct ChatCompactTodoCard {
         let options = todo.items.map { item in
             let completion = todo.completions.first(where: { $0.id == item.id })
             let name = ChatCardText(item.text, color: textColor, font: .normal(.text), entities: emoji ? item.entities : [],
-                                    associatedMedia: message.associatedMedia, isPremium: context.isPremium, strike: !canFinish && completion != nil)
+                                    associatedMedia: message.associatedMedia, strike: !canFinish && completion != nil)
             let author: ChatTextSpans? = isGroup ? completion.flatMap { message.peers[$0.completedBy] }.flatMap { peer in
                 peer.displayTitle.isEmpty ? nil : ChatTextSpans(peer.displayTitle, color: grayColor, font: .normal(.small))
             } : nil
@@ -117,7 +117,7 @@ public struct ChatCompactTodoCard {
         }
         let type = isGroup ? L.chat.messageTodoTitleGroup : L.chat.messageTodoTitleSingle
         let title = ChatCardText(todo.text, color: textColor, font: .medium(.text), entities: emoji ? todo.textEntities : [],
-                                 associatedMedia: message.associatedMedia, isPremium: context.isPremium)
+                                 associatedMedia: message.associatedMedia)
         return Source(todo: todo, canFinish: canFinish, isIncoming: isIncoming, isBubbled: isBubbled,
                       title: title,
                       type: .init(type, color: grayColor, font: .normal(12)),

@@ -112,7 +112,7 @@ public final class APChatVoiceController: APChatController {
 public final class APSingleResourceController: APController {
     public let wrapper: APSingleWrapper
 
-    public init(context: any AccountContextProtocol, wrapper: APSingleWrapper, streamable: Bool, baseRate: Double = 1, volume: Float = 1, instantView _: Bool = false) {
+    public init(context: any AccountContextProtocol, wrapper: APSingleWrapper, streamable: Bool, baseRate: Double = 1, volume: Float = 1) {
         self.wrapper = wrapper
         super.init(context: context, source: .single(wrapper), streamable: streamable, baseRate: baseRate, volume: volume)
     }

@@ -79,8 +79,8 @@ final class VideoChatWiringTests: WiringTestCase {
     }
 
     func testALinkToACallOpensItsPageAndJoins() throws {
-        let context = try openGroup(), shared = context.sharedContext
-        installCalls(shared: { shared }, accountContext: { _ in context }, activeWindow: { context.window })
+        let context = try openGroup()
+        installCalls()
         let info = GroupCallInfo(id: 42, accessHash: 99, participantCount: 3, streamDcId: nil, title: "Team", scheduleTimestamp: nil, subscribedToScheduled: false, recordingStartTimestamp: nil, sortAscending: false,
                                  defaultParticipantsAreMuted: nil, messagesAreEnabled: nil, isVideoEnabled: true, unmutedVideoLimit: 0, isStream: false, isCreator: false, defaultSendAs: nil)
         let summary = GroupCallSummary(info: info, topParticipants: [])

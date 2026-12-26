@@ -19,37 +19,8 @@ private final class Log {
     }
 }
 
-private final class FakeDecoder: CaptionStreamDecoder {
-    let started = DispatchSemaphore(value: 0)
-    var hold: DispatchSemaphore?
-    private(set) var received: [[Float]] = []
-
-    func pushRaw(_ samples: [Float]) -> Data {
-        started.signal()
-        hold?.wait()
-        received.append(samples)
-        return Data("partial \(received.count)".utf8)
-    }
-
-    func finishRaw() -> Data {
-        return Data("commit \(received.count)".utf8)
-    }
-}
-
-private final class FakeModels: CaptionStreamModels {
-    let languages = ["en", "ru"]
-    var opened: [[String]] = []
-    var decoders: [FakeDecoder] = []
-
-    func openDecoder(languages: [String]) -> CaptionStreamDecoder? {
-        opened.append(languages)
-        decoders.append(FakeDecoder())
-        return decoders.last
-    }
-}
-
 final class CaptionStreamsTests: XCTestCase {
-    private let models = FakeModels()
+    private let models = CaptionTestModels(.counts)
     private let log = Log()
     private var threads: [Int] = []
     private lazy var streams = CaptionStreams { [unowned self] _, _, threads in

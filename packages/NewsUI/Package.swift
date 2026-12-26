@@ -41,6 +41,7 @@ let deps: [(String, String)] = [
     ("SceneEffects", "../SceneEffects"),
     ("TelegramMedia", "../TelegramMedia"),
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
+    ("LoomTelegramAPI", "../LoomTelegramAPI"),
 ]
 
 let rules: [Target] = [
@@ -92,7 +93,7 @@ let package = portableOnly && !hasEngine ? Package(name: "NewsUI", platforms: [.
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
-                .product(name: "TelegramTheme", package: "TelegramTheme"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "UITestSupport", package: "TelegramUtils"),
             ],
             exclude: [portableOnly ? "Mac" : "Portable"],
             linkerSettings: [

@@ -1,31 +1,9 @@
 import Foundation
 @testable import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class DesktopMapViewTests: XCTestCase {
-    private final class Clock {
-        private final class Entry { let time: Double, action: () -> Void; init(_ time: Double, _ action: @escaping () -> Void) { (self.time, self.action) = (time, action) } }
-        private var entries: [Entry] = []
-        var now = 100.0
-        var timing: DesktopMapTiming {
-            DesktopMapTiming(now: { self.now }, after: { seconds, action in
-                let entry = Entry(self.now + seconds, action)
-                self.entries.append(entry)
-                return PlatformBlockObservation { self.entries.removeAll { $0 === entry } }
-            }, deliver: { $0() })
-        }
-
-        func run(_ seconds: Double) {
-            let end = now + seconds
-            while let next = entries.filter({ $0.time <= end }).min(by: { $0.time < $1.time }) {
-                entries.removeAll { $0 === next }
-                now = max(now, next.time)
-                next.action()
-            }
-            now = end
-        }
-    }
-
     private final class Tiles: DesktopMapTileTransport {
         var waiting: [DesktopMapTile: ([UInt8]?) -> Void] = [:], asked: [DesktopMapTile] = [], cancelled: [DesktopMapTile] = [], answers = true
         static let picture = [UInt8](repeating: 255, count: 256 * 256 * 4)
@@ -43,31 +21,9 @@ final class DesktopMapViewTests: XCTestCase {
         func reply(_ tile: DesktopMapTile, _ bytes: [UInt8]?) { waiting.removeValue(forKey: tile)?(bytes) }
     }
 
-    private final class Host: PlatformHost {
-        var frame: CGRect { didSet { changed?() } }
-        private var changed: (() -> Void)?
-        let isFlipped: Bool
-        init(_ size: CGSize, isFlipped: Bool) { (frame, self.isFlipped) = (CGRect(origin: .zero, size: size), isFlipped) }
-        var bounds: CGRect { frame }
-        var exposedBounds: CGRect { frame }
-        var isConcealed: Bool { false }
-        var isHidden = false
-        var alphaValue: CGFloat = 1
-        var hostWindow: PlatformWindow? { nil }
-        var parentHost: PlatformHost? { nil }
-        var subhosts: [PlatformHost] { [] }
-        func isWithin(_ ancestor: PlatformHost) -> Bool { self === ancestor }
-        func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { point }
-        func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint { point }
-        func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect { rect }
-        func rect(_ rect: CGRect, fromHost source: PlatformHost?) -> CGRect { rect }
-        func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {}
-        func removeFromSuperview() {}
-        func deliver(_ event: PlatformInputEvent) {}
-        func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation {
-            self.changed = changed
-            return PlatformBlockObservation { self.changed = nil }
-        }
+    private final class Host: StandInHost {
+        override var frame: CGRect { didSet { layoutChanged?() } }
+        init(_ size: CGSize, isFlipped: Bool) { super.init(frame: CGRect(origin: .zero, size: size), isFlipped: isFlipped) }
     }
 
     private final class Surface: DesktopMapSurface {
@@ -99,12 +55,13 @@ final class DesktopMapViewTests: XCTestCase {
         }
     }
 
-    private let clock = Clock(), tiles = Tiles(), location = Location()
+    private let clock = StandInClock(now: 100), tiles = Tiles(), location = Location()
+    private var timing: DesktopMapTiming { DesktopMapTiming(now: { [clock] in clock.now }, after: { [clock] in clock.schedule($0, $1) }, deliver: { $0() }) }
     private let dubai = PlatformCoordinate(latitude: 25.2, longitude: 55.27)!
     private var events: [String] = []
 
     private func map(_ surface: Surface) -> DesktopMapView {
-        let map = DesktopMapView(surface, location: location, timing: clock.timing) { [tiles] style, _ in style == .satellite ? nil : tiles }
+        let map = DesktopMapView(surface, location: location, timing: timing) { [tiles] style, _ in style == .satellite ? nil : tiles }
         map.onEvent = { [unowned self, weak map] event in
             switch event {
             case .regionWillChange: self.events.append(map?.movesUnderPointer == true ? "will by hand" : "will")
@@ -491,7 +448,7 @@ final class DesktopMapViewTests: XCTestCase {
 
     func testTheCacheKeepsTheLastTilesOnly() {
         var changes = 0
-        let loader = DesktopMapTiles(tiles, timing: clock.timing, limit: 4, atOnce: 2)
+        let loader = DesktopMapTiles(tiles, timing: timing, limit: 4, atOnce: 2)
         loader.onChange = { changes += 1 }
         let all = (0 ..< 6).map { DesktopMapTile(zoom: 5, x: $0, y: 0) }
         for tile in all { loader.request([tile, tile]) }

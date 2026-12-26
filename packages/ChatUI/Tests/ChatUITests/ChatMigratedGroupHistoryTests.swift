@@ -31,7 +31,7 @@ extension ChatHistoryMediaModeTests {
         try withContext { context in
             let interaction = ChatInteraction(chatLocation: .peer(channelId), context: context, mode: .history)
             let size = CGSize(width: 795, height: 0)
-            let text = try XCTUnwrap(ChatCompactTextItem(size, entry: cardEntry(row), interaction: interaction, presentation: theme, channelCommentButton: nil))
+            let text = try XCTUnwrap(ChatCompactTextItem(size, entry: bubbleTestEntry(row, isRead: false), interaction: interaction, presentation: theme, channelCommentButton: nil))
             XCTAssertNotNil(text.chrome.header)
             XCTAssertTrue(text.canHasFloatingPhoto)
 
@@ -43,7 +43,7 @@ extension ChatHistoryMediaModeTests {
                                          results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false),
                                          isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
             let message = row.withUpdatedText("").withUpdatedMedia([poll])
-            let card = try XCTUnwrap(ChatCompactCardItem.make(size, entry: cardEntry(message), interaction: interaction, presentation: theme))
+            let card = try XCTUnwrap(ChatCompactCardItem.make(size, entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme))
             _ = card.makeSize(size.width, oldWidth: 0)
             XCTAssertNotNil(card.drawnBubble(width: size.width, textOffset: 0, backingScale: 2))
         }

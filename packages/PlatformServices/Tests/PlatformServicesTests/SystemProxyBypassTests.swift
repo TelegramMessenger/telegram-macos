@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class SystemProxyBypassTests: XCTestCase {
@@ -20,17 +21,6 @@ final class SystemProxyBypassTests: XCTestCase {
             lock.withLock { urls.append(url) }
             return resolution
         }
-    }
-
-    private final class Box<Value>: @unchecked Sendable {
-        private let lock = NSLock()
-        private var value: Value
-
-        init(_ value: Value) { self.value = value }
-
-        var get: Value { lock.withLock { value } }
-
-        func set(_ newValue: Value) { lock.withLock { value = newValue } }
     }
 
     private func target(_ url: String) throws -> SystemProxyTarget {
@@ -150,13 +140,13 @@ final class SystemProxyBypassTests: XCTestCase {
         XCTAssertEqual(proxy.resolve(host: "[2001:db8::1]", port: 443, scheme: "https"), expected)
         XCTAssertEqual(proxy.resolve(host: " \t\n "), .unavailable)
 
-        let asyncValid = Box<SystemProxyResolution?>(nil)
-        proxy.resolve(host: "example.com", port: 80, scheme: "http") { asyncValid.set($0) }
-        XCTAssertEqual(asyncValid.get, expected)
+        let asyncValid = Locked<SystemProxyResolution?>(nil)
+        proxy.resolve(host: "example.com", port: 80, scheme: "http") { asyncValid.value = $0 }
+        XCTAssertEqual(asyncValid.value, expected)
 
-        let asyncInvalid = Box<SystemProxyResolution?>(nil)
-        proxy.resolve(host: "") { asyncInvalid.set($0) }
-        XCTAssertEqual(asyncInvalid.get, .unavailable)
+        let asyncInvalid = Locked<SystemProxyResolution?>(nil)
+        proxy.resolve(host: "") { asyncInvalid.value = $0 }
+        XCTAssertEqual(asyncInvalid.value, .unavailable)
 
         XCTAssertEqual(
             proxy.recordedURLs.map(\.absoluteString),

@@ -150,7 +150,7 @@ public final class InlineStickersContext {
     private var unusedHead: Int = 0
     private var unusedOrder: Int = 0
     
-    public init(postbox _: Postbox, engine: TelegramEngine, unusedLimit: Int = 2048) {
+    public init(engine: TelegramEngine, unusedLimit: Int = 2048) {
         self.unusedLimit = unusedLimit
         self.now = { ProcessInfo.processInfo.systemUptime }
         let batcher = InlineStickerBatcher { fileIds in
@@ -202,7 +202,7 @@ public final class InlineStickersContext {
         }
     }
     
-    public func load(fileId: Int64, checkStatus _: Bool = false) -> Signal<TelegramMediaFile?, NoError> {
+    public func load(fileId: Int64) -> Signal<TelegramMediaFile?, NoError> {
         return Signal { subscriber in
             let context = self.dataContexts[fileId] ?? self.spareContexts.popLast() ?? .init()
             

@@ -46,7 +46,7 @@ extension ChatHistoryMediaModeTests {
 
         try cardContext { _, peer, interaction in
             for (incoming, expired) in [(true, true), (false, true), (true, false), (false, false)] {
-                let item = try XCTUnwrap(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: cardEntry(storyMention(chat: peer, incoming: incoming, expired: expired)), interaction: interaction, presentation: theme, anyAction: true))
+                let item = try XCTUnwrap(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(storyMention(chat: peer, incoming: incoming, expired: expired), isRead: false), interaction: interaction, presentation: theme, anyAction: true))
                 XCTAssertEqual(item.serviceText.host.emojis.count, expired ? 1 : 0)
                 if expired {
                     let icon = try XCTUnwrap(item.serviceText.host.emojis.first)
@@ -61,14 +61,14 @@ extension ChatHistoryMediaModeTests {
                 (.paymentRefunded(peerId: peer.id, currency: "XTR", totalAmount: 50, payload: nil, transactionId: "t1"), true)
             ]
             for (action, incoming) in actions {
-                let entry = cardEntry(iconServiceMessage(chat: peer, action: action, incoming: incoming))
+                let entry = bubbleTestEntry(iconServiceMessage(chat: peer, action: action, incoming: incoming), isRead: false)
                 let item = try XCTUnwrap(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: theme, anyAction: true))
                 let icon = try XCTUnwrap(item.serviceText.host.emojis.first)
                 XCTAssertTrue(item.serviceText.host.emojis.count == 1 && ChatLoomDrawnInlineEmoji.isRegistered(icon.id) && icon.rect.width > 10)
             }
-            XCTAssertNotNil(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: cardEntry(iconServiceMessage(chat: peer, action: .paymentSent(currency: "XTR", totalAmount: 50, invoiceSlug: nil, isRecurringInit: false, isRecurringUsed: false), incoming: true)), interaction: interaction, presentation: theme, anyAction: true))
+            XCTAssertNotNil(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(iconServiceMessage(chat: peer, action: .paymentSent(currency: "XTR", totalAmount: 50, invoiceSlug: nil, isRecurringInit: false, isRecurringUsed: false), incoming: true), isRead: false), interaction: interaction, presentation: theme, anyAction: true))
 
-            let refundEntry = cardEntry(iconServiceMessage(chat: peer, action: .paymentRefunded(peerId: peer.id, currency: "XTR", totalAmount: 50, payload: nil, transactionId: "t1"), incoming: true))
+            let refundEntry = bubbleTestEntry(iconServiceMessage(chat: peer, action: .paymentRefunded(peerId: peer.id, currency: "XTR", totalAmount: 50, payload: nil, transactionId: "t1"), incoming: true), isRead: false)
             let refundItem = try XCTUnwrap(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: refundEntry, interaction: interaction, presentation: theme, anyAction: true))
             let refundText = refundItem.serviceText, table = ChatLoomTextBubble.links(refundText, prefix: "s")
             XCTAssertFalse(table.ranges.isEmpty)
@@ -81,8 +81,8 @@ extension ChatHistoryMediaModeTests {
             LockdownMode.isEnabled = true; defer { LockdownMode.isEnabled = false }
             let storyMsg = storyMention(chat: peer, incoming: true, expired: true)
             XCTAssertTrue(LockdownContentPolicy.restricts(storyMsg))
-            XCTAssertEqual(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: cardEntry(storyMsg), interaction: interaction, presentation: theme, anyAction: true)?.serviceText.host.emojis.count, 1)
-            let topicItem = try XCTUnwrap(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: cardEntry(iconServiceMessage(chat: peer, action: .topicCreated(title: "News", iconColor: 0, iconFileId: 5_300_001), incoming: true)), interaction: interaction, presentation: theme, anyAction: true))
+            XCTAssertEqual(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(storyMsg, isRead: false), interaction: interaction, presentation: theme, anyAction: true)?.serviceText.host.emojis.count, 1)
+            let topicItem = try XCTUnwrap(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(iconServiceMessage(chat: peer, action: .topicCreated(title: "News", iconColor: 0, iconFileId: 5_300_001), incoming: true), isRead: false), interaction: interaction, presentation: theme, anyAction: true))
             XCTAssertTrue(topicItem.serviceText.host.emojis.isEmpty && (topicItem.accessibilityLabel ?? "").contains("News"))
             XCTAssertEqual(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: refundEntry, interaction: interaction, presentation: theme, anyAction: true)?.serviceText.host.emojis.count, 1)
         }

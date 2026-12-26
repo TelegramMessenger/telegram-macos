@@ -2,6 +2,7 @@ import Dispatch
 import Foundation
 import PlatformServices
 @testable import PlatformWindows
+import PlatformTestSupport
 import XCTest
 
 final class WindowsAudioTests: XCTestCase {
@@ -103,41 +104,22 @@ final class WindowsAudioTests: XCTestCase {
     private final class FakeDefaultSource: WindowsAudioDefaultSource {
         private let lock = NSLock()
         private var identifier: String?
-        private var handlers: [Int: () -> Void] = [:]
-        private var nextID = 0
-        private(set) var cancelledCount = 0
+        private let listeners = Listeners<() -> Void>()
+        private var cancelledCount = 0
 
-        init(identifier: String?) {
-            self.identifier = identifier
-        }
-
-        func setIdentifier(_ next: String?) {
-            lock.withLock { identifier = next }
-        }
-
-        func defaultOutputIdentifier() -> String? {
-            lock.withLock { identifier }
-        }
+        init(identifier: String?) { self.identifier = identifier }
+        func setIdentifier(_ next: String?) { lock.withLock { identifier = next } }
+        func defaultOutputIdentifier() -> String? { lock.withLock { identifier } }
 
         func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation? {
-            let id = lock.withLock { () -> Int in
-                nextID += 1
-                handlers[nextID] = handler
-                return nextID
-            }
+            let kept = listeners.add(handler)
             return PlatformBlockObservation { [weak self] in
-                self?.lock.withLock {
-                    self?.handlers[id] = nil
-                    self?.cancelledCount += 1
-                }
+                kept.cancel()
+                self?.lock.withLock { self?.cancelledCount += 1 }
             }
         }
 
-        func emitRawChange() {
-            let current = lock.withLock { Array(handlers.values) }
-            for handler in current { handler() }
-        }
-
+        func emitRawChange() { listeners.all.forEach { $0() } }
         var cancellations: Int { lock.withLock { cancelledCount } }
     }
 
@@ -536,14 +518,14 @@ final class WindowsAudioTests: XCTestCase {
 
     func testTimeStretcherPreservesPitchAndMatchesPlaybackRate() {
         let format = PlatformPCMFormat(sampleRate: 44100, channels: 2)
-        for speed in [0.5, 1.5, 2.0] {
+        for speed in [0.2, 0.5, 1.5, 2.0] {
             let source = SinePCMSource(sampleRate: format.sampleRate, channels: format.channels, frequency: 440, amplitude: 18000)
             let processor = WindowsPCMProcessor(format: format)
             let chunkFrames = 882
             let chunkBytes = chunkFrames * format.bytesPerFrame
             var buffer = [UInt8](repeating: 0, count: chunkBytes)
             var monoOutput: [Int16] = []
-            let iterations = 40
+            let iterations = 200
             for _ in 0 ..< iterations {
                 processor.render(into: &buffer, count: chunkBytes, speed: speed, gain: 1.0, source: source)
                 let decoded = decodeInt16(buffer)

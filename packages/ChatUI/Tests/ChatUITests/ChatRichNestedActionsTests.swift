@@ -12,8 +12,7 @@ import TelegramTheme
 final class ChatRichNestedActionsTests: ChatUITestCase {
     private func layout(_ blocks: [InstantPageBlock]) -> InstantPageV2Layout {
         let page = InstantPage(blocks: blocks, media: [:], isComplete: true, rtl: false, url: "", views: nil)
-        let content = TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: nil, websiteName: nil, title: nil, text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: page)
-        return layoutInstantPageV2(webpage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Loaded(content)), instantPage: page, boundingWidth: 320, horizontalInset: 0, theme: instantPageThemeForType(.light, settings: InstantViewAppearance.defaultSettings), unsupportedStyle: ChatUnsupportedPapercutStyle.make(presentation: theme, isBubbled: false, tornEdges: false))
+        return layoutInstantPageV2(webpage: TelegramMediaWebpage(page: page), instantPage: page, boundingWidth: 320, horizontalInset: 0, theme: instantPageThemeForType(.light, settings: InstantViewAppearance.defaultSettings), unsupportedStyle: ChatUnsupportedPapercutStyle.make(presentation: theme, isBubbled: false, tornEdges: false))
     }
 
     private func table(_ body: InstantPageV2Layout) -> InstantPageV2Layout {

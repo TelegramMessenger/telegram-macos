@@ -2,26 +2,6 @@
 
 import PackageDescription
 
-#if os(macOS)
-let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
-#else
-let portableOnly = true
-#endif
-
-let charts: [Target.Dependency] = ["SharedCore", .product(name: "LoomCore", package: "Loom")]
-
-let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
-let package: Package
-if portableOnly && !hasEngine {
-package = Package(
-    name: "StatisticsUI",
-    dependencies: [.package(path: "../Loom")],
-    targets: [
-        .target(name: "StatisticsCharts", dependencies: Array(charts.dropFirst()), exclude: ["StatisticsLoomCharts.swift"]),
-        .testTarget(name: "StatisticsChartsTests", dependencies: ["StatisticsCharts"] + charts.dropFirst(), exclude: ["StatisticsLoomChartsTests.swift"]),
-    ]
-)
-} else {
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
@@ -31,7 +11,7 @@ let deps: [(String, String)] = [
     ("ChatModeTypes", "../ChatModeTypes"),
 ]
 
-package = Package(
+let package = Package(
     name: "StatisticsUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -42,12 +22,9 @@ package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
-        .target(name: "StatisticsCharts", dependencies: charts),
-        .testTarget(name: "StatisticsChartsTests", dependencies: ["StatisticsCharts"] + charts),
         .target(
             name: "StatisticsUI",
             dependencies: [
-                "StatisticsCharts",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
@@ -66,4 +43,3 @@ package = Package(
             ]),
     ]
 )
-}

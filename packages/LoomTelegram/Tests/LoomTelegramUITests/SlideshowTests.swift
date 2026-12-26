@@ -12,9 +12,7 @@ final class SlideshowTests: XCTestCase {
         on prev(id, p) { page = (p + 2) % 3 }
         VStack(alignment: .leading) { Slideshow(page: page, count: 3, width: 100, height: 60, id: "s") { if page == 0 { Rect().background(.accent).frame(width: 100, height: 60) } else if page == 1 { Rect().background(.red).frame(width: 100, height: 60).id("b") } else { Rect().background(.green).frame(width: 100, height: 60).id("c") } } Spacer() }.frame(width: 100, height: 100)
         """
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: CGRect(x: 0, y: 0, width: 100, height: 100))
-        view.updateNow()
+        let view = try drawnTestView(source, 100, 100)
         return view
     }
 
@@ -54,9 +52,7 @@ final class SlideshowTests: XCTestCase {
         state page = 5
         VStack(alignment: .leading) { PageDots(count: 10, page: page, width: 300, height: 60) Spacer() }.frame(width: 300, height: 100)
         """
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: CGRect(x: 0, y: 0, width: 300, height: 100))
-        view.updateNow()
+        let view = try drawnTestView(source, 300, 100)
         view.runtime.set("page", .int(6))
         view.updateNow()
         var stepped: [CAKeyframeAnimation] = []

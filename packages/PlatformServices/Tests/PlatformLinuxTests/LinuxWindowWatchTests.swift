@@ -1,6 +1,7 @@
 import Foundation
 import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class LinuxWindowWatchTests: XCTestCase {
@@ -11,41 +12,19 @@ final class LinuxWindowWatchTests: XCTestCase {
         init(_ name: String) { self.name = name }
     }
 
-    private final class WatchHost: LinuxWindowWatchHost {
-        var watches: [ObjectIdentifier: LinuxWindowWatch] = [:]
-        var windows: [AnyObject] = []
+    private final class WatchHost: StandInApplicationHost, LinuxWindowWatchHost {
         var badge: String?
-        var icon: PlatformApplicationIcon?
-        let isRightToLeft = false
-        let effectiveAppearance = PlatformAppearance.light
-        let accentColor: PlatformDeviceRGBA? = nil
-        let deviceModelName = "Linux"
+        var watches: [ObjectIdentifier: LinuxWindowWatch] = [:]
 
         func register(_ window: AnyObject, watch: LinuxWindowWatch) {
             windows.append(window)
             watches[ObjectIdentifier(window)] = watch
         }
 
-        func windowWatch(for window: AnyObject) -> LinuxWindowWatch? {
-            watches[ObjectIdentifier(window)]
-        }
-
+        func windowWatch(for window: AnyObject) -> LinuxWindowWatch? { watches[ObjectIdentifier(window)] }
         func run(_ application: LinuxApplication) {}
-        func quit() {}
-        func dispatchModalEvent(for window: AnyObject) -> Bool { false }
-        func sendAction(named name: String, from sender: AnyObject?) -> Bool { false }
         func activate(force: Bool) {}
-        func hide() {}
-        func setActivationPolicy(_ policy: PlatformActivationPolicy) {}
         func requestAttention(critical: Bool) -> Int { 0 }
-        func makeStatusItem() -> PlatformStatusItem? { nil }
-        func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-        func windowHit(at point: CGPoint) -> PlatformWindowHit? { nil }
-        func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
-        func relaunchAfterExit() throws {}
-        func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor {
-            PlatformColor(red: 0, green: 0, blue: 0)
-        }
     }
 
     func testInitialStateMinimizeAndRestoreBehindAnotherWindow() {

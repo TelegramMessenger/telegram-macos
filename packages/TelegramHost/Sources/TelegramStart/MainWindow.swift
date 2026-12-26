@@ -8,6 +8,7 @@ import LoomSignalBridge
 import LoomUI
 import PlatformServices
 import TelegramContext
+import WebAppUI
 
 final class MainWindow {
     let appearance: WindowAppearance
@@ -47,6 +48,7 @@ final class MainWindow {
         panes.prepare(first)
         panes.open()
         context.sharedContext.showRunning(in: context)
+        BrowserStateContext.focus([context.account.id])
         appearance.applyTheme()
         DispatchQueue.main.async { shell.preloadNews() }
     }
@@ -70,5 +72,8 @@ final class MainWindow {
 
     func saveChat(until deadline: DispatchTime) { ChatController<StartContext>.binding(pages.controller)?.saveBeforeLeaving(until: deadline) }
 
-    func close() { panes.columns.split.view.removeFromSuperview() }
+    func close() {
+        panes.columns.split.view.removeFromSuperview()
+        BrowserStateContext.focus([])
+    }
 }

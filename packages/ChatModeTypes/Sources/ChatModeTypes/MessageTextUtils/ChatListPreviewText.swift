@@ -234,11 +234,11 @@ public struct ChatListPreviewText: Equatable {
     }
 }
 
-public func chatListPreviewText(context: any AccountContextProtocol, for message: Message?, messagesCount: Int = 1, renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isPremium: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
-    chatListPreviewText(accountPeerId: context.account.peerId, context: context, for: message, messagesCount: messagesCount, renderedPeer: renderedPeer, draft: draft, folder: folder, applyUserName: applyUserName, isPremium: isPremium, isReplied: isReplied, notifications: notifications, innerSubject: innerSubject)
+public func chatListPreviewText(context: any AccountContextProtocol, for message: Message?, messagesCount: Int = 1, renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
+    chatListPreviewText(accountPeerId: context.account.peerId, context: context, for: message, messagesCount: messagesCount, renderedPeer: renderedPeer, draft: draft, folder: folder, applyUserName: applyUserName, isReplied: isReplied, notifications: notifications, innerSubject: innerSubject)
 }
 
-public func chatListPreviewText(accountPeerId: PeerId, context: (any AccountContextProtocol)? = nil, for message: Message?, messagesCount: Int = 1, renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isPremium _: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
+public func chatListPreviewText(accountPeerId: PeerId, context: (any AccountContextProtocol)? = nil, for message: Message?, messagesCount: Int = 1, renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
     var preview = chatListPreviewBody(accountPeerId: accountPeerId, context: context, for: message, messagesCount: messagesCount, renderedPeer: renderedPeer, draft: draft, folder: folder, applyUserName: applyUserName, isReplied: isReplied, notifications: notifications, innerSubject: innerSubject)
     preview.normalizeMarkOrder()
     return preview

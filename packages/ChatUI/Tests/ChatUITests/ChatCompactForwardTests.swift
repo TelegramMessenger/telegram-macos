@@ -164,7 +164,7 @@ extension ChatHistoryMediaModeTests {
             let round = localTestFile(13, mime: "video/mp4", attributes: [.Video(duration: 6, size: PixelDimensions(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)])
             for incoming in [true, false] {
                 let msg = bubbleMessage(id: incoming ? 5 : 6, flags: incoming ? [.Incoming] : [], peer: peer, author: incoming ? peer : me, media: [round], forwardInfo: userFwd)
-                let row = try XCTUnwrap(prepareRows([cardEntry(msg)], interaction: interaction, width: 460).first as? ChatCompactMediaAudioItem)
+                let row = try XCTUnwrap(prepareRows([bubbleTestEntry(msg, isRead: false)], interaction: interaction, width: 460).first as? ChatCompactMediaAudioItem)
                 for width: CGFloat in [460, 420] {
                     _ = row.makeSize(width, oldWidth: 460)
                     let drawn = try XCTUnwrap(row.audioRow(width: width, live: nil))

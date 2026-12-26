@@ -8,7 +8,7 @@ import TelegramTheme
 final class SearchControllerEntriesTests: XCTestCase {
     override func setUp() {
         super.setUp()
-        UITestBootstrap.install()
+        TestTheme.scaledOnce
     }
 
     func testSearchResultsBindTheirRowContentToTheScreen() {

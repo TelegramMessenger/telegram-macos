@@ -1,6 +1,7 @@
 import Dispatch
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class DesktopSessionEventStreamTests: XCTestCase {
@@ -174,26 +175,8 @@ final class DesktopSessionEventStreamTests: XCTestCase {
 }
 
 private final class FakeChangeBus {
-    private let lock = NSLock()
-    private var handlers: [UInt64: (DesktopSessionChange, @escaping () -> Void) -> Void] = [:]
-    private var nextID: UInt64 = 0
-
-    var handlerCount: Int { lock.withLock { handlers.count } }
-
-    func observe(_ handler: @escaping (DesktopSessionChange, @escaping () -> Void) -> Void) -> PlatformObservation {
-        let id: UInt64 = lock.withLock {
-            nextID += 1
-            handlers[nextID] = handler
-            return nextID
-        }
-        return PlatformBlockObservation { [weak self] in
-            guard let self else { return }
-            _ = self.lock.withLock { self.handlers.removeValue(forKey: id) }
-        }
-    }
-
-    func emit(_ change: DesktopSessionChange, handled: @escaping () -> Void = {}) {
-        let current = lock.withLock { handlers.sorted { $0.key < $1.key }.map(\.value) }
-        current.forEach { $0(change, handled) }
-    }
+    private let listeners = Listeners<(DesktopSessionChange, @escaping () -> Void) -> Void>()
+    var handlerCount: Int { listeners.count }
+    func observe(_ handler: @escaping (DesktopSessionChange, @escaping () -> Void) -> Void) -> PlatformObservation { listeners.add(handler) }
+    func emit(_ change: DesktopSessionChange, handled: @escaping () -> Void = {}) { listeners.all.forEach { $0(change, handled) } }
 }

@@ -61,10 +61,6 @@ final class MTFont {
     func metrics(of text: String) -> PlatformGlyphMetrics {
         typeface.metrics(of: text, size: fontSize)
     }
-
-    func width(of text: String) -> CGFloat {
-        text.isEmpty ? 0 : metrics(of: text).advance
-    }
 }
 
 extension MTFont: MTMathTableFont {

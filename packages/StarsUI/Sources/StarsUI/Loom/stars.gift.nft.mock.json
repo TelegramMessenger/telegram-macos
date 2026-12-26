@@ -5,6 +5,7 @@
     "resalePayment": {"state": {"resalePending": true, "canClose": false, "button": {"loading": true}}},
     "pending": {"libraries": {"gifts.detail": {"value": {"ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false, "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": true, "header": {"linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "giftSender": null, "backdropKey": "", "modelKey": ""}, "menu": {"ownerIsAccount": true, "pinned": false, "isThemeAvailable": true, "hasCraftChance": true, "canMoveToGifts": true, "canManage": true}}}}, "state": {"canClose": false, "unlisting": true}},
     "error": {"state": {}},
+    "rtl": {"direction": "rtl"},
     "done": {"state": {}},
     "upgrading": {"state": {"loadingNext": true, "button": {"loading": true}}},
     "owned": {"libraries": {"gifts.detail": {"value": {

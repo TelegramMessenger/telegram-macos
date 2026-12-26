@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import PlatformWindows
 import XCTest
 
@@ -71,7 +72,7 @@ final class WindowsWebEmbedTests: XCTestCase {
     }
 
     func testAClickedLinkIsReportedWithItsWindowAndCanBeRefused() throws {
-        let host = FakeWebPageHost(), window = HeadlessWindow()
+        let host = StandInHost(), window = HeadlessWindow()
         browser.host = host
         let embed = try XCTUnwrap(open(url: video)), page = try XCTUnwrap(browser.pages.first)
         XCTAssertTrue(page.start(video))

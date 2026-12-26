@@ -11,13 +11,12 @@ extension NewsFeedModel {
     func makeArguments() -> NewsArguments {
         let context = self.context
         let window = context.window
-        let service = feedService
-        let arguments = NewsArguments(context: context, service: service, open: { [weak self] post in
+        let arguments = NewsArguments(context: context, open: { [weak self] post in
             self?.updateState { $0.selectedPostId = post.messageId }
-            post.report(.openPost, service: service)
+            post.report(.openPost, context: context)
             context.openNews(post.messageId.peerId, post.recommendation(for: post.messageId), post.translationVisit, at: post.messageId)
         }, openPeer: { post in
-            post.report(.openChannel, service: service)
+            post.report(.openChannel, context: context)
             context.openNews(post.peer.id, post.recommendation(for: post.messageId), post.translationVisit)
         }, removeFromNews: { peer in
             _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peer.id)) |> deliverOnMainQueue).startStandalone(next: { current in

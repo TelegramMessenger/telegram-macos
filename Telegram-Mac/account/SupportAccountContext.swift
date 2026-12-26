@@ -40,8 +40,7 @@ final class SupportAccountContext {
         var context: AccountContext { application.context }
 
         init(application: AuthorizedApplicationContext, owner: SupportAccountContext) {
-            self.application = application
-            self.owner = owner
+            (self.application, self.owner) = (application, owner)
             subscriptions.add(context.isUnavailable.start(next: { [weak self] _ in
                 Queue.mainQueue().async { [weak self] in self?.close() }
             }))
@@ -69,8 +68,7 @@ final class SupportAccountContext {
     private var contexts: [AccountWindow] = [] { didSet { didUpdate() } }
     private var windows: [Window] = []
     init(applicationContext: SharedApplicationContext, didUpdate: @escaping () -> Void) {
-        self.didUpdate = didUpdate
-        self.applicationContext = applicationContext
+        (self.didUpdate, self.applicationContext) = (didUpdate, applicationContext)
         chats.register()
     }
     
@@ -116,8 +114,6 @@ final class SupportAccountContext {
                 return
             }
             
-            let sharedContext = self.applicationContext.sharedContext
-            
             let window: Window
             if self.windows.isEmpty {
                 window = Window(contentRect: NSMakeRect(0, 0, 400, 400), styleMask: [.closable, .miniaturizable, .resizable, .titled], backing: .buffered, defer: true)
@@ -143,7 +139,7 @@ final class SupportAccountContext {
                 window = self.windows.removeFirst()
             }
             
-            let context = AccountContext(sharedContext: sharedContext, window: window, account: account, isSupport: true, initialData: initialData)
+            let context = AccountContext(sharedContext: self.applicationContext.sharedContext, window: window, account: account, isSupport: true, initialData: initialData)
             let applicationContext = AuthorizedApplicationContext(window: window, context: context, launchSettings: LaunchSettings.defaultSettings, folders: folders)
 
             let entry = AccountWindow(application: applicationContext, owner: self)

@@ -6,9 +6,7 @@ import LoomTelegram
 
 extension ConicPathMaskTests {
     private func makeView(_ source: String, window: Bool = false) throws -> LoomView {
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
-        let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 400, height: 300))
-        view.trust = .app
+        let view = try testView(source, trust: .app)
         if window { return mountTestView(view, windows: &windows) }
         view.updateNow()
         return view

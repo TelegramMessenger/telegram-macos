@@ -1,19 +1,12 @@
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class DesktopNotificationSoundTests: XCTestCase {
-    private final class Sounds: PlatformSounds, PlatformSound {
-        private(set) var log: [String] = []
-        var volume: Float = 1
-
-        func isAudible(_ output: PlatformSoundOutput) -> Bool { true }
-        func beep() {}
-        func playSystemSound(contentsOf url: URL) -> Bool { log.append("file \(url.lastPathComponent)"); return true }
-        func sound(named name: String) -> PlatformSound? { log.append("named \(name)"); return self }
-        func sound(contentsOf url: URL, byReference: Bool) -> PlatformSound? { nil }
-        func sound(data: Data) -> PlatformSound? { nil }
-        func play() -> Bool { log.append("play"); return true }
-        func stop() -> Bool { true }
+    private final class Sounds: StandInSounds {
+        override func playSystemSound(contentsOf url: URL) -> Bool { log.append("file \(url.lastPathComponent)"); return true }
+        override func sound(named name: String) -> PlatformSound? { log.append("named \(name)"); return self }
+        override func play() -> Bool { log.append("play"); return true }
     }
 
     private func played(_ names: [String?], defaultSound: String?, pause: TimeInterval = 0) -> [String] {

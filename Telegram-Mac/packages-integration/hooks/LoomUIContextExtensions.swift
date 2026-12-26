@@ -118,7 +118,7 @@ enum LoomAppDataInstall {
             proxy: .settings,
             skins: AppData.skins,
             speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked, lockdown: LockdownDialogsLoomScreens.settings { AppCall.window($0) },
-            confirmSlider: LockdownDialogsLoomScreens.sliderHooks, passcodeMeasure: PasscodeLoomScreens.measure, modelViewer: ModelPreviewLoomScreens.perform
+            confirmSlider: LockdownDialogsLoomScreens.sliderHooks, modelViewer: ModelPreviewLoomScreens.perform
         ))
         appBackend = backend; return backend
     }

@@ -16,10 +16,9 @@ final class PlaybackPartsTests: XCTestCase {
         return ChunkMediaPlayerPart(startTime: start, clippedStartTime: clipped, endTime: end, content: .init(file: file), codecName: "h264", offsetTime: start)
     }
 
-    #if canImport(AVFoundation)
     func testPausedSeekUsesIdleUpdates() {
         let source = StubPlayerSource(usePipe: true), ready = expectation(description: "Seek completed")
-        let player = ChunkMediaPlayerV2(params: .init(useV2Reader: true), source: .custom(source), video: true, enableSound: false, onSeeked: { ready.fulfill() }, playerSurface: .init())
+        let player = ChunkMediaPlayerV2(params: .init(), source: .custom(source), video: true, enableSound: false, onSeeked: { ready.fulfill() }, playerSurface: .init())
         player.seek(timestamp: 7, play: false)
         source.parts.putNext(.init(duration: 30, content: .parts([part(0, 2), part(10, 12)])))
         wait(for: [ready], timeout: 3)
@@ -31,7 +30,6 @@ final class PlaybackPartsTests: XCTestCase {
         XCTAssertGreaterThan(source.updateCount, idle); XCTAssertFalse(source.isPlaying)
         player.play(); XCTAssertTrue(source.isPlaying); player.pause()
     }
-    #endif
 
     func testOrderingPreservesParameters() {
         let first = part(0, 2), second = part(2, 4), overlap = part(2, 5)
@@ -182,7 +180,7 @@ final class PlaybackPartsTests: XCTestCase {
         Platform.install(Platform.headless(workspace: workspace, videoSamples: previous as? PlatformVideoSamples, audio: UnavailableAudio()))
         defer { Platform.install(previous) }
 
-        var sounding: ChunkMediaPlayerV2? = ChunkMediaPlayerV2(params: .init(useV2Reader: true), source: .externalParts(.never()), video: true, enableSound: true, playerSurface: .init())
+        var sounding: ChunkMediaPlayerV2? = ChunkMediaPlayerV2(params: .init(), source: .externalParts(.never()), video: true, enableSound: true, playerSurface: .init())
         var soundingStatus: MediaPlayerPlaybackStatus?
         let soundingWatch = sounding!.status.start(next: { soundingStatus = $0.status })
         defer { soundingWatch.dispose() }
@@ -204,7 +202,7 @@ final class PlaybackPartsTests: XCTestCase {
         sounding = nil
         XCTAssertEqual(workspace.count(.willSleep), 0)
 
-        var muted: ChunkMediaPlayerV2? = ChunkMediaPlayerV2(params: .init(useV2Reader: true), source: .externalParts(.never()), video: true, enableSound: false, playerSurface: .init())
+        var muted: ChunkMediaPlayerV2? = ChunkMediaPlayerV2(params: .init(), source: .externalParts(.never()), video: true, enableSound: false, playerSurface: .init())
         var mutedStatus: MediaPlayerPlaybackStatus?
         let mutedWatch = muted!.status.start(next: { mutedStatus = $0.status })
         defer { mutedWatch.dispose() }

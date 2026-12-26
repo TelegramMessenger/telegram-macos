@@ -332,6 +332,39 @@ class RuntimeTests(unittest.TestCase):
         self.collect(visual=("other", "visual"))
         self.assertEqual({package.executable(path)[0] for path in (self.root / "output").iterdir()}, {"x64"})
 
+    def copy_for_build(self, triple, compiler_folders, path):
+        build = package.load(HOST / "build.py")
+        with patch.object(package, "run") as run, patch.object(os, "get_exec_path", return_value=[str(folder) for folder in path]):
+            run.return_value.stdout = json.dumps({"target": {"triple": triple}, "paths": {"runtimeLibraryPaths": [str(folder) for folder in compiler_folders]}})
+            build.copy_swift_runtime(self.root / "output")
+
+    def test_build_passes_over_the_other_architecture_and_copies_only_matching_libraries(self):
+        self.put("other/swiftCore.dll", ARM64)
+        self.put("swift/unused.dll", ARM64)
+        self.copy_for_build("x86_64-unknown-windows-msvc", [self.root / "other"], [self.root / "other", self.root / "swift"])
+        output = self.root / "output"
+        self.assertEqual(package.executable(output / "swiftCore.dll")[0], "x64")
+        self.assertEqual((output / "Foundation.dll").read_bytes(), (self.root / "swift/Foundation.dll").read_bytes())
+        self.assertFalse((output / "unused.dll").exists())
+
+    def test_build_uses_the_compilers_runtime_for_arm64_even_without_it_on_path(self):
+        self.put("output/ClientApp.exe", ARM64, ["Foundation.dll", "loom_gpui.dll"])
+        self.put("output/loom_gpui.dll", ARM64)
+        self.put("other/swiftCore.dll", ARM64)
+        self.put("other/Foundation.dll", ARM64)
+        self.put("other/unused.dll", X64)
+        self.copy_for_build("aarch64-unknown-windows-msvc", [self.root / "other"], [self.root / "swift"])
+        output = self.root / "output"
+        self.assertEqual(package.executable(output / "swiftCore.dll")[0], "arm64")
+        self.assertEqual((output / "Foundation.dll").read_bytes(), (self.root / "other/Foundation.dll").read_bytes())
+        self.assertFalse((output / "unused.dll").exists())
+
+    def test_build_names_the_missing_matching_runtime_before_copying(self):
+        self.put("other/swiftCore.dll", ARM64)
+        with self.assertRaisesRegex(SystemExit, "swiftCore.dll for x64"):
+            self.copy_for_build("x86_64-unknown-windows-msvc", [self.root / "other"], [self.root / "other"])
+        self.assertFalse((self.root / "output/swiftCore.dll").exists())
+
     def test_missing_parts_are_named(self):
         self.assertIn("swiftCore.dll for arm64", self.refused(architecture="arm64"))
         self.assertIn("vcruntime140.dll for x64", self.refused(visual=("other",)))
@@ -834,6 +867,41 @@ class LinuxPackageTests(unittest.TestCase):
         self.put("outside.tgs")
         self.link("output/duck.tgs", "outside.tgs")
         self.assertIn("duck.tgs is a link", self.refused())
+
+    def test_origin_paths_inside_the_package_remain_unchanged(self):
+        self.put("output/App", linux_program("$ORIGIN:$ORIGIN/lib"))
+        for name, folder in (
+            ("lib/libwindow.so", "$ORIGIN/../lib"),
+            ("lib/libwindow.so", "$ORIGIN/./child/.."),
+            ("lib/sound/libsound.so", "$ORIGIN/../../lib"),
+            ("lib/sound/libsound.so", "$ORIGIN/../.."),
+        ):
+            with self.subTest(name=name, folder=folder):
+                library = self.put("output/" + name, linux_program(folder))
+                original = library.read_bytes()
+                package.relocate(self.output, ["App"])
+                with patch.object(package, "run") as run:
+                    run.return_value.stdout = ""
+                    package.check_package(self.output, ["App"])
+                self.assertEqual(library.read_bytes(), original)
+                library.unlink()
+
+    def test_origin_paths_that_escape_the_package_are_refused(self):
+        self.put("output/App", linux_program("$ORIGIN:$ORIGIN/lib"))
+        for folder in ("$ORIGIN/../../outside", "$ORIGIN/../../output/lib",
+                       "$ORIGIN//../../outside", "$ORIGIN-other"):
+            with self.subTest(folder=folder):
+                library = self.put("output/lib/libwindow.so", linux_program(folder))
+                package.relocate(self.output, ["App"])
+                self.assertEqual(package.library_folders(library), [folder])
+                self.assertIn(f"lib/libwindow.so looks for libraries in {folder}", self.refused())
+
+    def test_an_origin_path_does_not_make_a_symlink_acceptable(self):
+        self.put("output/App", linux_program("$ORIGIN:$ORIGIN/lib"))
+        self.put("output/lib/libwindow.so", linux_program("$ORIGIN/zzoutside"))
+        (self.root / "outside").mkdir()
+        self.link("output/lib/zzoutside", "outside")
+        self.assertIn("lib/zzoutside is a link", self.refused())
 
     def menu(self, folder):
         for name in ("app/telegram.desktop", "app/logo.png"):

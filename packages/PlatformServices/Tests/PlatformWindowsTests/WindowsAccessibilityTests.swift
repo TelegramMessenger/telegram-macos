@@ -1,63 +1,14 @@
 import Foundation
 import PlatformServices
 import PlatformWindows
+import PlatformTestSupport
 import XCTest
 
 final class WindowsAccessibilityTests: XCTestCase {
-    private final class SettingsSource: WindowsSettingsSource {
-        var snapshot: WindowsSystemSettingsSnapshot
-        var beforeObserving: (() -> Void)?
-        private var handlers: [() -> Void] = []
-
-        init(_ snapshot: WindowsSystemSettingsSnapshot = WindowsSystemSettingsSnapshot()) {
-            self.snapshot = snapshot
-        }
-
-        func currentSettings() -> WindowsSystemSettingsSnapshot {
-            snapshot
-        }
-
-        func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
-            beforeObserving?()
-            handlers.append(handler)
-            return PlatformBlockObservation({})
-        }
-
-        func emitChange() {
-            handlers.forEach { $0() }
-        }
-    }
-
-    private final class AssistiveSource: WindowsAssistiveSource {
-        var state: WindowsAssistiveState
-        var beforeObserving: (() -> Void)?
-        private var handlers: [() -> Void] = []
-        var announcements: [String] = []
-        var cancelledObservations = 0
-
-        init(_ state: WindowsAssistiveState = WindowsAssistiveState()) {
-            self.state = state
-        }
-
-        func currentAssistiveState() -> WindowsAssistiveState {
-            state
-        }
-
-        func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
-            beforeObserving?()
-            handlers.append(handler)
-            return PlatformBlockObservation { [weak self] in
-                self?.cancelledObservations += 1
-            }
-        }
-
-        func announce(_ text: String) {
-            announcements.append(text)
-        }
-
-        func emitChange() {
-            handlers.forEach { $0() }
-        }
+    private final class AssistiveSource: StandInAccessibilitySource<WindowsAssistiveState>, WindowsAssistiveSource {
+        override init(_ state: WindowsAssistiveState = WindowsAssistiveState()) { super.init(state) }
+        func currentAssistiveState() -> WindowsAssistiveState { read() }
+        func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation { observe(handler) }
     }
 
     private final class Node: PlatformAccessibilityNode {
@@ -77,7 +28,7 @@ final class WindowsAccessibilityTests: XCTestCase {
 
     func testReadsChangesMadeWhileInstallingSourceObservers() {
         let settings = SettingsSource()
-        settings.beforeObserving = { [weak settings] in settings?.snapshot.clientAreaAnimation = false }
+        settings.beforeObserving = { [weak settings] in settings?.state.clientAreaAnimation = false }
         let assistive = AssistiveSource()
         assistive.beforeObserving = { [weak assistive] in assistive?.state.screenReaderEnabled = true }
         let appearance = WindowsAppearanceCenter(source: settings)
@@ -99,7 +50,7 @@ final class WindowsAccessibilityTests: XCTestCase {
         var changes = 0
         let obs = accessibility.observeDisplayOptions { changes += 1 }
 
-        settings.snapshot.enableTransparency = 1
+        settings.state.enableTransparency = 1
         settings.emitChange()
         XCTAssertEqual(changes, 1)
         XCTAssertTrue(accessibility.reduceMotion)
@@ -109,7 +60,7 @@ final class WindowsAccessibilityTests: XCTestCase {
         XCTAssertEqual(changes, 1)
 
         obs.cancel()
-        settings.snapshot.clientAreaAnimation = true
+        settings.state.clientAreaAnimation = true
         settings.emitChange()
         XCTAssertEqual(changes, 1)
         XCTAssertFalse(accessibility.reduceMotion)
@@ -143,10 +94,10 @@ final class WindowsAccessibilityTests: XCTestCase {
             assistive.emitChange()
             XCTAssertEqual(calls, 1)
             XCTAssertTrue(accessibility.switchControlEnabled)
-            XCTAssertEqual(assistive.cancelledObservations, 0)
+            XCTAssertEqual(assistive.cancelled, 0)
         }
 
-        XCTAssertEqual(assistive.cancelledObservations, 1)
+        XCTAssertEqual(assistive.cancelled, 1)
     }
 
     private func labels(_ elements: [Any]) -> [String] {

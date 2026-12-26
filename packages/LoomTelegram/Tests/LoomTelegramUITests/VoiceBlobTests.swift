@@ -7,10 +7,7 @@ import LoomTelegram
 
 final class VoiceBlobTests: XCTestCase {
     func view(_ source: String) throws -> LoomView {
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
-        let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 200, height: 200))
-        view.updateNow()
-        return view
+        try drawnTestView(source, 200, 200)
     }
 
     func blobLayer(_ v: LoomView) throws -> VoiceBlobLayer {
@@ -131,12 +128,10 @@ private extension CAMediaTimingFunction {
 
 final class VoiceBlobOffscreenTests: XCTestCase {
     func testOffscreenStartDoesNotSpin() throws {
-        let doc = try Document(data: LoomCompiler.compile("""
+        let v = try drawnTestView("""
         state on = false
         VStack { VoiceBlob(level: 0.2, max: 0.3, animated: on).frame(width: 48, height: 48).id("blob") }
-        """, prelude: LoomPrelude.telegram).encoded())
-        let v = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 200, height: 200))
-        v.updateNow()
+        """, 200, 200)
         v.runtime.set("on", .bool(true))
         v.updateNow()
         let l = try XCTUnwrap(v.element(id: "blob")?.renderObject as? VoiceBlobLayer)

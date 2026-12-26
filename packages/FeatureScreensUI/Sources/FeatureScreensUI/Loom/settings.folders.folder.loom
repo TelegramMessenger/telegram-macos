@@ -21,8 +21,6 @@ state data = [
     "changed": false,
     "isPremium": false,
     "isShared": false,
-    "categoryMask": 0,
-    "allCategoryMask": 31,
     "categoryPeers": [:],
     "includePeerCount": 0,
     "excludePeerIds": [],
@@ -30,8 +28,7 @@ state data = [
     "premiumLimit": 0,
     "title": "",
     "titleEntities": [],
-    "titleRevision": 0,
-    "nameAnimation": true,
+    "animated": false,
     "icon": "",
     "includePeers": [],
     "excludePeers": [],
@@ -46,7 +43,9 @@ state saving = false
 state unsaved = false from ui.unsaved(hasDraft())
 state title = ""
 state titleEntities = []
-state syncedTitleRev = -1
+state nameAnimation = true
+state renamed = false
+state synced = false
 state showAllInclude = false
 state showAllExclude = false
 state hoveredAvatar = ""
@@ -59,11 +58,30 @@ func excludedRows(c) = selectedCategories([c.excludeArchived, c.excludeRead, c.e
 func includeCategoryIds(c) = map(selectedCategories([c.contacts, c.nonContacts, c.groups, c.channels, c.bots]), "id")
 func excludedIds(c) = map(selectedCategories([c.excludeMuted, c.excludeRead, c.excludeArchived]), "id") + data.excludePeerIds
 
+let includeCategories = ["contacts", "nonContacts", "groups", "channels", "bots"]
+
+func usedCategories(c) = filter(includeCategories + ["excludeMuted", "excludeRead", "excludeArchived"], name => c[name] != nil)
+func usedIncludeCategories(c) = filter(includeCategories, name => c[name] != nil)
+
+func defaultTitle(names, chats) {
+    let used = filter(includeCategories, name => contains(names, name))
+    let only = count(used) == 1 ? used[0] : ""
+    return chats > 0 ? ""
+        : count(used) == count(includeCategories) && contains(names, "excludeRead") ? l10n("ChatList.Filter.Tilte.Default.Unread")
+        : count(used) == count(includeCategories) && contains(names, "excludeMuted") ? l10n("ChatList.Filter.Tilte.Default.Unmuted")
+        : only == "channels" ? l10n("ChatList.Filter.Tilte.Default.Channels")
+        : only == "groups" ? l10n("ChatList.Filter.Tilte.Default.Groups")
+        : only == "bots" ? l10n("ChatList.Filter.Tilte.Default.Bots")
+        : only == "contacts" ? l10n("ChatList.Filter.Tilte.Default.Contacts")
+        : only == "nonContacts" ? l10n("ChatList.Filter.Tilte.Default.NonContacts")
+        : ""
+}
+
 func hasPeerRules(c) = data.includePeerCount > 0 || count(data.excludePeerIds) > 0 || c.excludeMuted != nil || c.excludeRead != nil
-func isEmptyFolder() = !data.isAllChats && data.categoryMask == 0 && data.includePeerCount == 0
-func matchesAllChats(c) = data.isAllChats || (data.categoryMask == data.allCategoryMask && !hasPeerRules(c) && c.excludeArchived != nil)
+func isEmptyFolder() = !data.isAllChats && count(usedIncludeCategories(data.categoryPeers)) == 0 && data.includePeerCount == 0
+func matchesAllChats(c) = data.isAllChats || (count(usedIncludeCategories(c)) == count(includeCategories) && !hasPeerRules(c) && c.excludeArchived != nil)
 func peerLimit() = data.isPremium ? data.premiumLimit : data.defaultLimit
-func canAddInclude() = !data.isAllChats && (data.includePeerCount < peerLimit() || data.categoryMask != data.allCategoryMask)
+func canAddInclude() = !data.isAllChats && (data.includePeerCount < peerLimit() || count(usedIncludeCategories(data.categoryPeers)) < count(includeCategories))
 func canAddExclude(c) = !data.isAllChats && (count(data.excludePeerIds) < peerLimit() || c.excludeRead == nil || c.excludeMuted == nil || c.excludeArchived == nil)
 
 func linkSlug(url) {
@@ -76,11 +94,28 @@ func folderBar() = ["title": data.isNew ? "ChatList.Filter.Done" : "Navigation.D
 
 on syncData() {
     doneBar = folderBar()
-    if data.titleRevision != syncedTitleRev {
-        syncedTitleRev = data.titleRevision
+    if !synced {
+        synced = true
+        renamed = !data.isNew
+        nameAnimation = data.isNew || data.animated
         title = data.isAllChats ? l10n("ChatList.Filter.AllChats") : data.title
         titleEntities = data.titleEntities
     }
+    let name = renamed || data.isAllChats ? "" : defaultTitle(usedCategories(data.categoryPeers), data.includePeerCount)
+    if name != "" && name != data.title {
+        title = name
+        titleEntities = []
+        emit("saveTitle")
+    }
+}
+
+on saveTitle() {
+    folderEditor.edit(["title": title, "entities": titleEntities, "animated": nameAnimation])
+}
+
+on toggleNameAnimation() {
+    nameAnimation = !nameAnimation
+    emit("saveTitle")
 }
 
 on appear() {
@@ -93,8 +128,9 @@ on change(name) {
 
 on input(id, raw, list) {
     if id == "name" {
+        renamed = true
         titleEntities = list
-        folderEditor.setTitle(raw, list)
+        folderEditor.edit(["title": raw, "entities": list, "animated": nameAnimation])
     }
 }
 
@@ -134,10 +170,11 @@ on openPeer(id) {
 }
 
 on removePeer(kind, id) {
-    if kind == "include" {
-        folderEditor.removeInclude(id)
+    let category = find(usedCategories(data.categoryPeers), name => data.categoryPeers[name].id == id)
+    if category == nil {
+        folderEditor.edit(["removed": id])
     } else {
-        folderEditor.removeExclude(id)
+        folderEditor.edit(["categories": filter(usedCategories(data.categoryPeers), name => name != category)])
     }
 }
 
@@ -157,7 +194,7 @@ on pickColor(index) {
     if index != nil && !data.isPremium {
         ui.alert(l10n("ChatList.Folder.PremiumAlert"), l10n("Alert.LearnMore"), "openFolderTagsPremium")
     } else {
-        folderEditor.setColor(index)
+        folderEditor.edit(["color": index])
     }
 }
 
@@ -288,10 +325,10 @@ component ColorSwatch(c, selected) {
 func leadingFolderIcon() = folderSettingsLayout == 1
 
 component FolderAnimationToggle() {
-    let animationTitle = l10n(data.nameAnimation ? "ChatList.Folder.DisableAnimations" : "ChatList.Folder.EnableAnimations")
+    let animationTitle = l10n(nameAnimation ? "ChatList.Folder.DisableAnimations" : "ChatList.Folder.EnableAnimations")
     TextButtonFrame(title: animationTitle) {
         Label(animationTitle, role: "primary").lineLimit(1)
-    }.spacing(0).pressOpacity(0.6).offsetY(leadingFolderIcon() ? 0 : 2).onTap { folderEditor.toggleNameAnimation() }.id("toggleNameAnimation")
+    }.spacing(0).pressOpacity(0.6).offsetY(leadingFolderIcon() ? 0 : 2).onTap { emit("toggleNameAnimation") }.id("toggleNameAnimation")
 }
 
 component FolderIconButton(size) {
@@ -304,7 +341,7 @@ component FolderIconButton(size) {
 }
 
 component FolderNameInput(padded) {
-    RichInputRow(text: $title, id: "name", entities: titleEntities, placeholder: l10n("ChatList.Filter.Name.Placeholder"), limit: 12, counter: true, transforms: false, emoji: true, play: data.nameAnimation ? "loop" : "still", padded: padded)
+    RichInputRow(text: $title, id: "name", entities: titleEntities, placeholder: l10n("ChatList.Filter.Name.Placeholder"), limit: 12, counter: true, transforms: false, emoji: true, play: nameAnimation ? "loop" : "still", padded: padded)
 }
 
 component FilterPeerListCard(kind, peers, expanded, canAdd, addId, addThumbInset, addTitle, rowPrefix, removeTitle, showAllId) {

@@ -11,22 +11,19 @@ struct NewsPostFeedbackState: Equatable {
     }
 
     fileprivate static let document = try? LoomScreenSource.bundled(id: "news.feed.feedback", bundle: .module).bundledDocument()
+    private static let evaluator = LoomDocumentEvaluator(id: "news.feed.feedback", document: document, trust: .app)
     private var rows: [String: LoomRecord] = [:]
     private var hiddenChannels = Set<PeerId>()
     private var likedPosts = NewsLikedPostsStore.load()
 
     mutating func apply(_ command: Command, post: String, channel: PeerId? = nil, choice: NewsPostFeedbackChoice? = nil,
                         others: [String] = []) -> Bool {
-        guard let document = Self.document else {
-            assertionFailure("Missing News feedback policy")
-            return false
-        }
         var input = rows[post] ?? LoomRecord()
         input["liked"] = .bool(likedPosts.contains(post))
-        let runtime = LoomRuntime(document: document, trust: .app)
-        runtime.handle("transition", [.string(command.rawValue), .record(input), choice.map { .string($0.rawValue) } ?? .null,
-                                      .bool(channel.map { hiddenChannels.contains($0) } ?? false), .list(others.map(Value.string))])
-        guard case let .record(result) = runtime.value(of: "result"), case var .record(row) = result["row"] else { return false }
+        guard case let .record(result)? = Self.evaluator.value("transition", [
+            .string(command.rawValue), .record(input), choice.map { .string($0.rawValue) } ?? .null,
+            .bool(channel.map { hiddenChannels.contains($0) } ?? false), .list(others.map(Value.string))
+        ], slot: "result"), case var .record(row) = result["row"] else { return false }
         let liked = row["liked"]?.isTruthy == true
         row["liked"] = nil
         let rowState = LoomRecord(pairs: row.filter { !$0.1.isNull && $0.1 != .bool(false) })

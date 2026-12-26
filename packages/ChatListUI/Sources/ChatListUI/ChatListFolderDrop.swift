@@ -40,85 +40,64 @@ func chatListFolderDragPeer(_ entry: UIChatListEntry, savedMessages: Bool, isFro
     return peer
 }
 
-private struct ChatListFolderDragState {
-    let peer: Peer
-    let folders: SearchPeerFolderState
-    let filters: [ChatListFilter]
-}
-
-private func chatListFolderDragState(peer: Peer, context: any AccountContextProtocol) -> Signal<ChatListFolderDragState?, NoError> {
-    let state = combineLatest(searchPeerContextMenuSnapshot(peer: peer, context: context, canPin: false), context.engine.peers.updatedChatListFilters())
-    |> deliverOnMainQueue
-    |> map { snapshot, filters -> ChatListFolderDragState? in
-        return ChatListFolderDragState(peer: snapshot.peer, folders: snapshot.folders, filters: filters)
-    }
-    return .single(nil) |> then(state)
-}
-
 final class ChatListFolderDragSource {
     let context: any AccountContextProtocol
     let peer: Peer
     let token = UUID().uuidString
     private(set) var isActive = true
     let validSurface: () -> Bool
-    private var membership: ChatListFolderDragState?
+    private var membership: (peer: Peer, folders: SearchPeerFolderState, filters: [ChatListFilter])?
     private let membershipDisposable = MetaDisposable()
-    private(set) var revision = 0
+    private(set) var revision = 1
     var verifiedSequence: Int?
-    var presentation: ChatListFolderDragPresentation?
+    let presentation: ChatListFolderDragPresentation
     private var session: AnyObject?
 
-    init(context: any AccountContextProtocol, peer: Peer, validSurface: @escaping () -> Bool) {
+    init(context: any AccountContextProtocol, peer: Peer, presentation: ChatListFolderDragPresentation, validSurface: @escaping () -> Bool) {
         self.context = context
         self.peer = peer
         self.validSurface = validSurface
-        membershipDisposable.set(chatListFolderDragState(peer: peer, context: context).start(next: { [weak self] state in
+        self.presentation = presentation
+        let state = combineLatest(searchPeerContextMenuSnapshot(peer: peer, context: context, canPin: false), context.engine.peers.updatedChatListFilters())
+        membershipDisposable.set((state |> deliverOnMainQueue).start(next: { [weak self] snapshot, filters in
             guard let self, self.isActive else { return }
-            self.membership = state
+            self.membership = (snapshot.peer, snapshot.folders, filters)
             self.revision += 1
         }))
     }
 
-    func begin(from view: LoomView, event: PlatformInputEvent, frame: CGRect, presentation: ChatListFolderDragPresentation) -> Bool {
+    func begin(from view: LoomView, event: PlatformInputEvent, frame: CGRect) -> Bool {
         session = Hosts.current.dragToken(token, ChatListFolderDrop.pasteboardType, from: view, owner: self, event: event, frame: frame, image: presentation.image, size: presentation.imageSize, moved: { [weak self] point in
-            self?.presentation?.move(to: point)
+            self?.presentation.move(to: point)
         }, ended: { [weak self] point, frame in
-            self?.isActive = false
             self?.stopObserving()
-            if let frame { self?.presentation?.dragFrame = frame }
-            self?.presentation?.ended(at: point)
+            if let frame { self?.presentation.dragFrame = frame }
+            self?.presentation.ended(at: point)
         })
         return session != nil
     }
 
     func isEligible(for filter: ChatListFilter) -> Bool {
         guard let membership else { return false }
-        let current: ChatListFilter
-        if filter == .allChats {
-            current = .allChats
-        } else if let filter = membership.filters.first(where: { $0.folderSharingId == filter.folderSharingId }) {
-            current = filter
-        } else {
-            return false
-        }
+        let current: ChatListFilter? = filter == .allChats ? .allChats : membership.filters.first { $0.folderSharingId == filter.folderSharingId }
+        guard let current else { return false }
         return chatListFolderDropIsEligible(current, peer: membership.peer, state: membership.folders)
     }
 
     private func stopObserving() {
+        isActive = false
         membershipDisposable.dispose()
         membership = nil
     }
 
     func consume() {
-        isActive = false
         stopObserving()
-        presentation?.invalidate()
+        presentation.invalidate()
     }
 
     func accept(destination: (() -> CGRect?)?) {
-        isActive = false
         stopObserving()
-        presentation?.accept(destination: destination)
+        presentation.accept(destination: destination)
     }
 
     deinit {
@@ -178,11 +157,7 @@ enum ChatListFolderDrop {
                 |> then(.single(true))
             }
             |> deliverOnMainQueue).start(next: { changed in
-                if let presentation = source.presentation {
-                    presentation.complete(added: changed, completed: completed)
-                } else {
-                    completed(changed)
-                }
+                source.presentation.complete(added: changed, completed: completed)
             })
             return true
         }
@@ -200,16 +175,10 @@ enum ChatListFolderDrop {
             }
         }
         |> deliverOnMainQueue).start(next: { result in
-            let added: Bool
             if case .updated = result {
-                added = true
+                source.presentation.complete(added: true, completed: completed)
             } else {
-                added = false
-            }
-            if let presentation = source.presentation {
-                presentation.complete(added: added, completed: completed)
-            } else {
-                completed(added)
+                source.presentation.complete(added: false, completed: completed)
             }
             if case .includeLimitReached = result {
                 AppActions.perform(.featureShowPremiumLimit, context, (.chatInFolders, nil))
@@ -262,14 +231,13 @@ enum ChatListFolderDrag {
             }, begin: { [weak loomView] event, candidate in
                 guard let loomView, let current = peer(key), let frame = candidate.avatar.frame,
                       let presentation = ChatListFolderDragPresentation(origin: candidate.avatar, decorations: candidate.decorations, ink: theme.colors.text.cgColor) else { return nil }
-                let source = ChatListFolderDragSource(context: context, peer: current, validSurface: { [weak loomView] in
+                let source = ChatListFolderDragSource(context: context, peer: current, presentation: presentation, validSurface: { [weak loomView] in
                     guard let loomView, loomView.window != nil, !loomView.isRevealActive, !loomView.isReordering else { return false }
                     return candidate.avatar.visibleFrame != nil && candidate.eligible()
                 })
-                source.presentation = presentation
                 let pickup = ChatListFolderDragMotion.pickupFrame(anchor: frame, reduced: Platform.current.accessibility.reduceMotion)
                 presentation.lift()
-                guard source.begin(from: loomView, event: event, frame: pickup, presentation: presentation) else {
+                guard source.begin(from: loomView, event: event, frame: pickup) else {
                     source.consume()
                     return nil
                 }

@@ -2,7 +2,7 @@ import Foundation
 import PlatformServices
 
 final class WindowsPCMProcessor {
-    static let minimumSpeed = 0.25
+    static let minimumSpeed = 0.2
     static let maximumSpeed = 4.0
     static let maximumGain: Float = 4.0
 
@@ -102,7 +102,7 @@ final class WindowsPCMProcessor {
     private func renderUnity(into bytes: inout [UInt8], frames: Int, source: PlatformPCMSource) {
         if hasOverlap {
             let keepStart = max(0, Int(analysisFrame.rounded()))
-            discardInputFrames(keepStart)
+            consume(keepStart, from: &inputSamples, head: &inputHeadFrames)
             analysisFrame = 0
             hasOverlap = false
             for i in overlapTail.indices { overlapTail[i] = 0 }
@@ -117,15 +117,13 @@ final class WindowsPCMProcessor {
         if availableOutput > 0 {
             let take = min(frames, availableOutput)
             writeSamples(outputSamples, startFrame: outputHeadFrames, frameCount: take, into: &bytes, destFrame: 0)
-            outputHeadFrames += take
-            compactOutputIfNeeded()
+            consume(take, from: &outputSamples, head: &outputHeadFrames)
             writtenFrames += take
         }
-        if writtenFrames < frames && availableInputFrames > 0 {
-            let take = min(frames - writtenFrames, availableInputFrames)
+        if writtenFrames < frames && availableInput > 0 {
+            let take = min(frames - writtenFrames, availableInput)
             writeSamples(inputSamples, startFrame: inputHeadFrames, frameCount: take, into: &bytes, destFrame: writtenFrames)
-            inputHeadFrames += take
-            compactInputIfNeeded()
+            consume(take, from: &inputSamples, head: &inputHeadFrames)
             writtenFrames += take
         }
         if writtenFrames < frames {
@@ -144,8 +142,7 @@ final class WindowsPCMProcessor {
             synthesizeGrain(rate: rate, source: source)
         }
         writeSamples(outputSamples, startFrame: outputHeadFrames, frameCount: frames, into: &bytes, destFrame: 0)
-        outputHeadFrames += frames
-        compactOutputIfNeeded()
+        consume(frames, from: &outputSamples, head: &outputHeadFrames)
     }
 
     private func synthesizeGrain(rate: Double, source: PlatformPCMSource) {
@@ -187,7 +184,7 @@ final class WindowsPCMProcessor {
         let dropFrames = max(0, Int(analysisFrame.rounded()) - searchFrames)
         if dropFrames > 0 {
             let actualDrop = min(dropFrames, availableInputFrames)
-            discardInputFrames(actualDrop)
+            consume(actualDrop, from: &inputSamples, head: &inputHeadFrames)
             analysisFrame -= Double(actualDrop)
         }
     }
@@ -291,30 +288,14 @@ final class WindowsPCMProcessor {
         }
     }
 
-    private func discardInputFrames(_ count: Int) {
-        inputHeadFrames += count
-        compactInputIfNeeded()
-    }
-
-    private func compactInputIfNeeded() {
-        let totalFrames = inputSamples.count / channels
-        if inputHeadFrames >= totalFrames {
-            inputSamples.removeAll(keepingCapacity: true)
-            inputHeadFrames = 0
-        } else if inputHeadFrames >= windowFrames * 4 {
-            inputSamples.removeFirst(inputHeadFrames * channels)
-            inputHeadFrames = 0
-        }
-    }
-
-    private func compactOutputIfNeeded() {
-        let totalFrames = outputSamples.count / channels
-        if outputHeadFrames >= totalFrames {
-            outputSamples.removeAll(keepingCapacity: true)
-            outputHeadFrames = 0
-        } else if outputHeadFrames >= windowFrames * 4 {
-            outputSamples.removeFirst(outputHeadFrames * channels)
-            outputHeadFrames = 0
+    private func consume(_ frames: Int, from samples: inout [Int16], head: inout Int) {
+        head += frames
+        if head >= samples.count / channels {
+            samples.removeAll(keepingCapacity: true)
+            head = 0
+        } else if head >= windowFrames * 4 {
+            samples.removeFirst(head * channels)
+            head = 0
         }
     }
 

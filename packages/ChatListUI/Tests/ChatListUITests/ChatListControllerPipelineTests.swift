@@ -8,7 +8,7 @@ import TelegramCore
 final class ChatListControllerPipelineTests: XCTestCase {
     override func setUp() {
         super.setUp()
-        UITestBootstrap.install()
+        TestTheme.scaledOnce
     }
 
     private func projection(mode: PeerListMode = .plain, split: SplitViewState = .dual) -> ChatListStateProjection {

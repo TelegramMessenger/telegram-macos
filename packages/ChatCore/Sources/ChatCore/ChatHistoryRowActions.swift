@@ -27,7 +27,7 @@ public struct ChatHistoryRowActions {
     public var menuSideView: () -> Signal<PlatformWindow?, NoError>
     public var menuPresentation: ColorPalette
 
-    public init(stableId _: AnyHashable, timeDifference _: TimeInterval, isSelectable: Bool, sending: Bool, isFailed: Bool, resendFailed: @escaping (MessageId) -> Void, reply: @escaping () -> Bool, edit: @escaping () -> Bool, forward: @escaping () -> Bool, react: @escaping () -> Bool, menuItems: @escaping (_ rowWidth: CGFloat, _ local: CGPoint) -> Signal<[ContextMenuItem], NoError>, menuAdditionView: @escaping () -> Signal<PlatformWindow?, NoError>, menuSideView: @escaping () -> Signal<PlatformWindow?, NoError>, menuPresentation: ColorPalette) {
+    public init(isSelectable: Bool, sending: Bool, isFailed: Bool, resendFailed: @escaping (MessageId) -> Void, reply: @escaping () -> Bool, edit: @escaping () -> Bool, forward: @escaping () -> Bool, react: @escaping () -> Bool, menuItems: @escaping (_ rowWidth: CGFloat, _ local: CGPoint) -> Signal<[ContextMenuItem], NoError>, menuAdditionView: @escaping () -> Signal<PlatformWindow?, NoError>, menuSideView: @escaping () -> Signal<PlatformWindow?, NoError>, menuPresentation: ColorPalette) {
         self.isSelectable = isSelectable
         self.sending = sending
         self.isFailed = isFailed
@@ -67,8 +67,6 @@ public extension ChatHistoryRowActions {
     private static func compactActions(_ row: ChatHistoryMessageRow, message: Message, sending: Bool, isFailed: Bool, checksMessageRestrictions: Bool) -> Self {
         let interaction = row.chatInteraction
         return Self(
-            stableId: row.stableId,
-            timeDifference: row.context.timeDifference,
             isSelectable: row.isSelectable,
             sending: sending,
             isFailed: isFailed,

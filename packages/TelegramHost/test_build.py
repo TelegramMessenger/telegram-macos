@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build
@@ -207,6 +207,27 @@ class BuildTests(unittest.TestCase):
         with patch.object(build, "rust_library", lambda script, name, *_, **options: name != "tlottie"), self.assertRaisesRegex(SystemExit, "older: tlottie[.]"):
             self.check()
 
+    def test_only_the_app_names_a_native_folder_that_nothing_says_how_it_was_built(self):
+        self.helpers()
+        (self.root / "core-xprojects/films/build/x64/stamp").unlink()
+        with self.assertRaisesRegex(SystemExit, "older: PhotoService[.] Remove .*core-xprojects/films/build, which nothing says what it was built from, and run build.py once without it"):
+            self.check()
+        self.write("core-xprojects/films/build/x64/unfinished", "")
+        with self.assertRaisesRegex(SystemExit, "older: PhotoService[.] Run build.py once without it"):
+            self.check()
+
+    def test_an_app_that_does_not_build_names_a_call_library_that_nothing_says_how_it_was_built(self):
+        calls = self.root / "core-xprojects/calls/build" / build.architecture()
+        self.write(f"{calls.relative_to(self.root)}/lib/libcall_engine.so", "old")
+        with patch.object(build, "CALL_ENGINE", calls.parent), patch.object(build, "run", Mock(side_effect=subprocess.CalledProcessError(1, "swift"))):
+            with self.assertRaises(SystemExit) as stop:
+                build.build_app("swift", "build")
+            self.assertIn(f"nothing says what {calls} was built from, so it may be older than its sources. Remove it", str(stop.exception))
+            for name in (stamp.UNFINISHED, stamp.NAME):
+                self.write(f"{calls.relative_to(self.root)}/{name}", "one")
+                with self.assertRaises(subprocess.CalledProcessError):
+                    build.build_app("swift", "build")
+
     def test_the_resources_of_a_program_come_with_it(self):
         with patch.object(build, "SYSTEM", "Windows"), patch.object(build, "copy_swift_runtime", lambda output: None), patch.object(build, "short_folder", return_value=contextlib.nullcontext([])):
             self.write("packages/Films/bin/Films_FilmService.bundle/words.txt", "one")
@@ -349,6 +370,118 @@ class ResourceStagingTests(unittest.TestCase):
             self.assertEqual((self.output / "PhoneCountries.txt").read_text(), "source")
             self.assertEqual((self.output / "en.lproj/Localizable.strings").read_text(), "source")
             self.assertEqual(extra.read_text(), "keep")
+
+
+class CallPreflightTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name).resolve()
+        self.output = self.root / "app"
+        self.output.mkdir(parents=True)
+        (self.root / "grammars.dat").write_text("words")
+        self.jobs, self.checked, self.began = 4, [], []
+        changed = {"CALL_ENGINE": self.root / "core-xprojects/calls/build", "FFMPEG": self.root / "core-xprojects/ffmpeg/build",
+                   "GRAMMARS": self.root / "grammars.dat", "PACKAGE": self.root / "packages/TelegramHost", "PROGRAM": str,
+                   "run": lambda *_, **__: None, "products": lambda *_, **__: self.output,
+                   "app_information": lambda *_, **__: {}, "build_helpers": lambda *_, **__: None}
+        for name, value in changed.items():
+            patcher = patch.object(build, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        for owner, name, value in ((build.requirements, "check", self.check), (build, "call_engine", self.call_engine)):
+            patcher = patch.object(owner, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def check(self, root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
+        self.checked.append((unbuilt_calls, unbuilt_ffmpeg))
+        if unbuilt_calls or unbuilt_ffmpeg:
+            sys.exit("the preflight stops the build")
+
+    def call_engine(self, jobs=None):
+        self.began.append(jobs)
+        raise SystemExit("the call engine build began")
+
+    def library(self, arch, name):
+        file = self.root / f"core-xprojects/calls/build/{arch}/lib/{name}"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(b"engine")
+
+    def headers(self):
+        file = self.root / f"core-xprojects/ffmpeg/build/{build.architecture()}/include/libavformat/avformat.h"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(b"avformat")
+
+    def other(self):
+        return "arm64" if build.architecture() == "x64" else "x64"
+
+    def start(self, system, arch=None):
+        arguments = ["build.py", "--engine", str(self.root / "engine"), "--jobs", str(self.jobs)]
+        with patch.object(sys, "argv", arguments), patch.object(build, "SYSTEM", system), \
+             patch.object(build, "architecture", (lambda: arch) if arch else build.architecture), \
+             contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as stopped:
+            build.main()
+        return str(stopped.exception)
+
+    def test_a_library_of_another_architecture_keeps_the_calls_unbuilt(self):
+        self.library(self.other(), "call_engine.dll")
+        self.assertEqual(self.start("Windows"), "the preflight stops the build")
+        self.assertEqual(self.checked, [([build.CALL_ENGINE], [])])
+        self.assertEqual(self.began, [])
+
+    def test_the_selected_architecture_decides_which_library_counts(self):
+        self.library(build.architecture(), "call_engine.dll")
+        self.assertEqual(self.start("Windows", arch=self.other()), "the preflight stops the build")
+        self.assertEqual(self.checked, [([build.CALL_ENGINE], [])])
+        self.assertEqual(self.began, [])
+
+    def test_without_any_library_the_preflight_reports_it_before_any_build(self):
+        self.assertEqual(self.start("Windows"), "the preflight stops the build")
+        self.assertEqual(self.checked, [([build.CALL_ENGINE], [])])
+        self.assertEqual(self.began, [])
+
+    def test_a_matching_library_passes_the_preflight_and_the_build_begins(self):
+        self.library(build.architecture(), "call_engine.dll")
+        self.assertEqual(self.start("Windows"), "the call engine build began")
+        self.assertEqual(self.checked, [([], [])])
+        self.assertEqual(self.began, [self.jobs])
+
+    def test_libraries_of_both_architectures_pass_when_the_selected_one_is_there(self):
+        self.library(build.architecture(), "call_engine.dll")
+        self.library(self.other(), "call_engine.dll")
+        self.assertEqual(self.start("Windows"), "the call engine build began")
+        self.assertEqual(self.checked, [([], [])])
+        self.assertEqual(self.began, [self.jobs])
+
+    def test_a_linux_library_of_another_architecture_keeps_the_calls_unbuilt(self):
+        self.library(self.other(), "libcall_engine.so")
+        self.headers()
+        self.assertEqual(self.start("Linux"), "the preflight stops the build")
+        self.assertEqual(self.checked, [([build.CALL_ENGINE], [])])
+        self.assertEqual(self.began, [])
+
+    def test_on_linux_the_dot_so_of_the_selected_architecture_is_what_counts(self):
+        self.library(build.architecture(), "libcall_engine.so")
+        self.headers()
+        self.assertEqual(self.start("Linux"), "the call engine build began")
+        self.assertEqual(self.checked, [([], [])])
+        self.assertEqual(self.began, [self.jobs])
+        (self.root / f"core-xprojects/calls/build/{build.architecture()}/lib/libcall_engine.so").unlink()
+        self.library(build.architecture(), "call_engine.dll")
+        self.assertEqual(self.start("Linux"), "the preflight stops the build")
+        self.assertEqual(self.checked, [([], []), ([build.CALL_ENGINE], [])])
+        self.assertEqual(self.began, [self.jobs])
+
+    def test_mac_passes_the_preflight_without_any_call_engine(self):
+        arguments = ["build.py", "--engine", str(self.root / "engine")]
+        with patch.dict(os.environ), patch.object(sys, "argv", arguments), patch.object(build, "SYSTEM", "Darwin"), \
+             patch.object(build, "files", lambda engine: []), patch.object(build, "copy_data", lambda *_, **__: None), \
+             patch.object(build, "copy_plane", lambda output: None), patch.object(build.mac, "bundle", lambda *_, **__: self.output), \
+             contextlib.redirect_stdout(io.StringIO()):
+            build.main()
+        self.assertEqual(self.checked, [([], [])])
+        self.assertEqual(self.began, [])
 
 
 if __name__ == "__main__":

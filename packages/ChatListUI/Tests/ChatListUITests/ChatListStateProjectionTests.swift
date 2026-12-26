@@ -6,7 +6,7 @@ import TelegramCore
 @testable import ChatListUI
 
 final class ChatListStateProjectionTests: XCTestCase {
-    override func setUp() { super.setUp(); UITestBootstrap.install() }
+    override func setUp() { super.setUp(); TestTheme.scaledOnce }
 
     func testProjectionTracksOnlyObservedFieldsAndActivities() {
         let state = PeerListState(proxySettings: .defaultSettings, connectionStatus: .online(proxyAddress: nil), splitState: .dual, searchState: .None, peer: nil, forumPeer: nil, mode: .plain, activities: .init(activities: [:]), appear: .normal, controllerAppear: .normal, hiddenItems: .default, selectedForum: nil, stories: nil, isContacts: false, filterData: FilterData(requestTimestamp: 10), presentation: theme)

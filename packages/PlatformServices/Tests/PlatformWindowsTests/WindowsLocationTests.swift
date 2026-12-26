@@ -1,4 +1,5 @@
 import PlatformServices
+import PlatformTestSupport
 import PlatformWindows
 import XCTest
 
@@ -24,16 +25,10 @@ final class WindowsLocationTests: XCTestCase {
     }
 
     private let host = FakeHost()
-    private var timers: [Int: (delay: Double, action: () -> Void)] = [:]
-    private var lastTimer = 0
+    private let clock = StandInClock()
     private var results: [Result<PlatformLocationFix, PlatformLocationError>] = []
     private var request: PlatformObservation?
-    private lazy var location = WindowsLocation(host: host, schedule: { [unowned self] delay, action in
-        self.lastTimer += 1
-        let id = self.lastTimer
-        self.timers[id] = (delay, action)
-        return PlatformBlockObservation { [weak self] in self?.timers[id] = nil }
-    }, onMain: { $0() })
+    private lazy var location = WindowsLocation(host: host, schedule: { [clock] in clock.schedule($0, $1) }, onMain: { $0() })
 
     private static let ticks: Int64 = 116_444_736_000_000_000 + 10_005_000_000
     private let place = WindowsLocationReading(latitude: 50.45, longitude: 30.52, accuracy: 25, altitude: 120, altitudeAccuracy: 8, heading: 90, speed: 1.5, universalTime: ticks)
@@ -47,7 +42,7 @@ final class WindowsLocationTests: XCTestCase {
 
     private func assertFinished(_ expected: [Result<PlatformLocationFix, PlatformLocationError>], file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual(results, expected, file: file, line: line)
-        XCTAssertTrue(timers.isEmpty, file: file, line: line)
+        XCTAssertTrue(clock.timers.isEmpty, file: file, line: line)
         XCTAssertEqual(host.stopped, Array(host.queries.indices), file: file, line: line)
     }
 
@@ -59,12 +54,12 @@ final class WindowsLocationTests: XCTestCase {
     func testAnAllowedRequestReturnsOnePlaceAndStops() throws {
         begin()
         XCTAssertTrue(host.queries.isEmpty)
-        XCTAssertTrue(timers.isEmpty)
+        XCTAssertTrue(clock.timers.isEmpty)
         answer(.allowed)
         XCTAssertEqual(host.queries.map(\.desiredAccuracyInMeters), [3_000])
         XCTAssertEqual(host.queries.map(\.maximumAge), [60])
         XCTAssertEqual(host.queries.map(\.timeout), [30])
-        XCTAssertEqual(timers.values.map(\.delay), [WindowsLocation.timeout])
+        XCTAssertEqual(clock.delays, [WindowsLocation.timeout])
         let send = try XCTUnwrap(host.replies[0])
         send(.reading(place))
         send(.reading(place))
@@ -133,7 +128,7 @@ final class WindowsLocationTests: XCTestCase {
     func testAPlaceThatNeverComesEndsWithTheTimeout() throws {
         begin()
         answer(.allowed)
-        try XCTUnwrap(timers.values.first).action()
+        try XCTUnwrap(clock.timers.first).action()
         host.replies[0]?(.reading(place))
         assertFinished([.failure(.unavailable)])
     }
@@ -151,7 +146,7 @@ final class WindowsLocationTests: XCTestCase {
         reply(1)
         reply(1)
         XCTAssertEqual(host.queries.count, 1)
-        XCTAssertEqual(timers.count, 1)
+        XCTAssertEqual(clock.timers.count, 1)
     }
 
     func testCancellingWhileWaitingForAccessReleasesTheHost() {
@@ -176,7 +171,7 @@ final class WindowsLocationTests: XCTestCase {
         try XCTUnwrap(host.replies[0])(.reading(place))
         XCTAssertEqual(results.count, 1)
         guard case .success? = results.first else { return XCTFail("Missing location") }
-        XCTAssertTrue(timers.isEmpty)
+        XCTAssertTrue(clock.timers.isEmpty)
         XCTAssertEqual(host.stopped, [0])
     }
 

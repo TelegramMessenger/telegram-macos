@@ -863,7 +863,7 @@ public struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
             } else if !(photo?.message.containsSecretMedia ?? true) {
                 pieces.append(.element(.media(id + ".player", kind: "rt", argument: Self.videoArgument(media.index, square: square, round: file.isInstantVideo), frame)))
                 if !file.isAnimated, !file.isInstantVideo, let badge = durationBadge(file, frame: frame) {
-                    pieces.append(.element(.source(id + ".duration", badge.name, badge.frame, mode: "stretch")))
+                    pieces.append(.element(.source(id + ".duration", badge.name, badge.frame)))
                 }
             }
         } else if !isFile, let file = media.media as? TelegramMediaFile, Self.hostsSticker(file), item is any ChatDrawnRichDocumentRow {

@@ -1,6 +1,7 @@
 import Dispatch
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class DesktopFilePanelsTests: XCTestCase {
@@ -130,25 +131,8 @@ private func describe(_ result: PlatformPanelResult<String>) -> String {
 }
 
 private final class FakeCloseableWindow {
-    private let lock = NSLock()
-    private var handlers: [UInt64: () -> Void] = [:]
-    private var nextID: UInt64 = 0
-
-    var observers: Int { lock.withLock { handlers.count } }
-
-    func observeClose(_ handler: @escaping () -> Void) -> PlatformObservation {
-        let id: UInt64 = lock.withLock {
-            nextID += 1
-            handlers[nextID] = handler
-            return nextID
-        }
-        return PlatformBlockObservation { [self] in
-            _ = lock.withLock { handlers.removeValue(forKey: id) }
-        }
-    }
-
-    func close() {
-        let current = lock.withLock { Array(handlers.values) }
-        current.forEach { $0() }
-    }
+    private let closes = Listeners<() -> Void>()
+    var observers: Int { closes.count }
+    func observeClose(_ handler: @escaping () -> Void) -> PlatformObservation { closes.add(handler) }
+    func close() { closes.all.forEach { $0() } }
 }

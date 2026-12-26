@@ -228,6 +228,10 @@ final class LoomAppDataTests: XCTestCase {
             (.emojiWindow, "emojiWindow"), (.emojiCatalog, "emojiMedia"), (.loadSets, "stickerMedia"), (.setContents, "stickerMedia"),
             (.composer, "stickerMedia"), (.savedGifs, "pickerMedia"), (.gifRestriction, "pickerMedia"),
             (.emojiKeywords, "entertainment"), (.emojiFound, "entertainment"),
+            (.attachmentDraft, "attachmentDraft"), (.channelMembers, "channelMembers"),
+            (.reactionNotifications, "notifications"), (.notificationPreferences, "notifications"), (.notificationCategory, "notifications"),
+            (.notificationException, "notifications"), (.notificationSounds, "notifications"),
+            (.viewerStats, "storyViewers"), (.viewers, "storyViewers"), (.audienceNames, "storyPost"), (.albumStories, "storyAlbum"), (.mediaPanel, "storyMedia"), (.mediaGrid, "storyMedia"),
         ]
         for (read, host) in hostedReads {
             XCTAssertEqual(read.route, .scoped, read.rawValue)
@@ -241,6 +245,11 @@ final class LoomAppDataTests: XCTestCase {
             (.deleteSet, "stickerMedia"), (.renameSet, "stickerMedia"), (.editSticker, "stickerMedia"), (.deleteSticker, "stickerMedia"), (.moveSticker, "stickerMedia"),
             (.searchGifs, "pickerMedia"), (.cancelGifSearch, "pickerMedia"), (.setGifSaved, "pickerMedia"),
             (.setFocusEmoji, "entertainment"), (.installSets, "entertainment"),
+            (.prepareAttachments, "attachmentDraft"), (.sendAttachments, "attachmentDraft"),
+            (.moreChannelMembers, "channelMembers"),
+            (.checkNewPasscode, "passcodeForm"), (.verifyCurrentPasscode, "passcodeForm"), (.applyPasscode, "passcodeForm"), (.measurePasscode, "passcodeForm"),
+            (.toggleNotification, "notifications"), (.setExceptionStories, "notifications"), (.removeExceptions, "notifications"), (.setNotificationTone, "notifications"),
+            (.postStory, "storyPost"), (.savePostPreferences, "storyPost"), (.submitAlbumStories, "storyAlbum"), (.mediaLoadMore, "storyMedia"),
         ]
         for (action, host) in hostedActions { XCTAssertEqual(action.hostKey, host, action.rawValue) }
         XCTAssertEqual(LoomAppDataWrite.installSet.hostKey, "stickerGrid")
@@ -1257,7 +1266,7 @@ final class LoomAppDataTests: XCTestCase {
                 detected.append(candidate)
                 return candidate == "https://example.com/Path" ? candidate : nil
             },
-            translationCatalog: { ("de", [("en", "English"), ("de", "German")], ["en", "de"]) },
+            translationCatalog: { ("de", [("en", "English"), ("de", "German"), ("zh-CN", "Chinese (Simplified)"), ("zh-TW", "Chinese (Traditional)")], ["en", "de"]) },
             appendShortcut: { .string("\($0)+\($1)") }, sidebarSymbol: { name, _, _, _ in ["image": .string(name)] },
             newsPure: { name, args in
                 if name == "newsList.menu" { return args.first?.asInt.map { .list([.int($0)]) } ?? .list([]) }
@@ -1301,9 +1310,8 @@ final class LoomAppDataTests: XCTestCase {
         }
         XCTAssertEqual(libraries.callPure("messages.linkAddress", ["a.org"]), "https://a.org")
         XCTAssertEqual(libraries.callPure("newsSettings.defaultLanguage", []), "de")
-        if case let .record(first)? = libraries.callPure("newsSettings.languages", []).asList?.first {
-            XCTAssertEqual(first["code"], "de")
-        } else { XCTFail() }
+        let languages = [("de", "Deutsch"), ("zh-TW", "Chinesisch (traditionell)"), ("zh-CN", "Chinesisch (vereinfacht)"), ("en", "Englisch")]
+        XCTAssertEqual(libraries.callPure("newsSettings.languages", []), .list(languages.map { ["code": .string($0.0), "title": .string($0.1)] }))
         XCTAssertEqual(libraries.callPure("ai.appendShortcutStep", ["step", "done"]), "step+done")
         XCTAssertEqual(libraries.callPure("assistantSidebar.symbol", ["star", 16, 32, "accent"]), ["image": "star"])
     }
@@ -1384,8 +1392,8 @@ final class LoomAppDataTests: XCTestCase {
             (.topics, [["peer": "bad", "generation": 0]]), (.discovery, ["a", "accounts"]),
             (.searchCommunity, [true, "", "", false, -1, "chats", "all"]), (.starsInvoice, ["5"]), (.premiumOptions, ["5"]), (.auction, [0]),
             (.starsRevenue, ["x"]), (.limitUsage, ["pinned", -1]), (.displayAs, ["invalid"]),
-            (.room, ["call", -1]), (.storyMentions, ["editor", 1]), (.viewers, ["list", "hidden", "", ""]),
-            (.albumStories, [""]), (.articleTables, ["page", 500]), (.articleAudio, [""]),
+            (.room, ["call", -1]), (.storyMentions, ["editor", 1]), (.viewers, ["hidden", "", ""]),
+            (.articleTables, ["page", 500]), (.articleAudio, [""]),
             (.agentModels, ["", "", .null, 1]), (.agentModels, ["p", "", 4, 1]), (.agentProviders, [-1]),
             (.linkPreview, ["draft", ""]), (.pollTimeline, [42, 0]), (.callInputLevel, [1]),
             (.aiGroupAgents, ["bad"]), (.assistantTabPresentation, ["yes"]), (.newsHiddenChannels, [["query": "a"]]),
@@ -1452,14 +1460,14 @@ final class LoomAppDataTests: XCTestCase {
             (.sendAttachments, ["sent", false, "online", true, "sendMenu"], ["sent", false, "online", true, "sendMenu"]),
             (.searchGifs, ["page", "trending", "", "", 0, 0], ["page", "trending", "", "", 0, 0]),
             (.submitPayment, [.double(200), true], [200, true]), (.savedVote, [1, [], true], [1, [], true]),
-            (.mediaSetPinned, ["page", "pinned", [3, 1], [1]], ["page", "pinned", [3, 1], [1]]),
-            (.mediaSetPinned, ["page", "unpinned", [], []], ["page", "unpinned", [], []]),
-            (.mediaPrepareDeleteStories, ["page", "deleteReady", [4, 5]], ["page", "deleteReady", [4, 5]]),
-            (.mediaDeleteStories, ["page", [4, 5], token], ["page", [4, 5], token]), (.mediaDeleteAlbum, ["page", 9, token], ["page", 9, token]),
+            (.mediaSetPinned, ["pinned", [3, 1], [1]], ["pinned", [3, 1], [1]]),
+            (.mediaSetPinned, ["unpinned", [], []], ["unpinned", [], []]),
+            (.mediaPrepareDeleteStories, [[4, 5]], [[4, 5]]),
+            (.mediaDeleteStories, [[4, 5], token], [[4, 5], token]), (.mediaDeleteAlbum, [9, token], [9, token]),
             (.rewritePoll, ["draft", "rewriteFinished", pollDraft], ["draft", "rewriteFinished", pollDraft]),
             (.sendPoll, ["draft", "sent", pollDraft], ["draft", "sent", pollDraft]),
-            (.postStory, ["draft", "submitted", privacy, "", [], 24, ["1"]], ["draft", "submitted", privacy, "", [], 24, ["1"]]),
-            (.savePostPreferences, ["draft", privacy], ["draft", privacy]),
+            (.postStory, [privacy, "", [], 24, ["1"]], [privacy, "", [], 24, ["1"]]),
+            (.savePostPreferences, [privacy], [privacy]),
             (.updateChecklist, ["123", 42, false, checklistDraft], ["123", 42, false, checklistDraft]),
             (.setShortcuts, [[["id": "quick_search", "key": ""], ["id": 4], "bad"], []], [[["id": "quick_search", "key": ""]], []]),
             (.setPasscodeTimeout, [.int(Int(Int32.max) + 1)], [.int(Int(Int32.max))]),
@@ -1516,9 +1524,9 @@ final class LoomAppDataTests: XCTestCase {
             (.foldersSidebarPerform, ["3", "unmute"], ["3", "unmute"]), (.foldersSidebarMove, [2, 1], [2, 1]),
             (.foldersSidebarEdit, [], []),
             (.foldersSetSidebar, [true], [true]), (.foldersSetTags, [false], [false]), (.foldersRemove, ["4"], ["4"]),
-            (.folderEditorSetTitle, ["Work", []], ["Work", []]), (.folderEditorPickIcon, ["folderIcon"], ["folderIcon"]),
-            (.folderEditorRemoveInclude, ["101"], ["101"]), (.folderEditorOpenPeer, ["201"], ["201"]),
-            (.folderEditorSetColor, [3], [3]), (.folderEditorSetColor, [.null], [.null]), (.folderEditorCreateInviteLink, ["err"], ["err"]),
+            (.folderEditorEdit, [["removed": "101"]], [["removed": "101"]]), (.folderEditorPickIcon, ["folderIcon"], ["folderIcon"]),
+            (.folderEditorOpenPeer, ["201"], ["201"]),
+            (.folderEditorCreateInviteLink, ["err"], ["err"]),
             (.folderEditorOpenInviteLink, ["err", "https://t.me/addlist/abc"], ["err", "https://t.me/addlist/abc"]),
             (.folderEditorDeleteLink, ["done", "https://t.me/addlist/abc"], ["done", "https://t.me/addlist/abc"]),
             (.channelWallpapersImportFile, ["custom", "done"], ["custom", "done"]),
@@ -1583,14 +1591,14 @@ final class LoomAppDataTests: XCTestCase {
             (.loadPollVoters, [42, 0, "AQ=="]), (.copyPollText, [42, 9, ""]), (.loadCommonGroups, ["invalid"]),
             (.roomSetVolume, ["call", "12", .int(Int.max), false]), (.setMainTab, ["", "music"]), (.launchWebApp, [""]),
             (.setSponsoredEnabled, ["false"]), (.cancelSharedMedia, ["files", "m1", 1]), (.fetchSharedMedia, ["files", ""]), (.enableSensitiveMedia, [""]),
-            (.savedVote, [1, ["bad option"], true]), (.pollsPage, ["invalid"]),
-            (.mediaDeleteStories, ["page", [4, 5], ""]), (.mediaDeleteAlbum, ["page", 9, ""]),
-            (.mediaDeleteStories, ["page", [], token]), (.mediaDeleteStories, ["page", [4, .int(Int.max)], token]),
-            (.mediaSetPinned, ["page", "pinned", [1, "3"], []]),
+            (.savedVote, [1, ["bad option"], true]), (.pollsPage, ["invalid"]), (.submitAlbumStories, [["1"], ["1"]]),
+            (.mediaDeleteStories, [[4, 5], ""]), (.mediaDeleteAlbum, [9, ""]),
+            (.mediaDeleteStories, [[], token]), (.mediaDeleteStories, [[4, .int(Int.max)], token]),
+            (.mediaSetPinned, ["pinned", [1, "3"], []]),
             (.sendPoll, ["draft", "sent", ["question": "Q"]]), (.addPollOption, ["draft", ["text": "A"]]),
             (.uploadPollMedia, ["", "opt_1"]), (.cancelPollRewrite, []),
-            (.postStory, ["draft", "submitted", ["sendAs": "", "selected": "contacts", "screenshots": false, "pin": true, "audiences": ["everyone": []]], "", [], 24, ["1"]]),
-            (.postStory, ["draft", "submitted", ["sendAs": "", "selected": "contacts", "screenshots": false, "pin": true, "audiences": ["everyone": [], "contacts": ["invalid"], "friends": [], "selected": []]], "", [], 24, ["1"]]),
+            (.postStory, [["sendAs": "", "selected": "contacts", "screenshots": false, "pin": true, "audiences": ["everyone": []]], "", [], 24, ["1"]]),
+            (.postStory, [["sendAs": "", "selected": "contacts", "screenshots": false, "pin": true, "audiences": ["everyone": [], "contacts": ["invalid"], "friends": [], "selected": []]], "", [], 24, ["1"]]),
             (.setArticleSerif, [1]), (.deleteRecentCalls, [[1], true]),
             (.removeMember, ["group", "invalid", "failed"]), (.refreshMemberStories, ["group", ["invalid"]]),
             (.setInputMode, ["room", "unknown"]), (.recordGroup, ["room", true, .null, "no"]),
@@ -1640,7 +1648,7 @@ final class LoomAppDataTests: XCTestCase {
             (.twoStepCheck, ["checked", "secret"]), (.twoStepHoldPassword, ["secret"]), (.twoStepSetPassword, ["saved", "secret", "", ""]),
             (.deleteHiddenSpace, ["secret"]), (.previewEmojiPack, ["12", "yes"]),
             (.createDiscussionGroup, ["", "Chat"]), (.setMembersHidden, ["100"]), (.clipboardURL, [""]), (.clipboardURL, []),
-            (.folderEditorSetColor, [9]), (.wallpaperPreviewSetColors, [[], 0]), (.wallpaperPreviewSetIntensity, [120]),
+            (.folderEditorEdit, [9]), (.wallpaperPreviewSetColors, [[], 0]), (.wallpaperPreviewSetIntensity, [120]),
             (.previewWallpaper, [""]), (.cancelWallpaperImport, ["x"]), (.installUpdateWithNotes, [true]),
             (.loginWidgetChooseAccount, ["", "1"]), (.loginWidgetDecline, [""]),
             (.authSendCode, [""]), (.authClearError, ["qr"]), (.authSubmitSecret, ["phone"]), (.authClearSecret, ["password"]),
@@ -1648,7 +1656,7 @@ final class LoomAppDataTests: XCTestCase {
             (.videoRecorderSeekPreview, [[0.5, 2.0], .double(.nan), true]), (.videoRecorderSubmitAtLimit, [""]),
         ]
         for (action, args) in invalid { XCTAssertNil(action.normalized(args), "\(action.rawValue)(\(args))") }
-        for appAction: LoomAppDataAction in [.openModel, .showModelInFinder, .saveModelAs, .setShortcuts, .measurePasscode, .confirmDissolve, .confirmSlide, .confirmInteracting, .enableLockdown, .clipboardURL, .installUpdateWithNotes, .activateApp, .videoRecorderStart] {
+        for appAction: LoomAppDataAction in [.openModel, .showModelInFinder, .saveModelAs, .setShortcuts, .confirmDissolve, .confirmSlide, .confirmInteracting, .enableLockdown, .clipboardURL, .installUpdateWithNotes, .activateApp, .videoRecorderStart] {
             XCTAssertEqual(appAction.scope, .app, appAction.rawValue)
         }
     }
@@ -1662,7 +1670,7 @@ final class LoomAppDataTests: XCTestCase {
             (.listForSale, [20000000, "ton"], [20000000, "ton"]),
             (.sendGiftOffer, ["42", "Gift-1", ["currency": "TON", "amount": 1_000_000_000, "duration": 120]], ["42", "Gift-1", "TON", 1_000_000_000, 120, .null]),
             (.saveSharedMedia, ["photos", "m1", .null], ["photos", "m1", .null]), (.saveSharedMedia, ["photos", "m1", 720], ["photos", "m1", 720]),
-            (.showSenderBoost, ["draft", "42"], ["draft", "42"]), (.saveAudience, ["draft", "blocked", ["42", "42"]], ["draft", "blocked", ["42"]]),
+            (.showSenderBoost, ["42"], ["42"]), (.saveAudience, ["blocked", ["42", "42"]], ["blocked", ["42"]]),
             (.configureAgent, ["p", "effort", "fast"], ["p", "effort", "fast"]),
             (.revokeInviteLink, ["42", link], ["42", link]), (.revokeInviteLink, ["100", ""], ["100", ""]),
             (.deleteInviteLink, ["42", link], ["42", link]), (.deleteRevokedInviteLinks, ["42", ""], ["42", ""]),
@@ -1725,7 +1733,7 @@ final class LoomAppDataTests: XCTestCase {
             (.createChannel, ["", "", ""]), (.createGroup, ["Team", ["9"], -1, "", false, false]), (.createGroup, ["Team", ["9"], .null, "", true, false]),
             (.submitBid, [0]), (.acquiredGifts, [-1]), (.sendGiftOffer, ["42", "", ["currency": "XTR", "amount": 250, "duration": 86400]]),
             (.roomRemoveParticipant, ["call", "invalid"]), (.reportSponsored, ["", .null]), (.reportSponsored, ["YQ==", 1]),
-            (.saveSharedMedia, ["photos", "", 720]), (.blockedAudience, [""]), (.saveAudience, ["draft", "blocked", ["42", "bad"]]),
+            (.saveSharedMedia, ["photos", "", 720]), (.saveAudience, ["blocked", ["42", "bad"]]), (.saveAudience, ["unknown", ["42"]]),
             (.configureAgent, ["p", "effort", "invalid"]),
             (.connectAgent, ["", "fixture"]), (.connectAgent, ["provider", ""]), (.connectAgent, ["provider", .string(String(repeating: "x", count: 4097))]),
             (.redial, [""]), (.joinConference, [""]), (.revokeConferenceLink, ["room", ""]),

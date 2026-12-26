@@ -7,7 +7,7 @@ import TelegramCore
 final class PeersListStateTests: XCTestCase {
     override func setUp() {
         super.setUp()
-        UITestBootstrap.install()
+        TestTheme.scaledOnce
         applyMacEnglishStrings()
     }
 

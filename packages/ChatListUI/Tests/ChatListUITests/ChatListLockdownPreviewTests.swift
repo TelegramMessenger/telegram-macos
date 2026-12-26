@@ -19,7 +19,7 @@ final class ChatListLockdownPreviewTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        UITestBootstrap.install(); installChatListActions()
+        TestTheme.scaledOnce; installChatListActions()
         LockdownMode.defaults = UserDefaults(suiteName: suite)!
     }
 

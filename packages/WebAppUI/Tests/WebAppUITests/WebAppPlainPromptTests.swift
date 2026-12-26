@@ -1,19 +1,14 @@
 import LoomUI
-import ColorPalette
 import LoomCore
-import TelegramTheme
+import UITestSupport
 import XCTest
 import InputDataUI
 @testable import WebAppUI
 
 final class WebAppPlainPromptTests: XCTestCase {
-    private static let themeInstalled: Void = {
-        telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init()), animated: false)
-    }()
-
     override func setUp() {
         super.setUp()
-        _ = Self.themeInstalled
+        _ = TestTheme.systemGlassOnce
     }
 
     func testABotNameInThePermissionPromptStaysLiteralAndBold() throws {

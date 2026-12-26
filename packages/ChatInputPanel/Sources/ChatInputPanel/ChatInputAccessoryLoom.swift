@@ -73,14 +73,14 @@ final class ChatInputAccessoryPreview: ChatAccessoryModel {
             })]
         }
         edit = kind == "edit" ? source : nil
-        super.init(context: context, usesHistoryText: true)
+        super.init(context: context)
         let plan = ChatInputRootPlanner.shared.resolve("accessoryText", [.string(kind), facts], document: nil, cache: false)
         menu = plan["menu"] ?? .null
         let header = ChatTextSpans(plan["title"]?.asString ?? "", color: theme.colors.accent, font: .medium(.text))
         let label = ChatTextSpans(plan["label"]?.asString ?? "", color: plan["secondary"]?.isTruthy == true ? theme.colors.grayText : theme.colors.text, font: .normal(.text))
         let body: ChatTextSpans
         if plan["single"]?.isTruthy == true, let source {
-            let preview = chatListPreviewText(context: context, for: source, isPremium: context.isPremium, isReplied: true)
+            let preview = chatListPreviewText(context: context, for: source, isReplied: true)
             let text = ChatTextSpans(preview: preview, keepsFaces: edit == nil)
             body = plan["label"]?.asString == "" ? text : label.appending(text)
         } else if let glyph = plan["glyph"]?.asString {
@@ -197,7 +197,7 @@ final class ChatInputAccessoryResolution {
             }
         } else if panel == "reply", let replyMessageId = interface.replyMessageId {
             dismiss = { update { $0.withUpdatedReplyMessageId(nil).withUpdatedDismissedForceReplyId($0.replyMessageId?.messageId) } }
-            model = ReplyModel(message: nil, replyMessageId: replyMessageId.messageId, context: chatInteraction.interactionContext, replyMessage: state.interfaceState.replyMessage, quote: replyMessageId.quote, innerSubject: replyMessageId.innerSubject, dismissReply: dismiss, forceClassic: true, usesHistoryText: true)
+            model = ReplyModel(message: nil, replyMessageId: replyMessageId.messageId, context: chatInteraction.interactionContext, replyMessage: state.interfaceState.replyMessage, quote: replyMessageId.quote, innerSubject: replyMessageId.innerSubject, dismissReply: dismiss, forceClassic: true)
 
             tap = { [weak chatInteraction] in
                 chatInteraction?.focusMessageId(nil, .init(messageId: replyMessageId.messageId, quote: replyMessageId.quote), .CenterEmpty)

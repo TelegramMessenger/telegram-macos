@@ -32,7 +32,7 @@ public enum BusinessLinkChats {
         _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.BusinessChatLinks(id: context.peerId)) |> deliverOnMainQueue).startStandalone(next: { result in
             guard let link = result?.links.first(where: { $0.url == url }) else { return }
             let length = link.message.length
-            let text = ChatTextInputState(inputText: link.message, selectionRange: length ..< length, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: link.entities), associatedMedia: [:]))
+            let text = ChatTextInputState(inputText: link.message, selectionRange: length ..< length, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: link.entities)))
             let contents = ChatCustomLinkContent(link: url, name: link.title ?? "", text: text)
             func save() {
                 _ = context.engine.accountData.editBusinessChatLink(url: url, message: contents.text.inputText, entities: contents.text.messageTextEntities(), title: contents.name.isEmpty ? nil : contents.name).startStandalone()

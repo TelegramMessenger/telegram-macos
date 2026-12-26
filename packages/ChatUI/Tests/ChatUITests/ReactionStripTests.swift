@@ -22,7 +22,7 @@ private final class ReactionStripContext: MediaModeTestContext, LoomUIContextPro
         loomTheme.images = { $0 == "icon.reactionsShowMore" ? icon : nil }
         return LoomUIContext(theme: loomTheme, localize: { translate(key: $0, []) })
     }
-    lazy var stubInlinePacks = InlineStickersContext(postbox: account.postbox, engine: engine)
+    lazy var stubInlinePacks = InlineStickersContext(engine: engine)
     override var inlinePacksContext: InlineStickersContext { stubInlinePacks }
 }
 

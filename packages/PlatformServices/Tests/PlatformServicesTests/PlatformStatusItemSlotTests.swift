@@ -2,6 +2,8 @@ import XCTest
 @testable import PlatformServices
 
 final class PlatformStatusItemSlotTests: XCTestCase {
+    private let recorder = Recorder()
+    private lazy var slot = recorder.slot()
     private final class Recorder {
         final class Item: PlatformStatusItem {
             let id: Int
@@ -28,8 +30,6 @@ final class PlatformStatusItemSlotTests: XCTestCase {
     }
 
     func testOnOnOffOffCreatesAndRemovesOnce() {
-        let recorder = Recorder()
-        let slot = recorder.slot()
         slot.show(true)
         let first = slot.item
         slot.show(true)
@@ -41,8 +41,6 @@ final class PlatformStatusItemSlotTests: XCTestCase {
     }
 
     func testOnlyANewItemAsksForSetup() {
-        let recorder = Recorder()
-        let slot = recorder.slot()
         XCTAssertTrue(slot.show(true))
         XCTAssertFalse(slot.show(true))
         XCTAssertFalse(slot.show(false))
@@ -53,7 +51,6 @@ final class PlatformStatusItemSlotTests: XCTestCase {
     }
 
     func testTeardownWhileShownRemovesTheItem() {
-        let recorder = Recorder()
         var slot: PlatformStatusItemSlot? = recorder.slot()
         slot?.show(true)
         slot?.show(false)
@@ -63,7 +60,6 @@ final class PlatformStatusItemSlotTests: XCTestCase {
     }
 
     func testTeardownWhileHiddenRemovesNothing() {
-        let recorder = Recorder()
         var slot: PlatformStatusItemSlot? = recorder.slot()
         slot?.show(false)
         slot = nil
@@ -71,9 +67,7 @@ final class PlatformStatusItemSlotTests: XCTestCase {
     }
 
     func testAnUnsupportedProviderShowsNoItem() {
-        let recorder = Recorder()
         recorder.supported = false
-        let slot = recorder.slot()
         slot.show(true)
         XCTAssertNil(slot.item)
         slot.show(false)

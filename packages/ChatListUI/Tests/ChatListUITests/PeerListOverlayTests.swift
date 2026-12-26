@@ -48,7 +48,7 @@ final class PeerListOverlayTests: XCTestCase {
     }
 
     func testSearchFadeSurvivesFoldingTheListIntoPagesAndBack() throws {
-        UITestBootstrap.install()
+        TestTheme.scaledOnce
         let host = PeerListPane()
         let page = try XCTUnwrap(LoomScreens.controller("chatlist.pane", environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, state: ["contacts": false, "navigation": .null], native: ["pane": host]) as? LoomScreenController)
         page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 320, height: 400))

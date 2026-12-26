@@ -1,6 +1,7 @@
 import Dispatch
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class PlatformTimerTests: XCTestCase {
@@ -18,28 +19,21 @@ final class PlatformTimerTests: XCTestCase {
         }
     }
 
-    private final class Log {
-        private let lock = NSLock()
-        private var times: [TimeInterval] = []
-        var all: [TimeInterval] { lock.withLock { times } }
-        func add() { lock.withLock { times.append(PlatformClock.now) } }
-    }
-
     private let queue = DispatchQueue(label: "test.timer", qos: .userInteractive)
 
     private func wait(_ seconds: TimeInterval) { Thread.sleep(forTimeInterval: seconds) }
 
     private func late(_ delay: TimeInterval, times count: Int) -> [TimeInterval] {
-        let timer = PlatformTimer(queue: queue), rang = DispatchSemaphore(value: 0), log = Log()
+        let timer = PlatformTimer(queue: queue), rang = DispatchSemaphore(value: 0), log = Locked<[TimeInterval]>([])
         timer.onFire = {
-            log.add()
+            log.add(PlatformClock.now)
             rang.signal()
         }
         return (0 ..< count).map { index in
             let start = PlatformClock.now
             timer.schedule(after: delay)
             XCTAssertEqual(rang.wait(timeout: .now() + 5), .success)
-            return log.all[index] - start - delay
+            return log.value[index] - start - delay
         }.sorted()
     }
 
@@ -52,12 +46,12 @@ final class PlatformTimerTests: XCTestCase {
     }
 
     func testRepeatsKeepTheirPace() throws {
-        let timer = PlatformTimer(queue: queue), log = Log(), start = PlatformClock.now
-        timer.onFire = { log.add() }
+        let timer = PlatformTimer(queue: queue), log = Locked<[TimeInterval]>([]), start = PlatformClock.now
+        timer.onFire = { log.add(PlatformClock.now) }
         timer.schedule(after: 0.01, repeating: 0.01)
         wait(0.6)
         timer.stop()
-        let times = log.all
+        let times = log.value
         XCTAssertGreaterThan(times.count, 40)
         XCTAssertLessThanOrEqual(times.count, 65)
         let off = times.map { ($0 - start - 0.01).truncatingRemainder(dividingBy: 0.01) }.sorted()
@@ -65,71 +59,71 @@ final class PlatformTimerTests: XCTestCase {
     }
 
     func testRepeatsMissedByABusyQueueComeAsOne() {
-        let timer = PlatformTimer(queue: queue), log = Log()
-        timer.onFire = { log.add() }
+        let timer = PlatformTimer(queue: queue), log = Locked<[TimeInterval]>([])
+        timer.onFire = { log.add(PlatformClock.now) }
         queue.sync {
             timer.schedule(after: 0.02, repeating: 0.02)
             wait(0.21)
         }
         wait(0.01)
-        XCTAssertLessThanOrEqual(log.all.count, 2)
+        XCTAssertLessThanOrEqual(log.value.count, 2)
         wait(0.1)
-        XCTAssertGreaterThanOrEqual(log.all.count, 3)
+        XCTAssertGreaterThanOrEqual(log.value.count, 3)
         timer.stop()
     }
 
     func testTheLastScheduleCounts() {
-        let timer = PlatformTimer(queue: queue), log = Log(), start = PlatformClock.now
-        timer.onFire = { log.add() }
+        let timer = PlatformTimer(queue: queue), log = Locked<[TimeInterval]>([]), start = PlatformClock.now
+        timer.onFire = { log.add(PlatformClock.now) }
         timer.schedule(after: 0.02)
         timer.schedule(after: 0.02, repeating: 0.01)
         timer.schedule(after: 0.12)
         wait(0.08)
-        XCTAssertEqual(log.all, [])
+        XCTAssertEqual(log.value, [])
         wait(0.2)
-        XCTAssertEqual(log.all.count, 1)
-        XCTAssertGreaterThanOrEqual(log.all[0] - start, 0.119)
+        XCTAssertEqual(log.value.count, 1)
+        XCTAssertGreaterThanOrEqual(log.value[0] - start, 0.119)
         timer.schedule(after: 5)
         timer.schedule(after: 0.01)
         wait(0.1)
-        XCTAssertEqual(log.all.count, 2)
+        XCTAssertEqual(log.value.count, 2)
     }
 
     func testStopsAndStartsAgain() {
-        let timer = PlatformTimer(queue: queue), log = Log()
+        let timer = PlatformTimer(queue: queue), log = Locked<[TimeInterval]>([])
         timer.stop()
-        timer.onFire = { log.add() }
+        timer.onFire = { log.add(PlatformClock.now) }
         timer.schedule(after: 0.03)
         timer.stop()
         wait(0.1)
-        XCTAssertEqual(log.all, [])
+        XCTAssertEqual(log.value, [])
         timer.schedule(after: 0.01, repeating: 0.01)
         wait(0.1)
         queue.sync { timer.stop() }
-        let count = log.all.count
+        let count = log.value.count
         XCTAssertGreaterThan(count, 2)
         wait(0.06)
-        XCTAssertEqual(log.all.count, count)
+        XCTAssertEqual(log.value.count, count)
         timer.schedule(after: 0.01)
         wait(0.1)
-        XCTAssertEqual(log.all.count, count + 1)
+        XCTAssertEqual(log.value.count, count + 1)
     }
 
     func testStoppedOnABusyQueueItDoesNotFireLater() {
-        let timer = PlatformTimer(queue: queue), log = Log()
-        timer.onFire = { log.add() }
+        let timer = PlatformTimer(queue: queue), log = Locked<[TimeInterval]>([])
+        timer.onFire = { log.add(PlatformClock.now) }
         queue.sync {
             timer.schedule(after: 0.01)
             wait(0.05)
             timer.stop()
         }
         wait(0.05)
-        XCTAssertEqual(log.all, [])
+        XCTAssertEqual(log.value, [])
     }
 
     func testSetAgainOnABusyQueueItWaitsTheNewTime() {
-        let timer = PlatformTimer(queue: queue), log = Log()
-        timer.onFire = { log.add() }
+        let timer = PlatformTimer(queue: queue), log = Locked<[TimeInterval]>([])
+        timer.onFire = { log.add(PlatformClock.now) }
         let start: TimeInterval = queue.sync {
             timer.schedule(after: 0.01)
             wait(0.05)
@@ -137,41 +131,41 @@ final class PlatformTimerTests: XCTestCase {
             return PlatformClock.now
         }
         wait(0.2)
-        XCTAssertEqual(log.all.count, 1)
-        XCTAssertGreaterThanOrEqual(log.all.first ?? 0, start + 0.099)
+        XCTAssertEqual(log.value.count, 1)
+        XCTAssertGreaterThanOrEqual(log.value.first ?? 0, start + 0.099)
     }
 
     func testRunsOnItsQueueAndMaySetItselfAgain() {
-        let queue = queue, timer = PlatformTimer(queue: queue), log = Log(), done = expectation(description: "Ten times")
+        let queue = queue, timer = PlatformTimer(queue: queue), log = Locked<[TimeInterval]>([]), done = expectation(description: "Ten times")
         timer.onFire = { [weak timer] in
             dispatchPrecondition(condition: .onQueue(queue))
-            log.add()
-            if log.all.count == 10 { done.fulfill() } else { timer?.schedule(after: 0.002) }
+            log.add(PlatformClock.now)
+            if log.value.count == 10 { done.fulfill() } else { timer?.schedule(after: 0.002) }
         }
         timer.schedule(after: 0)
         wait(for: [done], timeout: 5)
     }
 
     func testTakesAnyDelay() {
-        let timer = PlatformTimer(queue: queue), log = Log()
-        timer.onFire = { log.add() }
+        let timer = PlatformTimer(queue: queue), log = Locked<[TimeInterval]>([])
+        timer.onFire = { log.add(PlatformClock.now) }
         for delay in [-1, -.infinity, .nan, 0] as [TimeInterval] {
-            let count = log.all.count
+            let count = log.value.count
             timer.schedule(after: delay)
             wait(0.05)
-            XCTAssertEqual(log.all.count, count + 1, "\(delay)")
+            XCTAssertEqual(log.value.count, count + 1, "\(delay)")
         }
-        let count = log.all.count
+        let count = log.value.count
         for delay in [.infinity, .greatestFiniteMagnitude, 1e12] as [TimeInterval] {
             timer.schedule(after: delay, repeating: delay)
             wait(0.02)
         }
-        XCTAssertEqual(log.all.count, count)
+        XCTAssertEqual(log.value.count, count)
         timer.schedule(after: 0, repeating: 0)
         wait(0.1)
         timer.stop()
-        XCTAssertGreaterThan(log.all.count, count + 5)
-        XCTAssertLessThan(log.all.count, count + 160)
+        XCTAssertGreaterThan(log.value.count, count + 5)
+        XCTAssertLessThan(log.value.count, count + 160)
     }
 
     func testOnMainFiresOnceUntilItIsCancelledOrDropped() {
@@ -208,8 +202,8 @@ final class PlatformTimerTests: XCTestCase {
     }
 
     func testManyThreadsSetAndStopOneTimer() {
-        let timer = PlatformTimer(queue: queue), log = Log()
-        timer.onFire = { log.add() }
+        let timer = PlatformTimer(queue: queue), log = Locked<[TimeInterval]>([])
+        timer.onFire = { log.add(PlatformClock.now) }
         DispatchQueue.concurrentPerform(iterations: 8) { thread in
             for turn in 0 ..< 500 {
                 switch (thread + turn) % 3 {
@@ -220,11 +214,11 @@ final class PlatformTimerTests: XCTestCase {
             }
         }
         queue.sync { timer.stop() }
-        let count = log.all.count
+        let count = log.value.count
         wait(0.05)
-        XCTAssertEqual(log.all.count, count)
+        XCTAssertEqual(log.value.count, count)
         timer.schedule(after: 0.01)
         wait(0.1)
-        XCTAssertEqual(log.all.count, count + 1)
+        XCTAssertEqual(log.value.count, count + 1)
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import UITestSupport
 import XCTest
 import TelegramTheme
 import LoomUI
@@ -49,7 +50,7 @@ private final class ViewOwner: HostedRowOwner {
 final class HostedRowRulesTests: XCTestCase {
     override func setUp() {
         super.setUp()
-        HostedRowsTestBootstrap.install()
+        TestTheme.scaledOnce
     }
 
     private func spoken(label: String? = nil, value: String? = nil, role: PlatformAccessibilityRole? = nil, toggle: Bool? = nil) -> SpokenItem {

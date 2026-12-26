@@ -265,13 +265,6 @@ struct AppDataDecoder {
     }
 }
 
-public extension LoomReadRequest {
-    func observe<T>(_ body: (String, [Value], LoomCall, @escaping (Value) -> Void) -> T, _ call: LoomCall, _ update: @escaping (Value) -> Void) -> T {
-        body(operation.rawValue, values, call, update)
-    }
-}
-
 public extension LoomActionRequest {
-    func perform<T>(_ body: (String, [Value], LoomCall) -> T, _ call: LoomCall) -> T { body(operation.rawValue, values, call) }
     func performRoom(_ body: (String, [Value]) -> Void) { body(String(operation.rawValue.dropFirst(6)), Array(values.dropFirst())) }
 }

@@ -103,8 +103,8 @@ private func markdownFencedLines(text: String, limits: MarkdownSafetyLimits) -> 
 
         let markup = lineStart ..< (fencedStart ?? lineEnd)
         if let first = bytes[markup].first, first == 0x20 || first == 0x09 || first == 0x3e {
-            if markdownLineBlockquoteDepth(bytes, markup) > limits.maxBlockquoteDepth { return nil }
-            if markdownLineIndentWidth(bytes, markup) > limits.maxListIndent { return nil }
+            let prefix = markdownLinePrefix(bytes, markup)
+            if prefix.depth > limits.maxBlockquoteDepth || prefix.indent > limits.maxListIndent { return nil }
         }
         if hasAngle, fencedStart == nil {
             let line = String(decoding: bytes[markup], as: UTF8.self)
@@ -138,79 +138,31 @@ private func markdownUTF16Length(_ bytes: [UInt8], _ range: Range<Int>) -> Int {
     return units
 }
 
-private func markdownLineBlockquoteDepth(_ bytes: [UInt8], _ range: Range<Int>) -> Int {
-    var depth = 0
-    var i = range.lowerBound
-    let end = range.upperBound
-    while i < end {
-        let b = bytes[i]
-        if b == 0x20 || b == 0x09 {
-            i += 1
-        } else if b == 0x3e {
+private func markdownLinePrefix(_ bytes: [UInt8], _ range: Range<Int>) -> (depth: Int, indent: Int) {
+    var depth = 0, indent = 0
+    for i in range {
+        let byte = bytes[i]
+        switch byte {
+        case 0x20, 0x09:
+            if depth == 0 { indent += byte == 0x20 ? 1 : 4 }
+        case 0x3e:
             depth += 1
-            i += 1
-            if i < end, bytes[i] == 0x20 || bytes[i] == 0x09 { i += 1 }
-        } else {
-            return b >= 0x80 ? markdownBlockquoteDepth(in: String(decoding: bytes[range], as: UTF8.self)) : depth
-        }
-    }
-    return depth
-}
-
-private func markdownLineIndentWidth(_ bytes: [UInt8], _ range: Range<Int>) -> Int {
-    var width = 0
-    var i = range.lowerBound
-    let end = range.upperBound
-    while i < end {
-        let b = bytes[i]
-        if b == 0x20 {
-            width += 1
-            i += 1
-        } else if b == 0x09 {
-            width += 4
-            i += 1
-        } else {
-            return b >= 0x80 ? markdownIndentWidth(in: String(decoding: bytes[range], as: UTF8.self)) : width
-        }
-    }
-    return width
-}
-
-private func markdownBlockquoteDepth(in line: String) -> Int {
-    var depth = 0
-    var index = line.startIndex
-
-    while index < line.endIndex {
-        switch line[index] {
-        case " ", "\t":
-            index = line.index(after: index)
-        case ">":
-            depth += 1
-            index = line.index(after: index)
-            if index < line.endIndex, (line[index] == " " || line[index] == "\t") {
-                index = line.index(after: index)
+        default:
+            if byte >= 0x80, i > range.lowerBound {
+                let last = bytes[i - 1]
+                let tail = String(decoding: bytes[(i - 1)..<range.upperBound], as: UTF8.self)
+                if tail.first?.asciiValue != last {
+                    if last == 0x3e {
+                        depth -= 1
+                    } else if depth == 0 {
+                        indent -= last == 0x20 ? 1 : 4
+                    }
+                }
             }
-        default:
-            return depth
+            return (depth, indent)
         }
     }
-
-    return depth
-}
-
-private func markdownIndentWidth(in line: String) -> Int {
-    var width = 0
-    for character in line {
-        switch character {
-        case " ":
-            width += 1
-        case "\t":
-            width += 4
-        default:
-            return width
-        }
-    }
-    return width
+    return (depth, indent)
 }
 
 private func markdownScanRawHTMLTags(in line: String, limits: MarkdownSafetyLimits, tagCount: inout Int, depth: inout Int) -> Bool {

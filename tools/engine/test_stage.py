@@ -9,6 +9,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -394,9 +395,10 @@ let package = Package(name: "Rebuild", targets: [.target(name: "Engine", swiftSe
         self.put("Sources/App/Text.swift", b"import Engine\nfunc text(_ peer: Peer) -> String { peer.name }\n")
         self.put("Sources/App/main.swift", b"import Engine\nprint(text(Peer()))\n")
         self.assertEqual(self.output(), "old")
-        kept = [path.read_bytes() for path in self.root.rglob("App*.priors")]
+        kept = [path.read_bytes() for path in self.root.rglob("*.priors") if "App" in path.relative_to(self.root).as_posix()]
         self.assertTrue(kept)
         self.assertFalse(any(b"Unused" in data for data in kept))
+        time.sleep(1.1)
         self.put("Sources/Engine/Engine.swift", (engine % ("    public var id = 7\n", "new")).encode())
         self.assertEqual(self.output(), "new")
 

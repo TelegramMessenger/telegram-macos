@@ -9,7 +9,7 @@ import XCTest
 final class ChatListPluginBadgesTests: XCTestCase {
     override func setUp() {
         super.setUp()
-        UITestBootstrap.install()
+        TestTheme.scaledOnce
     }
 
     func testBadgesMountAtDrawnRowFramesAndRecycleOnScroll() throws {

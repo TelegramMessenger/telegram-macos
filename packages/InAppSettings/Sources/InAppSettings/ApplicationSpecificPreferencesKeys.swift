@@ -51,7 +51,15 @@ public struct ApplicationSharedPreferencesKeys {
     public static let dockSettings = applicationSpecificPreferencesKey(ApplicationSpecificPreferencesKeyValues.dockSettings.rawValue)
 }
 
+func readObservedSetting<View, Setting: Decodable>(_ signal: Signal<View, NoError>, key: ValueBoxKey, default initial: @autoclosure @escaping () -> Setting, entries: @escaping (View) -> [ValueBoxKey: PreferencesEntry]) -> Signal<Setting, NoError> {
+    return signal |> map { entries($0)[key]?.get(Setting.self) ?? initial() }
+}
+
 public extension Postbox {
+    internal func observeSetting<Setting: Decodable>(_ key: ValueBoxKey, default initial: @autoclosure @escaping () -> Setting) -> Signal<Setting, NoError> {
+        return readObservedSetting(preferencesView(keys: [key]), key: key, default: initial(), entries: { $0.values })
+    }
+
     func updateSetting<Setting: Codable>(_ key: ValueBoxKey, default initial: @autoclosure @escaping () -> Setting, _ f: @escaping (Setting) -> Setting) -> Signal<Void, NoError> {
         return transaction { transaction in
             transaction.updatePreferencesEntry(key: key) { PreferencesEntry(f($0?.get(Setting.self) ?? initial())) }
@@ -60,6 +68,10 @@ public extension Postbox {
 }
 
 public extension AccountManager {
+    internal func observeSetting<Setting: Decodable>(_ key: ValueBoxKey, default initial: @autoclosure @escaping () -> Setting) -> Signal<Setting, NoError> {
+        return readObservedSetting(sharedData(keys: [key]), key: key, default: initial(), entries: { $0.entries })
+    }
+
     func updateSetting<Setting: Codable>(_ key: ValueBoxKey, default initial: @autoclosure @escaping () -> Setting, _ f: @escaping (Setting) -> Setting) -> Signal<Void, NoError> {
         return transaction { transaction in
             transaction.updateSharedData(key) { PreferencesEntry(f($0?.get(Setting.self) ?? initial())) }

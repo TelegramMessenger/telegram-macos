@@ -33,7 +33,7 @@ extension InstantPageHostedEmbed {
         guard LockdownMode.effectiveRule(for: .webEmbeds, scope: .extended) != .never else { return answer(false) }
         guard LockdownMode.effectiveRule(for: .links, scope: .extended) != .allow, navigation.isLink, let url = navigation.url else { return answer(true) }
         guard let window = navigation.window as? PlatformWindow else { return answer(false) }
-        confirmLockdownCategory(for: window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { confirmed in
+        confirmLockdownCategory(for: window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { confirmed in
             answer(confirmed && LockdownMode.effectiveRule(for: .webEmbeds, scope: .extended) != .never)
         }
     }

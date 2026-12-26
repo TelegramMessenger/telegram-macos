@@ -6,7 +6,7 @@ import XCTest
 
 final class MainConnectionPillTests: XCTestCase {
     func testTheProgressStaysMountedWhileTheConnectionChanges() throws {
-        UITestBootstrap.install()
+        TestTheme.scaledOnce
         let environment = LoomUIEnvironment {
             LoomUIContext(theme: .light, localize: { $0 })
         }

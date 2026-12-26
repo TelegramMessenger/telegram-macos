@@ -3,6 +3,7 @@ import IsolatedProcess
 import LinuxServices
 import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 #if os(Linux)
 
@@ -37,30 +38,7 @@ final class LinuxServicesTests: XCTestCase {
         func assert(relyingParty: String, challenge: Data, anchor: PlatformWindow?, completion: @escaping (PlatformPasskeyAssertion?) -> Void) { completion(nil) }
     }
 
-    private class Elsewhere: PlatformServicing {
-        let base: PlatformServicing
-        init(_ base: PlatformServicing = Platform.headless()) { self.base = base }
-        var workspace: PlatformWorkspace { base.workspace }
-        var accessibility: PlatformAccessibility { base.accessibility }
-        var pasteboard: PlatformPasteboard { base.pasteboard }
-        var screens: PlatformScreens { base.screens }
-        var cursor: PlatformCursor { base.cursor }
-        var haptics: PlatformHaptics { base.haptics }
-        var sounds: PlatformSounds { base.sounds }
-        var notifications: PlatformNotifications { base.notifications }
-        var filePanels: PlatformFilePanels { base.filePanels }
-        var sharing: PlatformSharing { base.sharing }
-        var mediaControls: PlatformMediaControls { base.mediaControls }
-        var capturePermissions: PlatformCapturePermissions { base.capturePermissions }
-        var location: PlatformLocation { base.location }
-        var userVerification: PlatformUserVerification { base.userVerification }
-        var application: PlatformApplication { base.application }
-        var input: PlatformInput { base.input }
-        var glass: PlatformGlassFactory { base.glass }
-        var formulaFonts: PlatformFormulaFonts { base.formulaFonts }
-        var compositor: PlatformCompositor { base.compositor }
-        func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
-    }
+    private class Elsewhere: StandInServices, PlatformServicing {}
 
     private final class PassingOn: Elsewhere {
         var audio: PlatformAudio { base.audio }
@@ -118,7 +96,7 @@ final class LinuxServicesTests: XCTestCase {
         setenv("DISPLAY", ":0", 1)
         XCTAssertTrue(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).screenSharing is LinuxX11ScreenSharing)
         let view = NSObject(), settings = PlatformSharePreviewSettings(maximumWidth: 270, maximumHeight: 180, framesPerSecond: 0.5, showsCursor: true)
-        let shown = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(shareSurface: { (view, Surface()) })).screenSharing
+        let shown = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(shareSurface: { (view, StandInScreen()) })).screenSharing
         XCTAssertTrue(shown?.preview(of: "desktop_capturer_screen_0", settings)?.content === view)
     }
 
@@ -267,10 +245,5 @@ final class LinuxServicesTests: XCTestCase {
         XCTAssertTrue(Platform.current.codeSigning is UnsignedCode)
         XCTAssertFalse(Platform.current.codeSigning === custom)
     }
-}
-
-private final class Surface: PlatformVideoSurface {
-    func show(_ frame: PlatformVideoFrame) {}
-    func clear() {}
 }
 #endif

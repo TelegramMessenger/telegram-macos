@@ -155,7 +155,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
     }
 
     private func makeRenderer(_ tap: Tap) -> MediaPlayerAudioRenderer {
-        MediaPlayerAudioRenderer(playAndRecord: false, forceAudioToSpeaker: false, baseRate: 1, volume: 0, audioFeatureTap: tap, updatedRate: {}, audioPaused: {})
+        MediaPlayerAudioRenderer(baseRate: 1, volume: 0, audioFeatureTap: tap, updatedRate: {})
     }
 
     private func packet(at time: CMTime) throws -> PCMAudioChunk {
@@ -216,7 +216,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
 
     func testChangingOutputRestartsPlayingAudioAtTheUnreadSamples() throws {
         let anchored = DispatchSemaphore(value: 0)
-        let renderer = MediaPlayerAudioRenderer(playAndRecord: false, forceAudioToSpeaker: false, baseRate: 1, volume: 0, updatedRate: { anchored.signal() }, audioPaused: {})
+        let renderer = MediaPlayerAudioRenderer(baseRate: 1, volume: 0, updatedRate: { anchored.signal() })
         defer { renderer.stop() }
         try prefill(renderer)
         renderer.setRate(1)
@@ -233,7 +233,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
         let anchored = DispatchSemaphore(value: 0)
         let waiting = DispatchSemaphore(value: 0)
         let refill = DispatchSemaphore(value: 0)
-        let renderer = MediaPlayerAudioRenderer(playAndRecord: false, forceAudioToSpeaker: false, baseRate: 1, volume: 0, updatedRate: { anchored.signal() }, audioPaused: {})
+        let renderer = MediaPlayerAudioRenderer(baseRate: 1, volume: 0, updatedRate: { anchored.signal() })
         defer {
             refill.signal()
             renderer.endRequestingFrames()
@@ -274,7 +274,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
         let anchored = DispatchSemaphore(value: 0)
         let pending = DispatchSemaphore(value: 0)
         let resume = DispatchSemaphore(value: 0)
-        let renderer = MediaPlayerAudioRenderer(playAndRecord: false, forceAudioToSpeaker: false, baseRate: 1, volume: 0, audioFeatureTap: tap, updatedRate: { anchored.signal() }, audioPaused: {})
+        let renderer = MediaPlayerAudioRenderer(baseRate: 1, volume: 0, audioFeatureTap: tap, updatedRate: { anchored.signal() })
         defer {
             resume.signal()
             renderer.endRequestingFrames()
@@ -320,7 +320,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
 
     func testWaitingForInitialSeekStopsSilentOutputAndResumesAtTheFirstPacket() throws {
         let anchored = DispatchSemaphore(value: 0)
-        let renderer = MediaPlayerAudioRenderer(playAndRecord: false, forceAudioToSpeaker: false, baseRate: 1, volume: 0, updatedRate: { anchored.signal() }, audioPaused: {})
+        let renderer = MediaPlayerAudioRenderer(baseRate: 1, volume: 0, updatedRate: { anchored.signal() })
         let output = MediaPlayerAudioRendererContext(renderer: renderer)
         defer { output.stop() }
         output.start()
@@ -366,7 +366,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
 
     func testVideoClockResumesAfterTheLastAudioPacket() throws {
         let anchored = DispatchSemaphore(value: 0)
-        let renderer = MediaPlayerAudioRenderer(playAndRecord: false, forceAudioToSpeaker: false, baseRate: 1, volume: 0, updatedRate: { anchored.signal() }, audioPaused: {})
+        let renderer = MediaPlayerAudioRenderer(baseRate: 1, volume: 0, updatedRate: { anchored.signal() })
         defer { renderer.stop() }
         let queue = DispatchQueue(label: "audio.tail")
         let drained = expectation(description: "Reached audio end")
@@ -421,7 +421,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
 
     func testRateSelectedWhileOutputIsStoppedAnchorsFirstPacket() throws {
         let anchored = DispatchSemaphore(value: 0)
-        let renderer = MediaPlayerAudioRenderer(playAndRecord: false, forceAudioToSpeaker: false, baseRate: 1, volume: 0, updatedRate: { anchored.signal() }, audioPaused: {})
+        let renderer = MediaPlayerAudioRenderer(baseRate: 1, volume: 0, updatedRate: { anchored.signal() })
         defer {
             renderer.endRequestingFrames()
             renderer.stop()
@@ -462,7 +462,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
 
     func testRepeatedRateUpdatesPreservePauseSeekAndOutputRestart() throws {
         let anchored = DispatchSemaphore(value: 0)
-        let renderer = MediaPlayerAudioRenderer(playAndRecord: false, forceAudioToSpeaker: false, baseRate: 1, volume: 0, updatedRate: { anchored.signal() }, audioPaused: {})
+        let renderer = MediaPlayerAudioRenderer(baseRate: 1, volume: 0, updatedRate: { anchored.signal() })
         let output = MediaPlayerAudioRendererContext(renderer: renderer)
         defer { output.stop() }
         func tick(_ rate: Double) {

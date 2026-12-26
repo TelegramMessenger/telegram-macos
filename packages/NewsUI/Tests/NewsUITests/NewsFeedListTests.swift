@@ -1,4 +1,5 @@
 import Foundation
+import UITestSupport
 import XCTest
 import NewsRules
 @testable import NewsUI
@@ -6,7 +7,7 @@ import NewsRules
 final class NewsFeedListTests: XCTestCase {
     override func setUp() {
         super.setUp()
-        NewsTestTheme.install()
+        TestTheme.once
     }
 
     private func empty(_ id: String, width: CGFloat = 300) -> NewsEmptyRowItem {

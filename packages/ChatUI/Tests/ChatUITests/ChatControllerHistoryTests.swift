@@ -205,6 +205,17 @@ extension ChatHistoryMediaModeTests {
         return chat
     }
 
+    func testTheFieldForALongTextFollowsTheWindow() throws {
+        let chat = try openAnna(3)
+        chat.type((1 ... 60).map(String.init).joined(separator: "\n"), in: anna)
+        let heights = [800, 1400, 800].map { height in
+            chat.resize(width: 600, height: height)
+            return chat.chat.genericView.inputView.textFieldContainer.frame.height
+        }
+        XCTAssertEqual(heights[2], heights[0])
+        XCTAssertGreaterThan(heights[1], heights[0] + 200)
+    }
+
     func testChatPagesToTheStartInPlaceAndReturnsToTheNewest() throws {
         let chat = try openAnna()
         XCTAssertEqual(chat.ids, Array(351 ... 400))

@@ -52,7 +52,7 @@ extension NewsFeedModel {
         }
         guard updateFeedback({ $0.apply(.choose, post: post.identity, channel: post.peer.id, choice: choice, others: others) }) else { return }
         dislikedMessageIds.removeValue(forKey: post.identity)
-        if choice.hidesChannel { post.report(.hideChannel, service: feedService) }
+        if choice.hidesChannel { post.report(.hideChannel, context: context) }
         Platform.current.haptics.perform(.levelChange, performanceTime: .default)
         feedInteraction?.leave(post.identity, others: others)
     }
@@ -97,7 +97,7 @@ extension NewsFeedModel {
     }
 
     func sendVote(_ request: NewsPostVoteRequest<MessageId>) {
-        _ = (feedService.vote(request.vote, messageId: request.messageId) |> deliverOnMainQueue).startStandalone(next: { [weak self] accepted in
+        _ = ((request.vote == .like ? context.engine.feed.likePost(id: request.messageId) : context.engine.feed.dislikePost(id: request.messageId)) |> deliverOnMainQueue).startStandalone(next: { [weak self] accepted in
             guard let self else { return }
             let dislike = request.vote == .dislike
             if dislike { self.pendingDislikes -= 1 }
@@ -122,7 +122,7 @@ extension NewsFeedModel {
 
     func saveInterests() {
         guard let selection = stateValue.with(\.pendingInterests) else { return }
-        saveInterestsDisposable.set((feedService.setInterestCategories(ids: selection) |> deliverOnMainQueue).startStrict(completed: { [weak self] in
+        saveInterestsDisposable.set((context.engine.feed.setInterestCategories(ids: selection) |> `catch` { _ -> Signal<Never, NoError> in .complete() } |> deliverOnMainQueue).startStrict(completed: { [weak self] in
             guard let self, self.stateValue.with(\.pendingInterests) == selection else { return }
             self.updateState { $0.pendingInterests = nil }
             if self.stateValue.with({ $0.forYou?.hasPosts }) != true { self.forYouFeed?.refresh() }

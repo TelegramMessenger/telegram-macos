@@ -24,7 +24,7 @@ private func builtinWallpaperData() -> Signal<ImageRenderData, NoError> {
     } |> runOn(Queue.concurrentDefaultQueue())
 }
 
-public func settingsBuiltinWallpaperImage(account _: Account, scale: CGFloat = System.backingScale) -> Signal<ImageDataTransformation, NoError> {
+public func settingsBuiltinWallpaperImage(scale: CGFloat = System.backingScale) -> Signal<ImageDataTransformation, NoError> {
     return builtinWallpaperData() |> map { data in
         return ImageDataTransformation(data: data, execute: { arguments, data in
             return drawSettingsBuiltinWallpaperImage(arguments: arguments, data: data, scale: scale)
@@ -64,7 +64,7 @@ public enum PatternWallpaperDrawMode {
     case screen
 }
 
-public func crossplatformPreview(accountContext: any AccountContextProtocol, palette: ColorPalette, wallpaper: Wallpaper, mode _: PatternWallpaperDrawMode, scale: CGFloat = System.backingScale) -> Signal<ImageDataTransformation, NoError> {
+public func crossplatformPreview(accountContext: any AccountContextProtocol, palette: ColorPalette, wallpaper: Wallpaper, scale: CGFloat = System.backingScale) -> Signal<ImageDataTransformation, NoError> {
     let signal: Signal<Wallpaper, NoError> = moveWallpaperToCache(postbox: accountContext.account.postbox, wallpaper: wallpaper)
     
     return signal |> map { wallpaper in
@@ -76,7 +76,7 @@ public func crossplatformPreview(accountContext: any AccountContextProtocol, pal
     }
 }
 
-public func wallpaperPreview(accountContext: any AccountContextProtocol, palette: ColorPalette, wallpaper: Wallpaper, mode _: PatternWallpaperDrawMode, scale: CGFloat = System.backingScale) -> Signal<ImageDataTransformation, NoError> {
+public func wallpaperPreview(accountContext: any AccountContextProtocol, palette: ColorPalette, wallpaper: Wallpaper, scale: CGFloat = System.backingScale) -> Signal<ImageDataTransformation, NoError> {
     let signal: Signal<Wallpaper, NoError> = moveWallpaperToCache(postbox: accountContext.account.postbox, wallpaper: wallpaper)
     
     return signal |> map { wallpaper in

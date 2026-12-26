@@ -17,6 +17,10 @@ public enum TestImages {
         return Dictionary(files.filter { $0.pathExtension == "imageset" }.map { (key($0.deletingPathExtension().lastPathComponent), $0) }) { $1 }
     }()
 
+    public static func installSearchAndQuote() {
+        ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand", "Icon_CopyCode"].forEach(install)
+    }
+
     #if canImport(AppKit)
     private static var retained: [NSImage] = []
 

@@ -390,7 +390,7 @@ public final class MediaPlayerView: LoomHostView {
     }
 
     #if canImport(AppKit) && !LOOM_PORTABLE
-    public init(backgroundThread _: Bool = false) {
+    public override init() {
         super.init()
         self.layer?.addSublayer(self.surface.layer)
         self.surface.bounds = self.bounds
@@ -420,7 +420,7 @@ public final class MediaPlayerView: LoomHostView {
         }
     }
     #else
-    public convenience init(backgroundThread _: Bool = false) { self.init(frame: .zero) }
+    public convenience init() { self.init(frame: .zero) }
 
     required public init(frame: CGRect) {
         super.init(frame: frame)

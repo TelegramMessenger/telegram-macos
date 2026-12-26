@@ -117,12 +117,12 @@ final class SkinIconsTests: XCTestCase {
     func testThemeKeysAndAssetsTakeTheSkinDrawingWithTheirTintAndRole() throws {
         let icons = try set(["composeNewChat": square, "Icon_ChatAttach": square])
         let palette = dayClassicPalette
-        let bundled = generateIcons(from: palette, bubbled: false)
+        let bundled = generateIcons(from: palette)
         XCTAssertLessThan(coverage(bundled[.composeNewChat]), 0.5)
         XCTAssertLessThan(coverage(bundled[.chat_input_attach]), 0.5)
 
         ThemeIconRoles.apply([:], icons: icons)
-        let skinned = generateIcons(from: palette, bubbled: false)
+        let skinned = generateIcons(from: palette)
         XCTAssertGreaterThan(coverage(skinned[.composeNewChat]), 0.9)
         XCTAssertGreaterThan(coverage(skinned[.chat_input_attach]), 0.9)
         assertCenter(skinned[.composeNewChat], palette.accentIcon)
@@ -130,11 +130,11 @@ final class SkinIconsTests: XCTestCase {
         XCTAssertLessThan(coverage(skinned[.contactsNewContact]), 0.5)
 
         ThemeIconRoles.apply(["composeNewChat": "redUI"], icons: icons)
-        let roled = generateIcons(from: palette, bubbled: false)
+        let roled = generateIcons(from: palette)
         XCTAssertGreaterThan(coverage(roled[.composeNewChat]), 0.9)
         assertCenter(roled[.composeNewChat], palette.redUI)
 
-        let protected = generateBundledIcons(from: palette, bubbled: false)
+        let protected = generateBundledIcons(from: palette)
         XCTAssertLessThan(coverage(protected[.composeNewChat]), 0.5)
         XCTAssertLessThan(coverage(protected[.chat_input_attach]), 0.5)
         XCTAssertEqual(center(protected[.contactsNewContact]), center(roled[.contactsNewContact]))
@@ -143,10 +143,10 @@ final class SkinIconsTests: XCTestCase {
     func testAnAssetNameReplacesEveryThemeIconMadeFromItWithEachTint() throws {
         let palette = dayClassicPalette
         let keys: [TelegramIconsTheme.Key] = [.chatChannelViewsOutBubble, .chatChannelViewsInBubble_incoming, .chatChannelViewsInBubble_outgoing, .chatChannelViewsOverlayBubble]
-        let bundled = generateIcons(from: palette, bubbled: false)
+        let bundled = generateIcons(from: palette)
         for key in keys { XCTAssertLessThan(coverage(bundled[key]), 0.5, "\(key)") }
         ThemeIconRoles.apply([:], icons: try set(["Icon_ChannelViews": square]))
-        let skinned = generateIcons(from: palette, bubbled: false)
+        let skinned = generateIcons(from: palette)
         for key in keys { XCTAssertGreaterThan(coverage(skinned[key]), 0.9, "\(key)") }
         assertCenter(skinned[.chatChannelViewsOutBubble], palette.grayIcon)
         assertCenter(skinned[.chatChannelViewsInBubble_incoming], palette.grayIconBubble_incoming)
@@ -156,7 +156,7 @@ final class SkinIconsTests: XCTestCase {
     func testAssetNamesAndKeysTakeTheSkinDrawingWhereverTheIconIsFirstDrawn() throws {
         let palette = dayClassicPalette
         ThemeIconRoles.apply([:], icons: try set(["Icon_ChannelViews": square, "composeNewChat": square]))
-        let icons = generateIcons(from: palette, bubbled: false)
+        let icons = generateIcons(from: palette)
         TelegramVectorIcons.bundled {
             XCTAssertGreaterThan(coverage(icons[.chatChannelViewsInBubble_incoming]), 0.9)
             XCTAssertGreaterThan(coverage(icons[.composeNewChat]), 0.9)
@@ -164,7 +164,7 @@ final class SkinIconsTests: XCTestCase {
         }
         let other = DispatchQueue(label: "skin-icons-first-draw")
         other.sync { XCTAssertGreaterThan(coverage(icons[.chatChannelViewsOutBubble]), 0.9) }
-        let protected = generateBundledIcons(from: palette, bubbled: false)
+        let protected = generateBundledIcons(from: palette)
         XCTAssertLessThan(coverage(protected[.chatChannelViewsInBubble_incoming]), 0.5)
         XCTAssertLessThan(coverage(protected[.composeNewChat]), 0.5)
     }
@@ -179,20 +179,20 @@ final class SkinIconsTests: XCTestCase {
             XCTAssertEqual(ThemeIconRoles.generation, start + 1)
             ThemeIconRoles.apply([:], icons: first)
             XCTAssertEqual(ThemeIconRoles.generation, start + 1)
-            let icons = generateIcons(from: dayClassicPalette, bubbled: false)
+            let icons = generateIcons(from: dayClassicPalette)
             XCTAssertGreaterThan(coverage(icons[.composeNewChat]), 0.9)
             XCTAssertEqual(first.cachedImages, 1)
             let second = try set(["composeNewChat": corner])
             ThemeIconRoles.apply([:], icons: second)
             XCTAssertEqual(ThemeIconRoles.generation, start + 2)
-            let switched = generateIcons(from: dayClassicPalette, bubbled: false)
+            let switched = generateIcons(from: dayClassicPalette)
             XCTAssertEqual(coverage(switched[.composeNewChat]), 0.0625, accuracy: 0.02)
         }
         XCTAssertNil(released)
         ThemeIconRoles.apply([:], icons: nil)
         XCTAssertEqual(ThemeIconRoles.generation, start + 3)
         XCTAssertNil(TelegramVectorIcons.skin)
-        XCTAssertLessThan(coverage(generateIcons(from: dayClassicPalette, bubbled: false)[.composeNewChat]), 0.5)
+        XCTAssertLessThan(coverage(generateIcons(from: dayClassicPalette)[.composeNewChat]), 0.5)
         let empty = LoomIconSet(table: try LoomVectorTable(bytes: try LoomVectorTable.encode([LoomVectorTable.Entry]())))
         ThemeIconRoles.apply([:], icons: empty)
         XCTAssertNil(TelegramVectorIcons.skin)

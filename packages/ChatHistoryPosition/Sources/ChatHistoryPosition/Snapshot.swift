@@ -5,8 +5,7 @@ public struct Snapshot {
     public var top: PresentedPoint?
     public var isVisible: Bool
 
-    public init(time: PositionTime, frame _: Int64, modelOffsetPx: Px, presentedOffsetPx: Px, top: PresentedPoint?,
-                input _: InputPhase, overscrollPx _: Px, isVisible: Bool) {
+    public init(time: PositionTime, modelOffsetPx: Px, presentedOffsetPx: Px, top: PresentedPoint?, isVisible: Bool) {
         self.time = time
         self.modelOffsetPx = modelOffsetPx
         self.presentedOffsetPx = presentedOffsetPx

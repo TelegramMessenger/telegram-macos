@@ -276,7 +276,7 @@ public final class BrowserStateContext {
             let title = category == .miniApps ? L.lockdown.confirmOpenMiniAppTitle : L.inApp.linksOpenLinkTitle
             let blocked = category == .miniApps ? L.lockdown.blockedMiniApps : L.lockdown.blockedLinks
             presented = true
-            confirmLockdownCategory(for: window, category: category, scope: scope, title: title, information: tab.lockdownInformation, action: L.lockdown.confirmOpen, blockedInformation: blocked, useLoomCaption: true) { confirmed in
+            confirmLockdownCategory(for: window, category: category, scope: scope, title: title, information: tab.lockdownInformation, action: L.lockdown.confirmOpen, blockedInformation: blocked) { confirmed in
                 if confirmed { invoke(false) } else { request.resolve { complete(false) } }
             }
         } else if let peer = tab.peer, FastSettings.shouldConfirmWebApp(peer.id, accountId: context.peerId), peer.addressName != verifyAgeBot {

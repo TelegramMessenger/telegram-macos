@@ -24,15 +24,13 @@ final class GlassForceBlurTests: WindowTestCase {
     }
 
     private func makeView(_ source: String) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.makeGlass = { [unowned self] _ in
             let g = FakeGlass()
             self.made.append(g)
             return g
         }
-        let view = LoomView(document: try Document(data: doc.encoded()), context: context, frame: CGRect(x: 0, y: 0, width: 300, height: 200))
-        return mountTestView(view, windows: &windows)
+        return try mountTestView(testView(source, 300, 200, context: context), windows: &windows)
     }
 
     private func element(_ view: LoomView, id: String) -> Element? {

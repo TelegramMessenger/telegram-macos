@@ -496,8 +496,8 @@ public final class ChatHistoryPositionBridge {
             }
         }
         let input: InputPhase = tracking.map { .tracking($0) } ?? .idle
-        return Snapshot(time: PositionTime(seconds: PlatformClock.now), frame: frameNumber, modelOffsetPx: modelOffset,
-                        presentedOffsetPx: presented, top: top, input: input, overscrollPx: 0, isVisible: model.container.window != nil)
+        return Snapshot(time: PositionTime(seconds: PlatformClock.now), modelOffsetPx: modelOffset,
+                        presentedOffsetPx: presented, top: top, isVisible: model.container.window != nil)
     }
 
     func makeIntent(_ kind: IntentKind, focus: Focus? = nil, completion: ((Bool) -> Void)? = nil) -> Intent {

@@ -952,3 +952,9 @@ test "collectible quick look uses the configured dialog and action" {
     expect(dialogWidth == (integratedGift(data) ? 400 : 340))
     expect(element("gift.primary").exists == integratedGift(data))
 }
+
+test "from right to left the currency icon is still placed from the left edge of the sale line" {
+    fixture("rtl")
+    set(data: ["ready": true, "mode": "quickLook", "header": ["uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "onSale": ["ton": false, "value": 500], "backdropKey": "", "modelKey": ""]])
+    expect(element("onSaleIcon").frame.x == element("onSalePill").frame.x)
+}

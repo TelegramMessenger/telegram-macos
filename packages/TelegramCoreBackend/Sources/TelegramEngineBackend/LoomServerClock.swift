@@ -1,6 +1,6 @@
 import Foundation
 
-enum LoomServerClock {
+public enum LoomServerClock {
     static func now(_ timeDifference: TimeInterval, local: TimeInterval = Date().timeIntervalSince1970) -> TimeInterval {
         local + timeDifference
     }
@@ -14,7 +14,7 @@ enum LoomServerClock {
         Double(cooldownUntil ?? 0) <= now
     }
 
-    static func giveawayDates(now: TimeInterval, longestPeriod: Int) -> (initial: Int, longest: Int) {
+    public static func giveawayDates(now: TimeInterval, longestPeriod: Int) -> (initial: Int, longest: Int) {
         let start = Int(now)
         return (start + min(longestPeriod, 3 * 24 * 60 * 60), start + longestPeriod)
     }

@@ -485,9 +485,8 @@ struct MTMathListBuilder {
         fraction.numerator = buildInternal(true)
         fraction.denominator = buildInternal(true)
         if let style = style {
-            let styleAtom = MTMathStyle(style: style)
-            fraction.numerator?.insert(styleAtom, at: 0)
-            fraction.denominator?.insert(styleAtom, at: 0)
+            fraction.numerator?.insert(MTMathStyle(style: style), at: 0)
+            fraction.denominator?.insert(MTMathStyle(style: style), at: 0)
         }
         return fraction
     }

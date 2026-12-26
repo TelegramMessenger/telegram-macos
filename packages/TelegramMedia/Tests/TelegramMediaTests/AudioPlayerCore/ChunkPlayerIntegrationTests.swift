@@ -81,7 +81,7 @@ final class ChunkPlayerIntegrationTests: XCTestCase {
         let view = MediaPlayerView(); view.frame = CGRect(x: 0, y: 0, width: 96, height: 64)
         let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.contentView = view; window.orderFront(nil); defer { window.close() }
-        let player = ChunkMediaPlayerV2(params: .init(useV2Reader: true), source: .externalParts(.single(.init(duration: duration, content: .parts([part])))), video: true, enableSound: false, playerNode: view)
+        let player = ChunkMediaPlayerV2(params: .init(), source: .externalParts(.single(.init(duration: duration, content: .parts([part])))), video: true, enableSound: false, playerNode: view)
         defer { player.pause() }
         try body(player, view, duration)
     }
@@ -103,7 +103,7 @@ final class ChunkPlayerIntegrationTests: XCTestCase {
     }
 
     func testPlayAfterReachingTheEndRestartsFromTheBeginning() throws { try playToEnd { $0.play() } }
-    func testToggleAfterReachingTheEndRestartsFromTheBeginning() throws { try playToEnd { $0.togglePlayPause(faded: false) } }
+    func testToggleAfterReachingTheEndRestartsFromTheBeginning() throws { try playToEnd { $0.togglePlayPause() } }
 
     func testAGifPlaysARealFileAndLoops() throws {
         let file = try makeVideo(frameCount: 9)
@@ -151,7 +151,7 @@ final class ChunkPlayerIntegrationTests: XCTestCase {
             let controls = try XCTUnwrap(Platform.current.mediaControls as? MemoryMediaControls)
             let owner = MediaPlaybackControlCenter()
             owner.play = { player.play(); return true }; owner.pause = { player.pause(); return true }
-            owner.togglePlayPause = { player.togglePlayPause(faded: false); return true }
+            owner.togglePlayPause = { player.togglePlayPause(); return true }
             owner.activate(); owner.updateControlsAvaiability(nextEnabled: false, prevEnabled: false, seekEnabled: false)
             var latest: MediaPlayerStatus?
             let d = (player.status |> deliverOnMainQueue).start(next: { latest = $0; owner.setupNowPlaying(videoTitle: "Generated video", status: $0) })

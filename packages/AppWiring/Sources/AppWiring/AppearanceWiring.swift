@@ -72,7 +72,7 @@ extension AppTheme {
                 DispatchQueue.main.async {
                     ready(skinned, { version == revision }) {
                         revision &+= 1
-                        let prepared = next.withIcons(generateIcons(from: next.colors, bubbled: next.bubbled))
+                        let prepared = next.withIcons(generateIcons(from: next.colors))
                         display(prepared, settings: settings, scale: scale, base: skinned ? stored.palette : nil, switching: true)
                     }
                 }

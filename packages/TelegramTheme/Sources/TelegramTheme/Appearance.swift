@@ -560,7 +560,7 @@ public enum ThemeIconRoles {
 }
 
 #if !SHARE
-public func generateBundledIcons(from palette: ColorPalette, bubbled _: Bool) -> TelegramIconsTheme {
+public func generateBundledIcons(from palette: ColorPalette) -> TelegramIconsTheme {
     let roles = ThemeIconRoles.current
     return TelegramIconsTheme(scale: System.backingScale) { key, scale in
         displayIconImage(TelegramVectorIcons.bundled {
@@ -570,7 +570,7 @@ public func generateBundledIcons(from palette: ColorPalette, bubbled _: Bool) ->
 }
 #endif
 
-public func generateIcons(from palette: ColorPalette, bubbled _: Bool) -> TelegramIconsTheme {
+public func generateIcons(from palette: ColorPalette) -> TelegramIconsTheme {
     let roles = ThemeIconRoles.current
     #if !SHARE
     if let skin = TelegramVectorIcons.skin {
@@ -623,7 +623,7 @@ private extension ThemeFontFamily {
 }
 
 public func generateTheme(palette: ColorPalette, cloudTheme: TelegramTheme?, bubbled: Bool, fontSize: CGFloat, wallpaper: ThemeWallpaper, backgroundSize: NSSize = NSMakeSize(1040, 1580), liquidGlass: Bool = Platform.current.glass.enabled, scaleFactor: CGFloat = System.backingScale, contentFilter: ContentFilter = .none, fontFamily: ThemeFontFamily = .system) -> TelegramPresentationTheme {
-    TelegramPresentationTheme(colors: palette, cloudTheme: cloudTheme, search: SearchTheme(palette.grayBackground, palette.grayIcon, { L.searchField.search }, palette.text, palette.grayText), chatList: TelegramChatListTheme(palette: palette), tabBar: TelegramTabBarTheme(), icons: generateIcons(from: palette, bubbled: bubbled), bubbled: bubbled, fontSize: fontSize, wallpaper: wallpaper, generated: true, backgroundSize: backgroundSize, liquidGlass: liquidGlass, scaleFactor: scaleFactor, contentFilter: contentFilter, fonts: fontFamily.loom)
+    TelegramPresentationTheme(colors: palette, cloudTheme: cloudTheme, search: SearchTheme(palette.grayBackground, palette.grayIcon, { L.searchField.search }, palette.text, palette.grayText), chatList: TelegramChatListTheme(palette: palette), tabBar: TelegramTabBarTheme(), icons: generateIcons(from: palette), bubbled: bubbled, fontSize: fontSize, wallpaper: wallpaper, generated: true, backgroundSize: backgroundSize, liquidGlass: liquidGlass, scaleFactor: scaleFactor, contentFilter: contentFilter, fonts: fontFamily.loom)
 }
 
 

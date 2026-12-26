@@ -151,8 +151,8 @@ final class MediaPlayerAudioRendererHeadlessTests: XCTestCase {
     }
 
     private func makeRenderer(speed: Double = 1, volume: Float = 1, tap: Tap? = nil, on platform: PlatformAudio? = nil) -> MediaPlayerAudioRenderer {
-        let renderer = MediaPlayerAudioRenderer(playAndRecord: false, forceAudioToSpeaker: false, baseRate: speed, volume: volume, audioFeatureTap: tap, audio: platform ?? audio,
-                                                updatedRate: { [weak self] in self?.updates += 1 }, audioPaused: {})
+        let renderer = MediaPlayerAudioRenderer(baseRate: speed, volume: volume, audioFeatureTap: tap, audio: platform ?? audio,
+                                                updatedRate: { [weak self] in self?.updates += 1 })
         renderers.append(renderer)
         return renderer
     }

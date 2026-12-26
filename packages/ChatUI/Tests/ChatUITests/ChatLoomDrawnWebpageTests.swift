@@ -83,14 +83,14 @@ final class ChatLoomDrawnWebpageTests: ChatUITestCase {
 
         let (message, image) = sponsoredPhotoMessage()
         XCTAssertEqual(ChatCompactAdPreview.content(message, ad: try XCTUnwrap(message.adAttribute)).isMediaLargeByDefault, true)
-        let auto = ChatMediaGalleryParameters(isWebpage: true, media: image, automaticDownload: true)
-        let manual = ChatMediaGalleryParameters(isWebpage: true, media: image, automaticDownload: false)
+        let auto = ChatMediaGalleryParameters(media: image, automaticDownload: true)
+        let manual = ChatMediaGalleryParameters(media: image, automaticDownload: false)
         XCTAssertTrue(ChatLoomDrawnWebpageMedia.fetchesFullPhoto(image, parent: message, parameters: auto, hidden: false))
         XCTAssertFalse(ChatLoomDrawnWebpageMedia.fetchesFullPhoto(image, parent: message, parameters: manual, hidden: false))
         XCTAssertFalse(ChatLoomDrawnWebpageMedia.fetchesFullPhoto(image, parent: message, parameters: auto, hidden: true))
         XCTAssertFalse(ChatLoomDrawnWebpageMedia.fetchesFullPhoto(image, parent: message, parameters: nil, hidden: false))
         let (localMsg, localImg) = sponsoredPhotoMessage(local: true)
-        XCTAssertFalse(ChatLoomDrawnWebpageMedia.fetchesFullPhoto(localImg, parent: localMsg, parameters: ChatMediaGalleryParameters(isWebpage: true, media: localImg, automaticDownload: true), hidden: false))
+        XCTAssertFalse(ChatLoomDrawnWebpageMedia.fetchesFullPhoto(localImg, parent: localMsg, parameters: ChatMediaGalleryParameters(media: localImg, automaticDownload: true), hidden: false))
     }
 
     func patternView() throws -> LoomView {

@@ -218,8 +218,10 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         }))
 
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: nil) { [weak self] _ in
-            self?.refreshSplitLayout()
-            self?.updateTabBarVisibility()
+            guard let self else { return }
+            refreshSplitLayout()
+            updateTabBarVisibility()
+            LoomSkinHost.rebuildPresentation(in: self.context.window, navigation: self.context.bindings.rootNavigation(), host: presentationHost)
         }
         refreshSplitLayout()
         subscriptions.add(context.layoutValue.start(next: { [weak self] state in
@@ -429,7 +431,7 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         [("settings.root", settings), ("contacts.list", contacts), ("calls.recent", phoneCalls)]
     }
 
-    public var presentationHost: LoomSkinHost.SkinPresentationHost {
+    private var presentationHost: LoomSkinHost.SkinPresentationHost {
         let tabs = presentationTabs, container = tabController
         func index(_ id: String) -> Int? { tabs.first { $0.id == id }.flatMap { container.index(of: $0.tab) } }
         return (activeTab: tabs.first { $0.tab === container.current }?.id, hasTab: { index($0) != nil },

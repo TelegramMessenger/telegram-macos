@@ -1,36 +1,13 @@
 import Foundation
 import PlatformServices
 import PlatformWindows
+import PlatformTestSupport
 import XCTest
 
 final class WindowsScreensTests: XCTestCase {
-    private final class DisplaySource: WindowsDisplaySource {
-        var monitors: [WindowsMonitor]
-        private var handlers: [() -> Void] = []
-        var monitorsAtSubscription: [WindowsMonitor]?
-        var afterSnapshot: (() -> Void)?
-        var cancelledObservations = 0
-
-        init(_ monitors: [WindowsMonitor]) { self.monitors = monitors }
-
-        func currentMonitors() -> [WindowsMonitor] {
-            let snapshot = monitors
-            let change = afterSnapshot
-            afterSnapshot = nil
-            change?()
-            return snapshot
-        }
-
-        func observeDisplayChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
-            if let monitorsAtSubscription { monitors = monitorsAtSubscription }
-            handlers.append(handler)
-            return PlatformBlockObservation { [weak self] in self?.cancelledObservations += 1 }
-        }
-
-        func emitChange(_ updated: [WindowsMonitor]? = nil) {
-            if let updated { monitors = updated }
-            handlers.forEach { $0() }
-        }
+    private final class DisplaySource: StandInSource<[WindowsMonitor]>, WindowsDisplaySource {
+        func currentMonitors() -> [WindowsMonitor] { read() }
+        func observeDisplayChanges(_ handler: @escaping () -> Void) -> PlatformObservation { observe(handler) }
     }
 
     private func monitor(
@@ -74,7 +51,7 @@ final class WindowsScreensTests: XCTestCase {
 
     func testInitialLayoutIncludesChangesBeforeObservationStarts() {
         let source = DisplaySource([])
-        source.monitorsAtSubscription = [primary]
+        source.beforeObserving = { [unowned source, primary] in source.state = [primary] }
         let screens = WindowsScreens(source: source)
         XCTAssertEqual(screens.currentLayout(), WindowsDisplayLayout([primary]))
         XCTAssertEqual(screens.main?.frame.size, CGSize(width: 1920, height: 1080))
@@ -89,9 +66,9 @@ final class WindowsScreensTests: XCTestCase {
         let observation = screens.observeParameters { layouts.append(screens.currentLayout()) }
         defer { observation.cancel() }
 
-        source.monitors = [primary]
-        source.afterSnapshot = {
-            source.monitors = [primary, side]
+        source.state = [primary]
+        source.duringRead = {
+            source.state = [primary, side]
             source.emitChange()
         }
         source.emitChange()
@@ -190,9 +167,9 @@ final class WindowsScreensTests: XCTestCase {
         do {
             let screens = WindowsScreens(source: source)
             XCTAssertEqual(screens.all.count, 1)
-            XCTAssertEqual(source.cancelledObservations, 0)
+            XCTAssertEqual(source.cancelled, 0)
         }
-        XCTAssertEqual(source.cancelledObservations, 1)
+        XCTAssertEqual(source.cancelled, 1)
     }
 
     func testHandlesEmptyMonitorListAndDPIUpdate() {
@@ -228,7 +205,7 @@ final class WindowsScreensTests: XCTestCase {
         XCTAssertEqual(screens.main?.maximumPotentialExtendedDynamicRangeColorComponentValue, 10)
         var updates = 0
         let observation = screens.observeParameters { updates += 1 }
-        source.monitors = [monitor("main", 0, 0, 1920, 1080, primary: true, color: .composited(peakLuminance: 800, sdrWhiteLevel: 5000))]
+        source.state = [monitor("main", 0, 0, 1920, 1080, primary: true, color: .composited(peakLuminance: 800, sdrWhiteLevel: 5000))]
         source.emitChange()
         XCTAssertEqual(updates, 1)
         XCTAssertEqual(screens.main?.maximumPotentialExtendedDynamicRangeColorComponentValue, 2)

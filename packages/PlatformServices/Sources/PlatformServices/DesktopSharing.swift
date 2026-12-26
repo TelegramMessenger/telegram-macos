@@ -34,12 +34,7 @@ public struct DesktopShareRect: Equatable {
     }
 
     public init(_ rect: CGRect) {
-        self.init(
-            x: Double(rect.origin.x),
-            y: Double(rect.origin.y),
-            width: Double(rect.size.width),
-            height: Double(rect.size.height)
-        )
+        self.init(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height))
     }
 }
 

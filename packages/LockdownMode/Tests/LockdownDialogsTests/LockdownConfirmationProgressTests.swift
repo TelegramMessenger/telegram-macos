@@ -1,12 +1,13 @@
 import InputDataUI
 import LoomCore
 import LoomUI
+import UITestSupport
 import XCTest
 @testable import LockdownDialogs
 
 final class LockdownConfirmationProgressTests: XCTestCase {
     func testSlideWithoutAWindowLandsAtOnce() {
-        AlertsTestTheme.installIfNeeded()
+        _ = TestTheme.systemGlassOnce
         let slider = ConfirmationSlider()
         var landed = 0
         slider.slide(to: 1, duration: 0.3) { landed += 1 }
@@ -17,7 +18,7 @@ final class LockdownConfirmationProgressTests: XCTestCase {
     }
 
     func testDocumentFollowsTheDisplayedProgressEveryFrame() throws {
-        AlertsTestTheme.installIfNeeded()
+        _ = TestTheme.systemGlassOnce
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         let modal = try XCTUnwrap(LoomScreens.modal("alerts.lockdown_confirm", environment: environment, state: ["title": "Title", "information": "Information", "action": "Turn On"], native: ["session": LockdownConfirmationSession { _ in }]))
         modal.view.frame = CGRect(x: 0, y: 0, width: 400, height: 500)

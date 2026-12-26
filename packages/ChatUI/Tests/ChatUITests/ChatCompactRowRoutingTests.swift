@@ -71,9 +71,9 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(ChatCompactServiceTexts.storyMention(expIn, isIncoming: true, isLoading: false), "The story you were mentioned in\nis no longer available")
             XCTAssertEqual(ChatCompactServiceTexts.storyMention(expOut, isIncoming: false, isLoading: false), "The story where you mentioned Recipient\n is no longer available")
             XCTAssertEqual(ChatCompactServiceTexts.storyMention(expIn, isIncoming: true, isLoading: true), "Recipient mentioned you in a story")
-            XCTAssertNil(ChatLoomHistoryServiceItem.make(size, entry: cardEntry(storyMsg(mention: false, incoming: true, expired: false)), interaction: interaction, presentation: theme, anyAction: true))
+            XCTAssertNil(ChatLoomHistoryServiceItem.make(size, entry: bubbleTestEntry(storyMsg(mention: false, incoming: true, expired: false), isRead: false), interaction: interaction, presentation: theme, anyAction: true))
             for m in [inS, outS, expIn, expOut] {
-                XCTAssertNotNil(ChatLoomHistoryServiceItem.make(size, entry: cardEntry(m), interaction: interaction, presentation: theme, anyAction: true))
+                XCTAssertNotNil(ChatLoomHistoryServiceItem.make(size, entry: bubbleTestEntry(m, isRead: false), interaction: interaction, presentation: theme, anyAction: true))
             }
         }
     }

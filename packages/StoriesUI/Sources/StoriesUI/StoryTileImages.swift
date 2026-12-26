@@ -8,19 +8,14 @@ import TelegramMediaImages
 import TelegramUtils
 
 final class StorySourceLifetime {
-    private var close: (() -> Void)?
     var requests: Disposable?
     var observer: NSObjectProtocol?
-
-    init(close: @escaping () -> Void) { self.close = close }
 
     func stop() {
         requests?.dispose()
         requests = nil
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
-        close?()
-        close = nil
     }
 
     deinit { stop() }
@@ -114,29 +109,51 @@ final class StoryTileImages {
         self.avatars = avatars
     }
 
-    func update(_ rows: [(String, StoryListContextState.Item, PeerReference)]) -> [(thumbnail: Bool, duration: Double?, streamable: Bool, author: String)] {
-        var next: [String: StoryListContextState.Item] = [:]
-        var peers: [PeerId: Peer] = [:]
-        var images: [String: LoomMediaImages.Item] = [:]
-        var details: [(Bool, Double?, Bool, String)] = []
-        details.reserveCapacity(rows.count)
-        for (id, item, reference) in rows {
+    func rows(_ list: [StoryListContextState.Item], album: PeerReference? = nil, grid: (owner: PeerId, pinned: [Int32])? = nil) -> Value {
+        var next: [String: StoryListContextState.Item] = [:], peers: [PeerId: Peer] = [:], images: [String: LoomMediaImages.Item] = [:]
+        var revisions: [StoryId: [StoryListContextState.Item]] = [:], rows: [Value] = []
+        for item in list {
+            let id = StoryTiles.key(item.id.peerId, item.id.id), story = item.storyItem
+            let owner = item.peer.flatMap { $0.id == item.id.peerId ? PeerReference($0._asPeer()) : nil }
+            guard let reference = owner ?? album, album != nil || next[id] == nil else { continue }
+            if grid != nil {
+                if revisions[item.id]?.contains(item) == true { continue }
+                revisions[item.id, default: []].append(item)
+            }
             next[id] = item
             let peer = avatars == nil ? nil : item.peer?._asPeer()
             if let peer { peers[peer.id] = peer }
-            let media = item.storyItem.media._asMedia()
-            let file = media as? TelegramMediaFile
-            let image = media as? TelegramMediaImage
-            if items[id]?.storyItem != item.storyItem || images[id] != nil {
-                images[id] = StoryTiles.thumbnail(account: account, storyId: item.storyItem.id, peer: reference, image: image, file: file)
+            let media = story.media._asMedia(), file = media as? TelegramMediaFile, image = media as? TelegramMediaImage
+            if items[id]?.storyItem != story || images[id] != nil {
+                images[id] = StoryTiles.thumbnail(account: account, storyId: story.id, peer: reference, image: image, file: file)
             }
-            let supported = file != nil || image.flatMap { largestImageRepresentation($0.representations) } != nil
-            details.append((supported, file?.videoDuration, file?.isStreamable ?? false, peer?.displayTitle ?? ""))
+            let shown = file != nil || image.flatMap { largestImageRepresentation($0.representations) } != nil
+            let views = story.views.map { Value.int($0.seenCount) } ?? .null, live = Value.bool(image?.video != nil)
+            var row: LoomRecord = ["id": .string(id), "streamable": .bool(file?.isStreamable ?? false), "timestamp": .integer(story.timestamp)]
+            if let grid {
+                row["storyId"] = .integer(story.id)
+                row["art"] = .string(shown ? "storyTile:" + id : "")
+                row["seconds"] = file.map { .int(Int($0.videoDuration)) } ?? .null
+                (row["own"], row["pinned"]) = (.bool(grid.owner == item.id.peerId), .bool(grid.pinned.contains(story.id)))
+                row["audience"] = story.privacy.map { .string("\($0.base)") } ?? .null
+                (row["live"], row["seenCount"]) = (live, views)
+            } else {
+                (row["hasThumbnail"], row["duration"]) = (.bool(shown), file.map { .double($0.videoDuration) } ?? .null)
+                if let album {
+                    (row["live"], row["seenCount"]) = (live, views)
+                    row["selectable"] = .bool(item.id.peerId == album.id && story.id > 0 && !story.isPending)
+                } else {
+                    (row["peerId"], row["author"]) = (.string(String(item.id.peerId.toInt64())), .string(peer?.displayTitle ?? ""))
+                    (row["livePhoto"], row["views"]) = (live, views)
+                    row["privacyBase"] = story.privacy.map { .integer($0.base.rawValue) } ?? .null
+                }
+            }
+            rows.append(.record(row))
         }
         thumbnails.remove(items.keys.filter { next[$0] == nil })
         items = next
         thumbnails.update(images)
         avatars?.update(Array(peers.values))
-        return details
+        return .list(rows)
     }
 }

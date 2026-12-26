@@ -24,7 +24,7 @@ public class WPMediaLayout: WPLayout {
             self.parameters = ChatMediaGalleryParameters.layout(for: media, isWebpage: true, chatInteraction: chatInteraction, presentation: .make(theme: theme), automaticDownload: downloadSettings.isDownloable(parent), isIncoming: parent.isIncoming(context.account, presentation.renderType == .bubble), autoplayMedia: autoplayMedia, isChatRelated: true, isCopyProtected: !mayCopyText, isRevealed: isRevealed)
 
         } else {
-            self.parameters = ChatMediaGalleryParameters(isWebpage: true, media: self.media, automaticDownload: downloadSettings.isDownloable(parent), isRevealed: isRevealed)
+            self.parameters = ChatMediaGalleryParameters(media: self.media, automaticDownload: downloadSettings.isDownloable(parent), isRevealed: isRevealed)
         }
         
                 

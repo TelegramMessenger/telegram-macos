@@ -78,7 +78,7 @@ extension ChatHistoryMediaModeTests {
         }
 
         let info = MessageGroupInfo(stableId: 4)
-        let album = ChatHistoryEntry.groupedPhotos([msg(20, media: music, paid: true, group: info), msg(21, media: music, paid: true, group: info)].map(bubbleTestEntry), groupInfo: info)
+        let album = ChatHistoryEntry.groupedPhotos([msg(20, media: music, paid: true, group: info), msg(21, media: music, paid: true, group: info)].map { bubbleTestEntry($0) }, groupInfo: info)
         let albumRow = try XCTUnwrap(ChatCompactGroupedAudioItem.make(size, entry: album, interaction: interaction, presentation: theme))
         XCTAssertEqual(albumRow.mediaChrome?.marks?.paid?.count.attributedString.string, "6")
     }
@@ -95,7 +95,7 @@ extension ChatHistoryMediaModeTests {
                 let media = TelegramMediaPaidContent(amount: 50, extendedMedia: (0 ..< count).map { _ in paidPreview(640, 480) })
                 XCTAssertTrue(ChatCompactMediaItem.isPreview(media))
                 XCTAssertTrue(ChatCompactMediaItem.supportsPaid(media))
-                let item = try XCTUnwrap(ChatCompactMediaItem.make(CGSize(width: 460, height: 0), entry: cardEntry(paidMsg(media)), interaction: interaction, presentation: theme), name)
+                let item = try XCTUnwrap(ChatCompactMediaItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(paidMsg(media), isRead: false), interaction: interaction, presentation: theme), name)
                 _ = item.makeSize(460, oldWidth: 0)
                 let paid = try XCTUnwrap(item.paidLayout, name)
                 XCTAssertEqual(paid.previews.count, count, name)
@@ -111,7 +111,7 @@ extension ChatHistoryMediaModeTests {
             }
 
             let video = TelegramMediaPaidContent(amount: 25, extendedMedia: [paidPreview(480, 640, video: 12)])
-            let item = try XCTUnwrap(ChatCompactMediaItem.make(CGSize(width: 460, height: 0), entry: cardEntry(paidMsg(video, text: "Caption")), interaction: interaction, presentation: theme))
+            let item = try XCTUnwrap(ChatCompactMediaItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(paidMsg(video, text: "Caption"), isRead: false), interaction: interaction, presentation: theme))
             _ = item.makeSize(460, oldWidth: 0)
             XCTAssertEqual(item.paidLayout?.overlay?.unlock, true)
             XCTAssertNotNil(item.caption)
@@ -125,7 +125,7 @@ extension ChatHistoryMediaModeTests {
                                                   flags: [.Incoming], author: peer, text: "", media: [media], peers: SimpleDictionary([peer.id: peer]))
                 weak var row: ChatCompactMediaItem?
                 try autoreleasepool {
-                    let item = try XCTUnwrap(ChatCompactMediaItem.make(CGSize(width: 460, height: 0), entry: cardEntry(message), interaction: interaction, presentation: theme), name)
+                    let item = try XCTUnwrap(ChatCompactMediaItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme), name)
                     row = item
                     _ = item.makeSize(460, oldWidth: 0)
                     let parameters = use(item)

@@ -36,13 +36,13 @@ extension ChatHistoryMediaModeTests {
 
             for (game, text) in [(imgGame, ""), (bareGame, ""), (imgGame, "Lab Game"), (bareGame, "Lab Game")] {
                 let msg = gameMsg(game, text: text)
-                XCTAssertTrue(ChatCompactTextEntry.eligible(cardEntry(msg), interaction: interaction, context: context))
+                XCTAssertTrue(ChatCompactTextEntry.eligible(bubbleTestEntry(msg, isRead: false), interaction: interaction, context: context))
                 guard case let .content(c)? = ChatCompactTextEntry.webpage(msg, allowsPreview: true) else { return XCTFail("missing preview") }
                 XCTAssertNotNil(ChatWebpagePreview(c, message: msg).kind)
             }
             for game in [imgGame, bareGame, animGame] {
                 for action in [ReplyMarkupButtonAction.callback(requiresPassword: false, data: MemoryBuffer()), .openWebApp] {
-                    let item = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: cardEntry(gameMsg(game, action: action)), interaction: interaction, presentation: theme, channelCommentButton: nil))
+                    let item = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: bubbleTestEntry(gameMsg(game, action: action), isRead: false), interaction: interaction, presentation: theme, channelCommentButton: nil))
                     _ = item.makeSize(460, oldWidth: 0)
                     let preview = try XCTUnwrap(item.webpageLayout)
                     XCTAssertTrue(item.markup != nil && item.height > 0 && item.body == nil)
@@ -71,12 +71,12 @@ extension ChatHistoryMediaModeTests {
                 makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, media: [TelegramMediaDice(emoji: emoji, value: value)], peers: SimpleDictionary([peer.id: peer]))
             }
             for value in [nil, 1, 64] as [Int32?] {
-                let item = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: cardEntry(diceMsg(slotsEmoji, value)), interaction: interaction, presentation: theme))
+                let item = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(diceMsg(slotsEmoji, value), isRead: false), interaction: interaction, presentation: theme))
                 _ = item.makeSize(460, oldWidth: 0)
                 XCTAssertTrue(ChatLoomDrawnStickerPlayer.kind(of: item.media) == .slots && item.drawnStickerPlays && item.staticSticker == nil && item.geometry.content.size == CGSize(width: 128, height: 128))
             }
             let dice = diceMsg("\u{1F3B2}", 3)
-            let diceItem = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: cardEntry(dice), interaction: interaction, presentation: theme))
+            let diceItem = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(dice, isRead: false), interaction: interaction, presentation: theme))
             XCTAssertTrue(ChatLoomDrawnStickerPlayer.kind(of: diceItem.media) == .dice && diceItem.drawnStickerPlays)
             XCTAssertEqual(ChatLoomDrawnDicePlay(message: dice, played: false), .end(animated: true))
             XCTAssertEqual(ChatLoomDrawnDicePlay(message: dice, played: true), .end(animated: false))
@@ -90,7 +90,7 @@ extension ChatHistoryMediaModeTests {
         try cardContext { _, peer, interaction in
             let file = localTestFile(9_300_040, mime: "application/x-tgsticker", attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: "sticker.tgs")])
             let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, media: [file], peers: SimpleDictionary([peer.id: peer]))
-            let item = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: cardEntry(message), interaction: interaction, presentation: theme))
+            let item = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme))
             _ = item.makeSize(460, oldWidth: 0)
             let owner = ChatLoomDrawnRows(textOffset: 0); owner.rowItem = { _ in item }
             let player = ChatLoomDrawnStickerPlayer(owner: owner, key: 1)

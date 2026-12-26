@@ -243,13 +243,27 @@ def relocate(output, programs):
             set_library_folders(library, AMONG)
 
 
+def internal_library_folder(output, path, folder):
+    if folder != AMONG and not folder.startswith(AMONG + "/"):
+        return False
+    depth = len(path.parent.relative_to(output).parts)
+    for part in folder[len(AMONG):].split("/"):
+        if part == "..":
+            if depth == 0:
+                return False
+            depth -= 1
+        elif part not in ("", "."):
+            depth += 1
+    return True
+
+
 def check_package(output, programs):
     for path in sorted(output.rglob("*")):
         name = path.relative_to(output).as_posix()
         if path.is_symlink():
             sys.exit(f"{name} is a link, and a package with one can't be moved")
         for folder in library_folders(path) if path.is_file() else ():
-            if not folder.startswith(AMONG):
+            if not internal_library_folder(output, path, folder):
                 sys.exit(f"{name} looks for libraries in {folder}, which is outside the package")
     environment = {name: value for name, value in os.environ.items() if name != "LD_LIBRARY_PATH"}
     for program in programs:
@@ -580,13 +594,18 @@ def system_folder():
     return Path(os.environ["SYSTEMROOT"], "System32")
 
 
-def collect_runtime(output, architecture, swift_folders, visual_folders, system):
+def copy_swift_libraries(output, architecture, swift_folders):
     core = matching(swift_folders, "swiftCore.dll", architecture)
     if core is None:
         sys.exit(f"swiftCore.dll for {architecture} is in none of these folders: {', '.join(map(str, swift_folders)) or 'PATH is empty'}. Install the {architecture} Swift toolchain with its runtime and open a new terminal")
     for library in core.parent.glob("*.dll"):
         if executable(library)[0] == architecture:
             shutil.copy2(library, output)
+    return core
+
+
+def collect_runtime(output, architecture, swift_folders, visual_folders, system):
+    core = copy_swift_libraries(output, architecture, swift_folders)
     waiting = [path for path in sorted(output.iterdir()) if path.suffix.lower() in (".exe", ".dll")]
     present = {path.name.lower() for path in waiting}
     while waiting:

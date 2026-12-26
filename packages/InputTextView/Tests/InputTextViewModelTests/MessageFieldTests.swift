@@ -1,8 +1,6 @@
-import ColorPalette
 import Colors
 import Foundation
 import FoundationUtils
-import InAppSettings
 import InputDataUI
 import InputView
 import LoomCore
@@ -14,7 +12,7 @@ import LoomUI
 import PlatformServices
 import SharedCore
 import TelegramTheme
-import ThemeSettings
+import UITestSupport
 import XCTest
 @testable import InputTextView
 
@@ -44,9 +42,7 @@ private final class FieldEvent: LoomInputEvent {
 final class MessageFieldTests: XCTestCase {
     private static let installed: Void = {
         Hosts.prepare()
-        System.updateScaleFactor(2)
-        System.liquidGlass = false
-        telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), window: nil, animated: false)
+        TestTheme.scaledOnce
     }()
 
     private var window: PortableWindow!

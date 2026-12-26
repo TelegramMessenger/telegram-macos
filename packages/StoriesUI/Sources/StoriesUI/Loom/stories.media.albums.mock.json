@@ -1,7 +1,7 @@
 {
   "width": 400,
   "height": 40,
-  "state": {"data": {"collections": [{"id": -1, "kind": "all", "title": "", "selected": true}, {"id": 1, "kind": "album", "title": "Trips", "selected": false}, {"id": 2, "kind": "album", "title": "Pets", "selected": false}], "access": true, "albumsLimit": 16, "hasAddress": true, "ink": null}},
+  "state": {"data": {"folders": [{"id": 1, "title": "Trips"}, {"id": 2, "title": "Pets"}], "selected": -1, "access": true, "albumsLimit": 16, "hasAddress": true, "ink": null}},
   "scenarios": {
     "deleting": {"libraries": {"stories.mediaPending": {"value": {"action": "deleteAlbum", "story": null, "album": 2}}}, "actions": [{"advance": 500}]},
     "adding": {"libraries": {"stories.mediaPending": {"value": {"action": "addToAlbum", "story": null, "album": 1}}}, "actions": [{"advance": 500}]}

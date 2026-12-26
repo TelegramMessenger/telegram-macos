@@ -91,12 +91,14 @@ target_include_directories(tg_owt PRIVATE
     ${third_party_loc}/sframe/src/include
 )
 target_include_directories(tg_owt SYSTEM PUBLIC ${SYSTEM_INCLUDE_DIRS})
+target_link_libraries(tg_owt PUBLIC jpeg)
 set_source_files_properties(${libsrtp_sources} PROPERTIES
     COMPILE_DEFINITIONS "HAVE_CONFIG_H=;GCM;LIBSRTP_HAVE_CRYPTEX;PACKAGE_STRING=\"\""
     INCLUDE_DIRECTORIES "${third_party_loc}/libsrtp_config;${deps_loc}/libsrtp/third_party/libsrtp"
 )
 set_source_files_properties(${sframe_sources} PROPERTIES COMPILE_DEFINITIONS OPENSSL_1_1)
 set_source_files_properties(${libyuv_sources} PROPERTIES COMPILE_DEFINITIONS HAVE_JPEG COMPILE_OPTIONS ${contract_option})
+set_source_files_properties(${webrtc_loc}/common_video/libyuv/webrtc_libyuv.cc PROPERTIES COMPILE_DEFINITIONS HAVE_LIBYUV_JPEG)
 
 file(GLOB rnnoise_sources ${sources_loc}/rnnoise/Sources/*.c)
 add_library(rnnoise STATIC ${rnnoise_sources})

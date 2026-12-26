@@ -226,7 +226,5 @@ public func removeAnimatedUsedEmoji(_ id: MediaId, postbox: Postbox) -> Signal<V
 }
 
 public func recentUsedEmoji(postbox: Postbox) -> Signal<RecentUsedEmoji, NoError> {
-    return postbox.preferencesView(keys: [ApplicationSpecificPreferencesKeys.recentEmoji]) |> map { preferences in
-        return preferences.values[ApplicationSpecificPreferencesKeys.recentEmoji]?.get(RecentUsedEmoji.self) ?? RecentUsedEmoji.defaultSettings
-    } |> deliverOn(.concurrentDefaultQueue())
+    return postbox.observeSetting(ApplicationSpecificPreferencesKeys.recentEmoji, default: RecentUsedEmoji.defaultSettings) |> deliverOn(.concurrentDefaultQueue())
 }

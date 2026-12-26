@@ -112,7 +112,7 @@ public final class BotProfileWidgetLinkHandler {
             isLinkPromptShown = true
             let header = L.inAppLinks.confirmOpenExternalHeader, information = L.inAppLinks.confirmOpenExternalNew(url.absoluteString), action = L.inAppLinks.confirmOpenExternalOK
             func open() {
-                confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: header, information: information, action: action, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { [weak self] confirmed in
+                confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: header, information: information, action: action, blockedInformation: L.lockdown.blockedLinks) { [weak self] confirmed in
                     self?.isLinkPromptShown = false
                     if confirmed { Platform.current.workspace.open(url) }
                 }
@@ -125,7 +125,7 @@ public final class BotProfileWidgetLinkHandler {
         case let .openTelegramLink(url):
             if let rawId = telegramPeerIdLink(url) {
                 let peerId = PeerId(rawId)
-                confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { [weak self] confirmed in
+                confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { [weak self] confirmed in
                     if confirmed { self?.openPeer(peerId, peerId.namespace != Namespaces.Peer.CloudUser, nil, nil) }
                 }
                 return

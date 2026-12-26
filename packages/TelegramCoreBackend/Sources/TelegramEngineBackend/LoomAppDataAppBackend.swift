@@ -109,7 +109,6 @@ public struct LoomAppDataAppHooks {
     public typealias Lockdown = (state: Signal<LoomAppLockdown, NoError>, enable: () -> Void, disable: (LoomCall, String, String, String) -> Void, setRule: (String, String) -> Void)
     public let lockdown: Lockdown
     public let confirmSlider: (dissolve: (LoomCall, String) -> Void, slide: (LoomCall, Double, Double, String) -> Void, interacting: (LoomCall, Bool) -> Void)
-    public let passcodeMeasure: (LoomCall) -> Int
     public let modelViewer: (LoomCall, String) -> Void
     public init(theme: Signal<LoomAppTheme, NoError>, locale: Signal<LoomAppLocale, NoError>, info: @escaping () -> LoomAppInfo,
                 copy: @escaping (String, String, LoomCall) -> Void, liteModeChanged: @escaping () -> Void,
@@ -120,14 +119,13 @@ public struct LoomAppDataAppHooks {
                 passlocked: Signal<Bool, NoError> = .single(false),
                 lockdown: Lockdown = (.never(), {}, { _, _, _, _ in }, { _, _ in }),
                 confirmSlider: (dissolve: (LoomCall, String) -> Void, slide: (LoomCall, Double, Double, String) -> Void, interacting: (LoomCall, Bool) -> Void) = ({ _, _ in }, { _, _, _, _ in }, { _, _ in }),
-                passcodeMeasure: @escaping (LoomCall) -> Int = { _ in 0 },
                 modelViewer: @escaping (LoomCall, String) -> Void = { _, _ in }) {
         (self.theme, self.locale, self.info, self.copy) = (theme, locale, info, copy)
         (self.liteModeChanged, self.update, self.updateAction) = (liteModeChanged, update, updateAction)
         (self.features, self.sendKeyChanged, self.shortcuts) = (features, sendKeyChanged, shortcuts)
         (self.speech, self.speechCommand) = (speech, speechCommand)
         (self.passlocked, self.systemProxy) = (passlocked, systemProxy)
-        (self.proxy, self.skins, self.lockdown, self.confirmSlider, self.passcodeMeasure, self.modelViewer) = (proxy().map { $0 }, skins, lockdown, confirmSlider, passcodeMeasure, modelViewer)
+        (self.proxy, self.skins, self.lockdown, self.confirmSlider, self.modelViewer) = (proxy().map { $0 }, skins, lockdown, confirmSlider, modelViewer)
     }
 }
 
@@ -301,7 +299,6 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
         case .confirmDissolve(let inputEvent): hooks.confirmSlider.dissolve(call, inputEvent)
         case .confirmSlide(let inputTarget, let inputDuration, let inputEvent): hooks.confirmSlider.slide(call, inputTarget, inputDuration, inputEvent)
         case .confirmInteracting(let inputActive): hooks.confirmSlider.interacting(call, inputActive)
-        case .measurePasscode: call.send("measured", [.int(hooks.passcodeMeasure(call))])
         case .setShortcuts(let inputOverrides, let inputCustom):
             func entries(_ value: Value, _ id: String) -> [String: String] {
                 var out: [String: String] = [:]

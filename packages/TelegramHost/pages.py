@@ -332,7 +332,7 @@ def clicks(program, pages, jobs, limit):
                 path = page["click"]
                 result = results[page["id"], *path]
                 controls = result.get("controls", [])
-                if path or not controls:
+                if path or not controls or result["end"] != "opened":
                     rows.append((page["id"], " > ".join(path) or "-", answer(result)))
                 if len(path) < 2:
                     following.extend(page | {"click": path + [name]} for name in controls)

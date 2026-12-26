@@ -1,5 +1,5 @@
 {
-  "total": 368,
+  "total": 367,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -205,7 +205,7 @@
     "SettingsUI": ["AccountResetSupport", "SettingsRules", "SettingsState", "SettingsUI"],
     "SharedCore": ["LoomSignalBridge", "SharedCore", "SharedCoreExports", "TGUIKit"],
     "StarsUI": ["StarsRules", "StarsUI"],
-    "StatisticsUI": ["StatisticsCharts", "StatisticsUI"],
+    "StatisticsUI": ["StatisticsUI"],
     "StoriesUI": ["StoriesUI", "StoryContent", "StoryCreation", "StoryRules", "StoryViewerPolicy"],
     "Strings": ["ColorLiterals", "Colors", "IdentifiedEquatable", "PhoneNumbers", "Strings"],
     "Svg": ["Svg", "SvgPlayback"],

@@ -109,7 +109,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
               additional.eventLog == nil || interaction.isLogInteraction,
               data.isFakeMessage == false,
               message.restrictedText(context.contentSettings) == nil else { return false }
-        return ChatCompactContactCard.handles(message) || ChatCompactCallCard.handles(message) || ChatCompactTodoCard.handles(message, context: context)
+        return ChatCompactContactCard.handles(message) || ChatCompactCallCard.handles(message) || ChatCompactTodoCard.handles(message)
             || ChatCompactPollCard.handles(message) || ChatCompactInvoiceCard.handles(message)
             || ChatCompactGiveawayCard.handles(message) || ChatCompactGiftCodeCard.handles(message)
     }
@@ -438,7 +438,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             return ChatLoomDrawnGiveaway.draw(giveaway, origin: CGPoint(x: content.minX + shift, y: content.minY), chrome: &chrome)
         case let .ad(ad):
             if !isBubbled { chrome.families.insert(.listMode) }
-            return ChatLoomDrawnWebpage.drawAd(ad, isBubbled: isBubbled, presentation: presentation, chrome: &chrome)
+            return ChatLoomDrawnWebpage.drawAd(ad, isBubbled: isBubbled, chrome: &chrome)
         case let .adPreview(ad):
             guard let message = firstMessage else { return nil }
             if !isBubbled { chrome.families.insert(.listMode) }

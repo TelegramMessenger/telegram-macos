@@ -1,17 +1,9 @@
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class PortableCameraPreviewTests: XCTestCase {
-    private final class Surface: PlatformVideoSurface {
-        var frame: PlatformVideoFrame?
-        var fills: Bool?
-
-        func show(_ frame: PlatformVideoFrame) { self.frame = frame }
-        func clear() { frame = nil }
-        func setAspectFill(_ fill: Bool) { fills = fill }
-    }
-
     private final class Camera {
         var opened = 0
         var closed = 0
@@ -40,12 +32,12 @@ final class PortableCameraPreviewTests: XCTestCase {
     private let previous = Platform.current
     private let devices = HeadlessCaptureDevices()
     private let camera = Camera()
-    private var surfaces: [Surface] = []
+    private var surfaces: [StandInScreen] = []
 
     override func setUp() {
         devices.cameras = [HeadlessMicrophoneInput(uniqueID: "front")]
         Platform.makeCameraSurface = { [unowned self] in
-            self.surfaces.append(Surface())
+            self.surfaces.append(StandInScreen())
             return self.surfaces[self.surfaces.count - 1]
         }
         install(HeadlessCapturePermissions(statuses: [.video: .granted]))
@@ -62,9 +54,9 @@ final class PortableCameraPreviewTests: XCTestCase {
         }))
     }
 
-    private func makePreview(mirrored: Bool? = true, fills: Bool = true) throws -> (PlatformCameraPreview, Surface) {
+    private func makePreview(mirrored: Bool? = true, fills: Bool = true) throws -> (PlatformCameraPreview, StandInScreen) {
         let preview = try XCTUnwrap(devices.cameraPreview(uniqueID: "front", mirrored: mirrored, fills: fills))
-        return (preview, try XCTUnwrap(preview.layer as? Surface))
+        return (preview, try XCTUnwrap(preview.layer as? StandInScreen))
     }
 
     private func frame(_ planes: [UInt8] = [1, 2, 3, 4, 5, 6, 7, 8, 21, 22, 31, 32]) throws -> PlatformVideoFrame {

@@ -62,18 +62,18 @@ public final class LoomThemeThumbnails: LoomImageSource {
         let restyled = presentation.colors != self.presentation.colors || presentation.bubbled != self.presentation.bubbled
         self.presentation = presentation
         for (key, source) in themes {
-            let previous = self.themes[key]
-            self.themes[key] = source
-            if previous == source && !restyled { continue }
-            loads[key]?.values.forEach(start)
+            if self.themes.updateValue(source, forKey: key) != source || restyled { loads[key]?.values.forEach(start) }
         }
     }
 
     public func hasThumbnail(_ key: String) -> Bool {
-        guard let source = themes[key] else { return false }
+        themes[key].flatMap(cachedImage) != nil
+    }
+
+    private func cachedImage(_ source: ThemeSource) -> LoomPixelImage? {
         var image: LoomPixelImage?
         _ = cachedThemeThumb(source: source, bubbled: bubbled, thumbSource: thumbSource).start(next: { image = $0?.image })
-        return image != nil
+        return image
     }
 
     public func installSource(_ key: String) -> InstallThemeSource? {
@@ -82,17 +82,13 @@ public final class LoomThemeThumbnails: LoomImageSource {
     }
 
     func palettes(_ sources: [(key: String, source: ThemeSource)]) -> Value {
-        var values: [String: Value] = [:]
-        for (key, _) in sources {
-            if let palette = installSource(key)?.thumbnailPalette {
-                values[key] = themeThumbnailPalette(palette)
-            }
-        }
-        return .record(values)
+        .record(Dictionary(uniqueKeysWithValues: Set(sources.map(\.key)).compactMap { key in
+            installSource(key)?.thumbnailPalette.map { (key, themeThumbnailPalette($0)) }
+        }))
     }
 
     private static func owns(_ name: String) -> Bool {
-        name.hasPrefix(prefix) && !name.dropFirst(prefix.count).contains(":")
+        name.hasPrefix(prefix) && !name.hasPrefix(prefix + "Icon_") && !name.dropFirst(prefix.count).contains(":")
     }
 
     public func handles(_ name: String) -> Bool {
@@ -125,18 +121,11 @@ public final class LoomThemeThumbnails: LoomImageSource {
     private func start(_ load: Load) {
         guard let source = themes[load.key] else {
             load.disposable.set(nil)
-            load.update(nil, false)
-            return
+            return load.update(nil, false)
         }
-        let bubbled = self.bubbled
-        let thumbSource = self.thumbSource
-        let cloud: Bool = switch source {
-        case .local: false
-        case .cloud: true
-        }
-        var cached: LoomPixelImage?
-        _ = cachedThemeThumb(source: source, bubbled: bubbled, thumbSource: thumbSource).start(next: { cached = $0?.image })
-        if let cached = cached {
+        let (bubbled, thumbSource) = (self.bubbled, self.thumbSource)
+        let cloud = if case .cloud = source { true } else { false }
+        if let cached = cachedImage(source) {
             load.hasImage = true
             load.update(cached, false)
         }

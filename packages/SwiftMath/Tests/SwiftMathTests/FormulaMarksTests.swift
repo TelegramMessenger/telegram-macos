@@ -69,7 +69,8 @@ final class FormulaMarksTests: XCTestCase {
         weak var lastVariable: MTMathAtom?
         let line: MTMathListDisplay
         do {
-            let list = try XCTUnwrap(MTMathListBuilder.buildForAuthoring(fromString: "1+xy")?.finalized)
+            let list = try XCTUnwrap(MTMathListBuilder.buildForAuthoring(fromString: "1+xy"))
+            list.finalize()
             digit = list.atoms.first
             lastVariable = list.atoms.last
             line = try XCTUnwrap(MTTypesetter.createLineForMathList(list, font: font, style: .display, cramped: false))
@@ -80,6 +81,14 @@ final class FormulaMarksTests: XCTestCase {
         let runs = line.subDisplays.compactMap { $0 as? MTCTLineDisplay }
         XCTAssertEqual(runs.map(\.text), ["1", "+", "𝑥𝑦"])
         XCTAssertEqual(runs.map(\.range), [NSMakeRange(0, 1), NSMakeRange(1, 1), NSMakeRange(2, 2)])
+    }
+
+    func testRadicalDegreeKeepsSourceRangesAfterCombiningDigits() throws {
+        let font = try XCTUnwrap(MTFont(fonts: FakeFormulaFonts(), size: 20))
+        let list = try XCTUnwrap(MTMathListBuilder.buildForAuthoring(fromString: #"\sqrt[12+3]{x}"#))
+        let line = MTTypesetter.createLineForMathList(list, font: font, style: .display)
+        let radical = try XCTUnwrap(line?.subDisplays.first as? MTRadicalDisplay)
+        XCTAssertEqual(radical.degree?.subDisplays.map(\.range), [NSMakeRange(0, 2), NSMakeRange(2, 1), NSMakeRange(3, 1)])
     }
 
     func testScriptsUseTheSmallerSizeAtTheRightEdge() throws {

@@ -46,12 +46,11 @@ extension LoomAppDataAccountHooks {
         presentStickers = { files, call in if let stickers = call.ownerScreen?.stickerFiles { files.forEach { stickers.register($0) } } }
         stickerFile = { $1.ownerScreen?.stickerFiles.file($0) }
         forumTopics = { chatListViewForLocation(chatListLocation: .forum(peerId: $1), location: .Initial(100, nil), filter: nil, account: $0) |> map { $0.list } }
-        hostObject = { $1.ownerScreen?.hostObject($0) ?? $1.ownerScreen?.host() }
+        hostObject = { $1.ownerScreen?.hostObject($0) ?? $1.host() }
         joinRequests = { $0.host() }
         secretText = { ($1.origin as? LoomView)?.secretField($0).text ?? "" }
         pendingUpgrade = { [weak context] signal in context.map { pendingToast(signal, for: $0.hostWindow) } ?? signal }
         pending = { [weak context] signal, call in (call.hostWindow ?? context?.hostWindow).map { pendingToast(signal, for: $0, shouldPresent: { !call.isCancelled }) } ?? signal }
-        moreChannelMembers = { [weak context] id, call in if let context, let h = (call.ownerScreen?.hostObject("peers.channelMembers.ctrl") as Atomic<PeerChannelMemberCategoryControl?>?)?.with({ $0 }) { context.peerChannelMemberCategoriesContextsManager.loadMore(peerId: id, control: h) } }
         openPrivacyLimited = { [weak context] id, ids, forbidden in if let context { LoomScreens.open("invite.privacyLimited", context: context, state: ["peerId": .int(Int(id.toInt64())), "ids": .list(ids.map { .int(Int($0.toInt64())) })], native: ["forbidden": forbidden], presentation: .modal) } }
         requestPassword = { [weak context] title, desc, call, check in
             guard let context else { return }

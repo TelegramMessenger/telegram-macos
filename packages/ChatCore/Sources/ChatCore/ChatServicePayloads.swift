@@ -234,7 +234,7 @@ public enum ChatServicePayloads {
         public let text: String
         public let image: TelegramMediaImage
         public let isIncoming: Bool
-        public init(from _: PeerId, to _: PeerId, text: String, isIncoming: Bool, image: TelegramMediaImage) {
+        public init(text: String, isIncoming: Bool, image: TelegramMediaImage) {
             self.text = text
             self.isIncoming = isIncoming
             self.image = image
@@ -318,7 +318,7 @@ public enum ChatServicePayloads {
         public let wallpaper: Wallpaper
         public let isIncoming: Bool
         public let installed: TelegramWallpaper?
-        public init(wallpaper: Wallpaper, peerId _: PeerId, isIncoming: Bool, forBoth _: Bool, installed: TelegramWallpaper?) {
+        public init(wallpaper: Wallpaper, isIncoming: Bool, installed: TelegramWallpaper?) {
             self.wallpaper = wallpaper
             self.isIncoming = isIncoming
             self.installed = installed

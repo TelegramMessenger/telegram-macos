@@ -9,6 +9,7 @@ import PeerInfoUI
 import PlatformServices
 import Postbox
 import StarsUI
+@testable import SettingsUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -58,15 +59,11 @@ final class PortableActionWiringTests: WiringTestCase {
         deniedDisposable.dispose()
         XCTAssertEqual(denied, .denied)
 
-        var hookStatus: String?
-        let hookDone = expectation(description: "Hook notification authorization")
-        let hookDisposable = (context.hooks.notificationAuthorization |> take(1) |> deliverOnMainQueue).start(next: {
-            hookStatus = $0
-            hookDone.fulfill()
-        })
-        wait(for: [hookDone], timeout: 5)
-        hookDisposable.dispose()
-        XCTAssertEqual(hookStatus, "denied")
+        var shown: NotificationAuthorizationStatus?
+        let page = try XCTUnwrap(NotificationPage(LoomScreenArguments(account: context)))
+        let showing = (page.authorization |> deliverOnMainQueue).start(next: { shown = $0 })
+        waitUntil("The page of notifications learns the status") { shown == .denied }
+        showing.dispose()
 
         notifications.status = .unsupported
         var fallback: NotificationAuthorizationStatus?

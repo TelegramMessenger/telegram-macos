@@ -18,7 +18,7 @@ extension ChatLoomDrawnWebpage {
         CGRect(origin: CGPoint(x: content.minX, y: content.minY + ChatHistoryMetrics.defaultContentInnerInset), size: card.webpageSize)
     }
 
-    public static func drawAd(_ card: ChatCompactAdCard, isBubbled: Bool, presentation _: TelegramPresentationTheme, chrome: inout ChatLoomDrawnChrome) -> ChatLoomTextBubble? {
+    public static func drawAd(_ card: ChatCompactAdCard, isBubbled: Bool, chrome: inout ChatLoomDrawnChrome) -> ChatLoomTextBubble? {
         let frame = adFrame(card, content: chrome.content)
         guard ChatLoomDrawnChrome.valid(frame) else { return nil }
         let activity = card.source.activity

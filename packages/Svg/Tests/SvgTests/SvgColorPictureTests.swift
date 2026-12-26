@@ -32,6 +32,8 @@ final class SvgColorPictureTests: SvgPixelTestCase {
         try check(##"<rect x="50%" y="25%" width="50%" height="50%"/>"##, ["......", "...KKK", "...KKK", "......"])
         try check(##"<rect x="5" width="-4" height="4"/><rect y="4" width="6" height="-4"/><circle r="-9"/><ellipse rx="-9" ry="-9"/><ellipse rx="0" ry="9"/>"##, [String](repeating: "......", count: 4))
         try check(##"<ellipse cx="3" cy="2" rx="9" fill="blue"/><rect width="2" height="4" rx="-1" fill="red"/>"##, [String](repeating: "RRBBBB", count: 4))
+        try check(##"<circle cx="3" cy="2" rx="9" ry="9" fill="red"/><ellipse cx="3" cy="2" r="9" fill="blue"/>"##, [String](repeating: "......", count: 4))
+        try check(##"<circle cx="3" cy="2" r="9" rx="0" ry="0" fill="blue"/><ellipse cx="3" cy="2" rx="0" ry="9" r="9" fill="red"/>"##, [String](repeating: "BBBBBB", count: 4))
         for path in ["M3 4C3 9 3 9 3 2T6 2V4z", "M3 4Q3 9 3 2S6 2 6 2V4z"] { try check("<path d=\"\(path)\"/>", ["......", "......", "...KKK", "...KKK"]) }
     }
 

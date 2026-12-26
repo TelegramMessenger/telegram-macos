@@ -18,7 +18,7 @@ import markdown from "telegram:markdown"
 import sizes from "telegram:sizes"
 
 state peerId = ""
-state data = ["ready": false, "headerAppearance": 0, "peer": "", "avatar": "", "title": "", "cleared": false, "hasStats": false, "total": 0, "allTotal": 0, "device": 0, "categories": [], "limit": 0, "keep": ["privateChats": 2147483647, "groups": 2147483647, "channels": 2147483647, "stories": 2147483647], "exceptions": [], "segments": false, "tabs": [], "editing": false, "selecting": false, "selectedBytes": -1, "hasMessages": false, "hasPeers": false] from storageUsageScreen.state()
+state data = ["ready": false, "headerAppearance": 0, "peer": "", "avatar": "", "title": "", "cleared": false, "hasStats": false, "total": 0, "allTotal": 0, "device": 0, "categories": [], "limit": 0, "keep": ["privateChats": 2147483647, "groups": 2147483647, "channels": 2147483647, "stories": 2147483647], "exceptions": [], "tabs": [], "editing": false, "selecting": false, "selectedBytes": -1, "hasMessages": false, "hasPeers": false] from storageUsageScreen.state()
 state viewport = 0
 state width = 0
 state menuCategory = ""
@@ -363,7 +363,7 @@ ZStack(alignment: .bottom) {
                         Footer(text: l10n("StorageUsage.KeepMedia.Description1"))
                     }
                 }
-                if data.segments {
+                if count(data.tabs ?? []) > 0 {
                     VStack(spacing: 0, alignment: .center) {
                         ChatsAndMediaPane(tabs: data.tabs ?? [], height: max(1, viewport - 64), width: width)
                     }.frame(height: max(1, viewport - 64)).fillWidth().accessibility(l10n("VoiceOver.StorageUsage.ChatsAndMedia"), role: "groupWithChildren").id("segments")

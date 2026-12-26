@@ -59,11 +59,7 @@ public final class PlatformStatusItemMenu {
 
     public var item: PlatformStatusItem? { slot.item }
 
-    public convenience init(_ make: @escaping () -> PlatformStatusMenu?) {
-        self.init(slot: PlatformStatusItemSlot(), make)
-    }
-
-    init(slot: PlatformStatusItemSlot, _ make: @escaping () -> PlatformStatusMenu?) {
+    public init(slot: PlatformStatusItemSlot = PlatformStatusItemSlot(), _ make: @escaping () -> PlatformStatusMenu?) {
         self.slot = slot
         self.make = make
     }

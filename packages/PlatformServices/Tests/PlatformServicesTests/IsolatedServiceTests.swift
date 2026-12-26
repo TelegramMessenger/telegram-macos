@@ -1,16 +1,10 @@
 import IsolatedServiceFixtures
+import PlatformTestSupport
 import XCTest
 @testable import PlatformServices
 
 final class IsolatedServiceTests: XCTestCase {
     private typealias Outcome = Result<Data, IsolatedServiceError>
-
-    private final class Outcomes {
-        private let lock = NSLock()
-        private var values: [Outcome] = []
-        func add(_ outcome: Outcome) { lock.withLock { values.append(outcome) } }
-        var all: [Outcome] { lock.withLock { values } }
-    }
 
     private final class Refusing: IsolatedBackend {
         func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
@@ -20,10 +14,10 @@ final class IsolatedServiceTests: XCTestCase {
 
     private func outcome(_ service: IsolatedService, _ operation: IsolatedOperationID = .echo, _ payload: Data = Data([1]),
                          timeout: TimeInterval = 5) -> Outcome? {
-        let outcomes = Outcomes(), done = expectation(description: "completed")
+        let outcomes = Locked<[Outcome]>([]), done = expectation(description: "completed")
         service.submit(operation, payload: payload, timeout: timeout) { outcomes.add($0); done.fulfill() }
         wait(for: [done], timeout: 10)
-        return outcomes.all.first
+        return outcomes.value.first
     }
 
     func testAHelperFindsItsFilesUnderTheNamesOfBothBuildSystems() throws {
@@ -128,14 +122,14 @@ final class IsolatedServiceTests: XCTestCase {
     }
 
     func testDroppingTheServiceFailsWhatIsPending() {
-        let helpers = HeadlessIsolatedHelpers(), outcomes = Outcomes(), done = expectation(description: "completed")
+        let helpers = HeadlessIsolatedHelpers(), outcomes = Locked<[Outcome]>([]), done = expectation(description: "completed")
         helpers.handle("fixture") { _, _ in }
         var service: IsolatedService? = IsolatedTransport(helper: .fixture, backend: helpers)
         done.expectedFulfillmentCount = 2
         for _ in 0..<2 { service?.submit(.echo, payload: Data([1]), timeout: 1) { outcomes.add($0); done.fulfill() } }
         service = nil
         wait(for: [done], timeout: 10)
-        XCTAssertEqual(outcomes.all, [.failure(.unavailable), .failure(.unavailable)])
+        XCTAssertEqual(outcomes.value, [.failure(.unavailable), .failure(.unavailable)])
     }
 
     func testRacingRepliesCancelsTimeoutsAndCrashesCompleteEachRequestOnce() {
@@ -157,7 +151,7 @@ final class IsolatedServiceTests: XCTestCase {
             }
         }
         let transport = IsolatedTransport(helper: helper, backend: helpers, limits: limits)
-        let count = 400, outcomes = (0..<count).map { _ in Outcomes() }, done = expectation(description: "completed")
+        let count = 400, outcomes = (0..<count).map { _ in Locked<[Outcome]>([]) }, done = expectation(description: "completed")
         done.expectedFulfillmentCount = count
         done.assertForOverFulfill = true
         DispatchQueue.concurrentPerform(iterations: count) { index in
@@ -168,8 +162,8 @@ final class IsolatedServiceTests: XCTestCase {
         wait(for: [done], timeout: 60)
         XCTAssertTrue(transport.usage == (0, 0))
         for (index, outcome) in outcomes.enumerated() {
-            XCTAssertEqual(outcome.all.count, 1)
-            if case let .success(reply)? = outcome.all.first { XCTAssertEqual(reply, Data([UInt8(index % 251), UInt8(index / 251)])) }
+            XCTAssertEqual(outcome.value.count, 1)
+            if case let .success(reply)? = outcome.value.first { XCTAssertEqual(reply, Data([UInt8(index % 251), UInt8(index / 251)])) }
         }
         let received = helpers.receivedPayloads(of: "fixture")
         XCTAssertEqual(Set(received).count, received.count)

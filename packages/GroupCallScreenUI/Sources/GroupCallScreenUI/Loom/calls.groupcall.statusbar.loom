@@ -1,6 +1,7 @@
 meta background = "clear"
 meta acceptsFocus = false
 
+state steady = false
 state sharing = nil
 state pulseTimer = nil
 state pulseIndex = 0
@@ -26,7 +27,9 @@ on updateSharing(screen, camera, blocked) {
     let active = screen || camera
     if active != sharing {
         sharing = active
-        if active {
+        if active && steady {
+            emit("statusIconFrame", frameCount - 1)
+        } else if active {
             emit("prepareStatusIcon")
             pulseIndex = 0
             pulseTimer = every(0.125) {
@@ -34,7 +37,7 @@ on updateSharing(screen, camera, blocked) {
                 pulseIndex = (pulseIndex + 1) % (2 * frameCount)
             }
         } else {
-            pulseTimer.cancel()
+            if pulseTimer != nil { pulseTimer.cancel() }
             pulseTimer = nil
             emit("restoreStatusIcon")
         }

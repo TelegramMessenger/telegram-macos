@@ -11,10 +11,6 @@ final class HTMLDemoChatListRowItem: ChatListRowItem {
         super.init(initialSize, context: context, stableId: stableId, mode: .chat, messages: HTMLDemoChatListRowItem.previewMessages(chat), index: nil, readState: nil, pinnedType: .none, renderedPeer: EngineRenderedPeer(peer: EnginePeer(chat.peer)))
     }
 
-    override var hasRevealState: Bool {
-        return false
-    }
-
     override var hasCustomMenu: Bool {
         return true
     }

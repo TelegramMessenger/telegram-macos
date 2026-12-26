@@ -186,7 +186,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
             }
         case "address":
             guard let address = target.asString, let url = URL(string: explicitUrl(address)) else { return }
-            confirmLockdownCategory(for: window ?? context.hostWindow, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { [weak self] confirmed in
+            confirmLockdownCategory(for: window ?? context.hostWindow, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { [weak self] confirmed in
                 if confirmed { self?.webView.load(PlatformWebRequest(url)) }
             }
         default: break
@@ -215,7 +215,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
     }
 
     private func confirmLink(_ url: String, in window: PageWindow, completion: @escaping (Bool) -> Void) {
-        confirmLockdownCategory(for: window, category: .links, title: L.website.controllerOpenLinkTitle, information: url, action: L.website.controllerOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true, completion: completion)
+        confirmLockdownCategory(for: window, category: .links, title: L.website.controllerOpenLinkTitle, information: url, action: L.website.controllerOpenLink, blockedInformation: L.lockdown.blockedLinks, completion: completion)
     }
 
     private func pageChanged() {

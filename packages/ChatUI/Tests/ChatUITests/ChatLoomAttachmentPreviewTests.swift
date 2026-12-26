@@ -128,6 +128,9 @@ extension ChatHistoryMediaModeTests {
                     XCTAssertEqual(preview.view.rect(of: try XCTUnwrap(preview.view.element(id: "mediaPreviewWave"))).width, 120)
                 }
             }
+            let untagged = file(98_726, "audio/wav", [.Audio(isVoice: false, duration: 5, title: "", performer: "", waveform: nil), .FileName(fileName: "tune.wav")])
+            preview.update(media: untagged, size: CGSize(width: 280, height: 40), parameters: ChatMediaLayoutParameters(presentation: .Empty, media: untagged, automaticDownload: false))
+            XCTAssertEqual(preview.view.element(id: "mediaPreviewTitle")?.style.text, "tune.wav")
         }
     }
 }
