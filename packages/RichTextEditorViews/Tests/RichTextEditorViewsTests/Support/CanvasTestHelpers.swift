@@ -70,12 +70,16 @@ func undoManager(_ canvas: DocumentCanvasSession) -> UndoManager {
     return manager
 }
 
+func edit(_ manager: UndoManager, _ body: () -> Void) {
+    manager.beginUndoGrouping()
+    body()
+    manager.endUndoGrouping()
+}
+
 @available(macOS 12, *)
 func withUndo(_ v: DocumentCanvasSession, _ body: () -> Void) -> UndoManager {
     let u = undoManager(v)
-    u.beginUndoGrouping()
-    body()
-    u.endUndoGrouping()
+    edit(u, body)
     u.groupsByEvent = true
     return u
 }

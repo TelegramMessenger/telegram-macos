@@ -96,9 +96,7 @@ final class DocumentReplayTests: DrawnEditorTestCase {
             canvas.view.insertText("漢字", replacementRange: NSRange(location: NSNotFound, length: 0))
             manager.endUndoGrouping()
             canvas.breakUndoCoalescing()
-            manager.beginUndoGrouping()
-            canvas.commitText("!")
-            manager.endUndoGrouping()
+            edit(manager) { canvas.commitText("!") }
             let texts = { canvas.accessibilityTextMap.text.components(separatedBy: "\n")[2] }
             XCTAssertEqual(texts(), "漢字!Line 2")
             for (command, expected) in [("undo:", "漢字Line 2"), ("undo:", "Line 2"), ("redo:", "漢字Line 2"), ("redo:", "漢字!Line 2")] {

@@ -42,12 +42,6 @@ final class CanvasMediaReconciliationTests: AppKitTestCase {
         return canvas
     }
 
-    private func edit(_ manager: UndoManager, _ body: () -> Void) {
-        manager.beginUndoGrouping()
-        body()
-        manager.endUndoGrouping()
-    }
-
     private func single(_ id: String = "a", kind: RichTextEditorViews.MediaKind = .image, spoiler: Bool = false) -> CanvasModelBlock {
         .media(MediaBlock(id: BlockID("single"), kind: kind, mediaID: id, spoiler: spoiler))
     }

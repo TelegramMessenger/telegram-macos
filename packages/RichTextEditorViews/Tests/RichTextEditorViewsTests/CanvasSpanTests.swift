@@ -42,16 +42,12 @@ final class CanvasSpanTests: AppKitTestCase {
         }
 
         view.moveCaretToEnd()
-        manager.beginUndoGrouping()
-        view.commitText("🚉 more")
-        manager.endUndoGrouping()
+        edit(manager) { view.commitText("🚉 more") }
         try checkSpans()
         XCTAssertEqual(view.head, view.documentSize - 1)
 
         view.selectedGlobalRange = (view.head - 5, view.head)
-        manager.beginUndoGrouping()
-        view.commitText("!")
-        manager.endUndoGrouping()
+        edit(manager) { view.commitText("!") }
         try checkSpans()
         manager.undo()
         try checkSpans()
@@ -59,9 +55,7 @@ final class CanvasSpanTests: AppKitTestCase {
         try checkSpans()
 
         view.setCaret(global: view.boxes[1].textStart)
-        manager.beginUndoGrouping()
-        view.commitText("earlier")
-        manager.endUndoGrouping()
+        edit(manager) { view.commitText("earlier") }
         try checkSpans()
     }
 

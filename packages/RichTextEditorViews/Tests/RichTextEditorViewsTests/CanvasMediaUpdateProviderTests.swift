@@ -37,9 +37,7 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
         let slider = try XCTUnwrap(hosted.view as? Slider)
         slider.currentPage = 1
         let manager = undoManager(canvas)
-        manager.beginUndoGrouping()
-        canvas.addMediaToGroup(groupID: BlockID("group"), mediaIDs: ["c"])
-        manager.endUndoGrouping()
+        edit(manager) { canvas.addMediaToGroup(groupID: BlockID("group"), mediaIDs: ["c"]) }
         layout(canvas)
         XCTAssertEqual(slider.mediaIDs, ["a", "b", "c"])
         manager.undo()
@@ -48,9 +46,7 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
         manager.redo()
         layout(canvas)
         XCTAssertEqual(slider.mediaIDs, ["a", "b", "c"])
-        manager.beginUndoGrouping()
-        canvas.replaceGroupMedia(groupID: "group", index: 0, newMediaID: "d")
-        manager.endUndoGrouping()
+        edit(manager) { canvas.replaceGroupMedia(groupID: "group", index: 0, newMediaID: "d") }
         layout(canvas)
         XCTAssertEqual(slider.mediaIDs, ["d", "b", "c"])
         XCTAssertEqual(slider.currentPage, 1)
@@ -76,9 +72,7 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
         seed(canvas)
         let slider = try XCTUnwrap(canvas.mediaGroupTileViews["group#slider"]?.view as? Slider)
         let manager = undoManager(canvas)
-        manager.beginUndoGrouping()
-        canvas.setMediaSpoiler(blockID: BlockID("group"), tileIndex: 1, spoiler: true)
-        manager.endUndoGrouping()
+        edit(manager) { canvas.setMediaSpoiler(blockID: BlockID("group"), tileIndex: 1, spoiler: true) }
         layout(canvas)
         XCTAssertEqual(slider.spoilers, [false, true])
         manager.undo()

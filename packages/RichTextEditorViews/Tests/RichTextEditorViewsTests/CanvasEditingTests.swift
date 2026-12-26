@@ -28,9 +28,7 @@ final class CanvasEditingTests: AppKitTestCase {
             let start = view.boxes[1].textStart + offset
             view.setCaret(global: start)
             view.toggleBold()
-            manager.beginUndoGrouping()
-            view.view.insertText("é", replacementRange: NSRange(location: NSNotFound, length: 0))
-            manager.endUndoGrouping()
+            edit(manager) { view.view.insertText("é", replacementRange: NSRange(location: NSNotFound, length: 0)) }
 
             let paragraph = try XCTUnwrap(view.boxes[1] as? BlockBox).currentParagraph()
             XCTAssertEqual(paragraph.text, ("A😀" as NSString).replacingCharacters(in: NSRange(location: offset, length: 0), with: "é"))
@@ -51,16 +49,12 @@ final class CanvasEditingTests: AppKitTestCase {
         let start = view.head
         let original = view.currentModelBlocks()
 
-        manager.beginUndoGrouping()
-        view.commitText("a")
-        manager.endUndoGrouping()
+        edit(manager) { view.commitText("a") }
         view.commitText("b")
         view.commitText("c")
         let typed = view.currentModelBlocks()
         XCTAssertEqual(view.head, start + 3)
-        manager.beginUndoGrouping()
-        view.performDeleteBackward()
-        manager.endUndoGrouping()
+        edit(manager) { view.performDeleteBackward() }
         view.performDeleteBackward()
         let deleted = view.currentModelBlocks()
         XCTAssertEqual(view.head, start + 1)
