@@ -3,8 +3,6 @@ import ChatModeTypes
 import FeatureNavigation
 import InputDataUI
 import Foundation
-import LoomCore
-import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
