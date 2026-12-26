@@ -572,7 +572,7 @@ component StarsSubscriptionPrice(amount) {
     }
 }
 component StarsTxCaption(caption, x, y) {
-    Text(spans: caption.spans)
+    Text(spans: caption.spans).font(size: caption.spans[0].size ?? 13)
         .padding(h: 2, v: 3).frame(width: caption.width + 4, height: caption.height + 6)
         .margin(leading: x - 2, top: y - 3)
 }
