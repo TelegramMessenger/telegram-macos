@@ -226,10 +226,10 @@ test "Linked community without a divider matches the Swift fixture" {
 }
 
 test "Header action priorities preserve call and video dispatch after moving video into More" {
-    set(headerPresentation: ["actionLimit": 4, "actionOrder": ["messageUser", "mute", "voiceCall", "giftUser"], "actionInset": 20, "actionGap": 11, "actionHeight": 57],
-        rows: [["id": 1, "media": "peerinfo-row:1", "height": 282]], header: [
-            "media": "peerinfo-row:1", "height": 282, "width": 431, "blockWidth": 431, "scale": 2,
-            "top": 0, "profile": true, "actionsY": 185,
+    set(headerPresentation: ["actionLimit": 4, "actionOrder": ["messageUser", "mute", "voiceCall", "giftUser"], "actionInset": 18, "actionGap": 10, "actionHeight": 52],
+        rows: [["id": 1, "media": "peerinfo-row:1", "height": 236]], header: [
+            "media": "peerinfo-row:1", "height": 236, "width": 392, "blockWidth": 392, "scale": 2,
+            "top": 0, "profile": true, "actionsY": 168,
             "actions": ["columnWidth": 74, "inset": 1, "h": 78, "ink": "text", "accent": "accent", "buttons": [
                 ["action": "messageUser", "label": "Message", "animation": "menu_show_message", "icon": "icon.profile_message", "subItems": []],
                 ["action": "voiceCall", "label": "Call", "animation": "menu_call", "icon": "icon.profile_call", "subItems": []],
@@ -240,10 +240,11 @@ test "Header action priorities preserve call and video dispatch after moving vid
                 ]]
             ]]
         ])
-    expect(element("peerHeader:action:0:menu_show_message").frame.x == 20)
-    expect(element("peerHeader:action:1:menu_mute").frame.x == 120)
-    expect(element("peerHeader:action:2:menu_call").frame.width == 89)
-    expect(element("peerHeader:action:3:menu_plus").frame.x == 320)
+    expect(element("peerHeader:action:0:menu_show_message").frame.x == 18)
+    expect(element("peerHeader:action:1:menu_mute").frame.x == 109.5)
+    expect(element("peerHeader:action:2:menu_call").frame.width == 81.5)
+    expect(element("peerHeader:action:3:menu_plus").frame.x == 292.5)
+    expect(element("peerHeader:action:3:menu_plus").frame.x + element("peerHeader:action:3:menu_plus").frame.width == 392 - 18)
     tap("peerHeader:action:1:menu_mute")
     expectCall("ui.request", args: [["headerTap", 3]], count: 1)
     tap("peerHeader:action:2:menu_call")
@@ -1422,16 +1423,16 @@ test "Profile action buttons resolve their final skin layout on the very first f
                 ]]
             ]]
         ])
-    expect(element("peerHeader:action:0:menu_message").frame.x == (call("stackedField", [["profileStyle": true]]) ? 20 : 66))
-    expect(element("peerHeader:action:0:menu_message").frame.width == (call("stackedField", [["profileStyle": true]]) ? 89 : 74))
+    expect(element("peerHeader:action:0:menu_message").frame.x == (call("stackedField", [["profileStyle": true]]) ? 18 : 66))
+    expect(element("peerHeader:action:0:menu_message").frame.width == (call("stackedField", [["profileStyle": true]]) ? 91.25 : 74))
 }
 
 
 test "Channel owner actions retain desktop priority and dispatch Manage at the layer width" {
-    set(headerPresentation: ["actionLimit": 4, "actionOrder": ["setAccountPhoto", "messageUser", "joinChannel", "mute", "addStory", "editInfo", "voiceCall", "discussion", "manage", "liveStream", "channelVoiceChat", "basicVoiceChat", "giftUser", "giftChannel", "report", "leave"], "actionInset": 20, "actionGap": 11, "actionHeight": 57],
-        rows: [["id": 1, "media": "peerinfo-row:1", "height": 260]], header: [
-            "media": "peerinfo-row:1", "height": 260, "width": 431, "blockWidth": 431, "scale": 2,
-            "top": 0, "profile": true, "actionsY": 185,
+    set(headerPresentation: ["actionLimit": 4, "actionOrder": ["setAccountPhoto", "messageUser", "joinChannel", "mute", "addStory", "editInfo", "voiceCall", "discussion", "manage", "liveStream", "channelVoiceChat", "basicVoiceChat", "giftUser", "giftChannel", "report", "leave"], "actionInset": 18, "actionGap": 10, "actionHeight": 52],
+        rows: [["id": 1, "media": "peerinfo-row:1", "height": 236]], header: [
+            "media": "peerinfo-row:1", "height": 236, "width": 392, "blockWidth": 392, "scale": 2,
+            "top": 0, "profile": true, "actionsY": 168,
             "actions": ["columnWidth": 74, "inset": 1, "h": 78, "ink": "text", "accent": "accent", "buttons": [
                 ["action": "mute", "label": "Unmute", "animation": "menu_unmuted", "icon": "icon.profile_mute", "subItems": []],
                 ["action": "addStory", "label": "Add Story", "animation": "menu_add_story", "icon": "icon.storyViewers", "subItems": []],
@@ -1442,10 +1443,10 @@ test "Channel owner actions retain desktop priority and dispatch Manage at the l
                 ]]
             ]]
         ])
-    expect(element("peerHeader:action:0:menu_unmuted").frame.x == 20)
-    expect(element("peerHeader:action:1:menu_add_story").frame.x == 120)
-    expect(element("peerHeader:action:2:menu_edit").frame.x == 220)
-    expect(element("peerHeader:action:3:menu_plus").frame.x == 320)
+    expect(element("peerHeader:action:0:menu_unmuted").frame.x == 18)
+    expect(element("peerHeader:action:1:menu_add_story").frame.x == 109.5)
+    expect(element("peerHeader:action:2:menu_edit").frame.x == 201)
+    expect(element("peerHeader:action:3:menu_plus").frame.x == 292.5)
     tap("peerHeader:action:2:menu_edit")
     expectCall("ui.request", args: [["headerTap", 2]], count: 1)
 }

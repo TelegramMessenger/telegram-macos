@@ -70,7 +70,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
 
     init(share: ShareObject, presentation: TelegramPresentationTheme?, origin: AnalyticsContext, completion: ((Bool) -> Void)?, resultCompletion: ((SharePickerResult) -> Void)?, forwardJourney: AnalyticsForwardPickerJourney?, shareJourney: AnalyticsShareJourney?) {
         (self.share, self.presentation, self.origin, self.completion, self.resultCompletion) = (share, presentation, origin, completion, resultCompletion)
-        let preview = (share as? ShareObjectPrefill)?.previewImage.map { image in LoomChainedImageSource(.exact("share:preview"), fallback: nil) { _, _, _, _, update in update(image, false); return nil } }
+        let preview = (share as? ShareImageObject)?.previewImage.map { image in LoomChainedImageSource(.exact("share:preview"), fallback: nil) { _, _, _, _, update in update(image, false); return nil } }
         self.avatars = LeftSidebar.folderImages(share.context, fallback: preview)
         origin.withPresentation {
             if let forwardJourney { if share is ForwardMessagesObject { forwardJourney.restrict(to: origin); analyticsForwardJourney = forwardJourney; forwardJourney.pickerOpened() } else { forwardJourney.discard() } }
@@ -98,7 +98,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
-        let isShare = share is ShareDeliveryProviding || share is ShareStoryObject || share is ReplyForwardMessageObject || share is ForwardMessagesObject, prefill = share as? ShareObjectPrefill
+        let isShare = share is ShareDeliveryProviding || share is ShareStoryObject || share is ReplyForwardMessageObject || share is ForwardMessagesObject, prefill = share as? ShareImageObject
         screen.environment = presentation.flatMap(InputDataUIHooks.loomEnvironment)
         if !share.hasCaptionView && share.hasInteraction { screen.buttonTitle = share.interactionOk }
         (screen.layers, screen.images) = (makeTopicLayers(), avatars)
@@ -148,7 +148,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
             deliver(context, id, content, comment)
             send(event)("done")
         case let .sharePickScheduleDate(event):
-            AppActions.perform(.featureSelectDate, context, (context.window, nil, nil, .schedule(context.peerId), nil, { [weak self] date, period in self?.scheduleRepeatPeriod = period; call.send(event, [.int(Int(date.timeIntervalSince1970))]) }, nil, nil))
+            presentDateSelector(context: context, window: context.window, request: .schedule(context.peerId), selectedAt: { [weak self] date, period in self?.scheduleRepeatPeriod = period; call.send(event, [.int(Int(date.timeIntervalSince1970))]) })
         case let .shareShowEmoji(event, anchor):
             guard let view = call.origin as? LoomView, let element = view.element(id: anchor), let emoji = commentAssistant?.emojiController else { break }
             emojiCallback = { call.send(event, [.string($0), .string($1 ?? "")]) }

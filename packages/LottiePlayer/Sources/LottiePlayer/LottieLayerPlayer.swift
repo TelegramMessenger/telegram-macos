@@ -122,7 +122,7 @@ public final class LottieLoomLayer: LoomLayerProvider {
     private let policy: LottiePlayPolicy
     private let colors: () -> [LottieColor]
     private var shown: (size: CGSize, scale: CGFloat, colors: [LottieColor]) = (.zero, 0, [])
-    private var playable = false
+    private var playable = false { didSet { if playable != oldValue { play() } } }
 
     public var nativeContent: LoomHostLayer { player.layer }
 
@@ -141,14 +141,10 @@ public final class LottieLoomLayer: LoomLayerProvider {
         play()
     }
 
-    public func setPlayable(_ playable: Bool) {
-        guard self.playable != playable else { return }
-        self.playable = playable
-        play()
-    }
+    public func setPlayable(_ playable: Bool) { self.playable = playable }
 
     private func play() {
-        guard playable, shown.size.width > 0, shown.size.height > 0, shown.scale > 0 else { return player.set(nil) }
+        guard playable, shown.size.width > 0, shown.size.height > 0, shown.scale > 0 else { return player.stop() }
         player.layer.bounds.size = shown.size
         player.set(LottieAnimation(compressed: data, key: .init(key: .bundle(name), size: shown.size, backingScale: shown.scale.animationScale, fitzModifier: nil), playPolicy: policy, colors: shown.colors), reset: true, saveContext: true)
     }

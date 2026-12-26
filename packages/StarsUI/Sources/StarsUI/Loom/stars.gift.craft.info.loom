@@ -14,6 +14,10 @@ let modalW = 380
 state gift = nil
 state sticker = ""
 state introAuto = false
+state shown = nil
+state footer = nil
+
+func pinned() = shown != nil && shown.height > 0 && shown.height < 551
 
 func closeInfo() {
     haptic.tap("generic")
@@ -36,7 +40,11 @@ component SheetClose(tinted) {
     GiftCraftInfoSheetClose(tinted: tinted, gift: gift)
 }
 
-ScrollView {
+component InfoButton() {
+    ActionButton(variant: .info, title: l10n(introAuto ? "StarGift.Craft.StartCrafting" : "Monetization.Intro.Understood"), width: modalW - 40).margin(top: 20, bottom: 20).onTap { closeInfo() }.accessibility(l10n(introAuto ? "StarGift.Craft.StartCrafting" : "Monetization.Intro.Understood"), role: "button").id("craft.infoOk")
+}
+
+component InfoPage() {
     GiftCraftInfoFrame(width: modalW) {
         VStack(spacing: 0, alignment: .center) {
             ZStack(alignment: .top) {
@@ -54,7 +62,11 @@ ScrollView {
                 InfoRow(icon: "puzzle", title: "StarGift.Craft.FeatureMaximizeChances", text: "StarGift.Craft.FeatureMaximizeChancesDesc", id: "craft.infoChances")
                 InfoRow(icon: "boost", title: "StarGift.Craft.FeatureAffectResult", text: "StarGift.Craft.FeatureAffectResultDesc", id: "craft.infoAffect")
             }.margin(top: 24)
-            ActionButton(variant: .info, title: l10n(introAuto ? "StarGift.Craft.StartCrafting" : "Monetization.Intro.Understood"), width: modalW - 40).margin(top: 20, bottom: 20).onTap { closeInfo() }.accessibility(l10n(introAuto ? "StarGift.Craft.StartCrafting" : "Monetization.Intro.Understood"), role: "button").id("craft.infoOk")
+            if pinned() {
+                Spacer().frame(height: footer == nil ? 0 : footer.height)
+            } else {
+                InfoButton()
+            }
         }.frame(width: modalW)
         HStack(spacing: 0) {
             SheetClose(tinted: gift != nil)
@@ -62,4 +74,12 @@ ScrollView {
             Spacer().frame(width: 36, height: 36)
         }.frame(width: modalW - 32).margin(top: 16)
     }
-}.contentInsets(top: 0, bottom: 0).elastic("none").scrollIndicators(false)
+}
+
+ZStack(alignment: .bottom) {
+    ScrollView { InfoPage() }.contentInsets(top: 0, bottom: 0).elastic("none").scrollIndicators(false)
+    if pinned() {
+        GiftCraftShade(tone: "info", width: modalW, height: 80)
+        VStack(spacing: 0) { InfoButton() }.geometry($footer)
+    }
+}.fillWidth().fillHeight().geometry($shown)

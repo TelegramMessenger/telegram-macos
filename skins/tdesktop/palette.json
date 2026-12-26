@@ -140,7 +140,7 @@
     "groupPeerNameGreen": {"day": "#4FAD2D", "night": "#85DE85"},
     "groupPeerNameCyan": {"day": "#2996AD", "night": "#62D4E3"},
     "groupPeerNameLightBlue": {"day": "#168ACD", "night": "#65BDF3"},
-    "groupPeerNameBlue": {"day": "#168ACD", "night": "#65BDF3"},
+    "groupPeerNameBlue": {"day": "#CD4073", "night": "#FF5694"},
     "peerAvatarRedTop": {"day": "#FF845E", "night": "#FF845E"},
     "peerAvatarRedBottom": {"day": "#D45246", "night": "#D45246"},
     "peerAvatarOrangeTop": {"day": "#FEBB5B", "night": "#FEBB5B"},

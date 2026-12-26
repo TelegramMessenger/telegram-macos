@@ -425,11 +425,11 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
             } else {
                 defaultDate = Date(timeIntervalSince1970: Date().timeIntervalSince1970 + 60 * 60)
             }
-            AppActions.perform(.featureSelectDate, context, (window, defaultDate, nil, .date(title: L.edit.postSuggestionDateTitle, doneTitle: L.modal.done), nil, { [weak self] date, _ in
+            presentDateSelector(context: context, window: window, defaultDate: defaultDate, request: .date(title: L.edit.postSuggestionDateTitle, doneTitle: L.modal.done), selectedAt: { [weak self] date, _ in
                 self?.interactions.update { current in
                     return chatTextInputAddDateAttribute(current, selectionRange: textRange.min ..< textRange.max, date: Int32(date.timeIntervalSince1970))
                 }
-            }, nil, nil))
+            })
         case .clear:
             self.interactions.update({ current in
                 return chatTextInputClearFormattingAttributes(current)

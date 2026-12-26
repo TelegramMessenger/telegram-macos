@@ -39,19 +39,13 @@ struct BroadcastListenerTimeline {
 
     private(set) var queue: [Entry] = []
     private(set) var current: Current?
-    private(set) var hasStarted = false
+    private var hasStarted = false
     private var lastPositionMs: Int64?
     private var announcedTimestampMs: Int64?
 
     init(startBufferMs: Int, resumeBufferMs: Int) {
         self.startBufferMs = startBufferMs
         self.resumeBufferMs = resumeBufferMs
-    }
-
-    private var newestPlayedTimestampMs: Int64?
-
-    var isPlaying: Bool {
-        return self.current != nil
     }
 
     mutating func append(_ entry: Entry) {
@@ -97,7 +91,6 @@ struct BroadcastListenerTimeline {
                     break
                 }
                 self.lastPositionMs = current.entry.timestampMs + Int64(current.offsetMs) + Int64(((end - current.startTime) * 1000.0).rounded())
-                self.newestPlayedTimestampMs = current.entry.timestampMs
                 if self.queue.isEmpty {
                     self.current = nil
                     events.append(.stall(hostTime: end))

@@ -378,6 +378,10 @@ component GiftCraftModalFrame(width, height) {
 component GiftCraftInfoFrame(width) {
     ZStack(alignment: .top) { content }.frame(width: width).background("#1B2230").cornerRadius(30).clip()
 }
+component GiftCraftShade(tone, width, height) {
+    let ink = tone == "info" ? "#1B2230" : tone == "demo" ? "#221A33" : "#1B2333"
+    Rect().gradient(colors: [ink + "00", ink], angle: 90, stops: [0, 0.4]).frame(width: width, height: height).hitThrough()
+}
 component GiftBuilderTabBar() {
     HStack(spacing: 0) { content }.padding(h: 3).frame(height: 40).glass(radius: 20)
 }
@@ -418,7 +422,7 @@ component GiftCraftModalCard(demo, cubeY, candOn, reel, candIdx, candPop, modalW
 component GiftCraftRoundIcon(kind, id) {
     ZStack {
         CraftGlyph(kind: kind)
-    }.frame(width: 36, height: 36).glass(radius: 999, appearance: "chrome", interactive: true).id(id)
+    }.frame(width: 36, height: 36).glass(radius: 999, appearance: "dark", interactive: true).id(id)
 }
 component StarsScene(role, shown = false, id = "") {
     let premium = role == "premiumGift"
@@ -1183,7 +1187,7 @@ component SelfAuctionAvailabilityBar(sold, fraction, left, spans) {
         .id("auction-info").onLink { emit("availabilityLink", url) }
 }
 component GiftCraftInfoSheetClose(tinted, gift) {
-    CraftGlyph(kind: "close").glass(radius: 18, tint: tinted ? gift.c1 : nil, appearance: tinted ? "light" : "chrome", interactive: true, reuse: false).onTap { emit("sheetCloseTap") }.accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("craft.sheetClose")
+    CraftGlyph(kind: "close").glass(radius: 18, tint: tinted ? gift.c1 : nil, appearance: tinted ? "light" : "dark", interactive: true, reuse: false).onTap { emit("sheetCloseTap") }.accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("craft.sheetClose")
 }
 component GiftOriginalDetailsCard(width, footer) {
     VStack(spacing: 0, alignment: .center) {

@@ -73,7 +73,7 @@ def run_swift_test(package, arguments, log_path):
     return code, time.time() - started
 
 
-def cases(xunit_path, executed_only=False):
+def cases(xunit_path, executed_only=False, with_skips=False):
     if not os.path.isfile(xunit_path):
         return []
     result = []
@@ -83,10 +83,12 @@ def cases(xunit_path, executed_only=False):
         print("cannot read test report %s: %s" % (xunit_path, error))
         return None
     for case in report.iter("testcase"):
-        if executed_only and case.find("skipped") is not None:
+        skipped = case.find("skipped") is not None
+        if executed_only and skipped:
             continue
         failed = case.find("failure") is not None or case.find("error") is not None
-        result.append((case.get("classname", ""), case.get("name", ""), failed))
+        record = (case.get("classname", ""), case.get("name", ""), failed)
+        result.append(record + (skipped,) if with_skips else record)
     return result
 
 
@@ -103,6 +105,28 @@ def selector(package, name):
     if os.path.isdir(os.path.join(package, "Tests", name)):
         return "^%s\\." % re.escape(name)
     return r"\.%s(/|$)" % re.escape(name)
+
+
+def report_coverage(filters, listing, results):
+    discovered = set(listing.splitlines())
+    discovered.update(re.sub(r"/[^/]+/[^/]+:\d+:\d+$", "", specifier) for specifier in listing.splitlines())
+    covered, executed = set(), set()
+    for case_class, case_name, _, skipped in results:
+        if not case_class or not case_name:
+            continue
+        module, dot, suite = case_class.partition(".")
+        specifiers = {case_class + "/" + case_name}
+        if dot:
+            specifiers.add(module + "." + suite.replace(".", "/") + "/" + case_name)
+        else:
+            specifiers.add(module + "." + case_name)
+        matched = specifiers & discovered
+        for selection, pattern in filters.items():
+            if any(re.search(pattern, specifier) for specifier in matched):
+                covered.add(selection)
+                if not skipped:
+                    executed.add(selection)
+    return covered, executed
 
 
 def passes_alone(package, case_class, case_name, swift, retry_path):
@@ -152,19 +176,34 @@ def run_package(package, classes, workers, serial, retry, scratch):
         return code == 0
     xunit_path = os.path.join(scratch, tag + ".xml")
     code, seconds = run_swift_test(package, ["--skip-build", "--parallel", "--num-workers", str(workers), "--xunit-output", xunit_path] + filter_arguments, log_path)
-    xctest = cases(xunit_path)
-    testing = cases(os.path.join(scratch, tag + "-swift-testing.xml"))
+    xctest = cases(xunit_path, with_skips=True)
+    testing = cases(os.path.join(scratch, tag + "-swift-testing.xml"), with_skips=True)
     if xctest is None or testing is None:
         print("%s: invalid test report, see %s" % (name, log_path))
         return False
-    failed = [(c, n, False) for c, n, f in xctest if f]
-    failed.extend((c, n, True) for c, n, f in testing if f)
-    print("%s: %d tests in %.0f s on %d workers; log %s" % (name, len(xctest) + len(testing), seconds, workers, log_path), flush=True)
+    results = xctest + testing
+    failed = [(c, n, False) for c, n, f, _ in xctest if f]
+    failed.extend((c, n, True) for c, n, f, _ in testing if f)
+    skipped = sum(1 for _, _, _, s in results if s)
+    counts = " (%d executed, %d skipped)" % (len(results) - skipped, skipped) if skipped else ""
+    print("%s: %d tests%s in %.0f s on %d workers; log %s" % (name, len(results), counts, seconds, workers, log_path), flush=True)
     if code != 0 and not failed:
         print("%s: swift test exited %d without a failed test in its report" % (name, code))
         for line in failure_lines(log_path):
             print("  " + line)
         return False
+    if filters:
+        covered, executed = report_coverage(filters, listing, results)
+        missing = [selection for selection in filters if selection not in covered]
+        if missing:
+            print("%s: no reported tests for %s" % (name, ", ".join(missing)))
+            return False
+        skipped_only = [selection for selection in filters if selection not in executed]
+        if skipped_only:
+            print("%s: only skipped records for %s" % (name, ", ".join(skipped_only)))
+        if not executed:
+            print("%s: no requested tests executed" % name)
+            return False
     if not failed:
         return True
     if not retry:

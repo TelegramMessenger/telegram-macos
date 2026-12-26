@@ -345,7 +345,7 @@ public final class MediaDecodeClient {
     }
 
     private func attribute(key: String, file: MediaDecodeFile? = nil) {
-        policy.record(key: key, marker: 2)
+        policy.record(key: key)
         guard let file, fingerprintsBeingAttributed.insert(file.fingerprint).inserted else { return }
         hashQueue.async {
             let digest = file.digest
@@ -904,7 +904,7 @@ public final class MediaDecodeClient {
             guard case let .picture(completion)? = entry.operation, let maximumSize = entry.pictureSize else { continue }
             let keys = [entry.key] + (entry.resourceKey.map { [$0] } ?? [])
             guard !keys.contains(where: { policy.contains($0) }) else {
-                keys.forEach { policy.record(key: $0, marker: 2) }
+                keys.forEach { policy.record(key: $0) }
                 admissions.release()
                 completion(.failure(.poisoned))
                 continue

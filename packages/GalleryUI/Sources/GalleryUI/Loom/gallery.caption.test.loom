@@ -86,6 +86,25 @@ test "the caption waits longer over the media, restarts on every move and fades 
     expect(shown == 0)
 }
 
+test "a caption follows fading controls even when the pointer is far from the text" {
+    set(caption: ["sections": [], "photo": [["text": "A photo"]], "photoWidth": 49, "photoHeight": 16])
+    handle("controlsChanged", args: [["opacity": 1, "duration": 0.2]])
+    expect(element("captionPhoto").frame.x == 11 && element("captionPhoto").frame.y == 6)
+    handle("hover", args: [0])
+    handle("waitForIdle", args: [false])
+    advance(2000)
+    expect(shown == 1 && !blank)
+    expectEvent("captionRested", count: 0)
+    handle("controlsChanged", args: [["opacity": 0, "duration": 0.6]])
+    expect(shown == 0)
+    handle("controlsChanged", args: [nil])
+    expect(element("captionPhoto").frame.x == 5 && element("captionPhoto").frame.y == 5)
+    handle("hover", args: [1])
+    expect(shown == 1)
+    handle("hover", args: [0])
+    expect(shown == 0)
+}
+
 test "a settled caption stays out of the page until it is shown again" {
     handle("show", args: [1])
     handle("settle", args: [false])

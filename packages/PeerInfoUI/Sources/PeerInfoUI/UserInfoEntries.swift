@@ -365,7 +365,11 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             }
         }))
     }
-    func togglePermissionsGeo() { PeerInfoUIHooks.toggleWebAppLocationPermission(context, peerId) }
+    func togglePermissionsGeo() {
+        _ = updateWebAppPermissionsStateInteractively(postbox: context.account.postbox, peerId: peerId) { current in
+            WebAppPermissionsState(location: .init(isRequested: true, isAllowed: !(current?.location?.isAllowed ?? false)), emojiStatus: current?.emojiStatus)
+        }.start()
+    }
 
     func toggleCopyProtection(_ enabled: Bool) {
         toggleCopyProtectionDisposable.set((context.engine.peers.toggleMessageCopyProtection(peerId: peerId, enabled: enabled) |> deliverOnMainQueue).start(next: { [weak self] result in

@@ -57,8 +57,6 @@ public protocol PeerInfoGiftAlbums: AnyObject {
 
 public enum PeerInfoUIHooks {
     public static var addBotAsMember: (any AccountContextProtocol, Peer, Peer, @escaping (PeerId) -> Void, @escaping (String) -> Void) -> Void = { _, _, _, _, _ in }
-    public static var webAppLocationPermission: (any AccountContextProtocol, PeerId) -> Signal<Bool?, NoError> = { _, _ in .single(nil) }
-    public static var toggleWebAppLocationPermission: (any AccountContextProtocol, PeerId) -> Void = { _, _ in }
     public static var makeMediaPhotosPage: () -> (any PeerInfoMediaPhotosSearchable)? = { nil }
 
     public static var openForum: (PeerId, Bool, any AccountContextProtocol) -> Void = { _, _, _ in }

@@ -88,7 +88,7 @@ class BuildTests(unittest.TestCase):
             return f"{folder}\n"
         name = command[command.index("--product") + 1]
         folder.mkdir(exist_ok=True)
-        (folder / name).write_text(f"{name} {len(self.built)}")
+        (folder / build.PROGRAM(name)).write_text(f"{name} {len(self.built)}")
         self.built.append(name)
 
     def helpers(self):
@@ -360,6 +360,103 @@ class BuildTests(unittest.TestCase):
             self.helpers()
             self.assertEqual((self.output / "Films_FilmService.bundle/generated").read_text(), "one")
             self.assertFalse((self.output / "Other_Base.bundle").exists())
+
+    def shared_windows_build(self):
+        def run(*command, **options):
+            return self.run_command(*command, **(options | {"cwd": self.root / "shared"}))
+
+        windows = {"SYSTEM": "Windows", "PROGRAM": "{}.exe".format, "run": run,
+                   "short_folder": lambda _: contextlib.nullcontext([]), "copy_swift_runtime": lambda _: None}
+        for name, value in windows.items():
+            change = patch.object(build, name, value)
+            change.start()
+            self.addCleanup(change.stop)
+        self.write("packages/Photos/Sources/PhotoCore/asset.txt", "one")
+        self.write("shared/bin/Photos_PhotoCore.resources/asset.txt", "one")
+        self.write("packages/Films/Sources/FilmService/asset.txt", "film")
+        self.write("shared/bin/Films_FilmService.bundle/asset.txt", "film")
+        self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+
+    def test_windows_a_cached_helper_cannot_overwrite_a_rebuilt_helpers_resources(self):
+        self.shared_windows_build()
+        photo, film = Path("Photos_PhotoCore.resources/asset.txt"), Path("Films_FilmService.bundle/asset.txt")
+        self.write("packages/Photos/Sources/PhotoCore/asset.txt", "two")
+        self.write("shared/bin/Photos_PhotoCore.resources/asset.txt", "two")
+        shutil.rmtree(self.root / "shared/bin" / film.parent)
+        self.assertEqual(self.helpers(), ["PhotoService"])
+        self.assertEqual((self.output / photo).read_text(), "two")
+        shutil.rmtree(self.root / "shared/bin")
+        shutil.rmtree(self.output)
+        self.output.mkdir()
+        self.check()
+        build.place_helpers(self.output, self.ready)
+        self.assertTrue((self.output / "PhotoService.exe").is_file())
+        self.assertTrue((self.output / "FilmService.exe").is_file())
+        for file, text in ((photo, "two"), (film, "film")):
+            self.assertEqual((self.output / file).read_text(), text)
+            self.assertFalse((self.output / file.parent).is_symlink())
+            self.assertEqual(len(list(self.ready.rglob(file.parent.name))), 1)
+        self.assertEqual(self.helpers(), [])
+
+    def test_windows_drops_a_removed_resource_after_rebuilding_all_helpers(self):
+        self.shared_windows_build()
+        (self.root / "packages/Films/Sources/FilmService/asset.txt").unlink()
+        shutil.rmtree(self.root / "shared/bin/Films_FilmService.bundle")
+        self.write("packages/Loom/Sources/Bytes/code.swift", "two")
+        self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+        shutil.rmtree(self.output)
+        self.output.mkdir()
+        self.check()
+        build.place_helpers(self.output, self.ready)
+        self.assertFalse((self.output / "Films_FilmService.bundle").exists())
+        self.assertEqual((self.output / "Photos_PhotoCore.resources/asset.txt").read_text(), "one")
+
+    def test_windows_rebuilds_an_old_incomplete_or_interrupted_bundle_cache(self):
+        self.shared_windows_build()
+        bundles = self.ready / "bundles"
+        shutil.rmtree(bundles, ignore_errors=True)
+        with self.assertRaises(SystemExit):
+            self.check()
+        self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+        (bundles / "Photos_PhotoCore.resources/asset.txt").unlink()
+        with self.assertRaises(SystemExit):
+            self.check()
+        self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+        self.check()
+        (self.ready / "PhotoService/PhotoService.exe").unlink()
+        build_helper = build.build_helper
+
+        def rebuild(*args):
+            self.assertEqual(stamp.saved(bundles), [])
+            return build_helper(*args)
+
+        with patch.object(build, "build_helper", rebuild), patch.object(shutil, "copytree", side_effect=OSError("interrupted")), self.assertRaisesRegex(OSError, "interrupted"):
+            self.helpers()
+        self.assertEqual(stamp.saved(bundles), [])
+        shutil.rmtree(self.output)
+        self.output.mkdir()
+        self.write("bin/helpers/bundles/Obsolete.bundle/partial", "old")
+        with self.assertRaises(SystemExit):
+            self.check()
+        self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+        self.assertFalse((self.output / "Obsolete.bundle").exists())
+        self.assertEqual((self.output / "Photos_PhotoCore.resources/asset.txt").read_text(), "one")
+        self.check()
+
+    def test_windows_rejects_programs_updated_by_the_old_builder(self):
+        self.shared_windows_build()
+        self.write("packages/Photos/Sources/PhotoCore/asset.txt", "two")
+        self.write("shared/bin/Photos_PhotoCore.resources/asset.txt", "two")
+        build.tracked.cache_clear()
+        stamp.finish(self.ready / "PhotoService", build.fingerprints()["Photos", "PhotoService"])
+        self.write("bin/helpers/PhotoService/Photos_PhotoCore.resources/asset.txt", "two")
+        with self.assertRaises(SystemExit):
+            self.check()
+        self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+        self.write("bin/helpers/FilmService/Photos_PhotoCore.resources/asset.txt", "stale")
+        self.check()
+        build.place_helpers(self.output, self.ready)
+        self.assertEqual((self.output / "Photos_PhotoCore.resources/asset.txt").read_text(), "two")
 
     def test_the_resources_of_a_program_come_with_it(self):
         with patch.object(build, "SYSTEM", "Windows"), patch.object(build, "copy_swift_runtime", lambda output: None), patch.object(build, "short_folder", return_value=contextlib.nullcontext([])):

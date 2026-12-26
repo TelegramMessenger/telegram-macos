@@ -33,7 +33,8 @@ library_symbols() {
 
 check_slice() {
     local file="$1" arch="$2" out="$3"
-    nm -Uj -arch "$arch" "$file" > "$out.nm" 2> "$out.errors" || fail "nm failed on $file ($arch): $(head -3 "$out.errors")"
+    # sort -u below orders the symbols for comm. Skip the first sort in nm.
+    nm -Ujp -arch "$arch" "$file" > "$out.nm" 2> "$out.errors" || fail "nm failed on $file ($arch): $(head -3 "$out.errors")"
     grep -q '^_' "$out.nm" || fail "nm found no defined symbols in $file ($arch); it is stripped or unreadable"
     LC_ALL=C sort -u "$out.nm" | LC_ALL=C comm -12 - "$tmp/libraries-$arch" > "$out.copied"
     if [ -s "$out.copied" ]; then

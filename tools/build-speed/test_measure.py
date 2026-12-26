@@ -76,10 +76,37 @@ class MeasureTests(unittest.TestCase):
                 f.write("Build Timing Summary\nLd (1 task) | 0.027 seconds\n")
             self.assertEqual(measure.count(log)["relinked"], ["LoomCore.o"])
 
+    def test_xcode_paths_with_spaces(self):
+        log = r"""SwiftCompile normal arm64 Compiling\ One.swift /My\ App/One.swift (in target 'ChatUI')
+SwiftCompile normal arm64 /My\ App/One.swift (in target 'ChatUI')
+SwiftCompile normal arm64 /Other/Two.swift (in target 'SettingsUI')
+Ld /Derived\ Data/My\ App normal (in target 'My App')
+"""
+        counted = measure.count_xcode(log)
+        self.assertEqual(counted["swift_files"], 2)
+        self.assertEqual(counted["compiled_per_target"], {"ChatUI": 1, "SettingsUI": 1})
+        self.assertEqual(counted["relinked"], ["My App"])
+
     def test_the_steps_of_swiftpm_are_counted(self):
         counted = measure.count_swiftpm(LOG)
         self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]), (4, 1, ["Telegram"]))
         self.assertEqual(counted["compiled_per_target"], {"SettingsUI": 3, "AppWiring": 1})
+
+    def test_the_targets_of_swiftpm_6_4_are_counted_and_its_files_are_unknown(self):
+        log = "\n".join(["[1\u2009/\u20095] SettingsUI", "warning: a warning", "[5\u2009/\u20098] SettingsUI",
+                         "[7\u2009/\u20099] SettingsUI_SettingsUI", "[9\u2009/\u20099] Telegram-product", "Build complete! (17.05 secs)", ""])
+        counted = measure.count_swiftpm(log)
+        self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]), (None, 1, ["Telegram"]))
+
+    def test_a_product_that_swiftpm_6_4_names_again_is_one_link(self):
+        log = "\n".join(["[3\u2009/\u20099] loom-plans-product", "[4\u2009/\u20099] LoomTelegram", "[6\u2009/\u20099] loom-plans-product",
+                         "[8\u2009/\u20099] LoomTelegram-product", "[9\u2009/\u20099] loom-plans-product", ""])
+        counted = measure.count_swiftpm(log)
+        self.assertEqual((counted["targets_relinked"], counted["relinked"]), (2, ["loom-plans", "LoomTelegram"]))
+
+    def test_a_build_that_did_nothing_counts_nothing(self):
+        counted = measure.count_swiftpm("Build complete! (0.52s)\n")
+        self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]), (0, 0, []))
 
 
 if __name__ == "__main__":

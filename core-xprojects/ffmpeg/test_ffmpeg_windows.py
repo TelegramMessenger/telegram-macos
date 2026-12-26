@@ -228,6 +228,22 @@ class FFmpegWindowsTests(unittest.TestCase):
                 studio.assert_not_called()
             self.assertEqual(windows.stamp.saved(output), ["known"])
 
+    def test_default_arch_accepts_both_arm64_and_aarch64(self):
+        for machine, expected in (("ARM64", "arm64"), ("aarch64", "arm64"), ("AMD64", "x64")):
+            with self.subTest(machine=machine), tempfile.TemporaryDirectory() as folder:
+                output = Path(folder) / "output"
+                header = output / "include/libavutil/avutil.h"
+                header.parent.mkdir(parents=True)
+                header.touch()
+                (output / windows.stamp.NAME).write_text("known")
+                with patch.object(sys, "platform", "win32"), patch.object(sys, "argv", ["ffmpeg_windows.py", str(output)]), \
+                        patch.object(windows.platform, "machine", return_value=machine), \
+                        patch.object(windows, "digests", return_value=("known",)) as digests, \
+                        patch.object(windows, "visual_studio") as studio:
+                    windows.main()
+                    self.assertEqual(digests.call_args.args[2], expected)
+                    studio.assert_not_called()
+
     def test_a_folder_outside_the_windows_code_page_can_hold_the_build(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder).resolve() / "\u041d"

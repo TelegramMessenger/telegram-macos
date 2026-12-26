@@ -54,9 +54,7 @@ final class LibraryWiringTests: WiringTestCase {
 
     func testWithoutAnAccountNothingOpens() throws {
         watch("settings.passcode_settings", "storage.usage", "quick.switcher", "ton.add_funds", "app.time_range_picker", "boost.giveaway", "boost.reassign", "statistics.message", "premium.limit", "chat.screen", "share.modal")
-        var dates = 0
-        AppActions.register(.featureSelectDate) { _, _ in dates += 1 }
-        defer { AppActions.unregister(.featureSelectDate) }
+        watch("app.date_picker", asModal: true)
         let calls: [(String, [Value])] = [
             ("navigate.passcode", []), ("navigate.storage", []), ("navigate.quickSwitcher", []), ("navigate.addTon", [.int(5)]), ("navigate.giveaway", [.string("7"), .null, .bool(false)]),
             ("navigate.boost", [.string("7"), .string("reassign")]), ("navigate.postStats", [.string("message:7:9")]), ("navigate.mediaLimit", [.string("savedGifs")]), ("navigate.accountsLimit", [.int(3)]),
@@ -69,7 +67,6 @@ final class LibraryWiringTests: WiringTestCase {
         XCTAssertEqual(opened, [])
         XCTAssertEqual(sent.map(\.event), [])
         XCTAssertEqual(panels.opened.count, 0)
-        XCTAssertEqual(dates, 0)
     }
 
     func testOnlyAPositiveAmountOfTonIsAdded() throws {
@@ -181,30 +178,27 @@ final class LibraryWiringTests: WiringTestCase {
     }
 
     func testTheDatePickerStartsAtTheGivenDateAndSendsWhatIsPicked() throws {
-        var starts: [Date?] = [], requests: [DateSelectorRequest] = []
-        AppActions.register(.featureSelectDate) { _, input in
-            starts.append(input.1)
-            requests.append(input.3)
-            input.5(Date(timeIntervalSince1970: 1_900_000_600.7), nil)
-        }
-        defer { AppActions.unregister(.featureSelectDate) }
+        watch("app.date_picker", asModal: true)
         let context = try account(), args: [Value] = [.string("picked"), .int(1_900_000_000), .string("Title"), .string("Done")]
         try act("ui.pickDate", Array(args.prefix(3)), from: context)
-        XCTAssertEqual(starts.count, 0)
+        XCTAssertEqual(opened, [])
 
         try act("ui.pickDate", args, from: context)
-        XCTAssertEqual(starts, [Date(timeIntervalSince1970: 1_900_000_000)])
+        let first = try XCTUnwrap(OpenedScreen.opened.last)
+        XCTAssertEqual(first.state["start"]?.asDouble, 1_900_000_000)
+        let selected: (Date, Int32?) -> Void = try XCTUnwrap(first.native("selected"))
+        selected(Date(timeIntervalSince1970: 1_900_000_600.7), nil)
         XCTAssertEqual(sent.map(\.event), ["picked"])
         XCTAssertEqual(sent.first?.values, [.int(1_900_000_600)])
-        guard case .date("Title", "Done")? = requests.last else { return XCTFail("A date without another action") }
+        guard case .date("Title", "Done")? = first.native("mode", as: DateSelectorRequest.self) else { return XCTFail("A date without another action") }
 
         try act("ui.pickDate", args + [.int(3600), .string("Never")], from: context)
-        guard case let .dateAction("Title", "Done", "Never", callback)? = requests.last else { return XCTFail("A date with another action") }
+        guard case let .dateAction("Title", "Done", "Never", callback)? = OpenedScreen.opened.last?.native("mode", as: DateSelectorRequest.self) else { return XCTFail("A date with another action") }
         callback()
         XCTAssertEqual(sent.last?.values, [.null])
 
         try act("ui.pickDate", [.string("picked"), .int(1), .string("Title"), .string("Done"), .int(86400)], from: context)
-        XCTAssertGreaterThan(try XCTUnwrap(starts.last ?? nil), Date(timeIntervalSinceNow: 86000))
+        XCTAssertGreaterThan(try XCTUnwrap(OpenedScreen.opened.last?.state["start"]?.asDouble), Date(timeIntervalSinceNow: 86000).timeIntervalSince1970)
     }
 
     func testTheTimeRangePickerGetsItsLabelsAndAnswersWithTwoTimes() throws {

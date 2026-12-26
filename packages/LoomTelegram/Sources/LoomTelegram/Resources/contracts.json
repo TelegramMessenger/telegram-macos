@@ -6179,6 +6179,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "width: nil, height: nil"
     },
+    "GiftCraftShade": {
+      "family": "stars", "version": 1, "protected": false,
+      "summary": "The soft shade behind the button that stays at the lower edge of a crafting sheet in a low window.",
+      "parameters": ["tone", "width", "height"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "tone: \"info\", width: 380, height: 80"
+    },
     "GiftCraftInfoFrame": {
       "family": "stars", "version": 1, "protected": false,
       "summary": "The dark rounded panel of the crafting info sheet.",

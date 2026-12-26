@@ -5,8 +5,8 @@ component PeerHeaderAction(b, busy = false) {
                  "icon.profile_video_call": "td_profile_video", "icon.profile_mute": b.tile ? "td_profile_mute" : "td_profile_unmute", "icon.profile_unmute": b.tile ? "td_profile_unmute" : "td_profile_mute"]
     let actions = ["manage": "td_profile_manage", "channelVoiceChat": "td_profile_live_stream", "basicVoiceChat": "td_profile_live_stream", "setAccountPhoto": "td_profile_camera", "addStory": "td_profile_add_story", "editInfo": "td_profile_edit_info", "joinChannel": "td_profile_join", "liveStream": "td_profile_live_stream", "giftUser": "td_profile_gift", "giftChannel": "td_profile_gift", "discussion": "td_profile_message", "monoforum": "td_profile_message"]
     let icon = actions[b.action ?? ""] ?? (b.animation == "menu_gift" ? "td_profile_gift" : (icons[b.icon] ?? b.icon))
-    let side = b.action == "setAccountPhoto" ? 24 : b.action == "addStory" || b.action == "editInfo" ? 23 : 25
-    let height = min(b.h, 57)
+    let side = b.action == "setAccountPhoto" ? 24 : 23
+    let height = min(b.h, 52)
     let width = b.w
     let fill = onColor ? "#00000029" : "card@0.84"
     let hover = onColor ? "#78787844" : fill
@@ -14,10 +14,10 @@ component PeerHeaderAction(b, busy = false) {
     let textInk = onColor ? "#FFFFFF" : "rowText"
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
-            TintedIcon(name: icon, ink: textInk, size: side).margin(leading: round((width - side) / 2), top: 7)
+            TintedIcon(name: icon, ink: textInk, size: side).margin(leading: round((width - side) / 2), top: 6)
                 .opacity(busy ? 0 : 1).keyframes(opacity: busy ? [1, 1, 0] : [], times: [0, 0.625, 1], duration: 0.4)
             if busy { ButtonSpinner(color: textInk).margin(leading: round((width - 18) / 2), top: 9) }
-            TintedLabel(text: b.label, font: 12, ink: textInk).lineLimit(1).textAlign(.center).frame(width: max(0, width - 8), height: 16).margin(leading: 4, top: height - 24)
+            TintedLabel(text: b.label, font: 11, ink: textInk).lineLimit(1).textAlign(.center).frame(width: max(0, width - 8), height: 16).margin(leading: 4, top: height - 22)
         }.frame(width: width, height: height)
             .accessibility(b.label, role: "button", value: busy ? l10n("VoiceOver.Common.Loading") : "").id("peerHeader:action:" + b.id + ":shape")
     }.frame(width: width, height: height).background(fill).hoverColor(hover).ripple(ripple).cornerRadius(9).clip()

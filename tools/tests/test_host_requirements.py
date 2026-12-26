@@ -82,7 +82,22 @@ class Requirements(unittest.TestCase):
         with mock.patch.dict(VERSIONS, {"swift": "Swift version 6.0.3", "cargo": "cargo 1.75.0"}), mock.patch.object(requirements.sys, "stderr", io.StringIO()) as notes:
             self.assertEqual(self.check(), "")
         self.assertIn("swift is 6.0", notes.getvalue())
-        self.assertIn("cargo is 1.75", notes.getvalue())
+        self.assertIn("cargo is 1.75.0, the build is made for 1.96.1 or newer", notes.getvalue())
+
+    def test_cargo_minimum_includes_the_patch_version(self):
+        for system in ("Linux", "Windows", "Darwin"):
+            for version, older in (("1.88.0", True), ("1.95.1", True), ("1.96.0", True), ("1.96.1", False), ("1.96.2", False), ("1.101.0", False)):
+                with self.subTest(system=system, version=version), mock.patch.dict(VERSIONS, {"cargo": f"cargo {version} (0123456 2026-12-01)"}), mock.patch.object(requirements.sys, "stderr", io.StringIO()) as notes:
+                    self.assertEqual(self.check(system), "")
+                    expected = f"Note: cargo is {version}, the build is made for 1.96.1 or newer: from https://rustup.rs\n" if older else ""
+                    self.assertEqual(notes.getvalue(), expected)
+
+    def test_missing_or_invalid_cargo_is_still_a_stop(self):
+        message = self.check(programs=lambda name: None if name == "cargo" else name)
+        self.assertIn("cargo is not on PATH: install 1.96.1 or newer", message)
+        for version in (None, "cargo unknown", "cargo 1.96"):
+            with self.subTest(version=version), mock.patch.dict(VERSIONS, {"cargo": version}):
+                self.assertIn("`cargo --version` fails: install 1.96.1 or newer", self.check())
 
     def test_a_path_with_a_space_stops_only_what_has_to_be_built(self):
         with tempfile.TemporaryDirectory(prefix="my code ") as folder:

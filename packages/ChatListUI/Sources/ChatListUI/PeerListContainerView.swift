@@ -133,8 +133,8 @@ public final class PeerListPane: LoomScreenLibrary {
         }
     }
 
-    private func forwardListScroll(_ event: PlatformInputEvent) {
-        _ = forwardLoomListScroll?(event)
+    private lazy var forwardListScroll: (PlatformInputEvent) -> Void = { [weak self] event in
+        _ = self?.forwardLoomListScroll?(event)
     }
 
     func updateFolderPagingPosition(_ position: CGFloat, animated: Bool) {
@@ -163,9 +163,7 @@ public final class PeerListPane: LoomScreenLibrary {
         initialFrame = frameRect
         searchView = ChatListSearchField(frame: NSMakeRect(10, 0, 0, 0))
         skinChanges = NotificationCenter.default.observe(Self.skinNotifications) { [weak self] in self?.skinDidChange() }
-        searchView.externalScroll = { [weak self] event in
-            self?.forwardListScroll(event)
-        }
+        searchView.externalScroll = forwardListScroll
 
         updateLayout(frame.size)
     }
@@ -205,6 +203,7 @@ public final class PeerListPane: LoomScreenLibrary {
                                               layers: { [weak self] element in self?.title.hostedLayer(for: element) },
                                               rendersInitially: false) else { return nil }
         screen.view.passesThroughUnpainted = true
+        screen.view.pausesWhenInactive = true
         screen.view.claimsUnhandledHit = { [weak self, weak screen] point in
             guard let pane = self?.page?.loomView, let view = screen?.view,
                   let region = pane.element(id: "drag-region") else { return false }
@@ -214,8 +213,8 @@ public final class PeerListPane: LoomScreenLibrary {
             guard let view = screen?.view, let window = view.hostWindow, let element = view.element(id: "header-status") else { return nil }
             return (window, view.convert(view.rect(of: element), to: nil))
         }
-        screen.externalScroll = { [weak self] event in
-            self?.forwardListScroll(event)
+        screen.externalScroll = { [forwardListScroll] event in
+            forwardListScroll(event)
             return true
         }
         screen.onEvent = { [weak self] event, arguments in self?.handle(event, arguments) }
@@ -330,9 +329,7 @@ public final class PeerListPane: LoomScreenLibrary {
         if let item = foldersItem {
             let current = loomFolders ?? ChatListLoomFolders()
             if loomFolders == nil {
-                current.forwardListScroll = { [weak self] event in
-                    self?.forwardListScroll(event)
-                }
+                current.forwardListScroll = forwardListScroll
                 self.loomFolders = current
             }
             current.set(item: item)

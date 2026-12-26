@@ -60,7 +60,7 @@ final class AccountPagesTests: AccountPageTestCase {
         return .filter(id: 15, title: ChatFolderTitle(text: "Lab", entities: [], enableAnimations: false), emoticon: nil, data: ChatListFilterData(isShared: true, hasSharedLinks: true, categories: [], excludeMuted: false, excludeRead: false,
                                                                                                                                          excludeArchived: false, includePeers: chats, excludePeers: [], color: nil))
     }()
-    private static var usual: PlatformServicing!, start: TelegramStart!, problem = "the chats are not open"
+    private static var usual: PlatformServicing!, start: TelegramStart!, problem = "the chats are not open", shown: [ObjectIdentifier: Int] = [:]
 
     private static func peerId(_ namespace: PeerId.Namespace, _ id: Int64) -> PeerId { PeerId(namespace: namespace, id: ._internalFromInt64Value(id)) }
 
@@ -70,6 +70,8 @@ final class AccountPagesTests: AccountPageTestCase {
         usual = Platform.current
         Platform.install(Platform.headless())
         LoomPictureBackends.current = BlankInkBackend()
+        ViewControllerLifecycleHooks.didAppear = { shown[ObjectIdentifier($0), default: 0] += 1 }
+        ViewControllerLifecycleHooks.didDisappear = { shown[ObjectIdentifier($0), default: 0] -= 1 }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             start = try TelegramStart(folder: folder.appendingPathComponent("root"), size: TelegramStart.size, isDark: false, warn: { problem = $0 })
@@ -82,6 +84,7 @@ final class AccountPagesTests: AccountPageTestCase {
 
     override class func tearDown() {
         start?.finish()
+        (ViewControllerLifecycleHooks.didAppear, ViewControllerLifecycleHooks.didDisappear) = (nil, nil)
         if let usual { Platform.install(usual) }
         temporaryMediaFolder = NSTemporaryDirectory()
         try? FileManager.default.removeItem(at: folder)
@@ -325,6 +328,37 @@ final class AccountPagesTests: AccountPageTestCase {
         XCTAssertTrue(Self.start.open("channel.admins", state: ["peerId": .string(text(Self.channel))]))
         XCTAssertTrue(try opened("channel.admins").handle("open", ["events"]))
         XCTAssertNotNil(try opened("channel.eventlog"))
+    }
+
+    func testKeysGoToTheTabOnScreenAndANarrowWindowForgetsTheChatItLeft() throws {
+        let context = try context, window = Self.start.window, pages = context.bindings.rootNavigation(), shell = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController()))
+        let contacts = shell.contacts.controller, list = try XCTUnwrap(PeerListSession<StartContext>.binding(contacts))
+        defer { window.setFrame(CGRect(origin: .zero, size: TelegramStart.size), display: true) }
+        func type(_ key: UInt16, _ text: String = "") {
+            window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, characters: text, charactersIgnoringModifiers: text, keyPress: key, location: .zero))
+        }
+        pages.close(animated: false)
+        XCTAssertTrue(Self.wait { shell.chatList.loomRows?.order.isEmpty == false })
+        shell.showContacts()
+        type(125)
+        type(11, "b")
+        XCTAssertNil(shell.chatList.loomRows?.highlightedKey)
+        XCTAssertEqual([list, shell.chatList].map(\.pane.searchView.state), [.Focus, .None])
+        XCTAssertEqual((shell.chatPage as? LoomScreenController)?.appearanceAnimated, true)
+        list.pane.searchView.change(state: .None, false)
+
+        window.setFrame(CGRect(x: 0, y: 0, width: 380, height: 600), display: true)
+        XCTAssertTrue(Self.wait { window.root.layoutSubtreeIfNeeded(); return context.layout == .single })
+        XCTAssertTrue(Self.start.open("chat.screen", state: ["peerId": .string(text(Self.alice))]))
+        XCTAssertTrue(Self.wait { context.globalLocationId?.peerId == Self.alice })
+        pages.back()
+        XCTAssertTrue(Self.wait { context.globalLocationId == nil })
+        for isShown in [false, true] {
+            if isShown { shell.showChatList() }
+            type(125)
+            XCTAssertEqual(shell.chatList.loomRows?.highlightedKey != nil, isShown)
+        }
+        XCTAssertEqual([contacts, shell.chatPage].map { Self.shown[ObjectIdentifier($0)] }, [0, 1])
     }
 
     func testTheFormForAGiveawayOpensWithItsChannel() throws {

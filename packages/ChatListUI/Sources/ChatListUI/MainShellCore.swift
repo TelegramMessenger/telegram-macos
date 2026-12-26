@@ -32,7 +32,7 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
     public let phoneCalls: LoomScreenHost
     public let tabMenus = MainTabBarMenus()
     public let subscriptions = DisposableSet()
-    public private(set) lazy var tabController = makeMainTabContainer(context: context)
+    public private(set) lazy var tabController = MainTabContainerHost(context: context)
     public private(set) lazy var root: LoomScreenHost = makeRoot()
     public private(set) lazy var tabSlots = MainTabSlots(container: tabController, order: MainTabOrder(), controller: { [weak self] in
         self?.controller(for: $0)
@@ -143,10 +143,12 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         switch event {
         case "attach": attach()
         case "resize": if attached { resize() }
-        case "prepare": forwardAppearance { $0.viewWillAppear(page.appearanceAnimated) }
-        case "activate": navigation.viewDidAppear(page.appearanceAnimated)
-        case "hide": forwardAppearance { $0.viewWillDisappear(page.appearanceAnimated) }
-        case "suspend": forwardAppearance { $0.viewDidDisappear(page.appearanceAnimated) }
+        case "prepare": tabController.current?.viewWillAppear(page.appearanceAnimated)
+        case "activate":
+            tabController.current?.viewDidAppear(page.appearanceAnimated)
+            chatList.leaveChat(page.appearanceAnimated)
+        case "hide": tabController.current?.viewWillDisappear(page.appearanceAnimated)
+        case "suspend": tabController.current?.viewDidDisappear(page.appearanceAnimated)
         case "navigate": navigationWillChangeController()
         case "forgetSidebar": forgetSidebar()
         case "returnSidebar": returnSidebar()
@@ -321,7 +323,7 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
     }
 
     private func updateTabAccessibility() {
-        let ids = (0 ..< tabController.count).map { Value.string(tabController.tabIdentifier(at: $0)) }
+        let ids = (0 ..< tabController.count).map { Value.string(tabController.identifier(of: tabController.tab(at: $0))) }
         shell?.handle("titles", [.list(ids), .bool(showsAssistantTab)])
     }
 
@@ -376,11 +378,6 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
             settingsEntry = entry
             navigation.push(entry, false)
         }
-    }
-
-    private func forwardAppearance(_ notify: (LoomScreenHost) -> Void) {
-        notify(navigation)
-        if let current = tabController.current { notify(current) }
     }
 
     private var activeList: ChatListSession<Context>? {

@@ -1,11 +1,11 @@
 import Foundation
-import InlineStickerLayer
 import LottiePlayer
 import LoomCore
 import LoomUI
 import TelegramCore
 import Postbox
 import PlatformServices
+
 public final class StickerPremiumPreview {
     private let account: Account
     private var files: [String: TelegramMediaFile] = [:]
@@ -21,7 +21,7 @@ public final class StickerPremiumPreview {
                 "effectDimensions": Self.dimensionsRecord(file.premiumEffect?.dimensions.size)]
     }
 
-    static func dimensionsRecord(_ size: CGSize?) -> Value {
+    public static func dimensionsRecord(_ size: CGSize?) -> Value {
         guard let size else { return .null }
         return .record(["width": .double(Double(size.width)), "height": .double(Double(size.height))])
     }
@@ -48,7 +48,7 @@ public final class StickerPremiumPreview {
     }
 }
 
-final class StickerPackPreviewMedia: LoomHostedArtwork {
+public final class StickerPackPreviewMedia: LoomHostedArtwork {
     private let account: Account
     private let file: TelegramMediaFile
     private let playPolicy: LottiePlayPolicy
@@ -58,7 +58,7 @@ final class StickerPackPreviewMedia: LoomHostedArtwork {
     private var tint: LoomColor?
     private var size: CGSize = .zero
 
-    init(account: Account, file: TelegramMediaFile, playPolicy: LottiePlayPolicy = .loop, fetchMode: InlineStickerItemLayer.FetchMode = .always) {
+    public init(account: Account, file: TelegramMediaFile, playPolicy: LottiePlayPolicy = .loop, fetchMode: InlineStickerItemLayer.FetchMode = .always) {
         self.account = account
         self.file = file
         self.playPolicy = playPolicy
@@ -66,9 +66,9 @@ final class StickerPackPreviewMedia: LoomHostedArtwork {
         super.init(playsMedia: false)
     }
 
-    override func hostChanged() { sticker?.superview = host }
+    public override func hostChanged() { sticker?.superview = host }
 
-    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    public override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard size.width > 0, size.height > 0 else { return }
         let color = element.style.foreground.map { theme.colorOrNil($0) ?? theme.colors["text"] ?? LoomColor.black }
         if self.size != size || tint != color {

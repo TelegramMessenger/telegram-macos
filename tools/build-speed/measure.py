@@ -93,6 +93,17 @@ def build(folder, log, extra, package):
 
 def count_swiftpm(text):
     steps = re.findall(r"^\[\d+/\d+\] (Compiling|Emitting module|Linking) (\S+)(?: (\S+\.swift))?", text, re.M)
+    built = [] if steps else re.findall(r"^\[\d+\s/\s\d+\] (\S+)$", text, re.M)
+    if built:
+        links = list(dict.fromkeys(name.removesuffix("-product") for name in built if name.endswith("-product")))
+        return {
+            "swift_files": None,
+            "modules_rebuilt": len({name for name in built if not name.endswith("-product") and "_" not in name}),
+            "targets_relinked": len(links),
+            "relinked": links,
+            "compiled_per_target": {},
+            "timing": {},
+        }
     compiled = {(target, name) for kind, target, name in steps if kind == "Compiling" and name}
     links = [target for kind, target, _ in steps if kind == "Linking"]
     per_target = {}
@@ -111,20 +122,22 @@ def count_swiftpm(text):
 def count(log):
     with open(log, errors="replace") as f:
         text = f.read()
-    if not MAC:
-        return count_swiftpm(text)
-    compiled = re.findall(r"^SwiftCompile normal \S+ (/\S+\.swift) \(in target '([^']+)'", text, re.M)
+    return count_xcode(text) if MAC else count_swiftpm(text)
+
+
+def count_xcode(text):
+    compiled = re.findall(r"^SwiftCompile normal \S+ (/.+\.swift) \(in target '([^']+)'", text, re.M)
     per_target = {}
     for _, target in compiled:
         per_target[target] = per_target.get(target, 0) + 1
     steps, _, summary = text.partition("Build Timing Summary")
     timing = re.findall(r"^(\w[\w ]*?) \((\d+) tasks?\) \| ([\d.]+) seconds", summary, re.M)
-    links = re.findall(r"^Ld (\S+)", steps, re.M)
+    links = re.findall(r"^Ld ((?:\\.|[^\s\\])+)", steps, re.M)
     return {
         "swift_files": len(set(path for path, _ in compiled)),
         "modules_rebuilt": len(set(re.findall(r"^SwiftEmitModule normal \S+ .*?\(in target '([^']+)'", text, re.M))),
         "targets_relinked": len(links),
-        "relinked": [os.path.basename(link) for link in links],
+        "relinked": [os.path.basename(link).replace(r"\ ", " ") for link in links],
         "compiled_per_target": dict(sorted(per_target.items(), key=lambda item: -item[1])),
         "timing": {name: [int(tasks), float(seconds)] for name, tasks, seconds in timing},
     }

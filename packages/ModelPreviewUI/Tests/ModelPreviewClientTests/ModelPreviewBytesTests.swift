@@ -22,12 +22,6 @@ final class ModelPreviewBytesTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    private struct LedgerRecord: Decodable {
-        let size: Int64
-        let format: String
-        let digest: Data
-    }
-
     private func pattern(_ count: Int, seed: UInt32) -> Data {
         var state = seed
         var bytes = [UInt8](repeating: 0, count: count)
@@ -61,11 +55,9 @@ final class ModelPreviewBytesTests: XCTestCase {
             let handle = try FileHandle(forReadingFrom: input)
             defer { handle.closeFile() }
             let ledger = directory.appendingPathComponent("ledger-\(entry.size)")
-            var policy = ModelPreviewFailurePolicy(file: ledger, build: "")
+            let policy = ModelPreviewFailurePolicy(file: ledger, build: "")
             policy.record(handle, format: "obj")
-            let records = try JSONDecoder().decode([LedgerRecord].self, from: Data(contentsOf: ledger))
-            XCTAssertEqual(records.map(\.size), [Int64(entry.size)])
-            XCTAssertEqual(records.first.map { hex($0.digest) }, entry.digest, "\(entry.size)")
+            XCTAssertEqual(ModelPreviewFailurePolicy.digest(handle, size: Int64(entry.size)).map(hex), entry.digest, "\(entry.size)")
             XCTAssertTrue(ModelPreviewFailurePolicy(file: ledger, build: "").contains(handle, format: "obj"), "\(entry.size)")
         }
     }
@@ -76,7 +68,7 @@ final class ModelPreviewBytesTests: XCTestCase {
         let handle = try FileHandle(forReadingFrom: input)
         defer { handle.closeFile() }
         let ledger = directory.appendingPathComponent("ledger")
-        var policy = ModelPreviewFailurePolicy(file: ledger, build: "")
+        let policy = ModelPreviewFailurePolicy(file: ledger, build: "")
         policy.record(handle, format: "obj")
         XCTAssertFalse(FileManager.default.fileExists(atPath: ledger.path))
         XCTAssertFalse(policy.contains(handle, format: "obj"))
@@ -88,11 +80,11 @@ final class ModelPreviewBytesTests: XCTestCase {
         let handle = try FileHandle(forReadingFrom: input)
         defer { handle.closeFile() }
         let ledger = directory.appendingPathComponent("ledger")
-        var policy = ModelPreviewFailurePolicy(file: ledger, build: "")
+        let policy = ModelPreviewFailurePolicy(file: ledger, build: "")
         policy.record(handle, format: "obj")
         let valid = try Data(contentsOf: ledger)
         var padded = valid
-        padded.append(Data(repeating: 0x20, count: 65_536 - valid.count))
+        padded.append(Data(repeating: 0x20, count: 513 * 32 - valid.count))
         let cases: [(label: String, bytes: Data, loads: Bool)] = [
             ("valid", valid, true),
             ("padded to the limit", padded, true),

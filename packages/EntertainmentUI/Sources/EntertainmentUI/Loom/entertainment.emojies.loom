@@ -6,6 +6,7 @@ meta typeFocus = "searchField"
 meta background = "clear"
 meta acceptsFocus = false
 meta widthState = "width"
+meta heightState = "height"
 meta ready = "ready"
 meta structuralAnimation = 0
 meta lazyMargin = 0.25
@@ -29,6 +30,10 @@ import catalog from "./entertainment.emoji.catalog.loom"
 import search from "./entertainment.emoji.search.loom"
 
 state width = 350
+let unicodeRowHeight = 34
+state height = 450
+state cursor = nil
+state hosted = false
 state ready = false
 state query = ""
 state selectedCategory = ""
@@ -169,7 +174,7 @@ func animatedHeight(section) {
     return (titled ? (packAction(section) == "" ? 34 : 47) : 0) + ceil(cells / animatedColumns(section.isBig)) * cell
 }
 func sectionHeight(section) = section.kind == "stickyHeader" ? 30 : section.kind == "statusBanner" ? 36 : section.kind == "spacer" ? section.height
-    : section.kind == "unicodeBlock" ? ceil(count(section.items) / unicodeColumns()) * 34 : animatedHeight(section)
+    : section.kind == "unicodeBlock" ? ceil(count(section.items) / unicodeColumns()) * unicodeRowHeight : animatedHeight(section)
 func sectionTab(section) = startsWith(section.id, "set_") ? "pack_" + substring(section.id, 4) : (section.segmentId ?? 0) > 0 ? "segments" : "recent"
 func sectionEdges(sections) {
     let tops = reduce(sections, [0], (acc, section) => acc + [acc[count(acc) - 1] + sectionHeight(section)])
@@ -205,9 +210,19 @@ on willAppear() {
         if data.ready { returnToPack() }
     }
 }
-on willDisappear() { emojiPanel.mediaVisibility("willDisappear") }
-on hostWillAppear() { emojiPanel.mediaVisibility("hostWillAppear") }
-on hostWillDisappear() { emojiPanel.mediaVisibility("hostWillDisappear") }
+on willDisappear() {
+    cursor = nil
+    emojiPanel.mediaVisibility("willDisappear")
+}
+on hostWillAppear() {
+    hosted = true
+    emojiPanel.mediaVisibility("hostWillAppear")
+}
+on hostWillDisappear() {
+    hosted = false
+    cursor = nil
+    emojiPanel.mediaVisibility("hostWillDisappear")
+}
 on prepare() { emojiPanel.mediaVisibility("prepare") }
 
 on playAppearance(carried, animateNew) {
@@ -223,6 +238,7 @@ on playAppearance(carried, animateNew) {
 }
 
 on change(name) {
+    if contains(["data", "width", "found", "keywords"], name) { cursor = nil }
     if name == "data" {
         if data.ready { ready = true }
         reconcileTab()
@@ -263,6 +279,7 @@ func returnToPack() {
 }
 
 func closeSearch() {
+    cursor = nil
     selectedCategory = ""
     query = ""
     searchFocused = false
@@ -282,6 +299,7 @@ on searchFocus(focused, responder) {
 }
 
 on queryChanged(text) {
+    cursor = nil
     query = text
     if text != "" && selectedCategory != "" {
         selectedCategory = ""
@@ -296,6 +314,7 @@ on queryChanged(text) {
 }
 
 on selectCategory(id) {
+    cursor = nil
     let next = selectedCategory == id ? "" : id
     selectedCategory = next
     if next != "" {
@@ -312,23 +331,27 @@ on closeCategory() {
 }
 
 on selectRecentTab() {
+    cursor = nil
     activeTab = "recent"
     scroll.to("pickerScroll", "top")
 }
 
 on selectSegmentsTab() {
+    cursor = nil
     activeTab = "segments"
     activeSegment = 1
     scroll.to("seg_1", "top")
 }
 
 on selectSegment(id) {
+    cursor = nil
     activeTab = "segments"
     activeSegment = id
     scroll.to("seg_" + str(id), "top")
 }
 
 on selectPackTab(packId) {
+    cursor = nil
     activeTab = "pack_" + packId
     scroll.to("set_" + packId, "top")
 }
@@ -368,6 +391,7 @@ on packTabMenuAction(action) {
 }
 
 on unicodeTap(item, elementId) {
+    cursor = nil
     emojiPanel.insertEmoji(item.emoji, elementId)
 }
 
@@ -512,8 +536,37 @@ on toggleSearch() {
     }
 }
 
-on key(name) {
-    if name == "search" {
+on moveCursor(name) {
+    let cols = unicodeColumns()
+    let blocks = filter(pickerSections(), s => s.kind == "unicodeBlock")
+    let rows = reduce(blocks, [], (acc, b) => acc + map(range(ceil(count(b.items) / cols)), i => ["block": b, "start": i * cols]))
+    if count(rows) == 0 {
+        ui.pass()
+        return
+    }
+    let available = height - (hideTabs() ? 0 : 46) - (inSearch() ? 46 : 0) - (data.bottomInset ?? 0)
+    let page = max(1, floor(available / unicodeRowHeight))
+    let delta = name == "pageUp" ? -page : name == "pageDown" ? page : name == "up" ? -1 : name == "down" ? 1 : 0
+    let lastRow = count(rows) - 1
+    let i = name == "home" ? 0 : name == "end" ? lastRow : clamp((cursor.row ?? (delta < 0 ? lastRow + 1 : -1)) + delta, 0, lastRow)
+    let row = rows[i]
+    let lastCol = min(cols, count(row.block.items) - row.start) - 1
+    let col = name == "home" ? 0 : name == "end" ? lastCol : clamp((cursor.col ?? 0) + (name == "left" ? -1 : name == "right" ? 1 : 0), 0, lastCol)
+    let item = catalog.unicodeCells(row.block, row.start + col, row.start + col + 1)[0]
+    cursor = ["row": i, "col": col, "item": item]
+    ui.revealMinimal("u." + item.id, delta < 0 || name == "home" ? "bottom" : "top")
+}
+
+on key(name, modifiers, repeated) {
+    if name != "search" && name != "escape" && count(modifiers ?? []) > 0 {
+        ui.pass()
+    } else if data.mode == "emoji" && name == "return" && cursor != nil {
+        if !repeated { emit("unicodeTap", cursor.item, "u." + cursor.item.id) }
+    } else if data.mode == "emoji" && (contains(["down", "up", "pageDown", "pageUp"], name)
+        || (!inSearch() && !searchFieldFocused && ((!hosted && (name == "home" || name == "end"))
+            || (cursor != nil && (name == "left" || name == "right"))))) {
+        emit("moveCursor", name)
+    } else if name == "search" {
         searchFocused = true
         setSearchWindowFocused(true)
         ui.focus("searchField")
@@ -654,14 +707,14 @@ component UnicodeCell(item, isRecent, cellW) {
     let cellId = "u." + item.id
     let order = unicodeOrder(item.emoji, selection)
     ZStack {
-        if order != nil {
+        if order != nil || cursor.item.id == item.id {
             PickerFill(tone: "selection").frame(width: 30, height: 30)
         }
         TintedLabel(text: item.emoji, font: 26).scale(order != nil ? 0.8 : 1)
         if order != nil {
             OrderBadge(order: order)
         }
-    }.frame(width: cellW, height: 34).pixelCenter().id(cellId)
+    }.frame(width: cellW, height: unicodeRowHeight).pixelCenter().id(cellId)
         .pressScale(0.85).pressOpacity(1)
         .accessibility(item.emoji, role: "button")
         .onTap { emit("unicodeTap", item, cellId) }
@@ -755,14 +808,14 @@ component AnimatedSectionBlock(section, order) {
 component UnicodeSectionBlock(section) {
     let cols = unicodeColumns()
     let cellW = unicodeCellWidth()
-    LazyGrid(columns: 1, spacing: 0, cellHeight: 34) {
+    LazyGrid(columns: 1, spacing: 0, cellHeight: unicodeRowHeight) {
         for row in range(ceil(count(section.items) / cols)) key row {
             HStack(spacing: 0) {
                 for item in catalog.unicodeCells(section, row * cols, (row + 1) * cols) key item.id {
                     UnicodeCell(item: item, isRecent: section.isRecent, cellW: cellW)
                 }
-            }.justify(.start).frame(height: 34).fillWidth()
-        }.rowHeight(34)
+            }.justify(.start).frame(height: unicodeRowHeight).fillWidth()
+        }.rowHeight(unicodeRowHeight)
     }.padding(h: 10).fillWidth().id(section.id)
 }
 

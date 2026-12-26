@@ -21,6 +21,9 @@ state info = nil
 state choice = nil
 state comment = ""
 state finished = false
+state unsaved = false from ui.unsaved(hasDraft())
+
+func hasDraft() = !finished && comment != ""
 
 on appear() {
     if page.kind == "comment" { app.analyticsScreen("report.details") }

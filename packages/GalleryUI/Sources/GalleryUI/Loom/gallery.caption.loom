@@ -11,15 +11,31 @@ state box = ["top": 0, "bottom": 0]
 state offset = 0
 
 state idleTimer = nil
+state controls = nil
+state inset = ["x": 5, "y": 5]
 state shown = 0
 state blank = false
 state blankJob = nil
 
 on waitForIdle(pointerOnMedia) {
-    idleTimer.cancel()
-    idleTimer = after(pointerOnMedia ? 5 : 1.5) { emit("captionRested") }
+    if controls == nil {
+        idleTimer.cancel()
+        idleTimer = after(pointerOnMedia ? 5 : 1.5) { emit("captionRested") }
+    }
 }
-on captionIdle(pointerOnCaption) { fade(pointerOnCaption ? 1 : 0) }
+on controlsChanged(value) {
+    if (controls == nil) != (value == nil) {
+        inset = value == nil ? ["x": 5, "y": 5] : ["x": 11, "y": 6]
+    }
+    controls = value
+    if controls != nil {
+        idleTimer.cancel()
+        blank = false
+        shown = controls.opacity
+    }
+}
+on hover(value) { if controls == nil { fade(value) } }
+on captionIdle(pointerOnCaption) { if controls == nil { fade(pointerOnCaption ? 1 : 0) } }
 
 func fade(to) {
     if to != shown {
@@ -113,7 +129,7 @@ ZStack(alignment: .topLeading) {
                     .id("captionPhoto")
             }
         }
-        .padding(leading: 5, top: 5 + box.top, trailing: 5, bottom: 5)
+        .padding(leading: inset.x, top: inset.y + box.top, trailing: inset.x, bottom: inset.y)
     }
     .elastic("none").scrollIndicators(false).fillWidth().fillHeight()
     .hidden(count(caption.sections) == 0 && count(caption.photo) == 0 && offset == 0)
@@ -122,4 +138,5 @@ ZStack(alignment: .topLeading) {
 .fillWidth().fillHeight()
 .hidden(blank)
 .opacity(shown)
+.animation(controls == nil ? nil : ["duration": controls.duration, "curve": "easeInOut"])
 .id("caption")

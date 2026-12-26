@@ -50,12 +50,13 @@ final class GalleryWiringTests: XCTestCase {
     private static let film = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures/h264.mp4").standardizedFileURL
     private static let video = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 1), partialReference: nil, resource: LocalFileReferenceMediaResource(localFilePath: film.path, randomId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil,
                                                  attributes: [.Video(duration: 1, size: PixelDimensions(width: 96, height: 64), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
+    private static let windows = HeadlessWindows()
     private static let subscriptions = DisposableSet()
     private static var usual: PlatformServicing!, shared: StartShared!, logger: Logger!, account: Account?, problem = "the account is not open"
 
     override class func setUp() {
         usual = Platform.current
-        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs)))
+        Platform.install(Platform.headless(windows: windows, isolatedHelpers: ProcessIsolatedBackend(directory: programs)))
         do {
             let opened = try StartFolder(folder, warn: { _ in })
             shared = StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true)
@@ -220,6 +221,17 @@ final class GalleryWiringTests: XCTestCase {
             XCTAssertTrue(closes(film))
             XCTAssertTrue(film.root.subviews.isEmpty)
             XCTAssertTrue(closes(window))
+        }
+    }
+
+    func testTheViewerTakesTheKeysBackOnlyWhileTheProgramIsInFront() throws {
+        try withScreens { screens, context in
+            let window = try open(Self.photo(1), context, on: screens)
+            for isInFront in [true, false] {
+                Self.windows.applicationIsActive = isInFront
+                window.isKeyWindow = false
+                XCTAssertEqual(window.isKeyWindow, isInFront)
+            }
         }
     }
 

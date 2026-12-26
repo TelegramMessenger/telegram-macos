@@ -16,26 +16,25 @@ struct DocumentIdentity {
 final class DocumentPoison {
     private let lock = NSLock()
     private let file: URL?
-    private var loaded: DocumentFailurePolicy?
+    private var loaded: FailureLedger?
 
     init(file: URL?) { self.file = file }
 
-    private func withPolicy<T>(_ body: (inout DocumentFailurePolicy) -> T) -> T {
+    private var ledger: FailureLedger {
         lock.withLock {
-            var policy = loaded ?? DocumentFailurePolicy(file: file)
-            defer { loaded = policy }
-            loaded = nil
-            return body(&policy)
+            let ledger = loaded ?? FailureLedger(file: file)
+            loaded = ledger
+            return ledger
         }
     }
 
     func denies(_ identity: () -> DocumentIdentity?) -> Bool {
-        guard withPolicy({ $0.hasAnyPoison }) else { return false }
+        guard !ledger.isEmpty else { return false }
         guard let identity = identity() else { return true }
-        return withPolicy { $0.contains(identity.request) || $0.contains(identity.source) }
+        return ledger.contains(identity.request) || ledger.contains(identity.source)
     }
 
-    func record(_ key: Data) { withPolicy { $0.record(key) } }
+    func record(_ key: Data) { ledger.record(key) }
 }
 
 extension DocumentRequest.Kind {

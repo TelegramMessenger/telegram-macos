@@ -29,61 +29,7 @@ struct PDFContour {
     }
 }
 
-enum PDFBlend: String {
-    case normal = "Normal", multiply = "Multiply", screen = "Screen", overlay = "Overlay", darken = "Darken", lighten = "Lighten", dodge = "ColorDodge", burn = "ColorBurn", hardLight = "HardLight",
-         softLight = "SoftLight", difference = "Difference", exclusion = "Exclusion", hue = "Hue", saturation = "Saturation", color = "Color", luminosity = "Luminosity"
-
-    func mix(_ below: PDFColor, _ above: PDFColor) -> PDFColor {
-        switch self {
-        case .normal: return above
-        case .multiply: return below * above
-        case .screen: return below + above - below * above
-        case .exclusion: return below + above - 2 * below * above
-        case .hue: return Self.toned(Self.spread(above, Self.range(below)), Self.light(below))
-        case .saturation: return Self.toned(Self.spread(below, Self.range(above)), Self.light(below))
-        case .color: return Self.toned(above, Self.light(below))
-        case .luminosity: return Self.toned(below, Self.light(above))
-        default:
-            var result = above
-            for index in 0 ..< 3 { result[index] = single(below[index], above[index]) }
-            return result
-        }
-    }
-
-    private func single(_ below: Float, _ above: Float) -> Float {
-        switch self {
-        case .overlay: return Self.hard(above, below)
-        case .hardLight: return Self.hard(below, above)
-        case .darken: return min(below, above)
-        case .lighten: return max(below, above)
-        case .dodge: return below == 0 ? 0 : above >= 1 ? 1 : min(1, below / (1 - above))
-        case .burn: return below >= 1 ? 1 : above <= 0 ? 0 : 1 - min(1, (1 - below) / above)
-        case .difference: return abs(below - above)
-        case .softLight:
-            if above <= 0.5 { return below - (1 - 2 * above) * below * (1 - below) }
-            let curve = below <= 0.25 ? ((16 * below - 12) * below + 4) * below : below.squareRoot()
-            return below + (2 * above - 1) * (curve - below)
-        default: return above
-        }
-    }
-
-    private static func hard(_ below: Float, _ above: Float) -> Float { above <= 0.5 ? 2 * below * above : 1 - 2 * (1 - below) * (1 - above) }
-    static func light(_ color: PDFColor) -> Float { 0.3 * color.x + 0.59 * color.y + 0.11 * color.z }
-    private static func range(_ color: PDFColor) -> Float { max(color.x, color.y, color.z) - min(color.x, color.y, color.z) }
-
-    private static func spread(_ color: PDFColor, _ range: Float) -> PDFColor {
-        let low = min(color.x, color.y, color.z), size = max(color.x, color.y, color.z) - low
-        return size > 0 ? (color - low) * (range / size) : PDFColor()
-    }
-
-    private static func toned(_ color: PDFColor, _ level: Float) -> PDFColor {
-        var color = color + (level - light(color))
-        let low = min(color.x, color.y, color.z), high = max(color.x, color.y, color.z)
-        if low < 0 { color = level + (color - level) * (level / (level - low)) }
-        if high > 1 { color = level + (color - level) * ((1 - level) / (high - level)) }
-        return color
-    }
-}
+typealias PDFBlend = PathBlend
 
 final class PDFClip {
     let left: Int, top: Int, right: Int, bottom: Int

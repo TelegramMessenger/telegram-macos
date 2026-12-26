@@ -165,10 +165,10 @@ final class LoomBackConfirmationTests: XCTestCase {
     }
     func testEveryWindowWithAFieldSaysWhatHappensToUnsavedText() throws {
         let silent = [
-            "one short line": "ai.name ai.shortcut.input alerts.modal appearance.edittheme avatar.constructor business.linkname business.quickreplyname calls.groupsettings channel.addbot channel.admin channel.groupemojipack channel.groupstickerset channel.participant channel.visibility chat.rich_editor.code_language chat.rich_editor.formula chat.rich_editor.inline_button chat.savedtagname community.create input.number input.urlformatter invite.edit media.story_link sessions.renamedevice settings.editAccountName settings.newtheme settings.privacy.messages.price settings.username stars.auctionbid stars.fragment_price stars.onchain_offer stickers.packtitle stories.media.albumname",
+            "one short line": "ai.name ai.shortcut.input alerts.modal appearance.edittheme avatar.constructor business.linkname business.quickreplyname calls.groupsettings channel.addbot channel.admin channel.groupemojipack channel.groupstickerset channel.participant channel.visibility chat.rich_editor.code_language chat.rich_editor.formula chat.rich_editor.inline_button chat.savedtagname community.create input.number input.urlformatter media.story_link sessions.renamedevice settings.editAccountName settings.newtheme settings.privacy.messages.price settings.username stars.auctionbid stars.fragment_price stars.onchain_offer stickers.packtitle stories.media.albumname",
             "a search, a code or a secret": "passkeys.setup_email payments.card peerinfo.agentpicker peerinfo.agentprovider.key settings.twostep settings.twostep.entry settings.twostep.reset stars.marketplace",
             "a line beside the main choice": "boost.giveaway calls.groupcall developer.workspace peermedia.sendaudio share.modal translate.modal",
-            "not covered yet": "ai.agent.basic ai.agent.edit ai.agent.instructions ai.agent.profile ai.group.create ai.routine ai.shortcut.edit calls.feedback channel.create chat.declinesuggestpost chat.rich_editor.ai_compose group.create report.complicated stars.gift.preview wallet.sendComment wallet.transaction",
+            "not covered yet": "ai.agent.basic ai.agent.edit ai.agent.instructions ai.agent.profile ai.group.create ai.routine ai.shortcut.edit stars.gift.preview wallet.sendComment wallet.transaction",
         ]
         let field = #"\b(Plain|Rich)?TextInput\(|\b(Rich)?InputRow\(|\bSocketInput\(|"kind": "(input|rich|note|instructions)""#
         var found: Set<String> = []
@@ -214,13 +214,10 @@ final class LoomBackConfirmationTests: XCTestCase {
     }
     private func desktopPresentations() throws -> [String: Value] {
         let file = LoomTestFixtures.packages.deletingLastPathComponent().appendingPathComponent("skins/tdesktop/style.json")
-        let style = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
-        func value(_ item: Any) -> Value {
-            if let s = item as? String { return .string(s) }; if let n = item as? NSNumber { return .int(n.intValue) }
-            if let a = item as? [Any] { return .list(a.map(value)) }; if let d = item as? [String: Any] { return .record(LoomRecord(d.mapValues(value))) }
-            return .null
-        }
-        return try XCTUnwrap(style["presentations"] as? [String: Any]).mapValues(value)
+        let data = try Data(contentsOf: file)
+        guard case let .record(style)? = LoomJSON.decodeUTF8(data, maxBytes: data.count, maxNodes: data.count),
+              case let .record(presentations)? = style["presentations"] else { throw CocoaError(.coderReadCorrupt) }
+        return presentations.dictionary
     }
     private func compiledPage(_ id: String, _ source: String) throws -> LoomScreenController {
         let page = try LoomScreenController(.screen(id: id, bundled: source), environment: environment)
@@ -261,6 +258,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         apply(true)
         XCTAssertTrue(try LoomSkinHost.present(settings, controller: compiledPage(settings, root), in: window))
         let box = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomNavigationHost); box.push(appearance, false); checkBox(box)
+        XCTAssertEqual(try LoomScreenModal(compiledPage("alerts.modal", root)).background, box.background)
         try XCTUnwrap(appearance.loomView?.element(id: "scroll")).scrollOffset = CGPoint(x: 0, y: 140)
         appearance.loomView?.runtime.set("selected", .string("violet"))
         try switchSkin(false); XCTAssertTrue(LoomModals.controllers(in: window).isEmpty)

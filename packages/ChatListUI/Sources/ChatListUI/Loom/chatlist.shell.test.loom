@@ -221,6 +221,19 @@ test "hashtags, cashtags and repeated tab selection" {
     expect(scope(-7).thisChat && scope(-6).mine && scope(-5).public)
 }
 
+test "chat list page keys move a screen and boundary keys cover every row" {
+    handle("highlightStep", args: ["pageDown", 40, 10])
+    expect(state("decision") == 10)
+    handle("highlightStep", args: ["pageUp", 40, 10])
+    expect(state("decision") == -10)
+    handle("highlightStep", args: ["pageDown", 40, 4])
+    expect(state("decision") == 4)
+    handle("highlightStep", args: ["home", 40, 10])
+    expect(state("decision") == -40)
+    handle("highlightStep", args: ["end", 40, 10])
+    expect(state("decision") == 40)
+}
+
 test "shortcut skips only a leading non-chat and the hidden first chat" {
     handle("shortcut", args: [2, false, false, true])
     expect(state("decision") == 4)
