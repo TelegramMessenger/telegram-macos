@@ -29,6 +29,22 @@ test "page and boundary keys move between recipients" {
     expect(highlighted == "peer:100")
 }
 
+test "return in the field with the chips picks the marked recipient or the first one found" {
+    handle("togglePeer", args: ["400", "Bob", false, ""])
+    focus("tokenField")
+    handle("key", args: ["end"])
+    handle("key", args: ["up"])
+    handle("key", args: ["return"])
+    expect(count(tokens) == 2 && tokens[1].id == "300")
+    set(query: "Lab", items: ["ready": true, "rows": [["kind": "peer", "id": "peer:500", "peerId": "500", "title": "Lab Group", "selectable": true]]])
+    handle("key", args: ["return", [], true])
+    expect(count(tokens) == 2)
+    handle("key", args: ["return"])
+    expect(count(tokens) == 3 && tokens[2].id == "500")
+    handle("key", args: ["return"])
+    expectCall("share.submit", count: 0)
+}
+
 test "Select asks for a fresh topic after removing a forum recipient" {
     handle("togglePeer", args: ["200", "Lab Forum", true, "2"])
     handle("removeToken", args: ["200"])
