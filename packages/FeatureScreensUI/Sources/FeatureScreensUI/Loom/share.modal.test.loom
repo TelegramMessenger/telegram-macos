@@ -231,3 +231,8 @@ test "a pasted link searches for the person in it" {
     expect(query == "https://t.me/ada")
     expectCall("share.items", args: ["@ada", false, 0, "", "", false, true], count: 1)
 }
+
+test "a new search starts at the top of the list" {
+    handle("searchChanged", args: ["a"])
+    expectCall("scroll.to", args: ["listScroll", "top", false], count: 1)
+}

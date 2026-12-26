@@ -21,6 +21,7 @@ import amounts from "telegram:amounts"
 import "./feature.shared.loom"
 import share
 import ui
+import scroll
 import navigate
 import names from "telegram:names"
 import usernames from "telegram:usernames"
@@ -624,7 +625,7 @@ Surface(role: .card) { VStack(spacing: 0) {
                         slot row(cell) { ShareListRow(row: cell.row) }
                     }
                 }
-            }.fillWidth().fillHeight().transition(paneTransition()).id("listScroll")
+            }.fillWidth().fillHeight().transition(paneTransition()).id("listScroll").onChange(of: query) { scroll.to("listScroll", "top", false) }
         }
     }.fillWidth().grow().clip().id("listPane")
 
