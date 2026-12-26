@@ -29,6 +29,7 @@ git clone --filter=blob:none --single-branch --branch loom-macos-pin https://git
 - Building a package needs no Rust. A program or test that links Postbox or TelegramCore also needs `cargo build --release --manifest-path native/Cargo.toml` first, and ALSA (`libasound2-dev`) on Linux. Run it inside the folder: its `.cargo/config.toml` lets the `aes` crate use the AES instructions of ARM64 processors. Your own flags in `RUSTFLAGS` override that file, so add `--cfg aes_armv8` to them. `CLIENT_NATIVE_LIBRARY` names another folder for the library.
 - The engine takes `PlatformServices` from this checkout's `packages`, so each checkout needs an engine folder of its own.
 - Run the command again after the submodule or `tools/engine` changed. It updates the engine and keeps `<folder>/cache` and the builds. It refuses a folder that holds another package.
+- The chosen output folder may be reached through a symbolic link. Its managed roots (`cache`, `cache/base`, `.cargo`, `Sources`, `Tests`, `engine`, `native`) must not themselves be symbolic links: staging refuses them before updating the engine.
 - On macOS the packages use the submodules and ignore the variable. `LOOM_PORTABLE=1 swift package describe` shows the Linux and Windows graph there.
 - The image `swift:6.4.4-noble` has no Python: run `apt-get update && apt-get install -y python3` in it first, and `git config --global --add safe.directory '*'` if the checkout belongs to another user.
 
