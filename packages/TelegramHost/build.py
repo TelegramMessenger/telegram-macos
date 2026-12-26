@@ -110,12 +110,20 @@ def copy_swift_runtime(output):
     copy_swift_libraries(output, architecture, [*folders, *os.get_exec_path()])
 
 
-def native_stamps(manifests):
+def native_stamps(manifests, asked=()):
     found = {}
-    for name in sorted({name for manifest in manifests for name in re.findall(r"([\w.-]+)/build\b", manifest.read_text(encoding="utf-8"))}):
+    names = {name for manifest in manifests for name in re.findall(r"([\w.-]+)/build\b", manifest.read_text(encoding="utf-8"))}
+    if "CLIENT_CALLS_LIBRARY" in asked:
+        names.add("calls")
+    for name in sorted(names):
         folder = ROOT / "core-xprojects" / name / "build"
-        stamps = sorted([*folder.glob(stamp.NAME), *folder.glob(f"*/{stamp.NAME}")])
-        unfinished = any(folder.glob(stamp.UNFINISHED)) or any(folder.glob(f"*/{stamp.UNFINISHED}"))
+        active = folder / architecture()
+        if active.is_dir():
+            stamps = sorted(active.glob(stamp.NAME))
+            unfinished = (active / stamp.UNFINISHED).is_file()
+        else:
+            stamps = sorted([*folder.glob(stamp.NAME), *folder.glob(f"*/{stamp.NAME}")])
+            unfinished = any(folder.glob(stamp.UNFINISHED)) or any(folder.glob(f"*/{stamp.UNFINISHED}"))
         if folder.is_dir() and not stamps and not unfinished:
             UNRECORDED.add(folder)
         if folder.is_dir() and (not stamps or unfinished):
@@ -137,7 +145,7 @@ def fingerprint(sources, version, package, name):
         manifests, folders, resources = sources.of(ROOT / "packages" / package, name)
         asked = {key for manifest in manifests for key in re.findall(r'environment\["(\w+)"\]', manifest.read_text(encoding="utf-8"))}
         paths = [*manifests, *folders, *sorted(resources.difference(manifests, folders))]
-        return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: os.environ.get(key) for key in sorted(asked)}, native_stamps(manifests), read=lambda path: tracked(path, () if path in resources else stamp.LEFT_OUT))
+        return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: os.environ.get(key) for key in sorted(asked)}, native_stamps(manifests, asked), read=lambda path: tracked(path, () if path in resources else stamp.LEFT_OUT))
     except (KeyError, LookupError, OSError, ValueError, subprocess.CalledProcessError) as reason:
         print(f"{name} is built in any case: {reason}", flush=True)
         return ""

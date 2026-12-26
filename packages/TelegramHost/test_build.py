@@ -3,6 +3,7 @@ import io
 import json
 import os
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -180,6 +181,56 @@ class BuildTests(unittest.TestCase):
             os.environ.pop("CLIENT_CALLS_LIBRARY", None)
             self.helpers()
         self.assertEqual(set(asked), {(build.CALL_ENGINE / build.architecture() / "lib").as_posix()})
+
+    def test_call_library_stamp_controls_helpers_that_read_client_calls_library(self):
+        self.write("packages/Films/Package.swift", 'let calls = ProcessInfo.processInfo.environment["CLIENT_CALLS_LIBRARY"]')
+        arch = build.architecture()
+        calls_stamp = self.root / f"core-xprojects/calls/build/{arch}/stamp"
+        self.write(f"core-xprojects/calls/build/{arch}/stamp", "engine-one")
+        self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+        self.assertEqual(self.helpers(), [])
+        self.check()
+        self.write(f"core-xprojects/calls/build/{arch}/stamp", "engine-two")
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.check()
+        self.assertEqual(self.helpers(), [])
+        calls_folder = re.escape(str(self.root / "core-xprojects/calls/build"))
+        calls_stamp.unlink()
+        with self.assertRaisesRegex(SystemExit, f"older: FilmService[.] Remove {calls_folder}, which nothing says what it was built from, and run build.py once without it"):
+            self.check()
+        self.built.clear()
+        build.tracked.cache_clear()
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            build.build_helpers(self.output, 4, self.ready)
+        self.assertEqual(self.built, ["FilmService"])
+        self.assertIn(f"FilmService were built again, and will be on every run, because nothing says what {self.root / 'core-xprojects/calls/build'} was built from. Remove it and run build.py once more", log.getvalue())
+        self.write(f"core-xprojects/calls/build/{arch}/unfinished", "")
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.] Run build.py once without it"):
+            self.check()
+
+    def test_active_architecture_stamp_decides_when_multiple_architectures_exist(self):
+        self.write("packages/Films/Package.swift", 'let calls = ProcessInfo.processInfo.environment["CLIENT_CALLS_LIBRARY"]')
+        self.write("core-xprojects/calls/build/arm64/stamp", "arm-one")
+        self.write("core-xprojects/calls/build/x64/stamp", "x64-one")
+        with patch.object(build, "architecture", return_value="x64"):
+            self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+            self.write("core-xprojects/calls/build/arm64/stamp", "arm-two")
+            self.assertEqual(self.helpers(), [])
+            self.check()
+            calls_folder = re.escape(str(self.root / "core-xprojects/calls/build"))
+            (self.root / "core-xprojects/calls/build/x64/stamp").unlink()
+            with self.assertRaisesRegex(SystemExit, f"older: FilmService[.] Remove {calls_folder}, which nothing says what it was built from, and run build.py once without it"):
+                self.check()
+            self.write("core-xprojects/calls/build/x64/stamp", "x64-one")
+            self.write("core-xprojects/calls/build/x64/unfinished", "")
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.] Run build.py once without it"):
+                self.check()
+            (self.root / "core-xprojects/calls/build/x64/unfinished").unlink()
+            self.write("core-xprojects/calls/build/arm64/unfinished", "")
+            self.check()
+            self.assertEqual(self.helpers(), [])
 
     def test_what_has_no_fingerprint_is_built_every_time(self):
         self.helpers()
