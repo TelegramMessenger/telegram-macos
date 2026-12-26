@@ -98,6 +98,27 @@ class Requirements(unittest.TestCase):
             (self.root / "ffmpeg" / arch / "build").mkdir(parents=True)
         self.assertIn("is left from a build that stopped before its end", self.check())
 
+    def test_windows_preflight_checks_spaces_ffmpeg_tools_and_cmd_quoting(self):
+        with tempfile.TemporaryDirectory(prefix="my code ") as folder:
+            for name in CHECKOUT:
+                (Path(folder) / name).parent.mkdir(parents=True, exist_ok=True)
+                (Path(folder) / name).touch()
+            for arch in ("x64", "arm64"):
+                (Path(folder) / "ffmpeg" / arch / "build").mkdir(parents=True)
+            self.root = Path(folder)
+            message = self.check("Windows")
+            self.assertIn("has a space in it", message)
+            self.assertIn('rmdir /s /q "', message)
+            self.assertNotIn("rmdir /s /q '", message)
+            with mock.patch.object(requirements.platform, "machine", return_value="x86_64"), mock.patch.object(requirements.shutil, "which", lambda name: None if name in ("meson", "nasm") else name):
+                try:
+                    requirements.check(self.root, "Windows", self.root / "engine", [], [self.root / "ffmpeg"])
+                except SystemExit as stop:
+                    ffmpeg_only = str(stop)
+                else:
+                    ffmpeg_only = ""
+            self.assertIn("put meson, nasm on PATH, see core-xprojects/ffmpeg/README.md", ffmpeg_only)
+
 
 class Build(unittest.TestCase):
     def test_bare_machine_gets_a_list_and_no_traceback(self):

@@ -340,7 +340,7 @@ def main():
     if SYSTEM not in ("Linux", "Windows", "Darwin"):
         sys.exit("The window of this app is ready on Linux, Windows and macOS only")
     unbuilt_calls = [CALL_ENGINE] if SYSTEM != "Darwin" and not call_library().is_file() else []
-    unbuilt_ffmpeg = [FFMPEG] if SYSTEM == "Linux" and not any(FFMPEG.glob("*/include/libavformat/avformat.h")) else []
+    unbuilt_ffmpeg = [FFMPEG] if SYSTEM != "Darwin" and not (FFMPEG / architecture() / "include/libavformat/avformat.h").is_file() else []
     if not options.unchecked:
         requirements.check(ROOT, SYSTEM, options.engine, unbuilt_calls, unbuilt_ffmpeg)
     elif not options.engine:

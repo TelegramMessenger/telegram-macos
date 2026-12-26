@@ -134,9 +134,12 @@ def checkout_problems(root, system, engine_staged, calls_needed, ffmpeg_needed):
     return problems
 
 
-def interrupted_builds(folders):
+def interrupted_builds(folders, system=None):
     arch = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
-    return [f"{folder / arch} is left from a build that stopped before its end, remove it: {'rmdir /s /q' if sys.platform == 'win32' else 'rm -r'} {shlex.quote(str(folder / arch))}" for folder in folders if (folder / arch).exists()]
+    windows = system == "Windows" if system is not None else sys.platform == "win32"
+    def remove(path):
+        return f'rmdir /s /q "{path}"' if windows else f"rm -r {shlex.quote(path)}"
+    return [f"{folder / arch} is left from a build that stopped before its end, remove it: {remove(str(folder / arch))}" for folder in folders if (folder / arch).exists()]
 
 
 def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
@@ -154,15 +157,15 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
         tools = dict.fromkeys([*APP_TOOLS, *(FFMPEG_TOOLS if unbuilt_ffmpeg else ()), *(CALL_TOOLS if unbuilt_calls else ())])
         libraries = APP_LIBRARIES | (CALL_LIBRARIES if unbuilt_calls else {})
         problems += linux_problems(tools, libraries)
-    if system == "Windows" and unbuilt_calls:
-        tools = ["cmake", "make", "meson", "ninja", *(["nasm"] if platform.machine().lower() == "amd64" else [])]
+    if system == "Windows" and (unbuilt_calls or unbuilt_ffmpeg):
+        tools = ["make", "meson", "ninja", *(["cmake"] if unbuilt_calls else []), *(["nasm"] if platform.machine().lower() in ("amd64", "x86_64") else [])]
         missing = [tool for tool in tools if shutil.which(tool) is None]
         if missing:
-            problems.append(f"put {', '.join(missing)} on PATH, see core-xprojects/calls/README.md")
+            problems.append(f"put {', '.join(missing)} on PATH, see core-xprojects/{'calls' if unbuilt_calls else 'ffmpeg'}/README.md")
     problems += checkout_problems(root, system, engine_staged, bool(unbuilt_calls), bool(unbuilt_ffmpeg))
-    if system == "Linux":
+    if system in ("Linux", "Windows"):
         problems += [f"{folder} has a space in it, where FFmpeg and the call library don't build: move the checkout to a path without spaces" for folder in [*unbuilt_ffmpeg, *unbuilt_calls][:1] if " " in str(folder)]
-    problems += interrupted_builds([*unbuilt_calls, *unbuilt_ffmpeg])
+    problems += interrupted_builds([*unbuilt_calls, *unbuilt_ffmpeg], system)
     if not engine_staged:
         problems.append("the engine is not staged: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
     for hint in hints:

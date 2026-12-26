@@ -541,8 +541,8 @@ class CallPreflightTests(unittest.TestCase):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(b"engine")
 
-    def headers(self):
-        file = self.root / f"core-xprojects/ffmpeg/build/{build.architecture()}/include/libavformat/avformat.h"
+    def headers(self, arch=None):
+        file = self.root / f"core-xprojects/ffmpeg/build/{arch or build.architecture()}/include/libavformat/avformat.h"
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(b"avformat")
 
@@ -559,23 +559,27 @@ class CallPreflightTests(unittest.TestCase):
 
     def test_a_library_of_another_architecture_keeps_the_calls_unbuilt(self):
         self.library(self.other(), "call_engine.dll")
+        self.headers()
         self.assertEqual(self.start("Windows"), "the preflight stops the build")
         self.assertEqual(self.checked, [([build.CALL_ENGINE], [])])
         self.assertEqual(self.began, [])
 
     def test_the_selected_architecture_decides_which_library_counts(self):
         self.library(build.architecture(), "call_engine.dll")
+        self.headers(self.other())
         self.assertEqual(self.start("Windows", arch=self.other()), "the preflight stops the build")
         self.assertEqual(self.checked, [([build.CALL_ENGINE], [])])
         self.assertEqual(self.began, [])
 
     def test_without_any_library_the_preflight_reports_it_before_any_build(self):
+        self.headers()
         self.assertEqual(self.start("Windows"), "the preflight stops the build")
         self.assertEqual(self.checked, [([build.CALL_ENGINE], [])])
         self.assertEqual(self.began, [])
 
     def test_a_matching_library_passes_the_preflight_and_the_build_begins(self):
         self.library(build.architecture(), "call_engine.dll")
+        self.headers()
         self.assertEqual(self.start("Windows"), "the call engine build began")
         self.assertEqual(self.checked, [([], [])])
         self.assertEqual(self.began, [self.jobs])
@@ -583,9 +587,22 @@ class CallPreflightTests(unittest.TestCase):
     def test_libraries_of_both_architectures_pass_when_the_selected_one_is_there(self):
         self.library(build.architecture(), "call_engine.dll")
         self.library(self.other(), "call_engine.dll")
+        self.headers()
         self.assertEqual(self.start("Windows"), "the call engine build began")
         self.assertEqual(self.checked, [([], [])])
         self.assertEqual(self.began, [self.jobs])
+
+    def test_an_ffmpeg_build_of_another_architecture_keeps_ffmpeg_unbuilt(self):
+        for system, library in (("Linux", "libcall_engine.so"), ("Windows", "call_engine.dll")):
+            with self.subTest(system=system):
+                self.checked.clear()
+                self.began.clear()
+                self.library(build.architecture(), library)
+                self.headers(self.other())
+                self.assertEqual(self.start(system), "the preflight stops the build")
+                self.assertEqual(self.checked, [([], [build.FFMPEG])])
+                self.assertEqual(self.began, [])
+                shutil.rmtree(self.root / "core-xprojects")
 
     def test_a_linux_library_of_another_architecture_keeps_the_calls_unbuilt(self):
         self.library(self.other(), "libcall_engine.so")
