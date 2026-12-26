@@ -144,7 +144,7 @@ let targets: [Target] = [
     module("RichTextEditorCore"),
     module("FlatBuffers"),
     module("FlatSerialization", ["FlatBuffers"]),
-    module("Postbox", ["MurMurHash32", "SwiftSignalKit", "ManagedFile", "RangeSet", "sqlcipher", "StringTransliteration", "DarwinDirStat", "CryptoUtils", "Crc32", "LeanSyncCoreC"]),
+    module("Postbox", ["MurMurHash32", "SwiftSignalKit", "ManagedFile", "RangeSet", "sqlcipher", "StringTransliteration", "DarwinDirStat", "CryptoUtils", "Crc32", "LeanSyncCoreC", .product(name: "PlatformServices", package: "PlatformServices")]),
     module("TelegramApi"),
     module("TelegramCore", [
         "Postbox", "SwiftSignalKit", "NetworkPrimitives", "WebProxyTransport", "TelegramApi", "CryptoUtils", "NetworkLogging", "DarwinDirStat",

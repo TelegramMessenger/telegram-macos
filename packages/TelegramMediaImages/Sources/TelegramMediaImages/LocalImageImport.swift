@@ -100,32 +100,28 @@ public func putToTemp(imageData: Data, compress: Bool = true, typeIdentifier: St
             return putToTemp(image: image, compress: compress, typeIdentifier: typeIdentifier)
         }
     }
-    return Signal { subscriber in
-        let output: (data: Data, type: String)?
+    return temporaryImageFile(fallback: "jpeg") {
         let isTIFF = imageData.starts(with: [0x49, 0x49, 0x2a, 0x00]) || imageData.starts(with: [0x4d, 0x4d, 0x00, 0x2a])
         switch isolatedImportFile(data: imageData, compress: compress, fallbackTypeIdentifier: typeIdentifier ?? (isTIFF ? "public.tiff" : nil)) {
         case let .original(type):
-            output = (imageData, type)
+            return (imageData, type)
         case let .decoded(raster, type):
-            guard let image = raster.cgImage else {
-                output = nil
-                break
-            }
-            if compress {
-                output = compressImageToJPEG(image, quality: 0.83).map { ($0, "public.jpeg") }
-            } else {
-                let utType = typeIdentifier ?? type
-                output = Platform.current.imageData(image, typeIdentifier: utType).map { ($0, utType) } ?? Platform.current.pngData(image).map { ($0, "public.png") }
-            }
+            guard let image = raster.cgImage else { return nil }
+            if compress { return compressImageToJPEG(image, quality: 0.83).map { ($0, "public.jpeg") } }
+            let utType = typeIdentifier ?? type
+            return Platform.current.imageData(image, typeIdentifier: utType).map { ($0, utType) } ?? Platform.current.pngData(image).map { ($0, "public.png") }
         case .none:
-            output = nil
+            return nil
         }
-        if let output {
-            let ext = imageFilenameExtension(for: output.type, fallback: "jpeg")
+    }
+}
+
+func temporaryImageFile(fallback: String? = nil, _ encoded: @escaping () -> (data: Data, type: String)?) -> Signal<String, NoError> {
+    return Signal { subscriber in
+        if let image = encoded() {
+            let ext = imageFilenameExtension(for: image.type, fallback: fallback ?? image.type.nsstring.pathExtension)
             let path = NSTemporaryDirectory() + "tg_image_\(UInt32.random(in: .min ... .max)).\(ext)"
-            if (try? output.data.write(to: URL(fileURLWithPath: path))) != nil {
-                subscriber.putNext(path)
-            }
+            if (try? PlatformFiles.store(image.data, to: URL(fileURLWithPath: path))) != nil { subscriber.putNext(path) }
         }
         subscriber.putCompletion()
         return EmptyDisposable

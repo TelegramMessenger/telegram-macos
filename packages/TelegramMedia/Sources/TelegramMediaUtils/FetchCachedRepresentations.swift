@@ -37,11 +37,11 @@ internal func renderLottieFrameImage(renderer: MediaLottieRenderer, frame: Int32
 
 public func writeCachedImage(_ image: LoomPixelImage, to url: URL, type: String = "public.jpeg", quality: Float) -> Bool {
     let data = type == "public.jpeg" ? Platform.current.jpegData(image, quality: quality, preservingColorProfile: true) : Platform.current.imageData(image, typeIdentifier: type)
-    return data.map { (try? $0.write(to: url)) != nil } ?? false
+    return data.map { (try? PlatformFiles.store($0, to: url)) != nil } ?? false
 }
 
-internal func writeCachedImageFile(_ image: LoomPixelImage, directory: String = temporaryMediaFolder, type: String, quality: Float) -> String? {
-    let path = directory + "\(arc4random64())"
+internal func writeCachedImageFile(_ image: LoomPixelImage, name: String = "\(arc4random64())", directory: String = temporaryMediaFolder, type: String, quality: Float) -> String? {
+    let path = directory + name
     return writeCachedImage(image, to: URL(fileURLWithPath: path), type: type, quality: quality) ? path : nil
 }
 
@@ -93,7 +93,7 @@ public func fetchCachedResourceRepresentation(account: Account, resource: MediaR
             |> mapToSignal { frame -> Signal<CachedMediaResourceRepresentationResult, NoError> in
                 if let frame = frame {
                     let file = TempBox.shared.tempFile(fileName: "frame.jpg")
-                    if (try? frame.write(to: URL(fileURLWithPath: file.path))) != nil {
+                    if (try? PlatformFiles.store(frame, to: URL(fileURLWithPath: file.path))) != nil {
                         return .single(.tempFile(file))
                     }
                     TempBox.shared.dispose(file)
@@ -480,18 +480,8 @@ private func fetchCachedDiceRepresentation(data: Data, representation: CachedDic
 
 public func getAnimatedStickerThumb(data: Data, size: CGSize = CGSize(width: 512, height: 512)) -> Signal<String?, NoError> {
     return .single(data) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { data -> String? in
-        let image: LoomPixelImage?
-        if let renderer = MediaRenderHooks.makeLottieRendererFromData(data, nil, 8 * 1024 * 1024) {
-            image = renderLottieFrameImage(renderer: renderer, frame: 0, size: size, scale: 2.0)
-        } else {
-            image = isolatedWebPRaster(data)?.cgImage
-        }
-        guard let image = image else {
-            return nil
-        }
-        let path = temporaryMediaFolder + "temp_as_\(arc4random64()).png"
-        let url = URL(fileURLWithPath: path)
-        return writeCachedImage(image, to: url, type: "public.png", quality: 1.0) ? path : nil
+        let image = MediaRenderHooks.makeLottieRendererFromData(data, nil, 8 * 1024 * 1024).map { renderLottieFrameImage(renderer: $0, frame: 0, size: size, scale: 2.0) } ?? isolatedWebPRaster(data)?.cgImage
+        return image.flatMap { writeCachedImageFile($0, name: "temp_as_\(arc4random64()).png", type: "public.png", quality: 1) }
     } |> deliverOnMainQueue
 }
 
