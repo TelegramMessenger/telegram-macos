@@ -120,7 +120,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 71 | [@DemidPT](https://github.com/DemidPT) | 604 | Legend | 12 | 7 | – |
 | 72 | [@niikmynick](https://github.com/niikmynick) | 603 | Legend | 17 | 5 | – |
 | 73 | [@vexi1es](https://github.com/vexi1es) | 600 | Legend | 15 | 4 | – |
-| 74 | [@ivan-magda](https://github.com/ivan-magda) | 537 | Core | 14 | 2 | – |
+| 74 | [@ivan-magda](https://github.com/ivan-magda) | 575 | Core | 15 | 2 | – |
 | 75 | [@weeik28](https://github.com/weeik28) | 536 | Core | 25 | 3 | 37 |
 | 76 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 77 | [@Tomato1337](https://github.com/Tomato1337) | 526 | Core | 13 | 7 | – |
