@@ -8,9 +8,11 @@ struct LoomScreensPlugin: BuildToolPlugin {
         var commands: [Command] = []
         for name in ["Icons", "Loom"] {
             let folder = target.directory.appending(name)
-            guard let files = try? FileManager.default.contentsOfDirectory(atPath: folder.string) else { continue }
+            let manager = FileManager.default
+            guard manager.fileExists(atPath: folder.string) else { continue }
             let output = context.pluginWorkDirectory.appending(name)
             let icons = name == "Icons"
+            let files = try icons ? manager.contentsOfDirectory(atPath: folder.string) : manager.subpathsOfDirectory(atPath: folder.string)
             let names = files.filter { icons ? $0.hasSuffix(".svg") : !$0.hasPrefix(".") && !$0.hasSuffix(".loomb") }
             var inputs = [folder, tool] + names.sorted().map { folder.appending($0) }
             var arguments = [folder.string, output.string]
@@ -23,9 +25,8 @@ struct LoomScreensPlugin: BuildToolPlugin {
                 inputs += [resources.appending("prelude.loom"), resources.appending("contracts.json"), libraries]
                 for group in ["families", "modules"] {
                     let directory = resources.appending(group)
-                    let files = try FileManager.default.contentsOfDirectory(atPath: directory.string)
-                    inputs.append(directory)
-                    inputs += files.filter { $0.hasSuffix(".loom") }.sorted().map { directory.appending($0) }
+                    let files = try manager.contentsOfDirectory(atPath: directory.string).filter { $0.hasSuffix(".loom") }
+                    inputs += [directory] + files.sorted().map { directory.appending($0) }
                 }
             }
             let description = icons ? "icons" : "Loom screens"
@@ -36,8 +37,7 @@ struct LoomScreensPlugin: BuildToolPlugin {
     }
 
     private func resourcesDirectory(_ package: Package) -> Path? {
-        var queue = [package]
-        var seen = Set<String>()
+        var queue = [package], seen = Set<String>()
         while !queue.isEmpty {
             let next = queue.removeFirst()
             guard seen.insert(next.id).inserted else { continue }
