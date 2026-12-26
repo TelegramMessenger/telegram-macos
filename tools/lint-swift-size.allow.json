@@ -1,6 +1,7 @@
 {
  "packages/LockdownMode:tests": "Owner 2026-12-25: a test that Lockdown Mode turns off after its confirmation, which nothing had noticed for three days (#3284)",
  "packages/AppWiring:sources": "Maintainer task 2026-12-25 (#1244): the wiring of the Mac app and TelegramHost moves here from the app target, installer by installer, when it compiles for Linux; both shrink by what moves",
+ "packages/ChannelSettingsUI:sources": "The channel reactions page owns the native boost-status request and its cancellation",
  "packages/AppWiring:tests": "Maintainer task 2026-12-25 (#1244): each installer that moves here gets a test for both apps",
  "packages/CallVideoLayer:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; #3297: the call video conversion against the old Mac converter, the pictures, the layers and the call window; Owner 2026-12-25: the total may rise for contributors' portable code until the app runs on Linux and Windows",
  "packages/TelegramHost:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",

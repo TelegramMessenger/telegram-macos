@@ -4,6 +4,7 @@ import PackageDescription
 
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
+    ("LoomTelegramAPI", "../LoomTelegramAPI"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("ChatModeTypes", "../ChatModeTypes"),
@@ -21,6 +22,7 @@ let package = Package(
         .library(name: "ChannelSettingsUI", targets: ["ChannelSettingsUI"]),
     ],
     dependencies: [
+        .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
@@ -29,6 +31,7 @@ let package = Package(
         .target(
             name: "ChannelSettingsUI",
             dependencies: [
+                .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomGeometry", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),

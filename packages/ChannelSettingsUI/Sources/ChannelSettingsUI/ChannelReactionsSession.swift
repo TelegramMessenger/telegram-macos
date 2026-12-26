@@ -4,14 +4,17 @@ import InputDataUI
 import InputTextView
 import LoomCore
 import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
 import Postbox
+import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramMediaResources
 import TelegramUtils
 
-final class ChannelReactionsSession: LoomBoundLibrary {
+final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
     private static let paidReactionFile: TelegramMediaFile = {
         let resource = LocalBundleResource(name: "premium_reaction_6", ext: "tgs")
         return TelegramMediaFile(fileId: MediaId(namespace: 0, id: MediaId.Id(resource.name.hashValue)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .Animated, .FileName(fileName: "telegram-animoji.tgs")], alternativeRepresentations: [])
@@ -23,6 +26,7 @@ final class ChannelReactionsSession: LoomBoundLibrary {
     private let paidId = ChannelReactionsSession.paidReactionFile.fileId.id
     private let paidPickerId: Int64?
     private let opening: LoomScreenArguments
+    private let boostRequest = MetaDisposable()
     private var picker: (any EmojiPicker)?
     private var picked: ((Int64, String) -> Void)?
     private var pickedFiles: [Int64: TelegramMediaFile] = [:]
@@ -66,9 +70,26 @@ final class ChannelReactionsSession: LoomBoundLibrary {
         }
     }
 
-    deinit {
+    deinit { close() }
+
+    func close() {
+        boostRequest.dispose()
         picker?.controller.closePopover()
     }
+
+    func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard case let .channelBoosts(key) = read.fields, opening.id == "channel.reactions",
+              context.account === backend.engine.account, key == String(peerId.toInt64()) else { return nil }
+        let status = context.engine.peers.getChannelBoostStatus(peerId: peerId) |> map { status in
+            LoomAppDataUpdate(["status": status?.loomBoostStatus ?? .null])
+        }
+        let request = (backend.visible(peerId, status) |> deliverOnMainQueue).start(next: emit)
+        boostRequest.set(request)
+        return request.dispose
+    }
+
+    func perform(_: LoomActionRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
+    func write(_: LoomWriteRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
 
     private func selectedIds(_ selected: Value) -> [Int64] {
         (selected.asList ?? []).compactMap { value in

@@ -27,6 +27,7 @@ import PollResultsUI
 import Postbox
 @testable import SceneEffects
 import SwiftSignalKit
+import TelegramApi
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
@@ -74,17 +75,61 @@ final class PageWiringTests: WiringTestCase {
     }
 
     func testAdsSwitchReplacesTheInFlightRequest() throws {
-        let server = PendingAdsServer(), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
-        let offline = try OfflineAccount.open(at: folder().path, server: server) { transaction in
-            transaction.updatePeersInternal([TelegramChannel(id: id, accessHash: .genericPublic(1), title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: [])), flags: [.isCreator], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)]) { $1 }
-        }
-        let context = WiredAccount(offline, window: window, environment: environment, navigation: navigation)
+        let server = PendingPageServer("channels.restrictSponsoredMessages"), id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
+        let context = try channelAccount(id, server: server)
         defer { context.cleanup() }
         let backend = context.loomAppData
         backend.setStatisticsAdsRestricted(true, for: id)
         waitUntil("The first ads request reached the server") { server.requests.with { $0 } == 1 }
         backend.setStatisticsAdsRestricted(false, for: id)
         waitUntil("The second ads request replaced the first") { server.requests.with { $0 } == 2 && server.cancellations.with { $0 } == 1 }
+    }
+
+    private func channelAccount(_ id: PeerId, server: OfflineServer) throws -> WiredAccount {
+        let offline = try OfflineAccount.open(at: folder().path, server: server) { transaction in
+            transaction.updatePeersInternal([TelegramChannel(id: id, accessHash: .genericPublic(1), title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: [])), flags: [.isCreator], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)]) { $1 }
+        }
+        return WiredAccount(offline, window: window, environment: environment, navigation: navigation)
+    }
+
+    func testChannelReactionsShowsTheRequiredBoostLevel() throws {
+        AppHooks.install { nil }
+        let server = PendingPageServer("premium.getBoostsStatus")
+        let id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
+        let context = try channelAccount(id, server: server), peer = Value.peerKey(id)
+        defer { context.cleanup() }
+        AppData.install(libraries, backend: AppData.backend { nil })
+        XCTAssertNil(LoomScreens.controller("channel.reactions", context: context))
+        func load(_ page: LoomScreenController) -> LoomScreenController {
+            page.libraries = page.libraries.map(libraries.merged) ?? libraries
+            page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 380, height: 520))
+            return page
+        }
+        let profile = load(try XCTUnwrap(LoomScreens.controller("peerinfo.reactions", context: context, state: ["peer": peer]) as? LoomScreenController))
+        defer { profile.didRemovedFromStack() }
+        settle()
+        XCTAssertEqual(server.requests.with { $0 }, 0)
+        func openPage() throws -> LoomScreenController {
+            load(try XCTUnwrap(LoomScreens.modal("channel.reactions", context: context, state: ["peerId": peer])).screen)
+        }
+        let page = try openPage()
+        waitUntil("The Reactions page requests the channel boost level") { server.requests.with { $0 } == 1 }
+        let closing = try openPage()
+        waitUntil("A second page has its own request") { server.requests.with { $0 } == 2 }
+        closing.didRemovedFromStack()
+        waitUntil("Closing one page cancels only its request") { server.cancellations.with { $0 } == 1 }
+        let request = try XCTUnwrap(server.pending.with { $0.first })
+        let reply = Api.premium.BoostsStatus.boostsStatus(.init(flags: 0, level: 1, currentLevelBoosts: 0, boosts: 1,
+            giftBoosts: nil, nextLevelBoosts: nil, premiumAudience: nil, boostUrl: "", prepaidGiveaways: nil, myBoostSlots: nil))
+        request.completed(.success(.init(result: reply, info: .init(timestamp: 0, networkType: 0, duration: 0))))
+        waitUntil("The reaction field receives the channel's boost level") {
+            guard case let .record(fields)? = page.loomView?.element(id: "emojies")?.style.rich else { return false }
+            return fields["level"] == .int(1)
+        }
+        page.set("entities", [["type": "customEmoji", "fileId": "101"], ["type": "customEmoji", "fileId": "102"]])
+        waitUntil("Two custom reactions require boost level two") {
+            page.loomView?.elements(where: { $0.style.text == "ChannelReactions.LevelRequired" || $0.style.text == "2 Boost Level Required" }).isEmpty == false
+        }
     }
 
     func testEmptyPageSurvivesSwitchingToHiddenChats() throws {
@@ -393,10 +438,14 @@ final class PageWiringTests: WiringTestCase {
     }
 }
 
-private final class PendingAdsServer: OfflineServer {
+private final class PendingPageServer: OfflineServer {
+    let method: String
+    let pending = Atomic<[NetworkEngineRequest]>(value: [])
+    init(_ method: String) { self.method = method }
     let requests = Atomic(value: 0), cancellations = Atomic(value: 0)
     override func add(_ request: NetworkEngineRequest) -> Disposable {
-        guard request.shortMetadata.description.contains("channels.restrictSponsoredMessages") else { return EmptyDisposable }
+        guard request.shortMetadata.description.contains(method) else { return EmptyDisposable }
+        _ = pending.modify { $0 + [request] }
         _ = requests.modify { $0 + 1 }
         return ActionDisposable { [cancellations] in _ = cancellations.modify { $0 + 1 } }
     }

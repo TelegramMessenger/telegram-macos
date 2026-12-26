@@ -156,18 +156,13 @@ extension StatisticsPage {
             let peer = engine.data.subscribe(EngineItem.Peer.Peer(id: id))
             return combineLatest(peer, engine.peers.getChannelBoostStatus(peerId: id), boosters.state) |> deliverOnMainQueue |> map { peer, status, state -> LoomAppDataUpdate in
                 let address = peer.flatMap { $0.addressName } ?? "c/\(id.id._internalGetInt64Value())"
-                return LoomAppDataUpdate(.record(["status": status.map(Self.boostStatusRecord) ?? .null,
+                return LoomAppDataUpdate(.record(["status": status.map(\.loomBoostStatus) ?? .null,
                     "prepaid": .list((status?.prepaidGiveaways ?? []).map(Self.prepaidGiveawayRecord)),
                     "boosters": .list(state.boosts.map { Self.boosterRecord($0, backend) }), "boosterCount": .integer(state.count),
                     "loadingMore": .bool(state.isLoadingMore), "canLoadMore": .bool(state.canLoadMore), "link": .string(peer == nil ? "" : prefix() + address + "?boost"),
                 ]), native: state.boosts.compactMap { $0.peer?._asPeer() })
             } |> afterDisposed { withExtendedLifetime(boosters) {} }
         }
-    }
-    static func boostStatusRecord(_ status: ChannelBoostStatus) -> Value {
-        ["level": .int(status.level), "boosts": .int(status.boosts), "current": .int(status.currentLevelBoosts),
-         "next": status.nextLevelBoosts.map(Value.int) ?? .null, "premiumValue": .double(status.premiumAudience?.value ?? 0),
-         "premiumTotal": .double(status.premiumAudience?.total ?? 0)]
     }
     static func prepaidGiveawayRecord(_ prepaid: PrepaidGiveaway) -> Value {
         let id = Value.string(String(prepaid.id)), quantity = Value.integer(prepaid.quantity)
