@@ -14,25 +14,24 @@ import LoomCore
 import LoomTelegram
 import LoomUI; import PlatformServices
 
-public final class GiftResaleAssets: LoomBoundLibrary, LoomResaleAssets {
-    public typealias OwnedGift = ProfileGiftsContext.State.StarGift
-    private let context: any AccountContextProtocol
-    public let peerId: PeerId
-    public let gift: StarGift.Gift?
-    public var checkout: GiftCheckout?
-    public let craftGiftsContext: CraftGiftsContext?
-    public let excludedReferences: Set<StarGiftReference>
-    public let craftPickerMode: String
+public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
+    typealias OwnedGift = ProfileGiftsContext.State.StarGift
+    let context: any AccountContextProtocol
+    let peerId: PeerId
+    let gift: StarGift.Gift?
+    let craftGiftsContext: CraftGiftsContext?
+    let excludedReferences: Set<StarGiftReference>
+    let craftPickerMode: String
     private let validateGift: ((OwnedGift) -> Bool)?
     private let selectGift: ((OwnedGift) -> Void)?
     private let cards: GiftCardsLoom
     private let images: MarketplaceAttributeImages
-    public var owned: [String: OwnedGift] = [:]
-    public var unlisted: [String: StarGift.UniqueGift] = [:]
-    public var listings: [String: StarGift.UniqueGift] = [:]
-    public var attributes: [String: StarGift.UniqueGift.Attribute] = [:]
-    public var collectionIds: Set<Int64> = [], selectedCollections: [Int64] = []
-    public var resale: ResaleGiftsContext?
+    var owned: [String: OwnedGift] = [:]
+    var unlisted: [String: StarGift.UniqueGift] = [:]
+    var listings: [String: StarGift.UniqueGift] = [:]
+    var attributes: [String: StarGift.UniqueGift.Attribute] = [:]
+    var collectionIds: Set<Int64> = [], selectedCollections: [Int64] = []
+    var resale: ResaleGiftsContext?
     private var collectionFiles: [String: TelegramMediaFile] = [:]
     private let purchases = DisposableSet()
     private var purchased: OwnedGift?
@@ -64,36 +63,28 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomResaleAssets {
         selectGift?(accepted.gift)
     }
 
-    public var appearance: Signal<Void, NoError> { appearanceSignal |> map { _ in () } }
-    public var format: LoomRecord {
+    var format: LoomRecord {
         ["glass": .bool(Platform.current.glass.enabled), "blurEnabled": .bool(Platform.current.glass.blurEnabled), "groupingSeparator": .string(walletGroupingSeparator),
          "decimalSeparator": .string(walletDecimalSeparator), "timeOffset": .int(Int(context.timestamp) - Int(Date().timeIntervalSince1970))]
     }
-    public var rules: (String, String, Bool, Bool) {
-        let config = context.appConfiguration
-        return (config.getStringValue("stargifts_stars_resale", orElse: "default"), config.getStringValue("stargifts_ton_resale", orElse: "default"),
-                config.getBoolValue("stargifts_fragment_resale_enabled", orElse: false), config.isWalletAvailable)
-    }
-    public func artwork(_ files: [String: TelegramMediaFile]) {
+    func artwork(_ files: [String: TelegramMediaFile]) {
         collectionFiles = files
         cards.keep(Set(owned.keys).union(listings.keys).union(unlisted.keys))
     }
-    public func image(_ file: TelegramMediaFile, _ id: String) -> String { images.register(file, id: id) }
-    public func card(_ unique: StarGift.UniqueGift, _ key: String, _ listed: Bool) -> Value? {
+    func image(_ file: TelegramMediaFile, _ id: String) -> String { images.register(file, id: id) }
+    func card(_ unique: StarGift.UniqueGift, _ key: String, _ listed: Bool) -> Value? {
         guard unique.file != nil else { return nil }
         if listed {
             guard StarsHooks.shared.allowsGiftResaleListing(unique), unique.isListedOnchain ? unique.resell(.ton) != nil : unique.resellStars(context) != nil else { return nil }
         }
         return cards.record(key: key, input: unique) { cards.uniqueRecord(unique, showNumber: true, key: key) }
     }
-    public func trait(_ attribute: StarGift.UniqueGift.Attribute) -> (String, Value) { (attribute.name, attribute.rarity.craftValue) }
-
-    public func balance(_ currency: String, _ call: LoomCall) {
+    func balance(_ currency: String, _ call: LoomCall) {
         let window = call.window(in: context)
         if currency == "stars" { context.showStars(in: window) }
         if currency == "ton" { AppActions.perform(.starsOpenMarketplaceWallet, context, window) }
     }
-    public func menu(_ event: String, _ menu: Value, _ call: LoomCall) {
+    func menu(_ event: String, _ menu: Value, _ call: LoomCall) {
         guard let view = call.origin as? LoomView, let provider = context as? LoomUIContextProviding else { return }
         let images = MarketplaceAttributeImages(context: context)
         let items = LoomMenuItem.parse(menu).map { item -> LoomMenuItem in
@@ -114,7 +105,7 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomResaleAssets {
             _ = view.showMenu(items, context: provider.loomUI.context, media: provider.loomMedia, hasIcon: { _ in false }, pick: { call.send(event, [$0.reply]) })
         }
     }
-    public func picker(_ event: String, _ request: LoomRecord, _ call: LoomCall) {
+    func picker(_ event: String, _ request: LoomRecord, _ call: LoomCall) {
         guard let provider = context as? LoomUIContextProviding else { return }
         let kind = request["kind"]?.asString ?? ""
         let images = MarketplaceAttributeImages(context: context)
@@ -146,14 +137,14 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomResaleAssets {
             call.send(event, [.string("purchased")])
         }
     }
-    public func openListing(_ event: String, _ id: String, _ call: LoomCall) {
+    func openListing(_ event: String, _ id: String, _ call: LoomCall) {
         guard craftPickerMode.isEmpty, let listedGift = self.listings[id] ?? unlisted[id], let resale = self.resale else { return }
         let tileID = "gift." + id
         let view = call.origin as? LoomView
         guard let preview = LoomScreens.modal("stars.gift.nft", context: context, state: ["toPeerId": .string(String(peerId.toInt64()))], native: ["gift": StarGift.unique(listedGift), "source": StarGiftNftSource.quickLook(nil, listedGift), "purpose": Star_TransactionPurpose.starGift(.init(gift: .unique(listedGift), upgraded: true)), "resaleContext": resale, "onPurchase": purchaseHandler(event, call)]) else { return }
         LoomScreens.present(preview, for: call.window(in: context), source: view.map { .element(tileID, in: $0) } ?? .automatic)
     }
-    public func buy(_ event: String, _ id: String, _ call: LoomCall) {
+    func buy(_ event: String, _ id: String, _ call: LoomCall) {
         guard craftPickerMode.isEmpty, let listedGift = self.listings[id], let resale = self.resale else { return }
         if let craftGiftsContext, peerId == context.peerId, !StarsHooks.shared.restrictGiftResaleToStars, listedGift.isListedOnchain, listedGift.flags.contains(.isFixedSale) {
             let purchased = purchaseHandler(event, call)
@@ -169,12 +160,11 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomResaleAssets {
             return
         }
         let view = call.origin as? LoomView
-        guard let checkout else { return }
-        GiftResalePurchase.start(checkout, context: context, gift: listedGift, toPeerId: peerId, window: call.window(in: context), morphSource: { [weak view] in
+        GiftResalePurchase.start(context: context, gift: listedGift, toPeerId: peerId, window: call.window(in: context), morphSource: { [weak view] in
             view?.interactionView(id: "craftBuy")
         }, giftsContext: nil, resaleContext: resale, disposables: self.purchases, call: call, onPurchase: purchaseHandler(event, call), onFinish: {})
     }
-    public func accept(_ event: String, _ id: String, _ call: LoomCall) {
+    func accept(_ event: String, _ id: String, _ call: LoomCall) {
         let candidate: OwnedGift?
         if craftPickerMode == "demo", let listed = self.listings[id], !excludedReferences.contains(.slug(slug: listed.slug)) {
             candidate = .placeholder(gift: listed, reference: nil)

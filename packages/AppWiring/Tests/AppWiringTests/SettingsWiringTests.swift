@@ -55,6 +55,7 @@ final class SettingsWiringTests: WiringTestCase {
         AppHooks.install { nil }
         XCTAssertTrue(AppActions.isRegistered(.featureShowPremiumLimit) && AppActions.isRegistered(.featureShowFileLimit) && AppActions.isRegistered(.featureShowMultigift))
         XCTAssertTrue(AppActions.isRegistered(.starsOpenMarketplaceWallet) && AppActions.isRegistered(.starsSendOnchainGiftOffer) && AppActions.isRegistered(.starsGiftMoveToGiftsAction))
-        XCTAssertTrue(GiftOrder.self is any LoomGiftOrder.Type && PaymentSheet.self is any LoomPaymentHost.Type && StarReceipt.self is any LoomStarReceipt.Type)
+        let pages: [Any.Type] = [GiftOrder.self, PaymentSheet.self, StarReceipt.self, GiftPresentation.self, GiftResaleAssets.self, GiftAlbumAssets.self, StarsScreenContext.self]
+        XCTAssertTrue(pages.allSatisfy { $0 is any LoomPageBackend.Type })
     }
 }

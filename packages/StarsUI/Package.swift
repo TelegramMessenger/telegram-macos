@@ -38,6 +38,7 @@ let deps: [(String, String)] = [
     ("TelegramHelpers", "../TelegramHelpers"),
     ("AppAnalytics", "../AppAnalytics"),
     ("LockdownMode", "../LockdownMode"),
+    ("LoomTelegramAPI", "../LoomTelegramAPI"),
     ("TelegramLinks", "../TelegramLinks"),
     ("TelegramMediaImages", "../TelegramMediaImages"),
 ]
@@ -63,7 +64,7 @@ package = Package(
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "ChatInputText", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/StarsUI",
             exclude: ["Loom"], resources: [.copy("Resources/GiftCraftSounds")], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

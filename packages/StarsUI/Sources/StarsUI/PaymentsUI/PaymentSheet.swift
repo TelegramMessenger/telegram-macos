@@ -3,6 +3,7 @@ import Foundation
 import InputDataUI
 import LoomCore
 import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -73,20 +74,17 @@ extension PaymentSheet {
     }
 }
 
-public final class PaymentSheet: LoomBoundLibrary, LoomPaymentHost {
-    private let context: any AccountContextProtocol
-    private let submission = CheckoutPaymentSubmission()
+public final class PaymentSheet: LoomBoundLibrary, LoomPageBackend {
+    let context: any AccountContextProtocol
+    let submission = CheckoutPaymentSubmission()
     let analytics: AnalyticsContext
-    public let source: BotPaymentInvoiceSource
+    let source: BotPaymentInvoiceSource
     private let invoice: TelegramMediaInvoice
-    public var form: BotPaymentForm?
-    public var info: Value = .null
-    public var shipping: Value = .null
-    public var verification: String?
-    public var edited: ((BotPaymentRequestedInfo, BotPaymentValidatedFormInfo) -> Void)?
-    public var selected: ((BotPaymentSavedCredentials) -> Void)?
-    public var tokenized: ((String, String, Bool) -> Int)?
-    public var password: ((String, LoomCall) -> Signal<Never, AuthorizationPasswordVerificationError>)?
+    var form: BotPaymentForm?
+    var info: Value = .null
+    var shipping: Value = .null
+    var verification: String?
+    private var order: PaymentOrder?
 
     init(context: any AccountContextProtocol, source: BotPaymentInvoiceSource, invoice: TelegramMediaInvoice, analytics: AnalyticsContext) {
         (self.context, self.invoice) = (context, invoice)
@@ -95,22 +93,45 @@ public final class PaymentSheet: LoomBoundLibrary, LoomPaymentHost {
         else { self.analytics = analytics }
     }
 
-    public var parameters: [String: Any] {
+    var parameters: [String: Any] {
         ["bg_color": Int32(bitPattern: theme.colors.background.argb), "text_color": Int32(bitPattern: theme.colors.text.argb),
          "link_color": Int32(bitPattern: theme.colors.link.argb), "button_color": Int32(bitPattern: theme.colors.accent.argb),
          "button_text_color": Int32(bitPattern: theme.colors.underSelectedColor.argb)]
     }
 
-    public func preserve<T, E>(_ signal: Signal<T, E>) -> Signal<T, E> { analytics.preservingPresentation(signal) }
-    public func merchantTitle(_ peer: Peer, compact: Bool) -> String { compact ? peer.compactDisplayTitle : peer.displayTitle }
-    public func beginPayment() -> Bool { submission.begin() }
-    public func endPayment() { submission.finish() }
-    public func failure(_ error: SendBotPaymentFormError) -> [Value] { StarsPaymentFormFailure(error).checkoutArguments }
-    public func liability(_ peer: PeerId, accept: Bool) -> Signal<Bool, NoError> {
+    func preserve<T, E>(_ signal: Signal<T, E>) -> Signal<T, E> { analytics.preservingPresentation(signal) }
+    func liability(_ peer: PeerId, accept: Bool) -> Signal<Bool, NoError> {
         let manager = context.sharedContext.accountManager
         if accept { return ApplicationSpecificNotice.setBotPaymentLiability(accountManager: manager, peerId: peer) |> map { true } }
         return ApplicationSpecificNotice.getBotPaymentLiability(accountManager: manager, peerId: peer)
     }
+
+    public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard read.operation == .checkout else { return nil }
+        let order = PaymentOrder(self, emit)
+        self.order = order
+        let load = order.load()
+        return { [weak self] in
+            load.dispose()
+            guard let self, self.order === order else { return }
+            order.dispose()
+            self.order = nil
+        }
+    }
+
+    public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard let order else { return false }
+        switch action.fields {
+        case .selectShipping(let index): order.selectShipping(index)
+        case .savePaymentMethod(let version): order.save(version)
+        case .preparePayment: order.prepare(call)
+        case .submitPayment(let tip, let accept): order.submit(tip, accept, call)
+        default: return false
+        }
+        return true
+    }
+
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
 
     var controls: LoomLibraries {
         let libraries = LoomLibraries([LoomTelegramLibraries.app])
@@ -121,7 +142,7 @@ public final class PaymentSheet: LoomBoundLibrary, LoomPaymentHost {
             guard let modal = LoomScreens.controller("payments.shippinginfo", context: context, onResult: { [weak self] value in
                 guard let (id, info, validation) = request.response, value.asInt == id else { return }
                 request.response = nil
-                self?.edited?(info, validation)
+                self?.order?.edit(info, validation)
             }) as? LoomScreenModal else { return }
             _ = modal.screen.hostObject("shipping") { request }
             present(modal, call)
@@ -148,7 +169,7 @@ public final class PaymentSheet: LoomBoundLibrary, LoomPaymentHost {
         func openWeb(_ url: String) {
             let session = PaymentWebSession(url, analytics: analytics)
             LoomScreens.present("payments.web", context: context, native: ["session": session], window: call.window(in: context), onResult: { [weak self] result in
-                guard result == .bool(true), let token = session.token, let version = self?.tokenized?(token.title, token.data, false) else { return }
+                guard result == .bool(true), let token = session.token, let version = self?.order?.tokenize(token.title, token.data, false) else { return }
                 call.send("offerSave", [.int(version), .bool(form.canSaveCredentials), .bool(form.passwordMissing)])
             })
         }
@@ -166,7 +187,7 @@ public final class PaymentSheet: LoomBoundLibrary, LoomPaymentHost {
             let index = result.asList?.last?.asInt
             switch result.asList?.first?.asString ?? result.asString {
             case "select":
-                if let index, saved.indices.contains(index) { selected?(saved[index]) }
+                if let index, saved.indices.contains(index) { order?.select(saved[index]) }
             case "provider":
                 if let index, rows.indices.contains(index), index >= saved.count { openWeb(form.additionalPaymentMethods[index - saved.count].url) }
             case "addNew":
@@ -176,7 +197,7 @@ public final class PaymentSheet: LoomBoundLibrary, LoomPaymentHost {
                 ]
                 guard let modal = LoomScreens.controller("payments.card", context: context, state: state, onResult: { [weak self] result in
                     guard case let .record(fields) = result, let title = fields["title"]?.asString, let data = fields["data"]?.asString else { return }
-                    _ = self?.tokenized?(title, data, fields["saveOnServer"]?.isTruthy == true)
+                    _ = self?.order?.tokenize(title, data, fields["saveOnServer"]?.isTruthy == true)
                 }) as? LoomScreenModal else { return }
                 _ = modal.screen.hostObject("cardProvider") { CheckoutCardProvider(key, form.invoice.isTest, provider) }
                 present(modal, call)
@@ -189,7 +210,7 @@ public final class PaymentSheet: LoomBoundLibrary, LoomPaymentHost {
         var accepted = false
         let check: (String) -> Signal<Never, String> = { [weak self] password in
             Signal { subscriber in
-                guard let request = self?.password?(password, call) else { subscriber.putError(""); return EmptyDisposable }
+                guard let request = self?.order?.authorize(password, call) else { subscriber.putError(""); return EmptyDisposable }
                 return request.start(error: { subscriber.putError($0 == .generic ? "" : $0 == .invalidPassword ? "wrong" : "limitExceeded") }, completed: {
                     accepted = true
                     subscriber.putCompletion()
@@ -209,7 +230,7 @@ public final class PaymentSheet: LoomBoundLibrary, LoomPaymentHost {
         let resolve: (Bool) -> Void = { [weak self] success in
             guard let self, !resolved else { return }
             resolved = true
-            endPayment()
+            submission.finish()
             call.send("payment", [.string(success ? "paid" : "retry")])
         }
         let session = PaymentWebSession(url, analytics: analytics, verification: true, meUrlHost: context.meUrlHost)

@@ -44,12 +44,14 @@ public protocol LoomBackendContext: AnyObject {
     func coversMedia(of message: Message) -> Bool
     func updateGlobalPeer()
 }
-package protocol LoomBackendFeatures: AnyObject {
+public protocol LoomPageBackend: AnyObject {
     func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)?
-    func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (Value) -> Void) -> (() -> Void)?
-    func signal(_ read: LoomReadRequest, _ backend: LoomAppDataAccountBackend) -> AppDataSignal?
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool
+}
+package protocol LoomBackendFeatures: LoomPageBackend {
+    func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (Value) -> Void) -> (() -> Void)?
+    func signal(_ read: LoomReadRequest, _ backend: LoomAppDataAccountBackend) -> AppDataSignal?
 }
 public struct LoomAppDataAccountHooks {
     public static var unset: (String, LoomCall?) -> Void = { name, call in
@@ -192,6 +194,7 @@ public struct LoomAppDataAccountHooks {
     public var messageText: (Message) -> String = { $0.text }, presentImages: (LoomAppDataImages, LoomCall) -> Void = { _, _ in }
     public typealias ThemePreview = (LoomCall, @escaping (Value) -> Void) -> () -> Void
     public typealias PrivacyRule = (observe: ThemePreview, select: (LoomCall, String) -> Void, exceptions: (LoomCall, String, String) -> Void, save: (LoomCall, LoomRecord) -> Void)
+    func page(_ call: LoomCall) -> (any LoomPageBackend)? { hostObject("page", call) as? any LoomPageBackend }
     func host(_ key: String, _ call: LoomCall) -> (any LoomAppDataHost)? { hostObject(key, call) as? any LoomAppDataHost }
     public typealias NewsSettings = (observeView: (@escaping (Int) -> Void) -> () -> Void, setView: (Int) -> Void, setArchive: (Bool) -> Void, setFolders: ([Int32]) -> Void, restoreChannel: (Int64) -> Void)
     public typealias NewsFeed = (observe: (String, [Value], LoomCall, @escaping (Value) -> Void) -> (() -> Void)?, perform: (String, [Value], LoomCall) -> Bool, receiveSearch: (String, [EngineFeedEntry]?, [MessageId: Message], [PeerId: Peer], Int) -> Value?, joinTarget: (Int) -> (peerId: Int64, title: String)?)
@@ -297,7 +300,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         self[keyPath: path][key] = value
         return (key, { [weak self] in self?[keyPath: path][key] = nil })
     }
-    let ledgers = LoomSessionTable<StarLedger>()
     var giftCatalogs: [ObjectIdentifier: RecipientGifts] = [:]
     private final class FeeException {
         let token = UUID().uuidString
@@ -307,14 +309,21 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     }
     private let feeExceptions = LoomSessionTable<FeeException>()
     var loginWidgetAccounts: [ObjectIdentifier: [(Account, Peer, Bool)]] = [:]
-    private var orders: [ObjectIdentifier: LoomPaymentOrder] = [:]
-    private var albums: [ObjectIdentifier: GiftAlbums] = [:]
     private var inventories: [ObjectIdentifier: ProfileGiftsContext] = [:]
-    static let filters: [String: ProfileGiftsContext.Filters] = ["unlimited": .unlimited, "limitedNonUpgradable": .limitedNonUpgradable,
+    public static func arrange(_ inventory: ProfileGiftsContext, _ action: LoomActionRequest) {
+        switch action.fields {
+        case .loadInventory: inventory.loadMore()
+        case let .sortInventory(sorting): inventory.updateSorting(sorting == "value" ? .value : .date)
+        case let .filterInventory(filters): inventory.updateFilter(Self.filters.reduce(into: []) { if filters[$1.key] == true { $0.insert($1.value) } })
+        default: break
+        }
+    }
+    public var walletBalance: Signal<Int64?, NoError> { hooks.walletBalance() }
+    public static let filters: [String: ProfileGiftsContext.Filters] = ["unlimited": .unlimited, "limitedNonUpgradable": .limitedNonUpgradable,
         "limitedUpgradable": .limitedUpgradable, "unique": .unique, "displayed": .displayed, "hidden": .hidden]
     public func startScoped(_ requestRead: LoomReadRequest, for call: LoomCall, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
         let read = requestRead.operation
-        if let stop = hooks.features?.observe(requestRead, call, self, emit) { return stop }
+        if let stop = hooks.features?.observe(requestRead, call, self, emit) ?? hooks.page(call)?.observe(requestRead, call, self, emit) { return stop }
         if read == .dialogRows {
             return hooks.dialogs(call)?.observe { emit(LoomAppDataUpdate($0)) } ?? {}
         }
@@ -350,24 +359,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         if read == .folderEditorState { return startFolderEditor(call, emit) }
         if read == .giveawaySetup { return startGiveawaySetup(call, emit) }
         if read.handler == .gifs { return gifSource(requestRead, call, emit) }
-        if read == .resale, let assets = resaleAssets(call) { return observeResale(assets, emit) }
-        if read == .starReceipt, let host = receiptHost(call) { return observeReceipt(host, emit) }
-        if read == .ledger, let host = ledgerHost(call) { return observeLedger(host, emit) }
-        if read == .detail, let slot = giftDetails(call) { return observeGiftDetails(slot, emit) }
-        if read == .giftOrder, let order = giftOrder(call) { return observeGiftOrder(order, emit) }
-        if read == .checkout, let host = hooks.hostObject("paymentSheet", call) as? any LoomPaymentHost {
-            let key = ObjectIdentifier(host)
-            let order = LoomPaymentOrder(engine: engine, host: host, emit: emit)
-            orders[key] = order
-            let load = order.load()
-            return { [weak self] in
-                load.dispose()
-                if self?.orders[key] === order {
-                    order.dispose()
-                    self?.orders[key] = nil
-                }
-            }
-        }
         if case let .premiumBoarding(source) = requestRead.fields { return observePremiumBoarding(.record(source), call: call, emit: emit) }
         if case let .channelMembers(peer) = requestRead.fields, let id = peerId(.string(peer)), let source = hooks.channelMembers {
             let channelData = engine.data.subscribe(EngineItem.Peer.Peer(id: id), EngineItem.Peer.CachedData(id: id), EngineItem.Configuration.App())
@@ -535,17 +526,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         guard case let .inventory(peer) = requestRead.fields else { return start(requestRead, emit) }
         guard let id = peerId(.string(peer)), let origin = call.origin else { emit(.emptyUpdate); return {} }
         let key = ObjectIdentifier(origin)
-        if let host = hooks.hostObject("giftAlbums", call) as? any LoomGiftAlbumHost {
-            guard host.peerId == id else { emit(.emptyUpdate); return {} }
-            host.bind(call)
-            let session = GiftAlbums(engine, host, emit)
-            albums[key] = session
-            session.start()
-            return { [weak self] in
-                session.stop()
-                if self?.albums[key] === session { self?.albums[key] = nil }
-            }
-        }
         if let artwork = hooks.artwork(call), let inventory = artwork.inventory(engine, id) {
             inventories[key] = inventory
             let subscription = artwork.observeInventory(inventory, emit)
@@ -1667,7 +1647,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }
         }
     }
-    package static func variant(_ trait: StarGift.UniqueGift.Attribute) -> Value {
+    public static func variant(_ trait: StarGift.UniqueGift.Attribute) -> Value {
         func rarity(_ value: StarGift.UniqueGift.Attribute.Rarity) -> Value {
             switch value {
             case let .permille(number): return .int(Int(number))
@@ -1717,14 +1697,14 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }
         }
     }
-    static func prices(_ items: [BotPaymentPrice]) -> Value { .list(items.map { ["label": .string($0.label), "amount": .integer($0.amount)] }) }
-    static func shipping(_ option: BotPaymentShippingOption?) -> Value {
+    public static func prices(_ items: [BotPaymentPrice]) -> Value { .list(items.map { ["label": .string($0.label), "amount": .integer($0.amount)] }) }
+    public static func shipping(_ option: BotPaymentShippingOption?) -> Value {
         option.map { ["title": .string($0.title), "prices": prices($0.prices)] } ?? .null
     }
-    static func requested(_ fields: BotPaymentInvoiceFields) -> Value {
+    public static func requested(_ fields: BotPaymentInvoiceFields) -> Value {
         ["address": .bool(fields.contains(.shippingAddress)), "name": .bool(fields.contains(.name)), "email": .bool(fields.contains(.email)), "phone": .bool(fields.contains(.phone))]
     }
-    static func customer(_ info: BotPaymentRequestedInfo?, postal: Bool = false) -> LoomRecord {
+    public static func customer(_ info: BotPaymentRequestedInfo?, postal: Bool = false) -> LoomRecord {
         let address: Value = info?.shippingAddress.map { address in
             var result: LoomRecord = ["city": .string(address.city), "state": .string(address.state), "streetLine1": .string(address.streetLine1), "streetLine2": .string(address.streetLine2)]
             if postal {
@@ -1949,14 +1929,10 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
 
     public func perform(_ requestAction: LoomActionRequest, _ call: LoomCall) {
         let action = requestAction.operation
-        if action.context == .giftDetails, let slot = giftDetails(call) {
-            return detailAction(slot, requestAction, call)
-        }
+        if hooks.page(call)?.perform(requestAction, call, self) == true { return }
         if newsSettingsPerform(requestAction, call) || newsFeedPerform(requestAction, call) || hooks.features?.perform(requestAction, call, self) == true { return }
         switch action.handler {
         case .performChatTheme: return performChatTheme(requestAction, call)
-        case .resaleAction: return resaleAction(requestAction, call)
-        case .ledgerAction: return ledgerAction(requestAction, call)
         case .performTranslate: return performTranslate(requestAction, call)
         case .performLocationPicker: return performLocationPicker(requestAction, call)
         case .performShare: return performShare(requestAction, call)
@@ -2026,30 +2002,9 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             guard let dialogs = hooks.communityDialogs(call), let id = peerId(inputId), dialogs.peer(id) != nil else { return }
             _ = engine.peers.addRecentlySearchedPeer(peerId: id).startStandalone()
             _ = dialogs.remember(id, inputWindow ?? false).startStandalone()
-        case .selectShipping, .savePaymentMethod, .preparePayment, .submitPayment:
-            guard let host = hooks.hostObject("paymentSheet", call) as? any LoomPaymentHost, let order = orders[ObjectIdentifier(host)] else {
-                if action == .preparePayment { call.send("prepared", ["unavailable"]) }
-                if action == .submitPayment { call.send("payment", ["retry"]) }
-                return
-            }
-            switch requestAction.fields {
-            case .selectShipping(let index): order.selectShipping(index)
-            case .savePaymentMethod(let version): order.save(version)
-            case .preparePayment: order.prepare(call)
-            case .submitPayment(let tip, let accept): order.submit(tip, accept, call)
-            default: break
-            }
-        case .selectCollection, .createCollection, .renameCollection, .deleteCollection, .editGiftCollection, .toggleMembership, .receivedGift, .togglePin, .toggleWear, .reorderCollections, .setNotifications:
-            if let origin = call.origin { albums[ObjectIdentifier(origin)]?.perform(requestAction, call) }
-        case .receiptLink, .paidMedia, .convert, .toggleSaved, .affiliateProgram, .presentTransfer, .messageFee, .deleteReceived:
-            if action == .affiliateProgram, let host = ledgerHost(call) { return host.openAffiliate() }
-            if let origin = call.origin, let album = albums[ObjectIdentifier(origin)], action == .toggleSaved || action == .presentTransfer {
-                return album.perform(requestAction, call)
-            }
-            receiptAction(requestAction, call)
-        case .trackGiftMode, .dismissGift, .acceptGiftDetail, .craftGift, .giftSender, .giftPeer, .dropOriginal, .giftSale, .editGiftSale, .giftOffer, .giftTheme:
-            if let slot = giftDetails(call) { detailAction(slot, requestAction, call) }
-        case .giftAuthor, .giftAuctionBid: presentGift(requestAction, call)
+        case .preparePayment: call.send("prepared", ["unavailable"])
+        case .submitPayment: call.send("payment", ["retry"])
+        case .giftAuctionBid: call.send("auctionBidOpened", [false])
         case .createWallet:
             guard let create = hooks.createWallet(call) else { return call.send("createFailed", [.null]) }
             create { ok, reason in call.send(ok ? "walletCreated" : "createFailed", ok ? [] : [reason]) }
@@ -2087,12 +2042,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }.startStandalone()
         case .dismissUpdates, .leaveFolder: performFolderSharing(requestAction.fields, call)
         case .loadInventory, .sortInventory, .filterInventory:
-            guard let origin = call.origin, let inventory = albums[ObjectIdentifier(origin)]?.active ?? inventories[ObjectIdentifier(origin)] else { return }
-            if action == .loadInventory { inventory.loadMore() }
-            if case let .sortInventory(sorting) = requestAction.fields { inventory.updateSorting(sorting == "value" ? .value : .date) }
-            if case let .filterInventory(filters) = requestAction.fields {
-                inventory.updateFilter(Self.filters.reduce(into: []) { if filters[$1.key] == true { $0.insert($1.value) } })
-            }
+            if let origin = call.origin, let inventory = inventories[ObjectIdentifier(origin)] { Self.arrange(inventory, requestAction) }
         case .unhideSaved(let inputId), .deleteSaved(let inputId):
             guard hooks.context?.isFrozen == false, let id = peerId(inputId) else { return }
             if action == .deleteSaved { _ = engine.peers.removeForumChannelThread(id: engine.account.peerId, threadId: id.toInt64()).startStandalone() }
@@ -2409,7 +2359,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     }
     public func write(_ requestWrite: LoomWriteRequest, _ call: LoomCall) {
         let write = requestWrite.operation
-        if hooks.features?.write(requestWrite, call, self) == true { return }
+        if hooks.features?.write(requestWrite, call, self) == true || hooks.page(call)?.write(requestWrite, call, self) == true { return }
         if let key = write.hostKey {
             if let host = hooks.host(key, call) { host.write(requestWrite, call: call); return }
             switch write {
@@ -2560,13 +2510,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             complete(call, engine.payments.getStarGiftUpgradeAttributes(giftId: Int64(id)), value: { attributes in
                 .bool(attributes.map { prepare(Int64(id), $0, call) } ?? false)
             })
-        case .nextUpgrade, .unlist, .upgradeGift, .wear:
-            guard let slot = giftDetails(call) else { return call.fail("cancelled") }
-            detailWrite(slot, requestWrite, call)
-        case .purchaseStars(let inputOptionId):
-            purchaseStars(inputOptionId, call)
-        case .resaleUnlisted(let offerable, let offset): unlisted(offerable, offset, call)
-        case .sendGift, .premiumWithStars, .previewUpgrade: submitGift(requestWrite, call)
+        case .nextUpgrade, .unlist, .upgradeGift, .wear, .purchaseStars, .sendGift, .premiumWithStars, .previewUpgrade: call.fail("cancelled")
+        case .resaleUnlisted: call.reply()
         case .buyPremium(let months, let text, let inputEntities):
             let entities = text.map { hooks.textEntities($0, (inputEntities.map(Value.list) ?? .null)) }
             guard let order = hooks.premiumOrder(call), let (users, option, store) = order.begin(months) else { return call.fail("cancelled") }

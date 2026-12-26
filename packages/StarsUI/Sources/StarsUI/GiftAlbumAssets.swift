@@ -6,6 +6,7 @@ import HiddenChats
 import InputDataUI
 import LoomCore
 import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -82,26 +83,23 @@ extension GiftAlbumAssets {
     public func attach(_ screen: LoomScreenController) { screen.isEmbeddedPage = true }
 }
 
-public final class GiftAlbumAssets: LoomBoundLibrary, LoomGiftAlbumHost {
-    public typealias Gift = ProfileGiftsContext.State.StarGift
-    private let context: any AccountContextProtocol
-    public let peerId: PeerId
-    public let profile: ProfileGiftsContext?
-    public let limit: Int32
+public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
+    typealias Gift = ProfileGiftsContext.State.StarGift
+    let context: any AccountContextProtocol
+    let peerId: PeerId
+    let profile: ProfileGiftsContext?
+    let limit: Int32
     private let embedded: Bool
     private let chipImages: PeerMediaGiftsChipImages
     let giftCards: GiftCardsLoom
     private weak var presentedGiftModal: ModalPresentable?
     weak var view: LoomView?
-    public func bind(_ call: LoomCall) { view = call.origin as? LoomView }
     private var surface: LoomColor?
     private var label: LoomColor?
     private var menu: Value = .null
-    public var refresh: (() -> Void)?
-    public var select: ((Int32) -> Void)?
-    public var album: Int32 = -1
-    public var appearance: Signal<Void, NoError> { appearanceSignal |> map { _ in () } }
-    public func creator(_ peer: EnginePeer?) -> Bool { peer?._asPeer().groupAccess.isCreator == true }
+    private var session: GiftAlbums?
+    var album: Int32 = -1
+    func creator(_ peer: EnginePeer?) -> Bool { peer?._asPeer().groupAccess.isCreator == true }
 
     init(context: any AccountContextProtocol, peerId: PeerId, profile: ProfileGiftsContext?, embedded: Bool) {
         (self.context, self.peerId, self.profile, self.embedded) = (context, peerId, profile, embedded)
@@ -113,13 +111,13 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomGiftAlbumHost {
 
     public func setAlbum(_ id: Int32) {
         album = id
-        select?(id)
+        session?.select(id)
     }
 
     public func setProfileColors(_ card: LoomColor?, _ text: LoomColor?) {
         surface = card
         label = text
-        refresh?()
+        session?.publish()
     }
 
     public func menuItems() -> [ContextMenuItem] {
@@ -128,7 +126,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomGiftAlbumHost {
         }
     }
 
-    public func artwork(_ peer: EnginePeer?, _ items: [StarGiftCollection], _ keys: Set<String>, _ options: LoomRecord) -> LoomRecord {
+    func artwork(_ peer: EnginePeer?, _ items: [StarGiftCollection], _ keys: Set<String>, _ options: LoomRecord) -> LoomRecord {
         let model = peer?._asPeer()
         menu = .record(options.merging(["creator": .bool(creator(peer)), "channel": .bool(model?.isChannel == true),
                                        "canManageGifts": .bool(model?.groupAccess.canManageGifts == true)]))
@@ -141,18 +139,34 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomGiftAlbumHost {
                 "themeTextColor": LoomColorComponents.rgbaRecord(theme.colors.text.sRGB)]
     }
 
+    public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard case let .inventory(peer) = read.fields else { return nil }
+        guard Int64(peer) == peerId.toInt64() else { emit(LoomAppDataUpdate(.null)); return {} }
+        view = call.origin as? LoomView
+        let session = GiftAlbums(self, emit)
+        self.session = session
+        session.start()
+        return { [weak self] in
+            session.stop()
+            if self?.session === session { self?.session = nil }
+        }
+    }
+
+    public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { session?.perform(action, call) == true }
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
+
     private struct GiftCardInput: Equatable {
         let gift: ProfileGiftsContext.State.StarGift
         let surface: LoomColor?
     }
 
-    public func card(_ gift: Gift, _ key: String) -> Value {
+    func card(_ gift: Gift, _ key: String) -> Value {
         giftCards.record(key: key, input: GiftCardInput(gift: gift, surface: surface)) {
             giftCards.record(.initialize(gift, context: context, profileGrid: true), key: key, surface: surface)
         }
     }
 
-    public func edit(_ id: Int32, _ apply: @escaping ([Gift], [Gift]) -> Void) {
+    func edit(_ id: Int32, _ apply: @escaping ([Gift], [Gift]) -> Void) {
         let cards = GiftCardsLoom(context: context, fallback: (context as? LoomUIContextProviding)?.loomImages)
         LoomScreens.open("stars.select_gifts", context: context, state: ["peerId": .string(String(peerId.toInt64())), "collectionId": .int(Int(id))], native: ["layers": cards.layers, "images": cards.images]) { result in
             guard let lists = result.asList, lists.count == 2, let added = lists[0].asList, let removed = lists[1].asList else { return }
@@ -169,7 +183,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomGiftAlbumHost {
         LoomScreens.present(controller, for: context.hostWindow, source: source)
     }
 
-    public func openGift(_ option: Gift, _ giftKey: String, _ toPeer: EnginePeer, _ folder: ProfileGiftsContext, _ call: LoomCall) {
+    func openGift(_ option: Gift, _ giftKey: String, _ toPeer: EnginePeer, _ folder: ProfileGiftsContext, _ call: LoomCall) {
         guard !hasPresentedGiftModal else { return }
         let hiddenChats = HiddenChatsContext.context(for: context.account).current
         let fromPeer = option.fromPeer.flatMap { hiddenChats.allowsActivity(from: $0.id) ? $0 : nil }
@@ -215,12 +229,12 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomGiftAlbumHost {
         }
     }
 
-    public func wear(_ option: Gift, _ peer: EnginePeer) {
+    func wear(_ option: Gift, _ peer: EnginePeer) {
         guard let unique = option.gift.unique, let file = unique.file else { return }
         context.reactions.setStatus(file, peer: peer._asPeer(), timestamp: context.timestamp, timeout: nil, fromRect: nil, starGift: unique)
     }
 
-    public func transfer(_ option: Gift, _ folder: ProfileGiftsContext, _ call: LoomCall, _ send: @escaping (Bool, PeerId) -> Signal<Never, TransferStarGiftError>?) {
+    func transfer(_ option: Gift, _ folder: ProfileGiftsContext, _ call: LoomCall, _ send: @escaping (Bool, PeerId) -> Signal<Never, TransferStarGiftError>?) {
         guard let reference = option.reference, let unique = option.gift.unique else { return }
         presentGiftTransfer(context: context, window: call.window(in: context), analyticsPeerId: peerId, inherited: call.ownerScreen?.analyticsContext,
             gift: unique, reference: reference, giftsContext: folder, canExportDate: option.canExportDate, transferStars: option.transferStars,

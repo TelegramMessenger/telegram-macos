@@ -15,7 +15,10 @@ public struct LoomAppDataImages {
     var isEmpty: Bool { items.isEmpty && webFiles.isEmpty && files.isEmpty && secretItems.isEmpty && secretFiles.isEmpty && photos.isEmpty }
 }
 
-struct LoomAppDataNatives { let items: [Any] }
+public struct LoomAppDataNatives {
+    let items: [Any]
+    public init(items: [Any]) { self.items = items }
+}
 
 public struct LoomAppDataChartData {
     public let x: [Double], series: [Value]
