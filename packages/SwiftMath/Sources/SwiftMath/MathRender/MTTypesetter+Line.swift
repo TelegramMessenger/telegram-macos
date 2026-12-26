@@ -51,7 +51,7 @@ extension MTTypesetter {
         let base: MTDisplay?
         switch atom.type {
         case .space:
-            return ((atom as? MTMathSpace)?.space ?? 0) * (font.mathTable?.muUnit ?? 0)
+            return ((atom as? MTMathSpace)?.space ?? 0) * font.muUnit
         case .style:
             return nil
         case .fraction:
@@ -60,7 +60,7 @@ extension MTTypesetter {
             guard let radical = atom as? MTRadical,
                   let display = makeRadical(radical.radicand, range: radical.indexRange) else { return nil }
             if let degree = radical.degreeDisplay(font: font) {
-                display.setDegree(degree, fontMetrics: font.mathTable)
+                display.setDegree(degree, font: font)
             }
             base = display
         case .largeOperator:
@@ -77,7 +77,7 @@ extension MTTypesetter {
         case .inner:
             base = makeLeftRight(atom as? MTInner)
         default:
-            let gap = atom.type.operatorSpacingMu * (font.mathTable?.muUnit ?? 0)
+            let gap = atom.type.operatorSpacingMu * font.muUnit
             if atom.nucleus.isEmpty, atom.type != .open, atom.type != .close, atom.type != .punctuation {
                 return atom.type == .relation ? 2 * gap : nil
             }
@@ -94,10 +94,10 @@ extension MTTypesetter {
         var advance = base.width
         if scripted, let op = atom as? MTLargeOperator {
             if op.base != nil {
-                advance -= font.mathTable?.spaceAfterScript ?? 0
+                advance -= font.spaceAfterScript
             }
             if let glyph = base as? MTGlyphDisplay, op.subScript != nil {
-                advance -= font.mathTable?.getItalicCorrection(glyph.glyph) ?? 0
+                advance -= font.getItalicCorrection(glyph.glyph)
             }
         }
         return advance
@@ -112,7 +112,7 @@ extension MTTypesetter {
         displays: inout [MTDisplay]
     ) -> CGFloat {
         let baseWidth = advance ?? 0
-        let spacing = font.mathTable?.spaceAfterScript ?? 0
+        let spacing = font.spaceAfterScript
 
         func content(_ line: MTMathListDisplay?) -> MTDisplay? {
             guard let line else { return nil }
@@ -124,36 +124,30 @@ extension MTTypesetter {
         let lower = content(scripts.lower)
         guard upper != nil || lower != nil else { return advance == nil ? 0 : baseWidth + spacing }
 
-        var shiftUp: CGFloat = 0
-        var shiftDown: CGFloat = 0
+        var shiftUp = font.superscriptShiftUp
+        var shiftDown = font.subscriptShiftDown
         var correction: CGFloat = 0
-        if let table = font.mathTable {
-            shiftUp = table.superscriptShiftUp
-            shiftDown = table.subscriptShiftDown
-            if let glyph = displays[start...].first as? MTGlyphDisplay {
-                let scriptFont = MTTypesetter.scriptStyleAndFont(for: lineStyle, font: font).font
-                if let metrics = scriptFont.mathTable {
-                    shiftUp = max(shiftUp, glyph.ascent - metrics.superscriptBaselineDropMax)
-                    shiftDown = max(shiftDown, glyph.descent + metrics.subscriptBaselineDropMin)
-                }
-                if upper != nil {
-                    correction = table.getItalicCorrection(glyph.glyph)
-                }
+        if let glyph = displays[start...].first as? MTGlyphDisplay {
+            let scriptFont = MTTypesetter.scriptStyleAndFont(for: lineStyle, font: font).font
+            shiftUp = max(shiftUp, glyph.ascent - scriptFont.superscriptBaselineDropMax)
+            shiftDown = max(shiftDown, glyph.descent + scriptFont.subscriptBaselineDropMin)
+            if upper != nil {
+                correction = font.getItalicCorrection(glyph.glyph)
             }
-            if let upper {
-                shiftUp = max(shiftUp, upper.descent + table.superscriptBottomMin)
-            }
-            if let lower {
-                shiftDown = max(shiftDown, lower.ascent - table.subscriptTopMax)
-            }
-            if let upper, let lower {
-                let gap = (shiftUp - upper.descent) + (shiftDown - lower.ascent)
-                if gap < table.subSuperscriptGapMin {
-                    shiftDown += table.subSuperscriptGapMin - gap
-                    let lift = max(0, table.superscriptBottomMaxWithSubscript - (shiftUp - upper.descent))
-                    shiftUp += lift
-                    shiftDown -= lift
-                }
+        }
+        if let upper {
+            shiftUp = max(shiftUp, upper.descent + font.superscriptBottomMin)
+        }
+        if let lower {
+            shiftDown = max(shiftDown, lower.ascent - font.subscriptTopMax)
+        }
+        if let upper, let lower {
+            let gap = (shiftUp - upper.descent) + (shiftDown - lower.ascent)
+            if gap < font.subSuperscriptGapMin {
+                shiftDown += font.subSuperscriptGapMin - gap
+                let lift = max(0, font.superscriptBottomMaxWithSubscript - (shiftUp - upper.descent))
+                shiftUp += lift
+                shiftDown -= lift
             }
         }
 
