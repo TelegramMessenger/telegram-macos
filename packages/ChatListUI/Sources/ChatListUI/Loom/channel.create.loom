@@ -112,7 +112,7 @@ on link(url) {
     }
 }
 
-FormPage(ready: options.ready, sections: [
+SettingsPage(ready: options.ready, sections: [
     ["gap": sectionGap, "header": l10n("Channel.NameHeader"), "trailing": 0, "rows": [["kind": "photoName", "id": "name"]]],
     ["id": "revoke", "hidden": !needsSlot()],
     ["id": "username", "hidden": !canEditUsername(), "header": l10n("CreateGroup.Requires.Username.Header"), "footer": hasValidation() ? nil : l10n("CreateGroup.Requires.Username.Info")],
