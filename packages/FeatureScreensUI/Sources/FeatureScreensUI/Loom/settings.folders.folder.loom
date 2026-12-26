@@ -58,6 +58,7 @@ func excludedRows(c) = selectedCategories([c.excludeArchived, c.excludeRead, c.e
 func includeCategoryIds(c) = map(selectedCategories([c.contacts, c.nonContacts, c.groups, c.channels, c.bots]), "id")
 func excludedIds(c) = map(selectedCategories([c.excludeMuted, c.excludeRead, c.excludeArchived]), "id") + data.excludePeerIds
 
+let folderTitleLimit = 12
 let includeCategories = ["contacts", "nonContacts", "groups", "channels", "bots"]
 
 func usedCategories(c) = filter(includeCategories + ["excludeMuted", "excludeRead", "excludeArchived"], name => c[name] != nil)
@@ -90,6 +91,7 @@ func linkSlug(url) {
 }
 
 func hasDraft() = !saving && data.changed
+func validTitle() = trim(title) != "" && utf16(title) <= folderTitleLimit
 func folderBar() = ["title": data.isNew ? "ChatList.Filter.Done" : "Navigation.Done", "enabled": true, "loading": saving]
 
 on syncData() {
@@ -140,8 +142,7 @@ on submit(id) {
 
 on done() {
     if !saving {
-        let len = utf16(title)
-        if len == 0 || len > 12 {
+        if !validTitle() {
             ui.shake("name")
         } else if matchesAllChats(data.categoryPeers) {
             ui.toast(l10n("ChatList.Filter.Error.LikeChats"))
@@ -210,7 +211,7 @@ on shareInvite() {
     if !data.creatingLink {
         let included = includeCategoryIds(data.categoryPeers)
         let excluded = excludedIds(data.categoryPeers)
-        if utf16(title) == 0 {
+        if !validTitle() {
             ui.shake("name")
         } else if count(included) > 0 {
             emit("shakeRows", "inc.", included)
@@ -341,7 +342,7 @@ component FolderIconButton(size) {
 }
 
 component FolderNameInput(padded) {
-    RichInputRow(text: $title, id: "name", entities: titleEntities, placeholder: l10n("ChatList.Filter.Name.Placeholder"), limit: 12, counter: true, transforms: false, emoji: true, play: nameAnimation ? "loop" : "still", padded: padded)
+    RichInputRow(text: $title, id: "name", entities: titleEntities, placeholder: l10n("ChatList.Filter.Name.Placeholder"), limit: folderTitleLimit, counter: true, transforms: false, emoji: true, play: nameAnimation ? "loop" : "still", padded: padded)
 }
 
 component FilterPeerListCard(kind, peers, expanded, canAdd, addId, addThumbInset, addTitle, rowPrefix, removeTitle, showAllId) {

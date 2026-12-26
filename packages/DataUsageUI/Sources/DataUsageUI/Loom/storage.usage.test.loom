@@ -95,3 +95,11 @@ test "chat exceptions do not count towards story retention" {
     expect(count(where(keepMenu("privateChats", exceptionCount("privateChats")), "id", -1)) == 1)
     expect(exceptionCount("stories") == 0)
 }
+
+test "the Stories menu can restore the two day default" {
+    expect(keepMenu("stories", 0)[1].title == "2 days" && keepMenu("stories", 0)[1].id == 172800)
+    expect(count(where(keepMenu("groups", 0), "id", 172800)) == 0)
+    handle("keepSelect", args: ["stories"])
+    handle("keepPicked", args: [172800])
+    expectCall("storageUsageScreen.keepMedia", args: ["stories", 172800], count: 1)
+}

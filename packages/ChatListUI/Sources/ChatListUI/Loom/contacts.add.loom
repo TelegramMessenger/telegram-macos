@@ -23,6 +23,7 @@ state note = ""
 state noteEntities = []
 state phoneError = ""
 state saving = false
+state submitted = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state button = ["loading": false]
 
@@ -34,6 +35,13 @@ func phoneInput(raw) {
 }
 
 on input(id, raw, list) {
+    if saving {
+        firstName = submitted.first
+        lastName = submitted.last
+        phone = submitted.phone
+        note = submitted.note
+        return
+    }
     if id == "phone" { phone = app.formatPhone(phoneInput(raw)) }
     if id == "note" { noteEntities = list } else { phoneError = "" }
 }
@@ -59,7 +67,7 @@ on primary() {
         } else if longNote {
             ui.focus("note")
         } else {
-            let submittedPhone = phone
+            submitted = ["first": firstName, "last": lastName, "phone": phone, "note": note]
             saving = true
             button = ["loading": true]
             try {
@@ -70,7 +78,7 @@ on primary() {
                 } else {
                     saving = false
                     button = ["loading": false]
-                    if phone == submittedPhone { phoneError = "Contacts.PhoneNumber.NotRegistred" }
+                    phoneError = "Contacts.PhoneNumber.NotRegistred"
                 }
             } catch err {
                 if err != "cancelled" {

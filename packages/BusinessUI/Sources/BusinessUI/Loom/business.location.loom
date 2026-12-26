@@ -58,7 +58,7 @@ on removeMap() {
     emit("edited")
 }
 on done() {
-    if address == "" && onMap() {
+    if trim(address) == "" && (address != "" || onMap()) {
         ui.shake("address")
     } else if changed {
         let point = currentPoint()

@@ -1316,7 +1316,7 @@
       {"name": "clearSelected","kind": "action","access": "app","summary": "Clears the selected chats and files (a chat's files that were deselected stay), hides them from the lists, ends the selection and refreshes the statistics. The screen asks first.", "appData":"storageUsageClearSelected","host": "storageUsage"},
       {"name": "scrollTop","kind": "action","access": "app","summary": "Scrolls the screen back to its top, animated.", "appData":"storageUsageScrollTop","host": "storageUsage"},
       {"name": "limit","parameters": ["gigabytes"],"kind": "action","access": "app","summary": "Sets the maximum cache size: 5, 16, 32 or 2147483647 (no limit).","appData": "storageUsageLimit","parameterTypes": ["int"],"handler": "storageCacheSettingAction","rules": {"gigabytes": [5,16,32,2147483647]}},
-      {"name": "keepMedia","parameters": ["category","seconds"],"kind": "action","access": "app","summary": "Sets the Keep Media period of privateChats, groups, channels or stories: 86400, 604800, 2678400 or 2147483647 (forever).","appData": "storageUsageKeepMedia","parameterTypes": ["string","int"],"handler": "storageCacheSettingAction","rules": {"category": ["privateChats","groups","channels","stories"],"seconds": [86400,604800,2678400,2147483647]}}
+      {"name": "keepMedia","parameters": ["category","seconds"],"kind": "action","access": "app","summary": "Sets the Keep Media period of privateChats, groups, channels or stories: 86400, 172800, 604800, 2678400 or 2147483647 (forever).","appData": "storageUsageKeepMedia","parameterTypes": ["string","int"],"handler": "storageCacheSettingAction","rules": {"category": ["privateChats","groups","channels","stories"],"seconds": [86400,172800,604800,2678400,2147483647]}}
     ]
   },
   {

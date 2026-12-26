@@ -130,3 +130,19 @@ test "removing a chat type keeps the others" {
     handle("removePeer", args: ["exclude", "201"])
     expectCall("folderEditor.edit", args: [["removed": "201"]], count: 1)
 }
+
+test "both creating and sharing require a visible folder name within the field limit" {
+    scenario("new")
+    set(data: [...data, "includePeerCount": 1], title: "    ")
+    handle("done")
+    tap("shareInvite")
+    set(title: "ABCDEFGHIJKLM")
+    handle("done")
+    tap("shareInvite")
+    expectCall("folderEditor.save", count: 0)
+    expectCall("folderEditor.createInviteLink", count: 0)
+    expectCall("ui.shake", args: ["name"], count: 4)
+    set(title: "ABCDEFGHIJKL")
+    tap("shareInvite")
+    expectCall("folderEditor.createInviteLink", count: 1)
+}

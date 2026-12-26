@@ -45,3 +45,19 @@ test "a number typed with another keyboard's digits is kept" {
     expect(phoneInput("+۴۴ ٧٧(०00)") == "+44 77000")
     expect(phoneInput("abc") == "")
 }
+
+test "fields keep the imported contact while saving" {
+    scenario("done")
+    type("firstName", "Later")
+    type("lastName", "Later")
+    type("phone", "99")
+    type("note", "Late note")
+    expect(firstName == "Ada" && lastName == "Lovelace")
+    expect(phone == "+44 20 7946 0958" && note == "")
+}
+
+test "fields accept edits after a failed import" {
+    scenario("error")
+    type("firstName", "Again")
+    expect(firstName == "AdaAgain")
+}

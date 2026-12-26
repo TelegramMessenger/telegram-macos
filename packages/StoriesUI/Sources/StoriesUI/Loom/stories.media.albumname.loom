@@ -20,6 +20,11 @@ state bgColor = "background"
 state name = ""
 state finished = false
 state saving = false
+state submitted = ""
+
+on input(id, text) {
+    if saving { name = submitted }
+}
 
 on appear() {
     headerTitle = renaming ? "StoryMedia.Album.Update.Title" : "StoryMedia.Album.New.Title"
@@ -41,10 +46,11 @@ on submit(id) {
 
 on primary() {
     if !finished {
-        if name == "" {
+        if trim(name) == "" {
             ui.shake("name")
         } else {
             finished = true
+            submitted = name
             saving = true
             ui.publish(name)
         }

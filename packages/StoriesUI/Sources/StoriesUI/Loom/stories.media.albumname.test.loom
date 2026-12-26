@@ -1,3 +1,19 @@
+test "saving freezes the published name until a reply" {
+    type("name", "Album")
+    tap("primary")
+    type("name", "Later")
+    expect(state("name") == "Album")
+    handle("saved")
+    expectCall("ui.done", args: ["Album"], count: 1)
+}
+
+test "failed album save allows editing again" {
+    scenario("error")
+    type("name", "2")
+    tap("primary")
+    expectCall("ui.publish", args: ["Holidays2"], count: 1)
+}
+
 test "create with an empty name shakes the field" {
     tap("primary")
     expectCall("ui.shake", args: ["name"], count: 1)
@@ -33,4 +49,12 @@ test "a saved album closes the prompt with its name" {
     expectCall("ui.publish", args: ["Holidays"], count: 1)
     expectCall("ui.done", args: ["Holidays"], count: 1)
     expectCall("ui.info", count: 0)
+}
+
+test "a blank title does not start a story album save" {
+    type("name", "    ")
+    tap("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.publish", count: 0)
+    expect(!state("saving"))
 }

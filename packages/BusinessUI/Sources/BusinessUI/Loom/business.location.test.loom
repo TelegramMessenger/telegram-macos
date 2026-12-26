@@ -1,3 +1,16 @@
+test "spaces alone cannot set or remove a business address" {
+    set(loc: ["enabled": false], address: "    ")
+    handle("edited")
+    handle("done")
+    expectCall("ui.shake", args: ["address"], count: 1)
+    expectCall("business.setLocation", count: 0)
+    expectCall("ui.done", count: 0)
+    set(loc: ["enabled": true, "address": "Main Street"], address: "    ")
+    handle("edited")
+    handle("done")
+    expectCall("business.setLocation", count: 0)
+}
+
 test "the saved address fills the field once, and later API updates keep the edits" {
     set(loc: ["enabled": true, "address": "1 Infinite Loop", "lat": 37.33, "lon": -122.03])
     handle("change", args: ["loc"])
