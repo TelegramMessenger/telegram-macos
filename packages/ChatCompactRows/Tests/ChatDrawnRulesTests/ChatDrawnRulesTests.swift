@@ -1,6 +1,7 @@
 import ChatDrawnRules
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class ChatDrawnRulesTests: XCTestCase {
@@ -14,40 +15,15 @@ final class ChatDrawnRulesTests: XCTestCase {
         }
     }
 
-    private final class Host: PlatformHost {
-        var frame = CGRect.zero
-        let bounds = CGRect.zero
-        let exposedBounds = CGRect.zero
-        var isConcealed = false
-        let isFlipped = false
-        var hostWindow: PlatformWindow?
-        weak var parentHost: PlatformHost?
-        let subhosts: [PlatformHost] = []
-        var alphaValue: CGFloat = 1
-        var isHidden = false
+    private final class Host: StandInHost {
         var offset = CGPoint.zero
+        private var concealed = false
+        override var isConcealed: Bool { get { concealed } set { concealed = newValue } }
 
-        func isWithin(_ ancestor: PlatformHost) -> Bool {
-            var current: PlatformHost? = self
-            while let node = current {
-                if node === ancestor { return true }
-                current = node.parentHost
-            }
-            return false
-        }
-
-        func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint {
+        override func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint {
             XCTAssertNil(target)
             return CGPoint(x: point.x + offset.x, y: point.y + offset.y)
         }
-
-        func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint { point }
-        func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect { rect }
-        func rect(_ rect: CGRect, fromHost source: PlatformHost?) -> CGRect { rect }
-        func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {}
-        func removeFromSuperview() {}
-        func deliver(_ event: PlatformInputEvent) {}
-        func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
     }
 
     func testCacheReusesValuesSkipsNilAndEvictsAtLimit() {

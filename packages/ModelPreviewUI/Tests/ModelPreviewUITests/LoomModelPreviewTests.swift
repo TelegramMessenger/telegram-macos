@@ -3,22 +3,12 @@ import LoomCore
 import LoomUI
 import ModelPreviewScene
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 @testable import ModelPreviewUI
 
 final class LoomModelPreviewTests: XCTestCase {
-    private final class Host: DesktopInputHost {
-        let currentEvent: DesktopInputEvent? = nil
-        let mouseLocation = CGPoint.zero
-        let pressedMouseButtons = 0
-        let keyboardLanguages: [String] = []
-        let keyboardLanguage: String? = nil
-        let keyboardSelectionDidChange = Notification.Name("LoomModelPreviewTests.keyboard")
-        let idleTime: TimeInterval = 0
-        func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
-    }
-
-    private let input = DesktopInput(host: Host())
+    private let input = DesktopInput(host: StandInInput())
     private var previous: PlatformServicing?
     private let radius = Float(14).squareRoot()
     private var orbit: PlatformModelCameraState { PlatformModelCameraState(radius: radius, aspect: 2) }

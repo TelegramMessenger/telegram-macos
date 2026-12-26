@@ -102,3 +102,12 @@ open class StandInServices {
     public var compositor: PlatformCompositor { base.compositor }
     public func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
 }
+
+open class StandInInput: DesktopInputHost {
+    public var currentEvent: DesktopInputEvent?, mouseLocation = CGPoint.zero, pressedMouseButtons = 0, idleTime: TimeInterval = 0
+    public var keyboardLanguages: [String] = [], keyboardLanguage: String?, posted: [(event: DesktopInputEvent, atStart: Bool)] = []
+    public let keyboardSelectionDidChange = Notification.Name("StandInInput.keyboardSelectionDidChange")
+
+    public init() {}
+    open func postEvent(_ event: DesktopInputEvent, atStart: Bool) { posted.append((event, atStart)) }
+}

@@ -18,7 +18,7 @@ let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let recognitionScreen: [Target] = [
     .target(name: "GalleryRecognition", dependencies: ["GalleryRecognitionModel"] + recognitionLibraries,
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-    .testTarget(name: "GalleryRecognitionTests", dependencies: ["GalleryRecognition", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "DocumentXPC", package: "DocumentXPC"), .product(name: "UITestSupport", package: "TelegramUtils")] + recognitionLibraries
+    .testTarget(name: "GalleryRecognitionTests", dependencies: ["GalleryRecognition", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "DocumentXPC", package: "DocumentXPC"), .product(name: "PlatformTestSupport", package: "PlatformServices"), .product(name: "UITestSupport", package: "TelegramUtils")] + recognitionLibraries
         + (portableOnly ? [] : [.product(name: "MacPixels", package: "PlatformMac")])),
 ]
 

@@ -12,7 +12,7 @@ let rules: [Target] = [
     .target(name: "BubbleText", dependencies: textLayout),
     .testTarget(name: "BubbleTextTests", dependencies: ["BubbleText"] + textLayout),
     .target(name: "ChatDrawnRules", dependencies: [platformServices]),
-    .testTarget(name: "ChatDrawnRulesTests", dependencies: ["ChatDrawnRules", platformServices]),
+    .testTarget(name: "ChatDrawnRulesTests", dependencies: ["ChatDrawnRules", platformServices, .product(name: "PlatformTestSupport", package: "PlatformServices")]),
     .target(name: "LinkProgressHit", dependencies: [platformServices]),
     .testTarget(name: "LinkProgressHitTests", dependencies: ["LinkProgressHit"]),
     .target(name: "ChatCompactRules"),

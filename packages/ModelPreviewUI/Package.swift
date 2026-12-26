@@ -83,7 +83,7 @@ let uiTargets: [Target] = hasUI ? [
             "ModelPreviewCore",
             "ModelPreviewScene",
             "ModelPreviewUI",
-            .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformTestSupport", package: "PlatformServices"),
         ] + (portableOnly ? ui : view),
         path: "Tests/ModelPreviewUITests",
         exclude: portableOnly ? [] : ["ModelPreviewSharedViewTests.swift"]),

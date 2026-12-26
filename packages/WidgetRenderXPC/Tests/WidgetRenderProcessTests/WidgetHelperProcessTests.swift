@@ -2,6 +2,7 @@ import Foundation
 import IsolatedProcess
 import IsolatedServiceChecks
 import PlatformServices
+import PlatformTestSupport
 import WidgetRenderContract
 import WidgetSandbox
 import XCTest
@@ -35,35 +36,16 @@ private final class Frame: PlatformFrameSurface {
     func tagSRGB() {}
 }
 
-private final class Host: PlatformRemoteWidgetHost {
+private final class Host: StandInHost, PlatformRemoteWidgetHost {
     weak var owner: PlatformRemoteWidgetOwner?
-    var frame = CGRect(x: 0, y: 0, width: 320, height: 200)
-    var isHidden = false
-    var alphaValue: CGFloat = 1
     var shown = 0
     let surfaces: PlatformSurface = Surface()
-
     var windowVisible: Bool { true }
     var viewport: (top: Double, height: Double)? { (top: 0, height: 200) }
-    var bounds: CGRect { CGRect(origin: .zero, size: frame.size) }
-    var exposedBounds: CGRect { bounds }
-    var isConcealed: Bool { false }
-    var isFlipped: Bool { true }
-    var hostWindow: PlatformWindow? { nil }
-    var parentHost: PlatformHost? { nil }
-    var subhosts: [PlatformHost] { [] }
 
+    init() { super.init(frame: CGRect(x: 0, y: 0, width: 320, height: 200)) }
     func show(_ surface: PlatformFrameSurface, frame: CGRect, scale: CGFloat) { shown += 1 }
     func clearContent() {}
-    func isWithin(_ ancestor: PlatformHost) -> Bool { false }
-    func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { point }
-    func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint { point }
-    func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect { rect }
-    func rect(_ rect: CGRect, fromHost source: PlatformHost?) -> CGRect { rect }
-    func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {}
-    func removeFromSuperview() {}
-    func deliver(_ event: PlatformInputEvent) {}
-    func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
 }
 
 final class WidgetHelperProcessTests: XCTestCase {

@@ -3,6 +3,7 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
+import PlatformTestSupport
 import SwiftSignalKit
 import XCTest
 @testable import ImageCanvasUI
@@ -30,7 +31,7 @@ final class EditImageCutoutScreenTests: XCTestCase {
     #else
     private lazy var window = PortableWindow(size: CGSize(width: 800, height: 700))
     #endif
-    private let mouse = Mouse(), helpers = HeadlessIsolatedHelpers(), points = Atomic<[CGPoint?]>(value: []), found = Atomic<CGRect?>(value: nil)
+    private let mouse = StandInInput(), helpers = HeadlessIsolatedHelpers(), points = Atomic<[CGPoint?]>(value: []), found = Atomic<CGRect?>(value: nil)
     private var toasts: [String] = [], restore: [() -> Void] = [], modal: LoomDocumentModal?
 
     override func setUpWithError() throws {
@@ -137,11 +138,4 @@ final class EditImageCutoutScreenTests: XCTestCase {
         XCTAssertEqual(points.with { $0.count }, 0)
         XCTAssertEqual(toasts, [])
     }
-}
-
-private final class Mouse: DesktopInputHost {
-    var currentEvent: DesktopInputEvent?
-    let mouseLocation = CGPoint.zero, pressedMouseButtons = 0, keyboardLanguages: [String] = [], keyboardLanguage: String? = nil, idleTime: TimeInterval = 0
-    let keyboardSelectionDidChange = Notification.Name("test.keyboard")
-    func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
 }

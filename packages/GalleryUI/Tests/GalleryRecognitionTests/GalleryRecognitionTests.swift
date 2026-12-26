@@ -9,6 +9,7 @@ import LoomCore
 import LoomUI
 import OnDeviceSpeech
 import PlatformServices
+import PlatformTestSupport
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -26,7 +27,7 @@ import LoomSignalBridge
 final class GalleryRecognitionTests: XCTestCase {
     private let photo = Promise<GalleryRecognition.Photo>((nil, nil))
     private let magnify = ValuePromise<CGFloat>(1), isVisible = ValuePromise(true), loaded = Promise<Void>()
-    private let helpers = Helpers(), pasteboard = Pasteboard(), mouse = Mouse()
+    private let helpers = Helpers(), pasteboard = Pasteboard(), mouse = StandInInput()
     private var toasts: [String] = [], links: [String] = [], menu: LoomMenuHost?
     private var asked: [(text: String, language: String, entities: [MessageTextEntity])] = [], checked: [String] = []
     private var translation: Signal<GalleryRecognition.Translation?, TranslationError> = .single(nil)
@@ -295,13 +296,6 @@ private extension DocumentRecognition {
         DocumentRecognition(kind: kind, text: text, topLeft: CGPoint(x: 0.25, y: 0.75), topRight: CGPoint(x: 0.5, y: 0.75), bottomLeft: CGPoint(x: 0.25, y: 0.5),
                             bottomRight: CGPoint(x: 0.5, y: 0.5), boundingBox: CGRect(x: 0.25, y: 0.5, width: 0.25, height: 0.25))
     }
-}
-
-private final class Mouse: DesktopInputHost {
-    var currentEvent: DesktopInputEvent?
-    let mouseLocation = CGPoint.zero, pressedMouseButtons = 0, keyboardLanguages: [String] = [], keyboardLanguage: String? = nil, idleTime: TimeInterval = 0
-    let keyboardSelectionDidChange = Notification.Name("test.keyboard")
-    func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
 }
 
 private final class Pasteboard: PlatformPasteboard {

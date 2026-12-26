@@ -84,7 +84,7 @@ package = Package(
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformTestSupport", package: "PlatformServices"),
             ],
             path: "Tests/StarsUITests",
             exclude: portableOnly ? ["PaymentsUI/CardTokenRedirectTests.swift", "PaymentsUI/PaymentWebKitTests.swift",

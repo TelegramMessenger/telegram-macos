@@ -1,6 +1,7 @@
 import Foundation
 import IsolatedProcess
 import PlatformServices
+import PlatformTestSupport
 import PlatformWindows
 import WindowsServices
 import XCTest
@@ -47,7 +48,7 @@ final class WindowsServicesTests: XCTestCase {
         let first = Platform.current
         XCTAssertFalse(WindowsServices.install())
         XCTAssertTrue(Platform.current === first)
-        let other = WindowHost(base: first)
+        let other = WindowHost(first)
         Platform.install(other)
         XCTAssertFalse(WindowsServices.install())
         XCTAssertTrue(Platform.current === other)
@@ -66,7 +67,7 @@ final class WindowsServicesTests: XCTestCase {
         let input = Platform.headless().input
         WindowsServices.install(options: WindowsServices.Options(input: input))
         ProcessIsolatedBackend.install()
-        Platform.install(WindowHost(base: Platform.current))
+        Platform.install(WindowHost(Platform.current))
         XCTAssertTrue(Platform.current.fonts is WindowsFonts)
         XCTAssertTrue(Platform.current.input === input)
     }
@@ -86,7 +87,7 @@ final class WindowsServicesTests: XCTestCase {
         XCTAssertTrue(WindowsServices.install())
         XCTAssertTrue(Platform.current.audio is WindowsAudio)
         let installedAudio = Platform.current.audio
-        Platform.install(WindowHost(base: Platform.current))
+        Platform.install(WindowHost(Platform.current))
         XCTAssertTrue(Platform.current.audio is WindowsAudio)
         XCTAssertTrue(Platform.current.audio === installedAudio)
         Platform.installAudio(nil)
@@ -97,7 +98,7 @@ final class WindowsServicesTests: XCTestCase {
         let custom = UnavailableAudio()
         XCTAssertTrue(WindowsServices.install(options: WindowsServices.Options(audio: custom)))
         XCTAssertTrue(Platform.current.audio === custom)
-        Platform.install(WindowHost(base: Platform.current))
+        Platform.install(WindowHost(Platform.current))
         XCTAssertTrue(Platform.current.audio === custom)
     }
 
@@ -111,14 +112,14 @@ final class WindowsServicesTests: XCTestCase {
 
         let existing = UnavailableAudio()
         Platform.installAudio(existing)
-        Platform.install(WindowHost(base: Platform.current))
+        Platform.install(WindowHost(Platform.current))
         XCTAssertFalse(WindowsServices.install())
         XCTAssertTrue(Platform.current.audio === existing)
     }
 
     func testLiveWindowsAudioAfterInstallAndWindowHost() throws {
         XCTAssertTrue(WindowsServices.install())
-        Platform.install(WindowHost(base: Platform.current))
+        Platform.install(WindowHost(Platform.current))
         let audio = Platform.current.audio
         XCTAssertTrue(audio is WindowsAudio)
 
@@ -158,7 +159,7 @@ final class WindowsServicesTests: XCTestCase {
         XCTAssertTrue(Platform.current.systemProxy is WindowsSystemProxy)
         XCTAssertTrue((Platform.current.systemProxy as AnyObject) === WindowsSystemProxy.system)
 
-        Platform.install(WindowHost(base: Platform.current))
+        Platform.install(WindowHost(Platform.current))
         XCTAssertTrue((Platform.current.systemProxy as AnyObject) === WindowsSystemProxy.system)
 
         _ = Platform.current.systemProxy.currentSettings()
@@ -189,7 +190,7 @@ final class WindowsServicesTests: XCTestCase {
         XCTAssertTrue(WindowsServices.install())
         XCTAssertTrue(Platform.current.codeSigning is WindowsCodeSigning)
         let installedCodeSigning = Platform.current.codeSigning
-        Platform.install(WindowHost(base: Platform.current))
+        Platform.install(WindowHost(Platform.current))
         XCTAssertTrue(Platform.current.codeSigning is WindowsCodeSigning)
         XCTAssertTrue(Platform.current.codeSigning === installedCodeSigning)
         Platform.installCodeSigning(nil)
@@ -200,7 +201,7 @@ final class WindowsServicesTests: XCTestCase {
         let custom = UnsignedCode()
         XCTAssertTrue(WindowsServices.install(options: WindowsServices.Options(codeSigning: custom)))
         XCTAssertTrue(Platform.current.codeSigning === custom)
-        Platform.install(WindowHost(base: Platform.current))
+        Platform.install(WindowHost(Platform.current))
         XCTAssertTrue(Platform.current.codeSigning === custom)
     }
 
@@ -214,14 +215,14 @@ final class WindowsServicesTests: XCTestCase {
 
         let existing = UnsignedCode()
         Platform.installCodeSigning(existing)
-        Platform.install(WindowHost(base: Platform.current))
+        Platform.install(WindowHost(Platform.current))
         XCTAssertFalse(WindowsServices.install())
         XCTAssertTrue(Platform.current.codeSigning === existing)
     }
 
     func testLiveWindowsCodeSigningAfterInstallAndWindowHost() throws {
         XCTAssertTrue(WindowsServices.install())
-        Platform.install(WindowHost(base: Platform.current))
+        Platform.install(WindowHost(Platform.current))
         let signing = Platform.current.codeSigning
         XCTAssertTrue(signing is WindowsCodeSigning)
         XCTAssertNil(signing.runningIdentity)
@@ -269,30 +270,8 @@ private final class CountingSilentPCMSource: PlatformPCMSource {
     }
 }
 
-private final class WindowHost: PlatformServicing {
-    private let base: PlatformServicing
-    init(base: PlatformServicing) { self.base = base }
-    var workspace: PlatformWorkspace { base.workspace }
-    var accessibility: PlatformAccessibility { base.accessibility }
-    var pasteboard: PlatformPasteboard { base.pasteboard }
-    var screens: PlatformScreens { base.screens }
-    var cursor: PlatformCursor { base.cursor }
-    var haptics: PlatformHaptics { base.haptics }
-    var sounds: PlatformSounds { base.sounds }
-    var notifications: PlatformNotifications { base.notifications }
+private final class WindowHost: StandInServices, PlatformServicing {
     var mapSnapshots: PlatformMapSnapshots { base.mapSnapshots }
-    var filePanels: PlatformFilePanels { base.filePanels }
-    var sharing: PlatformSharing { base.sharing }
-    var mediaControls: PlatformMediaControls { base.mediaControls }
-    var capturePermissions: PlatformCapturePermissions { base.capturePermissions }
-    var location: PlatformLocation { base.location }
-    var userVerification: PlatformUserVerification { base.userVerification }
-    var application: PlatformApplication { base.application }
-    var input: PlatformInput { base.input }
-    var glass: PlatformGlassFactory { base.glass }
     var fonts: PlatformFonts { base.fonts }
-    var formulaFonts: PlatformFormulaFonts { base.formulaFonts }
-    var compositor: PlatformCompositor { base.compositor }
-    func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
 }
 #endif

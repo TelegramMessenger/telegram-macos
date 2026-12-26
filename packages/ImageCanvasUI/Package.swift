@@ -52,7 +52,7 @@ package = Package(
             name: "ImageCanvasUITests",
             dependencies: [
                 "DocumentXPC", "ImageCanvasUI", "PhotoEditing", "TelegramMedia", "SharedCore", "TelegramTheme", "TelegramContext", "InputDataUI", "LoomTelegram",
-                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformTestSupport", package: "PlatformServices"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
             ] + macTests, exclude: portableOnly ? macTestFiles : []),

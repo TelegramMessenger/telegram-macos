@@ -77,7 +77,7 @@ let package = Package(
             dependencies: [
                 "WidgetRenderContract",
                 "WidgetRenderCore",
-                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformTestSupport", package: "PlatformServices"),
             ],
             path: "Tests/WidgetRenderCoreTests"),
         .testTarget(
@@ -126,7 +126,7 @@ if portableOnly {
             .executableTarget(name: "WidgetServiceProbe", dependencies: shared, path: "Tests/WidgetServiceProbe"),
             .testTarget(
                 name: "WidgetRenderProcessTests",
-                dependencies: shared + ["WidgetRenderXPC", "WidgetServiceProbe", .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
+                dependencies: shared + ["WidgetRenderXPC", "WidgetServiceProbe", .product(name: "PlatformTestSupport", package: "PlatformServices"), .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
                                         .product(name: "WidgetSandbox", package: "WidgetSandbox")],
                 path: "Tests/WidgetRenderProcessTests"),
         ]
