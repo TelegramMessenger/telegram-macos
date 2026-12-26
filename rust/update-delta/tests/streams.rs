@@ -114,7 +114,7 @@ fn add_copy_and_seek() {
 
 #[test]
 fn patch_spanning_chunks() {
-    let old: Vec<u8> = (0..3_000_000).map(|i| (i * 31 >> 3) as u8).collect();
+    let old: Vec<u8> = (0..3_000_000).map(|i| ((i * 31) >> 3) as u8).collect();
     let input = patch(3000005, &[[3000000, 5, 0]], &vec![1; old.len()], b"tail!");
     let mut expected: Vec<_> = old.iter().map(|v| v.wrapping_add(1)).collect();
     expected.extend(b"tail!");

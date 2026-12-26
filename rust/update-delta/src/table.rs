@@ -230,10 +230,7 @@ impl<'a> Reader<'a> {
                     (0, b"version")
                         if value.starts_with(b"1.")
                             && value.len() > 2
-                            && value[2..].iter().all(u8::is_ascii_digit) =>
-                    {
-                        ()
-                    }
+                            && value[2..].iter().all(u8::is_ascii_digit) => {}
                     (1, b"encoding") if value.eq_ignore_ascii_case(b"UTF-8") => (),
                     (1 | 2, b"standalone") if matches!(value, b"yes" | b"no") => (),
                     _ => return None,

@@ -417,3 +417,51 @@ fn update_crc(mut state: u32, bytes: &[u8]) -> u32 {
     }
     state
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn selectors(groups: usize, count: usize, length: usize) -> Result<usize> {
+        let mut stream = b"BZh1".to_vec();
+        let mut bits = format!("{groups:03b}{count:015b}");
+        bits.push_str(&"0".repeat(count));
+        bits.push_str(&format!("{length:05b}000").repeat(groups));
+        bits.push_str("0000000");
+        for byte in bits.as_bytes().as_chunks::<8>().0 {
+            stream.push(byte.iter().fold(0u8, |n, &b| (n << 1) | (b - b'0')));
+        }
+        let mut decoder = Bzip2Decoder::new(&stream)?;
+        decoder.read_codes(3)?;
+        Ok(decoder.selectors.len())
+    }
+
+    #[test]
+    fn selector_and_code_limits() {
+        assert_eq!(selectors(2, 1, 2), Ok(1));
+        assert_eq!(selectors(6, 18002, 20), Ok(18002));
+        assert_eq!(selectors(2, 32767, 3), Ok(18002));
+        for (groups, count, length) in [
+            (1, 1, 2),
+            (7, 1, 2),
+            (2, 0, 2),
+            (2, 1, 0),
+            (2, 1, 21),
+            (2, 1, 1),
+        ] {
+            assert_eq!(selectors(groups, count, length), Err(Damaged));
+        }
+    }
+
+    #[test]
+    fn block_capacity_and_truncation() {
+        for level in 1..=9 {
+            let header = [b'B', b'Z', b'h', b'0' + level];
+            let mut decoder = Bzip2Decoder::new(&header).unwrap();
+            assert_eq!(decoder.capacity, usize::from(level) * 100000);
+            assert_eq!(decoder.read_exact(&mut [0]), Err(Truncated));
+            assert_eq!(decoder.read_exact(&mut [0]), Err(Damaged));
+            assert_eq!(decoder.finish(), Err(Damaged));
+        }
+    }
+}

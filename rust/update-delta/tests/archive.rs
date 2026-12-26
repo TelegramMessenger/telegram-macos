@@ -494,3 +494,41 @@ fn metadata_and_custom_limits() {
         Some("the delta has an entry that is too large")
     );
 }
+
+#[test]
+fn duplicate_base64_path_preserves_raw_bytes() {
+    let files = "<file><name enctype='base64'> /w== </name><type>file</type></file>".repeat(2);
+    let fixture = Fixture::new(table(&files).as_bytes(), &[]);
+    let failure = fixture
+        .open(&fixture.archive, Default::default())
+        .err()
+        .unwrap();
+    assert_eq!(failure.0, b"the delta lists \xff twice");
+}
+
+#[test]
+fn deep_file_walk_and_modes() {
+    let mut xml = String::new();
+    for _ in 0..253 {
+        xml = format!("<file><name>x</name><type>directory</type>{xml}</file>");
+    }
+    let fixture = Fixture::new(table(&xml).as_bytes(), &[]);
+    let archive = fixture.open(&fixture.archive, Default::default()).unwrap();
+    assert_eq!(archive.entries().len(), 253);
+    assert_eq!(archive.entries().last().unwrap().path().len(), 505);
+    assert_eq!(
+        error(&file("x", &xml)).as_deref(),
+        Some("the delta's table of contents is malformed")
+    );
+    for (kind, mode, accepted) in [
+        ("directory", "0644", false),
+        ("directory", "0755", true),
+        ("file", "0644", true),
+        ("file", "0755", true),
+        ("file", "0777", false),
+    ] {
+        let files =
+            format!("<file><name>x</name><type>{kind}</type><mode>{mode}</mode><extract/></file>");
+        assert_eq!(error(&files).is_none(), accepted);
+    }
+}
