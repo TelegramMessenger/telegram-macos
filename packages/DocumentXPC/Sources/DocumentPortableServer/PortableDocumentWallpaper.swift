@@ -8,17 +8,16 @@ import Svg
 enum PortableDocumentWallpaper {
     private static let imageReplyOverhead = 16 + DocumentImageWire.previewHeaderBytes
 
-    static func answer(_ data: Data) -> Result<Data, IsolatedFailureCode> {
-        guard let input = DocumentWallpaperWire.decodeInput(data),
-              let xml = input.decompressedData(using: { NativeBoundedInflate.decompress($0, format: .gzip, maximumOutputSize: $1) }) else { return .failure(.malformedInput) }
-        guard SvgPreflight.isAcceptable(xml) else { return .failure(.unsupportedInput) }
+    static func render(_ input: DocumentWallpaperInput, failure: (IsolatedFailureCode) -> Void) -> DocumentWallpaperResult? {
+        guard let xml = input.decompressedData(using: { NativeBoundedInflate.decompress($0, format: .gzip, maximumOutputSize: $1) }) else { return nil }
+        guard SvgPreflight.isAcceptable(xml) else { failure(.unsupportedInput); return nil }
         let output: Result<DocumentWallpaperResult, IsolatedFailureCode>
         if input.render {
             let width = Int(ceil(input.size.width * input.scale)), height = Int(ceil(input.size.height * input.scale))
-            guard width * height * 4 <= min(DocumentTextAttachment.maximumBytes, IsolatedMessage.maximumInlineBytes - imageReplyOverhead) else { return .failure(.resourceLimit) }
+            guard width * height * 4 <= min(DocumentTextAttachment.maximumBytes, IsolatedMessage.maximumInlineBytes - imageReplyOverhead) else { failure(.resourceLimit); return nil }
             var slots: [SvgSlotImage] = []
             if let pattern = input.pattern {
-                guard let image = SvgImage(width: pattern.width, height: pattern.height, bytesPerRow: pattern.width * 4, pixels: PortableDocumentPicture.swapRedBlue(Array(pattern.data))) else { return .failure(.malformedInput) }
+                guard let image = SvgImage(width: pattern.width, height: pattern.height, bytesPerRow: pattern.width * 4, pixels: PortableDocumentPicture.swapRedBlue(Array(pattern.data))) else { return nil }
                 slots.append(SvgSlotImage(image, isPattern: true))
             }
             output = PortableDocumentPicture.limited(xml) {
@@ -33,9 +32,9 @@ enum PortableDocumentWallpaper {
                 return DocumentWallpaperMetadata.decode(jsonObject: values).map { DocumentWallpaperResult(image: nil, metadata: $0) }
             }
         }
-        guard case let .success(result) = output else { return output.map { _ in Data() } }
-        guard let reply = DocumentWallpaperWire.encode(result) else { return .failure(.malformedInput) }
-        guard reply.count <= IsolatedMessage.maximumInlineBytes else { return .failure(.resourceLimit) }
-        return .success(reply)
+        switch output {
+        case let .success(result): return result
+        case let .failure(code): failure(code); return nil
+        }
     }
 }
