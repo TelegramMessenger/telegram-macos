@@ -33,6 +33,7 @@ struct ChatHistoryOverlay: Equatable {
     var mediaRevealed: Set<MessageId> = []
     var factCheck: Set<MessageId> = []
     var solutionRevealed: Set<MessageId> = []
+    var spoilersRevealed: Set<MessageId> = []
     var pollAnswers: [MessageId: ChatPollStateData] = [:]
     var threadLoading: MessageId?
     var transribe: [MessageId: TranscribeAudioState] = [:]
@@ -41,6 +42,7 @@ struct ChatHistoryOverlay: Equatable {
         var ids = mediaRevealed.symmetricDifference(previous.mediaRevealed)
         ids.formUnion(factCheck.symmetricDifference(previous.factCheck))
         ids.formUnion(solutionRevealed.symmetricDifference(previous.solutionRevealed))
+        ids.formUnion(spoilersRevealed.symmetricDifference(previous.spoilersRevealed))
         for id in Set(pollAnswers.keys).union(previous.pollAnswers.keys) where pollAnswers[id] != previous.pollAnswers[id] {
             ids.insert(id)
         }
@@ -55,7 +57,7 @@ struct ChatHistoryOverlay: Equatable {
     }
 
     func data(for id: MessageId, _ data: MessageEntryAdditionalData) -> MessageEntryAdditionalData {
-        data.withOverlay(isRevealed: mediaRevealed.contains(id), factCheckRevealed: factCheck.contains(id), solutionRevealed: solutionRevealed.contains(id), pollStateData: pollAnswers[id] ?? ChatPollStateData(), isThreadLoading: threadLoading == id, transribeState: transribe[id])
+        data.withOverlay(isRevealed: mediaRevealed.contains(id), factCheckRevealed: factCheck.contains(id), solutionRevealed: solutionRevealed.contains(id), pollStateData: pollAnswers[id] ?? ChatPollStateData(), isThreadLoading: threadLoading == id, transribeState: transribe[id], spoilerRevealed: spoilersRevealed.contains(id))
     }
 }
 

@@ -16,6 +16,7 @@ import ui
 import text
 import peers
 import channelAdmin
+import removals from "telegram:removals"
 import "./channel.admin.errors.loom"
 import "./channel.admin.labels.loom"
 
@@ -140,7 +141,7 @@ component Rights(list, current, enabled, all, guardRow) {
             }
         }
         if guardRow {
-            SwitchRow(title: l10n("Channel.Admin.ProcessJoinRequests"), on: joinRequestsOn(), id: "joinRequests")
+            SwitchRow(title: l10n("Channel.Admin.ProcessJoinRequests"), on: joinRequestsOn(), id: "joinRequests", controlled: true)
         }
     }
 }
@@ -203,8 +204,11 @@ on approveMembers() {
 
 on open(id) {
     if id == "dismiss" && canDismiss() && !updating && busy == "" {
-        updating = true
-        if info.kind == "group" { channelAdmin.removeGroupAdmin(peerId, adminId, "dismissed") } else { channelAdmin.update(peerId, adminId, "dismissed", nil, rank, false) }
+        let answer = await ui.ask(removals.admin())
+        if answer.ok && canDismiss() && !updating && busy == "" {
+            updating = true
+            if info.kind == "group" { channelAdmin.removeGroupAdmin(peerId, adminId, "dismissed") } else { channelAdmin.update(peerId, adminId, "dismissed", nil, rank, false) }
+        }
     }
     if id == "transfer" && busy == "" && !updating {
         ui.confirm("transferConfirmed", l10n(info.kind == "broadcast" ? "Channel.Admin.TransferOwnership.Confirm.Channel.Title" : "Channel.Admin.TransferOwnership.Confirm.Group.Title"), l10n(info.kind == "broadcast" ? "Channel.Admin.TransferOwnership.Confirm.Channel.Text" : "Channel.Admin.TransferOwnership.Confirm.Group.Text", info.title, info.admin.title), l10n("Channel.Admin.TransferOwnership.Confirm.OK"))
@@ -230,6 +234,9 @@ on transferConfirmed() {
     }
 }
 
+func beginSave() { updating = true; busy = "save"; button = primaryButton() }
+func startTransfer() { channelAdmin.transfer(peerId, adminId, "transferred", l10n("Channel.Admin.TransferOwnership.Password.Title"), l10n("Channel.Admin.TransferOwnership.Password.Desc"), transferErrors()) }
+
 on transferChecked(e) {
     if transferError(e) != "" {
         busy = ""
@@ -239,7 +246,7 @@ on transferChecked(e) {
         channelAdmin.upgradeForTransfer(peerId, "transferUpgraded")
     } else {
         busy = ""
-        channelAdmin.transfer(peerId, adminId, "transferred", l10n("Channel.Admin.TransferOwnership.Password.Title"), l10n("Channel.Admin.TransferOwnership.Password.Desc"), transferErrors())
+        startTransfer()
     }
 }
 
@@ -254,7 +261,7 @@ on transferUpgraded(e, upgradedId) {
     busy = ""
     if e == "" {
         if upgradedId != nil { peerId = upgradedId }
-        channelAdmin.transfer(peerId, adminId, "transferred", l10n("Channel.Admin.TransferOwnership.Password.Title"), l10n("Channel.Admin.TransferOwnership.Password.Desc"), transferErrors())
+        startTransfer()
     } else if e == "convert.tooManyChannels" { ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal") }
     else { ui.info(l10n("UnknownError")) }
 }
@@ -277,22 +284,16 @@ on saveChannel() {
         if flags == nil && participant.kind == "member" && !participant.admin { flags = within(info.mask, rights()) }
         if flags == nil && rank != initialRank { flags = participant.rights }
         if flags != nil {
-            updating = true
-            busy = "save"
-            button = primaryButton()
+            beginSave()
             channelAdmin.update(peerId, adminId, "saved", flags, rank, guardBotOn())
         } else if guardBotOn() {
-            updating = true
-            busy = "save"
-            button = primaryButton()
+            beginSave()
             channelAdmin.joinRequests(peerId, adminId, "saved", true)
         } else {
             ui.done()
         }
     } else if canEditRights() && info.admin.id != "" {
-        updating = true
-        busy = "save"
-        button = primaryButton()
+        beginSave()
         pending = within(info.mask, rights())
         if info.admin.bot { channelAdmin.update(peerId, adminId, "saved", pending, rank, guardBotOn()) } else { channelAdmin.addMember(peerId, adminId, "memberAdded") }
     }
@@ -310,14 +311,10 @@ on saveGroup() {
     let flags = rights()
     let isDefault = sameSet(flags, minus(info.mask, participant.admin ? ["addAdmins"] : ["addAdmins", "anonymous"]))
     if !guardBotOn() && !participant.admin && isDefault && rank == initialRank {
-        updating = true
-        busy = "save"
-        button = primaryButton()
+        beginSave()
         channelAdmin.addGroupAdmin(peerId, adminId, "saved")
     } else if guardBotOn() || !isDefault || rank != initialRank {
-        updating = true
-        busy = "save"
-        button = primaryButton()
+        beginSave()
         channelAdmin.upgrade(peerId, adminId, "saved", flags, rank, guardBotOn())
     } else {
         ui.done()

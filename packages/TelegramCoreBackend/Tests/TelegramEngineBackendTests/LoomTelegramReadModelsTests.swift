@@ -1,4 +1,5 @@
 import LoomCore
+import PeerDisplayName
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -676,6 +677,34 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         }
     }
 
+    func testDocumentRecordsCarryTheFactsOfThePresenceAndKeepTheHiddenMark() {
+        XCTAssertEqual(LoomAppDataRecords.presence(nil), .null)
+        XCTAssertEqual(LoomAppDataRecords.presence(EnginePeer.Presence(status: .longTimeAgo, lastActivity: 5)), .record(["status": .string("none")]))
+        XCTAssertEqual(LoomAppDataRecords.presence(EnginePeer.Presence(status: .present(until: 80), lastActivity: 5)),
+                       .record(["status": .string("present"), "timestamp": .int(80)]))
+        XCTAssertEqual(LoomAppDataRecords.presence(EnginePeer.Presence(status: .recently(isHidden: true), lastActivity: 5)),
+                       .record(["status": .string("recently"), "lastActivity": .int(5), "hidden": .bool(true)]))
+        XCTAssertEqual(LoomAppDataRecords.presence(EnginePeer.Presence(status: .lastMonth(isHidden: false), lastActivity: 5)),
+                       .record(["status": .string("lastMonth"), "hidden": .bool(false)]))
+    }
+
+    func testPresenceRecordsFollowTheServerClockAndTheThirtySecondGrace() {
+        let now: Int32 = 1_800_000_000
+        func record(_ status: EnginePeer.Presence.Status, activity: Int32 = 0, difference: TimeInterval = 0) -> Value {
+            projectPresence(EnginePeer.Presence(status: status, lastActivity: activity), timeDifference: difference, relativeTo: now)
+        }
+        func fields(_ status: String, online: Bool, hidden: Bool = false, at: Int32? = nil) -> Value {
+            .record(["status": .string(status), "isHidden": .bool(hidden), "isOnline": .bool(online), "lastSeenAt": at.map { .int(Int($0)) } ?? .null])
+        }
+        XCTAssertEqual(record(.present(until: now + 100), difference: 200), fields("lastSeen", online: false, at: now + 100))
+        XCTAssertEqual(record(.present(until: now + 100)), fields("online", online: true, at: now + 100))
+        XCTAssertEqual(record(.recently(isHidden: false), activity: now - 30), fields("online", online: true, at: now))
+        XCTAssertEqual(record(.recently(isHidden: true), activity: now - 31), fields("recently", online: false, hidden: true))
+        XCTAssertEqual(projectRawPresence(TelegramUserPresence(status: .present(until: now + 100), lastActivity: 0), timeDifference: 200, relativeTo: now),
+                       fields("lastSeen", online: false, at: now + 100))
+        XCTAssertEqual(record(.recently(isHidden: true), activity: now - 10), fields("online", online: true, at: now + 20))
+    }
+
     private func makeUser(_ id: PeerId, _ first: String?, _ last: String?, photo: [TelegramMediaImageRepresentation] = []) -> TelegramUser {
         TelegramUser(id: id, accessHash: nil, firstName: first, lastName: last, username: nil, phone: nil, photo: photo,
                      botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil,
@@ -743,7 +772,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         let authors = [first, first, user("Renamed", nil), user(nil, "Santos"), user("", "Lee"), nil, user(nil, nil), first]
         let messages = authors.enumerated().map { i, author in textEntry(1, Int32(i + 1), "Text \(i)", author: author).message }
         let samples = analyticsSamples(messages, peerId: peer)
-        XCTAssertEqual(samples.map(\.authorTitle), ["Lee Smith", "Lee Smith", "Renamed", "Santos", " Lee", "Member", "", "Lee Smith"])
+        XCTAssertEqual(samples.map(\.authorTitle), ["Lee Smith", "Lee Smith", "Renamed", "Santos", "Lee", "Member", PeerDisplayRule.title(user(nil, nil)), "Lee Smith"])
         XCTAssertEqual(samples.map(\.authorId), authors.map { $0 == nil ? nil : "peer:0:1" })
         XCTAssertEqual(samples.map(\.peerId), Array(repeating: "peer:0:1", count: messages.count))
         XCTAssertEqual(samples.map(\.id), messages.indices.map { "message:0:1:0:\($0 + 1)" })

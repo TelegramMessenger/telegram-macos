@@ -1,9 +1,0 @@
-component StarsShowMoreRow(id, text) {
-    HStack(spacing: 0) {
-        ZStack(alignment: .leading) {
-            Picture(name: "icon.chatSearchUp").mask("thumb").padding(top: 2)
-        }.frame(width: 42)
-        RowTitle(text: text, color: "accent")
-        Spacer()
-    }.padding(h: rowInset).frame(minHeight: 40).fillWidth().pressColor(.highlight).mask("row").id(id)
-}

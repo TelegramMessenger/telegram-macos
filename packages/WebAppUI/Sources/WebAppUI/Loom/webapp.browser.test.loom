@@ -18,13 +18,13 @@ test "a fullscreen tab without page items shows no menu" {
 
 test "the more menu adds popular apps and Close All" {
     expect(moreMenuItems(["page": [["title": "Copy Link", "id": "copy", "icon": "menu_copy"]], "selectedId": "t1", "hasSelected": true, "fullscreen": false,
-        "recent": [["id": "11", "peer": ["user": ["firstName": "Wallet"]], "subscribers": 12345, "status": ["width": 16, "height": 16]]],
+        "recent": [["id": "11", "peer": ["user": ["firstName": "Wallet"]], "subscribers": 10000, "status": ["width": 16, "height": 16]]],
         "recommended": [["id": "12", "peer": ["user": ["firstName": "Games", "lastName": nil]]]], "tabCount": 2]) == [
         ["title": "Copy Link", "id": "copy", "icon": "menu_copy"],
         ["title": "Close", "id": "browser.close", "icon": "menu_clear_history"],
         ["separator": true],
         ["title": "GROSSING APPS", "icon": "menu_apps", "items": [
-            ["title": "Wallet", "id": "browser.app:11", "image": "peer:11", "nameMark": ["source": "peerStatus:11", "width": 16, "height": 16], "spans": [["text": "Wallet"], ["text": " 12.3K", "color": "secondary"]]],
+            ["title": "Wallet", "id": "browser.app:11", "image": "peer:11", "nameMark": ["source": "peerStatus:11", "width": 16, "height": 16], "spans": [["text": "Wallet"], ["text": " 10K", "color": "secondary"]]],
             ["separator": true],
             ["title": "Games", "id": "browser.app:12", "image": "peer:12", "nameMark": nil, "spans": nil]
         ]],

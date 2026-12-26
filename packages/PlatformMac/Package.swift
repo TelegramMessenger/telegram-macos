@@ -66,6 +66,7 @@ let package = Package(
         .target(
             name: "PlatformFormulaMac",
             dependencies: [
+                "MacPixels",
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ]),
         .testTarget(

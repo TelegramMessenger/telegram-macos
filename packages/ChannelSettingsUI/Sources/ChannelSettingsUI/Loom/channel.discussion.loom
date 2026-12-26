@@ -9,6 +9,7 @@ meta priority = "medium"
 import navigate
 import peers
 import ui
+import names from "telegram:names"
 
 state titleKey = ""
 state isChannel = false
@@ -31,18 +32,14 @@ state retry = nil
 let compactDiscussion = accountInfoLayout == 1
 func canSearch() = isChannel && linked != nil && linked.id == "" && count(available) >= (compactDiscussion ? 10 : 5)
 func searchQuery() = searching ? query : ""
-func wordPrefix(title, query) {
-    let loweredTitle = lower(title)
-    let loweredQuery = lower(query)
-    return startsWith(loweredTitle, loweredQuery) || any(split(loweredTitle, " "), word => startsWith(word, loweredQuery))
-}
-func candidates() = searchQuery() == "" ? groups : filter(groups, group => wordPrefix(group.title, searchQuery()))
+func candidates() = names.matching(groups, "title", searchQuery())
 func canUnlink() = linked.channel ? linked.linkedCanPin : linked.mainCanPin
 func linkedPeer() = linkedPeers[0].id == linked.id ? linkedPeers[0] : nil
 func status(peer) = peer.username != "" ? "@\(peer.username)" : (peer.group ? l10n("DiscussionController.PrivateGroup") : l10n("DiscussionController.PrivateChannel"))
 func header(peer) = isChannel ? l10n(compactDiscussion ? "DiscussionController.Channel.Selected" : "DiscussionController.Channel.Set.Header1", peer.title) : l10n("DiscussionController.Group.Set.Header", peer.title)
 func description() = isChannel ? l10n("DiscussionController.Channel.Set.Description") : l10n("DiscussionController.Group.Set.Description")
 func showCreate() = searchQuery() == ""
+func foundNoGroup() = trim(searchQuery()) != "" && count(groups) > 0 && count(candidates()) == 0
 func findGroup(id) {
     let matched = filter(groups, g => g.id == id)
     return count(matched) > 0 ? matched[0] : nil
@@ -54,6 +51,9 @@ func confirmPeer(peer, fallbackId, fallbackTitle) = [
     "addressName": peer != nil && peer.username != "" ? peer.username : nil
 ]
 
+func clearSearch() { searching = false; query = "" }
+func beginLink(target, channel, group, visible) { updating = true; linking = target; emit("link", channel, group, visible) }
+
 on change(name) {
     if name == "currentPeer" && currentPeer != nil {
         isChannel = currentPeer.kind == "channel"
@@ -62,10 +62,7 @@ on change(name) {
     }
     bar["hidden"] = !canSearch()
     if name == "linked" && linked.id != "" { retry = nil }
-    if !canSearch() && searching {
-        searching = false
-        query = ""
-    }
+    if !canSearch() && searching { clearSearch() }
 }
 
 on boxMenu() { emit("rightButton") }
@@ -76,14 +73,11 @@ on rightButton() {
     }
 }
 
-on search(text) {
-    query = text
-}
+on search(text) { query = text }
 
 on key(name) {
     if name == "search" && canSearch() {
-        searching = !searching
-        query = ""
+        emit("rightButton")
     } else if name == "delete" && linked != nil && linked.id != "" && canUnlink() {
         emit("askUnlink")
     } else if name == "return" && isChannel && linked != nil && linked.id == "" && searchQuery() != "" {
@@ -138,28 +132,18 @@ on askUnlink() {
 
 on unlinkAccepted() {
     if !updating && unlinkTarget != "" && unlinkTarget == linked.id && (!isChannel || canUnlink()) {
-        updating = true
-        linking = "unlink"
-        emit("link", linked.channel ? linked.id : peerId, "", false)
+        beginLink("unlink", linked.channel ? linked.id : peerId, "", false)
     }
     unlinkTarget = ""
 }
 
 on linkAccepted(group) {
-    if !updating && isChannel && linked.id == "" {
-        updating = true
-        linking = group
-        emit("link", peerId, group, false)
-    }
+    if !updating && isChannel && linked.id == "" { beginLink(group, peerId, group, false) }
 }
 
 on groupCreated(group) {
     navigate.back()
-    if !updating && isChannel && linked.id == "" {
-        updating = true
-        linking = "create"
-        emit("link", peerId, group, false)
-    }
+    if !updating && isChannel && linked.id == "" { beginLink("create", peerId, group, false) }
 }
 
 on link(channel, group, visible) {
@@ -177,11 +161,8 @@ on linkFinished(result, channel, group) {
     linking = ""
     retry = nil
     if result == "applied" || result == "unchanged" {
-        searching = false
-        query = ""
-        if result == "applied" && group == "" && !isChannel {
-            ui.done()
-        }
+        clearSearch()
+        if result == "applied" && group == "" && !isChannel { ui.done() }
     } else if result == "privateHistory" {
         if isChannel && linked.id == "" {
             retry = ["channel": channel, "group": group, "row": row]
@@ -200,9 +181,7 @@ on historyAccepted() {
     if retry != nil && !updating {
         let request = retry
         retry = nil
-        updating = true
-        linking = request.row
-        emit("link", request.channel, request.group, true)
+        beginLink(request.row, request.channel, request.group, true)
     }
 }
 
@@ -268,6 +247,7 @@ InfoColumn(bottom: 20, ready: linked != nil, blocks: [
                         }.clip().fillWidth()
                     }.padding(h: pageInset)
                 }
+                if foundNoGroup() { SearchEmpty(query: query).id("searchEmpty") }
                 if !compactDiscussion { Footer(text: l10n("DiscussionController.Channel.Empty.Description")).fillWidth() }
             }.frame(maxWidth: 640).alignSelf(.center)
         } else {

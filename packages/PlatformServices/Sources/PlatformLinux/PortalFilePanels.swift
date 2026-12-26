@@ -10,60 +10,17 @@ public protocol PortalBus: AnyObject {
     func close(handle: String)
 }
 
-public final class PortalFilePanels: PlatformFilePanels {
-    private let bus: PortalBus
-    private let registry: DesktopFilePanelRegistry
-    private let mimeTypeLookup: (String) -> String?
-    private let filenameExtensionLookup: (String) -> String?
+public typealias PortalFilePanels = DesktopFilePanels
 
-    public func mimeType(forExtension ext: String) -> String? {
-        mimeTypeLookup(ext)
-    }
-
-    public func filenameExtension(forMIMEType type: String) -> String? {
-        filenameExtensionLookup(type)
-    }
-
-    public convenience init(bus: PortalBus, deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
+public extension DesktopFilePanels {
+    convenience init(bus: PortalBus, deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
         self.init(bus: bus, deliver: deliver, mimeType: LinuxFileIcons.mimeType(forExtension:), filenameExtension: LinuxFileIcons.filenameExtension(forMIMEType:))
     }
 
-    init(bus: PortalBus, deliver: @escaping (@escaping () -> Void) -> Void,
-         mimeType: @escaping (String) -> String?, filenameExtension: @escaping (String) -> String?) {
-        self.bus = bus
-        self.mimeTypeLookup = mimeType
-        self.filenameExtensionLookup = filenameExtension
-        self.registry = DesktopFilePanelRegistry(deliver: deliver) { window, cancel in
-            (window as? PortalParentWindow)?.observeClose(cancel)
-        }
-    }
-
-    public func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
-                     completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
-        let token = PortalFileChooserRequest.makeToken()
-        let request = PortalFileChooserRequest(open: request, host: host, token: token)
-        return present(request, token: token, host: host, willPresent: willPresent, result: { $0.files(for: request) }, completion: completion)
-    }
-
-    public func choosePhotos(limit: Int, in window: AnyObject, completion: @escaping ([PlatformPhoto]) -> Void) -> PlatformPanel? {
-        choosePhotosFromOpenPanel(limit: limit, in: window, completion: completion)
-    }
-
-    public func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
-                     completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
-        let token = PortalFileChooserRequest.makeToken()
-        let request = PortalFileChooserRequest(save: request, host: host, token: token)
-        return present(request, token: token, host: host, willPresent: willPresent, result: { $0.file(for: request) }, completion: completion)
-    }
-
-    public func cancelAll() {
-        registry.cancelAll()
-    }
-
-    private func present<Value>(_ request: PortalFileChooserRequest, token: String, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
-                                result: @escaping (PortalFileChooserResponse) -> PlatformPanelResult<Value>,
-                                completion: @escaping (PlatformPanelResult<Value>) -> Void) -> PlatformPanel {
-        registry.present(host: host, willPresent: willPresent, completion: completion) { panel in
+    internal convenience init(bus: PortalBus, dialog: DesktopFileDialog = DesktopFileDialog(), deliver: @escaping (@escaping () -> Void) -> Void,
+                              mimeType: @escaping (String) -> String?, filenameExtension: @escaping (String) -> String?) {
+        func start<Value>(_ request: PortalFileChooserRequest, token: String, panel: DesktopFilePanel<Value>,
+                          result: @escaping (PortalFileChooserResponse) -> PlatformPanelResult<Value>) {
             runPortalRequest(
                 panel: panel,
                 expectedHandle: PortalFileChooserRequest.handlePath(sender: bus.uniqueName, token: token),
@@ -71,9 +28,27 @@ public final class PortalFilePanels: PlatformFilePanels {
                 onServiceLoss: bus.onServiceLoss,
                 send: { bus.send(request, reply: $0) },
                 close: { [bus] in bus.close(handle: $0) },
-                mapResponse: result
+                mapResponse: result,
+                unavailable: { [dialog] in
+                    guard panel.isOpen, let cancel = dialog.show(request, completion: { panel.complete(result($0)) }) else { return panel.complete(.failed) }
+                    panel.setCancelHandler(cancel)
+                }
             )
         }
+        self.init(
+            deliver: deliver,
+            observeParentClose: { ($0 as? PortalParentWindow)?.observeClose($1) },
+            mimeType: mimeType,
+            filenameExtension: filenameExtension,
+            startOpen: { req, host, panel in
+                let token = PortalFileChooserRequest.makeToken(), portal = PortalFileChooserRequest(open: req, host: host, token: token)
+                start(portal, token: token, panel: panel) { $0.files(for: portal) }
+            },
+            startSave: { req, host, panel in
+                let token = PortalFileChooserRequest.makeToken(), portal = PortalFileChooserRequest(save: req, host: host, token: token)
+                start(portal, token: token, panel: panel) { $0.file(for: portal) }
+            }
+        )
     }
 }
 
@@ -85,7 +60,8 @@ func runPortalRequest<Response, Value>(
     send: (@escaping (String?) -> Void) -> Void,
     close: ((String) -> Void)? = nil,
     mapResponse: @escaping (Response) -> PlatformPanelResult<Value>,
-    failure: PlatformPanelResult<Value> = .failed
+    failure: PlatformPanelResult<Value> = .failed,
+    unavailable: (() -> Void)? = nil
 ) {
     let handles = PortalHandleState(expectedHandle: expectedHandle)
     let listen: (String) -> PlatformObservation = { [weak panel] handle in
@@ -96,11 +72,18 @@ func runPortalRequest<Response, Value>(
         panel?.keep(observation)
         return observation
     }
-    handles.setExpectedObservation(listen(expectedHandle))
-    panel.keep(onServiceLoss { [weak panel] in panel?.complete(failure) })
+    let response = listen(expectedHandle)
+    handles.setExpectedObservation(response)
+    let loss = onServiceLoss { [weak panel] in panel?.complete(failure) }
+    panel.keep(loss)
     guard panel.isOpen else { return }
     send { handle in
-        guard let handle else { return panel.complete(failure) }
+        guard let handle else {
+            guard let unavailable else { return panel.complete(failure) }
+            response.cancel()
+            loss.cancel()
+            return unavailable()
+        }
         if let old = handles.switchTo(actualHandle: handle), panel.isOpen {
             old.cancel()
             _ = listen(handle)

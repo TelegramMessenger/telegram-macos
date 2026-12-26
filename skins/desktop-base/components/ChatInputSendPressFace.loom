@@ -1,4 +1,0 @@
-component ChatInputSendPressFace(c, s, flight, capsule, idp) {
-    ChatInputSendFace(c: c, s: s, flight: flight, capsule: capsule, idp: idp)
-        .pressColor(capsule.visible ? (c.se ? capsule.pressedFill : capsule.fill) : "clear")
-}

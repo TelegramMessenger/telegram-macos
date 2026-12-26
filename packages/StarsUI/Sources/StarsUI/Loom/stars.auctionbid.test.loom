@@ -105,12 +105,19 @@ test "bid colours, countdowns, amounts and rank widths come from the document" {
     expect(amountTier(10000) == "#7c8695")
     expect(countdownText(0) == "00:00")
     expect(countdownText(65) == "01:05")
-    expect(countdownText(3725) == "01:02:05")
+    expect(countdownText(3725) == "1:02:05")
     expect(countdownText(90000) == "1 day")
     expect(countdownText(1209600) == "2 weeks")
-    expect(contains(currency(12500), "12,500"))
     expect(rankWidth(1) == 24)
     expect(rankWidth(123456) > 24)
+    set(amount: 12500)
+    expect(contains(bidButton().title, "12,500 Stars"))
+}
+
+test "the time left of an auction is the shared clock with its sign" {
+    expect(countdownText(0) == "00:00" && countdownText(59) == "00:59" && countdownText(60) == "01:00" && countdownText(3599) == "59:59")
+    expect(countdownText(3600) == "1:00:00" && countdownText(86399) == "23:59:59" && countdownText(86400) == "1 day" && countdownText(183600) == "2 days")
+    expect(countdownText(604800) == "1 week" && countdownText(1209600) == "2 weeks" && countdownText(-5) == "-00:05" && countdownText(-65) == "-01:05")
 }
 
 test "bid estimates use dates at a tie and respect gaps in published ranks" {

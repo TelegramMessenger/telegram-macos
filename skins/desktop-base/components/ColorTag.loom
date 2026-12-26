@@ -1,5 +1,0 @@
-component ColorTag(spans, color) {
-    HStack(spacing: 0) {
-        Text(spans: spans).font(size: 11, weight: .bold).color(color).lineLimit(1)
-    }.padding(h: 3, v: 2).background(color, opacity: 0.1).cornerRadius(5)
-}

@@ -1,5 +1,0 @@
-component ProfileMediaListRow(label, mode, height, previews = []) {
-    HStack(alignment: .center) {
-        Text(label).font(.row).color(mode == 23 ? "redUI" : "text").lineLimit(1)
-    }.padding(h: rowInset).frame(height: height).fillWidth().hoverColor("highlight")
-}

@@ -39,14 +39,28 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
     private var workspace: NSWorkspace { NSWorkspace.shared }
     lazy var distributed: NotificationCenter = DistributedNotificationCenter.default()
     func open(_ url: URL) -> Bool { workspace.open(url) }
-    @discardableResult func openCapturePrivacySettings(for device: PlatformCaptureDevice) -> Bool {
-        let pane: String
-        switch device {
-        case .audio: pane = "Privacy_Microphone"
-        case .video: pane = "Privacy_Camera"
+    @discardableResult func openSettings(_ page: PlatformSettingsPage) -> Bool {
+        guard let address = Self.settingsAddress(of: page) else {
+            launchApplication(at: URL(fileURLWithPath: "/System/Applications/Utilities/System Information.app"), activates: true, addsToRecentItems: true)
+            return true
         }
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") else { return false }
-        return workspace.open(url)
+        return workspace.open(address)
+    }
+
+    static func settingsAddress(of page: PlatformSettingsPage) -> URL? {
+        let pane: String
+        switch page {
+        case .storage: return nil
+        case .notifications: return URL(string: "x-apple.systempreferences:com.apple.preference.notifications")
+        case .microphone: pane = "Privacy_Microphone"
+        case .camera: pane = "Privacy_Camera"
+        case .speechRecognition: pane = "Privacy_SpeechRecognition"
+        case .sharing: pane = "Privacy_ScreenCapture"
+        case .accessibility: pane = "Privacy_Accessibility"
+        case .inputMonitoring:
+            if #available(macOS 10.15, *) { pane = "Privacy_ListenEvent" } else { pane = "Privacy_Accessibility" }
+        }
+        return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")
     }
 
     func open(_ urls: [URL], withApplicationAt application: URL) {

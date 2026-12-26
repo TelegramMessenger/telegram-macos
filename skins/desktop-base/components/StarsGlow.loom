@@ -1,3 +1,0 @@
-component StarsGlow(colors, width, height, x, y) {
-    Rect().gradient(colors: colors, type: "radial").frame(width: width, height: height).offset(x: x, y: y)
-}

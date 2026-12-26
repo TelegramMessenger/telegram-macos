@@ -1,0 +1,16 @@
+func fallback(anonymous) = anonymous ? l10n("ChatList.AuthorHidden") : l10n("Peer.DeletedUser")
+
+func peerTitle(peer) {
+    let user = peer.user
+    let first = user.firstName
+    let last = user.lastName
+    let name = (first ?? "") + (first != nil && last != nil ? " " : "") + (last ?? "")
+    return user == nil ? peer.title
+        : user.anonymous || (first == nil && last == nil) ? fallback(user.anonymous)
+        : name != "" ? name
+        : user.phone != nil && user.phone != "" ? user.phone : " "
+}
+
+func label(url) = substring(url, 0, 8) == "https://" ? substring(url, 8) : url
+
+func exhausted(used, limit) = (limit ?? 0) > 0 && (used ?? 0) >= limit

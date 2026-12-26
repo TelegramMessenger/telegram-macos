@@ -5,6 +5,7 @@ import TelegramCore
 import Postbox
 import SwiftSignalKit
 import TelegramContext
+import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 import UniqueGiftBackground
@@ -84,10 +85,10 @@ private func walletCollectibleFileReference(_ file: TelegramMediaFile) -> FileMe
     return .standalone(media: file)
 }
 
-func walletCollectiblePhoto(_ file: TelegramMediaWebFile, context: any AccountContextProtocol, environment: WalletUIEnvironment, size: CGSize, scale: CGFloat, actualDimensions: Bool, deliver: @escaping LoomImagePipeline.Deliver) -> () -> Void {
+func walletCollectiblePhoto(_ file: TelegramMediaWebFile, context: any AccountContextProtocol, size: CGSize, scale: CGFloat, actualDimensions: Bool, deliver: @escaping LoomImagePipeline.Deliver) -> () -> Void {
     let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size, scale: scale)
     let fetch = fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .other, userContentType: .other, reference: MediaResourceReference.standalone(resource: file.resource)).start()
-    let disposable = (environment.webFilePhoto(photo: file, scale: scale, useActualDimensions: actualDimensions)
+    let disposable = (chatMessageWebFilePhoto(account: context.account, photo: file, scale: scale, useActualDimensions: actualDimensions)
     |> deliverOnMainQueue).start(next: { data in
         deliver(data.execute(arguments, data.data)?.makeImage(), data.data.fullSizeComplete)
     })

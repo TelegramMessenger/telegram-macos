@@ -64,7 +64,7 @@ final class ChatHeaderPanelContentImages: LoomImageSource {
     func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         if let make = inline[id] { return make(size, tint) }
         if let emoji = emojis[id], let context {
-            return ChatHeaderPanelsHooks.shared.makeAccessoryEmoji(emoji, size, PlatformColor(tint), context)
+            return LoomAnimatedEmoji.make(InlineStickerItem(source: .attribute(emoji)), size: size, tint: tint, context: context)
         }
         return media.inlineMedia(id, size: size, tint: tint)
     }
@@ -215,7 +215,7 @@ final class ChatTopicTabs: ChatMediaPanel {
         return .record(data.records(chatInteraction) { item, id in
             if let info = item.threadData?.info {
                 let icon = info.icon ?? 0
-                let file = icon == 0 ? TelegramUtilsHooks.shared.topicFile?(info.title, info.iconColor, id == 1) : nil
+                let file = icon == 0 ? TopicIcon.file(title: info.title, iconColor: info.iconColor, isGeneral: id == 1) : nil
                 return images.topic(id: id, file: file, icon: icon, context: context)
             }
             guard let peer = item.renderedPeer.chatMainPeer else { return nil }
@@ -261,7 +261,7 @@ final class ChatBotAdContent: ChatMediaPanel {
             chatInteraction.markAdAction(ad.opaqueId, ad.hasContentMedia)
         case .botAdMenu:
             guard let event = menuEvent() else { return }
-            menuDisposable.set((ChatHeaderPanelsHooks.shared.chatMenuItems(message, chatInteraction) |> deliverOnMainQueue).startStandalone(next: { [weak self] items in
+            menuDisposable.set((ChatHeaderPanelsHooks.chatMenuItems(message, chatInteraction) |> deliverOnMainQueue).startStandalone(next: { [weak self] items in
                 if let anchor = self?.menuAnchor { LoomMenuHost.present(items, event: event, for: anchor) }
             }))
         case .dismissBotAd:

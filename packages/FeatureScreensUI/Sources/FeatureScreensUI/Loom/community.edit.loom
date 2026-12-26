@@ -5,9 +5,12 @@ meta ready = "data"
 meta priority = "medium"
 requires account, communityId
 
+import "./feature.shared.loom"
 import community
+import typedName from "telegram:typedName"
 import navigate
 import ui
+import counts from "telegram:counts"
 
 state communityId = ""
 state data = nil from community.edit(communityId)
@@ -18,24 +21,20 @@ state adminsOnly = false
 state savedTitle = ""
 state savedAdminsOnly = false
 state saving = false
+state unsaved = false from ui.unsaved(hasDraft())
 state deleting = false
 state removeTarget = ""
 state removing = []
 
 func edited(title, adminsOnly, savedTitle, savedAdminsOnly) = title != savedTitle || adminsOnly != savedAdminsOnly
+func hasDraft() = !saving && edited(title, adminsOnly, savedTitle, savedAdminsOnly)
 func creator(community) = community.isCreator ?? false
 func admin(community) = creator(community) || community.adminRights != nil
 func addChatsRestricted(community) = community.banManageLinkedPeers ?? false
 func hasChat(cached, id) = any(cached.links ?? [], chat => chat.id == id)
 func canRemoveChat(model, id, removing) = admin(model.community) && hasChat(model.cached, id) && !any(removing, peer => peer == id)
 
-func userTitle(user, fallbacks) {
-    let first = user.firstName
-    let last = user.lastName
-    let name = (first ?? "") + (first != nil && last != nil ? " " : "") + (last ?? "")
-    let phone = user.phone ?? ""
-    return user.anonymous ? fallbacks.anonymous : first == nil && last == nil ? fallbacks.deleted : name != "" ? name : phone != "" ? phone : " "
-}
+func userTitle(user, fallbacks) = featureUserTitle(user, fallbacks.anonymous, fallbacks.deleted)
 
 func peerAvatar(peer) = peer.avatar ?? ((peer.id ?? "") != "" ? "peer:" + peer.id : "")
 func chatTitle(chat, fallbacks) = chat.title ? chat.title : chat.user != nil ? userTitle(chat.user, fallbacks) : " "
@@ -75,7 +74,7 @@ on change(name) {
 
 on done() {
     if !saving && !deleting {
-        let name = trim(title)
+        let name = typedName.title(title)
         if name == "" {
             ui.shake("title")
         } else if data.community == nil || !edited(name, adminsOnly, savedTitle, savedAdminsOnly) {
@@ -92,10 +91,11 @@ on done() {
     }
 }
 
+func showError() { ui.info(l10n("CommunityEdit.SomethingWentWrong")) }
+
 on communityEditSaved(success) {
     saving = false
-    if success { ui.done() }
-    else { ui.info(l10n("CommunityEdit.SomethingWentWrong")) }
+    if success { ui.done() } else { showError() }
 }
 
 on open(id) {
@@ -133,7 +133,7 @@ on chatAdded() { community.refresh(communityId) }
 
 on menu(id) {
     if canRemoveChat(data, id, removing) {
-        ui.menu("chatMenu", [["id": id, "title": l10n("CommunityEdit.RemoveFromCommunity"), "icon": "menu_delete", "destructive": true]])
+        ui.menu("chatMenu", [featureMenuDanger(l10n("CommunityEdit.RemoveFromCommunity"), id, "menu_delete")])
     }
 }
 
@@ -160,7 +160,7 @@ on removeConfirmed() {
 
 on communityEditRemoved(id, success) {
     removing = filter(removing, peer => peer != id)
-    if !success { ui.info(l10n("CommunityEdit.SomethingWentWrong")) }
+    if !success { showError() }
 }
 
 on deleteConfirmed() {
@@ -177,11 +177,20 @@ on deleteConfirmed() {
 
 on communityEditDeleted(success) {
     deleting = false
-    if success { ui.done() }
-    else { ui.info(l10n("CommunityEdit.SomethingWentWrong")) }
+    if success { ui.done() } else { showError() }
 }
 
-on communityEditPhotoFailed() { ui.info(l10n("CommunityEdit.SomethingWentWrong")) }
+on communityEditPhotoFailed() { showError() }
+
+component CommunityCountRow(id, icon, title, value) {
+    Row(id: id, enabled: available()) {
+        RowIcon(name: icon)
+        RowTitle(text: title, enabled: available())
+        Spacer()
+        if value != "" { RowValue(text: value).lineLimit(1).padding(leading: 16) }
+        RowNext()
+    }.pixelCenter()
+}
 
 component ModeRow(id, title, description, selected, enabled) {
     Row(id: id, height: 48, enabled: enabled) {
@@ -196,7 +205,7 @@ component ModeRow(id, title, description, selected, enabled) {
 
 func chatStatus(chat) {
     let count = chat.memberCount
-    let members = count > 0 ? l10n("CommunityEdit.MembersCount_other", count) : ""
+    let members = count > 0 ? counts.grouped(l10n("CommunityEdit.MembersCount_other", count), count) : ""
     let visibility = chat.visible == false ? l10n("CommunityEdit.Hidden") : ""
     return members == "" ? visibility : visibility == "" ? members : "\(members), \(visibility)"
 }
@@ -208,7 +217,7 @@ func removed() = data.cached.kickedCount ?? 0
 
 SettingsPage(sections: [
     ["id": "photo"],
-    ["rows": [["kind": "input", "id": "title", "value": $title, "placeholder": l10n("CommunityEdit.CommunityName"), "limit": 128, "counter": true]]],
+    ["rows": [["kind": "input", "id": "title", "value": $title, "placeholder": l10n("CommunityEdit.CommunityName"), "limit": typedName.titleLimit(), "counter": true]]],
     ["header": l10n("CommunityEdit.WhoCanAddChats"), "inset": 38, "rows": [
         ["kind": "mode", "id": "mode_all", "title": l10n("CommunityEdit.AllMembers"), "value": l10n("CommunityEdit.AllMembersDescription"), "on": !adminsOnly],
         ["kind": "mode", "id": "mode_admins", "title": l10n("CommunityEdit.OnlyAdmins"), "value": l10n("CommunityEdit.OnlyAdminsDescription"), "on": adminsOnly]]],
@@ -230,21 +239,9 @@ SettingsPage(sections: [
                 Counter(text: str(pending()), kind: .prominent).offsetY(-1).accessibility(value: str(pending()))
             }.pixelCenter()
         } else if r.id == "admins" {
-            Row(id: r.id, enabled: available()) {
-                RowIcon(name: "icon.chatAdmins")
-                RowTitle(text: r.title, enabled: available())
-                Spacer()
-                RowValue(text: str(data.cached.adminsCount ?? 0)).lineLimit(1).padding(leading: 16)
-                RowNext()
-            }.pixelCenter()
+            CommunityCountRow(id: r.id, icon: "icon.chatAdmins", title: r.title, value: str(data.cached.adminsCount ?? 0))
         } else {
-            Row(id: r.id, enabled: available()) {
-                RowIcon(name: "icon.profile_removed")
-                RowTitle(text: r.title, enabled: available())
-                Spacer()
-                if removed() > 0 { RowValue(text: str(removed())).lineLimit(1).padding(leading: 16) }
-                RowNext()
-            }.pixelCenter()
+            CommunityCountRow(id: r.id, icon: "icon.profile_removed", title: r.title, value: removed() > 0 ? str(removed()) : "")
         }
     }
     slot section(s) {

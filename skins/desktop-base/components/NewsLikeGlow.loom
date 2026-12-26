@@ -1,4 +1,0 @@
-component NewsLikeGlow(at) {
-    Rect().fill("accent@0.08").border(.accent, 1.5).cornerRadius(14, curve: "continuous").opacity(0)
-        .keyframes(opacity: [0, 1, 0], times: [0, 0.25, 1], duration: 0.65, since: at, curve: "easeOut")
-}

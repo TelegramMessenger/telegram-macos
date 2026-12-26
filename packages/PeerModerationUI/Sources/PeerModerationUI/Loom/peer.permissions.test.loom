@@ -4,23 +4,23 @@ test "channel toggles text, media, gifs and completes gif-related flags" {
     expect(element("convert").exists)
     expect(element("kicked").exists)
     expect(element("7").exists)
-    expect(contains(element("7").text, "no media, no photos"))
+    expect(contains(element("7").text, "no photos") && !contains(element("7").text, "no media"))
 
     tap("perm.33554432")
-    expect(state("modifiedFlags") == 33554564)
-    expectCall("peers.setDefaultRights", args: ["42", 33554564])
+    expect(state("modifiedFlags") == 33554560)
+    expectCall("peers.setDefaultRights", args: ["42", 33554560])
     expect(element("perm.4").text == "Send Media 9/10")
 
     tap("perm.4")
     expect(element("perm.16").exists)
     tap("perm.16")
-    expect(state("modifiedFlags") == 33554580)
-    expectCall("peers.setDefaultRights", args: ["42", 33554684])
+    expect(state("modifiedFlags") == 33554576)
+    expectCall("peers.setDefaultRights", args: ["42", 33554680])
     expect(element("perm.4").text == "Send Media 8/10")
 
     tap("perm.128")
-    expect(state("modifiedFlags") == 20)
-    expectCall("peers.setDefaultRights", args: ["42", 124])
+    expect(state("modifiedFlags") == 16)
+    expectCall("peers.setDefaultRights", args: ["42", 120])
     expect(element("perm.4").text == "Send Media 9/10")
 
     tap("perm.16")
@@ -52,8 +52,8 @@ test "public group restricts pinMessages and changeInfo" {
 test "media switch flips all 10 media sub-rights" {
     set(deferChanges: false)
     handle("toggleRight", args: [4])
-    expect(state("modifiedFlags") == 167248276)
-    expectCall("peers.setDefaultRights", args: ["42", 167248380])
+    expect(state("modifiedFlags") == 167248272)
+    expectCall("peers.setDefaultRights", args: ["42", 167248376])
     expect(element("perm.4").text == "Send Media 0/10")
 
     handle("toggleRight", args: [4])
@@ -80,7 +80,7 @@ test "forum includes topics, strips banReadMessages on completeRights and format
     expectCall("peers.setDefaultRights", args: ["42", 262144])
 }
 
-test "basic group toggles text without banning embedLinks or media" {
+test "basic group follows the same rules as a supergroup" {
     scenario("group")
     set(deferChanges: false)
     expect(!element("kicked").exists)
@@ -89,10 +89,27 @@ test "basic group toggles text without banning embedLinks or media" {
     expect(!element("perm.262144").exists)
 
     tap("perm.33554432")
-    expect(state("modifiedFlags") == 33554432)
-    expectCall("peers.setDefaultRights", args: ["42", 33554432])
+    expect(state("modifiedFlags") == 33554560)
+    expectCall("peers.setDefaultRights", args: ["42", 33554560])
     expect(element("restrictBoosters").exists)
-    expect(element("perm.4").text == "Send Media 10/10")
+    expect(element("perm.4").text == "Send Media 9/10")
+}
+
+test "the boost option shows for a ban on one kind of media and for the slow mode" {
+    set(deferChanges: false, data: ["ready": true, "kind": "group", "defaultFlags": 524288, "maxStars": 10000])
+    expect(element("restrictBoosters").exists)
+    set(data: ["ready": true, "kind": "group", "defaultFlags": 131072, "maxStars": 10000])
+    expect(!element("restrictBoosters").exists)
+    set(data: ["ready": true, "kind": "channel", "defaultFlags": 0, "slowMode": 30, "maxStars": 10000])
+    expect(element("restrictBoosters").exists)
+}
+
+test "an exception without any media names the media once" {
+    set(data: ["ready": true, "kind": "channel", "defaultFlags": 0, "maxStars": 10000])
+    expect(restrictionText(167248376) == "no media")
+    expect(restrictionText(167248376 + 131072) == "no media, no pinning")
+    set(data: ["ready": true, "kind": "channel", "defaultFlags": 131072, "maxStars": 10000])
+    expect(restrictionText(524288 + 131072) == "no photos")
 }
 
 test "charging stars shows the price section and saves the price" {
@@ -172,7 +189,7 @@ test "draft permissions wait for Save and commit only once" {
     expectCall("peers.setDefaultRights", count: 0)
     handle("primary")
     handle("primary")
-    expectCall("peers.setDefaultRights", args: ["42", 33554564], count: 1)
+    expectCall("peers.setDefaultRights", args: ["42", 33554560], count: 1)
     expectCall("navigate.back", count: 1)
 }
 
@@ -204,4 +221,32 @@ test "saving a draft applies the chosen price, boost count and slow mode" {
 test "the permission editor offers Save only for deferred changes" {
     expect(element("primary").exists == state("deferChanges"))
     expect(element("secondary").exists == state("deferChanges"))
+}
+
+test "five seconds of slow mode from another app have their own step" {
+    set(data: ["ready": true, "kind": "channel", "slowMode": 5, "defaultFlags": 0, "maxStars": 10000])
+    expect(slowValues() == [0, 5, 10, 30, 60, 300, 900, 3600])
+    expect(slowSteps() == ["Off", "5s", "10s", "30s", "1m", "5m", "15m", "1h"])
+    expect(slowSeconds() == 5)
+}
+
+test "a step chosen next to a foreign value saves the step that was pressed" {
+    set(deferChanges: true, data: ["ready": true, "kind": "channel", "slowMode": 5, "defaultFlags": 0, "maxStars": 10000])
+    handle("select", args: ["slowMode", 2])
+    expect(slowSeconds() == 10)
+    set(data: ["ready": true, "kind": "channel", "slowMode": 0, "defaultFlags": 0, "maxStars": 10000])
+    expect(slowSeconds() == 10)
+    handle("primary")
+    expectCall("peers.setSlowMode", args: ["42", 10], count: 1)
+}
+
+test "slow mode interval boundaries and deferred media sub-rights stay intact" {
+    expect(contains(slowDescription(0), "Choose how long") && contains(slowDescription(10), "10 seconds") && contains(slowDescription(300), "5 minutes") && contains(slowDescription(3600), "1 hour"))
+    expect(contains(slowDescription(86400), "1 day") && contains(slowDescription(604800), "1 week") && contains(slowDescription(2678400), "1 month") && contains(slowDescription(31536000), "1 year"))
+    set(deferChanges: true)
+    tap("perm.4")
+    expect(element("perm.524288").exists && element("perm.134217728").exists)
+    tap("perm.524288")
+    expect(element("perm.4").text == "Send Media 9/10")
+    expectCall("peers.setDefaultRights", count: 0)
 }

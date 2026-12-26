@@ -24,7 +24,8 @@ private final class NoForward: ChatHistoryForwardMessagesObject {
     func possibilityPerformTo(_ peer: Peer) -> Bool { false }
 }
 extension ChatHistoryMediaModeTests {
-    private struct Mouse {
+    struct Mouse {
+        let window: TestWindow
         let send: (PlatformEventKind, CGPoint) throws -> Void
         let point: (Int) -> CGPoint
         let beside: CGPoint
@@ -32,7 +33,7 @@ extension ChatHistoryMediaModeTests {
         let replaceRow: () throws -> Void
     }
 
-    private func withHistory(_ text: String, links: [(String, String)], quote: String? = nil, _ body: (Mouse) throws -> Void) throws {
+    func withHistory(_ text: String, links: [(String, String)], quote: String? = nil, _ body: (Mouse) throws -> Void) throws {
         applyMacEnglishStrings()
         try cardContext { context, peer, interaction in
             installChatHistoryTestHooks(inAppLink: { PreviewInAppLink() }, externalLink: { PreviewInAppLink(link: $0) }, forwardObject: { NoForward() })
@@ -64,9 +65,10 @@ extension ChatHistoryMediaModeTests {
             let selection = ChatSelectText(source: host)
             selection.initializeHandlers(for: window, chatInteraction: interaction)
             defer { selection.removeHandlers(for: window) }
+            for _ in 0 ..< 3 { window.showChanges(); RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03)) }
             let target = try XCTUnwrap(host.list.drawnTarget(for: item))
             let rect = target.rootRect(try XCTUnwrap(target.selectables.first).frame)
-            let mouse = Mouse(send: { type, point in
+            let mouse = Mouse(window: window, send: { type, point in
                 window.mouse(type, at: point)
                 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
             }, point: { line in
@@ -178,7 +180,6 @@ extension ChatHistoryMediaModeTests {
         let chat = try resizeConversation(id: id, title: "Copied rows"), interaction = chat.interaction
         let context = try sharedCardAccount()
         interaction.update { $0.updatingHeader { $0.peer = chat.peers[chat.groupId] } }
-        MediaFetchPolicyHooks.install(.init())
         let group = album ? MessageGroupInfo(stableId: UInt32(id)) : nil
         var messages: [Message] = []
         for (index, line) in lines.enumerated() {
@@ -217,6 +218,7 @@ extension ChatHistoryMediaModeTests {
         let selection = ChatSelectText(source: host)
         selection.initializeHandlers(for: window, chatInteraction: interaction)
         defer { selection.removeHandlers(for: window) }
+        for _ in 0 ..< 3 { window.showChanges(); RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03)) }
         let secondWindow = UITestBootstrap.pointerWindow(size: frame.size), secondSelection = ChatSelectText(source: host)
         defer { secondSelection.removeHandlers(for: secondWindow); secondWindow.close() }
         func textRect(_ row: Int, _ part: Int? = nil) throws -> CGRect {
@@ -518,7 +520,7 @@ extension ChatHistoryMediaModeTests {
         let once = AutoclearTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: nil)
         let opened = AutoclearTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: 1_800_000_000)
         let bold = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 4, type: .Bold)])
-        let states: [([MessageAttribute], Media, String)] = [([once], localTestPhoto(711), "Photo"), ([once, bold], localTestPhoto(712), "Photo"), ([opened], TelegramMediaExpiredContent(data: .image), ""), ([], TelegramMediaExpiredContent(data: .file), "")]
+        let states: [([MessageAttribute], Media, String)] = [([once], localTestPhoto(711), "Photo"), ([once, bold], localTestPhoto(712), "Photo"), ([opened], TelegramMediaExpiredContent(data: .image), "Expired photo"), ([], TelegramMediaExpiredContent(data: .file), "Expired video")]
         for (index, (attributes, media, label)) in states.enumerated() {
             try withRows(5251 + Int64(index) * 10, [Line(text: "once only", attributes: attributes, media: [media]), Line(text: "answer", mine: true, replyTo: 0), Line(text: "last")]) { rows in
                 let picked = try ticked(rows, [2, 3], at: 2)

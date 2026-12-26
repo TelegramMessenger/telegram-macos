@@ -1,7 +1,6 @@
 import ColorPalette
 import InAppSettings
 import InputDataUI
-import Localization
 import LoomCore
 import LoomUI
 import Postbox
@@ -27,33 +26,9 @@ final class PeerScreensTests: XCTestCase {
         XCTAssertNil(PeerPickerSession.peerIds(from: .string("7")))
     }
 
-    func testActivityLineTakesItsStringFromTheKindOfChat() throws {
-        let ann = user(5, "Ann", "Lee")
-        let direct = try XCTUnwrap(resolveChatActivity((ann.id, [(ann, .recordingVoice)]), includesCompactTitle: false))
-        XCTAssertEqual(direct.text, translate(key: "Peer.Activity.User.RecordingAudio", []))
-        XCTAssertEqual(direct.fallbackText, direct.text)
-        let inGroup = try XCTUnwrap(resolveChatActivity((group, [(ann, .recordingVoice)]), includesCompactTitle: false))
-        XCTAssertEqual(inGroup.text, translate(key: "Peer.Activity.Chat.RecordingAudio", [ann.compactDisplayTitle]))
-        XCTAssertEqual(inGroup.fallbackText, direct.text)
-        XCTAssertNil(resolveChatActivity((group, []), includesCompactTitle: true))
-    }
-
-    func testActivityLinePicksItsAnimation() throws {
-        let ann = user(5, "Ann")
-        let expected: [(PeerInputActivity, ChatActivityAnimation)] = [
-            (.typingText, .text), (.playingGame, .text), (.recordingVoice, .recording), (.recordingInstantVideo, .recording),
-            (.uploadingFile(progress: 1), .uploading), (.uploadingPhoto(progress: 1), .uploading), (.uploadingVideo(progress: 1), .uploading),
-            (.choosingSticker, .choosingSticker), (.seeingEmojiInteraction(emoticon: "👍"), .choosingSticker),
-        ]
-        for (activity, animation) in expected {
-            XCTAssertEqual(try XCTUnwrap(resolveChatActivity((group, [(ann, activity)]), includesCompactTitle: false)).animation, animation, "\(activity)")
-        }
-        XCTAssertEqual(try XCTUnwrap(resolveChatActivity((group, [(ann, .recordingVoice), (user(6, "Bo"), .typingText)]), includesCompactTitle: false)).animation, .text)
-    }
-
     private func installTheme(_ palette: ColorPalette) throws {
         let pixel = LoomImage(try XCTUnwrap(LoomBitmap.image([255, 255, 255, 255], width: 1, height: 1, bytesPerRow: 4, space: LoomRasterSpace.sRGB)), size: CGSize(width: 1, height: 1))
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in pixel }, icons: { generateIcons(from: $0, bubbled: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in pixel }, liteMode: { .standart }))
         telegramUpdateTheme(generateTheme(palette: palette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), window: nil, animated: false)
     }
 

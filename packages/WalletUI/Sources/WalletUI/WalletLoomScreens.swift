@@ -34,11 +34,11 @@ public enum WalletLoomScreens {
     }
 
     @available(macOS 10.15, *)
-    static func replace(context: any AccountContextProtocol, environment: WalletUIEnvironment, wallet: WalletContext, window: PlatformWindow) {
+    static func replace(context: any AccountContextProtocol, wallet: WalletContext, window: PlatformWindow) {
         func reopen(_ notice: String) {
             LoomModals.closeAll(in: window)
-            showWalletNotice(notice, environment: environment, for: window)
-            showWallet(context: context, environment: environment, walletContext: wallet, for: window)
+            showWalletNotice(notice, context: context, for: window)
+            showWallet(context: context, walletContext: wallet, for: window)
         }
         guard let modal = LoomScreens.modal("wallet.replace", context: context, onResult: { result in
             if result == "created" { reopen("walletCreated") }
@@ -53,10 +53,9 @@ public enum WalletLoomScreens {
 
 @available(macOS 10.15, *)
 extension LoomScreenArguments {
-    var walletServices: (context: any AccountContextProtocol, environment: WalletUIEnvironment, wallet: WalletContext)? {
-        guard let context, let wallet: WalletContext = native("wallet"),
-              let environment: WalletUIEnvironment = native("environment") ?? WalletUIHooks.shared?.makeEnvironment(context) else { return nil }
-        return (context, environment, wallet)
+    var walletServices: (context: any AccountContextProtocol, wallet: WalletContext)? {
+        guard let context, let wallet: WalletContext = native("wallet") else { return nil }
+        return (context, wallet)
     }
 }
 
@@ -136,8 +135,8 @@ public final class WalletReceive: LoomBoundLibrary {
     private var appeared: (() -> Void)?
 
     public init?(_ arguments: LoomScreenArguments) {
-        guard let environment: WalletUIEnvironment = arguments.native("environment") else { return nil }
-        slot = LoomOnramp(address: arguments.state["address"]?.text ?? "", navigate: environment.prepareOnrampNavigation)
+        guard let context = arguments.context else { return nil }
+        slot = LoomOnramp(address: arguments.state["address"]?.text ?? "", navigate: { walletOnrampNavigation(context, $0) })
         appeared = arguments.native("appeared")
     }
 
@@ -197,20 +196,7 @@ public final class WalletPrompt: LoomBoundLibrary {
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
-        screen.environment = base.map(walletLoomEnvironment).map { wallet in
-            wallet.derived {
-                var context = wallet.refresh()
-                let makeControl = context.makeNativeControl
-                context.makeNativeControl = { element, changed in
-                    let control = makeControl?(element, changed)
-                    if element.style.id == "passcode", let input = control as? LoomMutableTextInput {
-                        input.allowsTextMutation = { [weak element] in element?.style.disabled == false }
-                    }
-                    return control
-                }
-                return context
-            }
-        }
+        screen.environment = base.map(walletLoomEnvironment)
         screen.state["touchId"] = .bool(prompt.authenticateBiometrics != nil)
         screen.libraries = prompt.bindings
     }

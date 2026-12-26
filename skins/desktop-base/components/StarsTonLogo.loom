@@ -1,3 +1,0 @@
-component StarsTonLogo() {
-    Media("lottie:ton_logo:once").color(.accent).frame(width: 15, height: 15).accessibility(role: "none")
-}

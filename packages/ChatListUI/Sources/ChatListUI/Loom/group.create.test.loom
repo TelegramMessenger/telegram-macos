@@ -4,6 +4,12 @@ test "missing owner" {
     expect(state("name") == "")
 }
 
+test "a group's name loses the spaces around it" {
+    set(name: " Friends ", requiresUsername: false)
+    handle("done")
+    expectCall("peers.createGroup", args: ["Friends", peerIds, autoremove, "", requiresForum, supergroup || requiresForum], count: 1)
+}
+
 test "no members" {
     set(suggestedMembers: [["user": ["firstName": "Me"]]])
     handle("change", args: ["suggestedMembers"])
@@ -43,7 +49,7 @@ test "timer -61" {
 test "timer -1" {
     set(options: ["ready": true])
     set(privacy: ["available": true, "timeout": -1])
-    expect(contains(element("timer").text, "-1 seconds"))
+    expect(contains(element("timer").text, "-1 second"))
 }
 
 test "timer 0" {
@@ -73,7 +79,7 @@ test "timer 60" {
 test "timer 3599" {
     set(options: ["ready": true])
     set(privacy: ["available": true, "timeout": 3599])
-    expect(contains(element("timer").text, "59 minutes"))
+    expect(contains(element("timer").text, "1 hour"))
 }
 
 test "timer 3600" {
@@ -85,7 +91,7 @@ test "timer 3600" {
 test "timer 86399" {
     set(options: ["ready": true])
     set(privacy: ["available": true, "timeout": 86399])
-    expect(contains(element("timer").text, "23 hours"))
+    expect(contains(element("timer").text, "1 day"))
 }
 
 test "timer 86400" {
@@ -97,7 +103,7 @@ test "timer 86400" {
 test "timer 604799" {
     set(options: ["ready": true])
     set(privacy: ["available": true, "timeout": 604799])
-    expect(contains(element("timer").text, "6 days"))
+    expect(contains(element("timer").text, "1 week"))
 }
 
 test "timer 604800" {
@@ -109,7 +115,7 @@ test "timer 604800" {
 test "timer 2591999" {
     set(options: ["ready": true])
     set(privacy: ["available": true, "timeout": 2591999])
-    expect(contains(element("timer").text, "4 weeks"))
+    expect(contains(element("timer").text, "1 month"))
 }
 
 test "timer 2592000" {
@@ -121,13 +127,13 @@ test "timer 2592000" {
 test "timer 31103999" {
     set(options: ["ready": true])
     set(privacy: ["available": true, "timeout": 31103999])
-    expect(contains(element("timer").text, "11 months"))
+    expect(contains(element("timer").text, "360 days"))
 }
 
 test "timer 31104000" {
     set(options: ["ready": true])
     set(privacy: ["available": true, "timeout": 31104000])
-    expect(contains(element("timer").text, "1 year"))
+    expect(contains(element("timer").text, "360 days"))
 }
 
 test "timer 31536000" {
@@ -183,4 +189,21 @@ test "revoking a link reveals the username field and photo menu removes a photo"
     expectCall("ui.menu", count: 1)
     handle("photoMenu", args: ["remove"])
     expect(state("photo") == "")
+}
+
+test "a month for a new group is the month of the settings and the chat" {
+    set(options: ["ready": true])
+    set(privacy: ["available": true, "timeout": 0])
+    handle("timerPicked", args: [2678400])
+    expect(contains(element("timer").text, "1 month"))
+}
+
+test "a pasted link or name is checked as the name in it" {
+    scenario("usernameEmpty")
+    type("username", "https://t.me/ada_news")
+    expect(username == "ada_news")
+    expectCall("peers.checkPublicName", args: ["ada_news"], count: 1)
+    set(username: "")
+    type("username", "@abcdefghijklmnopqrstuvwxyz_12345")
+    expect(username == "abcdefghijklmnopqrstuvwxyz_12345")
 }

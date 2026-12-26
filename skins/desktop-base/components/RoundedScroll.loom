@@ -1,7 +1,0 @@
-component RoundedScroll(width, height, radius) {
-    ScrollView {
-        content
-    }
-        .frame(width: width, height: height)
-        .cornerRadius(radius)
-}

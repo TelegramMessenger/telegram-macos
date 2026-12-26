@@ -4,6 +4,7 @@ meta priority = "medium"
 
 import ui
 import peers
+import people from "telegram:people"
 
 state communityId = ""
 state limit = 100
@@ -57,7 +58,7 @@ SettingsPage(sections: [
                     for a, i in admins key a.id {
                         let role = info.roles[a.id]
                         let promoter = role.promoter
-                        let name = promoter?.deleted ? l10n("Peer.DeletedUser") : (promoter?.title ? promoter.title : (promoter?.phone ?? ""))
+                        let name = promoter == nil ? "" : trim(people.readyTitle(promoter))
                         PeerRow(id: a.id, avatar: a.avatar, title: a.title, status: role.creator ? l10n("CommunityAdmins.StatusCreator") : name != "" ? l10n("CommunityAdmins.StatusPromotedBy", name) : l10n("CommunityAdmins.StatusAdmin"), height: peerHeight)
                         if i < size - 1 { RowSeparator(inset: 46) } else { Spacer().frame(height: 1) }
                     }

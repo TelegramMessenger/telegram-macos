@@ -83,22 +83,17 @@ struct USDGprim {
                 }
             }
         }
-        if let low = poles.0, profile[0].radius > 0 {
-            let pole = points.count
-            points.append(placed(low, 0, 0))
-            normals.append(placed(-1, 0, 0))
+        func cap(_ height: Float?, ring: Int, sign: Float) {
+            guard let height, profile[ring].radius > 0 else { return }
+            let pole = points.count, base = first + ring * segments
+            points.append(placed(height, 0, 0))
+            normals.append(placed(sign, 0, 0))
             for segment in 0 ..< segments {
-                triangles += [pole, first + (segment + 1) % segments, first + segment]
+                let next = (segment + 1) % segments
+                triangles += sign < 0 ? [pole, base + next, base + segment] : [pole, base + segment, base + next]
             }
         }
-        let last = first + (profile.count - 1) * segments
-        if let high = poles.1, profile[profile.count - 1].radius > 0 {
-            let pole = points.count
-            points.append(placed(high, 0, 0))
-            normals.append(placed(1, 0, 0))
-            for segment in 0 ..< segments {
-                triangles += [pole, last + segment, last + (segment + 1) % segments]
-            }
-        }
+        cap(poles.0, ring: 0, sign: -1)
+        cap(poles.1, ring: profile.count - 1, sign: 1)
     }
 }

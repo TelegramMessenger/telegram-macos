@@ -140,10 +140,7 @@ enum AIFloatingTestTheme {
         }
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { _ in LoomImage(image) },
-            icons: { generateIcons(from: $0, bubbled: $1) },
-            setDefaultTheme: { setDefaultTheme(for: $0) },
-            liteMode: { .standart },
-            darkAppearance: { theme }
+            liteMode: { .standart }
         ))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init()), animated: false)
     }

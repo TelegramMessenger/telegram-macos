@@ -36,6 +36,7 @@ public struct SystemLanguage: Equatable {
     public let locale: Locale
 
     public var code: String { String(identifier.prefix { $0 != "-" }) }
+    public var regionalIdentifier: String { Self.region(identifier) == nil ? formatsIdentifier : identifier }
 
     public init(preferred names: [String], formats: String = "", hours: String = "") {
         let tags = names.compactMap(Self.tag), language = tags.first

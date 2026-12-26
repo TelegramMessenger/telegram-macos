@@ -1,9 +1,0 @@
-component ReactionStripSelection(i, frame, solid) {
-    if solid {
-        Rect().background("frost").frame(width: frame[2], height: frame[3]).cornerRadius(frame[3] / 2)
-            .margin(leading: frame[0], top: frame[1]).accessibility(role: "none").id("selection-\(i)")
-    } else {
-        Media("reaction-frost:\(i)").frame(width: frame[2], height: frame[3]).cornerRadius(frame[3] / 2)
-            .margin(leading: frame[0], top: frame[1]).accessibility(role: "none").id("selection-\(i)")
-    }
-}

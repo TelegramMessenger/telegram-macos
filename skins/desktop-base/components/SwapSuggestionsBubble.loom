@@ -1,5 +1,0 @@
-component SwapSuggestionsBubble(path, width) {
-    Path(path).fill(.card)
-        .frame(width: width, height: 45).offset(x: 5, y: 5)
-        .shadow(color: .black, radius: 3, y: 2, opacity: 0.15)
-}

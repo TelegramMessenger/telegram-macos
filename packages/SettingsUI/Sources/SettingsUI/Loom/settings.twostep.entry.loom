@@ -11,6 +11,7 @@ requires account
 import ui
 import text
 import account
+import refusals from "telegram:refusals"
 
 state mode = "setup"
 state stage = "entry"
@@ -119,10 +120,10 @@ on saved(r) {
         }
     } else {
         if r.error == "invalidEmail" || mode == "setupEmail" {
-            error = r.error == "invalidEmail" ? l10n("TwoStepAuth.Error.InvalidEmail") : l10n("TwoStepAuth.Error.Generic")
+            error = refusals.refusal(r.error)
             ui.shake("value")
         } else {
-            ui.info(l10n("TwoStepAuth.Error.Generic"))
+            ui.info(refusals.refusal(r.error))
         }
     }
     bar = doneBar()
@@ -134,7 +135,7 @@ on codeConfirmed(e) {
         ui.publish(["settings.twostep", manage(true, false, "", 0), true, true])
         ui.success()
     } else {
-        error = e == "invalidCode" ? l10n("TwoStepAuth.RecoveryCodeInvalid") : e == "expired" ? l10n("TwoStepAuth.RecoveryCodeExpired") : e == "flood" ? l10n("TwoStepAuth.FloodError") : e == "invalidEmail" ? l10n("TwoStepAuth.Error.InvalidEmail") : l10n("TwoStepAuth.GenericError")
+        error = refusals.refusal(e)
         ui.shake("value")
     }
     bar = doneBar()

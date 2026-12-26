@@ -1,13 +1,14 @@
 title "AIAssistant.SafetyController.AgentAccess"
 meta done = "Navigation.Done"
 
+import "./ai.shared.loom"
 import aiAccess
 import ui
 
 state access = ["general": ["key": "", "level": "full", "folders": []], "agents": []] from aiAccess.list()
 
 component AccessRow(id, title, key, level, folderCount) {
-    LinkRow(title: title, id: id, value: (level == "full" ? "" : (level == "ask" ? l10n("AIAssistant.SafetyController.AskBeforeEveryChange") : l10n("AIAssistant.SafetyController.ReadOnly")) + " · ") + (folderCount == 0 ? l10n("AIAssistant.SafetyController.AllChats") : l10n("AIAssistant.SafetyController.Folders_other", folderCount)))
+    LinkRow(title: title, id: id, value: aiAccessSummary(level, folderCount))
         .onTap { ui.open("ai.access.agent", ["key": key, "title": title], "push") }
 }
 

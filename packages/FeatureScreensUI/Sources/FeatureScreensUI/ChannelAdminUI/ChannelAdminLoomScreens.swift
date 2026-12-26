@@ -2,6 +2,7 @@ import AppAnalytics
 import InputDataUI
 import LoomCore
 import FoundationUtils
+import TelegramEngineBackend
 import TelegramScreenBackend
 import TelegramTheme
 import LoomUI
@@ -9,6 +10,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 
 final class ChannelAdminCallbacks: LoomBoundLibrary {
     let origin: AnalyticsContext
@@ -27,9 +29,9 @@ final class ChannelAdminCallbacks: LoomBoundLibrary {
     func bind(_ screen: inout LoomScreenConfiguration) {
         let fields: [String: Value] = switch participant {
         case let .creator(_, info, _):
-            ["kind": "creator", "admin": .bool(info != nil), "rights": adminRightNames(info?.rights.rights), "editable": false]
+            ["kind": "creator", "admin": .bool(info != nil), "rights": AdminRight.value(of: info?.rights.rights), "editable": false]
         case let .member(_, _, adminInfo, _, _, _):
-            ["kind": "member", "admin": .bool(adminInfo != nil), "rights": adminRightNames(adminInfo?.rights.rights), "editable": .bool(adminInfo.map { $0.canBeEditedByAccountPeer || $0.promotedBy == accountPeerId } ?? false)]
+            ["kind": "member", "admin": .bool(adminInfo != nil), "rights": AdminRight.value(of: adminInfo?.rights.rights), "editable": .bool(adminInfo.map { $0.canBeEditedByAccountPeer || $0.promotedBy == accountPeerId } ?? false)]
         case nil: ["kind": "none", "admin": false, "rights": .null, "editable": false]
         }
         let rank: Value = participant?.rank.map(Value.string) ?? .null
@@ -40,27 +42,7 @@ final class ChannelAdminCallbacks: LoomBoundLibrary {
 }
 
 public enum ChannelAdminLoomScreens {
-    public static func host(_ context: any AccountContextProtocol) -> (
-        openEventLog: (EnginePeer, LoomCall) -> Void,
-        openAdmin: (PeerId, PeerId, ChannelParticipant?, LoomCall) -> Void,
-        pickCandidate: (PeerId, LoomCall, @escaping (PeerId, ChannelParticipant?) -> Void) -> Void,
-        openPrivacyLimited: (PeerId, PeerId, TelegramForbiddenInvitePeer?) -> Void,
-        openTwoStep: () -> Void,
-        notifyUpdated: (TelegramChatAdminRights?, LoomCall) -> Void,
-        notifyUpgraded: (PeerId, LoomCall, @escaping () -> Void) -> Void,
-        eventLog: (
-            peerId: (LoomCall) -> PeerId?,
-            bind: (LoomCall) -> () -> Void,
-            page: (LoomCall, [ChannelAdminEventLogEntry], Bool, Bool) -> Value,
-            messages: (LoomCall, [String], Set<String>, String, String) -> Void,
-            menu: (LoomCall, Value) -> Void,
-            openFilters: (LoomCall, [RenderedChannelParticipant], Value) -> Void,
-            openPeer: (LoomCall, PeerId) -> Void,
-            focusMessage: (LoomCall, Int) -> Void,
-            playAudio: (LoomCall) -> Void,
-            restoreAudio: (LoomCall) -> Void
-        )
-    ) {
+    public static func host(_ context: any AccountContextProtocol) -> LoomAppDataAccountHooks.ChannelAdminHost {
         let log: (LoomCall) -> ChannelEventLogHost? = { $0.host() }
         return (
             openEventLog: { peer, call in

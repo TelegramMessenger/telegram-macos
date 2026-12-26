@@ -32,13 +32,6 @@ public enum ChatLoomDrawnWebpageMedia {
         return element
     }
 
-    public static func isDefaultStatusPack(_ reference: StickerPackReference?) -> Bool {
-        if case let .id(id, _) = reference, id == 773947703670341676 || id == 2964141614563343 {
-            return true
-        }
-        return reference == .iconStatusEmoji
-    }
-
     public static func patternName(fileId: Int64, context: any AccountContextProtocol) -> String {
         let name = "\(ChatLoomDrawnWebpage.imagePrefix)emoji:\(fileId)"
         if ChatLoomDrawnWebpage.entry(name) != nil { return name }
@@ -47,36 +40,11 @@ public enum ChatLoomDrawnWebpageMedia {
         return ChatLoomDrawnWebpage.store(name, .custom({ _, scale, deliver in
             let signal = files |> filter { $0 != nil } |> take(1) |> mapToSignal { file -> Signal<LoomPixelImage?, NoError> in
                 guard let file else { return .single(nil) }
-                return ChatLoomDrawnWebpageMedia.emojiImage(file, account: account, size: CGSize(width: 64, height: 64), scale: scale, textColor: .white)
+                return customEmojiImage(file, account: account, size: CGSize(width: 64, height: 64), scale: scale, textColor: .white)
             }
             let disposable = signal.start(next: { image in deliver(image, true) })
             return { disposable.dispose() }
         }))
-    }
-
-    public static func emojiImage(_ file: TelegramMediaFile, account: Account, size: NSSize, scale: CGFloat, textColor: PlatformColor, tint: PlatformColor? = nil) -> Signal<LoomPixelImage?, NoError> {
-        let aspectSize = file.dimensions?.size.aspectFitted(size) ?? size
-        let reference: FileMediaReference
-        if let pack = file.stickerReference ?? file.emojiReference {
-            reference = .stickerPack(stickerPack: pack, media: file)
-        } else {
-            reference = .standalone(media: file)
-        }
-        var fill: PlatformColor?
-        if isDefaultStatusPack(file.emojiReference) { fill = theme.colors.accent }
-        if file.paintToText { fill = textColor }
-        if let tint { fill = tint }
-        let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: aspectSize, boundingSize: size, emptyColor: fill.map { .fill($0.cgColor) }, scale: scale)
-        let data: Signal<ImageDataTransformation, NoError>
-        if file.mimeType == "image/webp" {
-            data = chatMessageSticker(postbox: account.postbox, file: reference, small: aspectSize.width <= 5, scale: scale, fetched: true)
-        } else {
-            data = chatMessageAnimatedSticker(postbox: account.postbox, file: reference, small: aspectSize.width <= 5, scale: scale, size: aspectSize, fetched: true, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
-        }
-        return data |> map { transformation in
-            let context = transformation.execute(arguments, transformation.data)
-            return context?.displayImage(content: true)
-        }
     }
 
     public static func whatThisLayout(_ color: PlatformColor) -> TelegramTextLayout {
@@ -223,14 +191,6 @@ public enum ChatLoomDrawnWebpageMedia {
         return ChatLoomDrawnWebpage.store("\(ChatLoomDrawnWebpage.imagePrefix)node:\(token):\(size.width)x\(size.height)", .textNode(node))
     }
 
-    public static func isSensitive(_ parent: Message, context: any AccountContextProtocol) -> Bool {
-        parent.isSensitiveContent(platform: "ios", contentSettings: context.contentSettings) && !context.contentConfig.sensitiveContentEnabled
-    }
-
-    public static func isSpoilered(_ parent: Message, context: any AccountContextProtocol) -> Bool {
-        parent.isMediaSpoilered || isSensitive(parent, context: context)
-    }
-
     public enum Kind {
         case photo(TelegramMediaImage)
         case document(TelegramMediaFile, ChatFileLayoutParameters)
@@ -366,11 +326,6 @@ public enum ChatLoomDrawnWebpageMedia {
         guard ChatLoomDrawnRichMediaStatus.addVoice(file, parameters: parameters, message: layout.parent, slot: "wp", rect: rect, id: "wpVoice", to: &chrome) else { return false }
         chrome.anchor("webpage:media", rect)
         return true
-    }
-
-    public static func modelTop(_ parameters: ChatFileLayoutParameters, file: TelegramMediaFile, height: CGFloat) -> CGFloat {
-        guard parameters.hasModelPreview, ChatModelPreviewHooks.shared != nil else { return 0 }
-        return max(0, height - (file.previewRepresentations.isEmpty ? 40 : 70))
     }
 
     public static func photoArguments(_ image: TelegramMediaImage, size: NSSize, parameters: ChatMediaLayoutParameters?, positionFlags: PlatformCorners?, grouped: Bool) -> TransformImageArguments {

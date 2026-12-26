@@ -40,7 +40,7 @@ final class USDNode {
     var typeName = ""
     var specifier = USDSpecifier.over
     var active = true
-    var opinions: [(layer: Int, spec: Int, map: [USDOpinion.PathMap])] = []
+    var opinions: [USDOpinion] = []
     var children: [USDNode] = []
     weak var parent: USDNode?
 
@@ -101,7 +101,7 @@ struct USDStage {
         var active: Bool?
         for opinion in opinions {
             let spec = layers[opinion.layer].prims[opinion.spec]
-            node.opinions.append((opinion.layer, opinion.spec, opinion.map))
+            node.opinions.append(opinion)
             if node.typeName.isEmpty {
                 node.typeName = spec.typeName
             }
@@ -130,7 +130,7 @@ struct USDStage {
                     childSites.append(USDOpinion(layer: opinion.layer, spec: child, map: opinion.map))
                 }
             }
-            let path = node.path == "/" ? "/" + name : node.path + "/" + name
+            let path = USDLayer.joinPath(node.path, name)
             guard path.utf8.count <= USDLayer.maxPathBytes else { throw ModelReaderError.tooComplex }
             let child = USDNode(name: name, path: path, parent: node)
             node.children.append(child)
@@ -252,27 +252,16 @@ struct USDStage {
     }
 
     func attribute(_ node: USDNode, _ name: String) -> USDAttribute? {
-        var result: USDAttribute?
+        var result = USDAttribute(), found = false
         for opinion in node.opinions {
             guard let property = layers[opinion.layer].prims[opinion.spec].properties[name], !property.isRelationship else { continue }
-            if result == nil {
-                result = USDAttribute()
-            }
-            if result?.interpolation == nil {
-                result?.interpolation = property.interpolation
-            }
-            if result?.elementSize == nil {
-                result?.elementSize = property.elementSize
-            }
-            if result?.typeName.isEmpty == true {
-                result?.typeName = property.typeName
-            }
-            if result?.value == nil, result?.samples.isEmpty == true {
-                result?.value = property.value
-                result?.samples = property.samples
-            }
+            found = true
+            result.interpolation = result.interpolation ?? property.interpolation
+            result.elementSize = result.elementSize ?? property.elementSize
+            if result.typeName.isEmpty { result.typeName = property.typeName }
+            if result.value == nil && result.samples.isEmpty { (result.value, result.samples) = (property.value, property.samples) }
         }
-        return result
+        return found ? result : nil
     }
 
     func size(_ node: USDNode) -> Int {
@@ -297,8 +286,7 @@ struct USDStage {
     func targets(_ node: USDNode, _ name: String) -> [String] {
         for opinion in node.opinions {
             if let targets = layers[opinion.layer].prims[opinion.spec].properties[name]?.targets {
-                let origin = USDOpinion(layer: opinion.layer, spec: opinion.spec, map: opinion.map)
-                return targets.map(origin.mapped)
+                return targets.map(opinion.mapped)
             }
         }
         return []
@@ -310,8 +298,7 @@ struct USDStage {
         }
         for opinion in node.opinions {
             guard let property = layers[opinion.layer].prims[opinion.spec].properties["material:binding"], let targets = property.targets else { continue }
-            let origin = USDOpinion(layer: opinion.layer, spec: opinion.spec, map: opinion.map)
-            return targets.first.map { USDMaterialBinding(path: origin.mapped($0), overridesDescendants: property.overridesDescendants) } ?? parent
+            return targets.first.map { USDMaterialBinding(path: opinion.mapped($0), overridesDescendants: property.overridesDescendants) } ?? parent
         }
         return parent
     }

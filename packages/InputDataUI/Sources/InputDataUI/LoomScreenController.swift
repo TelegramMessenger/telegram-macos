@@ -444,12 +444,15 @@ extension LoomView {
     }
 }
 public enum LoomScreenCatalog {
+    static func bundles(in root: URL) -> [URL] {
+        let files = try? FileManager.default.contentsOfDirectory(at: root.resolvingSymlinksInPath(), includingPropertiesForKeys: nil)
+        return (files ?? []).filter { ["bundle", "resources"].contains($0.pathExtension) }
+    }
+
     public static func bundledScreens(in root: URL? = Bundle.main.resourceURL) -> [(id: String, url: URL)] {
-        guard let root, let bundles = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return [] }
         var out: [(String, URL)] = []
-        for bundle in bundles where ["bundle", "resources"].contains(bundle.pathExtension) {
-            let dir = bundle.appendingPathComponent(bundle.pathExtension == "bundle" ? "Contents/Resources/Loom" : "Loom")
-            for file in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] where file.pathExtension == "loomb" {
+        for bundle in root.map(bundles(in:)) ?? [] {
+            for file in ["Contents/Resources/Loom", "Loom"].flatMap({ (try? FileManager.default.contentsOfDirectory(at: bundle.appendingPathComponent($0), includingPropertiesForKeys: nil)) ?? [] }) where file.pathExtension == "loomb" {
                 let source = file.deletingPathExtension().appendingPathExtension("loom")
                 out.append((file.deletingPathExtension().lastPathComponent, FileManager.default.fileExists(atPath: source.path) ? source : file))
             }
@@ -511,7 +514,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     func checkSecret(_ check: @escaping (String) -> Signal<Never, String>) {
         secretChecker = { password, call in
-            call.complete(check(password), error: { $0 == "wrong" ? ["kind": "wrong"] : $0.isEmpty ? ["kind": "generic"] : ["kind": "custom", "message": .string($0)] })
+            call.complete(check(password), error: { ["wrong", "limitExceeded"].contains($0) ? ["kind": .string($0)] : $0.isEmpty ? ["kind": "generic"] : ["kind": "custom", "message": .string($0)] })
         }
         afterDisappear = { [weak self] in
             if let self { loomView?.secretField(screenId ?? "").clear() }
@@ -707,7 +710,24 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     var sectionsBar: LoomSectionsBar?
     weak var pasteWindow, swipeHandlerWindow, keyHandlerWindow: HandlerWindow?
     var pasteNode: LoomPasteHandlerNode?
+    public var hasUnsavedInput = false
+    private var isAskingToDiscard = false, isDiscarding = false
+    func asksBeforeLeaving(then leave: @escaping () -> Void) -> Bool {
+        guard hasUnsavedInput, !isFinishing, !isDiscarding, let window else { return false }
+        guard !isAskingToDiscard else { return true }
+        isAskingToDiscard = true
+        LoomAppUI.askToDiscard(for: window) { [weak self] discards in
+            guard let self else { return }
+            isAskingToDiscard = false
+            guard discards else { return }
+            isDiscarding = true
+            leave()
+            isDiscarding = false
+        }
+        return true
+    }
     public func finish(_ result: Value) {
+        hasUnsavedInput = false
         onResult?(result)
         if !isDispatchingRemoval { leave() }
     }
@@ -734,7 +754,9 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     var handlesBack: Bool { document.handlers.contains { $0.name == "back" } }
     open override func invokeNavigationBack() -> Bool {
         if let navigationSession { return navigationSession.invokeNavigationBack() }
-        guard !isFinishing, hostModal == nil, handlesBack else { return super.invokeNavigationBack() }
+        guard !isFinishing, hostModal == nil else { return super.invokeNavigationBack() }
+        if asksBeforeLeaving(then: { [weak self] in if let self, invokeNavigationBack() { leave() } }) { return false }
+        guard handlesBack else { return super.invokeNavigationBack() }
         handle("back")
         return false
     }
@@ -747,7 +769,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     open override var supportSwipes: Bool {
         if hostedSwipeAllowed?() == false { return false }
-        let blocksSwipeBack = handlesBack && !committedSwipeBackBypassesBackHandler
+        let blocksSwipeBack = hasUnsavedInput || (handlesBack && !committedSwipeBackBypassesBackHandler)
         return blocksSwipeBack || mouseInsideNoSwipe || mouseOverHorizontalStrip || loomView?.pagerBlocksSwipeBack == true ? false : (sections.map { $0.pager.selectedIndex == 0 } ?? true) && super.supportSwipes
     }
     private var mouseOverHorizontalStrip: Bool {

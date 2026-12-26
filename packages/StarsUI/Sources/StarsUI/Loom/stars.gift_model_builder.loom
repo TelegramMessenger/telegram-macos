@@ -4,6 +4,8 @@ import gifts
 import motion
 import time
 import ui
+import "./stars.shared.loom"
+import giftrarity from "telegram:giftrarity"
 
 meta presentation = "modal"
 meta header = false
@@ -22,7 +24,6 @@ state modelRows = []
 state backdropRows = []
 state symbolRows = []
 state modelGroups = [:]
-state rarityStyles = [:]
 state initialized = false
 state mode = "random"
 state section = 0
@@ -49,7 +50,6 @@ state patternPulse = false
 state tick = 0 from time.tick(3000, 0, tickRun, data.ready && !data.isLoading && mode == "random")
 state randomizeTipTick = 0 from time.tick(2000, 1, randomizeTipRun, showRandomizeTip)
 
-func rarityLabel(rarity, style) = style.label ?? (rarity == 0 ? "<0.1%" : "\(rarity / 10)%")
 func traitTint(rgb) = "#" + upper(padStart(hex(rgb), 6, "0"))
 func traitRow(trait, index) = ["index": index, "trait": trait.rgb == nil ? trait : mergeRecord(trait, ["tint": traitTint(trait.rgb)])]
 func promoteTrait(attributes, name) {
@@ -95,8 +95,7 @@ func headerFrames() {
 }
 func filteredModels() = modelGroups[modelFilter] ?? modelRows
 func activeItems() = section == 0 ? filteredModels() : (section == 1 ? backdropRows : symbolRows)
-func navEdgeSmootherstep(t) = t * t * t * (t * (t * 6 - 15) + 10)
-let navEdgeColors = [color(.background, opacity: 0.75), color(.background, opacity: 0.75)] + map(range(33), i => color(.background, opacity: 0.75 * (1 - navEdgeSmootherstep(i / 32))))
+let navEdgeColors = [color(.background, opacity: 0.75), color(.background, opacity: 0.75)] + map(range(33), i => color(.background, opacity: 0.75 * (1 - smootherstep(i / 32))))
 let navEdgeStops = [0, 54 / 84] + map(range(33), i => 54 / 84 + 30 / 84 * (i / 32))
 func activePrefix() = section == 0 ? (modelFilter == "craftable" ? "mc." : "mp.") : (section == 1 ? "b." : "s.")
 let heroSize = 120
@@ -136,12 +135,6 @@ on change(slot) {
         symbolRows = map(symbols, (trait, index) => traitRow(trait, index))
         modelGroups = groupBy(modelRows, m => m.trait.crafted ? "craftable" : "primary")
         if !data.isLoading {
-            rarityStyles = [
-                "uncommon": ["label": l10n("Gift.Unique.Rarity.Uncommon"), "color": "#22B447"],
-                "rare": ["label": l10n("Gift.Unique.Rarity.Rare"), "color": "#25A3B9"],
-                "epic": ["label": l10n("Gift.Unique.Rarity.Epic"), "color": "#AF52DE"],
-                "legendary": ["label": l10n("Gift.Unique.Rarity.Legendary"), "color": "#D57E32"]
-            ]
             if !initialized {
                 initialized = true
                 mode = options.modeOverride ?? (uniquePreset != nil ? "custom" : "random")
@@ -222,9 +215,8 @@ on toggleModelFilter() {
 }
 
 component TraitCard(id, title, subtitle, rarity, tint, target) {
-    let rarityStyle = rarityStyles[rarity]
-    let label = rarity == nil ? "" : rarityLabel(rarity, rarityStyle)
-    GiftBuilderTraitCard(id: id, title: title, subtitle: subtitle, rarity: rarity, tint: tint, target: target, rarityStyle: rarityStyle, label: label)
+    let label = giftrarity.giftRarityText(rarity) ?? ""
+    GiftBuilderTraitCard(id: id, title: title, subtitle: subtitle, rarity: rarity, tint: tint, target: target, rarityStyle: ["color": giftrarity.giftRarityColor(rarity)], label: label)
 }
 
 component BuilderTab(index, title, active, reduced) {
@@ -242,9 +234,8 @@ component AttrTile(item, index, tab, selected, model, backdrop, symbol) {
     let isModel = tab == 0
     let isBackdrop = tab == 1
     let isSymbol = tab == 2
-    let rarityStyle = rarityStyles[item.rarity]
-    let rarity = rarityLabel(item.rarity, rarityStyle)
-    let pillFill = isModel ? color(rarityStyle.color ?? "grayIcon", opacity: 0.75) : "black@0.25"
+    let rarity = giftrarity.giftRarityText(item.rarity) ?? ""
+    let pillFill = isModel ? color(giftrarity.giftRarityColor(item.rarity) ?? "grayIcon", opacity: 0.75) : "black@0.25"
     GiftBuilderTileFrame(width: tileWidth, height: tileHeight, radius: tileRadius) {
         if !isModel {
             Picture(name: tileBackground(isBackdrop ? item : backdrop, isSymbol ? item : symbol)).frame(width: tileWidth, height: tileHeight).accessibility(role: "none")
@@ -319,7 +310,7 @@ PageLayer {
                         BuilderTab(index: 0, title: l10n("StarGift.ModelBuilder.Models"), active: section == 0, reduced: reduce)
                         BuilderTab(index: 1, title: l10n("StarGift.ModelBuilder.Backdrops"), active: section == 1, reduced: reduce)
                         BuilderTab(index: 2, title: l10n("StarGift.ModelBuilder.Symbols"), active: section == 2, reduced: reduce)
-                    }.accessibility(role: "group").id("tabs")
+                    }.accessibility(role: "groupWithChildren").id("tabs")
                 }.justify(.center).pixelCenter().frame(width: 380)
 
                 HStack(spacing: 0) {

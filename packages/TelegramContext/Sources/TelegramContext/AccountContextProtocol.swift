@@ -26,6 +26,7 @@ public protocol AccountContextProtocol: AnyObject {
     var peerNameColors: PeerNameColors { get }
     var meUrlPrefix: String { get }
     var meUrlDisplayPrefix: String { get }
+    var meUrlHost: String { get }
 
     var layout: SplitViewState { get }
     var timestamp: Int32 { get }
@@ -161,3 +162,15 @@ public func observeAccountPeer(
         peerDisposable.dispose()
     }
 }
+
+#if !SHARE
+public extension AccountContextProtocol {
+    func isSensitive(_ message: Message) -> Bool {
+        !contentConfig.sensitiveContentEnabled && message.isSensitiveContent(platform: "ios", contentSettings: contentSettings)
+    }
+
+    func coversMedia(of message: Message) -> Bool {
+        message.attributes.contains { $0 is MediaSpoilerMessageAttribute } || isSensitive(message)
+    }
+}
+#endif

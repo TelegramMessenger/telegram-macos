@@ -118,4 +118,25 @@ extension ChatHistoryMediaModeTests {
             XCTAssertNotNil(item.caption)
         }
     }
+
+    func testAMediaRowGoesAwayAfterItsGalleryParametersWereUsed() throws {
+        try cardContext { _, peer, interaction in
+            func released(_ media: Media, _ name: String, use: (ChatCompactMediaItem) -> [ChatMediaGalleryParameters]) throws {
+                let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
+                                                  flags: [.Incoming], author: peer, text: "", media: [media], peers: SimpleDictionary([peer.id: peer]))
+                weak var row: ChatCompactMediaItem?
+                try autoreleasepool {
+                    let item = try XCTUnwrap(ChatCompactMediaItem.make(CGSize(width: 460, height: 0), entry: cardEntry(message), interaction: interaction, presentation: theme), name)
+                    row = item
+                    _ = item.makeSize(460, oldWidth: 0)
+                    let parameters = use(item)
+                    XCTAssertFalse(parameters.isEmpty, name)
+                    for parameter in parameters { XCTAssertNotNil(parameter.bubbleCorners(), name) }
+                }
+                XCTAssertNil(row, name)
+            }
+            try released(localTestPhoto(1), "photo") { $0.cellParameters }
+            try released(TelegramMediaPaidContent(amount: 5, extendedMedia: [.full(media: localTestPhoto(2))]), "paid") { $0.paidParameters }
+        }
+    }
 }

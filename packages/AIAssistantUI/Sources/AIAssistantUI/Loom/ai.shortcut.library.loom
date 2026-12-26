@@ -6,13 +6,14 @@ meta height = 500
 meta ready = "library"
 requires account
 
+import "./ai.shared.loom"
 import shortcutLibrary
 import ui
 
 state library = nil from shortcutLibrary.items()
 state deleting = nil
 
-func menuItem(action, title, icon, id) = ["id": [action, id], "title": l10n(title), "icon": icon]
+func menuItem(action, title, icon, id) = aiMenuEntry(l10n(title), [action, id], icon)
 func canRun(item) = library.hasContents && (library.hasChat || !item.needsChat)
 func isPinned(id) = library.pinned[id] == true
 func shortcutSummary(steps) = steps == nil ? "" : l10n("AIShortcut.Steps_other", count(steps))
@@ -30,21 +31,11 @@ func shortcut(id) = savedShortcut(id) ?? find(library.starters, item => item.id 
 on openShortcut(id) {
     let item = shortcut(id)
     if item != nil {
-        var items = []
-        if canRun(item) {
-            items = items + [menuItem("run", "AIShortcut.LibraryController.Run", "menu_play", id)]
-        }
-        if isPinned(id) {
-            items = items + [menuItem("unpin", "AIShortcut.LibraryController.RemoveFromAllChats", "menu_clear_history", id)]
-        } else {
-            items = items + [menuItem("pin", "AIShortcut.LibraryController.AddToAllChats", "menu_add", id)]
-        }
-        items = items + [menuItem("edit", "AIShortcut.LibraryController.Edit", "menu_edit", id)]
-        items = items + [menuItem("duplicate", "AIShortcut.LibraryController.Duplicate", "menu_copy", id)]
-        if savedShortcut(id) != nil {
-            items = items + [["separator": true]]
-            items = items + [["id": ["delete", id], "title": l10n("AIShortcut.LibraryController.Delete"), "icon": "menu_delete", "destructive": true]]
-        }
+        let items = (canRun(item) ? [menuItem("run", "AIShortcut.LibraryController.Run", "menu_play", id)] : [])
+            + [isPinned(id) ? menuItem("unpin", "AIShortcut.LibraryController.RemoveFromAllChats", "menu_clear_history", id) : menuItem("pin", "AIShortcut.LibraryController.AddToAllChats", "menu_add", id),
+               menuItem("edit", "AIShortcut.LibraryController.Edit", "menu_edit", id),
+               menuItem("duplicate", "AIShortcut.LibraryController.Duplicate", "menu_copy", id)]
+            + (savedShortcut(id) != nil ? [aiMenuSep(), aiMenuDanger(l10n("AIShortcut.LibraryController.Delete"), ["delete", id], "menu_delete")] : [])
         ui.menu("shortcutPicked", items)
     }
 }

@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomTelegramAPI
+import PeerDisplayName
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -11,6 +12,8 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
     private let searchCursors = SearchCursorStore()
     public init(engine: TelegramEngine, accountManager: AccountManager<TelegramAccountManagerTypes>, visibility: Signal<LoomTelegramReadVisibility, NoError>) {
         (self.engine, self.accountManager, self.visibility) = (engine, accountManager, visibility)
+        let network = engine.account.network
+        PresenceClock.follow { [weak network] in network?.globalTimeDifference }
     }
     public func start(_ source: TelegramReadSource, arguments: TelegramReadArguments, emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
         let read = MetaDisposable(), gate = TelegramReadVisibilityGate()
@@ -908,9 +911,7 @@ func analyticsSamples(_ messages: [Message], peerId: PeerId) -> [TelegramAnalyti
             if let lastAuthor, lastAuthor.peer === peer { (authorId, authorTitle) = (lastAuthor.id, lastAuthor.title) } else {
                 let id = telegramReadPeerKey(peer.id)
                 authorId = id
-                if let user = peer as? TelegramUser {
-                    if let first = user.firstName, let last = user.lastName { authorTitle = first + " " + last } else { authorTitle = user.firstName ?? user.lastName ?? "" }
-                } else { authorTitle = peer.debugDisplayTitle }
+                authorTitle = PeerDisplayRule.named(peer, phone: false)
                 lastAuthor = (peer, id, authorTitle)
             }
         } else { (authorId, authorTitle) = (nil, "Member") }

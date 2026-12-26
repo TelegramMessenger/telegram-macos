@@ -142,14 +142,7 @@ public struct ChatCompactCallCard {
                                                     title: nil, scheduleTimestamp: nil, subscribedToScheduled: false, recordingStartTimestamp: nil,
                                                     sortAscending: false, defaultParticipantsAreMuted: nil, messagesAreEnabled: nil, isVideoEnabled: false,
                                                     unmutedVideoLimit: 0, isStream: false, isCreator: false, defaultSendAs: context.peerId)
-                    join.set(ChatNavigationHooks.shared.requestConferenceCall(context, initialInfo, .message(id: messageId)).start(next: { result in
-                        switch result {
-                        case let .success(callContext), let .samePeer(callContext):
-                            ChatNavigationHooks.shared.applyGroupCallResult(context.sharedContext, callContext)
-                        case .fail:
-                            LoomAppUI.toast(L.unscoped.unknownError, for: context.window)
-                        }
-                    }))
+                    join.set(ChatNavigationHooks.shared.requestConferenceCall(context, initialInfo, .message(id: messageId)).start())
                 }, error: { error in
                     let text: String
                     switch error {

@@ -1,5 +1,0 @@
-component InlineKeyboard(buttons, titles) {
-    for button in buttons ?? [] key button.i {
-        InlineButton(e: button, t: titles)
-    }
-}

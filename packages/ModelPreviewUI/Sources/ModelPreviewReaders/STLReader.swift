@@ -31,22 +31,11 @@ enum STLReader {
     }
 
     private static func append(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ c: SIMD3<Float>, normal: SIMD3<Float>, to source: inout ModelMeshSource) {
-        let finite = normal.x.isFinite && normal.y.isFinite && normal.z.isFinite && normal != .zero
-        let facet = finite ? normal : ModelMath.direction(cross(b - a, c - a))
-        append(a, to: &source.positions)
-        append(b, to: &source.positions)
-        append(c, to: &source.positions)
-        for _ in 0 ..< 3 { append(facet, to: &source.normals) }
-    }
-
-    private static func append(_ vector: SIMD3<Float>, to values: inout [Float]) {
-        values.append(vector.x)
-        values.append(vector.y)
-        values.append(vector.z)
-    }
-
-    private static func cross(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> SIMD3<Float> {
-        SIMD3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+        let facet = normal.isFinite && normal != .zero ? normal : ModelMath.direction(ModelMath.cross(b - a, c - a))
+        source.positions.append(a)
+        source.positions.append(b)
+        source.positions.append(c)
+        for _ in 0 ..< 3 { source.normals.append(facet) }
     }
 
     private static func readBinary(_ bytes: [UInt8], limits: ModelPreviewLimits, into source: inout ModelMeshSource) throws {

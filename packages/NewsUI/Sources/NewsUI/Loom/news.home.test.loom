@@ -639,3 +639,10 @@ test "formats News fallback dates with MMMdd while preserving explicit time and 
     expect(state("channelList")[1].timeDate == 1763395200)
     expect(state("channelList")[4].time == "pin")
 }
+
+test "search puts a backdrop over the channel list it hides" {
+    set(searchShown: false)
+    expect(!element("searchBackdrop").exists)
+    set(searchShown: true)
+    expect(element("searchBackdrop").frame == element("searchPanel").frame)
+}

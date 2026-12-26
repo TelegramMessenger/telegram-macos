@@ -1,7 +1,0 @@
-component SegmentPicker(titles, selected, overlapping = false, position = nil) {
-    if overlapping {
-        Segments(titles: titles, selected: selected, overlapping: true).onChange { emit("select", newValue) }
-    } else {
-        Segments(titles: titles, selected: selected, position: position).onChange { emit("select", newValue) }
-    }
-}

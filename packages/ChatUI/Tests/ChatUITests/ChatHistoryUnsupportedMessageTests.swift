@@ -72,6 +72,7 @@ extension ChatHistoryMediaModeTests {
                 let item = try XCTUnwrap(ChatCompactUnsupportedItem.make(CGSize(width: width, height: 0), entry: cardEntry(message), interaction: interaction, presentation: theme, channelCommentButton: nil))
                 _ = item.makeSize(width, oldWidth: 0)
                 let measured = item.layout
+                XCTAssertTrue(item.drawnUpdateAction.name == measured.action && item.accessibilityLabel == measured.title && item.accessibilityValue == measured.subtitle)
                 _ = item.makeSize(width, oldWidth: width)
                 XCTAssertTrue(measured === item.layout)
                 let frame = CGRect(x: 0, y: 0, width: width, height: item.height)

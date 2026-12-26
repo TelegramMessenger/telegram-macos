@@ -4,8 +4,6 @@ import InstantPageRendering
 import LoomTelegram
 import TelegramMedia
 import ChatHistoryModel
-import HTMLBubbles
-import HiddenChats
 import HostedRows
 import FeatureNavigation
 import InputDataUI
@@ -14,7 +12,6 @@ import LockdownDialogs
 import LoomCore
 import LoomUI
 import Postbox
-import SceneEffects
 import SwiftSignalKit
 import FoundationUtils
 import TelegramContext
@@ -55,11 +52,12 @@ public enum ChatLoomScreens {
 
     public static func register() {
         installChatCoreHooksIfNeeded()
+        registerInstantPageFormulas()
         AppActions.register(.chatRemoveThreadInteractively) { context, input in
             removeChatInteractively(context: context, peerId: input.0, threadId: input.1, offerDeleteForAll: true)
         }
         AppActions.register(.chatCloseDeletedSavedChat) { context, threadId in
-            closeDeletedSavedChat(context: context, threadId: threadId)
+            SavedChatControllerRegistry.shared.remove(accountId: context.account.id, peerId: context.peerId, threadId: threadId)
         }
         AppActions.register(.chatConfirmDiscardRecording) { context, input in
             func check<C: AccountContextProtocol>(_ ctx: C) -> Bool {
@@ -187,74 +185,12 @@ public enum ChatLoomScreens {
     }
 
     public static func registerEventLogActions() {
-        FeatureHiddenChatsHooks.currentProvider = { account in
-            Self.featureHiddenChatsVisibility(HiddenChatsContext.context(for: account).current)
-        }
-        FeatureHiddenChatsHooks.visibilityProvider = { account in
-            HiddenChatsContext.context(for: account).visibility |> map(Self.featureHiddenChatsVisibility)
-        }
-        FeatureHiddenChatsHooks.strangerPeerTransform = { peer in
-            hiddenChatsStrangerPeer(peer)
-        }
-        FeatureHiddenChatsHooks.releaseFromMainProvider = { account, peerId in
-            HiddenChatsContext.context(for: account).releaseFromMain(peerId)
-        }
-        FeatureHiddenChatsHooks.applyFilter = { visibility, filter in
-            Self.hiddenChatsVisibility(visibility).apply(to: filter)
-        }
-        FeatureHiddenChatsHooks.applyStories = { visibility, stories in
-            Self.hiddenChatsVisibility(visibility).apply(to: stories)
-        }
-        FeatureSceneEffectsHooks.playConfettiProvider = { window, playEffect, stars in
-            PlayConfetti(for: window, playEffect: playEffect, stars: stars)
-        }
         AppActions.register(.chatMakeEventLogHistory()) { context, peer -> ChatEventLogHistoryHandle<LoomScreenConfiguration> in
             let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, isLogInteraction: true)
             interaction.update { $0.updatingHeader { $0.peer = peer } }
             return LoomChatRows(interaction: interaction).eventLog
         }
-        ChatHTMLDemoHooks.install(ChatHTMLDemoHooks(
-            chatIds: {
-                HTMLDemoCatalog.chats.map(\.id)
-            },
-            chatPreview: { id in
-                HTMLDemoCatalog.chat(id).map {
-                    ChatHTMLDemoPreview(id: $0.id, peer: $0.peer, previewText: $0.previewText)
-                }
-            },
-            makeCache: {
-                HTMLDemoChatCache()
-            },
-            makeContents: { cache, id, accountPeerId, accountName, openDemoRival, openExternalLink in
-                guard let chat = HTMLDemoCatalog.chat(id) else {
-                    return nil
-                }
-                let demoCache = (cache as? HTMLDemoChatCache) ?? HTMLDemoChatCache()
-                let contents = demoCache.contents(chat: chat, accountPeerId: accountPeerId, accountName: accountName)
-                contents.openDemoRival = openDemoRival
-                contents.openExternalLink = openExternalLink
-                return contents
-            }
-        ))
     }
-
-    private static func featureHiddenChatsVisibility(_ value: HiddenChatsVisibility) -> FeatureHiddenChatsVisibility {
-        FeatureHiddenChatsVisibility(
-            hiddenPeerIds: value.hiddenPeerIds,
-            privatePeerIds: value.privatePeerIds,
-            addHintDismissed: value.addHintDismissed
-        )
-    }
-
-    private static func hiddenChatsVisibility(_ value: FeatureHiddenChatsVisibility) -> HiddenChatsVisibility {
-        HiddenChatsVisibility(
-            hiddenPeerIds: value.hiddenPeerIds,
-            privatePeerIds: value.privatePeerIds,
-            addHintDismissed: value.addHintDismissed
-        )
-    }
-
-
 }
 
 final class RichTextFormula: LoomBoundLibrary {
@@ -286,21 +222,4 @@ final class ChatPage: LoomBoundLibrary {
         open?(screen)
         open = nil
     }
-}
-
-func openLocationPreview(context: any AccountContextProtocol, map: TelegramMediaMap, peer: Peer?, messageId: MessageId) {
-    var native: [String: Any] = [:]
-    if let peer {
-        native["peer"] = peer
-    }
-    LoomScreens.open(
-        "location.livepreview",
-        context: context,
-        state: [
-            "coordinate": .record(["latitude": .double(map.latitude), "longitude": .double(map.longitude)]),
-            "message": .string("\(messageId.peerId.toInt64())_\(messageId.namespace)_\(messageId.id)"),
-        ],
-        native: native,
-        presentation: .modal
-    )
 }

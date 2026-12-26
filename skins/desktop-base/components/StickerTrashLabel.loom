@@ -1,4 +1,0 @@
-component StickerTrashLabel(label, backingScale) {
-    Text(label).font(size: 15, weight: .semibold).color("white").lineLimit(1)
-        .smoothFonts(backingScale == 1).accessibility(role: "none")
-}

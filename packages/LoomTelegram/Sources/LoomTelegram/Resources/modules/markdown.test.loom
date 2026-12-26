@@ -17,10 +17,28 @@ test "Links take the link style and the prefixed target" {
     expect(spans("Read [terms](tos)", ["link": ["color": "accent"], "linkPrefix": "md:"]) == [["text": "Read "], ["color": "accent", "link": "md:tos", "text": "terms"]])
     expect(spans("[a\\]b](x\\)y)", [:]) == [["color": "link", "link": "x)y", "text": "a]b"]])
     expect(spans("[no target]", [:]) == [["text": "[no target]"]])
+    expect(spans("[", [:]) == [["text": "["]] && spans("a [", [:]) == [["text": "a ["]] && spans("[a](b)[", [:]) == [["color": "link", "link": "b", "text": "a"], ["text": "["]])
     expect(spans("a [b] [c](d)", [:]) == [["text": "a [b] "], ["color": "link", "link": "d", "text": "c"]])
 }
 
 test "Bold and links combine and plain text drops the markers" {
     expect(spans("**[a](b)**", [:]) == [["weight": "semibold", "color": "link", "link": "b", "text": "a"]])
     expect(plain("You get **80%**. [Change >](fee)") == "You get 80%. Change >")
+}
+
+test "Ready runs become bold across their borders and keep their own fields" {
+    expect(bold([["text": "a **b "], ["text": "😀", "emoji": "1"], ["text": " c** d"]], [:]) == [["text": "a "], ["weight": "semibold", "text": "b "],
+        ["weight": "semibold", "emoji": "1", "text": "😀"], ["weight": "semibold", "text": " c"], ["text": " d"]])
+    expect(bold([["text": "**", "emoji": "1"], ["text": "😀", "emoji": "2"], ["text": "😀", "emoji": "2"]], [:])
+        == [["text": "**", "emoji": "1"], ["text": "😀", "emoji": "2"], ["text": "😀", "emoji": "2"]])
+    expect(bold([["text": "[a](b) **c**", "style": "body"]], ["base": ["strong": false], "bold": ["strong": true]])
+        == [["text": "[a](b) ", "style": "body", "strong": false], ["text": "c", "style": "body", "strong": true]])
+}
+
+test "Neighbouring links to one target are one span and an empty label is left out" {
+    expect(spans("[one](a)[two](a)", [:]) == [["color": "link", "link": "a", "text": "onetwo"]])
+    expect(spans("[one](a)[two](b)", [:]) == [["color": "link", "link": "a", "text": "one"], ["color": "link", "link": "b", "text": "two"]])
+    expect(spans("before [](a) after", [:]) == [["text": "before  after"]])
+    expect(spans("Tap [Cancel]() now", [:]) == [["text": "Tap "], ["color": "link", "link": "", "text": "Cancel"], ["text": " now"]])
+    expect(spans("before [not] here [ok](a)", ["link": ["size": 14]]) == [["text": "before [not] here "], ["size": 14, "link": "a", "text": "ok"]])
 }

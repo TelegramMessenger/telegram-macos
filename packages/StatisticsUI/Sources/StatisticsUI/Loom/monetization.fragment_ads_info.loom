@@ -9,63 +9,14 @@ requires account
 
 import navigate
 import ui
+import markdown from "telegram:markdown"
 
 state searchAd = false
 state hasAdMenu = false
 
 on primary() { ui.done() }
 
-func findUnescaped(s, ch, from) {
-    let n = count(s)
-    let offset = from >= n ? -1 : findIndex(range(n - from), k =>
-        substring(s, from + k, from + k + 1) == ch && (from + k == 0 || substring(s, from + k - 1, from + k) != "\\"))
-    return offset < 0 ? -1 : from + offset
-}
-
-func unescapeStep(acc, ch) = acc.esc
-    ? ["out": acc.out + ch, "esc": false]
-    : ch == "\\" ? ["out": acc.out, "esc": true] : ["out": acc.out + ch, "esc": false]
-
-func unescapeMarkdown(s) = reduce(range(count(s)), ["out": "", "esc": false], (acc, i) => unescapeStep(acc, substring(s, i, i + 1))).out
-
-func appendAdRun(runs, run) {
-    let text = replace(run.text, "**", "")
-    let n = count(runs)
-    let prev = n > 0 ? runs[n - 1] : nil
-    let item = run.link == nil ? ["text": text] : ["text": text, "link": run.link]
-    return text == "" ? runs
-        : prev != nil && prev.link == run.link
-            ? slice(runs, 0, n - 1) + [run.link == nil ? ["text": prev.text + text] : ["text": prev.text + text, "link": run.link]]
-            : runs + [item]
-}
-
-func parseAdLink(s, i) {
-    let close = findUnescaped(s, "]", i + 1)
-    let paren = close >= 0 && substring(s, close + 1, close + 2) == "(" ? findUnescaped(s, ")", close + 2) : -1
-    return paren < 0 ? nil : [
-        "text": unescapeMarkdown(substring(s, i + 1, close)),
-        "link": unescapeMarkdown(substring(s, close + 2, paren)),
-        "end": paren + 1
-    ]
-}
-
-func adInfoStep(s, acc, i) {
-    let link = i >= acc.skip && substring(s, i, i + 1) == "[" ? parseAdLink(s, i) : nil
-    return link == nil ? acc : [
-        "runs": appendAdRun(appendAdRun(acc.runs, ["text": substring(s, acc.start, i)]), ["text": link.text, "link": link.link]),
-        "start": link.end,
-        "skip": link.end
-    ]
-}
-
-func parseAdInfoRuns(s) {
-    let n = count(s)
-    let state = reduce(range(n), ["runs": [], "start": 0, "skip": 0], (acc, i) => adInfoStep(s, acc, i))
-    return appendAdRun(state.runs, ["text": substring(s, state.start, n)])
-}
-
-func adInfoSpans(runs) = runs == nil ? nil : map(runs, run =>
-    run.link == nil ? run.text : ["text": run.text, "link": run.link, "size": 14, "weight": "medium"])
+func adInfoSpans() = markdown.spans(l10n("Fragment.AdsInfo.Block.Text"), ["bold": [:], "link": ["size": 14, "weight": "medium"]])
 
 func privacyOption() = ["image": "icon.fragmentAdsLock", "title": l10n("Fragment.AdsInfo.Option1.Title"), "text": l10n("Fragment.AdsInfo.Option1.Info")]
 func revenueOption() = ["image": "icon.fragmentAdsRevenue", "title": l10n("Fragment.AdsInfo.Option2.Title"), "text": l10n("Fragment.AdsInfo.Option2.Info", "%")]
@@ -96,7 +47,7 @@ InfoSheet(card: true, bottom: 10, blocks: [
         } else {
             Surface(role: .page, shape: .button) { VStack(spacing: 10, alignment: .center) {
                 TintedLabel(text: l10n("Fragment.AdsInfo.Block.Title"), font: "title2", weight: "medium").textAlign(.center).padding(bottom: 1)
-                TintedRichLabel(spans: adInfoSpans(parseAdInfoRuns(l10n("Fragment.AdsInfo.Block.Text"))), font: "body").textAlign(.center).padding(bottom: 1).id("learn-more")
+                TintedRichLabel(spans: adInfoSpans(), font: "body").textAlign(.center).padding(bottom: 1).id("learn-more")
                     .onLink { navigate.link(url) }
             }.padding(h: pageInset, v: 10).fillWidth() }.fillWidth().margin(h: pageInset).pixelCenter("round").id("info-block")
         }

@@ -147,3 +147,22 @@ test "searching for a new target requires confirmation before reassignment" {
     expectCall("ui.ask", count: 1)
     expectCall("payments.assignUsername", count: 0)
 }
+
+test "a person who can receive GRAM has the mark and the spoken word of the account" {
+    expect(recipientMark(["id": "5", "title": "Erin", "scam": true]).badge == "icon.peerScam")
+    expect(recipientMark(["id": "5", "title": "Erin", "scam": true]).trust == "Scam")
+    expect(recipientMark(["id": "6", "title": "Fred", "fake": true, "emojiStatus": true]).badge == "icon.peerFake")
+    expect(recipientMark(["id": "6", "title": "Fred", "fake": true, "emojiStatus": true]).mark == "")
+    expect(recipientMark(["id": "7", "title": "Gwen", "verified": true, "emojiStatus": true]).mark == "peerStatus:7")
+    expect(recipientMark(["id": "7", "title": "Gwen", "verified": true, "emojiStatus": true]).markWidth == 34)
+    expect(recipientMark(["id": "8", "title": "Hugo", "verificationIcon": true]).leftMark == "peerStatus:8:left")
+    expect(recipientMark(["id": "9", "title": "Ivan"]).badge == "" && recipientMark(["id": "9", "title": "Ivan"]).trust == "")
+}
+
+test "a pasted link searches for the person in it, a domain stays a domain" {
+    handle("input", args: ["address", "https://t.me/ada"])
+    expect(address == "https://t.me/ada" && query == "@ada")
+    expectCall("payments.searchRecipients", args: ["@ada"], count: 1)
+    handle("input", args: ["address", "ada.t.me"])
+    expectCall("payments.searchRecipients", args: ["ada.t.me"], count: 1)
+}

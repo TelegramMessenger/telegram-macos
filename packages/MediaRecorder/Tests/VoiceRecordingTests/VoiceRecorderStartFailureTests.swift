@@ -8,16 +8,16 @@ final class VoiceRecorderStartFailureTests: VoiceRecordingTestCase {
         VoiceRecorder(path: path("voice"), queue: .main, codec: codec, devices: devices, reportLevel: { self.levels.append($0) }, reportState: { self.states.append($0) })
     }
 
-    func testAMissingMicrophoneReportsPausedInsteadOfRecording() {
+    func testAMissingMicrophoneIsNamedInsteadOfRecording() {
         recorder(HeadlessCaptureDevices()).start()
-        XCTAssertEqual(states, [.paused(duration: 0)])
+        XCTAssertEqual(states, [.interrupted(.microphone, duration: 0)])
     }
 
-    func testADeniedPermissionReportsPausedInsteadOfRecording() {
+    func testADeniedPermissionIsNamedInsteadOfRecording() {
         let devices = HeadlessCaptureDevices(microphones: [HeadlessMicrophoneInput(uniqueID: "a")])
         devices.isMicrophoneDenied = true
         recorder(devices).start()
-        XCTAssertEqual(states, [.paused(duration: 0)])
+        XCTAssertEqual(states, [.interrupted(.microphoneDenied, duration: 0)])
     }
 
     func testSoundThatArrivesWhilePausedIsDropped() {

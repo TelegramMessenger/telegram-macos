@@ -83,6 +83,7 @@ let package = portableOnly && !hasEngine ? Package(name: "NewsUI", platforms: [.
             dependencies: [
                 "NewsUI",
                 "NewsRules",
+                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCompiler", package: "Loom"),

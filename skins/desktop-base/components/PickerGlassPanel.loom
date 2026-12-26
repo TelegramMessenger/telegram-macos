@@ -1,6 +1,0 @@
-component PickerGlassPanel(kind = "picker", legacy = false) {
-    let radius = kind == "sidebar" ? (legacy ? 8 : 20) : 18
-    ZStack {
-        ZStack { content }.fillWidth().fillHeight().cornerRadius(radius, curve: "continuous").clip()
-    }.glass(radius: radius, tint: kind == "sidebar" ? "background" : "card", tintAlpha: 0.55, shadow: kind == "sidebar", border: true)
-}

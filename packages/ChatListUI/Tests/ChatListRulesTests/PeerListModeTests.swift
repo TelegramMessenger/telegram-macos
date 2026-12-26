@@ -18,4 +18,19 @@ final class PeerListModeTests: XCTestCase {
             XCTAssertEqual(mode.isFullForum, full)
         }
     }
+
+    func testAListThatLosesItsForumDrawsAgainAndOnlyTheForumPageLeaves() {
+        let id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9))
+        let cases: [(PeerListMode, Bool, Bool, Bool, Bool)] = [
+            (.plain, false, false, true, false), (.folder(.archive), false, false, true, false),
+            (.plain, true, false, true, false), (.plain, true, true, true, false),
+            (.forum(id, false, false), false, false, false, true), (.forum(id, false, false), true, false, true, false),
+            (.forum(id, false, false), true, true, true, true)
+        ]
+        for (mode, hasForum, asTabs, draws, leaves) in cases {
+            var left = false
+            XCTAssertEqual(mode.drawsForumChange(hasForum: hasForum, asTabs: asTabs, leave: { left = true }), draws)
+            XCTAssertEqual(left, leaves)
+        }
+    }
 }

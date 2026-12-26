@@ -22,11 +22,11 @@ public enum DocumentImportRequest {
 
     public func encode() -> Data? {
         guard isValid else { return nil }
-        var writer = DocumentWireWriter(data: Self.magic)
+        var writer = DocumentWireWriter(magic: Self.magic)
         switch self {
         case let .text(data, format, lockdown):
             writer.integer(Int(format.rawValue))
-            writer.integer(lockdown == nil ? 0 : 1)
+            writer.bool(lockdown != nil)
             if let lockdown {
                 writer.string(lockdown.imageWithAlt)
                 writer.string(lockdown.image)
@@ -41,21 +41,19 @@ public enum DocumentImportRequest {
     }
 
     public init?(_ data: Data) {
-        guard data.count <= Self.maximumBytes, data.starts(with: Self.magic) else { return nil }
-        do {
-            var reader = DocumentWireReader(data: data)
+        guard let decoded = DocumentWireReader.decode(data, magic: Self.magic, limit: Self.maximumBytes, { reader -> Self? in
             let kind = try reader.integer()
+            let request: Self
             if kind == Self.contactKind {
-                self = .contact(try reader.content(limit: DocumentLimits.maximumContactBytes))
+                request = .contact(try reader.content(limit: DocumentLimits.maximumContactBytes))
             } else {
                 guard let format = Int32(exactly: kind).flatMap(DocumentTextFormat.init(rawValue:)) else { throw DocumentWireError.invalid }
-                let hasLockdown = try reader.integer()
-                guard hasLockdown <= 1 else { throw DocumentWireError.invalid }
-                let lockdown = hasLockdown == 1 ? DocumentMarkdownLockdown(imageWithAlt: try reader.string(limit: Self.maximumLabelBytes), image: try reader.string(limit: Self.maximumLabelBytes)) : nil
-                self = .text(try reader.content(limit: format.maximumBytes), format, lockdown)
+                let lockdown = try reader.bool() ? DocumentMarkdownLockdown(imageWithAlt: try reader.string(limit: Self.maximumLabelBytes), image: try reader.string(limit: Self.maximumLabelBytes)) : nil
+                request = .text(try reader.content(limit: format.maximumBytes), format, lockdown)
             }
-            guard reader.offset == data.count, isValid else { throw DocumentWireError.invalid }
-        } catch { return nil }
+            return request.isValid ? request : nil
+        }) else { return nil }
+        self = decoded
     }
 }
 

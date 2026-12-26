@@ -1,3 +1,0 @@
-component CallToolButton(kind) {
-    Button { CallGlyph(kind: kind) }.pressScale(1.03).pressOpacity(1)
-}

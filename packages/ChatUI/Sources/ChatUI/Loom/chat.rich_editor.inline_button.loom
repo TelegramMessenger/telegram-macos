@@ -11,6 +11,7 @@ requires account
 import peers
 import app
 import ui
+import people from "telegram:people"
 
 state label = ""
 state actionKind = "url"
@@ -29,7 +30,7 @@ func actionTitleKey() = actionKind == "url" ? "RichTextEditor.WindowController.A
 func displayProfileName() {
     if pickedProfileName != "" { return pickedProfileName }
     if profile == nil || profile.id != profileId { return "" }
-    return profile.deleted ? l10n("Peer.DeletedUser") : (profile.title != "" ? profile.title : (profile.phone != "" ? profile.phone : " "))
+    return people.readyTitle(profile)
 }
 
 on appear() {
@@ -65,16 +66,10 @@ on actionPicked(choice) {
     }
 }
 
-func pickerName(user) {
-    let name = (user.firstName ?? "") + (user.firstName != nil && user.lastName != nil ? " " : "") + (user.lastName ?? "")
-    return user.anonymous ? l10n("ChatList.AuthorHidden") : user.firstName == nil && user.lastName == nil ? l10n("Peer.DeletedUser") :
-        name != "" ? name : (user.phone ?? "") != "" ? user.phone : " "
-}
-
 on userPicked(id, peer, version) {
     if version == pickVersion && actionKind == "userProfile" && peer.user != nil && id != "" {
         profileId = id
-        pickedProfileName = pickerName(peer.user)
+        pickedProfileName = people.longName(peer.user)
     }
 }
 

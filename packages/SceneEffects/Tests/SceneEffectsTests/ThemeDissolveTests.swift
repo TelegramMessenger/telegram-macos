@@ -1,4 +1,7 @@
+import LoomNavigation
+import LoomSignalBridge
 import LoomUI
+import PlatformServices
 import XCTest
 @testable import SceneEffects
 
@@ -60,4 +63,82 @@ final class ThemeDissolveTests: XCTestCase {
         XCTAssertNil(interrupted.host.layer.superlayer)
         XCTAssertFalse(ThemeDissolve.cancel(in: window))
     }
+
+    #if !canImport(AppKit)
+    private func shownWindow() throws -> (window: PortableWindow, view: LoomHostView) {
+        let (window, view) = try dissolveWindow(size: CGSize(width: 64, height: 48))
+        addTeardownBlock { ThemeDissolve.cancel(in: window) }
+        view.background = PlatformColor(0xff0000).cgColor
+        window.makeKeyAndOrderFront(nil)
+        return (window, view)
+    }
+
+    private func wait(_ seconds: Double, until isDone: () -> Bool = { false }) {
+        let limit = Date(timeIntervalSinceNow: seconds)
+        while !isDone(), Date() < limit {
+            LoomHostMotion.advance(to: LoomHostMotion.now())
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+        }
+    }
+
+    func testOnlyAnAnimatedChangeOfAShownWindowDissolvesAndTheNextOneEndsIt() throws {
+        let (window, view) = try shownWindow()
+        func prepare(animated: Bool = true) -> (() -> Void)? { ThemeDissolve.prepare(in: window, animated: animated, intoDark: true, bubbled: nil) }
+        XCTAssertNil(prepare(animated: false))
+        window.orderOut(nil)
+        XCTAssertNil(prepare())
+        window.makeKeyAndOrderFront(nil)
+        let reveal = try XCTUnwrap(prepare())
+        XCTAssertTrue(view.layer?.sublayers?.isEmpty ?? true)
+        reveal()
+        XCTAssertEqual(view.layer?.sublayers?.count, 1)
+        XCTAssertTrue(view.subviews.isEmpty)
+        XCTAssertNil(prepare())
+        XCTAssertTrue(view.layer?.sublayers?.isEmpty ?? true)
+        XCTAssertNotNil(prepare())
+    }
+
+    func testWithoutTheEffectTheOldColorsFadeOverTheWindow() throws {
+        let (window, view) = try shownWindow()
+        LoomView.makeSurface = nil
+        try XCTUnwrap(ThemeDissolve.prepare(in: window, animated: true, intoDark: true, bubbled: nil))()
+        let cover = try XCTUnwrap(view.subviews.last)
+        XCTAssertEqual(cover.frame, view.bounds)
+        XCTAssertNotNil(cover.layer?.contents)
+        XCTAssertFalse(ThemeDissolve.cancel(in: window))
+        wait(3) { view.subviews.isEmpty }
+        XCTAssertTrue(view.subviews.isEmpty)
+    }
+
+    func testTheSignInScreenStaysOverTheWindowUntilTheAccountIsShown() throws {
+        let (window, view) = try shownWindow(), dissolve = SignInDissolve()
+        dissolve.accountShown()
+        dissolve.begin(in: window, showsAccount: false)
+        wait(0.3)
+        XCTAssertEqual(view.layer?.sublayers?.count, 1)
+        XCTAssertFalse(ThemeDissolve.cancel(in: window))
+        dissolve.accountShown()
+        wait(0.3)
+        XCTAssertTrue(ThemeDissolve.cancel(in: window))
+        XCTAssertTrue(view.layer?.sublayers?.isEmpty ?? true)
+        dissolve.begin(in: window, showsAccount: true)
+        wait(0.3)
+        XCTAssertTrue(ThemeDissolve.cancel(in: window))
+        dissolve.begin(in: window, showsAccount: false)
+        dissolve.begin(in: window, showsAccount: false)
+        XCTAssertTrue(ThemeDissolve.cancel(in: window))
+        XCTAssertEqual(view.layer?.sublayers?.count, 1)
+    }
+
+    func testTheSignInScreenLeavesAfterFourSecondsWithoutAnAccount() throws {
+        let (window, view) = try shownWindow(), dissolve = SignInDissolve()
+        dissolve.begin(in: window, showsAccount: false)
+        wait(3.5)
+        XCTAssertFalse(ThemeDissolve.cancel(in: window))
+        XCTAssertEqual(view.layer?.sublayers?.count, 1)
+        wait(1)
+        XCTAssertTrue(ThemeDissolve.cancel(in: window))
+        XCTAssertTrue(view.layer?.sublayers?.isEmpty ?? true)
+    }
+    #endif
 }

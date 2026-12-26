@@ -1,6 +1,8 @@
 import json
 import os
 import runpy
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -305,6 +307,59 @@ class CompiledTests(unittest.TestCase):
             self.assertEqual(list((folder / "bundle").glob("*.compiled")), [])
             self.assertFalse(log.exists())
             self.assertTrue(any("out of date" in line for line in lines), lines)
+
+
+class LoomOutputTests(unittest.TestCase):
+    def test_utf8_loom_output_is_read_under_a_windows_code_page(self):
+        message = "theme key \u201caccent\u201d is unknown"
+        report = json.dumps({"passed": False, "failures": [message]}, ensure_ascii=False)
+        script = f"import sys; sys.stdout.buffer.write({report.encode()!r}); sys.exit(1)"
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            (folder / "skin.json").write_text("{}")
+            replaced = {"loom_command": lambda *_: [sys.executable, "-c", script], "official_folders": lambda: [], "app_build": lambda: "1"}
+            with patch.dict(packer["validate"].__globals__, replaced), patch("subprocess._text_encoding", lambda: "cp1252"):
+                refused = packer["validate"]([folder])
+                failed = packer["test_contracts"]()
+        self.assertIn(message, refused[0])
+        self.assertIn(message, failed[0])
+
+    def run_piped_to_a_windows_code_page(self, tool, *arguments):
+        child = f"""import runpy, subprocess, sys, time
+run = subprocess.run
+subprocess.run = lambda command, **options: run([sys.executable, "-c", {tool!r}, *command], **options)
+def stop(_):
+    raise KeyboardInterrupt
+time.sleep = stop
+sys.argv = ["pack.py", *sys.argv[1:]]
+runpy.run_path({str(REPO_ROOT / "skins/pack.py")!r}, run_name="__main__")
+"""
+        environment = dict(os.environ, PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
+        return subprocess.run([sys.executable, "-B", "-c", child, *map(str, arguments)], env=environment, capture_output=True)
+
+    def test_loom_warnings_a_pipe_cannot_encode_are_escaped(self):
+        failing_path = 'import sys; sys.stderr.buffer.write("no \\u2192 tool".encode()); sys.exit(1)'
+        failing_skin = """import sys
+if "--print-bin-path" in sys.argv:
+    print(sys.executable)
+else:
+    sys.stdout.buffer.write("no \\u2192 skin".encode())
+    sys.exit(1)
+"""
+        for tool, warning in ((failing_path, b"no \\u2192 tool"), (failing_skin, b"no \\u2192 skin")):
+            with self.subTest(warning=warning), tempfile.TemporaryDirectory() as root:
+                result = self.run_piped_to_a_windows_code_page(tool, "--official", "--output", Path(root) / "out", "--compiled", Path(root) / "cache")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(warning, result.stdout)
+
+    def test_watch_errors_a_pipe_cannot_encode_are_escaped(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            (folder / "manifest.json").write_text("{}")
+            (folder / "palette.json").write_text(json.dumps({"loom": {"a\u2192b": 1}}))
+            result = self.run_piped_to_a_windows_code_page("", folder, "--watch", "--output", folder / "out.tgskin")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(b"loom.a\\u2192b needs day and night values", result.stdout)
 
 
 class LoomCommandTests(unittest.TestCase):

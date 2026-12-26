@@ -41,17 +41,7 @@ public struct AdditionalSettings: Codable, Equatable {
 }
 
 public func updateAdditionalSettingsInteractively(accountManager: AccountManager<TelegramAccountManagerTypes>, _ f: @escaping (AdditionalSettings) -> AdditionalSettings) -> Signal<Void, NoError> {
-    return accountManager.transaction { transaction -> Void in
-        transaction.updateSharedData(ApplicationSharedPreferencesKeys.additionalSettings, { entry in
-            let currentSettings: AdditionalSettings
-            if let entry = entry?.get(AdditionalSettings.self) {
-                currentSettings = entry
-            } else {
-                currentSettings = AdditionalSettings.defaultSettings
-            }
-            return PreferencesEntry(f(currentSettings))
-        })
-    }
+    return accountManager.updateSetting(ApplicationSharedPreferencesKeys.additionalSettings, default: .defaultSettings, f)
 }
 
 public func additionalSettings(accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<AdditionalSettings, NoError> {

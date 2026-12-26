@@ -3,7 +3,8 @@ meta analytics = "settings.devices"
 meta commandBackKeyPassThrough = true
 
 import shared from "./sessions.shared.loom"
-import "./settings.date-format.loom"
+import dates from "telegram:dates"
+import removals from "telegram:removals"
 import app
 import sessions
 import session
@@ -13,14 +14,9 @@ import ui
 state focus = ""
 state now = 0 from time.now(60000)
 state busy = ""
-state revokeId = ""
 let groupedDevices = accountInfoLayout == 1
 state data = ["loading": true, "sessions": [], "deviceModel": nil, "ttlDays": 0, "monochrome": false] from sessions.list()
-state titleTarget = nil
-state titleDisplayed = nil
-state titleFrom = ""
-state titleStep = 0
-state titleSeed = 0
+state titleState = shared.emptyTitleScramble
 state titleTimer = nil
 
 func isLoaded() = !(isEmpty(data.sessions) && data.loading)
@@ -42,40 +38,21 @@ func ttlText(days) =
 
 on appear() { if focus != "" { ui.reveal(focus) } }
 
+func stopTitleTimer() { if titleTimer != nil { titleTimer.cancel(); titleTimer = nil } }
+
+func applyTitleTarget(next) {
+    let update = shared.titleScrambleUpdate(titleState, next)
+    if update != nil {
+        stopTitleTimer()
+        titleState = update.state
+        if update.animate { titleTimer = every(0.033) { let tick = shared.stepTitleScramble(titleState); titleState = tick.state; if tick.done { stopTitleTimer() } } }
+    }
+}
+
 on change(name) {
     if name == "data" {
         let cur = currentSession()
-        if cur == nil {
-            if titleTimer != nil { titleTimer.cancel(); titleTimer = nil }
-            titleTarget = nil
-            titleDisplayed = nil
-        } else {
-            let next = currentTitle(cur)
-            if next != titleTarget {
-                let prev = titleDisplayed
-                titleTarget = next
-                if prev == nil || next == "" {
-                    if titleTimer != nil { titleTimer.cancel(); titleTimer = nil }
-                    titleDisplayed = next
-                } else {
-                    if titleTimer != nil { titleTimer.cancel() }
-                    titleFrom = prev
-                    titleStep = 0
-                    titleSeed += 1
-                    titleDisplayed = shared.scrambleText(prev, next, 0, titleSeed)
-                    titleTimer = every(0.033) {
-                        titleStep += 1
-                        let progress = min(1, titleStep / 18)
-                        if progress >= 1 {
-                            if titleTimer != nil { titleTimer.cancel(); titleTimer = nil }
-                            titleDisplayed = titleTarget
-                        } else {
-                            titleDisplayed = shared.scrambleText(titleFrom, titleTarget, progress, titleSeed + titleStep)
-                        }
-                    }
-                }
-            }
-        }
+        applyTitleTarget(cur == nil ? nil : currentTitle(cur))
     }
 }
 
@@ -88,20 +65,17 @@ on preview(id) {
 
 on revoke(id) {
     if groupedDevices && busy == "" && any(data.sessions, s => !s.current && s.id == id) {
-        revokeId = id
-        ui.confirm("revokeConfirmed", nil, l10n("RecentSessions.Confirm.Revoke"), l10n("SessionPreview.TerminateSession"), false, l10n("Alert.Cancel"))
+        let answer = await ui.ask(removals.session())
+        if answer.ok { emit("terminate", id) }
     }
 }
-on revokeConfirmed() {
-    let id = revokeId
-    revokeId = ""
-    if busy == "" && id != "" && any(data.sessions, s => !s.current && s.id == id) {
+on terminate(id) {
+    if busy == "" && any(data.sessions, s => !s.current && s.id == id) {
         busy = "revoke." + id
         try {
             await session.terminate(id)
         } catch err {
-            if err == "freshReset" { ui.info(l10n("RecentSessions.Error.FreshReset")) }
-            if err == "error" { ui.info(l10n("UnknownError")) }
+            if shared.sessionErrorKey(err) != "" { ui.info(l10n(shared.sessionErrorKey(err))) }
         }
         busy = ""
     }
@@ -132,8 +106,7 @@ on terminateOthersConfirmed() {
         try {
             await sessions.terminateOthers()
         } catch err {
-            if err == "freshReset" { ui.info(l10n("RecentSessions.Error.FreshReset")) }
-            if err == "error" { ui.info(l10n("UnknownError")) }
+            if shared.sessionErrorKey(err) != "" { ui.info(l10n(shared.sessionErrorKey(err))) }
         }
         busy = ""
     }
@@ -141,11 +114,11 @@ on terminateOthersConfirmed() {
 
 component SessionRow(s) {
     let title = s.current ? currentTitle(s) : s.deviceModel
-    let shownTitle = s.current ? (titleDisplayed ?? title) : title
+    let shownTitle = s.current ? (titleState.displayed ?? title) : title
     let app = shared.formatApp(s.appName, s.appVersion, s.platform, s.systemVersion)
     let location = shared.formatLocation(s.ip, s.country)
     let mark = s.simBindPrimary == true ? l10n("SimBinding.SessionMark") : ""
-    let date = s.current ? l10n("Peer.Status.online") : messageListDate(s.activityDate, now, nil, nil)
+    let date = s.current ? l10n("Peer.Status.online") : dates.messageListDateIn(s.activityDate, now, nil, nil)
     if groupedDevices {
         let info = shared.joined(s.appName, s.appVersion)
         let place = trim(s.country) == "" ? trim(s.ip) : trim(s.country)

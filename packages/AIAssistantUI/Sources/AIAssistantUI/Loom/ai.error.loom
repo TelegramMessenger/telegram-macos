@@ -16,3 +16,9 @@ func assistantErrorText(error) =
     error.kind == "unavailable" ? l10n("AIAssistant.ChatContents.DictatorUnavailable")
     : error.kind == "agent" ? agentMessageText(error.message)
     : clientErrorText(error)
+
+func localAgentErrorText(failure) =
+    failure.kind == "unavailable" ? l10n("AIAssistant.ChatContents.DictatorUnavailable")
+    : failure.kind == "stopped" ? l10n("LocalAgent.Client.Stopped")
+    : failure.kind == "transport" ? l10n("LocalAgent.Client.CouldNotReachTheLocalAgent", failure.message)
+    : agentMessageText(failure.message)

@@ -1,5 +1,0 @@
-component PluginSendButton(size = 32) {
-    Button {
-        Text("↑").font(size: size - 14, weight: .bold).color("#FFFFFF").offset(x: 0, y: -1).accessibility(role: "none")
-    }.frame(width: size, height: size).background(.accent).cornerRadius(size / 2).clip()
-}

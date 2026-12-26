@@ -117,29 +117,18 @@ ZStack {
     } else {
         Surface(role: "chatBackground").id("background").fillWidth().fillHeight().accessibility(role: "none")
     }
-    if lock.recovery == nil {
-        VStack(spacing: 0, alignment: .center) {
-            Spacer()
-            if lock.touchId {
-                Spacer().frame(height: 86)
-            }
+    VStack(spacing: 0, alignment: .center) {
+        Spacer()
+        if lock.recovery == nil {
+            if lock.touchId { Spacer().frame(height: 86) }
             PasscodeEntry(verifying: lock.verifying)
-            if lock.touchId {
-                TouchIdBlock()
-            }
-            Spacer()
-            if showsLogout(lock.coldStart, lock.recovery) {
-                LogoutLink(bubbled: look.bubbled, serviceLink: usesServiceLinkStyle(look))
-            }
-        }.fillWidth().fillHeight()
-    } else {
-        VStack(spacing: 0, alignment: .center) {
-            Spacer()
+            if lock.touchId { TouchIdBlock() }
+        } else {
             RecoveryPanel(text: recoveryText(lock.recovery, lock.coldStart), retry: retryTitle(lock.coldStart, lock.recovery, lock.canRetry), actions: recoveryActions(lock.coldStart, lock.recovery))
-            Spacer()
-            if showsLogout(lock.coldStart, lock.recovery) {
-                LogoutLink(bubbled: look.bubbled, serviceLink: usesServiceLinkStyle(look))
-            }
-        }.fillWidth().fillHeight()
-    }
+        }
+        Spacer()
+        if showsLogout(lock.coldStart, lock.recovery) {
+            LogoutLink(bubbled: look.bubbled, serviceLink: usesServiceLinkStyle(look))
+        }
+    }.fillWidth().fillHeight()
 }.fillWidth().fillHeight()

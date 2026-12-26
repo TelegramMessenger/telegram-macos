@@ -1,0 +1,4 @@
+test "the file size is written as the region writes it" {
+    set(title: "Duck", bytes: 5000000)
+    expect(contains(element("info").text, "4" + substring(formatUnits(15, 1), 1, 2) + "8 MB"))
+}

@@ -1,4 +1,5 @@
 import Foundation
+import ChatModeTypes
 import PlatformServices
 import SwiftSignalKit
 import Postbox
@@ -108,28 +109,28 @@ func walletSendPeerPublicKey(address: String, peerAddress: String, publicKey: Da
 }
 
 @available(macOS 10.15, *)
-func walletOpenRecipientChat(environment: WalletUIEnvironment, window: PlatformWindow, peerId: PeerId) -> () -> Void {
+func walletOpenRecipientChat(context: any AccountContextProtocol, window: PlatformWindow, peerId: PeerId) -> () -> Void {
     return {
         LoomModals.closeAll(in: window)
-        environment.openChat(peerId)
+        context.pushChat(peerId)
     }
 }
 
 @available(macOS 10.15, *)
-func showWalletSendMoney(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, peer: Peer) {
-    showWalletSendMoney(context: context, environment: environment, walletContext: walletContext, peer: peer, analyticsContext: Analytics.shared.unresolvedContext())
+func showWalletSendMoney(context: any AccountContextProtocol, walletContext: WalletContext, peer: Peer) {
+    showWalletSendMoney(context: context, walletContext: walletContext, peer: peer, analyticsContext: Analytics.shared.unresolvedContext())
 }
 
 @available(macOS 10.15, *)
-public func showWalletSendMoney(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, peer: Peer, analyticsContext: AnalyticsContext) {
+public func showWalletSendMoney(context: any AccountContextProtocol, walletContext: WalletContext, peer: Peer, analyticsContext: AnalyticsContext) {
     let analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: peer.id, inherited: analyticsContext)
     let presentation = analyticsContext.beginPresentation()
-    let completed = walletOpenRecipientChat(environment: environment, window: context.window, peerId: peer.id)
+    let completed = walletOpenRecipientChat(context: context, window: context.window, peerId: peer.id)
     let success = {
         let presentation = analyticsContext.beginPresentation()
         withExtendedLifetime(presentation) { completed() }
     }
-    guard let controller = LoomScreens.modal("wallet.send", context: context, native: ["wallet": walletContext, "environment": environment, "peer": peer, "completed": success]) else {
+    guard let controller = LoomScreens.modal("wallet.send", context: context, native: ["wallet": walletContext, "peer": peer, "completed": success]) else {
         presentation.end()
         return
     }
@@ -138,40 +139,40 @@ public func showWalletSendMoney(context: any AccountContextProtocol, environment
 }
 
 @available(macOS 10.15, *)
-func submitWalletTransferDetached(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, prepared: WalletContext.PreparedTransfer, window: PlatformWindow, recipientName: String?, recipientPeerId: PeerId? = nil, session: PasscodeSession? = nil, showTransferSuccess: Bool = true, submitted: @escaping () -> Void = {}, failed: @escaping () -> Void = {}) {
-    submitWalletTransferDetached(context: context, environment: environment, walletContext: walletContext, prepared: prepared, window: window, recipientName: recipientName, recipientPeerId: recipientPeerId, session: session, showTransferSuccess: showTransferSuccess, submitted: submitted, failed: failed, analyticsContext: Analytics.shared.unresolvedContext())
+func submitWalletTransferDetached(context: any AccountContextProtocol, walletContext: WalletContext, prepared: WalletContext.PreparedTransfer, window: PlatformWindow, recipientName: String?, recipientPeerId: PeerId? = nil, session: PasscodeSession? = nil, showTransferSuccess: Bool = true, submitted: @escaping () -> Void = {}, failed: @escaping () -> Void = {}) {
+    submitWalletTransferDetached(context: context, walletContext: walletContext, prepared: prepared, window: window, recipientName: recipientName, recipientPeerId: recipientPeerId, session: session, showTransferSuccess: showTransferSuccess, submitted: submitted, failed: failed, analyticsContext: Analytics.shared.unresolvedContext())
 }
 
 @available(macOS 10.15, *)
-func submitWalletTransferDetached(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, prepared: WalletContext.PreparedTransfer, window: PlatformWindow, recipientName: String?, recipientPeerId: PeerId? = nil, session: PasscodeSession? = nil, showTransferSuccess: Bool = true, submitted: @escaping () -> Void = {}, failed: @escaping () -> Void = {}, analyticsContext: AnalyticsContext) {
+func submitWalletTransferDetached(context: any AccountContextProtocol, walletContext: WalletContext, prepared: WalletContext.PreparedTransfer, window: PlatformWindow, recipientName: String?, recipientPeerId: PeerId? = nil, session: PasscodeSession? = nil, showTransferSuccess: Bool = true, submitted: @escaping () -> Void = {}, failed: @escaping () -> Void = {}, analyticsContext: AnalyticsContext) {
     let analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: recipientPeerId ?? context.peerId, inherited: analyticsContext)
     let presentation = analyticsContext.beginPresentation()
     defer { withExtendedLifetime(presentation) {} }
     let submission = WalletUIHooks.shared?.submit(walletContext, prepared, recipientPeerId, session) ?? .fail(.unavailable)
     let collectible = showTransferSuccess && prepared.collectible != nil
     let destination = prepared.recipient
-    watchWalletSubmission(analyticsContext, environment, window, submission, submitted: submitted, released: { session?.invalidate() }, confirmed: {
+    watchWalletSubmission(analyticsContext, window, submission, submitted: submitted, released: { session?.invalidate() }, confirmed: {
         guard collectible, let base = InputDataUIHooks.shared.loomEnvironment(theme) else { return }
         let address = WalletContext.transferAddress(from: destination, preserveBounce: true) ?? destination
         let recipient = Value.record(["name": recipientName.map(Value.string) ?? .null, "address": .string(address)])
         let feedbackPresentation = recipientPeerId.map { _ in analyticsContext.beginPresentation() }
         var answer = Value.null
-        LoomScreens.notice(.bundled(id: "wallet.transaction.notice", bundle: .module), environment: base, account: environment.account, event: "toast", arguments: [.string("collectibleSent"), recipient, .bool(recipientPeerId != nil)], for: window, onResult: { answer = $0 }, onClose: {
+        LoomScreens.notice(.bundled(id: "wallet.transaction.notice", bundle: .module), environment: base, account: context, event: "toast", arguments: [.string("collectibleSent"), recipient, .bool(recipientPeerId != nil)], for: window, onResult: { answer = $0 }, onClose: {
             withExtendedLifetime(feedbackPresentation) {
                 guard answer.asString != nil, let recipientPeerId else { return }
                 LoomModals.closeAll(in: window)
-                environment.openChat(recipientPeerId)
+                context.pushChat(recipientPeerId)
             }
         })
     }, failed: { error in
         session?.invalidate()
-        showWalletErrorNotice("sendFailed", error, environment: environment, for: window)
+        showWalletErrorNotice("sendFailed", error, context: context, for: window)
         failed()
     })
 }
 
 @available(macOS 10.15, *)
-private func watchWalletSubmission(_ analytics: AnalyticsContext, _ environment: WalletUIEnvironment, _ window: PlatformWindow,
+private func watchWalletSubmission(_ analytics: AnalyticsContext, _ window: PlatformWindow,
                                    _ submission: Signal<LoomTransferEvent, WalletContext.WalletError>,
                                    submitted: @escaping () -> Void = {}, released: @escaping () -> Void = {},
                                    confirmed: @escaping () -> Void = {}, failed: @escaping (WalletContext.WalletError) -> Void) {
@@ -187,7 +188,7 @@ private func watchWalletSubmission(_ analytics: AnalyticsContext, _ environment:
         case .uncertain:
             dismiss?()
             if case let .record(notice) = walletNoticeRecord("question", ["transferPending", .record([:])]) {
-                dismiss = environment.presentDismissableAlert(window: window, header: notice["title"]?.text, text: notice["text"]?.text, ok: notice["ok"]?.text ?? "")
+                dismiss = showDismissableModalAlert(for: window, data: ModalAlertData(title: notice["title"]?.text, info: notice["text"]?.text ?? "", ok: notice["ok"]?.text ?? ""), presentation: walletAlertPresentation)
             }
         }
     }, error: failed)
@@ -197,7 +198,6 @@ private func watchWalletSubmission(_ analytics: AnalyticsContext, _ environment:
 public final class WalletSendSession: LoomBoundLibrary {
     private weak var parent: LoomScreenModal?
     let context: any AccountContextProtocol
-    let environment: WalletUIEnvironment
     public let walletContext: WalletContext
     let transferAnimation: WalletSendTransferAnimation?
     let transferAnimationWillStart: ((String) -> Void)?
@@ -223,12 +223,11 @@ public final class WalletSendSession: LoomBoundLibrary {
     let hero: WalletAmountHeroLoom
 
     public init?(_ arguments: LoomScreenArguments) {
-        guard let (context, environment, walletContext) = arguments.walletServices else { return nil }
+        guard let (context, walletContext) = arguments.walletServices else { return nil }
         let peer: Peer? = arguments.native("peer"), initialRecipientPublicKey: Data? = arguments.native("publicKey")
         parent = arguments.native("parent")
         hero = WalletAmountHeroLoom(arguments)
         self.context = context
-        self.environment = environment
         self.walletContext = walletContext
         let avatars = FeaturePeerAvatars.make(account: context.account, fallback: nil)
         avatars.loadsPlaceholdersSynchronously = true
@@ -253,7 +252,7 @@ public final class WalletSendSession: LoomBoundLibrary {
             }
             initialState.comment = parsed.comment ?? arguments.state["initialComment"]?.asString
             if let address = walletSendRecipientAddress(parsed.address) {
-                initialState.resolved = WalletContext.ResolvedTransferRecipient(address: address, displayName: peer.map { environment.peerTitle($0, compact: true) })
+                initialState.resolved = WalletContext.ResolvedTransferRecipient(address: address, displayName: peer.map { $0.compactDisplayTitle })
                 if let initialRecipientPublicKey, !initialRecipientPublicKey.isEmpty {
                     initialState.recipientPublicKey = initialRecipientPublicKey
                     self.lockedPeerPublicKey = (address, initialRecipientPublicKey)
@@ -317,7 +316,7 @@ public final class WalletSendSession: LoomBoundLibrary {
     public var draftAppearance: (peer: EnginePeer?, title: String, family: String, scale: Double, digits: Int, time: Double) {
         let state = stateValue.with { $0 }
         let peer = state.selectedPeer ?? walletSendLinkedPeer(state)
-        let title = peer.map { environment.peerTitle($0._asPeer(), compact: false) } ?? ""
+        let title = peer.map { $0._asPeer().displayTitle } ?? ""
         return (peer, title, theme.fonts.id, Double(Platform.current.screens.main?.backingScaleFactor ?? 2), currencyDecimalDigits(state.currency.code), PlatformClock.now)
     }
 
@@ -451,7 +450,7 @@ public final class WalletSendSession: LoomBoundLibrary {
         } else if let address, let resolved = walletSendRecipientAddress(address) {
             walletContext.rememberWalletPeer(peer, address: resolved)
             if let publicKey, !publicKey.isEmpty { lockedPeerPublicKey = (resolved, publicKey) }
-            applyResolvedAddress(resolved, displayName: environment.peerTitle(peer._asPeer(), compact: true))
+            applyResolvedAddress(resolved, displayName: peer._asPeer().compactDisplayTitle)
         } else {
             updateState { $0.isResolving = false }
         }
@@ -475,7 +474,7 @@ public final class WalletSendSession: LoomBoundLibrary {
             guard !id.isEmpty, let view = call.origin as? LoomView else { return nil }
             return .element(id, in: view)
         }
-        presentChild("wallet.receive", analyticsContext, window, state: ["address": .string(info.address)], native: ["environment": environment, "wallet": walletContext], source: morphSource ?? .automatic)
+        presentChild("wallet.receive", analyticsContext, window, state: ["address": .string(info.address)], native: ["wallet": walletContext], source: morphSource ?? .automatic)
     }
 
     public func editComment() {
@@ -501,7 +500,7 @@ public final class WalletSendSession: LoomBoundLibrary {
             { [weak self] in self?.openLinkedPeer(peer) }
         } : nil
         guard let base = InputDataUIHooks.shared.loomEnvironment(walletAlertPresentation) else { return }
-        LoomScreens.present("wallet.recipientInfo", environment: base, account: environment.account, for: window,
+        LoomScreens.present("wallet.recipientInfo", environment: base, account: context, for: window,
                             state: ["peerId": recipientPeer.map { .string(String($0.id.toInt64())) } ?? .null, "address": .string(recipientAddress), "linksPeer": .bool(openPeer != nil)], native: ["presentation": walletAlertPresentation],
                             style: .alert, onResult: { if $0.asString == "openPeer" { openPeer?() } })
     }
@@ -517,7 +516,7 @@ public final class WalletSendSession: LoomBoundLibrary {
 
     private func openLinkedPeer(_ linkedPeer: EnginePeer) {
         LoomModals.closeAll(in: window)
-        environment.openChat(linkedPeer.id)
+        context.pushChat(linkedPeer.id)
     }
 
     public func cancelSend() {
@@ -552,20 +551,16 @@ public final class WalletSendSession: LoomBoundLibrary {
             guard let self, self.isFormVisible else { return }
             let walletState = self.walletContext.stateValue
             if walletState.transactions.items.contains(where: { $0.presentationId == presentationId && $0.status != .failed }) {
-                #if arch(arm64)
                 let source = fly ? self.hero.takeTransferDiamond() : nil
-                #else
-                let source: DiamondFlight? = nil
-                #endif
                 if !transferAnimation(presentationId, source) {
                     source?.discard()
                 }
             }
             finish()
         }
-        #if arch(arm64)
-        transferPreparation = { [weak self] in self?.transferAnimationWillStart?(presentationId) }
-        #endif
+        if walletDrawsDiamond {
+            transferPreparation = { [weak self] in self?.transferAnimationWillStart?(presentationId) }
+        }
         transferLaunch = launch
         if screen?.handle("transferRegistered") != true {
             launchTransfer(fly: false)
@@ -602,7 +597,7 @@ public final class WalletSendSession: LoomBoundLibrary {
             guard let error else {
                 return
             }
-            showWalletErrorNotice("transferFailed", error, environment: self.environment, for: targetWindow)
+            showWalletErrorNotice("transferFailed", error, context: context, for: targetWindow)
         }
         guard let register, let recipientPeerId = state.selectedPeer?.id, case let .wallet(info) = state.walletPhase, let feeRequest = walletSendFeeRequest(state) else {
             finish(.unavailable)
@@ -612,7 +607,6 @@ public final class WalletSendSession: LoomBoundLibrary {
             startFeeEstimate(feeRequest)
         }
         updateState { $0.isSending = true }
-        let environment = self.environment
         sendDisposable.set(analyticsContext.preservingPresentation(statePromise.get()
         |> map { walletSendFeeReadiness($0, request: feeRequest, unknownFailure: .previewFailed) }
         |> filter { $0 != .estimating }
@@ -631,8 +625,8 @@ public final class WalletSendSession: LoomBoundLibrary {
         |> deliverOnMainQueue).start(next: { [weak self] id, submission in
             guard let self else { return }
             let analytics = analyticsContext.restricting(peerId: recipientPeerId)
-            watchWalletSubmission(analytics, environment, targetWindow, submission, failed: { error in
-                showWalletErrorNotice("transferFailed", error, environment: environment, for: targetWindow)
+            watchWalletSubmission(analytics, targetWindow, submission, failed: { [context] error in
+                showWalletErrorNotice("transferFailed", error, context: context, for: targetWindow)
             })
             self.closeAfterTransferRegistration("pending:\(id)")
         }, error: { error in
@@ -673,7 +667,7 @@ public final class WalletSendSession: LoomBoundLibrary {
             }
             self.closeWithoutConfirmation(animationType: .common)
             let subject = WalletTransactionSubject.preview(address: resolved.address, amount: current.amount, sendAll: walletShouldSendAll(current), comment: current.comment, initialFee: walletSendInitialFee(current))
-            self.presentChild("wallet.transaction", analyticsContext, targetWindow, native: ["environment": self.environment, "wallet": self.walletContext, "subject": subject, "animation": self.transferAnimation as Any])
+            self.presentChild("wallet.transaction", analyticsContext, targetWindow, native: ["wallet": self.walletContext, "subject": subject, "animation": self.transferAnimation as Any])
         }
         let setResolvingSigningAccess: (Bool) -> Void = { [weak self] value in
             self?.updateState { $0.isResolvingSigningAccess = value }
@@ -685,7 +679,7 @@ public final class WalletSendSession: LoomBoundLibrary {
         case let .wallet(info) where info.canExportPhrase:
             setResolvingSigningAccess(true)
             let restorationPresentation = analyticsContext.beginPresentation()
-            let restoration = walletRestoreSigningAccess(context: context, environment: environment, window: targetWindow, walletContext: walletContext, authorization: restoreAuthorization, retry: { [weak self] in
+            let restoration = walletRestoreSigningAccess(context: context, window: targetWindow, walletContext: walletContext, authorization: restoreAuthorization, retry: { [weak self] in
                 let delivery = analyticsContext.beginPresentation()
                 withExtendedLifetime(delivery) {
                     self?.updateState { $0 = walletSendStateForRestoreRetry($0) }
@@ -730,7 +724,7 @@ public final class WalletSendSession: LoomBoundLibrary {
         hero.onHold = { [weak screen] in _ = screen?.handle("openingInterrupted") }
         if staking {
             signing = screen.hostObject("walletSigning") {
-                WalletSigning(context: context, environment: environment, wallet: walletContext, window: { [weak self, context] in self?.window ?? context.window },
+                WalletSigning(context: context, wallet: walletContext, window: { [weak self, context] in self?.window ?? context.window },
                               registered: { [weak self] in self?.closeAfterTransferRegistration($0) })
             }
         }

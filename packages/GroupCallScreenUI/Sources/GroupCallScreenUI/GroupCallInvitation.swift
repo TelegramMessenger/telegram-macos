@@ -1,6 +1,6 @@
 import ChatPermissions
 import Foundation
-import FeatureNavigation
+import HiddenChats
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -111,7 +111,7 @@ private func inviteMembersFacts(_ data: GroupCallUIController.UIData, request: S
     let globalSearch: Signal<[Peer], NoError> = request.isEmpty ? .single([]) : remotePeerSearch(data.call.engine, query: request)
     let chat: Signal<Peer?, NoError> = data.call.peerId.map { account.viewTracker.peerView($0) |> map { peerViewMainPeer($0) } } ?? .single(nil)
     let call = combineLatest(members, data.call.invitedPeers, chat, isUnmutedForAllSignal(data.call))
-    return combineLatest(dialogs, globalSearch, call, FeatureHiddenChatsHooks.context(for: account).visibility) |> map { dialogs, global, call, visibility in
+    return combineLatest(dialogs, globalSearch, call, HiddenChatsContext.context(for: account).visibility) |> map { dialogs, global, call, visibility in
         var facts = GroupCallInvitationFacts(audience: audience, request: request)
         facts.people = people(dialogs.filter { visibility.isVisible($0.id) })
         facts.global = people(global.filter { visibility.isVisible($0.id) })

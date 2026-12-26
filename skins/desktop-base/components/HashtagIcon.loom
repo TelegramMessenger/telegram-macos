@@ -1,5 +1,0 @@
-component HashtagIcon(inset) {
-    Surface(role: .accent, shape: .capsule) {
-        Label("#", tone: .onAccent).fontWeight(.medium).accessibility(role: "none")
-    }.frame(width: 28, height: 28).margin(leading: inset)
-}

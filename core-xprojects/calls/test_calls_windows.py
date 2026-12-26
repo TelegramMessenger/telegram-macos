@@ -1,4 +1,6 @@
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -239,6 +241,23 @@ class CallsWindowsTests(unittest.TestCase):
             self.assertEqual(error.exception.code, 2)
             visual.assert_not_called()
 
+    def test_a_folder_with_a_space_is_refused_before_the_first_library(self):
+        output = self.folder / "my calls"
+        with patch.object(sys, "argv", ["calls_windows.py", str(output)]), patch.object(sys, "platform", "win32"), patch.object(calls_windows, "visual_studio", side_effect=AssertionError("started")):
+            with self.assertRaisesRegex(SystemExit, "without spaces"):
+                calls_windows.main()
+        self.assertFalse(output.exists())
+
+    def test_prefers_swift_clang_over_visual_studio(self):
+        studio, swift = self.folder / "Visual Studio", self.folder / "Swift"
+        for folder, tool in ((studio, "cl"), (swift, "swiftc")):
+            folder.mkdir()
+            for name in (tool, "clang", "clang-cl"):
+                (folder / (name + (".exe" if os.name == "nt" else ""))).touch(mode=0o755)
+        path = calls_windows.swift_first(f"{studio}{os.pathsep}{swift}")
+        for name in ("clang", "clang-cl", "cl"):
+            self.assertEqual(Path(shutil.which(name, path=path)).parent, studio if name == "cl" else swift)
+
     def test_selects_zlib_for_the_requested_architecture(self):
         clang = self.folder / "Toolchains/Swift/usr/bin/clang.exe"
         base = self.folder / "Platforms/Swift/Windows.platform/Developer/SDKs/Windows.sdk/usr/lib/swift_static/windows"
@@ -315,6 +334,19 @@ class CallsWindowsTests(unittest.TestCase):
             calls_windows.build_calls(self.folder, self.known(), {"PATH": "C:/bin"})
             self.assertNotIn("-DCALLS_ARCH=arm64", run.call_args_list[0].args)
             image.assert_not_called()
+
+    def test_paths_from_the_compiler_are_read_under_a_windows_code_page(self):
+        outputs = {"llvm-readobj": "File: C:/Users/\u041d/call_engine.dll\n" + EXPORTS, "clang": "aarch64-unknown-windows-msvc\n", "clang-cl": "Target: aarch64-unknown-windows-msvc\nInstalledDir: C:/Users/\u041d/bin\n"}
+
+        def run(*command, env=None, **options):
+            script = f"import sys; sys.stdout.buffer.write({outputs[command[0]].encode()!r})"
+            return subprocess.run([sys.executable, "-c", script], check=True, **options)
+
+        (self.folder / "lib").mkdir()
+        (self.folder / "lib/call_engine.dll").write_bytes(b"MZ")
+        with patch("subprocess._text_encoding", lambda: "cp1252"), patch.object(calls_windows, "run", side_effect=run), patch.object(shutil, "which", return_value="C:/bin/clang"), patch("builtins.print"):
+            calls_windows.check_library(self.folder, "call_engine", {})
+            calls_windows.check_arm64_compilers({"PATH": "C:/bin"})
 
 
 if __name__ == "__main__":

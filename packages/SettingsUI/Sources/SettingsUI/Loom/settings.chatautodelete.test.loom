@@ -46,7 +46,23 @@ test "a public channel cannot be cleared" {
 }
 
 test "a one-year timer is named in years" {
-    expect(timeoutTitle(31536000) == "1 years")
-    expect(timeoutTitle(2678400) == "1 months")
+    expect(timeoutTitle(31536000) == "1 year")
+    expect(timeoutTitle(2678400) == "1 month")
     expect(timeoutTitle(15552000) == "6 months")
+}
+
+test "a chat with thirty days has one month on the slider and it is chosen" {
+    set(chat: ["autoremoveTimeout": 2592000, "canSetAutoremove": true, "canClearHistory": true, "canClearForEveryone": true])
+    expect(durations() == [0, 86400, 604800, 2592000])
+    expect(selectedTimeout() == 2592000 && timeoutTitle(selectedTimeout()) == "1 month")
+}
+
+test "ten days stand between one week and one month under their own name" {
+    set(chat: ["autoremoveTimeout": 864000, "canSetAutoremove": true, "canClearHistory": true, "canClearForEveryone": true])
+    expect(durations() == [0, 86400, 604800, 864000, 2678400])
+    expect(timeoutTitle(864000) == "10 days")
+}
+
+test "A person known only by a number is not a deleted account" {
+    expect(userTitle(["deleted": true, "title": "", "phone": "+1555"]) == "+1555")
 }

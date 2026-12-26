@@ -1,4 +1,0 @@
-component NewsMediaBadge(text) {
-    Text(text).font(size: 13).color("#FFFFFF").lineLimit(1)
-        .padding(horizontal: 8, vertical: 2).background("#00000080").cornerRadius(11).margin(trailing: 4)
-}

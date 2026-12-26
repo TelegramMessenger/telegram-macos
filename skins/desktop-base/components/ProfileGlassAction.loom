@@ -1,6 +1,0 @@
-component ProfileGlassAction(width, height, glass, appearance) {
-    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height)
-        .glass(radius: glass.radius, tint: glass.tint == "" ? nil : glass.tint,
-            tintAlpha: glass.tintAlpha ?? glass.tintColorAlpha ?? 0.2,
-            appearance: appearance, shadow: glass.shadow == true, border: true, interactive: true)
-}

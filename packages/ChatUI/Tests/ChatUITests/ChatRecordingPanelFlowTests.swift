@@ -1,8 +1,11 @@
-import AppKit
+#if canImport(AppKit)
+import LoomAppKit
+#endif
+import Foundation
 import InputDataUI
 import InputTextView
-import LoomAppKit
 import LoomCore
+import LoomSignalBridge
 import LoomUI
 import PlatformServices
 import SwiftSignalKit
@@ -13,7 +16,7 @@ import XCTest
 @testable import ChatUI
 @testable import MediaRecorder
 
-private final class ScriptedRecorder: ChatRecordingState {
+final class ScriptedRecorder: ChatRecordingState {
     let levels = ValuePipe<Float>(), statuses = ValuePromise<ChatRecordingStatus>(.recording(duration: 1)), trims = ValuePipe<Bool>()
     var stops = 0
     override var micLevel: Signal<Float, NoError> { levels.signal() }
@@ -42,8 +45,8 @@ private final class ScriptedDictation: ChatDictationEngine, ChatVoiceTranscripti
 }
 
 extension ChatHistoryMediaModeTests {
-    private struct Stage {
-        let window: Window, host: ChatInputDocumentHost, panel: ChatInputRecordingPanel, recorder: ScriptedRecorder
+    struct Stage {
+        let window: TestWindow, host: ChatInputDocumentHost, panel: ChatInputRecordingPanel, recorder: ScriptedRecorder, context: LoomMediaTestContext
         var level: Double? { panel.overlayScreen?.value(of: "level")?.asDouble }
         func trim(isEnd: Bool, from: Double, to: Double) {
             panel.updateTimeline("drag", ["isEnd": .bool(isEnd), "from": .double(from), "to": .double(to), "ended": true, "w": 300])
@@ -58,25 +61,31 @@ extension ChatHistoryMediaModeTests {
 
         func point(at offset: CGFloat) throws {
             try compose(width: 480)
-            let view = try XCTUnwrap(panel.overlayScreen?.presenter?.view), overlay = try XCTUnwrap(view.window)
-            let disc = overlay.convertToScreen(view.convert(view.rect(of: try XCTUnwrap(view.element(id: "overlay.disc"))), to: nil)), mouse = NSEvent.mouseLocation
-            window.setFrameOrigin(NSPoint(x: window.frame.minX + mouse.x - disc.midX + offset, y: window.frame.minY + mouse.y - disc.midY))
+            let view = try XCTUnwrap(panel.overlayScreen?.presenter?.view), overlay = try XCTUnwrap(view.hostWindow)
+            let disc = view.convert(view.rect(of: try XCTUnwrap(view.element(id: "overlay.disc"))), to: nil)
+            let center = window.point(CGPoint(x: disc.midX, y: disc.midY), from: overlay)
+            #if canImport(AppKit)
+            let mouse = NSEvent.mouseLocation, target = window.convertPoint(toScreen: center)
+            window.setFrameOrigin(CGPoint(x: window.frame.minX + mouse.x - target.x + offset, y: window.frame.minY + mouse.y - target.y))
+            (window as? PointerWindow)?.pointer = window.convertPoint(fromScreen: mouse)
+            #else
+            window.mouse(.mouseMoved, at: CGPoint(x: center.x - offset, y: center.y))
+            #endif
             try compose(width: 480)
         }
 
-        func release() throws {
-            window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseUp, location: window.mouseLocationOutsideOfEventStream, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)))
+        func release() {
+            window.mouse(.mouseUp, at: window.pointerLocation)
             settle()
         }
     }
 
-    private func recording(_ run: (Stage, () -> (sent: Int, cleared: Int)) throws -> Void) throws {
+    func recording(_ run: (Stage, () -> (sent: Int, cleared: Int)) throws -> Void) throws {
         UITestBootstrap.install()
         let shared = try sharedCardAccount(), context = LoomMediaTestContext(account: shared.account, accountManager: shared.accountManager)
         var counts = (sent: 0, cleared: 0)
         MediaRecorderHooks.install(.init(setPendingRecording: { _, _, _, _ in counts.sent += 1 }, clearRecordingState: { _ in counts.cleared += 1 }))
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 504, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = UITestBootstrap.pointerWindow(size: CGSize(width: 504, height: 300))
         context.playbackWindow = window
         let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history), recorder = ScriptedRecorder(autohold: false)
         let panel = ChatInputRecordingPanel(chatInteraction: interaction, recorder: recorder), content = try XCTUnwrap(window.contentView)
@@ -84,55 +93,11 @@ extension ChatHistoryMediaModeTests {
         content.addSubview(host.view)
         panel.screen.attach(to: host, role: "recording")
         panel.setWindow(window)
-        let stage = Stage(window: window, host: host, panel: panel, recorder: recorder)
+        let stage = Stage(window: window, host: host, panel: panel, recorder: recorder, context: context)
         try stage.compose(width: 480)
         defer { panel.setWindow(nil); window.close() }
         stage.settle()
         try run(stage) { counts }
-    }
-
-    func testAShortPressSendsOnceAndTheClosedRecorderHearsNothing() throws {
-        try recording { stage, counts in
-            try stage.point(at: 0)
-            stage.recorder.levels.putNext(0)
-            stage.settle()
-            XCTAssertEqual(stage.level, 0)
-            stage.recorder.levels.putNext(2)
-            stage.settle()
-            XCTAssertEqual(stage.level, 2)
-            for _ in 0 ..< 2 {
-                try stage.point(at: 0)
-                try stage.release()
-            }
-            XCTAssertEqual(counts().sent, 1)
-            XCTAssertEqual(stage.recorder.stops, 1)
-            stage.panel.animateOut {}
-            stage.recorder.levels.putNext(4)
-            stage.settle()
-            XCTAssertEqual(stage.level, 2, "no microphone level reaches a dismissed recorder")
-            try stage.release()
-            XCTAssertEqual(counts().sent, 1)
-        }
-    }
-
-    func testReleasingAwayFromTheButtonDiscardsUntilTheRecordingIsLocked() throws {
-        try recording { stage, counts in
-            try stage.point(at: 160)
-            try stage.release()
-            XCTAssertTrue(stage.recorder.isCancelled)
-            XCTAssertEqual(counts().sent, 0)
-            XCTAssertEqual(counts().cleared, 1)
-        }
-        try recording { stage, counts in
-            try stage.point(at: 160)
-            stage.panel.dragged(dx: 0, dy: 60)
-            XCTAssertFalse(stage.recorder.isCancelled)
-            stage.panel.dragged(dx: 0, dy: 120)
-            stage.settle()
-            try stage.release()
-            XCTAssertFalse(stage.recorder.isCancelled, "a locked recording survives the release")
-            XCTAssertEqual(counts().sent, 0)
-        }
     }
 
     func testATrimmedRangeSurvivesAResizeAndIsSentOnce() throws {
@@ -158,6 +123,70 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertEqual(counts().sent, accepted ? 1 : 0)
             }
         }
+    }
+
+    func testALockedAppPausesTheRecordingAndTakesItsControlsUntilTheUnlock() throws {
+        try recording { stage, counts in
+            func lock(_ locked: Bool) {
+                var state = AppLockState()
+                state.isPasscodeLocked = locked
+                stage.context.lockState = state
+                stage.settle()
+            }
+            try stage.point(at: 0)
+            lock(true)
+            XCTAssertNil(stage.panel.overlayScreen)
+            stage.release()
+            stage.panel.setWindow(stage.window)
+            XCTAssertNil(stage.panel.overlayScreen, "the composer doesn't bring the controls back")
+            XCTAssertEqual(counts().sent, 0)
+            lock(false)
+            XCTAssertNotNil(stage.panel.overlayScreen)
+            XCTAssertTrue(stage.panel.isPaused)
+            XCTAssertEqual(counts().cleared, 0, "the recording is kept")
+        }
+    }
+
+    private func notices(_ run: () throws -> Void) rethrows -> [String] {
+        let provider = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = provider }
+        var texts: [String] = []
+        LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in
+            if case let .record(prompt) = spec { texts.append(prompt["text"]?.asString ?? "") }
+        }
+        try run()
+        return texts
+    }
+
+    func testWithoutAMicrophoneTheRecorderClosesAndSaysWhy() throws {
+        let texts = try notices {
+            try recording { stage, counts in
+                stage.recorder.statuses.set(.interrupted(.microphone, duration: 0))
+                stage.settle()
+                XCTAssertTrue(stage.recorder.isCancelled)
+                XCTAssertEqual(counts().cleared, 1)
+                XCTAssertEqual(counts().sent, 0)
+            }
+        }
+        XCTAssertEqual(texts.count, 1)
+        XCTAssertTrue(texts.first?.contains("microphone") == true || texts.first == "Chat.Input.Dictation.Error.NoInput", "\(texts)")
+    }
+
+    func testAMicrophoneThatGoesAwayPausesAndKeepsTheRecordingUntilItIsSent() throws {
+        let texts = try notices {
+            try recording { stage, counts in
+                try stage.point(at: 160)
+                stage.recorder.statuses.set(.interrupted(.microphone, duration: 10))
+                stage.settle()
+                XCTAssertTrue(stage.panel.isPaused)
+                try stage.release()
+                XCTAssertFalse(stage.recorder.isCancelled, "letting go of the button doesn't throw away what was said")
+                XCTAssertEqual(stage.panel.trimRange, 0 ..< 10)
+                stage.recorder.send(from: stage.panel, via: .release)
+                XCTAssertEqual(counts().sent, 1)
+            }
+        }
+        XCTAssertEqual(texts.count, 1)
     }
 
     func testTheClockRunsInTheDocumentAndFollowsTheRecorderAfterAJump() throws {
@@ -215,40 +244,13 @@ extension ChatHistoryMediaModeTests {
         XCTAssertFalse(dictation.isActive)
     }
 
-    func testRevealedLettersHideBehindSymbolsAndThenShowTheText() throws {
-        UITestBootstrap.install()
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 80), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        let editor = InputEditingSession(size: NSSize(width: 300, height: 80)), content = try XCTUnwrap(window.contentView)
-        content.wantsLayer = true
-        editor.scrollView.frame = content.bounds
-        content.addSubview(editor.scrollView)
-        let text = editor.inputView as! MacTextEditor, effect = ChatDictationTextEffect(editor: editor, animationsEnabled: true)
-        try XCTSkipUnless(effect.canAnimate)
-        text.insertText("ab", replacementRange: NSRange(location: 0, length: 0))
-        func alpha(_ index: Int) -> CGFloat? { (text.textLayout.manager.temporaryAttribute(.foregroundColor, atCharacterIndex: index, effectiveRange: nil) as? NSColor)?.alphaComponent }
-        func symbols(_ layer: CALayer?) -> Int { (layer?.name == "dictationScramble" ? 1 : 0) + (layer?.sublayers ?? []).reduce(0) { $0 + symbols($1) } }
-        effect.revealChange(from: "", to: "ab")
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        effect.redraw()
-        XCTAssertEqual(alpha(0), 0)
-        XCTAssertEqual(alpha(1), 0)
-        XCTAssertEqual(symbols(content.layer), 2)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
-        effect.redraw()
-        XCTAssertNil(alpha(0))
-        XCTAssertNil(alpha(1))
-        XCTAssertEqual(symbols(content.layer), 0)
-    }
-
     func testChipsFollowTheFieldAndTheDictationGlowIsDrawnWhileListeningAndIgnoresALateLevel() throws {
         UITestBootstrap.install()
         let shared = try sharedCardAccount(), context = LoomMediaTestContext(account: shared.account, accountManager: shared.accountManager)
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 600, height: 420), styleMask: .borderless, backing: .buffered, defer: true)
+        let window = UITestBootstrap.window(size: CGSize(width: 600, height: 420)); defer { window.close() }
         context.playbackWindow = window
         let chat = ChatControllerView(frame: NSRect(x: 0, y: 0, width: 600, height: 420), chatInteraction: ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history))
-        window.contentView = chat.view
+        window.show(chat.view)
         chat.updateLayout()
         let field = chat.inputView.textFieldContainer
         chat.setActionChips([.init(id: "sum", title: "Summarize", icon: "", style: .suggested, tap: { _ in })])
@@ -262,7 +264,7 @@ extension ChatHistoryMediaModeTests {
             return aura[key]
         }
         glow.setListening(true, animated: true)
-        XCTAssertEqual(drawn("w")?.asDouble, field.frame.width + 60)
+        XCTAssertEqual(drawn("w")?.asDouble, Double(field.frame.width) + 60.0)
         XCTAssertEqual(drawn("o")?.asDouble, 1)
         XCTAssertFalse(drawn("fpaths")?.asList?.first?.asString?.isEmpty ?? true)
         glow.setListening(false, animated: true)

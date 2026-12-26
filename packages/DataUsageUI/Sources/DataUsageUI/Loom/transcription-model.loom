@@ -1,5 +1,5 @@
 import format
-import byteSize from "./byte-size.loom"
+import sizes from "telegram:sizes"
 
 func titled(name) = upper(substring(name, 0, 1)) + substring(name, 1)
 
@@ -115,7 +115,7 @@ func actionMenu(row, picked) = map(rowActions(row), action => action == "variant
     ? ["title": actionTitle(action), "icon": "menu_translate", "items": variantMenu(row, picked)]
     : ["title": actionTitle(action), "icon": actionIcon(action), "id": ["language": row.language, "target": "status"]])
 
-func sizeLabel(bytes) = byteSize.label(bytes, 1024)
+func sizeLabel(bytes) = sizes.text(bytes)
 
 func progressLabel(row) = l10n("SpeechToText.DownloadProgress", sizeLabel(floor(row.bytes * row.progress)), sizeLabel(row.bytes))
 

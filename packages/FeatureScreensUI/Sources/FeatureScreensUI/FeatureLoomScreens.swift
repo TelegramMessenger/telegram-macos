@@ -7,6 +7,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramMedia
 import TelegramMediaImages
 import TelegramTheme
@@ -59,25 +60,7 @@ extension AudioPlaylistScope: LoomBoundLibrary {
     }
 }
 public enum FeatureLoomScreens {
-    public typealias AudioPlaylistScopeInfo = (
-        chat: (peerId: PeerId, index: MessageIndex, messages: [Message], filter: ((Message) -> Bool)?)?,
-        profile: (peer: EnginePeer, selected: TelegramMediaFile, music: ProfileSavedMusicContext)?,
-        setLookup: (@escaping (String) -> Message?, @escaping (String) -> FileMediaReference?) -> Void
-    )
-
-    public static func audioPlaylistHost(_ context: any AccountContextProtocol) -> (
-        scope: (LoomCall) -> AudioPlaylistScopeInfo?,
-        musicHistory: (LoomCall, PeerId, MessageIndex, Int, Bool) -> Signal<(loading: Bool, earlier: MessageIndex?, later: MessageIndex?, messages: [Message]), NoError>,
-        expandMessages: ([Message]) -> [Message],
-        audioFile: (Message) -> TelegramMediaFile?,
-        musicText: (TelegramMediaFile) -> (title: String, artist: String),
-        hasArtwork: (TelegramMediaFile) -> Bool,
-        scrollToTrack: (LoomCall, Double, String, Double) -> Void,
-        play: (LoomCall, TelegramMediaFile) -> Void,
-        searchArtist: (LoomCall, String) -> Void,
-        sendToSelf: (TelegramMediaFile) -> Void,
-        currentSavedReference: (LoomCall, String) -> FileMediaReference?
-    ) {
+    public static func audioPlaylistHost(_ context: any AccountContextProtocol) -> LoomAppDataAccountHooks.AudioPlaylistHost {
         let scope: (LoomCall) -> AudioPlaylistScope? = { $0.ownerScreen?.hostObject("audioPlaylist") }
         return (
             scope: { call in
@@ -121,26 +104,7 @@ public enum FeatureLoomScreens {
             }
         )
     }
-    public static func wallpapersHost(_ context: any AccountContextProtocol) -> (
-        channelInit: (LoomCall) -> (peerId: PeerId, selected: (Bool, TelegramWallpaper?))?,
-        channelObserve: (LoomCall, Signal<TelegramWallpaper?, NoError>, @escaping (Value) -> Void) -> () -> Void,
-        channelImport: (LoomCall, String, String) -> Void,
-        channelCancelImport: (LoomCall) -> Void,
-        pickerInit: (LoomCall) -> (selected: Wallpaper, chatPeerId: PeerId?)?,
-        pickerAppearance: () -> Signal<(isDark: Bool, accentRgb: UInt32, basicAccentRgb: UInt32, lighterAccentRgb: UInt32, phase: Int), NoError>,
-        pickerUpdateThumbs: (LoomCall, [String: Wallpaper]) -> Void,
-        pickerPreview: (LoomCall, Wallpaper, TelegramWallpaper?) -> Void,
-        pickerImport: (LoomCall, String) -> Void,
-        pickerCancelImport: (LoomCall) -> Void,
-        previewInit: (LoomCall) -> (wallpaper: Wallpaper, isChat: Bool, chatPeerId: PeerId?, chatPeerName: String?, chatPeerIsUser: Bool, messageId: MessageId?, isCustom: Bool, isLink: Bool, cloudToInstall: (Wallpaper) -> TelegramWallpaper?, onComplete: (TelegramWallpaper?) -> Void)?,
-        previewAppearance: () -> Signal<(isDark: Bool, revision: Int), NoError>,
-        previewStartMedia: (LoomCall, Wallpaper, Bool, Bool, @escaping (Bool) -> Void) -> MediaResource?,
-        previewSetPatterns: (LoomCall, [Wallpaper], [String: Wallpaper], [UInt32]) -> Void,
-        previewTints: (LoomCall, Wallpaper) -> (tint: String, tintAlpha: Double, selected: String, selectedAlpha: Double, forBoth: String, forBothAlpha: Double),
-        cloudWallpaper: (Wallpaper) -> TelegramWallpaper?,
-        previewCropAndCache: (LoomCall, Wallpaper) -> Signal<Wallpaper, NoError>,
-        isPremium: () -> Bool
-    ) {
+    public static func wallpapersHost(_ context: any AccountContextProtocol) -> LoomAppDataAccountHooks.WallpapersHost {
         let ch: (LoomCall) -> ChannelWallpapersHost? = { $0.ownerScreen?.hostObject("channelWallpapers") }
         let pk: (LoomCall) -> WallpaperPickerHost? = { $0.ownerScreen?.hostObject("wallpaperPicker") }
         let pv: (LoomCall) -> WallpaperPreviewHost? = { $0.ownerScreen?.hostObject("wallpaperPreview") }

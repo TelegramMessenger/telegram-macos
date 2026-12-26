@@ -68,18 +68,7 @@ public class AutoplayMediaPreferences : Codable, ValueEquatable {
 
 
 public func updateAutoplayMediaSettingsInteractively(postbox: Postbox, _ f: @escaping (AutoplayMediaPreferences) -> AutoplayMediaPreferences) -> Signal<Void, NoError> {
-    return postbox.transaction { transaction -> Void in
-        transaction.updatePreferencesEntry(key: ApplicationSpecificPreferencesKeys.autoplayMedia, { entry in
-            let currentSettings: AutoplayMediaPreferences
-            if let entry = entry?.get(AutoplayMediaPreferences.self) {
-                currentSettings = entry
-            } else {
-                currentSettings = AutoplayMediaPreferences.defaultSettings
-            }
-            
-            return PreferencesEntry(f(currentSettings))
-        })
-    }
+    return postbox.updateSetting(ApplicationSpecificPreferencesKeys.autoplayMedia, default: .defaultSettings, f)
 }
 
 

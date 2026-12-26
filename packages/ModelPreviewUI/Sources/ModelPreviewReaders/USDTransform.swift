@@ -73,8 +73,7 @@ enum USDTransform {
             }
         case "orient":
             guard floats.count == 4 else { return nil }
-            let quaternion = ModelMath.quaternion(SIMD4(floats[1], floats[2], floats[3], floats[0]))
-            return simd_float4x4(simd_quatf(vector: quaternion))
+            return simd_float4x4(simd_quatf(vector: ModelMath.realFirstQuaternion(floats[0], floats[1], floats[2], floats[3])))
         case "transform":
             return matrix(values)
         default:

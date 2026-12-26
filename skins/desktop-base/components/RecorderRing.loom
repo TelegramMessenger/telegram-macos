@@ -1,4 +1,0 @@
-component RecorderRing(progress, running) {
-    RadialProgress(running ? "impossible" : "none", progress: progress, lineWidth: 4, twist: false, animated: false, force: true)
-        .color(.accent)
-}

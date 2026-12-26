@@ -8,11 +8,11 @@ enum NewsDisplayMode: Int {
     var other: NewsDisplayMode { self == .compact ? .expanded : .compact }
 
     static var saved: NewsDisplayMode {
-        return NewsDisplayMode(rawValue: UserDefaults.standard.integer(forKey: "NewsDisplayMode")) ?? .compact
+        return NewsDisplayMode(rawValue: UserDefaults.settings.integer(forKey: "NewsDisplayMode")) ?? .compact
     }
 
     func save() {
-        UserDefaults.standard.set(rawValue, forKey: "NewsDisplayMode")
+        UserDefaults.settings.set(rawValue, forKey: "NewsDisplayMode")
     }
 }
 

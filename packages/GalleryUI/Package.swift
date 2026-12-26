@@ -8,18 +8,19 @@ let recognition: [Target] = [
 ]
 let recognitionLibraries = ["InputDataUI", "OnDeviceSpeech", "PlatformServices", "SharedCore", "TelegramTheme"].map { Target.Dependency.product(name: $0, package: $0) }
     + ["LoomCore", "LoomUI"].map { .product(name: $0, package: "Loom") }
-let recognitionScreen: [Target] = [
-    .target(name: "GalleryRecognition", dependencies: ["GalleryRecognitionModel"] + recognitionLibraries,
-            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-    .testTarget(name: "GalleryRecognitionTests", dependencies: ["GalleryRecognition", .product(name: "DocumentXPC", package: "DocumentXPC")] + recognitionLibraries),
-]
-
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+
+let recognitionScreen: [Target] = [
+    .target(name: "GalleryRecognition", dependencies: ["GalleryRecognitionModel"] + recognitionLibraries,
+            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+    .testTarget(name: "GalleryRecognitionTests", dependencies: ["GalleryRecognition", .product(name: "DocumentXPC", package: "DocumentXPC")] + recognitionLibraries
+        + (portableOnly ? [] : [.product(name: "MacPixels", package: "PlatformMac")])),
+]
 
 let galleryRules: Target = .target(
     name: "GalleryRules",
@@ -33,7 +34,7 @@ let galleryRulesTests: Target = .testTarget(
     name: "GalleryRulesTests",
     dependencies: ["GalleryRules", .product(name: "HLSPlayback", package: "HLSPlayback"), .product(name: "SharedCore", package: "SharedCore")])
 
-let playerLibraries = ["HLSPlayback", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramMedia", "TelegramMediaImages"]
+let playerLibraries = ["HLSPlayback", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramMedia"]
 let galleryPlayer: Target = .target(
     name: "GalleryPlayer",
     dependencies: [.product(name: "LoomUI", package: "Loom")] + playerLibraries.map { .product(name: $0, package: $0) })
@@ -63,7 +64,10 @@ let deps: [(String, String)] = [
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
+    ("HiddenChats", "../HiddenChats"),
     ("AppAnalytics", "../AppAnalytics"),
+    ("DocumentXPC", "../DocumentXPC"),
+    ("InstantPageRendering", "../InstantPageRendering"),
 ]
 
 let macPackages: [Package.Dependency] = portableOnly ? [] : ["LoomAppKit", "PlatformMac"].map { .package(name: $0, path: "../" + $0) }
@@ -81,6 +85,7 @@ let screens: [Target] = [
             "GalleryPlayer",
             "GalleryRules",
             "GalleryRecognition",
+            .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "LockdownDialogs", package: "LockdownMode"),
             .product(name: "LockdownMode", package: "LockdownMode"),
             .product(name: "LoomCore", package: "Loom"),
@@ -106,7 +111,7 @@ let screens: [Target] = [
             .product(name: "LoomGeometry", package: "Loom"),
         ] + macTests,
         path: "Tests/GalleryUITests"),
-    .target(name: "FilePreviewRules"),
+    .target(name: "FilePreviewRules", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
     .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
 ]
 
@@ -120,7 +125,6 @@ package = Package(
     ],
     dependencies: [
         .package(name: "LockdownMode", path: "../LockdownMode"), .package(name: "PlatformServices", path: "../PlatformServices"),
-        .package(name: "DocumentXPC", path: "../DocumentXPC"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"),
@@ -128,10 +132,10 @@ package = Package(
     targets: recognition + recognitionScreen + screens
 )
 } else {
-package = Package(name: "GalleryUI", targets: recognition + [
+package = Package(name: "GalleryUI", dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")], targets: recognition + [
     galleryRules,
     galleryRulesTests,
-    .target(name: "FilePreviewRules"),
+    .target(name: "FilePreviewRules", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
     .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
 ])
 galleryRules.dependencies = []

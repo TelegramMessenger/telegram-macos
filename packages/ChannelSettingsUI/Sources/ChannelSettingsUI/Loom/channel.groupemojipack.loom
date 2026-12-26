@@ -110,17 +110,12 @@ component PackLink(separator) {
 
 component PackRow(pack, id, checked = false, removable = false, separator = false) {
     ZStack(alignment: .bottomLeading) {
-        groupPack.PackRow(pack: pack, id: id, checked: checked, removable: removable)
-        if separator { RowSeparator(inset: 50) }
+        groupPack.PackRow(pack: pack, id: id, checked: checked, removable: removable, separator: separator)
     }.fillWidth()
 }
 
-component LinkNotFound() {
-    groupPack.LinkNotFound(headerKey: "GroupStickers.EmptyHeader.Emoji", descKey: "GroupStickers.EmptyDesc.Emoji")
-}
-
 component PackList(packs) {
-    VStack(spacing: 0, alignment: .leading) {
+    groupPack.PackSection {
         Header(text: l10n("Group.EmojiPack.Header"))
         let packCount = count(packs)
         let listedId = listedPack().id
@@ -128,46 +123,39 @@ component PackList(packs) {
             for pack, i in packs key pack.id {
                 let isFirst = packCount <= 1 || i == 0
                 let isLast = packCount <= 1 || i == packCount - 1
-                let packShape = isFirst && isLast ? "card" : (isFirst ? "cardTop" : (isLast ? "cardBottom" : "rectangle"))
-                Surface(role: "card", shape: packShape) {
+                GroupStickerPackRowFrame(grouped: true, roundTop: isFirst, roundBottom: isLast) {
                     PackRow(pack: pack, id: pack.id, checked: pack.id == listedId, separator: !isLast)
-                }.fillWidth().clip()
+                }
             }
         }.frame(height: packCount * 50).padding(h: pageInset).fillWidth()
-    }.frame(maxWidth: 640)
+    }
 }
 
 FillScreen(bottom: 0) {
     SectionGap().frame(height: searching ? 70 : 20)
     if !searchingPacks() {
-        VStack(spacing: 0) {
-            VStack(spacing: 0, alignment: .leading) {
-                Card(trailing: 0) {
-                    PackLink(separator: linkLoading() || shownPack() != nil)
-                    if linkLoading() {
-                        LoadingRow(height: 51).id("linkLoading")
-                    } else if shownPack() != nil {
-                        PackRow(pack: shownPack(), id: "currentPack", removable: true)
-                    } else if shortName != "" {
-                        LinkNotFound()
-                    }
+        groupPack.PackSection {
+            Card(trailing: 0) {
+                PackLink(separator: linkLoading() || shownPack() != nil)
+                if linkLoading() {
+                    LoadingRow(height: 51).id("linkLoading")
+                } else if shownPack() != nil {
+                    PackRow(pack: shownPack(), id: "currentPack", removable: true)
+                } else if shortName != "" {
+                    groupPack.LinkNotFound(headerKey: "GroupStickers.EmptyHeader.Emoji", descKey: "GroupStickers.EmptyDesc.Emoji")
                 }
-                Footer(text: l10n("Group.EmojiPack.CreateInfo"))
-            }.frame(maxWidth: 640)
-        }.pixelCenter().fillWidth()
+            }
+            Footer(text: l10n("Group.EmojiPack.CreateInfo"))
+        }
     }
     SectionGap()
     if searchingPacks() && searchLoading() {
         LoadingState().id("searchLoading")
     } else if searchingPacks() && count(results.items) == 0 {
-        EmptyState().id("searchEmpty")
+        SearchEmpty(query: results.query).id("searchEmpty")
     } else {
         let packs = visiblePacks()
-        if count(packs) > 0 {
-            VStack(spacing: 0) {
-                PackList(packs: packs)
-            }.pixelCenter().fillWidth()
-        }
+        if count(packs) > 0 { PackList(packs: packs) }
         SectionGap()
     }
 }

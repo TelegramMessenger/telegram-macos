@@ -62,12 +62,11 @@ extension ChatHistoryMediaModeTests {
             ]
             for (action, incoming) in actions {
                 let entry = cardEntry(iconServiceMessage(chat: peer, action: action, incoming: incoming))
-                XCTAssertTrue(ChatLoomHistoryServiceItem.handles(entry))
                 let item = try XCTUnwrap(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: theme, anyAction: true))
                 let icon = try XCTUnwrap(item.serviceText.host.emojis.first)
                 XCTAssertTrue(item.serviceText.host.emojis.count == 1 && ChatLoomDrawnInlineEmoji.isRegistered(icon.id) && icon.rect.width > 10)
             }
-            XCTAssertTrue(ChatLoomHistoryServiceItem.handles(cardEntry(iconServiceMessage(chat: peer, action: .paymentSent(currency: "XTR", totalAmount: 50, invoiceSlug: nil, isRecurringInit: false, isRecurringUsed: false), incoming: true))))
+            XCTAssertNotNil(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: cardEntry(iconServiceMessage(chat: peer, action: .paymentSent(currency: "XTR", totalAmount: 50, invoiceSlug: nil, isRecurringInit: false, isRecurringUsed: false), incoming: true)), interaction: interaction, presentation: theme, anyAction: true))
 
             let refundEntry = cardEntry(iconServiceMessage(chat: peer, action: .paymentRefunded(peerId: peer.id, currency: "XTR", totalAmount: 50, payload: nil, transactionId: "t1"), incoming: true))
             let refundItem = try XCTUnwrap(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: refundEntry, interaction: interaction, presentation: theme, anyAction: true))

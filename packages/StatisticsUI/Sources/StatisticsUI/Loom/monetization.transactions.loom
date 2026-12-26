@@ -1,3 +1,4 @@
+import amounts from "telegram:amounts"
 import app
 import format
 
@@ -11,14 +12,7 @@ func trimCurrency(s, digits) {
     return dot < 0 ? s : last < 0 ? substring(s, 0, dot) : substring(s, 0, dot + 1) + substring(frac, 0, last + 1)
 }
 
-func tonAmountText(value, digits) = trimCurrency(format.currency(value, "TON"), digits)
-
 func starsTotalValue(value, nanos) = nanos == 0 ? value : (value * 1000000000 + nanos) / 1000000000
-
-func starsAmountText(value, nanos) {
-    let total = starsTotalValue(value, nanos)
-    return floor(total) == total ? fixed(total, 0) : fixed(total, 2)
-}
 
 func revenueUsd(amount) = abs(amount) < 0.01 ? "$0" : "$" + trimCurrency(str(amount), 2)
 
@@ -26,16 +20,19 @@ func tonUsd(value, rate) = revenueUsd((value / 1000000000) * rate)
 
 func starsUsd(value, nanos, rate) = revenueUsd(starsTotalValue(value, nanos) * rate)
 
-func balanceText(balance, isTon) = balance.text ?? (isTon ? tonAmountText(balance.amount ?? 0, 4) : starsAmountText(balance.amount ?? 0, balance.nanos ?? 0))
+func balanceText(balance, isTon) = balance.text ?? (isTon ? amounts.ton(balance.amount ?? 0, 4) : amounts.stars(balance.amount ?? 0, balance.nanos ?? 0))
 
 func balanceUsd(balance, isTon) = balance.usd ?? (isTon ? tonUsd(balance.amount ?? 0, balance.rate ?? 0) : starsUsd(balance.amount ?? 0, balance.nanos ?? 0, balance.rate ?? 0))
 
-func txAmountText(row) = row.amount ?? (row.isTon == true ? tonAmountText(row.amountValue ?? 0, 2) : starsAmountText(row.amountValue ?? 0, row.amountNanos ?? 0))
+func txAmountText(row) = row.amount ?? (row.isTon == true ? amounts.ton(row.amountValue ?? 0, 2) : amounts.stars(row.amountValue ?? 0, row.amountNanos ?? 0))
 
 func hasPositiveBalance(amount, nanos) = (amount ?? 0) > 0 || ((amount ?? 0) == 0 && (nanos ?? 0) > 0)
 
-func decimalSpans(s, size, weight, color) {
-    let i = indexOf(s, ".")
+func decimalSpans(s, size, weight, color) = spansFrom(indexOf(s, "."), s, size, weight, color)
+
+func amountSpans(s, size, weight, color) = spansFrom(indexOf(s, amounts.decimalSeparator()), s, size, weight, color)
+
+func spansFrom(i, s, size, weight, color) {
     let base = weight == nil ? ["size": size, "color": color] : ["size": size, "weight": weight, "color": color]
     return i < 0 ? [[...base, "text": s]] : [[...base, "text": substring(s, 0, i)], [...base, "text": substring(s, i), "size": size / 1.5]]
 }

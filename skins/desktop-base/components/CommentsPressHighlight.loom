@@ -1,9 +1,0 @@
-component CommentsPressHighlight(p) {
-    if p.d {
-        ZStack(alignment: .topLeading) {
-            Rect().background(p.f).frame(width: p.w, height: p.bh).offset(y: p.by)
-        }.frame(width: p.w, height: p.h).mask(path: p.d).offset(x: p.x, y: p.y).transition("none|fade/0.15/easeOut")
-    } else {
-        Rect().background(p.f).frame(width: p.w, height: p.h).offset(x: p.x, y: p.y).transition("none|fade/0.15/easeOut")
-    }
-}

@@ -1,5 +1,7 @@
 import ChatPollRules
+import FeatureNavigation
 import InputDataUI
+import LoomCore
 import Foundation
 import TelegramCore
 import Postbox
@@ -20,7 +22,10 @@ enum ChatPollActions {
         case let .pick(identifiers): chatInteraction.vote(message.id, identifiers, false)
         case let .send(identifiers): chatInteraction.vote(message.id, identifiers, true)
         case .wait: LoomAppUI.toast(L.chatPoll.resultsAfterEnd, for: context.window)
-        case let .results(option): ChatNavigationHooks.shared.showPollResult(context, message, option)
+        case let .results(option):
+            LoomScreens.present("poll.results", context: context, state: ["peerId": .string(String(message.id.peerId.toInt64())), "messageId": .int(Int(message.id.id)), "focus": option.map { .string($0.base64EncodedString()) } ?? .null, "dateSettings": LoomDateSettings.value], window: context.window, onResult: { value in
+                if let id = value.asString.flatMap(Int64.init) { context.openProfile(PeerId(id)) }
+            })
         }
     }
 }

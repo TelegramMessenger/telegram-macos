@@ -9,10 +9,13 @@ test "New offer waits for balances and uses the default Stars limits" {
     expect(element("currency").visible)
     expect(element("estimate").text == "~0.06")
     handle("input", args: ["0"])
+    expect(state("amountText") == "0")
+    handle("primary")
+    expectCall("ui.shake", args: ["price"], count: 1)
     expect(state("amountText") == "5")
     handle("input", args: ["123456789012345678901"])
     expect(state("amountText") == "10000")
-    expect(state("button").title == "Offer 10 000 Stars")
+    expect(state("button").title == "Offer 10,000 Stars")
     handle("primary")
     expectCall("ui.done", args: [["currency": "XTR", "amount": 10000, "nanos": 0, "date": nil]], count: 1)
 }
@@ -23,13 +26,13 @@ test "Whole Stars offer labels keep zero, one and groups of three" {
     expect(state("amountText") == "0" && state("button").title == "Offer 0 Stars")
     set(opening: ["amount": 1, "nanos": 0, "currency": "XTR"])
     handle("appear")
-    expect(state("amountText") == "1" && state("button").title == "Offer 1 Stars")
+    expect(state("amountText") == "1" && state("button").title == "Offer 1 Star")
     set(opening: ["amount": 1234, "nanos": 0, "currency": "XTR"])
     handle("appear")
-    expect(state("amountText") == "1234" && state("button").title == "Offer 1 234 Stars")
+    expect(state("amountText") == "1234" && state("button").title == "Offer 1,234 Stars")
     set(opening: ["amount": 2147483648, "nanos": 0, "currency": "XTR"])
     handle("appear")
-    expect(state("amountText") == "2147483648" && state("button").title == "Offer 2 147 483 648 Stars")
+    expect(state("amountText") == "2147483648" && state("button").title == "Offer 2,147,483,648 Stars")
     set(opening: ["amount": -5, "nanos": 0, "currency": "XTR"])
     handle("appear")
     expect(state("amountText") == "-5" && state("button").title == "Offer -5 Stars")
@@ -46,7 +49,7 @@ test "Edit retains the fractional price and the existing shortfall and date argu
     expectCall("navigate.buyStars", args: [10], count: 1)
     expectCall("ui.shake", args: ["price"], count: 1)
     handle("open", args: ["date"])
-    expectCall("ui.pickDate", args: ["datePicked", nil, "Select Date", "OK", 0, "Reset to Anytime"], count: 1)
+    expectCall("ui.pickDate", args: ["datePicked", 1800000000, "Select Date", "OK", 0, "Reset to Anytime"], count: 1)
     handle("datePicked", args: [nil])
     handle("open", args: ["date"])
     expectCall("ui.pickDate", args: ["datePicked", nil, "Select Date", "OK", 0, ""], count: 1)
@@ -113,10 +116,57 @@ test "Unknown currency uses the Stars rules and invalid nanostars leave the fiel
     expect(state("amountText") == "5" && state("button").title == "Offer 5 Stars")
 }
 
-test "TON balances keep the legacy currency formatter's comma grouping and two cut decimals" {
-    expect(tonAmount(1500000000) == "1.5" && tonAmount(1000000000) == "1" && tonAmount(1234567890123) == "1,234.56")
-    expect(tonAmount(5000000) == "0" && tonAmount(10000000) == "0.01" && tonAmount(999999999) == "0.99")
-    expect(tonAmount(-1500000000) == "-1.5" && tonAmount(1234567000000000) == "1,234,567")
+test "An offer in Stars is the number typed, and the minimum waits for the button" {
+    set(channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 20000, "nanos": 0], tonFunds: ["ready": true, "balance": 0])
+    handle("appear")
+    handle("input", args: [""])
+    expect(state("amountText") == "")
+    type("price", "1")
+    expect(state("amountText") == "1")
+    type("price", "0")
+    expect(state("amountText") == "10" && state("button").title == "Offer 10 Stars")
+    handle("input", args: ["1a"])
+    expect(state("amountText") == "1")
+    handle("primary")
+    expect(state("amountText") == "5")
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("ui.done", args: [["currency": "XTR", "amount": 5, "nanos": 0, "date": nil]], count: 1)
+}
+
+test "An offer in TON takes two decimals after a point or a comma" {
+    set(currency: "TON", channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 0, "nanos": 0], tonFunds: ["ready": true, "balance": 90000000000000])
+    type("price", "2")
+    type("price", ",")
+    type("price", "7")
+    type("price", "5")
+    type("price", "9")
+    expect(state("amountText") == "2.75" && state("button").title == "Offer 2.75 TON")
+    handle("input", args: ["0.5"])
+    handle("primary")
+    expect(state("amountText") == "1" && amount() == 1000000000)
+    expectCall("ui.done", count: 0)
+    handle("input", args: ["1250.75"])
+    handle("refresh")
+    expect(state("amountText") == "1250.75" && state("button").title == "Offer 1,250.75 TON")
+    handle("primary")
+    expectCall("ui.done", args: [["currency": "TON", "amount": 1250750000000, "nanos": 0, "date": nil]], count: 1)
+    handle("input", args: ["99999999999999999999"])
+    expect(state("amountText") == "10000" && amount() == 10000000000000)
+}
+
+test "A counteroffer below the minimum that nobody touched goes out as it came" {
+    set(mode: "suggest", opening: ["currency": "TON", "amount": 500000000, "nanos": 0], channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 0, "nanos": 0], tonFunds: ["ready": true, "balance": 0])
+    handle("appear")
+    handle("primary")
+    expectCall("ui.done", args: [["currency": "TON", "amount": 500000000, "nanos": 0, "date": nil]], count: 1)
+}
+
+test "An offer fills the field with plain digits and writes the button as the region does" {
+    set(opening: ["currency": "TON", "amount": 12345670000000, "nanos": 0], channel: ["title": "Channel"])
+    handle("appear")
+    expect(state("amountText") == "12345.67")
+    expect(state("button").title == "Offer " + formatNumber(12345.67) + " TON")
 }
 
 test "the publication date uses the precise month pattern without a year" {

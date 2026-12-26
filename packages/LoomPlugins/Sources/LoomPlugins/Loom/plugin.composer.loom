@@ -16,7 +16,7 @@ Surface(role: .page) {
         Separator()
         VStack(spacing: 5, alignment: .leading) {
             HStack(spacing: 10, alignment: .center) {
-                PluginMonogram(text: count(title) > 0 ? upper(slice(title, 0, 1)) : "")
+                PluginMonogram(text: count(title) > 0 ? upper(substring(title, 0, 1)) : "")
                     .accessibility(role: "none").id("composer-avatar")
                 PluginComposerField {
                     HStack(spacing: 6, alignment: .center) {

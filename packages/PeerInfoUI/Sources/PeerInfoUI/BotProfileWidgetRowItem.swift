@@ -4,6 +4,7 @@ import HostedRows
 import PlatformServices
 import LoomUI
 import TelegramCore
+import TelegramLinks
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -128,7 +129,7 @@ public final class BotProfileWidgetLinkHandler {
                 }
             }
         case let .openTelegramLink(url):
-            if url.host == "t.me", url.path.hasPrefix("/@id"), let rawId = Int64(url.path.dropFirst("/@id".count)), rawId > 0 {
+            if let rawId = telegramPeerIdLink(url) {
                 let peerId = PeerId(rawId)
                 confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { [weak self] confirmed in
                     if confirmed { self?.openPeer(peerId, peerId.namespace != Namespaces.Peer.CloudUser, nil, nil) }

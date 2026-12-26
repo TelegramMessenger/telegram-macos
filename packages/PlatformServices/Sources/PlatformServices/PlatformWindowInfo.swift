@@ -40,6 +40,10 @@ public struct PlatformWindowBounds: Equatable {
         }
         return best
     }
+
+    package static func screenIndex<Monitor: PlatformMonitor>(for window: PlatformWindowBounds, in monitors: [Monitor]) -> Int? {
+        screenIndex(for: window, in: monitors.map(\.windowBounds))
+    }
 }
 
 public struct PlatformWindowInfo: Equatable {
@@ -60,6 +64,11 @@ public struct PlatformWindowInfo: Equatable {
 
     public static func matches(handle: UInt, number: Int) -> Bool {
         number > 0 && handle == UInt(number)
+    }
+
+    package static func lookup<Details>(number: Int, read: (UInt) -> Details?, handle: (Details) -> UInt, info: (Details) -> PlatformWindowInfo?) -> PlatformWindowInfo? {
+        guard let details = number > 0 ? read(UInt(number)) : nil, matches(handle: handle(details), number: number) else { return nil }
+        return info(details)
     }
 
     public static func make(processIdentifier: Int32, isTopLevel: Bool, isVisible: Bool, isObscured: Bool,

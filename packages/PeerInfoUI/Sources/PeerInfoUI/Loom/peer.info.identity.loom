@@ -1,4 +1,5 @@
 import text
+import nameMark from "telegram:peerStatus"
 import "./peer.info.rating-art.loom"
 
 let identityHugeFont = 18
@@ -29,9 +30,7 @@ func identityPlacement(inlineTop, nav, titleH, statusH, scale) = identityNavigat
     ? ["top": inlineTop, "progress": 0, "pinned": false, "backdrop": 0]
     : identityPinnedPlacement(inlineTop, nav, titleH, statusH, scale)
 
-func identityArt(f) = f == nil || f.emoji ? nil
-    : f.verified ? "icon.peerVerified" : f.scam ? "icon.peerScam" : f.fake ? "icon.peerFake"
-    : f.premium ? "icon.statusPremiumLarge" : nil
+func identityArt(f) = f == nil || f.emoji ? nil : nameMark.badge(f) == "icon.peerPremium" ? "icon.statusPremiumLarge" : nameMark.badges[identityMark(f, false).badge]
 
 func identityRightSize(f) {
     let art = identityArt(f)
@@ -59,12 +58,9 @@ func identityTitleStyle(d, progress, pinned) = !d.hasName || progress <= 0 ? nil
 
 func identityStatusColor(pinned, colored, ink) = pinned ? (colored ? (ink ?? "text") : "secondary") : nil
 
-func identityLabelKind(f, left) = f.scam ? "scam" : f.fake ? "fake"
-    : f.verified || (left && f.verificationIcon) ? "verified" : f.emoji ? "emojiStatus" : f.premium ? "premium" : ""
+func identityMark(f, left) = nameMark.presentation(nameMark.mask([...f, "emojiStatus": f.emoji], left))
 
-func identityLabel(kind) = kind == "scam" ? l10n("VoiceOver.Common.Scam") : kind == "fake" ? l10n("VoiceOver.Common.Fake")
-    : kind == "verified" ? l10n("VoiceOver.Common.Verified") : kind == "emojiStatus" ? l10n("VoiceOver.Common.EmojiStatus")
-    : kind == "premium" ? l10n("VoiceOver.Common.Premium") : ""
+func identityLabel(f, left) = nameMark.spoken(identityMark(f, left).label)
 
 func identityBadgeRoute(f) = f == nil || f.peer != true || f.state != true || f.scam || f.fake ? nil
     : f.giftSlug != nil ? "badgeNft" : f.emoji ? "badgePremium" : f.premiumBlocked ? "" : "badgeTooltip"
@@ -73,14 +69,14 @@ func identityRightArt(f) {
     let art = identityArt(f)
     if art == nil || f.control == nil { return nil }
     return ["image": art, "premium": art == "icon.statusPremiumLarge", "tint": f.accent,
-            "label": identityLabel(identityLabelKind(f, false)), "route": identityBadgeRoute(f), "tooltip": f.stateText]
+            "label": identityLabel(f, false), "route": identityBadgeRoute(f), "tooltip": f.stateText]
 }
 
 func identityRight(f) = f == nil || identityArt(f) != nil || f.emojiLayer == nil ? nil
-    : ["media": f.emojiLayer.media, "label": identityLabel(identityLabelKind(f, false)), "route": identityBadgeRoute(f), "tooltip": f.stateText]
+    : ["media": f.emojiLayer.media, "label": identityLabel(f, false), "route": identityBadgeRoute(f), "tooltip": f.stateText]
 
 func identityLeft(f) = f == nil || f.left == nil ? nil
-    : ["media": f.left.media, "label": identityLabel(identityLabelKind(f, true))]
+    : ["media": f.left.media, "label": identityLabel(f, true)]
 
 func identityPill(title, accent) {
     let size = text.measure(title, ["size": 11, "weight": "medium"])

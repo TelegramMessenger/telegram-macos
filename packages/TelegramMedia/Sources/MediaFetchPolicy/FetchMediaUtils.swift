@@ -1,4 +1,5 @@
 import TelegramMediaImages
+import TelegramMediaResources
 
 import Foundation
 import TelegramCore
@@ -8,7 +9,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
 
-func fetchCategoryForFile(_ file: TelegramMediaFile) -> MediaFetchCategory {
+func fetchCategoryForFile(_ file: TelegramMediaFile) -> FetchManagerCategory {
     if file.isVoice || file.isInstantVideo {
         return .voice
     } else if file.isAnimated {
@@ -31,7 +32,7 @@ public func cancelFreeMediaFileInteractiveFetch(context: any AccountContextProto
 }
 public func messageMediaFileInteractiveFetched(context: any AccountContextProtocol, messageId: MessageId, messageReference: MessageReference, file: TelegramMediaFile, ranges: IndexSet = IndexSet(integersIn: 0 ..< Int(Int32.max) as Range<Int>), userInitiated: Bool) -> Signal<Void, NoError> {
     let mediaReference = AnyMediaReference.message(message: messageReference, media: file)
-    let fetch = MediaFetchPolicyHooks.shared.interactivelyFetched(context, fetchCategoryForFile(file), messageId, mediaReference, mediaReference.resourceReference(file.resource), ranges, statsCategoryForFileWithAttributes(file.attributes), userInitiated)
+    let fetch = accountFetchManager(for: context)?.interactivelyFetched(category: fetchCategoryForFile(file), location: .chat(messageId.peerId), locationKey: .messageId(messageId), mediaReference: mediaReference, resourceReference: mediaReference.resourceReference(file.resource), ranges: ranges, statsCategory: statsCategoryForFileWithAttributes(file.attributes), elevatedPriority: false, userInitiated: userInitiated, priority: .userInitiated) ?? .complete()
     guard lockdownFileRule(file) != .allow else { return fetch }
     return confirmLockdownFileDownload(file, for: context.hostWindow, userInitiated: userInitiated) |> mapToSignal { confirmed in
         confirmed && lockdownFileRule(file) != .never ? fetch : .complete()
@@ -39,11 +40,11 @@ public func messageMediaFileInteractiveFetched(context: any AccountContextProtoc
 }
 
 public func messageMediaFileCancelInteractiveFetch(context: any AccountContextProtocol, messageId: MessageId, file: TelegramMediaFile) {
-    MediaFetchPolicyHooks.shared.cancelInteractiveFetches(context, fetchCategoryForFile(file), messageId, file.resource)
+    accountFetchManager(for: context)?.cancelInteractiveFetches(category: fetchCategoryForFile(file), location: .chat(messageId.peerId), locationKey: .messageId(messageId), resource: file.resource)
 }
 
 public func toggleInteractiveFetchPaused(context: any AccountContextProtocol, file: TelegramMediaFile, isPaused: Bool) {
-    MediaFetchPolicyHooks.shared.toggleInteractiveFetchPaused(context, file.resource.id.stringRepresentation, isPaused)
+    accountFetchManager(for: context)?.toggleInteractiveFetchPaused(resourceId: file.resource.id.stringRepresentation, isPaused: isPaused)
 }
 
 public func messageMediaFileStatus(context: any AccountContextProtocol, messageId: MessageId, fileReference: FileMediaReference) -> Signal<MediaResourceStatus, NoError> {
@@ -51,5 +52,9 @@ public func messageMediaFileStatus(context: any AccountContextProtocol, messageI
     if file.resource is LocalFileReferenceMediaResource {
         return .single(.Local)
     }
-    return MediaFetchPolicyHooks.shared.fetchStatus(context, fetchCategoryForFile(file), messageId, file.resource)
+    return fetchStatus(context: context, category: fetchCategoryForFile(file), messageId: messageId, resource: file.resource)
+}
+
+func fetchStatus(context: any AccountContextProtocol, category: FetchManagerCategory, messageId: MessageId, resource: MediaResource) -> Signal<MediaResourceStatus, NoError> {
+    accountFetchManager(for: context)?.fetchStatus(category: category, location: .chat(messageId.peerId), locationKey: .messageId(messageId), resource: resource) ?? .single(.Local)
 }

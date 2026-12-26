@@ -90,8 +90,6 @@ public final class HeadlessCaptureDevices: PlatformCaptureDevices {
     public var audioOutputs: [PlatformAudioOutput] { [] }
     public var defaultAudioOutputID: String { "" }
     public func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
-    public func cameraPreview(uniqueID: String, mirrored: Bool?, fills: Bool) -> PlatformCameraPreview? { nil }
-    public func afterCameraPreviewChanges(_ action: @escaping () -> Void) { DispatchQueue.main.async(execute: action) }
 
     public func observeChanges(on queue: DispatchQueue, _ handler: @escaping () -> Void) -> PlatformObservation {
         let id = UUID()

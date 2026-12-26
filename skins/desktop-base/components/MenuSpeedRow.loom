@@ -1,3 +1,0 @@
-component MenuSpeedRow(slider, hot = false, label = "", pick = -1, slide = nil) {
-    MenuSliderRow(lottie: "menu_speed", muted: "menu_speed", slider: slider, hot: hot, label: label, pick: pick, slide: slide)
-}

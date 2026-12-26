@@ -2,8 +2,6 @@ import Foundation
 import PlatformServices
 
 public struct CaptionCall: Equatable {
-    private static let sessionBytes = 8
-
     public let session: UInt64
     public let request: CaptionRequest
 
@@ -13,17 +11,18 @@ public struct CaptionCall: Equatable {
     }
 
     public init?(_ operation: CaptionOperation, _ data: Data) {
-        var reader = CaptionWireReader(data)
-        guard data.count <= operation.maximumCallBytes, let session = reader.take(UInt64.self), session > 0,
-              let request = CaptionRequest(operation, data.dropFirst(Self.sessionBytes)) else { return nil }
-        self.init(session: session, request: request)
+        guard data.count <= operation.maximumCallBytes,
+              let call = IsolatedReader.read(data, { reader in
+                  CaptionCall(session: try reader.integer(in: 1 ... .max), request: try CaptionRequest.read(operation, from: &reader))
+              }), call.request.isValid else { return nil }
+        self = call
     }
 
     public func encode() -> Data? {
-        request.encode().map {
-            var writer = CaptionWireWriter()
-            writer.put(session)
-            return writer.data + $0
+        guard request.isValid else { return nil }
+        return IsolatedWriter.write {
+            $0.put(session)
+            request.write(to: &$0)
         }
     }
 
@@ -55,7 +54,6 @@ public extension IsolatedHelper {
         var limits = IsolatedLimits()
         limits.maximumRequests = 256
         limits.requestLifetime = 90
-        limits.startupTime = 10
         limits.idleTime = 10
         return IsolatedHelper(name: "LiveCaptionsService", operations: CaptionOperation.allCases.map { operation in
             IsolatedOperation(id: operation.id, maximumRequestBytes: operation.maximumCallBytes, maximumReplyBytes: operation.maximumReplyBytes,

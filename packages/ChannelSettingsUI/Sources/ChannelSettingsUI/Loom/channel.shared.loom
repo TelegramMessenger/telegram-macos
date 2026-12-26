@@ -1,0 +1,33 @@
+func premiumLimitGradient() = ["#6B93FF", "#976FFF", "#E46ACE"]
+
+func premiumLimitRatio(free, maximum) = maximum > 0 ? min(1, max(0, free / maximum)) : 0.5
+
+component PremiumLimitBody(free, maximum, info, fillScale = false) {
+    let gradient = premiumLimitGradient()
+    VStack(spacing: 0) {
+        HStack {
+            Label(text: l10n("Premium.Limit.Reached"), role: .title).lineLimit(1).textAlign(.center)
+        }.frame(height: 50).fillWidth().pixelCenter("round")
+        Spacer().frame(height: 7)
+        slot pointer
+        Spacer().frame(height: 10)
+        if fillScale {
+            PremiumLimitScale(freeTitle: l10n("Premium.Limit.Free"), free: free, premiumTitle: l10n("Premium.Limit.Premium"), premium: maximum, colors: gradient).fillWidth()
+        } else {
+            PremiumLimitScale(freeTitle: l10n("Premium.Limit.Free"), free: free, premiumTitle: l10n("Premium.Limit.Premium"), premium: maximum, colors: gradient)
+        }
+        Spacer().frame(height: 20)
+        Label(text: info).markdown("medium").textAlign(.center).fillWidth()
+        Spacer().frame(height: 20)
+        slot action
+        Spacer().frame(height: 30)
+    }.padding(h: pageInset).fillWidth().pixelCenter("round")
+}
+
+component ReactionAddRow(enabled) {
+    Row(id: "add", enabled: enabled) {
+        RowTitle(text: l10n("ChannelReactions.Add")).id("add-title")
+        Spacer()
+        RowNext()
+    }.pixelCenter()
+}

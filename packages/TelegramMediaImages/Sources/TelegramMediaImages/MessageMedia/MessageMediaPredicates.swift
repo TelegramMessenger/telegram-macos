@@ -1,3 +1,4 @@
+import PlatformServices
 import Postbox
 import TelegramCore
 
@@ -50,7 +51,7 @@ public extension Media {
 
     var isVideoFile:Bool {
         if let media = self as? TelegramMediaFile {
-            return media.mimeType.hasPrefix("video/mp4") || media.mimeType.hasPrefix("video/mov") || media.mimeType.hasPrefix("video/avi")
+            return MediaFileKinds.isShownAsFilm(mimeType: media.mimeType)
         }
         return false
     }

@@ -6,14 +6,29 @@ import LocalAnimations
 import LoomCore
 import LoomUI
 import PlatformServices
-import SwiftSignalKit
+import SwiftSignalKit; import TelegramContext
 import TelegramCore
 import TelegramIconsTheme
 import TelegramMedia
 import TelegramMediaImages
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
 import UniqueGiftBackground
+
+public extension AppHooks {
+    static func installAvatars() {
+        TelegramPeerAvatars.install()
+    }
+
+    static func installPeerBadges(beside layers: LoomScreenController.DefaultLayers? = nil) {
+        let isBadge = { (element: Element) in element.style.image.hasPrefix(LoomEmojiStatusLayer.prefix) }
+        LoomScreenController.defaultLayers = .init(claims: { isBadge($0) || layers?.claims($0) == true }, make: { element, screen in
+            guard isBadge(element) else { return layers?.make(element, screen) }
+            return (screen.account as? any AccountContextProtocol).flatMap { LoomEmojiStatusLayer.make(element, avatars: screen.images as? LoomPeerLookup, context: $0) }
+        })
+    }
+}
 
 public extension AppAccountContext {
     func pageImages(_ configure: (LoomImagePipeline) -> Void = { _ in }) -> LoomImageSource? {

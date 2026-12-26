@@ -11,9 +11,7 @@ final class WindowsToastPictures {
 
     func save(_ image: PlatformImage, name: String) -> URL? {
         let file = folder.appendingPathComponent(name).appendingPathExtension("png")
-        guard WindowsToast.source(file) != nil, let picture = PlatformPNG.notification(image),
-              (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
-              (try? picture.write(to: file, options: .atomic)) != nil else { return nil }
+        guard WindowsToast.source(file) != nil, DesktopNotifications.writePicture(image, to: file, createDirectory: true) else { return nil }
         return file
     }
 

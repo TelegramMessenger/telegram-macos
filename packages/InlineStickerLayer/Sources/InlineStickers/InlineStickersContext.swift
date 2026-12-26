@@ -2,9 +2,6 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-#if SHARE
-#else
-#endif
 
 private final class InlineFileDataContext {
     enum LoadState {

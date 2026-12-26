@@ -1,7 +1,0 @@
-component CollectiblePlainArt(name, playable = false) {
-    if playable {
-        Media(name).frame(width: 164, height: 164).cornerRadius(16).clip()
-    } else {
-        Picture(name: name).frame(width: 164, height: 164).cornerRadius(16)
-    }
-}

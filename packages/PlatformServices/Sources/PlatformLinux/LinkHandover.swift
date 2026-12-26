@@ -1,5 +1,6 @@
 #if os(Linux)
 import Foundation
+import PlatformServices
 
 #if canImport(Musl)
 private let packetSocket = SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK
@@ -10,7 +11,7 @@ private let packetSocket = Int32(SOCK_SEQPACKET.rawValue | SOCK_CLOEXEC.rawValue
 public final class LinkHandover {
     private let arrivals: DispatchSourceRead
 
-    public init?(folder: String, received: @escaping ([String]) -> Void) {
+    public init?(folder: String, received: @escaping ([String]) -> Void, receivedFiles: (([String]) -> Void)? = nil) {
         guard let place = HandoverSocket(folder: folder), place.listens() else { return nil }
         let queue = DispatchQueue(label: "LinkHandover")
         arrivals = DispatchSource.makeReadSource(fileDescriptor: place.socket.number, queue: queue)
@@ -24,10 +25,13 @@ public final class LinkHandover {
             message.setEventHandler {
                 message.cancel()
                 guard let bytes = try? client.read(upTo: HandoverSocket.limit + 1, for: 0), bytes.count <= HandoverSocket.limit else { return }
-                let links = bytes.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
+                let isFiles = bytes.starts(with: Array(PlatformShareMessage.head.utf8))
+                let files = isFiles ? PlatformShareMessage.decode(Array(bytes)) : nil
+                if isFiles, files == nil || receivedFiles == nil { return }
+                let links = isFiles ? [] : bytes.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
                 DispatchQueue.main.async {
                     guard (try? client.read(upTo: 1, for: 0) == nil) == true else { return }
-                    received(links)
+                    if let files, let receivedFiles { receivedFiles(files) } else { received(links) }
                     _ = HandoverSocket.write([1], to: client)
                 }
             }
@@ -38,7 +42,18 @@ public final class LinkHandover {
     }
 
     public static func send(_ links: [String], to folder: String, within seconds: TimeInterval = 2) -> Bool {
-        let message = [UInt8](("\0" + links.joined(separator: "\0")).utf8), end = ProcessInfo.processInfo.systemUptime + seconds
+        deliver([UInt8](("\0" + links.joined(separator: "\0")).utf8), to: folder, within: seconds)
+    }
+
+    public static func sendFiles(_ paths: [String], to folder: String, within seconds: TimeInterval = 2) -> PlatformShareDelivery {
+        switch PlatformShareMessage.encode(paths) {
+        case let .failure(refusal): return .refused(refusal)
+        case let .success(message): return deliver(message, to: folder, within: seconds) ? .delivered : .noAnswer
+        }
+    }
+
+    private static func deliver(_ message: [UInt8], to folder: String, within seconds: TimeInterval) -> Bool {
+        let end = ProcessInfo.processInfo.systemUptime + seconds
         var left: TimeInterval { max(0, end - ProcessInfo.processInfo.systemUptime) }
         while left > 0 {
             if let place = HandoverSocket(folder: folder), place.connects(), HandoverSocket.isSameUser(place.socket), HandoverSocket.write(message, to: place.socket) {

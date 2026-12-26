@@ -13,6 +13,7 @@ import navigate
 import app
 import ui
 import "./settings.namecolors.loom"
+import shades from "telegram:colors"
 import chatPreview from "./appearance.chatpreview.shared.loom"
 
 state data = ["ready": false, "bubbled": false, "dark": false, "nameColors": nil] from themes.catalog()
@@ -97,30 +98,7 @@ func accentTarget(id) {
 }
 func accentPreloads() = map(filter(accents(), a => a.cloud != nil), a => ["id": a.cloud, "index": a.settingIndex])
 func accentSelected(a) = a.color == data.currentAccent && a.cloud == data.activeCloud
-func hsbColor(argb) {
-    let red = floor(argb / 65536) % 256 / 255
-    let green = floor(argb / 256) % 256 / 255
-    let blue = argb % 256 / 255
-    let top = max(red, max(green, blue))
-    let low = min(red, min(green, blue))
-    let chroma = top - low
-    let sector = chroma == 0 ? 0
-        : top == red ? (blue == low ? 1 - (top - green) / chroma : 5 + (top - blue) / chroma)
-        : top == green ? (blue == low ? 1 + (top - red) / chroma : 3 - (top - blue) / chroma)
-        : red == low ? 3 + (top - green) / chroma : 5 - (top - red) / chroma
-    return ["hue": sector / 6 * 360, "saturation": top == 0 ? 0 : chroma / top, "brightness": top]
-}
-func hueLabel(hsb) = hsb.saturation < 0.15
-    ? (hsb.brightness < 0.25 ? l10n("VoiceOver.Color.Black") : hsb.brightness > 0.85 ? l10n("VoiceOver.Color.White") : l10n("VoiceOver.Color.Gray"))
-    : hsb.hue < 15 ? l10n("VoiceOver.Color.Red")
-    : hsb.hue < 42 ? l10n("VoiceOver.Color.Orange")
-    : hsb.hue < 70 ? l10n("VoiceOver.Color.Yellow")
-    : hsb.hue < 165 ? l10n("VoiceOver.Color.Green")
-    : hsb.hue < 195 ? l10n("VoiceOver.Color.Cyan")
-    : hsb.hue < 250 ? l10n("VoiceOver.Color.Blue")
-    : hsb.hue < 290 ? l10n("VoiceOver.Color.Violet")
-    : hsb.hue < 345 ? l10n("VoiceOver.Color.Pink") : l10n("VoiceOver.Color.Red")
-func accentLabel(argb) = l10n("VoiceOver.Common.Color") + ", " + hueLabel(hsbColor(argb))
+func accentLabel(argb) = l10n("VoiceOver.Common.Color") + ", " + l10n(shades.nameKey(shades.rgbComponents(argb)))
 func innerColors(messages) = !data.accentBubbles ? [] : count(messages) == 1 ? messages + messages : messages
 func swatch(a, i) = ["id": "a" + str(i), "color": rgba(a.color), "inner": map(innerColors(a.messages), color => rgba(color)), "selected": accentSelected(a),
                      "cloud": a.cloud != nil, "cloudId": a.cloud, "label": a.title ?? accentLabel(a.color)]
@@ -504,7 +482,7 @@ SettingsPage(sections: [
                             for a in map(availableAccents, (a, i) => swatch(a, i)) key a.id {
                                 AccentSwatch(color: a.color, inner: a.inner, selected: a.selected, ring: "card", busy: busy == a.id).padding(trailing: 20).pressOpacity(1).busy(busy == a.id).onTap { emit("pickAccent", a.id) }.onMenu { if a.cloud { ui.menu("themeMenu", cloudMenu(["cloud": a.cloudId], false)) } }.accessibility(a.label, role: "button", value: a.selected ? l10n("VoiceOver.Common.Selected") : "")
                             }
-                        }.padding(v: 12).fillWidth().accessibility(l10n("VoiceOver.Common.Color"), role: "group").id("theme_accent_list")
+                        }.padding(v: 12).fillWidth().accessibility(l10n("VoiceOver.Common.Color"), role: "groupWithChildren").id("theme_accent_list")
                     }
                 } else {
                     ZStack(alignment: .bottomLeading) {
@@ -590,7 +568,7 @@ SettingsPage(sections: [
                             AppIconTile(image: d.image, selected: d.selected, locked: d.locked, loading: d.loading).id("dock." + d.id).disabled(d.loading).onTap { if d.locked { navigate.premium("settings") } else if !d.selected { themes.dockIcon(d.id) } }.accessibility(d.label, role: "button", value: d.selected).margin(leading: d.x, top: d.y)
                         }
                     }
-                }.frame(height: dockHeight).fillWidth().accessibility(l10n("AppearanceSettings.DockIcon"), role: "group").id("dock_icon")
+                }.frame(height: dockHeight).fillWidth().accessibility(l10n("AppearanceSettings.DockIcon"), role: "groupWithChildren").id("dock_icon")
             }
         }
     }

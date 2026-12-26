@@ -152,7 +152,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
 
     private func replaceQuery(_ interaction: any InputContextInteraction, entry: InputContextEntry, cell: Int?, text: String) {
         let input = interaction.presentation.effectiveInput
-        guard let range = ChatInputPanelHooks.shared.contextQueryRange(input, false) else { return }
+        guard let range = textInputStateContextQueryRangeAndType(input, includeContext: false)?.0 else { return }
         let string = input.inputText
         let length = string.utf16.distance(from: range.lowerBound, to: range.upperBound)
         let start = input.selectionRange.lowerBound - length
@@ -306,8 +306,8 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
             guard let session, let mediaKey = Self.key(element.style.image),
                   let (id, entry, _) = session.entryAndCell(mediaKey), case let .contextResult(collection, result, _) = entry else { return nil }
             guard let widget = session.widget(for: id, result: result) else { return nil }
-            return ChatInputPanelHooks.shared.makeWidgetCell(widget, session.reportedWidgetHeight(collection, result),
-                                                             { [weak session] in session?.widgetContentSize(id) }, { [weak session] height in
+            return InputContextLoomWidgetCell(widget: widget, reportedHeight: session.reportedWidgetHeight(collection, result),
+                                              viewport: { [weak session] in session?.widgetContentSize(id) }, reported: { [weak session] height in
                 session?.widgetReported(mediaKey, expectedResult: result, height: height)
             })
         }

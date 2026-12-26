@@ -36,7 +36,7 @@ final class WalletCollectibleLottieLayer: LoomLayerProvider {
     deinit { request?.dispose() }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
-        wanted = size.width > 0 && size.height > 0 ? Shown(size: size, scale: max(1, Int(scale)), still: element.style.image.contains(":still:")) : nil
+        wanted = size.width > 0 && size.height > 0 ? Shown(size: size, scale: scale.animationScale, still: element.style.image.contains(":still:")) : nil
         play()
     }
 

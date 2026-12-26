@@ -1,4 +1,4 @@
-import ChatHistoryModel
+import ChatCore
 import Foundation; import InputTextView
 import InputView
 import PlatformServices
@@ -20,7 +20,7 @@ final class PeerInfoNoteSuggestions {
 
         static func from(_ state: Updated_ChatTextInputState) -> Self? {
             let input = state.textInputState()
-            guard let (query, kind, _) = ChatHistoryModelHooks.shared.textInputStateContextQueryRange(input, false),
+            guard let (query, kind, _) = textInputStateContextQueryRangeAndType(input, includeContext: false),
                   kind.contains(.swapEmoji) else { return nil }
             let range = NSRange(query, in: input.inputText)
             guard range.length > 0, !input.isAnimatedEmoji(at: range) else { return nil }
@@ -119,7 +119,7 @@ final class PeerInfoNoteSuggestions {
     private static func isVisible(_ editor: InputEditingSession, query: Query, viewport: PeerInfoLoomPage) -> Bool {
         guard let window = editor.editorWindow, window.isKeyWindow,
               window.focusTarget === editor.responder, editor.interactions.canMutateContent else { return false }
-        let anchor = editor.highlight(for: query.range, whole: false)
+        let anchor = editor.highlight(for: query.range)
         let point = NSPoint(x: anchor.midX, y: anchor.midY)
         return !anchor.isEmpty && editor.visibleEditorRect.contains(point)
             && viewport.visibleRect.contains(viewport.convert(editor.windowPoint(fromEditor: point), from: nil))
@@ -134,9 +134,9 @@ final class PeerInfoNoteSuggestions {
         let panel = self.panel ?? InputSwapSuggestionsPanel(
             inputView: editor, anchorView: editor.scrollView, relativeView: context.content,
             context: context.account, presentation: theme,
-            highlightRect: { [weak editor] range, whole in
+            highlightRect: { [weak editor] range in
                 guard let editor else { return .zero }
-                return editor.scrollView.convert(editor.windowRect(fromEditor: editor.highlight(for: range, whole: whole)), from: nil)
+                return editor.scrollView.convert(editor.windowRect(fromEditor: editor.highlight(for: range)), from: nil)
             }
         )
         let isNew = self.panel == nil

@@ -23,8 +23,8 @@ struct ChatDictationEnhanceStyle {
     let reference: TelegramComposeAIMessageMode.CloudStyle.Reference?
 
     static var selectedId: String {
-        get { UserDefaults.standard.string(forKey: selectedKey) ?? fixId }
-        set { UserDefaults.standard.set(newValue, forKey: selectedKey) }
+        get { UserDefaults.settings.string(forKey: selectedKey) ?? fixId }
+        set { UserDefaults.settings.set(newValue, forKey: selectedKey) }
     }
 
     init(id: String, title: String, fileId: Int64?, reference: TelegramComposeAIMessageMode.CloudStyle.Reference?) {

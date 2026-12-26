@@ -2,14 +2,15 @@ import AppAnalytics
 import Foundation
 import FoundationUtils
 import InputDataUI
+import LoomCore
 import LoomUI
 import PlatformServices
 import TelegramMediaResources
 import TelegramTheme
 
 public enum FeatureFilePanelsHooks {
-    public static let mediaExts: [String] = ["png", "jpg", "jpeg", "tiff", "heic", "mp4", "mov", "avi", "gif", "m4v"]
-    public static let photoExts: [String] = ["png", "jpg", "jpeg", "tiff", "heic"]
+    public static var mediaExts: [String] { photoExts + ["mp4", "mov", "avi", "gif", "m4v"] }
+    public static var photoExts: [String] { ["png", "jpg", "jpeg", "tiff", "heic"] + ["jfif"].filter { MIMEType($0, isExt: true) == "image/jpeg" } }
     public static let videoExts: [String] = ["mp4", "mov", "avi", "m4v"]
     public static let audioExts: [String] = ["mp3", "wav", "m4a", "ogg"]
 
@@ -91,21 +92,27 @@ public enum FeatureFilePanelsHooks {
         }
     }
 
-    public static func pickImage(for window: PlatformWindow, analyticsContext: AnalyticsContext?, completion: @escaping (LoomImage?) -> Void) {
-        let presentation = Presentation(.systemPhotoPicker, analyticsContext)
-        guard !isPickingPicture, let taker = Platform.current.filePanels as? PlatformPictureTaking else {
-            defer { presentation.end(nil) }
-            completion(nil)
-            return
-        }
+    public enum PickedPicture {
+        case image(LoomPixelImage)
+        case photo(Data)
+    }
+
+    public static func pickImage(for window: PlatformWindow, analyticsContext: AnalyticsContext?, completion: @escaping (PickedPicture?) -> Void) {
+        guard !isPickingPicture else { return completion(nil) }
         isPickingPicture = true
-        let side = CGSize(width: 640, height: 640)
+        guard let taker = Platform.current.filePanels as? PlatformPictureTaking else {
+            return PhotoCamera.open(for: window, analyticsContext: analyticsContext) { photo in
+                isPickingPicture = false
+                completion(photo.map(PickedPicture.photo))
+            }
+        }
+        let presentation = Presentation(.systemPhotoPicker, analyticsContext), side = CGSize(width: 640, height: 640)
         taker.takePicture(maximumSize: side, for: window, appearance: theme.colors.appearance, willPresent: presentation.show) { picker, picture in
             defer { presentation.end(picker) }
             isPickingPicture = false
             completion(picture.flatMap { picture in
                 let size = picture.size.aspectFilled(side)
-                return picture.cgImage.map { LoomImage(LoomImage($0, size: size).precomposed(), size: size) }
+                return picture.cgImage.flatMap { LoomImage(LoomImage($0, size: size).precomposed(), size: size).cgImage }.map(PickedPicture.image)
             })
         }
     }

@@ -69,9 +69,7 @@ final class ApplicationServices {
         func display(_ next: TelegramPresentationTheme, settings: ThemePaletteSettings, scale: CGFloat, base: ColorPalette?, switching: Bool) {
             guard let app = owner?.app else { return }
             let chat = previous.bubbled != settings.bubbled
-            let animated = !switching && (chat || previous.fontSize == settings.fontSize && previous.palette != settings.palette
-                || previous.cloudTheme?.id != settings.cloudTheme?.id || previous.palette.isDark != settings.palette.isDark
-                || previous.contentFilter != settings.contentFilter || previous.fontFamily != settings.fontFamily)
+            let animated = !switching && settings.changesLook(from: previous)
             previous = settings
             LoomSkinHost.unskinned = base.map(skinBaseColors)
             let assets = (scale, ThemeIconRoles.generation, MessageBubbleStyle.generation)
@@ -81,7 +79,7 @@ final class ApplicationServices {
             let commit = {
                 if app.currentApplicationContext == nil { return apply(window) }
                 app.enumerateApplicationContexts { apply($0.context.window); $0.applyNewTheme() }
-                app.supportAccountContextValue?.enumerateExternalChatContext { apply($0.window) }
+                app.supportAccountContextValue?.chats.contexts.forEach { apply($0.window) }
             }
             if animated { LoomView.replaceAppearance(commit) } else { commit() }
         }

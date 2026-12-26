@@ -1,6 +1,0 @@
-component ArticleAudioIdle(track, ink) {
-    Slider(0, lineWidth: 3)
-        .layoutDirection(.leftToRight)
-        .linear(["align": "bottom", "fetchingColor": track])
-        .tint(ink)
-}

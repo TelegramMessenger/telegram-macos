@@ -10,6 +10,7 @@ public protocol MainShell: AnyObject {
     var settings: LoomScreenHost { get }
     var searchField: PlatformHost? { get }
     func closeForum()
+    func focusSearch(animated: Bool, text: String?)
     func makeDownloadSearch()
     func showCalls()
     func showChatList()

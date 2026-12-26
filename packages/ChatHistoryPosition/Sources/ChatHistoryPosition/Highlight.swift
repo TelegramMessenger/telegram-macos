@@ -1,7 +1,5 @@
 enum HighlightPhase: Hashable {
-    case pending(navigation: IntentId)
-    case running(startedAt: PositionTime)
-    case fading(from: PositionTime)
+    case pending, running, fading
 }
 
 struct HighlightRecord: Hashable {
@@ -20,7 +18,7 @@ struct HighlightMachine {
 
     mutating func request(_ request: HighlightRequest, id: IntentId, key: RowKey, now: PositionTime, into out: inout Decision) {
         supersedeLive(now: now, into: &out)
-        live = HighlightRecord(id: id, key: key, request: request, phase: .pending(navigation: id))
+        live = HighlightRecord(id: id, key: key, request: request, phase: .pending)
         waitingForVisibility = false
     }
 
@@ -47,7 +45,7 @@ struct HighlightMachine {
         }
         waitingForVisibility = false
         clearFading(at: record.key, into: &out)
-        record.phase = .running(startedAt: now)
+        record.phase = .running
         live = record
         out.highlights.append(.start(HighlightStart(key: record.key, id: record.id, startedAt: now, request: record.request, duration: duration)))
         out.timers.append(TimerRequest(kind: .highlightEnd(record.id), at: now.adding(duration)))
@@ -125,7 +123,7 @@ struct HighlightMachine {
         live = nil
         waitingForVisibility = false
         guard case .running = record.phase else { return }
-        record.phase = .fading(from: now)
+        record.phase = .fading
         fading.append(record)
         out.cancelledTimers.append(.highlightEnd(record.id))
         out.highlights.append(.fadeOut(key: record.key, id: record.id, from: now, duration: supersedeFade))

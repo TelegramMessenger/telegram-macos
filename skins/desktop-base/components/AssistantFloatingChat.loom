@@ -1,3 +1,0 @@
-component AssistantFloatingChat(source) {
-    Media(source).fillWidth().fillHeight().cornerRadius(22, curve: "continuous").clip()
-}

@@ -5,51 +5,7 @@ import IsolatedServiceChecks
 import PlatformServices
 import XCTest
 
-final class NetpbmRadianceProcessTests: XCTestCase {
-    #if os(Windows)
-    private static let programs = try! IsolatedHelperFolder.make([IsolatedHelper.imageDecode.name: IsolatedHelper.imageDecode.name])
-
-    override class func tearDown() { IsolatedHelperFolder.remove(programs) }
-    #else
-    private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
-    #endif
-
-    private static let red: [UInt8] = [255, 0, 0, 255]
-    private static let green: [UInt8] = [0, 255, 0, 255]
-    private static let blue: [UInt8] = [0, 0, 255, 255]
-    private static let white: [UInt8] = [255, 255, 255, 255]
-    private static let black: [UInt8] = [0, 0, 0, 255]
-    private let backend = CountingBackend(programs: NetpbmRadianceProcessTests.programs)
-    private var earlier: Set<HelperProcesses.ID> = []
-
-    override func setUp() { earlier = Set(running()) }
-
-    private func makeClient(_ backend: IsolatedBackend? = nil) -> ImageDecodeClient {
-        let service = Platform.headless(isolatedHelpers: backend ?? self.backend).isolatedService(.imageDecode)
-        return ImageDecodeClient(cachesResults: false) { service }
-    }
-
-    private func decode(_ client: ImageDecodeClient, _ data: Data, _ options: ImageDecodeOptions = ImageDecodeOptions()) -> ImageDecodeOutcome {
-        let done = expectation(description: "answer")
-        var outcome = ImageDecodeOutcome.unavailable
-        let task = client.decodeWithStatus(data, options: options, timeout: 6) {
-            outcome = $0
-            done.fulfill()
-        }
-        wait(for: [done], timeout: 30)
-        return withExtendedLifetime(task) { outcome }
-    }
-
-    private func pixel(_ raster: PlatformImage, _ x: Int, _ y: Int) throws -> [UInt8] {
-        let pixels = try XCTUnwrap(raster.pixels).premultipliedRGBA
-        let index = pixels.startIndex + (y * raster.width + x) * 4
-        return Array(pixels[index ..< index + 4])
-    }
-
-    private func running() -> [HelperProcesses.ID] {
-        HelperProcesses.running(IsolatedHelper.imageDecode.name).filter { !earlier.contains($0) }
-    }
-
+final class NetpbmRadianceProcessTests: ImageDecodeProcessTestCase {
     private func pnm(_ header: String, _ body: [UInt8] = []) -> Data {
         Data(header.utf8) + Data(body)
     }

@@ -1,3 +1,0 @@
-component ArticlePage(fill) {
-    ScrollView { content }.fillWidth().fillHeight().background(fill)
-}

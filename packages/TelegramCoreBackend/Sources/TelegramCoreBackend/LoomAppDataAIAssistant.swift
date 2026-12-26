@@ -123,8 +123,8 @@ private final class LoomAISettingsState {
     init() { connection = service.currentConnection; enabled = service.isEnabled }
     deinit { disposables.dispose() }
     private static var finishSoundEnabled: Bool {
-        get { UserDefaults.standard.object(forKey: finishSoundKey) as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: finishSoundKey) }
+        get { UserDefaults.settings.object(forKey: finishSoundKey) as? Bool ?? true }
+        set { UserDefaults.settings.set(newValue, forKey: finishSoundKey) }
     }
     private static func playFinishSound() {
         guard finishSoundEnabled else { return }; let now = Date()
@@ -228,7 +228,7 @@ extension LoomAppDataAccountBackend {
         case .none: return .null; case .upToDate: return .record(["kind": .string("upToDate")]); case .local: return .record(["kind": .string("local")]); case .uninstalled: return .record(["kind": .string("uninstalled")])
         case let .installed(t): return .record(["kind": .string("installed"), "title": .string(t)]); case let .updated(t): return .record(["kind": .string("updated"), "title": .string(t)])
         case let .failed(t): return .record(["kind": .string("failed"), "title": .string(t)])
-        case let .available(r): return .record(["kind": .string("available"), "version": .string(r.version), "build": .int(r.build), "sizeText": r.length > 0 ? .string(ByteCountFormatter.string(fromByteCount: r.length, countStyle: .file)) : .null])
+        case let .available(r): return .record(["kind": .string("available"), "version": .string(r.version), "build": .int(r.build), "length": r.length > 0 ? .int(Int(r.length)) : .null])
         }
     }
 

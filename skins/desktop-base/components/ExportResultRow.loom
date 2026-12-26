@@ -1,3 +1,0 @@
-component ExportResultRow(title, id) {
-    LinkRow(title: title, id: id).color(.accent)
-}

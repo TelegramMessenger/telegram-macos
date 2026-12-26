@@ -8,6 +8,7 @@ requires account
 
 import "./ai.agent.removal.loom"
 import "./ai.error.loom"
+import "./ai.shared.loom"
 import "./ai.sidebar.rows.loom"
 import ui
 import assistantSidebar
@@ -41,7 +42,7 @@ func visibleRows(items, key) = contains(expanded, key) ? items : slice(items, 0,
 func recentDeletes() = filter(data.sections.recents, item => !item.main && !listedInChatList(item))
 func menuItem(title, operation, item, value, icon) = actionItem(title, operation, item, value, icon, false)
 func actionItem(title, operation, item, value, icon, destructive) = ["title": title, "id": ["operation": operation, "item": item, "value": value], "icon": icon, "destructive": destructive]
-func separator() = ["separator": true]
+func separator() = aiMenuSep()
 func chatListItem(row) {
     let listed = listedInChatList(row)
     return menuItem(l10n(listed ? "AIAssistant.ChatList.HideFromChatList" : "AIAssistant.ChatList.ShowInChatList"), row.kind == "agent" ? "agentChatList" : "chatList", row.id, !listed, listed ? "menu_hide" : "menu_show")
@@ -79,17 +80,11 @@ func tabComposeItems() = [
 ]
 
 on tabComposePicked(operation) {
-    if operation == "newChat" {
-        emit("newChat", nil)
-    } else if operation == "shortcuts" {
-        assistantSidebar.request("shortcuts", "tab-compose")
-    } else if operation == "temporary" {
-        emit("temporary")
-    } else if operation == "newProject" {
-        emit("newProject")
-    } else if operation == "newGroup" {
-        emit("newGroup")
-    }
+    if operation == "newChat" { emit("newChat", nil) }
+    else if operation == "shortcuts" { assistantSidebar.request("shortcuts", "tab-compose") }
+    else if operation == "temporary" { emit("temporary") }
+    else if operation == "newProject" { emit("newProject") }
+    else if operation == "newGroup" { emit("newGroup") }
 }
 
 on change(slot) {
@@ -199,13 +194,7 @@ on confirmed() {
 
 on removalInfo(item, info) {
     let hooks = count(info.routineKinds, kind => kind == "hook")
-    let automations = count(info.routineKinds) - hooks
-    let groupCount = count(info.groups)
-    let removed = removedItemsText(automations, hooks)
-    let groups = leaveGroupsText(groupCount, first(info.groups).name, count(info.groups, group => count(group.members) <= 1))
-    let message = l10n("AIAgent.ProfileController.RemovalConfirmation", info.name)
-        + (automations > 0 || hooks > 0 ? " " + removed : "")
-        + (groupCount > 0 ? " " + groups : "")
+    let message = agentRemovalConfirmation(info.name, count(info.routineKinds) - hooks, hooks, info.groups)
     emit("confirm", "deleteAgent", item, text("DeleteAgent"), message, text("Delete"))
 }
 

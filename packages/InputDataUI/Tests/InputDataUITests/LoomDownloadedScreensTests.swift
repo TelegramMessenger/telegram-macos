@@ -77,4 +77,37 @@ final class LoomDownloadedScreensTests: XCTestCase {
         XCTAssertEqual(screens.map(\.id), [id])
         XCTAssertEqual(screens.first?.url.pathExtension, "loomb")
     }
+
+    func testScreensAreFoundThroughALinkToTheirFolder() throws {
+        try Data(#"[{"id":"\#(id)"}]"#.utf8).write(to: root.appendingPathComponent("Test.bundle/Contents/Resources/Loom/screens.json"))
+        let link = FileManager.default.temporaryDirectory.appendingPathComponent("loom-link-\(UUID().uuidString)")
+        try XCTSkipIf((try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: root)) == nil, "This account can't create links")
+        defer { try? FileManager.default.removeItem(at: link) }
+
+        XCTAssertEqual(LoomScreenCatalog.bundledScreens(in: link).map(\.id), [id])
+        XCTAssertEqual(LoomScreenIndex.load(in: link)[id]?.header.id, id)
+    }
+
+    func testAScreenIsFoundInTheBundleOfEverySystem() throws {
+        for (name, folder) in [("Mac.bundle", "Contents/Resources/Loom"), ("Portable.resources", "Loom")] {
+            let screens = root.appendingPathComponent(name).appendingPathComponent(folder, isDirectory: true)
+            try FileManager.default.createDirectory(at: screens, withIntermediateDirectories: true)
+            try binary(Self.bundledSource).write(to: screens.appendingPathComponent(name + ".loomb"))
+            try Data(#"[{"id":"\#(name)"}]"#.utf8).write(to: screens.appendingPathComponent("screens.json"))
+            let found = try XCTUnwrap(LoomScreenIndex.load(in: root)[name]?.bundle, name)
+            XCTAssertEqual(try LoomScreenSource.bundled(id: name, bundle: XCTUnwrap(Bundle(url: found))).bundledDocument(), try document(Self.bundledSource), name)
+        }
+    }
+
+    func testAPageOfAnyPackageIsFoundFromAScreenOfAnotherBundle() throws {
+        let near = LoomScreenSource.bundled(id: id, bundle: bundle)
+        let screens = LoomScreenCatalog.bundledScreens(in: LoomScreenIndex.folder)
+        XCTAssertTrue(screens.contains { $0.id == "ui.modal.footer" })
+        for screen in screens {
+            let found = try XCTUnwrap(LoomScreens.pageSource(screen.id, near: near), screen.id)
+            XCTAssertFalse(found.downloaded, screen.id)
+            XCTAssertNoThrow(try found.0.bundledDocument(), screen.id)
+        }
+        XCTAssertNil(LoomScreens.pageSource("test.nowhere", near: near))
+    }
 }

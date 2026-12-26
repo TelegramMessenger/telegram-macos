@@ -23,6 +23,7 @@ let deps: [(String, String)] = [
     ("TelegramCallsCore", "../TelegramCallsCore"),
     ("CallVideoLayer", "../CallVideoLayer"),
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
+    ("HiddenChats", "../HiddenChats"),
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
 ]
@@ -66,7 +67,7 @@ var package = Package(
                 .product(name: "LottiePlayer", package: "LottiePlayer"),
                 .product(name: "TelegramUtils", package: "TelegramUtils"),
                 .product(name: "RepliesPeerIds", package: "TelegramUtils"),
-                .product(name: "FeatureNavigation", package: "FeatureNavigation"),
+                .product(name: "HiddenChats", package: "HiddenChats"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),

@@ -14,8 +14,8 @@
      "hasVerificationIcon": false,
      "hasEmojiStatus": false,
      "presence": {
-      "status": "offline",
-      "at": 1800000060
+      "status": "present",
+      "timestamp": 1800000060
      },
      "scam": false,
      "verified": false,
@@ -29,8 +29,8 @@
      "hasVerificationIcon": false,
      "hasEmojiStatus": false,
      "presence": {
-      "status": "offline",
-      "at": 1799992800
+      "status": "present",
+      "timestamp": 1799992800
      },
      "scam": false,
      "verified": false,
@@ -45,7 +45,7 @@
      "hasEmojiStatus": false,
      "presence": {
       "status": "recently",
-      "at": 1800000000
+      "lastActivity": 1800000000
      },
      "scam": false,
      "verified": false,
@@ -59,8 +59,7 @@
      "hasVerificationIcon": false,
      "hasEmojiStatus": false,
      "presence": {
-      "status": "bot",
-      "at": 0
+      "status": "none"
      },
      "scam": false,
      "verified": false,
@@ -74,8 +73,8 @@
      "hasVerificationIcon": false,
      "hasEmojiStatus": false,
      "presence": {
-      "status": "offline",
-      "at": 1799982000
+      "status": "present",
+      "timestamp": 1799982000
      },
      "scam": false,
      "verified": true,

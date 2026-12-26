@@ -57,7 +57,7 @@ public final class ArticleSlides {
         slides.removeAll()
         medias = next.filter { media in
             guard let (parent, parameters) = config(media.media, size, media.index, false) else { return false }
-            let slide = previous.removeValue(forKey: media.index) ?? ChatMessageContentHooks.shared.makeMediaView(CGRect(origin: .zero, size: size)).map {
+            let slide = previous.removeValue(forKey: media.index) ?? ChatMessageContentHooks.makeMediaView(CGRect(origin: .zero, size: size)).map {
                 Slide($0.view, $0, followsAncestorMotion: true, clean: { $0.clear() })
             }
             slide?.content.update(with: media.media, size: size, context: context, parent: parent, parameters: parameters,

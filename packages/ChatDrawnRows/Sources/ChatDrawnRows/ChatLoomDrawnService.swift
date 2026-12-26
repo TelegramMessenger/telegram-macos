@@ -258,7 +258,7 @@ public struct ChatLoomDrawnService {
                                                                return (.reactions, rect)
                                                            }, families: families)
             registered.texts = texts
-            ChatDrawnRowsHooks.shared.setServiceRegions(owner, key, regions)
+            owner.serviceRegions[key] = regions
             return .registered(registered)
         }
     }
@@ -431,12 +431,12 @@ public final class ChatLoomDrawnServiceAssets: LoomImageSource {
                         }
                         return .complete()
                     }
-                    return ChatLoomDrawnWebpageMedia.emojiImage(file, account: context.account, size: size, scale: scale, textColor: color)
+                    return customEmojiImage(file, account: context.account, size: size, scale: scale, textColor: color)
                 }
                 let load = (signal |> deliverOnMainQueue).start(next: { update($0, false) })
                 return LoomImageRequest { load.dispose() }
             }
-            guard let file = TelegramUtilsHooks.shared.topicFile?(topic.info.title, topic.info.iconColor, topic.id == 1) else { return nil }
+            let file = TopicIcon.file(title: topic.info.title, iconColor: topic.info.iconColor, isGeneral: topic.id == 1)
             if let resource = file.resource as? LocalBundleResource {
                 update(TelegramVectorIcons.named(resource.name)?.precomposed(resource.color, scale: scale), false)
                 return nil

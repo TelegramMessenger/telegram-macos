@@ -131,12 +131,6 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         }
     }
 
-    public static func stateAfterSendCodeTimeout(_ state: State) -> State {
-        var state = state
-        state.locked = false
-        return state
-    }
-
     public static func renderNeedsLoginToken(_ state: State) -> Bool {
         state.tokenAvailable && state.qrEnabled && state.tokenResult == nil
     }
@@ -191,7 +185,6 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         }
         var stage = ""
         var locked = false
-        var hasOtherAccounts = false
         var proxyReady = false
         var probeFailed = false
         var proxyHasServers = false
@@ -207,7 +200,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     public let hub = LoomAppDataHub()
     private let accountManager: AccountManager<TelegramAccountManagerTypes>
     private let activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account)]), NoError>
-    private let otherAccountPhoneNumbers: ((String, AccountRecordId, Bool)?, [(String, AccountRecordId, Bool)])
+    private let otherAccounts: [(String?, AccountRecordId, Bool)]
     private let switchToAccountHandler: (AccountRecordId) -> Void
     private let hooks: LoomAppDataAuthHooks
 
@@ -261,17 +254,16 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         account: UnauthorizedAccount,
         accountManager: AccountManager<TelegramAccountManagerTypes>,
         activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account)]), NoError>,
-        otherAccountPhoneNumbers: ((String, AccountRecordId, Bool)?, [(String, AccountRecordId, Bool)]),
+        otherAccounts: [(String?, AccountRecordId, Bool)],
         switchToAccount: @escaping (AccountRecordId) -> Void,
         hooks: LoomAppDataAuthHooks
     ) {
         self.account = account
         self.accountManager = accountManager
         self.activeAccounts = activeAccounts
-        self.otherAccountPhoneNumbers = otherAccountPhoneNumbers
+        self.otherAccounts = otherAccounts
         self.switchToAccountHandler = switchToAccount
         self.hooks = hooks
-        self.shell.hasOtherAccounts = !otherAccountPhoneNumbers.1.isEmpty
         self.stateView.set(account.postbox.stateView())
         let initialState = State(state: nil, tokenResult: nil, tokenAvailable: true, qrEnabled: true)
         self.statePromise = ValuePromise(initialState, ignoreRepeated: true)
@@ -450,7 +442,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     private func startIfNeeded() {
         guard !started else { return }
         started = true
-        if otherAccountPhoneNumbers.1.isEmpty {
+        if otherAccounts.isEmpty {
             _ = updateThemeInteractivetly(accountManager: accountManager, f: { $0.withUpdatedBubbled(true) }).start()
         }
         let engine = self.engine
@@ -471,7 +463,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         stateDisposable.set((statePromise.get() |> deliverOnMainQueue).start(next: { [weak self] state in
             self?.applyState(state)
         }))
-        if otherAccountPhoneNumbers.1.isEmpty {
+        if otherAccounts.isEmpty {
             suggestedLanguageDisposable.set((engine.localization.currentlySuggestedLocalization(extractKeys: [Self.languageKey]) |> deliverOnMainQueue).start(next: { [weak self] info in
                 guard let self, let info else { return }
                 self.shell.currentLanguage = self.hooks.currentLanguage()
@@ -539,7 +531,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         shellState.set(.record([
             "stage": .string(shell.stage),
             "locked": .bool(shell.locked),
-            "hasOtherAccounts": .bool(shell.hasOtherAccounts),
+            "hasOtherAccounts": .bool(!otherAccounts.isEmpty),
             "proxyReady": .bool(shell.proxyReady),
             "probeFailed": .bool(shell.probeFailed),
             "proxyHasServers": .bool(shell.proxyHasServers),
@@ -581,6 +573,8 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
 
     private func clearError(step: String) {
         switch step {
+        case "phone": updateState { $0.error = nil }
+        case "signup": updateState { $0.signError = nil }
         case "emailSetup": updateState { $0.emailSetupError = nil }
         case "email": updateState { $0.emailError = nil }
         case "password": if !stateValue.with({ $0.locked }) { updateState { $0.locked = false; $0.passwordError = nil } }
@@ -617,7 +611,8 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
                     case .limitExceeded: $0.codeError = .limitExceeded
                     case .codeExpired: $0.codeError = .codeExpired
                     case .invalidEmailToken: $0.codeError = .invalidEmailToken
-                    case .emailNotAllowed, .generic, .timeout: $0.codeError = .generic
+                    case .emailNotAllowed: $0.codeError = .invalidEmailAddress
+                    case .generic, .timeout: $0.codeError = .generic
                     }
                     $0.locked = false
                 }
@@ -653,7 +648,11 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
                 $0.locked = false
                 $0.state = .passwordRecovery(hint: hint, number: number, code: nil, emailPattern: pattern, syncContacts: false)
             }
-        }, error: { [weak self] _ in
+        }, error: { [weak self] error in
+            if case .limitExceeded = error {
+                self?.updateState { $0.locked = false; $0.passwordError = .limitExceeded }
+                return
+            }
             self?.publishPrompt("recoveryMailFailed")
             self?.updateState { $0.locked = false }
             if !event.isEmpty { call.send(event, []) }
@@ -717,9 +716,9 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
     private func performAccountResetAction() {
         guard !stateValue.with({ $0.resetting }) else { return }
         updateState { $0.locked = true; $0.resetting = true }
-        _ = (performAccountReset(account: account) |> deliverOnMainQueue).start(error: { [weak self] _ in
+        _ = (performAccountReset(account: account) |> deliverOnMainQueue).start(error: { [weak self] error in
             self?.updateState { $0.locked = false; $0.resetting = false }
-            self?.publishPrompt("unknownError")
+            self?.publishPrompt("refused", value: String(describing: error))
         }, completed: { [weak self] in
             self?.updateState { $0.locked = false; $0.resetting = false }
         })
@@ -791,7 +790,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
             self.updateState {
                 if case .codeExpired = error {
                     $0.codeError = nil
-                    $0.error = .timeout
+                    $0.error = .generic(info: (400, Self.expiredCode))
                 } else {
                     $0.codeError = error
                     $0.error = nil
@@ -1000,34 +999,30 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
 
     private func sendCode(_ phoneNumber: String) {
         let logInNumber = hooks.formatPhone(phoneNumber)
-        for (number, accountId, isTestingEnvironment) in otherAccountPhoneNumbers.1 {
-            if isTestingEnvironment == account.testingEnvironment && hooks.formatPhone(number) == logInNumber {
-                let key = "switch-\(shell.prompt.id + 1)"
-                switchAccounts[key] = accountId
-                publishPrompt("alreadyAuthorized", value: key)
-                return
-            }
+        for case let (number?, accountId, isTestingEnvironment) in otherAccounts {
+            guard isTestingEnvironment == account.testingEnvironment && hooks.formatPhone(number) == logInNumber else { continue }
+            let key = "switch-\(shell.prompt.id + 1)"
+            switchAccounts[key] = accountId
+            publishPrompt("alreadyAuthorized", value: key)
+            return
         }
         stepRequestDisposable.set(nil)
         updateState { $0.locked = true }
         let signal = sendAuthorizationCode(accountManager: accountManager, account: account, phoneNumber: phoneNumber, apiId: hooks.apiId, apiHash: hooks.apiHash, pushNotificationConfiguration: nil, firebaseSecretStream: .never(), syncContacts: false, forcedPasswordSetupNotice: { _ in nil })
-            |> mapError(Optional.init)
-            |> timeout(20, queue: Queue.mainQueue(), alternate: .fail(nil))
+            |> timeout(20, queue: Queue.mainQueue(), alternate: .fail(.timeout))
             |> deliverOnMainQueue
 
         actionDisposable.set(signal.start(next: { [weak self] result in
             self?.modifyState(Self.stateAfterSentCode)
             if case let .sentCode(nextAccount) = result { self?.account = nextAccount }
-        }, error: { [weak self] error in
-            guard let self else { return }
-            if let error {
-                self.updateState { $0.error = error; $0.locked = false }
-            } else {
-                self.modifyState(Self.stateAfterSendCodeTimeout)
-                self.publishPrompt("connectionError", value: phoneNumber)
-            }
-        }))
+        }, error: { [weak self] in self?.receiveSendCodeError($0, phoneNumber: phoneNumber) }))
         _ = engine.localization.markSuggestedLocalizationAsSeenInteractively(languageCode: SystemLanguage.current.code).start()
+    }
+
+    func receiveSendCodeError(_ error: AuthorizationCodeRequestError, phoneNumber: String) {
+        let isUnreachable = error == .timeout
+        updateState { $0.error = isUnreachable ? nil : error; $0.locked = false }
+        if isUnreachable { publishPrompt("connectionError", value: phoneNumber) }
     }
 
     private func parsePasskeyData(_ passkeyDataString: String) -> PasskeyChallengeData? {
@@ -1112,7 +1107,7 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         }, error: { [weak self] error in
             guard let self else { return }
             self.updateState { $0.locked = false }
-            self.publishPrompt("passkeyError", value: Self.verificationErrorName(error))
+            self.publishPrompt("refused", value: Self.verificationErrorName(error))
         }))
     }
 
@@ -1148,12 +1143,14 @@ public final class LoomAppDataAuthBackend: LoomAppDataBackend {
         }
     }
 
+    private static let expiredCode = "PHONE_CODE_EXPIRED"
+
     static func requestErrorName(_ error: AuthorizationCodeRequestError) -> String {
         switch error {
         case .invalidPhoneNumber: return "invalidPhoneNumber"
         case .limitExceeded: return "limitExceeded"
         case .phoneBanned: return "phoneBanned"
-        case .generic: return "generic"
+        case let .generic(info): return info?.1 == expiredCode ? "codeExpired" : "generic"
         case .phoneLimitExceeded: return "phoneLimitExceeded"
         case .timeout: return "timeout"
         case .appOutdated: return "appOutdated"

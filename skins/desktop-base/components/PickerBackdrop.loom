@@ -1,3 +1,0 @@
-component PickerBackdrop(material = "window", radius = 0) {
-    Rect().backdrop(material: material, tint: material == "window" ? "clear" : nil).cornerRadius(radius, curve: "continuous")
-}

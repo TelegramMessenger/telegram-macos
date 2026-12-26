@@ -521,6 +521,13 @@ test "Escape activates an unfocused Settings search" {
     expectCall("settingsRoot.open", args: ["searchFocus"])
 }
 
+test "a settings search names what was not found" {
+    set(data: ["ready": true, "modal": true], searching: true, query: "harbour", results: nil)
+    expect(!element("search_empty").exists)
+    set(results: ["items": [], "faq": []])
+    expect(element("search_empty").exists == element("directory-scroll").exists)
+}
+
 test "Escape dismisses a focused search with a query" {
     handle("searchEscape", args: [true, true, false])
     expect(state("searchEscapeHandled"))
@@ -612,12 +619,12 @@ test "the proxy row reads connected only while online and connecting for every o
     expect(proxyText(["enabled": false, "status": "online"]) == "Disabled")
 }
 
-test "the version line, the proxy row and the muted ring follow raw facts" {
+test "the version line and the proxy row follow raw facts" {
     set(expandedPreferences: true)
     set(data: ["ready": true, "g": 1, "proxy": ["servers": 0, "enabled": true, "status": "online"], "monochrome": false], appInfo: ["version": "13.5.0", "build": "283867", "channel": "Beta"])
-    expect(versionText() == "13.5.0.283867 Beta" && !showsProxy() && !element("proxy").exists && storyMuted() == nil)
+    expect(versionText() == "13.5.0.283867 Beta" && !showsProxy() && !element("proxy").exists)
     set(data: ["ready": true, "g": 1, "proxy": ["servers": 2, "enabled": false, "status": "connecting"], "monochrome": true], appInfo: nil)
-    expect(versionText() == "" && element("proxy").exists && storyMuted() == "darkGrayText")
+    expect(versionText() == "" && element("proxy").exists)
 }
 
 test "privacy opens at Lockdown Mode only while it is on" {
@@ -657,12 +664,6 @@ test "a bot waits for its own picture, and one without a picture shows the cap a
 test "the profile phone is formatted through app.formatPhone and falls back to the raw digits without a formatter" {
     expect(shownPhone("") == "")
     expect(shownPhone("15550100") == "15550100")
-}
-
-test "TON balances keep the legacy currency formatter's comma grouping and two cut decimals" {
-    expect(tonAmount(1500000000) == "1.5" && tonAmount(1000000000) == "1" && tonAmount(1234567890123) == "1,234.56")
-    expect(tonAmount(5000000) == "0" && tonAmount(10000000) == "0.01" && tonAmount(999999999) == "0.99")
-    expect(tonAmount(-1500000000) == "-1.5" && tonAmount(1234567000000000) == "1,234,567")
 }
 
 test "a search result opens at its position, the last matched question with a shared id, and a recent result by id" {
@@ -757,6 +758,7 @@ test "section search opens with recents followed by FAQ and preserves the questi
 test "inline search sizes from the visible directory and restores the settings list on dismissal" {
     set(searching: true, results: ["recentIds": [], "items": [], "faq": []])
     expect(element("directory-scroll").exists ? !element("list").exists : element("list").exists)
+    expect(element("search-backdrop").frame == element("search-results").frame)
     set(searching: false)
     expect(element("list").exists && !element("directory-scroll").exists)
 }

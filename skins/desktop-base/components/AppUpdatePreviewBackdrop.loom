@@ -1,5 +1,0 @@
-component AppUpdatePreviewBackdrop(fill) {
-    VStack(spacing: 0, alignment: .leading) {
-        content
-    }.padding(16).fillWidth().fillHeight().background(fill)
-}

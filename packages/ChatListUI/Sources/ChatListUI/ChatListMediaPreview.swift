@@ -1,10 +1,11 @@
 import Foundation
 import Postbox
+import TelegramContext
 import TelegramCore
 import TelegramMediaImages
 import TelegramMedia
 
-func chatListPreviewMedia(_ messages: [Message], size: CGSize, limit: Int = .max) -> [(message: Message, media: Media, size: CGSize)] {
+func chatListPreviewMedia(_ messages: [Message], context: any AccountContextProtocol, size: CGSize, limit: Int = .max) -> [(message: Message, media: Media, size: CGSize)] {
     var specs: [(message: Message, media: Media, size: CGSize)] = []
     var index: Int32 = 0
 
@@ -19,7 +20,7 @@ func chatListPreviewMedia(_ messages: [Message], size: CGSize, limit: Int = .max
         }
     }
 
-    for message in messages {
+    for message in messages where message.restrictedText(context.contentSettings) == nil {
         if specs.count >= limit { break }
         for media in message.media {
             if let paid = media as? TelegramMediaPaidContent {
@@ -31,7 +32,7 @@ func chatListPreviewMedia(_ messages: [Message], size: CGSize, limit: Int = .max
                     case let .full(media): append(message, media: media, paid: true)
                     }
                 }
-            } else if !message.containsSecretMedia && !message.isMediaSpoilered {
+            } else if !message.containsSecretMedia && !context.coversMedia(of: message) {
                 append(message, media: media, paid: false)
             }
         }
@@ -39,9 +40,10 @@ func chatListPreviewMedia(_ messages: [Message], size: CGSize, limit: Int = .max
     return specs
 }
 
-func chatListMediaPreviewItem(account: Account, message: Message, media: Media) -> LoomMediaImages.Item? {
+func chatListMediaPreviewItem(context: any AccountContextProtocol, message: Message, media: Media) -> LoomMediaImages.Item? {
+    let account = context.account
     guard !LockdownContentPolicy.restricts(message) else { return nil }
-    if message.isMediaSpoilered { return concealedChatListMediaPreviewItem(account: account, message: message, media: media) }
+    if context.coversMedia(of: message) { return concealedChatListMediaPreviewItem(account: account, message: message, media: media) }
     if let image = media as? TelegramMediaImage, let representation = largestImageRepresentation(image.representations) {
         let reference = ImageMediaReference.message(message: MessageReference(message), media: image)
         return LoomMediaImages.Item(media: image, dimensions: representation.dimensions.size, signal: { scale in

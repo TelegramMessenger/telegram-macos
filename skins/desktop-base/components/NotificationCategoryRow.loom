@@ -1,8 +1,0 @@
-component NotificationCategoryRow(id, title, detail, on) {
-    slot content() {
-        HStack(spacing: 0) {
-            HStack { RowTitle(text: title); Spacer() }.fillWidth().frame(height: listRowHeight).onTap { emit("open", id) }.id(id)
-            Switch(on: on).controlled(true).onTap { emit("categoryToggle", id) }
-        }
-    }
-}

@@ -1,37 +1,51 @@
 import Foundation
 import XCTest
 import InputDataUI
+import LoomCompiler
 import LoomCore
+import LoomTools
 import LoomUI
 
 final class LoomScreenResizeTests: XCTestCase {
-    func testViewDidResizedUpdatesBothSlotsInOnePass() throws {
+    private func screen(_ source: String) throws -> LoomScreenController {
         UITestBootstrap.install()
-        let document = Document(
-            state: [StateSlot(name: "viewportWidth", initial: .int(-1)), StateSlot(name: "viewportHeight", initial: .int(-1))],
-            exprs: [Expr(code: [.slot(0)])],
-            nodes: [Node(kind: .text, props: [Prop(.text, .expr(0))])],
-            meta: ["widthState": .string("viewportWidth"), "heightState": .string("viewportHeight")]
-        )
-        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let screen = try LoomScreenController(.binary(document.encoded()), environment: environment)
+        LoomCompilation.useInProcessCompiler()
+        return try LoomScreenController(.source(source), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
+    }
+
+    func testViewDidResizedUpdatesBothSlotsInOnePass() throws {
+        let screen = try screen("meta widthState = \"viewportWidth\"\nmeta heightState = \"viewportHeight\"\nstate viewportWidth = -1\nstate viewportHeight = -1\nText(\"\\(viewportWidth)\")")
         screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 400))
-        let view = try XCTUnwrap(screen.loomView)
-        XCTAssertEqual(view.runtime.value(of: "viewportWidth"), .int(300))
-        XCTAssertEqual(view.runtime.value(of: "viewportHeight"), .int(400))
-        let passes = view.runtime.stats.flushes
-        let size = CGSize(width: 420.75, height: 520.75)
-
+        let view = try XCTUnwrap(screen.loomView), slots = { ["viewportWidth", "viewportHeight"].map { view.runtime.value(of: $0) } }
+        XCTAssertEqual(slots(), [.int(300), .int(400)])
+        let passes = view.runtime.stats.flushes, size = CGSize(width: 420.75, height: 520.75)
         screen.viewDidResized(size)
-
         XCTAssertEqual(view.frame.size, size)
-        XCTAssertEqual(view.runtime.value(of: "viewportWidth"), .int(420))
-        XCTAssertEqual(view.runtime.value(of: "viewportHeight"), .int(520))
+        XCTAssertEqual(slots(), [.int(420), .int(520)])
         XCTAssertEqual(view.runtime.stats.flushes, passes + 1)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(view.runtime.stats.flushes, passes + 1)
+    }
 
-        let drained = expectation(description: "Main queue drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 1)
-        XCTAssertEqual(view.runtime.stats.flushes, passes + 1)
+    func testAPageAndItsHeaderChangeTheWindowInOneResize() throws {
+        let root = try screen("title \"\"\nScroll { Spacer().frame(width: 340, height: 500) }"), modal = LoomScreenModal(root), window = UITestBootstrap.window(900, 800)
+        window.orderFront(nil)
+        defer { window.close() }
+        LoomScreens.present(modal, for: window, style: .sheet.animated(false))
+        for (meta, header) in [("meta pageTransition = \"morph\"\nmeta width = 380\nmeta header = false", 0), ("", 56)] as [(String, CGFloat)] {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+            let page = try screen("title \"\"\n\(meta)\nScroll { Spacer().frame(width: 340, height: 300) }"), box = try XCTUnwrap(modal.modal?.rootView.containerHost), before = box.frame
+            modal.push(page, animated: true)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+            XCTAssertEqual(box.bounds.height, 300 + header)
+            XCTAssertEqual(page.view.frame.size, box.bounds.size)
+            modal.pop(animated: true)
+            #if os(macOS)
+            let resize = try XCTUnwrap(["bounds", "bounds.size.height"].lazy.compactMap { box.layer?.animation(forKey: $0) as? CABasicAnimation }.first)
+            XCTAssertEqual((resize.toValue as? NSValue)?.rectValue.height ?? resize.toValue as? CGFloat, before.height)
+            #endif
+            XCTAssertEqual(box.frame, before)
+            XCTAssertEqual(root.view.frame.size, before.size)
+        }
     }
 }

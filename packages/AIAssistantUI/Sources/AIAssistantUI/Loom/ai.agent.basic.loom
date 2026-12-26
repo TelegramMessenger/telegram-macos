@@ -27,7 +27,7 @@ func isCallAgent() = agentId != nil && agentId == callAgentId
 func callNotesEnabled() = callNotes ?? isCallAgent()
 func showsCallNotesSwitch() = showsCallNotes ?? (callNotesSupported && isCallAgent())
 
-on primary() {
+func submitAgent() {
     if trim(name) == "" {
         ui.shake("name")
     } else if trim(instructions) == "" {
@@ -38,18 +38,8 @@ on primary() {
     }
 }
 
-on open(id) {
-    if id == "create" {
-        if trim(name) == "" {
-            ui.shake("name")
-        } else if trim(instructions) == "" {
-            ui.shake("instructions")
-        } else if !saving {
-            saving = true
-            aiAgentEditor.save(trim(name), trim(instructions), callNotesEnabled())
-        }
-    }
-}
+on primary() { submitAgent() }
+on open(id) { if id == "create" { submitAgent() } }
 
 on saved(error) {
     saving = false

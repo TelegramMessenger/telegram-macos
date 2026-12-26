@@ -374,7 +374,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
     }
 
     private func previewItem(for name: String) -> LoomMediaImages.Item? {
-        ChatListLoomRows.previewMediaItem(for: name, account: context.account) { rowKey in
+        ChatListLoomRows.previewMediaItem(for: name, context: context) { rowKey in
             if rowKey == Self.rootKey {
                 return rootMessages.map { $0._asMessage() }
             }

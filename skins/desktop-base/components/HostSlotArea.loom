@@ -1,5 +1,0 @@
-component HostSlotArea(r, name) {
-    if r != nil {
-        Rect().frame(width: r[2], height: r[3]).margin(leading: r[0], top: r[1], bottom: r[1] < 0 ? -r[1] : 0).id(name)
-    }
-}

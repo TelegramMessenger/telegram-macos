@@ -1,4 +1,0 @@
-component ServiceBubble(p) {
-    ServiceContour(p: p, color: "serviceBackground")
-    ServiceBubbleServiceInk(p: p)
-}

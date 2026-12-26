@@ -67,6 +67,7 @@ final class BlockBox {
     private struct DisplayOverrideKey: Equatable {
         var version: UInt64
         let alignment: TextAlignment
+        let extraIndent: Double
         let forceBold: Bool
         let style: ParagraphStyleName
         let list: ListMembership?
@@ -77,7 +78,11 @@ final class BlockBox {
 
     var displayParagraphAttributes: ParagraphAttributes {
         var attributes = paragraphAttributes
-        if let override = appliedDisplayOverride { attributes.alignment = override.alignment }
+        if let override = appliedDisplayOverride {
+            attributes.alignment = override.alignment
+            attributes.firstLineIndent += override.extraIndent
+            attributes.headIndent += override.extraIndent
+        }
         return attributes
     }
 
@@ -91,10 +96,16 @@ final class BlockBox {
         }
     }
 
-    func applyDisplayOverride(alignment: TextAlignment, forceBold: Bool, mapper: AttributedStringMapper) {
-        var key = DisplayOverrideKey(
+    func setExtraIndent(_ extraIndent: CGFloat) {
+        guard extraIndent > 0 || appliedDisplayOverride != nil else { return }
+        applyDisplayOverride(alignment: paragraphAttributes.alignment, extraIndent: Double(extraIndent), forceBold: false, mapper: mapper)
+    }
+
+    func applyDisplayOverride(alignment: TextAlignment, extraIndent: Double = 0, forceBold: Bool, mapper: AttributedStringMapper) {
+        let key = DisplayOverrideKey(
             version: layout.contentVersion,
             alignment: alignment,
+            extraIndent: extraIndent,
             forceBold: forceBold,
             style: style,
             list: listMembership,
@@ -103,13 +114,11 @@ final class BlockBox {
         if appliedDisplayOverride == key {
             return
         }
-        if layout.length > 0 {
-            var pa = paragraphAttributes
-            pa.alignment = alignment
-            layout.setParagraphStyle(mapper.styleSheet.paragraphStyle(for: style, attributes: pa, list: listMembership), forceBold: forceBold)
-            key.version = layout.contentVersion
-        }
         appliedDisplayOverride = key
+        guard layout.length > 0 else { return }
+        layout.setParagraphStyle(mapper.styleSheet.paragraphStyle(for: style, attributes: displayParagraphAttributes, list: listMembership),
+                                 forceBold: forceBold)
+        appliedDisplayOverride?.version = layout.contentVersion
     }
 
     private var cachedRuns: (version: UInt64, runs: [TextRun])?

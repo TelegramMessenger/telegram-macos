@@ -1,13 +1,14 @@
-import AppKit
 import ChatHistoryModel
+import Foundation
 import HostedRows
 import LoomCompiler
 import LoomCore
 import LoomUI
+import PlatformServices
 import Postbox
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import Colors
+import Colors
 import XCTest
 @testable import TelegramCore
 @testable import ChatUI
@@ -329,62 +330,53 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(repRef == nil && origRef == nil)
             XCTAssertTrue(resolved([]).isEmpty && resolved([loc], palette: 2)[0] === loc)
 
-            let logInt = ChatInteraction(chatLocation: .peer(context.peerId), context: context, isLogInteraction: true)
-            let caption = "Write to Alice and include a longer note that wraps as the preview narrows."
-            let range = (caption as NSString).range(of: "Alice")
-            let attrs: [MessageAttribute] = [InlineBotMessageAttribute(peerId: peer.id, title: "Mock Bot"), TextEntitiesMessageAttribute(entities: [.init(range: range.location ..< NSMaxRange(range), type: .TextMention(peerId: peer.id))])]
-            let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming, .CopyProtected], author: peer, text: caption, attributes: attrs, media: [TelegramMediaUnsupported()], peers: SimpleDictionary([peer.id: peer]))
-            let row = ChatMessagePreview.makeRow(size, entry: bubbleTestEntry(msg), interaction: logInt, presentation: theme)
-            let item = try XCTUnwrap(row as? ChatHistoryContentFallbackItem)
-            _ = item.makeSize(size.width, oldWidth: 0)
-            let preview = try XCTUnwrap((row as? any HostedRowPreviewItem)?.mountPreview(in: CGRect(x: 0, y: 10, width: 0, height: item.height)))
-            let view = preview.view
-            let frame = CGRect(x: 0, y: 10, width: size.width, height: item.height)
-            let window = Window(contentRect: NSRect(x: -10_000, y: -10_000, width: 460, height: 220), styleMask: [.borderless], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            defer { window.close() }
-            window.contentView?.addSubview(view)
-            preview.place(in: frame)
-            XCTAssertTrue(view.frame == frame && view.subviews.isEmpty)
+            let fallback = try mountedFallback(size, peer: peer, context: context), item = fallback.item, preview = fallback.preview
+            defer { fallback.window.close() }
+            let view = preview.view, frame = view.frame
+            XCTAssertTrue(frame == CGRect(x: 0, y: 10, width: size.width, height: item.height) && view.subviews.isEmpty)
             XCTAssertEqual(view.rect(of: try XCTUnwrap(view.element(id: "fallback-bubble"))), item.contentFrame)
             XCTAssertEqual(view.rect(of: try XCTUnwrap(view.element(id: "fallback-body"))), item.bodyFrame)
             XCTAssertEqual(view.rect(of: try XCTUnwrap(view.element(id: "fallback-update"))), item.updateFrame)
+            XCTAssertEqual(try XCTUnwrap(view.element(id: "fallback-row")).style.accessibilityLabel, fallback.caption)
 
-            let interactions = item.textLayout.label.interactions
-            let prev = (interactions.processURL, interactions.copy, interactions.copyValue)
-            defer { interactions.processURL = prev.0; interactions.copy = prev.1; interactions.copyValue = prev.2 }
-            var opened = 0
-            interactions.processURL = { _ in opened += 1 }
-            let group = try XCTUnwrap(view.accessibilityChildren()?.first as? NSAccessibilityElement)
-            XCTAssertEqual(group.accessibilityLabel(), caption)
-            let links = try XCTUnwrap(group.accessibilityChildren() as? [NSAccessibilityElement])
-            XCTAssertTrue(links.map { $0.accessibilityLabel() } == ["Alice"] && links.first?.accessibilityPerformPress() == true && opened == 1)
-
-            var copied = false
-            interactions.copy = { copied = true; return true }
-            interactions.copyValue = { _, _ in copied = true; return true }
-            view.setTextSelection(try XCTUnwrap(view.element(id: "fallback-body-ink")), range)
-            XCTAssertEqual(view.selectedText, "Alice")
             let origH = item.height
             _ = item.makeSize(255, oldWidth: size.width)
             let narrow = CGRect(x: 12, y: 20, width: 255, height: item.height)
             XCTAssertTrue(narrow.height > origH && preview.bind(item, in: narrow, animated: false))
-            XCTAssertTrue(try XCTUnwrap(view.copyAttributedText)(try XCTUnwrap(view.selectedAttributedText)) && !copied)
-
-            let resPage = InstantPage(blocks: [.paragraph(.plain("Reserved"))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
-            let reserved = try XCTUnwrap(ChatHistoryContentFallbackItem.make(size, entry: bubbleTestEntry(msg.withUpdatedAttributes(attrs + [RichTextMessageAttribute(instantPage: resPage, fullInstantPage: nil)])), interaction: logInt, presentation: theme, channelCommentButton: nil, lastResort: true))
+            let reserved = try fallback.reserved()
             XCTAssertTrue((reserved as? any HostedRowPreviewItem)?.mountPreview(in: frame) == nil && !preview.bind(reserved, in: frame, animated: false))
             _ = reserved.makeSize(size.width, oldWidth: 0)
-            let mount = try XCTUnwrap(ChatHistoryContentFallbackMount(item: reserved, frame: frame))
-            let canvas = mount.view
-            canvas.setTextSelection(try XCTUnwrap(canvas.element(id: "fallback-body-ink")), range)
-            let copyFn = try XCTUnwrap(canvas.copyAttributedText), selectedAttr = try XCTUnwrap(canvas.selectedAttributedText)
-            XCTAssertTrue(canvas.subviews.isEmpty && canvas.selectedText == "Alice" && copyFn(selectedAttr) && !copied)
+            let mount = try XCTUnwrap(ChatHistoryContentFallbackMount(item: reserved, frame: frame)), canvas = mount.view
+            XCTAssertTrue(canvas.subviews.isEmpty)
             mount.update(item: item, size: narrow.size)
             XCTAssertEqual(canvas.rect(of: try XCTUnwrap(canvas.element(id: "fallback-body"))), item.bodyFrame)
             let callerFrame = CGRect(x: 0, y: 10, width: 600, height: item.height)
             preview.place(in: callerFrame)
             XCTAssertTrue(view.frame == callerFrame && item.oldWidth == narrow.width && item.height == narrow.height)
+        }
+    }
+
+    struct MountedFallback {
+        let item: ChatHistoryContentFallbackItem, preview: any HostedRowPreviewMount, window: TestWindow, caption: String, range: NSRange
+        let reserved: () throws -> ChatHistoryContentFallbackItem
+    }
+
+    func mountedFallback(_ size: CGSize, peer: TelegramUser, context: MediaModeTestContext) throws -> MountedFallback {
+        let logInt = ChatInteraction(chatLocation: .peer(context.peerId), context: context, isLogInteraction: true)
+        let caption = "Write to Alice and include a longer note that wraps as the preview narrows."
+        let range = (caption as NSString).range(of: "Alice")
+        let attrs: [MessageAttribute] = [InlineBotMessageAttribute(peerId: peer.id, title: "Mock Bot"), TextEntitiesMessageAttribute(entities: [.init(range: range.location ..< NSMaxRange(range), type: .TextMention(peerId: peer.id))])]
+        let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming, .CopyProtected], author: peer, text: caption, attributes: attrs, media: [TelegramMediaUnsupported()], peers: SimpleDictionary([peer.id: peer]))
+        let row = ChatMessagePreview.makeRow(size, entry: bubbleTestEntry(msg), interaction: logInt, presentation: theme)
+        let item = try XCTUnwrap(row as? ChatHistoryContentFallbackItem)
+        _ = item.makeSize(size.width, oldWidth: 0)
+        let preview = try XCTUnwrap((row as? any HostedRowPreviewItem)?.mountPreview(in: CGRect(x: 0, y: 10, width: 0, height: item.height)))
+        let window = UITestBootstrap.window(size: CGSize(width: 460, height: 220), deferred: false)
+        window.mount(preview.view)
+        preview.place(in: CGRect(x: 0, y: 10, width: size.width, height: item.height))
+        return MountedFallback(item: item, preview: preview, window: window, caption: caption, range: range) {
+            let resPage = InstantPage(blocks: [.paragraph(.plain("Reserved"))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
+            return try XCTUnwrap(ChatHistoryContentFallbackItem.make(size, entry: bubbleTestEntry(msg.withUpdatedAttributes(attrs + [RichTextMessageAttribute(instantPage: resPage, fullInstantPage: nil)])), interaction: logInt, presentation: theme, channelCommentButton: nil, lastResort: true))
         }
     }
 }

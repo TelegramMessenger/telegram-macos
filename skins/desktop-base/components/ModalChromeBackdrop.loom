@@ -1,6 +1,0 @@
-component ModalChromeBackdrop(dimmed, full, dimShown = true, blurShown = true) {
-    ZStack(alignment: .topLeading) {
-        Rect().fillWidth().fillHeight().backdrop(material: "ultraDark").opacity(blurShown ? 1 : 0).accessibility(role: "none").id("modal.blur")
-        if dimmed { Rect().background(full ? "modalContainer" : (dimShown ? "modalDim" : "clear")).fillWidth().fillHeight().accessibility(role: "none").id("modal.blurDim") }
-    }.fillWidth().fillHeight()
-}

@@ -70,7 +70,7 @@ extension ChatTextSpans {
                 let index = emojis.count
                 emojis.append(Emoji(range: range, fileId: icon.fileId, file: icon.file, text: source.substring(with: range)))
                 icons.append((offsets, { $0 = Style(); $0.emoji = index }))
-            case .service, .date, .peer, .draft, .italic, .mono:
+            case .service, .peer, .draft, .italic, .mono:
                 continue
             }
         }

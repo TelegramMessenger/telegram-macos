@@ -1,4 +1,0 @@
-component PromoStripe(height) {
-    Surface(role: .accent).frame(width: 3, height: height)
-        .cornerRadius(topLeading: 3, bottomLeading: 3, curve: "path")
-}

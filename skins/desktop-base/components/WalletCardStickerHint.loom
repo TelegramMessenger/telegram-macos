@@ -1,8 +1,0 @@
-component WalletCardStickerHint(h, side, hintPath, s, reduceMotion, stickerHint, size) {
-    Path(hintPath).fill("#FFFFFF24").border("#FFFFFFE6", 1.6 * s).dash([5.5 * s, 3.5 * s])
-        .keyframes(lineDashPhase: reduceMotion || !stickerHint ? [] : [0, -9 * s], duration: 0.9, repeat: true, curve: "linear", restart: stickerHint)
-        .frame(width: side * h.aspect, height: side).pixelSnap(false)
-        .rotation(h.angle * 180 / 3.141592653589793)
-        .offset(x: h.x * size[0] - side * h.aspect / 2, y: h.y * size[1] - side / 2)
-        .opacity(stickerHint ? 1 : 0).animation(duration: stickerHint ? 0.35 : 0.2, curve: "easeOut")
-}

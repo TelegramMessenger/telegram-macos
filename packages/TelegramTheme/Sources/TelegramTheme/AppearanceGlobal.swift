@@ -37,7 +37,7 @@ public var theme: TelegramPresentationTheme {
     if let presentation = presentation as? TelegramPresentationTheme {
         return presentation
     }
-    TelegramThemeHooks.shared.setDefaultTheme(nil)
+    setDefaultTheme()
     return presentation as! TelegramPresentationTheme
 }
 

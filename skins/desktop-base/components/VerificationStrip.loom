@@ -1,3 +1,0 @@
-component VerificationStrip(width, height) {
-    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).background(.listBackground)
-}

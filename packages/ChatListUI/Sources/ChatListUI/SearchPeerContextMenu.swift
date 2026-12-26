@@ -222,11 +222,10 @@ func searchPeerMenu(peer: Peer, context: any AccountContextProtocol, target: Sea
                 ChatListRowItem.toggleMuted(context: context, peerId: notificationPeerId, isMuted: state.isMuted, threadId: nil, threadData: nil)
             case "muteFor":
                 guard let interval = ChatListRowMenu.argument(id)?.asInt else { return }
-                _ = context.engine.peers.updatePeerMuteSetting(peerId: notificationPeerId, threadId: nil, muteInterval: Int32(clamping: interval)).start()
+                _ = context.engine.peers.updatePeerMuteSetting(peerId: notificationPeerId, threadId: nil, muteInterval: PeerMuteRules.Change(seconds: interval).muteInterval).start()
             case "muteUntil":
                 AppActions.perform(.featureSelectDate, context, (context.window, nil, nil, .date(title: L.chatList.muteUntilTitle, doneTitle: L.chatList.muteUntilOK), nil, { date, _ in
-                    let interval = Int32(clamping: Int64(max(0, date.timeIntervalSince1970 - Date().timeIntervalSince1970)))
-                    _ = context.engine.peers.updatePeerMuteSetting(peerId: notificationPeerId, threadId: nil, muteInterval: interval).start()
+                    _ = context.engine.peers.updatePeerMuteSetting(peerId: notificationPeerId, threadId: nil, muteInterval: PeerMuteRules.Change.until(date).muteInterval).start()
                 }, nil, nil))
             case "pin":
                 _ = (storePeer |> mapToSignal { _ in snapshotSignal } |> deliverOnMainQueue).start(next: { current in

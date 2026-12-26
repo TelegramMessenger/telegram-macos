@@ -1,5 +1,6 @@
 import "./ai.agent.routines.loom"
 import dates from "telegram:dates"
+import names from "telegram:names"
 
 let defaultSidebarOrder = ["pinned", "projects", "groups", "recents", "agents", "automations", "tasks", "hooks"]
 
@@ -63,18 +64,18 @@ func conversationSection(chat, fresh) =
     : chat.unread > 0 ? "unread"
     : chat.unread == 0 && !chat.blank ? "read" : "hidden"
 
-func searchMatches(chat, needle) = !chat.temporary && !chat.main && (contains(lower(chat.title ?? ""), needle) || contains(lower(chat.project ?? ""), needle))
+func searchMatches(chat, typed) = !chat.temporary && !chat.main && names.fits((chat.title ?? "") + "\n" + (chat.project ?? ""), typed)
 
 func sidebarData(model, query) {
     let chats = sortBy(model.conversations, chat => 0 - chat.updated)
-    let needle = lower(trim(query ?? ""))
+    let typed = names.typed(query)
     let current = first(model.conversations, chat => chat.id == model.current)
     let fresh = current.disposable && current.blank && current.project == nil ? current.id : nil
     let sections = groupBy(chats, chat => conversationSection(chat, fresh))
     let agentChats = count(model.agents) == 0 ? [:] : groupBy(filter(chats, chat => chat.agent != nil), "agent")
     return [
         "current": model.current, "fresh": fresh, "currentAgent": current.agent, "groupsSupported": model.groupsSupported,
-        "results": needle == "" ? [] : filter(chats, chat => searchMatches(chat, needle)),
+        "results": trim(query ?? "") == "" ? [] : filter(chats, chat => searchMatches(chat, typed)),
         "sections": [
             "pinned": sections.pinned ?? [],
             "projects": map(model.projects, name => projectRow(name, sections["project:" + name])),

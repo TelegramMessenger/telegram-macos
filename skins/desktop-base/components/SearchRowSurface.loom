@@ -1,8 +1,0 @@
-component SearchRowSurface(active = false, lit = false, trailingEdge = 0, divider = -1) {
-    ZStack(alignment: .bottomLeading) {
-        content
-        if divider >= 0 {
-            Separator().margin(leading: divider, trailing: 1).zIndex(1).disabled(true).accessibility(role: "none")
-        }
-    }.background(active ? "listSelection" : lit ? "highlight" : "clear").border(.separator, trailing: trailingEdge)
-}

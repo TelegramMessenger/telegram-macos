@@ -1,5 +1,0 @@
-component AddressPill(spans) {
-    VStack(spacing: 0, alignment: .center) {
-        Text(spans: spans).textAlign("center").padding(h: 16, v: 12).fillWidth()
-    }.fillWidth().background("card").cornerRadius(10)
-}

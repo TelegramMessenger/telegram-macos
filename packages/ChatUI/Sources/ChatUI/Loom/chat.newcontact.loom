@@ -11,6 +11,7 @@ meta analytics = "contacts.add_known_user"
 
 import app
 import contacts
+import typedName from "telegram:typedName"
 import peers
 import ui
 
@@ -19,14 +20,17 @@ state person = nil from peers.peer(peerId)
 state chat = nil from peers.chat(peerId)
 state candidate = nil
 state initialized = false
+state opened = nil
 state firstName = ""
 state lastName = ""
 state sharePhone = false
 state note = ""
 state noteEntities = []
 state saving = false
+state unsaved = false from ui.unsaved(hasDraft())
 state button = ["loading": false]
 
+func hasDraft() = initialized && !saving && ([firstName, lastName] != opened || note != "")
 func phoneNumber() = candidate.phone ?? ""
 func hasPhone() = phoneNumber() != ""
 func canSharePhone() = chat != nil && chat.needPhoneException == true
@@ -38,6 +42,7 @@ on change(slot) {
         if !initialized {
             firstName = candidate.firstName ?? ""
             lastName = candidate.lastName ?? ""
+            opened = [firstName, lastName]
             initialized = true
         }
         if !canSharePhone() { sharePhone = false }
@@ -56,7 +61,8 @@ on submit(id) { emit("primary") }
 
 on primary() {
     if candidate != nil && !saving {
-        if trim(firstName) == "" {
+        let name = typedName.person(firstName, lastName)
+        if name.first == "" {
             ui.shake("firstName")
         } else if utf16(note) > 128 {
             ui.shake("note")
@@ -64,7 +70,7 @@ on primary() {
             saving = true
             button = ["loading": true]
             try {
-                await contacts.add(peerId, firstName, lastName, phoneNumber(), note, canSharePhone() && sharePhone, noteEntities)
+                await contacts.add(peerId, name.first, name.last, phoneNumber(), note, canSharePhone() && sharePhone, noteEntities)
                 ui.success(2)
                 ui.done()
             } catch err {

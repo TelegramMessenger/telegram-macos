@@ -9,7 +9,7 @@ requires account
 import navigate
 import time
 import ui
-import "./settings.date-format.loom"
+import dates from "telegram:dates"
 import webSessions
 import "./settings.peer-title.shared.loom"
 
@@ -61,7 +61,7 @@ component Session(s, separated, busy = false) {
             HStack(spacing: 0, alignment: .top) {
                 Avatar(image: s.avatar, size: 16).margin(top: 2)
                 Label(text: peerTitle(s), role: .title).lineLimit(1).padding(leading: 4).grow()
-                Label(text: messageListDate(s.dateActive, now, nil, nil), role: .secondary).lineLimit(1).padding(leading: 8)
+                Label(text: dates.messageListDateIn(s.dateActive, now, nil, nil), role: .secondary).lineLimit(1).padding(leading: 8)
             }
             RichLabel(spans: [["text": s.domain], ["text": ", ", "tone": "secondary"], ["text": s.browser], ["text": ", ", "tone": "secondary"], ["text": s.platform]]).lineLimit(1).padding(top: 8)
         }.justify(.start).padding(leading: rowInset, top: 12, trailing: rowInset).frame(height: 80).fillWidth()

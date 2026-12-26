@@ -66,30 +66,6 @@ kernel void videoBiPlanarDownscale(
     outTexture.write(half4(sum / half(VIDEO_DOWNSCALE_TAPS * VIDEO_DOWNSCALE_TAPS), 1.0), gid);
 }
 
-kernel void videoTriPlanarDownscale(
-    texture2d<half, access::sample> inTextureY [[ texture(0) ]],
-    texture2d<half, access::sample> inTextureU [[ texture(1) ]],
-    texture2d<half, access::sample> inTextureV [[ texture(2) ]],
-    texture2d<half, access::write> outTexture [[ texture(3) ]],
-    uint2 gid [[ thread_position_in_grid ]]
-) {
-    uint2 size = uint2(outTexture.get_width(), outTexture.get_height());
-    if (any(gid >= size)) {
-        return;
-    }
-    constexpr sampler sampler(coord::normalized, address::clamp_to_edge, filter::linear);
-    float2 cell = 1.0 / float2(size);
-    half3 sum = half3(0.0);
-    for (int j = 0; j < VIDEO_DOWNSCALE_TAPS; j++) {
-        for (int i = 0; i < VIDEO_DOWNSCALE_TAPS; i++) {
-            float2 position = (float2(gid) + (float2(i, j) + 0.5) / float(VIDEO_DOWNSCALE_TAPS)) * cell;
-            half2 uv = half2(inTextureU.sample(sampler, position).r, inTextureV.sample(sampler, position).r);
-            sum += clamp(videoYUVToRGB(inTextureY.sample(sampler, position).r, uv), half3(0.0), half3(1.0));
-        }
-    }
-    outTexture.write(half4(sum / half(VIDEO_DOWNSCALE_TAPS * VIDEO_DOWNSCALE_TAPS), 1.0), gid);
-}
-
 kernel void videoBGRADownscale(
     texture2d<half, access::sample> inTexture [[ texture(0) ]],
     texture2d<half, access::write> outTexture [[ texture(1) ]],
@@ -166,17 +142,6 @@ fragment half4 videoBiPlanarFragment(
 ) {
     constexpr sampler sampler(coord::normalized, address::clamp_to_edge, filter::linear);
     return half4(videoYUVToRGB(textureY.sample(sampler, in.uv).r, textureUV.sample(sampler, in.uv).rg), 1.0);
-}
-
-fragment half4 videoTriPlanarFragment(
-    QuadVertexOut in [[stage_in]],
-    texture2d<half> textureY [[ texture(0) ]],
-    texture2d<half> textureU [[ texture(1) ]],
-    texture2d<half> textureV [[ texture(2) ]]
-) {
-    constexpr sampler sampler(coord::normalized, address::clamp_to_edge, filter::linear);
-    half2 uv = half2(textureU.sample(sampler, in.uv).r, textureV.sample(sampler, in.uv).r);
-    return half4(videoYUVToRGB(textureY.sample(sampler, in.uv).r, uv), 1.0);
 }
 
 fragment half4 videoBGRAFragment(

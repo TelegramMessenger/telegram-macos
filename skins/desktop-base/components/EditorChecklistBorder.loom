@@ -1,3 +1,0 @@
-component EditorChecklistBorder(path) {
-    Path(path).border(color(.separator, 0.6), width: 1)
-}

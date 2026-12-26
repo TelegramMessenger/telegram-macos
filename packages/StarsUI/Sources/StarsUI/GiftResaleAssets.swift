@@ -1,9 +1,11 @@
+import ChatModeTypes
 import FeatureNavigation
 import Foundation
 import TelegramCore
 import Postbox
 import SwiftSignalKit
 import TelegramContext
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 import InputDataUI
@@ -12,7 +14,7 @@ import LoomCore
 import LoomTelegram
 import LoomUI; import PlatformServices
 
-public final class GiftResaleAssets: LoomBoundLibrary {
+public final class GiftResaleAssets: LoomBoundLibrary, LoomResaleAssets {
     public typealias OwnedGift = ProfileGiftsContext.State.StarGift
     private let context: any AccountContextProtocol
     public let peerId: PeerId

@@ -11,8 +11,8 @@ import XCTest
 func installCanvasHooks(_ image: LoomPixelImage) {
     if !(presentation is TelegramPresentationTheme) {
         let icon = LoomImage(image, size: image.pixelSize)
-        TelegramThemeHooks.install(.init(image: { _ in icon }, icons: generateIcons, setDefaultTheme: setDefaultTheme,
-            liteMode: { .standart }, darkAppearance: { theme }))
+        TelegramThemeHooks.install(.init(image: { _ in icon },
+            liteMode: { .standart }))
     }
     if InputDataUIHooks.current == nil {
         InputDataUIHooks.install(.init(mainWindow: { fatalError("Unexpected main window access") }))

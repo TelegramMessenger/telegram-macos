@@ -1,8 +1,6 @@
 import AppWiring
 import InputDataUI
-import ChatHistoryModel
 import ChatListUI
-import ChatUI
 import FeatureNavigation
 import ImageDecodeXPC
 import Cocoa
@@ -96,41 +94,26 @@ let hookInstallers: [() -> Void] = [
     installLocalAgentHooks,
     installPasscodeUIHooks,
     installNotificationListenerHooks,
-    { FeatureFilePanelsHooks.showSavedPathSuccess = { appDelegate?.showSavedPathSuccess($0) } },
     installAppLinks,
-    installInstantPageRenderHooks,
-    installMediaRenderHooks,
     installLottieRenderHooks,
     {
         DispatchQueue.global(qos: .userInitiated).async {
             ImageDecodeClient.shared.prewarm()
         }
     },
-    installLockdownChatNavigation,
-    installMessageTextUtilsHooks,
-    installInstantPageUIHooks,
-    installBrowserUIHooks,
     installCallUIHooks,
     installStarsUIHooks,
     installMediaRecorderUIHooks,
     installGalleryUIHooks,
-    installPollResultsUIHooks,
     installSettingsUIHooks,
     installKeyboardShortcuts,
-    installStoriesUIHooks,
-    { ChatHistoryModelHooks.installChat() },
-    installChatInterfaceUIHooks,
-    installChatModelPreviewHooks,
     installWidgetEngineService,
     installChatHistoryUIHooks,
     installChatInputUIHooks,
     installChatUIHooks,
-    installEntertainmentUIHooks,
-    installPeerMediaUIHooks,
+    installEntertainment,
     installGroupCallScreenUIHooks,
     installChatListActions,
-    installShareUIHooks,
-    installAudioPlayerUIHooks,
     installPeerInfoUIHooks,
     installAIAssistantHooks,
     installLoomEngines,

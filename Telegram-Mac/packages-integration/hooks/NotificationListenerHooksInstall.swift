@@ -1,10 +1,11 @@
+import AppWiring
 import FeatureScreensUI
 
 func installNotificationListenerHooks() {
     NotificationListenerHooks.install(.init(
         isKeyWindow: { appDelegate?.activeContext(for: $0)?.window.isKeyWindow },
         deliver: { notification in
-            _ = UNUserNotifications.authorizationStatus.start(next: { status in
+            _ = AppHooks.notificationAuthorizationStatus.start(next: { status in
                 switch status {
                 case .authorized:
                     UNUserNotifications.current?.add(notification)

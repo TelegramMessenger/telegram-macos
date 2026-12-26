@@ -1,0 +1,44 @@
+import Postbox
+import TelegramCore
+import XCTest
+@testable import HiddenChats
+
+private func peerId(_ value: Int64) -> PeerId {
+    PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(value))
+}
+
+private func user(_ value: Int64, username: String?) -> TelegramUser {
+    TelegramUser(id: peerId(value), accessHash: nil, firstName: "Alice", lastName: nil, username: username, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+}
+
+final class HiddenChatsVisibilityTests: XCTestCase {
+    func testAPrivateListDecidesAloneWhichChatsAreVisible() {
+        let hidden = HiddenChatsVisibility(hiddenPeerIds: [peerId(1)], privatePeerIds: nil)
+        XCTAssertFalse(hidden.isPrivate)
+        XCTAssertEqual([1, 2].map { hidden.isVisible(peerId($0)) }, [false, true])
+        let inPrivate = HiddenChatsVisibility(hiddenPeerIds: [peerId(1)], privatePeerIds: [peerId(1)])
+        XCTAssertTrue(inPrivate.isPrivate)
+        XCTAssertEqual([1, 2].map { inPrivate.isVisible(peerId($0)) }, [true, false])
+        XCTAssertTrue(HiddenChatsVisibility.unfiltered.isVisible(peerId(1)))
+    }
+
+    func testAHiddenChatIsSilentUntilThePrivateListNamesIt() {
+        let outside = HiddenChatsVisibility(hiddenPeerIds: [peerId(1), peerId(2)], privatePeerIds: nil)
+        let inside = HiddenChatsVisibility(hiddenPeerIds: [peerId(1), peerId(2)], privatePeerIds: [peerId(1)])
+        XCTAssertEqual([1, 2, 3].map { outside.allowsActivity(from: peerId($0)) }, [false, false, true])
+        XCTAssertEqual([1, 2, 3].map { inside.allowsActivity(from: peerId($0)) }, [true, false, true])
+        XCTAssertEqual([1, 2, 3].map { inside.opensWithoutHistory(peerId($0)) }, [false, true, false])
+    }
+
+    func testAHiddenUserLooksLikeAStrangerFromFourLettersOfTheUsername() {
+        let hidden = HiddenChatsVisibility(hiddenPeerIds: [peerId(1)], privatePeerIds: nil)
+        let alice = user(1, username: "AliceSmith")
+        XCTAssertTrue(hidden.showsAsStranger(alice, query: "  @Alic\n"))
+        XCTAssertTrue(hidden.showsAsStranger(alice, query: "alicesmith"))
+        XCTAssertFalse(hidden.showsAsStranger(alice, query: "@ali"))
+        XCTAssertFalse(hidden.showsAsStranger(alice, query: "smith"))
+        XCTAssertFalse(hidden.showsAsStranger(user(1, username: nil), query: "alice"))
+        XCTAssertFalse(hidden.showsAsStranger(user(2, username: "AliceSmith"), query: "alice"))
+        XCTAssertFalse(HiddenChatsVisibility(hiddenPeerIds: [peerId(1)], privatePeerIds: []).showsAsStranger(alice, query: "alice"))
+    }
+}

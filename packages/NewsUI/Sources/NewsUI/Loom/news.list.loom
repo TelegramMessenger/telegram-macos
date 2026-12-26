@@ -4,92 +4,81 @@ import "./news.list.chrome.loom"
 import "./news.post.loom"
 import "./news.motion.loom"
 
-func newsFeedbackChoices(channel, avatar) = [
-    ["id": "hideChannel", "title": l10n("News.PostFeedbackRowItem.HideChannel", channel), "avatar": avatar, "icon": nil],
-    ["id": "fewerLikeThis", "title": l10n("News.PostFeedbackRowItem.HideSimilar"), "avatar": nil, "icon": "icon.newsFeedbackDislike"]
-]
+let newsEmptyPill = ["unreadAbove": nil, "phase": "idle", "animated": false]
+let newsEmptyChrome = ["top": 0, "bottom": 0, "blur": false, "jump": nil, "fades": [], "offset": 0]
+let newsEmptyEdge = ["distance": 0, "previous": 0, "extent": 20, "canAnimate": false]
+let newsEmptyRefresh = ["phase": "idle", "gap": 0, "at": 0]
 
-func newsFeedbackConfirmation(channel, choice) {
-    return choice == "hideChannel" ? l10n("News.PostFeedbackRowItem.ChannelHidden", channel) : (choice == "fewerLikeThis" ? l10n("News.PostFeedbackRowItem.FewerSimilar") : "")
-}
+func newsFeedbackConfirmation(channel, choice) =
+    choice == "hideChannel" ? l10n("News.PostFeedbackRowItem.ChannelHidden", channel) : (choice == "fewerLikeThis" ? l10n("News.PostFeedbackRowItem.FewerSimilar") : "")
 
 component NewsFeedback(row, drag = nil, now = 0, language = "en") {
     let m = newsFeedbackMotionFor(row)
     let done = row.phase == "done"
     let undoing = row.cardMatch != nil && !done && drag != nil && drag.key == row.key && drag.progress > 0 ? min(1, drag.progress / 0.2) : 0
-    let restoring = row.post != nil && undoing > 0
-    if restoring {
+    if row.post != nil && undoing > 0 {
         NewsPostExpanded(row: row.post, drag: ["key": row.post.key, "progress": -0.2 * (1 - undoing)], now: now, language: language)
             .onSwipeDrag(leading: true, trailing: false) { emit("newsPanelDrag", row.key, phase, progress, velocity, translation) }
             .id("news_feedback_restore_\(row.key)")
     } else {
-    let title = row.title ?? l10n("News.PostFeedbackRowItem.PostHidden")
-    let undo = row.undo ?? l10n("Chat.UndoManager.Undo")
-    let choices = row.choices ?? newsFeedbackChoices(row.channelTitle, row.avatar)
-    let confirmation = row.confirmation ?? newsFeedbackConfirmation(row.channelTitle, row.doneChoice)
-    VStack(spacing: 0) {
-        NewsPanel {
-            VStack(spacing: 8, alignment: .leading) {
-                HStack(spacing: 0, alignment: .center) {
-                    Icon(name: "theme:menu_eye_slash:grayIcon").margin(leading: 4)
-                    TintedLabel(text: title, font: 13, ink: "text", weight: "medium").lineLimit(1).margin(leading: 8).id("news_feedback_title_\(row.key)")
-                    Spacer()
-                    TextButton(title: undo, weight: "medium", padH: 8, padV: 8, scale: 1.03)
-                        .offset(y: -2)
-                        .id("news_feedback_undo_\(row.key)")
-                        .onTap {
-                            if row.post != nil {
-                                emit("newsUndo", row.key)
-                            } else {
-                                newsList.feedback(row.key, "undo")
+        let slim = row.slim == true
+        let title = row.title ?? l10n("News.PostFeedbackRowItem.PostHidden")
+        let undo = row.undo ?? l10n("Chat.UndoManager.Undo")
+        let choices = row.choices ?? newsFeedbackChoices(row.channelTitle, row.avatar)
+        let confirmation = row.confirmation ?? newsFeedbackConfirmation(row.channelTitle, row.doneChoice)
+        VStack(spacing: 0) {
+            NewsPanel {
+                VStack(spacing: 8, alignment: .leading) {
+                    NewsFeedbackHeader(title: title, titleId: "news_feedback_title_\(row.key)") {
+                        TextButton(title: undo, weight: "medium", padH: 8, padV: 8, scale: 1.03)
+                            .offset(y: -2)
+                            .id("news_feedback_undo_\(row.key)")
+                            .onTap {
+                                if row.post != nil { emit("newsUndo", row.key) }
+                                else { newsList.feedback(row.key, "undo") }
                             }
-                        }
-                }.frame(height: 20).fillWidth()
-                for c in choices key c.id {
-                    NewsFeedbackChoice(avatar: c.avatar, icon: c.icon, title: c.title, textId: "news_feedback_text_\(row.key)_\(c.id)", interactive: true)
-                        .pressScale(0.98).animation(0.15)
-                        .accessibility(c.title, role: "button")
-                        .id("news_feedback_\(row.key)_\(c.id)")
-                        .onTap {
-                            if row.phase == "asking" && !row.fading {
-                                newsList.feedback(row.key, c.id)
+                    }
+                    for c in choices key c.id {
+                        NewsFeedbackChoice(avatar: c.avatar, icon: c.icon, title: c.title, textId: "news_feedback_text_\(row.key)_\(c.id)", interactive: true)
+                            .pressScale(0.98).animation(0.15)
+                            .accessibility(c.title, role: "button")
+                            .id("news_feedback_\(row.key)_\(c.id)")
+                            .onTap {
+                                if row.phase == "asking" && !row.fading { newsList.feedback(row.key, c.id) }
                             }
-                        }
-                }
-            }.padding(12).fillWidth()
-                .opacity(done ? 0 : 1)
-                .keyframes(opacity: row.doneAt > 0 ? m.out.opacity : [], times: m.out.times, duration: m.out.duration, since: row.doneAt, curve: "linear")
-                .id("news_feedback_asking_\(row.key)")
-            if row.slim == true {
-                HStack(spacing: 8, alignment: .center) {
-                    NewsDoneCheck(size: 18)
-                    TintedLabel(text: confirmation, font: 13, ink: "text@0.8", weight: "medium").lineLimit(1).id("news_feedback_confirmation_\(row.key)")
-                    Spacer()
-                }.padding(horizontal: 14).frame(height: 40).fillWidth()
+                    }
+                }.padding(12).fillWidth()
+                    .opacity(done ? 0 : 1)
+                    .keyframes(opacity: row.doneAt > 0 ? m.out.opacity : [], times: m.out.times, duration: m.out.duration, since: row.doneAt, curve: "linear")
+                    .id("news_feedback_asking_\(row.key)")
+                ZStack(alignment: .topLeading) {
+                    if slim {
+                        HStack(spacing: 8, alignment: .center) {
+                            NewsDoneCheck(size: 18)
+                            TintedLabel(text: confirmation, font: 13, ink: "text@0.8", weight: "medium").lineLimit(1).id("news_feedback_confirmation_\(row.key)")
+                            Spacer()
+                        }.padding(horizontal: 14).frame(height: 40).fillWidth()
+                    } else {
+                        VStack(spacing: 8, alignment: .center) {
+                            NewsDoneCheck(size: 26)
+                                .keyframes(scale: row.doneAt > 0 ? m.pop.scale : [], times: m.pop.times, duration: m.pop.duration, since: row.doneAt, curve: "linear")
+                                .id("news_feedback_check_\(row.key)")
+                            TintedLabel(text: confirmation, font: 13, ink: "text@0.8", weight: "medium").textAlign(.center).lineLimit(2).id("news_feedback_confirmation_\(row.key)")
+                        }.pixelCenter().padding(horizontal: 20).frame(height: 132).fillWidth()
+                    }
+                }.frame(height: slim ? 40 : 132).fillWidth()
                     .opacity(done ? 1 : 0)
-                    .keyframes(opacity: row.doneAt > 0 ? m.in.opacity : [], times: m.in.times, duration: m.in.duration, since: row.doneAt, curve: "linear")
+                    .keyframes(opacity: row.doneAt > 0 ? m.in.opacity : [], scale: !slim && row.doneAt > 0 ? m.in.scale : [], times: m.in.times, duration: m.in.duration, since: row.doneAt, curve: "linear")
                     .accessibility(confirmation, role: done ? "staticText" : "none")
                     .id("news_feedback_done_\(row.key)")
-            } else {
-                VStack(spacing: 8, alignment: .center) {
-                    NewsDoneCheck(size: 26)
-                        .keyframes(scale: row.doneAt > 0 ? m.pop.scale : [], times: m.pop.times, duration: m.pop.duration, since: row.doneAt, curve: "linear")
-                        .id("news_feedback_check_\(row.key)")
-                    TintedLabel(text: confirmation, font: 13, ink: "text@0.8", weight: "medium").textAlign(.center).lineLimit(2).id("news_feedback_confirmation_\(row.key)")
-                }.pixelCenter().padding(horizontal: 20).frame(height: 132).fillWidth()
-                    .opacity(done ? 1 : 0)
-                    .keyframes(opacity: row.doneAt > 0 ? m.in.opacity : [], scale: row.doneAt > 0 ? m.in.scale : [], times: m.in.times, duration: m.in.duration, since: row.doneAt, curve: "linear")
-                    .accessibility(confirmation, role: done ? "staticText" : "none")
-                    .id("news_feedback_done_\(row.key)")
-            }
-        }.frame(height: row.slim == true ? 40 : 132).fillWidth().clip()
-            .keyframes(opacity: row.appearAt > 0 && row.cardMatch == nil ? m.appear.opacity : [], scale: row.appearAt > 0 && row.cardMatch == nil ? m.appear.scale : [], times: m.appear.times, duration: m.appear.duration, since: row.appearAt, delay: m.appearDelay, curve: "linear")
-            .matchedGeometry(row.cardMatch != nil ? row.cardMatch : "news_feedback_card_\(row.key)")
-            .id("news_feedback_card_\(row.key)")
-    }.padding(horizontal: 8, vertical: 3).fillWidth()
-        .opacity(row.fading ? 0 : 1 - (row.post != nil ? 0 : 0.5 * undoing))
-        .keyframes(opacity: row.fadeAt > 0 ? [1, 0] : [], duration: m.fade, since: row.fadeAt, curve: "easeOut")
-        .onSwipeDrag(leading: row.cardMatch != nil && !done, trailing: false) { emit("newsPanelDrag", row.key, phase, progress, velocity, translation) }
+            }.frame(height: slim ? 40 : 132).fillWidth().clip()
+                .keyframes(opacity: row.appearAt > 0 && row.cardMatch == nil ? m.appear.opacity : [], scale: row.appearAt > 0 && row.cardMatch == nil ? m.appear.scale : [], times: m.appear.times, duration: m.appear.duration, since: row.appearAt, delay: m.appearDelay, curve: "linear")
+                .matchedGeometry(row.cardMatch != nil ? row.cardMatch : "news_feedback_card_\(row.key)")
+                .id("news_feedback_card_\(row.key)")
+        }.padding(horizontal: 8, vertical: 3).fillWidth()
+            .opacity(row.fading ? 0 : 1 - (row.post != nil ? 0 : 0.5 * undoing))
+            .keyframes(opacity: row.fadeAt > 0 ? [1, 0] : [], duration: m.fade, since: row.fadeAt, curve: "easeOut")
+            .onSwipeDrag(leading: row.cardMatch != nil && !done, trailing: false) { emit("newsPanelDrag", row.key, phase, progress, velocity, translation) }
     }
 }
 
@@ -116,11 +105,8 @@ component NewsInterestChip(key, c, m) {
                     .opacity(c.selected ? 1 : 0)
                     .keyframes(opacity: toggled && !c.on ? [1, 1] : [], duration: inkDuration, since: c.at, curve: "linear")
                     .id("news_interest_ink_\(key)_\(c.id)")
-                if lit {
-                    NewsChipSweep(width: c.w, shine: newsInterestShine(c.w), at: c.at)
-                }
-            }
-                .id("news_interest_body_\(key)_\(c.id)")
+                if lit { NewsChipSweep(width: c.w, shine: newsInterestShine(c.w), at: c.at) }
+            }.id("news_interest_body_\(key)_\(c.id)")
         }
             .keyframes(scale: toggled ? pop.scale : [], duration: pop.duration, since: c.at, curve: "linear")
             .accessibility(c.title, role: "button", value: c.selected ? "1" : "0")
@@ -137,19 +123,20 @@ component NewsInterests(row) {
     let icon = row.icon ?? "📰"
     let title = row.title ?? (row.acknowledged == true ? l10n("News.InterestsRowItem.Acknowledged") : l10n("News.InterestsRowItem.Interests"))
     let layout = row.interestLayout
+    let motion = newsInterestMotionFor(row)
     NewsInterestSection(key: row.key, title: title, icon: icon, header: row.header, layout: layout) {
         if layout.groups != nil {
             for group in layout.groups key group.start {
                 HStack(spacing: 6) {
                     for c in slice(row.chips, group.start, group.end) key c.id {
-                        NewsInterestChip(key: row.key, c: c, m: newsInterestMotionFor(row))
+                        NewsInterestChip(key: row.key, c: c, m: motion)
                     }
                 }
             }
         } else {
             Wrap(spacing: 6) {
                 for c in row.chips key c.id {
-                    NewsInterestChip(key: row.key, c: c, m: newsInterestMotionFor(row))
+                    NewsInterestChip(key: row.key, c: c, m: motion)
                 }
             }
         }
@@ -157,6 +144,8 @@ component NewsInterests(row) {
 }
 
 component NewsFeedScroll(joining, tab, rows, avatars, chrome, inset = 0, hover = -1, drag = nil, now = 0, language = "en") {
+    let jumpOffset = chrome.jump.active ? newsJumpDistance(chrome.jump) : 0
+    let jumpAnim = newsJumpAnimation(chrome.jump.active)
     ZStack(alignment: .topLeading) {
         ScrollView {
             List(spacing: 0) {
@@ -188,45 +177,28 @@ component NewsFeedScroll(joining, tab, rows, avatars, chrome, inset = 0, hover =
                             }.pixelCenter().padding(horizontal: 32, top: 32, bottom: message.actionTitle != nil ? 24 : 32).fillWidth().id("news_row_\(row.key)")
                         }
                     } else if row.kind == "feedback" {
-                        NewsCascade(row: row) {
-                            NewsFeedback(row: row, drag: drag, now: now, language: language)
-                        }.id("news_row_\(row.key)")
+                        NewsCascade(row: row) { NewsFeedback(row: row, drag: drag, now: now, language: language) }.id("news_row_\(row.key)")
                     } else if row.kind == "interests" {
-                        NewsCascade(row: row) {
-                            NewsInterests(row: row)
-                        }.id("news_row_\(row.key)")
-                    } else if row.kind == "post" {
-                        NewsPostRow(pending: joining == row.key, row: row, hover: hover, drag: drag, now: now, language: language)
+                        NewsCascade(row: row) { NewsInterests(row: row) }.id("news_row_\(row.key)")
                     } else if row.kind == "shimmer" {
                         NewsSkeleton(s: row.skeleton).id("news_row_\(row.key)")
-                    } else if row.kind == "stub" {
-                        ZStack {}.frame(height: row.height).fillWidth().id("news_row_\(row.key)")
+                    } else {
+                        NewsFeedEntry(joining: joining, row: row, hover: hover, drag: drag, now: now, language: language)
                     }
                 }
             }.fillWidth().padding(horizontal: inset)
         }.fillWidth().fillHeight().contentInsets(top: chrome.top, bottom: chrome.bottom).scrollerInsets(top: chrome.top, bottom: chrome.bottom).id("feed\(tab)")
-            .offset(y: chrome.jump.active ? newsJumpDistance(chrome.jump) : 0)
-            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: chrome.jump.active ? 0.5 : 0)
-        ZStack(alignment: .topLeading) {
-            for a in avatars key a.key {
-                ZStack(alignment: .topLeading) {
-                    Picture(name: a.avatar).frame(width: 36, height: 36)
-                        .matchedGeometry("news_avatar_\(a.match)").animation(newsMorphFor(a))
-                        .accessibility(a.name, role: "button").onTap { newsList.openPeer(a.key) }.id("news_sticky_avatar_\(a.key)")
-                }.frame(width: 36, height: 36).margin(leading: 14 + inset, top: a.y).offset(x: a.x)
-            }
-        }.fillWidth().fillHeight()
-            .offset(y: chrome.jump.active ? newsJumpDistance(chrome.jump) : 0)
-            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: chrome.jump.active ? 0.5 : 0)
+            .offset(y: jumpOffset).animation(jumpAnim)
+        NewsStickyAvatars(avatars: avatars, inset: inset).offset(y: jumpOffset).animation(jumpAnim)
     }.fillWidth().fillHeight()
 }
 
 component NewsFeedPage(joining, tab, rows, avatars, chrome, edge, refresh, pill, hidden, gone, fade, pinch, pinchAnimation, anchorY, inset = 0, hover = -1, drag = nil, now = 0, language = "en") {
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
-            ZStack(alignment: .topLeading) {
+            NewsPinchLayer(pinch: pinch, pinchAnimation: pinchAnimation, anchorY: anchorY, pinchId: "news_pinch\(tab)") {
                 NewsFeedScroll(joining: joining, tab: tab, rows: rows, avatars: avatars, chrome: chrome, inset: inset, hover: hover, drag: drag, now: now, language: language)
-            }.fillWidth().fillHeight().scale(pinch).anchor(x: 0.5, y: anchorY).animation(duration: pinchAnimation, curve: "easeOut").id("news_pinch\(tab)")
+            }
         }.fillWidth().fillHeight().opacity(hidden ? 0 : 1).animation(fade).id("news_page_content\(tab)")
         NewsListChrome(tab: tab, chrome: chrome, edge: edge, refresh: refresh, pill: pill, hidden: hidden, gone: gone, fade: fade, pinch: pinch, pinchAnimation: pinchAnimation, anchorY: anchorY)
     }.fillWidth().fillHeight().hidden(gone)

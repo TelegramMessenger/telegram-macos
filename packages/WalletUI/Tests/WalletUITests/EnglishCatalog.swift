@@ -17,13 +17,16 @@ enum EnglishCatalog {
 }
 
 class WalletUITestCase: XCTestCase {
+    #if canImport(ObjectiveC)
     override class var defaultTestSuite: XCTestSuite {
         EnglishCatalog.install()
         return super.defaultTestSuite
     }
+    #endif
 
     override class func setUp() {
         super.setUp()
         EnglishCatalog.install()
+        WalletTestSurface.install()
     }
 }

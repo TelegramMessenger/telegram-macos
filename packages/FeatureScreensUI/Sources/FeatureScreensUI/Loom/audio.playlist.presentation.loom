@@ -1,22 +1,10 @@
-import format
+import sizes from "telegram:sizes"
+import timer from "telegram:timer"
 
 func scrolledVolume(level, dx, dy, precise) {
     let delta = abs(dx) > abs(dy) ? dx : -dy
     let change = precise ? delta / 600 : delta == 0 ? 0 : delta > 0 ? 0.1 : -0.1
     return min(1, max(0, level + change))
-}
-
-func wholeUnits(value, unit) = (value - value % unit) / unit
-
-func duration(seconds) {
-    let magnitude = abs(seconds)
-    let label = magnitude < 3600 ? padStart(format.duration(magnitude), 5, "0")
-        : magnitude < 86400 ? padStart(format.duration(magnitude), 8, "0")
-        : magnitude < 7 * 86400 ? l10n("Timer.Days_other", wholeUnits(magnitude, 86400))
-        : magnitude < 30 * 86400 ? l10n("Timer.Weeks_other", wholeUnits(magnitude, 7 * 86400))
-        : magnitude < 360 * 86400 ? l10n("Timer.Months_other", wholeUnits(magnitude, 30 * 86400))
-        : l10n("Timer.Years_other", max(1, wholeUnits(magnitude, 365 * 86400)))
-    return seconds < 0 ? "-" + label : label
 }
 
 func bufferedRanges(loaded, size) {
@@ -55,8 +43,8 @@ func playback(data) {
         "hasBars": !track.stopped,
         "cover": track.cover == nil ? "" : ((track.profileCover ? "profile-artwork:" : "playlist-cover:") + track.cover),
         "title": track.title == "" ? track.artist : track.title,
-        "played": timeline.played == nil ? " " : duration(timeline.played),
-        "remaining": timeline.remaining == nil ? " " : duration(timeline.remaining)
+        "played": timeline.played == nil ? " " : timer.timerText(timeline.played),
+        "remaining": timeline.remaining == nil ? " " : timer.timerText(timeline.remaining)
     ]
 }
 
@@ -84,19 +72,11 @@ func menuCommand(id) = contains(["normal", "random", "reversed"], id) ? "setOrde
 
 func trackIndex(items, id) = findIndex(items, item => item.id == id)
 
-func sizeFactor(bytes) = bytes >= 1099511627776 ? 4 : bytes >= 1073741824 ? 3 : bytes >= 1048576 ? 2 : bytes >= 1024 ? 1 : 0
+func trackLength(item) = item == nil ? nil : item.duration == nil ? "" : timer.timerText(item.duration)
 
-func fileSize(bytes) {
-    let factor = sizeFactor(bytes)
-    let converted = bytes / pow(1024, factor)
-    return fixed(converted, ceil(converted) - converted != 0 ? 1 : 0) + " " + ["B", "KB", "MB", "GB", "TB"][factor]
-}
-
-func trackLength(item) = item == nil ? nil : item.duration == nil ? "" : duration(item.duration)
-
-func trackSubtitle(item) = item.artist == "" ? (item.size == nil ? "" : fileSize(item.size))
+func trackSubtitle(item) = item.artist == "" ? (item.size == nil ? "" : sizes.text(item.size))
     : trackLength(item) == "" ? item.artist : trackLength(item) + " • " + item.artist
 
-func songTime(seconds) = seconds == nil ? "" : seconds < 3600 ? duration(seconds) : format.duration(seconds)
+func songTime(seconds) = seconds == nil ? "" : timer.clock(seconds)
 
 func trackRow(item, elapsed, compact) = [...item, "elapsed": songTime(elapsed), "length": compact ? songTime(item.duration) : trackLength(item), "subtitle": trackSubtitle(item)]

@@ -72,3 +72,12 @@ test "folder name controls keep their separate actions" {
     tap("folderIcon")
     expectCall("folderEditor.pickIcon", args: ["folderIcon"], count: 1)
 }
+
+test "a changed folder counts as unsaved until Done is pressed" {
+    set(data: [...data, "changed": true])
+    expect(hasDraft())
+    set(saving: true)
+    expect(!hasDraft())
+    set(data: [...data, "changed": false], saving: false)
+    expect(!hasDraft())
+}

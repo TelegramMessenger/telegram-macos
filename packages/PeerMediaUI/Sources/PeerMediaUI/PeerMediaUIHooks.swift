@@ -1,6 +1,5 @@
 import AppAnalytics
 import Foundation
-import InAppSettings
 import LoomUI
 import PlatformServices
 import Postbox
@@ -55,16 +54,6 @@ public protocol PeerMediaChatInteraction: AnyObject, MessagePermissionSource {
     func sendMedias(_ medias: [Media], caption: String, silent: Bool)
 }
 
-public struct PeerMediaInAppLink {
-    public let externalUrl: String?
-    public let raw: Any
-
-    public init(externalUrl: String?, raw: Any) {
-        self.externalUrl = externalUrl
-        self.raw = raw
-    }
-}
-
 public protocol PeerMediaChatRowsHost: AnyObject {
     var referencePresentation: TelegramPresentationTheme? { get set }
     var configuration: LoomScreenConfiguration? { get }
@@ -88,65 +77,17 @@ private final class PlaceholderPeerMediaChatRowsHost: PeerMediaChatRowsHost {
     func clean() {}
 }
 
-public typealias PeerMediaData = (
-    key: String,
-    close: () -> Void,
-    settings: Signal<AutomaticMediaDownloadSettings, NoError>,
-    observe: (MessageId, MediaResourceId, Bool, Signal<MediaResourceStatus, NoError>) -> Signal<(MediaResourceStatus, Bool, String), NoError>,
-    discard: (MessageId) -> Void
-)
-
-public struct PeerMediaInput {
-    public let state: Signal<Value, NoError>
-    public let page: (String) -> Void
-    public let fetch: ((String) -> Void)?
-    public let cancel: ((String, Bool) -> Void)?
-    public let save: ((String, Int?, @escaping (String) -> Void) -> Void)?
-}
-
-public typealias PeerMediaHistoryData = (
-    peer: Signal<EnginePeer?, NoError>,
-    wallpaper: Signal<TelegramWallpaper?, NoError>,
-    refreshTags: Signal<Never, NoError>,
-    search: (String) -> Signal<[Message], NoError>,
-    vote: (MessageId, [Data]) -> Signal<TelegramMediaPoll?, RequestMessageSelectPollOptionError>,
-    message: (MessageId) -> Signal<EngineMessage?, NoError>,
-    close: (MessageId) -> Signal<Void, NoError>
-)
-
-public struct PeerMediaHistoryBinding {
-    public let observe: (@escaping (Value) -> Void) -> () -> Void
-    public let page: (String) -> Void
-    public let vote: (Int, [Data], Bool, LoomCall) -> Void
-    public let close: (Int) -> Void
-    public let reveal: (Int, String?) -> Void
-    public let search: (String) -> Void
-}
-
 public struct PeerMediaUIHooks {
-    public var mediaHistory: ((any AccountContextProtocol, PeerId, Bool, PeerMediaHistoryBinding) -> (AnyObject, PeerMediaHistoryData)?)?
-    public var sharedMedia: ((any AccountContextProtocol, PeerMediaInput) -> PeerMediaData?)?
-    public var searchMedia: (any AccountContextProtocol, SearchMessagesLocation, String, Signal<Void, NoError>, Double) -> Signal<[Message]?, NoError> = { _, _, _, _, _ in .single([]) }
-    public var audioTracks: ((any AccountContextProtocol) -> (key: String, message: (String) -> Message?, close: () -> Void)?)?
     public var makeChatRowsHost: (any AccountContextProtocol, ChatLocation, ChatMode, Bool, AnalyticsContext) -> any PeerMediaChatRowsHost = { _, _, _, _, _ in PlaceholderPeerMediaChatRowsHost() }
-    public var inAppLink: (String, any AccountContextProtocol, PeerId, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void, @escaping (ProxyServerSettings) -> Void) -> PeerMediaInAppLink = { url, _, _, _, _ in PeerMediaInAppLink(externalUrl: nil, raw: url) }
-    public var previewLinks: (String, any AccountContextProtocol, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> [(entity: MessageTextEntity, url: String, link: Any)] = { _, _, _ in [] }
-    public var executeLink: (Any) -> Void = { _ in }
     public var profileColors: (LoomScreenArguments) -> Signal<PeerMediaProfileColors?, NoError> = { _ in .single(nil) }
 
     public init() {}
 
-    private static var _shared: PeerMediaUIHooks?
-
-    public static var shared: PeerMediaUIHooks {
-        if let value = _shared { return value }
-        assertionFailure("PeerMediaUIHooks.install must be called before shared media screens are used")
-        return .placeholder
-    }
+    public private(set) static var shared = placeholder
 
     public static func install(_ hooks: PeerMediaUIHooks) {
         assert(Thread.isMainThread, "PeerMediaUIHooks.install must be called on the main thread")
-        _shared = hooks
+        shared = hooks
     }
 
     public static let placeholder = PeerMediaUIHooks()

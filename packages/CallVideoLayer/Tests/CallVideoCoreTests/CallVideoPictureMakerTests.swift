@@ -76,4 +76,61 @@ final class CallVideoPictureMakerTests: XCTestCase {
         XCTAssertEqual(again.pictures[2]?.width, 16)
         XCTAssertNil(self.maker().make(try source(64, 48, cut: 1), for: [1: CGSize(width: 64, height: 48)]))
     }
+
+    private var clock = 100.0
+    private var backdrops = 0
+
+    private func backdropMaker() -> CallVideoPictureMaker<CallVideoSource, CallVideoSource, Picture> {
+        CallVideoPictureMaker(source: { $0.isComplete ? $0 : nil }, frame: { $0.frame }, picture: { source, size in
+            source.upright(size).map { Picture(width: $0.width, height: $0.height, first: $0.bytes[0]) }
+        }, backdrop: { source in
+            self.backdrops += 1
+            return CallVideoBackdrop.pixels(of: source).map { Picture(width: CallVideoBackdrop.side, height: CallVideoBackdrop.side, first: $0[0]) }
+        }, now: { self.clock })
+    }
+
+    func testTheBackdropIsMadeOnlyForWatchersThatAskAndTenTimesASecondAtMost() throws {
+        let live = backdropMaker()
+        let wanted = [1: CGSize(width: 64, height: 48)]
+        XCTAssertNil(try XCTUnwrap(live.make(source(64, 48), for: wanted)).backdrop)
+        XCTAssertEqual(backdrops, 0)
+        let first = try XCTUnwrap(live.make(source(64, 48, value: 150), for: wanted, backdrop: true))
+        XCTAssertEqual(first.backdrop.map { [$0.width, $0.height] }, [128, 128])
+        XCTAssertEqual(backdrops, 1)
+        clock += 0.05
+        XCTAssertNil(try XCTUnwrap(live.make(source(64, 48, value: 160), for: wanted, backdrop: true)).backdrop)
+        XCTAssertEqual(backdrops, 1)
+        clock += 0.06
+        XCTAssertNotNil(try XCTUnwrap(live.make(source(64, 48, value: 170), for: wanted, backdrop: true)).backdrop)
+        XCTAssertEqual(backdrops, 2)
+        XCTAssertNil(live.make(nil, for: wanted, backdrop: true), "nothing is new: nothing is made again")
+        XCTAssertEqual(backdrops, 2)
+    }
+
+    func testTheBackdropFollowsAFrameThatTurnsAtOnceAndAWatcherThatComesLater() throws {
+        let live = backdropMaker()
+        let wanted = [1: CGSize(width: 64, height: 48)]
+        _ = try XCTUnwrap(live.make(source(64, 48), for: wanted, backdrop: true))
+        clock += 0.01
+        let turned = try XCTUnwrap(live.make(source(64, 48, turns: 1), for: wanted, backdrop: true))
+        XCTAssertNotNil(turned.backdrop, "a new turn does not wait for the interval")
+        let waiting = backdropMaker()
+        _ = try XCTUnwrap(waiting.make(source(64, 48), for: wanted))
+        let late = try XCTUnwrap(waiting.make(nil, for: wanted, backdrop: true))
+        XCTAssertTrue(late.pictures.isEmpty, "the pictures of the watchers are not made again")
+        XCTAssertNotNil(late.backdrop)
+        XCTAssertNil(waiting.make(nil, for: wanted, backdrop: true))
+    }
+
+    func testTwoConversionsBeforeTheScreenShowsMergeAndNothingIsLost() throws {
+        let live = backdropMaker()
+        let one = try XCTUnwrap(live.make(source(64, 48), for: [1: CGSize(width: 64, height: 48)], backdrop: true))
+        let two = try XCTUnwrap(live.make(nil, for: [1: CGSize(width: 64, height: 48), 2: CGSize(width: 32, height: 24)]))
+        let merged = two.merged(over: one)
+        XCTAssertEqual(Set(merged.pictures.keys), [1, 2])
+        XCTAssertEqual(merged.pictures[1], two.pictures[1])
+        XCTAssertNotNil(merged.backdrop, "the backdrop of the older one stays")
+        let turned = try XCTUnwrap(live.make(source(64, 48, turns: 1), for: [3: CGSize(width: 8, height: 6)]))
+        XCTAssertEqual(Set(turned.merged(over: one).pictures.keys), [3], "a frame that turns replaces the older one whole")
+    }
 }

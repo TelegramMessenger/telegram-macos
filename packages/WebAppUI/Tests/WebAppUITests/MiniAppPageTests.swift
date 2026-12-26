@@ -2,8 +2,8 @@ import FeatureNavigation
 import InAppSettings
 import InputDataUI
 @testable import LockdownMode
-@testable import LoomAppKit
 import LoomCore
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -13,20 +13,17 @@ import XCTest
 final class MiniAppPageTests: WebPageTestCase {
     private var disconnect: (() -> Void)?
     private var states: [Value] = []
-    private var permissions: [BrowserMediaPermission: Bool] = [:]
     private var page: BrowserPage?
     private let launch = "https://shop.example/app#tgWebAppData=secret"
 
     override func setUp() {
         super.setUp()
-        var hooks = makeHooks()
-        hooks.requestMediaPermission = { [unowned self] kind in .single(permissions[kind] ?? false) }
-        BrowserHooks.install(hooks)
+        BrowserHooks.install(makeHooks())
     }
 
     override func tearDown() {
         disconnect?()
-        (page, disconnect, states, permissions) = (nil, nil, [], [:])
+        (page, disconnect, states) = (nil, nil, [])
         super.tearDown()
     }
 
@@ -38,10 +35,7 @@ final class MiniAppPageTests: WebPageTestCase {
         if serve { view.serve(); view.send(.window(window)) }
     }
 
-    private func press() throws {
-        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 20, y: 20), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        window.sendEvent(event)
-    }
+    private func press() throws { try window.press(at: CGPoint(x: 20, y: 20)) }
 
     private func replies(_ name: String) -> [String] { view.scripts.filter { $0.contains("receiveEvent(\"\(name)\"") } }
     private func current(_ key: String) -> Value? { if case let .record(fields)? = states.last { return fields[key] } else { return nil } }
@@ -199,10 +193,13 @@ final class MiniAppPageTests: WebPageTestCase {
 
     func testCameraAccessNeedsTheSystemAndAnAnswerThatIsRemembered() throws {
         try open()
-        func ask(_ kind: PlatformWebCapture) -> HeadlessWebAnswer<PlatformWebCaptureAnswer> { view.ask(.ask) { .capture(kind, $0) } }
+        func ask(_ kind: PlatformWebCapture) -> HeadlessWebAnswer<PlatformWebCaptureAnswer> {
+            defer { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+            return view.ask(.ask) { .capture(kind, $0) }
+        }
         XCTAssertEqual(ask(.camera).value, .deny)
         XCTAssertEqual(questions.count, 0)
-        permissions = [.video: true]
+        permissions.statuses = [.video: .granted]
         let refused = ask(.camera)
         XCTAssertNil(refused.value)
         questions.last?.answer(false)
@@ -327,10 +324,9 @@ final class MiniAppPageTests: WebPageTestCase {
 
     func testEscapeBelongsToTheMiniAppUntilItCloses() throws {
         try open()
-        let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: KeyboardKey.Escape.rawValue))
-        XCTAssertEqual(window.routeKeyDown(key, isKeyWindow: { true }), .invoked)
+        XCTAssertEqual(try window.pressEscape(), .invoked)
         disconnect?()
-        XCTAssertEqual(window.routeKeyDown(key, isKeyWindow: { true }), .invokeNext)
+        XCTAssertEqual(try window.pressEscape(), .invokeNext)
     }
 
     func testWindowSizeAndProgressReachThePageAndTheDocument() throws {

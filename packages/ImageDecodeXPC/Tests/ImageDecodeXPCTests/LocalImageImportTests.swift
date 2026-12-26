@@ -107,13 +107,13 @@ final class LocalImageImportTests: ImageDecodeLiveTestCase {
 
         let largeTiff = try p3Image("public.tiff", width: 4032, height: 3024)
         XCTAssertGreaterThan(largeTiff.count, 4032 * 3024 * 4)
-        guard case let .decoded(img, tiffType)? = importFile(largeTiff, compress: false) else { return XCTFail("large TIFF paste must convert") }
-        XCTAssertEqual(tiffType, "public.tiff"); XCTAssertEqual(img.width, 4032); XCTAssertEqual(img.height, 3024)
+        guard case let .original(tiffType)? = importFile(largeTiff, compress: false) else { return XCTFail("a pasted TIFF must keep its bytes") }
+        XCTAssertEqual(tiffType, "public.tiff")
         guard case let .decoded(tiffPhoto, _)? = importFile(largeTiff, compress: true) else { return XCTFail("large TIFF photo must convert") }
         XCTAssertEqual(tiffPhoto.width, 4032)
 
         let tiff8 = try p3Image("public.tiff", width: 3500, height: 2625)
-        guard case let .decoded(converted, type8)? = importFile(tiff8, compress: false) else { return XCTFail("TIFF must be converted") }
+        guard case let .decoded(converted, type8)? = importFile(tiff8, compress: true) else { return XCTFail("a TIFF photo must be converted") }
         XCTAssertEqual(type8, "public.tiff"); XCTAssertEqual(converted.width, 3500); XCTAssertEqual(converted.height, 2625)
         XCTAssertEqual(converted.cgImage?.bitsPerComponent, 8); XCTAssertEqual(converted.cgImage?.bitmapInfo.contains(.floatComponents), false)
 

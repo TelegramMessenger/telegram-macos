@@ -1,3 +1,0 @@
-component MessageMetaText(spans, x, y, motion) {
-    Text(spans: spans).offset(x: x, y: y).animation(motion).contentTransition("textMorph")
-}

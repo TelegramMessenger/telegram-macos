@@ -703,7 +703,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
                     signal = chatMessageSticker(postbox: account.postbox, file: reference, small: aspectSize.width <= 5, scale: scale, fetched: fetched)
                 case "bundle/topic":
                     if let resource = file.resource as? ForumTopicIconResource {
-                        signal = TelegramUtilsHooks.shared.topicImage!(resource.title, resource.iconColor)
+                        signal = makeTopicIcon(resource.title, resource.iconColor)
                     } else {
                         signal = .complete()
                     }
@@ -840,7 +840,7 @@ enum InlineStickerStats {
 
     private static func start() {
         guard enabled, timer == nil else { return }
-        let timer = Foundation.Timer(timeInterval: 1, repeats: true) { _ in
+        let timer = PlatformTimer.runLoop(after: 1, repeats: true) { _ in
             NSLog("emoji stats: native=%@ layers=%ld playing=%ld shared players=%ld frames/s=%ld main ms/s=%.2f preview KB=%ld", ProcessInfo.processInfo.environment["TG_LOOM_NATIVE_EMOJI"] != "0" ? "on" : "off", live, playing, MultiTargetContextCache.count, frames, mainTime * 1000, previewBytes / 1024)
             frames = 0
             mainTime = 0

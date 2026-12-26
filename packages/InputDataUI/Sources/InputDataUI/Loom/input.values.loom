@@ -7,6 +7,7 @@ meta returnKey = "primary"
 meta analytics = "app.value_picker"
 
 import ui
+import names from "telegram:names"
 
 state promptTitle = ""
 state values = []
@@ -14,7 +15,6 @@ state query = ""
 state done = false
 
 func searchable() = count(values) > 10
-func matches(title, prefix, length) = prefix == "" || any(split(title, " ") ?? [], word => word != "" && substring(lower(word), 0, length) == prefix)
 
 on search(id, text) { query = text }
 
@@ -33,22 +33,21 @@ on primary() {
 }
 
 PageColumn(role: "card") {
-    let prefix = lower(query)
-    let prefixLength = count(prefix)
+    let typed = names.typed(query)
+    let shown = filter(map(values, (v, index) => ["index": index, "title": v.title]), v => names.fits(v.title, typed))
     ScrollView {
         VStack(spacing: 0) {
             if searchable() {
                 SearchRow(text: $query, id: "search")
                 Separator()
             }
-            for v, index in values key index {
-                if matches(v.title, prefix, prefixLength) {
-                    PressRow {
+            for v in shown key v.index {
+                PressRow {
                     ValuePickerRowFrame(title: v.title)
-                    }.fillWidth().accessibility(v.title, role: "button").id("value-" + index)
-                        .onTap { emit("pick", index) }
-                }
+                }.fillWidth().accessibility(v.title, role: "button").id("value-" + v.index)
+                    .onTap { emit("pick", v.index) }
             }
+            if query != "" && count(shown) == 0 { SearchEmpty(query: query).id("empty") }
             Spacer().frame(height: 20)
         }.fillWidth()
     }.grow()

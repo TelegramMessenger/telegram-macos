@@ -144,8 +144,7 @@ public final class LoomUpdater {
             finish(.unavailable("the installed revision is still loading"), generation: generation)
             return
         }
-        guard let build = index.build(flavour: configuration.flavour, appBuild: configuration.appBuild), build.abi == configuration.abi,
-              let update = build.update else {
+        guard let build = index.matchingBuild(for: configuration), let update = build.update else {
             finish(.current(installed), generation: generation)
             return
         }
@@ -186,13 +185,7 @@ public final class LoomUpdater {
     }
 
     static func read(download url: URL, size expected: Int) -> Result<Data, Error> {
-        Result {
-            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-            guard let size = (attributes[.size] as? NSNumber)?.intValue, size == expected, size <= LoomUpdateFormat.maxArchive else {
-                throw LoomUpdateError("the downloaded archive is not \(expected) bytes")
-            }
-            return try Data(contentsOf: url)
-        }
+        Result { try LoomUpdateFormat.readDownload(url, size: expected, limit: LoomUpdateFormat.maxArchive, what: "archive") }
     }
 
     private var storeVerify: LoomUpdateStore.Verify {

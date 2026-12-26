@@ -37,16 +37,6 @@ public struct SHA256MAC {
     public static func derivedKey(password: [UInt8], salt: [UInt8], iterations: Int) -> [UInt8] {
         precondition(iterations > 0 && iterations <= Int(UInt32.max))
         let mac = SHA256MAC(key: password)
-        let first = mac.authenticate(salt + [0, 0, 0, 1])
-        #if canImport(CommonCrypto)
-        var block = first, derived = first
-        for _ in 1 ..< iterations {
-            block = mac.authenticate(block)
-            for index in derived.indices { derived[index] ^= block[index] }
-        }
-        return derived
-        #else
-        return SHA256Digest.stretch(first, inner: mac.inner, outer: mac.outer, iterations: iterations)
-        #endif
+        return SHA256Digest.stretch(mac.authenticate(salt + [0, 0, 0, 1]), inner: mac.inner, outer: mac.outer, iterations: iterations)
     }
 }

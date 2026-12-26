@@ -1,5 +1,0 @@
-component WalletTileGlass(side, radius, tint) {
-    ZStack(alignment: .topLeading) {
-    }.frame(width: side, height: side)
-        .backdrop(["material": "glass", "radius": radius, "tint": tint, "customTint": true, "tintAlpha": 0.3, "shadow": false, "border": true])
-}

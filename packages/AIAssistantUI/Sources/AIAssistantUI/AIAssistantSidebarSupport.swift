@@ -1,4 +1,4 @@
-import Foundation
+import Foundation; import PlatformServices
 import SwiftSignalKit
 import LocalAgent
 
@@ -7,10 +7,10 @@ enum AIAssistantSidebar {
 
     static var collapsedProjects: Set<String> {
         get {
-            return Set(UserDefaults.standard.stringArray(forKey: collapsedKey) ?? [])
+            return Set(UserDefaults.settings.stringArray(forKey: collapsedKey) ?? [])
         }
         set {
-            UserDefaults.standard.set(Array(newValue).sorted(), forKey: collapsedKey)
+            UserDefaults.settings.set(Array(newValue).sorted(), forKey: collapsedKey)
         }
     }
 
@@ -18,10 +18,10 @@ enum AIAssistantSidebar {
 
     static var savedSectionOrder: [String] {
         get {
-            UserDefaults.standard.stringArray(forKey: orderKey) ?? []
+            UserDefaults.settings.stringArray(forKey: orderKey) ?? []
         }
         set {
-            UserDefaults.standard.set(newValue, forKey: orderKey)
+            UserDefaults.settings.set(newValue, forKey: orderKey)
         }
     }
 }

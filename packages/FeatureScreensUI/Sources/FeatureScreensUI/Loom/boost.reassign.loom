@@ -15,9 +15,9 @@ import boosts
 import peers
 import account
 import dates from "telegram:dates"
-import format
 import time
 import ui
+import timer from "telegram:timer"
 
 state peer = ""
 state mine = nil from boosts.mine()
@@ -36,7 +36,7 @@ func eligibleSelected() = filter(chosenSlots(), slot => !coolingDown(slot))
 func secondsRemaining(slot) = (slot.cooldownUntil ?? 0) - floor(now)
 func coolingDown(slot) = secondsRemaining(slot) > 0
 func status(slot, remaining) = remaining > 0
-    ? l10n("BoostReassign.Status.AvailableIn", padStart(format.duration(remaining), 5, "0"))
+    ? l10n("BoostReassign.Status.AvailableIn", timer.clock(remaining))
     : l10n("BoostReassign.Status.ExpiresOn", dates.fullDate(slot.expires))
 
 func refreshSelection() {
@@ -84,11 +84,7 @@ func reassigned(ok) {
         ui.done()
     } else {
         submitting = false
-        let eligible = map(eligibleSelected(), s => rowID(s))
-        if count(eligible) != count(selected) {
-            selected = filter(selected, id => contains(eligible, id))
-        }
-        canReassign = count(selected) > 0
+        refreshSelection()
         ui.info(l10n("UnknownError"))
     }
 }

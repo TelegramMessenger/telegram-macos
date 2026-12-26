@@ -1,7 +1,0 @@
-component MediaBlurPlate(radius = 0, kind = "tooltip") {
-    if kind == "ad" {
-        ZStack { content }.background("#e4e4e4", opacity: 0.35).backdrop(material: "dark").cornerRadius(radius)
-    } else {
-        ZStack { content }.backdrop(material: "ultraDark").cornerRadius(radius)
-    }
-}

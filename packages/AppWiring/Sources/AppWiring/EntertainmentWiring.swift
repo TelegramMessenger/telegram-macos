@@ -9,44 +9,12 @@ import LoomUI
 import Postbox
 import TelegramContext
 import TelegramCore
-import TelegramHelpers
 import TelegramTheme
 
-public func installEntertainment(launchSendFlight: @escaping (any ChatInteractionProtocol, LoomHost, CGRect, LoomHostLayer?, MediaId) -> Void) {
-    var hooks = EntertainmentUIHooks(launchSendFlight: launchSendFlight)
-    hooks.appendPackEmojiWithContext = { interaction, text, analyticsContext in
-        if let interaction = interaction as? ChatInteraction {
-            interaction.appendTextObserved(text, analyticsContext: analyticsContext)
-        } else {
-            let presentation = analyticsContext.beginPresentation()
-            defer { presentation.end() }
-            _ = interaction.appendText(text.excludingAnalytics, selectedRange: nil)
-        }
+public func installEntertainment() {
+    AppActions.register(.entertainmentMakeStickerImage) { context, input in
+        presentStickerImageEditor(context: context, window: input.0 as? HandlerWindow ?? context.window, analyticsContext: input.1, journey: input.2, doneMenu: input.3, completion: input.4)
     }
-    hooks.sendPackStickerWithContext = { interaction, file, silent, scheduled, analyticsContext in
-        if let interaction = interaction as? ChatInteraction {
-            interaction.sendAppFileObserved(file, silent, nil, scheduled, nil, nil, nil, analyticsContext: analyticsContext)
-        } else {
-            let presentation = analyticsContext.beginPresentation()
-            defer { presentation.end() }
-            interaction.sendFile(file, silent: silent, query: nil, scheduled: scheduled, collectionId: nil)
-        }
-    }
-    hooks.sendCreatedStickerWithAnalytics = { interaction, file, analyticsContext, request in
-        if let interaction = interaction as? ChatInteraction, let send = interaction.sendCreatedStickerWithAnalytics {
-            send(file, analyticsContext, request)
-        } else {
-            request?.end()
-            let presentation = analyticsContext.beginPresentation()
-            withExtendedLifetime(presentation) {
-                interaction.sendFile(file, silent: false, query: nil, scheduled: false, collectionId: nil)
-            }
-        }
-    }
-    hooks.emojiPanelCategories = {
-        return EmojiPanelStore.shared.panel().categories
-    }
-    EntertainmentUIHooks.install(hooks)
     AppActions.register(.featureEmojiPicker) { context, request in
         EmojiesControllerMode(rawValue: request.mode).flatMap { AppEmojiPicker(context, mode: $0, peerId: request.peerId, selected: request.selected, sendAnimatedEmoji: { sticker, _, _, _, from in request.pick(sticker, from) }) }
     }

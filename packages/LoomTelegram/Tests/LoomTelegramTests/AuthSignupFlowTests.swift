@@ -97,11 +97,13 @@ final class AuthSignupFlowTests: XCTestCase {
         XCTAssertEqual(calls, ["submit:Ann|Lee|", "submit:Ann|Lee|/tmp/me.jpg"])
     }
 
-    func testNextWithoutFirstNameShakes() throws {
+    func testNextWithoutANameShakesAndALastNameAloneIsEnough() throws {
         let runtime = try makeRuntime(state())
-        try type(runtime, "last", "Lee")
         try tap(runtime, "next")
         XCTAssertEqual(calls, ["shake:first"])
+        try type(runtime, "last", "Lee")
+        try tap(runtime, "next")
+        XCTAssertEqual(calls, ["shake:first", "submit:Lee||"])
     }
 
     func testLockedStepIgnoresNext() throws {

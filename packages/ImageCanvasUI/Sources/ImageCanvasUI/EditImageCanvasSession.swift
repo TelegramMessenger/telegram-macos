@@ -273,7 +273,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
             guard components.count == 4 else { return }
             self.selectColor(EditImageCanvasColor(red: components[0], green: components[1], blue: components[2], alpha: components[3]), final: false)
         case "setPickerSegment":
-            UserDefaults.standard.set(max(0, min(2, args.first?.asInt ?? 0)), forKey: "editImageCanvasColorPickerSegment")
+            UserDefaults.settings.set(max(0, min(2, args.first?.asInt ?? 0)), forKey: "editImageCanvasColorPickerSegment")
             self.publishState()
         case "menu":
             guard args.count >= 2 else { return }
@@ -500,7 +500,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
             "currentColor": .string("#" + currentColor.hexString),
             "currentColorAlpha": .double(Double(currentColor.alpha)),
             "currentRGBA": .list([currentColor.red, currentColor.green, currentColor.blue, currentColor.alpha].map { .double(Double($0)) }),
-            "pickerSegment": .int(UserDefaults.standard.integer(forKey: "editImageCanvasColorPickerSegment")),
+            "pickerSegment": .int(UserDefaults.settings.integer(forKey: "editImageCanvasColorPickerSegment")),
             "size": state.currentSizeValue.map { .double(Double($0)) } ?? .null,
             "sizePreviewDiameter": .double(Double(sizePreviewDiameter)),
             "selectedText": selectedTextValue,

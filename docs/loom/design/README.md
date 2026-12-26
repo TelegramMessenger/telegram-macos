@@ -184,7 +184,7 @@ Card { ActionRow(title: l10n("X.Add"), id: "add") }
 **Inside a list or modal** (`share.modal.loom`, `plugin.url.loom`): duck 100–120 pt (`"lottie:duck_empty:once"` to play once), title 15 medium, text 13 `.secondary`, centered between `Spacer()`s with `frame(minHeight: 240–280)` so the modal does not jump.
 
 - Feature intros use a feature sticker instead of the duck: `StickerHeader(source: "lottie:<feature>", text: ...)`.
-- Plain "nothing found" in a long list: `EmptyState(text:, header:)`.
+- A search that found nothing: `SearchEmpty(query:)`, or `SearchEmptyWords(query:)` under the duck. Not before the list is loaded and the server has answered.
 - Loading uses the same box with a `Spinner()` (28–36 pt) or `LoadingState()`.
 - Errors that block the whole content (service unavailable, network) are the same inline state with a title and a hint what to do next, never a red sentence.
 - Lottie needs the host's media factory (`context.loomMedia`); a package-owned `LoomView` must receive it (see `LoomPluginInterface.settingsMedia`).

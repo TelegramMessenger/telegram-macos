@@ -244,6 +244,9 @@ test "story rings use raw counters and keep forum and close-friends suffixes" {
     expect(storyRing(["story": ["total": 5, "unseen": 2, "own": true, "live": true]]) == "")
     expect(storyRing(["topicIcon": "general", "story": ["total": 5, "unseen": 2, "forum": true]]) == "")
     expect(storyRing(["story": ["total": 0, "live": true]]) == "")
+    expect(archiveRing([]) == "")
+    expect(archiveRing([["unseenCount": 2], ["unseenCount": 0]]) == "chatlist-ring:2:1:0")
+    expect(archiveRing([["unseenCount": 2, "closeFriends": true], ["unseenCount": 1, "hasLiveItems": true]]) == "chatlist-ring:2:2:1l")
 }
 
 test "live badges suppress activity and presence even with no ordinary stories" {
@@ -340,7 +343,7 @@ test "a new login can be confirmed or revoked only with a review id" {
     expectCall("session.review", args: ["-42", true])
     expectCall("ui.toast", count: 1)
     handle("openSessions")
-    expectCall("ui.push", args: ["settings.sessions"])
+    expectCall("ui.open", args: ["settings.sessions"])
     tap("login-revoke")
     expectCall("session.review", args: ["-42", false])
     expectCall("ui.modal", args: ["passkeys.suspiciousrevoke", ["device": "Tablet", "location": "London"], ""])
@@ -462,4 +465,11 @@ test "forum rail avatars stay in the exposed column and topics retain individual
     expect(topicDate(["topicYMD": [2026, 3, 2]], "Tue") == "Tue")
     tap("topic")
     expectCall("app.activateRow", args: ["topic", "open"])
+}
+
+test "a row says who wrote the last message, its text and its date after the name" {
+    expect(chatSpoken(["chatType": "group", "senderName": "Bob", "spoken": "See you at nine", "date": "12:04"]) == "Bob, See you at nine, 12:04")
+    expect(chatSpoken(["chatType": "channel", "senderName": "News", "spoken": "Results are in", "date": "Mon"]) == "Results are in, Mon")
+    expect(chatSpoken(["spoken": "Hi", "date": "Mon"]) == "Hi, Mon")
+    expect(chatSpoken(["spoken": "", "date": ""]) == "")
 }

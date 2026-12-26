@@ -1,7 +1,0 @@
-component CheckDisc(fill, mark) {
-    ZStack {
-        Circle().fill(fill).frame(width: 22, height: 22)
-        Path("M0 4 L3.5 7.5 L11 0").border(mark, 2).lineCap("round").lineJoin("round")
-            .frame(width: 11, height: 7.5)
-    }
-}

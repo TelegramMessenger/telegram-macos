@@ -1,4 +1,5 @@
 import Foundation
+import HiddenChats
 import LoomCore
 import Postbox
 import TelegramCore
@@ -49,23 +50,6 @@ public struct PeerPickerBlock {
     }
 }
 
-public struct PeerPickerVisibility {
-    public let isPrivate: Bool
-    public let hiddenPeerIds: Set<PeerId>
-    public let allowsActivity: (PeerId) -> Bool
-    public let showsAsStranger: (Peer, String) -> Bool
-    public init(isPrivate: Bool = false, hiddenPeerIds: Set<PeerId> = [], allowsActivity: @escaping (PeerId) -> Bool = { _ in true }, showsAsStranger: @escaping (Peer, String) -> Bool = { _, _ in false }) {
-        self.isPrivate = isPrivate
-        self.hiddenPeerIds = hiddenPeerIds
-        self.allowsActivity = allowsActivity
-        self.showsAsStranger = showsAsStranger
-    }
-    package func allows(_ peer: Peer, query: String) -> Bool {
-        guard isPrivate || !hiddenPeerIds.isEmpty else { return true }
-        return allowsActivity(peer.id) || showsAsStranger(peer, query)
-    }
-}
-
 package enum PeerPickerSection: Equatable {
     case block(String)
     case frequent, contacts, globalPeers, memberContacts, memberGlobal, groupAdmins, groupMembers
@@ -92,25 +76,15 @@ private struct PickerPeerKind {
         if let group = peer as? TelegramGroup, case .creator = group.role { return true }
         return channel?.flags.contains(.isCreator) == true
     }
-    var canInviteUsers: Bool {
-        if let group = peer as? TelegramGroup { return !group.hasBannedPermission(.banAddMembers) }
-        return channel?.hasPermission(.inviteMembers) == true
-    }
-    var canAddMembers: Bool {
-        if let group = peer as? TelegramGroup {
-            if case .member = group.role { return !group.hasBannedPermission(.banAddMembers) }
-            return true
-        }
-        return canInviteUsers || isCreator || channel?.adminRights?.rights.contains(.canInviteUsers) == true
-    }
+    var canInviteUsers: Bool { AdminRight.inviteUsers.isAllowed(in: peer) }
     var worksWithGroups: Bool { (peer as? TelegramUser)?.botInfo.map { $0.flags.contains(.worksWithGroups) } ?? true }
 }
 
 package enum PeerPickerRules {
-    package static func contactRows(contacts: [Peer], account: Peer, recent: [Peer]?, blocks: [PeerPickerBlock], defaultSelected: [PeerId], excluded: Set<PeerId>, excludeBots: Bool, visibility: PeerPickerVisibility, presence: (PeerId) -> PeerPresence?) -> [PeerPickerRow] {
+    package static func contactRows(contacts: [Peer], account: Peer, recent: [Peer]?, blocks: [PeerPickerBlock], defaultSelected: [PeerId], excluded: Set<PeerId>, excludeBots: Bool, visibility: HiddenChatsVisibility, presence: (PeerId) -> PeerPresence?) -> [PeerPickerRow] {
         let ok: (Peer) -> Bool = { !$0.isDeleted && (!excludeBots || !PickerPeerKind($0).isBot) }
         var rows: [PeerPickerRow] = [], seen: Set<PeerId> = []
-        var peers = contacts.filter { ok($0) && visibility.allowsActivity($0.id) }.sorted(by: isPeerLess)
+        var peers = contacts.filter { ok($0) && visibility.allowsActivity(from: $0.id) }.sorted(by: isPeerLess)
         let all = peers + [account]
         func add(_ peer: Peer) {
             seen.insert(peer.id)
@@ -125,7 +99,7 @@ package enum PeerPickerRules {
         }
         let preselected = Set(defaultSelected)
         for peer in peers where preselected.contains(peer.id) && !seen.contains(peer.id) { add(peer) }
-        let frequent = (recent ?? []).filter { !seen.contains($0.id) && (!excludeBots || ok($0)) && visibility.allowsActivity($0.id) }
+        let frequent = (recent ?? []).filter { !seen.contains($0.id) && (!excludeBots || ok($0)) && visibility.allowsActivity(from: $0.id) }
         if !frequent.isEmpty {
             rows.append(.section(.frequent))
             for peer in frequent where !peer.isEqual(account) { add(peer) }
@@ -139,7 +113,7 @@ package enum PeerPickerRules {
         return rows
     }
 
-    package static func contactMatches(local: [Peer], remote: [Peer], query: String, settings: PeerPickerSettings, visibility: PeerPickerVisibility, accountPeerId: PeerId) -> (local: [Peer], global: [Peer]) {
+    package static func contactMatches(local: [Peer], remote: [Peer], query: String, settings: PeerPickerSettings, visibility: HiddenChatsVisibility, accountPeerId: PeerId) -> (local: [Peer], global: [Peer]) {
         let ok: (Peer) -> Bool = { peer in
             let kind = PickerPeerKind(peer)
             if peer.isDeleted || peer.id == accountPeerId || !kind.worksWithGroups { return false }
@@ -147,9 +121,9 @@ package enum PeerPickerRules {
             if kind.isBroadcast && !settings.contains(.channels) { return false }
             return settings.contains(.groups) || !kind.isBasicOrSupergroup
         }
-        let local = local.filter { ok($0) && visibility.allowsActivity($0.id) }
+        let local = local.filter { ok($0) && visibility.allowsActivity(from: $0.id) }
         let localIds = Set(local.map(\.id))
-        return (local, remote.filter { ok($0) && visibility.allows($0, query: query) && !localIds.contains($0.id) })
+        return (local, remote.filter { ok($0) && (visibility.allowsActivity(from: $0.id) || visibility.showsAsStranger($0, query: query)) && !localIds.contains($0.id) })
     }
 
     package static func contactMatchRows(_ matches: (local: [Peer], global: [Peer]), excluded: Set<PeerId>, presences: [PeerId: PeerPresence]) -> [PeerPickerRow] {
@@ -162,14 +136,15 @@ package enum PeerPickerRules {
     }
 
     package static func communityChats(_ peers: [Peer], query: String, excluded: Set<PeerId>, title: (Peer) -> String) -> [Peer] {
-        let lower = query.lowercased()
-        return peers.filter { !excluded.contains($0.id) && (lower.isEmpty || title($0).lowercased().contains(lower)) }
+        let lower = query.lowercased(), typed = TypedPeerName(query)
+        return peers.filter { !excluded.contains($0.id) && (title($0).lowercased().contains(lower) || typed.matches($0, title: title($0))) }
     }
 
     package static func groupMembers(_ participants: [GroupParticipant], peers: [PeerId: Peer], query: String, accountPeerId: PeerId, title: (Peer) -> String) -> [RenderedChannelParticipant]? {
         guard let creator = participants.first(where: { if case .creator = $0 { return true }; return false }).flatMap({ peers[$0.peerId] }) else { return nil }
+        let typed = TypedPeerName(query)
         return participants.compactMap { part in
-            guard let peer = peers[part.peerId], matchesWord(title(peer), query) else { return nil }
+            guard let peer = peers[part.peerId], typed.matches(peer, title: title(peer)) else { return nil }
             if case .creator = part { return RenderedChannelParticipant(participant: .creator(id: peer.id, adminInfo: nil, rank: nil), peer: .init(peer)) }
             var admin: ChannelParticipantAdminInfo?
             if case .admin = part { admin = ChannelParticipantAdminInfo(rights: TelegramChatAdminRights(rights: .internal_groupSpecific), promotedBy: creator.id, canBeEditedByAccountPeer: creator.id == accountPeerId) }
@@ -177,10 +152,10 @@ package enum PeerPickerRules {
         }
     }
 
-    package static func memberMatches(local: [Peer], remote: [Peer], query: String, visibility: PeerPickerVisibility, presences: [PeerId: PeerPresence]) -> (contacts: [(Peer, PeerPresence?)], global: [(Peer, PeerPresence?)]) {
+    package static func memberMatches(local: [Peer], remote: [Peer], query: String, visibility: HiddenChatsVisibility, presences: [PeerId: PeerPresence]) -> (contacts: [(Peer, PeerPresence?)], global: [(Peer, PeerPresence?)]) {
         let ok: (Peer) -> Bool = { PickerPeerKind($0).isUser }
-        let contacts = local.filter { ok($0) && visibility.allowsActivity($0.id) }.map { ($0, presences[$0.id]) }
-        let global = (local.filter { visibility.showsAsStranger($0, query) } + remote).filter(ok).map { ($0, visibility.allowsActivity($0.id) ? presences[$0.id] : nil) }
+        let contacts = local.filter { ok($0) && visibility.allowsActivity(from: $0.id) }.map { ($0, presences[$0.id]) }
+        let global = (local.filter { visibility.showsAsStranger($0, query: query) } + remote).filter(ok).map { ($0, visibility.allowsActivity(from: $0.id) ? presences[$0.id] : nil) }
         return (contacts, global)
     }
 
@@ -196,13 +171,8 @@ package enum PeerPickerRules {
         return rows
     }
 
-    private static func matchesWord(_ title: String, _ query: String) -> Bool {
-        let lower = query.lowercased()
-        return lower.isEmpty || title.lowercased().components(separatedBy: " ").contains { $0.hasPrefix(lower) }
-    }
-
     package static func ownerRows(admins: [RenderedChannelParticipant], members: [RenderedChannelParticipant], query: String, accountPeerId: PeerId, title: (Peer) -> String) -> [PeerPickerRow] {
-        let admins = admins.filter { matchesWord(title($0.peer._asPeer()), query) }
+        let typed = TypedPeerName(query), admins = admins.filter { typed.matches($0.peer._asPeer(), title: title($0.peer._asPeer())) }
         var seen: Set<PeerId> = [accountPeerId], rows: [PeerPickerRow] = []
         for (section, list) in [(PeerPickerSection.groupAdmins, admins), (.groupMembers, members)] {
             let added = list.filter { !PickerPeerKind($0.peer._asPeer()).isBot && seen.insert($0.peer.id).inserted }
@@ -225,8 +195,7 @@ package enum PeerPickerRules {
         }
         func matchesRights(_ required: TelegramChatAdminRights?) -> Bool {
             guard let required else { return true }
-            guard let channel = peer as? TelegramChannel else { return false }
-            return required.rights.intersection(channel.adminRights?.rights ?? []) == required.rights
+            return required.rights.isSubset(of: AdminRight.held(by: peer))
         }
         switch request {
         case .createBot: return false
@@ -234,29 +203,30 @@ package enum PeerPickerRules {
             guard kind.isUser, !peer.isDeleted, kind.isBot == (user.isBot ?? false) else { return false }
             return user.isPremium.map { peer.isPremium == $0 } ?? true
         case let .group(group):
-            guard kind.isGroupChat, !group.isCreator || kind.isCreator, matchesUsername(group.hasUsername), group.isForum.map({ peer.isForum == $0 }) ?? true, !group.botParticipant || kind.canAddMembers else { return false }
+            guard kind.isGroupChat, !group.isCreator || kind.isCreator, matchesUsername(group.hasUsername), group.isForum.map({ peer.isForum == $0 }) ?? true, !group.botParticipant || kind.canInviteUsers else { return false }
             return matchesRights(group.userAdminRights)
         case let .channel(channel):
             return kind.isBroadcast && (!channel.isCreator || kind.isCreator) && matchesUsername(channel.hasUsername) && matchesRights(channel.userAdminRights)
         }
     }
 
-    package static func botRequirements(_ request: ReplyMarkupButtonRequestPeerType, rightTitle: (TelegramChatAdminRightsFlags) -> String) -> (record: Value, hasHeader: Bool) {
-        let messages: [TelegramChatAdminRightsFlags] = [.canChangeInfo, .canPostMessages, .canManageDirect, .canEditMessages, .canDeleteMessages]
-        let stories: [TelegramChatAdminRightsFlags] = [.canPostStories, .canEditStories, .canDeleteStories]
-        let members: [TelegramChatAdminRightsFlags] = [.canBanUsers, .canInviteUsers, .canPinMessages, .canAddAdmins, .canBeAnonymous, .canManageCalls, .canManageTopics]
-        func titles(_ rights: TelegramChatAdminRights?, _ order: [TelegramChatAdminRightsFlags]) -> Value {
-            .list(order.filter { rights?.rights.contains($0) == true }.map { .string(rightTitle($0)) })
+    package static func botRequirements(_ request: ReplyMarkupButtonRequestPeerType, rightTitle: (TelegramChatAdminRightsFlags, _ isGroup: Bool) -> String) -> (record: Value, hasHeader: Bool) {
+        let order: [TelegramChatAdminRightsFlags] = [
+            .canChangeInfo, .canPostMessages, .canManageDirect, .canManageWelcomeMessages, .canEditMessages, .canDeleteMessages, .canPostStories, .canEditStories, .canDeleteStories,
+            .canBanUsers, .canInviteUsers, .canPinMessages, .canAddAdmins, .canBeAnonymous, .canManageCalls, .canManageTopics
+        ]
+        func titles(_ rights: TelegramChatAdminRights?, isGroup: Bool) -> Value {
+            .list(order.filter { rights?.rights.contains($0) == true }.map { .string(rightTitle($0, isGroup)) })
         }
         switch request {
         case .createBot: return (["kind": "createBot", "adminRights": .list([])], false)
         case let .user(user): return (["kind": "user", "isPremium": user.isPremium.map(Value.bool) ?? .null, "adminRights": .list([])], user.isPremium != nil)
         case let .group(group):
             let hasHeader = group.userAdminRights != nil || group.isForum != nil || group.isCreator || group.hasUsername != nil
-            return (["kind": "group", "hasUsername": group.hasUsername.map(Value.bool) ?? .null, "isCreator": .bool(group.isCreator), "isForum": group.isForum.map(Value.bool) ?? .null, "adminRights": titles(group.userAdminRights, messages + stories + members)], hasHeader)
+            return (["kind": "group", "hasUsername": group.hasUsername.map(Value.bool) ?? .null, "isCreator": .bool(group.isCreator), "isForum": group.isForum.map(Value.bool) ?? .null, "adminRights": titles(group.userAdminRights, isGroup: true)], hasHeader)
         case let .channel(channel):
             let hasHeader = channel.userAdminRights != nil || channel.isCreator || channel.hasUsername != nil
-            return (["kind": "channel", "hasUsername": channel.hasUsername.map(Value.bool) ?? .null, "isCreator": .bool(channel.isCreator), "adminRights": titles(hasHeader ? channel.botAdminRights : nil, messages + members)], hasHeader)
+            return (["kind": "channel", "hasUsername": channel.hasUsername.map(Value.bool) ?? .null, "isCreator": .bool(channel.isCreator), "adminRights": titles(channel.userAdminRights, isGroup: false)], hasHeader)
         }
     }
 

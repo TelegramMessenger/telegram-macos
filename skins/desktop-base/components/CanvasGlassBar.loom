@@ -1,4 +1,0 @@
-component CanvasGlassBar() {
-    HStack(spacing: 0, alignment: .center) { content }
-        .glass(radius: 20, appearance: "dark")
-}

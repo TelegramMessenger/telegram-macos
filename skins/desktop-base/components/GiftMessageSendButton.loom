@@ -1,9 +1,0 @@
-component GiftMessageSendButton(draft) {
-    ButtonFrame {
-        Glyph(name: "icon.chatSendMessage", color: .accentText).frame(width: 16, height: 16).contentMode("stretch").crossfade(0.2)
-    }.spacing(0).justify(.center).pixelCenter().frame(width: 30, height: 30).background(draft.input.sendColor)
-        .pressScale(1.03).pressOpacity(1).cornerRadius(15, curve: "continuous").clip()
-        .accessibility(l10n("VoiceOver.MessageContextSend"), role: "button")
-        .onTap { emit("send") }
-        .id("sendButton")
-}

@@ -4,14 +4,16 @@ test "eligible participants see settings regardless of the current duration" {
     expect(state("output").title == "Auto-Deletion")
 }
 
-test "a read-only duration can show the established one-day or seven-day tooltip" {
+test "a read-only duration of any length has its tooltip" {
     handle("format", args: [["kind": "deleteTimer", "canSet": false, "seconds": 86400]])
     expect(state("output").action == "tooltip")
     expect(state("output").text == "Messages in this chat are automatically deleted 1 day after they have been sent.")
     handle("format", args: [["kind": "deleteTimer", "canSet": false, "seconds": 604800]])
     expect(state("output").text == "Messages in this chat are automatically deleted 1 week after they have been sent.")
     handle("format", args: [["kind": "deleteTimer", "canSet": false, "seconds": 864000]])
-    expect(state("output") == nil)
+    expect(state("output").action == "tooltip" && state("output").text == "Auto-Delete Messages: 10 days")
+    handle("format", args: [["kind": "deleteTimer", "canSet": false, "seconds": 2678400]])
+    expect(state("output").text == "Auto-Delete Messages: 1 month")
 }
 
 test "a stream joins as the account, other calls use or ask for an identity" {

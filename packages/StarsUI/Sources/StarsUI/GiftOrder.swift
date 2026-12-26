@@ -1,3 +1,4 @@
+import ChatModeTypes
 import InlineStickerLayer
 import Foundation; import FeatureNavigation
 import InputDataUI
@@ -8,10 +9,11 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 
-public final class GiftOrder: LoomBoundLibrary {
+public final class GiftOrder: LoomBoundLibrary, LoomGiftOrder {
     private let context: any AccountContextProtocol
     private let option: GiftCardAsset
     private let peer: EnginePeer

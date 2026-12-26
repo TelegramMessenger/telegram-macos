@@ -2,6 +2,7 @@ import Foundation
 import InputTextView
 import LoomCore
 import LoomUI
+import TelegramTheme
 
 final class StoryInputField: LoomNativeMotionControl, LoomHostProvider {
     let textInteractions = TextView_Interactions()

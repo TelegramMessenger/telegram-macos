@@ -39,7 +39,7 @@ struct ChatListSearchPayload {
     var cachedHashtag: CachedSearchMessages? = nil
     var postState: TelegramGlobalPostSearchState? = nil
     var recentAppIds: Set<Int64> = []
-    var isRecentMode = false
+    var page = SearchPage.nothing
     var unlockTimestamp: Int32? = nil
 }
 
@@ -150,6 +150,7 @@ enum ChatListSearchRaw {
             fields["storyTotal"] = .int(Int(stats.totalCount))
             fields["storyUnseen"] = .int(Int(stats.unseenCount))
             if stats.hasUnseenCloseFriends { fields["storyCloseFriends"] = .bool(true) }
+            if stats.hasLiveItems { fields["storyLive"] = .bool(true) }
             if peerIsChannelForum(peer) { fields["isForum"] = .bool(true) }
         }
         if let subscribers { fields["subscribers"] = .int(subscribers) }
@@ -297,6 +298,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     private var wasNearEnd = false
     private var stageEpoch = 0
     private var showingPreviousResults = false
+    private let shownPage = Atomic<SearchPage?>(value: nil)
     private var pendingScrollToTop = false
     private var approvalUnlockTimestamp: Int32?
     private var refreshedUnlockTimestamp: Int32?
@@ -517,7 +519,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         }
         state.lastShowingPrevious = false
         state.lastBuilt = []
-        _ = state.runtime.handle("evalRaw", [payload.raw, .bool(true)])
+        _ = state.runtime.handle("evalRaw", [payload.raw, .bool(payload.page.keepsRows(of: shownPage.with { $0 }))])
         let evaluated = Self.extractEvaluated(from: state, payload: payload)
         if !evaluated.showingPrevious {
             state.payload = payload
@@ -658,6 +660,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
             }
         }
         if !keepVisible {
+            _ = shownPage.swap(nil)
             currentPayload = nil
             placements.removeAll()
             avatars.replacePeers([Peer]())
@@ -726,6 +729,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
                 clearSelection()
             }
         }
+        _ = shownPage.swap(placements.contains { $0.value.kind != "loading" } ? evaluated.payload.page : nil)
         _ = screen?.handle("setResults", [.list(evaluated.records)])
         if resetScroll { self.scrollToTop() }
         let unlock = evaluated.payload.unlockTimestamp
@@ -774,14 +778,14 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     }
 
     private func updateVisibilityObserver() {
-        guard let view = screen?.loomView else { return }
+        guard let screen, screen.loomView != nil else { return }
         guard needsVisibilityCheck else {
-            view.onUpdate = nil
+            screen.onStateUpdate = nil
             removeWindowVisibilityObservers()
             return
         }
-        if view.onUpdate == nil {
-            view.onUpdate = { [weak self] _ in self?.scheduleVisibilityCheck(force: false) }
+        if screen.onStateUpdate == nil {
+            screen.onStateUpdate = { [weak self] in self?.scheduleVisibilityCheck(force: false) }
         }
         if visibilityWatch == nil, let window = currentWindow {
             visibilityWatch = PlatformWindowWatch([.focus, .minimization, .occlusion]) { [weak self] _ in self?.scheduleVisibilityCheck() }
@@ -935,10 +939,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
                 fields["topicIconActive"] = .string("chatlist-topic:1:" + icon)
             }
             if peer.id != accountPeerId, !item.isTopic {
-                if peer.isVerified { fields["verification"] = .string("icon.peerVerified") }
-                else if peer.isScam { fields["verification"] = .string("icon.peerScam") }
-                else if peer.isFake { fields["verification"] = .string("icon.peerFake") }
-                else if peer.isPremium { fields["verification"] = .string("icon.peerPremium") }
+                if let badge = PremiumStatusControl.badge(peer) { fields["verification"] = .string(badge.icon) }
                 if peer.emojiStatus != nil {
                     fields["mark"] = .string("peerStatus:\(peer.id.toInt64())")
                     fields["markWidth"] = .int(Int(PremiumStatusControl.controlSize(peer, false, left: false)?.width ?? 16))

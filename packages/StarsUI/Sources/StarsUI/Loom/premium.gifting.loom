@@ -19,6 +19,7 @@ import navigate
 import gifts
 import ui
 import perks from "telegram:perks"
+import people from "telegram:people"
 
 state order = nil
 state catalog = ["ready": false, "recipients": [], "products": [], "perks": [], "boostsPerGift": 4] from gifts.premiumOptions()
@@ -30,23 +31,9 @@ state headerTitle = "Premium.Gift.Title"
 state openedPerk = ""
 state box = ["width": 380, "height": 350]
 
-func missingUserName(user) = user.firstName == nil && user.lastName == nil
+func recipientName(peer) = peer.user == nil ? nonUserTitle(peer) : people.shortName(peer.user)
 
-func recipientName(peer) {
-    let user = peer.user
-    let name = find([user.firstName, user.lastName, user.phone], part => part != nil && part != "")
-    return user == nil ? recipientTitle(peer) : user.anonymous ? l10n("ChatList.AuthorHidden") :
-        name ?? (missingUserName(user) ? l10n("Peer.DeletedUser") : " ")
-}
-
-func recipientTitle(peer) {
-    let user = peer.user
-    let separator = user.firstName != nil && user.lastName != nil ? " " : ""
-    let name = (user.firstName ?? "") + separator + (user.lastName ?? "")
-    let title = name == "" ? user.phone ?? "" : name
-    return user == nil ? nonUserTitle(peer) : user.anonymous ? l10n("ChatList.AuthorHidden") :
-        missingUserName(user) ? l10n("Peer.DeletedUser") : title == "" ? " " : title
-}
+func recipientTitle(peer) = peer.user == nil ? nonUserTitle(peer) : people.longName(peer.user)
 
 func nonUserTitle(peer) {
     let title = peer.filterCategory != nil ? folderTitle(peer.filterCategory) : peer.title ?? ""

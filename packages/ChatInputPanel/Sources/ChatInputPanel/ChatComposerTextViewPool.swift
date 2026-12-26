@@ -5,7 +5,7 @@ import PlatformServices
 
 enum ChatComposerTextViewPool {
     private static var spare: (view: ChatInputTextView, theme: TelegramPresentationTheme)?
-    private static var refill: Timer?
+    private static var refillScheduled = false
     private static let spareSize = NSMakeSize(100, 50)
 
     static func take(size: NSSize) -> ChatInputTextView? {
@@ -17,14 +17,13 @@ enum ChatComposerTextViewPool {
     }
 
     private static func scheduleRefill() {
-        guard spare == nil, refill == nil else { return }
-        let timer = Timer(timeInterval: 0.5, repeats: false) { _ in
-            refill = nil
+        guard spare == nil, !refillScheduled else { return }
+        refillScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            refillScheduled = false
             guard spare == nil else { return }
             guard Platform.current.input.pressedMouseButtons == 0 else { return scheduleRefill() }
             spare = (ChatInputTextView(frame: NSRect(origin: .zero, size: spareSize)), theme)
         }
-        RunLoop.main.add(timer, forMode: .default)
-        refill = timer
     }
 }

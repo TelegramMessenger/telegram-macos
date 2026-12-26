@@ -5,11 +5,11 @@ import FeatureNavigation
 import InAppSettings
 import InputDataUI
 @testable import LockdownMode
-import LoomAppKit
 import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
+import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -24,12 +24,12 @@ final class WebTestSharedContext: SharedAccountContextProtocol {
     var activeAccountsWithInfo: Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo]), NoError> { .single((nil, [])) }
     var baseSettings: BaseApplicationSettings { .defaultSettings }; var baseApplicationSettings: Signal<BaseApplicationSettings, NoError> { .single(.defaultSettings) }
     func isLite(_ key: LiteModeKey) -> Bool { false }; func beginNewAuth(testingEnvironment: Bool) {}; func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) {}
-    func dropCrossCall() {}; func endCurrentCall() -> Signal<Bool, NoError> { .single(true) }; func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> { .single(true) }; func updateStatusBarImage(_ image: CGImage?, isTemplate: Bool) {}
+    func dropCrossCall() {}; func endCurrentCall() -> Signal<Bool, NoError> { .single(true) }; func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> { .single(true) }; func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) {}
 }
 
 final class WebTestContext: AccountContextProtocol, LoomUIContextProviding {
-    let testWindow: Window, loomUI: LoomUIEnvironment
-    init(window: Window, loomUI: LoomUIEnvironment) { (testWindow, self.loomUI) = (window, loomUI) }
+    let testWindow: TestWindow, loomUI: LoomUIEnvironment
+    init(window: TestWindow, loomUI: LoomUIEnvironment) { (testWindow, self.loomUI) = (window, loomUI) }
     let sharedContext = WebTestSharedContext(); let cancelGlobalSearch = ValuePromise<Bool>(false, ignoreRepeated: true); let globalPeerHandler = Promise<ChatLocation?>(nil); let globalForumId = ValuePromise<PeerId?>(nil, ignoreRepeated: true)
     var account: Account { fatalError() }; var hostWindow: PlatformWindow { testWindow }; var engine: TelegramEngine { fatalError() }; var bindings: AccountContextBindings { fatalError() }
     var peerId: PeerId { PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)) }; var myPeer: Peer? { nil }; var isPremium: Bool { false }; var isSupport: Bool { false }; var isExternal: Bool { true }; var isCurrent: Bool { true }; var isFrozen: Bool { false }; var cloudThemeList: Signal<[TelegramTheme], NoError> { .single([]) }; var debug: Bool { false }
@@ -53,14 +53,15 @@ final class WebTestContext: AccountContextProtocol, LoomUIContextProviding {
 class WebPageTestCase: XCTestCase {
     private static let themeInstalled: Void = {
         Platform.current.application.setActivationPolicy(.accessory)
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(size: CGSize(width: 24, height: 24)) }, icons: { generateIcons(from: $0, bubbled: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(size: CGSize(width: 24, height: 24)) }, liteMode: { .standart }))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init()), animated: false)
     }()
 
-    private(set) var window: Window!
+    private(set) var window: TestWindow!
     private(set) var context: WebTestContext!
     private(set) var webViews: HeadlessWebViews!
     private(set) var windows: HeadlessWindows!
+    let permissions = HeadlessCapturePermissions()
     private(set) var opened: [String] = []
     private(set) var leavesApp: [Bool] = []
     private(set) var questions: [(text: String, answer: (Bool) -> Void)] = []
@@ -80,10 +81,9 @@ class WebPageTestCase: XCTestCase {
         previous = Platform.current
         webViews = HeadlessWebViews()
         windows = HeadlessWindows()
-        Platform.install(Platform.headless(windows: windows, webViews: webViews))
+        Platform.install(Platform.headless(windows: windows, webViews: webViews, capturePermissions: permissions))
         LockdownMode.defaults = UserDefaults(suiteName: suite)!
-        window = Window(contentRect: NSRect(x: 0, y: 0, width: 420, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
+        window = TestWindow.make(CGSize(width: 420, height: 600))
         libraries.implementAction("ui.publish") { values, call in (call.origin as? PlatformHost).flatMap(LoomScreenController.owner(of:))?.onPublish?(values.first ?? .null) }
         context = WebTestContext(window: window, loomUI: LoomUIEnvironment { [libraries] in
             var environment = LoomUIContext(theme: .light, localize: { $0 })

@@ -1,3 +1,0 @@
-component GiftTooltipLabel(title, size, weight) {
-    Text(spans: [["text": title, "size": size, "weight": weight, "color": "#ffffffff"]]).font(size: size, weight: weight)
-}

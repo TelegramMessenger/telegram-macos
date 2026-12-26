@@ -12,8 +12,19 @@ import SwiftSignalKit
 import PlatformServices
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
+
+typealias PeerMediaHistoryData = (
+    peer: Signal<EnginePeer?, NoError>,
+    wallpaper: Signal<TelegramWallpaper?, NoError>,
+    refreshTags: Signal<Never, NoError>,
+    search: (String) -> Signal<[Message], NoError>,
+    vote: (MessageId, [Data]) -> Signal<TelegramMediaPoll?, RequestMessageSelectPollOptionError>,
+    message: (MessageId) -> Signal<EngineMessage?, NoError>,
+    close: (MessageId) -> Signal<Void, NoError>
+)
 
 func sharedMediaAppearance(_ appearance: Appearance, isEmbeddedInProfile: Bool, profileTheme: PeerMediaProfileColors?) -> Appearance {
     guard isEmbeddedInProfile else { return appearance }
@@ -267,13 +278,12 @@ final class PeerMediaChatRowsDriver {
     private(set) var data: PeerMediaHistoryData?
 
     func configuration(search: @escaping (String) -> Void = { _ in }) -> LoomScreenConfiguration? {
-        guard var config = rows.configuration else { return nil }
-        let binding = PeerMediaHistoryBinding(observe: { update in
+        guard var config = rows.configuration, let appContext = context as? any LoomAppDataAccountProviding else { return nil }
+        let (backend, data) = appContext.loomAppData.mediaHistory(peerId: peerId, saved: self.config.isSavedMessages, observe: { update in
             guard let screen = self.screen else { return {} }
             return self.subscribe(screen, update: update)
         }, page: { if let direction = PeerMediaHistoryDirection(rawValue: $0) { self.schedulePage(direction) } },
         vote: vote, close: closePoll, reveal: revealMedia, search: search)
-        guard let (backend, data) = PeerMediaUIHooks.shared.mediaHistory?(context, peerId, self.config.isSavedMessages, binding) else { return nil }
         self.data = data
         let attach = config.configure
         config.configure = { [self] page in

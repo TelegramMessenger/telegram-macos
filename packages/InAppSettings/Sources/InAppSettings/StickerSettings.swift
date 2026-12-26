@@ -48,17 +48,7 @@ public struct StickerSettings: Codable, Equatable {
 }
 
 public func updateStickerSettingsInteractively(postbox: Postbox, _ f: @escaping (StickerSettings) -> StickerSettings) -> Signal<Void, NoError> {
-    return postbox.transaction { transaction -> Void in
-        transaction.updatePreferencesEntry(key: ApplicationSpecificPreferencesKeys.stickerSettings, { entry in
-            let currentSettings: StickerSettings
-            if let entry = entry?.get(StickerSettings.self) {
-                currentSettings = entry
-            } else {
-                currentSettings = StickerSettings.defaultSettings
-            }
-            return PreferencesEntry(f(currentSettings))
-        })
-    }
+    return postbox.updateSetting(ApplicationSpecificPreferencesKeys.stickerSettings, default: .defaultSettings, f)
 }
 
 public func stickerSettings(postbox: Postbox) -> Signal<StickerSettings, NoError> {

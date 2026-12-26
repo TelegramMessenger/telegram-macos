@@ -7,17 +7,14 @@ final class MacMediaPlayer: PlatformMediaPlayer {
 
     init() {
         layer = AVPlayerLayer(player: player)
-        layer.videoGravity = .resizeAspectFill
+        setAspectFill(true)
     }
 
     var underlyingPlayer: AnyObject { player }
     var videoLayer: AnyObject { layer }
     var isLoaded: Bool { player.currentItem != nil }
     var isPlaying: Bool { player.rate != 0 }
-    var currentTime: Double {
-        let seconds = player.currentTime().seconds
-        return seconds.isFinite ? seconds : 0
-    }
+    var currentTime: Double { PlatformMediaPlaybackRules.time(player.currentTime().seconds) }
     var isMuted: Bool {
         get { player.isMuted }
         set { player.isMuted = newValue }
@@ -39,7 +36,7 @@ final class MacMediaPlayer: PlatformMediaPlayer {
     }
 
     func setAspectFill(_ fill: Bool) {
-        layer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
+        layer.videoGravity = AVLayerVideoGravity(PlatformMediaPlaybackRules.gravity(fill: fill))
     }
 
     func setVideoComposition(_ composition: PlatformVideoComposition?) {
@@ -60,7 +57,7 @@ final class MacMediaPlayer: PlatformMediaPlayer {
 
     func seek(to seconds: Double, tolerance: Double, completion: ((Bool) -> Void)?) {
         let target = CMTime(seconds: seconds, preferredTimescale: 600)
-        let tol = tolerance <= 0 ? CMTime.zero : CMTime(seconds: tolerance, preferredTimescale: 600)
+        let tol = CMTime(seconds: PlatformMediaPlaybackRules.tolerance(tolerance), preferredTimescale: 600)
         if let completion {
             player.seek(to: target, toleranceBefore: tol, toleranceAfter: tol, completionHandler: completion)
         } else {
@@ -90,7 +87,7 @@ final class MacMediaPlayer: PlatformMediaPlayer {
     }
 
     func observePeriodicTime(interval: Double, _ handler: @escaping (Double) -> Void) -> PlatformObservation {
-        let period = CMTime(seconds: max(1.0 / 120.0, interval), preferredTimescale: 600)
+        let period = CMTime(seconds: PlatformMediaPlaybackRules.interval(interval), preferredTimescale: 600)
         let token = player.addPeriodicTimeObserver(forInterval: period, queue: .main) { time in
             handler(time.seconds)
         }
@@ -121,7 +118,7 @@ final class MacLoopingVideoPlayer: PlatformLoopingVideoPlayer {
             looper = AVPlayerLooper(player: player, templateItem: item)
         }
         layer = AVPlayerLayer(player: player)
-        layer.videoGravity = .resizeAspectFill
+        layer.videoGravity = AVLayerVideoGravity(PlatformMediaPlaybackRules.gravity(fill: true))
     }
 
     var videoLayer: AnyObject { layer }

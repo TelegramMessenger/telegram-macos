@@ -3,6 +3,7 @@ requires account
 
 import newsSettings
 import ui
+import "./news.settings.parts.loom"
 
 state selected = []
 state multiple = false
@@ -11,7 +12,7 @@ state query = ""
 
 func languages() = filter(newsSettings.languages(), l => !contains(excluded, l.code))
 
-func pick(code) = multiple ? (contains(selected, code) ? filter(selected, c => c != code) : selected + [code]) : [code]
+func pick(code) = multiple ? newsSettingsToggle(selected, code) : [code]
 
 on open(id) {
     if id == "done" {

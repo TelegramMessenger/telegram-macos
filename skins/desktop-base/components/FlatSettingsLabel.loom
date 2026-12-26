@@ -1,3 +1,0 @@
-component FlatSettingsLabel(text, trailing = false, enabled = true) {
-    Text(text).font(size: 14).color(enabled ? (trailing ? "accent" : "text") : "secondary").lineLimit(1).padding(leading: trailing ? 16 : 0)
-}

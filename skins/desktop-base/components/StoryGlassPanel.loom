@@ -1,4 +1,0 @@
-component StoryGlassPanel(radius, kind = "plain", centered = false) {
-    ZStack(alignment: centered ? .center : .topLeading) { content }
-        .glass(radius: radius, tint: storyGlassTints[kind], appearance: "dark")
-}

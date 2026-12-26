@@ -1,5 +1,0 @@
-component ChatAgentGlowLine(path, width, height, inset) {
-    ZStack(alignment: .topLeading) { content }
-        .frame(width: width + inset * 2, height: height + inset * 2)
-        .mask(path: path, stroke: 1.2)
-}

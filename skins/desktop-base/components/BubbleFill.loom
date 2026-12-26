@@ -1,3 +1,0 @@
-component BubbleFill(c, w, h) {
-    Rect().background(c).frame(width: w, height: h)
-}

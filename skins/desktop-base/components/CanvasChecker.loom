@@ -1,7 +1,0 @@
-component CanvasChecker(cell) {
-    if cell == 8 {
-        Svg("<svg width='64' height='64' viewBox='0 0 64 64'><rect width='64' height='64' fill='#fff'/><g fill='none' stroke='#ccc' stroke-width='8' stroke-dasharray='8 8'><path d='M0 4H64M0 20H64M0 36H64M0 52H64'/><path d='M8 12H72M8 28H72M8 44H72M8 60H72'/></g></svg>")
-    } else {
-        Svg("<svg width='252' height='30' viewBox='0 0 252 30'><rect width='252' height='30' fill='#fff'/><g fill='none' stroke='#ccc' stroke-width='6' stroke-dasharray='6 6'><path d='M0 3H252M0 15H252M0 27H252'/><path d='M6 9H258M6 21H258'/></g></svg>")
-    }
-}

@@ -1,13 +1,38 @@
 import Foundation
 
-private func chatTextInputSegments(_ state: Updated_ChatTextInputState, in range: Range<Int>) -> [Range<Int>] {
+private struct ChatTextInputSegment {
+    let range: Range<Int>
+    let hasStyle: Bool
+    let hasCustomEmoji: Bool
+}
+
+private func chatTextInputSegments(_ state: Updated_ChatTextInputState, in range: Range<Int>, style: ChatTextInputStyle) -> [ChatTextInputSegment] {
+    let covering = state.attributes.filter { $0.range.overlaps(range) }
     var bounds: Set<Int> = [range.lowerBound, range.upperBound]
-    for attribute in state.attributes where attribute.range.overlaps(range) {
-        if range.contains(attribute.range.lowerBound) { bounds.insert(attribute.range.lowerBound) }
-        if range.contains(attribute.range.upperBound) { bounds.insert(attribute.range.upperBound) }
+    for attribute in covering {
+        let clipped = attribute.range.clamped(to: range)
+        bounds.insert(clipped.lowerBound)
+        bounds.insert(clipped.upperBound)
+    }
+    var styles: [Int: Int] = [:], emoji: [Int: Int] = [:]
+    for attribute in covering {
+        let clipped = attribute.range.clamped(to: range)
+        if style.matches(attribute) {
+            styles[clipped.lowerBound, default: 0] += 1
+            styles[clipped.upperBound, default: 0] -= 1
+        }
+        if case .animated = attribute {
+            emoji[clipped.lowerBound, default: 0] += 1
+            emoji[clipped.upperBound, default: 0] -= 1
+        }
     }
     let sorted = bounds.sorted()
-    return zip(sorted, sorted.dropFirst()).map { $0 ..< $1 }
+    var styleDepth = 0, emojiDepth = 0
+    return zip(sorted, sorted.dropFirst()).map { lower, upper in
+        styleDepth += styles[lower] ?? 0
+        emojiDepth += emoji[lower] ?? 0
+        return ChatTextInputSegment(range: lower ..< upper, hasStyle: styleDepth > 0, hasCustomEmoji: emojiDepth > 0)
+    }
 }
 
 public func chatTextInputAddFormattingAttribute(_ state: Updated_ChatTextInputState, style: ChatTextInputStyle) -> Updated_ChatTextInputState {
@@ -21,21 +46,19 @@ public func chatTextInputAddFormattingAttribute(_ state: Updated_ChatTextInputSt
     var hasCustomEmoji = false
     var allCustomEmojiHaveAttribute = true
 
-    for segment in chatTextInputSegments(state, in: range) {
-        let covering = state.attributes.filter { $0.range.lowerBound <= segment.lowerBound && $0.range.upperBound >= segment.upperBound }
-        let hasStyle = covering.contains { style.matches($0) }
-        if covering.contains(where: { if case .animated = $0 { return true }; return false }) {
+    for segment in chatTextInputSegments(state, in: range, style: style) {
+        if segment.hasCustomEmoji {
             hasCustomEmoji = true
-            if !hasStyle {
+            if !segment.hasStyle {
                 allCustomEmojiHaveAttribute = false
             }
             continue
         }
-        if style == .quote && text.substring(with: NSRange(segment)).allSatisfy({ $0 == "\n" }) {
+        if style == .quote && text.substring(with: NSRange(segment.range)).allSatisfy({ $0 == "\n" }) {
             continue
         }
         hasText = true
-        if !hasStyle {
+        if !segment.hasStyle {
             allTextHasAttribute = false
         }
     }

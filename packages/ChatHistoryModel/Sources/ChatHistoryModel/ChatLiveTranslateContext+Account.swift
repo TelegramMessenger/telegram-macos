@@ -1,5 +1,6 @@
 @_exported import ChatTranslation
 import InAppSettings
+import InputDataUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -11,6 +12,6 @@ extension ChatLiveTranslateContext {
         self.init(peerId: peerId, environment: ChatTranslationEnvironment(
             engine: context.engine, accountManager: context.sharedContext.accountManager, language: appearanceSignal |> map(\.languageCode), currentLanguage: { appAppearance.languageCode },
             isAvailable: { (AppConfigTranslateState(rawValue: context.appConfiguration.getStringValue("translations_auto_enabled", orElse: "enabled")) ?? .disabled).canTranslate },
-            summaryFailed: { ChatHistoryModelHooks.shared.toast($0 == .limitExceeded ? L.login.floodWait : L.unscoped.unknownError, context) }), visit: visit, visibleHistory: visibleHistory)
+            summaryFailed: { LoomAppUI.toast($0 == .limitExceeded ? L.login.floodWait : L.unscoped.unknownError, for: context.window) }), visit: visit, visibleHistory: visibleHistory)
     }
 }

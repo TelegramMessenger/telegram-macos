@@ -13,14 +13,8 @@ public struct BinaryPatch {
 
     public init(_ patch: [UInt8], maximumSize: Int) throws {
         guard patch.count >= Self.headerSize else { throw Damaged() }
-        let isCompressed: Bool
-        if patch.starts(with: "BSDIFF40".utf8) {
-            isCompressed = true
-        } else if patch.starts(with: "BSDIFN40".utf8) {
-            isCompressed = false
-        } else {
-            throw Damaged()
-        }
+        let isCompressed = patch.starts(with: "BSDIFF40".utf8)
+        guard isCompressed || patch.starts(with: "BSDIFN40".utf8) else { throw Damaged() }
         let room = patch.count - Self.headerSize
         let controlSize = Self.offset(patch, 8), differenceSize = Self.offset(patch, 16)
         newSize = Self.offset(patch, 24)
@@ -35,10 +29,22 @@ public struct BinaryPatch {
         var chunk = [UInt8](repeating: 0, count: min(newSize, Self.chunkSize))
         var filled = 0, written = 0, place = 0
         var record = [UInt8](repeating: 0, count: 24)
-        func flush() throws {
-            guard filled == chunk.count else { return }
-            try write(chunk, filled)
-            filled = 0
+        func stream(_ total: Int, from section: inout Section, addingOld: Bool = false) throws {
+            var left = total
+            while left > 0 {
+                let count = min(left, chunk.count - filled)
+                try section.read(into: &chunk, at: filled, count: count)
+                if addingOld {
+                    Self.add(old, from: place, to: &chunk, at: filled, count: count)
+                    place += count
+                }
+                filled += count
+                left -= count
+                if filled == chunk.count {
+                    try write(chunk, filled)
+                    filled = 0
+                }
+            }
         }
         while written < newSize {
             try control.read(into: &record, at: 0, count: 24)
@@ -47,24 +53,8 @@ public struct BinaryPatch {
             let (reached, addOverflows) = place.addingReportingOverflow(add)
             let (next, seekOverflows) = reached.addingReportingOverflow(seek)
             guard !addOverflows, !seekOverflows else { throw Damaged() }
-            var left = add
-            while left > 0 {
-                let count = min(left, chunk.count - filled)
-                try difference.read(into: &chunk, at: filled, count: count)
-                Self.add(old, from: place, to: &chunk, at: filled, count: count)
-                filled += count
-                place += count
-                left -= count
-                try flush()
-            }
-            left = copy
-            while left > 0 {
-                let count = min(left, chunk.count - filled)
-                try extra.read(into: &chunk, at: filled, count: count)
-                filled += count
-                left -= count
-                try flush()
-            }
+            try stream(add, from: &difference, addingOld: true)
+            try stream(copy, from: &extra)
             written += add + copy
             place = next
         }

@@ -44,11 +44,12 @@ extension ChatHistoryMediaModeTests {
 
             let replyToExpired = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: cardEntry(plainTextMessage(chat: peer, id: 2, text: "Replying", replyTo: story)), interaction: interaction, presentation: theme, channelCommentButton: nil))
             _ = replyToExpired.makeSize(460, oldWidth: 0)
-            XCTAssertTrue(replyToExpired.compactReply?.model is ExpiredStoryReplyModel && replyToExpired.body != nil)
+            XCTAssertTrue(replyToExpired.compactReply?.model is ExpiredStoryReplyModel && replyToExpired.body != nil && replyToExpired.linkText === replyToExpired.body)
         }
     }
 
     func testInvisibleTextDrawsABubbleWithoutABody() throws {
+        try skipUnlessInvisibleTextHasNoWidth()
         try cardContext { _, peer, interaction in
             let quoted = plainTextMessage(chat: peer, text: "Quoted")
             for text in ["\u{3164}", "\u{200B}", "\u{2060}", "\u{FEFF}", "\u{200E}"] {

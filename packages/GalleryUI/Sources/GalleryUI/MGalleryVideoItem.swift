@@ -86,7 +86,7 @@ class MGalleryVideoItem: MGalleryItem {
     override func appear(for view: PlatformHost?) {
         super.appear(for: view)
         pausepip()
-        isPausedGlobalPlayer = GalleryHooks.shared.pauseGlobalAudio(context)
+        isPausedGlobalPlayer = APController.current(context)?.pause() ?? false
         playbackRetention.appeared()
         restorePlayerIfNeeded()
         playback.play(startTime)
@@ -104,7 +104,7 @@ class MGalleryVideoItem: MGalleryItem {
     override func disappear(for view: PlatformHost?) {
         super.disappear(for: view)
         deactivateMediaControls()
-        if isPausedGlobalPlayer { GalleryHooks.shared.resumeGlobalAudio(context) }
+        if isPausedGlobalPlayer { _ = APController.current(context)?.play() }
         if playback.isLoaded {
             playback.pause()
             playback.deactivate()

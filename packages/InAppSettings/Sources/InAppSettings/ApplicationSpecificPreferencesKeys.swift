@@ -1,4 +1,5 @@
-
+import Postbox
+import SwiftSignalKit
 import TelegramCore
 
 private enum ApplicationSpecificPreferencesKeyValues: Int32 {
@@ -50,6 +51,21 @@ public struct ApplicationSharedPreferencesKeys {
     public static let dockSettings = applicationSpecificPreferencesKey(ApplicationSpecificPreferencesKeyValues.dockSettings.rawValue)
 }
 
+public extension Postbox {
+    func updateSetting<Setting: Codable>(_ key: ValueBoxKey, default initial: @autoclosure @escaping () -> Setting, _ f: @escaping (Setting) -> Setting) -> Signal<Void, NoError> {
+        return transaction { transaction in
+            transaction.updatePreferencesEntry(key: key) { PreferencesEntry(f($0?.get(Setting.self) ?? initial())) }
+        }
+    }
+}
+
+public extension AccountManager {
+    func updateSetting<Setting: Codable>(_ key: ValueBoxKey, default initial: @autoclosure @escaping () -> Setting, _ f: @escaping (Setting) -> Setting) -> Signal<Void, NoError> {
+        return transaction { transaction in
+            transaction.updateSharedData(key) { PreferencesEntry(f($0?.get(Setting.self) ?? initial())) }
+        }
+    }
+}
 
 private enum ApplicationSpecificItemCacheCollectionIdValues: Int8 {
     case instantPageStoredState = 0

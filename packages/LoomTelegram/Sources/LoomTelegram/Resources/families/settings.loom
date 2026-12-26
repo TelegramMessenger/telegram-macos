@@ -737,7 +737,7 @@ component DesktopFormField(focused, placeholder, filled) {
     }.fillWidth()
 }
 component ProxyConnectionRow() {
-    HStack(spacing: 0) { content }.padding(leading: 10, trailing: 14).frame(height: 49).fillWidth().pressColor(.highlight)
+    HStack(spacing: 0) { content }.padding(leading: 10, trailing: 14).frame(minHeight: 49).fillWidth().pressColor(.highlight)
 }
 component AddProxyRow(title) {
     HStack(spacing: 0) { Icon(name: "icon.proxyAddProxy"); RowTitle(text: title, color: "accent").padding(leading: 5, bottom: 3); Spacer() }

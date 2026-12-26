@@ -1,5 +1,0 @@
-component DesktopMoreGlyph() {
-    VStack(spacing: 2) {
-        for dot in [1, 2, 3] key dot { Circle().fill("#999999|#737E87").frame(width: 4, height: 4) }
-    }.frame(width: 32, height: 32).accessibility(role: "none")
-}

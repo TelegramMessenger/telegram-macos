@@ -5,7 +5,6 @@ PATH_ROOTS = ("packages/", "docs/", "tools/", "Telegram-Mac/", "buildbox/", "scr
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)\)")
 PLACEHOLDER = re.compile(r"[<>*{}$|]|\.\.\.|…|\[")
-OPTIONAL_ROOTS = ("submodules/", "third-party/", "core-xprojects/")
 GENERATED_HINTS = (".build/", "DerivedData", "/out/", ".loomb", "agent-scratch", "Products/")
 CONTEXT_HINTS = ("coordination", "engine repo", "telegram-ios", "ignored by git", "gitignored", "do not exist", "does not exist",
                  "mirrored", "loom-ui-refactoring", "deploy repo", "../deploy", "Create `")

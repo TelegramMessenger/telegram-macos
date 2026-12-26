@@ -66,79 +66,6 @@ test "only the away message offers a schedule" {
     expect(element("schedule_outside").exists)
 }
 
-test "recipientBadges fixtures 1" {
-    expect(recipientBadges(["emojiStatus": false, "fake": false, "id": "0", "premium": false, "scam": false, "verificationIcon": false, "verified": false]) == ["leftMark": "", "mark": "", "markWidth": 16, "trust": ""])
-    expect(recipientBadges(["emojiStatus": false, "fake": false, "id": "1001", "premium": false, "scam": false, "verificationIcon": false, "verified": true]) == ["leftMark": "", "mark": "peerStatus:1001", "markWidth": 16, "trust": "Verified"])
-    expect(recipientBadges(["emojiStatus": false, "fake": false, "id": "1002", "premium": false, "scam": true, "verificationIcon": false, "verified": false]) == ["leftMark": "", "mark": "peerStatus:1002", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": false, "fake": false, "id": "1003", "premium": false, "scam": true, "verificationIcon": false, "verified": true]) == ["leftMark": "", "mark": "peerStatus:1003", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": false, "fake": true, "id": "1004", "premium": false, "scam": false, "verificationIcon": false, "verified": false]) == ["leftMark": "", "mark": "peerStatus:1004", "markWidth": 36, "trust": "Fake"])
-    expect(recipientBadges(["emojiStatus": false, "fake": true, "id": "1005", "premium": false, "scam": false, "verificationIcon": false, "verified": true]) == ["leftMark": "", "mark": "peerStatus:1005", "markWidth": 36, "trust": "Fake"])
-    expect(recipientBadges(["emojiStatus": false, "fake": true, "id": "1006", "premium": false, "scam": true, "verificationIcon": false, "verified": false]) == ["leftMark": "", "mark": "peerStatus:1006", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": false, "fake": true, "id": "1007", "premium": false, "scam": true, "verificationIcon": false, "verified": true]) == ["leftMark": "", "mark": "peerStatus:1007", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": false, "fake": false, "id": "1008", "premium": true, "scam": false, "verificationIcon": false, "verified": false]) == ["leftMark": "", "mark": "peerStatus:1008", "markWidth": 16, "trust": ""])
-    expect(recipientBadges(["emojiStatus": false, "fake": false, "id": "1009", "premium": true, "scam": false, "verificationIcon": false, "verified": true]) == ["leftMark": "", "mark": "peerStatus:1009", "markWidth": 16, "trust": "Verified"])
-    expect(recipientBadges(["emojiStatus": false, "fake": false, "id": "1010", "premium": true, "scam": true, "verificationIcon": false, "verified": false]) == ["leftMark": "", "mark": "peerStatus:1010", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": false, "fake": false, "id": "1011", "premium": true, "scam": true, "verificationIcon": false, "verified": true]) == ["leftMark": "", "mark": "peerStatus:1011", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": false, "fake": true, "id": "1012", "premium": true, "scam": false, "verificationIcon": false, "verified": false]) == ["leftMark": "", "mark": "peerStatus:1012", "markWidth": 36, "trust": "Fake"])
-    expect(recipientBadges(["emojiStatus": false, "fake": true, "id": "1013", "premium": true, "scam": false, "verificationIcon": false, "verified": true]) == ["leftMark": "", "mark": "peerStatus:1013", "markWidth": 36, "trust": "Fake"])
-    expect(recipientBadges(["emojiStatus": false, "fake": true, "id": "1014", "premium": true, "scam": true, "verificationIcon": false, "verified": false]) == ["leftMark": "", "mark": "peerStatus:1014", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": false, "fake": true, "id": "1015", "premium": true, "scam": true, "verificationIcon": false, "verified": true]) == ["leftMark": "", "mark": "peerStatus:1015", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": true, "fake": false, "id": "1016", "premium": false, "scam": false, "verificationIcon": false, "verified": false]) == ["leftMark": "", "mark": "peerStatus:1016", "markWidth": 16, "trust": ""])
-    expect(recipientBadges(["emojiStatus": true, "fake": false, "id": "1017", "premium": false, "scam": false, "verificationIcon": false, "verified": true]) == ["leftMark": "", "mark": "peerStatus:1017", "markWidth": 34, "trust": "Verified"])
-    expect(recipientBadges(["emojiStatus": true, "fake": false, "id": "1018", "premium": false, "scam": true, "verificationIcon": false, "verified": false]) == ["leftMark": "", "mark": "peerStatus:1018", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": true, "fake": false, "id": "1019", "premium": false, "scam": true, "verificationIcon": false, "verified": true]) == ["leftMark": "", "mark": "peerStatus:1019", "markWidth": 54, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": true, "fake": true, "id": "1020", "premium": false, "scam": false, "verificationIcon": false, "verified": false]) == ["leftMark": "", "mark": "peerStatus:1020", "markWidth": 36, "trust": "Fake"])
-    expect(recipientBadges(["emojiStatus": true, "fake": true, "id": "1021", "premium": false, "scam": false, "verificationIcon": false, "verified": true]) == ["leftMark": "", "mark": "peerStatus:1021", "markWidth": 54, "trust": "Fake"])
-    expect(recipientBadges(["emojiStatus": true, "fake": true, "id": "1022", "premium": false, "scam": true, "verificationIcon": false, "verified": false]) == ["leftMark": "", "mark": "peerStatus:1022", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": true, "fake": true, "id": "1023", "premium": false, "scam": true, "verificationIcon": false, "verified": true]) == ["leftMark": "", "mark": "peerStatus:1023", "markWidth": 54, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": true, "fake": false, "id": "1024", "premium": true, "scam": false, "verificationIcon": false, "verified": false]) == ["leftMark": "", "mark": "peerStatus:1024", "markWidth": 16, "trust": ""])
-    expect(recipientBadges(["emojiStatus": true, "fake": false, "id": "1025", "premium": true, "scam": false, "verificationIcon": false, "verified": true]) == ["leftMark": "", "mark": "peerStatus:1025", "markWidth": 34, "trust": "Verified"])
-    expect(recipientBadges(["emojiStatus": true, "fake": false, "id": "1026", "premium": true, "scam": true, "verificationIcon": false, "verified": false]) == ["leftMark": "", "mark": "peerStatus:1026", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": true, "fake": false, "id": "1027", "premium": true, "scam": true, "verificationIcon": false, "verified": true]) == ["leftMark": "", "mark": "peerStatus:1027", "markWidth": 54, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": true, "fake": true, "id": "1028", "premium": true, "scam": false, "verificationIcon": false, "verified": false]) == ["leftMark": "", "mark": "peerStatus:1028", "markWidth": 36, "trust": "Fake"])
-    expect(recipientBadges(["emojiStatus": true, "fake": true, "id": "1029", "premium": true, "scam": false, "verificationIcon": false, "verified": true]) == ["leftMark": "", "mark": "peerStatus:1029", "markWidth": 54, "trust": "Fake"])
-    expect(recipientBadges(["emojiStatus": true, "fake": true, "id": "1030", "premium": true, "scam": true, "verificationIcon": false, "verified": false]) == ["leftMark": "", "mark": "peerStatus:1030", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": true, "fake": true, "id": "1031", "premium": true, "scam": true, "verificationIcon": false, "verified": true]) == ["leftMark": "", "mark": "peerStatus:1031", "markWidth": 54, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": false, "fake": false, "id": "1032", "premium": false, "scam": false, "verificationIcon": true, "verified": false]) == ["leftMark": "peerStatus:1032:left", "mark": "", "markWidth": 16, "trust": "Verified"])
-    expect(recipientBadges(["emojiStatus": false, "fake": false, "id": "1033", "premium": false, "scam": false, "verificationIcon": true, "verified": true]) == ["leftMark": "peerStatus:1033:left", "mark": "peerStatus:1033", "markWidth": 16, "trust": "Verified"])
-    expect(recipientBadges(["emojiStatus": false, "fake": false, "id": "1034", "premium": false, "scam": true, "verificationIcon": true, "verified": false]) == ["leftMark": "peerStatus:1034:left", "mark": "peerStatus:1034", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": false, "fake": false, "id": "1035", "premium": false, "scam": true, "verificationIcon": true, "verified": true]) == ["leftMark": "peerStatus:1035:left", "mark": "peerStatus:1035", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": false, "fake": true, "id": "1036", "premium": false, "scam": false, "verificationIcon": true, "verified": false]) == ["leftMark": "peerStatus:1036:left", "mark": "peerStatus:1036", "markWidth": 36, "trust": "Fake"])
-    expect(recipientBadges(["emojiStatus": false, "fake": true, "id": "1037", "premium": false, "scam": false, "verificationIcon": true, "verified": true]) == ["leftMark": "peerStatus:1037:left", "mark": "peerStatus:1037", "markWidth": 36, "trust": "Fake"])
-    expect(recipientBadges(["emojiStatus": false, "fake": true, "id": "1038", "premium": false, "scam": true, "verificationIcon": true, "verified": false]) == ["leftMark": "peerStatus:1038:left", "mark": "peerStatus:1038", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": false, "fake": true, "id": "1039", "premium": false, "scam": true, "verificationIcon": true, "verified": true]) == ["leftMark": "peerStatus:1039:left", "mark": "peerStatus:1039", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": false, "fake": false, "id": "1040", "premium": true, "scam": false, "verificationIcon": true, "verified": false]) == ["leftMark": "peerStatus:1040:left", "mark": "peerStatus:1040", "markWidth": 16, "trust": "Verified"])
-    expect(recipientBadges(["emojiStatus": false, "fake": false, "id": "1041", "premium": true, "scam": false, "verificationIcon": true, "verified": true]) == ["leftMark": "peerStatus:1041:left", "mark": "peerStatus:1041", "markWidth": 16, "trust": "Verified"])
-    expect(recipientBadges(["emojiStatus": false, "fake": false, "id": "1042", "premium": true, "scam": true, "verificationIcon": true, "verified": false]) == ["leftMark": "peerStatus:1042:left", "mark": "peerStatus:1042", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": false, "fake": false, "id": "1043", "premium": true, "scam": true, "verificationIcon": true, "verified": true]) == ["leftMark": "peerStatus:1043:left", "mark": "peerStatus:1043", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": false, "fake": true, "id": "1044", "premium": true, "scam": false, "verificationIcon": true, "verified": false]) == ["leftMark": "peerStatus:1044:left", "mark": "peerStatus:1044", "markWidth": 36, "trust": "Fake"])
-    expect(recipientBadges(["emojiStatus": false, "fake": true, "id": "1045", "premium": true, "scam": false, "verificationIcon": true, "verified": true]) == ["leftMark": "peerStatus:1045:left", "mark": "peerStatus:1045", "markWidth": 36, "trust": "Fake"])
-    expect(recipientBadges(["emojiStatus": false, "fake": true, "id": "1046", "premium": true, "scam": true, "verificationIcon": true, "verified": false]) == ["leftMark": "peerStatus:1046:left", "mark": "peerStatus:1046", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": false, "fake": true, "id": "1047", "premium": true, "scam": true, "verificationIcon": true, "verified": true]) == ["leftMark": "peerStatus:1047:left", "mark": "peerStatus:1047", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": true, "fake": false, "id": "1048", "premium": false, "scam": false, "verificationIcon": true, "verified": false]) == ["leftMark": "peerStatus:1048:left", "mark": "peerStatus:1048", "markWidth": 16, "trust": "Verified"])
-    expect(recipientBadges(["emojiStatus": true, "fake": false, "id": "1049", "premium": false, "scam": false, "verificationIcon": true, "verified": true]) == ["leftMark": "peerStatus:1049:left", "mark": "peerStatus:1049", "markWidth": 34, "trust": "Verified"])
-}
-
-test "recipientBadges fixtures 2" {
-    expect(recipientBadges(["emojiStatus": true, "fake": false, "id": "1050", "premium": false, "scam": true, "verificationIcon": true, "verified": false]) == ["leftMark": "peerStatus:1050:left", "mark": "peerStatus:1050", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": true, "fake": false, "id": "1051", "premium": false, "scam": true, "verificationIcon": true, "verified": true]) == ["leftMark": "peerStatus:1051:left", "mark": "peerStatus:1051", "markWidth": 54, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": true, "fake": true, "id": "1052", "premium": false, "scam": false, "verificationIcon": true, "verified": false]) == ["leftMark": "peerStatus:1052:left", "mark": "peerStatus:1052", "markWidth": 36, "trust": "Fake"])
-    expect(recipientBadges(["emojiStatus": true, "fake": true, "id": "1053", "premium": false, "scam": false, "verificationIcon": true, "verified": true]) == ["leftMark": "peerStatus:1053:left", "mark": "peerStatus:1053", "markWidth": 54, "trust": "Fake"])
-    expect(recipientBadges(["emojiStatus": true, "fake": true, "id": "1054", "premium": false, "scam": true, "verificationIcon": true, "verified": false]) == ["leftMark": "peerStatus:1054:left", "mark": "peerStatus:1054", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": true, "fake": true, "id": "1055", "premium": false, "scam": true, "verificationIcon": true, "verified": true]) == ["leftMark": "peerStatus:1055:left", "mark": "peerStatus:1055", "markWidth": 54, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": true, "fake": false, "id": "1056", "premium": true, "scam": false, "verificationIcon": true, "verified": false]) == ["leftMark": "peerStatus:1056:left", "mark": "peerStatus:1056", "markWidth": 16, "trust": "Verified"])
-    expect(recipientBadges(["emojiStatus": true, "fake": false, "id": "1057", "premium": true, "scam": false, "verificationIcon": true, "verified": true]) == ["leftMark": "peerStatus:1057:left", "mark": "peerStatus:1057", "markWidth": 34, "trust": "Verified"])
-    expect(recipientBadges(["emojiStatus": true, "fake": false, "id": "1058", "premium": true, "scam": true, "verificationIcon": true, "verified": false]) == ["leftMark": "peerStatus:1058:left", "mark": "peerStatus:1058", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": true, "fake": false, "id": "1059", "premium": true, "scam": true, "verificationIcon": true, "verified": true]) == ["leftMark": "peerStatus:1059:left", "mark": "peerStatus:1059", "markWidth": 54, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": true, "fake": true, "id": "1060", "premium": true, "scam": false, "verificationIcon": true, "verified": false]) == ["leftMark": "peerStatus:1060:left", "mark": "peerStatus:1060", "markWidth": 36, "trust": "Fake"])
-    expect(recipientBadges(["emojiStatus": true, "fake": true, "id": "1061", "premium": true, "scam": false, "verificationIcon": true, "verified": true]) == ["leftMark": "peerStatus:1061:left", "mark": "peerStatus:1061", "markWidth": 54, "trust": "Fake"])
-    expect(recipientBadges(["emojiStatus": true, "fake": true, "id": "1062", "premium": true, "scam": true, "verificationIcon": true, "verified": false]) == ["leftMark": "peerStatus:1062:left", "mark": "peerStatus:1062", "markWidth": 36, "trust": "Scam"])
-    expect(recipientBadges(["emojiStatus": true, "fake": true, "id": "30064771076", "premium": true, "scam": true, "verificationIcon": true, "verified": true]) == ["leftMark": "peerStatus:30064771076:left", "mark": "peerStatus:30064771076", "markWidth": 54, "trust": "Scam"])
-    expect(recipientBadges(["id": "", "verified": true]) == ["leftMark": "", "mark": "peerStatus:", "markWidth": 16, "trust": "Verified"])
-    expect(recipientBadges(["id": "30064771073"]) == ["leftMark": "", "mark": "", "markWidth": 16, "trust": ""])
-    expect(recipientBadges(["id": "-1001234567890", "verificationIcon": true]) == ["leftMark": "peerStatus:-1001234567890:left", "mark": "", "markWidth": 16, "trust": "Verified"])
-}
-
 test "the bar title follows the message kind" {
     set(kind: "away")
     handle("appear")
@@ -151,4 +78,18 @@ test "the bar title follows the message kind" {
 test "the custom schedule formats its dates in the document" {
     expect(contains(dateLabel(1800086400), "tomorrow at "))
     expect(dateLabel(nil) == "")
+}
+
+test "a greeting waits for the answer" {
+    set(data: ["saved": nil, "shortcut": ["id": 5, "count": 1]])
+    handle("shortcutRemoved", args: [5])
+    expectCall("ui.ask", count: 1)
+    expectCall("business.deleteQuickReplies", count: 0)
+}
+
+test "a greeting goes after a yes" {
+    scenario("confirmed")
+    set(data: ["saved": nil, "shortcut": ["id": 5, "count": 1]])
+    handle("shortcutRemoved", args: [5])
+    expectCall("business.deleteQuickReplies", args: [[5]], count: 1)
 }

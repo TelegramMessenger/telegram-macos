@@ -1,6 +1,0 @@
-component AppUpdateKindBadge(title, kind, fs, auTint) {
-    HStack(spacing: 4, alignment: .center) {
-        AppUpdateKindIcon(kind: kind, tint: auTint)
-        Text(upper(title)).font(size: fs - 2, weight: .semibold).color("\(auTint).darker|\(auTint)").lineLimit(1)
-    }.padding(h: 7, v: 3).background(auTint, opacity: 0.14).cornerRadius(999)
-}

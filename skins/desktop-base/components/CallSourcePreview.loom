@@ -1,3 +1,0 @@
-component CallSourcePreview() {
-    ZStack(alignment: .topLeading) { content }.cornerRadius(10).clip().background("black")
-}

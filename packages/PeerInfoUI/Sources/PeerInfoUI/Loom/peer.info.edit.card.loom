@@ -1,8 +1,10 @@
 import ui
 import "./peer.info.row-geometry.loom"
+import nameMark from "telegram:peerStatus"
 import text
+import typedName from "telegram:typedName"
 
-let editTextLimit = 255
+func editTextLimit(field) = field.id == "lastName" && field.peerKind == "bot" ? 255 : typedName.personLimit()
 
 func editLabel(value, font, ink, width, weight, lines) {
     let spans = [["text": value, "size": font, "color": ink, "weight": weight]]
@@ -10,10 +12,7 @@ func editLabel(value, font, ink, width, weight, lines) {
     return ["spans": spans, "size": font, "weight": weight, "w": extent[0], "h": extent[1]]
 }
 
-func editActionLabel(row) {
-    let trust = row.scam ? "VoiceOver.Common.Scam" : row.fake ? "VoiceOver.Common.Fake" : row.verified ? "VoiceOver.Common.Verified" : ""
-    return row.peerStyle == "resetPhoto" ? trim(row.name) : row.name + (trust == "" ? "" : ", " + l10n(trust))
-}
+func editActionLabel(row) = row.peerStyle == "resetPhoto" ? trim(row.name) : nameMark.spokenName(row.name, row)
 
 func editActionPress(row) = row.highlight == nil ? "highlight" : row.peerId == nil || row.transparentHighlight ? "clear" : row.highlight
 
@@ -68,7 +67,7 @@ func manageActionLayout(r) {
     return [...r, "label": r.label ?? editActionLabel(r), "pressColor": "highlight", "icon": icon, "toggle": toggle,
         "leftInset": 25, "rightInset": 25, "sample": sample, "swatches": nil, "boostLevel": nil, "locked": r.editor == "autotranslate" && r.boostLevel != nil, "title": [...title, "x": x, "y": round((r.height - title.h) / 2) + 1],
         "value": detail == nil ? nil : [...detail, "y": round((r.height - detail.h) / 2) + 1],
-        "swatchAlpha": r.enabled == false ? 0.7 : 1, "countInk": r.lightness > 0.8 ? "black" : "white",
+        "swatchAlpha": r.enabled == false ? 0.7 : 1,
         "accessibilityValue": r.accessibilityValue ?? r.detail ?? r.countText, "next": nil, "border": nil, "topRadius": 0, "bottomRadius": 0]
 }
 
@@ -88,7 +87,7 @@ func editActionLayout(r) {
     let arrow = r.arrowInk == nil ? r.next : editArtwork("theme:Icon_GeneralNext:" + r.arrowInk + ":0.5", [7, 12])
     let next = arrow == nil ? nil : [...arrow, "alpha": arrow.alpha ?? alpha]
     return [...r, "label": r.label ?? editActionLabel(r), "pressColor": r.pressColor ?? editActionPress(r),
-            "next": next, "swatchAlpha": r.swatchAlpha ?? alpha, "countInk": r.countInk ?? (r.lightness > 0.8 ? "black" : "white"),
+            "next": next, "swatchAlpha": r.swatchAlpha ?? alpha,
             "accessibilityValue": r.accessibilityValue ?? r.detail ?? r.countText, "icon": icon, "title": [...title, "multiline": reset], "value": value]
 }
 
@@ -211,14 +210,11 @@ component EditActionRow(pressedValue, raw, key) {
     let valuePressed = pressedValue.id == r.id && pressedValue.card == key
     let titleClip = linkedPeer ? ["x": r.leftInset, "w": max(0, innerWidth), "h": r.height] : nil
     ProfileEditorAction(height: r.height, top: r.topRadius, bottom: r.bottomRadius, press: r.pressColor) {
-        if r.manage == true && r.icon != nil {
+        if r.icon != nil && (r.manage == true || r.peerId == nil && editActionIcons[r.editor ?? ""] != nil && r.icon.width == r.icon.height) {
             ZStack(alignment: .topLeading) {
                 SettingsSectionIcon(image: "peerEdit-" + r.editor, name: r.icon.image, iconSize: r.icon.width)
             }.frame(width: r.icon.width, height: r.icon.height)
                 .margin(leading: r.leftInset, top: round((r.height - r.icon.height) / 2)).id(key + "action-icon:" + r.id)
-        } else if r.icon != nil && r.peerId == nil && editActionIcons[r.editor ?? ""] != nil && r.icon.width == r.icon.height {
-            SettingsSectionIcon(image: "peerEdit-" + r.editor, name: r.icon.image, iconSize: r.icon.width)
-                .margin(leading: r.icon.x ?? r.leftInset, top: r.icon.y ?? round((r.height - r.icon.height) / 2)).id(key + "action-icon:" + r.id)
         } else if r.icon != nil {
             EditRowImage(i: r.icon, x: r.leftInset, y: round((r.height - r.icon.height) / 2)).id(key + "action-icon:" + r.id)
         }
@@ -326,17 +322,18 @@ component EditActionRows(pressedValue, card, data) {
 }
 
 component EditField(field, text, data, colors, separatorId) {
+    let limit = editTextLimit(field)
     ProfileRowFrame(fill: editRowFill(data), space: editRowSpace(data, field.id), corners: editFieldCorners(field, data.cornerRadius)) {
         ZStack(alignment: .bottomTrailing) {
             VStack(spacing: 0) {
                 ZStack(alignment: .bottomTrailing) {
                     HStack(spacing: 0) {
-                        ProfileEditorInput(text: text, placeholder: editPlaceholder(field), palette: colors).id(data.key + field.id).fillWidth().disabled(data.saving == true)
+                        ProfileEditorInput(text: text, placeholder: editPlaceholder(field), palette: colors).limit(limit).id(data.key + field.id).fillWidth().disabled(data.saving == true)
                             .onChange { emit("input", field.id, text) }.onTap { emit("submit", field.id) }
                     }.padding(trailing: 20).fillWidth()
                     let length = utf16(text)
-                    if length >= floor(editTextLimit / 3) * 2 && length != editTextLimit {
-                        TintedLabel(text: str(editTextLimit - length), font: 11, ink: length > editTextLimit ? colors.counterOverflow : colors.placeholder).padding(trailing: 2)
+                    if length >= floor(limit / 3) * 2 && length != limit {
+                        TintedLabel(text: str(limit - length), font: 11, ink: length > limit ? colors.counterOverflow : colors.placeholder).padding(trailing: 2)
                     }
                 }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
                 Spacer().frame(height: 1)
@@ -354,7 +351,7 @@ component ManageTitle(field, text, id, saving) {
             HStack(spacing: 10) {
                 PlainTextInput(text: text, placeholder: hint, fill: fill)
                     .rich(["measurementWidth": "available", "transforms": false]).frame(minHeight: 20, maxHeight: 20)
-                    .limit(128).id(id).fillWidth().disabled(saving == true)
+                    .limit(typedName.titleLimit()).id(id).fillWidth().disabled(saving == true)
                     .onChange { emit("input", field.id, text) }.onTap { emit("submit", field.id) }
                 ComposerButtonGlyph(icon: "icon.chatEntertainment", hover: "icon.chatEntertainment.hover", width: 24, height: 24)
                     .frame(width: 24, height: 24)

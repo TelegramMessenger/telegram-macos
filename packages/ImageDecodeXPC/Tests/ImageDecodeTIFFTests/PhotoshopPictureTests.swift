@@ -46,6 +46,52 @@ final class PhotoshopPictureTests: XCTestCase {
         check(PhotoshopWriter(mode: 2, planes: [Self.red], palette: palette), Self.red.map { index in (0 ..< 3).map { palette[$0 * 256 + Int(index)] } }, "indexed")
     }
 
+    private static let zipWithExtraChannel = "OEJQUwABAAAAAAAAAAQAAAACAAAABAAIAAMAAAAAAAAAAAAAAAAAA3icY9CIqD8x58aN/yd3NMjZ2NhwfWjb42ZjY8Twv7H+hDljAwD8lQ6R"
+
+    func testZIPCompositesFromPSDTools() throws {
+        let files = [
+            "OEJQUwABAAAAAAAAAAMAAAACAAAABAAIAAMAAAAAAAAAAAAAAAAAAnicY9Bo+H8ixUbk/4kGBrmoaZe4fjXYuDXt+wAAhbsLgQ==",
+            "OEJQUwABAAAAAAAAAAMAAAACAAAABAAIAAMAAAAAAAAAAAAAAAAAA3icY9CIqD8x58aN/yd3NMjZ2NhwfWjb42ZjYwQAk0QLEg==",
+            "OEJQUwABAAAAAAAAAAMAAAACAAAABAAQAAMAAAAAAAAAAAAAAAAAA3icY2DQ0IiIqK8/cWL2nOs3rt/4///Eye076hvk5GzAgIvrw4fWtt173NxAPCMjAEEXFhs=",
+            "OEJQUwABAAAAAAAAAAMAAAACAAAABAAgAAMAAAAAAAAAAAAAAAAAA3icY7BjZDio8KChYcGDBoaFD+rt/zP8525YYaDBoLFBE4jtGRgONpzYwcBwYkcDw8kd9baMjAwbjyTZzDvyyEYeiG2ZGP4/imorMADijUAMNI7Bt8zGSOabjdFcIAYAU3kmVw==",
+            Self.zipWithExtraChannel
+        ]
+        let raw = PhotoshopWriter(planes: Self.planes).file
+        for encoded in files {
+            let file = Array(try XCTUnwrap(Data(base64Encoded: encoded)))
+            let picture = try XCTUnwrap(PhotoshopPicture(file))
+            XCTAssertFalse(picture.hasAlpha)
+            XCTAssertEqual(pixels(file), Self.colors.map { $0 + [255] })
+            XCTAssertEqual(pixels(file, width: 2, height: 1), pixels(raw, width: 2, height: 1))
+            XCTAssertNil(picture.premultipliedBGRA(width: 4, height: 2, isTurned: false, isCancelled: { true }))
+        }
+    }
+
+    func testZIPTransparencyUsesTheMergedAlphaChannel() throws {
+        let zip = try XCTUnwrap(Data(base64Encoded: Self.zipWithExtraChannel))
+        let planes = Self.planes + [[0, 255, 128, 255, 200, 255, 0, 128]]
+        let raw = PhotoshopWriter(planes: planes, layers: PhotoshopWriter.layers(-1)).file
+        let file = Array(raw.dropLast(2 + planes.count * 8)) + zip.dropFirst(38)
+        let picture = try XCTUnwrap(PhotoshopPicture(file))
+        XCTAssertTrue(picture.hasAlpha)
+        XCTAssertGreaterThanOrEqual(picture.bufferBytes, try XCTUnwrap(PhotoshopPicture(raw)).bufferBytes + 3 * planes.count * 8)
+        XCTAssertEqual(pixels(file), pixels(raw))
+    }
+
+    func testZIPRequiresOneCompleteStreamForAllPlanes() throws {
+        let file = Array(try XCTUnwrap(Data(base64Encoded: Self.zipWithExtraChannel)))
+        for end in 40 ..< file.count { XCTAssertNil(pixels(Array(file.prefix(end)))) }
+        XCTAssertNil(pixels(file + [0]))
+        for (index, value) in [(13, 3), (13, 5), (39, 4), (40, 0), (file.count - 1, 0)] {
+            var broken = file
+            broken[index] = UInt8(value)
+            XCTAssertNil(pixels(broken))
+        }
+        var large = file
+        large[14 ..< 22] = ArraySlice(PhotoshopWriter.number(10000, 4) + PhotoshopWriter.number(10000, 4))
+        XCTAssertNil(PhotoshopPicture(large))
+    }
+
     func testIndexedTransparencyBeforeScaling() {
         let palette = [UInt8](repeating: 200, count: 768)
         var writer = PhotoshopWriter(width: 2, height: 1, mode: 2, planes: [[255, 0]], palette: palette, resources: [(1047, [0, 255])])

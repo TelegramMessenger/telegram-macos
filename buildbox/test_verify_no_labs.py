@@ -11,6 +11,7 @@ verifier = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(verifier)
 
 
+@unittest.skipUnless(shutil.which("xcrun"), "reads Mach-O binaries with xcrun strip, lipo and nm: needs a Mac")
 class LabExclusionTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

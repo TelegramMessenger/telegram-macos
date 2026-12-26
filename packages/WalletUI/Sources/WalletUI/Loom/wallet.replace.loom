@@ -22,7 +22,7 @@ on createFailed(error) {
     creating = false
     if error != nil {
         let notice = walletErrorMessage(error) ?? ["title": l10n("Wallet.ReplaceController.ReplaceFailedTitle"), "text": l10n("Wallet.ReplaceController.CheckConnection")]
-        let answer = await ui.ask([...notice, "title": notice.title ?? "Telegram", "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"])
+        let answer = await ui.ask(walletAlertSpec([...notice, "title": notice.title ?? "Telegram"], nil))
     }
 }
 

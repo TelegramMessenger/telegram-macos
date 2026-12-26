@@ -13,7 +13,7 @@ final class VoiceRecorderMicrophoneTests: VoiceRecordingTestCase {
 
     private var duration: Double {
         switch states.last {
-        case let .paused(duration), let .recording(duration, _): return duration
+        case let .paused(duration), let .recording(duration, _), let .interrupted(_, duration): return duration
         case nil: return -1
         }
     }
@@ -59,8 +59,10 @@ final class VoiceRecorderMicrophoneTests: VoiceRecordingTestCase {
         devices.unplug("a")
         XCTAssertFalse(isRecording)
         XCTAssertEqual(duration, 0.5, accuracy: 0.061)
+        XCTAssertEqual(states.last, .interrupted(.microphone, duration: duration))
+        states = []
         recorder.resume()
-        XCTAssertFalse(isRecording)
+        XCTAssertEqual(states, [.interrupted(.microphone, duration: duration)])
         devices.microphones = [HeadlessMicrophoneInput(uniqueID: "b")]
         recorder.resume()
         XCTAssertTrue(isRecording)

@@ -28,10 +28,12 @@ public final class IsolatedBackendChecks {
     private let backend: IsolatedBackend
     private let limits: IsolatedLimits
     private let blamesCrashes: Bool
+    private let blamesUnmarkedThreads: Bool
 
-    public init(_ backend: IsolatedBackend, startupTime: TimeInterval = 10, blamesCrashes: Bool = false) {
+    public init(_ backend: IsolatedBackend, startupTime: TimeInterval = 10, blamesCrashes: Bool = false, blamesUnmarkedThreads: Bool? = nil) {
         self.backend = backend
         self.blamesCrashes = blamesCrashes
+        self.blamesUnmarkedThreads = blamesUnmarkedThreads ?? blamesCrashes
         var limits = IsolatedLimits()
         limits.startupTime = startupTime
         self.limits = limits
@@ -225,7 +227,7 @@ public final class IsolatedBackendChecks {
         let service = makeConcurrentService(), record = Record<(Int, Outcome)>()
         expect(outcome(service) == .success(Data([1])), "thread crash: warm up")
         let alone = outcome(service, IsolatedFixture.threadCrash)
-        expect(alone == .failure(blamesCrashes ? .crashed : .connectionLost), "thread crash: alone \(String(describing: alone))")
+        expect(alone == .failure(blamesUnmarkedThreads ? .crashed : .connectionLost), "thread crash: alone \(String(describing: alone))")
         _ = pause(service, 3000, .user) { record.add((0, $0)) }
         service.submit(IsolatedFixture.threadCrash, payload: Data([1]), timeout: 20, priority: .user) { record.add((1, $0)) }
         let results = record.wait(seconds: 25) { $0.count == 2 }
@@ -286,6 +288,19 @@ public final class IsolatedBackendChecks {
         expect(outcome(service) == .success(Data([1])), "channels: a request beside them")
         first.close()
         expect(ends.wait { $0.count == 3 } == [1, 2, 0] && channels.openCount == 0, "channels: close")
+    }
+
+    public func channelsThatEnd() {
+        let service = makeConcurrentService(), channels = IsolatedChannels(limits: IsolatedFixture.channelLimits) { service }
+        let helper = value(service, IsolatedFixture.processID)
+        expect(helper != nil, "ending channels: a helper")
+        for round in 0..<8 {
+            let opened = (0..<4).map { _ in channels.open(1, Data([1]), onMessage: { _ in }, onEnd: {}) }
+            for channel in opened { expect(channel.callAndWait(IsolatedFixture.channelEcho, Data([5]), timeout: 10) == Data([5]), "ending channels: round \(round) echo") }
+            opened.forEach { $0.close() }
+            Thread.sleep(forTimeInterval: 0.7)
+        }
+        expect(value(service, IsolatedFixture.processID) == helper, "ending channels: the same helper after five ticks of libdispatch")
     }
 
     public func channelCrash() {

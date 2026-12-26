@@ -510,6 +510,7 @@ final class StoryListView {
         ])]), case let .string(tag)? = stageLayout.value(of: "inputKind"), let kind = StoryInputKind(rawValue: tag),
            let inputView = StoryInputBar(kind: kind, frame: NSMakeRect(0, 0, aspectSize().width, 50)) {
             self.inputView = inputView
+            inputView.onAttached = { [weak self] in self?.updateLayout() }
             if let surface = stageSurface?.view { container.addSubview(inputView.view, positioned: .below, relativeTo: surface) } else { container.addSubview(inputView.view) }
             inputView.installInputStateUpdate({ [weak self] state in
                 if state == .focus { self?.arguments?.inputFocus() } else { self?.arguments?.inputUnfocus() }

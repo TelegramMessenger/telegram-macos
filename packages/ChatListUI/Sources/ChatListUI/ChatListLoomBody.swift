@@ -1120,7 +1120,7 @@ final class ChatListLoomBody {
     }
 
     private func previewItem(for name: String) -> LoomMediaImages.Item? {
-        ChatListLoomRows.previewMediaItem(for: name, account: context.account) { row in
+        ChatListLoomRows.previewMediaItem(for: name, context: context) { row in
             guard let entry = entries[row], case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry else { return nil }
             return item.messages.map { $0._asMessage() }
         }
@@ -1156,7 +1156,7 @@ final class ChatListLoomBody {
             let palette = theme.colors
             let shown = palette.isDark && palette.parent.isMonochrome ? palette.revealAction_neutral2_background : palette.revealAction_accent_background
             let color = isVisibleArchive ? shown : palette.grayForeground
-            let backingScale = max(1, Int(scale.rounded()))
+            let backingScale = scale.animationScale
             guard color != self.color || backingScale != self.backingScale || play else { return }
             self.color = color
             self.backingScale = backingScale
@@ -1217,7 +1217,7 @@ final class ChatListLoomBody {
                 if spec.fileId != 0 {
                     next = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: spec.fileId, file: nil, emoji: ""), size: side, playPolicy: .framesCount(1), textColor: PlatformColor(ink))
                 } else {
-                    next = InlineStickerItemLayer(account: context.account, file: ForumUI.makeIconFile(title: spec.title, iconColor: spec.color, isGeneral: spec.general), size: side, playPolicy: .framesCount(1))
+                    next = InlineStickerItemLayer(account: context.account, file: TopicIcon.file(title: spec.title, iconColor: spec.color, isGeneral: spec.general), size: side, playPolicy: .framesCount(1))
                 }
                 next.superview = host
                 next.isPlayable = isSidebarTag ? plays : host != nil

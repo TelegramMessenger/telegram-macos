@@ -227,7 +227,7 @@ public final class InputContextHelper {
         let inlinePaging = Atomic<Bool>(value: false)
         let loadInlinePage: () -> Void = { [weak self] in
             guard let self, case let .contextRequestResult(peer, oldCollection?)? = currentResult, let nextOffset = oldCollection.nextPageOffset else { return }
-            self.loadMoreDisposable.set((ChatCoreHooks.inlineResults(context, oldCollection.botId, self.chatInteraction.peerId, oldCollection.query, nextOffset) |> delay(inlineNextPageDelay, queue: Queue.mainQueue())).start(next: { [weak self] collection in
+            self.loadMoreDisposable.set((context.inlineResults(bot: oldCollection.botId, chat: self.chatInteraction.peerId, query: oldCollection.query, offset: nextOffset) |> delay(inlineNextPageDelay, queue: Queue.mainQueue())).start(next: { [weak self] collection in
                 guard let self, let collection else { return }
                 let newResult = ChatPresentationInputQueryResult.contextRequestResult(peer, oldCollection.withAdditionalCollection(collection))
                 currentResult = newResult
@@ -271,7 +271,7 @@ public final class InputContextHelper {
                 var seen: Set<PeerId> = []
                 for peer in peers where seen.insert(peer.id).inserted { entries.append(.peer(peer)) }
             case let .contextRequestResult(peer, results):
-                let restriction = chatInteraction.presentation.peer.flatMap { permissionText(from: $0, for: .banSendInline) }
+                let restriction = chatInteraction.presentation.peer.flatMap { permissionText(from: $0, for: .banSendInline, cachedData: chatInteraction.presentation.cachedData) }
                 for row in inlineResultRows(results, bot: peer, width: initialSize.width, restriction: restriction) {
                     switch row {
                     case let .restricted(text): entries.append(.inlineRestricted(text))
@@ -406,7 +406,7 @@ final class InputContextLoomRecordCache {
             }, first)
         case .setupQuickReplies: suggestion = .replies
         case let .shortcut(item):
-            let preview = chatListPreviewText(account: context.account, for: item.topMessage._asMessage())
+            let preview = chatListPreviewText(context: context, for: item.topMessage._asMessage())
             peer = context.myPeer
             suggestion = .shortcut(item.shortcut, preview.text, ChatTextSpans(preview: preview).displayRecords(emojis: &emojis), Int(item.totalCount))
         case let .sticker(row):
@@ -457,8 +457,8 @@ final class InputContextLoomRecordCache {
             let main = coreMessageMainPeer(message)
             if let channel = main as? TelegramChannel, case .broadcast = channel.info { peer = channel }
             else if main is TelegramChannel || main is TelegramGroup, context.peerId != author.id { color = Int(author.id.id._internalGetInt64Value()) }
-            let text = pullText(from: message).string as String
-            let detail = (text.isEmpty ? serviceMessageText(message, account: context.account).0 : text).previewPrefix(lines: 1)
+            let text = message.restrictedText(context.contentSettings) ?? pullText(from: message).string as String
+            let detail = (text.isEmpty ? serviceMessageText(message, context: context).0 : text).previewPrefix(lines: 1)
             suggestion = .message(peer?.displayTitle ?? "", detail, color, Int(message.timestamp), timeDifference, LoomDateSettings.value)
         }
         return Record(value: suggestion.record(id, avatar: peer.map { LoomPeerAvatars.name($0.id) }), peer: peer, emojis: emojis, widget: widget)

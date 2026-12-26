@@ -208,11 +208,6 @@ component ProfileNavigationSurface(width, height, bar, colored = false, edge = n
     }.frame(width: width, height: height).opacity(edge == nil ? 0 : edge.opacity)
         .animation(["duration": edge != nil && edge.animated ? 0.2 : 0, "curve": "easeOut"]).hitThrough().accessibility(role: "none")
 }
-component ProfileMediaHeaderEdge(width, height) {
-    ZStack {}.frame(width: width, height: height)
-        .backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: 60)
-        .hitThrough().accessibility(role: "none")
-}
 component ProfileSectionSurface(part, height, first = false, colored = false) {
     Spacer().frame(height: height).fillWidth()
 }
@@ -494,6 +489,9 @@ component ProfileGiftBubble(b) {
     }.frame(width: d, height: d).scale(b.scale).opacity(b.opacity).zIndex(b.z)
         .offset(x: b.x, y: b.y).pixelSnap(false).accessibility(role: "none").id(b.id)
 }
+component ProfileGiftLens(size, bend) {
+    ZStack { content }.frame(width: size, height: size).backdrop(material: "displacement", displacement: bend, blur: 0.5)
+}
 component ProfileIdentityAlignment() {
     slot align(false) {}
 }
@@ -503,13 +501,15 @@ component ProfileMediaListRow(label, mode, height, previews = []) {
     }.padding(h: rowInset).frame(height: height).fillWidth().hoverColor("highlight")
 }
 component ProfileLinkTile(initial, thumbnail) {
-    if thumbnail != "" {
-        RoundedPicture(name: thumbnail, radius: 4).frame(width: 51, height: 51)
-    } else {
-        let ink = "accent"
-        RoundedFill(color: ink, radius: 4) {
-            TintedLabel(text: initial, font: 26, ink: "white", weight: "medium").lineLimit(1)
-        }.frame(width: 51, height: 51)
+    ZStack {
+        if thumbnail != "" {
+            RoundedPicture(name: thumbnail, radius: 4).frame(width: 51, height: 51)
+        } else {
+            let ink = "accent"
+            RoundedFill(color: ink, radius: 4) {
+                TintedLabel(text: initial, font: 26, ink: "white", weight: "medium").lineLimit(1)
+            }.frame(width: 51, height: 51)
+        }
     }
 }
 component ContactEditor(title, avatar, name, phone, labels, focused, filled, invalid, actions, info, saving) {

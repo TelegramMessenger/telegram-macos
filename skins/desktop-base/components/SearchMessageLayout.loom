@@ -1,3 +1,0 @@
-component SearchMessageLayout() {
-    slot layout(false) {}
-}

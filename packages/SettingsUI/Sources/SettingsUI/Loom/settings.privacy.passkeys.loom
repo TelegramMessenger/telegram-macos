@@ -12,6 +12,7 @@ meta confirmLayout = "fullHeader"
 requires account
 
 import account
+import dates from "telegram:dates"
 import passkeys
 import ui
 
@@ -22,11 +23,6 @@ state createAttempt = 0
 state creation = nil from passkeys.create(createAttempt)
 state deleteCandidate = ""
 state limitConfig = nil from account.config("passkeys_account_passkeys_max")
-
-func fullDate(timestamp) {
-    let p = dateParts(timestamp)
-    return l10n("Time.PreciseDate_m" + str(p.month), str(p.day), str(p.year), shortTime(p.hour, p.minute))
-}
 state busy = ""
 state closed = false
 
@@ -99,13 +95,13 @@ component PasskeyRow(item, separator, pending = false) {
             }
             VStack(spacing: 2, alignment: .leading) {
                 Label(text: item.name, role: .headline).lineLimit(1)
-                Label(text: fullDate(item.date), role: .callout, tone: .secondary).lineLimit(1)
+                Label(text: dates.fullDate(item.date), role: .callout, tone: .secondary).lineLimit(1)
             }.fillWidth()
             if pending { RowSpinner() }
         }.pixelCenter().padding(h: rowInset).frame(height: 50).fillWidth()
         if separator { RowSeparator() }
     }.fillWidth().id(item.id).busy(pending)
-        .accessibility(item.name, role: "staticText", value: fullDate(item.date))
+        .accessibility(item.name, role: "staticText", value: dates.fullDate(item.date))
         .onMenu { ui.menu("deletePicked", [["title": l10n("Passkeys.Delete"), "id": item.id, "destructive": true, "icon": "menu_delete"]]) }
 }
 

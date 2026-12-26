@@ -1,0 +1,63 @@
+test "a media clock keeps two minute digits and no leading zero hour" {
+    expect(clock(0) == "00:00" && clock(5) == "00:05" && clock(59.9) == "00:59" && clock(3599) == "59:59")
+    expect(clock(3600) == "1:00:00" && clock(3607) == "1:00:07" && clock(36000) == "10:00:00")
+}
+
+test "a countdown and a length keep the sign, and a day or more is written in words" {
+    expect(timerText(5) == "00:05" && timerText(-5) == "-00:05" && timerText(3607) == "1:00:07" && timerText(86399) == "23:59:59")
+    expect(timerText(86400) == "1 day" && timerText(604800) == "1 week" && timerText(2592000) == "1 month")
+}
+
+test "a period is counted in its largest unit" {
+    expect(timerPeriod(1) == "1 second" && timerPeriod(2) == "2 seconds" && timerPeriod(60) == "1 minute" && timerPeriod(300) == "5 minutes")
+    expect(timerPeriod(1814400) == "3 weeks" && timerPeriod(31536000) == "1 year" && timerPeriod(662256000) == "21 years")
+}
+
+test "a short activity time" {
+    expect(brief(-1) == "0s" && brief(59) == "59s" && brief(65) == "1:05" && brief(3700) == "61:40")
+}
+
+test "a chosen length is named by the unit it fills" {
+    expect(periodTitle(1) == "1 second" && periodTitle(30) == "30 seconds" && periodTitle(60) == "1 minute" && periodTitle(900) == "15 minutes")
+    expect(periodTitle(3600) == "1 hour" && periodTitle(28800) == "8 hours" && periodTitle(86400) == "1 day" && periodTitle(6 * 86400) == "6 days")
+    expect(periodTitle(7 * 86400) == "1 week" && periodTitle(14 * 86400) == "2 weeks" && periodTitle(21 * 86400) == "3 weeks" && periodTitle(28 * 86400) == "4 weeks")
+    expect(periodTitle(30 * 86400) == "1 month" && periodTitle(31 * 86400) == "1 month" && periodTitle(60 * 86400) == "2 months" && periodTitle(62 * 86400) == "2 months")
+    expect(periodTitle(90 * 86400) == "3 months" && periodTitle(93 * 86400) == "3 months" && periodTitle(180 * 86400) == "6 months" && periodTitle(330 * 86400) == "11 months")
+    expect(periodTitle(365 * 86400) == "1 year" && periodTitle(730 * 86400) == "2 years")
+}
+
+test "days that fill no week, month or year stay days" {
+    expect(periodTitle(8 * 86400) == "8 days" && periodTitle(10 * 86400) == "10 days" && periodTitle(29 * 86400) == "29 days")
+    expect(periodTitle(32 * 86400) == "32 days" && periodTitle(35 * 86400) == "35 days" && periodTitle(100 * 86400) == "100 days")
+    expect(periodTitle(360 * 86400) == "360 days" && periodTitle(364 * 86400) == "364 days" && periodTitle(366 * 86400) == "366 days")
+}
+
+test "what is left of a length keeps its name until half a unit has passed" {
+    expect(periodTitle(3590) == "1 hour" && periodTitle(86390) == "1 day" && periodTitle(604790) == "1 week")
+    expect(periodTitle(30 * 86400 - 10) == "1 month" && periodTitle(365 * 86400 - 10) == "1 year")
+    expect(periodTitle(3600 - 31) == "59 minutes" && periodTitle(86400 - 1801) == "23 hours" && periodTitle(604800 - 43201) == "6 days")
+    expect(periodTitle(604800 + 43199) == "1 week" && periodTitle(604800 + 43201) == "8 days")
+}
+
+test "a value that no choice has takes its own place in the order" {
+    expect(offered([0, 10, 60], 5) == [0, 5, 10, 60] && offered([0, 10, 60], 30) == [0, 10, 30, 60] && offered([0, 10, 60], 3600) == [0, 10, 60, 3600])
+    expect(offered([0, 10, 60], 10) == [0, 10, 60] && offered([0, 10, 60], nil) == [0, 10, 60])
+    expect(offered(autoDeleteChoices(), 864000) == [0, 86400, 604800, 864000, 2678400])
+}
+
+test "a value with the name of a choice stands for that choice" {
+    expect(offered(autoDeleteChoices(), 2592000) == [0, 86400, 604800, 2592000])
+    expect(offered(autoDeleteChoices(), 604790) == [0, 86400, 604790, 2678400])
+    expect(offered(autoDeleteChoices(), 86390) == [0, 86390, 604800, 2678400])
+}
+
+test "auto-delete has one month of thirty-one days in both lists" {
+    expect(autoDeleteChoices() == [0, 86400, 604800, 2678400])
+    expect(count(autoDeletePeriods()) == 13 && autoDeletePeriods()[0] == 86400 && autoDeletePeriods()[6] == 604800 && autoDeletePeriods()[12] == 31536000)
+    expect(contains(autoDeletePeriods(), 2678400) && !contains(autoDeletePeriods(), 2592000))
+}
+
+test "a short length fits a step or an icon" {
+    expect(shortPeriod(0) == "1s" && shortPeriod(5) == "5s" && shortPeriod(59) == "59s" && shortPeriod(60) == "1m" && shortPeriod(900) == "15m")
+    expect(shortPeriod(3600) == "1h" && shortPeriod(86400) == "1d" && shortPeriod(604800) == "7d" && shortPeriod(1209600) == "2w" && shortPeriod(2678400) == "1M" && shortPeriod(31536000) == "12M")
+}

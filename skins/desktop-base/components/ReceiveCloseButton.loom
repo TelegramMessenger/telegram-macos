@@ -1,9 +1,0 @@
-component ReceiveCloseButton() {
-    ImageButton(
-        image: "theme:Icon_Pip_Close:black",
-        width: 36,
-        height: 36,
-        scale: 1.03,
-        hardImage: true
-    ).glass(radius: 999, tint: "#ffffff", tintAlpha: 0.3, appearance: "light")
-}

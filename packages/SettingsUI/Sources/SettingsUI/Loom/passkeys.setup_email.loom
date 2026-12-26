@@ -11,6 +11,7 @@ meta analytics = "settings.privacy.login_email"
 import account
 import app
 import ui
+import refusals from "telegram:refusals"
 
 state hasPattern = false
 state stage = "email"
@@ -32,20 +33,6 @@ func titleFor() = stage == "code" ? "Login.Header.Code" : (hasPattern ? "Login.E
 func buttonFor() = stage == "code"
     ? ["title": "Modal.Cancel", "enabled": true, "destructive": true]
     : ["title": "Login.Next", "enabled": true, "destructive": false, "loading": activeSend > 0]
-
-func sendErrorText(status) = status == "limitExceeded" ? l10n("Login.FloodWait")
-    : status == "timeout" ? l10n("Email.NetworkError")
-    : status == "invalidEmail" ? l10n("Email.InvalidEmailError")
-    : status == "emailNotAllowed" ? l10n("Email.EmailNotAllowedError")
-    : l10n("UnknownError")
-
-func verifyErrorText(status) = status == "limitExceeded" ? l10n("Email.CodeFloodError")
-    : status == "invalidCode" ? l10n("Email.InvalidCodeError")
-    : status == "codeExpired" ? l10n("PHONE_CODE_EXPIRED")
-    : status == "timeout" ? l10n("Email.NetworkError")
-    : status == "invalidEmailToken" ? l10n("Email.InvalidEmailTokenError")
-    : status == "emailNotAllowed" ? l10n("Email.EmailNotAllowedError")
-    : l10n("Email.UnknownError")
 
 on appear() {
     button = buttonFor()
@@ -84,7 +71,7 @@ on codeInput(event) {
                 if !closed && activeVerify == attempt && stage == "code" {
                     activeVerify = 0
                     if err != "empty" && err != "cancelled" {
-                        error = verifyErrorText(err)
+                        error = refusals.refusal(err)
                         ui.shake("code")
                     }
                 }
@@ -115,7 +102,7 @@ on primary() {
                                 app.analyticsScreen("settings.privacy.login_email.code")
                                 ui.focus("code")
                             } else {
-                                ui.toast(sendErrorText("generic"))
+                                ui.toast(refusals.refusal("generic"))
                             }
                             button = buttonFor()
                             titleKey = titleFor()
@@ -123,13 +110,13 @@ on primary() {
                     } catch err {
                         if !closed && activeSend == attempt && stage == "email" {
                             activeSend = 0
-                            if err != "cancelled" { ui.toast(sendErrorText(err)) }
+                            if err != "cancelled" { ui.toast(refusals.refusal(err)) }
                             button = buttonFor()
                             titleKey = titleFor()
                         }
                     }
                 } else {
-                    error = l10n("Email.InvalidEmailError")
+                    error = refusals.refusal("invalidEmail")
                     ui.shake("email")
                 }
             }

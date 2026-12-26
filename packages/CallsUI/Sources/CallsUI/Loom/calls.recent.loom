@@ -11,6 +11,8 @@ meta barHeight = 0
 requires account
 
 import calls
+import dates from "telegram:dates"
+import nameMark from "telegram:peerStatus"
 import scroll
 import account
 import ui
@@ -26,38 +28,11 @@ state boxMenu = ["image": "icon.chatActions", "label": "VoiceOver.Common.More"]
 let phoneMissed = 0
 let phoneBusy = 3
 
-func weekdayShort(weekday) = l10n(["Weekday.ShortSunday", "Weekday.ShortMonday", "Weekday.ShortTuesday", "Weekday.ShortWednesday", "Weekday.ShortThursday", "Weekday.ShortFriday", "Weekday.ShortSaturday"][weekday - 1])
-func numericDateSeparator(pattern) = contains(pattern, ".") ? "." : (contains(pattern, "/") ? "/" : (contains(pattern, "-") ? "-" : "."))
-func numericDate(p, locale) {
-    let pattern = datePattern("MdY", locale)
-    let sep = numericDateSeparator(pattern)
-    let yy = padStart(str(p.year % 100), 2, "0")
-    return contains(pattern, "M" + sep + "d")
-        ? str(p.month) + sep + str(p.day) + sep + yy
-        : str(p.day) + sep + padStart(str(p.month), 2, "0") + sep + yy
-}
-func clockTime(p, locale) {
-    let minutes = padStart(str(p.minute), 2, "0")
-    let hour12 = p.hour % 12 == 0 ? 12 : p.hour % 12
-    return uses12HourClock(locale)
-        ? str(hour12) + ":" + minutes + (p.hour < 12 ? " AM" : " PM")
-        : padStart(str(p.hour), 2, "0") + ":" + minutes
-}
-func daysInYear(year) = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 366 : 365
-func dayDiff(p, q) = p.dayOfYear - q.dayOfYear - (p.year == q.year ? 0 : p.year + 1 == q.year ? daysInYear(p.year) : 1000)
-func messageListDate(ts, now, locale, zone) {
-    let p = dateParts(ts, zone)
-    let n = dateParts(floor(now), zone)
-    let diff = dayDiff(p, n)
-    return diff == 0 ? clockTime(p, locale)
-        : diff < 0 && diff > -7 ? weekdayShort(p.weekday)
-        : numericDate(p, locale)
-}
 func callWhen(ts, now, locale, zone) {
     let p = dateParts(ts, zone)
     let n = dateParts(floor(now), zone)
-    let diff = dayDiff(p, n)
-    let time = clockTime(p, locale)
+    let diff = dates.dayDiff(p, n)
+    let time = dates.clock(p, dates.style(locale))
     return diff == 0 ? time
         : diff == -1 ? l10n("Time.YesterdayAt", time)
         : p.year == n.year ? l10n("Time.PreciseMediumDate_m" + str(p.month), str(p.day), time)
@@ -88,29 +63,10 @@ func callTitle(c) = c.title + (count(c.messageIds) > 1 ? " (\(count(c.messageIds
 
 func callDurationSeconds(c) = !callFailed(c) && !c.conference && count(c.messageIds) == 1 ? c.durationSeconds : 0
 
-func hasMark(c) = c.isVerified || c.isScam || c.isFake || c.isPremium || c.hasEmojiStatus
-
-func markName(c) = hasMark(c) ? "peerStatus:" + (c.peerId ?? "") : ""
-
-func markWidth(c) = hasMark(c) ? 16 + (c.isScam || c.isFake ? 20 : 0) + (c.isVerified && c.hasEmojiStatus ? 18 : 0) : 16
-
-func leftMarkName(c) = c.hasVerificationIcon ? "peerStatus:" + (c.peerId ?? "") + ":left" : ""
-
-func leftMarkWidth(c) = c.hasVerificationIcon ? 16 + (c.isScam || c.isFake ? 20 : 0) : 0
-
-func trustLabel(c) = c.isScam ? l10n("VoiceOver.Common.Scam")
-    : (c.isFake ? l10n("VoiceOver.Common.Fake")
-        : (c.isVerified || c.hasVerificationIcon ? l10n("VoiceOver.Common.Verified") : ""))
-
 func callDisplay(c) = [
     "title": callTitle(c),
     "failed": callFailed(c),
     "durationSeconds": callDurationSeconds(c),
-    "mark": markName(c),
-    "markWidth": markWidth(c),
-    "leftMark": leftMarkName(c),
-    "leftMarkWidth": leftMarkWidth(c),
-    "trust": trustLabel(c),
 ]
 
 func callDuration(seconds) = seconds < 60 ? l10nPlural("Call.ShortSeconds", seconds) : l10nPlural("Call.ShortMinutes", floor(seconds / 60))
@@ -152,7 +108,7 @@ on deleteGroup(group) {
     }
 }
 on newCall() { if data.ready { calls.newConference() } }
-on boxMenu() { ui.menu("boxMenuAction", [["title": l10n("CallSettings.Title"), "id": "settings", "icon": "menu_settings"]]) }
+on boxMenu() { ui.menu("boxMenuAction", [["title": l10n("CallSettings.Title"), "id": "settings", "icon": "menu_gear"]]) }
 on boxMenuAction(id) { if id == "settings" { ui.open("calls.settings") } }
 on willDisappear() { pending = ""; time.cancelAwaits() }
 on callFailed(code) {
@@ -169,11 +125,12 @@ on callFailed(code) {
 
 component CallRow(c, separator, groupLabel, missedLabel, outgoingLabel, incomingLabel, deleteLabel) {
     let display = callDisplay(c)
+    let mark = nameMark.row(c, c.peerId)
     CallListRow(id: c.id, call: c, avatar: c.avatar, title: display.title, failed: display.failed, outgoing: c.outgoing,
                 status: callStatus(c, display.failed, display.durationSeconds, groupLabel, missedLabel, outgoingLabel, incomingLabel),
-                date: messageListDate(c.timestamp, now, nil, nil), when: callWhen(c.timestamp, now, nil, nil), pending: pending == c.id, divider: separator,
-                leftMark: display.leftMark, leftMarkWidth: display.leftMarkWidth, mark: display.mark, markWidth: display.markWidth,
-                trust: display.trust, deleteLabel: deleteLabel)
+                date: dates.messageListDateIn(c.timestamp, now, nil, nil), when: callWhen(c.timestamp, now, nil, nil), pending: pending == c.id, divider: separator,
+                leftMark: mark.leftMark, leftMarkWidth: 16, mark: mark.status, markWidth: mark.statusWidth,
+                trust: mark.trust, deleteLabel: deleteLabel)
 }
 
 component StartCall(empty) {

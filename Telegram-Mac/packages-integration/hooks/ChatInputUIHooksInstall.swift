@@ -47,11 +47,6 @@ private func makeChatInputWalletHooks() -> Any? {
     return nil
 }
 
-func swapEmojiQueryRange(_ input: ChatTextInputState) -> Range<String.Index>? {
-    guard let (range, types, _) = textInputStateContextQueryRangeAndType(input, includeContext: false), types.contains(.swapEmoji) else { return nil }
-    return range
-}
-
 func installChatInputUIHooks() {
     func matchesContext(_ predicate: (AuthorizedApplicationContext) -> Bool) -> Bool {
         var matched = false

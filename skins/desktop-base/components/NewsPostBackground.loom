@@ -1,3 +1,0 @@
-component NewsPostBackground(filled = false) {
-    ZStack(alignment: .topLeading) { content }.background(filled ? "card" : "clear")
-}

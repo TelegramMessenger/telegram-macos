@@ -1,4 +1,4 @@
-import FeatureNavigation
+import HiddenChats
 import Postbox
 import TelegramContext
 import TelegramCore
@@ -66,7 +66,7 @@ public struct GiftCardAsset: Equatable {
     }
 
     static func initialize(_ option: ProfileGiftsContext.State.StarGift, context: any AccountContextProtocol, transferable: Bool = false, selected: Bool? = nil, profileGrid: Bool = false) -> Self {
-        let hiddenChats = FeatureHiddenChatsHooks.context(for: context.account).current
+        let hiddenChats = HiddenChatsContext.context(for: context.account).current
         let sender = option.fromPeer.flatMap { hiddenChats.allowsActivity(from: $0.id) ? $0 : nil }
         return .init(file: option.gift.generic?.file ?? option.gift.unique?.file, peer: sender, transferable: transferable, selected: selected, profileGrid: profileGrid, nativeProfileGift: option)
     }

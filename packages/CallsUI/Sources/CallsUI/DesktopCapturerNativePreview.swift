@@ -69,7 +69,7 @@ final class DesktopCapturerMicrophoneLayer: LoomLayerProvider {
               let data = stickers[sticker] ?? LocalBundleResources.bytes(name: sticker, ext: "tgs") else { return }
         stickers[sticker] = data
         player.layer.bounds.size = size
-        player.set(LottieAnimation(compressed: data, key: .init(key: .bundle(sticker), size: size, backingScale: max(1, Int(scale))),
+        player.set(LottieAnimation(compressed: data, key: .init(key: .bundle(sticker), size: size, backingScale: scale.animationScale),
                                    cachePurpose: .none, playPolicy: policy, runOnQueue: .mainQueue()), saveContext: true)
     }
 }

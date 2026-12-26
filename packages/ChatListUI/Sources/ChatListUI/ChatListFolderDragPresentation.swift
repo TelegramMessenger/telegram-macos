@@ -271,7 +271,7 @@ final class ChatListFolderDragPresentation {
             animationFinished(id)
             return
         }
-        let timer = Foundation.Timer(timeInterval: 1.0 / 30.0, repeats: true, block: { [weak self] _ in
+        let timer = PlatformTimer.runLoop(after: 1.0 / 30.0, repeats: true, block: { [weak self] _ in
             self?.validateAnimation()
         })
         animationTimer = timer

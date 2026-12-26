@@ -1,0 +1,112 @@
+test "A typed amount counts to the last nanoton, with a point or a comma" {
+    expect(typedNanotons("1.5") == 1500000000)
+    expect(typedNanotons("1,5") == 1500000000)
+    expect(typedNanotons(".5") == 500000000)
+    expect(typedNanotons(",25") == 250000000)
+    expect(typedNanotons("2.") == 2000000000)
+    expect(typedNanotons(" 007 ") == 7000000000)
+    expect(typedNanotons("2.01") == 2010000000)
+    expect(typedNanotons("0.000000001") == 1)
+    expect(typedNanotons("1000000.000000001") == 1000000000000001)
+}
+
+test "Nothing typed yet is zero" {
+    expect(typedNanotons("") == 0)
+    expect(typedNanotons(".") == 0)
+    expect(typedNanotons("0.") == 0)
+}
+
+test "Text that is no amount has none" {
+    expect(typedNanotons("1a") == nil)
+    expect(typedNanotons("-1") == nil)
+    expect(typedNanotons("1 5") == nil)
+    expect(typedNanotons("1.2.3") == nil)
+    expect(typedNanotons("1,000.5") == nil)
+    expect(typedNanotons("0.0000000000") == nil)
+    expect(typedNanotons("1.0000000001") == nil)
+    expect(typedNanotons("99999999999999999999") == nil)
+}
+
+test "TON is cut to its digits and loses the zeros at the end" {
+    expect(ton(0, 2) == "0" && ton(1000000000, 2) == "1")
+    expect(ton(500000000, 2) == "0.5" && ton(250000000, 2) == "0.25")
+    expect(ton(1234500000, 2) == "1.23" && ton(1234590000, 2) == "1.23")
+    expect(ton(90000, 2) == "0" && ton(1234567890123, 2) == "1,234.56")
+    expect(ton((12345678 * 1000000000 + 901234567), 2) == "12,345,678.9" && ton(-500000000, 2) == "-0.5")
+    expect(ton(-2500000000, 2) == "-2.5" && ton(-1234500000000, 2) == "-1,234.5")
+    expect(ton(-1234567000, 2) == "-1.23" && ton(-5, 2) == "-0")
+    expect(ton(5000000, 2) == "0" && ton(10000000, 2) == "0.01")
+    expect(ton(999999999, 2) == "0.99" && ton(1234567000000000, 2) == "1,234,567")
+    expect(ton(-1234567890123, 2) == "-1,234.56")
+    expect(ton(0, 4) == "0" && ton(1000000000, 4) == "1")
+    expect(ton(500000000, 4) == "0.5" && ton(250000000, 4) == "0.25")
+    expect(ton(1234500000, 4) == "1.2345" && ton(1234590000, 4) == "1.2345")
+    expect(ton(90000, 4) == "0" && ton(1234567890123, 4) == "1,234.5678")
+    expect(ton((12345678 * 1000000000 + 901234567), 4) == "12,345,678.9012" && ton(-500000000, 4) == "-0.5")
+    expect(ton(-2500000000, 4) == "-2.5" && ton(-1234500000000, 4) == "-1,234.5")
+    expect(ton(-1234567000, 4) == "-1.2345")
+    expect(ton("1234567890123", 9) == "1,234.567890123")
+}
+
+test "Stars show cents only when they have some, and the biggest balance stays exact" {
+    expect(stars(0, 0) == "0")
+    expect(stars(100, 0) == "100")
+    expect(stars(-25, 0) == "-25")
+    expect(stars(0, 500000000) == "0.50")
+    expect(stars(0, -500000000) == "-0.50")
+    expect(stars(1, 250000000) == "1.25")
+    expect(stars(10, 999000000) == "11.00")
+    expect(stars(10, 5000000) == "10.01")
+    expect(stars(10, 1000000) == "10.00")
+    expect(stars(1000000000, 0) == "1,000,000,000")
+    expect(stars(123456, 780000000) == "123,456.78")
+    expect(stars(5, 125000000) == "5.12")
+    expect(stars(12, 999999999) == "13.00")
+    expect(stars(-50, 0) == "-50")
+    expect(stars(parseInt("9007199254740993"), 0) == "9,007,199,254,740,993")
+    expect(stars(12500.0, 0) == "12,500")
+    expect(stars(-120.5, 0) == "-120.50")
+}
+
+test "Every amount is written as the region writes a number, and a field gets the plain digits" {
+    expect(decimalSeparator() == substring(formatNumber(1.5), 1, 2))
+    expect(ton(12345670000000, 2) == formatNumber(12345.67))
+    expect(stars(12500, 0) == formatNumber(12500))
+    expect(stars(12345, 670000000) == formatNumber(12345.67))
+    expect(plain(ton(1234567890123, 2)) == "1234.56")
+    expect(plain(ton(1000000000000, 2)) == "1000")
+    expect(plain(stars(1234567, 890000000)) == "1234567.89")
+    expect(plain(stars(-12500, 0)) == "-12500")
+    expect(plain("") == "")
+}
+
+test "A field keeps the digits, the first separator as a point and the decimals it has room for" {
+    expect(typedGrams("12,3456", 2) == "12.34")
+    expect(typedGrams("12,3456", 9) == "12.3456")
+    expect(typedGrams("a1b2.3.4,5", 2) == "12.34")
+    expect(typedGrams(".5", 2) == ".5")
+    expect(typedGrams("1.", 2) == "1.")
+    expect(typedGrams("７7", 2) == "77")
+    expect(typedGrams("", 2) == "")
+}
+
+test "An amount of GRAM is grouped and cut to the asked digits" {
+    expect(gramAmount("1234567890123", ".", ",", 2) == "1,234.56")
+    expect(gramAmount("-1234567890123", ",", " ", 1) == "-1 234,5")
+    expect(gramAmount("5000000000", ".", ",", 2) == "5")
+    expect(gramAmount(1200000000, ".", ",", 9) == "1.2")
+}
+
+test "An amount that would read as zero keeps all its digits" {
+    expect(gramAmount("1", ".", ",", 2) == "0.000000001")
+    expect(gramAmount("1000000", ".", ",", 2) == "0.001")
+    expect(gramAmount("1000000001", ".", ",", 2) == "1")
+    expect(gramAmount("0", ".", ",", 2) == "0")
+}
+
+test "Digits of every script become 0-9 and everything else stays" {
+    expect(latinDigits("١٢٣ ۴۵ ६७ ৮৯ ０") == "123 45 67 89 0")
+    expect(latinDigits("+49 (1) a.b,²") == "+49 (1) a.b,²")
+    expect(latinDigits("") == "")
+    expect(typedGrams("۱۲,۵۶۷ TON", 2) == "12.56")
+}

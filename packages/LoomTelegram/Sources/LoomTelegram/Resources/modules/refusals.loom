@@ -1,0 +1,11 @@
+let sentences = [
+    "invalidCode": "TwoStepAuth.RecoveryCodeInvalid",
+    "expired": "PHONE_CODE_EXPIRED", "codeExpired": "PHONE_CODE_EXPIRED",
+    "invalidPassword": "TwoStepAuth.InvalidPasswordError", "wrong": "TwoStepAuth.InvalidPasswordError",
+    "limitExceeded": "Login.FloodWait", "phoneLimitExceeded": "Login.FloodWait", "flood": "Login.FloodWait",
+    "timeout": "Email.NetworkError",
+    "invalidEmail": "Email.InvalidEmailError",
+    "invalidEmailAddress": "Email.EmailNotAllowedError", "emailNotAllowed": "Email.EmailNotAllowedError"
+]
+
+export func refusal(reason) = (reason ?? "") == "" ? "" : l10n(sentences[reason] ?? "UnknownError")

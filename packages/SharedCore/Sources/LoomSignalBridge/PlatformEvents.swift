@@ -59,7 +59,10 @@ public extension LoomView {
         #if os(macOS) && !LOOM_PORTABLE
         event.native().map { scrollWheel(with: $0, scrolling: scroll) }
         #else
-        event.loomEvent.map { scrollWheel(with: $0) }
+        let shown = rect(of: scroll).intersection(bounds)
+        guard let event = event.loomEvent, shouldScroll?(event) != false, !shown.isEmpty else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        if surface.scroll(event, at: shown.contains(point) ? point : CGPoint(x: shown.midX, y: shown.midY)) { updateIfPending() }
         #endif
     }
     @_disfavoredOverload static func keyName(_ event: PlatformInputEvent) -> String? { event.keyPress.flatMap { LoomKeyNames.navigation($0) } }

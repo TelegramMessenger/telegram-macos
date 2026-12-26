@@ -625,7 +625,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private func startThinkingWords() {
         thinkingWord = 0
         thinkingTimer?.invalidate()
-        let timer = Foundation.Timer(timeInterval: 3.2, repeats: true) { [weak self] _ in
+        let timer = PlatformTimer.runLoop(after: 3.2, repeats: true) { [weak self] _ in
             guard let self else { return }
             let count = AIAssistantChatContents.thinkingWords.count
             self.thinkingWord = (self.thinkingWord + 1 + Int.random(in: 0 ..< count - 1)) % count
@@ -4717,7 +4717,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         loopPoll?.invalidate()
         loopPoll = nil
         guard active else { return }
-        let timer = Foundation.Timer(timeInterval: AIAssistantChatContents.loopPollInterval, repeats: false) { [weak self] _ in self?.refreshLoops() }
+        let timer = PlatformTimer.runLoop(after: AIAssistantChatContents.loopPollInterval, repeats: false) { [weak self] _ in self?.refreshLoops() }
         RunLoop.main.add(timer, forMode: .common)
         loopPoll = timer
     }

@@ -1,4 +1,0 @@
-component GalleryControlButton(icon, id, label, enabled = true) {
-    ImageButton(image: "icon.gallery\(icon)Dim", width: 60, height: 60, enabled: enabled, hoverImage: "icon.gallery\(icon)", highlightImage: "icon.gallery\(icon)")
-        .accessibility(l10n(label), role: "button").id(id)
-}

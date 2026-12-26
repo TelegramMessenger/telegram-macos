@@ -1,3 +1,0 @@
-component OnchainOfferLimitError(minText, maxText) {
-    Footer(text: l10n("StarGift.OnchainOffer.OfferAmountLimits", minText, maxText), bold: false).color(.red).id("help")
-}

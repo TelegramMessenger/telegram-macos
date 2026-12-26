@@ -54,8 +54,7 @@ enum UITestBootstrap {
         }
         #endif
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { stubImage(String(describing: $0)) }, icons: { generateIcons(from: $0, bubbled: $1) },
-            setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
+            image: { stubImage(String(describing: $0)) }, liteMode: { .standart }))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), window: nil, animated: false)
     }()
 

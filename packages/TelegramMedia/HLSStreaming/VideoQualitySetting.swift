@@ -1,4 +1,4 @@
-import Foundation
+import Foundation; import PlatformServices
 import InAppSettings
 
 private let kVideoQuality = "kVideoQuality"
@@ -29,12 +29,11 @@ extension UniversalVideoContentVideoQuality {
 extension FastSettings {
     public static var videoQuality: UniversalVideoContentVideoQuality {
         get {
-            let rawValue = UserDefaults.standard.integer(forKey: kVideoQuality)
+            let rawValue = UserDefaults.settings.integer(forKey: kVideoQuality)
             return UniversalVideoContentVideoQuality(rawValue: rawValue) ?? .auto
         }
         set {
-            UserDefaults.standard.set(newValue.rawValue, forKey: kVideoQuality)
-            UserDefaults.standard.synchronize()
+            UserDefaults.settings.set(newValue.rawValue, forKey: kVideoQuality)
         }
     }
 }

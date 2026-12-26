@@ -28,19 +28,19 @@ final class QRCodeTests: XCTestCase {
             }
             #endif
         }
-        XCTAssertNil(QRCode.image("Привет", ink: .black, paper: .white, emblem: nil, side: 256))
-        XCTAssertNil(QRCode.image("", ink: .black, paper: .white, emblem: nil, side: 256))
+        for invalid in ["Привет", ""] { XCTAssertNil(QRCode.image(invalid, ink: .black, paper: .white, emblem: nil, side: 256)) }
     }
 
     func testMatrixKeepsTheSizeAndMargin() throws {
         for (payload, level, size) in [("a", "L", 23), ("https://t.me/telegram", "M", 27), ("ton://transfer/UQAREREREREREREREREREREREREREREREREREREREREREbvW", "Q", 39)] {
             guard case let .record(code) = QRCode.matrix(payload, level: level, scale: 2), case let .list(rows)? = code["rows"] else { return XCTFail(payload) }
             let blank = Value.list([Value](repeating: .int(0), count: size))
-            XCTAssertEqual(code["size"], .int(size))
-            XCTAssertEqual(code["scale"], .double(2))
-            XCTAssertEqual(rows.count, size)
+            XCTAssertEqual([code["size"], code["scale"], .int(rows.count)], [.int(size), .double(2), .int(size)])
             XCTAssertEqual([rows.first, rows.last], [blank, blank])
             for case let .list(row) in rows { XCTAssertEqual([row.count == size, row.first == .int(0), row.last == .int(0)], [true, true, true]) }
+        }
+        for (text, expected) in [("https://t.me/+LoomSampleQR", "Q"), (String(repeating: "a", count: 1664), "M")] {
+            XCTAssertEqual(QRCode.matrix(text, level: "Q", scale: 2, fallbackToMedium: true), QRCode.matrix(text, level: expected, scale: 2))
         }
         XCTAssertEqual(QRCode.matrix("a", level: "X", scale: 2), .null)
     }

@@ -1,3 +1,0 @@
-component GiftCraftDustTile(image, side, radius) {
-    Picture(name: image).frame(width: side, height: side).cornerRadius(radius).clip()
-}

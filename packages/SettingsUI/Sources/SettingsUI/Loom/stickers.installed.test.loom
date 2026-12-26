@@ -5,6 +5,11 @@ test "reordering sends pack identifiers in displayed order" {
     expectCall("stickers.reorder", args: ["stickers", ["27", "19"]])
     handle("reorder", args: [1, 1])
     expectCall("stickers.reorder", count: 1)
+    set(packs: [["id": "19", "title": "Cats", "count": 7, "thumbnail": "", "shortName": "cats"]])
+    tap("pack-19")
+    expectCall("navigate.url", args: ["https://t.me/addstickers/cats"])
+    tap("remove-19")
+    expectCall("ui.confirm", count: 1)
 }
 
 test "the trending row counts unread sets and the quick reaction reads its built-in emoji" {
@@ -16,4 +21,21 @@ test "the trending row counts unread sets and the quick reaction reads its built
     expect(quickMedia() == "emoji:8" && quickLabel() == "")
     set(featured: nil, quick: nil)
     expect(element("trendingLoading").exists && quickLabel() == "")
+}
+
+test "a quick reaction from the picker is saved" {
+    handle("reactionPicked", args: ["👍", 42])
+    expectCall("stickers.setQuickReaction", args: [["builtin": "👍"]])
+    set(premium: true)
+    handle("reactionPicked", args: [nil, 42])
+    expectCall("stickers.setQuickReaction", args: [["custom": 42]])
+}
+
+test "a custom quick reaction without Premium offers the upgrade" {
+    set(premium: false)
+    handle("reactionPicked", args: [nil, 42])
+    expectCall("ui.toast", count: 1)
+    expectCall("stickers.setQuickReaction", count: 0)
+    handle("openPremium", args: [""])
+    expectCall("navigate.premium", args: ["infiniteReactions"], count: 1)
 }

@@ -4,9 +4,9 @@ import PlatformServices
 import XCTest
 
 final class PortalFilePanelsTests: XCTestCase {
-    private let bus = FakeBus()
+    private let bus = FilePanelBus()
     private var results: [String] = []
-    private lazy var panels = PortalFilePanels(bus: bus, deliver: { $0() })
+    private lazy var panels = PortalFilePanels(bus: bus, dialog: DesktopFileDialog(folders: []), deliver: { $0() }, mimeType: { $0 }, filenameExtension: { $0 })
 
     #if !os(Windows)
     func testPhotoSelectionImportsOrderedMediaUpToLimit() throws {
@@ -168,7 +168,7 @@ final class PortalFilePanelsTests: XCTestCase {
     }
 }
 
-private func describe<Value>(_ result: PlatformPanelResult<Value>, _ value: (Value) -> String) -> String {
+func describe<Value>(_ result: PlatformPanelResult<Value>, _ value: (Value) -> String) -> String {
     switch result {
     case let .chosen(chosen): return value(chosen)
     case .cancelled: return "cancelled"
@@ -188,7 +188,7 @@ private final class Window: PortalParentWindow {
     func close() { Array(handlers.values).forEach { $0() } }
 }
 
-private final class FakeBus: PortalBus {
+final class FilePanelBus: PortalBus {
     let uniqueName = ":1.7"
     private let lock = NSLock()
     private var responses: [UUID: (handle: String, handler: (PortalFileChooserResponse) -> Void)] = [:]

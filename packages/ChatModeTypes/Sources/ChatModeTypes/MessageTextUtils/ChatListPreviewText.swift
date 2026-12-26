@@ -1,5 +1,6 @@
 import Foundation
 import PreviewRanges
+import TelegramContext
 import TelegramCore
 import Postbox
 import LoomCore
@@ -14,7 +15,6 @@ public struct ChatListPreviewText: Equatable {
         case peer
         case emoji(fileId: Int64, text: String, file: TelegramMediaFile?)
         case icon(String)
-        case date(text: String, date: Int32, relative: Bool)
         case italic
         case mono
         case strike
@@ -22,13 +22,6 @@ public struct ChatListPreviewText: Equatable {
         var isFont: Bool {
             switch self {
             case .italic, .mono: return true
-            default: return false
-            }
-        }
-
-        var isColor: Bool {
-            switch self {
-            case .peer, .draft: return true
             default: return false
             }
         }
@@ -51,13 +44,6 @@ public struct ChatListPreviewText: Equatable {
         }
 
         var end: Int { location + length }
-
-        var spreads: Bool {
-            switch style {
-            case .emoji, .icon: return false
-            default: return true
-            }
-        }
     }
 
     public static let clown = "🤡"
@@ -100,14 +86,14 @@ public struct ChatListPreviewText: Equatable {
 
     public mutating func mark(_ range: NSRange, _ style: Style) {
         guard let clipped = NSRange(location: 0, length: length).intersection(range), clipped.length > 0 else { return }
-        if style.isFont { cut([clipped.lowerBound..<clipped.upperBound]) { $0.isFont } }
+        if style.isFont { cutFonts(in: clipped.lowerBound..<clipped.upperBound) }
         marks.append(Mark(location: clipped.location, length: clipped.length, style: style))
     }
 
-    private mutating func cut(_ ranges: [Range<Int>], where matches: (Style) -> Bool) {
+    private mutating func cutFonts(in range: Range<Int>) {
         marks = marks.flatMap { mark -> [Mark] in
-            guard matches(mark.style), let first = ranges.first, let last = ranges.last, mark.location < last.upperBound, mark.end > first.lowerBound else { return [mark] }
-            return PreviewEdits.pieces(of: mark.location..<mark.end, outside: ranges).map { Mark(location: $0.lowerBound, length: $0.count, style: mark.style) }
+            guard mark.style.isFont, mark.location < range.upperBound, mark.end > range.lowerBound else { return [mark] }
+            return PreviewEdits.pieces(of: mark.location..<mark.end, outside: [range]).map { Mark(location: $0.lowerBound, length: $0.count, style: mark.style) }
         }
     }
 
@@ -204,47 +190,6 @@ public struct ChatListPreviewText: Equatable {
         }
     }
 
-    mutating func applyDates(_ entities: [MessageTextEntity], offset: Int) {
-        let textRange = NSRange(location: 0, length: length)
-        guard textRange.length > 0 else { return }
-        var replacements: [(range: NSRange, style: Style)] = []
-        let spoilers = entities.filter { $0.type == .Spoiler }.map(\.range)
-        for entity in entities {
-            guard case let .FormattedDate(format, date) = entity.type, !entity.range.isEmpty, !spoilers.contains(where: entity.range.overlaps) else { continue }
-            let lower = entity.range.lowerBound + offset
-            let upper = entity.range.upperBound + offset
-            guard lower >= 0, upper > lower,
-                  let intersection = textRange.intersection(NSRange(location: lower, length: upper - lower)), intersection.length > 0 else { continue }
-            var relative = false
-            if case .relative = format { relative = true }
-            let formatted = formatDateTimeEntity(format: format ?? .full(timeFormat: .long, dateFormat: .long, dayOfWeek: false), date: date)
-            replacements.append((intersection, .date(text: formatted, date: date, relative: relative)))
-        }
-        guard !replacements.isEmpty else { return }
-        replacements.sort { lhs, rhs in
-            lhs.range.location != rhs.range.location ? lhs.range.location > rhs.range.location : lhs.range.length > rhs.range.length
-        }
-        let before = marks
-        var minHandledLocation = Int.max
-        var kept: [Range<Int>] = []
-        var relative: [(range: NSRange, text: String)] = []
-        var added: [Mark] = []
-        for (range, style) in replacements where range.upperBound <= minHandledLocation {
-            minHandledLocation = range.location
-            if case let .date(formatted, _, true) = style {
-                relative.append((range, formatted))
-            } else {
-                kept.append(range.location..<range.upperBound)
-                added += before.filter { $0.location <= range.location && range.location < $0.end && $0.spreads }
-                    .map { Mark(location: range.location, length: range.length, style: $0.style) }
-            }
-            added.append(Mark(location: range.location, length: range.length, style: style))
-        }
-        cut(kept.reversed()) { $0.isFont || $0.isColor }
-        marks += added
-        replace(relative)
-    }
-
     public mutating func normalizeMarkOrder() {
         let normalized = text.normalizedMarkOrder
         if normalized != text, normalized.utf16.count == length {
@@ -289,17 +234,17 @@ public struct ChatListPreviewText: Equatable {
     }
 }
 
-public func chatListPreviewText(account: Account, for message: Message?, messagesCount: Int = 1, renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isPremium: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
-    chatListPreviewText(accountPeerId: account.peerId, for: message, messagesCount: messagesCount, renderedPeer: renderedPeer, draft: draft, folder: folder, applyUserName: applyUserName, isPremium: isPremium, isReplied: isReplied, notifications: notifications, innerSubject: innerSubject)
+public func chatListPreviewText(context: any AccountContextProtocol, for message: Message?, messagesCount: Int = 1, renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isPremium: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
+    chatListPreviewText(accountPeerId: context.account.peerId, context: context, for: message, messagesCount: messagesCount, renderedPeer: renderedPeer, draft: draft, folder: folder, applyUserName: applyUserName, isPremium: isPremium, isReplied: isReplied, notifications: notifications, innerSubject: innerSubject)
 }
 
-func chatListPreviewText(accountPeerId: PeerId, for message: Message?, messagesCount: Int = 1, renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isPremium _: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
-    var preview = chatListPreviewBody(accountPeerId: accountPeerId, for: message, messagesCount: messagesCount, renderedPeer: renderedPeer, draft: draft, folder: folder, applyUserName: applyUserName, isReplied: isReplied, notifications: notifications, innerSubject: innerSubject)
+public func chatListPreviewText(accountPeerId: PeerId, context: (any AccountContextProtocol)? = nil, for message: Message?, messagesCount: Int = 1, renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isPremium _: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
+    var preview = chatListPreviewBody(accountPeerId: accountPeerId, context: context, for: message, messagesCount: messagesCount, renderedPeer: renderedPeer, draft: draft, folder: folder, applyUserName: applyUserName, isReplied: isReplied, notifications: notifications, innerSubject: innerSubject)
     preview.normalizeMarkOrder()
     return preview
 }
 
-private func chatListPreviewBody(accountPeerId: PeerId, for message: Message?, messagesCount: Int, renderedPeer: EngineRenderedPeer?, draft: EngineChatList.Draft?, folder: Bool, applyUserName: Bool, isReplied: Bool, notifications: Bool, innerSubject: EngineMessageReplyInnerSubject?) -> ChatListPreviewText {
+private func chatListPreviewBody(accountPeerId: PeerId, context: (any AccountContextProtocol)?, for message: Message?, messagesCount: Int, renderedPeer: EngineRenderedPeer?, draft: EngineChatList.Draft?, folder: Bool, applyUserName: Bool, isReplied: Bool, notifications: Bool, innerSubject: EngineMessageReplyInnerSubject?) -> ChatListPreviewText {
     if let draft, !draft.text.isEmpty {
         var result = ChatListPreviewText("\(L.chatList.draft) ", style: .draft)
         var body = ChatListPreviewText(draft.text)
@@ -331,6 +276,12 @@ private func chatListPreviewBody(accountPeerId: PeerId, for message: Message?, m
     }
 
     guard let message else { return ChatListPreviewText() }
+
+    if let reason = message.restrictedText(context?.contentSettings) {
+        var result = ChatListPreviewText(reason)
+        result.singleLine()
+        return result
+    }
 
     if message.text.isEmpty, message.media.isEmpty {
         if let rich = message.attributes.first(where: { $0 is RichTextMessageAttribute }) as? RichTextMessageAttribute {
@@ -403,7 +354,7 @@ private func chatListPreviewBody(accountPeerId: PeerId, for message: Message?, m
             result.embedEmoji(list.entities, associatedMedia: message.associatedMedia, offset: result.length - list.text.utf16.count)
         }
     } else if let action = actionMedia {
-        let service = serviceMessageText(message, accountPeerId: accountPeerId, isReplied: isReplied)
+        let service = serviceMessageText(message, accountPeerId: accountPeerId, context: context, isReplied: isReplied)
         let gramTransferText = isReplied || folder ? nil : incomingGramTransferPreviewText(message, accountPeerId: accountPeerId, includeDiamond: notifications)
         result = ChatListPreviewText(gramTransferText ?? service.0)
         result.removeBoldMarkers()
@@ -419,13 +370,6 @@ private func chatListPreviewBody(accountPeerId: PeerId, for message: Message?, m
             break
         }
         result.embedEmoji(service.1, associatedMedia: service.2)
-    } else if let media = message.anyMedia as? TelegramMediaExpiredContent {
-        switch media.data {
-        case .image: result = ChatListPreviewText(L.serviceMessage.expiredPhoto)
-        case .file: result = ChatListPreviewText(L.serviceMessage.expiredVideo)
-        case .voiceMessage: result = ChatListPreviewText(L.serviceMessage.expiredVoiceMessage)
-        case .videoMessage: result = ChatListPreviewText(L.serviceMessage.expiredVideoMessage)
-        }
     }
 
     guard !applyUserName else { return result }
@@ -440,19 +384,17 @@ private func chatListPreviewBody(accountPeerId: PeerId, for message: Message?, m
             }
         }
     }
-    var entities = effective.entities
+    var entities = effective.shownText.entities
     var hasCustomEmoji = false
     var hasStyle = false
-    var hasFormattedDate = false
     for entity in entities {
         switch entity.type {
         case .CustomEmoji: hasCustomEmoji = true
         case .Strikethrough, .Italic, .Code, .Pre: hasStyle = true
-        case .FormattedDate: hasFormattedDate = true
         default: break
         }
     }
-    if hasCustomEmoji || hasStyle || hasFormattedDate {
+    if hasCustomEmoji || hasStyle {
         let range = (result.text as NSString).range(of: justSpoiled, options: [.literal, .backwards, .anchored])
         if range.location != NSNotFound {
             if hasCustomEmoji {
@@ -461,12 +403,9 @@ private func chatListPreviewBody(accountPeerId: PeerId, for message: Message?, m
             if hasStyle {
                 result.applyStyles(entities, offset: range.location)
             }
-            if hasFormattedDate {
-                result.applyDates(entities, offset: range.location)
-            }
         }
     }
-    if messageText.isEmpty || hasFormattedDate {
+    if messageText.isEmpty {
         result.singleLine()
     }
     return result
@@ -490,8 +429,6 @@ extension ChatListPreviewText {
             case .icon:
                 guard icons else { return nil }
                 fields["kind"] = .string("icon")
-            case .date:
-                return nil
             }
             return .record(LoomRecord(fields))
         }

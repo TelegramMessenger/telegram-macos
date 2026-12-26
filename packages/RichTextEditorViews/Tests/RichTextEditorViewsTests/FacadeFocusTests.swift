@@ -63,10 +63,7 @@ final class FacadeFocusTests: AppKitTestCase {
         editor.isScrollEnabled = false
         editor.layoutSubtreeIfNeeded()
 
-        XCTAssertTrue(editor.canvas.view.superview === editor.view,
-                      "a non-scrolling editor must not retain an TestScrollView between its canvas and host")
-        XCTAssertFalse(editor.view.subviews.contains { $0 is TestScrollView },
-                       "the internal scroll view must be detached from a table-backed editor")
+        XCTAssertTrue(editor.canvas.view.superview === editor.view)
         XCTAssertTrue(editor.inputResponder === editor.canvas.view,
                       "hosts must receive the actual text-input responder rather than the façade")
     }

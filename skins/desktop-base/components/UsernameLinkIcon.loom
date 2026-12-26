@@ -1,5 +1,0 @@
-component UsernameLinkIcon(active) {
-    HStack(spacing: 0) {
-        Icon(name: active ? "theme:Icon_ExportedInvitation_Link:accentText" : "theme:Icon_ExportedInvitation_Expired:white").crossfade(0.2)
-    }.pixelCenter().frame(width: 35, height: 35).background(active ? "accent" : "surfaceDarker").cornerRadius(17.5)
-}

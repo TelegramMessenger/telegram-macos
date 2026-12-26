@@ -1,33 +1,20 @@
-import Foundation
-import PlatformServices
-
-public struct RichTextFormulaRenderResult {
-    public let image: AnyObject
-    public let size: CGSize
-    public let descent: CGFloat
-
-    public init(image: AnyObject, size: CGSize, descent: CGFloat) {
-        self.image = image
-        self.size = size
-        self.descent = descent
-    }
-}
-
-public enum RichTextFormulaRenderer {
-    public static var render: ((String, CGFloat, PlatformColor) -> RichTextFormulaRenderResult?)?
-}
+import Colors; import Foundation; import LoomUI; import PlatformServices
+import SwiftMath
+#if canImport(MacPixels)
+import MacPixels
+#endif
 
 @available(macOS 12, *)
 final class FormulaTextAttachment: PlatformTextAttachment {
-    private let rendered: RichTextFormulaRenderResult
-    var attachmentImage: AnyObject? { rendered.image }
+    let attachmentImage: AnyObject?
+    private let bounds: CGRect
 
     init?(latex: String, fontSize: CGFloat, color: PlatformColor) {
-        guard !latex.isEmpty, let rendered = RichTextFormulaRenderer.render?(latex, fontSize, color) else { return nil }
-        self.rendered = rendered
+        guard !latex.isEmpty, let formula = MTMathRenderer.render(latex: latex, fontSize: fontSize, mode: .text),
+              let pixels = formula.drawing.raster(scale: System.backingScale, color: color.sRGB)?.cgImage else { return nil }
+        attachmentImage = LoomImage(pixels, size: formula.size).attachmentPicture
+        bounds = CGRect(origin: CGPoint(x: 0, y: -formula.descent), size: formula.size)
     }
 
-    func attachmentBounds(for _: [NSAttributedString.Key: Any]) -> CGRect {
-        CGRect(x: 0, y: -rendered.descent, width: rendered.size.width, height: rendered.size.height)
-    }
+    func attachmentBounds(for _: [NSAttributedString.Key: Any]) -> CGRect { bounds }
 }

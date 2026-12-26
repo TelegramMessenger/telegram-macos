@@ -1,7 +1,8 @@
+import ChatModeTypes
 import Colors
 import Foundation
 import InlineStickerLayer
-import FeatureNavigation
+import HiddenChats
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -10,6 +11,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils; import PlatformServices
 
@@ -80,7 +82,7 @@ extension GiftAlbumAssets {
     public func attach(_ screen: LoomScreenController) { screen.isEmbeddedPage = true }
 }
 
-public final class GiftAlbumAssets: LoomBoundLibrary {
+public final class GiftAlbumAssets: LoomBoundLibrary, LoomGiftAlbumHost {
     public typealias Gift = ProfileGiftsContext.State.StarGift
     private let context: any AccountContextProtocol
     public let peerId: PeerId
@@ -135,7 +137,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary {
         return ["linkPrefix": .string(context.meUrlPrefix), "inProfile": .bool(embedded), "liquidGlass": .bool(Platform.current.glass.enabled),
                 "profileCardColor": surface.map { LoomColorComponents.rgbaRecord(PlatformColor($0).sRGB) } ?? .null,
                 "profileLabelColor": label.map { LoomColorComponents.rgbaRecord(PlatformColor($0).sRGB) } ?? .null,
-                "accentColor": LoomColorComponents.rgbaRecord(theme.colors.accent.sRGB),
+                "cardInk": LoomColorComponents.rgbaRecord((surface.map { PlatformColor($0) } ?? theme.colors.accent).readableInk),
                 "themeTextColor": LoomColorComponents.rgbaRecord(theme.colors.text.sRGB)]
     }
 
@@ -169,7 +171,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary {
 
     public func openGift(_ option: Gift, _ giftKey: String, _ toPeer: EnginePeer, _ folder: ProfileGiftsContext, _ call: LoomCall) {
         guard !hasPresentedGiftModal else { return }
-        let hiddenChats = FeatureHiddenChatsHooks.context(for: context.account).current
+        let hiddenChats = HiddenChatsContext.context(for: context.account).current
         let fromPeer = option.fromPeer.flatMap { hiddenChats.allowsActivity(from: $0.id) ? $0 : nil }
         let view = call.origin as? LoomView
         let elementId = "gift." + giftKey

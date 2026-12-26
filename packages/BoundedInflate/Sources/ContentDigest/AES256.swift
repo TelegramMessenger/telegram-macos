@@ -2,32 +2,49 @@
 import CommonCrypto
 #endif
 
-@inline(__always)
-private func transposeBits64(_ value: UInt64) -> UInt64 {
-    var lanes = value
-    var swapped = (lanes ^ (lanes &>> 7)) & 0x00aa_00aa_00aa_00aa
-    lanes ^= swapped ^ (swapped &<< 7)
-    swapped = (lanes ^ (lanes &>> 14)) & 0x0000_cccc_0000_cccc
-    lanes ^= swapped ^ (swapped &<< 14)
-    swapped = (lanes ^ (lanes &>> 28)) & 0x0000_0000_f0f0_f0f0
-    return lanes ^ swapped ^ (swapped &<< 28)
+protocol BitSlicedLanes {
+    static var zero: Self { get }
+    static func ^ (lhs: Self, rhs: Self) -> Self
+    static func ^= (lhs: inout Self, rhs: Self)
+    static func & (lhs: Self, rhs: Self) -> Self
+    static func | (lhs: Self, rhs: Self) -> Self
+    static prefix func ~ (value: Self) -> Self
+    func masked(_ bits: UInt64) -> Self
+    func shiftedLeft(_ bits: UInt64) -> Self
+    func shiftedRight(_ bits: UInt64) -> Self
 }
 
-struct BitSlicedSingle {
-    var plane0, plane1, plane2, plane3, plane4, plane5, plane6, plane7: UInt64
-
-    init() {
-        (plane0, plane1, plane2, plane3) = (0, 0, 0, 0)
-        (plane4, plane5, plane6, plane7) = (0, 0, 0, 0)
+extension BitSlicedLanes {
+    @inline(__always)
+    func transposedBits() -> Self {
+        var lanes = self
+        var swapped = (lanes ^ lanes.shiftedRight(7)).masked(0x00aa_00aa_00aa_00aa)
+        lanes ^= swapped ^ swapped.shiftedLeft(7)
+        swapped = (lanes ^ lanes.shiftedRight(14)).masked(0x0000_cccc_0000_cccc)
+        lanes ^= swapped ^ swapped.shiftedLeft(14)
+        swapped = (lanes ^ lanes.shiftedRight(28)).masked(0x0000_0000_f0f0_f0f0)
+        return lanes ^ swapped ^ swapped.shiftedLeft(28)
     }
+}
 
-    init(_ p0: UInt64, _ p1: UInt64, _ p2: UInt64, _ p3: UInt64, _ p4: UInt64, _ p5: UInt64, _ p6: UInt64, _ p7: UInt64) {
-        (plane0, plane1, plane2, plane3) = (p0, p1, p2, p3)
-        (plane4, plane5, plane6, plane7) = (p4, p5, p6, p7)
-    }
+extension UInt64: BitSlicedLanes {
+    @inline(__always) func masked(_ bits: UInt64) -> UInt64 { self & bits }
+    @inline(__always) func shiftedLeft(_ bits: UInt64) -> UInt64 { self &<< bits }
+    @inline(__always) func shiftedRight(_ bits: UInt64) -> UInt64 { self &>> bits }
+}
 
+extension SIMD4: BitSlicedLanes where Scalar == UInt64 {
+    @inline(__always) func masked(_ bits: UInt64) -> SIMD4<UInt64> { self & bits }
+    @inline(__always) func shiftedLeft(_ bits: UInt64) -> SIMD4<UInt64> { self &<< bits }
+    @inline(__always) func shiftedRight(_ bits: UInt64) -> SIMD4<UInt64> { self &>> bits }
+}
+
+typealias BitSlicedSingle = BitSlicedState<UInt64>
+typealias BitSlicedBlocks = BitSlicedState<SIMD4<UInt64>>
+
+extension BitSlicedState where Lanes == UInt64 {
     init(firstWord: UInt64) {
-        let a = transposeBits64(firstWord)
+        let a = firstWord.transposedBits()
         plane0 = a & 0xff
         plane1 = (a &>> 8) & 0xff
         plane2 = (a &>> 16) & 0xff
@@ -40,8 +57,8 @@ struct BitSlicedSingle {
 
     @inline(__always)
     init(singleBlock first: UInt64, _ second: UInt64) {
-        let a = transposeBits64(first)
-        let b = transposeBits64(second)
+        let a = first.transposedBits()
+        let b = second.transposedBits()
         plane0 = (a & 0xff) | ((b & 0xff) &<< 8)
         plane1 = ((a &>> 8) & 0xff) | (((b &>> 8) & 0xff) &<< 8)
         plane2 = ((a &>> 16) & 0xff) | (((b &>> 16) & 0xff) &<< 8)
@@ -52,41 +69,43 @@ struct BitSlicedSingle {
         plane7 = (a &>> 56) | ((b &>> 56) &<< 8)
     }
 
+    @inline(__always)
+    private func unpackWord(shift: UInt64) -> UInt64 {
+        (((plane0 &>> shift) & 0xff)
+            | (((plane1 &>> shift) & 0xff) &<< 8)
+            | (((plane2 &>> shift) & 0xff) &<< 16)
+            | (((plane3 &>> shift) & 0xff) &<< 24)
+            | (((plane4 &>> shift) & 0xff) &<< 32)
+            | (((plane5 &>> shift) & 0xff) &<< 40)
+            | (((plane6 &>> shift) & 0xff) &<< 48)
+            | (((plane7 &>> shift) & 0xff) &<< 56)).transposedBits()
+    }
+
     var firstWord: UInt64 {
-        let a = (plane0 & 0xff)
-            | ((plane1 & 0xff) &<< 8)
-            | ((plane2 & 0xff) &<< 16)
-            | ((plane3 & 0xff) &<< 24)
-            | ((plane4 & 0xff) &<< 32)
-            | ((plane5 & 0xff) &<< 40)
-            | ((plane6 & 0xff) &<< 48)
-            | ((plane7 & 0xff) &<< 56)
-        return transposeBits64(a)
+        unpackWord(shift: 0)
     }
 
     @inline(__always)
     func finishSingleBlock() -> (UInt64, UInt64) {
-        let a = (plane0 & 0xff)
-            | ((plane1 & 0xff) &<< 8)
-            | ((plane2 & 0xff) &<< 16)
-            | ((plane3 & 0xff) &<< 24)
-            | ((plane4 & 0xff) &<< 32)
-            | ((plane5 & 0xff) &<< 40)
-            | ((plane6 & 0xff) &<< 48)
-            | ((plane7 & 0xff) &<< 56)
-        let b = ((plane0 &>> 8) & 0xff)
-            | (((plane1 &>> 8) & 0xff) &<< 8)
-            | (((plane2 &>> 8) & 0xff) &<< 16)
-            | (((plane3 &>> 8) & 0xff) &<< 24)
-            | (((plane4 &>> 8) & 0xff) &<< 32)
-            | (((plane5 &>> 8) & 0xff) &<< 40)
-            | (((plane6 &>> 8) & 0xff) &<< 48)
-            | (((plane7 &>> 8) & 0xff) &<< 56)
-        return (transposeBits64(a), transposeBits64(b))
+        (unpackWord(shift: 0), unpackWord(shift: 8))
+    }
+}
+
+struct BitSlicedState<Lanes: BitSlicedLanes> {
+    var plane0, plane1, plane2, plane3, plane4, plane5, plane6, plane7: Lanes
+
+    init() {
+        (plane0, plane1, plane2, plane3) = (.zero, .zero, .zero, .zero)
+        (plane4, plane5, plane6, plane7) = (.zero, .zero, .zero, .zero)
+    }
+
+    init(_ p0: Lanes, _ p1: Lanes, _ p2: Lanes, _ p3: Lanes, _ p4: Lanes, _ p5: Lanes, _ p6: Lanes, _ p7: Lanes) {
+        (plane0, plane1, plane2, plane3) = (p0, p1, p2, p3)
+        (plane4, plane5, plane6, plane7) = (p4, p5, p6, p7)
     }
 
     @inline(__always)
-    static func ^= (left: inout BitSlicedSingle, right: BitSlicedSingle) {
+    static func ^= (left: inout BitSlicedState, right: BitSlicedState) {
         left.plane0 ^= right.plane0
         left.plane1 ^= right.plane1
         left.plane2 ^= right.plane2
@@ -99,78 +118,79 @@ struct BitSlicedSingle {
 
     @inline(__always)
     mutating func shiftRows() {
-        @inline(__always) func shift(_ lanes: UInt64) -> UInt64 {
-            let odd = (lanes ^ (lanes &>> 4)) & 0x0a0a
-            let halfway = lanes ^ odd ^ (odd &<< 4)
-            let swapped = (halfway ^ (halfway &>> 8)) & 0x006c
-            return halfway ^ swapped ^ (swapped &<< 8)
+        @inline(__always) func shifted(_ lanes: Lanes) -> Lanes {
+            let odd = (lanes ^ lanes.shiftedRight(4)).masked(0x0a0a_0a0a_0a0a_0a0a)
+            let halfway = lanes ^ odd ^ odd.shiftedLeft(4)
+            let swapped = (halfway ^ halfway.shiftedRight(8)).masked(0x006c_006c_006c_006c)
+            return halfway ^ swapped ^ swapped.shiftedLeft(8)
         }
-        plane0 = shift(plane0)
-        plane1 = shift(plane1)
-        plane2 = shift(plane2)
-        plane3 = shift(plane3)
-        plane4 = shift(plane4)
-        plane5 = shift(plane5)
-        plane6 = shift(plane6)
-        plane7 = shift(plane7)
+        plane0 = shifted(plane0)
+        plane1 = shifted(plane1)
+        plane2 = shifted(plane2)
+        plane3 = shifted(plane3)
+        plane4 = shifted(plane4)
+        plane5 = shifted(plane5)
+        plane6 = shifted(plane6)
+        plane7 = shifted(plane7)
     }
 
     @inline(__always)
     mutating func mixColumns() {
-        @inline(__always) func pair(_ lanes: UInt64) -> (sum: UInt64, rest: UInt64) {
-            let last = (lanes & 0x1111) &<< 3
-            let next = ((lanes &>> 1) & 0x7777) | last
-            let sum = lanes ^ next
-            let lower = (sum & 0x3333) &<< 2
-            let opposite = ((sum &>> 2) & 0x3333) | lower
-            return (sum, next ^ opposite)
-        }
-        let c0 = pair(plane0), c1 = pair(plane1), c2 = pair(plane2), c3 = pair(plane3)
-        let c4 = pair(plane4), c5 = pair(plane5), c6 = pair(plane6), c7 = pair(plane7)
-        let high = c7.sum
-        plane0 = c0.rest ^ high
-        plane1 = c1.rest ^ c0.sum ^ high
-        plane2 = c2.rest ^ c1.sum
-        plane3 = c3.rest ^ c2.sum ^ high
-        plane4 = c4.rest ^ c3.sum ^ high
-        plane5 = c5.rest ^ c4.sum
-        plane6 = c6.rest ^ c5.sum
-        plane7 = c7.rest ^ c6.sum
+        self = BitSlicedState(ColumnSums(self))
     }
 
-    @inline(never)
+    private struct ColumnSums {
+        typealias Pair = (sum: Lanes, rest: Lanes)
+
+        let plane0, plane1, plane2, plane3, plane4, plane5, plane6, plane7: Pair
+
+        @inline(__always)
+        init(_ blocks: BitSlicedState) {
+            @inline(__always) func pair(_ lanes: Lanes) -> Pair {
+                let last = lanes.masked(0x1111_1111_1111_1111).shiftedLeft(3)
+                let next = lanes.shiftedRight(1).masked(0x7777_7777_7777_7777) | last
+                let sum = lanes ^ next
+                let lower = sum.masked(0x3333_3333_3333_3333).shiftedLeft(2)
+                let opposite = sum.shiftedRight(2).masked(0x3333_3333_3333_3333) | lower
+                return (sum, next ^ opposite)
+            }
+            plane0 = pair(blocks.plane0)
+            plane1 = pair(blocks.plane1)
+            plane2 = pair(blocks.plane2)
+            plane3 = pair(blocks.plane3)
+            plane4 = pair(blocks.plane4)
+            plane5 = pair(blocks.plane5)
+            plane6 = pair(blocks.plane6)
+            plane7 = pair(blocks.plane7)
+        }
+    }
+
+    @inline(__always)
+    private init(_ columns: ColumnSums) {
+        let high = columns.plane7.sum
+        plane0 = columns.plane0.rest ^ high
+        plane1 = columns.plane1.rest ^ columns.plane0.sum ^ high
+        plane2 = columns.plane2.rest ^ columns.plane1.sum
+        plane3 = columns.plane3.rest ^ columns.plane2.sum ^ high
+        plane4 = columns.plane4.rest ^ columns.plane3.sum ^ high
+        plane5 = columns.plane5.rest ^ columns.plane4.sum
+        plane6 = columns.plane6.rest ^ columns.plane5.sum
+        plane7 = columns.plane7.rest ^ columns.plane6.sum
+    }
+
     mutating func substituteBytes() {
-        let x0 = plane7, x1 = plane6, x2 = plane5, x3 = plane4
-        let x4 = plane3, x5 = plane2, x6 = plane1, x7 = plane0
-        let y14 = x3 ^ x5, y13 = x0 ^ x6, y9 = x0 ^ x3, y8 = x0 ^ x5
-        let t0 = x1 ^ x2, y1 = t0 ^ x7, y4 = y1 ^ x3, y12 = y13 ^ y14
-        let y2 = y1 ^ x0, y5 = y1 ^ x6, y3 = y5 ^ y8
-        let t1 = x4 ^ y12, y15 = t1 ^ x5, y20 = t1 ^ x1
-        let y6 = y15 ^ x7, y10 = y15 ^ t0, y11 = y20 ^ y9
-        let y7 = x7 ^ y11, y17 = y10 ^ y11, y19 = y10 ^ y8
-        let y16 = t0 ^ y11, y21 = y13 ^ y16, y18 = x0 ^ y16
+        let inputs = SubstitutionInputs(self)
+        self = BitSlicedState(inputs, inverted: SubstitutionInverse(inputs))
+    }
 
-        let t2 = y12 & y15, t7 = y13 & y16, t12 = y9 & y11
-        let t4 = (y3 & y6) ^ t2, t6 = (y4 & x7) ^ t2
-        let t9 = (y5 & y1) ^ t7, t11 = (y2 & y7) ^ t7
-        let t14 = (y14 & y17) ^ t12, t16 = (y8 & y10) ^ t12
-        let t21 = t4 ^ t14 ^ y20, t22 = t6 ^ t16 ^ y19
-        let t23 = t9 ^ t14 ^ y21, t24 = t11 ^ t16 ^ y18
-        let t25 = t21 ^ t22, t26 = t21 & t23, t27 = t24 ^ t26
-        let t29 = (t25 & t27) ^ t22
-        let t33 = ((t22 ^ t26) & (t23 ^ t24)) ^ t24
-        let t36 = t24 & (t27 ^ t33)
-        let t37 = t36 ^ t23 ^ t33
-        let t40 = t25 ^ (t29 & (t27 ^ t36))
-        let t41 = t40 ^ t37, t42 = t29 ^ t33, t43 = t29 ^ t40
-        let t44 = t33 ^ t37, t45 = t42 ^ t41
+    private init(_ y: SubstitutionInputs, inverted t: SubstitutionInverse) {
+        let z0 = t.t44 & y.y15, z1 = t.t37 & y.y6, z2 = t.t33 & y.x7
+        let z3 = t.t43 & y.y16, z4 = t.t40 & y.y1, z5 = t.t29 & y.y7
+        let z6 = t.t42 & y.y11, z7 = t.t45 & y.y17, z8 = t.t41 & y.y10
+        let z9 = t.t44 & y.y12, z10 = t.t37 & y.y3, z11 = t.t33 & y.y4
+        let z12 = t.t43 & y.y13, z13 = t.t40 & y.y5, z14 = t.t29 & y.y2
+        let z15 = t.t42 & y.y9, z16 = t.t45 & y.y14, z17 = t.t41 & y.y8
 
-        let z0 = t44 & y15, z1 = t37 & y6, z2 = t33 & x7
-        let z3 = t43 & y16, z4 = t40 & y1, z5 = t29 & y7
-        let z6 = t42 & y11, z7 = t45 & y17, z8 = t41 & y10
-        let z9 = t44 & y12, z10 = t37 & y3, z11 = t33 & y4
-        let z12 = t43 & y13, z13 = t40 & y5, z14 = t29 & y2
-        let z15 = t42 & y9, z16 = t45 & y14, z17 = t41 & y8
         let t46 = z15 ^ z16, t48 = z5 ^ z13, t53 = z0 ^ z3
         let t57 = z2 ^ z12 ^ t53, t58 = z4 ^ t46, t59 = z3 ^ z6 ^ z7
         let t62 = z7 ^ z8 ^ t58, t63 = z9 ^ z10 ^ t58, t64 = z4 ^ t59
@@ -186,24 +206,74 @@ struct BitSlicedSingle {
         plane1 = z12 ^ t48 ^ ~t62
         plane0 = t48 ^ ~(t46 ^ t57)
     }
-}
 
-struct BitSlicedBlocks {
-    typealias Lanes = SIMD4<UInt64>
+    private struct SubstitutionInputs {
+        let x7, y1, y2, y3, y4, y5, y6, y7, y8, y9, y10, y11, y12, y13, y14, y15, y16, y17, y18, y19, y20, y21: Lanes
 
-    static let byteCount = 256
-    static let wordCount = byteCount / 8
-
-    private var plane0, plane1, plane2, plane3, plane4, plane5, plane6, plane7: Lanes
-
-    init() {
-        (plane0, plane1, plane2, plane3) = (.zero, .zero, .zero, .zero)
-        (plane4, plane5, plane6, plane7) = (.zero, .zero, .zero, .zero)
+        init(_ blocks: BitSlicedState) {
+            let x0 = blocks.plane7, x1 = blocks.plane6, x2 = blocks.plane5, x3 = blocks.plane4
+            let x4 = blocks.plane3, x5 = blocks.plane2, x6 = blocks.plane1, x7 = blocks.plane0
+            self.x7 = x7
+            y14 = x3 ^ x5
+            y13 = x0 ^ x6
+            y9 = x0 ^ x3
+            y8 = x0 ^ x5
+            let t0 = x1 ^ x2
+            y1 = t0 ^ x7
+            y4 = y1 ^ x3
+            y12 = y13 ^ y14
+            y2 = y1 ^ x0
+            y5 = y1 ^ x6
+            y3 = y5 ^ y8
+            let t1 = x4 ^ y12
+            y15 = t1 ^ x5
+            y20 = t1 ^ x1
+            y6 = y15 ^ x7
+            y10 = y15 ^ t0
+            y11 = y20 ^ y9
+            y7 = x7 ^ y11
+            y17 = y10 ^ y11
+            y19 = y10 ^ y8
+            y16 = t0 ^ y11
+            y21 = y13 ^ y16
+            y18 = x0 ^ y16
+        }
     }
 
+    private struct SubstitutionInverse {
+        let t29, t33, t37, t40, t41, t42, t43, t44, t45: Lanes
+
+        init(_ y: SubstitutionInputs) {
+            let t2 = y.y12 & y.y15, t7 = y.y13 & y.y16, t12 = y.y9 & y.y11
+            let t4 = (y.y3 & y.y6) ^ t2, t6 = (y.y4 & y.x7) ^ t2
+            let t9 = (y.y5 & y.y1) ^ t7, t11 = (y.y2 & y.y7) ^ t7
+            let t14 = (y.y14 & y.y17) ^ t12, t16 = (y.y8 & y.y10) ^ t12
+            let t21 = t4 ^ t14 ^ y.y20, t22 = t6 ^ t16 ^ y.y19
+            let t23 = t9 ^ t14 ^ y.y21, t24 = t11 ^ t16 ^ y.y18
+
+            let t25 = t21 ^ t22, t26 = t21 & t23
+            let t27 = t24 ^ t26
+            t29 = (t25 & t27) ^ t22
+            t33 = ((t22 ^ t26) & (t23 ^ t24)) ^ t24
+            let t36 = t24 & (t27 ^ t33)
+            t37 = t36 ^ t23 ^ t33
+            t40 = t25 ^ (t29 & (t27 ^ t36))
+            t41 = t40 ^ t37
+            t42 = t29 ^ t33
+            t43 = t29 ^ t40
+            t44 = t33 ^ t37
+            t45 = t42 ^ t41
+        }
+    }
+}
+
+extension BitSlicedState where Lanes == SIMD4<UInt64> {
+    static var byteCount: Int { 256 }
+    static var wordCount: Int { byteCount / 8 }
+
     init(repeating first: UInt64, _ second: UInt64) {
-        let tf = Lanes(repeating: transposeBits64(first))
-        let ts = Lanes(repeating: transposeBits64(second))
+        let tf = Lanes(repeating: first.transposedBits())
+        let ts = Lanes(repeating: second.transposedBits())
         (plane0, plane2, plane4, plane6) = (tf, tf, tf, tf)
         (plane1, plane3, plane5, plane7) = (ts, ts, ts, ts)
         transposeBytes()
@@ -216,10 +286,10 @@ struct BitSlicedBlocks {
         }
         (plane0, plane2, plane4, plane6) = (head, head, head, head)
         (plane1, plane3, plane5, plane7) = (
-            Self.transposeBits(tailPlane(0)),
-            Self.transposeBits(tailPlane(1)),
-            Self.transposeBits(tailPlane(2)),
-            Self.transposeBits(tailPlane(3))
+            tailPlane(0).transposedBits(),
+            tailPlane(1).transposedBits(),
+            tailPlane(2).transposedBits(),
+            tailPlane(3).transposedBits()
         )
         transposeBytes()
     }
@@ -279,37 +349,15 @@ struct BitSlicedBlocks {
         }
     }
 
-    @inline(never)
-    static func ^= (left: inout BitSlicedBlocks, right: BitSlicedBlocks) {
-        left.plane0 ^= right.plane0
-        left.plane1 ^= right.plane1
-        left.plane2 ^= right.plane2
-        left.plane3 ^= right.plane3
-        left.plane4 ^= right.plane4
-        left.plane5 ^= right.plane5
-        left.plane6 ^= right.plane6
-        left.plane7 ^= right.plane7
-    }
-
-    private static func transposeBits(_ lanes: Lanes) -> Lanes {
-        var lanes = lanes
-        var swapped = (lanes ^ (lanes &>> 7)) & 0x00aa_00aa_00aa_00aa
-        lanes ^= swapped ^ (swapped &<< 7)
-        swapped = (lanes ^ (lanes &>> 14)) & 0x0000_cccc_0000_cccc
-        lanes ^= swapped ^ (swapped &<< 14)
-        swapped = (lanes ^ (lanes &>> 28)) & 0x0000_0000_f0f0_f0f0
-        return lanes ^ swapped ^ (swapped &<< 28)
-    }
-
     private mutating func transposeBits() {
-        plane0 = Self.transposeBits(plane0)
-        plane1 = Self.transposeBits(plane1)
-        plane2 = Self.transposeBits(plane2)
-        plane3 = Self.transposeBits(plane3)
-        plane4 = Self.transposeBits(plane4)
-        plane5 = Self.transposeBits(plane5)
-        plane6 = Self.transposeBits(plane6)
-        plane7 = Self.transposeBits(plane7)
+        plane0 = plane0.transposedBits()
+        plane1 = plane1.transposedBits()
+        plane2 = plane2.transposedBits()
+        plane3 = plane3.transposedBits()
+        plane4 = plane4.transposedBits()
+        plane5 = plane5.transposedBits()
+        plane6 = plane6.transposedBits()
+        plane7 = plane7.transposedBits()
     }
 
     private mutating func transposeBytes() {
@@ -333,24 +381,6 @@ struct BitSlicedBlocks {
     }
 
     @inline(never)
-    mutating func shiftRows() {
-        @inline(__always) func shifted(_ lanes: Lanes) -> Lanes {
-            let odd = (lanes ^ (lanes &>> 4)) & 0x0a0a_0a0a_0a0a_0a0a
-            let halfway = lanes ^ odd ^ (odd &<< 4)
-            let swapped = (halfway ^ (halfway &>> 8)) & 0x006c_006c_006c_006c
-            return halfway ^ swapped ^ (swapped &<< 8)
-        }
-        plane0 = shifted(plane0)
-        plane1 = shifted(plane1)
-        plane2 = shifted(plane2)
-        plane3 = shifted(plane3)
-        plane4 = shifted(plane4)
-        plane5 = shifted(plane5)
-        plane6 = shifted(plane6)
-        plane7 = shifted(plane7)
-    }
-
-    @inline(never)
     mutating func invertShiftRows() {
         @inline(__always) func shifted(_ lanes: Lanes) -> Lanes {
             let swapped = (lanes ^ (lanes &>> 8)) & 0x006c_006c_006c_006c
@@ -366,10 +396,6 @@ struct BitSlicedBlocks {
         plane5 = shifted(plane5)
         plane6 = shifted(plane6)
         plane7 = shifted(plane7)
-    }
-
-    mutating func mixColumns() {
-        self = BitSlicedBlocks(ColumnSums(self))
     }
 
     @inline(never)
@@ -391,50 +417,6 @@ struct BitSlicedBlocks {
         mixColumns()
     }
 
-    private struct ColumnSums {
-        typealias Pair = (sum: Lanes, rest: Lanes)
-
-        let plane0, plane1, plane2, plane3, plane4, plane5, plane6, plane7: Pair
-
-        @inline(never)
-        init(_ blocks: BitSlicedBlocks) {
-            @inline(__always) func pair(_ lanes: Lanes) -> Pair {
-                let last: Lanes = (lanes & 0x1111_1111_1111_1111) &<< 3
-                let next: Lanes = ((lanes &>> 1) & 0x7777_7777_7777_7777) | last
-                let sum = lanes ^ next
-                let lower: Lanes = (sum & 0x3333_3333_3333_3333) &<< 2
-                let opposite: Lanes = ((sum &>> 2) & 0x3333_3333_3333_3333) | lower
-                return (sum, next ^ opposite)
-            }
-            plane0 = pair(blocks.plane0)
-            plane1 = pair(blocks.plane1)
-            plane2 = pair(blocks.plane2)
-            plane3 = pair(blocks.plane3)
-            plane4 = pair(blocks.plane4)
-            plane5 = pair(blocks.plane5)
-            plane6 = pair(blocks.plane6)
-            plane7 = pair(blocks.plane7)
-        }
-    }
-
-    @inline(never)
-    private init(_ columns: ColumnSums) {
-        let high = columns.plane7.sum
-        plane0 = columns.plane0.rest ^ high
-        plane1 = columns.plane1.rest ^ columns.plane0.sum ^ high
-        plane2 = columns.plane2.rest ^ columns.plane1.sum
-        plane3 = columns.plane3.rest ^ columns.plane2.sum ^ high
-        plane4 = columns.plane4.rest ^ columns.plane3.sum ^ high
-        plane5 = columns.plane5.rest ^ columns.plane4.sum
-        plane6 = columns.plane6.rest ^ columns.plane5.sum
-        plane7 = columns.plane7.rest ^ columns.plane6.sum
-    }
-
-    mutating func substituteBytes() {
-        let inputs = SubstitutionInputs(self)
-        self = BitSlicedBlocks(inputs, inverted: SubstitutionInverse(inputs))
-    }
-
     mutating func invertSubstituteBytes() {
         invertAffineMap()
         substituteBytes()
@@ -451,92 +433,6 @@ struct BitSlicedBlocks {
         plane5 = old.plane7 ^ old.plane2 ^ old.plane4
         plane6 = old.plane0 ^ old.plane3 ^ old.plane5
         plane7 = old.plane1 ^ old.plane4 ^ old.plane6
-    }
-
-    @inline(never)
-    private init(_ y: SubstitutionInputs, inverted t: SubstitutionInverse) {
-        let z0 = t.t44 & y.y15, z1 = t.t37 & y.y6, z2 = t.t33 & y.x7
-        let z3 = t.t43 & y.y16, z4 = t.t40 & y.y1, z5 = t.t29 & y.y7
-        let z6 = t.t42 & y.y11, z7 = t.t45 & y.y17, z8 = t.t41 & y.y10
-        let z9 = t.t44 & y.y12, z10 = t.t37 & y.y3, z11 = t.t33 & y.y4
-        let z12 = t.t43 & y.y13, z13 = t.t40 & y.y5, z14 = t.t29 & y.y2
-        let z15 = t.t42 & y.y9, z16 = t.t45 & y.y14, z17 = t.t41 & y.y8
-
-        let t46 = z15 ^ z16, t48 = z5 ^ z13, t53 = z0 ^ z3
-        let t57 = z2 ^ z12 ^ t53, t58 = z4 ^ t46, t59 = z3 ^ z6 ^ z7
-        let t62 = z7 ^ z8 ^ t58, t63 = z9 ^ z10 ^ t58, t64 = z4 ^ t59
-        let t65 = z14 ^ t57 ^ t62, t66 = z1 ^ t63
-        let s3 = t53 ^ t66
-
-        plane7 = t59 ^ t63
-        plane6 = t64 ^ ~s3
-        plane5 = z16 ^ z17 ^ ~(t64 ^ t65)
-        plane4 = s3
-        plane3 = z2 ^ z5 ^ t66
-        plane2 = z10 ^ z11 ^ t65
-        plane1 = z12 ^ t48 ^ ~t62
-        plane0 = t48 ^ ~(t46 ^ t57)
-    }
-
-    private struct SubstitutionInputs {
-        let x7, y1, y2, y3, y4, y5, y6, y7, y8, y9, y10, y11, y12, y13, y14, y15, y16, y17, y18, y19, y20, y21: Lanes
-
-        @inline(never)
-        init(_ blocks: BitSlicedBlocks) {
-            let x0 = blocks.plane7, x1 = blocks.plane6, x2 = blocks.plane5, x3 = blocks.plane4
-            let x4 = blocks.plane3, x5 = blocks.plane2, x6 = blocks.plane1, x7 = blocks.plane0
-            self.x7 = x7
-            y14 = x3 ^ x5
-            y13 = x0 ^ x6
-            y9 = x0 ^ x3
-            y8 = x0 ^ x5
-            let t0 = x1 ^ x2
-            y1 = t0 ^ x7
-            y4 = y1 ^ x3
-            y12 = y13 ^ y14
-            y2 = y1 ^ x0
-            y5 = y1 ^ x6
-            y3 = y5 ^ y8
-            let t1 = x4 ^ y12
-            y15 = t1 ^ x5
-            y20 = t1 ^ x1
-            y6 = y15 ^ x7
-            y10 = y15 ^ t0
-            y11 = y20 ^ y9
-            y7 = x7 ^ y11
-            y17 = y10 ^ y11
-            y19 = y10 ^ y8
-            y16 = t0 ^ y11
-            y21 = y13 ^ y16
-            y18 = x0 ^ y16
-        }
-    }
-
-    private struct SubstitutionInverse {
-        let t29, t33, t37, t40, t41, t42, t43, t44, t45: Lanes
-
-        @inline(never)
-        init(_ y: SubstitutionInputs) {
-            let t2 = y.y12 & y.y15, t7 = y.y13 & y.y16, t12 = y.y9 & y.y11
-            let t4 = (y.y3 & y.y6) ^ t2, t6 = (y.y4 & y.x7) ^ t2
-            let t9 = (y.y5 & y.y1) ^ t7, t11 = (y.y2 & y.y7) ^ t7
-            let t14 = (y.y14 & y.y17) ^ t12, t16 = (y.y8 & y.y10) ^ t12
-            let t21 = t4 ^ t14 ^ y.y20, t22 = t6 ^ t16 ^ y.y19
-            let t23 = t9 ^ t14 ^ y.y21, t24 = t11 ^ t16 ^ y.y18
-
-            let t25 = t21 ^ t22, t26 = t21 & t23
-            let t27 = t24 ^ t26
-            t29 = (t25 & t27) ^ t22
-            t33 = ((t22 ^ t26) & (t23 ^ t24)) ^ t24
-            let t36 = t24 & (t27 ^ t33)
-            t37 = t36 ^ t23 ^ t33
-            t40 = t25 ^ (t29 & (t27 ^ t36))
-            t41 = t40 ^ t37
-            t42 = t29 ^ t33
-            t43 = t29 ^ t40
-            t44 = t33 ^ t37
-            t45 = t42 ^ t41
-        }
     }
 }
 
@@ -570,7 +466,7 @@ public final class AES256 {
     }
 
     deinit {
-        wipe()
+        AES256.wipe(&roundKeys)
     }
 
     public static func applyCounterMode(key: [UInt8], counter: [UInt8], input: [UInt8], count: Int, output: inout [UInt8]) -> Bool {
@@ -605,7 +501,7 @@ public final class AES256 {
     func applyCounterMode(counter: [UInt8], input: [UInt8], count: Int, output: inout [UInt8]) {
         precondition(counter.count == AES256.blockLength)
         precondition(count >= 0 && count <= input.count && output.count >= count)
-        let transposedHead = BitSlicedBlocks.Lanes(repeating: transposeBits64(AES256.word(counter, at: 0)))
+        let transposedHead = SIMD4<UInt64>(repeating: AES256.word(counter, at: 0).transposedBits())
         let tail = AES256.word(counter, at: 8).byteSwapped
         var keystream = [UInt64](repeating: 0, count: BitSlicedBlocks.wordCount)
         defer {
@@ -613,28 +509,17 @@ public final class AES256 {
         }
         for start in stride(from: 0, to: count, by: BitSlicedBlocks.byteCount) {
             var blocks = BitSlicedBlocks(transposedCounterHead: transposedHead, tail: tail &+ UInt64(start / AES256.blockLength))
-            encrypt(&blocks)
+            AES256.encrypt(&blocks, roundKeys: roundKeys)
             blocks.write(to: &keystream)
             let whole = min(BitSlicedBlocks.byteCount, count - start) / 8
             for index in 0 ..< whole {
-                AES256.combine(input, keystream[index], at: start + index * 8, into: &output)
+                let place = start + index * 8
+                AES256.combine(input, keystream[index], at: place, into: &output, outputAt: place)
             }
             for place in start + whole * 8 ..< min(start + BitSlicedBlocks.byteCount, count) {
                 output[place] = input[place] ^ UInt8(truncatingIfNeeded: keystream[whole] >> UInt64(place % 8 * 8))
             }
         }
-    }
-
-    @inline(__always)
-    private static func combine(_ input: [UInt8], _ word: UInt64, at place: Int, into output: inout [UInt8]) {
-        output[place] = input[place] ^ UInt8(truncatingIfNeeded: word)
-        output[place + 1] = input[place + 1] ^ UInt8(truncatingIfNeeded: word >> 8)
-        output[place + 2] = input[place + 2] ^ UInt8(truncatingIfNeeded: word >> 16)
-        output[place + 3] = input[place + 3] ^ UInt8(truncatingIfNeeded: word >> 24)
-        output[place + 4] = input[place + 4] ^ UInt8(truncatingIfNeeded: word >> 32)
-        output[place + 5] = input[place + 5] ^ UInt8(truncatingIfNeeded: word >> 40)
-        output[place + 6] = input[place + 6] ^ UInt8(truncatingIfNeeded: word >> 48)
-        output[place + 7] = input[place + 7] ^ UInt8(truncatingIfNeeded: word >> 56)
     }
 
     @inline(__always)
@@ -661,8 +546,7 @@ public final class AES256 {
         output[place + 7] = UInt8(truncatingIfNeeded: word >> 56)
     }
 
-    private func encrypt(_ blocks: inout BitSlicedBlocks) {
-        let roundKeys = self.roundKeys
+    static func encrypt<Lanes: BitSlicedLanes>(_ blocks: inout BitSlicedState<Lanes>, roundKeys: [BitSlicedState<Lanes>]) {
         blocks ^= roundKeys[0]
         for round in 1 ... AES256.rounds {
             blocks.substituteBytes()
@@ -684,18 +568,6 @@ public final class AES256 {
             if round > 0 {
                 blocks.invertMixColumns()
             }
-        }
-    }
-
-    static func encryptSingle(_ blocks: inout BitSlicedSingle, roundKeys: [BitSlicedSingle]) {
-        blocks ^= roundKeys[0]
-        for round in 1 ... AES256.rounds {
-            blocks.substituteBytes()
-            blocks.shiftRows()
-            if round < AES256.rounds {
-                blocks.mixColumns()
-            }
-            blocks ^= roundKeys[round]
         }
     }
 
@@ -725,16 +597,9 @@ public final class AES256 {
     }
 
     @inline(never)
-    static func wipe(_ keys: inout [BitSlicedSingle]) {
+    static func wipe<Lanes: BitSlicedLanes>(_ keys: inout [BitSlicedState<Lanes>]) {
         for index in keys.indices {
-            keys[index] = BitSlicedSingle()
-        }
-    }
-
-    @inline(never)
-    private func wipe() {
-        for index in roundKeys.indices {
-            roundKeys[index] = BitSlicedBlocks()
+            keys[index] = BitSlicedState()
         }
     }
 }

@@ -2,18 +2,10 @@ import "telegram:rights"
 
 import md from "telegram:markdown"
 import dates from "telegram:dates"
+import timer from "telegram:timer"
+import people from "telegram:people"
 
 func restrictionUntil(seconds) = seconds == nil || seconds == 0 || seconds == 2147483647 ? "" : formatDate(seconds, "shortDateTime")
-
-func banOrder() = [
-    [banSendText, "SendMessages"], [banReadMessages, ""], [banChangeInfo, "ChangeInfo"], [banSendMedia, "SendMedia"],
-    [banSendPhotos, "Channel.EditAdmin.Permission.SendPhotos"], [banSendVideos, "Channel.EditAdmin.Permission.SendVideos"],
-    [banSendFiles, "Channel.EditAdmin.Permission.SendFiles"], [banSendMusic, "Channel.EditAdmin.Permission.SendMusic"],
-    [banSendVoice, "Channel.EditAdmin.Permission.SendVoice"], [banSendInstantVideos, "Channel.EditAdmin.Permission.SendInstantVideo"],
-    [banSendStickers, "SendStickers"], [banSendGifs, "SendGifs"], [banSendReactions, "ChannelPermissions.SendReactions"],
-    [banAddMembers, "AddMembers"], [banPinMessages, "PinMessages"], [banManageTopics, "Channel.EditAdmin.Permission.CreateTopics"],
-    [banSendInline, "SendInline"], [banSendPolls, "PostPolls"], [banEmbedLinks, "EmbedLinks"], [banEditRank, "EditRank"]
-]
 
 func adminOrder() = [
     [1, "ChangeInfo"], [2, "PostMessages"], [131072, "ManageDirect"], [4, "EditMessages"], [8, "DeleteMessages"], [16, "BanUsers"],
@@ -22,16 +14,16 @@ func adminOrder() = [
     [1048576, "Channel.EditAdmin.Permission.ManageWelcomeMessages"]
 ]
 
-func rightName(key, ban) = key == "" ? "" : key == "Topics" || key == "Calls" ? l10n("Channel.AdminLog.CanManage" + key)
-    : contains(key, ".") ? l10n(key)
-    : l10n((ban ? "EventLog.Service.Demote." : "EventLog.Service.Promote.") + key)
+func adminRightName(key) = key == "Topics" || key == "Calls" ? l10n("Channel.AdminLog.CanManage" + key)
+    : contains(key, ".") ? l10n(key) : l10n("EventLog.Service.Promote." + key)
 
-func rightLines(order, before, after, prefix, ban) = join(map(filter(order, r => hasBit(after, r[0]) && !hasBit(before, r[0])), r => "\n" + prefix + " " + rightName(r[1], ban)), "")
+func adminNames(flags, base) = map(filter(adminOrder(), right => hasBit(flags, right[0]) && !hasBit(base, right[0])), right => adminRightName(right[1]))
+func bannedNames(flags, base) = map(bannedKinds(flags, base), kind => permissionTitle(kind))
+func rightLines(names, prefix) = join(map(names, name => "\n" + prefix + " " + name), "")
 
-func rightsDiff(e, ban) {
-    let order = ban ? banOrder() : adminOrder()
-    return rightLines(order, e.prevFlags, e.flags, ban ? "-" : "+", ban) + rightLines(order, e.flags, e.prevFlags, ban ? "+" : "-", ban)
-}
+func rightsDiff(e, ban) = ban
+    ? rightLines(bannedNames(e.flags, e.prevFlags), "-") + rightLines(bannedNames(e.prevFlags, e.flags), "+")
+    : rightLines(adminNames(e.flags, e.prevFlags), "+") + rightLines(adminNames(e.prevFlags, e.flags), "-")
 
 func restrictionText(e, name, handle) {
     let until = e.flags == nil ? "" : restrictionUntil(e.until)
@@ -104,21 +96,8 @@ func serviceMessage(e) {
         : ""
 }
 
-func eventName(p, compact) {
-    let u = p.user
-    let name = compact ? (u.firstName ? u.firstName : u.lastName) : (u.firstName ?? "") + (u.firstName != nil && u.lastName != nil ? " " : "") + (u.lastName ?? "")
-    return u == nil ? (p.title ? p.title : " ") : u.anonymous ? l10n("ChatList.AuthorHidden")
-        : !compact && u.firstName == nil && u.lastName == nil ? l10n("Peer.DeletedUser")
-        : name ? name : u.phone ? u.phone : u.firstName == nil && u.lastName == nil ? l10n("Peer.DeletedUser") : " "
-}
+func eventName(p, compact) = p.user == nil ? (p.title ? p.title : " ") : compact ? people.shortName(p.user) : people.longName(p.user)
 
-func eventDuration(v, ttl) = v < 60 ? l10n("Timer.Seconds_other", v)
-    : v < 3600 ? l10n("Timer.Minutes_other", floor(v / 60))
-    : v < 86400 ? l10n("Timer.Hours_other", floor(v / 3600))
-    : v < 604800 ? l10n("Timer.Days_other", floor(v / 86400))
-    : v < (ttl ? 2592000 : 2419200) ? l10n("Timer.Weeks_other", floor(v / 604800))
-    : !ttl || v < 31104000 ? l10n("Timer.Months_other", floor(v / (ttl ? 2592000 : 2419200)))
-    : l10n("Timer.Years_other", max(1, floor(v / 31536000)))
 
 func peerSpan(p, compact) = ["text": eventName(p, compact), "link": "peer:" + p.id]
 func plainSpan(text) = ["text": text]
@@ -167,7 +146,7 @@ func serviceEnabled(e, kind, expanded, account) = kind == "deleted" ? expanded :
 func detailSpans(e, kind, events) = kind == "deleted" ? linkedNames(eventTargets(events))
     : kind == "callMuted" ? [peerSpan(e.member, false)]
     : kind == "linked" || kind == "unlinked" ? [peerSpan(e.updated ?? e.previous, false)]
-    : kind == "callEnd" || kind == "historyTTL" || kind == "slowMode" ? [plainSpan(eventDuration(e.seconds, kind == "historyTTL"))]
+    : kind == "callEnd" || kind == "historyTTL" || kind == "slowMode" ? [plainSpan(timer.timerPeriod(e.seconds))]
     : kind == "reactions" ? [plainSpan(join(e.reactions, ", "))]
     : [plainSpan(contains(["deleteInvite", "editInvite", "revokeInvite", "joinInvite", "approved"], kind) ? replace(e.value, "https://", "") : e.value)]
 

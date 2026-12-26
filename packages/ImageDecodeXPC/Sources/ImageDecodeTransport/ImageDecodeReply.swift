@@ -19,9 +19,34 @@ public struct ImageDecodeReply {
     public var pixels: Data?
     var attachments = ImageDecodeAttachments()
 
-    public init(width: Int, height: Int) {
+    public init(width: Int, height: Int, count: Int = 1, orientation: Int = 1, type: String? = nil, properties: [String: Any] = [:]) {
         self.width = width
         self.height = height
+        self.count = count
+        self.orientation = min(8, max(1, orientation))
+        self.type = type
+        self.properties = properties
+    }
+
+    public static func described(type: String?, width: Int, height: Int, count: Int = 1, orientation: Int = 1) -> Self {
+        let orientation = min(8, max(1, orientation))
+        return Self(width: width, height: height, count: count, orientation: orientation, type: type,
+                    properties: ["PixelWidth": NSNumber(value: width), "PixelHeight": NSNumber(value: height), "Orientation": NSNumber(value: orientation)])
+    }
+
+    public func withPixels(_ pixels: Data, width: Int, height: Int, rowBytes: Int? = nil, opaque: Bool = false, preserveSourceColorSpace: Bool = false) -> Self {
+        var reply = self
+        (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (width, height, rowBytes ?? width * 4)
+        reply.pixels = pixels
+        reply.opaque = opaque
+        reply.namedColorSpace = preserveSourceColorSpace ? ImageDecodeNamedColorSpace.sRGB.rawValue : nil
+        return reply
+    }
+
+    public static func swapRedAndBlue(_ pixels: Data) -> Data {
+        var bytes = [UInt8](pixels)
+        for index in stride(from: 0, to: bytes.count - bytes.count % 4, by: 4) { bytes.swapAt(index, index + 2) }
+        return Data(bytes)
     }
 
     public init?(_ message: IsolatedMessage) {

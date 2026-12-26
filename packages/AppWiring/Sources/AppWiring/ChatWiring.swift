@@ -45,7 +45,6 @@ extension AppHooks {
             guard loadingReports.insert(opaqueId).inserted else { return }
             reportSponsoredAd(context: context, opaqueId: opaqueId, removeAd: removeAd, window: context.window) { loadingReports.remove(opaqueId) }
         }
-        hooks.roundToStandardQuality = roundToStandardQuality(size:)
         hooks.showNewTodo = { showNewTodoModal(chatInteraction: $0, source: $1, window: $0.interactionContext.window, morphRegion: $2) }
         hooks.showNewPoll = { chatInteraction, source, morphRegion in
             let window = chatInteraction.interactionContext.window
@@ -54,11 +53,6 @@ extension AppHooks {
             case let .setup(quiz): LoomScreens.present(NewPollSource.new.modal(chatInteraction, isQuiz: quiz), for: window)
             case let .addOption(id, options): LoomScreens.present(NewPollSource.addOption(messageId: id, existingOptions: options).modal(chatInteraction), for: window, morphRegion: morphRegion)
             }
-        }
-        hooks.showPollResult = { context, message, option in
-            LoomScreens.present("poll.results", context: context, state: ["peerId": .string(String(message.id.peerId.toInt64())), "messageId": .int(Int(message.id.id)), "focus": option.map { .string($0.base64EncodedString()) } ?? .null, "dateSettings": LoomDateSettings.value], window: context.window, onResult: { value in
-                if let id = value.asString.flatMap(Int64.init) { context.openProfile(PeerId(id)) }
-            })
         }
         hooks.openBrowserTab = { BrowserStateContext.get($0).open(tab: browserTabData($1)) }
         hooks.openBrowserTabWithContext = { BrowserStateContext.get($0).open(tab: browserTabData($1), analyticsContext: $2) }

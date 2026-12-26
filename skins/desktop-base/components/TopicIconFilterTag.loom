@@ -1,4 +1,0 @@
-component TopicIconFilterTag(selected = false) {
-    Image("theme:Icon_SavedMessages_Premium_Tag").tint(selected ? "accent" : "surface|white@0.1").contentMode("nine 3 5 3 15")
-        .frame(width: 30, height: 26).accessibility(role: "none")
-}

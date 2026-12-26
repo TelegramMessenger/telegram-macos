@@ -155,7 +155,12 @@ struct GeometryDifferential {
             if let f = same(hit, row, "walk[\(row.index)]") { return f }
             if !geometry.contains(row.key) { return "contains(\(row.key.raw)) false" }
         }
-        return nil
+        cursor = geometry.last()
+        for row in expected.reversed() {
+            if let f = same(cursor, row, "reverse walk[\(row.index)]") { return f }
+            cursor = cursor.flatMap { geometry.previous(before: $0) }
+        }
+        return same(cursor, nil, "before first")
     }
 
     private func same(_ hit: RowHit?, _ row: RowHit?, _ what: String) -> String? {

@@ -1,0 +1,19 @@
+test "the text of the update bar follows its color day by day" {
+    set(update: ["status": "ready"], age: 0)
+    handle("change", args: ["update"])
+    expect(element("install-update").exists)
+    expect(tint() == "accent")
+    expect(titleSpans()[0].color == "accentText")
+    set(age: 1)
+    expect(tint() == "green")
+    expect(titleSpans()[0].color == "greenText")
+    set(age: 2)
+    expect(tint() == "red")
+    expect(titleSpans()[0].color == "redText")
+}
+
+test "the text of a critical update is made for red from the first day" {
+    set(update: ["status": "ready", "critical": true], age: 0)
+    handle("change", args: ["update"])
+    expect(titleSpans()[0].color == "redText")
+}

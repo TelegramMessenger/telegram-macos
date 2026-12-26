@@ -1,3 +1,0 @@
-component TintedIcon(name, ink = "", size = nil) {
-    Image(name).tint(ink).contentMode("fit").frame(width: size, height: size).accessibility(role: "none")
-}

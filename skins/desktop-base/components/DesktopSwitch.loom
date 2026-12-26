@@ -1,6 +1,0 @@
-component DesktopSwitch(on, enabled = true) {
-    ZStack(alignment: .topLeading) {
-        Rect().frame(width: 28, height: 14).background(on ? "#40A7E3|#5288C1" : "#999999|#6C7883").cornerRadius(7).margin(leading: 3, top: 3)
-        Circle().frame(width: 18, height: 18).background(.card).border(on ? "#40A7E3|#5288C1" : "#999999|#6C7883", 2).margin(leading: on ? 15 : 1, top: 1)
-    }.frame(width: 34, height: 20).opacity(enabled ? 1 : 0.5).animation(duration: 0.12, curve: "linear").accessibility(role: "checkBox", value: on)
-}

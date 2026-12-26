@@ -22,7 +22,7 @@ package final class GiftOfferOperation {
     private let defaults: UserDefaults
     private var isActive = true
 
-    package init?(account: Int64, scope: String, timestamp: @autoclosure () -> Int32, defaults: UserDefaults = .standard) {
+    package init?(account: Int64, scope: String, timestamp: @autoclosure () -> Int32, defaults: UserDefaults) {
         let key = "\(account):\(scope)"
         let stored = Self.holds(in: defaults).filter { $0.value > Int(timestamp()) }
         defaults.set(stored, forKey: Self.defaultsKey)

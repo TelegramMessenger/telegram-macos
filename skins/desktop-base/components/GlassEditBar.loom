@@ -1,7 +1,0 @@
-component GlassEditBar(width) {
-    ZStack {
-        content
-    }
-        .frame(width: width, height: 30)
-        .glass(radius: 8, shadow: true, border: true)
-}

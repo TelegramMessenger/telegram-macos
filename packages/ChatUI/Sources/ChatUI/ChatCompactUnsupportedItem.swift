@@ -138,6 +138,13 @@ final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
 }
 
 extension ChatCompactUnsupportedItem: HostedRowPreviewItem, ChatDrawnUnsupportedWarningArtwork {
+    var drawnUpdateAction: PlatformAccessibilityAction {
+        PlatformAccessibilityAction(layout.action, perform: { [weak self] in
+            self?.updateApp()
+            return true
+        })
+    }
+
     func mountPreview(in frame: CGRect) -> (any HostedRowPreviewMount)? {
         ChatUnsupportedPreviewMount(item: self, frame: frame)
     }

@@ -41,10 +41,7 @@ public func chatHistoryCanSelect(_ message: Message) -> Bool {
     if media is TelegramMediaExpiredContent {
         return false
     }
-    if message.id.peerId.namespace != Namespaces.Peer.SecretChat, message.autoclearTimeout != nil, media is TelegramMediaImage || (media.isVideoFile && !media.isInstantVideo) {
-        return false
-    }
-    return true
+    return !message.hasVanishingMedia
 }
 
 public func chatHistoryKeepsReadState(peer: Peer?, chatLocation: ChatLocation) -> Bool {
@@ -92,13 +89,8 @@ public final class ChatWrappedEntry : Comparable {
         ChatWrappedEntry(appearance: AppearanceWrapperEntry(entry: entry, appearance: appearance.appearance), tag: tag, channelCommentButton: channelCommentButton)
     }
 
-    public var stableId: ChatHistoryEntryId {
-        return appearance.entry.stableId
-    }
-    
-    public var entry: ChatHistoryEntry {
-        return appearance.entry
-    }
+    public var stableId: ChatHistoryEntryId { appearance.entry.stableId }
+    public var entry: ChatHistoryEntry { appearance.entry }
 }
 
 public func ==(lhs:ChatWrappedEntry, rhs: ChatWrappedEntry) -> Bool {

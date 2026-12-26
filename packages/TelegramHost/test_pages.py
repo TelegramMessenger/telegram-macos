@@ -1,0 +1,180 @@
+import json
+import queue
+import sys
+import unittest
+from unittest.mock import patch
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pages
+
+
+class Pipe(queue.Queue):
+    def __init__(self, *lines, ends=True):
+        super().__init__()
+        for line in lines:
+            self.put(line + "\n")
+        if ends:
+            self.put(None)
+
+
+class Code:
+    def place(self, function):
+        return ("caller", "ChatUI") if function == "app.row" else ("mac", "Install.swift")
+
+    def natives(self, header, source):
+        return ["gift"] if "gift" in source else []
+
+    def unset(self):
+        return ["AHooks"], ["BHooks"], ["openA"], {"a.set", "a.unset"}
+
+
+def shown(name, count=2, silent=(), missing=()):
+    return "page-shown " + json.dumps({"id": name, "count": count, "kinds": {"text": count} if count else {"vstack": 1}, "texts": ["A"] * count, "silent": list(silent), "answered": [], "missing": list(missing)})
+
+
+class PagesTests(unittest.TestCase):
+    def test_clicks_on_the_same_page_are_separate_and_ignore_errors_before_the_press(self):
+        requests = [{"id": "a", "click": path} for path in (["More"], ["More", "Copy"])]
+        program = pages.Program("Telegram", "day", requests, 1)
+        program.follow(None, Pipe("page-opens a", "page-action setup", "error loading", "page-press",
+                                  'page-shown {"answer":"menu","controls":["Copy"]}', "page-closed a",
+                                  "page-opens a", "page-press", "page-action copy", "error copying", "page-end"), requests)
+        self.assertEqual(pages.answer(program.results["a", "More"]), "menu")
+        self.assertEqual(pages.answer(program.results["a", "More", "Copy"]), "unanswered copy")
+
+    def test_click_failure_precedence(self):
+        result = {"end": "opened", "actions": set(), "log": ["Error reading"], "answer": "changed"}
+        self.assertEqual(pages.answer(result), "error Error reading")
+        self.assertEqual(pages.answer(result | {"end": "hangs", "actions": {"copy"}}), "hangs")
+
+    def follow(self, *lines, ends=True, limit=30):
+        program = pages.Program("Telegram", "day", [], limit)
+        return program, program.follow(None, Pipe(*lines, ends=ends), [])
+
+    def test_clicks_reopen_each_page_and_follow_only_one_menu_level(self):
+        def run(program):
+            for page in program.pages:
+                path = page["click"]
+                result = {"end": "opened", "actions": set(), "log": [], "answer": "nothing"}
+                if not path:
+                    result["controls"] = ["More", "Copy"]
+                elif path[0] == "More":
+                    result.update(answer="menu", controls=["Nested"])
+                program.results[page["id"], *path] = result
+            return program
+
+        with patch.object(pages.Program, "run", run):
+            text = pages.clicks("Telegram", [{"id": "b"}, {"id": "a"}], 2, 1)
+        self.assertEqual(text, "Page\tControl\tAnswer\n" + "".join(
+            f"{name}\tCopy\tnothing\n{name}\tMore\tmenu\n{name}\tMore > Nested\tmenu\n" for name in "ab"))
+
+    def test_a_program_presses_only_as_much_as_its_time_allows(self):
+        started = []
+        for page in ({"id": "a", "click": []}, {"id": "a"}):
+            program = pages.Program("Telegram", "day", [page] * (pages.PRESSES + 1), 1)
+            with patch.object(program, "start", lambda part: started.append(len(part)) or len(part)):
+                program.run()
+        self.assertEqual(started, [pages.PRESSES, 1, pages.PRESSES + 1])
+
+    def test_a_focused_field_and_page_effects(self):
+        for effect in ("already focused", "asks its caller: open"):
+            events = [] if effect == "already focused" else ["page-effect " + effect]
+            program, _ = self.follow("page-opens a", "page-press", *events,
+                                     'page-shown {"answer":"already focused"}', "page-closed a", "page-end")
+            self.assertEqual(pages.answer(program.results["a"]), effect)
+
+    def test_a_link_does_not_count_as_nothing(self):
+        program, _ = self.follow("page-opens a", "page-press", "page-effect external link",
+                                 'page-shown {"answer":"nothing"}', "page-closed a", "page-end")
+        self.assertEqual(pages.answer(program.results["a"]), "external link")
+
+    def test_a_crash_is_written_down_and_the_next_page_is_the_first_of_the_next_program(self):
+        program, opened = self.follow('page-ready {"actions": []}', "page-opens a", shown("a"), "page-closed a", "page-opens b", "/x/y/B.swift:7: Fatal error: Hooks.install must be called")
+        self.assertEqual(opened, 2)
+        self.assertEqual(pages.reason(program.results["a"], {}, []), "yes")
+        self.assertEqual(pages.reason(program.results["b"], {}, []), "crashes: Fatal error: Hooks.install must be called")
+
+    def test_a_page_without_an_answer_hangs(self):
+        program, opened = self.follow("page-opens a", ends=False, limit=0.01)
+        self.assertEqual((opened, pages.reason(program.results["a"], {}, [])), (1, "hangs"))
+
+    def test_a_refused_page_says_what_it_lacks(self):
+        program, _ = self.follow("page-opens a", "a is bound to Feature.Host, which is not a LoomBoundLibrary", "page-refused a", "page-opens b", "page-refused b", "page-end")
+        self.assertEqual(pages.reason(program.results["a"], {}, []), "no: `Feature.Host` is not in the program")
+        self.assertEqual(pages.reason(program.results["b"], {}, ["gift"]), "no: needs `gift` from its caller")
+
+    def test_the_table_separates_gaps_from_what_the_caller_gives(self):
+        lines = ["page-opens a", shown("a", missing=["app.row", "account.add"]), "page-action a.unset", "page-closed a", "page-opens b", shown("b", 0, ["app.list"]), "page-closed b", "page-opens c", shown("c", 0), "page-closed c", "page-end"]
+        results = self.follow(*lines)[0].results
+        text = pages.table({name: {"id": name} for name in "abc"}, {}, {"day": results, "night": results}, {"actions": ["a.set"]}, Code())
+        self.assertIn("| `a` | yes | 2 texts | `account.add` | `app.row` | `a.unset` |  |", text)
+        self.assertIn("| `b` | yes | **empty**, nothing from `app.list` |", text)
+        self.assertIn("| `c` | yes | empty without its caller |", text)
+        self.assertIn("| App actions that nobody registers | `a.unset` |", text)
+
+    def test_the_summary_counts_each_appearance_with_different_outcomes(self):
+        day = self.follow(*(line for name in "abcde" for line in ("page-opens " + name, shown(name), "page-closed " + name)), "page-end")[0].results
+        night = self.follow("page-opens a", shown("a", 0, ["app.list"], ["account.add"]), "page-closed a",
+                            "page-opens b", "b is bound to Feature.Host, which is not a LoomBoundLibrary", "page-refused b",
+                            "page-opens e", shown("e", 0), "page-closed e", "page-opens c", ends=False, limit=0.01)[0].results
+        night.update(self.follow("page-opens d", "Fatal error: Hooks.install must be called")[0].results)
+        for runs in ({"day": day, "night": night}, {"night": night, "day": day}):
+            with self.subTest(themes=list(runs)):
+                text = pages.table({name: {"id": name} for name in "abcde"}, {}, runs, {}, Code())
+                self.assertIn("5 pages, by day: 5 opened, 0 not opened, 0 crashed, 0 hung. Of the opened ones 0 call functions", text)
+                self.assertIn("5 pages, by night: 2 opened, 1 not opened, 1 crashed, 1 hung. Of the opened ones 1 call functions that are not available, 1 are empty although they ask for data, and 1 are parts", text)
+                self.assertIn("| `Feature.Host` | 1: `b` |", text)
+                self.assertIn("| `account.add` | only in the Mac app: `Install.swift` | 1: `a` |", text)
+
+    def test_the_gap_indexes_include_both_appearances_without_repeating_pages(self):
+        day = self.follow("page-opens a", shown("a", missing=["account.add", "app.shared"]), "page-closed a",
+                          "page-opens b", "b is bound to Feature.Host, which is not a LoomBoundLibrary", "page-refused b",
+                          "page-opens c", shown("c", missing=["account.add"]), "page-closed c",
+                          "page-opens d", "d is bound to Feature.Host, which is not a LoomBoundLibrary", "page-refused d", "page-end")[0].results
+        night = self.follow("page-opens a", shown("a", missing=["app.shared"]), "page-closed a",
+                            "page-opens b", shown("b", missing=["account.remove"]), "page-closed b",
+                            "page-opens c", "c is bound to Feature.Host, which is not a LoomBoundLibrary", "page-refused c",
+                            "page-opens d", "d is bound to Feature.Host, which is not a LoomBoundLibrary", "page-refused d", "page-end")[0].results
+        text = pages.table({name: {"id": name} for name in "abcd"}, {}, {"day": day, "night": night}, {}, Code())
+        self.assertIn("| `Feature.Host` | 3: `b`, `c`, `d` |", text)
+        self.assertIn("| `account.add` | only in the Mac app: `Install.swift` | 2: `a`, `c` |", text)
+        self.assertIn("| `account.remove` | only in the Mac app: `Install.swift` | 1: `b` |", text)
+        self.assertIn("| `app.shared` | only in the Mac app: `Install.swift` | 1: `a` |", text)
+        for theme in ("day", "night"):
+            self.assertIn(f"4 pages, by {theme}: 2 opened, 2 not opened, 0 crashed, 0 hung. Of the opened ones 2 call functions", text)
+
+    def test_a_crash_message_is_not_a_missing_library(self):
+        day = self.follow("page-opens a", shown("a"), "page-closed a", "page-end")[0].results
+        for message in ("Fatal error: Model is not in the program", "Fatal error: `Bogus.Library` is not in the program"):
+            with self.subTest(message=message):
+                night = self.follow("page-opens a", message)[0].results
+                text = pages.table({"a": {"id": "a"}}, {}, {"day": day, "night": night}, {}, Code())
+                self.assertIn("1 pages, by night: 0 opened, 0 not opened, 1 crashed, 0 hung.", text)
+                self.assertIn("| `a` (night) | crashes: " + message + " |", text)
+                self.assertIn("| Library that is not in the program | Its pages |\n|---|---|\n\n", text)
+
+    def test_the_matching_summary_is_compact_and_works_with_one_appearance(self):
+        results = self.follow("page-opens a", shown("a", missing=["account.add"]), "page-closed a", "page-end")[0].results
+        for themes in (("day", "night"), ("night",)):
+            with self.subTest(themes=themes):
+                text = pages.table({"a": {"id": "a"}}, {}, {theme: results for theme in themes}, {}, Code())
+                self.assertEqual(text.splitlines()[0], f"1 pages, by {' and '.join(themes)}: 1 opened, 0 not opened, 0 crashed, 0 hung. Of the opened ones 1 call functions that are not available, 0 are empty although they ask for data, and 0 are parts that show nothing without their caller.")
+                self.assertEqual(text.count("| `a` | yes |"), 1)
+                self.assertIn("| `account.add` | only in the Mac app: `Install.swift` | 1: `a` |", text)
+
+    def test_only_opened_pages_with_other_answers_are_opened_again(self):
+        day, night = (self.follow("page-opens a", shown("a", count), "page-closed a", "page-end")[0].results["a"] for count in (1, 2))
+        crashed = self.follow("page-opens a")[0].results["a"]
+        self.assertEqual([pages.differs(day, other) for other in (day, night, crashed)], [False, True, False])
+
+    def test_a_page_gets_the_chat_of_the_account_that_fits(self):
+        self.assertEqual(pages.request({"id": "channel.admins"}, "")["state"]["peerId"], pages.CHANNEL)
+        self.assertEqual(pages.request({"id": "peer.members"}, "state userId = 0")["state"]["userId"], pages.USER)
+
+    def test_a_line_of_the_log_is_the_same_in_every_run(self):
+        self.assertEqual(pages.clean("2026-12-25 13:57:00.533 Telegram[14:8ffff6c0] /tmp/a/b.sqlite failed at 0x7f12"), "b.sqlite failed at 0x…")
+
+
+if __name__ == "__main__":
+    unittest.main()

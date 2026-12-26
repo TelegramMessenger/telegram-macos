@@ -4,6 +4,19 @@ struct ZipFile {
     #if os(Windows)
     let handle: FileHandle
 
+    init(handle: FileHandle) { self.handle = handle }
+
+    init?(reading path: String) throws {
+        guard !ZipSource.isLink(path), !ZipSource.isDirectory(path) else { return nil }
+        guard let handle = FileHandle(forReadingAtPath: path) else { throw ZipError.zipFail }
+        self.handle = handle
+    }
+
+    init(writing path: String) throws {
+        guard FileManager.default.createFile(atPath: path, contents: nil), let handle = FileHandle(forWritingAtPath: path) else { throw ZipError.zipFail }
+        self.handle = handle
+    }
+
     func read(_ buffer: inout [UInt8]) throws -> Int {
         guard let data = try? handle.read(upToCount: buffer.count) ?? Data() else { throw ZipError.zipFail }
         buffer.replaceSubrange(0 ..< data.count, with: data)
@@ -26,6 +39,30 @@ struct ZipFile {
     }
     #else
     let descriptor: Int32
+
+    init(descriptor: Int32) { self.descriptor = descriptor }
+
+    init?(reading path: String) throws {
+        descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard descriptor >= 0 else {
+            guard errno == ELOOP else { throw ZipError.zipFail }
+            return nil
+        }
+        var status = stat()
+        guard fstat(descriptor, &status) == 0 else {
+            close()
+            throw ZipError.zipFail
+        }
+        guard status.st_mode & S_IFMT == S_IFREG else {
+            close()
+            return nil
+        }
+    }
+
+    init(writing path: String) throws {
+        descriptor = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o666)
+        guard descriptor >= 0 else { throw ZipError.zipFail }
+    }
 
     func read(_ buffer: inout [UInt8]) throws -> Int {
         while true {
@@ -53,43 +90,6 @@ struct ZipFile {
     @discardableResult
     func close() -> Bool {
         Foundation.close(descriptor) == 0
-    }
-    #endif
-}
-
-extension ZipFile {
-    #if os(Windows)
-    init?(reading path: String) throws {
-        guard !ZipSource.isLink(path), !ZipSource.isDirectory(path) else { return nil }
-        guard let handle = FileHandle(forReadingAtPath: path) else { throw ZipError.zipFail }
-        self.handle = handle
-    }
-
-    init(writing path: String) throws {
-        guard FileManager.default.createFile(atPath: path, contents: nil), let handle = FileHandle(forWritingAtPath: path) else { throw ZipError.zipFail }
-        self.handle = handle
-    }
-    #else
-    init?(reading path: String) throws {
-        descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
-        guard descriptor >= 0 else {
-            guard errno == ELOOP else { throw ZipError.zipFail }
-            return nil
-        }
-        var status = stat()
-        guard fstat(descriptor, &status) == 0 else {
-            close()
-            throw ZipError.zipFail
-        }
-        guard status.st_mode & S_IFMT == S_IFREG else {
-            close()
-            return nil
-        }
-    }
-
-    init(writing path: String) throws {
-        descriptor = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o666)
-        guard descriptor >= 0 else { throw ZipError.zipFail }
     }
     #endif
 }

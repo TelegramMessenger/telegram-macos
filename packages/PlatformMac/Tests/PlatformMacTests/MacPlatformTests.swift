@@ -217,6 +217,16 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         XCTAssertEqual(MacWorkspace.name(of: .didWake), NSWorkspace.didWakeNotification); XCTAssertEqual(MacWorkspace.name(of: .sessionDidResignActive), NSWorkspace.sessionDidResignActiveNotification)
         XCTAssertEqual(Set(PlatformWorkspaceEvent.allCases.map(MacWorkspace.name)).count, PlatformWorkspaceEvent.allCases.count)
     }
+    func testEachPageOfTheSettingsKeepsItsAddress() {
+        let privacy = "x-apple.systempreferences:com.apple.preference.security?Privacy_"
+        let expected: [PlatformSettingsPage: String] = [
+            .notifications: "x-apple.systempreferences:com.apple.preference.notifications", .microphone: privacy + "Microphone", .camera: privacy + "Camera",
+            .speechRecognition: privacy + "SpeechRecognition", .sharing: privacy + "ScreenCapture", .accessibility: privacy + "Accessibility",
+        ]
+        for (page, address) in expected { XCTAssertEqual(MacWorkspace.settingsAddress(of: page)?.absoluteString, address) }
+        XCTAssertNil(MacWorkspace.settingsAddress(of: .storage))
+        if #available(macOS 10.15, *) { XCTAssertEqual(MacWorkspace.settingsAddress(of: .inputMonitoring)?.absoluteString, privacy + "ListenEvent") }
+    }
     func testTheScreenLockComesFromTheDistributedCenter() {
         let workspace = MacWorkspace(), center = NotificationCenter()
         workspace.distributed = center

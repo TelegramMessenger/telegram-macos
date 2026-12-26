@@ -12,7 +12,7 @@ final class PortableSampleSynchronizer: PlatformSampleSynchronizer {
     private var isClosed = false
 
     init(videoDisplay: LoomVideoLayer, sound: PortableSoundClock,
-         schedule: @escaping (Double, @escaping () -> Void) -> Void = { DispatchQueue.main.asyncAfter(deadline: .now() + $0, execute: $1) }) {
+         schedule: @escaping (Double, @escaping () -> Void) -> Void = PortableSampleVideoLayer.onTime()) {
         self.sound = sound
         video = PortableSampleVideoQueue(videoDisplay, layer: PortableSampleVideoLayer(videoDisplay, schedule: schedule), clock: sound.clock)
         sound.onMove = { [weak video] in video?.clockChanged() }

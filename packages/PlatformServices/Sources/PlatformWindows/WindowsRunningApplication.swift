@@ -66,53 +66,26 @@ public protocol WindowsProcessShell: AnyObject {
     func focus(_ handle: UInt) -> Bool
 }
 
-final class WindowsRunningApplication: PlatformRunningApplication {
-    private let processIdentifier: Int32
-    private let shell: WindowsProcessShell
-    private let startTime: UInt64
-    private let foreground: WindowsWindowRecord?
-
-    init?(processIdentifier: Int32, shell: WindowsProcessShell, foreground: WindowsWindowRecord? = nil) {
-        guard processIdentifier > 0, let process = shell.process(processIdentifier) else { return nil }
-        if let foreground, foreground.processIdentifier != processIdentifier || foreground.handle == 0 {
-            return nil
-        }
-        self.processIdentifier = processIdentifier
-        self.shell = shell
-        self.startTime = process.startTime
-        self.foreground = foreground
+enum WindowsRunningApplication {
+    static func make(processIdentifier: Int32, shell: WindowsProcessShell, foreground: WindowsWindowRecord? = nil) -> PlatformRunningApplication? {
+        guard let (_, live) = DesktopRunningApplication.process(processIdentifier, read: shell.process, startTime: \.startTime) else { return nil }
+        if let foreground, foreground.processIdentifier != processIdentifier || foreground.handle == 0 { return nil }
+        return DesktopRunningApplication(pid: processIdentifier, currentPID: { shell.currentProcessIdentifier }, live: { live() != nil }, name: {
+            if let name = foreground?.displayName, !name.isEmpty { return name }
+            return live()?.displayName
+        }, identifier: {
+            if let identifier = foreground?.appUserModelID, !identifier.isEmpty { return identifier }
+            return live()?.appUserModelID
+        }, activation: {
+            guard let window = activationWindow(processIdentifier, shell, foreground) else { return nil }
+            return {
+                if window.isMinimized, !shell.restore(window.handle) { return }
+                _ = shell.focus(window.handle)
+            }
+        })
     }
 
-    private var liveProcess: WindowsProcessRecord? {
-        guard let process = shell.process(processIdentifier), process.startTime == startTime else { return nil }
-        return process
-    }
-
-    var localizedName: String? {
-        if let name = foreground?.displayName, !name.isEmpty { return name }
-        return liveProcess?.displayName
-    }
-
-    var bundleIdentifier: String? {
-        if let identifier = foreground?.appUserModelID, !identifier.isEmpty { return identifier }
-        return liveProcess?.appUserModelID
-    }
-
-    var isCurrent: Bool { processIdentifier == shell.currentProcessIdentifier }
-
-    var isTerminated: Bool {
-        liveProcess == nil
-    }
-
-    var canActivate: Bool { !isTerminated && activationWindow() != nil }
-
-    func activate() {
-        guard !isTerminated, let window = activationWindow() else { return }
-        if window.isMinimized, !shell.restore(window.handle) { return }
-        _ = shell.focus(window.handle)
-    }
-
-    private func activationWindow() -> WindowsWindowRecord? {
+    private static func activationWindow(_ processIdentifier: Int32, _ shell: WindowsProcessShell, _ foreground: WindowsWindowRecord?) -> WindowsWindowRecord? {
         let candidates = shell.windows(of: processIdentifier).filter(\.canReceiveActivation)
         if let foreground, let match = candidates.first(where: { $0.handle == foreground.handle && !$0.isMinimized }) {
             return match

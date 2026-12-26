@@ -1,4 +1,4 @@
-import FeatureNavigation
+import HiddenChats
 import Foundation
 import InAppSettings
 import LockdownMode
@@ -19,7 +19,7 @@ extension PlatformWebStore {
         return .account(isDefault: isDefault, profile: isDefault ? nil : FastSettings.getUUID(id))
     }
 
-    static func tab(_ data: BrowserTabData.Data, account id: Int64, visibility: FeatureHiddenChatsVisibility) -> PlatformWebStore {
+    static func tab(_ data: BrowserTabData.Data, account id: Int64, visibility: HiddenChatsVisibility) -> PlatformWebStore {
         guard let bot = data.peer else { return .account(id) }
         return .miniApp(account: .account(id), isPrivateSpace: visibility.isPrivate, isHiddenBot: visibility.hiddenPeerIds.contains(bot.id))
     }

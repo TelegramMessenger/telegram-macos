@@ -10,6 +10,7 @@ import format
 import account
 import navigate
 import ui
+import amounts from "telegram:amounts"
 
 state initial = nil
 state premium = false from account.isPremium()
@@ -38,7 +39,6 @@ func approximateUsd(amount) {
     let shown = endsWith(cents, "0") ? substring(cents, 0, 1) : cents
     return parts[0] + (shown == "" || shown == "0" ? "" : "." + shown)
 }
-func stars(price) = replace(l10nPlural("Star.List.Item.Count", price), str(price), format.number(price))
 
 func anchors(maximum) = filter([1, 10, 50, 100, 500, 1000, 2000, 5000, 7500, 10000], value => value < maximum) + [maximum]
 func sliderPosition(price, points, maximum) = positionInScale(max(1, min(price, maximum)), points, count(points) - 1)
@@ -161,9 +161,11 @@ component MessageOptionsPage(sections: [PageSection]) {
             if selection != nil {
                 VStack(spacing: 0, alignment: .leading) {
                     inline for section, i in sections {
-                        SettingsSection(section: section, gap: 0, first: i == 0) {
-                            slot row(r) { slot row(r) {} }
-                        }.margin(top: section.hidden == true ? 0 : i == 0 ? 8 : i == 1 ? 0 : 6)
+                        VStack(spacing: 0, alignment: .leading) {
+                            SettingsSection(section: section, gap: 0, first: i == 0) {
+                                slot row(r) { slot row(r) {} }
+                            }
+                        }.fillWidth().margin(top: section.hidden == true ? 0 : i == 0 ? 8 : i == 1 ? 0 : 6)
                     }
                     content
                 }.fillWidth()
@@ -199,12 +201,12 @@ component MessageOptions() {
                             Spacer()
                             Label(text: format.number(maximum), role: .primary, tone: .secondary)
                         }.fillWidth()
-                        RowValue(text: stars(price)).onTap { emit("edit", "price") }.accessibility(l10n("VoiceOver.Common.SetPrice"), role: "button", value: stars(price))
+                        RowValue(text: amounts.starsLabel(price)).onTap { emit("edit", "price") }.accessibility(l10n("VoiceOver.Common.SetPrice"), role: "button", value: amounts.starsLabel(price))
                     }.padding(h: 24).fillWidth()
                     LineSlider(id: "price", value: chargePosition(price, extra), min: 0, max: max(1, chargePosition(maximum, extra)), step: 1)
-                        .frame(height: 15).fillWidth().margin(leading: 24, top: 6, trailing: 24, bottom: 12).id("price").accessibility(l10n("MessagesPrivacy.ChargeforMessages.Select.Header"), value: stars(price))
+                        .frame(height: 15).fillWidth().margin(leading: 24, top: 6, trailing: 24, bottom: 12).id("price").accessibility(l10n("MessagesPrivacy.ChargeforMessages.Select.Header"), value: amounts.starsLabel(price))
                 } else {
-                    PreciseSliderRow(value: sliderPosition(price, anchors(maximum), maximum), id: "price", markers: ["1", str(maximum)], showValue: stars(price), valueDetail: "~$" + approximateUsd(price * 0.013), editable: true, label: l10n("MessagesPrivacy.ChargeforMessages.Select.Header"))
+                    PreciseSliderRow(value: sliderPosition(price, anchors(maximum), maximum), id: "price", markers: ["1", str(maximum)], showValue: amounts.starsLabel(price), valueDetail: "~$" + approximateUsd(price * 0.013), editable: true, label: l10n("MessagesPrivacy.ChargeforMessages.Select.Header"))
                 }
             } else {
                 if groupedCharges {
@@ -229,7 +231,7 @@ component MessageOptions() {
 if groupedCharges {
     ChromeFill {
         VStack(spacing: 0) {
-            MessageOptions().grow()
+            ZStack { MessageOptions() }.fillWidth().grow()
             if selection != nil {
                 let canEdit = contactsAvailable()
                 AlertActions(ok: l10n(canEdit ? "Modal.Save" : "Modal.Done"), confirm: canEdit ? ["text": l10n("Modal.Cancel"), "isThird": false] : nil)

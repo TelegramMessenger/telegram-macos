@@ -1,5 +1,0 @@
-component WalletGiftReviewFooterNote(note) {
-    Text(spans: note.spans).textAlign("center").fillWidth()
-        .padding(leading: 20, trailing: 20, top: note.top, bottom: note.bottom)
-        .id("footerNote")
-}

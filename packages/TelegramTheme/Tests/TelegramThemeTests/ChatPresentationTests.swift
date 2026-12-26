@@ -34,9 +34,7 @@ final class ChatPresentationTests: XCTestCase {
         TelegramThemeHooks.install(TelegramThemeHooks(image: {
             requests.append($0)
             return asset
-        },
-            icons: generateIcons(from:bubbled:),
-            setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
+        }, liteMode: { .standart }))
         let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper())
         let chat = presentation.chat
         let requestsBeforeDrawing = requests.count

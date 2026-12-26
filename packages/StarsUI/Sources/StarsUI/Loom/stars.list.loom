@@ -9,6 +9,7 @@ requires account
 
 import starsBalance
 import account
+import amounts from "telegram:amounts"
 import app
 import dates from "telegram:dates"
 import format
@@ -16,6 +17,7 @@ import navigate
 import payments
 import time
 import ui
+import "./stars.shared.loom"
 
 state tonUsdRate = nil from account.config("ton_usd_rate")
 state affiliateEnabled = false from account.config("starref_connect_allowed")
@@ -54,7 +56,6 @@ state transactionMode = 0
 func replaceFirstAt(s, target, repl, idx) = idx < 0 ? s : substring(s, 0, idx) + repl + substring(s, idx + count(target))
 func replaceFirst(s, target, repl) = replaceFirstAt(s, target, repl, indexOf(s, target, 0))
 func starsNeededText(n) = replaceFirst(l10n("Star.List.StarsNeeded_other", n), str(n), format.number(n))
-func starsCountText(n) = replaceFirst(l10n("Star.List.Item.Count_other", n), str(n), format.number(n))
 func normalizedUrl(url) = substring(url, 0, 4) == "http" ? url : "https://" + url
 
 func headerTitle() = data.source == "account"
@@ -85,10 +86,7 @@ func headerInfo() = data.source == "account"
 
 func showHeaderBalance() = data.source != "account" && data.source != "gift" && data.balance != nil
 
-let exactDoubleLimit = 9007199254740992
-func groupedCount(n) = abs(n) > exactDoubleLimit ? formatUnits(n, 0) : format.number(n)
-func groupedBalance() = groupedCount(data.balance ?? 0)
-func tonText(nanotons, digits) = formatUnits(nanotons, 9, digits, 0, ".", ",")
+func groupedBalance() = amounts.stars(data.balance ?? 0, 0)
 func trimDecimalsEnd(fraction) = reduce(range(count(fraction)), -1, (last, i) => substring(fraction, i, i + 1) != "0" ? i : last)
 func trimDecimals(text, digits) {
     let dot = indexOf(text, ".")
@@ -100,12 +98,10 @@ func usdText(nanotons, rate) {
     let usd = nanotons / 1000000000 * rate
     return abs(usd) < 0.01 ? "0" : trimDecimals(format.double(usd) ?? "0", 2)
 }
-func starsTotal(value, nanos) = nanos == 0 ? value : (value * 1000000000 + nanos) / 1000000000
-func starsText(value, nanos) = floor(starsTotal(value, nanos)) == starsTotal(value, nanos) ? fixed(starsTotal(value, nanos), 0) : fixed(starsTotal(value, nanos), 2)
-func txAmountText(tx) = tx.currency == "ton" ? tonText(tx.amount, 2) : starsText(tx.amount, tx.nanos ?? 0)
-func tonBalanceText() = tonText(data.balance ?? 0, 2)
+func txAmountText(tx) = tx.currency == "ton" ? amounts.ton(tx.amount, 2) : amounts.stars(tx.amount, tx.nanos ?? 0)
+func tonBalanceText() = amounts.ton(data.balance ?? 0, 2)
 func tonBalanceUsd() = usdText(data.balance ?? 0, tonUsdRate ?? 3)
-func overviewText(item) = ["ton": tonText(item.ton, 4), "usd": usdText(item.ton, item.rate)]
+func overviewText(item) = ["ton": amounts.ton(item.ton, 4), "usd": usdText(item.ton, item.rate)]
 
 func balanceHeaderLines(raw) = indexOf(raw, "\n", 0)
 func balanceHeaderTop(raw) = balanceHeaderLines(raw) < 0 ? "" : substring(raw, 0, balanceHeaderLines(raw))
@@ -119,7 +115,7 @@ func giftSpansAt(t, idx) = idx < 0
 func giftSpans(t) = giftSpansAt(t, indexOf(t, "🤡", 0))
 
 func overviewSpans(ton, usd) {
-    let dot = indexOf(ton, ".")
+    let dot = indexOf(ton, amounts.decimalSeparator())
     let usdDot = indexOf(usd, ".")
     return [["text": dot < 0 ? ton : substring(ton, 0, dot), "size": 15, "weight": "medium", "color": "text"]]
         + (dot < 0 ? [] : [["text": substring(ton, dot), "size": 10, "weight": "medium", "color": "text"]])
@@ -337,14 +333,14 @@ component BalanceCard() {
 }
 
 component OptionCard(opt) {
-    PurchaseOption(id: opt.id, title: starsCountText(opt.amount), price: format.currency(opt.price, opt.currency) ?? "", stars: opt.amount, pending: buying == opt.id)
+    PurchaseOption(id: opt.id, title: amounts.starsLabel(opt.amount), price: format.currency(opt.price, opt.currency) ?? "", stars: opt.amount, pending: buying == opt.id)
 }
 
 on subscriptionRowTap(sub) { navigate.starSubscription(sub.key, "sub." + sub.key) }
 
 component SubscriptionRow(sub) {
     let dateText = subDateText(sub)
-    StarsListSubscriptionRow(sub: [...sub, "status": subscriptionStatus(sub), "amount": starsText(sub.amount, sub.nanos ?? 0)], dateText: dateText)
+    StarsListSubscriptionRow(sub: [...sub, "status": subscriptionStatus(sub), "amount": amounts.stars(sub.amount, sub.nanos ?? 0)], dateText: dateText)
 }
 
 on transactionSegmentsChange(tabs, newValue) {
@@ -384,11 +380,6 @@ func transactionDate(tx) {
         : date
 }
 
-func transactionPeriod(period) = period == 2592000 ? l10n("Stars.Subscription.Period.Monthly")
-    : period == 604800 ? l10n("Stars.Subscription.Period.Weekly")
-    : period == 86400 ? l10n("Stars.Subscription.Period.Daily")
-    : l10n("Stars.Subscription.Period.Unknown")
-
 func transactionDescription(tx, negative) = tx.resale ? l10n(negative ? "Star.Transaction.GiftPurchase" : "Star.Transaction.GiftSale")
     : tx.auction ? l10n("Stars.Transaction.GiftAuctionBid")
     : tx.paidMessages != nil ? l10n("Star.Transaction.MessageFee_other", tx.paidMessages)
@@ -400,7 +391,7 @@ func transactionDescription(tx, negative) = tx.resale ? l10n(negative ? "Star.Tr
     : tx.broadcastCount != nil ? replace(l10n("Star.Transaction.BroadcastMessages_other", tx.broadcastCount), str(tx.broadcastCount), format.number(tx.broadcastCount))
     : tx.gift ? l10n("Stars.Transaction.ReceivedGift")
     : tx.reaction ? l10n("Stars.Transaction.PaidReaction")
-    : tx.subscriptionPeriod != nil ? transactionPeriod(tx.subscriptionPeriod)
+    : tx.subscriptionPeriod != nil ? subscriptionPeriodName(tx.subscriptionPeriod)
     : tx.description ?? ((tx.amount == 0 ? fractionalCredit(tx) : tx.amount > 0) ? l10n(tx.refund ? "Star.List.Refund" : "Stars.Transaction.TopUp") : "")
 
 on transactionRowTap(tx) { navigate.starReceipt(tx.key, "tx." + tx.key) }

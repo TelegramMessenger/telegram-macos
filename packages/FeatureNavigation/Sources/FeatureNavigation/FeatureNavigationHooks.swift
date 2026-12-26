@@ -11,6 +11,14 @@ import TelegramUtils
 import AppAnalytics
 import InputDataUI
 
+public struct ShareImage {
+    public let data: Data, link: String
+
+    public static func present(_ data: Data, link: String, context: any AccountContextProtocol, window: PlatformWindow) {
+        LoomScreens.present("share.modal", context: context, native: ["image": ShareImage(data: data, link: link)], window: window)
+    }
+}
+
 public typealias PeerFolderChoice = (title: String, included: Bool, enabled: Bool, pick: () -> Void)
 public extension AppAction where Input == Peer, Output == Signal<[PeerFolderChoice], NoError> {
     static var featurePeerFolders: Self { .init("feature.peerFolders") }
@@ -224,10 +232,6 @@ public extension AppAction where Input == Int64?, Output == Void {
 
 public extension AppAction where Input == Account, Output == Signal<Int32, NoError> {
     static var featureAccountUnreadCount: Self { .init("feature.accountUnreadCount") }
-}
-
-public extension AppAction where Input == PlatformColor, Output == TelegramMediaFile {
-    static var featureGeneralTopicIcon: Self { .init("feature.generalTopicIcon") }
 }
 
 public extension AppAction where Input == Peer?, Output == Value {

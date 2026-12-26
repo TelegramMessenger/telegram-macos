@@ -9,7 +9,7 @@ requires account
 import storageMedia
 import media
 import ui
-import byteSize from "./byte-size.loom"
+import sizes from "telegram:sizes"
 
 state tab = "files"
 state width = 600
@@ -30,7 +30,7 @@ func dateLabel(item) = formatDate(item.timestamp, tab == "media" ? "longDateTime
 
 func gridColumns(w) = max(1, min(4, floor(w / 92)))
 func gridTile(w, columns) = ceil(w / columns)
-func sizeLabel(bytes) = byteSize.label(bytes, 1000)
+func sizeLabel(bytes) = sizes.decimal(bytes)
 func dragIndex(point, columns, tile) {
     let valid = point != nil && point.x >= 0 && point.y >= 0 && columns >= 1 && columns <= 4 && tile > 0 && tile <= 600
     let column = valid ? floor(point.x / tile) : columns

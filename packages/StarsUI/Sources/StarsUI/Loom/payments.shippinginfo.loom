@@ -10,6 +10,7 @@ meta analytics = "payments.shipping_info"
 import payments
 import time
 import ui
+import "./payments.shared.loom"
 
 state address1 = nil
 state address2 = ""
@@ -27,14 +28,14 @@ state countries = [] from payments.countries()
 state request = nil
 state submission = 0
 state finished = false
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
 state canClose = true
 state button = ["loading": false]
 
 func initialField(requested, value) = requested ? (value ?? "") : nil
 
 func initialFocus(field) = field == "address" ? "address1" : (contains(["name", "email", "phone"], field) ? field : "")
-
-func countryTitle(id) = minBy(filter(countries, item => item.id == id), "title").title
 
 func startForm(model) {
     let address = model.requested.address ? model.address : nil
@@ -48,6 +49,7 @@ func startForm(model) {
     email = initialField(model.requested.email, model.email)
     phone = initialField(model.requested.phone, model.phone)
     focus = initialFocus(model.field)
+    opened = info()
 }
 
 func info() = [
@@ -55,6 +57,7 @@ func info() = [
     "name": name, "email": email, "phone": phone
 ]
 
+func hasDraft() = !finished && request == nil && opened != nil && info() != opened
 func missingField() =
     address1 != nil && address1 == "" ? "address1" :
     address1 != nil && count(city) < 2 ? "city" :
@@ -118,7 +121,7 @@ on select(id) {
 }
 
 on countryPicked(id) {
-    if !finished && address1 != nil && id != country && any(countries, item => item.id == id) {
+    if !finished && address1 != nil && id != country && hasCountryId(countries, id) {
         country = id
         emit("invalidate")
     }
@@ -230,7 +233,7 @@ FormPage(sections: [
 ]) {
     slot row(r) {
         if r.kind == "country" {
-            ShippingCountry(label: r.title, value: countryTitle(country))
+            ShippingCountry(label: r.title, value: countryTitle(countries, country))
         } else {
             ShippingField(text: r.value, id: r.id, label: r.title, placeholder: r.placeholder)
         }

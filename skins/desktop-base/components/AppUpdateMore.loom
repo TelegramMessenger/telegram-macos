@@ -1,3 +1,0 @@
-component AppUpdateMore(n, u, fs) {
-    Text(l10nPlural("AppUpdate.Message.More", n)).font(size: fs - 1).color(u.sc ?? "secondary").margin(leading: 13)
-}

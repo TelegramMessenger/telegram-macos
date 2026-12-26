@@ -1,6 +1,0 @@
-component PickerTabsDock() {
-    ZStack(alignment: .bottom) {
-        slot pages {}
-        slot tabs {}
-    }.fillWidth().fillHeight()
-}

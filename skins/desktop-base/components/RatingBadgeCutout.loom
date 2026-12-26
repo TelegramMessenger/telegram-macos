@@ -1,3 +1,0 @@
-component RatingBadgeCutout(path) {
-    Path(path).fill(.white).fillRule("evenOdd")
-}

@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use mio::{Events, Interest, Poll, Token, Waker};
+use mio::{Events, Interest, Poll, Registry, Token, Waker};
 use rustls::{ClientConfig, ClientConnection, pki_types::ServerName};
 use rustls_platform_verifier::BuilderVerifierExt;
 
@@ -213,6 +213,8 @@ struct Link {
     output: ByteQueue,
     paused: bool,
     unread: bool,
+    blocked: bool,
+    awaits_room: bool,
 }
 
 struct Turn {
@@ -250,6 +252,7 @@ impl Link {
 
     fn write(&mut self, sent: &mut usize) -> Result<(), Failure> {
         let Some(socket) = &mut self.socket else { return Ok(()) };
+        self.blocked = false;
         let mut taken = 0;
         let result = loop {
             let pending = self.output.as_slice();
@@ -267,7 +270,10 @@ impl Link {
                         taken += count;
                     }
                 }
-                Err(error) if error.kind() == ErrorKind::WouldBlock => break Ok(()),
+                Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                    self.blocked = true;
+                    break Ok(());
+                }
                 Err(error) if error.kind() == ErrorKind::Interrupted => {}
                 Err(_) => break Err(Failure::Lost),
             }
@@ -314,6 +320,13 @@ impl Link {
         self.unread = true;
         Ok(false)
     }
+
+    fn listen(&mut self, registry: &Registry, id: usize) -> io::Result<()> {
+        let Some(socket) = self.socket.as_mut().filter(|_| self.blocked != self.awaits_room) else { return Ok(()) };
+        self.awaits_room = self.blocked;
+        let interest = if self.blocked { Interest::READABLE | Interest::WRITABLE } else { Interest::READABLE };
+        registry.reregister(socket, Token(id), interest)
+    }
 }
 
 pub struct Wire<O> {
@@ -355,7 +368,7 @@ impl<O: Send + 'static> Wire<O> {
             self.ready.push(Event::End(id, Some(Failure::Unreachable)));
             return id;
         }
-        self.links.insert(id, Link { socket: None, tls, until: Some(until), output: ByteQueue::new(), paused: false, unread: false });
+        self.links.insert(id, Link { socket: None, tls, until: Some(until), output: ByteQueue::new(), paused: false, unread: false, blocked: false, awaits_room: false });
         id
     }
 
@@ -425,7 +438,7 @@ impl<O: Send + 'static> Wire<O> {
         let _ = socket.set_nodelay(true);
         let ready = socket.set_nonblocking(true).and_then(|()| {
             let mut socket = mio::net::TcpStream::from_std(socket);
-            self.poll.registry().register(&mut socket, Token(id), Interest::READABLE | Interest::WRITABLE)?;
+            self.poll.registry().register(&mut socket, Token(id), Interest::READABLE)?;
             Ok(socket)
         });
         match ready {
@@ -439,7 +452,10 @@ impl<O: Send + 'static> Wire<O> {
 
     fn turn(&mut self, id: usize) {
         let Some(link) = self.links.get_mut(&id) else { return };
-        let turn = link.turn();
+        let mut turn = link.turn();
+        if turn.end.is_none() && link.listen(self.poll.registry(), id).is_err() {
+            turn.end = Some(Some(Failure::Lost));
+        }
         if turn.opened {
             self.ready.push(Event::Open(id));
         }
@@ -463,7 +479,71 @@ impl<O: Send + 'static> Wire<O> {
 
 #[cfg(test)]
 mod tests {
-    use super::ByteQueue;
+    use std::{
+        io::{Read, Write},
+        net::{TcpListener, TcpStream},
+        sync::Arc,
+        time::{Duration, Instant},
+    };
+
+    use super::{ByteQueue, Event, Network, Wire};
+
+    fn connected() -> (Wire<()>, usize, TcpStream) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let network = Network { trust: Arc::new(|| None), dial: Arc::new(move |_, _, _| Ok(TcpStream::connect(address).unwrap())) };
+        let mut wire = Wire::new(network).unwrap();
+        let link = wire.open("server", 443, None, Duration::from_secs(5));
+        let (server, _) = listener.accept().unwrap();
+        while !wire.wait(None).iter().any(|event| matches!(event, Event::Open(_))) {}
+        (wire, link, server)
+    }
+
+    fn assert_rests(wire: &mut Wire<()>, time: Duration) {
+        let (until, mut turns) = (Instant::now() + time, 0);
+        while Instant::now() < until {
+            wire.wait(Some(until));
+            turns += 1;
+        }
+        assert!(turns < 10, "{turns} turns in {time:?}");
+    }
+
+    #[test]
+    fn a_link_at_rest_leaves_the_thread_asleep() {
+        let (mut wire, link, mut server) = connected();
+        assert_rests(&mut wire, Duration::from_millis(300));
+        wire.write(link, b"ping");
+        let mut asked = [0; 4];
+        server.read_exact(&mut asked).unwrap();
+        server.write_all(b"pong").unwrap();
+        while !wire.wait(None).iter().any(|event| matches!(event, Event::Data(_, bytes) if bytes == b"pong")) {}
+        assert_rests(&mut wire, Duration::from_millis(300));
+    }
+
+    #[test]
+    fn a_link_that_waits_for_room_sends_everything() {
+        let (mut wire, link, mut server) = connected();
+        let (chunk, mut size) = (vec![7; 1 << 20], 0);
+        while wire.waiting(link) == 0 {
+            wire.write(link, &chunk);
+            size += chunk.len();
+        }
+        assert_rests(&mut wire, Duration::from_millis(200));
+        let reader = std::thread::spawn(move || {
+            let (mut buffer, mut count) = (vec![0; 1 << 20], 0);
+            while count < size {
+                count += server.read(&mut buffer).unwrap();
+            }
+            server
+        });
+        let until = Instant::now() + Duration::from_secs(20);
+        while wire.waiting(link) > 0 && Instant::now() < until {
+            wire.wait(Some(until));
+        }
+        assert_eq!(wire.waiting(link), 0);
+        let _server = reader.join().unwrap();
+        assert_rests(&mut wire, Duration::from_millis(300));
+    }
 
     #[test]
     fn byte_queue_matches_vec_drain_across_compactions() {

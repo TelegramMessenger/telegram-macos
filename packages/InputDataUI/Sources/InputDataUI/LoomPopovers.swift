@@ -40,22 +40,25 @@ public enum LoomPopovers {
     private static func present(_ controller: LoomScreenHost, _ edge: NSRectEdge?, _ inset: NSPoint, _ hoverDelay: Double, _ isStatic: Bool, _ animation: Animation, _ control: LoomPresentationHost?, anchor: @escaping () -> InteractionContentAnchor.Region?) -> LoomPopoverHandle? {
         guard let region = anchor(), let window = region.view.window as? HandlerWindow, !window.inLiveSwiping, !window.hasSheet,
               !region.view.isHiddenOrHasHiddenAncestor, region.view.exposedBounds.intersects(region.rect) else { return nil }
-        if let current = controller.popover { return current }
+        if let current = controller.popover {
+            if current.isShown { current.place() }
+            return current
+        }
         open.first { $0.closing === controller }?.finishClose()
         window.guardNavigationSwipe { has(in: $0) || LoomMenuPresenter.isShown }
         LoomView.protectOpeningPress(in: window)
         let handle = LoomPopoverHandle(controller, window, control, anchor, region)
         open.append(handle)
         controller.dismissPopover = { [weak handle] in handle?.close() }
-        let layout: () -> Void = { [weak handle] in handle?.show(edge: edge, inset: inset, hover: hoverDelay > 0, isStatic: isStatic, animation: animation) }
+        handle.place = { [weak handle] in handle?.show(edge: edge, inset: inset, hover: hoverDelay > 0, isStatic: isStatic, animation: animation) }
         if let screen = controller as? LoomScreenController, let slot = screen.popoverHeightSlot {
-            screen.observe(slot) { [weak handle] _ in if handle?.isShown == true { layout() } }
+            screen.observe(slot) { [weak handle] _ in if handle?.isShown == true { handle?.place() } }
         }
         controller.loadViewIfNeeded(.zero)
         controller.viewWillAppear(true)
         var ready = controller.ready.get() |> filter { $0 } |> take(1)
         if hoverDelay > 0 { ready = ready |> delay(hoverDelay, queue: .mainQueue()) }
-        handle.ready.set(ready.start(next: { _ in layout() }))
+        handle.ready.set(ready.start(next: { [weak handle] _ in handle?.place() }))
         return handle
     }
 }
@@ -68,6 +71,7 @@ public final class LoomPopoverHandle {
     private var surface: PopoverPanel?
     private var maximumHeight: CGFloat = 0, exitDelay: Double = 0.2
     fileprivate let ready = MetaDisposable()
+    fileprivate var place: () -> Void = {}
     private let anchor: () -> InteractionContentAnchor.Region?
     private var observations: [PlatformObservation] = []
     private var exitCheck: DispatchWorkItem?, hoverOptions: LoomRecord?

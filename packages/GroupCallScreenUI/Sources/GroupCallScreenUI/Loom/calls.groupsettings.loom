@@ -20,6 +20,8 @@ import calls
 import rtmp
 import time
 import ui
+import timer from "telegram:timer"
+import "./calls.rtmp.shared.loom"
 
 state source = ""
 state credentials = nil from rtmp.groupCredentials(source)
@@ -62,15 +64,7 @@ func longRecordingDuration(seconds) {
         : days < 360 ? l10n("Timer.Months_other", floor(days / 30))
         : l10n("Timer.Years_other", max(1, floor(days / 365)))
 }
-func recordingDuration(seconds) {
-    let hours = floor(seconds / 3600)
-    let minutes = padStart(str(floor(seconds / 60) % 60), 2, "0")
-    let remainder = padStart(str(seconds % 60), 2, "0")
-    let clock = minutes + ":" + remainder
-    return hours >= 24 ? longRecordingDuration(seconds)
-        : hours > 0 ? padStart(str(hours), 2, "0") + ":" + clock
-        : clock
-}
+func recordingDuration(seconds) = floor(seconds / 3600) >= 24 ? longRecordingDuration(seconds) : timer.timerText(seconds)
 func showJoin() = call.peers != nil ? (count(call.peers) > 0 && !call.isStream) : call.peer != nil
 func showComments() = call.messagesEnabled.canChange == true
 func showMute() = call.canManage && call.mutedByDefault != nil && !call.isStream && call.peer != nil
@@ -194,6 +188,8 @@ on perform(id) {
 }
 on endCall() { emit("perform", "end") }
 
+on toggleKeyVisibility() { hideKey = !hideKey }
+
 on copyCredential(id) {
     if credentials != nil {
         ui.copy(rtmp.credential(credentials.reference, id), l10n("Context.Alert.Copied"))
@@ -220,26 +216,17 @@ on shortcutRecorded(names) {
 
 func shortcutMouse(text, mouse, index) = index >= count(mouse) ? text
     : shortcutMouse((text == "" ? "" : text + " + ") + "MOUSE" + str(mouse[index]) + (index < count(mouse) - 1 ? " + " : ""), mouse, index + 1)
-func shortcutText(shortcut) = shortcutMouse(shortcut.modifier + join(map(shortcut.keys, key => upper(key)), " + "), shortcut.mouse, 0)
+func shortcutText(shortcut) {
+    let system = shortcut.system != "⌘" && contains(shortcut.modifier, "⌘") ? shortcut.system : ""
+    let modifier = system == "" ? shortcut.modifier : replace(shortcut.modifier, "⌘", "")
+    let keys = modifier + join(map(shortcut.keys, key => upper(key)), " + ")
+    return shortcutMouse(system + (system != "" && keys != "" ? "+" : "") + keyLabel(keys), shortcut.mouse, 0)
+}
 
 on link(url) { ui.publish(["openPermissions"]) }
 
 component Desc(text) {
     Label(text, role: "footnote").padding(leading: 36, top: 4, bottom: 7, trailing: 20)
-}
-
-component InputLevel() {
-    let level = floor(min(1, max(0, inputLevel)) * 36)
-    let active = floor(level * 20 / 36)
-    HStack(spacing: 0) {
-        Label(l10n("CallSettings.InputLevel"), role: "row").padding(top: 1); Spacer()
-        HStack(spacing: 4) {
-            for i in range(20) key i {
-                MeterSegment(on: i < active)
-                    .frame(width: 4, height: 12).id("input-level-\(i)")
-            }
-        }.padding(v: 4, trailing: 4).accessibility(role: "none")
-    }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().accessibility(l10n("CallSettings.InputLevel"), role: "staticText", value: "\(round(level * 100 / 36))%")
 }
 
 component OrientationTile(isPortrait, selected) {
@@ -297,26 +284,6 @@ component ShortcutRow() {
         .accessibility(l10n("VoiceChat.Settings.PushToTalk"), value: call.shortcut != nil ? shortcutText(call.shortcut) : l10n("VoiceChat.Settings.PushToTalk.Undefined"))
 }
 
-component CredentialRow(id, title, value, canHide = false) {
-    let visibilityLabel = l10n(hideKey ? "VoiceOver.Common.Show" : "VoiceOver.Common.Hide")
-    StreamCredentialRow(id: id) {
-        VStack(spacing: 4, alignment: .leading) {
-            HStack(spacing: 3, alignment: .top) {
-                Label(title).lineLimit(1)
-                if canHide {
-                    ImageButton(image: hideKey ? "theme:Icon_Eye_On:accent" : "theme:Icon_Eye_Off:accent", scale: 1.03)
-                        .id("key-visibility").accessibility(visibilityLabel).onTap { hideKey = !hideKey }
-                }
-            }.frame(height: 16)
-            CodeText(value)
-        }.padding(v: 10).grow()
-        Spacer().frame(width: 6)
-        ImageButton(image: "icon.fastCopyLink", scale: 1.03).id(id + "-copy")
-            .accessibility(l10n("VoiceOver.Common.Copy") + ", " + title).onTap { emit("copyCredential", id) }.focusable(false)
-    }.accessibility(title, value: value).onTap { emit("copyCredential", id) }
-        .accessibilityAction(canHide ? visibilityLabel : "") { hideKey = !hideKey }
-}
-
 FormPage(ready: call.ready, sections: [
     ["hidden": !call.canManage, "rows": [
         ["kind": "input", "id": "title", "value": $title, "placeholder": l10n("VoiceChat.Settings.Title.Placeholder"), "limit": 40]]],
@@ -354,11 +321,11 @@ FormPage(ready: call.ready, sections: [
 ]) {
     slot row(r) {
         if r.kind == "level" {
-            InputLevel()
+            InputLevel(value: inputLevel)
         } else if r.id == "server-url" {
             CredentialRow(id: "server-url", title: r.title, value: rtmp.credential(credentials.reference, "server-url"))
         } else {
-            CredentialRow(id: "stream-key", title: r.title, value: hideKey ? padStart("", floor(credentials.keyLength / 2), "*") : rtmp.credential(credentials.reference, "stream-key"), canHide: true)
+            CredentialRow(id: "stream-key", title: r.title, value: hideKey ? maskedStreamKey(credentials.keyLength) : rtmp.credential(credentials.reference, "stream-key"), hidden: hideKey, canHide: true)
         }
     }
     slot section(s) {
@@ -391,7 +358,7 @@ FormPage(ready: call.ready, sections: [
         } else {
             Desc(text: l10n("VoiceChat.Settings.PushToTalk"))
             ShortcutCaptureCard(recording: editingShortcut) { ShortcutRow() }
-                .keyframes(shadowOpacity: editingShortcut ? [0.5, 1] : [], duration: 0.8, repeat: true, autoreverse: true, curve: "easeInEaseOut", restart: editingShortcut)
+                .keyframes(shadowOpacity: editingShortcut ? [0.5, 1] : [], duration: 0.8, repeat: true, autoreverse: true, curve: "easeInOut", restart: editingShortcut)
             if call.permission == false {
                 Label(l10n("VoiceChat.Settings.PushToTalk.Access"), role: "caption", tone: "destructive").accessibility(role: "").markdown().onLink { emit("link", url) }.padding(leading: 36, top: 4, bottom: 7, trailing: 20)
             } else if call.permission == true {

@@ -1,5 +1,5 @@
 test "custom expiry labels use thirty-day months" {
-    expect(periodTitle(365 * 86400) == "12 months")
+    expect(periodTitle(365 * 86400) == "1 year")
     expect(periodTitle(28 * 86400) == "4 weeks")
     expect(periodTitle(60 * 86400) == "2 months")
 }
@@ -96,7 +96,7 @@ test "a custom expiry stays at the chosen time until the link is saved" {
     handle("datePicked", args: [1765807200])
     set(clock: 1765800300)
     expect(creation(false, never()).expireDate == 1765807200)
-    handle("select", args: ["period", 1])
+    handle("select", args: ["period", 2])
     expect(creation(false, never()).expireDate == 1765886700)
 }
 
@@ -126,4 +126,35 @@ test "the expiry date follows the Telegram language" {
 test "the monthly fee in dollars follows the app language" {
     scenario("russian")
     expect(usdText(1000) == "~$13/мес.")
+}
+
+test "a link opened again offers the same four periods with the chosen one on" {
+    set(clock: 1765800010.4)
+    set(invite: ["url": "https://t.me/+AbC", "title": "VIP", "approval": false, "expires": 1766404800, "limit": nil, "joined": 0, "price": nil])
+    handle("prepare")
+    expect(periodSteps() == [3600, 86400, 604789, never()])
+    expect(expires == 604789 && periodTitle(expires) == "1 week")
+    handle("select", args: ["period", 1])
+    expect(expiresAt() == 1765886410)
+    handle("select", args: ["period", 2])
+    expect(edits(false, never()).expireDate == nil)
+}
+
+test "a day that is running out leaves the hour and the week on the slider" {
+    set(clock: 1765800010)
+    set(invite: ["url": "https://t.me/+AbC", "title": "VIP", "approval": false, "expires": 1765886400, "limit": nil, "joined": 0, "price": nil])
+    handle("prepare")
+    expect(periodSteps() == [3600, 86390, 604800, never()] && periodTitle(expires) == "1 day")
+}
+
+test "an own date and an own count get a step and take none away" {
+    set(clock: 1765800000)
+    handle("datePicked", args: [1766664000])
+    expect(periodSteps() == [3600, 86400, 604800, 864000, never()] && periodTitle(864000) == "10 days")
+    handle("select", args: ["period", 0])
+    expect(periodSteps() == [3600, 86400, 604800, 864000, never()])
+    handle("countPicked", args: [97])
+    expect(countSteps() == [1, 10, 50, 97, 100, never()])
+    handle("select", args: ["uses", 2])
+    expect(uses == 50 && countSteps() == [1, 10, 50, 97, 100, never()])
 }

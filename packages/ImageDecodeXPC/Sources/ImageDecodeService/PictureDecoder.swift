@@ -55,8 +55,8 @@ enum PictureDecoder {
     }
 
     static func picture(_ pixels: Data, width: Int, height: Int, maximumSide: Int) -> PlatformImage? {
-        let ratio = min(1, Double(maximumSide) / Double(max(width, height)))
+        let size = ImageDecodeLimits.scaledSize(width: width, height: height, maximum: maximumSide)
         return PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: pixels))?
-            .resized(width: max(1, Int(Double(width) * ratio)), height: max(1, Int(Double(height) * ratio)))
+            .resized(width: size.width, height: size.height)
     }
 }

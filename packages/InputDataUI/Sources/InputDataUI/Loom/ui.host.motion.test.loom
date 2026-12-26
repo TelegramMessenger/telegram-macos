@@ -26,6 +26,14 @@ test "A morph pop fades the page out over a fifth of a second while the scale sp
     expect(pageOutgoing(state("page")).scale[0] == 1 && abs(pageOutgoing(state("page")).scale[60] - (1 - 0.06 * 0.9832)) < 0.0001)
 }
 
+test "Morphing pages stay where they are in the window while the box moves by its own curve" {
+    handle("pagePush", args: [340, true, -20, 10, 0.2])
+    expect(pageIncoming(state("page")).x[0] == -20 && pageIncoming(state("page")).y[0] == 10)
+    expect(pageIncoming(state("page")).x[60] == 0 && pageIncoming(state("page")).y[60] == 0)
+    expect(pageOutgoing(state("page")).x[0] == 0 && pageOutgoing(state("page")).x[60] == 20 && pageOutgoing(state("page")).y[60] == -10)
+    expect(abs(pageOutgoing(state("page")).x[30] - 20 * boxProgress(0.1, 0.2)) < 0.0001)
+}
+
 test "A pop slides the closed page out by its whole width" {
     handle("pagePop", args: [300, false])
     expect(pageOutgoing(state("page")).duration == 0.35 && pageOutgoing(state("page")).x[0] == -300)

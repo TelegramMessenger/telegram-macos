@@ -154,7 +154,7 @@ public enum DocumentInlineMarkdownParser {
         let takenCount = entities.count
         lazy var written = Array(text.utf16)
         lazy var lastCloser = written.lastIndex(of: 41) ?? -1
-        for match in TextDetector.matches(in: text, links: true, phoneNumbers: false) {
+        for match in TextDetector.links(in: text) {
             let range = match.range
             guard !overlaps(entities, count: takenCount, range), let url = match.url, let safe = translatedLink(url) else { continue }
             if arriving, safe.lowercased().hasPrefix("tg:"), range.upperBound == out.units { continue }

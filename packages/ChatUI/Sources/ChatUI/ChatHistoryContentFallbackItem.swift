@@ -53,7 +53,7 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
             var text = summary(for: message, restrictedText: restricted, messagesCount: messages.count, loadingStory: loadingStory)
             let hasMessageText = restricted == nil && !loadingStory && !message.containsSecretMedia && !message.text.isEmpty && !text.isEmpty
             if restricted == nil, text.isEmpty, message.media.first is TelegramMediaAction || message.media.first is TelegramMediaExpiredContent {
-                text = serviceMessageText(message, account: context.account).0
+                text = serviceMessageText(message, context: context).0
             }
             if !text.isEmpty {
                 return ChatHistoryContentFallbackItem(size, entry: entry, message: message, text: text, restricted: restricted != nil,
@@ -135,8 +135,9 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
     }
 
     private static func visibleLinks(in text: String, message: Message) -> [MessageTextEntity] {
-        guard let entities = message.textEntitiesAttribute?.entities, !entities.isEmpty else { return [] }
-        let original = message.text as NSString
+        let (shown, entities) = message.shownText
+        guard !entities.isEmpty else { return [] }
+        let original = shown as NSString
         let visible = text as NSString
         guard original.length == visible.length else { return [] }
         let spoilerRanges = entities.filter { $0.type == .Spoiler }.map(\.range)

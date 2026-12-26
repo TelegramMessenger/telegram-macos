@@ -1,5 +1,6 @@
 import LoomCore
 import LoomTelegramAPI
+import PeerDisplayName
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -65,7 +66,8 @@ final class LoomEngineHooksTests: XCTestCase {
     func testNamesComeFromTheHostOnceItIsThere() {
         let original = LoomTelegramReadHooks.current
         defer { LoomTelegramReadHooks.install(original) }
-        XCTAssertEqual([peer("Ada", "Byron"), peer(nil, nil)].map(\.displayTitle), ["Ada Byron", "+1"])
+        XCTAssertEqual([peer("Ada", "Byron"), peer(nil, nil)].map(\.displayTitle), ["Ada Byron", PeerDisplayRule.title(peer(nil, nil))])
+        XCTAssertNotEqual(peer(nil, nil).displayTitle, "+1", "an account without names is a deleted account, whatever its phone number is")
         XCTAssertEqual(original.peerDisplayLetters(peer("Ada", "Byron")), ["A", "B"])
         LoomTelegramReadHooks.install(.init(peerDisplayTitle: { _ in "Deleted Account" }, peerDisplayLetters: { _ in ["D"] }))
         XCTAssertEqual(peer(nil, nil).displayTitle, "Deleted Account")

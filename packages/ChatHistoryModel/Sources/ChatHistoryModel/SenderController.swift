@@ -9,6 +9,7 @@ import InAppSettings
 import MediaDecodeXPC
 import TelegramMediaResources
 import TelegramContext
+import TelegramHelpers
 import TelegramUtils
 import TelegramTheme
 import ChatModeTypes
@@ -58,33 +59,30 @@ public enum Sender {
         return ImageDecodeClient.shared.decodeSynchronously(data, options: ImageDecodeOptions(maxPixelSize: 320))?.image
     }
 
+    private static func preparedText(_ state: ChatTextInputState) -> ChatTextInputState {
+        let input = state.attributes.isEmpty ? ChatTextInputState(inputText: state.inputText.trimmed) : state
+        guard FastSettings.isPossibleReplaceEmojies else { return input }
+        let replacements = input.inputText.emojiShortcutReplacements(skipping: input.literalRanges)
+        guard !replacements.isEmpty else { return input }
+        var replaced = replacements.reversed().reduce(input.textInputState()) { $0.replacingCharacters(in: $1.range.location ..< NSMaxRange($1.range), with: $1.emoji) }
+        replaced.selectionRange = 0 ..< replaced.length
+        return replaced.textInputState()
+    }
+
+    public static func textMessageCount(_ state: ChatTextInputState) -> Int {
+        let text = preparedText(state).inputText
+        return text.isEmpty ? 0 : cut_long_message(text, 4096).count
+    }
+
     public static func enqueue(input:ChatTextInputState, context: any AccountContextProtocol, peerId:PeerId, replyId:EngineMessageReplySubject?, threadId: Int64?, replyStoryId: StoryId? = nil, disablePreview:Bool = false, linkBelowMessage: Bool = false, largeMedia: Bool? = nil, silent: Bool = false, atDate:Date? = nil, repeatPeriod: Int32? = nil, sendAsPeerId: PeerId? = nil, mediaPreview: TelegramMediaWebpage? = nil, emptyHandler:(()->Void)? = nil, customChatContents: ChatCustomContentsProtocol? = nil, messageEffect: AvailableMessageEffects.MessageEffect? = nil, sendPaidMessageStars: StarsAmount? = nil, suggestPost: ChatInterfaceState.ChannelSuggestPost? = nil, ephemeralBotPeerId: PeerId? = nil, observedResult: ((Int, [MessageId?]) -> Void)? = nil) -> Signal<[MessageId?],NoError> {
-        
-        var inset:Int = 0
+        var inset = 0
         let dynamicEmojiOrder = context.stickerSettings.dynamicPackOrder
-        
-        var input:ChatTextInputState = input
-        
         let emojiText = input.inputText.fixed
-        if input.attributes.isEmpty {
-            input = ChatTextInputState(inputText: input.inputText.trimmed)
-        }
-        
-        
-        if FastSettings.isPossibleReplaceEmojies {
-            let replacements = ChatHistoryModelHooks.shared.replaceEmojis(input.inputText, input.literalRanges)
-            if !replacements.isEmpty {
-                var replaced = replacements.reversed().reduce(input.textInputState()) { $0.replacingCharacters(in: $1.range.location ..< NSMaxRange($1.range), with: $1.emoji) }
-                replaced.selectionRange = 0 ..< replaced.length
-                input = replaced.textInputState()
-            }
-        }
-        
+        var input = preparedText(input)
         var mediaReference: AnyMediaReference? = nil
         
         
-        let diceEmojis = ChatHistoryModelHooks.shared.interactiveDiceEmojis(context.appConfiguration)
-        if diceEmojis.contains(input.inputText), peerId.namespace != Namespaces.Peer.SecretChat {
+        if context.appConfiguration.diceEmojis?.contains(input.inputText) == true, peerId.namespace != Namespaces.Peer.SecretChat {
             mediaReference = AnyMediaReference.standalone(media: TelegramMediaDice(emoji: input.inputText, value: nil))
             input = ChatTextInputState(inputText: "")
         }
@@ -190,6 +188,54 @@ public enum Sender {
             |> deliverOnMainQueue
     }
     
+    public struct PreparedImage {
+        fileprivate let data: Data, dimensions: PixelDimensions, asFile: Bool
+
+        fileprivate init?(_ bytes: Data) {
+            let dimension = FastSettings.photoDimension
+            guard let decoded = ImageDecodeClient.shared.decodeSynchronously(bytes, options: ImageDecodeOptions(maxPixelSize: Int(dimension))),
+                  let image = decoded.image else { return nil }
+            let size = image.size
+            asFile = Self.needsFile(size)
+            if asFile {
+                guard decoded.typeIdentifier == "public.png" else { return nil }
+                data = bytes
+                dimensions = PixelDimensions(decoded.originalSize)
+            } else {
+                guard let jpeg = compressImageToJPEG(image, quality: 0.75) else { return nil }
+                data = jpeg
+                dimensions = PixelDimensions(size.fitted(CGSize(width: dimension, height: dimension)))
+            }
+        }
+
+        private static func needsFile(_ size: CGSize) -> Bool { size.width / 10 > size.height || size.height < 40 }
+
+        private static func png(_ resource: LocalFileMediaResource, _ dimensions: PixelDimensions) -> TelegramMediaFile {
+            TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: resource.fileId), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/png", size: resource.size, attributes: [.FileName(fileName: "image.png"), .ImageSize(size: dimensions)], alternativeRepresentations: [])
+        }
+
+        public static func attachment(for preview: LoomPixelImage?) -> Media {
+            if let preview, needsFile(preview.size) { return png(LocalFileMediaResource(fileId: 0), PixelDimensions(preview.size)) }
+            return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: 0), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        }
+
+        fileprivate func photo(_ resource: TelegramMediaResource, id: Int64) -> TelegramMediaImage {
+            let representation = TelegramMediaImageRepresentation(dimensions: dimensions, resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
+            return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        }
+
+        public func store(in engine: TelegramEngine) -> Media {
+            let resource = LocalFileMediaResource(fileId: arc4random64(), size: Int64(data.count))
+            engine.resources.storeResourceData(id: EngineMediaResource.Id(resource.id), data: data)
+            if asFile { return Self.png(resource, dimensions) }
+            return photo(resource, id: resource.fileId)
+        }
+    }
+
+    public static func prepareImage(_ data: Data) -> Signal<PreparedImage?, NoError> {
+        deferred { .single(PreparedImage(data)) } |> runOn(resourcesQueue)
+    }
+
     public static func generateMedia(for container:MediaSenderContainer, account: Account, isSecretRelated: Bool, isCollage: Bool = false, isUniquelyReferencedTemporaryFile: Bool = true, customPreview: String? = nil, runQueue: Queue? = resourcesQueue, preferredRandomId: Int64? = nil) -> Signal<(Media,String), NoError> {
         let signal = Signal<(Media, String), NoError> { subscriber in
             let path = container.path
@@ -229,23 +275,6 @@ public enum Sender {
                 return LocalFileReferenceMediaResource(localFilePath: path, randomId: randomId, isUniquelyReferencedTemporaryFile: isUniquelyReferencedTemporaryFile, size: fileSize(path))
             }
 
-            func photo(_ imageData: Data) -> TelegramMediaImage? {
-                let dimension: CGFloat = FastSettings.photoDimension
-                guard let image = ImageDecodeClient.shared.decodeSynchronously(imageData, options: ImageDecodeOptions(maxPixelSize: Int(dimension)))?.image else {
-                    return nil
-                }
-                let size = image.size
-                guard size.width / 10 <= size.height, size.height >= 40 else { return nil }
-                let data = compressImageToJPEG(image, quality: 0.75)
-                let path = NSTemporaryDirectory() + "tg_image_\(UInt32.random(in: .min ... .max)).jpeg"
-                FileManager.default.createFile(atPath: path, contents: data)
-                let scaledSize = size.fitted(CGSize(width: dimension, height: dimension))
-                let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: randomId, isUniquelyReferencedTemporaryFile: isUniquelyReferencedTemporaryFile)
-                let representation = TelegramMediaImageRepresentation(dimensions: PixelDimensions(scaledSize), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
-                return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: randomId), representations: [representation],
-                                          immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-            }
-
             let media: Media
             if container.isFile {
                 media = fileMedia(isMedia: false)
@@ -269,12 +298,14 @@ public enum Sender {
                     let resource = LocalFileReferenceMediaResource(localFilePath: source, randomId: randomId, isUniquelyReferencedTemporaryFile: false, size: fileSize(source))
                     media = file(mimeType: mimeType, resource: resource, previews: previews(path), attributes: fileAttributes(for: mimeType, path: path, isMedia: true))
                 } else if mimeType.hasPrefix("image/"), !mimeType.hasSuffix("gif"), let imageData = try? Data(contentsOf: URL(fileURLWithPath: path)) {
-                    if let image = photo(imageData) {
-                        media = image
+                    let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("tg_image_\(UUID().uuidString).jpeg")
+                    if let image = PreparedImage(imageData), !image.asFile, FileManager.default.createFile(atPath: temporary.path, contents: image.data) {
+                        let resource = LocalFileReferenceMediaResource(localFilePath: temporary.path, randomId: randomId, isUniquelyReferencedTemporaryFile: isUniquelyReferencedTemporaryFile)
+                        media = image.photo(resource, id: randomId)
                     } else {
                         media = fileMedia(isMedia: true)
                     }
-                } else if mimeType.hasPrefix("video") || mimeType.hasPrefix("image/gif") {
+                } else if MediaFileKinds.isSentAsFilm(mimeType: mimeType) || mimeType.hasPrefix("image/gif") {
                     let attributes = fileAttributes(for: mimeType, path: path, isMedia: true, inCollage: isCollage)
                     let resource: TelegramMediaResource
                     let videoCover: TelegramMediaImage?
@@ -290,7 +321,7 @@ public enum Sender {
                     }
                     media = file(mimeType: "video/mp4", resource: resource, previews: previews(path), attributes: attributes, videoCover: videoCover)
                 } else {
-                    media = fileMedia(isMedia: true)
+                    media = fileMedia(isMedia: !mimeType.hasPrefix("video"))
                 }
             }
             subscriber.putNext((media, container.caption))

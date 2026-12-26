@@ -5,6 +5,7 @@ import LoomTelegram
 import LoomUI
 import FoundationUtils
 import Postbox
+import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
@@ -25,6 +26,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         return reserved > 0 ? reserved : Self.sideInset
     }
 
+    public static let fieldMotionDuration = 0.22
     public let view: LoomView
     public private(set) var frame: NSRect
 
@@ -128,7 +130,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             "chats": .bool(showsChats), "saved": .bool(chatInteraction.peerId == chatInteraction.interactionContext.peerId),
             "customCall": .bool(icon != nil),
             "group": .bool(peer.map { $0.isGroup || $0.isSupergroup || $0.isChannel } ?? false),
-            "duration": .double(ChatHeaderPanelsHooks.shared.fieldMotionDuration),
+            "duration": .double(Self.fieldMotionDuration),
         ])
     }
 
@@ -381,7 +383,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     }
 
     public func setMenuMode(_ mode: MenuMode) {
-        let duration = ChatHeaderPanelsHooks.shared.fieldMotionDuration
+        let duration = Self.fieldMotionDuration
         guard headerDocument.clusterRequest("mode", ["done": .bool(mode == .done), "duration": .double(duration)])?["duration"] != nil else { return }
         updateHeaderLayout?(true)
     }
@@ -522,12 +524,12 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             facts["support"] = .bool(user.flags.contains(.isSupport))
             facts["bot"] = .bool(user.botInfo != nil)
             facts["botUsers"] = user.subscriberCount.map { .int(Int($0)) } ?? .null
-            facts["presence"] = presence.map(Self.presenceFacts) ?? .null
+            facts["presence"] = UserPresenceFacts.record(presence)
         } else if let group = peer as? TelegramGroup {
             facts["kind"] = .string("group")
             facts["members"] = .int(group.participantCount)
             let participants = (peerView.cachedData as? CachedGroupData)?.participants?.participants ?? []
-            facts["presences"] = .list(participants.compactMap { (peerView.peerPresences[$0.peerId] as? TelegramUserPresence).map(Self.presenceFacts) })
+            facts["presences"] = .list(participants.compactMap { (peerView.peerPresences[$0.peerId] as? TelegramUserPresence).map { UserPresenceFacts.record($0) } })
         } else if let channel = peer as? TelegramChannel {
             facts["kind"] = .string("channel")
             facts["broadcast"] = .bool(channel.isChannel)
@@ -535,16 +537,6 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             facts["online"] = counters.online.map { .int(Int($0)) } ?? .null
         }
         return .record(LoomRecord(facts))
-    }
-
-    private static func presenceFacts(_ presence: TelegramUserPresence) -> Value {
-        switch presence.status {
-        case .none: return .record(["status": .string("none")])
-        case let .present(until): return .record(["status": .string("present"), "timestamp": .int(Int(until))])
-        case .recently: return .record(["status": .string("recently"), "lastActivity": .int(Int(presence.lastActivity))])
-        case .lastWeek: return .record(["status": .string("lastWeek")])
-        case .lastMonth: return .record(["status": .string("lastMonth")])
-        }
     }
 
     private var pillStatus: String {

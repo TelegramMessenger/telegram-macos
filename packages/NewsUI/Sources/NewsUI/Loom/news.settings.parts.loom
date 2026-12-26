@@ -1,23 +1,21 @@
 func newsSettingsLanguage(s) = s.forYouTranslateToLanguage ?? s.translateTo
 func newsSettingsExceptions(s) = s.forYouDoNotTranslateLanguages ?? s.doNotTranslate
-func newsSettingsTranslating(s) {
-    let language = newsSettingsLanguage(s)
-    return language != nil && language != ""
-}
-
+func newsSettingsTranslating(s) = (newsSettingsLanguage(s) ?? "") != ""
 func newsSettingsLanguageTitle(languages, code) = find(languages, l => l.code == code).title ?? code
+func newsSettingsCountLabel(total, emptyTitle, singleTitle) = total == 0 ? emptyTitle : (total == 1 && singleTitle != nil ? singleTitle : l10n("News.Settings.FoldersCount", "\(total)"))
 
-func newsSettingsNamedFolders(s, folders) = filter(folders, f => contains(s.filterIds, f.id))
-
-func newsSettingsFirstFolderTitle(matched, n) = count(matched) == 1 ? matched[0].title : l10n("News.Settings.FoldersCount", "\(n)")
-
-func newsSettingsFoldersValue(s, folders) = count(s.filterIds) == 0 ? l10n("News.Settings.AllChannels") : (count(s.filterIds) == 1 ? newsSettingsFirstFolderTitle(newsSettingsNamedFolders(s, folders), 1) : l10n("News.Settings.FoldersCount", "\(count(s.filterIds))"))
+func newsSettingsFoldersValue(s, folders) {
+    let matched = filter(folders, f => contains(s.filterIds, f.id))
+    return newsSettingsCountLabel(count(s.filterIds), l10n("News.Settings.AllChannels"), count(matched) == 1 ? matched[0].title : nil)
+}
 
 func newsSettingsExceptionsValue(s, languages) {
     let exceptions = newsSettingsExceptions(s)
-    let total = count(exceptions)
-    return total == 0 ? l10n("News.Settings.NoExceptions") : (total == 1 ? newsSettingsLanguageTitle(languages, exceptions[0]) : l10n("News.Settings.FoldersCount", "\(total)"))
+    return newsSettingsCountLabel(count(exceptions), l10n("News.Settings.NoExceptions"), count(exceptions) == 1 ? newsSettingsLanguageTitle(languages, exceptions[0]) : nil)
 }
+
+func newsSettingsToggle(list, id) = contains(list, id) ? filter(list, item => item != id) : list + [id]
+func newsSettingsRetryDelay(attempt) = attempt < 3 ? (attempt + 1) * 1.5 : nil
 
 func newsSettingsSelectedInterests(interests, picked) = picked != nil ? picked : (interests == nil ? [] : (interests.selectedIds ?? map(filter(interests.categories, c => c.selected), c => c.id)))
 

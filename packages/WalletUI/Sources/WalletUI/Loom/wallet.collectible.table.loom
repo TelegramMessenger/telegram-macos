@@ -6,22 +6,20 @@ func collectibleTableRow(row, label, column, width, scale) {
     let badge = walletDetailsText(row.badgeText)
     let action = walletDetailsText(row.actionTitle)
     let start = width - column - 24
-    let badgeLabel = badge == nil ? [0, 0] : text.measure(badge, 11, walletDetailsShapingWidth(start), 1)
-    let badgeWidth = badge == nil ? 0 : badgeLabel[0] + 10
-    let badgeHeight = badge == nil ? 0 : badgeLabel[1] + 4
-    let afterBadge = badge == nil ? start : start - badgeWidth - 6
-    let actionWidth = action == nil ? 0 : max(text.measure(action, 11, walletDetailsShapingWidth(afterBadge), 1)[0] + 12, 18)
+    let badgeSize = walletDetailsBadge(badge, start)
+    let afterBadge = badge == nil ? start : start - badgeSize[0] - 6
+    let actionWidth = walletDetailsActionWidth(action, afterBadge)
     let available = action == nil ? afterBadge : afterBadge - actionWidth - 6
     let grid = row.isAddress ? walletDetailsGrid(value) : nil
     let valueHeight = (grid == nil ? text.measure(value, 13, walletDetailsShapingWidth(available))
         : text.measure(grid.text, walletDetailsCodeFont, walletDetailsShapingWidth(available)))[1]
     let line = min(valueHeight, 22)
-    let content = max(max(valueHeight, badgeHeight), action == nil ? 0 : 18)
+    let content = max(max(valueHeight, badgeSize[1]), action == nil ? 0 : 18)
     return [
         "id": row.id, "label": row.label, "value": value, "isAddress": grid != nil, "spans": grid == nil ? [] : grid.spans,
         "valueWidth": max(0, available), "height": max(label[1], content) + 22,
-        "badgeText": badge ?? "", "badgeColor": row.badgeColor ?? "", "badgeWidth": badgeWidth, "badgeHeight": badgeHeight,
-        "badgeOffset": badge == nil ? 0 : walletDetailsPixelFloor((line - badgeHeight) / 2, scale),
+        "badgeText": badge ?? "", "badgeColor": row.badgeColor ?? "", "badgeWidth": badgeSize[0], "badgeHeight": badgeSize[1],
+        "badgeOffset": badge == nil ? 0 : walletDetailsPixelFloor((line - badgeSize[1]) / 2, scale),
         "actionTitle": action ?? "", "actionWidth": actionWidth,
         "actionOffset": action == nil ? 0 : walletDetailsPixelFloor((line - 18) / 2, scale),
         "tapKind": row.tapKind ?? "", "tapArg": row.tapArg ?? ""
@@ -30,7 +28,7 @@ func collectibleTableRow(row, label, column, width, scale) {
 
 func collectibleTable(rows, width, scale) {
     let labels = map(rows, row => text.measure(row.label ?? "", 13, 160, 1))
-    let column = min(160, reduce(labels, 0, (widest, label) => max(widest, label[0])) + 24)
+    let column = walletDetailsColumn(labels)
     return ["column": column, "rows": map(rows, (row, index) => collectibleTableRow(row, labels[index], column, width, scale))]
 }
 

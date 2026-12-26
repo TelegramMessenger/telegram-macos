@@ -16,6 +16,7 @@
     }
   },
   "scenarios": {
+    "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
     "replies": {
       "libraries": {
         "business.quickReplies": {

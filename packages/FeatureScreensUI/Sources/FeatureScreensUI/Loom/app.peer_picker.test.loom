@@ -67,17 +67,11 @@ test "peer rows render saved messages, bot status, member counts and action butt
 }
 
 test "peer marks, trust and presence come from raw peer flags" {
-    expect(peerBadge(["verified": true, "scam": true]) == "icon.peerVerified")
-    expect(peerBadge(["premium": true, "emojiStatus": true, "peerId": "7"]) == "")
-    expect(peerMark(["premium": true, "emojiStatus": true, "peerId": "7"]) == "peerStatus:7")
-    expect(peerMarkWidth(["emojiStatus": true, "verified": true, "peerId": "7"]) == 34)
-    expect(peerMarkWidth(["emojiStatus": true, "scam": true, "verified": true, "peerId": "7"]) == 16)
-    expect(peerBadge(["emojiStatus": true, "fake": true, "peerId": "7"]) == "icon.peerFake")
-    expect(peerLeftMark(["verificationIcon": true, "peerId": "7"]) == "peerStatus:7:left")
-    expect(peerTrust(["verificationIcon": true, "fake": true, "scam": true]) == 7)
-    expect(peerTrust(["lookSaved": true, "account": true, "verified": true]) == 0)
-    expect(peerBadge(["lookSaved": true, "account": true, "premium": true]) == "")
-    expect(peerBadge(["lookSaved": true, "account": false, "premium": true]) == "icon.peerPremium")
+    expect(peerMarks(["verified": true, "scam": true, "peerId": "7"]).badge == "icon.peerVerified")
+    expect(peerMarks(["verificationIcon": true, "emojiStatus": true, "peerId": "7"]).mark == "peerStatus:7")
+    expect(peerMarks(["verificationIcon": true, "peerId": "7"]).leftMark == "peerStatus:7:left")
+    expect(peerMarks(["lookSaved": true, "account": true, "verified": true, "scam": true]) == [:])
+    expect(peerMarks(["lookSaved": true, "account": false, "premium": true]).badge == "icon.peerPremium")
     expect(peerPresenceShown(["presence": "online"]))
     expect(!peerPresenceShown(["presence": "online", "group": true]))
     expect(!peerPresenceShown(["presence": "online", "account": true, "savedStatus": "Forward here"]))
@@ -192,6 +186,22 @@ test "call picker drops an already invited peer but keeps selections outside a s
     expect(query == "Ann")
 }
 
+test "people pickers name what was not found, and say nothing before the answer" {
+    set(query: "harbour", list: ["ready": true, "query": "harbour", "items": []])
+    expect(!element("searchEmpty").exists)
+    set(list: ["ready": true, "query": "harbour", "items": [["id": "searchEmpty", "kind": "searchEmpty", "icon": "icon.emptySearch", "iconWidth": 60, "iconHeight": 60]]])
+    expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
+    set(list: ["ready": true, "query": "", "items": [["id": "searchEmpty", "kind": "searchEmpty", "icon": "icon.emptySearch", "iconWidth": 60, "iconHeight": 60]]])
+    expect(element("searchEmpty").exists && element("searchEmpty").text == "")
+}
+
+test "the call picker names the search that was answered, not the one being typed" {
+    scenario("callInvite")
+    set(query: "harbours", list: mergeRecord(state("list"), ["facts": mergeRecord(state("list").facts, ["request": "harbour", "people": [], "global": []])]))
+    handle("change", args: ["list"])
+    expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
+}
+
 test "multi-select toggles, resets search, enforces limit and removes tokens" {
     set(
         query: "al",
@@ -212,4 +222,12 @@ test "multi-select toggles, resets search, enforces limit and removes tokens" {
     expect(selectedIds() == ["2"] && !isSelected("1"))
     tap("2")
     expect(count(selected) == 0 && !isSelected("2"))
+}
+
+test "a pasted link searches for the person in it" {
+    handle("searchChanged", args: ["https://t.me/ada"])
+    expect(query == "https://t.me/ada")
+    expectCall("ui.request", args: [["search", "@ada"]], count: 1)
+    handle("searchChanged", args: ["Ada L"])
+    expectCall("ui.request", args: [["search", "Ada L"]], count: 1)
 }

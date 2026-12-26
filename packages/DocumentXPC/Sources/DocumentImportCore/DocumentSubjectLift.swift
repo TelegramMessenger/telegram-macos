@@ -1,3 +1,4 @@
+import DocumentMessages
 import DocumentRecords
 import Foundation
 
@@ -25,5 +26,14 @@ public enum DocumentSubjectLift {
         } catch {
             return .some(nil)
         }
+    }
+
+    public static func reply<Reader: DocumentSubjectReader, Surface>(_ reader: Reader, at point: CGPoint?, register: (([() -> Void]) -> Void)?,
+                                                                     surface: (DocumentSubject, Data) -> Surface?) -> (metadata: Data, surface: Surface?)? {
+        guard let lifted = lift(reader, at: point, register: register, output: { subject, rgba -> (Data, Surface)? in
+            guard let metadata = DocumentRecordWire.encode(subject), let surface = surface(subject, rgba) else { return nil }
+            return (metadata, surface)
+        }) else { return nil }
+        return lifted.map { ($0.0, $0.1) } ?? (Data(), nil)
     }
 }

@@ -1,5 +1,0 @@
-component ScreenFill(fill) {
-    ZStack {
-        content
-    }.fillWidth().fillHeight().background(fill)
-}

@@ -22,6 +22,12 @@ public struct PlatformNotificationRequest {
 
     public static let defaultSoundName = "default"
 
+    public var soundFile: String? {
+        guard let bytes = soundName?.utf8, !bytes.contains(0) else { return nil }
+        let isPath = bytes.first == UInt8(ascii: "/") || bytes.first == UInt8(ascii: "\\") || bytes.dropFirst().first == UInt8(ascii: ":")
+        return isPath ? soundName : nil
+    }
+
     public init(identifier: String, title: String, subtitle: String? = nil, body: String, soundName: String? = nil, categoryIdentifier: String? = nil,
                 userInfo: [String: Any] = [:], image: PlatformImage? = nil,
                 hasActionButton: Bool = true, dismissButtonTitle: String? = nil) {
@@ -70,6 +76,8 @@ public struct PlatformDeliveredNotification {
         self.identifier = identifier
         self.userInfo = userInfo
     }
+
+    package init(_ request: PlatformNotificationRequest) { self.init(identifier: request.identifier, userInfo: request.userInfo) }
 }
 
 public enum PlatformNotificationResponse {

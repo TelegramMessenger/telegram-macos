@@ -1,7 +1,0 @@
-component PressRow(kind = "highlight") {
-    if pressRowMasks[kind] == true {
-        ZStack { content }.pressColor(pressRowInks[kind] ?? "highlight").mask("row")
-    } else {
-        ZStack { content }.pressColor(pressRowInks[kind] ?? "highlight")
-    }
-}

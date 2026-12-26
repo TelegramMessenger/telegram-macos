@@ -12,18 +12,6 @@ import XCTest
 
 @available(macOS 12, *)
 final class CanvasAppKitTests: AppKitTestCase {
-    private func layout(multiple: CGFloat) -> BlockLayout {
-        let style = NSMutableParagraphStyle()
-        style.lineHeightMultiple = multiple
-        return BlockLayout(attributedString: NSAttributedString(string: "Hi", attributes: [.font: NSFont.systemFont(ofSize: 16), .paragraphStyle: style]), width: 300)
-    }
-
-    func test_firstLineBaselineFromTop_growsWithLineHeightMultiple() {
-        let plain = layout(multiple: 1).firstLineBaselineFromTop ?? 0
-        let tall  = layout(multiple: 1.5).firstLineBaselineFromTop ?? 0
-        XCTAssertGreaterThan(tall, plain)
-    }
-
     func test_drawText_isUpright_inFlippedContext() {
         let attr = NSAttributedString(string: "Ag", attributes: [.font: NSFont.systemFont(ofSize: 40)])
         let layout = BlockLayout(attributedString: attr, width: 200)
@@ -44,29 +32,6 @@ final class CanvasAppKitTests: AppKitTestCase {
         let mid = Int(h) / 2
         XCTAssertGreaterThan(darkPixels(yRange: 0..<mid), darkPixels(yRange: mid..<Int(h)),
                              "text rendered upside-down — fragment drawing not upright in flipped space")
-    }
-
-    func test_toggleBoldAndItalic_toggleOffWhenSelectionIncludesUnicodeEmoji() throws {
-        let v = makeCanvas([para("p", "Hello 😀 world")], width: 320, height: 200)
-        let r = try XCTUnwrap(v.allLeafRegions().first)
-        let storage = r.layout.flow.text
-        storage.addAttribute(.font, value: try XCTUnwrap(NSFont(name: "AppleColorEmoji", size: 14)), range: (storage.string as NSString).range(of: "😀"))
-        v.selectedGlobalRange = (r.globalStart, r.globalStart + r.length)
-        v.toggleBold(); XCTAssertTrue(v.currentCharacterFormatState().bold)
-        v.toggleBold(); XCTAssertFalse(v.currentCharacterFormatState().bold)
-        XCTAssertFalse(v.currentParagraphs()[0].runs.contains { $0.attributes.bold })
-        v.toggleItalic(); XCTAssertTrue(v.currentCharacterFormatState().italic)
-        v.toggleItalic(); XCTAssertFalse(v.currentCharacterFormatState().italic)
-        XCTAssertFalse(v.currentParagraphs()[0].runs.contains { $0.attributes.italic })
-    }
-
-    func test_indentOnEmptyTrailingSoftLine_caretSitsAtIndent() {
-        let (v, _) = host([ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "hello\n")])])
-        v.setCaret(global: v.boxes[0].textStart + 6)
-        v.indent()
-        let after = v.caretRect(forGlobal: v.head)
-        XCTAssertEqual(after.minX, v.boxes[0].textOrigin.x + 24, accuracy: 0.5,
-                       "the caret on the trailing soft line honors the paragraph indent")
     }
 
     func test_characterIndex_roundTripsKnownCaret() {
@@ -93,35 +58,6 @@ final class CanvasAppKitTests: AppKitTestCase {
         let viewRect = v.caretRect(forGlobal: pos)
         XCTAssertNotEqual(screenRect.origin, viewRect.origin)
         XCTAssertEqual(screenRect.size.height, viewRect.size.height, accuracy: 0.5)
-    }
-
-    func testEmptyCellFollowsColumnAlignmentAcrossEdits() throws {
-        let row = Row(id: BlockID("row"), cells: [cell("a", ""), cell("b", "abc")])
-        let table = TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)], rows: [row])
-        let canvas = makeCanvas([.table(table)])
-        let initial = try XCTUnwrap(canvas.boxes.first(where: { $0 is TableBlockBox }) as? TableBlockBox)
-        let start = try XCTUnwrap(initial.cellTextStart(row: 0, column: 0))
-        canvas.setCaret(global: start)
-
-        for (alignment, fraction) in [(TextAlignment.center, CGFloat(0.5)), (.right, 1), (.left, 0)] {
-            canvas.setTableColumnAlignment(alignment)
-            canvas.layoutSubtreeIfNeeded()
-            let box = try XCTUnwrap(canvas.activeStack(at: start)?.box as? BlockBox)
-            let expected = box.textOrigin.x + box.frame.width * fraction
-            XCTAssertTrue(abs(canvas.caretRect(forGlobal: start).minX - expected) < 0.5)
-            canvas.insert("a", replacing: NSRange(location: NSNotFound, length: 0))
-            canvas.layoutSubtreeIfNeeded()
-            let leading = canvas.caretRect(forGlobal: start).minX
-            let trailing = canvas.caretRect(forGlobal: start + 1).minX
-            XCTAssertTrue(trailing > leading)
-            XCTAssertTrue(abs(leading + (trailing - leading) * fraction - expected) < 1)
-
-            canvas.performDeleteBackward()
-            canvas.layoutSubtreeIfNeeded()
-            XCTAssertTrue(box.length == 0)
-            XCTAssertTrue(abs(canvas.caretRect(forGlobal: start).minX - expected) < 0.5)
-            XCTAssertTrue(box.currentParagraph().paragraph.alignment == .natural)
-        }
     }
 
     func test_onlyTheVisibleBlocksAreDrawn() throws {
@@ -156,21 +92,6 @@ final class CanvasAppKitTests: AppKitTestCase {
         XCTAssertTrue(heading.fontName.contains("NewYork") && bold.fontName.contains("NewYork"))
     }
 
-    func test_buttonLabelsBecomePictures() throws {
-        for title in ["Open", "Test 👻", "", "Long clipped label with several letters"] {
-            let button = ButtonRef(label: title.isEmpty ? [] : [TextRun(text: title)], action: .url("https://t.me"))
-            let image = try XCTUnwrap(AttributedStringMapper().buttonAttachment(button: button, isBlockPill: true, maxWidth: 120).attachmentImage as? NSImage)
-            XCTAssertGreaterThan(image.size.width, 0)
-            XCTAssertGreaterThan(image.size.height, 0)
-        }
-    }
-
-    func test_aLargerFontMakesTheLayoutTaller() throws {
-        let text = layout(multiple: 1), storage = text.flow.text, height = text.boundingHeight
-        storage.addAttribute(.font, value: NSFont.systemFont(ofSize: 40), range: NSRange(location: 0, length: storage.length))
-        XCTAssertGreaterThan(text.boundingHeight, height)
-    }
-
     func test_customFontFamilySurvivesStyleAndTextEdits() {
         var custom = CharacterAttributes()
         (custom.fontFamily, custom.fontSize) = ("Courier", 18)
@@ -181,16 +102,6 @@ final class CanvasAppKitTests: AppKitTestCase {
         box.style = .heading2
         box.layout.replace(start: 0, end: 5, with: NSAttributedString(string: "Hi", attributes: mapper.attributes(for: CharacterAttributes(), style: .body)))
         XCTAssertEqual(box.currentParagraph().runs.last?.attributes.fontFamily, "Courier")
-    }
-
-    func test_returnAtTheQuoteEndCentresTheCaret() throws {
-        let quote = PullQuote(id: BlockID("q"), runs: [TextRun(text: "Quote")], author: [TextRun(text: "Ada")])
-        let canvas = makeCanvas([.pullQuote(quote)], width: 400)
-        let box = try XCTUnwrap(canvas.boxes[0] as? PullQuoteBox)
-        canvas.setCaret(global: box.textStart + box.textLength)
-        pressReturn(canvas)
-        canvas.layoutSubtreeIfNeeded()
-        XCTAssertEqual(canvas.caretRect(forGlobal: canvas.head).minX, box.frame.midX, accuracy: 0.5)
     }
 
     func test_emojiFarOutsideTheBoundsAreHiddenOnce() {

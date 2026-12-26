@@ -12,7 +12,9 @@ requires account
 import ui
 import text
 import account
-import "./settings.date-format.loom"
+import dates from "telegram:dates"
+import "./settings.twostep.shared.loom"
+import refusals from "telegram:refusals"
 
 state pattern = ""
 state code = ""
@@ -21,7 +23,6 @@ state error = ""
 state bar = ["title": "Navigation.Done", "enabled": false, "loading": false, "hidden": false]
 
 func doneBar() = ["title": "Navigation.Done", "enabled": code != "", "loading": checking, "hidden": false]
-func notSet() = ["ready": true, "set": false, "hint": "", "hasRecoveryEmail": false, "hasSecureValues": false, "resetAt": 0, "pending": false, "pendingPattern": "", "pendingCodeLength": 0]
 
 on appear() { bar = doneBar() }
 
@@ -45,7 +46,7 @@ on recovered(e) {
     if e == "" {
         emit("reset")
     } else {
-        error = e == "invalidCode" ? l10n("TwoStepAuth.RecoveryCodeInvalid") : e == "expired" ? l10n("TwoStepAuth.RecoveryCodeExpired") : e == "limitExceeded" ? l10n("TwoStepAuth.FloodError") : l10n("TwoStepAuth.GenericError")
+        error = refusals.refusal(e)
         ui.shake("code")
     }
     bar = doneBar()
@@ -61,8 +62,8 @@ on resetConfirmed() { account.twoStepReset("resetDone") }
 
 on resetDone(r) {
     if r.result == "done" || r.result == "waiting" { emit("reset") }
-    if r.result == "limit" { ui.toast(r.at > 0 ? l10n("TwoStepAuth.FloodError") + " (" + fullDate(r.at, nil, nil) + ")" : l10n("UnknownError")) }
-    if r.result == "error" { ui.toast(l10n("UnknownError")) }
+    if r.result == "limit" { ui.toast(refusals.refusal("limitExceeded") + (r.at > 0 ? " (" + dates.fullDate(r.at) + ")" : "")) }
+    if r.result == "error" { ui.toast(refusals.refusal("generic")) }
 }
 
 SettingsScreen {

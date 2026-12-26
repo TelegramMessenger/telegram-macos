@@ -17,6 +17,8 @@ final class EngineProxyCheckTests: XCTestCase {
         XCTAssertNil(ProxyCheckWatch.goal(addresses()))
     }
 
+    func testTheListOfProxiesAsksTheEngineOfTheApp() { XCTAssertNotNil(ProxyCheckWatch.engine) }
+
     func testTheEngineAnswersWithItsReasonWithoutAConnection() {
         func ask(_ connection: ProxyServerConnection, datacenter: Int = 10_002, at addresses: MTDatacenterAddressSet) -> ProxyCheckResult {
             ProxyCheckWatch.ask(ProxyServerSettings(host: "127.0.0.1", port: 1, connection: connection), datacenter: datacenter, at: addresses)

@@ -19,12 +19,12 @@ component Button(title = "", width = 0, height = 0, inset = 0, labelWidth = 0, l
         TextButton(title: title, weight: "medium", color: ink, height: 36, padH: 20, scale: 1.03)
             .glass(radius: 999, tint: variant == "glassFilled" ? "accent" : nil, interactive: true)
     } else if variant == "video" || variant == "videoPrimary" {
-        TextButton(title: title, size: 13, color: "#ffffff", background: variant == "videoPrimary" ? "accent" : "secondary", highlight: variant == "videoPrimary" ? "accentHighlight" : "secondary@0.8", radius: 5, width: 80, height: 20, scale: 1)
+        TextButton(title: title, size: 13, color: variant == "videoPrimary" ? "accentText" : "#ffffff", background: variant == "videoPrimary" ? "accent" : "secondary", highlight: variant == "videoPrimary" ? "accentHighlight" : "secondary@0.8", radius: 5, width: 80, height: 20, scale: 1)
             .shadow(color: "#000000", radius: 5, x: 0, y: 2, opacity: 0.2)
     } else if variant == "sheet" || variant == "sheetPrimary" {
         Button {
             HStack {
-                Text(title).font(size: 13, weight: "medium").color(enabled ? "white" : "#ffffff80").lineLimit(1).textAlign(.center)
+                Text(title).font(size: 13, weight: "medium").color(variant == "sheetPrimary" ? "accentText" : "white").opacity(enabled ? 1 : 0.5).lineLimit(1).textAlign(.center)
             }.fillWidth().pixelCenter("round")
         }.frame(width: 100, height: 30).glass(radius: 15, tint: variant == "sheetPrimary" ? "accent" : nil, interactive: true)
     } else if variant == "dialog" {

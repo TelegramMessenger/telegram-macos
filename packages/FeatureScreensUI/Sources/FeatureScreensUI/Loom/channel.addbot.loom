@@ -8,6 +8,7 @@ meta ready = "setup"
 meta analytics = "peer_info.admins.bot"
 
 import "./channel.admin.errors.loom"
+import "./channel.admin.labels.loom"
 import peers
 import channelAdmin
 import text
@@ -43,7 +44,7 @@ func botRights(raw) {
         "edit_stories": "editStories",
         "delete_stories": "deleteStories",
         "manage_direct_messages": "manageDirect",
-        "manage_welcome_messages": "welcome"]
+        "manage_welcome_messages": "manageWelcomeMessages"]
     let tokens = split(lower(raw), "+")
     let selected = filter(keys(names), k => contains(tokens, k))
     return count(selected) == 0 && !contains(tokens, "manage_chat")
@@ -54,7 +55,7 @@ func botRights(raw) {
 on change(name) {
     if (name == "info" || name == "bots") && info.ready && info.admin.id != "" && count(bots ?? []) > 0 {
         setup = ["ready": true, "kind": info.kind == "broadcast" ? "channel" : info.kind, "isGroup": info.kind != "broadcast",
-            "creator": info.creator, "allowed": map(info.mine ?? [], r => r == "manageWelcomeMessages" ? "welcome" : r),
+            "creator": info.creator, "allowed": info.mine ?? [], "inviteRestricted": info.inviteRestricted,
             "rights": botRights(requestedRights), "adminId": adminId, "adminTitle": info.admin.title, "chatTitle": info.title, "bot": first(bots)]
     }
 }
@@ -62,41 +63,16 @@ on change(name) {
 func groups() = ["messages": ["postMessages", "editMessages", "deleteMessages"], "stories": ["postStories", "editStories", "deleteStories"]]
 
 func order() = setup.kind == "channel"
-    ? ["changeInfo", "messages", "stories"] + (contains(setup.rights, "manageDirect") ? ["manageDirect"] : []) + ["inviteUsers", "manageCalls", "welcome", "addAdmins"]
+    ? ["changeInfo", "messages", "stories"] + (contains(setup.rights, "manageDirect") ? ["manageDirect"] : []) + ["inviteUsers", "manageCalls", "manageWelcomeMessages", "addAdmins"]
     : setup.kind == "forum"
-    ? ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "manageTopics", "manageCalls", "welcome", "anonymous", "addAdmins"]
+    ? ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "manageTopics", "manageCalls", "manageWelcomeMessages", "anonymous", "addAdmins"]
     : setup.kind == "supergroup"
-    ? ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "manageCalls", "welcome", "anonymous", "addAdmins"]
-    : ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "manageCalls", "welcome", "pinMessages", "anonymous", "addAdmins"]
-
-func titleKeys() = [
-    "changeInfo": setup.isGroup ? "Group.EditAdmin.Permission.ChangeInfo" : "Channel.EditAdmin.Permission.ChangeInfo",
-    "postMessages": "Channel.EditAdmin.Permission.PostMessages",
-    "editMessages": "Channel.EditAdmin.Permission.EditMessages",
-    "deleteMessages": "Channel.EditAdmin.Permission.DeleteMessages",
-    "banUsers": "Channel.EditAdmin.Permission.BanUsers",
-    "inviteUsers": setup.isGroup ? "Channel.EditAdmin.PermissionInviteViaLink" : "Channel.EditAdmin.PermissionInviteSubscribers",
-    "pinMessages": "Channel.EditAdmin.Permission.PinMessages",
-    "addAdmins": "Channel.EditAdmin.Permission.AddNewAdmins",
-    "manageCalls": "Channel.EditAdmin.ManageCalls",
-    "anonymous": "Channel.EditAdmin.PermissionAnonymous",
-    "postStories": "Channel.EditAdmin.PostStories",
-    "editStories": "Channel.EditAdmin.EditStories",
-    "deleteStories": "Channel.EditAdmin.DeleteStories",
-    "manageTopics": "Channel.EditAdmin.ManageTopics",
-    "manageDirect": "Channel.EditAdmin.Permission.ManageDirect",
-    "welcome": "Channel.EditAdmin.Permission.SendWelcomeMessages",
-    "messages": "Channel.EditAdmin.Permission.ManageMessages",
-    "stories": "Channel.EditAdmin.Permission.ManageStories",
-]
-
-func memberError(e) = e == "bot" ? l10n("Channel.AddBotErrorHaveRights")
-    : e == "kicked" ? l10n("Channel.AddUserKickedError")
-    : e == "generic" ? l10n("UnknownError")
-    : adminRightsError(e, false)
+    ? ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "manageCalls", "manageWelcomeMessages", "anonymous", "addAdmins"]
+    : ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "manageCalls", "manageWelcomeMessages", "pinMessages", "anonymous", "addAdmins"]
 
 func mayGrant(m) = setup.creator || contains(setup.allowed, m)
 func current() = filter(rights ?? setup.rights, m => mayGrant(m))
+func rightTitle(id) = permissionTitle(id, setup.isGroup, setup.inviteRestricted, true)
 func members(k) = groups()[k] ?? [k]
 func isGroupRow(k) = groups()[k] != nil
 func has(m) = contains(current(), m)
@@ -233,20 +209,19 @@ FormPage(sections: [
             if setup.ready { Card { BotRow(avatar: setup.bot.avatar, title: setup.bot.title, status: l10n("Presence.bot")) } }
         } else {
             let rows = order()
-            let titles = titleKeys()
             Card {
                 for k, i in rows key k {
                     if i > 0 { RowSeparator(inset: isGroupRow(rows[i - 1]) && isExpanded(rows[i - 1]) ? 38 : 0) }
                     if isGroupRow(k) {
-                        RightGroupRow(title: l10n(titles[k]), picked: onCount(k), total: count(members(k)), on: isOn(k), id: k, enabled: canEdit(k))
+                        RightGroupRow(title: rightTitle(k), picked: onCount(k), total: count(members(k)), on: isOn(k), id: k, enabled: canEdit(k))
                         if isExpanded(k) {
                             for m in members(k) key m {
                                 RowSeparator(inset: m == first(members(k)) ? 0 : 38)
-                                RightCheckRow(title: l10n(titles[m]), on: has(m), id: m, enabled: mayGrant(m))
+                                RightCheckRow(title: rightTitle(m), on: has(m), id: m, enabled: mayGrant(m))
                             }
                         }
                     } else {
-                        SwitchRow(title: l10n(titles[k]), on: has(k), id: k, enabled: canEdit(k))
+                        SwitchRow(title: rightTitle(k), on: has(k), id: k, enabled: canEdit(k))
                     }
                 }
             }

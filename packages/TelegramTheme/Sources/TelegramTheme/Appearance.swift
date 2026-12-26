@@ -455,7 +455,7 @@ private let themeIconRecipes: [IconRecipe] = {
     let scrollDown: IconRecipe = .custom { ThemeGlyph.scroll.precomposed($0.text.cgColor, flipVertical: true) }
     func verifyRecipe(active: Bool) -> IconRecipe {
         .custom {
-            let bg = active ? ($0.hasSubtleListSelection ? $0.onFillColor($0.listSelectionText) : $0.accentIcon) : $0.onFillColor($0.basicAccent)
+            let bg = active ? ($0.hasSubtleListSelection ? $0.listSelectionText.readableInk : $0.accentIcon) : $0.basicAccent.readableInk
             let fg = active ? ($0.hasSubtleListSelection ? $0.listSelectionText : $0.underSelectedColor) : $0.basicAccent
             let image = TelegramThemeHooks.shared.image(.iconVerifyDialog).precomposed(fg.cgColor)
             return generateShapeImage(NSMakeSize(16, 16), fill: .circle(bg, inset: 4), icon: image, placement: .fill)
@@ -672,7 +672,7 @@ public func updateTheme(with settings: ThemePaletteSettings, resolvedSystemPalet
 
 public func telegramUpdateTheme(_ theme: TelegramPresentationTheme, window: (any PlatformAppearanceWindow)? = nil, animated: Bool, chatStyleChanged: Bool = false) {
     assert(Thread.isMainThread)
-    let reveal = window?.prepareAppearanceChange(animated: animated, dark: theme.colors.isDark, bubbled: chatStyleChanged ? theme.bubbled : nil)
+    let reveal = window.flatMap { TelegramThemeHooks.prepareChange?($0, animated, theme.colors.isDark, chatStyleChanged ? theme.bubbled : nil) }
     let filterChanged = presentation.contentFilter != theme.contentFilter
     updateTheme(theme)
     #if !SHARE
@@ -691,4 +691,10 @@ public func telegramUpdateTheme(_ theme: TelegramPresentationTheme, window: (any
 
 public func setDefaultTheme(for window: (any PlatformAppearanceWindow)? = nil) {
     telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13.0, wallpaper: ThemeWallpaper()), window: window, animated: false)
+}
+
+private let nightTheme = generateTheme(palette: nightAccentPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init())
+
+public var darkAppearance: TelegramPresentationTheme {
+    theme.colors.isDark ? theme : nightTheme
 }

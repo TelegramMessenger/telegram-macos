@@ -4,10 +4,10 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
-import ChatHistoryModel
+import HTMLBubbles
 
 final class HTMLDemoChatListRowItem: ChatListRowItem {
-    init(_ initialSize: NSSize, context: any AccountContextProtocol, stableId: UIChatListEntryId, chat: ChatHTMLDemoPreview) {
+    init(_ initialSize: NSSize, context: any AccountContextProtocol, stableId: UIChatListEntryId, chat: HTMLDemoChat) {
         super.init(initialSize, context: context, stableId: stableId, mode: .chat, messages: HTMLDemoChatListRowItem.previewMessages(chat), index: nil, readState: nil, pinnedType: .none, renderedPeer: EngineRenderedPeer(peer: EnginePeer(chat.peer)))
     }
 
@@ -23,7 +23,7 @@ final class HTMLDemoChatListRowItem: ChatListRowItem {
         return .single([])
     }
 
-    static func previewMessages(_ chat: ChatHTMLDemoPreview) -> [Message] {
+    static func previewMessages(_ chat: HTMLDemoChat) -> [Message] {
         ChatListSyntheticPreview.messages(peer: chat.peer, text: chat.previewText, timestamp: Int32(Date().timeIntervalSince1970))
     }
 }

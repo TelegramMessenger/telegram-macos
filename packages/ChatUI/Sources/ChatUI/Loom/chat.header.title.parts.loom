@@ -16,85 +16,8 @@ component ChatTitleActivity(a, available) {
         .accessibility(role: "none")
 }
 
-func storyRingRound(v) = round(v * 10000) / 10000
-
-func storyRingText(p) = fixed(p[0], 4) + " " + fixed(p[1], 4)
-
-func storyRingPoint(c, r, angle) = [storyRingRound(c + cos(angle) * r), storyRingRound(c + sin(angle) * r)]
-
-func storyRingPiece(c, r, k, from, to) {
-    let ax = cos(from)
-    let ay = sin(from)
-    let bx = cos(to)
-    let by = sin(to)
-    return [storyRingPoint(c, r, from),
-            [storyRingRound(c + r * (ax - k * ay)), storyRingRound(c + r * (ay + k * ax))],
-            [storyRingRound(c + r * (bx + k * by)), storyRingRound(c + r * (by - k * bx))],
-            storyRingPoint(c, r, to)]
-}
-
-func storyRingPieces(c, r, s) {
-    let sweep = s[1] - s[0]
-    let count = max(1, ceil(abs(sweep) / (3.141592653589793 / 2) - 0.000000001))
-    let step = sweep / count
-    let k = 4 / 3 * tan(step / 4)
-    let angles = reduce(range(count), [s[0]], (acc, i) => acc + [last(acc) + step])
-    return map(range(count), i => storyRingPiece(c, r, k, angles[i], angles[i + 1]))
-}
-
-func storyRingCubic(p0, p1, p2, p3, t) = (1 - t) * (1 - t) * (1 - t) * p0 + 3 * (1 - t) * (1 - t) * t * p1 + 3 * (1 - t) * t * t * p2 + t * t * t * p3
-
-func storyRingTurns(p0, p1, p2, p3) {
-    let a = p3 - 3 * p2 + 3 * p1 - p0
-    let b = 2 * (p2 - 2 * p1 + p0)
-    let c = p1 - p0
-    let d = b * b - 4 * a * c
-    let roots = abs(a) < 0.000000000001 ? (b == 0 ? [] : [0 - c / b]) : (d < 0 ? [] : [(sqrt(d) - b) / (2 * a), (0 - b - sqrt(d)) / (2 * a)])
-    return map(filter(roots, t => t > 0 && t < 1), t => storyRingCubic(p0, p1, p2, p3, t))
-}
-
-func storyRingExtent(pieces, axis) = reduce(pieces, [], (acc, p) => acc + [p[0][axis], p[3][axis]] + storyRingTurns(p[0][axis], p[1][axis], p[2][axis], p[3][axis]))
-
-func storyRingStroke(key, colors, c, r, segments, lw) {
-    let parts = map(segments, s => storyRingPieces(c, r, s))
-    let pieces = reduce(parts, [], (acc, ps) => acc + ps)
-    let xs = storyRingExtent(pieces, 0)
-    let ys = storyRingExtent(pieces, 1)
-    return ["k": key, "colors": colors, "lw": lw, "x": min(xs), "y": min(ys), "w": max(xs) - min(xs), "h": max(ys) - min(ys),
-            "path": join(map(parts, ps => "M" + storyRingText(ps[0][0]) + " " + join(map(ps, p => "C" + storyRingText(p[1]) + " " + storyRingText(p[2]) + " " + storyRingText(p[3])), " ")), " ")]
-}
-
-func storyRingCircle(key, colors, c, r, lw) {
-    let pi = 3.141592653589793
-    return storyRingStroke(key, colors, c, r, [[0, pi / 2], [pi / 2, pi], [pi, pi * 1.5], [pi * 1.5, pi * 2]], lw)
-}
-
-func storyRingSegments(from, to, gap, angle) {
-    return map(range(from, to), i => [i * (gap + angle) - 3.141592653589793 * 0.5 + gap * 0.5, i * (gap + angle) - 3.141592653589793 * 0.5 + gap * 0.5 + angle])
-}
-
-func storyRingPasses(ring, c, r, lw) {
-    let gap = 3 / r
-    let length = (3.141592653589793 * 2 * r - 3 * ring.total) / ring.total
-    let angle = length / r
-    let seen = ring.total - ring.unseen
-    return !ring.live && ring.total > 1 && ring.total < 50 && length >= 1
-        ? (seen > 0 ? [storyRingStroke("seen", ring.inactive, c, r, storyRingSegments(0, seen, gap, angle), lw)] : [])
-            + (ring.unseen > 0 ? [storyRingStroke("unseen", ring.active, c, r, storyRingSegments(seen, ring.total, gap, angle), lw)] : [])
-        : [storyRingCircle("full", ring.live || ring.hasUnseen ? ring.active : ring.inactive, c, r, lw)]
-}
-
-func storyRing(ring) {
-    let size = ring.available + 6
-    let lw = ring.hasUnseen ? 2 : 1
-    let dashEnd = 0.0333
-    return ["size": size, "passes": storyRingPasses(ring, size / 2, (size - lw) * 0.5, lw),
-            "dash": storyRingCircle("dash", ring.loadingColors, size / 2, (size - 2) * 0.5, lw),
-            "dashEnd": dashEnd, "count": floor(1 / dashEnd), "step": 360 / (1 / dashEnd)]
-}
-
 component ChatTitleAvatarContent(v, storyLoading) {
-    ChatHeaderAvatarContent(v: v, storyLoading: storyLoading, storyRing: storyRing(v.ring))
+    ChatHeaderAvatarContent(v: v, storyLoading: storyLoading)
 }
 
 func avatarMaskPoint(x, y) = fixed(x, 4) + " " + fixed(y, 4)

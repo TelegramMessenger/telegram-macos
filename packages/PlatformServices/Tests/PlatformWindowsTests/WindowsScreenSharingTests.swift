@@ -75,12 +75,6 @@ final class WindowsScreenSharingTests: XCTestCase {
         PlatformShareSource(id: "desktop_capturer_window_\(handle)", kind: .window, title: title ?? "Window \(handle)", pixelWidth: width, pixelHeight: height)
     }
 
-    private func finishDelivery() {
-        let delivered = expectation(description: "The main queue is empty")
-        DispatchQueue.main.async { delivered.fulfill() }
-        wait(for: [delivered], timeout: 10)
-    }
-
     func testScreensKeepTheNumberOfTheirDisplayDeviceWhenOthersAreOff() {
         let devices = [monitor("b", x: 1920), nil, monitor("a", x: 0, width: 2560, height: 1440, isPrimary: true), nil, nil, monitor("c", x: -1920)]
         XCTAssertEqual(WindowsScreenSharing.screens(devices), [
@@ -173,7 +167,9 @@ final class WindowsScreenSharingTests: XCTestCase {
         func update(_ windows: [WindowsShareWindow], monitors: [WindowsMonitor?] = []) {
             (host.windows, host.monitors) = (windows, monitors)
             read()
-            finishDelivery()
+            let delivered = expectation(description: "The main queue is empty")
+            DispatchQueue.main.async { delivered.fulfill() }
+            wait(for: [delivered], timeout: 10)
         }
         update([window(1), window(2)])
         update([window(2), window(1)])
@@ -187,7 +183,8 @@ final class WindowsScreenSharingTests: XCTestCase {
         XCTAssertEqual(lists.count, 4)
         observation.cancel()
         XCTAssertEqual(reading, 0)
-        update([])
+        host.willList = { XCTFail("Read sources after cancellation") }
+        withExtendedLifetime(observation) { update([]) }
         XCTAssertEqual(lists.count, 4)
     }
 

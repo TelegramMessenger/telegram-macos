@@ -10,6 +10,7 @@ import InlineStickerLayer
 import TelegramTheme
 import TelegramUtils
 import ChatModeTypes
+import HTMLBubbles
 import InputDataUI
 import TelegramMediaResources
 import LoomCore
@@ -110,7 +111,7 @@ enum ChatListLoomRows {
         case let .aiChat(item, appearMode, hideContent):
             return (chat(item.peer, AIChatListRowItem.previewMessages(item), readState: AIChatListRowItem.readState(item), appearMode: appearMode, hideContent: hideContent), Synthetic(title: item.title, pinned: item.pinned != nil, card: false))
         case let .htmlDemo(_, id):
-            guard let demo = ChatHTMLDemoHooks.shared.chatPreview(id) else { return nil }
+            guard let demo = HTMLDemoCatalog.chat(id) else { return nil }
             return (chat(EnginePeer(demo.peer), HTMLDemoChatListRowItem.previewMessages(demo), readState: nil), Synthetic(title: nil, pinned: false, card: false))
         default:
             return nil
@@ -174,9 +175,9 @@ enum ChatListLoomRows {
             return String(fileId)
         }
         if topic.id == 1 {
-            return bundledTopicEmojiID(ForumUI.makeIconFile(title: topic.title, iconColor: topic.iconColor, isGeneral: true))
+            return bundledTopicEmojiID(TopicIcon.file(title: topic.title, iconColor: topic.iconColor, isGeneral: true))
         }
-        let icon = cache?.letterIcon(title: topic.title, color: topic.iconColor) ?? ForumUI.makeLetterIconFile(title: topic.title, iconColor: topic.iconColor)
+        let icon = cache?.letterIcon(title: topic.title, color: topic.iconColor) ?? TopicIcon.letterFile(title: topic.title, iconColor: topic.iconColor)
         return bundledTopicEmojiID(icon.file, resourceId: icon.resourceId)
     }
 
@@ -211,10 +212,10 @@ enum ChatListLoomRows {
 
         func letterIcon(title: String, color: Int32) -> (file: TelegramMediaFile, resourceId: String) {
             let initial: String = title.prefix(1)
-            guard initial.utf8.count <= 64 else { return ForumUI.makeLetterIconFile(title: title, iconColor: color) }
+            guard initial.utf8.count <= 64 else { return TopicIcon.letterFile(title: title, iconColor: color) }
             let key = IconKey(initial: Array(initial.utf8), color: color)
             if let icon = icons[key] { return icon }
-            let icon = ForumUI.makeLetterIconFile(title: initial, iconColor: color)
+            let icon = TopicIcon.letterFile(title: initial, iconColor: color)
             if icons.count < 64 { icons[key] = icon }
             return icon
         }
@@ -316,7 +317,7 @@ enum ChatListLoomRows {
             authorPrefix = ""
         }
         main.append(authorPrefix, color: primary)
-        let text = chatListPreviewText(account: context.account, for: message, draft: draft, isPremium: context.isPremium)
+        let text = chatListPreviewText(context: context, for: message, draft: draft, isPremium: context.isPremium)
         let preview = topicPreviewText(ChatListLockdownPreview.text(text, message: message, draft: draft))
         if case let .spans(spans) = previewSpans(preview) { main.append(spans, emojiPrefix: fastTrack ? ShiftedTopicInlineMedia.prefix : nil) }
 
@@ -496,10 +497,10 @@ enum ChatListLoomRows {
     static let previewMediaSize = CGSize(width: 16, height: 16)
     static let previewMediaLimit = 3
 
-    static func previewMediaName(row: String, index: Int, message: Message, media: Media) -> String {
+    static func previewMediaName(row: String, index: Int, message: Message, media: Media, context: any AccountContextProtocol) -> String {
         let id = message.id
         let mediaKey = media.id.map { "\($0.namespace).\($0.id)" } ?? ""
-        let concealment = message.isMediaSpoilered ? "concealed" : "visible"
+        let concealment = context.coversMedia(of: message) ? "concealed" : "visible"
         return "\(mediaPreviewPrefix)\(row)#\(index)#\(id.peerId.toInt64()).\(id.namespace).\(id.id).\(message.stableVersion).\(mediaKey).\(concealment)"
     }
 
@@ -515,18 +516,18 @@ enum ChatListLoomRows {
         return PreviewMediaTarget(row: String(fields[0]), index: index)
     }
 
-    static func matchingPreviewMedia(for name: String, messages: (String) -> [Message]?) -> (message: Message, media: Media)? {
+    static func matchingPreviewMedia(for name: String, context: any AccountContextProtocol, messages: (String) -> [Message]?) -> (message: Message, media: Media)? {
         guard let target = parsePreviewMediaName(name), let rowMessages = messages(target.row) else { return nil }
-        let previews = chatListPreviewMedia(rowMessages, size: previewMediaSize, limit: target.index + 1)
+        let previews = chatListPreviewMedia(rowMessages, context: context, size: previewMediaSize, limit: target.index + 1)
         guard previews.indices.contains(target.index) else { return nil }
         let preview = previews[target.index]
-        guard name == previewMediaName(row: target.row, index: target.index, message: preview.message, media: preview.media) else { return nil }
+        guard name == previewMediaName(row: target.row, index: target.index, message: preview.message, media: preview.media, context: context) else { return nil }
         return (preview.message, preview.media)
     }
 
-    static func previewMediaItem(for name: String, account: Account, messages: (String) -> [Message]?) -> LoomMediaImages.Item? {
-        guard let match = matchingPreviewMedia(for: name, messages: messages) else { return nil }
-        return chatListMediaPreviewItem(account: account, message: match.message, media: match.media)
+    static func previewMediaItem(for name: String, context: any AccountContextProtocol, messages: (String) -> [Message]?) -> LoomMediaImages.Item? {
+        guard let match = matchingPreviewMedia(for: name, context: context, messages: messages) else { return nil }
+        return chatListMediaPreviewItem(context: context, message: match.message, media: match.media)
     }
 
     static func peerKind(_ peer: Peer, topic: Bool, forum: Bool) -> String {
@@ -777,14 +778,14 @@ enum ChatListLoomRows {
         let storyReply = messages.contains(where: { $0.storyAttribute != nil })
         let mediaPreviews: [Value]
         if draft == nil, !isSecret, item.topForumTopicItems.isEmpty {
-            mediaPreviews = chatListPreviewMedia(messages, size: previewMediaSize, limit: previewMediaLimit).enumerated().map { index, preview in
+            mediaPreviews = chatListPreviewMedia(messages, context: context, size: previewMediaSize, limit: previewMediaLimit).enumerated().map { index, preview in
                 let video = preview.media as? TelegramMediaFile
                 return .record([
-                    "image": .string(previewMediaName(row: key, index: index, message: preview.message, media: preview.media)),
+                    "image": .string(previewMediaName(row: key, index: index, message: preview.message, media: preview.media, context: context)),
                     "videoLayout": video?.videoMessageLayout.map { .list([.int(Int($0.shape.rawValue)), .double(Double($0.aspect))]) } ?? .null,
                     "play": .bool(video.map { !$0.isAnimated && !$0.isInstantVideo } ?? false),
                     "protected": .bool(preview.message.containsSecretMedia || preview.message.isCopyProtected() || preview.message.paidContent != nil),
-                    "spoiler": .bool(preview.message.isMediaSpoilered),
+                    "spoiler": .bool(context.coversMedia(of: preview.message)),
                 ])
             }
         } else { mediaPreviews = [] }
@@ -838,7 +839,7 @@ enum ChatListLoomRows {
         } else if draft == nil, !isSecret, let message, let direct = directPreview(message), theme.chatList.grayTextColor == colors.grayText {
             preview = direct
         } else {
-            let text = chatListPreviewText(account: context.account, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: draft, isPremium: context.isPremium)
+            let text = chatListPreviewText(context: context, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: draft, isPremium: context.isPremium)
             preview = previewSpans(previewText(ChatListLockdownPreview.text(text, message: message, draft: draft)))
         }
 
@@ -975,6 +976,7 @@ enum ChatListLoomRows {
         if let active = withoutServiceInk(preview) {
             fields["textActive"] = active
         }
+        fields["spoken"] = .string(LoomSpans.plainText(preview).trimmingCharacters(in: .whitespacesAndNewlines))
         if draft != nil, !ignoresDraft,
            let plain = record(entry, key: key, groupId: groupId, savedMessages: savedMessages, context: context, width: width, dates: dates,
                               topicsOverride: topicsOverride, previousFolderTagTopicWidth: previousFolderTagTopicWidth, topicCache: topicCache(), activityCache: activityCache(), ignoresDraft: true) {
@@ -992,7 +994,7 @@ enum ChatListLoomRows {
             date = dates.label(Int32(clamping: Int64(TimeInterval(message.timestamp) - context.timeDifference)))
         }
         let caption = item.draft.flatMap { draftCaption($0) }
-        let preview = caption ?? previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(account: context.account, for: message, messagesCount: messages.count, renderedPeer: item.renderedPeer, draft: item.draft, isPremium: context.isPremium), message: message, draft: item.draft)))
+        let preview = caption ?? previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(context: context, for: message, messagesCount: messages.count, renderedPeer: item.renderedPeer, draft: item.draft, isPremium: context.isPremium), message: message, draft: item.draft)))
         let badge = unreadBadge(item.readCounters, mention: item.hasUnseenMentions, transfer: chatListHasUnreadIncomingGramTransfer(messages, readState: item.readCounters, accountPeerId: context.peerId))
         let swipes = entry.revealData(groupId, context: context)
         return .record([
@@ -1002,6 +1004,7 @@ enum ChatListLoomRows {
             "dateContext": item.draft == nil ? .null : .record(["hasDraft": .bool(true)]), "failed": .bool(item.hasFailed && message != nil),
             "sending": .bool(message?.flags.contains(.Unsent) == true), "outgoingRead": outgoingRead(message, readState: item.readCounters, context: context),
             "senderName": .string(""), "text": preview, "typing": .string(""), "badge": .string(badge),
+            "spoken": .string(LoomSpans.plainText(preview).trimmingCharacters(in: .whitespacesAndNewlines)),
             "badgeMuted": .bool(item.isMuted || (item.readCounters?.isMuted ?? false)), "mention": .bool(item.hasUnseenMentions), "gram": .bool(false),
             "reaction": .bool(item.hasUnseenReactions), "poll": .bool(false), "assistant": .bool(false), "archived": .bool(groupId != .root), "call": .bool(false),
             "live": .bool(false), "monoforum": .null, "liveTop": .double(0), "star": .bool(false), "community": .bool(false), "timer": .string(""),
@@ -1031,7 +1034,7 @@ enum ChatListLoomRows {
         guard let row = legacyItem as? ChatListRowItem else { return nil }
         if row.isAutohidden { return autohiddenRecord(key: key) }
         let stories: [Value] = storyState?.items.map {
-            .record(["unseenCount": .int(Int($0.unseenCount)), "hasLiveItems": .bool($0.hasLiveItems)])
+            .record(["unseenCount": .int(Int($0.unseenCount)), "closeFriends": .bool($0.hasUnseenCloseFriends), "hasLiveItems": .bool($0.hasLiveItems)])
         } ?? []
         let compact = row.shouldHideContent
         var date = ""
@@ -1043,7 +1046,7 @@ enum ChatListLoomRows {
         var peers: [Value] = []
         if group.items.count == 1 {
             let topMessage = group.topMessage?._asMessage()
-            text = previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(account: context.account, for: topMessage, messagesCount: 1, folder: true), message: topMessage)))
+            text = previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(context: context, for: topMessage, messagesCount: 1, folder: true), message: topMessage)))
         } else {
             peers = group.items.compactMap { item in
                 guard let title = item.peer.chatMainPeer?._asPeer().compactDisplayTitle else { return nil }

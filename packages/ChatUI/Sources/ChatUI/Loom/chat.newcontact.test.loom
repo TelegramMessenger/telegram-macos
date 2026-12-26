@@ -14,6 +14,12 @@ test "name fields fit the identity card at narrow width" {
     expect(element("lastName").frame.height == 33)
 }
 
+test "a last name alone is enough and spaces around a name go" {
+    set(firstName: " ", lastName: " Kovalenko ")
+    handle("primary")
+    expectCall("contacts.add", args: [peerId, "Kovalenko", "", phoneNumber(), note, false, noteEntities], count: 1)
+}
+
 test "name fields fit the identity card at default width" {
     scenario("default")
     expect(contains([0, 16, 20], element("info").frame.x))
@@ -107,4 +113,19 @@ test "a failed save gives the Done button back and shows the error" {
     expect(state("button").loading == false && state("saving") == false)
     expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 0)
+}
+
+test "a changed name or a note counts as unsaved until it is saved" {
+    set(person: ["id": "7", "kind": "user", "firstName": "Nora", "lastName": "Quinn"], initialized: false, note: "")
+    handle("change", args: ["person"])
+    expect(firstName == "Nora" && !hasDraft())
+    set(person: ["id": "7", "kind": "user", "firstName": "Anna", "lastName": "Quinn"])
+    handle("change", args: ["person"])
+    expect(!hasDraft())
+    set(note: "Met at the fair")
+    expect(hasDraft())
+    set(note: "", firstName: firstName + "x")
+    expect(hasDraft())
+    set(saving: true)
+    expect(!hasDraft())
 }

@@ -5,6 +5,8 @@ meta analytics = "auth.signup"
 
 import ui
 import auth
+import typedName from "telegram:typedName"
+import refusals from "telegram:refusals"
 
 state data = ["ready": false, "locked": false, "error": nil] from auth.step("signup")
 state first = ""
@@ -23,7 +25,7 @@ on change(name) {
     }
 }
 
-func errorText(error) = error == "limitExceeded" ? l10n("Login.FloodWait") : error == "codeExpired" ? l10n("PHONE_CODE_EXPIRED") : error == "invalidFirstName" ? l10n("Login.InvalidFirstNameError") : error == "invalidLastName" ? l10n("Login.InvalidLastNameError") : error == "generic" ? l10n("UnknownError") : ""
+func errorText(error) = error == "invalidFirstName" ? l10n("Login.InvalidFirstNameError") : error == "invalidLastName" ? l10n("Login.InvalidLastNameError") : refusals.refusal(error)
 
 on photoMenu() {
     ui.menu("photoAction", [["title": l10n("Login.New.Register.Select"), "id": "select", "icon": "menu_shared_media"]] + (photo != "" ? [["separator": true], ["title": l10n("Login.New.Register.Remove"), "id": "remove", "icon": "menu_delete"]] : []))
@@ -50,8 +52,9 @@ on photoPicked(path, preview) {
 
 on submit() {
     if !data.locked {
-        if first != "" {
-            auth.submitSignup(first, last, photo)
+        let name = typedName.person(first, last)
+        if name.first != "" {
+            auth.submitSignup(name.first, name.last, photo)
         } else {
             ui.shake("first")
         }
@@ -80,13 +83,15 @@ VStack(spacing: 0) {
         AuthField(lines: 2) {
             TextInput(text: $first, placeholder: l10n("Contacts.FirstName.Placeholder"))
                 .allow("[^\\n\\r]").frame(width: 260, height: 16).margin(leading: 10, top: 15)
-                .id("first").accessibility(l10n("Contacts.FirstName.Placeholder"))
+                .limit(typedName.personLimit()).id("first").accessibility(l10n("Contacts.FirstName.Placeholder"))
+                .onChange { auth.clearError("signup") }
             TextInput(text: $last, placeholder: l10n("Contacts.LastName.Placeholder"))
                 .allow("[^\\n\\r]").frame(width: 260, height: 16).margin(leading: 10, top: 49)
-                .id("last").accessibility(l10n("Contacts.LastName.Placeholder"))
+                .limit(typedName.personLimit()).id("last").accessibility(l10n("Contacts.LastName.Placeholder"))
+                .onChange { auth.clearError("signup") }
         }.margin(top: 20)
         ZStack(alignment: .top) {
-            ErrorLabel(text: errorText(lastError), shown: data.error != nil)
+            ErrorLabel(text: errorText(lastError), shown: data.error != nil).id("error")
         }.padding(top: 10).frame(height: 40).fillWidth()
         AuthButton(title: l10n("Login.New.Register.Next"), enabled: !data.locked)
             .id("next")

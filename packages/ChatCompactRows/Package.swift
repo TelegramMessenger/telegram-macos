@@ -37,6 +37,7 @@ let deps: [(String, String)] = [
     ("ChatCore", "../ChatCore"),
     ("ChatDrawnRows", "../ChatDrawnRows"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
+    ("ChatMessageContent", "../ChatMessageContent"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("HostedRows", "../HostedRows"),
@@ -79,6 +80,7 @@ package = Package(
             exclude: ["Loom"],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]
         ),
+        .testTarget(name: "ChatCompactRowsTests", dependencies: ["ChatCompactRows", "SharedCore"]),
     ]
 )
 }

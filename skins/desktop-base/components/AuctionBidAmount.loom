@@ -1,6 +1,0 @@
-component AuctionBidAmount(amount) {
-    Text {
-        Span("🤡").emoji("auctionBidStars").fontSize(13)
-        Span("  " + amount)
-    }.font(.footnote).color(.secondary).lineLimit(1)
-}

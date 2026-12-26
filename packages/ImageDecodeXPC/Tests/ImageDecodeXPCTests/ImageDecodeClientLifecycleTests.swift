@@ -19,7 +19,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
                 service?.hold(reply, FakeImageDecodeService.onePixelReply(request, count: 3))
                 onHeld?()
             case .poisonFrame: reply(FakeImageDecodeService.onePixelReply(request, count: 3))
-            case .poisonConversion: reply(FakeImageDecodeService.onePixelReply(request, type: "public.tiff"))
+            case .poisonConversion: reply(FakeImageDecodeService.onePixelReply(request, type: "com.microsoft.bmp"))
             case .invalid: reply(.failure(.unsupportedInput))
             case let .busy(count) where call <= count: reply(.failure(.resourceLimit))
             case let .disconnectEach(count) where call <= count: reply(.crash)

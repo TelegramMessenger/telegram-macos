@@ -13,8 +13,11 @@ final class LinuxRunningApplicationTests: XCTestCase {
         XCTAssertNil(app.bundleIdentifier)
         XCTAssertTrue(app.isCurrent)
         XCTAssertFalse(app.isTerminated)
+        shell.currentPID = 17
+        XCTAssertFalse(app.isCurrent)
         shell.stat(start: 501)
         XCTAssertTrue(app.isTerminated)
+        XCTAssertEqual(app.localizedName, "a ) (test) b")
         XCTAssertFalse(try XCTUnwrap(workspace.runningApplication(processIdentifier: 42)).isTerminated)
         shell.files["/proc/42/stat"] = nil
         XCTAssertNil(workspace.runningApplication(processIdentifier: 42))

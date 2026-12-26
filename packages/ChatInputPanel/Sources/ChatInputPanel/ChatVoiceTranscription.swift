@@ -1,6 +1,7 @@
 import Foundation
 import InputDataUI
 import AppAnalytics
+import ChatCore
 import SwiftSignalKit
 import InputView
 import Foundation; import InputTextView
@@ -35,7 +36,7 @@ public protocol ChatVoiceTranscriptionPanelHost: AnyObject {
     func showTranscriptionAura(context: any AccountContextProtocol) -> ChatVoiceTranscriptionLoom?
 }
 
-public final class ChatVoiceTranscription {
+public final class ChatVoiceTranscription: ChatVoiceDictation {
     public enum Audio {
         case recording(ChatRecordingAudioState)
         case clip(Data, trimRange: Range<Double>?)
@@ -86,7 +87,9 @@ public final class ChatVoiceTranscription {
         engine?.cancel()
     }
 
-    public static var isLiveDictationSupported: Bool { Platform.current.speech.isSupported }
+    private static var hasSystemSpeech: Bool { Platform.current.speech.isSupported }
+
+    public static var isLiveDictationSupported: Bool { hasSystemSpeech || SpeechModels.shared.isAvailable }
 
     public static var isLiveDictationEnabled: Bool { isLiveDictationSupported && SpeechModels.shared.transcribesWhileRecording }
 
@@ -175,7 +178,7 @@ public final class ChatVoiceTranscription {
         logComposer("recorded session started token=\(token) nativeAvailable=\(Self.isLiveDictationSupported)")
         aura?.setListening(false, animated: true)
         let native: (() -> Signal<String, ChatDictationError>)?
-        if Self.isLiveDictationSupported {
+        if Self.hasSystemSpeech {
             native = { [weak self] in
                 let language = chatInteraction.dictationChatLanguageSignal()
                 let suggestions = chatInteraction.context.engine.messages.getTranscriptionLanguages(peerId: chatInteraction.peerId)
@@ -187,11 +190,17 @@ public final class ChatVoiceTranscription {
                     guard granted else { return .fail(.speechDenied) }
                     self.chatLanguage = language
                     self.suggestedLanguages = suggestions
-                    let source = ChatDictationRecordingSource(audio: .clip(clip, trimRange: trimRange))
+                    let source = ChatDictationRecordingSource(audio: .clip(clip, trimRange: trimRange), sampleRate: 48_000)
                     return nativeRecordedAudioTranscription { completion in
                         ChatDictationEngineFactory.make(selection: ChatInputDictationLanguage.selected, chatLanguage: language, suggestedLanguages: suggestions, requiresOnDevice: isSecretChat, source: source, completion: completion)
                     }
                 }
+            }
+        } else if #available(macOS 10.15, *), SpeechModels.shared.isAvailable {
+            native = {
+                let source = ChatDictationRecordingSource(audio: .clip(clip, trimRange: trimRange))
+                let engine = ChatOnDeviceDictation(source: source, account: chatInteraction.context.account, peerId: chatInteraction.peerId)
+                return nativeRecordedAudioTranscription { $0(.success(engine)) }
             }
         } else {
             native = nil
@@ -496,7 +505,7 @@ public final class ChatVoiceTranscription {
                     "recording": .bool(chatInteraction?.presentation.recordingState != nil),
                     "shortcut": .string(ChatDictationShortcut.current.rawValue)]
         }
-        guard Self.isLiveDictationSupported else { return ["recorded": true] }
+        guard Self.hasSystemSpeech else { return ["recorded": true] }
         typealias Factory = ChatDictationEngineFactory
         let supported = Factory.supportedIdentifiers
         let preferences = Factory.automaticPreferences(chatLanguage: chatLanguage, suggestedLanguages: suggestedLanguages)
@@ -538,8 +547,8 @@ public enum ChatDictationShortcut: String, CaseIterable {
     private static let key = "kChatDictationShortcut"
 
     public static var current: ChatDictationShortcut {
-        get { UserDefaults.standard.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .automatic }
-        set { UserDefaults.standard.set(newValue == .automatic ? nil : newValue.rawValue, forKey: key) }
+        get { UserDefaults.settings.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .automatic }
+        set { UserDefaults.settings.set(newValue == .automatic ? nil : newValue.rawValue, forKey: key) }
     }
 
     public static func pick(_ id: String) -> Bool {
@@ -553,7 +562,7 @@ enum ChatInputDictationLanguage {
     private static let key = "kChatInputDictationLanguage"
 
     static var selected: String? {
-        get { UserDefaults.standard.string(forKey: key) }
-        set { if selected != newValue { UserDefaults.standard.set(newValue, forKey: key) } }
+        get { UserDefaults.settings.string(forKey: key) }
+        set { if selected != newValue { UserDefaults.settings.set(newValue, forKey: key) } }
     }
 }

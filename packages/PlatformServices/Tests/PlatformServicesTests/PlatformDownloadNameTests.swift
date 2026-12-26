@@ -61,6 +61,16 @@ final class PlatformDownloadNameTests: XCTestCase {
         XCTAssertNil(name.copy(in: "") { _ in XCTFail() })
     }
 
+    func testLeadingMarkDoesNotJoinTheFolderSeparator() throws {
+        for (raw, saved) in [("\u{301}report.pdf", "_report.pdf"), ("\u{93E}.txt", "_.txt"), ("\u{301}", "_")] {
+            let name = try XCTUnwrap(PlatformDownloadName(raw, fallbackExtension: nil))
+            let path = try XCTUnwrap(name.copy(in: folder.path) { _ in })
+            XCTAssertEqual(name.fileName, saved)
+            XCTAssertEqual((path as NSString).lastPathComponent, saved)
+            XCTAssertEqual((path as NSString).deletingLastPathComponent, folder.path)
+        }
+    }
+
     func testRealCopiesKeepExistingFileAndNumberBeforeLastExtension() throws {
         let name = try XCTUnwrap(PlatformDownloadName("a.tar.gz", fallbackExtension: nil))
         let source = folder.appendingPathComponent("source")

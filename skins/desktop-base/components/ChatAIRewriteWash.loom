@@ -1,4 +1,0 @@
-component ChatAIRewriteWash(width, height, radius, dark) {
-    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height)
-        .background(dark ? "#1C40E3@0.08" : "#1C40E3@0.04").cornerRadius(radius).clip()
-}

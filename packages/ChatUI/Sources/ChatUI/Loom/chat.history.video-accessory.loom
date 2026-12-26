@@ -1,4 +1,6 @@
 import "./chat.history.media-format.loom"
+import sizes from "telegram:sizes"
+import timer from "telegram:timer"
 
 meta background = "clear"
 meta acceptsFocus = false
@@ -13,14 +15,14 @@ func playerTime(p, fallback) {
 func videoAmount(f, transfer) {
     let progress = transfer.progress ?? 0
     return f.width < 150 || f.bytes == 0 ? str(floor(audioSingle(progress * 100))) + "%"
-        : audioByteSize(floor(audioSingle(audioSingle(f.bytes) * progress)), true) + " / " + audioByteSize(f.bytes, false)
+        : sizes.precise(floor(audioSingle(audioSingle(f.bytes) * progress))) + " / " + sizes.text(f.bytes)
 }
 
 func videoCaption(f, transfer, player) {
     let stream = f.streamable && !transfer.grouped
-    let duration = audioClock(floor(f.duration))
-    return transfer.state == "local" ? (f.animated ? "GIF" : audioClock(player == nil ? floor(f.duration) : playerTime(player, floor(f.duration))))
-        : transfer.state == "remote" ? duration + (stream && f.width > 100 ? ", " + audioByteSize(f.bytes, false) : "")
+    let duration = timer.clock(floor(f.duration))
+    return transfer.state == "local" ? (f.animated ? "GIF" : timer.clock(player == nil ? floor(f.duration) : playerTime(player, floor(f.duration))))
+        : transfer.state == "remote" ? duration + (stream && f.width > 100 ? ", " + sizes.text(f.bytes) : "")
         : stream && f.width > 150 && !transfer.unsent && !transfer.failed ? duration + ", " + videoAmount(f, transfer) : videoAmount(f, transfer)
 }
 

@@ -1,8 +1,10 @@
 import text
+import rights from "telegram:rights"
 import "./peer.info.identity.loom"
 import "./peer.info.action-order.loom"
 import "./peer.info.header-palette.loom"
 import "./peer.info.header-geometry.loom"
+import typedName from "telegram:typedName"
 
 state result = nil
 state photoShownExpanded = false
@@ -292,12 +294,6 @@ func groupTopicsLimit(d, minimum) = !d.cached ? nil
     : d.memberCount == nil ? nil
     : d.memberCount < minimum ? "participants" : "available"
 
-func groupPermissionText(d) {
-    let permissions = d.permissions ?? []
-    let allowed = count(filter(permissions, allowed => allowed)) - 2
-    return d.permissions == nil ? "" : str(d.basic ? allowed : max(0, allowed)) + "/" + str(count(permissions) - 2)
-}
-
 func basicGroupEditActions(d, topics, manager, changeInfo) = !manager ? []
     : (d.creator ? ["groupType"] : [])
     + profileInviteRows(true, d.requests)
@@ -344,7 +340,7 @@ func groupProfilePlan(d) {
         "aboutFooter": d.editing && changeInfo,
         "forumFooter": d.editing && d.creator && (d.basic || topics != nil),
         "leave": d.editing && !d.basic && d.creator && d.member,
-        "topics": topics, "minimumTopics": minimum, "permissions": groupPermissionText(d), "media": profileMedia(d)
+        "topics": topics, "minimumTopics": minimum, "permissions": d.bannedRights == nil ? "" : rights.rightCount(d.bannedRights, rights.singleRights(d.forum == true), 0), "media": profileMedia(d)
     ]
 }
 
@@ -540,23 +536,22 @@ on topicProfile(data) {
     result = ["roles": ["shareLink": ["kind": "topicAddress"]], "blocks": managedBlocks(rows, ["header": 0, "shareLink": 1, "media": 2], false)]
 }
 
+func retyped(text, original) = text == nil || text == original || trim(text) == original ? nil : trim(text)
+
 func profileManagedChanges(d) {
-    let title = d.title == d.originalTitle ? nil : d.title
+    let typed = retyped(d.title, d.originalTitle)
+    let title = typed == nil ? nil : typedName.title(typed)
     let description = d.cached && d.description != (d.originalDescription ?? "") ? d.description : nil
     return ["title": title, "description": description, "invalid": title == "", "changed": title != nil || description != nil]
 }
 
 func profileUserChanges(d) {
-    let first = d.first == d.originalFirst ? nil : d.first
-    let last = d.last == d.originalLast ? nil : d.last
+    let first = retyped(d.first, d.originalFirst)
+    let last = retyped(d.last, d.originalLast)
     let note = !d.bot && d.noteChanged
     let rename = first != nil || last != nil
-    let given = first ?? d.contactFirst ?? ""
-    let family = last ?? d.originalLast ?? ""
-    let lone = !d.bot && rename && given == ""
-    return ["invalid": first == "" || lone && family == "", "changed": rename || note, "note": note,
-        "first": d.bot || !rename ? first : lone ? family : given,
-        "last": d.bot || !rename ? last : lone ? "" : family]
+    let name = d.bot || !rename ? ["first": first, "last": last] : typedName.person(first ?? d.contactFirst, last ?? d.originalLast)
+    return [...name, "invalid": name.first == "", "changed": rename || note, "note": note]
 }
 
 on userChanges(data) { result = profileUserChanges(data) }
@@ -682,12 +677,8 @@ func headerTextInk(d) = [
 
 func headerStory(d) {
     let main = d.story.main
-    let secondary = d.story.secondary
-    return (d.story.count ?? 0) == 0 ? nil : [...d.story,
-        "lineWidth": 2.0, "seenWidth": 1.0, "rounded": d.flags.forum, "dark": d.palette.dark,
-        "profileMain": main == nil ? nil : headerHex(main),
-        "profileSecondary": secondary == nil ? nil : headerHex(secondary),
-        "profileFallback": main == nil ? nil : headerHex([main[0], main[1], main[2], 0.8])]
+    return (d.story.count ?? 0) == 0 ? nil : [...d.story, "rounded": d.flags.forum,
+        "colors": main == nil || d.story.monochrome ? nil : [headerHex(main), headerHex(d.story.secondary ?? [main[0], main[1], main[2], 0.8])]]
 }
 
 func headerRowModel(d) {
@@ -790,7 +781,7 @@ on frames(data) { result = mediaFrames(data) }
 on palette(data) { result = headerPalette(data) }
 on flags(data) { result = headerFlags(data) }
 on decor(data) { result = headerDecor(data) }
-on scrollDecor(data) { result = [...headerScrollDecor([...data, "pull": 0]), "giftTransition": giftOrbitTransition(data)] }
+on scrollDecor(data) { result = [...headerScrollDecor([...data, "pull": 0]), "giftTransition": giftOrbitTransition(data), "giftScroll": giftOrbitScroll(data)] }
 
 on photoShown(expanded, animated) {
     let changed = expanded != photoShownExpanded
@@ -798,8 +789,9 @@ on photoShown(expanded, animated) {
     result = changed && animated ? (expanded ? "headerPhotoOpen" : "headerPhotoClose") : nil
 }
 
-func giftOrbitTransition(d) = d.editing || d.expanded || d.bot ? 1
-    : min(1, max(0, d.offset) / max(1, d.nameY - d.navigation / 2))
+func giftOrbitScroll(d) = d.editing || d.expanded || d.bot ? nil : ["span": max(1, d.nameY - d.navigation / 2)]
+
+func giftOrbitTransition(d) = giftOrbitScroll(d) == nil ? 1 : min(1, max(0, d.offset) / giftOrbitScroll(d).span)
 
 
 on headerLayout(data) { result = ["corners": headerCornersRecord(data), "identity": headerIdentityPlacement(data)] }

@@ -1,3 +1,0 @@
-component ChatListStateArt(sticker) {
-    Media("lottie:" + sticker).frame(width: 112, height: 112).margin(top: -132, bottom: 20)
-}

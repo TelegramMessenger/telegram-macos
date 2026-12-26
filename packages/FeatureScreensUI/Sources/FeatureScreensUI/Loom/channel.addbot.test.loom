@@ -3,8 +3,21 @@ test "requested bot rights include welcome messages and ignore unknown tokens" {
     handle("change", args: ["bots"])
     expect(state("setup").kind == "channel")
     expect(contains(state("setup").rights, "postMessages"))
-    expect(contains(state("setup").rights, "welcome"))
-    expect(state("setup").allowed == ["welcome"])
+    expect(contains(state("setup").rights, "manageWelcomeMessages"))
+    expect(state("setup").allowed == ["manageWelcomeMessages"])
+}
+
+test "a bot that may invite is told whether the members may invite too" {
+    set(adminId: "17", info: ["ready": true, "admin": ["id": "17"], "kind": "supergroup", "creator": true, "inviteRestricted": true], bots: [["id": "17"]])
+    handle("change", args: ["info"])
+    expect(rightTitle("inviteUsers") == "Add Members")
+    expect(rightTitle("manageWelcomeMessages") == "Send Welcome Messages")
+    set(info: ["ready": true, "admin": ["id": "17"], "kind": "supergroup", "creator": true, "inviteRestricted": false])
+    handle("change", args: ["info"])
+    expect(rightTitle("inviteUsers") == "Invite Users via Link")
+    set(info: ["ready": true, "admin": ["id": "17"], "kind": "broadcast", "creator": true])
+    handle("change", args: ["info"])
+    expect(rightTitle("inviteUsers") == "Add Subscribers" && rightTitle("changeInfo") == "Change Channel Info")
 }
 
 test "manage chat alone requests no additional rights" {

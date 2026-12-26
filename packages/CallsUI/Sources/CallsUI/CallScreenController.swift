@@ -13,14 +13,6 @@ import OnDeviceSpeech
 import InputDataUI
 import LoomCore; import LoomUI; import PlatformServices
 
-enum CallAsk {
-    static let palette = "call"
-
-    static func register() {
-        LoomAsk.palettes[palette] = { TelegramThemeHooks.shared.darkAppearance() }
-    }
-}
-
 func callScreen(_ result: PCallResult, source: WindowSource? = nil) {
     switch result {
     case let .samePeer(session), let .success(session): presentCallScreen(session, source: source)
@@ -29,7 +21,6 @@ func callScreen(_ result: PCallResult, source: WindowSource? = nil) {
 }
 
 private func presentCallScreen(_ session: PCallSession, source: WindowSource?) {
-    CallAsk.register()
     let account = session.account
     guard let sharedContext = session.sharedContext as? any PhoneCallScreenHost else { return }
     let ownContext: () -> (any AccountContextProtocol)? = { [weak session] in session?.accountContext }
@@ -40,7 +31,7 @@ private func presentCallScreen(_ session: PCallSession, source: WindowSource?) {
         setCamera: { [weak session] on in
             if on { session?.requestVideo() } else { session?.disableVideo() }
         },
-        openCameraSettings: { openSystemSettings(.camera) },
+        openCameraSettings: { Platform.current.workspace.openSettings(.camera) },
         toggleScreencast: { [weak session] in _ = session?.toggleScreenCapture() },
         endcall: { [weak session] state in
             if case .ringing = state.state { Analytics.shared.send(AnalyticsEvents.callDecline()) }
@@ -64,7 +55,7 @@ private func presentCallScreen(_ session: PCallSession, source: WindowSource?) {
         },
         audioLevel: { [weak session] in session?.audioLevel ?? .single(0) },
         openSettings: { [weak session] window in
-            let presentation = TelegramThemeHooks.shared.darkAppearance()
+            let presentation = darkAppearance
             if let environment = InputDataUIHooks.shared.loomEnvironment(presentation) {
                 LoomScreens.present("calls.settings", environment: environment, account: sharedContext, for: window, state: ["modal": true], native: ["presentation": presentation, "captions": CallCaptionsControl(session: session)])
             }
@@ -73,7 +64,7 @@ private func presentCallScreen(_ session: PCallSession, source: WindowSource?) {
             guard !callActionBlockedByPasscodeLock(window), let session, let context = ownContext() else { return }
             _ = LoomPeerPicker.present(window: window, context: context, title: title, selectedPeerIds: [session.peerId]).start(next: { [weak session, weak window] peerIds in
                 guard let session, let window, !PhoneCallUIHooks.shared.isPasscodeLocked() else { return }
-                _ = session.upgradeToConference(invitePeerIds: peerIds) { _ in window.minSize = PhoneCallUIHooks.shared.groupCallMinFullScreenSize() }
+                _ = session.upgradeToConference(invitePeerIds: peerIds) { _ in window.minSize = GroupCallTheme.minFullScreenSize }
             })
         }
     )
@@ -82,6 +73,7 @@ private func presentCallScreen(_ session: PCallSession, source: WindowSource?) {
 
     let screen = sharedContext.peerCall.flatMap { $0.onCompletion != nil ? $0 : nil } ?? PeerCallScreen(external: arguments, isConference: session.isIncomingConference)
     screen.update(arguments: arguments)
+    screen.window?.setAccessibilityTitle(session.peer?.displayTitle)
     screen.show(source: source, animated: true)
     session.window = screen.window
     screen.contextObject = session

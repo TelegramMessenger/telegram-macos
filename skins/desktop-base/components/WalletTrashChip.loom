@@ -1,3 +1,0 @@
-component WalletTrashChip(width, hot) {
-    ZStack(alignment: .topLeading) { content }.frame(width: width, height: 48).glass(radius: 24, tint: hot ? "red" : nil)
-}

@@ -12,6 +12,7 @@ import account
 import peers
 import navigate
 import ui
+import usernames from "telegram:usernames"
 
 state managerUsername = ""
 state botName = ""
@@ -29,8 +30,11 @@ state usernameCheck = nil from peers.botUsername(botLookup(botUsername, premium,
 state submitting = false
 state submittedName = ""
 state finished = false
+state suggested = nil
+state unsaved = false from ui.unsaved(hasDraft())
 state button = ["enabled": false, "loading": false]
 
+func hasDraft() = !submitting && !finished && suggested != nil && suggested != [botName, botUsername]
 func botEndings(config) = unique(filter(map(filter(config ?? [], item => item == str(item)), item => lower(item)), item => item != "" && item != "bot"))
 
 func botEnding(name, endings) {
@@ -44,7 +48,7 @@ func botDigit(n) = n >= 48 && n <= 57
 func botValidation(name) {
     let chars = codepoints(name)
     return !all(chars, n => botDigit(n) || n == 95 || (n >= 65 && n <= 90) || (n >= 97 && n <= 122)) ? "unsupportedCharacters"
-        : botDigit(first(chars)) ? "startsWithNumber"
+        : botDigit(first(chars)) ? "startsWithNumber" : first(chars) == 95 ? "underscoreStart"
         : count(name) < 5 ? "tooShort" : count(name) > 32 ? "tooLong" : nil
 }
 
@@ -75,7 +79,7 @@ func buttonRecord() = ["enabled": submitting || canCreate(), "loading": submitti
 func usernameIssue(check) {
     let status = check.availability
     let kind = check.validation ?? status
-    return kind == "tooShort" || kind == "startsWithNumber" ? ["kind": kind]
+    return contains(["tooShort", "startsWithNumber", "underscoreStart"], kind) ? ["kind": kind]
         : kind == "tooLong" ? ["kind": "tooLong", "limit": check.maximumLength]
         : kind == "invalid" || kind == "unsupportedCharacters" ? ["kind": "invalid"]
         : kind == "taken" ? ["kind": "taken"]
@@ -104,18 +108,16 @@ func issueText(issue, footer) = issue.kind == "hint" ? l10n("CreateBot.UsernameH
     : issue.kind == "premiumHint" ? l10n("CreateBot.Username.PremiumHint", quoted(issue.freeEnding), endingsList(issue.endings), footer ? l10n("CreateBot.Username.PremiumLink") : l10n("CreateBot.Username.Premium"))
     : issue.kind == "premiumRequired" ? (footer ? l10n("CreateBot.ModalController.PremiumRequiredSubscribe", requiredText(issue)) : requiredText(issue))
     : issue.kind == "suffixLimit" ? l10n("CreateBot.Username.SuffixLimit", l10n("CreateBot.Username.Count_other", issue.limit), endingsList(issue.endings))
-    : issue.kind == "tooShort" ? l10n("Error.Username.MinimumLength")
     : issue.kind == "tooLong" ? l10n("CreateBot.ModalController.UsernameTooLong_other", issue.limit)
-    : issue.kind == "startsWithNumber" ? l10n("Error.Username.NumberStart")
-    : issue.kind == "invalid" ? l10n("Error.Username.Invalid")
-    : issue.kind == "taken" ? l10n("Error.Username.AlreadyTaken")
-    : l10n("UnknownError")
+    : issue == nil ? l10n("UnknownError")
+    : usernames.refusal(issue.kind == "startsWithNumber" ? "digitStart" : issue.kind)
 func footerText(issue) {
     let text = issue == nil ? "" : issueText(issue, true)
     return premiumLink(issue) ? replace(text, "]()", "](premium)") : text
 }
 
 on appear() {
+    if suggested == nil { suggested = [botName, botUsername] }
     if managerId == "" && managerUsername != "" {
         try { managerId = await peers.resolve(managerUsername) } catch error {}
     }
@@ -124,7 +126,7 @@ on appear() {
 
 on input(id, text) {
     if id == "bot_name" { botName = text }
-    if id == "bot_username" { botUsername = text }
+    if id == "bot_username" { botUsername = usernames.typed(text) }
     button = buttonRecord()
 }
 
@@ -179,18 +181,9 @@ on increaseLimit() { navigate.premium("doubleLimits:channels") }
 
 on link(url) { if url == "premium" { navigate.premium("settings") } }
 
+on cancel() { emit("close") }
+
 on close() {
-    if submitting && !finished {
-        finished = true
-        ui.done()
-    } else if !finished {
-        ui.confirm("discard", l10n("CreateBot.ModalController.UnsavedChangesHeader"), l10n("CreateBot.ModalController.UnsavedChangesInfo"), l10n("CreateBot.ModalController.UnsavedChangesDiscard"))
-    }
-}
-
-on cancel() { emit("discard") }
-
-on discard() {
     if !finished {
         finished = true
         ui.done()
@@ -221,6 +214,6 @@ InfoColumn(bottom: 20, blocks: [
         }.fillWidth()
     }
     slot row(r) {
-        InputRow(text: $botUsername, id: "bot_username", limit: 32, prefix: "@", suffix: botSuffix(botUsername, configuredEndings))
+        InputRow(text: $botUsername, id: "bot_username", limit: 128, prefix: "@", suffix: botSuffix(botUsername, configuredEndings))
     }
 }

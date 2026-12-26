@@ -1,8 +1,0 @@
-component ScreenOverlayPanel(width, height) {
-    ZStack(alignment: .topLeading) {
-        content
-    }
-        .frame(width: width, height: height)
-        .backdrop(material: "ultraDark")
-        .cornerRadius(10)
-}

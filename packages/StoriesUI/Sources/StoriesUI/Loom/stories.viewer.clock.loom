@@ -5,11 +5,3 @@ export func timeLeft(seconds) = seconds <= 0 ? "00:00:00"
     : seconds < 604800 ? l10n("Timer.Days_other", 1 + floor((seconds - 1) / 86400))
     : l10n("Timer.Weeks_other", 1 + floor((seconds - 1) / 604800))
 
-export func compactCount(n, decimalSeparator, unit) {
-    let sep = decimalSeparator != nil && decimalSeparator != "" ? decimalSeparator : "."
-    let whole = (n - n % 1000) / 1000
-    let tenths = (n % 1000 - n % 100) / 100
-    return n < 1000 ? str(n)
-        : whole >= 1000 && unit < 3 ? compactCount(whole, sep, unit + 1)
-        : str(whole) + (tenths == 0 ? "" : sep + str(tenths)) + ["K", "M", "B", "T"][unit]
-}

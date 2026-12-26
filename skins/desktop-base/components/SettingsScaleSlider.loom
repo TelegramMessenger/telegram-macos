@@ -1,3 +1,0 @@
-component SettingsScaleSlider(value, maximum, preview, avatar, author, reply, message) {
-    DottedScaleSlider(value: value, maximum: maximum, preview: preview, avatar: avatar, author: author, reply: reply, message: message)
-}

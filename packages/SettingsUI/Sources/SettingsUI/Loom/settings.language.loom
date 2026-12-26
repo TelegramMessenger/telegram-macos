@@ -10,6 +10,7 @@ import time
 import language
 import navigate
 import ui
+import names from "telegram:names"
 
 state data = ["current": "", "baseLanguage": "", "saved": [], "official": [], "translateChats": false, "premium": false, "ignoredCodes": [], "translationLanguages": [], "rightToLeftLanguage": false, "rightToLeftInterface": true] from language.list()
 state packs = ["official": [], "saved": []]
@@ -22,9 +23,7 @@ state downloading = ""
 state applied = nil
 state removing = ""
 
-func packWords(text) = filter(split(lower(text), " "), word => word != "")
-func matchesWords(words, terms) = all(terms, term => any(words, word => startsWith(word, term)))
-func matches(pack, text, terms) = terms != nil ? matchesWords(packWords(pack.title + " " + pack.localized), terms) : contains(lower(pack.title), text) || contains(lower(pack.localized), text)
+func matches(pack, typed) = names.fits(pack.title + "\n" + pack.localized, typed)
 func findTranslationLanguage(code) {
     let exact = find(data.translationLanguages, language => contains(language.codes, code))
     let prefix = first(split(code, "-"))
@@ -177,12 +176,11 @@ component PackRow(pack, current, loading, layout, saved = false) {
 FillScreen {
     let layout = languagePackLayout == 1 ? ["nativeFirst": true, "height": 56, "extraInset": 9, "skip": 2, "separators": false] : nil
     let current = currentPack()
-    let search = lower(query)
-    let terms = layout.nativeFirst == true && search != "" ? packWords(search) : nil
+    let typed = names.typed(query)
     let ready = count(data.official) > 0 || count(data.saved) > 0
-    let official = search == "" ? packs.official : filter(packs.official, pack => matches(pack, search, terms))
+    let official = filter(packs.official, pack => matches(pack, typed))
     let saved = packs.saved
-    let matchingSaved = search == "" ? saved : filter(saved, pack => matches(pack, search, terms))
+    let matchingSaved = filter(saved, pack => matches(pack, typed))
     let ignoreTitle = join(map(ignoredKeys, key => l10n(key)), ", ")
     SettingsColumn {
         if data.rightToLeftLanguage {
@@ -235,6 +233,9 @@ FillScreen {
                         }
                     }.frame(height: count(official) * ((layout.height ?? 48) + separator)).margin(top: -separator)
                 }
+            }
+            if trim(query) != "" && count(packs.official) > 0 && count(official) == 0 && count(matchingSaved) == 0 {
+                SearchEmptyWords(query: query).id("searchEmpty")
             }
         }
     }

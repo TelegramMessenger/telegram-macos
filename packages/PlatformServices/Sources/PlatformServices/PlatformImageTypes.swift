@@ -33,12 +33,29 @@ public extension PlatformApplication {
 }
 
 package func mediaFileExtensions(for parent: String) -> [String] {
-    mediaTypes.filter { $0.parent == parent }.flatMap(\.extensions)
+    if parent == "public.audio" { return ["mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav"] }
+    return mediaTypes.filter { $0.parent == parent }.flatMap(\.extensions)
+}
+
+public enum MediaFileKinds {
+    public static let filmExtensions = mediaFileExtensions(for: "public.movie")
+        + ["mpg", "mpeg", "mpe", "m1v", "m2v", "mts", "m2ts", "ogv", "flv", "wmv", "asf", "vob", "dv", "dif", "moov"]
+    public static let soundExtensions = ["mp3", "wav", "m4a", "ogg", "aac", "aiff", "aif", "flac", "caf", "opus"]
+
+    private static let typesSentAsMedia: Set<String> = ["video/mp4", "video/mov", "video/quicktime", "video/m4v", "video/x-m4v"]
+    private static let typesShownAsFilm = typesSentAsMedia.union(["video/avi", "video/x-msvideo"])
+
+    public static func isSentAsFilm(mimeType: String) -> Bool { typesSentAsMedia.contains(essence(mimeType)) }
+    public static func isShownAsFilm(mimeType: String) -> Bool { typesShownAsFilm.contains(essence(mimeType)) }
+
+    private static func essence(_ mimeType: String) -> String {
+        mimeType.prefix { $0 != ";" }.trimmingCharacters(in: .whitespaces).lowercased()
+    }
 }
 
 private let mediaTypes: [(identifier: String, parent: String, extensions: [String])] = [
     ("public.image", "public.data", []),
-    ("public.jpeg", "public.image", ["jpg", "jpeg", "jpe"]),
+    ("public.jpeg", "public.image", ["jpg", "jpeg", "jpe", "jfif"]),
     ("public.png", "public.image", ["png"]),
     ("public.heic", "public.image", ["heic"]),
     ("public.heif", "public.image", ["heif"]),

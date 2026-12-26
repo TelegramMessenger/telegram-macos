@@ -145,4 +145,39 @@ final class AnalyticsFlowJourneyTests: AnalyticsFlowTestCase {
         XCTAssertEqual(probe.log, ["revoke attached"])
         XCTAssertTrue(sent.isEmpty)
     }
+
+    func testShareJourneysRetryBucketsExcludedSourceAndReentrantQueryRevocation() {
+        let analytics = hub()
+        for (retries, bucket) in [(1, "1"), (2, "2_3"), (3, "2_3"), (4, "4_plus"), (5, "4_plus")] {
+            let share = AnalyticsShareJourney(context: ordinary(analytics), entry: .messageAction)
+            share.pickerOpened()
+            for _ in 0 ..< retries {
+                share.blocked(.slowModeWait)
+                share.retryIfBlocked()
+            }
+            share.submitted()
+            share.complete(.accepted)
+            assertPayload(["flow": .string("chat.share"), "retry_count": .string(bucket), "outcome": .string("success")])
+            XCTAssertEqual(share.retainedStateCount, 0)
+        }
+
+        let excluded = AnalyticsShareJourney(context: ordinary(analytics), entry: .messageAction, source: .createSecretChat)
+        excluded.pickerOpened(); excluded.submitted(); excluded.complete(.accepted)
+        XCTAssertEqual(excluded.retainedStateCount, 0)
+        XCTAssertEqual(sent.count, 5)
+
+        let lookupRevoked = AnalyticsForwardPickerJourney(context: ordinary(analytics), entry: .messageSelection, sourceLookup: true)
+        lookupRevoked.pickerOpened()
+        XCTAssertGreaterThan(lookupRevoked.retainedStateCount, 0)
+        onClock = { self.onClock = nil; self.revoke(analytics, .disable) }
+        let lookupFailed = AnalyticsForwardPickerJourney(context: ordinary(analytics), entry: .messageSelection, sourceLookup: true)
+        XCTAssertEqual(lookupFailed.retainedStateCount, 0)
+        XCTAssertEqual(lookupRevoked.retainedStateCount, 0)
+
+        let searchRevoked = AnalyticsForwardPickerJourney(context: ordinary(analytics), entry: .messageMenu)
+        searchRevoked.pickerOpened()
+        searchRevoked.searchUsed(if: { self.revoke(analytics, .disable); return true }())
+        XCTAssertEqual(searchRevoked.retainedStateCount, 0)
+        XCTAssertEqual(sent.count, 5)
+    }
 }

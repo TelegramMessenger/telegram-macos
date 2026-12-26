@@ -1,4 +1,0 @@
-component ChatListBirthdayMask() {
-    Svg("""<svg viewBox="0 0 30 30"><path d="M4.661904 0 H30 V30 H4.661904 A19 19 0 0 0 4.661904 0 Z" fill="white"/></svg>""")
-        .frame(width: 30, height: 30)
-}

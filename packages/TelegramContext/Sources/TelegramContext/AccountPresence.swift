@@ -65,6 +65,6 @@ public final class AccountPresence {
 
     public func update() {
         let isOnline = sleeping.isEmpty && device.isInUse() && !isLocked() && device.idleTime() < 30
-        state.set(.single((!sleeping.isEmpty, isOnline)))
+        state.set(.single((sleeping.contains(.willSleep), isOnline)))
     }
 }

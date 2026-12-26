@@ -13,10 +13,13 @@ meta modalBackground = "none"
 meta footerFade = false
 meta analytics = "gifts.unique"
 meta ready = "data"
+
+import bubble from "./stars.gift.bubble.loom"
 requires account
 
 import giftDetails
 import account
+import amounts from "telegram:amounts"
 import app
 import format
 import gifts
@@ -25,7 +28,9 @@ import time
 import ui
 import "./stars.gift.link.loom"
 import navigate
+import giftrarity from "telegram:giftrarity"
 import "./stars.gift.message.loom"
+import "./stars.shared.loom"
 
 state giftStarsRate = nil from account.config("stars_usd_sell_rate_x1000")
 state giftTonRate = nil from account.config("ton_usd_rate")
@@ -102,13 +107,6 @@ func previewArt(assets, tick) {
         "patternColor": colors == nil ? "" : "#" + padStart(hex(colors.pattern), 6, "0") + "66"]
 }
 
-func messageBubblePath(w, h) {
-    let x = min(1, w / 38)
-    let y = min(1, h / 32)
-    return "M\(6*x) \(16*y) C\(6*x) \(7.163*y) \(13.163*x) 0 \(22*x) 0 L\(w - 16*x) 0 C\(w - 7.163*x) 0 \(w) \(7.163*y) \(w) \(16*y) L\(w) \(h - 16*y) C\(w) \(h - 7.163*y) \(w - 7.163*x) \(h) \(w - 16*x) \(h) L\(22*x) \(h) C\(18.65*x) \(h) \(15.43*x) \(h - 1.04*y) \(12.73*x) \(h - 2.959*y) C\(10.55*x) \(h - 0.986*y) \(6.81*x) \(h) \(1.5*x) \(h) L\(1.25*x) \(h) C\(4.24*x) \(h - 1.98*y) \(6*x) \(h - 5.16*y) \(6*x) \(h - 8.5*y) Z"
-}
-
-func starsCount(n) = l10n("Star.List.Item.Count_other", n)
 
 func upgradePrice(pricing) {
     let next = first(filter(pricing.next ?? [], price => price.date > pricing.now))
@@ -133,7 +131,7 @@ func quickLookTitle(d) = d.canManageOwner ? l10n(d.hasNextUpgrade ? "StarGift.Un
 
 func upgradeTitle(d) = d.converted ? l10n("Modal.OK")
     : !d.hasUpgradeForm ? l10n("Gift.Upgrade.Confirm")
-    : d.upgradePricing.stars != nil ? l10n("Gift.Upgrade.Pay", starsCount(upgradePrice(d.upgradePricing)))
+    : d.upgradePricing.stars != nil ? l10n("Gift.Upgrade.Pay", amounts.starsLabel(upgradePrice(d.upgradePricing)))
     : l10n("Modal.OK")
 
 func okTitle(d) = d.isConfirmingOnchainSale ? l10n("StarGift.Nft.Controller.WaitingForConfirmation")
@@ -141,7 +139,7 @@ func okTitle(d) = d.isConfirmingOnchainSale ? l10n("StarGift.Nft.Controller.Wait
     : d.mode == "quickLook" ? quickLookTitle(d)
     : d.mode == "previewWear" ? l10n("Gift.Wear.Start")
     : d.mode == "upgrade" ? upgradeTitle(d)
-    : d.mode == "giftUpgrade" ? (d.upgradePricing.stars != nil ? l10n("StarGift.Value.PayForUpgrade", starsCount(d.upgradePricing.stars)) : l10n("Modal.OK"))
+    : d.mode == "giftUpgrade" ? (d.upgradePricing.stars != nil ? l10n("StarGift.Value.PayForUpgrade", amounts.starsLabel(d.upgradePricing.stars)) : l10n("Modal.OK"))
     : d.mode == "craftSuccess" ? l10n("StarGift.Craft.AnotherGift")
     : l10n("Modal.OK")
 
@@ -192,16 +190,14 @@ func giftTitleSpans(d, h) =
     : h.uniqueTitle != nil ? [titleSpan(h.uniqueTitle, "#ffffffff", 18), titleSpan(" #" + str(h.uniqueNumber), "#ffffffcc", h.uniqueNumber < 1000 ? 20 : 18)]
     : [titleSpan(l10n("Gift.Upgrade.Title"), "#ffffffff", 18)]
 
-func starsAmountText(value, nanos) = nanos == 0 ? str(value) : formatUnits(value * 1000000000 + nanos + 5000000, 9, 2, 2, ".", "")
-
-func saleAmountText(sale) = sale.ton ? formatUnits(sale.value, 9, 9, 0) : starsAmountText(sale.value, sale.nanos ?? 0)
+func saleAmountText(sale) = sale.ton ? amounts.ton(sale.value, 9) : amounts.stars(sale.value, sale.nanos ?? 0)
 
 func gramsText(value) = l10n(formatUnits(value, 9, 9, 0) == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", formatUnits(value, 9, 9, 0))
 
 func buyPriceText(price) = price == nil ? nil
     : price.currency == "grams" ? gramsText(price.value)
-    : price.currency == "ton" ? formatUnits(price.value, 9, 2, 0, ".", ",") + " TON"
-    : replace(l10nPlural("Star.List.Item.Count", price.value), str(price.value), formatUnits(price.value, 0, 0, 0, ".", " "))
+    : price.currency == "ton" ? amounts.ton(price.value, 2) + " TON"
+    : amounts.starsLabel(price.value)
 
 let saleMarker = "🤡"
 let saleMarkerGap = fromCodepoints([8201, 8201])
@@ -619,15 +615,7 @@ on tableLink(target) {
 
 func giftTableBadge(color, action, text) = ["text": text, "color": color, "bg": substring(color, 0, 1) == "#" ? substring(color, 0, 7) + "33" : color + "@0.2", "action": action]
 
-func rarityPercent(permille) = permille == 0 ? "<0.1%"
-    : permille % 10 == 0 ? str(permille / 10) + "%"
-    : str(floor(permille / 10)) + "." + str(permille % 10) + "%"
-
-func rarityBadge(rarity) = rarity == "rare" ? giftTableBadge("#25a3b9ff", "", l10n("Gift.Unique.Rarity.Rare"))
-    : rarity == "epic" ? giftTableBadge("#af52deff", "", l10n("Gift.Unique.Rarity.Epic"))
-    : rarity == "legendary" ? giftTableBadge("#d57e32ff", "", l10n("Gift.Unique.Rarity.Legendary"))
-    : rarity == "uncommon" ? giftTableBadge("#22b447ff", "", l10n("Gift.Unique.Rarity.Uncommon"))
-    : giftTableBadge("accent", "", rarityPercent(rarity))
+func rarityBadge(rarity) = giftTableBadge(giftrarity.giftRarityColor(rarity) ?? "accent", "", giftrarity.giftRarityText(rarity))
 
 func attributeRow(attribute) = ["kind": attribute.kind, "id": attribute.kind + "." + str(attribute.index),
     "value": (attribute.name ?? attribute.value), "badge": rarityBadge(attribute.rarity),
@@ -840,7 +828,7 @@ component GiftDetailBody(metrics) {
                                                 Spacer().frame(width: 20, height: 20)
                                             }
                                             ZStack(alignment: .topLeading) {
-                                                GiftMessageBubble(body: body, messageBubblePath: messageBubblePath(body.bubbleWidth, body.bubbleHeight))
+                                                GiftMessageBubble(body: body, messageBubblePath: bubble.path(body.bubbleWidth, body.bubbleHeight))
                                                 VStack(spacing: 0, alignment: .center) {
                                                     GiftNftMessageText(body: body)
                                                 }.justify(.center).pixelCenter("pixel").frame(width: body.bubbleWidth - 6, height: body.bubbleHeight).offset(x: 6, y: 0)
@@ -880,7 +868,7 @@ component GiftDetailBody(metrics) {
                                             GiftTableRow(row: row, label: tableRowLabel(row, labels), leftWidth: leftWidth, last: i == count(rows) - 1)
                                         }
                                     }.fillWidth()
-                                }.fillWidth()
+                                }
                             }.padding(h: metrics.tableInset).fillWidth().id("attributesTable")
 
                             if data.profileSaved != nil && !data.acceptsOnchainGift && !hasNextUpgradeGift(data) {

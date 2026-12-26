@@ -35,10 +35,11 @@ package = Package(
     dependencies: [
         .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
         .package(name: "FeatureNavigation", path: "../FeatureNavigation"), .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
+        .package(name: "HiddenChats", path: "../HiddenChats"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "LocalAnimations", path: "../LocalAnimations"),
+        .package(name: "LocalAnimations", path: "../LocalAnimations"), .package(name: "LottiePlayer", path: "../LottiePlayer"), .package(name: "DocumentXPC", path: "../DocumentXPC"),
         .package(name: "LockdownMode", path: "../LockdownMode"),
         .package(name: "TelegramLinks", path: "../TelegramLinks"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
@@ -62,10 +63,11 @@ package = Package(
                 "WebAppState",
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"), .product(name: "ChatModeTypes", package: "ChatModeTypes"),
+                .product(name: "HiddenChats", package: "HiddenChats"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "LocalAnimations", package: "LocalAnimations"),
+                .product(name: "LocalAnimations", package: "LocalAnimations"), .product(name: "LottiePlayer", package: "LottiePlayer"), .product(name: "DocumentXPC", package: "DocumentXPC"),
                 .product(name: "LockdownMode", package: "LockdownMode", condition: nil),
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "TelegramLinks", package: "TelegramLinks"),
@@ -81,6 +83,7 @@ package = Package(
             name: "WebAppUITests",
             dependencies: [
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
+                .product(name: "HiddenChats", package: "HiddenChats"),
                 "WebAppUI",
                 "MiniAppSecurity",
                 .product(name: "LockdownMode", package: "LockdownMode"),
@@ -92,12 +95,8 @@ package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
-            ] + (portableOnly ? [] : [.product(name: "LoomAppKit", package: "LoomAppKit")]),
-            path: "Tests/WebAppUITests",
-            exclude: portableOnly ? [
-                "WebPageTestSupport.swift", "MiniAppAgentBridgeTests.swift", "MiniAppPageTests.swift",
-                "WebGameSessionTests.swift", "WebappBrowserTests.swift", "WebsitePageTests.swift",
-            ] : []),
+            ] + [portableOnly ? .product(name: "LoomSignalBridge", package: "SharedCore") : .product(name: "LoomAppKit", package: "LoomAppKit")],
+            path: "Tests/WebAppUITests"),
         .testTarget(name: "BrowserFindTests", dependencies: ["BrowserFind"], path: "Tests/BrowserFindTests"),
     ]
 )

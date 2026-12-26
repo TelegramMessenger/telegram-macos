@@ -1,7 +1,0 @@
-component AlertDisclaimer(text) {
-    VStack(spacing: 0, alignment: .center) {
-        Label(text: text, role: .headline, tone: .destructive)
-            .textAlign(.center)
-            .id("disclaimer")
-    }.pixelCenter().padding(5).background(.red, opacity: 0.2).cornerRadius(5, curve: "continuous")
-}

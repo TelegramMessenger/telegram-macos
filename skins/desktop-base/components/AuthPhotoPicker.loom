@@ -1,7 +1,0 @@
-component AuthPhotoPicker(photo = "") {
-    ZStack {
-        Circle().fill(.accent).frame(width: 140, height: 140)
-        Image("theme:Icon_Register_AddPhoto:accentText").opacity(photo == "" ? 1 : 0)
-        Image(photo).contentMode("fill").frame(width: 140, height: 140).cornerRadius(70).id("photoImage")
-    }.pixelCenter("round").frame(width: 140, height: 140).cornerRadius(70)
-}

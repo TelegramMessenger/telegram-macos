@@ -4,9 +4,11 @@ meta priority = "medium"
 meta host = "AIAssistantUI.AIProfileBox"
 requires account
 
+import "./ai.conversation.profile.header.loom"
 import "./ai.error.loom"
 import "./ai.agent.removal.loom"
 import "./ai.agent.routines.loom"
+import "./ai.shared.loom"
 import aiAgentProfile
 import format
 import ui
@@ -56,41 +58,10 @@ func speedMenu() = [
 
 func removalText() {
     let hooks = count(filterEq(data.routines, "kind", "hook"))
-    let removed = removedItemsText(count(data.routines) - hooks, hooks)
-    let groups = data.groups
-    return l10n("AIAgent.ProfileController.RemovalConfirmation", profileAgent().name)
-        + (removed != "" ? " " + removed : "")
-        + (count(groups) > 0 ? " " + leaveGroupsText(count(groups), first(groups).name, count(filter(groups, group => count(group.members) <= 1))) : "")
+    return agentRemovalConfirmation(profileAgent().name, count(data.routines) - hooks, hooks, data.groups)
 }
 
-func accessSummary(level, folders) {
-    let scope = folders == 0 ? l10n("AIAssistant.SafetyController.AllChats") : l10n("AIAssistant.SafetyController.Folders_other", folders)
-    return level == "full" ? scope : l10n(level == "ask" ? "AIAssistant.SafetyController.AskBeforeEveryChange" : "AIAssistant.SafetyController.ReadOnly") + " · " + scope
-}
-
-component ProfileAction(title, symbol, color = "accent") {
-    Surface(role: .card, shape: .panelSmooth) { VStack(spacing: 4, alignment: .center) {
-        HStack(spacing: 0) { Icon(name: "symbol:" + symbol + ":18:" + color) }.padding(top: 0.5).frame(height: 22.5).pixelCenter()
-        TintedLabel(text: title, font: 12, ink: color).textAlign(.center).lineLimit(1)
-    }.pixelCenter().fillWidth() }.pixelCenter().padding(h: 4, top: 8, bottom: 8.5).frame(minWidth: 60).grow().pressScale(0.95).id("action." + symbol).accessibility(title, role: "button")
-}
-
-component ProfileHeader(name, role, avatar, animation) {
-    VStack(spacing: 0, alignment: .center) {
-        ZStack {
-            Avatar(image: avatar, size: 96, shape: .circle)
-            if animation != "" {
-                Surface(role: .plain, shape: .capsule) { Media(animation).id("avatar-animation").frame(width: 96, height: 96) }.clip()
-                    .transition("|fade/0.25/easeOut")
-            }
-        }.frame(width: 96, height: 96)
-        Label(text: name, role: .titleMedium).textAlign(.center).lineLimit(2).padding(h: 30, top: 12)
-        if role != "" {
-            Label(text: role, role: .secondary).textAlign(.center).lineLimit(3).padding(h: 30, top: 4)
-        }
-        HStack(spacing: 10) { content }.justify(.center).padding(h: 40, top: 16).frame(maxWidth: 439)
-    }.padding(top: 8, bottom: 4).fillWidth().pixelCenter().accessibility(role == "" ? name : name + ", " + role)
-}
+func accessSummary(level, folders) = aiAccessSummary(level, folders)
 
 func routineIcon(routine) = "symbol:" + (routine.kind == "hook" ? "bolt" : routine.kind == "watch" ? "bell" : "clock") + ":15:accent:row"
 func routineNextRun(routine) = routine.nextRun == nil || (routine.everyMinutes > 0 && routine.everyMinutes % 1440 != 0) ? nil
@@ -125,12 +96,8 @@ on actionFailed(error) {
     let message = assistantErrorText(error)
     if message != "" { ui.info(message) }
 }
-on select(id) {
-    if id == "speed" { ui.menu("speedPicked", speedMenu()) }
-}
-on menu(id) {
-    if id == "speed" { ui.menu("speedPicked", speedMenu()) }
-}
+on select(id) { if id == "speed" { ui.menu("speedPicked", speedMenu()) } }
+on menu(id) { if id == "speed" { ui.menu("speedPicked", speedMenu()) } }
 on speedPicked(value) {
     if value != profileAgent().speed { aiAgentProfile.setSpeed("actionFailed", value) }
 }
@@ -178,15 +145,15 @@ InfoColumn(bottom: 20, ready: data.ready, blocks: [
 ]) {
     slot custom(b) {
         let agent = profileAgent()
-        ProfileHeader(name: agent.name, role: agent.role, avatar: profileAvatar(agent.avatar, 1), animation: profileAnimation(agent.avatar)) {
+        ProfileHeader(name: agent.name, role: agent.role, avatar: profileAvatar(agent.avatar, 1), animated: true, animation: profileAnimation(agent.avatar)) {
             ProfileAction(title: l10n("AIAgent.ProfileController.Message"), symbol: "bubble.left.fill").onTap { aiAgentProfile.message() }
             ProfileAction(title: l10n("AIAgent.ProfileController.Edit"), symbol: "pencil").onTap { aiAgentProfile.edit() }
             ProfileAction(title: l10n("AIAgent.ProfileController.More"), symbol: "ellipsis").tapOnPress().onTap {
                 ui.menu("more", [
-                    ["title": l10n("AIAgent.ProfileController.AgentAccess"), "id": "access", "icon": "menu_lock"],
-                    ["title": data.chatList ? l10n("AIAgent.ProfileController.HideFromChatList") : l10n("AIAgent.ProfileController.ShowInChatList"), "id": "chatList", "icon": "menu_folder"],
-                    ["separator": true],
-                    ["title": l10n("AIAgent.ProfileController.DeleteAgent"), "id": "delete", "destructive": true, "icon": "menu_delete"],
+                    aiMenuEntry(l10n("AIAgent.ProfileController.AgentAccess"), "access", "menu_lock"),
+                    aiMenuEntry(data.chatList ? l10n("AIAgent.ProfileController.HideFromChatList") : l10n("AIAgent.ProfileController.ShowInChatList"), "chatList", "menu_folder"),
+                    aiMenuSep(),
+                    aiMenuDanger(l10n("AIAgent.ProfileController.DeleteAgent"), "delete", "menu_delete"),
                 ])
             }
         }
@@ -207,26 +174,23 @@ InfoColumn(bottom: 20, ready: data.ready, blocks: [
                     RoutineRow(routine: routine).onTap { aiAgentProfile.openRoutine(routine.key) }.onMenu {
                         pickedRoutine = ["key": routine.key, "title": routineTitle(routine), "isHook": routine.kind == "hook"]
                         ui.menu("routineMenu", [
-                            ["title": l10n("AIAgent.ProfileController.Edit"), "id": "edit", "icon": "menu_edit"],
-                            ["title": routine.paused ? l10n("AIAgent.ProfileController.TurnOn") : l10n("AIAgent.ProfileController.TurnOff"), "id": "toggle", "icon": routine.paused ? "menu_play" : "menu_pause"],
-                            ["separator": true],
-                            ["title": l10n("AIAgent.ProfileController.Delete"), "id": "delete", "destructive": true, "icon": "menu_delete"],
+                            aiMenuEntry(l10n("AIAgent.ProfileController.Edit"), "edit", "menu_edit"),
+                            aiMenuEntry(routine.paused ? l10n("AIAgent.ProfileController.TurnOn") : l10n("AIAgent.ProfileController.TurnOff"), "toggle", routine.paused ? "menu_play" : "menu_pause"),
+                            aiMenuSep(),
+                            aiMenuDanger(l10n("AIAgent.ProfileController.Delete"), "delete", "menu_delete"),
                         ])
                     }
                     RowSeparator(inset: routineSeparatorInset(routine))
                 }
-                Row(id: "add_routine") {
-                    Icon(name: "symbol:plus:15:accent:row").offset(y: 1).padding(trailing: 10)
-                    RowTitle(text: l10n("AIAgent.ProfileController.AddRoutine"), color: "accent")
-                    Spacer()
-                }.onTap { aiAgentProfile.addRoutine(l10n("AIAgent.ProfileController.DailyScheduleDraft")) }
+                ProfileAddRow(id: "add_routine", title: l10n("AIAgent.ProfileController.AddRoutine"))
+                    .onTap { aiAgentProfile.addRoutine(l10n("AIAgent.ProfileController.DailyScheduleDraft")) }
             }
         } else if s.id == "groups" {
             let agent = profileAgent()
             Card {
                 for group, i in data.groups key group.id {
                     if i > 0 { RowSeparator(inset: 40) }
-                    let members = l10n("AIAgent.ProfileController.Members_other", count(group.members))
+                    let members = l10nPlural("AIAgent.ProfileController.Members", count(group.members))
                     let detail = first(group.members) == agent.id ? l10n("AIAgent.ProfileController.LeadMembers", members) : members
                     GroupRow(group: group, detail: detail).onTap { aiAgentProfile.openGroup(group.id) }
                 }

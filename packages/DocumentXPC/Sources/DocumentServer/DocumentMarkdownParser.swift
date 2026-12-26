@@ -55,17 +55,16 @@ extension DocumentParser {
     @available(macOS 12.0, *)
     static func importPreparedMarkdown(data: Data) -> DocumentPreparedMarkdown? {
         guard let prepared = markdownPreparedSource(data: data), let markdown = importMarkdown(data: Data(prepared.text.utf8), sanitized: true) else { return nil }
-        let formulas = prepared.formulasByPlaceholder.values.map {
-            DocumentPreparedMarkdown.Formula(placeholder: $0.placeholder, latex: $0.latex, block: $0.mode == .block, raster: renderMarkdownFormula($0.latex, block: $0.mode == .block))
+        let formulas = prepared.formulasByPlaceholder.values.map { ($0.placeholder, $0.latex, $0.mode == .block) }
+        return DocumentPreparedMarkdown.build(markdown: markdown, formulas: formulas) { latex, block, _ in
+            .some(renderMarkdownFormula(latex, block: block))
         }
-        let value = DocumentPreparedMarkdown(markdown: markdown, formulas: formulas)
-        return value.isValid ? value : nil
     }
 
     private static func renderMarkdownFormula(_ latex: String, block: Bool) -> DocumentFormulaRaster? {
-        guard let formula = MTMathRenderer.render(latex: latex, fontSize: 20, mode: block ? .display : .text, fonts: MacFormulaFonts.shared),
-              formula.size.width <= 2048, formula.size.height <= 1024,
-              let image = formula.drawing.bitmap(scale: 2, color: .black).flatMap({ DocumentImagePreview(image: PlatformImage($0), size: formula.size) }) else { return nil }
-        return DocumentFormulaRaster(image: image, fontSize: 20, ascent: Double(formula.ascent), descent: Double(formula.descent))
+        guard let formula = MTMathRenderer.render(latex: latex, fontSize: CGFloat(DocumentFormulaRaster.defaultFontSize), mode: block ? .display : .text, fonts: MacFormulaFonts.shared),
+              DocumentFormulaRaster.fits(formula.size),
+              let image = formula.drawing.bitmap(scale: DocumentFormulaRaster.renderScale, color: .black).flatMap({ DocumentImagePreview(image: PlatformImage($0), size: formula.size) }) else { return nil }
+        return DocumentFormulaRaster(image: image, fontSize: DocumentFormulaRaster.defaultFontSize, ascent: Double(formula.ascent), descent: Double(formula.descent))
     }
 }

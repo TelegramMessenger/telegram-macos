@@ -1,4 +1,5 @@
 import DocumentImportCore
+import DocumentMessages
 import DocumentRecords
 import XCTest
 
@@ -73,5 +74,21 @@ final class DocumentSubjectLiftTests: XCTestCase {
             XCTAssertEqual(lift(reader), .failed)
         }
         XCTAssertEqual(lift(Reader()) { _, _ in nil }, .failed)
+    }
+
+    func testReplyEncodesMetadataAndHandlesEmptyAndFailure() throws {
+        let reader = Reader()
+        let lifted = try XCTUnwrap(DocumentSubjectLift.reply(reader, at: nil, register: nil) { $1 })
+        let subject = try XCTUnwrap(DocumentRecordWire.decode(DocumentSubject.self, data: lifted.metadata))
+        XCTAssertEqual([subject.width, subject.height], [1, 1])
+        XCTAssertEqual(lifted.surface, Data([7, 6, 5, 9]))
+
+        let emptyReader = Reader()
+        emptyReader.mask = { nil }
+        let empty = try XCTUnwrap(DocumentSubjectLift.reply(emptyReader, at: nil, register: nil) { $1 })
+        XCTAssertTrue(empty.metadata.isEmpty)
+        XCTAssertNil(empty.surface)
+
+        XCTAssertNil(DocumentSubjectLift.reply(Reader(), at: nil, register: nil) { _, _ -> Data? in nil })
     }
 }

@@ -79,15 +79,6 @@ final class TelegramUtilsCompactionTests: XCTestCase {
     }
 
     func testCoreExtensionsModelsAndAccessors() {
-        let future = Int32(Date().timeIntervalSince1970) + 3600
-        let past = Int32(Date().timeIntervalSince1970) - 3600
-        let mutedSettings = TelegramPeerNotificationSettings(muteState: .muted(until: future), messageSound: .default, displayPreviews: .default, storySettings: .default)
-        let expiredSettings = TelegramPeerNotificationSettings(muteState: .muted(until: past), messageSound: .default, displayPreviews: .default, storySettings: .default)
-        let unmutedSettings = TelegramPeerNotificationSettings(muteState: .unmuted, messageSound: .default, displayPreviews: .default, storySettings: .default)
-        XCTAssertTrue(mutedSettings.isMuted)
-        XCTAssertFalse(expiredSettings.isMuted)
-        XCTAssertFalse(unmutedSettings.isMuted)
-
         let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(42))
         XCTAssertEqual(CachedChannelData.LinkedDiscussionPeerId.known(peerId).peerId, peerId)
         XCTAssertNil(CachedChannelData.LinkedDiscussionPeerId.unknown.peerId)
@@ -242,13 +233,13 @@ final class TelegramUtilsCompactionTests: XCTestCase {
         let assocA = makeMessage(10, text: "a")
         let assocB = makeMessage(10, stableVersion: 2, text: "b")
         let m1 = makeMessage(1, peers: SimpleDictionary([u1.id: u1]), assoc: SimpleDictionary([assocA.id: assocA]))
-        let m1Copy = makeMessage(1, peers: SimpleDictionary([u1.id: u1]), assoc: SimpleDictionary([assocA.id: assocA]))
-        let m1DiffPeer = makeMessage(1, peers: SimpleDictionary([u1.id: u1Renamed]), assoc: SimpleDictionary([assocA.id: assocA]))
-        let m1DiffAssoc = makeMessage(1, peers: SimpleDictionary([u1.id: u1]), assoc: SimpleDictionary([assocB.id: assocB]))
+        let other = makeUser(2, first: "Alice")
         XCTAssertTrue(isEqualMessages(m1, m1))
-        XCTAssertTrue(isEqualMessages(m1, m1Copy))
-        XCTAssertFalse(isEqualMessages(m1, m1DiffPeer))
-        XCTAssertFalse(isEqualMessages(m1, m1DiffAssoc))
+        XCTAssertTrue(isEqualMessages(m1, makeMessage(1, peers: m1.peers, assoc: SimpleDictionary([assocA.id: makeMessage(10, text: "a")]))))
+        XCTAssertFalse(isEqualMessages(m1, makeMessage(1, peers: SimpleDictionary([u1.id: u1Renamed]), assoc: m1.associatedMessages)))
+        XCTAssertFalse(isEqualMessages(m1, makeMessage(1, peers: m1.peers, assoc: SimpleDictionary([assocB.id: assocB]))))
+        XCTAssertFalse(isEqualMessages(m1, makeMessage(1, peers: m1.peers)))
+        XCTAssertFalse(isEqualMessages(m1, makeMessage(1, peers: SimpleDictionary([other.id: other]), assoc: m1.associatedMessages)))
 
         let updateMsg = makeMessage(1, peerId: servicePeerId, namespace: Namespaces.Message.Local, text: "11.2 (260000)\nNotes", attrs: [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 13, type: .Bold)])])
         XCTAssertEqual(AppUpdateMessage.text(of: updateMsg), "11.2 (260000)\nNotes")

@@ -14,7 +14,6 @@ import WalletEngineFFI
 @available(macOS 10.15, *)
 public final class WalletApproval {
     private let context: any AccountContextProtocol
-    private let environment: WalletUIEnvironment
     public let wallet: WalletContext
     public let connection: WalletContext.TonConnectRequest?
     public let operation: WalletContext.TonConnectOperationRequest?
@@ -44,16 +43,15 @@ public final class WalletApproval {
         return nextIcon
     }
 
-    public init(context: any AccountContextProtocol, environment: WalletUIEnvironment, wallet: WalletContext, subject: WalletTonConnectSubject, showSuccess: Bool = true, bot: Peer? = nil, delay: TimeInterval = 0, authorize: @escaping (@escaping (Result<Void, WalletContext.WalletError>) -> Void) -> Void, cancelled: @escaping () -> Void, closed: @escaping () -> Void) {
+    public init(context: any AccountContextProtocol, wallet: WalletContext, subject: WalletTonConnectSubject, showSuccess: Bool = true, bot: Peer? = nil, delay: TimeInterval = 0, authorize: @escaping (@escaping (Result<Void, WalletContext.WalletError>) -> Void) -> Void, cancelled: @escaping () -> Void, closed: @escaping () -> Void) {
         self.context = context
-        self.environment = environment
         self.wallet = wallet
         self.showSuccess = showSuccess
         self.inputDelay = delay
         self.authorize = authorize
         self.cancelled = cancelled
         self.closed = closed
-        botName = bot.map { environment.peerTitle($0, compact: false) }
+        botName = bot.map { $0.displayTitle }
         switch subject {
         case let .connection(request): (connection, operation) = (request, nil)
         case let .operation(request): (connection, operation) = (nil, request)
@@ -63,7 +61,7 @@ public final class WalletApproval {
             let card = WalletCardSession(account: context.account)
             card.receive = { [weak card] in
                 guard let address = wallet.stateValue.walletAddress, !address.isEmpty else { return }
-                LoomScreens.present("wallet.receive", context: context, state: ["address": .string(address)], native: ["environment": environment, "wallet": wallet], source: .region { card?.view.map { .init(view: $0, rect: $0.bounds) } })
+                LoomScreens.present("wallet.receive", context: context, state: ["address": .string(address)], native: ["wallet": wallet], source: .region { card?.view.map { .init(view: $0, rect: $0.bounds) } })
             }
             card.show(balance: nil, fiatRates: .null, name: "", address: "")
             self.card = card
@@ -73,7 +71,7 @@ public final class WalletApproval {
             deliver(self?.icon, true)
             return nil
         }
-        let image = bot.map { environment.ownerAvatar($0, size: CGSize(width: 88, height: 88), font: .medium(40)) }
+        let image = bot.map { walletOwnerAvatar(context, $0) }
             ?? (walletFetchAppIcon(context: context, icon: subject.icon) |> map { $0?.image })
         iconRequest.set((image |> deliverOnMainQueue).start(next: { [weak self] icon in
             guard let self, let icon else { return }
@@ -167,9 +165,9 @@ public final class WalletApproval {
             guard let self else { return }
             processing = value
             changes.set(iconVersion)
-        }, approve: authorize, finish: completion.finish, close: { [weak self] in self?.modal?.closeDirectly() }, connectionSucceeded: { [showSuccess, environment] in
-            if showSuccess { showWalletNotice("appConnected", notices.dictionary, environment: environment, for: window) }
-        }, failure: { [environment] in showWalletNotice("approvalFailed", notices.dictionary, environment: environment, for: window) })
+        }, approve: authorize, finish: completion.finish, close: { [weak self] in self?.modal?.closeDirectly() }, connectionSucceeded: { [showSuccess, context] in
+            if showSuccess { showWalletNotice("appConnected", notices.dictionary, context: context, for: window) }
+        }, failure: { [context] in showWalletNotice("approvalFailed", notices.dictionary, context: context, for: window) })
     }
 
     public func reject() { completion.rejectAndClose(cancelled: cancelled, close: { [weak self] in self?.modal?.closeDirectly() }) }

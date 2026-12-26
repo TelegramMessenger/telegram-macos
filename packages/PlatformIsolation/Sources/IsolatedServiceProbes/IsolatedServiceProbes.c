@@ -193,7 +193,7 @@ int32_t isolated_probe_descriptors(void) {
     int32_t count = 0;
     struct stat info;
     for (int descriptor = 4; descriptor < 4096; descriptor++) {
-        if (fstat(descriptor, &info) == 0 && (info.st_mode & S_IFMT) != 0) count++;
+        if (fstat(descriptor, &info) == 0 && (info.st_mode & S_IFMT) != 0 && !(descriptor == 4 && S_ISFIFO(info.st_mode))) count++;
     }
     return count;
 }
@@ -278,3 +278,16 @@ void isolated_probe_spin(void) {
 }
 
 void isolated_probe_crash(void) { abort(); }
+
+void isolated_probe_fault(void) {
+    volatile int *volatile nowhere = 0;
+    *nowhere = 1;
+}
+
+static uint32_t isolated_probe_descend(uint32_t depth) {
+    volatile uint8_t frame[4096];
+    frame[0] = (uint8_t)depth;
+    return depth ? isolated_probe_descend(depth + 1) + frame[0] : 0;
+}
+
+void isolated_probe_overflow(void) { isolated_probe_descend(1); }

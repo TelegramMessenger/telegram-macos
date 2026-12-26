@@ -1,6 +1,0 @@
-component InlineAudioButton(loading, progress, playing, animated) {
-    RadialProgress(loading ? "fetching" : "icon", progress: loading ? progress : 0,
-                   image: loading ? "" : (playing ? "icon.audioPause" : "icon.audioPlay"), iconOffset: [1, 0],
-                   animated: animated)
-        .background(.accent).color(.accentText).frame(width: 40, height: 40)
-}

@@ -78,11 +78,7 @@ enum OBJReader {
         }
 
         fillMissingTexcoords(&source, groups: &groups)
-        var texcoords = source.texcoords
-        for index in stride(from: 1, to: texcoords.count, by: 2) {
-            texcoords[index] = 1 - texcoords[index]
-        }
-        source.texcoords = texcoords
+        source.flipTexcoordsV()
         if groups.contains(where: { $0.corners.contains { $0.normal == ModelCorner.absent } }) {
             var corners = groups.flatMap(\.corners)
             var generated = source
@@ -199,7 +195,7 @@ enum OBJReader {
             case "Kd":
                 if let red = number(&words) {
                     let green = number(&words) ?? red
-                    definition.color = SIMD3(unit(red), unit(green), unit(number(&words) ?? red))
+                    definition.color = SIMD3(ModelColor.clamped(red), ModelColor.clamped(green), ModelColor.clamped(number(&words) ?? red))
                 }
             case "map_Kd":
                 var path: String?
@@ -209,15 +205,11 @@ enum OBJReader {
                 definition.texture = path
             case "roughness":
                 if let value = number(&words), number(&words) != nil, number(&words) != nil {
-                    definition.roughness = unit(value)
+                    definition.roughness = ModelColor.clamped(value)
                 }
             default: continue
             }
             definitions[name] = definition
         }
-    }
-
-    private static func unit(_ value: Float) -> Float {
-        value.isFinite ? min(max(value, 0), 1) : 1
     }
 }

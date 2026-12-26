@@ -114,8 +114,7 @@ final class TIFFFloatYCbCrTests: XCTestCase {
         func xyzTag(_ triple: (Double, Double, Double)) -> [UInt8] { Array("XYZ ".utf8) + [0, 0, 0, 0] + fixed(triple.0) + fixed(triple.1) + fixed(triple.2) }
         func trcTag() -> [UInt8] {
             if srgbCurve {
-                return Array("para".utf8) + [0, 0, 0, 0, 0, 3, 0, 0]
-                    + fixed(2.4) + fixed(1 / 1.055) + fixed(0.055 / 1.055) + fixed(1 / 12.92) + fixed(0.04045)
+                return Array("para".utf8) + [0, 0, 0, 0, 0, 3, 0, 0] + [2.4, 1 / 1.055, 0.055 / 1.055, 1 / 12.92, 0.04045].flatMap(fixed)
             }
             if let gamma {
                 let g = UInt16((gamma * 256).rounded())

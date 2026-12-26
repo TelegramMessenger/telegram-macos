@@ -1,3 +1,0 @@
-component LinkCopyPlate() {
-    HStack(spacing: 0) { content }.background(.surface).cornerRadius(10, curve: "continuous")
-}

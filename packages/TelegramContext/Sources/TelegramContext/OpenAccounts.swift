@@ -4,21 +4,20 @@ import TelegramCore
 
 public final class OpenAccounts {
     public typealias State = (primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?)
-    public typealias Phone = (String, AccountRecordId, Bool)
-    public typealias SignInRequest = (account: UnauthorizedAccount, phones: (Phone?, [Phone]))
+    public typealias SignInRequest = (account: UnauthorizedAccount, otherAccounts: [(String?, AccountRecordId, Bool)])
 
     public struct Host {
         let open: (AccountEntry) -> Signal<AccountResult, NoError>, openSignIn: (AccountEntry) -> Signal<AccountResult, NoError>
-        let setup: (Account) -> Void, closed: (AccountRecordId) -> Void, upgrading: (Float) -> Void
+        let setup: (Account) -> Void, closed: (AccountRecordId) -> Void, upgrading: (Float, Bool) -> Void
         let cleanup: () -> Signal<Void, NoError>, signsInToTest: Bool
 
         public init(open: @escaping (AccountEntry) -> Signal<AccountResult, NoError>, openSignIn: @escaping (AccountEntry) -> Signal<AccountResult, NoError>, setup: @escaping (Account) -> Void,
-                    closed: @escaping (AccountRecordId) -> Void = { _ in }, upgrading: @escaping (Float) -> Void = { _ in }, cleanup: @escaping () -> Signal<Void, NoError>, signsInToTest: Bool) {
+                    closed: @escaping (AccountRecordId) -> Void = { _ in }, upgrading: @escaping (Float, Bool) -> Void = { _, _ in }, cleanup: @escaping () -> Signal<Void, NoError>, signsInToTest: Bool) {
             (self.open, self.openSignIn, self.setup, self.closed, self.upgrading, self.cleanup, self.signsInToTest) = (open, openSignIn, setup, closed, upgrading, cleanup, signsInToTest)
         }
     }
 
-    private enum Opened {
+    enum Opened {
         case upgrading(Float), ready(AccountRecordId, Account?, Int32)
     }
 
@@ -31,16 +30,12 @@ public final class OpenAccounts {
     public var signIns: Signal<SignInRequest?, NoError> {
         states |> distinctUntilChanged(isEqual: { $0.currentAuth === $1.currentAuth }) |> mapToSignal { state -> Signal<SignInRequest?, NoError> in
             guard let account = state.currentAuth else { return .single(nil) }
-            let phones = state.accounts.map { _, account, _ in
-                account.postbox.transaction { transaction -> Phone? in
-                    guard let phone = (transaction.getPeer(account.peerId) as? TelegramUser)?.phone else { return nil }
-                    return (phone, account.id, account.testingEnvironment)
+            let others = state.accounts.map { id, opened, _ in
+                opened.postbox.transaction { transaction in
+                    ((transaction.getPeer(opened.peerId) as? TelegramUser)?.phone, id, opened.testingEnvironment)
                 }
             }
-            return combineLatest(phones) |> map { entries in
-                let numbers = entries.compactMap { $0 }
-                return (account, (numbers.first { $0.1 == state.primary?.id }, numbers))
-            }
+            return combineLatest(others) |> map { (account, $0) }
         } |> deliverOnMainQueue
     }
 
@@ -114,17 +109,26 @@ public final class OpenAccounts {
         }))
     }
 
-    private func update(_ entries: AccountEntries, _ results: [Opened], _ auth: UnauthorizedAccount?) {
-        var added: [(AccountRecordId, Account?, Int32)] = [], progress: Float = 0
+    static func upgrade(of results: [Opened]) -> (progress: Float, running: Bool) {
+        var progress: Float = 0, running = false
         for result in results {
             switch result {
-            case let .ready(id, account, order):
-                added.append((id, account, order))
-                progress += 1
-            case let .upgrading(value): progress += value
+            case .ready: progress += 1
+            case let .upgrading(value):
+                progress += value
+                if value > 0 { running = true }
             }
         }
-        guard added.count == results.count else { return host.upgrading(progress / Float(results.count)) }
+        return (results.isEmpty ? 0 : progress / Float(results.count), running)
+    }
+
+    private func update(_ entries: AccountEntries, _ results: [Opened], _ auth: UnauthorizedAccount?) {
+        var added: [(AccountRecordId, Account?, Int32)] = []
+        for case let .ready(id, account, order) in results { added.append((id, account, order)) }
+        guard added.count == results.count else {
+            let (progress, running) = Self.upgrade(of: results)
+            return host.upgrading(progress, running)
+        }
 
         var state = self.state ?? (nil, [], nil), changed = self.state == nil, people = Set<Person>()
         for (id, candidate, order) in added {

@@ -7,6 +7,7 @@ import app
 import motion
 import text
 import ui
+import "telegram:starbadge"
 
 state locale = nil from app.locale()
 state bar = [
@@ -195,14 +196,11 @@ let storyInputPendingStars = "#ffac04ff"
 let storyInputNoStars = ["on": false, "w": 0, "h": 0, "circle": false, "bg": "", "text": "", "count": ["on": false, "text": "", "w": 0, "bg": ""]]
 let storyInputNoPaid = ["on": false, "w": 0, "price": "", "bg": "", "fg": "", "star": ["name": "", "w": 0, "h": 0]]
 
-func storyInputStarTier(amount) = amount >= 10000 ? "#7c8695" : amount >= 2000 ? "#e6514e" : amount >= 500 ? "#ee7e20"
-    : amount >= 250 ? "#e4a20a" : amount >= 100 ? "#5ab03d" : amount >= 50 ? "#3e9cdf" : "#985fdc"
-
 func storyInputAmountText(amount) = formatCompactNumber(amount) ?? str(amount)
 
 func storyInputPriceBadge(amount) {
     let label = storyInputAmountText(amount)
-    return [...storyInputNoStars, "on": true, "h": 40, "bg": storyInputStarTier(amount), "text": label,
+    return [...storyInputNoStars, "on": true, "h": 40, "bg": amountTier(amount), "text": label,
         "w": max(40, text.measure(label, storyInputStarFont)[0] + 19 + storyInputIcon("starSmall").w)]
 }
 
@@ -449,29 +447,35 @@ component StoryInputMine(m) {
     }.pixelCenter("round").fillWidth().fillHeight()
 }
 
-component StoryInputLikeButton(c) {
-    let glyph = storyInputReactionGlyph(c.wideInput, c.emojiState)
+component StoryInputLikeGlyph(wideInput, emojiState, showIcon, reaction, animated, layerId) {
+    let glyph = storyInputReactionGlyph(wideInput, emojiState)
     let icon = storyInputIcon(glyph)
     let pressed = storyInputIcon(glyph + "Pressed")
     ZStack {
-        ZStack {
-            if c.reaction == nil {
-                Picture(name: icon.name).frame(width: icon.w, height: icon.h).pressImage(pressed.name)
-            }
-            StoryInputLikeReaction(reaction: c.reaction, animated: c.reactionAnimated, leaving: likeLeaving, id: "channel.likeLayer")
-        }.frame(width: 50, height: 50).offset(y: -10)
+        if showIcon { Picture(name: icon.name).frame(width: icon.w, height: icon.h).pressImage(pressed.name) }
+        StoryInputLikeReaction(reaction: reaction, animated: animated, leaving: likeLeaving, id: layerId)
+    }.frame(width: 50, height: 50)
+}
+
+component StoryInputLikeButton(c) {
+    ZStack {
+        StoryInputLikeGlyph(wideInput: c.wideInput, emojiState: c.emojiState, showIcon: c.reaction == nil, reaction: c.reaction, animated: c.reactionAnimated, layerId: "channel.likeLayer").offset(y: -10)
     }.frame(width: 50, height: 30).pixelCenter("round").pressOpacity(1)
+}
+
+component StoryInputCount(text, trailing, id) {
+    MediaCounter(text: text).accessibility(role: "staticText")
+        .transition("fade").animation(duration: 0.2, curve: "easeOut").margin(trailing: trailing).id(id)
 }
 
 component StoryInputChannel(c) {
     let viewsIcon = storyInputIcon("viewers")
-    let sep = locale.decimalSeparator
-    let views = c.hasStory ? compactCount(c.seenCount ?? 0, sep, 0) : ""
+    let views = c.hasStory ? formatCompactNumber(c.seenCount ?? 0) : ""
     let reacted = c.reactedCount ?? 0
     let likes = c.hasOwnReaction && reacted == 0 ? 1 : reacted
     let forwards = c.forwardCount ?? 0
-    let likeCount = likes > 0 ? compactCount(likes, sep, 0) : ""
-    let shareCount = c.sharable && forwards > 0 ? compactCount(forwards, sep, 0) : ""
+    let likeCount = likes > 0 ? formatCompactNumber(likes) : ""
+    let shareCount = c.sharable && forwards > 0 ? formatCompactNumber(forwards) : ""
     HStack(spacing: 0) {
         HStack(spacing: 4) {
             Icon(name: viewsIcon.name).contentMode("").frame(width: viewsIcon.w, height: viewsIcon.h)
@@ -492,13 +496,7 @@ component StoryInputChannel(c) {
                 .accessibility(l10n("VoiceOver.Common.Repost"), role: "button")
                 .margin(trailing: shareCount != "" ? 5 : 0)
                 .id("channel.repost")
-            if shareCount != "" {
-                MediaCounter(text: shareCount)
-                    .accessibility(role: "staticText")
-                    .transition("fade").animation(duration: 0.2, curve: "easeOut")
-                    .margin(trailing: -5)
-                    .id("channel.shareCount")
-            }
+            if shareCount != "" { StoryInputCount(text: shareCount, trailing: -5, id: "channel.shareCount") }
         }
         StoryInputLikeButton(c: c)
             .onTap { emit("like") }
@@ -506,17 +504,11 @@ component StoryInputChannel(c) {
             .accessibility(l10n("VoiceOver.Common.Like"), role: "button")
             .margin(trailing: likeCount != "" ? -5 : 0)
             .id("channel.like")
-        if likeCount != "" {
-            MediaCounter(text: likeCount)
-                .accessibility(role: "staticText")
-                .transition("fade").animation(duration: 0.2, curve: "easeOut")
-                .margin(trailing: 16)
-                .id("channel.likeCount")
-        }
+        if likeCount != "" { StoryInputCount(text: likeCount, trailing: 16, id: "channel.likeCount") }
     }.pixelCenter("round").animation(duration: 0.2, curve: "easeOut").fillWidth().fillHeight()
 }
 
-component StoryInputAction(a, anchor) {
+component StoryInputAction(a, anchor, extra = false) {
     ZStack {
         for k in [a.key] key k {
             StoryReplyAction(a: a)
@@ -526,24 +518,8 @@ component StoryInputAction(a, anchor) {
     .frame(width: a.w, height: a.h)
     .pressScale(1.03).pressOpacity(1)
     .onTap { emit("actionGesture", a, "tap", anchor) }
-    .onMenu { emit("actionGesture", a, "menu", anchor) }
-    .onLongPress { emit("actionGesture", a, "long", anchor) }
-    .tooltip(a.tooltip)
-    .accessibility(a.label, role: "button")
-}
-
-component StoryInputExtraAction(a) {
-    ZStack {
-        for k in [a.key] key k {
-            StoryReplyAction(a: a)
-                .transition("grow|shrink").animation(duration: 0.2, curve: "easeInOut")
-        }
-    }
-    .frame(width: a.w, height: a.h)
-    .pressScale(1.03).pressOpacity(1)
-    .onTap { emit("actionGesture", a, "tap", "live.like") }
-    .onMenu { emit("noop") }
-    .onLongPress { emit("noop") }
+    .onMenu { if extra { emit("noop") } else { emit("actionGesture", a, "menu", anchor) } }
+    .onLongPress { if extra { emit("noop") } else { emit("actionGesture", a, "long", anchor) } }
     .tooltip(a.tooltip)
     .accessibility(a.label, role: "button")
 }
@@ -551,9 +527,6 @@ component StoryInputExtraAction(a) {
 func inputSlide(bar) = bar.slides ? 0.2 : 0
 
 component StoryInputReply(r) {
-    let glyph = storyInputReactionGlyph(r.like.wideInput, r.like.emojiState)
-    let icon = storyInputIcon(glyph)
-    let pressed = storyInputIcon(glyph + "Pressed")
     ZStack(alignment: .topLeading) {
         MediaPlate(fill: r.bg, radius: 25) {}.frame(width: r.w, height: r.barH)
             .offset(y: r.top)
@@ -574,13 +547,8 @@ component StoryInputReply(r) {
             .offset(x: r.field.x, y: r.field.y)
             .animation(duration: 0.2, curve: "easeOut")
             .id("reply.field")
-        ZStack {
-            if !r.like.hasReaction {
-                Picture(name: icon.name).frame(width: icon.w, height: icon.h).pressImage(pressed.name)
-            }
-            StoryInputLikeReaction(reaction: r.like.reaction, animated: r.like.reactionAnimated, leaving: likeLeaving, id: "reply.likeLayer")
-        }
-            .frame(width: 50, height: 50).pixelCenter("round").pressOpacity(1)
+        StoryInputLikeGlyph(wideInput: r.like.wideInput, emojiState: r.like.emojiState, showIcon: !r.like.hasReaction, reaction: r.like.reaction, animated: r.like.reactionAnimated, layerId: "reply.likeLayer")
+            .pixelCenter("round").pressOpacity(1)
             .onTap { if r.like.wideInput { emit("replyEmoji") } else { emit("like") } }
             .onMenu { emit("likePanel") }
             .accessibility(l10n("VoiceOver.Common.Like"), role: "button")
@@ -647,7 +615,7 @@ component StoryInputLive(l) {
             .animation(duration: 0.2, curve: "easeOut")
             .id("live.field")
         if l.like.on {
-            StoryInputExtraAction(a: l.like)
+            StoryInputAction(a: l.like, anchor: "live.like", extra: true)
                 .offset(x: l.like.x, y: l.like.y)
                 .animation(duration: 0.2, curve: "easeOut")
                 .id("live.like")

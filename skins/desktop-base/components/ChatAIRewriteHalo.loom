@@ -1,5 +1,0 @@
-component ChatAIRewriteHalo(path, width, height, dark) {
-    Path(path).contentMode("original").border(dark ? "#248AFF@0.27" : "#248AFF@0.21", 2)
-        .shadow(color: "#0861FF", radius: 7, x: 0, y: 0, opacity: 0.74, path: false)
-        .frame(width: width, height: height)
-}

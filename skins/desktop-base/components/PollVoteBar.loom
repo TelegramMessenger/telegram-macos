@@ -1,7 +1,0 @@
-component PollVoteBar(e) {
-    ZStack(alignment: .topLeading) {
-        Rect().background(e.c).frame(width: e.fw, height: e.h).cornerRadius(e.r)
-            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: e.fv).id("\(e.i).f")
-    }.frame(width: e.w, height: e.h).opacity(e.a)
-        .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: e.v).offset(x: e.x, y: e.y).id(e.i)
-}

@@ -53,13 +53,7 @@ public func chatListFolderSettings(_ postbox: Postbox) -> Signal<ChatListFolders
 }
 
 public func updateChatListFolderSettings(_ postbox: Postbox, _ f: @escaping(ChatListFoldersSettings) -> ChatListFoldersSettings) -> Signal<Never, NoError> {
-    return postbox.transaction { transaction in
-        transaction.updatePreferencesEntry(key: ApplicationSpecificPreferencesKeys.chatListSettings, { entry in
-            let current = entry?.get(ChatListFoldersSettings.self) ?? ChatListFoldersSettings.defaultValue
-            let updated = f(current)
-            return PreferencesEntry(updated)
-        })
-    } |> ignoreValues
+    return postbox.updateSetting(ApplicationSpecificPreferencesKeys.chatListSettings, default: .defaultValue, f) |> ignoreValues
 }
 
 public struct ChatListFolders : Equatable {

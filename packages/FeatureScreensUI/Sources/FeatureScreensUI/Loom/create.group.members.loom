@@ -12,6 +12,7 @@ meta structuralAnimation = 0
 import ui
 import account
 import peers
+import usernames from "telegram:usernames"
 import "./select.peers.row.loom"
 
 state initData = ["ready": false, "selected": [], "limit": 0, "okTitle": "", "preventsConcurrent": false, "isNewGroup": false, "maxGroupMembers": 0, "maxSupergroupMembers": 0]
@@ -22,7 +23,6 @@ state list = ["ready": false, "revision": 0, "items": []]
 state query = ""
 state selected = []
 state selectedMap = [:]
-state trustText = []
 state initialized = false
 state bar = ["title": "Compose.Next", "enabled": false]
 state headerTitle = ""
@@ -71,7 +71,6 @@ on appear() { emit("syncInit") }
 
 on change(name) {
     if name == "list" {
-        trustText = trustLabels()
         list.items = orderedEntries(list.items)
     }
     if name == "initData" || name == "initialPeers" || name == "limits" { emit("syncInit") }
@@ -81,7 +80,7 @@ on request(args) { try { await ui.request(args) } catch _ {} }
 
 on searchChanged(text) {
     query = text
-    emit("request", ["search", text])
+    emit("request", ["search", usernames.searched(text)])
 }
 
 on togglePeer(peerId) {
@@ -125,7 +124,7 @@ Surface(role: .page) {
     MemberPickerCard(placeholder: l10n("Compose.SelectGroupUsers.Placeholder"), text: $query, tokens: pickerTokens(selected)) {
         ZStack(alignment: .top) {
             ScrollView {
-                PickerEntryList(items: list.ready ? list.items : [], labels: trustText, selectedMap: selectedMap)
+                PickerEntryList(items: list.ready ? list.items : [], selectedMap: selectedMap, query: list.query)
             }.fillWidth().fillHeight()
             VStack(spacing: 0) {
                 Separator()

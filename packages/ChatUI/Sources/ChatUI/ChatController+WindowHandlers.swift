@@ -1,3 +1,4 @@
+import InAppSettings
 import InputView
 import Foundation; import InputTextView
 import InputDataUI
@@ -171,7 +172,7 @@ extension ChatController {
         self.context.window.set(shortcut: "toggle_mute_chat", with: self, priority: .medium) { [weak self] _ -> KeyHandlerResult in
             guard let self, self.chatInteraction.presentation.peer != nil else { return .rejected }
             let peerId = self.chatInteraction.presentation.peer?.associatedPeerId ?? self.chatLocation.peerId
-            _ = self.context.engine.peers.togglePeerMuted(peerId: peerId, threadId: self.chatLocation.threadId).start()
+            _ = PeerMuteRules.toggle(self.context.engine, peerId: peerId, threadId: self.chatLocation.threadId).start()
             return .invoked
         }
 

@@ -46,6 +46,7 @@ let deps: [(String, String)] = [
     ("ChatModeTypes", "../ChatModeTypes"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("AppAnalytics", "../AppAnalytics"),
+    ("HTMLBubbles", "../HTMLBubbles"),
 ]
 
 package = Package(
@@ -90,7 +91,6 @@ package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
-                .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "ChatHistoryModel", package: "ChatHistoryModel"),
                 .product(name: "LocalAnimations", package: "LocalAnimations", condition: nil),

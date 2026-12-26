@@ -31,7 +31,7 @@ final class GalleryNativePlayerTests: XCTestCase {
         let reference = FileMediaReference.standalone(media: file)
         let players: [UniversalVideoContentView] = [
             NativeMediaPlayer(postbox: postbox, reference: reference),
-            ChunkedNativeMediaPlayer(postbox: postbox, reference: reference, preventsCapture: true),
+            NativeMediaPlayer(postbox: postbox, reference: reference, chunked: true, preventsCapture: true),
         ]
         for player in players {
             let buffering = expectation(description: "Buffering \(type(of: player))")

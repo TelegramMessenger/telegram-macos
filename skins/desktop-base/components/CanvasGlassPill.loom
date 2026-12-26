@@ -1,8 +1,0 @@
-component CanvasGlassPill(title, id = nil, kind = "plain", image = "", padH = nil, enabled = true, dimmed = false) {
-    let style = canvasPillStyles[kind] ?? canvasPillStyles.plain
-    TextButton(title: title, size: 14, weight: "medium", color: style.ink, height: 40, padH: padH ?? (image == "" ? 32 : 28), scale: style.scale, enabled: enabled, image: image)
-        .glass(radius: 999, tint: style.tint, appearance: "dark", interactive: true)
-        .opacity(dimmed ? 0.4 : 1)
-        .id(id)
-        .accessibility(title, role: "button")
-}

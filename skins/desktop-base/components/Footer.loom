@@ -1,3 +1,0 @@
-component Footer(text, selectable = false, bold = true, tight = false) {
-    Text(text).font(.caption).color(.listGray).markdown(bold ? true : "links").onLink { emit("link", url) }.selectable(selectable).padding(leading: headerInset, top: tight ? 5 : 9, bottom: tight ? 0 : 2, trailing: pageInset)
-}

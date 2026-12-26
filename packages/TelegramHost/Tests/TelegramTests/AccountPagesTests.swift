@@ -1,0 +1,296 @@
+import AppWiring
+@testable import ChatListUI
+import FeatureNavigation
+import Foundation
+import HiddenChats
+import InputDataUI
+import LoomCore
+import LoomNavigation
+import LoomUI
+import PlatformServices
+import Postbox
+import SwiftSignalKit
+import TelegramContext
+import TelegramCore
+import TelegramEngineBackend
+import TelegramHelpers
+import TelegramScreenBackend
+@testable import TelegramStart
+import ThemeTestSupport
+import XCTest
+
+final class AccountPagesTests: XCTestCase {
+    private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
+    private static let me = peerId(Namespaces.Peer.CloudUser, 7_770_001), alice = peerId(Namespaces.Peer.CloudUser, 7_770_002), bob = peerId(Namespaces.Peer.CloudUser, 7_770_003)
+    private static let group = peerId(Namespaces.Peer.CloudGroup, 7_770_100), channel = peerId(Namespaces.Peer.CloudChannel, 7_770_200), town = peerId(Namespaces.Peer.CloudChannel, 7_770_300)
+    private static let lab: ChatListFilter = {
+        var chats = ChatListFilterIncludePeers()
+        chats.setPeers([group, bob])
+        return .filter(id: 15, title: ChatFolderTitle(text: "Lab", entities: [], enableAnimations: false), emoticon: nil, data: ChatListFilterData(isShared: true, hasSharedLinks: true, categories: [], excludeMuted: false, excludeRead: false,
+                                                                                                                                         excludeArchived: false, includePeers: chats, excludePeers: [], color: nil))
+    }()
+    private static var usual: PlatformServicing!, start: TelegramStart!, problem = "the chats are not open"
+
+    private static func peerId(_ namespace: PeerId.Namespace, _ id: Int64) -> PeerId { PeerId(namespace: namespace, id: ._internalFromInt64Value(id)) }
+
+    private var context: StartContext { get throws { try XCTUnwrap(StartContext.current, Self.problem) } }
+
+    override class func setUp() {
+        usual = Platform.current
+        Platform.install(Platform.headless())
+        LoomPictureBackends.current = BlankInkBackend()
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            start = try TelegramStart(folder: folder.appendingPathComponent("root"), size: TelegramStart.size, isDark: false, warn: { problem = $0 })
+            start.start(sample: folder.path)
+            _ = wait { StartContext.current?.panes != nil }
+        } catch {
+            problem = "\(error)"
+        }
+    }
+
+    override class func tearDown() {
+        start?.finish()
+        if let usual { Platform.install(usual) }
+        temporaryMediaFolder = NSTemporaryDirectory()
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    override func tearDown() {
+        if let start = Self.start { LoomModals.closeAll(in: start.window) }
+    }
+
+    private static func wait(until isReady: () -> Bool) -> Bool {
+        let limit = Date(timeIntervalSinceNow: 60)
+        while !isReady() {
+            guard Date() < limit else { return false }
+            LoomNavigation.LoomHostMotion.advance(to: LoomNavigation.LoomHostMotion.now() + 1)
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+        }
+        return true
+    }
+
+    private func value<T>(_ signal: Signal<T, NoError>) -> T? {
+        var value: T?
+        let work = (signal |> take(1) |> deliverOnMainQueue).start(next: { value = $0 })
+        defer { work.dispose() }
+        _ = Self.wait { value != nil }
+        return value
+    }
+
+    private func finish<T>(_ signal: Signal<T, NoError>) {
+        var isFinished = false
+        let work = (signal |> deliverOnMainQueue).start(completed: { isFinished = true })
+        defer { work.dispose() }
+        XCTAssertTrue(Self.wait { isFinished })
+    }
+
+    private func edit(_ change: @escaping (Transaction) -> Void) throws { finish(try context.account.postbox.transaction { change($0) }) }
+
+    private func hide(_ chats: [PeerId]) throws {
+        let account = try context.account
+        finish(HiddenChatsStorage.update(postbox: account.postbox, userId: account.peerId) { _ in HiddenChatsSettings(peerIds: chats) })
+    }
+
+    private func page(_ id: String, state: [String: Value] = [:], native: [String: Any] = [:]) throws -> LoomScreenController {
+        let host = LoomScreens.controller(id, context: try context, state: state, native: native), page = try XCTUnwrap((host as? LoomScreenModal)?.screen ?? host as? LoomScreenController)
+        addTeardownBlock { withExtendedLifetime(host) {} }
+        page.loadViewIfNeeded(CGRect(origin: .zero, size: TelegramStart.size))
+        return page
+    }
+
+    private func opened(_ id: String) throws -> LoomScreenController {
+        var page: LoomScreenController?
+        _ = Self.wait {
+            let cards = LoomModals.controllers(in: Self.start.window).compactMap { ($0 as? LoomScreenModal)?.screen }
+            page = (cards + [(Self.start.window.rootController as? LoomNavigationHost)?.controller as? LoomScreenController].compactMap { $0 }).last { $0.screenId == id }
+            return page != nil
+        }
+        return try XCTUnwrap(page, "\(id): \(Self.problem)")
+    }
+
+    private func press(_ id: String, in page: LoomScreenController) throws {
+        let view = try XCTUnwrap(page.loomView)
+        XCTAssertTrue(Self.wait { view.element(id: id) != nil })
+        let row = try XCTUnwrap(view.element(id: id))
+        var target = row.style.onTap == nil ? nil : row
+        row.forEachDescendant { if target == nil, $0.style.onTap != nil { target = $0 } }
+        view.runtime.perform(action: try XCTUnwrap(target?.style.onTap), on: target)
+    }
+
+    private func text(_ id: PeerId) -> String { String(id.toInt64()) }
+    private func value(_ name: String, in page: LoomScreenController) -> Value? { page.loomView?.runtime.value(of: name) }
+    private func field(_ name: String, _ record: Value?) -> Value? {
+        guard case let .record(fields)? = record else { return nil }
+        return fields[name]
+    }
+    private func texts(_ list: String, _ key: String, in page: LoomScreenController) -> [String] { (field(list, value("data", in: page))?.asList ?? []).map { field(key, $0)?.text ?? "" } }
+
+    private func message(_ id: Int32, in chat: PeerId, thread: PeerId? = nil, _ text: String, at timestamp: Int32, media: [Media] = []) -> StoreMessage {
+        StoreMessage(id: MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread?.toInt64(), timestamp: timestamp, flags: [], tags: [], globalTags: [],
+                     localTags: [], forwardInfo: nil, authorId: thread ?? chat, text: text, attributes: [], media: media)
+    }
+
+    private func link(_ name: String) -> ExportedChatFolderLink { ExportedChatFolderLink(title: name, link: "https://t.me/addlist/" + name, peerIds: [Self.group], isRevoked: false) }
+
+    private func hooks() throws -> LoomAppDataAccountHooks {
+        let context = try context
+        var hooks = LoomAppDataAccountHooks(context: context, visibility: LoomAppDataAccountHooks.visibility(context.account))
+        hooks.connect(context)
+        return hooks
+    }
+
+    func testTheDownloadsPageListsTheFilesFindsOneRemovesItAndClearsTheList() throws {
+        let postbox = try context.account.postbox, names = ["Travel plan.txt", "Lab notes.txt"], query = ValuePromise("", ignoreRepeated: true)
+        let files = names.enumerated().map { index, name in
+            TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 9_301 + Int64(index)), partialReference: nil, resource: LocalFileMediaResource(fileId: 9_301 + Int64(index), size: 4), previewRepresentations: [],
+                              videoThumbnails: [], immediateThumbnailData: nil, mimeType: "text/plain", size: 4, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
+        }
+        for file in files { postbox.mediaBox.storeResourceData(file.resource.id, data: Data("text".utf8), synchronous: true) }
+        let messages = files.enumerated().map { message(901 + Int32($0), in: Self.bob, "", at: 1_700_000_000 + Int32($0), media: [$1]) }
+        try edit { _ = $0.addMessages(messages, location: .UpperHistoryBlock) }
+        for (file, stored) in zip(files, messages) {
+            guard case let .Id(id) = stored.id else { continue }
+            finish(addRecentDownloadItem(postbox: postbox, item: RecentDownloadItem(messageId: id, resourceId: file.resource.id.stringRepresentation, timestamp: stored.timestamp, isSeen: false)))
+        }
+
+        let page = try page("chatlist.downloads", native: ["search": query.get()])
+        XCTAssertTrue(Self.wait { texts("recent", "status", in: page) == ["local", "local"] })
+        XCTAssertEqual(Set(texts("recent", "fileName", in: page)), Set(names))
+        let ids = Dictionary(uniqueKeysWithValues: zip(texts("recent", "fileName", in: page), texts("recent", "id", in: page)))
+        let plan = try XCTUnwrap(ids[names[0]]), notes = try XCTUnwrap(ids[names[1]])
+        XCTAssertTrue(Self.wait { page.loomView?.element(id: plan) != nil && page.loomView?.element(id: notes) != nil })
+        XCTAssertEqual(value(recentDownloadItems(postbox: postbox) |> filter { $0.allSatisfy(\.isSeen) })?.count, 2)
+
+        query.set("tra")
+        XCTAssertTrue(Self.wait { page.loomView?.element(id: notes) == nil })
+        XCTAssertNotNil(page.loomView?.element(id: plan))
+        query.set("")
+        XCTAssertTrue(Self.wait { page.loomView?.element(id: notes) != nil })
+
+        page.set("menuFor", .string(notes))
+        XCTAssertTrue(page.handle("rowMenu", ["delete"]))
+        XCTAssertTrue(Self.wait { texts("recent", "id", in: page) == [plan] })
+        XCTAssertNil(postbox.mediaBox.completedResourcePath(files[1].resource))
+        XCTAssertNotNil(postbox.mediaBox.completedResourcePath(files[0].resource))
+
+        try press("recentHeader", in: page)
+        XCTAssertTrue(Self.wait { texts("recent", "id", in: page).isEmpty })
+        XCTAssertNotNil(postbox.mediaBox.completedResourcePath(files[0].resource))
+    }
+
+    func testThePageOfSavedMessagesShowsItsChatsWithoutTheHiddenOnes() throws {
+        let me = try context.account.peerId, chats = [Self.alice, Self.bob], words = ["The recipe", "A song"]
+        let messages = chats.indices.map { message(911 + Int32($0), in: me, thread: chats[$0], words[$0], at: 1_700_000_100 + Int32($0)) }
+        try edit {
+            _ = $0.addMessages(messages, location: .UpperHistoryBlock)
+            $0.setPeerThreadCombinedState(peerId: me, state: StoredPeerThreadCombinedState(data: CodableEntry(data: Data()), validIndexBoundary: .init(timestamp: 1, threadId: 1, messageId: 1)))
+        }
+        let page = try page("chatlist.savedpeers")
+        func shows(_ key: String, _ values: [String]) -> Bool { Self.wait { texts("items", key, in: page).reversed() == values } }
+        XCTAssertTrue(shows("title", ["Bob Marley", "Alice Cooper"]))
+        XCTAssertTrue(shows("text", ["A song", "The recipe"]))
+        XCTAssertTrue(shows("pinned", ["false", "false"]))
+
+        try edit { $0.setPeerPinnedThreads(peerId: me, threadIds: [Self.alice.toInt64()]) }
+        XCTAssertTrue(shows("title", ["Alice Cooper", "Bob Marley"]))
+        XCTAssertTrue(shows("pinned", ["true", "false"]))
+
+        try hide([Self.alice])
+        XCTAssertTrue(shows("title", ["Bob Marley"]))
+        try hide([])
+        XCTAssertTrue(shows("title", ["Alice Cooper", "Bob Marley"]))
+    }
+
+    func testACommunityOpensWithItsChatsAndLeavesOutTheHiddenOnes() throws {
+        let community = TelegramCommunity(id: Self.town, accessHash: nil, title: "Lab town", photo: [], creationDate: 0, participationStatus: .member, flags: [.isCreator], collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil)
+        let links = CachedCommunityData(about: nil, photo: nil, linkedPeers: [Self.alice, Self.bob].map { .init(peerId: $0, visible: true, canViewHistory: true) }, adminsCount: nil, pendingRequests: nil, peerStatusSettings: nil)
+        try edit {
+            $0.updatePeersInternal([community]) { $1 }
+            $0.updatePeerCachedData(peerIds: [Self.town]) { _, _ in links }
+        }
+        AppActions.perform(.featureShowCommunityView, try context, Self.town)
+        let profile = try opened("community.view")
+        XCTAssertTrue(Self.wait { (field("chats", value("community", in: profile))?.asList ?? []).map { field("title", $0)?.text ?? "" }.sorted() == ["Alice Cooper", "Bob Marley"] })
+
+        let page = try page("chatlist.community", state: ["communityId": .string(text(Self.town))])
+        XCTAssertTrue(Self.wait { texts("items", "title", in: page).sorted() == ["Alice Cooper", "Bob Marley"] })
+        XCTAssertEqual(field("title", value("data", in: page)), "Lab town")
+        let dialogs = try XCTUnwrap(try hooks().communityDialogs(LoomCall(origin: page.loomView) { _, _ in }))
+        XCTAssertEqual(dialogs.id, Self.town)
+        XCTAssertTrue(dialogs.admin())
+        XCTAssertEqual(dialogs.peer(Self.bob)?.id, Self.bob)
+
+        try hide([Self.alice])
+        XCTAssertTrue(Self.wait { texts("items", "title", in: page) == ["Bob Marley"] })
+        try hide([])
+        XCTAssertTrue(Self.wait { texts("items", "title", in: page).count == 2 })
+    }
+
+    func testThePageOfASharedFolderListsItsLinksAndStopsAtTheLimit() throws {
+        let links = ["one", "two", "three"].map(link), page = try page("folder.sharing", native: ["content": JoinCloudFolderMode.sharedLinks(filter: Self.lab, links: links)])
+        func names() -> [String] { (value("invitations", in: page)?.asList ?? []).map { field("title", $0)?.text ?? "" } }
+        XCTAssertTrue(Self.wait { names() == ["one", "two", "three"] })
+        try press("createLink", in: page)
+        XCTAssertEqual(field("kind", value("limit", in: try opened("premium.limit"))), "community_invites")
+
+        let shared = try XCTUnwrap(try hooks().sharedFolder(LoomCall(origin: page.loomView) { _, _ in }))
+        XCTAssertEqual(shared.link("two"), links[1])
+        XCTAssertEqual(value(shared.limits(["two"]))?.limitInvites, false)
+        shared.change("two", nil)
+        XCTAssertTrue(Self.wait { names() == ["one", "three"] })
+    }
+
+    func testAFolderOfALinkShowsItsChatsAndOpensInTheChatList() throws {
+        let context = try context, members = CachedGroupParticipants(participants: [.creator(id: Self.me, rank: nil)] + [Self.alice, Self.bob].map { .member(id: $0, invitedBy: Self.me, invitedAt: 1, rank: nil) }, version: 1)
+        finish(context.engine.peers.updateChatListFiltersInteractively { _ in [.allChats, Self.lab] })
+        try edit { $0.updatePeerCachedData(peerIds: [Self.group]) { _, _ in CachedGroupData().withUpdatedParticipants(members) } }
+        let group = try XCTUnwrap(value(context.account.postbox.loadedPeerWithId(Self.group)))
+        let content = ChatFolderLinkContents(localFilterId: nil, title: ChatFolderTitle(text: "Lab", entities: [], enableAnimations: false), peers: [EnginePeer(group)], alreadyMemberPeerIds: [], memberCounts: [:])
+        let page = try page("folder.sharing", native: ["content": JoinCloudFolderMode.join(slug: "lab", content: content)])
+        XCTAssertTrue(Self.wait { field(text(Self.group), value("counts", in: page)) == 3 })
+        XCTAssertEqual(try hooks().sharedFolder(LoomCall(origin: page.loomView) { _, _ in })?.slug, "lab")
+
+        let list = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController())).chatList
+        XCTAssertTrue(Self.wait { list.filterValue.tabs.contains(Self.lab) })
+        XCTAssertTrue(page.handle("joined", [["name": "Lab", "joinedCount": 0, "folderId": 15]]))
+        XCTAssertTrue(Self.wait { list.filterValue.filter == Self.lab })
+    }
+
+    func testThePageOfAFolderLinkKnowsWhichChatsCanBeShared() throws {
+        let new = link("new"), updated: (ExportedChatFolderLink, ExportedChatFolderLink?) -> Void = { _, _ in }
+        let page = try page("folder.sharelink", native: ["filter": Self.lab, "link": link("one"), "updated": updated])
+        XCTAssertTrue(Self.wait { texts("peers", "id", in: page) == [Self.group, Self.bob].map(text) })
+        XCTAssertEqual(texts("peers", "eligible", in: page), ["true", "false"])
+
+        let call = LoomCall(origin: page.loomView) { _, _ in }, binding = try XCTUnwrap(call.host() as FolderLinkBinding?), scope = try XCTUnwrap(try hooks().folderLink(call))
+        XCTAssertEqual(scope.id, 15)
+        scope.result(new)
+        XCTAssertTrue(binding.saved == new && !binding.deleted)
+        scope.result(nil)
+        XCTAssertTrue(binding.saved == nil && binding.deleted)
+    }
+
+    func testAnAdminOfAGroupOpensFromTheListOfAdmins() throws {
+        let admins = CachedGroupParticipants(participants: [.creator(id: Self.me, rank: nil), .admin(id: Self.alice, invitedBy: Self.me, invitedAt: 1, rank: nil)], version: 1)
+        try edit { $0.updatePeerCachedData(peerIds: [Self.group]) { _, _ in CachedGroupData().withUpdatedParticipants(admins) } }
+        XCTAssertTrue(Self.start.open("channel.admins", state: ["peerId": .string(text(Self.group))]))
+        let list = try opened("channel.admins")
+        XCTAssertTrue(Self.wait { field("admins", value("data", in: list))?.asList?.count == 2 })
+        XCTAssertTrue(list.handle("open", [.string(text(Self.alice))]))
+        XCTAssertEqual(value("adminId", in: try opened("channel.admin")), .string(text(Self.alice)))
+    }
+
+    func testTheRecentActionsOfAChannelOpenFromTheListOfAdmins() throws {
+        _ = try context
+        XCTAssertTrue(Self.start.open("channel.admins", state: ["peerId": .string(text(Self.channel))]))
+        XCTAssertTrue(try opened("channel.admins").handle("open", ["events"]))
+        XCTAssertNotNil(try opened("channel.eventlog"))
+    }
+
+    func testTheFormForAGiveawayOpensWithItsChannel() throws {
+        LoomScreens.present("boost.giveaway", context: try context, native: ["peerId": Self.channel, "isGroup": false])
+        let form = try opened("boost.giveaway")
+        XCTAssertTrue(Self.wait { field("title", field("peer", value("setup", in: form))) == "Lab Channel" })
+    }
+}

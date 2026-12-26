@@ -113,6 +113,7 @@ class DocumentEditor {
     }
 
     var hostWidth: CGFloat { 0 }
+    var countedMarkers: (markers: [[Int]], extraCharacters: [Int]) = ([], [])
     var needsLayout = false
     var needsDisplay = false
     func appearanceDidChange() {}
@@ -131,6 +132,7 @@ class DocumentEditor {
     func layoutBlocks() -> CGFloat {
         if hostWidth > 0 { lastLayoutWidth = hostWidth }
         for case let media as MediaControlsProviding in boxes { media.contentMargin = contentMargin }
+        indentTextBehindLongNumbers()
         let contentHeight = root.layout(origin: CGPoint(x: contentMargin, y: 0),
                                         width: max(hostWidth - contentMargin * 2, 1))
         for case let t as TableBlockBox in boxes { t.recompute() }

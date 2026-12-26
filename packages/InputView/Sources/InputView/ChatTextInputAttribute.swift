@@ -348,7 +348,7 @@ func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: 
     guard textStorage.length > 0 else {
         textView.font = normalFont
         var typing = textView.typingAttributes
-        for key in [TextInputAttributes.quote, TextInputAttributes.bold, TextInputAttributes.italic, TextInputAttributes.monospace, TextInputAttributes.code] { typing.removeValue(forKey: key) }
+        for key in [TextInputAttributes.quote, TextInputAttributes.bold, TextInputAttributes.italic, TextInputAttributes.monospace, TextInputAttributes.code, TextInputAttributes.underline, TextInputAttributes.strikethrough, TextInputAttributes.spoiler, .underlineStyle, .strikethroughStyle] { typing.removeValue(forKey: key) }
         typing[.font] = normalFont; textView.typingAttributes = typing; return
     }
 

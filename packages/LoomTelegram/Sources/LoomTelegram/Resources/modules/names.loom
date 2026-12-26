@@ -1,0 +1,24 @@
+let russianKeys = "йцукенгшщзфывапролдячсмить"
+let latinKeys = "qwertyuiopasdfghjklzxcvbnm"
+
+func latinKey(key) {
+    let at = indexOf(russianKeys, key)
+    return at < 0 ? key : substring(latinKeys, at, at + 1)
+}
+
+func onLatinKeys(text) = join(map(range(count(text)), i => latinKey(substring(text, i, i + 1))), "")
+
+export func typed(query) {
+    let text = lower(query ?? "")
+    return unique(map([text, onLatinKeys(text)], text => splitWhitespace(text)))
+}
+
+export func fits(name, typed) {
+    let text = lower(name ?? "")
+    return any(typed, words => all(words, word => contains(text, word)))
+}
+
+export func matching(items, field, query) {
+    let words = typed(query)
+    return filter(items ?? [], item => fits(item[field], words))
+}

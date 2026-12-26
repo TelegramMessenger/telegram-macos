@@ -125,7 +125,7 @@ public final class LoomPasswordFlow {
                 reply("")
             }, error: { _ in reply("generic") })
         case .twoStepRecoveryCode:
-            run(auth.requestTwoStepVerificationPasswordRecoveryCode(), next: { call.send(event, ["", .string($0)]) }, error: { _ in call.send(event, ["generic", ""]) })
+            run(auth.requestTwoStepVerificationPasswordRecoveryCode(), next: { call.send(event, ["", .string($0)]) }, error: { call.send(event, [$0 == .limitExceeded ? "limitExceeded" : "generic", ""]) })
         case .twoStepRecover(_, let inputCode): run(auth.performPasswordRecovery(code: inputCode, updatedPassword: .none), error: { failure in
                 switch failure {
                 case .invalidCode: reply("invalidCode")

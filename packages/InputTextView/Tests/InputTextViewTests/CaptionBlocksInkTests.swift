@@ -36,6 +36,12 @@ final class CaptionBlocksInkTests: XCTestCase {
         return ctx
     }
 
+    func testTheFadeOfACollapsedQuoteKeepsTheLinesAboveTheLastOne() throws {
+        let ctx = try canvas(), image = try XCTUnwrap(try XCTUnwrap(QuoteFadeInk(size: size, origin: 40.5)).ink.renderedImage(scale: 1))
+        ctx.draw(image, in: CGRect(origin: .zero, size: size))
+        XCTAssertEqual([1, 20, 39, 40, 41, 68].map { [pixel(ctx, 5, Int(size.height) - 1 - $0)[3], pixel(ctx, 128, Int(size.height) - 1 - $0)[3]] }, [[255, 255], [255, 255], [255, 255], [255, 255], [255, 0], [255, 0]])
+    }
+
     func testNoBlocksPrepareNoInk() {
         XCTAssertNil(CaptionBlocksInk(blocks: [], size: size))
     }

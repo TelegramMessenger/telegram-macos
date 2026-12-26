@@ -38,4 +38,12 @@ final class FileContentKindTests: XCTestCase {
         XCTAssertEqual(try mismatch(program, named: "Scan"), .executable)
         XCTAssertEqual(try mismatch(program, named: "Scan", saved: "Scan.pdf"), .executable)
     }
+
+    func testANameWithRepeatedBackslashesIsJudgedLikeAnyOther() throws {
+        for name in ["a\\\\é", "\\\\é", "/\\\\é", "\\\\é/", "🦋\\\\🦋"] {
+            XCTAssertNil(try mismatch(document, named: name, saved: "report.pdf"), name)
+            XCTAssertEqual(try mismatch(program, named: name, saved: "Scan"), .executable, name)
+        }
+        XCTAssertNil(try mismatch(document, named: "a\\\\Отчёт.pdf", saved: "report"))
+    }
 }

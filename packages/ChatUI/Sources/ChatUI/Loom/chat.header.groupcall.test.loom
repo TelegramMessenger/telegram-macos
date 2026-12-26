@@ -83,10 +83,7 @@ test "the local live call hides the join button" {
     scenario("liveJoined")
     expect(element("open").text == "Live Stream 2  participants")
     expect(!element("timer").exists)
-    expect(element("join").frame.x == 345)
-    expect(element("join").frame.y == 8)
-    expect(element("join").frame.width == 45)
-    expect(!element("join").visible)
+    expect(!element("join").exists)
 }
 
 test "an empty scheduled call shows its countdown" {
@@ -496,4 +493,11 @@ test "Scheduled call dates match the legacy medium formatter, 24-hour day-first,
     expect(groupCallDate(1830297599 - dateParts(1830297599 - dateParts(1830297599).tzOffset).tzOffset, ["now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "today at 23:59")
     expect(groupCallDate(1830297600 - dateParts(1830297600 - dateParts(1830297600).tzOffset).tzOffset, ["now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "tomorrow" + " at " + shortTime(dateParts(1830297600 - dateParts(1830297600 - dateParts(1830297600).tzOffset).tzOffset).hour, dateParts(1830297600 - dateParts(1830297600 - dateParts(1830297600).tzOffset).tzOffset).minute))
     expect(groupCallDate(1830340861 - dateParts(1830340861 - dateParts(1830340861).tzOffset).tzOffset, ["now": 1830254400 - dateParts(1830254400 - dateParts(1830254400).tzOffset).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "tomorrow" + " at " + shortTime(dateParts(1830340861 - dateParts(1830340861 - dateParts(1830340861).tzOffset).tzOffset).hour, dateParts(1830340861 - dateParts(1830340861 - dateParts(1830340861).tzOffset).tzOffset).minute))
+}
+
+test "the countdown changes its text and rolls in the direction of the change" {
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 65, "previousRemainingSeconds": 66], nil).timer == "01:05")
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 65, "previousRemainingSeconds": 66], nil).timerGlyphTransition == "pushUp")
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 3607, "previousRemainingSeconds": 3606], nil).timer == "1:00:07")
+    expect(groupCallPanel(["layoutWidth": 380, "membersMeasurementWidth": 380, "backingScale": 2, "textBackingScale": 2, "participantCount": 0, "isLive": true, "hasLocalCall": false, "loom": true, "dim": false, "scheduledAt": 1796705000, "scheduledDate": "tomorrow at 7:18 AM", "avatars": [], "remainingSeconds": 3607, "previousRemainingSeconds": 3606], nil).timerGlyphTransition == "push")
 }

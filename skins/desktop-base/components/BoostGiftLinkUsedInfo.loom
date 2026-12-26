@@ -1,3 +1,0 @@
-component BoostGiftLinkUsedInfo(data) {
-    Text(l10n("GiftLink.Info.Used.Info", data.usedDate)).font(.body).markdown().textAlign(.center).padding(h: 30, top: 15, bottom: 15).fillWidth().onLink { emit("link", url) }.id("info")
-}

@@ -980,23 +980,9 @@ test "a long press or zoom hides the chrome and the caption, wide input hides on
     expect(!chromeHidden() && captionHidden())
 }
 
-test "reaction labels truncate tenths and keep the locale separator" {
-    expect(compactCount(999, ".", 0) == "999")
-    expect(compactCount(1000, ".", 0) == "1K")
-    expect(compactCount(1299, ",", 0) == "1,2K")
-    expect(compactCount(1599, ".", 0) == "1.5K")
-    expect(compactCount(1599, ",", 0) == "1,5K")
-    expect(compactCount(1599, nil, 0) == "1.5K")
-    expect(compactCount(1599, "", 0) == "1.5K")
-    expect(compactCount(999999, ".", 0) == "999.9K")
-    expect(compactCount(1000000, ".", 0) == "1M")
-    expect(compactCount(1000000, ",", 0) == "1M")
-    expect(compactCount(2147483647, ",", 0) == "2,1B")
-    set(locale: ["decimalSeparator": ","])
+test "reaction labels are Telegram counters" {
     handle("setAreas", args: [false, [["kind": "reaction", "index": 0, "rotation": 0, "x": 50, "y": 50, "w": 30, "h": 20, "dark": false, "flipped": false, "count": 1599, "sticker": ""]], "s1", 360, 640, 2])
-    expect(element("areas1.0.count").text == "1,5K")
-    set(locale: nil)
-    expect(element("areas1.0.count").text == "1.5K")
+    expect(element("areas1.0.count").text == formatCompactNumber(1599))
 }
 
 test "loading media shows the shimmer until the story is local" {

@@ -1,0 +1,48 @@
+test "every typed word has to be somewhere in the name" {
+    expect(fits("Design Community", typed("")))
+    expect(fits("Design Community", typed("   ")))
+    expect(fits("Design Community", typed("COMM")))
+    expect(fits("Design Community", typed("sign")))
+    expect(fits("Design Community", typed(" design ")))
+    expect(fits("Design Community", typed("n c")))
+    expect(fits("Design Community", typed("comm des")))
+    expect(fits("Design  Community", typed("design community")))
+    expect(fits("Design Community", typed("design\tcommunity")))
+    expect(!fits("Design Community", typed("design news")))
+    expect(!fits("Design Community", typed("news")))
+    expect(!fits("Design Community", typed("designcommunity")))
+    expect(fits("2025 budget.xlsx", typed("budget")))
+    expect(fits("2025 budget.xlsx", typed(".XLSX")))
+    expect(!fits("", typed("a")))
+    expect(fits("", typed("")))
+    expect(!fits(nil, typed("a")))
+    expect(fits(nil, typed(nil)))
+}
+
+test "a list keeps its order and only the fitting rows" {
+    expect(matching([["name": "Oslo"], ["name": "New York"], ["name": nil], ["name": "York"]], "name", "york ") == [["name": "New York"], ["name": "York"]])
+    expect(matching([["name": "Oslo"], ["name": nil]], "name", "") == [["name": "Oslo"], ["name": nil]])
+    expect(matching(nil, "name", "york") == [])
+}
+
+test "letters outside Latin are compared without their case" {
+    expect(fits("İstanbul", typed("İS")))
+    expect(!fits("istanbul", typed("İS")))
+    expect(fits("Ångström", typed("å")))
+    expect(fits("Ångström", typed("å")))
+    expect(fits("ملف تقرير.pdf", typed("تقرير")))
+    expect(fits("Привет", typed("ПРИ")))
+    expect(fits("👍Yes", typed("👍")))
+    expect(!fits("No", typed("👍")))
+}
+
+test "a word typed with the Russian keyboard finds the Latin name" {
+    expect(fits("qwertyuiopasdfghjklzxcvbnm", typed("йцукенгшщзфывапролдячсмить")))
+    expect(fits("Daniel", typed("вфтшуд")))
+    expect(fits("Daniel Smith", typed("ВФТ ЫЬШ")))
+    expect(fits("Daniel", typed("вфтшуд ")))
+    expect(!fits("Daniel", typed("вфтг")))
+    expect(fits("вфтшуд", typed("вфтшуд")))
+    expect(fits("Daniel", typed("dфт")))
+    expect(!fits("Привет", typed("ghbdtn")))
+}

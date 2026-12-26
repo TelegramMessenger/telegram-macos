@@ -61,6 +61,7 @@ extension ChatController {
                                         |> deliverOnMainQueue |> beforeNext(applyResult) |> ignoreValues
                                         |> mapError { error in
                                             if case .invalidPassword = error { return "wrong" }
+                                            if case .limitExceeded = error { return "limitExceeded" }
                                             return ""
                                         }
                                 }

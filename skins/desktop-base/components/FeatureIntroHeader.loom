@@ -1,3 +1,0 @@
-component FeatureIntroHeader(fill) {
-    VStack(spacing: 0, alignment: .center) { content }.padding(top: 10).fillWidth().background(fill)
-}

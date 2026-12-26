@@ -1,7 +1,0 @@
-component WalletStickerGloss(t) {
-    ZStack(alignment: .topLeading) {
-        Rect().gradient(colors: ["#FFFFFF00", "#FFFFFF00", "#FFFFFF1F", "#FFFFFF00", "#FFFFFF00"], stops: [0, 1.14 / 3, 1.28 / 3, 1.42 / 3, 1], start: [0, 0], end: [1, 1])
-            .frame(width: 300, height: 300 * t.aspect).pixelSnap(false).offset(x: -100, y: -100 * t.aspect)
-            .pointerTransform(reference: "card", parallaxX: 75, parallaxY: 45 * t.aspect, returnSpring: 0)
-    }.frame(width: 100, height: 100 * t.aspect, alignment: .topLeading).pixelSnap(false).mask(image: "walletCardStickerCut:\(t.id)")
-}

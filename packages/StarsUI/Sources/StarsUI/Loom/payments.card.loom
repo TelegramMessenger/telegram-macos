@@ -12,6 +12,8 @@ import payments
 import text
 import time
 import ui
+import "./payments.shared.loom"
+import "./stars.shared.loom"
 
 state hasHolder = false
 state hasCountry = false
@@ -140,7 +142,7 @@ on open(id) {
 }
 
 on countryPicked(id) {
-    if !finished && hasCountry && id != country && any(form.countries, item => item.id == id) {
+    if !finished && hasCountry && id != country && hasCountryId(form.countries, id) {
         emit("invalidate")
         country = id
         zip = postalCode(zip)
@@ -154,7 +156,6 @@ on toggle(id) {
     }
 }
 
-func isText(v) = v != nil && v == str(v)
 func revealsCard(message, digits, code) = (digits != "" && contains(text.digits(message), digits)) || (code != "" && contains(message, code))
 func providerText(message) = message == "Error.Generic" ? l10n("Checkout.ErrorGeneric") : startsWith(message, "Your_card") ? l10n(message) : message
 func tokenError(err, digits, code) = err != nil && !isText(err) && err.message != nil && !revealsCard(err.message, digits, code) ? providerText(err.message) : l10n("Checkout.ErrorGeneric")
@@ -266,13 +267,13 @@ Screen {
         Card {
             if hasCountry {
                 let label = l10n("CheckoutInfo.ShippingInfoCountryPlaceholder")
-                let selected = minBy(filter(form.countries, item => item.id == country), "title")
+                let selected = countryTitle(form.countries, country)
                 PressRow {
                     BillingRow(label: label, id: "country") {
-                        Label(text: selected.title ?? label, tone: selected == nil ? "secondary" : "primary").padding(top: 3)
+                        Label(text: selected ?? label, tone: selected == nil ? "secondary" : "primary").padding(top: 3)
                         Spacer()
                     }.frame(height: 41)
-                }.accessibility(label, role: "button", value: selected.title ?? "")
+                }.accessibility(label, role: "button", value: selected ?? "")
                     .id("country").onTap { emit("open", "country") }
                 if hasZip { RowSeparator() }
             }

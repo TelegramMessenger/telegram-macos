@@ -1,22 +1,15 @@
-import Dispatch
 import Foundation
 import PlatformServices
 #if os(Windows)
 import WinSDK
 #endif
 
-public protocol WindowsWindowWatchHost: WindowsApplicationHost {
+public protocol WindowsWindowWatchHost: WindowsApplicationHost, DesktopWindowWatchHost {
     func windowWatch(for window: AnyObject) -> WindowsWindowWatch?
 }
 
 public extension WindowsWindowWatchHost {
-    func windowState(_ window: AnyObject) -> PlatformWindowState {
-        windowWatch(for: window)?.state ?? PlatformWindowState()
-    }
-
-    func observeWindow(_ window: AnyObject, events: [PlatformWindowEvent], handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
-        windowWatch(for: window)?.observe(events, handler) ?? PlatformBlockObservation {}
-    }
+    func desktopWindowWatch(for window: AnyObject) -> DesktopWindowWatching? { windowWatch(for: window) }
 
     func setEnabled(_ enabled: Bool, for window: AnyObject) -> Bool {
         windowWatch(for: window)?.setEnabled(enabled) ?? false
@@ -31,103 +24,28 @@ public extension WindowsWindowWatchHost {
     }
 }
 
-public final class WindowsWindowWatch {
+public final class WindowsWindowWatch: DesktopWindowWatch<UInt32> {
     struct Snapshot: Equatable {
-        let state: PlatformWindowState
-        let dpi: UInt32
+        let raw: DesktopWindowStateSnapshot<UInt32>
+
+        var state: PlatformWindowState { raw.state }
+        var dpi: UInt32 { raw.scale }
 
         init(foreground: Bool, shown: Bool, minimized: Bool = false, occluded: Bool = false, dpi: UInt32 = 96) {
-            state = PlatformWindowState(isKey: foreground && shown && !minimized,
-                                        isVisible: shown && !minimized && !occluded,
-                                        isMinimized: minimized, isOrderedIn: shown)
-            self.dpi = dpi
+            raw = DesktopWindowStateSnapshot(focused: foreground, shown: shown, minimized: minimized, occluded: occluded, scale: dpi)
         }
     }
 
-    private struct Observer {
-        let events: [PlatformWindowEvent]
-        let handler: (PlatformWindowEvent) -> Void
-    }
-
-    private var current: Snapshot
-    private var pending: Snapshot?
-    private var delivering = false
-    private var closed = false
-    private var observers: [Int: Observer] = [:]
-    private var nextID = 0
-    private var native: PlatformObservation?
     var controls: (setEnabled: (Bool) -> Bool, focus: () -> Void)?
-    private(set) var lastFocus: UInt64 = 0
 
-    init(_ initial: Snapshot) {
-        current = initial
-        noteFocus()
-    }
-
-    public var state: PlatformWindowState { closed ? PlatformWindowState() : current.state }
-
-    public func observe(_ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
-        guard !closed, !events.isEmpty else { return PlatformBlockObservation {} }
-        nextID += 1
-        let id = nextID
-        observers[id] = Observer(events: events, handler: handler)
-        return PlatformBlockObservation { [weak self] in _ = self?.observers.removeValue(forKey: id) }
-    }
+    init(_ initial: Snapshot) { super.init(initial: initial.raw) }
 
     public func setEnabled(_ enabled: Bool) -> Bool { controls?.setEnabled(enabled) ?? false }
     public func focus() { controls?.focus() }
 
-    private func noteFocus() {
-        if current.state.isKey { lastFocus = DispatchTime.now().uptimeNanoseconds }
-    }
+    func update(_ snapshot: Snapshot) { commit(snapshot.raw) }
 
-    func update(_ snapshot: Snapshot) {
-        guard !closed else { return }
-        pending = snapshot
-        drain()
-    }
-
-    func close() {
-        guard !closed else { return }
-        closed = true
-        controls = nil
-        pending = nil
-        native?.cancel()
-        native = nil
-        drain()
-    }
-
-    private func drain() {
-        guard !delivering else { return }
-        delivering = true
-        defer { delivering = false }
-        while let next = pending {
-            pending = nil
-            let previous = current
-            guard next != previous else { continue }
-            current = next
-            let ids = observers.keys.sorted()
-            if previous.state.isKey != next.state.isKey {
-                noteFocus()
-                send(.focus, to: ids)
-            }
-            if previous.state.isMinimized != next.state.isMinimized { send(.minimization, to: ids) }
-            if previous.state.isVisible != next.state.isVisible { send(.occlusion, to: ids) }
-            if previous.dpi != next.dpi { send(.scale, to: ids) }
-        }
-        if closed {
-            send(.close, to: observers.keys.sorted())
-            var retired: [Int: Observer] = [:]
-            swap(&observers, &retired)
-        }
-    }
-
-    private func send(_ event: PlatformWindowEvent, to ids: [Int]) {
-        for id in ids {
-            if closed && event != .close { return }
-            if let observer = observers[id], observer.events.contains(event) { observer.handler(event) }
-        }
-    }
+    public override func willClose() { controls = nil }
 }
 
 #if os(Windows)
@@ -174,14 +92,14 @@ extension WindowsWindowWatch {
             Self.lock.withLock { Self.watches[id] = nil }
             return nil
         }
-        native = PlatformBlockObservation {
+        keep(PlatformBlockObservation {
             Self.lock.withLock { Self.watches[id] = nil }
             if owner == GetCurrentThreadId() {
                 Self.detach(window, id)
             } else {
                 PostMessageW(window, UINT(WM_NULL), 0, 0)
             }
-        }
+        })
         Self.refreshPeers()
     }
 

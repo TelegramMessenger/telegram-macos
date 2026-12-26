@@ -1,3 +1,0 @@
-component CardStack(alignment = .center, hairline = 0, clip = true) {
-    VStack(spacing: 0, alignment: alignment) { content }.background(.card).cornerRadius(cardCornerRadius).border(.separator, hairline).clip(clip)
-}

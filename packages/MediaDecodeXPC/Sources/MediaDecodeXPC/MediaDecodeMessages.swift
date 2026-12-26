@@ -245,7 +245,6 @@ public extension IsolatedHelper {
     private static func mediaDecode(named name: String) -> IsolatedHelper {
         var limits = IsolatedLimits()
         limits.maximumRequests = 1024
-        limits.startupTime = MediaDecodeLimits.timeout
         return IsolatedHelper(name: name, operations: MediaDecodeCommand.Kind.allCases.map(\.isolated), maximumConcurrentRequests: IsolatedHelper.concurrentRequestCeiling,
                               limits: limits, blamesCrashes: true, completesInOrder: true)
     }

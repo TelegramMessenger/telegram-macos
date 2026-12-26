@@ -8,6 +8,7 @@
     {"avatar": "", "id": "3", "peerNumber": 3, "role": "member", "title": "Bob", "presence": "none"}
   ]},
   "scenarios": {
+    "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
     "editing": {"state": {"data": {"editing": true, "basicGroup": true, "highlightAdmins": true, "isAdmin": true, "removing": {"3": true}, "background": "card", "text": "text", "secondary": "secondary", "border": "separator", "accent": "accent", "radius": 20, "accountId": "1", "basicRole": "owner", "now": 1700000000, "rows": []},
       "basicMembers": [
         {"avatar": "", "id": "7", "peerNumber": 7, "role": "owner", "title": "Owner", "presence": "present", "until": 1800000000},

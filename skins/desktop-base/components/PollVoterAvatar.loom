@@ -1,5 +1,0 @@
-component PollVoterAvatar(e) {
-    Image(e.n).contentMode("stretch").frame(width: e.w, height: e.h)
-        .mask(path: "M0 0H16V16H0Z M2 8C2 3.02944 -2.02944 -1 -7 -1C-11.97056 -1 -16 3.02944 -16 8C-16 12.97056 -11.97056 17 -7 17C-2.02944 17 2 12.97056 2 8Z", fillRule: "evenOdd")
-        .opacity(e.a).animation(e.v).offset(x: e.x, y: e.y).id(e.i)
-}

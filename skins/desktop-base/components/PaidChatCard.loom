@@ -1,6 +1,0 @@
-component PaidChatCard(width, top) {
-    VStack(spacing: 0, alignment: .center) {
-        content
-    }.padding(h: 20, top: top, bottom: 18).frame(width: width)
-        .glass(radius: 24, tint: .card, tintAlpha: 0.62, shadow: true, border: true)
-}

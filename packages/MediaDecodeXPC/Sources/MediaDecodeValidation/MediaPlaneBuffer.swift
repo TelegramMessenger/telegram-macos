@@ -105,18 +105,9 @@ public final class MediaPlaneBuffer {
     @inline(__always) private static func blend(_ alpha: Int, _ premultiplied: Bool, into result: inout [UInt8], at target: Int) {
         result[target + 3] = UInt8(alpha)
         if alpha == 255 { return }
-        if alpha == 0 {
-            result[target] = 0
-            result[target + 1] = 0
-            result[target + 2] = 0
-        } else if premultiplied {
-            result[target] = UInt8((Int(result[target]) * alpha + 127) / 255)
-            result[target + 1] = UInt8((Int(result[target + 1]) * alpha + 127) / 255)
-            result[target + 2] = UInt8((Int(result[target + 2]) * alpha + 127) / 255)
-        } else {
-            result[target] = UInt8(clamping: (Int(result[target]) * 255 + alpha / 2) / alpha)
-            result[target + 1] = UInt8(clamping: (Int(result[target + 1]) * 255 + alpha / 2) / alpha)
-            result[target + 2] = UInt8(clamping: (Int(result[target + 2]) * 255 + alpha / 2) / alpha)
+        for channel in 0 ..< 3 {
+            let value = Int(result[target + channel])
+            result[target + channel] = alpha == 0 ? 0 : premultiplied ? UInt8((value * alpha + 127) / 255) : UInt8(clamping: (value * 255 + alpha / 2) / alpha)
         }
     }
 }

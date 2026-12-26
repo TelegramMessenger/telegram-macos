@@ -17,6 +17,7 @@ import navigate
 import peers
 import text
 import ui
+import people from "telegram:people"
 
 state code = nil
 state me = nil from account.me()
@@ -52,7 +53,7 @@ func titleHeightAt(sizes, index) = (sizes ?? [])[index]?.height ?? 16
 
 func linkPrefix() = prefix != nil && prefix != "" ? str(prefix) : "https://t.me/"
 func displayPrefix() = regexExtract(linkPrefix(), "://(.*)", 1) ?? linkPrefix()
-func peerTitle(p) = p.title != "" ? p.title : p.deleted ? l10n("Peer.DeletedUser") : ""
+func peerTitle(p) = trim(people.readyTitle(p))
 func peerValue(id) {
     let p = id == nil ? nil : find(people ?? [], x => x.id == id)
     return p == nil ? nil : ["id": p.id, "title": peerTitle(p), "avatar": p.avatar]

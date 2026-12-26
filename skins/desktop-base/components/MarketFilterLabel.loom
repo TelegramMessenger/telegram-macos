@@ -1,4 +1,0 @@
-component MarketFilterLabel(hasIcon, width) {
-    HStack(spacing: 0) { content }.justify(.start).pixelCenter("round").padding(leading: hasIcon ? 5 : 10, trailing: hasIcon ? 6 : 8)
-        .color(.text).frame(width: width, height: 30)
-}

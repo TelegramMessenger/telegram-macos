@@ -1,4 +1,0 @@
-component SendFlightGhost(g) {
-    Image(g.gi).contentMode("stretch").frame(width: g.gw, height: g.gh).cornerRadius(g.gr).clip().offset(x: g.gx, y: g.gy).opacity(0)
-        .keyframes(opacity: g.go, duration: g.d, since: g.since).accessibility(role: "none")
-}

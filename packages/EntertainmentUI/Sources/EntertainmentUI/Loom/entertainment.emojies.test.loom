@@ -42,13 +42,15 @@ test "moving a pack keeps the place of installed packs that have no tab of their
     expectCall("stickers.reorder", args: ["emoji", ["20", "10", "7", "15"]])
 }
 
-test "duration formatting matches the previous Swift display across unit boundaries" {
+test "a status keeps the length that was chosen across unit boundaries" {
     set(data: ["mode": "status", "expirationDate": 123456 + 59, "timestamp": 123456])
     expect(element("statusBannerText").text == "YOUR STATUS EXPIRES IN 59 SECONDS")
     set(data: ["mode": "status", "expirationDate": 123456 + 60, "timestamp": 123456])
     expect(element("statusBannerText").text == "YOUR STATUS EXPIRES IN 1 MINUTE")
     set(data: ["mode": "status", "expirationDate": 123456 + 3599, "timestamp": 123456])
-    expect(element("statusBannerText").text == "YOUR STATUS EXPIRES IN 59 MINUTES")
+    expect(element("statusBannerText").text == "YOUR STATUS EXPIRES IN 1 HOUR")
+    set(data: ["mode": "status", "expirationDate": 123456 + 86390, "timestamp": 123456])
+    expect(element("statusBannerText").text == "YOUR STATUS EXPIRES IN 1 DAY")
     set(data: ["mode": "status", "expirationDate": 123456 + 7200, "timestamp": 123456])
     expect(element("statusBannerText").text == "YOUR STATUS EXPIRES IN 2 HOURS")
     set(data: ["mode": "status", "expirationDate": 123456 + 172800, "timestamp": 123456])
@@ -520,6 +522,12 @@ test "a preview pack shows its cover first and an empty search has its own state
     expect(!hasResults(pickerSections()) && element("searchEmpty").exists && !element("searchLoading").exists)
 }
 
+test "an emoji search names what was not found" {
+    set(width: 350, data: ["ready": true, "mode": "reactions", "userIsPremium": true, "previewBudget": 0, "packs": []])
+    set(query: "harbour", keywords: ["query": "harbour", "values": []], found: ["query": "harbour", "values": [], "loading": false, "more": false, "items": [], "local": []])
+    expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
+}
+
 test "category search hides pack tabs until Escape restores the picker" {
     set(data: ["mode": "emoji", "segments": [], "categories": [
         ["id": "love", "title": "Love", "identifiers": ["❤️"]]
@@ -659,6 +667,15 @@ test "copying sends the plain sticker text or the custom emoji text with its ani
     handle("packTabMenu", args: [["id": "42", "archive": true]])
     handle("packTabMenuAction", args: ["remove"])
     expectCall("stickers.remove", args: ["emoji", "42", true])
+    expectCall("ui.ask", count: 0)
+    handle("packTabMenu", args: [["id": "43", "archive": false]])
+    handle("packTabMenuAction", args: ["remove"])
+    expectCall("ui.ask", count: 1)
+    expectCall("stickers.remove", count: 1)
+}
+
+test "an emoji pack is removed from the panel after a yes" {
+    scenario("confirmed")
     handle("packTabMenu", args: [["id": "43", "archive": false]])
     handle("packTabMenuAction", args: ["remove"])
     expectCall("stickers.remove", args: ["emoji", "43", false])

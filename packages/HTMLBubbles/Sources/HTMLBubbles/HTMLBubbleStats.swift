@@ -6,10 +6,10 @@ import WidgetSandbox
 final class HTMLBubbleStatsOverlay {
     static var isEnabled: Bool {
         get {
-            return UserDefaults.standard.bool(forKey: "HTMLBubbleLiveStats")
+            return UserDefaults.settings.bool(forKey: "HTMLBubbleLiveStats")
         }
         set {
-            UserDefaults.standard.set(newValue, forKey: "HTMLBubbleLiveStats")
+            UserDefaults.settings.set(newValue, forKey: "HTMLBubbleLiveStats")
             NotificationCenter.default.post(name: HTMLBubbleStatsOverlay.didChangeNotification, object: nil)
         }
     }
