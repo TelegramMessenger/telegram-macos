@@ -563,7 +563,7 @@ component AccountHeader(header) {
                     if phone != "" { Label(text: phone, role: .lead).lineLimit(1).id("info-phone") }
                     if (header.username ?? "") != "" { Label(text: "@" + header.username, role: .lead, tone: "secondary").lineLimit(1).id("info-username") }
                 }.accessibility(role: "none").id("info-details")
-            } else {
+            } else if details != "" {
                 Label(text: details, role: .primary, tone: active ? "onAccent" : "secondary").lineLimit(4).accessibility(role: "none").id("info-details")
             }
         }

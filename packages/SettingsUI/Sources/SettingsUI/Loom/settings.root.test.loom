@@ -90,7 +90,7 @@ test "preserves the single-space fallback and a whole Stars balance" {
         "language": "English"
     ])
     expect(element("info-name").text == " ")
-    expect(element("info-details").text == "")
+    expect(!element("info-details").exists)
     expect(element("account:9007199254740994").text == " ")
     expect(!element("addAccount").exists)
     scroll(460)
@@ -219,7 +219,7 @@ test "uses the localized anonymous author title" {
         "language": "English"
     ])
     expect(element("info-name").text == "Author Hidden")
-    expect(element("info-details").text == "")
+    expect(!element("info-details").exists)
     expect(element("account:9007199254740999").text == "Author Hidden")
     expect(!element("addAccount").exists)
     scroll(460)
