@@ -12,7 +12,7 @@
         "title": null, "photo": null, "date": 1765800000, "renewDate": 1768478400, "inviteHash": null
       }
     },
-    "time.now": {"value": 1765900000},
+    "app.now": {"value": 1765900000},
     "app.locale": {"value": {"language": "en", "dates": {"h12": true, "monthFirst": true, "separator": "/"}}}
   }
 }

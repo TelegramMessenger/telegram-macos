@@ -10,7 +10,7 @@
     "business.recipients": {
       "value": []
     },
-    "time.now": {
+    "app.now": {
       "value": 1800000000
     },
     "app.locale": {
