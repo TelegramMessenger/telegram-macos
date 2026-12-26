@@ -33,6 +33,19 @@ final class FormulaMarksTests: XCTestCase {
         ], size: CGSize(width: 39, height: 46))
     }
 
+    func testBoxInsetsTheFractionAndPaintsItsBorderLast() throws {
+        check(try formula(#"1\boxed{\frac{2}{34}}"#), [
+            .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 24.52)),
+            .text("2", size: 20, at: .zero, origin: CGPoint(x: 21.8, y: 38.06)),
+            .text("34", size: 20, at: .zero, origin: CGPoint(x: 16.8, y: 10.8)),
+            .line(from: CGPoint(x: 16.8, y: 29.52), to: CGPoint(x: 36.8, y: 29.52), thickness: 0.8, round: false),
+            .line(from: CGPoint(x: 10.4, y: 0.4), to: CGPoint(x: 43.2, y: 0.4), thickness: 0.8, round: false),
+            .line(from: CGPoint(x: 43.2, y: 0.4), to: CGPoint(x: 43.2, y: 58.46), thickness: 0.8, round: false),
+            .line(from: CGPoint(x: 43.2, y: 58.46), to: CGPoint(x: 10.4, y: 58.46), thickness: 0.8, round: false),
+            .line(from: CGPoint(x: 10.4, y: 58.46), to: CGPoint(x: 10.4, y: 0.4), thickness: 0.8, round: false),
+        ], size: CGSize(width: 44, height: 59))
+    }
+
     func testStackWithoutARuleHasNoBar() throws {
         check(try formula("1 \\atop 2"), [
             .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 31.26)),
