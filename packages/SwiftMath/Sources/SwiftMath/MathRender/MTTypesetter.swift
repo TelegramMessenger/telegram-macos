@@ -870,287 +870,103 @@ class MTTypesetter {
     
     // MARK: - Accents
     
-    func isSingleCharAccentee(_ accent:MTAccent?) -> Bool {
-        guard let accent = accent else { return false }
-        if accent.innerList!.atoms.count != 1 {
-            // Not a single char list.
-            return false
-        }
-        let innerAtom = accent.innerList!.atoms[0]
-        if innerAtom.nucleus.count != 1 {
-            // A complex atom, not a simple char.
-            return false
-        }
-        if innerAtom.subScript != nil || innerAtom.superScript != nil {
-            return false
-        }
-        return true
-    }
-    
-    // The distance the accent must be moved from the beginning.
-    func getSkew(_ accent: MTAccent?, accenteeWidth width:CGFloat, accentGlyph:UInt16) -> CGFloat {
-        guard let accent = accent else { return 0 }
-        if accent.nucleus.isEmpty {
-            // No accent
-            return 0
-        }
-        let accentAdjustment = styleFont.mathTable!.getTopAccentAdjustment(accentGlyph)
-        var accenteeAdjustment = CGFloat(0)
-        if !self.isSingleCharAccentee(accent) {
-            // use the center of the accentee
-            accenteeAdjustment = width/2
-        } else {
-            let innerAtom = accent.innerList!.atoms[0]
-            let accenteeGlyph = self.findGlyphForCharacterAtIndex(innerAtom.nucleus.index(innerAtom.nucleus.endIndex, offsetBy:-1), inString:innerAtom.nucleus)
-            accenteeAdjustment = styleFont.mathTable!.getTopAccentAdjustment(accenteeGlyph)
-        }
-        // The adjustments need to aligned, so skew is just the difference.
-        return (accenteeAdjustment - accentAdjustment)
-    }
-    
-    // Find the largest horizontal variant if exists, with width less than max width.
-    func findVariantGlyph(_ glyph:UInt16, withMaxWidth maxWidth:CGFloat, maxWidth glyphAscent:inout CGFloat, glyphDescent:inout CGFloat, glyphWidth:inout CGFloat, glyphMinY:inout CGFloat) -> UInt16 {
-        let variants = styleFont.mathTable!.getHorizontalVariantsForGlyph(glyph)
-        var selected = variants.first ?? glyph
-        var metrics = styleFont.metrics(of: selected)
-        if NSMaxX(metrics.bounds) <= maxWidth {
-            for variant in variants.dropFirst() {
-                let candidate = styleFont.metrics(of: variant)
-                guard NSMaxX(candidate.bounds) <= maxWidth else { break }
-                selected = variant
-                metrics = candidate
-            }
-        }
-        glyphWidth = metrics.advance
-        glyphMinY = NSMinY(metrics.bounds)
-        getBboxDetails(metrics.bounds, ascent: &glyphAscent, descent: &glyphDescent)
-        return selected
-    }
-
-    /// Gets the proper glyph name for arrow accents that have stretchy variants in the font.
-    /// Returns different glyphs based on the LaTeX command used:
-    /// - \vec: use combining character glyph (uni20D7) for small fixed-size arrow
-    /// - \overrightarrow: use non-combining arrow (arrowright) which can be stretched
-    func getArrowAccentGlyphName(_ accent: MTAccent) -> String? {
-        // Check if this is a stretchy arrow accent (set by the factory based on LaTeX command)
-        let useStretchy = accent.isStretchy
-
-        // Map Unicode combining characters to appropriate glyph names
-        switch accent.nucleus {
-        case "\u{20D6}":  // Combining left arrow above
-            return useStretchy ? "arrowleft" : "uni20D6"
-        case "\u{20D7}":  // Combining right arrow above (\vec or \overrightarrow)
-            return useStretchy ? "arrowright" : "uni20D7"
-        case "\u{20E1}":  // Combining left right arrow above
-            return useStretchy ? "arrowboth" : "uni20E1"
-        default:
-            return nil
-        }
-    }
-
-    /// Gets the proper glyph name for wide accents that should stretch to cover content.
-    /// Returns different glyphs based on the LaTeX command used:
-    /// - \hat: use combining character for fixed-size accent
-    /// - \widehat: use non-combining circumflex which can be stretched
-    func getWideAccentGlyphName(_ accent: MTAccent) -> String? {
-        // Only apply to wide accents (set by factory based on LaTeX command)
-        guard accent.isWide else { return nil }
-
-        // Map Unicode combining characters to non-combining glyph names with stretchy variants
-        switch accent.nucleus {
-        case "\u{0302}":  // COMBINING CIRCUMFLEX ACCENT (\hat or \widehat)
-            return "circumflex"
-        case "\u{0303}":  // COMBINING TILDE (\tilde or \widetilde)
-            return "tilde"
-        case "\u{030C}":  // COMBINING CARON (\check or \widecheck)
-            return "caron"
-        default:
-            return nil
-        }
-    }
-
-    /// Counts the approximate character length of the content under a wide accent.
-    /// This is used to select the appropriate glyph variant.
-    func getWideAccentContentLength(_ accent: MTAccent) -> Int {
-        guard let innerList = accent.innerList else { return 0 }
-
-        var charCount = 0
-        for atom in innerList.atoms {
+    private func wideAccentMultiplier(_ list: MTMathList) -> CGFloat {
+        var length = 0
+        for atom in list.atoms {
             switch atom.type {
-            case .variable, .number:
-                // Count actual characters
-                charCount += atom.nucleus.count
-            case .ordinary, .binaryOperator, .relation:
-                // Count as single character
-                charCount += 1
-            case .fraction:
-                // Fractions count as 2 units
-                charCount += 2
-            case .radical:
-                // Radicals count as 2 units
-                charCount += 2
-            case .largeOperator:
-                // Large operators count as 2 units
-                charCount += 2
-            default:
-                // Other types count as 1 unit
-                charCount += 1
+            case .variable, .number: length += atom.nucleus.count
+            case .fraction, .radical, .largeOperator: length += 2
+            default: length += 1
             }
+            if length > 6 { return 2.5 }
         }
-        return charCount
+        if length > 4 { return 2 }
+        return length > 2 ? 1.5 : 1
     }
 
-    /// Determines which glyph variant to use for a wide accent based on content length.
-    /// Returns a multiplier for the requested width (1.0, 1.5, 2.0, or 2.5)
-    /// Selects variants based on character count to ensure proper coverage.
-    func getWideAccentVariantMultiplier(_ accent: MTAccent) -> CGFloat {
-        let charCount = getWideAccentContentLength(accent)
-
-        // Map character count to variant width request multiplier
-        // This helps select larger glyph variants from the font's MATH table
-        // 1-2 chars: request 1.0x (smallest variant)
-        // 3-4 chars: request 1.5x (medium variant)
-        // 5-6 chars: request 2.0x (large variant)
-        // 7+ chars: request 2.5x (largest variant)
-        if charCount <= 2 {
-            return 1.0
-        } else if charCount <= 4 {
-            return 1.5
-        } else if charCount <= 6 {
-            return 2.0
-        } else {
-            return 2.5
-        }
-    }
-
-    func makeAccent(_ accent:MTAccent?) -> MTDisplay? {
-        guard let accent = accent else { return nil }
-
-        let accentee = MTTypesetter.createLineForMathList(accent.innerList, font:font, style:style, cramped:true)
-        if accent.nucleus.isEmpty {
-            // no accent!
-            return accentee
-        }
-
-        // If accentee is nil (empty content), create an empty display
-        guard let accentee = accentee else {
-            // Return an empty display for empty content
+    func makeAccent(_ accent: MTAccent?) -> MTDisplay? {
+        guard let accent else { return nil }
+        guard let list = accent.innerList,
+              var base = Self.createLineForMathList(list, font: font, style: style, cramped: true) else {
             return MTMathListDisplay(withDisplays: [], range: accent.indexRange)
         }
+        guard let table = styleFont.mathTable else { return nil }
 
-        var accentGlyph: UInt16
-        let isArrowAccent = getArrowAccentGlyphName(accent) != nil
-        let isWideAccent = getWideAccentGlyphName(accent) != nil
+        func variant(_ glyph: UInt16, fitting width: CGFloat) -> (display: MTGlyphDisplay, minY: CGFloat) {
+            let variants = table.getHorizontalVariantsForGlyph(glyph)
+            var selected = variants.first ?? glyph
+            var metrics = styleFont.metrics(of: selected)
+            if NSMaxX(metrics.bounds) <= width {
+                for candidate in variants.dropFirst() {
+                    let next = styleFont.metrics(of: candidate)
+                    guard NSMaxX(next.bounds) <= width else { break }
+                    selected = candidate
+                    metrics = next
+                }
+            }
 
-        // Check for special accent types that need non-combining glyphs
-        if let wideGlyphName = getWideAccentGlyphName(accent) {
-            // For wide accents, use non-combining glyphs (e.g., "circumflex", "tilde")
-            // These have horizontal variants that can stretch
-            accentGlyph = styleFont.get(glyphWithName: wideGlyphName)
-        } else if let arrowGlyphName = getArrowAccentGlyphName(accent) {
-            // For arrow accents, use non-combining arrow glyphs (e.g., "arrowright")
-            // These have larger horizontal variants than the combining versions
-            accentGlyph = styleFont.get(glyphWithName: arrowGlyphName)
-        } else {
-            // For regular accents, use Unicode character lookup
-            let end = accent.nucleus.index(before: accent.nucleus.endIndex)
-            accentGlyph = self.findGlyphForCharacterAtIndex(end, inString:accent.nucleus)
-        }
-
-        let accenteeWidth = accentee.width;
-        var glyphAscent=CGFloat(0), glyphDescent=CGFloat(0), glyphWidth=CGFloat(0), glyphMinY=CGFloat(0)
-
-        // Adjust requested width based on accent type:
-        // - Wide accents (\widehat): request width based on content length (variant selection)
-        // - Arrow accents (\overrightarrow): request extra width for stretching
-        // - Regular accents: request exact content width
-        let requestedWidth: CGFloat
-        if isWideAccent {
-            // For wide accents, request width based on content length to select appropriate variant
-            let multiplier = getWideAccentVariantMultiplier(accent)
-            requestedWidth = accenteeWidth * multiplier
-        } else if isArrowAccent {
-            if accent.isStretchy {
-                requestedWidth = accenteeWidth * 1.1  // Request extra width for stretching
+            let display: MTGlyphDisplay
+            if case .vector = accent.kind, metrics.advance == 0,
+               let visible = table.getHorizontalVariantsForGlyph(selected).dropFirst().first {
+                metrics = styleFont.metrics(of: visible)
+                display = MTGlyphDisplay(withGlpyh: visible, range: accent.indexRange, font: styleFont)
+                display.ascent = NSMaxY(metrics.bounds)
+                display.descent = -NSMinY(metrics.bounds)
             } else {
-                requestedWidth = 1.0  // Get smallest non-zero variant (typically .h1)
+                display = MTGlyphDisplay(withGlpyh: selected, range: accent.indexRange, font: styleFont)
+                getBboxDetails(metrics.bounds, ascent: &display.ascent, descent: &display.descent)
             }
-        } else {
-            requestedWidth = accenteeWidth
+            display.width = metrics.advance
+            return (display, NSMinY(metrics.bounds))
         }
 
-        accentGlyph = self.findVariantGlyph(accentGlyph, withMaxWidth:requestedWidth, maxWidth:&glyphAscent, glyphDescent:&glyphDescent, glyphWidth:&glyphWidth, glyphMinY:&glyphMinY)
-
-        guard let mathTable = styleFont.mathTable else { return nil }
-
-        // For non-stretchy arrow accents (\vec): if we got a zero-width glyph (base combining char),
-        // manually select the first variant which is the proper accent size
-        if isArrowAccent && !accent.isStretchy && glyphWidth == 0 {
-            let variants = mathTable.getHorizontalVariantsForGlyph(accentGlyph)
-            if variants.count > 1 {
-                // Use the first variant (.h1) which has proper width
-                accentGlyph = variants[1]
-                let metrics = styleFont.metrics(of: accentGlyph)
-                glyphWidth = metrics.advance
-                // Recalculate ascent and descent for the variant glyph
-                glyphMinY = NSMinY(metrics.bounds)
-                glyphAscent = NSMaxY(metrics.bounds)
-                glyphDescent = -glyphMinY
+        func stretched(_ name: String, fitting width: CGFloat, padding: CGFloat) -> MTGlyphDisplay {
+            let (mark, minY) = variant(styleFont.get(glyphWithName: name), fitting: width)
+            mark.position.y = base.ascent + table.upperLimitGapMin - max(0, minY)
+            if mark.width < base.width {
+                let target = base.width + padding
+                mark.scaleX = target / mark.width
+                mark.width = target
+            } else {
+                mark.position.x = (base.width - mark.width) / 2
             }
+            return mark
         }
 
-        let height: CGFloat
-        var skew = (accenteeWidth - glyphWidth) / 2
-        var displayWidth = glyphWidth
-        var scaleX = CGFloat(1)
-        if isWideAccent || (isArrowAccent && accent.isStretchy) {
-            height = accentee.ascent + mathTable.upperLimitGapMin - max(0, glyphMinY)
-
-            if glyphWidth < accenteeWidth {
-                skew = 0
-                displayWidth = accenteeWidth + styleFont.fontSize / (isWideAccent ? 10 : 6)
-                scaleX = displayWidth / glyphWidth
-            }
-        } else {
-            height = accentee.ascent - min(accentee.ascent, mathTable.accentBaseHeight)
-            if !isArrowAccent {
-                skew = self.getSkew(accent, accenteeWidth:accenteeWidth, accentGlyph:accentGlyph)
-            }
+        let single = accent.singleBase
+        let mark: MTGlyphDisplay
+        switch accent.kind {
+        case .regular:
+            guard let character = accent.nucleus.last else { return base }
+            mark = variant(styleFont.typeface.glyph(for: character), fitting: base.width).display
+            let center = single?.nucleus.first.map {
+                table.getTopAccentAdjustment(styleFont.typeface.glyph(for: $0))
+            } ?? base.width / 2
+            mark.position.x = center - table.getTopAccentAdjustment(mark.glyph)
+            mark.position.y = base.ascent - min(base.ascent, table.accentBaseHeight)
+        case let .vector(name):
+            mark = variant(styleFont.get(glyphWithName: name), fitting: 1).display
+            mark.position.x = (base.width - mark.width) / 2
+            mark.position.y = base.ascent - min(base.ascent, table.accentBaseHeight)
+        case let .arrow(name):
+            mark = stretched(name, fitting: base.width * 1.1, padding: styleFont.fontSize / 6)
+        case let .wide(name):
+            mark = stretched(name, fitting: base.width * wideAccentMultiplier(list), padding: styleFont.fontSize / 10)
         }
 
-        let accentGlyphDisplay = MTGlyphDisplay(withGlpyh: accentGlyph, range: accent.indexRange, font: styleFont)
-        accentGlyphDisplay.scaleX = scaleX
-        accentGlyphDisplay.ascent = glyphAscent;
-        accentGlyphDisplay.descent = glyphDescent;
-        accentGlyphDisplay.width = displayWidth;
-        accentGlyphDisplay.position = CGPoint(x: skew, y: height);
-
-        var finalAccentee = accentee
-        if self.isSingleCharAccentee(accent) && (accent.subScript != nil || accent.superScript != nil) {
-            // Attach the super/subscripts to the accentee instead of the accent.
-            guard let innerList = accent.innerList,
-                  !innerList.atoms.isEmpty else { return nil }
-            let innerAtom = innerList.atoms[0]
-            innerAtom.superScript = accent.superScript;
-            innerAtom.subScript = accent.subScript;
-            accent.superScript = nil;
-            accent.subScript = nil;
-            // Remake the accentee (now with sub/superscripts)
-            // Note: Latex adjusts the heights in case the height of the char is different in non-cramped mode. However this shouldn't be the case since cramping
-            // only affects fractions and superscripts. We skip adjusting the heights.
-            if let remadeAccentee = MTTypesetter.createLineForMathList(accent.innerList, font:font, style:style, cramped:cramped) {
-                finalAccentee = remadeAccentee
-            }
+        if let single, accent.subScript != nil || accent.superScript != nil {
+            single.superScript = accent.superScript
+            single.subScript = accent.subScript
+            accent.superScript = nil
+            accent.subScript = nil
+            base = Self.createLineForMathList(list, font: font, style: style, cramped: cramped) ?? base
         }
 
-        let display = MTAccentDisplay(withAccent:accentGlyphDisplay, accentee:finalAccentee, range:accent.indexRange)
-        display.width = finalAccentee.width;
-        display.descent = finalAccentee.descent;
-
-        let ascent = height + glyphAscent;
-        display.ascent = max(finalAccentee.ascent, ascent);
-
-        return display;
+        let display = MTAccentDisplay(withAccent: mark, accentee: base, range: accent.indexRange)
+        display.width = base.width
+        display.descent = base.descent
+        display.ascent = max(base.ascent, mark.position.y + mark.ascent)
+        return display
     }
 
     // MARK: - Table

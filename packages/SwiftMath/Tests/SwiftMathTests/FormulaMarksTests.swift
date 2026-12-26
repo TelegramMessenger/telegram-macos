@@ -136,6 +136,39 @@ final class FormulaMarksTests: XCTestCase {
         ], size: CGSize(width: 40, height: 24))
     }
 
+    func testVectorStaysShortWhileArrowsStretchInTheirOwnDirection() throws {
+        let fonts = Platform.headless().formulaFonts
+        let arrows = [
+            ("vec", "uni20D7.h1"), ("overleftarrow", "uni27F5"),
+            ("overrightarrow", "uni27F6"), ("overleftrightarrow", "uni27F7")
+        ]
+        for (command, name) in arrows {
+            let latex = "\\\(command){123456}"
+            let drawing = try XCTUnwrap(MTMathRenderer.render(latex: latex, fontSize: 20, fonts: fonts)).drawing
+            guard case let .glyphs(ids, _, _, stretch, point) = drawing.marks.last else { return XCTFail(latex) }
+            XCTAssertEqual(ids.map(drawing.font.name(of:)), [name], latex)
+            if command == "vec" {
+                XCTAssertEqual(stretch, 1)
+                XCTAssertGreaterThan(point.x, 0)
+            } else {
+                XCTAssertGreaterThan(stretch, 1, latex)
+                XCTAssertEqual(point.x, 0, latex)
+            }
+        }
+    }
+
+    func testOnlyWideHatsAndTildesStretchOverLongBases() throws {
+        for (command, name) in [("hat", "circumflex"), ("tilde", "tilde")] {
+            let regular = try formula("\\\(command){123456}")
+            let wide = try formula("\\wide\(command){123456}")
+            guard case let .glyphs(_, _, _, fixed, _) = regular.drawing.marks.last,
+                  case let .glyphs(ids, _, _, stretched, _) = wide.drawing.marks.last else { return XCTFail(command) }
+            XCTAssertEqual(ids.map(wide.drawing.font.name(of:)), [name], command)
+            XCTAssertEqual(fixed, 1, command)
+            XCTAssertEqual(stretched, 6.2, accuracy: 0.0001, command)
+        }
+    }
+
     func testTallDelimiterIsAssembledFromItsParts() throws {
         let formula = try formula("\\left(\\begin{matrix}1\\\\2\\\\3\\end{matrix}\\right.")
         let parts = ["uni239D", "uni239C", "uni239B"].map(formula.drawing.font.glyph(named:))

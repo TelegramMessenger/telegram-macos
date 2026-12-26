@@ -430,23 +430,30 @@ class MTUnderLine: MTMathAtom {
 // MARK: - MTAccent
 
 class MTAccent: MTMathAtom {
-    var innerList:  MTMathList?
-    /// Indicates if this accent should use stretchy arrow behavior (for \overrightarrow, etc.)
-    /// vs short accent behavior (for \vec). Only applies to arrow accents.
-    var isStretchy: Bool = false
-    /// Indicates if this accent should use wide stretching behavior (for \widehat, \widetilde)
-    /// vs regular fixed-size accent behavior (for \hat, \tilde).
-    var isWide: Bool = false
+    enum Kind {
+        case regular
+        case vector(String)
+        case arrow(String)
+        case wide(String)
+    }
+
+    let kind: Kind
+    var innerList: MTMathList?
+
+    var singleBase: MTMathAtom? {
+        guard let atoms = innerList?.atoms, atoms.count == 1, let atom = atoms.first,
+              atom.nucleus.count == 1, atom.subScript == nil, atom.superScript == nil else { return nil }
+        return atom
+    }
 
     fileprivate override func finalizeChildren() {
         super.finalizeChildren()
         innerList?.finalize()
     }
 
-    init(value: String) {
-        super.init()
-        self.type = .accent
-        self.nucleus = value
+    init(value: String, kind: Kind) {
+        self.kind = kind
+        super.init(type: .accent, value: value)
     }
 }
 
