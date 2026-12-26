@@ -158,7 +158,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 109 | [@maximlafe](https://github.com/maximlafe) | 210 | Regular | 8 | 0 | 3 |
 | 110 | [@ivan-magda](https://github.com/ivan-magda) | 205 | Regular | 6 | 0 | – |
 | 111 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
-| 112 | [@07MAXQ](https://github.com/07MAXQ) | 187 | Regular | 12 | 0 | – |
+| 112 | [@07MAXQ](https://github.com/07MAXQ) | 197 | Regular | 13 | 0 | – |
 | 113 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 114 | [@gistrec](https://github.com/gistrec) | 174 | Regular | 5 | 1 | 75 |
 | 115 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
