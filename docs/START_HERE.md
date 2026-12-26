@@ -2,10 +2,10 @@
 
 Contributing to the public `loom` branch? Pick an open issue on the [cross-platform and Loom refactoring task board](CROSS_PLATFORM_TASKS.md).
 
-The onboarding guide for coding agents. Read it once before your first task. It covers how the app is built, how to find the code behind anything on the display, and how to fix, create, test, measure and land UI. It also lists the performance rules and the bugs agents keep making. Deeper documents are linked from each section.
+The onboarding guide for coding agents. The repository is one Telegram client for macOS, Linux and Windows. Read it once before your first task. It covers how the app is built, how to find the code behind anything on the display, and how to fix, create, test, measure and land UI. It also lists the performance rules and the bugs agents keep making. Deeper documents are linked from each section.
 
 The short version:
-- Almost every screen is a declarative `.loom` document. The `LoomScreensPlugin` build step compiles it to `.loomb`, and the Loom engine (`packages/Loom`) renders it with Core Animation layers. Register screens by ID. Swift libraries supply raw data and run side effects.
+- Almost every screen is a declarative `.loom` document. The `LoomScreensPlugin` build step compiles it to `.loomb`, and the Loom engine (`packages/Loom`) renders it: with Core Animation layers on macOS, through GPUI on Linux and Windows. Register screens by ID. Swift libraries supply raw data and run side effects.
 - Legacy UI (in LoomNative, LoomAppKit and InputDataUI) still exists as the window, navigation and modal infrastructure that Loom hosts stand on and as native views that Loom hosts (text input, switches, players, some message parts). `InputDataController`, `GeneralRows` and the legacy `TableView`, `TableRowItem` and `TableRowView` are gone.
 - Before any UI work, read [loom/design/guidelines.md](loom/design/guidelines.md): what good and bad UI look like here (layout, motion, glass), the anti-patterns agents keep shipping, copy-ready [snippets](loom/design/snippets.md) and the self-review checklist to run before showing UI to a person.
 
@@ -34,8 +34,9 @@ Use `loom help` for commands and `loom tree settings.general` for a screen’s e
 
 | Where | What |
 |---|---|
-| `Telegram-Mac/` | The thin app target: launch (`app/`), the concrete `AccountContext` (`account/`), hook installers and bridges (`packages-integration/hooks/`), the XPC helper services (`<Name>Service/`), strings (`en.lproj/Localizable.strings`). |
+| `Telegram-Mac/` | The thin app target of macOS: launch (`app/`), the concrete `AccountContext` (`account/`), hook installers and bridges (`packages-integration/hooks/`), the XPC helper services (`<Name>Service/`), strings (`en.lproj/Localizable.strings`). |
 | `packages/` | Swift packages. Every feature and screen lives in one, usually a `*UI` package (`SettingsUI`, `ChatUI`, `StarsUI`, …). |
+| `packages/TelegramHost/` | The app for Linux and Windows: the start code and a thin start file for each system, over the same packages and documents ([README](../packages/TelegramHost/README.md)). |
 | `packages/Loom/` | The engine from the `TelegramMessenger/Loom` submodule, including `LoomCore`, `LoomCompiler`, `LoomUI`, `LoomTools`, `Loom2D`, `Loom3D`, `LoomAudio` and `loomc`. |
 | `packages/LoomTelegram/` | Telegram's host profile: `Resources/prelude.loom` and `Resources/families/*.loom` (Telegram components, split by contract family), `Resources/TelegramLibraries.json` (library declarations), `Plugins/LoomScreensPlugin` (compiles each package's `Loom/` folder at build time), and the flow tests. |
 | `packages/LoomTelegramCLI/` | The `loomc-telegram` executable behind `tools/loom/loom`, including Loom Developer commands. |

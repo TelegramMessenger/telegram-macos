@@ -1,6 +1,6 @@
 # TelegramHost
 
-Telegram off the Mac: the repository's own packages and `.loom` documents, with a thin start file for each platform ([#3284](https://github.com/TelegramMessenger/telegram-macos/issues/3284)).
+Telegram for Linux and Windows: the repository's own packages and `.loom` documents, with a thin start file for each platform ([#3284](https://github.com/TelegramMessenger/telegram-macos/issues/3284)).
 
 - `TelegramStart` is the start code that every platform shares. It opens the account database, installs the theme, the strings and the libraries of the documents, follows the chosen language, its direction and the night theme, shows the sign-in of `AuthUI` while nobody is signed in, and opens a screen by its id through `LoomScreens`. `AppLanguage`, `OpenAccounts` and `AccountPresence` in `TelegramContext` and `SignIn` in `AuthUI` are the same code that the Mac app runs. `AccountPresence` keeps the accounts connected and online, and `followServer` tells the start code about an ended session, a notice and new terms.
 - `TelegramDesktop` is the program for Linux and Windows, and for the comparison on macOS, called `Telegram`. It reads the arguments and shows the window of `TelegramStart` with `LoomHostProgram` of Loom's desktop kit, which also installs `PlatformLinux` or `PlatformWindows`. On Windows it has no console, and without one its messages go nowhere. `StartSound` plays the app's sound through the PulseAudio or PipeWire of the desktop.

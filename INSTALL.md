@@ -1,5 +1,8 @@
 # Building Telegram for macOS
 
+This page is about the Mac app. To build Telegram on Linux or Windows, see
+[packages/TelegramHost/README.md](packages/TelegramHost/README.md).
+
 The app is an Xcode workspace (`Telegram-Mac.xcworkspace`) that links a set of native
 libraries built once from `core-xprojects/` and a collection of local Swift packages
 from `packages/` and `submodules/telegram-ios/submodules/`. There are no remote Swift

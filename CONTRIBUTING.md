@@ -1,5 +1,7 @@
 # Contributing
 
+This is one Telegram client for macOS, Linux and Windows. Shared code goes first, and each system adds only the step that exists there.
+
 > **The first round ended on 25 December 2026 at 20:40 UTC.** New requests are still reviewed and landed as usual. The next round is announced in https://github.com/TelegramMessenger/telegram-macos/issues/1244.
 >
 > **From 25 December 2026, 14:00 UTC, until the full Telegram app runs on Linux and Windows, we take only work that brings that closer, refactoring that gives all platforms one implementation, and the removal of code we no longer need. Everything else becomes a draft until after the launch**: https://github.com/TelegramMessenger/telegram-macos/issues/1244
@@ -38,7 +40,7 @@ After the workflow has posted a status on GitHub, require **Contributor PR files
 
 ## Accessibility
 
-Every new feature must include accessibility support and work with VoiceOver. Verify the feature with VoiceOver as part of testing, and describe the accessibility verification in the pull request.
+Every new feature must include accessibility support and work with the screen reader of the system: VoiceOver on macOS, Orca on Linux, Narrator or NVDA on Windows. Verify the feature with the one you have as part of testing, and describe the accessibility verification in the pull request.
 
 ## Key change
 
@@ -65,7 +67,7 @@ If the change has no visible result, explain why screenshots or videos do not ap
 
 ## Confirmation
 
-Describe how you tested the change, including the steps performed, the expected result, and the actual result. Include the macOS version and app version/build used for testing behavior changes. For documentation-only changes, describe the content and links you checked.
+Describe how you tested the change, including the steps performed, the expected result, and the actual result. Include the system and its version, and the app version/build used for testing behavior changes. For documentation-only changes, describe the content and links you checked.
 
 Check the confirmation in the pull request template only after you have tested the affected behavior and verified that it works properly. Disclose any testing limitations.
 

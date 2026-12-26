@@ -1,6 +1,6 @@
 # Architecture map
 
-The layers of Telegram for macOS, what each may depend on, and where new code goes. The numbers change; `tools/tgdocs/tgdocs modules --hubs` prints every module with how many packages depend on it, and `tgdocs module <Name>` prints one module's dependencies, dependents, screens, hooks and tests. [START_HERE §1](START_HERE.md#1-architecture) explains the Loom pipeline itself.
+The layers of the Telegram client for macOS, Linux and Windows, what each may depend on, and where new code goes. The numbers change; `tools/tgdocs/tgdocs modules --hubs` prints every module with how many packages depend on it, and `tgdocs module <Name>` prints one module's dependencies, dependents, screens, hooks and tests. [START_HERE §1](START_HERE.md#1-architecture) explains the Loom pipeline itself.
 
 ## Layers
 
@@ -17,8 +17,8 @@ From the bottom up. A layer may depend only on layers below it.
 | Shared feature code | Models (`ChatModeTypes`, `ChatHistoryModel`), shared UI (`AlertsUI`, `AvatarUI`, `ShortPeerRow`, `SelectPeersUI`, `InputView`, `InlineStickerLayer`), media (`TelegramMedia`, `TelegramMediaImages`), XPC clients (`ImageDecodeXPC`, `MediaDecodeXPC`, `DocumentXPC`, …) | Reusable by several screens; no screen of its own unless it is a shared picker or alert. |
 | Screen packages | One `*UI` package per feature (`ChatUI`, `ChatListUI`, `SettingsUI`, `PeerInfoUI`, `StarsUI`, `WalletUI`, …): `.loom` documents in `Loom/`, per-screen `*LoomLibrary.swift`, `*Hooks` | A screen package never depends on another screen package (the existing edges are debt). Other features' screens open by id. |
 | App wiring | [`packages/AppWiring`](../packages/AppWiring): the installers that connect the packages with each other and with the account, the theme of the documents, the app data and the functions of `ui.*`, `navigate.*` and `account.*` | The Mac app and `TelegramHost` link it, no package does. An installer moves in from the app target when every package it names compiles for Linux; what a platform has of its own comes in as a value or a closure. |
-| App target | `Telegram-Mac/`: `app/` (launch), `account/` (the concrete `AccountContext`), `packages-integration/hooks/` (the hook installers that still wait for a package, `AppActionsInstall.swift`, `LoomUIInstall.swift`), the XPC services (`<Name>Service/`), strings | The only place that sees every package. Keep it thin: it wires, it doesn't implement features. |
-| App off the Mac | [`packages/TelegramHost`](../packages/TelegramHost/README.md): `TelegramStart` is the start code of Linux and Windows, with one thin start file for each platform | Installs the same packages and documents as the app target. A screen opens by its id; never a second version of it. |
+| App target of macOS | `Telegram-Mac/`: `app/` (launch), `account/` (the concrete `AccountContext`), `packages-integration/hooks/` (the hook installers that still wait for a package, `AppActionsInstall.swift`, `LoomUIInstall.swift`), the XPC services (`<Name>Service/`), strings | The only place that sees every package. Keep it thin: it wires, it doesn't implement features. |
+| App for Linux and Windows | [`packages/TelegramHost`](../packages/TelegramHost/README.md): `TelegramStart` is the start code of Linux and Windows, with one thin start file for each platform | Installs the same packages and documents as the app target. A screen opens by its id; never a second version of it. |
 | Tools | `tools/`: `loom`, `tgdev`, `l10n`, `tgdocs`; Dictator in `tools/agent-harness` (submodule) | Developer tooling; never ships inside Telegram.app. |
 
 ## Where code goes

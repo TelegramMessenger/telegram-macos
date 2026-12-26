@@ -1,6 +1,6 @@
 # Loom
 
-Loom is a declarative UI engine for this app. Screens are written in a small SwiftUI-like language, compiled to a compact binary document, and rendered natively with Core Animation layers. A server can ship a new screen as a few kilobytes of data. The binary holds no executable code: the decoder only accepts a fixed schema, and every action is a command the app chooses to honour.
+Loom is a declarative UI engine for this app. Screens are written in a small SwiftUI-like language, compiled to a compact binary document, and rendered natively, with Core Animation layers on macOS and through GPUI on Linux and Windows. A server can ship a new screen as a few kilobytes of data. The binary holds no executable code: the decoder only accepts a fixed schema, and every action is a command the app chooses to honour.
 
 ```
 source.loom ──LoomCompiler──▶ Document ──encoded()──▶ .loomb bytes (≈2 KB per screen)
