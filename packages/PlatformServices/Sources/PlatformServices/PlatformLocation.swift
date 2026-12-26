@@ -1,5 +1,5 @@
 import Foundation
-#if (os(Linux) || os(Windows)) && canImport(_FoundationICU)
+#if (os(Linux) || os(Android) || os(Windows)) && canImport(_FoundationICU)
 import _FoundationICU
 #endif
 
@@ -40,7 +40,7 @@ struct PlatformDistance {
     }
 
     var formatted: String {
-        #if (os(Linux) || os(Windows)) && canImport(_FoundationICU)
+        #if (os(Linux) || os(Android) || os(Windows)) && canImport(_FoundationICU)
         #if compiler(>=6.3)
         let unumf_openForSkeletonAndLocale = swift_unumf_openForSkeletonAndLocale
         let unumf_close = swift_unumf_close

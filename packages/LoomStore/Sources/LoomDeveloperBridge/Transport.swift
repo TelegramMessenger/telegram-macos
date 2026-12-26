@@ -38,7 +38,7 @@ public enum DeveloperEndpoint {
         if let found = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
             support = found
         } else {
-            #if os(Linux)
+            #if os(Linux) || os(Android)
             if let xdg = ProcessInfo.processInfo.environment["XDG_DATA_HOME"], !xdg.isEmpty {
                 support = URL(fileURLWithPath: xdg, isDirectory: true)
             } else {

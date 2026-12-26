@@ -77,7 +77,7 @@ package.targets += [
     .target(
         name: "COpusPackets",
         cSettings: [.unsafeFlags(["-I\(folder)/include/third_party/opus/src/include"])],
-        linkerSettings: [.unsafeFlags(["\(folder)/lib/\(opusLibrary)"]), .linkedLibrary("m", .when(platforms: [.linux]))]),
+        linkerSettings: [.unsafeFlags(["\(folder)/lib/\(opusLibrary)"]), .linkedLibrary("m", .when(platforms: [.linux, .android]))]),
     .target(name: "OpusPackets", dependencies: ["COpusPackets", "VoiceRecording"]),
     .testTarget(name: "OpusPacketsTests", dependencies: ["OpusPackets", "VoiceRecording", .product(name: "PlatformServices", package: "PlatformServices")]),
 ]

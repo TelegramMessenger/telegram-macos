@@ -1,6 +1,8 @@
 import Foundation
 #if os(Windows)
 import WinSDK
+#elseif canImport(Android)
+import Android
 #elseif canImport(Glibc)
 import Glibc
 #elseif canImport(Darwin)
@@ -580,7 +582,7 @@ public struct PlatformRegularFiles {
         let expected = Int32(MemoryLayout<pshm_fdinfo>.size)
         guard proc_pidfdinfo(getpid(), descriptor, PROC_PIDFDPSHMINFO, &info, expected) == expected else { return false }
         return size.contains(Int(info.pshminfo.pshm_stat.vst_size))
-        #elseif os(Linux)
+        #elseif os(Linux) || os(Android)
         let getSeals: Int32 = 1034, shrinkSeal: Int32 = 0x0002
         let seals = fcntl(descriptor, getSeals)
         var info = stat()

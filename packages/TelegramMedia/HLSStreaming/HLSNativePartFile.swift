@@ -41,7 +41,7 @@ public func writeHLSNativePart(initialization: Data, segment: Data, to url: URL)
         return
     }
     #endif
-    #if os(Linux)
+    #if os(Linux) || os(Android)
     try writeHLSPart(initialization: initialization, segment: segment, to: url, replacing: true)
     #else
     if segment.count >= 1024 * 1024, initialization.isEmpty {
