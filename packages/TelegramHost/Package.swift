@@ -98,7 +98,6 @@ let package = Package(
     name: "TelegramHost",
     platforms: [.macOS(.v14)],
     products: [
-        .library(name: "TelegramStart", targets: ["TelegramStart"]),
         .executable(name: "Telegram", targets: ["TelegramDesktop"]),
     ],
     dependencies: dependencies + features + platformPackages,

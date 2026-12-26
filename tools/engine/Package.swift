@@ -11,6 +11,7 @@ let portable: [SwiftSetting] = [
     .swiftLanguageMode(.v5),
     .unsafeFlags(["-Xfrontend", "-import-module", "-Xfrontend", "PortableFoundation", "-suppress-warnings"]),
     .unsafeFlags(["-Xfrontend", "-sil-verify-none"], .when(platforms: [.windows], configuration: .release)),
+    .unsafeFlags(["-Xfrontend", "-disable-incremental-imports"], .when(platforms: [.linux, .windows], configuration: .debug)),
 ]
 
 let api: [SwiftSetting] = [
