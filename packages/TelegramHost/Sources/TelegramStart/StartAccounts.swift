@@ -30,6 +30,9 @@ final class StartFolder {
 
     init(_ folder: URL, links: [String] = [], warn: @escaping (String) -> Void) throws {
         guard profileDataAccess(rootPath: folder.path) == .allowed else { throw TelegramStart.NewerProfile() }
+        #if !os(Windows)
+        guard folder.path.utf8.count <= StartAccounts.LongFolder.longest else { throw StartAccounts.LongFolder(length: folder.path.utf8.count) }
+        #endif
         let isNew = PlatformFiles.kind(folder) == .missing || PlatformFiles.entries(folder).map(Self.kept.isSuperset) == true
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let arrivals = ValuePipe<[String]>(), share = StartShare(warn: warn)
@@ -83,6 +86,13 @@ final class StartFolder {
 
 enum StartAccounts {
     struct AlreadyRunning: Error, CustomStringConvertible { let description = "Telegram is already running with this folder" }
+
+    /// SQLite takes a path of at most 512 bytes, and its deepest file lies this far below the data folder.
+    struct LongFolder: Error, CustomStringConvertible {
+        static let longest = 512 - "/account-18446744073709551615/postbox/media/cache-storage/db/db_sqlite-journal".utf8.count
+        let length: Int
+        var description: String { "The path of the data folder is \(length) bytes long, Telegram can keep its data in a folder of up to \(Self.longest)" }
+    }
     struct FolderUnavailable: Error, CustomStringConvertible { let description: String }
 
     static func opening<Opened>(_ folder: URL, warn: (String) -> Void, _ open: () throws -> Opened) throws -> Opened {
