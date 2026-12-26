@@ -2,6 +2,7 @@ import Foundation
 import OSLog
 import FocusFilterCore
 import FocusFilterInfrastructure
+import PlatformMac
 import SwiftSignalKit
 import TelegramContext
 import ApiCredentials
@@ -195,7 +196,9 @@ final class FocusFilterSession {
             if access == nil {
                 access = try FocusCatalogAccessSession(location: Self.location(), applicationBundleURL: Bundle.main.bundleURL)
             }
-            if try access?.update(isUnlocked: isUnlocked) == true {
+            // Deny immediately and retry if macOS cannot confirm the active session yet.
+            let permit = isUnlocked && MacPlatform.hasActiveConsoleSession
+            if try access?.update(isUnlocked: permit) == true, permit == isUnlocked {
                 retry?.cancel()
                 retry = nil
                 return

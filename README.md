@@ -87,4 +87,4 @@ Quick start (full details, requirements and troubleshooting are in [INSTALL.md](
    CMAKE_POLICY_VERSION_MINIMUM=3.5 bash scripts/configure_frameworks.sh
    ```
 4. Open `Telegram-Mac.xcworkspace` in Xcode and build the `Telegram` scheme.
-   It embeds the `FocusIntents` extension for macOS 13 and later.
+   It embeds the `FocusIntents` extension for macOS 13 and later. See [macOS Focus filters](docs/focus-filters.md) for setup, signing and testing.

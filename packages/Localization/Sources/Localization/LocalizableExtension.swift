@@ -828,6 +828,18 @@ internal func _LocalizedStringFor(_ key: String, asciiHash: UInt64? = nil, prima
     if let value = secondary?.table[key, asciiHash], !value.isEmpty {
         return value
     }
+    switch key {
+    case "ChatList.Filter.EmptyFocus", "FocusFilter.Unavailable.Title", "FocusFilter.Unavailable.Message":
+        // These keys may not be available in the downloaded language pack yet.
+        for code in [primary.languageCode, secondary?.languageCode].compactMap({ $0 }) {
+            let language = code.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first
+            if language == "en" { break }
+            if language == "ru", let value = localizationBundles["ru"]?.localizedString(forKey: key, value: nil, table: nil),
+               !value.isEmpty, value != key { return value }
+        }
+    default:
+        break
+    }
     let resolved = resolveEnglish(key, asciiHash: asciiHash)
     if returnNilIfMissing && resolved == key {
         return nil
@@ -835,7 +847,7 @@ internal func _LocalizedStringFor(_ key: String, asciiHash: UInt64? = nil, prima
     return resolved
 }
 
-private let pluginLocalizationBundles: [String: Bundle] = Dictionary(uniqueKeysWithValues:
+private let localizationBundles: [String: Bundle] = Dictionary(uniqueKeysWithValues:
     ["de", "es", "it", "nl", "pt-BR", "ru", "uk"].compactMap { language in
         guard let url = Bundle.main.url(forResource: language, withExtension: "lproj"),
               let bundle = Bundle(url: url) else { return nil }
@@ -848,7 +860,7 @@ public func _NSLocalizedString(_ key: String) -> String {
     if key.hasPrefix("Plugins.") {
         let code = language.primaryLanguage.languageCode.lowercased()
         let bundleCode = code.hasPrefix("pt") ? "pt-BR" : String(code.prefix(2))
-        if let value = pluginLocalizationBundles[bundleCode]?.localizedString(forKey: key, value: nil, table: nil),
+        if let value = localizationBundles[bundleCode]?.localizedString(forKey: key, value: nil, table: nil),
            value != key { return value }
         return resolveEnglish(key)
     }
