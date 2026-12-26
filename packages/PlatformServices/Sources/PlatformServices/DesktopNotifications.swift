@@ -18,7 +18,7 @@ open class DesktopNotifications: PlatformNotifications {
     package static func writePicture(_ image: PlatformImage, to file: URL, createDirectory: Bool = false) -> Bool {
         guard let png = PlatformPNG.notification(image) else { return false }
         if createDirectory, (try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)) == nil { return false }
-        return (try? png.write(to: file, options: .atomic)) != nil
+        return (try? PlatformFiles.store(png, to: file)) != nil
     }
 
     private final class Work: @unchecked Sendable {

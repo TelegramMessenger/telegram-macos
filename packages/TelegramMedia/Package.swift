@@ -137,7 +137,7 @@ let engineTargets: [Target] = [
     .testTarget(name: "InlineResultRulesTests", dependencies: ["InlineResultRules"] + engineModules),
     .target(name: "VideoTrimming", dependencies: ["VideoTrimCore", platform] + trimming, path: "VideoTrimming"),
     .testTarget(name: "VideoTrimmingTests", dependencies: ["VideoTrimming", platform] + trimming),
-    .target(name: "HLSStreaming", dependencies: ["InAppSettings"] + streaming, path: "HLSStreaming"),
+    .target(name: "HLSStreaming", dependencies: ["InAppSettings", platform] + streaming, path: "HLSStreaming"),
     .testTarget(name: "HLSStreamingTests", dependencies: ["HLSStreaming"] + streaming),
 ]
 let macTests = [

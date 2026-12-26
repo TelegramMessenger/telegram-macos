@@ -39,6 +39,23 @@ final class PlatformRegularFileTests: XCTestCase {
         XCTAssertEqual(files.readFile(file.path) { _ in 2 ..< 4 }?.bytes, [2, 3])
     }
 
+    func testAStoredFileReplacesTheOneBeingReadAndLeavesNothingBeside() throws {
+        let folder = root.appendingPathComponent(String(repeating: "long", count: 50)), file = folder.appendingPathComponent("picture"), large = Data(repeating: 1, count: 300_000)
+        XCTAssertThrowsError(try PlatformFiles.store(large, to: file))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        for data in [large, Data([2]), Data(), Data([3])] {
+            try files.withContents(of: file) { _ in try PlatformFiles.store(data, to: file) }
+            XCTAssertEqual(try Data(contentsOf: file), data)
+        }
+        #if os(Windows)
+        XCTAssertTrue(try files.withContents(of: file) { _ in PlatformFiles.storeLeavingTheDiskCache(Data([4]), to: file) })
+        #endif
+        try FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: file.path)
+        try PlatformFiles.store(large, to: file)
+        XCTAssertEqual(try Data(contentsOf: file), large)
+        XCTAssertEqual(PlatformFiles.entries(folder), ["picture"])
+    }
+
     func testOnlyTagsOfLinksAreRefusedWhenAFileIsOpened() {
         let links: [UInt32] = [0xA000_000C, 0xA000_0003, 0x2000_0042, 0xA000_001D, 0xE000_0000]
         let others: [UInt32] = [0x9000_001A, 0x9000_701A, 0x9000_F01A, 0x8000_0017, 0x8000_0013, 0x8000_001B, 0x8000_0023, 0x0000_0042, 0]

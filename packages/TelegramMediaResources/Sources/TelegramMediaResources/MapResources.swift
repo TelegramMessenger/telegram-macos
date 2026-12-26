@@ -145,7 +145,7 @@ public struct MapPictureHooks {
 
 private func mapSnapshotFile(_ data: Data) -> CachedMediaResourceRepresentationResult? {
     let tempFile = TempBox.shared.tempFile(fileName: "image.jpg")
-    if let _ = try? data.write(to: URL(fileURLWithPath: tempFile.path), options: .atomic) {
+    if let _ = try? PlatformFiles.store(data, to: URL(fileURLWithPath: tempFile.path)) {
         return .tempFile(tempFile)
     }
     TempBox.shared.dispose(tempFile)

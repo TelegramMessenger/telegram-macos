@@ -67,7 +67,7 @@ public final class PlatformTray {
         guard let key else { return picture = nil }
         let next = folder.appendingPathComponent("tray-\(key)-\(UUID()).png")
         let work = DispatchWorkItem { [weak self] in
-            let written = png().flatMap { try? $0.write(to: next, options: .atomic) } != nil
+            let written = png().flatMap { try? PlatformFiles.store($0, to: next) } != nil
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.requested == key else {
                     if written { DispatchQueue.global(qos: .utility).async { try? FileManager.default.removeItem(at: next) } }
