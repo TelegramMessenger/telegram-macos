@@ -41,14 +41,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
 
     func testChannelDirectMessagesFollowTheBroadcastFlagAndNotTheLink() {
         for enabled in [true, false] {
-            let channel = TelegramChannel(
-                id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(42)), accessHash: nil, title: "Channel", username: nil,
-                photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: enabled ? [.hasMonoforum] : [])),
-                flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil,
-                nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil,
-                subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil,
-                linkedMonoforumId: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(43))
-            )
+            let channel = PickerPeers.channel(42, "Channel", broadcastFlags: enabled ? [.hasMonoforum] : [], linked: PickerPeers.id(43, Namespaces.Peer.CloudChannel))
             let record = records.peer(.channel(channel), presence: nil)
             XCTAssertEqual(field(record, "directMessages"), .bool(enabled))
             XCTAssertEqual(field(record, "kind"), "channel")
@@ -419,15 +412,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     }
 
     func testShareSlowModeSkipsBoostersWhoRemovedRestrictions() {
-        let group = TelegramChannel(
-            id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1)),
-            accessHash: nil, title: "Group", username: nil, photo: [], creationDate: 0, version: 0,
-            participationStatus: .member, info: .group(.init(flags: [.slowModeEnabled])), flags: [], restrictionInfo: nil,
-            adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil,
-            nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil,
-            emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil,
-            verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil
-        )
+        let group = PickerPeers.channel(1, "Group", group: true, groupFlags: [.slowModeEnabled])
         func blocker(required: Int32?, applied: Int32?) -> String? {
             let cached = CachedChannelData().withUpdatedBoostsToUnrestrict(required).withUpdatedAppliedBoosts(applied)
             return LoomShareSession.slowModeFailure([(group, cached)], unsentIds: [group.id], hasComment: true, timestamp: 0)?.blocker

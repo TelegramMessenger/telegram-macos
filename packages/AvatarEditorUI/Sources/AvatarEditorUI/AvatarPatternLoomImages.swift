@@ -124,5 +124,5 @@ func avatarPatternWallpaperArguments(wallpaper: Wallpaper, targetSize: CGSize, b
 func avatarPatternWallpaperSignal(account: Account, file: TelegramMediaFile, fallbackSize: CGSize, scale: CGFloat, palette: ColorPalette) -> Signal<ImageDataTransformation, NoError> {
     let dimensions = file.dimensions ?? PixelDimensions(fallbackSize)
     let representations = [TelegramMediaImageRepresentation(dimensions: dimensions, resource: file.resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)]
-    return chatWallpaper(account: account, representations: representations, file: file, mode: .thumbnail, isPattern: true, autoFetchFullSize: true, scale: scale, isBlurred: false, synchronousLoad: false, drawPatternOnly: false, palette: palette)
+    return chatWallpaper(account: account, representations: representations, file: file, mode: .thumbnail, isPattern: true, scale: scale, isBlurred: false, synchronousLoad: false, drawPatternOnly: false, palette: palette)
 }

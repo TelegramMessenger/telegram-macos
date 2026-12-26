@@ -186,7 +186,6 @@ final class StartApp {
             if !recordProfileDataFormat(rootPath: path) { warn("The format of the data in \(path) can't be recorded") }
         }
         var lock = AppLock.Host(windows: { [weak self, chats] in chats.contexts + (self?.session.map { [$0] } ?? []) }, hideContent: { [weak self] in self?.hideContent($0) }, erase: folder.erase)
-        lock.relaunches = folder.relaunches
         lock.didChange = { [weak self] in
             self?.presence?.update()
             self?.shared.refreshTray()

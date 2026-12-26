@@ -654,12 +654,12 @@ struct MTMathListBuilder {
         } else if command == "overset" || command == "stackrel" || command == "underset" {
             let limit = self.buildInternal(true)
             guard let base = self.buildInternal(true) else { return nil }
-            let op = MTLargeOperator(base: base, spacing: base.atoms.count == 1 ? Self.spacings[base.atoms[0].type] ?? 0 : 0)
+            let op = MTLargeOperator(base: base, spacing: base.atoms.count == 1 ? base.atoms[0].type.operatorSpacingMu : 0)
             if command == "underset" { op.subScript = limit } else { op.superScript = limit }
             return op
         } else if command == "xrightarrow" || command == "xleftarrow" {
             let arrow = MTMathAtomFactory.atom(forLatexSymbol: command == "xrightarrow" ? "longrightarrow" : "longleftarrow")!
-            let op = MTLargeOperator(base: MTMathList(atoms: [arrow]), spacing: Self.spacings[.relation]!)
+            let op = MTLargeOperator(base: MTMathList(atoms: [arrow]), spacing: MTMathAtomType.relation.operatorSpacingMu)
             if self.hasCharacters && string[currentCharIndex] == "[" {
                 _ = self.getNextCharacter()
                 op.subScript = self.buildInternal(false, stopChar: "]")
@@ -668,7 +668,7 @@ struct MTMathListBuilder {
             return op
         } else if command == "bmod" {
             let name = MTMathAtomFactory.atom(forLatexSymbol: "mod")!
-            return MTLargeOperator(base: MTMathList(atoms: [name]), spacing: Self.spacings[.binaryOperator]!)
+            return MTLargeOperator(base: MTMathList(atoms: [name]), spacing: MTMathAtomType.binaryOperator.operatorSpacingMu)
         } else if command == "boxed" {
             let boxed = MTUnderLine()
             boxed.isBoxed = true
@@ -1042,8 +1042,6 @@ struct MTMathListBuilder {
         return table
     }
     
-    private static let spacings: [MTMathAtomType: CGFloat] = [.relation: 5, .binaryOperator: 4]
-
     mutating func buildArray() -> MTMathAtom? {
         guard self.expectCharacter("{") else {
             self.setError(.characterNotFound, message: "Missing {")

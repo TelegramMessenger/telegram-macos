@@ -3,16 +3,18 @@ import AppAnalytics
 @testable import AppWiring
 import AvatarEditorUI
 import ChatCore
-import ChatListUI
+import ChatDrawnRows
+@testable import ChatListUI
 import ChatModeTypes
 import ChatUI
+import ColorPalette
 @testable import FeatureNavigation
 @testable import FeatureScreensUI
 import Foundation
 import HiddenChats
 import ImageDecodeXPC
 import InAppSettings
-import InputDataUI
+@testable import InputDataUI
 import IsolatedProcess
 import Localization
 import LockdownMode
@@ -24,6 +26,7 @@ import LoomNavigation
 import LoomPlugins
 import LoomSignalBridge
 import LoomTelegramAPI
+import LoomTelegram
 import LoomUI
 @testable import LottiePlayer
 import MediaRecorder
@@ -36,8 +39,11 @@ import TelegramContext
 import TelegramCore
 import TelegramHelpers
 import TelegramMedia
+import TelegramMediaImages
 import TelegramMediaResources
+import TelegramScreenBackend
 @testable import TelegramStart
+import TelegramTheme
 import TelegramUtils
 import ThemeSettings
 import ThemeTestSupport
@@ -516,6 +522,26 @@ final class AccountMediaTests: XCTestCase {
         encoder.encodeInt64(10, forKey: "i")
         encoder.encodeData(sound, forKey: "d")
         XCTAssertEqual(read(LottieSoundMediaResource(decoder: PostboxDecoder(buffer: encoder.makeReadBufferAndReset()))).value, sound)
+    }
+
+    func testAvatarsOnTheScreenTakeTheColorsOfANewTheme() throws {
+        StartTheme.install { .standart }
+        defer { setDefaultTheme() }
+        let avatars = TelegramPeerAvatars(account: Self.account), rows = ChatListLoomRows.RowImages(account: Self.account, fallback: avatars)
+        let friend = try XCTUnwrap(Self.outcome(Self.account.postbox.loadedPeerWithId(Self.friend)).value)
+        avatars.update([friend])
+        let messages = ChatLoomDrawnRichImages(account: Self.account, fallback: rows), card = ChatLoomDrawnRichImages.avatar(friend, token: "card", font: .avatar(.text))
+        let saved = TelegramPeerAvatars.savedLookName(Self.account.peerId, accountPeerId: Self.account.peerId)
+        for name in [LoomPeerAvatars.name(Self.friend), saved, card, ChatListLoomRows.savedAvatar, ChatListLoomRows.archiveAvatar] {
+            telegramUpdateTheme(theme.withUpdatedColors(dayClassicPalette), animated: false)
+            var picture: LoomPixelImage?
+            let request = messages.loadImage(name, size: CGSize(width: 40, height: 40), scale: 1) { image, _ in picture = image }
+            defer { request?.cancel() }
+            XCTAssertTrue(Self.wait { picture != nil }, name)
+            let day = picture?.pixels
+            telegramUpdateTheme(theme.withUpdatedColors(nightAccentPalette), animated: false)
+            XCTAssertTrue(Self.wait(5) { picture != nil && picture?.pixels != day }, name)
+        }
     }
 
     func testAPhotoIsScaledAndBlurred() throws {
@@ -1023,6 +1049,19 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait { LoomModals.controllers(in: window).count == 1 })
         LoomPopovers.closeAll(in: window)
         for modal in LoomModals.controllers(in: window) { modal.modal?.close() }
+    }
+
+    func testAPastedBitmapBecomesAPNG() throws {
+        try needs("ImageDecodeService")
+        let bitmap = try XCTUnwrap(Data(base64Encoded: "Qk1GAAAAAAAAADYAAAAoAAAAAgAAAAIAAAABABgAAAAAABAAAADEDgAAxA4AAAAAAAAAAAAAAAD/AAD/AAAAAP8AAP8AAA=="))
+        let path = try XCTUnwrap(Self.outcome(putToTemp(imageData: bitmap, compress: false, typeIdentifier: "com.microsoft.bmp")).value)
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        XCTAssertTrue(path.hasSuffix(".png"), path)
+        var pixels: [Data?] = []
+        for data in [try Data(contentsOf: URL(fileURLWithPath: path)), bitmap] { isolatedRaster(data: data) { pixels.append($0?.pixels?.premultipliedRGBA) } }
+        XCTAssertTrue(Self.wait { pixels.count == 2 })
+        XCTAssertNotNil(pixels.first ?? nil)
+        XCTAssertEqual(pixels.first, pixels.last)
     }
 
     func testTheOfflineAccountHoldsStickersEmojiAndGifs() throws {

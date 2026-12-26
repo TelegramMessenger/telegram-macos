@@ -172,6 +172,19 @@ final class WindowsFileDialogTests: XCTestCase {
         XCTAssertEqual(save.filters.map(\.pattern), ["*.\u{301}txt"])
     }
 
+    func testARenamedFileKeepsTheTypeOfTheSuggestedName() {
+        let cases: [(String, [String]?, String?)] = [
+            ("photo.jpg", nil, "jpg"), ("Отчёт №1.DOCX", nil, "DOCX"), ("a.tar.gz", nil, "gz"), ("data.fozz", nil, "fozz"),
+            (String(repeating: "я", count: 300) + ".mp4", nil, "mp4"), ("photo.jpg", ["png"], "png"),
+            ("Makefile", nil, nil), (".gitignore", nil, nil), ("name.", nil, nil), ("Report v1.2 final", nil, nil), ("", nil, nil)
+        ]
+        for (name, extensions, expected) in cases {
+            let save = WindowsFileDialogRequest(save: PlatformSavePanelRequest(nameFieldStringValue: name, allowedFileExtensions: extensions), host: .modal)
+            XCTAssertEqual(save.defaultExtension, expected, name)
+            XCTAssertEqual(save.filters.isEmpty, extensions == nil, name)
+        }
+    }
+
     func testTrailingDotsInExtensionsCannotReappearInSaveNames() {
         let extensions = [".zip.", "tar.gz", "txt.."]
         let save = WindowsFileDialogRequest(save: PlatformSavePanelRequest(

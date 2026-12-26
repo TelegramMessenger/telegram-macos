@@ -1,4 +1,3 @@
-import ColorPalette
 import InAppSettings
 import InputDataUI
 import LoomCore
@@ -7,9 +6,7 @@ import Postbox
 import TelegramCore
 import TelegramEngineBackend
 @testable import TelegramScreenBackend
-import TelegramTheme
 import TelegramUtils
-import ThemeSettings
 import XCTest
 
 final class PeerScreensTests: XCTestCase {
@@ -32,22 +29,9 @@ final class PeerScreensTests: XCTestCase {
         XCTAssertEqual([group.avatarName, file.stickerName], [LoomPeerAvatars.name(group), LoomStickerFiles.name(file)])
     }
 
-    private func installTheme(_ palette: ColorPalette) throws {
-        let pixel = LoomImage(try XCTUnwrap(LoomBitmap.image([255, 255, 255, 255], width: 1, height: 1, bytesPerRow: 4, space: LoomRasterSpace.sRGB)), size: CGSize(width: 1, height: 1))
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in pixel }, liteMode: { .standart }))
-        telegramUpdateTheme(generateTheme(palette: palette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), window: nil, animated: false)
-    }
-
-    func testOnlySavedMessagesAndRepliesGetALookOfTheirOwn() throws {
-        try installTheme(dayClassicPalette)
-        let saved = TelegramPeerAvatars.savedLookName(me, accountPeerId: me)
-        let replies = TelegramPeerAvatars.savedLookName(repliesPeerId, accountPeerId: me)
-        XCTAssertTrue(saved.hasPrefix("peerLook:saved:"))
-        XCTAssertTrue(replies.hasPrefix("peerLook:replies:"))
-        XCTAssertEqual(saved.split(separator: ":").last, replies.split(separator: ":").last)
+    func testOnlySavedMessagesAndRepliesGetALookOfTheirOwn() {
+        XCTAssertEqual(TelegramPeerAvatars.savedLookName(me, accountPeerId: me), "peerLook:saved")
+        XCTAssertEqual(TelegramPeerAvatars.savedLookName(repliesPeerId, accountPeerId: me), "peerLook:replies")
         XCTAssertEqual(TelegramPeerAvatars.savedLookName(user(5, "Ann").id, accountPeerId: me), LoomPeerAvatars.name(user(5, "Ann").id))
-        try installTheme(nightAccentPalette)
-        XCTAssertTrue(saved.hasSuffix("-0"))
-        XCTAssertTrue(TelegramPeerAvatars.savedLookName(me, accountPeerId: me).hasSuffix("-1"))
     }
 }

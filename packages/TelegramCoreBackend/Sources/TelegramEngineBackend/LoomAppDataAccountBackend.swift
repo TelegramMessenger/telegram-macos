@@ -213,7 +213,6 @@ public struct LoomAppDataAccountHooks {
     public typealias NightThemes = (Signal<(AutoNightThemePreferences, [TelegramTheme]), NoError>) -> Signal<(Value, (LoomCall) -> Void), NoError>
     public var nightThemes: NightThemes = { _ in .complete() }, nightTheme: (LoomCall, String) -> DefaultTheme? = { _, _ in nil }
     public var nightModeChanged: (Bool) -> Void = { _ in }
-    public var locateNight: (LoomCall, @escaping (AutoNightSchedule) -> Void) -> Void = { call, _ in call.fail("unavailable") }
     public typealias SettingsCatalog = (Bool) -> Signal<(Value, (LoomCall) -> Void), NoError>
     public var settingsCatalog: SettingsCatalog = { _ in .complete() }
     public var openSetting: (Int64, Int?, LoomCall) -> Void = { Self.unset("openSetting", $2) }
@@ -230,7 +229,6 @@ public struct LoomAppDataAccountHooks {
     package var activeAccounts: Signal<[(Account, Peer, Bool)], NoError> = .single([]), chatLocation: Signal<(PeerId?, Int64?), NoError> = .never()
     package var savedAvatarName: (PeerId) -> String = \.avatarName, stickerFile: (String, LoomCall) -> TelegramMediaFile? = { _, _ in nil }
     package var presentStickers: ([TelegramMediaFile], LoomCall) -> Void = { _, _ in }
-    package var isCopyProtected: (Peer, EngineCachedPeerData?) -> Bool = { _, _ in true }
     package var forumTopics: (Account, PeerId) -> Signal<EngineChatList, NoError> = { _, _ in .never() }
     package var hostObject: (String, LoomCall) -> AnyObject? = { _, _ in nil }, joinRequests: (LoomCall) -> PeerInvitationImportersContext? = { _ in nil }
     package var secretText: (String, LoomCall) -> String = { _, _ in "" }
@@ -260,6 +258,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     private lazy var archiveSettings = LoomArchivePreferences(engine: engine)
     private lazy var notificationTones = LoomAppDataNotifications(engine: engine, hooks: hooks)
     private lazy var lockdownPrivacy = LoomAppDataLockdownPrivacy(engine: engine)
+    private lazy var night = hooks.accountManager.map { LoomAppDataNight($0, modeChanged: hooks.nightModeChanged) }
     let translateSessions = LoomSessionTable<LoomTranslateSession>()
     let locationSessions = LoomSessionTable<LoomLocationSession>()
     let shareSessions = LoomSessionTable<LoomShareSession>()
@@ -1182,25 +1181,10 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             let check = getTheme(account: engine.account, slug: slug) |> map { _ in result("taken") }
                 |> `catch` { error -> AppDataSignal in .single(result(error == .slugInvalid ? "invalid" : "")) }
             return .single(LoomAppDataUpdate(.null)) |> then(check |> delay(0.2, queue: .mainQueue()))
-        case .nightSchedule, .nightThemes:
+        case .nightSchedule: return night?.schedule
+        case .nightThemes:
             guard let manager = hooks.accountManager else { return nil }
-            let preferences = autoNightSettings(accountManager: manager)
-            if read == .nightSchedule {
-                return preferences |> map { settings in
-                    var schedule: Value = .null, sun: Value = .null
-                    switch settings.schedule {
-                    case let .sunrise(latitude, longitude, geo):
-                        schedule = ["kind": "sunrise", "latitude": .double(latitude), "longitude": .double(longitude), "geo": .optionalString(geo)]
-                        if let times = SunTimes(date: Date(), timeZone: .current, latitude: latitude, longitude: longitude) {
-                            sun = ["sunset": .int(Int(times.sunset.timeIntervalSince1970)), "sunrise": .int(Int(times.sunrise.timeIntervalSince1970))]
-                        }
-                    case let .timeSensitive(from, to): schedule = ["kind": "hours", "from": .int(Int(from)), "to": .int(Int(to))]
-                    case nil: break
-                    }
-                    return LoomAppDataUpdate(["ready": true, "schedule": schedule, "system": .bool(settings.systemBased), "sun": sun])
-                }
-            }
-            return hooks.nightThemes(combineLatest(preferences, engine.themes.themes(accountManager: manager)))
+            return hooks.nightThemes(combineLatest(autoNightSettings(accountManager: manager), engine.themes.themes(accountManager: manager)))
                 |> map { LoomAppDataUpdate($0.0, native: CatalogBinding(install: $0.1)) }
         case .settingsCatalog(let inputMode):
             guard inputMode != "off" else { return .single(LoomAppDataUpdate(.null)) }
@@ -2296,22 +2280,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setNightTheme(let inputId):
             guard let manager = hooks.accountManager, let theme = hooks.nightTheme(call, inputId) else { return }
             _ = updateAutoNightSettingsInteractively(accountManager: manager) { $0.withUpdatedTheme(theme) }.startStandalone()
-        case .setNightMode, .setNightHours:
-            guard let manager = hooks.accountManager else { return }
-            _ = updateAutoNightSettingsInteractively(accountManager: manager) { [changed = hooks.nightModeChanged] current in
-                if case let .setNightMode(mode) = requestAction.fields {
-                    if mode == "sunrise" { return current.withUpdatedSchedule(.sunrise(latitude: 0, longitude: 0, localizedGeo: nil)) }
-                    let system = mode == "system"
-                    if current.systemBased != system { changed(system) }
-                    return current.withUpdatedSchedule(nil).withUpdatedSystemBased(system)
-                }
-                guard case let .setNightHours(start, end) = requestAction.fields else { return current }
-                if let from = start, let to = end {
-                    return current.withUpdatedSchedule(.timeSensitive(from: Int32(from), to: Int32(to))).withUpdatedSystemBased(false)
-                }
-                guard case let .timeSensitive(from, to) = current.schedule else { return current }
-                return current.withUpdatedSchedule(.timeSensitive(from: start.map(Int32.init) ?? from, to: end.map(Int32.init) ?? to))
-            }.startStandalone()
+        case .setNightMode(let inputMode): night?.setMode(inputMode)
+        case .setNightHours(let inputFrom, let inputTo): night?.setHours(inputFrom, inputTo)
         case .clearRecentSettings:
             _ = engine.account.postbox.transaction { $0.replaceOrderedItemListItems(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems, items: []) }.startStandalone()
         case .deleteHiddenSpace: hooks.deleteHiddenSpace(call)
@@ -2785,8 +2755,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .checkStarsWithdrawal: checkStarsWithdrawal(call)
         case .createBusinessLink: createBusinessLink(call)
         case .locateNight:
-            guard let manager = hooks.accountManager else { return call.fail("unavailable") }
-            hooks.locateNight(call) { schedule in _ = updateAutoNightSettingsInteractively(accountManager: manager) { $0.withUpdatedSchedule(schedule) }.startStandalone() }
+            guard let night else { return call.fail("unavailable") }
+            night.locate(call)
         case .openSetting(let inputId, let inputIndex):
             guard let id = Int64(inputId) else { return call.reply() }
             hooks.openSetting(id, inputIndex, call)

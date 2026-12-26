@@ -467,32 +467,19 @@ class StoryImageView : StoryLayoutView {
         
         let size = overlay.frame.size
         let scale = overlay.backingScaleFactor > 0 ? overlay.backingScaleFactor : System.backingScale
-        let dimensions: NSSize
-        let updateImageSignal: Signal<ImageDataTransformation, NoError>
-        let resource: TelegramMediaResource?
-        if let image = media as? TelegramMediaImage {
-            dimensions = image.representations.first?.dimensions.size ?? size
-            let reference = ImageMediaReference.story(peer: peerReference, id: story.id, media: image)
-            updateImageSignal = chatMessagePhoto(account: context.account, imageReference: reference, toRepresentationSize: NSMakeSize(10000, 10000), scale: scale, synchronousLoad: false, autoFetchFullSize: true)
-            resource = image.representations.last?.resource
-        } else if let file = media as? TelegramMediaFile {
-            dimensions = file.dimensions?.size ?? size
-            let fileReference = FileMediaReference.story(peer: peerReference, id: story.id, media: file)
-            updateImageSignal = chatMessageVideo(account: context.account, fileReference: fileReference, scale: scale)
-            resource = nil
-        } else {
+        guard let item = StoryPreviewMedia(peer: peerReference, storyId: story.id, media: media)?.item(account: context.account) else {
             ready.set(true)
             return
         }
 
-        let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: dimensions.aspectFilled(size), boundingSize: size, resizeMode: .none)
-        imageLayer.display(updateImageSignal, arguments: arguments, cached: cachedStoryMedia(media: media, arguments: arguments, scale: scale), clear: false, animate: true, cacheImage: { [weak media] result in
+        let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: (item.dimensions ?? size).aspectFilled(size), boundingSize: size, resizeMode: .none)
+        imageLayer.display(item.signal(scale), arguments: arguments, cached: cachedStoryMedia(media: media, arguments: arguments, scale: scale), clear: false, animate: true, cacheImage: { [weak media] result in
             if let media = media {
                 cacheStoryMedia(result, media: media, arguments: arguments, scale: scale)
             }
         })
         
-        if let resource = resource {
+        if let resource = (media as? TelegramMediaImage)?.representations.last?.resource {
             let signal = context.account.postbox.mediaBox.resourceStatus(resource, approximateSynchronousValue: true) |> deliverOnMainQueue
             awaitingDisposable.set(signal.start(next: { [weak self] status in
                 self?.applyMediaStatus(status)

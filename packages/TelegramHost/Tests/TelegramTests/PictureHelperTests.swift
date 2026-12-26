@@ -2,6 +2,7 @@ import Foundation
 import Glibc
 import ImageDecodeXPC
 import IsolatedProcess
+import LoomCore
 import OnDeviceSpeech
 import PlatformServices
 import SwiftSignalKit
@@ -85,6 +86,30 @@ final class PictureHelperTests: XCTestCase {
         try XCTSkipUnless(directories.contains { FileManager.default.fileExists(atPath: $0 + "/eng.traineddata") },
                           "The text fixture needs English language data")
         XCTAssertTrue(found.text.contains("Read this text"), "\(found.text)")
+    }
+
+    func testTheObjectUnderAPressIsCutOutByTheHelperNextToTheProgram() throws {
+        let width = 240, height = 160, disc = CGRect(x: 130, y: 40, width: 80, height: 80)
+        var pixels: [UInt8] = []
+        pixels.reserveCapacity(width * height * 4)
+        for y in 0 ..< height {
+            for x in 0 ..< width {
+                let isDisc = hypot(Double(x) + 0.5 - disc.midX, Double(y) + 0.5 - disc.midY) < disc.width / 2
+                pixels.append(contentsOf: isDisc ? [30, 40, 210, 255] : [235, 230, 225, 255])
+            }
+        }
+        let photo = try XCTUnwrap(LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: pixels))
+        var subject: TextRecognizing.Subject?
+        let done = expectation(description: "cut")
+        let lifting = TextRecognizing.liftSubject(photo, at: CGPoint(x: disc.midX / Double(width), y: 0.5)).start(next: { subject = $0 }, completed: { done.fulfill() })
+        wait(for: [done], timeout: 60)
+        lifting.dispose()
+        let rect = try XCTUnwrap(subject).rect
+        XCTAssertEqual(rect.midX * Double(width), disc.midX, accuracy: 4)
+        XCTAssertEqual(rect.width * Double(width), disc.width, accuracy: 8)
+        XCTAssertEqual(rect.height * Double(height), disc.height, accuracy: 8)
+        XCTAssertNotNil(subject?.stickerData(outline: true))
+        XCTAssertEqual(helpers("DocumentRecogni").count, 1)
     }
 
     func testWithoutTheHelperNothingIsDecodedInTheProgram() throws {

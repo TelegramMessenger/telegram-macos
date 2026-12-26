@@ -9,9 +9,9 @@ enum MTElementContent {
     /// Pre-rendered display (fraction, radical, etc.)
     case display(MTDisplay)
     /// Math operator with spacing
-    case `operator`(String, type: MTMathAtomType)
+    case `operator`(String, leadingSpace: CGFloat)
     /// Explicit spacing
-    case space(CGFloat)
+    case space
     /// Superscript or subscript display
     case script(MTDisplay, isSuper: Bool)
 }

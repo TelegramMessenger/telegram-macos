@@ -2,7 +2,9 @@ import argparse
 import json
 import os
 import re
+import statistics
 import subprocess
+import sys
 import time
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -12,17 +14,17 @@ PROBE_SITES = {
     "TelegramUtils": ("packages/TelegramUtils/Sources/TelegramUtils/Notices.swift", "    let key = ValueBoxKey(length: 4)"),
     "TelegramTheme": ("packages/TelegramTheme/Sources/TelegramTheme/TelegramPresentationTheme.swift", "    precondition(Thread.isMainThread)\n    guard !wallpaperRefreshScheduled else { return }"),
     "InputDataUI": ("packages/InputDataUI/Sources/InputDataUI/LoomScreenModal.swift", "    private func prepareButton() {"),
-    "TGUIKit": ("packages/TGUIKit/Sources/Modal.swift", "    private func updateButtons(left: ModalHeaderData?, right: ModalHeaderData?) {"),
     "SharedCore": ("packages/SharedCore/Sources/SharedCore/SharedCore.swift", "    public static func initializeOpenSSL() {"),
     "ChatUI": ("packages/ChatUI/Sources/ChatUI/LoomChatRows.swift", "    private func attachDrawnList() {"),
-    "ChatListUI": ("packages/ChatListUI/Sources/ChatListUI/ChatListPluginHooks.swift", "    private func update() {"),
+    "ChatListUI": ("packages/ChatListUI/Sources/ChatListUI/ChatListFolderDropSurface.swift", "    private func clearFeedback() {"),
     "SettingsUI": ("packages/SettingsUI/Sources/SettingsUI/EditAccountAvatarAcquisition.swift", "    private func reset() {"),
-    "StarsUI": ("packages/StarsUI/Sources/StarsUI/GiftButtonTwinkleLayer.swift", "    private func start() {"),
-    "PeerInfoUI": ("packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoController.swift", "    private func pauseProfileEditors() {"),
+    "StarsUI": ("packages/StarsUI/Sources/StarsUI/GiftPresentation.swift", "    private func updateAvatarCache() {"),
+    "PeerInfoUI": ("packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoController.swift", "    private func updateProfileCards() {"),
 }
 
 LOOM_PROBE = "packages/ChatUI/Sources/ChatUI/Loom/chat.dice.stake.loom"
 STRINGS = "Telegram-Mac/en.lproj/Localizable.strings"
+MAC = sys.platform == "darwin"
 SCENARIOS = ("body", "public", "internal", "loom", "strings", "noop")
 
 
@@ -62,13 +64,19 @@ def apply_edit(scenario, module, site):
     return (path, original)
 
 
-def build(derived_data, log, extra):
-    command = [
+def command_for(folder, extra):
+    if not MAC:
+        return [sys.executable, "-B", "packages/TelegramHost/build.py", "--engine", folder, "--only-app"] + extra
+    return [
         "scripts/xcodebuild-debug.sh", "-destination", "platform=macOS,arch=arm64",
-        "-derivedDataPath", derived_data,
+        "-derivedDataPath", folder,
         "MACOSX_DEPLOYMENT_TARGET=12.0", "-showBuildTimingSummary",
     ] + extra + ["build"]
-    if os.path.exists(BUILDLOCK):
+
+
+def build(folder, log, extra):
+    command = command_for(folder, extra)
+    if MAC and os.path.exists(BUILDLOCK):
         command = [BUILDLOCK] + command
     start = time.time()
     with open(log, "w") as f:
@@ -76,8 +84,28 @@ def build(derived_data, log, extra):
     return status, time.time() - start
 
 
+def count_swiftpm(text):
+    steps = re.findall(r"^\[\d+/\d+\] (Compiling|Emitting module|Linking) (\S+)(?: (\S+\.swift))?", text, re.M)
+    compiled = {(target, name) for kind, target, name in steps if kind == "Compiling" and name}
+    links = [target for kind, target, _ in steps if kind == "Linking"]
+    per_target = {}
+    for target, _ in compiled:
+        per_target[target] = per_target.get(target, 0) + 1
+    return {
+        "swift_files": len(compiled),
+        "modules_rebuilt": len({target for kind, target, _ in steps if kind == "Emitting module"}),
+        "targets_relinked": len(links),
+        "relinked": links,
+        "compiled_per_target": dict(sorted(per_target.items(), key=lambda item: -item[1])),
+        "timing": {},
+    }
+
+
 def count(log):
-    text = open(log, errors="replace").read()
+    with open(log, errors="replace") as f:
+        text = f.read()
+    if not MAC:
+        return count_swiftpm(text)
     compiled = re.findall(r"^SwiftCompile normal \S+ (/\S+\.swift) \(in target '([^']+)'", text, re.M)
     per_target = {}
     for _, target in compiled:
@@ -95,10 +123,10 @@ def count(log):
     }
 
 
-def run(label, derived_data, out, extra):
+def run(label, folder, out, extra):
     slug = re.sub(r"[^A-Za-z0-9]+", "-", label).strip("-")
     log = os.path.join(out, "log-%s.txt" % slug)
-    status, wall = build(derived_data, log, extra)
+    status, wall = build(folder, log, extra)
     result = count(log)
     result.update({"label": label, "status": status, "wall_seconds": round(wall, 1), "log": log})
     with open(os.path.join(out, "results.jsonl"), "a") as f:
@@ -114,24 +142,36 @@ def main():
     parser = argparse.ArgumentParser(description="Measure one incremental Debug build scenario from docs/BUILD_SPEED.md: make the edit, build, undo it, build again.")
     parser.add_argument("scenario", choices=SCENARIOS)
     parser.add_argument("module", nargs="?", default="", help="module whose probe site is edited (body, public, internal): " + ", ".join(sorted(PROBE_SITES)))
-    parser.add_argument("--dd", required=True, help="DerivedData folder, the same for every measurement")
+    parser.add_argument("--dd", help="on the Mac, the DerivedData folder, the same for every measurement")
+    parser.add_argument("--engine", default=os.environ.get("TELEGRAM_ENGINE"), help="on Linux and Windows, the staged engine that packages/TelegramHost/build.py needs (default: TELEGRAM_ENGINE)")
+    parser.add_argument("--runs", type=int, default=1, help="repeat the scenario and print the median and the range")
     parser.add_argument("--out", default=".", help="folder for logs and results.jsonl")
     parser.add_argument("--site", nargs=2, metavar=("FILE", "ANCHOR"), help="edit this repo-relative file after the first occurrence of ANCHOR instead of the module's probe site")
     parser.add_argument("--label", default="")
-    parser.add_argument("--xcodebuild-arg", action="append", default=[], help="extra xcodebuild argument, repeatable")
+    parser.add_argument("--build-arg", "--xcodebuild-arg", action="append", default=[], help="extra argument of xcodebuild or build.py, repeatable")
     args = parser.parse_args()
     if args.scenario in ("body", "public", "internal") and not (args.module in PROBE_SITES or args.site):
         parser.error("pick a module with a probe site or pass --site")
+    folder = args.dd if MAC else args.engine
+    if not folder:
+        parser.error("--dd is needed on the Mac" if MAC else "--engine is needed on Linux and Windows")
     os.makedirs(args.out, exist_ok=True)
     label = " ".join(part for part in (args.scenario, args.module, args.label) if part)
-    saved = apply_edit(args.scenario, args.module, args.site)
-    try:
-        run(label + " edit", args.dd, args.out, args.xcodebuild_arg)
-    finally:
+    results = {}
+    for number in range(args.runs):
+        saved = apply_edit(args.scenario, args.module, args.site)
+        try:
+            results.setdefault("edit", []).append(run(f"{label} edit {number + 1}", folder, args.out, args.build_arg))
+        finally:
+            if saved:
+                write(saved[0], saved[1])
         if saved:
-            write(saved[0], saved[1])
-    if saved:
-        run(label + " undo", args.dd, args.out, args.xcodebuild_arg)
+            results.setdefault("undo", []).append(run(f"{label} undo {number + 1}", folder, args.out, args.build_arg))
+    for name, runs in results.items():
+        times = [result["wall_seconds"] for result in runs if result["status"] == 0]
+        if len(times) > 1:
+            print(f"{label} {name}: median {statistics.median(times)} s, {min(times)} to {max(times)} s, {len(times)} runs")
 
 
-main()
+if __name__ == "__main__":
+    main()

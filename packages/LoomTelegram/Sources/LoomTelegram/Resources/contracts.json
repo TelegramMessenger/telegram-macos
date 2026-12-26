@@ -7297,14 +7297,6 @@
       "events": {}, "ids": [], "roles": ["none"], "sizes": {},
       "sample": "text: \"+2\""
     },
-    "BubbleCard": {
-      "family": "containers", "version": 1, "protected": false,
-      "summary": "Floating window card with a clipped interior and shadow.",
-      "parameters": ["variant = \"assistant\""],
-      "allowedValues": {"variant": ["assistant", "studio"]},
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": ""
-    },
     "LimitPointerBubble": {
       "family": "premium", "version": 1, "protected": false,
       "summary": "A gradient pointer bubble above a limit scale: the slotted count and icon on the gradient, with a notch pointing at ratio along the width.",
@@ -7580,14 +7572,6 @@
       "parameters": ["source"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "source: \"panel.chat\""
-    },
-    "StudioStageFrame": {
-      "family": "containers", "version": 1, "protected": false,
-      "summary": "The window frame of a plugin stage: a grouped chrome panel for the caller's content above a centred, rounded, clipped plugin area.",
-      "parameters": ["pluginSource", "pluginWidth", "pluginHeight"],
-      "events": {}, "ids": ["stage.chrome", "stage.plugin"], "roles": [], "sizes": {},
-      "variants": ["pluginSource: \"stage\", pluginWidth: 0, pluginHeight: 0"],
-      "sample": "pluginSource: \"\", pluginWidth: 0, pluginHeight: 0"
     },
     "GroupStickerPackRowFrame": {
       "family": "list", "version": 1, "protected": false,
@@ -9065,13 +9049,6 @@
       "summary": "Count or selection badge on a floating bubble.",
       "parameters": ["variant = \"count\""],
       "allowedValues": {"variant": ["count", "selection"]},
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": ""
-    },
-    "StudioEditorScroll": {
-      "family": "studio", "version": 1, "protected": false,
-      "summary": "The scrolling Studio plugin panel on the editor background.",
-      "parameters": [],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
     },

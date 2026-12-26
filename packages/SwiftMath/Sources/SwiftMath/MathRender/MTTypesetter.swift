@@ -756,15 +756,9 @@ class MTTypesetter {
         if op.nucleus.count == 1 {
             var glyph = self.findGlyphForCharacterAtIndex(op.nucleus.startIndex, inString:op.nucleus)
             if glyph != 0 {
-                // Enlarge large operators to make them visually distinctive
-                if style == .display {
-                    // Display style: use large variant for mathematical display mode (~2.2em)
-                    glyph = styleFont.mathTable!.getLargerGlyph(glyph, forDisplayStyle: true)
-                } else if style == .text {
-                    // Text/inline style: use moderately larger variant to ensure operator is taller than surrounding text
-                    glyph = styleFont.mathTable!.getLargerGlyph(glyph, forDisplayStyle: false)
+                if style == .display || style == .text {
+                    glyph = styleFont.mathTable!.getLargerGlyph(glyph, forDisplayStyle: style == .display)
                 }
-                // Script and scriptOfScript styles keep base size (compact rendering)
             }
             // This is be the italic correction of the character.
             delta = styleFont.mathTable!.getItalicCorrection(glyph)
@@ -805,12 +799,10 @@ class MTTypesetter {
 
         // Use standard OpenType MATH metrics for limit spacing
         if superScript != nil {
-            let upperLimitGap = max(styleFont.mathTable!.upperLimitGapMin, styleFont.mathTable!.upperLimitBaselineRiseMin - superScript!.descent);
-            opsDisplay.upperLimitGap = upperLimitGap;
+            opsDisplay.upperLimitGap = max(styleFont.mathTable!.upperLimitGapMin, styleFont.mathTable!.upperLimitBaselineRiseMin - superScript!.descent)
         }
         if subScript != nil {
-            let lowerLimitGap = max(styleFont.mathTable!.lowerLimitGapMin, styleFont.mathTable!.lowerLimitBaselineDropMin - subScript!.ascent);
-            opsDisplay.lowerLimitGap = lowerLimitGap;
+            opsDisplay.lowerLimitGap = max(styleFont.mathTable!.lowerLimitGapMin, styleFont.mathTable!.lowerLimitBaselineDropMin - subScript!.ascent)
         }
         opsDisplay.position = currentPosition;
         opsDisplay.range = op.indexRange;

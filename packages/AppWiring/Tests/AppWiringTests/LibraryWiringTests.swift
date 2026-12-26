@@ -1,3 +1,4 @@
+import AccountTestSupport
 import AppAnalytics
 import AppWiring
 @testable import ChatExportUI
@@ -162,7 +163,7 @@ final class LibraryWiringTests: WiringTestCase {
             return page
         }
         func go(to id: PeerId) throws { try act("navigate.chat", [.string(String(id.toInt64()))], from: context) }
-        let second = WiredAccount(try OfflineAccount.open(at: folder().path, in: self), window: window, environment: environment, navigation: navigation)
+        let second = WiredAccount(try OfflineAccount.open(at: folder().path), window: window, environment: environment, navigation: navigation)
         let foreign = try page(OpenChatPage(other))
         foreign.account = second
         navigation.push(foreign, false)

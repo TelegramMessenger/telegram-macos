@@ -66,5 +66,9 @@ final class CurrencyFormattingTests: XCTestCase {
         XCTAssertEqual(formatCurrencyAmount(.min, currency: "XTR"), "-9,223,372,036,854,775,808")
         XCTAssertEqual(formatCurrencyAmount(.min, currency: "TON"), "-9,223,372,036.854775808")
         XCTAssertEqual(formatCurrencyAmount(.min, currency: "USD"), "-$92,233,720,368,547,758.08")
+        XCTAssertEqual(formatCurrencyAmount(123456, currency: "CHF"), "1'234.56 CHF")
+        XCTAssertEqual(formatCurrencyAmount(123456, currency: "DKK"), "1234,56 kr.")
+        XCTAssertEqual(walletFormattedNumber(.min, "::"), "-9::223::372::036::854::775::808")
+        XCTAssertEqual(walletFormattedNumber(.max, ""), "9223372036854775807")
     }
 }

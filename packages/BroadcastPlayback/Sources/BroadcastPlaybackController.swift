@@ -767,7 +767,6 @@ public final class BroadcastPlaybackController {
         return first
     }
 
-    // A finished load belongs to the environment until delivery or discard.
     private func replaceVideo(in segment: Segment, endpointId: String, with kind: BroadcastPartKind?) {
         if let old = segment.video.removeValue(forKey: endpointId) {
             self.cancel(old)

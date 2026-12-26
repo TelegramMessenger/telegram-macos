@@ -725,7 +725,7 @@ public final class GalleryPageController: PageStripSource {
         magnify.view.setAccessibilityElement(Platform.accessibilityTreeEnabled)
         magnify.view.setAccessibilityLabel(item.accessibilityText)
         magnify.view.setAccessibilityRole(item.accessibilityIsVideo ? .group : .image)
-        magnify.recognition = GalleryRecognition(item)
+        magnify.recognition = GalleryRecognition(item, isProtected: item.entry.isProtected(cachedData: interactions.cachedPeerData()))
         magnify.recognition?.openLink = { [weak self] in self?.interactions.openLink($0) }
         item.magnify.set(magnify.magnifyUpdaterValue |> deliverOnPrepareQueue)
         if hasInited { item.request() }

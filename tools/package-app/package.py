@@ -736,7 +736,7 @@ class App:
             self.resources = self.window = None
             helpers = load(self.script).HELPERS
             self.programs += [PROGRAM(name) for names in helpers.values() for name in names]
-            self.helpers = [tree.parent / package / ".build/release" for package in helpers]
+            self.helpers = [tree / ".build/helpers-build/release"]
             return
         self.window = description["window"]
         self.crates = description["crates"]
@@ -789,7 +789,7 @@ class App:
         with tempfile.TemporaryDirectory() as staged:
             load(self.script).build_helpers(Path(staged), os.cpu_count() or 1)
             for path in Path(staged).iterdir():
-                if path.name in self.programs:
+                if path.name in self.programs or path.suffix.lower() == ".dll":
                     continue
                 if path.is_dir():
                     shutil.copytree(path, output / path.name, dirs_exist_ok=True)

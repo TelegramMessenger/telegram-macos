@@ -2,6 +2,7 @@ import Foundation
 import PlatformServices
 
 struct AccountListCopy {
+    static let maximumLength = 1 << 20
     private let list: URL, copy: URL
 
     init(in folder: URL) {
@@ -9,19 +10,22 @@ struct AccountListCopy {
     }
 
     func restore() -> Bool {
-        guard read(list) == nil, let saved = read(copy) else { return false }
+        let isDamaged = bytes(list).map { state($0) == nil } ?? (PlatformFiles.kind(list) == .missing)
+        guard isDamaged, let saved = bytes(copy).flatMap(state) else { return false }
         return PlatformFiles.save(saved, to: list)
     }
 
     func store() {
-        guard let current = read(list), current != read(copy) else { return }
+        guard let current = bytes(list).flatMap(state), current != bytes(copy) else { return }
         _ = PlatformFiles.save(current, to: copy)
     }
 
-    private func read(_ file: URL) -> [UInt8]? {
-        guard let data = try? Data(contentsOf: file), let state = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let bytes = try? JSONSerialization.data(withJSONObject: withoutLoginKeys(state), options: .sortedKeys) else { return nil }
-        return [UInt8](bytes)
+    private func bytes(_ file: URL) -> [UInt8]? { PlatformFiles.contents(file, maximumLength: Self.maximumLength) }
+
+    private func state(_ bytes: [UInt8]) -> [UInt8]? {
+        guard let state = (try? JSONSerialization.jsonObject(with: Data(bytes))) as? [String: Any],
+              let clean = try? JSONSerialization.data(withJSONObject: withoutLoginKeys(state), options: .sortedKeys) else { return nil }
+        return [UInt8](clean)
     }
 
     private func withoutLoginKeys(_ value: Any) -> Any {

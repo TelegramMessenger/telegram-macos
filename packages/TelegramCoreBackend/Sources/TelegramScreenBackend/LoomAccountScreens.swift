@@ -43,7 +43,6 @@ extension LoomAppDataAccountHooks {
         activeAccounts = context.sharedContext.activeAccountsWithInfo |> map { primary, accounts in accounts.map { ($0.account, $0.peer, $0.account.id == primary) } }
         chatLocation = context.globalPeerHandler.get() |> map { ($0?.peerId, $0?.threadId) }
         savedAvatarName = { LoomPeerAvatars.savedLookName($0, accountPeerId: $0) }
-        isCopyProtected = { $0.isCopyProtected(cachedData: $1) }
         presentStickers = { files, call in if let stickers = call.ownerScreen?.stickerFiles { files.forEach { stickers.register($0) } } }
         stickerFile = { $1.ownerScreen?.stickerFiles.file($0) }
         forumTopics = { chatListViewForLocation(chatListLocation: .forum(peerId: $1), location: .Initial(100, nil), filter: nil, account: $0) |> map { $0.list } }

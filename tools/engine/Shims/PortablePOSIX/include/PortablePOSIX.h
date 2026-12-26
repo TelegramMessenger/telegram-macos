@@ -115,6 +115,7 @@ static const uint8_t POSIX_DT_DIR = 4;
 static const uint8_t POSIX_DT_REG = 8;
 static const uint8_t POSIX_DT_LNK = 10;
 
+int32_t posix_errno(int32_t system_error);
 int32_t posix_open(const char *_Nonnull path, int32_t flags, uint32_t mode);
 int32_t portable_close(int32_t fd) __attribute__((swift_name("posix_close(_:)")));
 intptr_t posix_read(int32_t fd, void *_Nullable data, intptr_t count);

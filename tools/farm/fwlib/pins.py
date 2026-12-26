@@ -9,11 +9,13 @@ import filecmp
 import json
 import os
 import stat
+import time
 from pathlib import Path
 
 from .host import MAIN, PINS, Failure, git, lock, out, remove, run, say
 
 REAL = ("packages/Loom", "tools/agent-harness")
+WAITS = 150
 WALLET = "packages/WalletEngine/Sources/WalletEngineFFI/WalletEngineFFI.swift"
 _clonefile = ctypes.CDLL(None, use_errno=True).clonefile
 _clonefile.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint32]
@@ -50,13 +52,20 @@ def sources(repo, commit):
     """Where every managed path of a tree comes from: {path in the tree: folder or file of the pins}."""
     links = gitlinks(repo, commit)
     plain = {p: PINS / "subs" / f"{p.rsplit('/', 1)[-1]}-{sha[:8]}" for p, sha in links.items() if p not in REAL}
-    for attempt in (1, 2):
+    inside, attempt = bool(os.environ.get("FW_SANDBOX")), 0
+    while True:
         folder, native = fitting_set(repo, commit, links)
         missing = [p for p in plain if p not in native and not plain[p].exists()]
         if folder and not missing:
             break
-        if attempt == 2:
+        attempt += 1
+        if attempt > (WAITS if inside else 1):
             raise Failure(f"no set of pins fits {commit[:10]}; see {PINS}/sets/*/configure.log")
+        if inside:
+            if attempt == 1:
+                say(f"`fw reap` builds the shared libraries for {commit[:10]} outside the sandbox; waiting for them")
+            time.sleep(20)
+            continue
         say(f"building the shared libraries for {commit[:10]} once ({'libraries' if not folder else ', '.join(missing)}); others wait")
         git(MAIN, "fetch", "-q", "--no-recurse-submodules", "origin", check=False)
         done = run(PINS / "refresh-pins.sh", commit, check=False)

@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import Postbox
 import SwiftSignalKit
@@ -11,27 +12,6 @@ final class LoomCommunityReadTests: XCTestCase {
     override func tearDown() {
         try? FileManager.default.removeItem(at: root)
         super.tearDown()
-    }
-
-    private func database() throws -> Postbox {
-        initializeAccountManagement()
-        let key = try XCTUnwrap(ValueBoxEncryptionParameters.Key(data: Data(repeating: 7, count: 32)))
-        let salt = try XCTUnwrap(ValueBoxEncryptionParameters.Salt(data: Data(repeating: 9, count: 16)))
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: key, salt: salt)
-        let ready = expectation(description: "open isolated database")
-        var database: Postbox?
-        let request = (openPostbox(basePath: root.path, seedConfiguration: telegramPostboxSeedConfiguration,
-                                   encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0,
-                                   isMainProcess: true, isTemporary: false, isReadOnly: false, useCopy: false,
-                                   useCaches: true, removeDatabaseOnError: true) |> deliverOnMainQueue).start(next: { result in
-            guard case let .postbox(postbox) = result else { return }
-            database = postbox
-            let media = postbox.mediaBox
-            _ = combineLatest(media.storageBox.all(), media.cacheStorageBox.all()).startStandalone(completed: { ready.fulfill() })
-        })
-        wait(for: [ready], timeout: 10)
-        request.dispose()
-        return try XCTUnwrap(database)
     }
 
     private func save(_ peers: [Peer], in postbox: Postbox) {
@@ -50,7 +30,7 @@ final class LoomCommunityReadTests: XCTestCase {
     }
 
     func testLiveCommunitiesFollowStoredPeersInMembershipOrder() throws {
-        let postbox = try database()
+        let postbox = try OfflineAccount.database(at: root.path)
         let first = community(1, "One")
         let second = community(2, "Two")
         save([first], in: postbox)
@@ -75,18 +55,10 @@ final class LoomCommunityReadTests: XCTestCase {
     }
 
     func testHiddenChannelFollowsOnlyItsCurrentCommunity() throws {
-        let postbox = try database()
+        let postbox = try OfflineAccount.database(at: root.path)
         let first = community(1, "One")
         let second = community(2, "Two")
-        let channel = TelegramChannel(
-            id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3)),
-            accessHash: nil, title: "Channel", username: nil, photo: [], creationDate: 0, version: 1,
-            participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil,
-            adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil,
-            nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil,
-            emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil,
-            sendPaidMessageStars: nil, linkedMonoforumId: nil, linkedCommunityId: first.id
-        )
+        let channel = PickerPeers.channel(3, "Channel", group: true, linkedCommunity: first.id)
         save([first, second, channel], in: postbox)
         let changes = ["initial", "collapse", "relink", "second collapse", "unlink"].map { expectation(description: $0) }
         var values: [Bool] = []
@@ -112,13 +84,9 @@ final class LoomCommunityReadTests: XCTestCase {
     }
 
     func testRecentInlineBotsTrackPeerChangesAndKeepRatingsInListOrder() throws {
-        let postbox = try database()
+        let postbox = try OfflineAccount.database(at: root.path)
         func bot(_ id: Int64, _ name: String) -> TelegramUser {
-            TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)),
-                         accessHash: nil, firstName: name, lastName: nil, username: nil, phone: nil, photo: [],
-                         botInfo: BotUserInfo(flags: [], inlinePlaceholder: "Query"), restrictionInfo: nil, flags: [],
-                         emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil,
-                         profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+            PickerPeers.user(id, name, bot: [], inlinePlaceholder: "Query")
         }
         func entry(_ user: TelegramUser, _ rating: Double) throws -> OrderedItemListEntry {
             OrderedItemListEntry(id: RecentPeerItemId(user.id).rawValue, contents: try XCTUnwrap(CodableEntry(RecentPeerItem(rating: rating))))

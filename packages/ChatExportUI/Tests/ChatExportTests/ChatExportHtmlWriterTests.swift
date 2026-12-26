@@ -54,10 +54,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
     func testReplyLinkOpensThePageOfTheTargetMessage() throws {
         let directory = try makeDirectory()
         let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat", messagesPerPage: 2)
-        var message = ExportMessageModel(
-            id: 2, timestamp: 1_700_000_000, authorId: nil, authorName: "A", colorIndex: 0, initials: "A", textHtml: "",
-            forwardedFrom: nil, replyToId: 1, viaBot: nil, editedSuffix: nil, media: [], reactions: [], signature: nil
-        )
+        var message = ExportMessageModel(id: 2, timestamp: 1_700_000_000, authorName: "A", initials: "A", replyToId: 1)
         try writer.begin()
         try writer.appendService(id: 1, html: "Service", timestamp: message.timestamp)
         try writer.appendMessage(message)
@@ -73,10 +70,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
     func testEveryPageShowsTheDateOfItsFirstMessage() throws {
         let directory = try makeDirectory()
         let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat", messagesPerPage: 2, locale: Locale(identifier: "en_US"))
-        var message = ExportMessageModel(
-            id: 1, timestamp: 1_700_000_000, authorId: nil, authorName: "A", colorIndex: 0, initials: "A", textHtml: "",
-            forwardedFrom: nil, replyToId: nil, viaBot: nil, editedSuffix: nil, media: [], reactions: [], signature: nil
-        )
+        var message = ExportMessageModel(id: 1, timestamp: 1_700_000_000, authorName: "A", initials: "A")
         try writer.begin()
         for id in 1 ... 5 {
             message.id = Int32(id)
@@ -99,10 +93,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
             let directory = try makeDirectory()
             let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat", locale: Locale(identifier: identifier))
             try writer.begin()
-            try writer.appendMessage(ExportMessageModel(
-                id: 1, timestamp: 1_700_000_000, authorId: nil, authorName: "A", colorIndex: 0, initials: "A", textHtml: "",
-                forwardedFrom: nil, replyToId: nil, viaBot: nil, editedSuffix: nil, media: [], reactions: [], signature: nil
-            ))
+            try writer.appendMessage(ExportMessageModel(id: 1, timestamp: 1_700_000_000, authorName: "A", initials: "A"))
             let page = try String(contentsOf: writer.finish(), encoding: .utf8)
             let day = Calendar(identifier: .gregorian).component(.day, from: Date(timeIntervalSince1970: 1_700_000_000))
 
@@ -114,17 +105,12 @@ final class ChatExportHtmlWriterTests: XCTestCase {
     func testAnimatedStickersShowTheirPreviewImage() throws {
         let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Chat")
         try writer.begin()
-        try writer.appendMessage(ExportMessageModel(
-            id: 1, timestamp: 1_700_000_000, authorId: nil, authorName: "A", colorIndex: 0, initials: "A", textHtml: "",
-            forwardedFrom: nil, replyToId: nil, viaBot: nil, editedSuffix: nil,
-            media: [
-                .sticker(src: "stickers/a.tgs", thumb: "thumbs/a.jpg", width: 512, height: 512, emoji: nil),
-                .sticker(src: "stickers/b.webm", thumb: "thumbs/b.jpg", width: 512, height: 512, emoji: nil),
-                .sticker(src: "stickers/c.webp", thumb: "thumbs/c.jpg", width: 512, height: 512, emoji: nil),
-                .sticker(src: "stickers/d.tgs", thumb: nil, width: 512, height: 512, emoji: nil),
-            ],
-            reactions: [], signature: nil
-        ))
+        try writer.appendMessage(ExportMessageModel(id: 1, timestamp: 1_700_000_000, authorName: "A", initials: "A", media: [
+            .sticker(src: "stickers/a.tgs", thumb: "thumbs/a.jpg", width: 512, height: 512, emoji: nil),
+            .sticker(src: "stickers/b.webm", thumb: "thumbs/b.jpg", width: 512, height: 512, emoji: nil),
+            .sticker(src: "stickers/c.webp", thumb: "thumbs/c.jpg", width: 512, height: 512, emoji: nil),
+            .sticker(src: "stickers/d.tgs", thumb: nil, width: 512, height: 512, emoji: nil),
+        ]))
         let page = try String(contentsOf: writer.finish(), encoding: .utf8)
 
         XCTAssertTrue(page.contains("<a class=\"sticker_file_wrap clearfix pull_left\" href=\"stickers/a.tgs\"><img class=\"sticker\" src=\"thumbs/a.jpg\""))
@@ -239,17 +225,12 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         let directory = try makeDirectory()
         let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat")
         try writer.begin()
-        try writer.appendMessage(ExportMessageModel(
-            id: 1, timestamp: 0, authorId: nil, authorName: "A", colorIndex: 0, initials: "A", textHtml: "",
-            forwardedFrom: nil, replyToId: nil, viaBot: nil, editedSuffix: nil,
-            media: [
-                .file(src: "files/1_Invoice #12%20 #️⃣.pdf", thumb: nil, title: "File", status: ""),
-                .video(thumb: "thumbs/thumb.jpg", src: "video_files/1_#.mp4", duration: nil, width: nil, height: nil),
-                .sticker(src: "stickers/1_#.webp", thumb: nil, width: nil, height: nil, emoji: nil),
-                .location(latitude: 1, longitude: 2, title: "Place", address: nil),
-            ],
-            reactions: [], signature: nil
-        ))
+        try writer.appendMessage(ExportMessageModel(id: 1, timestamp: 0, authorName: "A", initials: "A", media: [
+            .file(src: "files/1_Invoice #12%20 #️⃣.pdf", thumb: nil, title: "File", status: ""),
+            .video(thumb: "thumbs/thumb.jpg", src: "video_files/1_#.mp4", duration: nil, width: nil, height: nil),
+            .sticker(src: "stickers/1_#.webp", thumb: nil, width: nil, height: nil, emoji: nil),
+            .location(latitude: 1, longitude: 2, title: "Place", address: nil),
+        ]))
         let page = try String(contentsOf: writer.finish(), encoding: .utf8)
         XCTAssertTrue(page.contains("href=\"files/1_Invoice %2312%2520 %23\u{fe0f}\u{20e3}.pdf\""))
         XCTAssertTrue(page.contains("href=\"video_files/1_%23.mp4\""))
@@ -410,11 +391,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
             let replyTo = MessageId(peerId: target, namespace: Namespaces.Message.Cloud, id: 20)
             let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Chat")
             try writer.begin()
-            try writer.appendMessage(ExportMessageModel(
-                id: 21, timestamp: 1_700_000_000, authorId: nil, authorName: "A", colorIndex: 0, initials: "A", textHtml: "Reply",
-                forwardedFrom: nil, replyToId: replyTo.id, replyToPeerId: chatExportReplyPeerId(replyTo, in: chat),
-                viaBot: nil, editedSuffix: nil, media: [], reactions: [], signature: nil
-            ))
+            try writer.appendMessage(ExportMessageModel(id: 21, timestamp: 1_700_000_000, authorName: "A", initials: "A", textHtml: "Reply", replyToId: replyTo.id, replyToPeerId: chatExportReplyPeerId(replyTo, in: chat)))
             let html = try String(contentsOf: writer.finish(), encoding: .utf8)
             XCTAssertEqual(html.contains("GoToMessage(20)"), target == chat)
             XCTAssertEqual(html.contains("In reply to a message in another chat"), target == other)
@@ -452,10 +429,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Chat")
         try writer.begin()
         for (index, via) in [nil, viaBot].enumerated() {
-            try writer.appendMessage(ExportMessageModel(
-                id: Int32(index + 1), timestamp: 1_700_000_000, authorId: PeerId(1), authorName: "A", colorIndex: 0, initials: "A", textHtml: "Text",
-                forwardedFrom: nil, replyToId: nil, viaBot: via, editedSuffix: nil, media: [], reactions: [], signature: nil
-            ))
+            try writer.appendMessage(ExportMessageModel(id: Int32(index + 1), timestamp: 1_700_000_000, authorId: PeerId(1), authorName: "A", initials: "A", textHtml: "Text", viaBot: via))
         }
         let html = try String(contentsOf: writer.finish(), encoding: .utf8)
         XCTAssertTrue(html.contains("via @gif"))
@@ -464,10 +438,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
     private func exportedPage(textHtml: String, media: [ExportMediaRender] = []) throws -> Data {
         let writer = ChatExportHtmlWriter(baseURL: try makeDirectory(), chatName: "Чат")
         try writer.begin()
-        try writer.appendMessage(ExportMessageModel(
-            id: 1, timestamp: 1_700_000_000, authorId: nil, authorName: "A", colorIndex: 0, initials: "A", textHtml: textHtml,
-            forwardedFrom: nil, replyToId: nil, viaBot: nil, editedSuffix: nil, media: media, reactions: [], signature: nil
-        ))
+        try writer.appendMessage(ExportMessageModel(id: 1, timestamp: 1_700_000_000, authorName: "A", initials: "A", textHtml: textHtml, media: media))
         return try Data(contentsOf: writer.finish())
     }
 

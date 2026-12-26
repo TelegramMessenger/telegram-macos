@@ -51,11 +51,25 @@ static int fail(DWORD error) {
         case ERROR_DIRECTORY:
             errno = ENOTDIR;
             break;
+        case ERROR_NOT_ENOUGH_MEMORY:
+        case ERROR_OUTOFMEMORY:
+        case ERROR_NO_SYSTEM_RESOURCES:
+        case ERROR_COMMITMENT_LIMIT:
+            errno = ENOMEM;
+            break;
         default:
             errno = EIO;
             break;
     }
     return -1;
+}
+
+int32_t posix_errno(int32_t system_error) {
+    if (system_error == 0) {
+        return 0;
+    }
+    fail((DWORD)system_error);
+    return errno;
 }
 
 static wchar_t *widen(const char *path) {

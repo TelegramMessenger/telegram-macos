@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import Postbox
 
 struct ChatPhotoBatchWriter {
@@ -38,11 +39,10 @@ struct ChatPhotoBatchWriter {
                     }
                     let destination = directory.appendingPathComponent(candidate)
                     do {
-                        try manager.moveItem(at: staging.appendingPathComponent("\(index)"), to: destination)
+                        try Platform.current.regularFiles.moveFile(staging.appendingPathComponent("\(index)").path, toUnused: destination.path)
                         saved.append(destination)
                         break
-                    } catch let error as CocoaError where error.code == .fileWriteFileExists ||
-                              (error.code == .fileWriteUnknown && manager.fileExists(atPath: destination.path)) {
+                    } catch let error as CocoaError where error.code == .fileWriteFileExists {
                         suffix += 1
                     }
                 }

@@ -1,3 +1,4 @@
+import AccountTestSupport
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -19,19 +20,11 @@ final class NotificationPresentationTests: XCTestCase {
     }
 
     private func readFromTestPostbox<Value>(_ read: @escaping (Transaction) -> Value) throws -> Value {
-        initializeAccountManagement()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) } }
-        let key = try XCTUnwrap(ValueBoxEncryptionParameters.Key(data: Data(repeating: 7, count: 32)))
-        let salt = try XCTUnwrap(ValueBoxEncryptionParameters.Salt(data: Data(repeating: 9, count: 16)))
-        let opened = openPostbox(basePath: root.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: .init(forceEncryptionIfNoSet: false, key: key, salt: salt), timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
-        let result = opened |> mapToSignal { opened -> Signal<Value, NoError> in
-            guard case let .postbox(postbox) = opened else { return .complete() }
-            return postbox.transaction { read($0) } |> mapToSignal { value in postbox.mediaBox.cacheStorageBox.all() |> map { _ in withExtendedLifetime(postbox) { value } } }
-        }
-        let done = expectation(description: "Read the database")
+        let done = expectation(description: "Read the database"), postbox = try OfflineAccount.database(at: root.path)
         var value: Value?
-        let request = (result |> take(1) |> deliverOnMainQueue).start(next: { value = $0; done.fulfill() })
+        let request = (postbox.transaction(read) |> deliverOnMainQueue).start(next: { value = $0; done.fulfill() })
         defer { request.dispose() }
         wait(for: [done], timeout: 20)
         return try XCTUnwrap(value)

@@ -5,7 +5,6 @@ $(SRCROOT)/skins/desktop-base/components/AlertMessage.loom
 $(SRCROOT)/skins/desktop-base/components/AlertOptions.loom
 $(SRCROOT)/skins/desktop-base/components/AvatarBackdrop.loom
 $(SRCROOT)/skins/desktop-base/components/AvatarBackground.loom
-$(SRCROOT)/skins/desktop-base/components/BubbleCard.loom
 $(SRCROOT)/skins/desktop-base/components/Button.loom
 $(SRCROOT)/skins/desktop-base/components/ChatInputNewsContent.loom
 $(SRCROOT)/skins/desktop-base/components/CollectibleCanvas.loom

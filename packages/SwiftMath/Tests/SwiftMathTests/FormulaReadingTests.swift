@@ -146,6 +146,10 @@ final class FormulaReadingTests: XCTestCase {
 
     func testTextAroundARelationKeepsItsSpaces() throws {
         let relation = try gaps("2=3", around: "="), binary = try gaps("2+3", around: "+")
+        XCTAssertEqual(relation, [5.56, 5.56])
+        XCTAssertEqual(binary, [4.44, 4.44])
+        XCTAssertEqual(try gaps("2=^13", around: "=").first, 0)
+        XCTAssertEqual(try XCTUnwrap(texts(#"2\\3"#).last).x, 21.111, accuracy: 0.001)
         XCTAssertEqual(try gaps("2\\overset{1}{=}3", around: "="), relation)
         XCTAssertEqual(try gaps("2\\underset{1}{=}3", around: "="), relation)
         XCTAssertEqual(try gaps("2\\xrightarrow{1}3", around: "\u{27F6}"), relation)

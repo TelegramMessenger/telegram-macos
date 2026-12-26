@@ -3,11 +3,14 @@ import TelegramCore
 import SwiftSignalKit
 import Postbox
 import HostedRows
+import InputDataUI
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import Localization
 import LoomCore
+import LoomUI
+import PlatformServices
 import PeerInfoRules
 
 protocol PeerInfoState {}
@@ -133,6 +136,7 @@ struct PeerInfoPlacement: Equatable {
     let id: Int
     let order: Int
     let action: PeerInfoEditActionKind?
+    var key = ""
     var role: LoomRecord = [:]
     var input: LoomRecord? = nil
     var noteEntities: [MessageTextEntity] = []
@@ -164,35 +168,87 @@ extension PeerInfoPlannedRow {
     }
     var editorTitle: String { placement.role["title"]?.asString ?? "" }
 
-    func editorAction(_ size: NSSize, _ action: @escaping () -> Void, type: PeerInfoInteractedType? = nil) -> PeerInfoActionRowItem {
-        let role = placement.role
-        let destructive = role["destructive"] == .bool(true)
+    func actionItem<C: AccountContextProtocol>(_ size: NSSize, _ arguments: PeerInfoArguments<C>, role custom: LoomRecord? = nil, type: PeerInfoInteractedType? = nil,
+                                               avatarPeer: Peer? = nil, palette: PeerInfoRowTheme? = nil, menuItems: (() -> [ContextMenuItem])? = nil, action customAction: (() -> Void)? = nil) -> PeerInfoActionRowItem {
+        let role = custom ?? placement.role, key = placement.key
+        let action = customAction ?? { arguments.perform(key, role) }
+        let tone = role["tone"]?.asString
         let accessory: PeerInfoInteractedType
         if let type { accessory = type }
+        else if role["loading"] == .bool(true) { accessory = .loading }
+        else if case let .bool(on)? = role["on"] { accessory = .switchable(on) }
+        else if case let .bool(on)? = role["selected"] { accessory = .selectable(on) }
         else if let value = role["context"]?.asString { accessory = .context(value) }
         else if let count = role["badge"]?.asString { accessory = .badge(count, theme.colors.redUI) }
         else if let detail = role["detail"]?.asString { accessory = .nextContext(detail) }
-        else { accessory = destructive ? .none : .next }
-        return PeerInfoActionRowItem(size, stableId: stableId.hashValue, name: editorTitle, nameColor: destructive ? theme.colors.redUI : theme.colors.text,
-                                     type: accessory, viewType: viewType, action: action, boostLevelBadge: role["boost"]?.asInt)
+        else if let amount = role["amount"]?.asString { accessory = .balance([.init(currency: key == "ton" ? .ton : .stars, text: amount)]) }
+        else if let count = role["count"] { accessory = .nextCount(count.asInt.map(Int32.init)) }
+        else { accessory = tone != nil || role["plain"] == .bool(true) ? .none : .next }
+        let color = switch tone {
+        case "accent"?: palette?.accentColor ?? theme.colors.accent
+        case "destructive"?: palette?.redColor ?? theme.colors.redUI
+        default: theme.colors.text
+        }
+        return PeerInfoActionRowItem(size, stableId: stableId.hashValue, name: role["title"]?.asString ?? "", avatarPeer: avatarPeer, provider: role["connection"] == nil ? nil : role,
+                                     icon: role["icon"]?.asString.flatMap(peerInfoRowIcon), nameColor: color, type: accessory, viewType: viewType, action: action,
+                                     enabled: role["enabled"] != .bool(false), disabledAction: role["enabled"] == nil ? nil : action, menuItems: menuItems,
+                                     customTheme: palette, boostLevelBadge: role["boost"]?.asInt)
     }
 
-    static func entries(_ plan: LoomRecord, noteEntities: [MessageTextEntity] = [], content: (String) -> Content?) -> [PeerInfoEntry] {
+    func footerItem(_ size: NSSize, color: PlatformColor = theme.colors.listGrayText, link: ((String) -> Void)? = nil) -> PeerInfoEditFooterItem {
+        PeerInfoEditFooterItem(size, stableId: stableId.hashValue, kind: placement.role["footer"]?.asString.flatMap(PeerInfoEditFooterItem.Kind.init) ?? .aboutFooter,
+                               text: editorTitle, viewType: viewType, textColor: color, linkAction: link)
+    }
+
+    func warningItem<C: AccountContextProtocol>(_ size: NSSize, _ arguments: PeerInfoArguments<C>) -> TextAndLabelItem {
+        let role = placement.role
+        return TextAndLabelItem(size, stableId: stableId.hashValue, label: editorTitle, copyMenuText: role["copy"]?.asString ?? "", labelColor: theme.colors.redUI,
+                                text: role["text"]?.asString ?? "", context: arguments.context, viewType: viewType, profileStyle: true, detectLinks: false)
+    }
+
+    func aboutItem<C: AccountContextProtocol>(_ size: NSSize, _ arguments: PeerInfoArguments<C>, text: String, searchesHere: Bool = true, onlyInApp: Bool = false,
+                                              launchApp: (() -> Void)? = nil, launchAppTitle: String? = nil) -> TextAndLabelItem {
+        TextAndLabelItem(size, stableId: stableId.hashValue, label: editorTitle, copyMenuText: placement.role["copy"]?.asString ?? "", text: text, context: arguments.context,
+                         viewType: viewType, profileStyle: true, detectLinks: true, onlyInApp: onlyInApp, openInfo: { [weak arguments] peerId, toChat, postId, _ in
+            arguments?.openPeer(peerId, toChat: toChat, postId: postId)
+        }, hashtag: { [weak arguments] hashtag in
+            arguments?.context.bindings.globalSearch(hashtag, searchesHere ? arguments?.peerId : nil, nil)
+        }, launchApp: launchApp, launchAppTitle: launchAppTitle, canTranslate: true)
+    }
+
+    func mediaItem<C: AccountContextProtocol>(_ size: NSSize, _ arguments: PeerInfoArguments<C>, _ media: PeerInfoEntryMedia) -> PeerMediaBlockRowItem {
+        let item = PeerMediaBlockRowItem(size, stableId: stableId.hashValue, controller: media.controller.controller, isVisible: media.isVisible, viewType: viewType)
+        item.directory = media.directory
+        item.previews = media.previews
+        item.openDirectory = { [weak arguments, weak item] id in
+            guard let arguments, let profile = item?.controller as? PeerMediaLoomProfileBlock<C>,
+                  let raw = Int32(exactly: id) else { return }
+            profile.library.openDirectory(raw) { page in
+                if arguments.sidebar, let pane = arguments.getController?()?.page?.navigationController {
+                    page.set("sidePanel", .bool(true))
+                    pane.push(page)
+                } else { arguments.pushViewController(page) }
+            }
+        }
+        return item
+    }
+
+    static func entries(_ plan: LoomRecord, noteEntities: [MessageTextEntity] = [], content: (String, LoomRecord) -> Content?) -> [PeerInfoEntry] {
         let roles = PeerInfoHeaderInk.record(plan["roles"])
         let inputs: LoomRecord = if case let .record(values)? = plan["inputs"] { values } else { [:] }
         var result: [PeerInfoEntry] = []
         for value in plan["blocks"]?.asList ?? [] {
             guard case let .record(block) = value else { continue }
             let rows = (block["rows"]?.asList ?? []).compactMap { cell -> Self? in
-                guard case let .record(data) = cell, let key = data["key"]?.asString, let content = content(key),
+                guard case let .record(data) = cell, let key = data["key"]?.asString, case let own = PeerInfoHeaderInk.record(data["role"]).merging(PeerInfoHeaderInk.record(roles[key])), let content = content(key, own),
                       let section = data["section"]?.asInt, let id = data["id"]?.asInt, let order = data["order"]?.asInt,
                       let position = data["position"]?.asString.flatMap({ PeerInfoViewType.positions[$0] }) else { return nil }
                 let action = data["action"]?.asString.flatMap(PeerInfoEditActionKind.init(rawValue:))
                 let input: LoomRecord? = if case let .record(value)? = inputs[key] { value } else { nil }
-                var role = PeerInfoHeaderInk.record(roles[key])
+                var role = own
                 if action == .row { role["editor"] = .string(key) }
                 if let height = data["editorHeight"] { role["height"] = height }
-                let placement = PeerInfoPlacement(section: section, position: position, id: id, order: order, action: action,
+                let placement = PeerInfoPlacement(section: section, position: position, id: id, order: order, action: action, key: key,
                                                   role: role, input: input, noteEntities: input?["id"] == .string("note") ? noteEntities : [])
                 return Self(placement: placement, content: content)
             }
@@ -212,38 +268,22 @@ func peerInfoProfileUsernames(_ peer: Peer) -> [UserInfoAddress] {
     return [.init(username: address)]
 }
 
-enum PeerInfoSharedRows {
-    static func scam<Context: AccountContextProtocol>(_ size: NSSize, stableId: Int, title: String, text: String, viewType: PeerInfoViewType, context: Context) -> TextAndLabelItem {
-        TextAndLabelItem(size, stableId: stableId, label: title, copyMenuText: L.text.copy, labelColor: theme.colors.redUI, text: text, context: context, viewType: viewType, profileStyle: true, detectLinks: false)
-    }
-
-    static func about<Context: AccountContextProtocol>(_ size: NSSize, stableId: Int, label: String, text: String, viewType: PeerInfoViewType, arguments: PeerInfoArguments<Context>, launchApp: (() -> Void)? = nil, launchAppTitle: String? = nil) -> TextAndLabelItem {
-        TextAndLabelItem(size, stableId: stableId, label: label, copyMenuText: L.text.copyLabelAbout, text: text, context: arguments.context, viewType: viewType, profileStyle: true, detectLinks: true, openInfo: { [weak arguments] peerId, toChat, postId, _ in
-            arguments?.openPeer(peerId, toChat: toChat, postId: postId)
-        }, hashtag: { hashtag in
-            arguments.context.bindings.globalSearch(hashtag, arguments.peerId, nil)
-        }, launchApp: launchApp, launchAppTitle: launchAppTitle, canTranslate: true)
-    }
-
-    static func balance<Context: AccountContextProtocol>(_ size: NSSize, stableId: Int, ton: String?, stars: String?, canSeeTon: Bool, canSeeStars: Bool, viewType: PeerInfoViewType, arguments: PeerInfoArguments<Context>, customTheme: PeerInfoRowTheme?) -> PeerInfoActionRowItem {
-        PeerInfoActionRowItem(size, stableId: stableId, name: L.peerInfo.botEditBalance, icon: theme.icons[.peerInfoBalance], type: .balance(PeerInfoBalancePart.managed(ton: ton, stars: stars)), viewType: viewType, action: { arguments.openStats(canSeeTon: canSeeTon, canSeeStars: canSeeStars) }, customTheme: customTheme)
-    }
-
-    static func media<Context: AccountContextProtocol>(_ size: NSSize, stableId: Int, media: PeerInfoEntryMedia, viewType: PeerInfoViewType, arguments: PeerInfoArguments<Context>) -> PeerMediaBlockRowItem {
-        let item = PeerMediaBlockRowItem(size, stableId: stableId, controller: media.controller.controller, isVisible: media.isVisible, viewType: viewType)
-        item.directory = media.directory
-        item.previews = media.previews
-        item.openDirectory = { [weak arguments, weak item] id in
-            guard let arguments, let profile = item?.controller as? PeerMediaLoomProfileBlock<Context>,
-                  let raw = Int32(exactly: id) else { return }
-            profile.library.openDirectory(raw) { page in
-                if arguments.sidebar, let pane = arguments.getController?()?.page?.navigationController {
-                    page.set("sidePanel", .bool(true))
-                    pane.push(page)
-                } else { arguments.pushViewController(page) }
-            }
-        }
-        return item
+private func peerInfoRowIcon(_ name: String) -> LoomPixelImage? {
+    switch name {
+    case "members": theme.icons[.peerInfoMembers]
+    case "admins": theme.icons[.peerInfoAdmins]
+    case "recent": theme.icons[.peerInfoRecentActions]
+    case "removed": theme.icons[.profile_removed]
+    case "stats": theme.icons[.profile_channel_stats]
+    case "balance": theme.icons[.peerInfoBalance]
+    case "stars": theme.icons[.peerInfoStarsBalance]
+    case "ton": theme.icons[.peerInfoTonBalance]
+    case "provider": theme.icons[.chat_filter_add]
+    case "addTo": TelegramVectorIcons.named("Icon_Community_AddTo")?.precomposed(theme.colors.accent, flipVertical: true)
+    case "affiliate": TelegramThemeHooks.shared.image(.iconBotAffiliate).precomposed(flipVertical: true)
+    case "emojiStatus": TelegramThemeHooks.shared.image(.iconPeerInfoBotStatus).precomposed(flipVertical: true)
+    case "geo": TelegramThemeHooks.shared.image(.iconPeerInfoBotLocation).precomposed(flipVertical: true)
+    default: nil
     }
 }
 

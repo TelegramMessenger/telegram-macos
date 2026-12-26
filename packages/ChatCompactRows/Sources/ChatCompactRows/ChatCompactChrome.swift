@@ -175,13 +175,13 @@ public enum ChatCompactChrome {
         isThreadRoot(message, interaction: interaction) ? message.peers[message.id.peerId] : nil
     }
 
-    static func neighbors(_ message: Message, interaction: ChatInteraction, itemType: ChatItemType) -> MessageBubbleImageNeighbors {
-        let header = itemType.compactHeader
-        return neighbors(message, interaction: interaction, mergedAbove: header.style == .short, mergedBelow: !header.full, side: false)
+    public static func neighbors(_ message: Message, interaction: ChatInteraction, itemType: ChatItemType, keyboard: Bool = false) -> MessageBubbleImageNeighbors {
+        isThreadRoot(message, interaction: interaction) ? .extracted : neighbors(itemType: itemType, keyboard: keyboard)
     }
 
-    public static func neighbors(_ message: Message, interaction: ChatInteraction, mergedAbove: Bool, mergedBelow: Bool, side: Bool) -> MessageBubbleImageNeighbors {
-        isThreadRoot(message, interaction: interaction) ? .extracted : ChatHistoryMetrics.bubbleNeighbors(mergedAbove: mergedAbove, mergedBelow: mergedBelow, side: side)
+    public static func neighbors(itemType: ChatItemType, keyboard: Bool = false) -> MessageBubbleImageNeighbors {
+        let header = itemType.compactHeader
+        return ChatHistoryMetrics.bubbleNeighbors(mergedAbove: header.style == .short, mergedBelow: !header.full || keyboard, side: keyboard)
     }
 
     public static func hasTopicLink(_ message: Message, renderType: ChatItemRenderType, itemType: ChatItemType, interaction: ChatInteraction) -> Bool {

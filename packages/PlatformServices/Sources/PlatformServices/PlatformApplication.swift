@@ -128,6 +128,7 @@ public protocol PlatformApplication: PlatformAppearanceSource {
     func activateCooperatively()
     func hide()
     func terminate()
+    var restartArguments: [String] { get set }
     func relaunchAfterExit() throws
     var deviceModelName: String { get }
     var dockBadgeLabel: String? { get set }

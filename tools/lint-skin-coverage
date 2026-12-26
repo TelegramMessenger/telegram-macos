@@ -6,11 +6,13 @@ import os
 import posixpath
 import re
 import runpy
-import subprocess
 import sys
 import time
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from lint_common import CountBaseline, MISSING, git_paths as list_git_paths, grown_totals, load_json, lowered_counts, package_of, plural
 
 BASELINE = "tools/lint-skin-coverage.baseline.json"
 WAVES = "tools/lint-skin-coverage.waves.json"
@@ -630,13 +632,8 @@ def classify_modifier(name):
 
 
 def git_paths(root):
-    command = ["git", "-C", root, "-c", "core.quotePath=false", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--",
-               "packages/*.loom"]
-    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if result.returncode != 0:
-        raise RuntimeError("git ls-files failed: " + result.stderr.decode("utf-8", "replace").strip())
-    paths = sorted({p for p in result.stdout.decode("utf-8", "replace").split("\0") if p})
-    return [p for p in paths if CORE.match(p) and not p.endswith(SKIPPED) and os.path.isfile(os.path.join(root, p))]
+    return [p for p in list_git_paths(root, "packages/*.loom")
+            if CORE.match(p) and not p.endswith(SKIPPED) and os.path.isfile(os.path.join(root, p))]
 
 
 def read(root, path):
@@ -887,71 +884,18 @@ def done_violations(waves, owner, uses):
     return [use for use in uses if owner.get(use["path"]) in done]
 
 
-def counts_of(uses):
-    files = {}
-    for use in uses:
-        found = files.setdefault(use["path"], {})
-        found[use["kind"]] = found.get(use["kind"], 0) + 1
-    return {path: dict(sorted(found.items())) for path, found in sorted(files.items())}
-
-
-def kind_totals(files):
-    totals = {kind: 0 for kind in KINDS}
-    for found in files.values():
-        for kind, count in found.items():
-            totals[kind] = totals.get(kind, 0) + count
-    return totals
+baseline = CountBaseline(BASELINE, "kind", KINDS)
+counts_of = baseline.counts
+kind_totals = baseline.totals
+write_baseline = baseline.write
+evaluate = baseline.evaluate
 
 
 def load_baseline(root):
-    try:
-        with open(os.path.join(root, BASELINE), encoding="utf-8") as handle:
-            data = json.load(handle)
-    except FileNotFoundError:
+    data = load_json(os.path.join(root, BASELINE), MISSING)
+    if data is MISSING:
         return None
-    files = data.get("files") if isinstance(data, dict) else None
-    if not isinstance(files, dict) or not all(isinstance(v, dict) and all(isinstance(n, int) for n in v.values()) for v in files.values()):
-        raise ValueError(f"{BASELINE}: \"files\" must map a path to {{kind: count}}")
-    unknown = sorted({kind for found in files.values() for kind in found} - set(KINDS))
-    if unknown:
-        raise ValueError(f"{BASELINE}: unknown kinds {', '.join(unknown)}")
-    totals = kind_totals(files)
-    if data.get("total") != sum(totals.values()) or data.get("kinds") != totals:
-        raise ValueError(f"{BASELINE}: \"total\" and \"kinds\" don't add up to \"files\"; change it only with --update-baseline")
-    return files
-
-
-def write_baseline(root, files):
-    files = {path: {kind: n for kind, n in sorted(found.items()) if n > 0} for path, found in sorted(files.items())}
-    files = {path: found for path, found in files.items() if found}
-    totals = kind_totals(files)
-    lines = ["{", f"  \"total\": {sum(totals.values())},", "  \"kinds\": {"]
-    for index, kind in enumerate(KINDS):
-        lines.append(f"    {json.dumps(kind)}: {totals[kind]}{',' if index + 1 < len(KINDS) else ''}")
-    lines.append("  },")
-    lines.append("  \"files\": {")
-    paths = list(files)
-    for index, path in enumerate(paths):
-        lines.append(f"    {json.dumps(path)}: {json.dumps(files[path])}{',' if index + 1 < len(paths) else ''}")
-    lines.append("  }")
-    lines.append("}")
-    with open(os.path.join(root, BASELINE), "w", encoding="utf-8") as handle:
-        handle.write("\n".join(lines) + "\n")
-
-
-def evaluate(uses, ceilings):
-    current = counts_of(uses)
-    new = []
-    for path, found in current.items():
-        for kind, count in found.items():
-            ceiling = ceilings.get(path, {}).get(kind, 0)
-            if count > ceiling:
-                new.append({"path": path, "kind": kind, "uses": count, "ceiling": ceiling})
-    fixed = 0
-    for path, found in ceilings.items():
-        for kind, ceiling in found.items():
-            fixed += max(0, ceiling - current.get(path, {}).get(kind, 0))
-    return current, new, fixed
+    return baseline.validate(data if isinstance(data, dict) else {})
 
 
 def update(root, current, ceilings, accept_new):
@@ -959,17 +903,11 @@ def update(root, current, ceilings, accept_new):
         write_baseline(root, current)
         return None
     if not accept_new:
-        kept = {}
-        for path, found in ceilings.items():
-            for kind, ceiling in found.items():
-                count = min(ceiling, current.get(path, {}).get(kind, 0))
-                if count:
-                    kept.setdefault(path, {})[kind] = count
-        write_baseline(root, kept)
+        write_baseline(root, lowered_counts(current, ceilings))
         return None
     before = kind_totals(ceilings)
     after = kind_totals(current)
-    grown = [f"{kind} {before.get(kind, 0)} -> {after[kind]}" for kind in KINDS if after[kind] > before.get(kind, 0)]
+    grown = grown_totals(KINDS, before, after)
     if grown:
         return ("--accept-new records moved uses (a renamed or split screen) only; these totals would grow: " + ", ".join(grown)
                 + ". Growth the owner approved is recorded with --accept-growth")
@@ -978,9 +916,9 @@ def update(root, current, ceilings, accept_new):
 
 
 def accept_growth(root, uses, ceilings):
-    _, raised, _ = evaluate(uses, ceilings or {})
+    current, raised, _ = evaluate(uses, ceilings or {})
     before = kind_totals(ceilings or {})
-    write_baseline(root, counts_of(uses))
+    write_baseline(root, current)
     return raised, before
 
 
@@ -988,13 +926,9 @@ def print_raised(raised, before, after):
     print(f"--accept-growth raised {plural(len(raised), 'ceiling')} in {BASELINE} (owner-approved growth):")
     for entry in raised:
         print(f"  {entry['path']}: {entry['kind']} {entry['ceiling']} -> {entry['uses']}")
-    grown = [f"{kind} {before.get(kind, 0)} -> {after[kind]}" for kind in KINDS if after[kind] > before.get(kind, 0)]
+    grown = grown_totals(KINDS, before, after)
     if grown:
         print("  totals: " + ", ".join(grown))
-
-
-def package_of(path):
-    return path.split("/")[1]
 
 
 def component_usage(result):
@@ -1041,10 +975,6 @@ def inventory(result):
         "raw_names": dict(sorted(raw_names.items(), key=lambda item: -item[1])),
         "per_document": per_document,
     }
-
-
-def plural(count, word):
-    return f"{count} {word}" if count == 1 else f"{count} {word}s"
 
 
 def summary_line(totals, limits, documents, files):
@@ -1162,7 +1092,6 @@ def main(argv):
         return 1
     result["waves"], owner = wave_table(waves, result["documents"], result["uses"])
     result["done_violations"] = done_violations(waves, owner, result["uses"])
-    current = counts_of(result["uses"])
     raised = None
     if args.accept_growth:
         raised, before = accept_growth(root, result["uses"], ceilings)
@@ -1170,7 +1099,7 @@ def main(argv):
         if not args.json:
             print_raised(raised, before, kind_totals(ceilings))
     elif args.update_baseline:
-        refusal = update(root, current, ceilings, args.accept_new)
+        refusal = update(root, counts_of(result["uses"]), ceilings, args.accept_new)
         if refusal:
             print(f"error: {refusal}")
             return 1

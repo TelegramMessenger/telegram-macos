@@ -1,5 +1,6 @@
 import ChatModeTypes; import PlatformServices
 import AppAnalytics
+import FeatureNavigation
 import OnDeviceSpeech
 import Foundation
 import InAppSettings
@@ -71,23 +72,6 @@ private final class GroupCallImageSource: LoomImageSource {
         guard let context, let fileID = Int64(id) else { return fallback?.inlineMedia(id, size: size, tint: tint) }
         let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileID, file: reactionFiles[fileID], emoji: ""), size: size, playPolicy: .onceEnd, textColor: PlatformColor(tint))
         return LoomAnimatedEmoji(sticker, respectsLiteMode: false)
-    }
-}
-
-private final class GroupCallOverlaySticker: LoomOverlayEffect, LoomNativeContentProvider {
-    private let sticker: InlineStickerItemLayer
-    private let playsOnce: Bool
-    var nativeContent: LoomHostLayer { sticker }
-
-    init(_ sticker: InlineStickerItemLayer, playsOnce: Bool) {
-        self.sticker = sticker
-        self.playsOnce = playsOnce
-    }
-
-    func play(finished: @escaping () -> Void) {
-        guard playsOnce else { return }
-        sticker.triggerOnState = (.finished, { _ in finished() })
-        sticker.isPlayable = true
     }
 }
 
@@ -688,16 +672,12 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         let context = data.call.accountContext
         switch parts[0] {
         case "sticker":
-            let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: imageSource.reactionFile(fileId), emoji: ""), size: size)
-            sticker.superview = originView
-            return GroupCallOverlaySticker(sticker, playsOnce: false)
+            return LoomStickerOverlay(fileId, file: imageSource.reactionFile(fileId), size: size, over: originView, context: context)
         case "around":
             guard let file = imageSource.aroundFile(fileId) else { return nil }
-            let sticker = InlineStickerItemLayer(account: context.account, file: file, size: size, playPolicy: .playCount(1))
-            sticker.superview = originView
-            return GroupCallOverlaySticker(sticker, playsOnce: true)
+            return LoomStickerOverlay(once: file, size: size, over: originView, context: context)
         case "effect":
-            return GroupCallScreenUIHooks.shared.makeCustomReactionEffect(context, fileId, size)
+            return originView.flatMap { FeatureSceneEffectsHooks.reactionOverlay(fileId, size: size, over: $0, context: context) }
         default:
             return nil
         }

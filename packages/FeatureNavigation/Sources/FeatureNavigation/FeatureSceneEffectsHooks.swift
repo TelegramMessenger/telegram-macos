@@ -14,6 +14,10 @@ public enum FeatureSceneEffectsHooks {
         LoomNativeSlots.slot("scene.reaction.effect", (frame, context, fileId, onFinish))
     }
 
+    public static func reactionOverlay(_ fileId: Int64, size: CGSize, over host: LoomView, context: any AccountContextProtocol) -> LoomOverlayEffect? {
+        SlotOverlay(over: host) { reactionSlot(frame: CGRect(origin: .zero, size: size), context: context, fileId: fileId, onFinish: $0) }
+    }
+
     @discardableResult
     public static func playReaction(_ fileId: Int64, size: CGSize, over target: CGRect, in window: PlatformWindow, context: any AccountContextProtocol) -> PlatformAuxiliaryWindow? {
         let frame = CGRect(x: target.midX - size.width / 2, y: target.midY - size.height / 2, width: size.width, height: size.height)
@@ -31,5 +35,27 @@ public enum FeatureSceneEffectsHooks {
         panel.content = player.view as? PlatformHost
         panel.owner = window
         return panel
+    }
+}
+
+final class SlotOverlay: LoomOverlayEffect {
+    let layer: LoomPlatformLayer = SimpleLayer()
+    private var slot: LoomViewSlot?
+    private var finished: () -> Void = {}
+    private weak var host: LoomView?
+
+    init?(over host: LoomView, _ make: (@escaping () -> Void) -> LoomViewSlot?) {
+        self.host = host
+        slot = make { [weak self] in self?.finished() }
+        if slot == nil { return nil }
+    }
+
+    deinit { slot?.view.removeFromSuperview() }
+
+    func play(finished: @escaping () -> Void) {
+        guard let host, let view = slot?.view else { return finished() }
+        self.finished = finished
+        view.frame = layer.frame
+        host.addSubview(view)
     }
 }

@@ -91,9 +91,10 @@ on placeIdentity(center, origin, back, actions, paneTop, animated) {
 }
 on navigationEffect(cover, blur) {
     let photo = shade.photo == true
-    let capture = blur ? [cover.x, cover.y, cover.w, cover.h - 10] : nil
+    let blurs = blur && !env.reduceTransparency
+    let capture = blurs ? [cover.x, cover.y, cover.w, cover.h - 10] : nil
     edge = ["frame": [cover.x, cover.y, cover.w, cover.h], "capture": capture, "captureEdge": 62, "radius": 4,
-            "alpha": photo ? 0.18 : (blur ? 0.46 : 1), "color": photo ? "#000000" : nil, "fade": 72]
+            "alpha": photo ? 0.18 : (blurs ? 0.46 : 1), "color": photo ? "#000000" : nil, "fade": 72]
 }
 on scrollBackdrop(titleAlpha, pageIn, photoScroll, animated) {
     let overPhoto = photoScroll > 0

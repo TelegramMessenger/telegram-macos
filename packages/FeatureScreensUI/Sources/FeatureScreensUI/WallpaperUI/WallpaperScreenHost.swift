@@ -179,12 +179,12 @@ final class WallpaperPickerHost: LoomBoundLibrary {
         case let .image(reps, _):
             guard let largest = largestImageRepresentation(reps) else { return nil }
             arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: largest.dimensions.size.aspectFilled(size), boundingSize: size)
-            signal = chatWallpaper(account: account, representations: reps, mode: .thumbnail, isPattern: false, autoFetchFullSize: true, scale: scale, palette: palette)
+            signal = chatWallpaper(account: account, representations: reps, mode: .thumbnail, isPattern: false, scale: scale, palette: palette)
         case let .file(slug, file, settings, isPattern, _):
             let rep = WallpaperUploadRendering.representation(file, fallback: PixelDimensions(width: 600, height: 600))
             let emptyColor: TransformImageEmptyColor? = isPattern ? WallpaperUploadRendering.patternThumbnailFill(rgb: settings.colors, intensity: settings.intensity.map { CGFloat($0) / 100.0 } ?? 0.5, rotation: settings.rotation) : nil
             arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: rep.dimensions.size.aspectFilled(isPattern ? NSMakeSize(300, 300) : size), boundingSize: size, emptyColor: emptyColor)
-            signal = chatWallpaper(account: account, representations: [rep], file: file, slug: slug, mode: .thumbnail, isPattern: isPattern, autoFetchFullSize: true, scale: scale, palette: palette)
+            signal = chatWallpaper(account: account, representations: [rep], file: file, slug: slug, mode: .thumbnail, isPattern: isPattern, scale: scale, palette: palette)
         default: return nil
         }
         return (WallpaperUploadRendering.render(signal, arguments) |> take(until: { SignalTakeAction(passthrough: true, complete: $0.1) })).start(next: { img, done, _ in deliver(img, done) }).dispose
@@ -266,7 +266,7 @@ final class WallpaperPreviewHost: LoomImageSource, LoomBoundLibrary {
         imageSize = largest.dimensions.size
         let keepsAspect = file == nil && source.keepsImageAspect
         let size = file != nil ? imageSize.aspectFilled(modalSize) : imageSize.fitted(keepsAspect ? wallpaperPreviewImageBoundingSize : WallpaperDimensions)
-        let src = chatWallpaper(account: context.account, representations: reps, file: file, mode: file == nil ? .screen : .thumbnail, isPattern: pattern, autoFetchFullSize: true, scale: System.backingScale, isBlurred: wallpaper.settings.blur, synchronousLoad: synchronous, drawPatternOnly: true)
+        let src = chatWallpaper(account: context.account, representations: reps, file: file, mode: file == nil ? .screen : .thumbnail, isPattern: pattern, scale: System.backingScale, isBlurred: wallpaper.settings.blur, synchronousLoad: synchronous, drawPatternOnly: true)
         let args = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size)
         let intensity = abs(CGFloat(wallpaper.settings.intensity ?? 0)) / 100
         let transformed = WallpaperUploadRendering.render(src, args) |> map { img, _, _ in pattern && isDark ? generateDarkPatternMask(img, intensity: intensity) : img } |> deliverOnMainQueue
@@ -287,7 +287,7 @@ final class WallpaperPreviewHost: LoomImageSource, LoomBoundLibrary {
         var deliveredFull = false
         (cachedMedia(media: file, arguments: args, scale: s) |> deliverOnMainQueue).start(next: { if let i = $0?.image { update(i, false) }; if $0?.highQuality == true { deliveredFull = true } }).dispose()
         guard !deliveredFull else { return nil }
-        let fetch = chatWallpaper(account: context.account, representations: reps, file: file, mode: .thumbnail, isPattern: true, autoFetchFullSize: true, scale: s, isBlurred: false, synchronousLoad: false, drawPatternOnly: false)
+        let fetch = chatWallpaper(account: context.account, representations: reps, file: file, mode: .thumbnail, isPattern: true, scale: s, isBlurred: false, synchronousLoad: false, drawPatternOnly: false)
         let d = (WallpaperUploadRendering.render(fetch, args) |> map { img, _, q in cacheMedia(TransformImageResult(img, q), media: file, arguments: args, scale: System.backingScale); return img } |> deliverOnMainQueue).start(next: { update($0, true) })
         return LoomImageRequest { d.dispose() }
     }

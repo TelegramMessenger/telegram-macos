@@ -530,11 +530,11 @@ on headerPhotoMorph(media, started) {
 
 on photoHover(value) { photoHovered = value }
 
-on headerDropHover(hovering) {
+on headerDropHover(hovering, files) {
     headerDropping = false
     if hovering {
         headerDropAccepted = false
-        emit("headerAvatarDropProbe")
+        emit("headerAvatarDropProbe", files)
     }
 }
 
@@ -543,8 +543,8 @@ on headerDropFacts(facts) {
     headerDropping = headerDropAccepted
 }
 
-on headerDrop(pasteboard) {
-    if headerDropAccepted { emit("headerAvatarDrop", pasteboard) }
+on headerDrop(pasteboard, files) {
+    if headerDropAccepted { emit("headerAvatarDrop", pasteboard, files) }
     headerDropAccepted = false
     headerDropping = false
 }

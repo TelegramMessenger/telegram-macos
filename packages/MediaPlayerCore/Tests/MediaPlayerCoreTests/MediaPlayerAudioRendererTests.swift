@@ -1,3 +1,4 @@
+import AccountTestSupport
 import CoreMedia
 import LottiePlayer
 import Postbox
@@ -50,26 +51,9 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
     }
 
     private func makePlayer(queue: Queue) throws -> MediaPlayerContext {
-        initializeAccountManagement()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
-        let encryption = ValueBoxEncryptionParameters(
-            forceEncryptionIfNoSet: false,
-            key: try XCTUnwrap(ValueBoxEncryptionParameters.Key(data: Data(repeating: 7, count: 32))),
-            salt: try XCTUnwrap(ValueBoxEncryptionParameters.Salt(data: Data(repeating: 9, count: 16)))
-        )
-        let opened = expectation(description: "Opened temporary storage")
-        var storage: Postbox?
-        let setup = (openPostbox(basePath: root.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
-            |> deliverOnMainQueue).start(next: { result in
-                if case let .postbox(postbox) = result {
-                    storage = postbox
-                    opened.fulfill()
-                }
-            })
-        wait(for: [opened], timeout: 15)
-        setup.dispose()
-        let postbox = try XCTUnwrap(storage)
+        let postbox = try OfflineAccount.database(at: root.path)
         var player: MediaPlayerContext!
         queue.sync {
             player = MediaPlayerContext(queue: queue, playerStatus: ValuePromise(ignoreRepeated: true), postbox: postbox, userLocation: .other, userContentType: .audio, resourceReference: .standalone(resource: LocalFileMediaResource(fileId: 1)), streamable: false, video: false, preferSoftwareDecoding: false, playAutomatically: false, enableSound: true, baseRate: 1, volume: 0, fetchAutomatically: false, playAndRecord: false, audioFeatureTap: nil, resourceSize: nil, appliesContentFilter: false)

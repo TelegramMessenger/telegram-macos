@@ -100,7 +100,26 @@ Give a component a single root when callers position it with a frame or offset. 
 
 For an unsigned local Debug build, sign the bundled Loom XPC services with their project entitlements before signing the app. The compiler refuses to start without its sandbox. This can surface as an invalid skin response even when the CLI accepts the same package.
 
-## 7. Checklist
+## 7. What an imported skin can't change
+
+An imported skin may restyle every contract that `contracts.json` doesn't mark `protected` (1,321 of 1,587 on 2026-12-26). The rest stays closed on purpose:
+
+| Closed | Why |
+|---|---|
+| The 266 `protected` contracts: wallet, stars and payment parts, sign-in fields and codes, alerts, toasts, confirmations, the modal box, the navigation bar, plugin prompts, session, call key and update notices | They show an amount, a recipient, a warning or a permission. A changed one could hide or fake what the user agrees to. An official parent's versions stay |
+| Protected and locked screens (`LoomSkinPolicy.isProtected`, `LoomScreenResolver.lockedScreen`): sign-in, passcode, proxy, recovery, payments, wallet, privacy, sessions, blocked users, export, plugin permissions, AI access, app updates, Appearance and Skins | The same reason. Under an imported skin they keep the built-in components, tokens and icons, or an official parent's `protected` contracts. That also keeps the way back to another skin out of the skin's reach |
+| Ten open screens that call a refused function themselves: `chatlist.list`, `chat.screen`, `chat.history.empty.view`, `chat.edit_post_suggestion`, `quick.switcher`, `invite.edit`, `affiliate.start`, `settings.editAccountInfo`, `settings.selectcolor` and `settings.selectcolor.parent` | A skin recompiles the screen it styles, and a recompiled copy may not buy Stars, open a gift auction, review a session, add an account or change paid settings. The bundled screen shows instead. To open one, move the call into a document of its own |
+| `MemberPickerCard` | Its search field sends an event that the contract doesn't list, and a skin can't draw a text field of its own |
+| Screens marked `meta sensitive` | They call functions that move money or change the account. No skin, official or not, reaches them |
+| Logic: state, handlers, functions, imports, library calls, timers, network, new events | A skin draws. The core screen decides and acts |
+| A contract's parameters, events, ids, roles and single root | The screens, tests and VoiceOver rely on them |
+| Text input controls, `Media`, `Svg`, shaders, `.onDrop`, rich text with links and view masks in the skin's own screens | They could read typed text, account media or dropped files, open links past the checks, or use unbounded memory. Frames around fields are open through `FieldFrame` and its slots |
+| Screens and settings without a contract, plan documents, native views | Nothing to replace yet: add the contract first (section 6) |
+| Tokens, theme keys and palette keys outside the documented lists and ranges | The app validates each value, so a skin can't make a control unusable |
+| More than 64 icons, 32 KiB per SVG or 512 KiB of SVG, 32 screens, 32 assets | Limits of the import, unchanged |
+| Importing from files on Linux and Windows | Off until the compiler process has a sandbox there as strong as on the Mac |
+
+## 8. Checklist
 
 - [ ] Tokens and colours first; components only where they can't express the design.
 - [ ] Every component keeps the contract's signature, events, ids and roles; `manifest.contracts` names its version.

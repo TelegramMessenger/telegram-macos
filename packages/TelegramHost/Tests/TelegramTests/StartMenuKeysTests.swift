@@ -2,6 +2,7 @@ import LoomSignalBridge
 import PlatformServices
 import Strings
 @testable import TelegramStart
+import InAppSettings
 import XCTest
 
 final class StartMenuKeysTests: XCTestCase {
@@ -14,6 +15,14 @@ final class StartMenuKeysTests: XCTestCase {
             window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, keyPress: key.rawValue, modifiers: modifiers, location: .zero))
         }
         XCTAssertEqual(done, ["quit", "minimize", "close"])
+        let chosen = FastSettings.interfaceScale
+        defer { FastSettings.interfaceScale = chosen }
+        FastSettings.interfaceScale = 100
+        StartMenuKeys.install(in: window)
+        for (key, modifiers, scale) in [(KeyboardKey.Equal, DesktopKeyModifiers.meta, 110), (.Equal, [.meta, .shift], 125), (.Minus, .meta, 110), (.Zero, .meta, 100), (.Minus, [], 100)] {
+            window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, keyPress: key.rawValue, modifiers: modifiers, location: .zero))
+            XCTAssertEqual(FastSettings.interfaceScale, scale)
+        }
     }
 
     func testF11TurnsFullScreenOnAndOffOncePerPress() {

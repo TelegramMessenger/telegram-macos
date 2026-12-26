@@ -43,7 +43,6 @@ public struct GroupCallScreenUIHooks {
     public var updateCurrentGroupCallValue: (any SharedAccountContextProtocol, GroupCallContext?) -> Void = { _, _ in }
     public var showGroupCall: (any SharedAccountContextProtocol, GroupCallContext) -> Void = { _, _ in }
     public var groupCallContext: (any SharedAccountContextProtocol) -> Signal<GroupCallContext?, NoError> = { _ in .single(nil) }
-    public var makeCustomReactionEffect: (any AccountContextProtocol, Int64, CGSize) -> LoomOverlayEffect? = { _, _, _ in nil }
     public var currentCall: (any SharedAccountContextProtocol) -> CallSessionInternalId? = { _ in nil }
     public var makeNewVoiceChatConfirmation: (any AccountContextProtocol, PeerId?) -> Signal<Bool, NoError> = { _, _ in .complete() }
     public var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void, Bool) -> Void = { _, _, _, _ in }

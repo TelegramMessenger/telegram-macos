@@ -1,5 +1,0 @@
-component BubbleCard(variant = "assistant") {
-    VStack(spacing: 0, alignment: .leading) {
-        VStack(spacing: 0, alignment: .leading) { content }.fillWidth().fillHeight().cornerRadius(16, curve: "continuous").clip().border(variant == "studio" ? "separator" : "#d8dde6e6|#2a3c50e6", 1)
-    }.fillWidth().fillHeight().background(.background).cornerRadius(16, curve: "continuous").shadow(color: "#000000", radius: 22, x: 0, y: 8, opacity: 0.24)
-}

@@ -1,8 +1,10 @@
 import json
 import queue
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -174,6 +176,92 @@ class PagesTests(unittest.TestCase):
 
     def test_a_line_of_the_log_is_the_same_in_every_run(self):
         self.assertEqual(pages.clean("2026-12-25 13:57:00.533 Telegram[14:8ffff6c0] /tmp/a/b.sqlite failed at 0x7f12"), "b.sqlite failed at 0x…")
+
+
+class ProgramLookupTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory(prefix="page survey ")
+        self.addCleanup(scratch.cleanup)
+        self.package = Path(scratch.name).resolve() / "TelegramHost"
+        self.package.mkdir()
+        for name, value in (("PACKAGE", self.package), ("PACKAGES", self.package.parent)):
+            patcher = patch.object(pages, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def executable(self, folder, name="Telegram.exe"):
+        path = self.package / folder / name
+        resources = path.parent / "Fixture.resources/Loom"
+        resources.mkdir(parents=True, exist_ok=True)
+        (resources / "screens.json").write_text('[{"id": "test.page"}]', encoding="utf-8")
+        path.touch()
+        return path
+
+    def survey(self, expected=None, *, program=None, machine="AMD64", system="Windows"):
+        output = self.package / "page report.tsv"
+        arguments = ["pages.py", "--click", "--output", str(output)]
+        if program is not None:
+            arguments += ["--program", str(program)]
+
+        def launch(command, **options):
+            self.assertIsNotNone(expected, "No program should be launched")
+            self.assertEqual(Path(command[0]), expected)
+            requests = [json.loads(line) for line in Path(command[command.index("--pages") + 1]).read_text(encoding="utf-8").splitlines()]
+            self.assertEqual([page["id"] for page in requests], ["test.page"])
+            return SimpleNamespace(stderr=iter(("page-opens test.page\n", "page-press\n", 'page-shown {"answer":"nothing"}\n', "page-closed test.page\n", "page-end\n")),
+                                   kill=lambda: None, wait=lambda: 0)
+
+        with patch.object(sys, "argv", arguments), patch.object(pages.platform, "system", return_value=system), \
+                patch.object(pages.platform, "machine", return_value=machine), patch.object(pages.subprocess, "Popen", launch):
+            pages.main()
+        self.assertEqual(output.read_text(encoding="utf-8"), "Page\tControl\tAnswer\ntest.page\t-\tnothing\n")
+
+    def test_windows_default_finds_the_x64_debug_program_without_an_alias(self):
+        program = self.executable(".build/x86_64-unknown-windows-msvc/debug")
+        self.executable(".build/x86_64-unknown-windows-msvc/release")
+        self.executable(".build/aarch64-unknown-linux-gnu/debug", "Telegram")
+        (self.package / ".build/aarch64-unknown-windows-msvc/debug").mkdir(parents=True)
+        self.survey(program)
+
+    def test_windows_default_finds_the_arm64_debug_program_without_an_alias(self):
+        program = self.executable(".build/aarch64-unknown-windows-msvc/debug")
+        self.survey(program, machine="ARM64")
+
+    def test_windows_existing_debug_alias_takes_precedence(self):
+        program = self.executable(".build/debug")
+        self.executable(".build/x86_64-unknown-windows-msvc/debug")
+        self.executable(".build/aarch64-unknown-windows-msvc/debug")
+        self.survey(program)
+
+    def test_explicit_program_takes_precedence(self):
+        program = self.executable("custom build")
+        self.survey(program, program=program)
+        self.executable(".build/debug")
+        self.executable(".build/x86_64-unknown-windows-msvc/debug")
+        self.survey(program, program=program)
+
+    def test_windows_does_not_guess_between_two_debug_builds(self):
+        self.executable(".build/x86_64-unknown-windows-msvc/debug")
+        self.executable(".build/aarch64-unknown-windows-msvc/debug")
+        with self.assertRaisesRegex(SystemExit, "--program"):
+            self.survey()
+
+    def test_windows_does_not_start_a_debug_build_for_another_architecture(self):
+        self.executable(".build/x86_64-unknown-windows-msvc/debug")
+        with self.assertRaisesRegex(SystemExit, "--program"):
+            self.survey(machine="ARM64")
+
+    def test_windows_missing_debug_build_tells_the_user_to_pass_program(self):
+        self.executable(".build/x86_64-unknown-windows-msvc/release")
+        with self.assertRaisesRegex(SystemExit, "--program"):
+            self.survey()
+
+    def test_other_platforms_keep_the_standard_debug_program(self):
+        program = self.executable(".build/debug", "Telegram")
+        self.executable(".build/x86_64-unknown-windows-msvc/debug")
+        for system in ("Linux", "Darwin"):
+            with self.subTest(system=system):
+                self.survey(program, system=system)
 
 
 if __name__ == "__main__":

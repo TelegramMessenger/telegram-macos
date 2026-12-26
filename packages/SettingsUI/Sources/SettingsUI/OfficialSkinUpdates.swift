@@ -34,7 +34,7 @@ extension TelegramSkins {
                 guard compiled.package.failures.isEmpty else {
                     return "it does not compile against this build: " + compiled.package.failures.keys.sorted().joined(separator: ", ")
                 }
-                try compiled.package.validate(build: build, contractLimit: LoomSkinPackage.maxOfficialComponents)
+                try compiled.package.validate(build: build)
                 return nil
             } catch {
                 return "it does not compile against this build: \(error)"

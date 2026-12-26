@@ -6,10 +6,13 @@ import importlib.util
 import json
 import os
 import re
-import subprocess
 import sys
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from lint_common import git_paths, load_json, package_of
+from swift_masking import mask_source
 
 TOOL = "tools/lint-platform-gates"
 BASELINE = "tools/lint-platform-gates.baseline.json"
@@ -35,10 +38,6 @@ FRAMEWORKS = sorted({*portable.FRAMEWORKS, *portable.DRAWING_FRAMEWORKS, "MetalE
 GATE = re.compile(r"#(?:if|elseif)\b.*(?:\bos\(\s*\w+\s*\)|\bcanImport\(\s*(?:" + "|".join(FRAMEWORKS) + r")\s*\))")
 TYPE = re.compile(r"(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|private|fileprivate|internal|package|open|final|indirect)\s+)*(?:class|struct|enum|actor|protocol)\s+(\w+)")
 IMPORT = re.compile(portable.PREFIX + r"\S+")
-
-
-def package_of(path):
-    return path.split("/")[1]
 
 
 @functools.lru_cache(maxsize=None)
@@ -68,17 +67,13 @@ def inspect(masked):
 
 
 def scan(root):
-    listed = subprocess.run(["git", "-C", root, "-c", "core.quotePath=false", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "packages/*.swift"],
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if listed.returncode:
-        raise RuntimeError("git ls-files failed: " + listed.stderr.decode("utf-8", "replace").strip())
     files, portables, defined = [], [], {}
-    for path in sorted(set(listed.stdout.decode("utf-8", "replace").split("\0"))):
+    for path in git_paths(root, "packages/*.swift"):
         full = os.path.join(root, path)
         if "/Sources/" not in path or path.startswith(SKIPPED) or os.path.islink(full) or not os.path.isfile(full):
             continue
         with open(full, encoding="utf-8-sig", errors="replace") as handle:
-            whole, types = inspect(portable.shared.masked_source(handle.read()))
+            whole, types = inspect(mask_source(handle.read()))
         if whole:
             files.append(path)
         if "/Portable/" in path and leaves_out_portable(root, package_of(path)):
@@ -88,16 +83,8 @@ def scan(root):
     return files, sorted(name for name, gates in defined.items() if len(gates) > 1 and any(gates)), portables
 
 
-def load_json(root, path):
-    try:
-        with open(os.path.join(root, path), encoding="utf-8") as handle:
-            return json.load(handle)
-    except FileNotFoundError:
-        return None
-
-
 def load_allowlist(root):
-    data = load_json(root, ALLOWLIST) or {"allow": []}
+    data = load_json(os.path.join(root, ALLOWLIST), None) or {"allow": []}
     entries = data.get("allow")
     if not isinstance(entries, list):
         raise ValueError(f"{ALLOWLIST}: expected {{\"allow\": [entries]}}")
@@ -114,7 +101,7 @@ def load_allowlist(root):
 
 
 def load_baseline(root):
-    data = load_json(root, BASELINE)
+    data = load_json(os.path.join(root, BASELINE), None)
     if data is None:
         return None
     lists = [data.get(kind) for kind in KINDS]

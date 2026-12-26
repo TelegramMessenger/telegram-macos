@@ -1,3 +1,4 @@
+import ChatCore
 import Foundation
 import Postbox
 import SwiftSignalKit
@@ -20,7 +21,7 @@ public final class PeerMediaPhotosPage: PeerMediaSearchBase {
     public internal(set) var onTheTop = true
 }
 
-func photosTab(_ context: any AccountContextProtocol, _ interaction: any PeerMediaChatInteraction, _ threadInfo: ThreadInfo?, _ peerId: PeerId, _ tags: MessageTags, _ isEmbeddedInProfile: Bool, _ page: PeerMediaPhotosPage, _ profileTheme: Signal<PeerMediaProfileColors?, NoError>) -> LoomScreenConfiguration? {
+func photosTab(_ context: any AccountContextProtocol, _ interaction: ChatInteraction, _ threadInfo: ThreadInfo?, _ peerId: PeerId, _ tags: MessageTags, _ isEmbeddedInProfile: Bool, _ page: PeerMediaPhotosPage, _ profileTheme: Signal<PeerMediaProfileColors?, NoError>) -> LoomScreenConfiguration? {
     let images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
     let history = PeerMediaPhotosHistory(context: context, chatInteraction: interaction, threadInfo: threadInfo, peerId: peerId, tags: tags, isEmbeddedInProfile: isEmbeddedInProfile, page: page, profileTheme: profileTheme, images: images)
     let state = Signal<Value, NoError> { [weak history] subscriber in
@@ -131,7 +132,7 @@ final class PeerMediaPhotosHistory {
     }
 
     private let context: any AccountContextProtocol
-    private let chatInteraction: any PeerMediaChatInteraction
+    private let chatInteraction: ChatInteraction
     private let threadInfo: ThreadInfo?
     private let peerId: PeerId
     private let tags: MessageTags
@@ -159,7 +160,7 @@ final class PeerMediaPhotosHistory {
     private weak var view: LoomView?
     private var galleryContent: InteractionContentViewProtocol?
 
-    init(context: any AccountContextProtocol, chatInteraction: any PeerMediaChatInteraction, threadInfo: ThreadInfo?, peerId: PeerId, tags: MessageTags, isEmbeddedInProfile: Bool, page: PeerMediaPhotosPage, profileTheme: Signal<PeerMediaProfileColors?, NoError>, images: LoomMediaImages) {
+    init(context: any AccountContextProtocol, chatInteraction: ChatInteraction, threadInfo: ThreadInfo?, peerId: PeerId, tags: MessageTags, isEmbeddedInProfile: Bool, page: PeerMediaPhotosPage, profileTheme: Signal<PeerMediaProfileColors?, NoError>, images: LoomMediaImages) {
         self.context = context
         self.chatInteraction = chatInteraction
         self.threadInfo = threadInfo
@@ -192,8 +193,8 @@ final class PeerMediaPhotosHistory {
             guard let message = message(key) else { return }
             switch action {
             case "forward": chatInteraction.forwardMessages([message])
-            case "showMessage": chatInteraction.focusMessageId(message.id, state: .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
-            case "delete": chatInteraction.deleteMessages([message.id])
+            case "showMessage": chatInteraction.focusMessageId(nil, .init(messageId: message.id, string: nil), .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
+            case "delete": chatInteraction.deleteMessages([message.id], nil)
             case "reveal":
                 if let file = PeerMediaPhotoExports.qualityFile(message, quality: fields["quality"]?.asInt) {
                     showInFinder(file, account: context.account)
@@ -215,8 +216,9 @@ final class PeerMediaPhotosHistory {
         let disposables = DisposableSet()
         var previous = chatInteraction.presentation
         cachedData = previous.cachedData
-        disposables.add((chatInteraction.presentationUpdates |> deliverOnMainQueue).start(next: { [weak self] value in
+        disposables.add((chatInteraction.presentationUpdates |> deliverOnMainQueue).start(next: { [weak self] update in
             guard let self else { return }
+            let value = update.value
             let selectionChanged = value.isSelecting != previous.isSelecting || value.selectionState?.selectedIds != previous.selectionState?.selectedIds
             let dataChanged = !PeerMediaHistorySupport.sameCachedData(value.cachedData, previous.cachedData)
             previous = value
@@ -363,7 +365,7 @@ final class PeerMediaPhotosHistory {
 
     func toggle(_ key: String) {
         guard let message = indexed[key], chatInteraction.presentation.isSelecting else { return }
-        chatInteraction.toggleSelectedMessage(message.id)
+        chatInteraction.update { $0.withToggledSelectedMessage(message.id) }
     }
 
     func drag(selected: Bool, in view: LoomView) {
@@ -374,7 +376,7 @@ final class PeerMediaPhotosHistory {
         view.firstScroll()?.forEachDescendant { element in
             if hit == nil, let message = self.indexed[element.style.id], view.rect(of: element).contains(point) { hit = message.id }
         }
-        if let hit { chatInteraction.setSelectedMessage(hit, selected: selected) }
+        if let hit { chatInteraction.update { selected ? $0.withUpdatedSelectedMessage(hit) : $0.withRemovedSelectedMessage(hit) } }
     }
 
     func open(_ key: String) {
@@ -389,7 +391,7 @@ final class PeerMediaPhotosHistory {
         let galleryLocation: ChatLocation = threadInfo.map { .thread($0.message) } ?? chatInteraction.chatLocation
         context.openGallery(.message(message, type: type, reversed: true, mode: PeerMediaHistorySupport.chatMode(threadInfo: threadInfo), location: galleryLocation,
                                      holder: threadInfo?.contextHolder, cachedData: chatInteraction.presentation.cachedData), from: supplyment, interactions: GalleryMessageInteractions { [weak chatInteraction] message in
-            chatInteraction?.focusMessageId(message.id, state: .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
+            chatInteraction?.focusMessageId(nil, .init(messageId: message.id, string: nil), .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
         })
     }
 
@@ -434,7 +436,7 @@ final class PeerMediaPhotosHistory {
         let file = message.media.first as? TelegramMediaFile
         let image = message.media.first as? TelegramMediaImage
         let dimensions = image.flatMap { largestImageRepresentation($0.representations)?.dimensions }
-        let isCopyProtected = message.isCopyProtected() || message.peers[message.id.peerId]?.isCopyProtected(cachedData: cachedData) == true
+        let isCopyProtected = message.isCopyProtected(cachedData: cachedData)
         let item = MediaGridItem(message: message, context: context)
         let hasSpoiler = message.isMediaSpoilered
         let obscured = item.isSpoiler

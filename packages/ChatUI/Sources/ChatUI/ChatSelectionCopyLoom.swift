@@ -31,7 +31,7 @@ struct ChatSelectionCopyHeader {
     private let timestamp: TimeInterval?
     private let reply: Reply?
 
-    init(_ message: Message, timeDifference: TimeInterval, threadId: Int64?) {
+    init(_ message: Message, timeDifference: TimeInterval, threadId: Int64?, cachedData: CachedPeerData? = nil) {
         author = message.effectiveAuthor?.displayTitle ?? ""
         forwardAuthor = message.forwardInfo?.authorTitle
         timestamp = message.timestamp == scheduleWhenOnlineTimestamp ? nil : TimeInterval(message.timestamp) - timeDifference
@@ -39,7 +39,8 @@ struct ChatSelectionCopyHeader {
            !ChatMessageEligibility.hidesReply(to: attribute, in: message, threadId: threadId) {
             let quote = attribute.isQuote ? attribute.quote : nil
             let firstLine: String?
-            if replied.hidesCaption || replied.isCopyProtected(cachedData: nil) {
+            let replyCachedData = replied.id.peerId == message.id.peerId ? cachedData : nil
+            if replied.hidesCaption || replied.isCopyProtected(cachedData: replyCachedData) {
                 firstLine = nil
             } else {
                 let text = quote.map { messageReplyQuoteText($0).text } ?? (pullText(from: replied).string as String)
@@ -73,12 +74,12 @@ enum ChatSelectionCopyLoom {
         let shown = chatInteraction.hiddenChatsFloor.map { floor in
             messages.map { HiddenChatsContext.context(for: context.account).withoutHiddenReply($0, floor: floor) }
         }
-        return transcript(shown ?? messages, timeDifference: context.timeDifference, threadId: chatInteraction.chatLocation.threadId)
+        return transcript(shown ?? messages, timeDifference: context.timeDifference, threadId: chatInteraction.chatLocation.threadId, cachedData: chatInteraction.presentation.cachedData)
     }
 
-    static func transcript(_ messages: [Message], timeDifference: TimeInterval, threadId: Int64?) -> String? {
+    static func transcript(_ messages: [Message], timeDifference: TimeInterval, threadId: Int64?, cachedData: CachedPeerData? = nil) -> String? {
         guard !messages.isEmpty else { return nil }
-        let headers = messages.map { ChatSelectionCopyHeader($0, timeDifference: timeDifference, threadId: threadId).value }
+        let headers = messages.map { ChatSelectionCopyHeader($0, timeDifference: timeDifference, threadId: threadId, cachedData: cachedData).value }
         let plan = request("selectedMessages", [.list(headers)])
         guard plan.count == messages.count else { return nil }
         var transcript = ""

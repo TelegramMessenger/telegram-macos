@@ -246,7 +246,7 @@ public final class TelegramSkins {
             layers.append(LaunchLayer(id: fields[0], digest: fields[1], official: true))
         }
         guard let package = (try? PropertyListDecoder().decode(LoomSkinPackage.self, from: body))?.sharingPreludes, package.manifest.id == id,
-              (try? package.validate(build: build, contractLimit: LoomSkinPackage.maxOfficialComponents)) != nil else { return nil }
+              (try? package.validate(build: build)) != nil else { return nil }
         return (package, layers)
     }
 
@@ -663,7 +663,7 @@ public final class TelegramSkins {
         }
         guard !stale || allowingStale else { return nil }
         guard let package = (try? PropertyListDecoder().decode(LoomSkinPackage.self, from: body))?.sharingPreludes,
-              package.manifest.id == id, (try? package.validate(build: build, contractLimit: LoomSkinPackage.maxOfficialComponents)) != nil else { return nil }
+              package.manifest.id == id, (try? package.validate(build: build)) != nil else { return nil }
         if !stale, remembering { remember((package, layers.map { LaunchLayer(id: $0[0], digest: $0[1], official: $0[2] == "official") })) }
         return (package, digest, stale)
     }

@@ -71,6 +71,14 @@ enum MTMathAtomType: Int, CustomStringConvertible, Comparable {
     /// math typesetting to handle matrices and other tables.
     case table = 1001
     
+    var operatorSpacingMu: CGFloat {
+        switch self {
+        case .relation: return 5
+        case .binaryOperator: return 4
+        default: return 0
+        }
+    }
+
     func isNotBinaryOperator() -> Bool {
         switch self {
             case .binaryOperator, .relation, .open, .punctuation, .largeOperator: return true

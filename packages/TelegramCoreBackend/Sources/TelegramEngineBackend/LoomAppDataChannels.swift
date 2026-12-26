@@ -80,7 +80,7 @@ extension LoomAppDataAccountBackend {
             if let cachedData = view.cachedData as? CachedChannelData, case let .known(linked) = cachedData.linkedDiscussionPeerId, linked != nil {
                 discussion = true
             }
-            let copyProtected = (peer as? TelegramGroup)?.flags.contains(.copyProtectionEnabled) ?? (channel?.flags.contains(.copyProtectionEnabled) == true)
+            let copyProtected = peer.isCopyProtectionEnabled
             let link = Self.permanentInvitation(view.cachedData).flatMap(Self.invitationLinkInfo).map {
                 Value.record(["url": .string($0.link), "joined": .int(Int($0.count ?? 0))])
             } ?? .null

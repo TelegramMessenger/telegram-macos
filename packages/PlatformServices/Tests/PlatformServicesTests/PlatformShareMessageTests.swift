@@ -37,8 +37,9 @@ final class PlatformShareMessageTests: XCTestCase {
 
     func testDamagedMessagesAreRefused() throws {
         let head = Array(PlatformShareMessage.head.utf8)
-        for bytes in [[], head, head + [0], head + [0, 0x2F, 0], head + [0, 0xC3], head + [0, 0x2F, 0xFF], Array("telegram-files-2\0/a".utf8), Array(repeating: 0x61, count: 10) + head,
-                      head + [0] + Array(repeating: 0x2F, count: PlatformShareMessage.byteLimit)] {
+        let tails: [[UInt8]] = [[], [0], [0, 0x2F, 0], [0, 0xC3], [0, 0x2F, 0xFF], [0] + Array(repeating: 0x2F, count: PlatformShareMessage.byteLimit)]
+        let others: [[UInt8]] = [[], Array("telegram-files-2\0/a".utf8), Array(repeating: 0x61, count: 10) + head]
+        for bytes in others + tails.map({ head + $0 }) {
             XCTAssertNil(PlatformShareMessage.decode(bytes))
         }
     }

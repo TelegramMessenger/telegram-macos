@@ -34,7 +34,7 @@ extension LoomAppDataAccountBackend {
     }
 
     func pollVoters(_ id: MessageId) -> AppDataSignal {
-        PollVoterPages.observe(id, engine: engine, title: { LoomTelegramReadHooks.current.peerDisplayTitle($0) }, entities: { [hooks] in hooks.entityRecords($0, [:]) }, isCopyProtected: hooks.isCopyProtected,
+        PollVoterPages.observe(id, engine: engine, title: { LoomTelegramReadHooks.current.peerDisplayTitle($0) }, entities: { [hooks] in hooks.entityRecords($0, [:]) },
             opened: { [weak self] in self?.voterPages[id] = $0 }, closed: { [weak self] pages in if self?.voterPages[id] === pages { self?.voterPages.removeValue(forKey: id) } })
     }
     public func pollComposer(peerId: PeerId, preset: Value, attachments: AppValueSignal, prepared: @escaping (String) -> Media?,

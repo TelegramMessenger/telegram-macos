@@ -65,6 +65,27 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
         pushLoomScreen("invite.links", native: native)
     }
 
+    func openReactions(_ allowed: PeerAllowedReactions?, available: AvailableReactions?, maximum: Int32?, paid: Bool?) {}
+
+    func shareAddress(_ link: String) { showShareLink(link) }
+
+    override func perform(_ key: String, _ role: LoomRecord) {
+        switch key {
+        case "inviteLinks": openInviteLinks()
+        case "requests": openRequests()
+        case "welcomeMessages": openWelcomeMessages()
+        case "administrators": admins()
+        case "members": members()
+        case "blocked": blocked()
+        case "recentActions": eventLog()
+        case "discussion", "linkedChannel": setupDiscussion()
+        case "addToCommunity": addToCommunity()
+        case "balance": openStats(canSeeTon: role["ton"] == .bool(true), canSeeStars: role["stars"] == .bool(true))
+        case "leave", "leaveChannel": delete()
+        default: super.perform(key, role)
+        }
+    }
+
     func openRequests() {
         pushLoomScreen("invitelinks.joinrequests", native: ["peerId": peerId, "manager": requestManager as Any], onResult: { [weak self] in if $0 == "inviteLinks" { self?.openInviteLinks() } })
     }

@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import LottiePlayer
 import MediaPlayerAudio
@@ -49,26 +50,9 @@ final class MediaPlayerWithoutOutputTests: XCTestCase {
     }
 
     private func openStorage() throws -> Postbox {
-        initializeAccountManagement()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
-        let encryption = ValueBoxEncryptionParameters(
-            forceEncryptionIfNoSet: false,
-            key: try XCTUnwrap(ValueBoxEncryptionParameters.Key(data: Data(repeating: 7, count: 32))),
-            salt: try XCTUnwrap(ValueBoxEncryptionParameters.Salt(data: Data(repeating: 9, count: 16)))
-        )
-        let opened = expectation(description: "Opened temporary storage")
-        var storage: Postbox?
-        let setup = (openPostbox(basePath: root.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: true, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
-            |> deliverOnMainQueue).start(next: { result in
-                if case let .postbox(postbox) = result {
-                    storage = postbox
-                    opened.fulfill()
-                }
-            })
-        wait(for: [opened], timeout: 15)
-        setup.dispose()
-        return try XCTUnwrap(storage)
+        return try OfflineAccount.database(at: root.path)
     }
 
     private func playToTheEnd(seconds: Double, picture: Picture?) throws {
