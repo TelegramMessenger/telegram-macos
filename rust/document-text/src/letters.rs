@@ -1,6 +1,6 @@
 use telegram_characters::{canonical, joins_the_last, joins_the_next};
 
-use crate::scan::count;
+use crate::scan::{count, find_byte};
 
 macro_rules! numbers {
     ($name:literal) => {{
@@ -13,6 +13,7 @@ macro_rules! numbers {
 static PUNCTUATION: &[u32] = numbers!("punctuation");
 static SILENT: &[u32] = numbers!("silent");
 static WORD: &[u32] = numbers!("word");
+static NUMBER: &[u32] = numbers!("number");
 static ATTACHED: &[u32] = numbers!("attached");
 static FOLD: [[u32; 4]; 1560] = rows(include_bytes!("tables/fold.txt"));
 
@@ -99,6 +100,10 @@ pub(crate) fn is_word(letter: char) -> bool {
     is_within(WORD, letter)
 }
 
+pub(crate) fn is_number(letter: char) -> bool {
+    is_within(NUMBER, letter)
+}
+
 pub(crate) fn letter_at(text: &[u8], index: usize) -> Option<char> {
     let &first = text.get(index)?;
     if first.is_ascii() {
@@ -122,7 +127,19 @@ pub(crate) fn is_alone(text: &[u8], index: usize) -> bool {
         && (index == 0 || text[index - 1].is_ascii() || !letter_before(text, index).is_some_and(joins_the_next))
 }
 
-fn count_letters(text: &[u8]) -> usize {
+pub(crate) fn contains(text: &[u8], part: &[u8]) -> bool {
+    let mut start = 0;
+    while let Some(place) = find_byte(text, start, part[0]) {
+        let end = place + part.len();
+        if text[place..].starts_with(part) && !letter_at(text, end).is_some_and(attaches) {
+            return true;
+        }
+        start = place + 1;
+    }
+    false
+}
+
+pub(crate) fn count_letters(text: &[u8]) -> usize {
     count(text, |byte| byte & 0xc0 != 0x80)
 }
 
