@@ -156,6 +156,54 @@ class ParallelReportTests(unittest.TestCase):
         self.assertIn("timing-sensitive ExampleTests.PanelTests/testOpen", result.stdout)
         self.assertEqual(len(commands), 3)
 
+    def test_whole_package_without_reported_cases_is_not_success(self):
+        for reports in ({}, {"main": []}, {"swift": []}, {"main": [], "swift": []}):
+            with self.subTest(reports=reports):
+                result, commands = self.run_tool(reports, names=())
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("0 tests", result.stdout)
+                self.assertIn("no reported test cases", result.stdout)
+                self.assertNotIn("All tests passed", result.stdout)
+                self.assertEqual(len(commands), 2)
+
+    def test_whole_package_accepts_records_from_either_report(self):
+        skipped = ("ExampleTests.OtherTests", "testOther", "skipped")
+        for reports, count in (({"main": [self.panel]}, 1),
+                               ({"swift": [self.other]}, 1),
+                               ({"main": [], "swift": [self.other]}, 1),
+                               ({"main": [self.panel], "swift": []}, 1),
+                               ({"main": [self.panel], "swift": [skipped]}, 2),
+                               ({"swift": [skipped]}, 1)):
+            with self.subTest(reports=reports):
+                result, commands = self.run_tool(reports, names=())
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertIn(f"{count} tests", result.stdout)
+                self.assertIn("All tests passed", result.stdout)
+                if reports.get("swift") == [skipped] and not reports.get("main"):
+                    self.assertIn("0 executed, 1 skipped", result.stdout)
+                self.assertEqual(len(commands), 2)
+
+    def test_whole_package_nonzero_exit_keeps_its_diagnostic(self):
+        result, commands = self.run_tool({}, names=(), status=1)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("swift test exited 1 without a failed test in its report", result.stdout)
+        self.assertNotIn("All tests passed", result.stdout)
+        self.assertEqual(len(commands), 2)
+
+    def test_whole_package_serial_does_not_require_a_report(self):
+        result, commands = self.run_tool({}, names=(), serial=True)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("serial", result.stdout)
+        self.assertEqual(len(commands), 2)
+        self.assertNotIn("--xunit-output", commands[-1])
+
+    def test_whole_package_preserves_timing_sensitive_retry(self):
+        result, commands = self.run_tool({"main": [("ExampleTests.PanelTests", "testOpen", "failure")]},
+                                         names=(), status=1, retry={"main": [self.panel]})
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("timing-sensitive ExampleTests.PanelTests/testOpen", result.stdout)
+        self.assertEqual(len(commands), 3)
+
     def test_serial_path_does_not_require_parallel_report(self):
         result, commands = self.run_tool({}, serial=True)
         self.assertEqual(result.returncode, 0, result.stdout)
