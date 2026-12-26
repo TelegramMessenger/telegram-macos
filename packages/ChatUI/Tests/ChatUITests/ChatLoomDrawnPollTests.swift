@@ -10,18 +10,13 @@ import Colors
 @testable import ChatUI
 import LoomCompiler
 
-final class ChatLoomDrawnPollTests: XCTestCase {
+final class ChatLoomDrawnPollTests: ChatUITestCase {
     private final class MountedPollMedia: LoomNativeControl {
         let view: LoomPlatformView = LoomHostView(frame: .zero)
         var mountHost: LoomHost { view }
         let isRevealed: Bool?
         init(parameters: ChatMediaLayoutParameters) { isRevealed = parameters.isRevealed }
         func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-    }
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
     }
 
     private func makeDrawnView() throws -> (LoomView, ChatLoomDrawnRows) {

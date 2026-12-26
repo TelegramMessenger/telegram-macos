@@ -10,13 +10,8 @@ import TelegramTheme
 import LocalAnimations
 @testable import ChatUI
 
-final class ChatGiftMessageLayoutTests: XCTestCase {
+final class ChatGiftMessageLayoutTests: ChatUITestCase {
     private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
 
     private func spans(_ text: String) -> ChatTextSpans {
         ChatTextSpans(text, color: theme.colors.text, font: .normal(.text))

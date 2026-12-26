@@ -650,6 +650,24 @@ final class ShareThemeConstructionTests: XCTestCase {
         XCTAssertEqual(values.count, 2)
     }
 
+    func testAZoneChangeOnTheSameDayPublishesADifferentAppearance() throws {
+        _themeSignal.set(makeDarkTestTheme())
+        let previous = NSTimeZone.default
+        defer { NSTimeZone.default = previous }
+        NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: "Asia/Dubai"))
+        let center = NotificationCenter()
+        let source = AppearanceObservers(notificationCenter: center, currentDay: { 1 })
+        var values: [Appearance] = []
+        let subscription = Signal(source.subscribe).start(next: { values.append($0) })
+        defer { subscription.dispose() }
+        center.post(name: .NSSystemTimeZoneDidChange, object: nil)
+        XCTAssertEqual(values.count, 1)
+        NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        center.post(name: .NSSystemTimeZoneDidChange, object: nil)
+        XCTAssertEqual(values.count, 2)
+        XCTAssertFalse(values[0].isValueEqual(to: try XCTUnwrap(values.last)), "rows built for the old zone are rebuilt")
+    }
+
     func testThemeSignalPublishesChangesToTheSelectedWallpaperUnderTheSameID() {
         installThemeHooks { .standart }
         let base = generateTheme(palette: darkPalette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper())

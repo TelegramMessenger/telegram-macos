@@ -894,6 +894,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         appliedAppearance = appAppearance
         appliedTheme = appAppearance.presentation
         appliedLanguage = appAppearance.language
+        appliedTimeZone = appAppearance.timeZone
         appearanceDisposable.set(appearanceSignal.start(next: { [weak self] appearance in
             guard let self, !self.isModalScreen, self.hostModal == nil, self.appliedAppearance != appearance else { return }
             self.appliedAppearance = appearance
@@ -1065,6 +1066,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     private var appliedAppearance: Appearance?
     private weak var appliedTheme: PresentationTheme?
     private weak var appliedLanguage: AnyObject?
+    private var appliedTimeZone: String?
     deinit {
         loomView?.runtime.cancelPendingAwaits()
         navigationObserver?.dispose()
@@ -1381,14 +1383,15 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     open override func applyAppearance(_ theme: AnyObject) {
         guard let theme = (theme as? PresentationTheme).map({ navigationSession?.pageTheme ?? $0 }) else { return }
         defer { navigationSession?.pageThemeChanged() }
-        let language = appAppearance.language
-        if appliedTheme === theme, appliedLanguage === language, loomView != nil { return }
-        let languageChanged = appliedLanguage !== language
+        let language = appAppearance.language, timeZone = appAppearance.timeZone
+        let refreshesContext = appliedLanguage !== language || appliedTimeZone != timeZone
+        if appliedTheme === theme, !refreshesContext, loomView != nil { return }
         appliedTheme = theme
         appliedLanguage = language
+        appliedTimeZone = timeZone
         super.applyAppearance(theme)
         if hasClearBackground { self.backgroundColor = .clear }
-        if languageChanged {
+        if refreshesContext {
             loomView?.update(context: viewContext(environment.refresh()))
         } else {
             loomView?.update(theme: styled(environment.refreshTheme()))

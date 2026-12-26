@@ -13,6 +13,13 @@ import TelegramCore
 import XCTest
 @testable import ChatUI
 
+class ChatUITestCase: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        UITestBootstrap.install()
+    }
+}
+
 extension TestWindow {
     func showChanges() {
         #if canImport(AppKit)

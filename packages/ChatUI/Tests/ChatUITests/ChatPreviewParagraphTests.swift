@@ -12,9 +12,7 @@ import Strings
 import XCTest
 @testable import ChatUI
 
-final class ChatPreviewParagraphActionTests: XCTestCase {
-    override func setUp() { super.setUp(); UITestBootstrap.install() }
-
+final class ChatPreviewParagraphActionTests: ChatUITestCase {
     func string(_ text: String) -> NSMutableAttributedString {
         NSMutableAttributedString(attributedString: .initialize(string: text, color: .black, font: .normal(.text)))
     }

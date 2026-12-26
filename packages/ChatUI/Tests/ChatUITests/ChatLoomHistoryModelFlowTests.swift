@@ -64,13 +64,8 @@ private final class FlowSurface: ChatHistoryTestSurface {
     }
 }
 
-final class ChatLoomHistoryModelFlowTests: XCTestCase {
+final class ChatLoomHistoryModelFlowTests: ChatUITestCase {
     private var hostWindows: [TestWindow] = []
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
 
     override func tearDown() { hostWindows.forEach { $0.close() }; hostWindows.removeAll(); super.tearDown() }
 

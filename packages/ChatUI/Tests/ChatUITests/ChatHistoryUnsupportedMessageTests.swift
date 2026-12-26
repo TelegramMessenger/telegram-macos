@@ -8,12 +8,7 @@ import LoomCore; import PlatformServices; import LoomSignalBridge; import Colors
 import XCTest
 @testable import ChatUI
 
-final class ChatHistoryUnsupportedMessageTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class ChatHistoryUnsupportedMessageTests: ChatUITestCase {
     private func entry(_ message: Message, renderType: ChatItemRenderType = .bubble) -> ChatHistoryEntry {
         .MessageEntry(message, message.index, true, renderType, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
     }

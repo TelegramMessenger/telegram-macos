@@ -9,14 +9,9 @@ import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge
 @testable import ChatDrawnRows
 @testable import ChatUI
 
-final class ChatLoomDrawnWebpageTests: XCTestCase {
+final class ChatLoomDrawnWebpageTests: ChatUITestCase {
     private final class EmptyHost: ChatLoomWebpageHost {
         var webpageLayout: WPLayout? { nil }
-    }
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
     }
 
     private func file(_ mime: String, _ attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {

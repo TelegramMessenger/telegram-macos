@@ -5,17 +5,12 @@ import TelegramMedia
 import XCTest
 @testable import ChatUI
 
-final class ChatQuickPreviewAnchorTests: XCTestCase {
+final class ChatQuickPreviewAnchorTests: ChatUITestCase {
     private final class FlippedView: LoomPlatformView {
         override var isFlipped: Bool { true }
         #if canImport(AppKit)
         override var acceptsFirstResponder: Bool { true }
         #endif
-    }
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
     }
 
     func testDrawnRectangleMatchesHiddenViewForScaleInAndScaleBack() {

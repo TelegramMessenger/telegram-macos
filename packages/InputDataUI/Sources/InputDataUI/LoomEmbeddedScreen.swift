@@ -123,22 +123,22 @@ public final class LoomEmbeddedScreen {
         }
     }
 
-    private func prepareAppearance(_ appearance: Appearance) -> (context: LoomUIContext, refreshesLanguage: Bool)? {
+    private func prepareAppearance(_ appearance: Appearance) -> (context: LoomUIContext, refreshesContext: Bool)? {
         let identities = Self.identities(of: appearance)
         if appliedAppearance == appearance, appliedThemeAndLanguage == identities { return nil }
-        let languageChanged = appliedThemeAndLanguage.language != identities.language
+        let refreshesContext = appliedThemeAndLanguage.language != identities.language || appliedAppearance.timeZone != appearance.timeZone
         appliedAppearance = appearance
         appliedThemeAndLanguage = identities
         let base: LoomUIContext
         if let override = presentationOverride, override !== appearance.presentation, let context = Self.overrideContext(override, language: appearance.language) {
             base = context
         } else {
-            base = languageChanged ? environment.refresh() : environment.refreshTheme()
+            base = refreshesContext ? environment.refresh() : environment.refreshTheme()
         }
-        let context = languageChanged
+        let context = refreshesContext
             ? source.viewContext(base, document: document, origin: origin, libraries: libraries, resolver: environment.resolver)
             : styled(base)
-        return (context, languageChanged)
+        return (context, refreshesContext)
     }
 
     private func styled(_ context: LoomUIContext) -> LoomUIContext {
@@ -175,8 +175,8 @@ public final class LoomEmbeddedScreen {
         return context
     }
 
-    private func applyPreparedAppearance(_ refresh: (context: LoomUIContext, refreshesLanguage: Bool)) {
-        if refresh.refreshesLanguage { view.update(context: refresh.context) }
+    private func applyPreparedAppearance(_ refresh: (context: LoomUIContext, refreshesContext: Bool)) {
+        if refresh.refreshesContext { view.update(context: refresh.context) }
         else { view.update(theme: refresh.context) }
     }
 

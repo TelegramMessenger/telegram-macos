@@ -4,14 +4,9 @@ import XCTest
 import SwiftSignalKit
 @testable import ChatUI
 
-final class ChatLoomDrawnStateLifetimeTests: XCTestCase {
+final class ChatLoomDrawnStateLifetimeTests: ChatUITestCase {
     private final class Flag {
         var value = false
-    }
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
     }
 
     private func pending<T>(_ disposed: Flag) -> Signal<T, NoError> {

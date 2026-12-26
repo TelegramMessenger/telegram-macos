@@ -19,12 +19,7 @@ import FoundationUtils; import Colors
 let commentedChannelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1))
 private let discussionId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
 
-final class ChatHistoryChannelCommentsTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class ChatHistoryChannelCommentsTests: ChatUITestCase {
     func testCommentsLayoutDiscussionTransitionsAndNewsEligibility() throws {
         applyMacEnglishStrings()
         let message = try XCTUnwrap(makeChannelPostEntry(id: 1, hasThread: true, commentCount: 5).message)

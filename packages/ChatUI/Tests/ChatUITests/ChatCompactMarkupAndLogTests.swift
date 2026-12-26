@@ -13,13 +13,8 @@ import XCTest
 @testable import TelegramCore
 @testable import ChatUI
 
-final class ChatCompactMarkupSupportTests: XCTestCase {
+final class ChatCompactMarkupSupportTests: ChatUITestCase {
     private let botId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_857_803_525))
-
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
 
     func testStyledCustomEmojiMarkupAndSuggestedPostCommandExclusion() throws {
         func makeEntry(_ button: ReplyMarkupButton) -> (Message, ChatHistoryEntry) {

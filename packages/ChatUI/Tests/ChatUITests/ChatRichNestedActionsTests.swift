@@ -9,12 +9,7 @@ import TelegramTheme
 @testable import InstantPageRendering
 @testable import ChatUI
 
-final class ChatRichNestedActionsTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class ChatRichNestedActionsTests: ChatUITestCase {
     private func layout(_ blocks: [InstantPageBlock]) -> InstantPageV2Layout {
         let page = InstantPage(blocks: blocks, media: [:], isComplete: true, rtl: false, url: "", views: nil)
         let content = TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: nil, websiteName: nil, title: nil, text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: page)

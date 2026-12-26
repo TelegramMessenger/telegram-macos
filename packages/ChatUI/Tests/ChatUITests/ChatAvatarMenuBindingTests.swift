@@ -12,12 +12,7 @@ import TelegramTheme
 import TelegramUtils
 @testable import ChatUI
 
-final class ChatAvatarMenuBindingTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        UITestBootstrap.install()
-    }
-
+final class ChatAvatarMenuBindingTests: ChatUITestCase {
     private let account = NSObject()
     private let interaction = NSObject()
 
