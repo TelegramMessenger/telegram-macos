@@ -6,6 +6,7 @@ meta width = 320
 meta height = 300
 meta analytics = "app.link_input"
 meta returnKey = "primary"
+meta typeFocus = "url"
 
 import app
 import ui
@@ -14,6 +15,7 @@ state text = ""
 state url = ""
 state defaultURL = nil
 state decodedDefaultURL = nil
+state givenURL = ""
 state hosts = []
 
 func detectLink(candidate) {
@@ -35,11 +37,22 @@ on appear() {
     if decodedDefaultURL == nil {
         app.clipboardURL("clipboard")
     } else {
-        url = decodedDefaultURL
+        givenURL = decodedDefaultURL
+        url = givenURL
     }
 }
 
-on clipboard(value) { if url == "" { url = value ?? "" } }
+on appeared() {
+    if url == givenURL { ui.focus(text == "" ? "text" : "url", true) }
+}
+
+on clipboard(value) {
+    if url == "" && value != nil {
+        givenURL = value
+        url = givenURL
+        if focusedField == "url" { ui.focus("url", true) }
+    }
+}
 
 on fieldKey(name, id, send) {
     if name == "tab" {

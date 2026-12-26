@@ -12,6 +12,32 @@ test "a missing URL requests the clipboard and an empty label shakes" {
     expectCall("ui.done", count: 0)
 }
 
+test "the caret starts in the URL and an address from the clipboard is selected" {
+    scenario("clipboard")
+    focus("url")
+    handle("appear")
+    advance(0)
+    expectCall("ui.focus", args: ["url", true], count: 1)
+    handle("appeared")
+    expectCall("ui.focus", args: ["url", true], count: 2)
+}
+
+test "letters typed while the window opens stay as they are" {
+    scenario("empty")
+    focus("url")
+    handle("appear")
+    type("url", "example")
+    handle("appeared")
+    expectCall("ui.focus", count: 0)
+}
+
+test "without a text the caret starts there" {
+    handle("appear")
+    advance(0)
+    handle("appeared")
+    expectCall("ui.focus", args: ["text", true], count: 1)
+}
+
 test "Tab cycles between the label and URL without editing or submitting" {
     set(text: "Label", url: "https://example.com/")
     handle("fieldKey", args: ["tab", "text", false])
