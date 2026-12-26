@@ -8,6 +8,7 @@ meta width = 340
 meta modalWidthState = "dialogWidth"
 meta measureOutsideScrollState = "includeDialogChrome"
 meta height = 300
+meta scrollElasticity = "none"
 meta background = "card"
 meta modalBackground = "none"
 meta footerFade = false
