@@ -58,8 +58,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@markovvii](https://github.com/markovvii) | 4082 | Legend | 72 | 38 | 372 |
 | 10 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 11 | [@savvax](https://github.com/savvax) | 3694 | Legend | 72 | 33 | 297 |
-| 12 | [@prorok210](https://github.com/prorok210) | 3045 | Legend | 64 | 25 | 665 |
-| 13 | [@adirov](https://github.com/adirov) | 3019 | Legend | 46 | 25 | 413 |
+| 12 | [@adirov](https://github.com/adirov) | 3094 | Legend | 47 | 26 | 413 |
+| 13 | [@prorok210](https://github.com/prorok210) | 3045 | Legend | 64 | 25 | 665 |
 | 14 | [@Jevga22](https://github.com/Jevga22) | 2842 | Legend | 67 | 25 | 57 |
 | 15 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2770 | Legend | 166 | 41 | 452 |
 | 16 | [@scarexx](https://github.com/scarexx) | 2582 | Legend | 87 | 25 | 154 |
@@ -92,9 +92,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 43 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 1031 | Legend | 24 | 11 | 9 |
 | 44 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
 | 45 | [@Zebatuq](https://github.com/Zebatuq) | 1004 | Legend | 32 | 2 | 30 |
-| 46 | [@tkorsi](https://github.com/tkorsi) | 963 | Legend | 18 | 11 | 3 |
-| 47 | [@TheStalin1](https://github.com/TheStalin1) | 939 | Legend | 78 | 3 | 58 |
-| 48 | [@lickovan2](https://github.com/lickovan2) | 937 | Legend | 21 | 10 | – |
+| 46 | [@lickovan2](https://github.com/lickovan2) | 975 | Legend | 22 | 10 | – |
+| 47 | [@tkorsi](https://github.com/tkorsi) | 963 | Legend | 18 | 11 | 3 |
+| 48 | [@TheStalin1](https://github.com/TheStalin1) | 939 | Legend | 78 | 3 | 58 |
 | 49 | [@ludislav](https://github.com/ludislav) | 915 | Legend | 28 | 6 | 30 |
 | 50 | [@waitmyhomie](https://github.com/waitmyhomie) | 903 | Legend | 25 | 3 | 185 |
 | 51 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
