@@ -1087,8 +1087,6 @@ public final class ChatInputView {
         ]
     }
 
-    public func makeFirstResponder() { window?.makeFirstResponder(responder) }
-
     deinit {
         messageEffectArtworkDisposable.dispose()
         cancelMessageEffectPreview()

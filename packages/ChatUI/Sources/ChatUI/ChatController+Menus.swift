@@ -56,7 +56,7 @@ extension ChatController {
                 self?.chatInteraction.update { current in
                     current.updatedSearchMode(.init(inSearch: true))
                 }
-                self?.genericView.applySearchResponder()
+                self?.genericView.header.applySearchResponder()
             }
             actions["createTopic"] = { [weak self] in
                 self?.chatInteraction.updateChatLocationThread(Message.newTopicThreadId)

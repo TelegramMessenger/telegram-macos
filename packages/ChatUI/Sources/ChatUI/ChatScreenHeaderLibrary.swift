@@ -221,10 +221,6 @@ extension ChatControllerView {
         return restore
     }
 
-    func applySearchResponder() {
-        header.applySearchResponder()
-    }
-
     func mountHeader(_ screen: LoomRecord, animated: Bool) {
         guard let bar = screen.rect("bar") else { return }
         bubblesView.updateLayout(frame: bar, plan: screen.record("head"))
