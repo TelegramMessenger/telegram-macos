@@ -122,20 +122,22 @@ def count_swiftpm(text):
 def count(log):
     with open(log, errors="replace") as f:
         text = f.read()
-    if not MAC:
-        return count_swiftpm(text)
-    compiled = re.findall(r"^SwiftCompile normal \S+ (/\S+\.swift) \(in target '([^']+)'", text, re.M)
+    return count_xcode(text) if MAC else count_swiftpm(text)
+
+
+def count_xcode(text):
+    compiled = re.findall(r"^SwiftCompile normal \S+ (/.+\.swift) \(in target '([^']+)'", text, re.M)
     per_target = {}
     for _, target in compiled:
         per_target[target] = per_target.get(target, 0) + 1
     steps, _, summary = text.partition("Build Timing Summary")
     timing = re.findall(r"^(\w[\w ]*?) \((\d+) tasks?\) \| ([\d.]+) seconds", summary, re.M)
-    links = re.findall(r"^Ld (\S+)", steps, re.M)
+    links = re.findall(r"^Ld ((?:\\.|[^\s\\])+)", steps, re.M)
     return {
         "swift_files": len(set(path for path, _ in compiled)),
         "modules_rebuilt": len(set(re.findall(r"^SwiftEmitModule normal \S+ .*?\(in target '([^']+)'", text, re.M))),
         "targets_relinked": len(links),
-        "relinked": [os.path.basename(link) for link in links],
+        "relinked": [os.path.basename(link).replace(r"\ ", " ") for link in links],
         "compiled_per_target": dict(sorted(per_target.items(), key=lambda item: -item[1])),
         "timing": {name: [int(tasks), float(seconds)] for name, tasks, seconds in timing},
     }

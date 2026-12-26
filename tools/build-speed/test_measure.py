@@ -76,6 +76,17 @@ class MeasureTests(unittest.TestCase):
                 f.write("Build Timing Summary\nLd (1 task) | 0.027 seconds\n")
             self.assertEqual(measure.count(log)["relinked"], ["LoomCore.o"])
 
+    def test_xcode_paths_with_spaces(self):
+        log = r"""SwiftCompile normal arm64 Compiling\ One.swift /My\ App/One.swift (in target 'ChatUI')
+SwiftCompile normal arm64 /My\ App/One.swift (in target 'ChatUI')
+SwiftCompile normal arm64 /Other/Two.swift (in target 'SettingsUI')
+Ld /Derived\ Data/My\ App normal (in target 'My App')
+"""
+        counted = measure.count_xcode(log)
+        self.assertEqual(counted["swift_files"], 2)
+        self.assertEqual(counted["compiled_per_target"], {"ChatUI": 1, "SettingsUI": 1})
+        self.assertEqual(counted["relinked"], ["My App"])
+
     def test_the_steps_of_swiftpm_are_counted(self):
         counted = measure.count_swiftpm(LOG)
         self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]), (4, 1, ["Telegram"]))
