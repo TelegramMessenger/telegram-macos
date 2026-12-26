@@ -151,6 +151,9 @@ Baseline numbers and the result of each change, newest last.
 | 2026-12-26 | f2d38ff382 | c: private body in `SettingsUI`, Linux | 41.0 s (40.8 to 42.4) | 1 | 1 | 1 | the same machine, 3 runs |
 | 2026-12-26 | f2d38ff382 | d: `.loom` whitespace (ChatUI), Linux | 39.2 s (38.7 to 39.3) | 0 | 0 | 0 | the same machine, 3 runs |
 | 2026-12-26 | e3c9bdc48 | b: new `public func` in `LoomCore`, the whole app on Linux, engine modules with `-disable-incremental-imports` | 345 → 335 s | | 143 | | Linux x86-64, 4 cores, 15 GB, Swift 6.4.4, `--jobs 4`. Median of four builds before (343–348 s) and after (332–346 s). `swift-build` took 9.5–9.8 GB, now 6.6–6.8 GB; its `.priors` files 483 → 266 MB. A no-op (36 s) and a private body in `SettingsUI` (40 → 42 s, within noise) don't change. A changed engine rebuilds every file of the packages that import it. |
+| 2026-12-26 | e75631654 | c: trailing newline in `ChatEmptyPeerOverlay.swift`, target `TelegramStart`, Linux | 70.3 → 66.0 s | | | | ranges 70.0–71.2 and 65.3–66.1 s; type-checking `facts(width:view:)` 2.3 → 0.14 s. GitHub runner, EPYC 7763, 4 cores, 15 GB, Swift 6.4.3 Debug, four warm builds of each version, nothing else running; all the builds before the change ran first. No-op 60.5 → 60.8 s, one run each |
+| 2026-12-26 | e75631654 | c: trailing newline in `MessageReadMenuItem.swift`, target `TelegramStart`, Linux | 76.4 → 73.9 s | | | | the same runner; ranges 75.9–77.2 and 72.9–74.6 s; type-checking `load()` 1.9 → 0.06 s |
+| 2026-12-26 | e75631654 | c: trailing newline in `StartPages.swift`, target `TelegramStart`, Linux | 68.5 → 66.3 s | | | | the same runner; ranges 68.3–68.7 and 66.0–67.5 s; type-checking `snapshot` 1.9 → 0.31 s |
 
 ## 5. Next ideas
 
