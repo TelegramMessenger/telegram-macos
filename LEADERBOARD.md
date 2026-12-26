@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 18133 | Legend | 236 | 130 | 4877 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 17543 | Legend | 823 | 132 | 3574 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 17581 | Legend | 824 | 132 | 3574 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 9688 | Legend | 143 | 78 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7679 | Legend | 355 | 62 | 3431 |
@@ -70,8 +70,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 21 | [@null00x](https://github.com/null00x) | 2375 | Legend | 41 | 20 | 651 |
 | 22 | [@Ampermetorka](https://github.com/Ampermetorka) | 2353 | Legend | 52 | 22 | 76 |
 | 23 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
-| 24 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 2201 | Legend | 86 | 12 | 329 |
-| 25 | [@Zebatuq](https://github.com/Zebatuq) | 2154 | Legend | 60 | 9 | 30 |
+| 24 | [@Zebatuq](https://github.com/Zebatuq) | 2229 | Legend | 61 | 10 | 30 |
+| 25 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 2201 | Legend | 86 | 12 | 329 |
 | 26 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 27 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 28 | [@Breakdownx](https://github.com/Breakdownx) | 1994 | Legend | 56 | 20 | 56 |
