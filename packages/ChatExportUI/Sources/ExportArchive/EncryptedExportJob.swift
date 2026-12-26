@@ -44,7 +44,7 @@ public enum EncryptedExportJob {
                 staging.recordPartial(partial)
             }, isCancelled: isCancelled, progress: progress)
             if isCancelled() {
-                try? FileManager.default.removeItem(at: url)
+                ExportFiles.removeFolder(url)
                 return .cancelled
             }
             return .exported(url)
