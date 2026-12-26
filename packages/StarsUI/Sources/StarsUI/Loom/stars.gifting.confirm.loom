@@ -35,7 +35,6 @@ state cancelTitle = nil
 state confirmFitWidth = nil
 state cancelFitWidth = nil
 state glassAppearance = "light"
-state accentInk = [0, 0, 0, 1] from theme.components(.accent)
 state finished = false
 
 func confirmationWidth(ok, cancel) = max(260, round(ok + 40 + max(cancel + 40, ok - 40) + 50))
@@ -103,8 +102,6 @@ func caption(title, color) {
 
 func fitWidth(title) = title == "" ? 0 : captionSize(title)[0] + 20
 
-func confirmInk() = 0.2126 * accentInk[0] + 0.7152 * accentInk[1] + 0.0722 * accentInk[2] > 0.8 ? "#000000" : "#ffffff"
-
 component ConfirmationButton(title, caption, color, width, primary) {
     GiftConfirmButton(title: title, caption: caption, color: color, width: width, primary: primary, glassAppearance: glassAppearance)
 }
@@ -129,7 +126,7 @@ component ConfirmButtons() {
     ZStack(alignment: .topLeading) {
         ConfirmationButton(title: cancel, caption: caption(cancel, ink), color: ink, width: max(cancelWidth, -cancelWidth), primary: false)
             .margin(leading: 20 + min(cancelWidth, 0)).zIndex(1).id("secondary")
-        ConfirmationButton(title: confirmTitle, caption: caption(confirmTitle, confirmInk()), color: "accentText", width: max(okWidth, -okWidth), primary: true)
+        ConfirmationButton(title: confirmTitle, caption: caption(confirmTitle, "accentText"), color: "accentText", width: max(okWidth, -okWidth), primary: true)
             .margin(leading: okX + min(okWidth, 0)).id("primary")
     }.frame(width: width, height: 60).id("confirmation-footer")
 }

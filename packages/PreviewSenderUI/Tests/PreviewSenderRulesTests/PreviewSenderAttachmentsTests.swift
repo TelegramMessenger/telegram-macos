@@ -119,7 +119,7 @@ final class PreviewSenderAttachmentsTests: XCTestCase {
     }
 
     func testOnlyPlainPicturesGetAPlaceholder() {
-        for (name, mime, expected) in [("JPG", "image/jpeg", true), ("heic", "image/heic", true), ("png", "image/png", true), ("jpg", "image/webp", false), ("png", "image/gif", false), ("jpg", "video/mp4", false), ("webp", "image/webp", false), ("", "image/png", false)] {
+        for (name, mime, expected) in [("JPG", "image/jpeg", true), ("heic", "image/heic", true), ("png", "image/png", true), ("tiff", "image/tiff", true), ("jpg", "image/webp", false), ("png", "image/gif", false), ("jpg", "video/mp4", false), ("webp", "image/webp", false), ("", "image/png", false)] {
             XCTAssertEqual(PreviewSenderPlaceholder.isPicture(extension: name, mime: mime), expected, "\(name) \(mime)")
         }
         var asked = false
@@ -129,20 +129,17 @@ final class PreviewSenderAttachmentsTests: XCTestCase {
     }
 
     func testAPlaceholderHasTheSizeOfThePicture() {
-        func size(_ width: Int, _ height: Int, _ orientation: Int = 1, limit: CGFloat = 1280) -> CGSize? { PreviewSenderPlaceholder.size(width: width, height: height, orientation: orientation, limit: limit) }
+        func size(_ width: Int, _ height: Int) -> CGSize? { PreviewSenderPlaceholder.size(CGSize(width: width, height: height), limit: 1280) }
         XCTAssertEqual(size(1280, 720), CGSize(width: 1280, height: 720))
         XCTAssertEqual(size(4032, 3024), CGSize(width: 1280, height: 960))
-        XCTAssertEqual(size(4032, 3024, 6), CGSize(width: 960, height: 1280))
-        XCTAssertEqual(size(200, 100, 4), CGSize(width: 200, height: 100))
-        XCTAssertEqual(size(200, 100, 5), CGSize(width: 100, height: 200))
-        XCTAssertEqual(size(200, 100, 8), CGSize(width: 100, height: 200))
+        XCTAssertEqual(size(3024, 4032), CGSize(width: 960, height: 1280))
         XCTAssertEqual(size(1281, 1000), CGSize(width: 1280, height: 999))
         XCTAssertEqual(size(3000, 1999), CGSize(width: 1280, height: 853))
         XCTAssertEqual(size(1999, 3000), CGSize(width: 853, height: 1280))
         XCTAssertEqual(size(42, 42), CGSize(width: 42, height: 42))
         XCTAssertEqual(size(399, 42), CGSize(width: 399, height: 42))
         XCTAssertEqual(size(1, 5000), CGSize(width: 1, height: 1280))
-        for (width, height, orientation) in [(400, 42, 1), (42, 41, 1), (0, 100, 1), (100, 0, 1), (100, 0, 6), (100, 100, 0), (100, 100, 9), (100, 41, 1), (41, 100, 6), (5000, 1, 1)] { XCTAssertNil(size(width, height, orientation), "\(width) \(height) \(orientation)") }
+        for (width, height) in [(400, 42), (42, 41), (0, 100), (100, 0), (100, 41), (5000, 1)] { XCTAssertNil(size(width, height), "\(width) \(height)") }
     }
 
     func testAPlaceholderIsShownOnlyForANewFile() {
@@ -155,5 +152,35 @@ final class PreviewSenderAttachmentsTests: XCTestCase {
         XCTAssertEqual(plan.waiting.map(\.1), ["5", "2"])
         XCTAssertEqual(plan.now, [3, 8])
         XCTAssertEqual(asked, [5, 8, 2])
+    }
+
+    func testTheWindowOpensWithThePictureAndKeepsItWhenTheFinishedPhotoArrives() {
+        final class Picture {}
+        var originals = PreviewSenderOriginals<Int, Picture>()
+        let file = Picture(), photo = Picture(), document = Picture()
+        originals.add(file, id: 1)
+        XCTAssertTrue(originals.shown(file, id: 1) === file)
+        XCTAssertTrue(originals.shown(photo, id: 1) === file)
+        XCTAssertTrue(originals.shown(document, id: 2) === document)
+        XCTAssertTrue(originals.shown(document, id: nil) === document)
+        XCTAssertEqual([originals.isWaiting(file, id: 1), originals.isWaiting(photo, id: 1), originals.isWaiting(document, id: 2), originals.isWaiting(file, id: nil)], [true, false, false, false])
+    }
+
+    func testASendBeforeThePhotoIsReadyWaitsForEveryPhotoAndSendsNoOriginal() {
+        final class Picture {}
+        var originals = PreviewSenderOriginals<Int, Picture>(), wait = PreviewSenderRenderWait()
+        let files = [Picture(), Picture()], photos = [Picture(), Picture()]
+        for (id, file) in files.enumerated() { originals.add(file, id: id) }
+        var medias = files, sent: [ObjectIdentifier] = []
+        wait.hold { sent = medias.map(ObjectIdentifier.init) }
+        func flush() { wait.takeSend { !medias.enumerated().contains { originals.isWaiting($1, id: $0) } }?() }
+        flush()
+        medias[1] = photos[1]
+        flush()
+        XCTAssertTrue(sent.isEmpty && wait.holdsSend)
+        medias[0] = photos[0]
+        flush()
+        XCTAssertEqual(sent, photos.map(ObjectIdentifier.init))
+        XCTAssertFalse(wait.holdsSend)
     }
 }

@@ -1,10 +1,10 @@
 test "Username rows preserve the primary handle, alias order, and selection rules" {
     handle("username", args: [["usernames": ["owner"], "share": false]])
-    expect(result.primary == "@owner" && result.text == "@owner" && result.label == "username")
+    expect(result.link == "@owner" && result.text == "@owner" && result.label == "username")
     expect(result.copyTitle == "Copy Username" && result.selectable && !result.copyButton && !result.selectWhole)
-    handle("username", args: [["usernames": ["owner"], "share": true]])
-    expect(result.copyTitle == "Copy Share Link" && result.label == "share link" && !result.selectable && result.copyButton && result.selectWhole)
-    handle("username", args: [["usernames": ["owner", "first", "second"], "share": true]])
+    handle("username", args: [["usernames": ["owner"], "share": true, "prefix": "https://t.me/"]])
+    expect(result.link == "https://t.me/owner" && result.text == "@owner" && result.copyTitle == "Copy Share Link" && result.label == "share link" && !result.selectable && result.copyButton && result.selectWhole)
+    handle("username", args: [["usernames": ["owner", "first", "second"], "share": true, "prefix": "https://t.me/"]])
     expect(result.text == "@owner\nalso @first, @second" && result.selectable)
 }
 
@@ -65,5 +65,5 @@ test "Context menus preserve copy first and exclusion of protected or already tr
 
 test "Sidebar shows a compact public link and keeps the QR action" {
     handle("username", args: [["usernames": ["channel"], "share": true, "sidebar": true, "prefix": "https://t.me/"]])
-    expect(result.text == "t.me/channel" && result.label == "Link" && !result.copyButton)
+    expect(result.link == "https://t.me/channel" && result.text == "t.me/channel" && result.label == "Link" && !result.copyButton)
 }

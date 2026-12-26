@@ -172,13 +172,98 @@ final class CallVideoLayerTests: XCTestCase {
         let pictures = CallVideoPictures(frames: frames.signal())
         let (video, slot) = PictureCallVideo.make(pictures)
         slot.resize(to: CGSize(width: 40, height: 80), curve: nil)
-        let layer = try XCTUnwrap(slot.layer.sublayers?.first as? SimpleLayer)
+        let layer = try XCTUnwrap(slot.layer.sublayers?.compactMap { $0 as? SimpleLayer }.first { $0.contentsGravity == .resizeAspect })
         frames.putNext(frame(64, 36, turns: 1, mirrored: true, luma: { _, _ in 70 }))
         pump(until: { layer.contents != nil && layer.bounds.width == 80 })
         XCTAssertEqual(layer.bounds.size, CGSize(width: 80, height: 40))
         XCTAssertFalse(layer.affineTransform.isIdentity)
         video.isPaused = true
         XCTAssertTrue(pictures.isPaused)
+    }
+
+    private func pictureVideo(_ bounds: CGSize) -> (pictures: CallVideoPictures, video: PictureCallVideo, slot: LoomLayerHostSlot, frames: ValuePipe<CallPicture>, content: SimpleLayer, backdrop: SimpleLayer) {
+        let frames = ValuePipe<CallPicture>()
+        let pictures = CallVideoPictures(frames: frames.signal())
+        let (video, slot) = PictureCallVideo.make(pictures)
+        slot.resize(to: bounds, curve: nil)
+        slot.setShown(true)
+        let layers = slot.layer.sublayers?.compactMap { $0 as? SimpleLayer } ?? []
+        return (pictures, video, slot, frames, layers.first { $0.contentsGravity == .resizeAspect }!, layers.first { $0.contentsGravity == .resize }!)
+    }
+
+    func testPicturesOfACallGetTheBackdropOfTheMacShaderWhereTheyLeaveTheViewEmpty() {
+        let live = pictureVideo(CGSize(width: 64, height: 64))
+        live.frames.putNext(frame(64, 36, luma: { _, _ in 235 }))
+        pump(until: { live.backdrop.contents != nil })
+        XCTAssertEqual(size(live.backdrop), [128, 128])
+        XCTAssertEqual(pixel(live.backdrop, 64, 64), [120, 120, 120, 255])
+        XCTAssertEqual(live.backdrop.opacity, 0.2)
+        XCTAssertFalse(live.backdrop.isHidden)
+        XCTAssertEqual(live.backdrop.bounds.height, 64)
+        XCTAssertEqual(live.backdrop.bounds.width, 64 * 64 / 36, accuracy: 0.001)
+        XCTAssertNotNil(live.content.contents)
+    }
+
+    func testTheBackdropOfAPictureHidesWhenThePictureCoversTheView() {
+        let live = pictureVideo(CGSize(width: 64, height: 64))
+        live.frames.putNext(frame(64, 64, luma: { _, _ in 100 }))
+        pump(until: { live.content.contents != nil })
+        XCTAssertTrue(live.backdrop.isHidden)
+        XCTAssertNil(live.backdrop.contents, "nobody made a backdrop that cannot be seen")
+        live.slot.resize(to: CGSize(width: 128, height: 64), curve: nil)
+        XCTAssertFalse(live.backdrop.isHidden)
+        XCTAssertEqual(live.backdrop.bounds.size, CGSize(width: 128, height: 128))
+        pump(until: { live.backdrop.contents != nil })
+        XCTAssertNotNil(live.backdrop.contents)
+        live.video.setGravity(fills: true)
+        XCTAssertTrue(live.backdrop.isHidden)
+        XCTAssertEqual(live.content.contentsGravity, .resizeAspectFill)
+        live.video.setGravity(fills: false)
+        XCTAssertFalse(live.backdrop.isHidden)
+    }
+
+    func testTheBackdropOfATurnedPictureIsTurnedAndMirroredWithIt() {
+        let live = pictureVideo(CGSize(width: 64, height: 64))
+        live.frames.putNext(frame(16, 8, turns: 1, mirrored: true, luma: quadrants))
+        pump(until: { live.backdrop.contents != nil && live.content.bounds.width == 64 })
+        XCTAssertEqual(live.content.bounds.size, CGSize(width: 64, height: 64))
+        XCTAssertEqual(live.backdrop.bounds.size, CGSize(width: 128, height: 64))
+        XCTAssertEqual(live.backdrop.position, CGPoint(x: 32, y: 32))
+        let (turned, plain) = (live.backdrop.affineTransform, live.content.affineTransform)
+        XCTAssertEqual([turned.a, turned.b, turned.c, turned.d], [plain.a, plain.b, plain.c, plain.d])
+        XCTAssertFalse(plain.isIdentity)
+    }
+
+    func testTwoViewsOfOneVideoAndItsOwnerAllHearOfAChangeOfTheMetrics() {
+        let frames = ValuePipe<CallPicture>()
+        let pictures = CallVideoPictures(frames: frames.signal())
+        var heard = 0
+        pictures.videoMetricsDidUpdate = { _ in heard += 1 }
+        let views = (0 ..< 2).map { _ -> (LoomLayerHostSlot, SimpleLayer) in
+            let (_, slot) = PictureCallVideo.make(pictures)
+            slot.resize(to: CGSize(width: 40, height: 80), curve: nil)
+            slot.setShown(true)
+            return (slot, slot.layer.sublayers!.compactMap { $0 as? SimpleLayer }.first { $0.contentsGravity == .resizeAspect }!)
+        }
+        frames.putNext(frame(64, 36, turns: 1, luma: { _, _ in 70 }))
+        pump(until: { views.allSatisfy { $0.1.bounds.width == 80 } })
+        XCTAssertEqual(views.map { $0.1.bounds.size }, [CGSize(width: 80, height: 40), CGSize(width: 80, height: 40)])
+        XCTAssertEqual(heard, 1)
+    }
+
+    func testAPictureThatNobodySeesTakesNoMoreFramesAfterTheFirstOne() {
+        let live = pictureVideo(CGSize(width: 64, height: 64))
+        live.frames.putNext(frame(64, 36, luma: { _, _ in 50 }))
+        pump(until: { live.content.contents != nil })
+        XCTAssertTrue(live.pictures.isWatched)
+        live.slot.setShown(false)
+        XCTAssertFalse(live.pictures.isWatched)
+        live.slot.setShown(true)
+        XCTAssertTrue(live.pictures.isWatched)
+        let first = pixel(live.content, 0, 0)
+        live.frames.putNext(frame(64, 36, luma: { _, _ in 200 }))
+        pump(until: { pixel(live.content, 0, 0) != first })
+        XCTAssertNotEqual(pixel(live.content, 0, 0), first)
     }
 
     func testTheWindowFlightHasItsDocumentAndTheRulesOfTheMac() {

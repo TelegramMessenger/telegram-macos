@@ -1,4 +1,4 @@
-import FeatureNavigation
+import HiddenChats
 import InputDataUI
 import LoomCore
 import Postbox
@@ -19,7 +19,7 @@ public final class FolderLinkBinding: LoomBoundLibrary {
         guard let context = arguments.context, let filter: ChatListFilter = arguments.native("filter"),
               let updated: (ExportedChatFolderLink, ExportedChatFolderLink?) -> Void = arguments.native("updated") else { return nil }
         (self.filter, self.updated, link) = (filter, updated, arguments.native("link"))
-        let visibility = FeatureHiddenChatsHooks.context(for: context.account).current
+        let visibility = HiddenChatsContext.context(for: context.account).current
         id = filter.folderSharingId
         included = (filter.data?.includePeers.peers ?? []).filter { visibility.isVisible($0) }
         exposed = (link?.peerIds ?? []).filter { visibility.isVisible($0) }

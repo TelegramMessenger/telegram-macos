@@ -85,11 +85,5 @@ func downloadedFilePaths(_ postbox: Postbox) -> Signal<DownloadedFilesPaths, NoE
 }
 
 func updateDownloadedFilePaths(_ postbox: Postbox, _ f: @escaping(DownloadedFilesPaths) -> DownloadedFilesPaths) -> Signal<Never, NoError> {
-    return postbox.transaction { transaction in
-        transaction.updatePreferencesEntry(key: ApplicationSpecificPreferencesKeys.downloadedPaths, { entry in
-            let current = entry?.get(DownloadedFilesPaths.self) ?? DownloadedFilesPaths.defaultValue
-
-            return PreferencesEntry(f(current))
-        })
-    }  |> ignoreValues
+    return postbox.updateSetting(ApplicationSpecificPreferencesKeys.downloadedPaths, default: .defaultValue, f) |> ignoreValues
 }

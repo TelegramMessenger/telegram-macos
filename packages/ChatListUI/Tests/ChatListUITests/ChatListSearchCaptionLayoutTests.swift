@@ -42,7 +42,7 @@ final class SearchCaptionTestContext: AccountContextProtocol, SharedAccountConte
     var layoutValue: Signal<SplitViewState, NoError> { fatalError() }; var isInGlobalSearch: Bool { get { fatalError() } set { fatalError() } }; var stickerSettings: StickerSettings { fatalError() }
     var emojiGameInfo: EmojiGameInfo { fatalError() }; var audioTranscriptionTrial: AudioTranscription.TrialState { fatalError() }; var giftAuctionsManager: GiftAuctionsManager { fatalError() }
     var debug: Bool { fatalError() }; var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) { fatalError() }
-    var temporaryPassword: String? { fatalError() }; var premiumIsBlocked: Bool { fatalError() }; var contentConfig: ContentSettingsConfiguration { get { fatalError() } set { fatalError() } }
+    var temporaryPassword: String? { fatalError() }; var premiumIsBlocked: Bool { fatalError() }; var contentConfig = ContentSettingsConfiguration.default
     var inAppPurchaseManager: any InAppPurchaseManagerProtocol { fatalError() }; var starsContext: StarsContext { fatalError() }; var tonContext: StarsContext { fatalError() }
     var starsSubscriptionsContext: StarsSubscriptionsContext { fatalError() }; var activeSessionsContext: ActiveSessionsContext { fatalError() }; var blockedPeersContext: BlockedPeersContext { fatalError() }
     var webSessions: WebSessionsContext { fatalError() }; var isKeyWindow: Signal<Bool, NoError> { fatalError() }; var accountManager: AccountManager<TelegramAccountManagerTypes> { fatalError() }

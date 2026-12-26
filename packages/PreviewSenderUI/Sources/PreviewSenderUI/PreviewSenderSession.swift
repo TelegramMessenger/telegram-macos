@@ -40,17 +40,19 @@ private struct PreviewSenderMediaState: Equatable {
     var request: PreviewSenderAttachments.Request
     var medias: [Media]
     var editedData: [URL: OpaqueEditedImageData]
-    let renderingPreviews: [URL: LoomPixelImage]
+    var renderingPreviews: [URL: LoomPixelImage]
+    var originals = PreviewSenderOriginals<MediaId, Media>()
 
+    var shown: [Media] { medias.map { originals.shown($0, id: $0.id) } }
+    var isPreparing: Bool { medias.contains(where: isWaiting) }
     var urls: [URL] { request.urls }
     var currentState: PreviewSenderSendingState { request.state }
 
-    func withUpdatedRenderingPreviews(_ f: ([URL: LoomPixelImage]) -> [URL: LoomPixelImage]) -> PreviewSenderMediaState {
-        PreviewSenderMediaState(request: request, medias: medias, editedData: editedData, renderingPreviews: f(renderingPreviews))
-    }
+    func isWaiting(_ media: Media) -> Bool { originals.isWaiting(media, id: media.id) }
 
-    func apply(transition: EntryChanges<Media>, request: PreviewSenderAttachments.Request) -> PreviewSenderMediaState {
+    func apply(transition: EntryChanges<Media>, originals: [Media], request: PreviewSenderAttachments.Request) -> PreviewSenderMediaState {
         var result = self
+        for media in originals { if let id = media.id { result.originals.add(media, id: id) } }
         result.request = request
         for index in transition.deleted.reversed() { result.medias.remove(at: index) }
         for (index, media) in transition.inserted { result.medias.insert(media, at: index) }
@@ -89,11 +91,11 @@ private final class PreviewSenderPreparedMedia: Comparable {
         lhs.container == rhs.container && lhs.isCollage == rhs.isCollage && lhs.customPreview == rhs.customPreview
     }
 
-    func generateMedia(account: Account, isSecretRelated: Bool, runQueue: Queue? = resourcesQueue) -> Media {
+    func generateMedia(account: Account, isSecretRelated: Bool, runQueue: Queue? = resourcesQueue, randomId: Int64? = nil) -> Media {
         let semaphore = DispatchSemaphore(value: 0)
         var generated: Media!
 
-        _ = Sender.generateMedia(for: container, account: account, isSecretRelated: isSecretRelated, isCollage: isCollage, customPreview: customPreview, runQueue: runQueue).start(next: { media, _ in
+        _ = Sender.generateMedia(for: container, account: account, isSecretRelated: isSecretRelated, isCollage: isCollage, customPreview: customPreview, runQueue: runQueue, preferredRandomId: randomId).start(next: { media, _ in
             generated = media
             semaphore.signal()
         })
@@ -102,73 +104,15 @@ private final class PreviewSenderPreparedMedia: Comparable {
         return generated
     }
 
-    func prepareFinalMedia(account: Account, isSecretRelated: Bool, randomId: Int64) -> Media {
-        var generated: Media!
-        _ = Sender.generateMedia(for: container, account: account, isSecretRelated: isSecretRelated, isCollage: isCollage, customPreview: customPreview, runQueue: nil, preferredRandomId: randomId).start(next: { media, _ in
-            generated = media
-        })
-        return generated
-    }
-
-    func makePlaceholder(resource: TelegramMediaResource, dimension: CGFloat) -> (Media, Int64)? {
-        if container.isFile || container is ArchiverSenderContainer || container is VoiceSenderContainer || container is VideoMessageSenderContainer {
-            return nil
-        }
+    func makeOriginal(dimension: CGFloat) -> Media? {
         let url = URL(fileURLWithPath: container.path)
-        guard PreviewSenderPlaceholder.isPicture(extension: url.pathExtension, mime: MIMEType(container.path)) else { return nil }
-        guard let source = remoteImageSourceCreateWithURL(url), remoteImageSourceGetCount(source) == 1, let properties = remoteImageSourceCopyPropertiesAtIndex(source, 0), let pixelWidth = (properties["PixelWidth"] as? NSNumber)?.intValue, let pixelHeight = (properties["PixelHeight"] as? NSNumber)?.intValue else { return nil }
-        let orientation = (properties["Orientation"] as? NSNumber)?.intValue ?? 1
-        guard let size = PreviewSenderPlaceholder.size(width: pixelWidth, height: pixelHeight, orientation: orientation, limit: dimension) else { return nil }
-        let randomId = Int64.random(in: .min ... .max), placeholderId = Int64.random(in: .min ... .max)
-        let placeholder = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: placeholderId), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(size), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        return (placeholder, randomId)
+        guard !container.isFile, !(container is ArchiverSenderContainer || container is VoiceSenderContainer || container is VideoMessageSenderContainer),
+              PreviewSenderPlaceholder.isPicture(extension: url.pathExtension, mime: MIMEType(container.path)), let pixels = senderPictureSize(url),
+              let size = PreviewSenderPlaceholder.size(pixels, limit: dimension) else { return nil }
+        let path = url.resolvingSymlinksInPath().path, id = Int64.random(in: .min ... .max)
+        let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: Int64.random(in: .min ... .max), isUniquelyReferencedTemporaryFile: false, size: fileSize(path))
+        return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(size), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
-}
-
-private let previewPlaceholderResources = Atomic<[UInt32: LocalFileReferenceMediaResource]>(value: [:])
-
-private func schedulePreviewPreparedMedias(_ apply: @escaping () -> Void, attempt: Int = 0) {
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: {
-        if Platform.current.input.pressedMouseButtons != 0 && attempt < 40 {
-            schedulePreviewPreparedMedias(apply, attempt: attempt + 1)
-        } else {
-            prepareQueue.async(apply)
-        }
-    })
-}
-
-private func isPreviewPlaceholder(_ media: Media) -> Bool {
-    guard let image = media as? TelegramMediaImage, image.representations.count == 1, let resource = image.representations.first?.resource as? LocalFileReferenceMediaResource else { return false }
-    return previewPlaceholderResources.with { resources in
-        resources.values.contains(where: { $0.randomId == resource.randomId && $0.localFilePath == resource.localFilePath })
-    }
-}
-
-private func writePreviewPlaceholderImage(color: PlatformColor, path: String) -> Bool {
-    generateShapeImage(CGSize(width: 8, height: 8), fill: .rect(color, inset: 0), scale: 1).saveToFile(path)
-}
-
-private func previewPlaceholderResource(color: PlatformColor) -> TelegramMediaResource? {
-    let key = color.argb
-    let path = NSTemporaryDirectory() + "tg_preview_placeholder_\(key).png"
-    if let current = previewPlaceholderResources.with({ $0[key] }) {
-        if !FileManager.default.fileExists(atPath: path) {
-            _ = writePreviewPlaceholderImage(color: color, path: path)
-        }
-        return current
-    }
-    guard writePreviewPlaceholderImage(color: color, path: path) else {
-        return nil
-    }
-    let randomId = Int64.random(in: .min ... .max)
-    let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: randomId, isUniquelyReferencedTemporaryFile: false)
-    return previewPlaceholderResources.modify { current in
-        var current = current
-        if current[key] == nil {
-            current[key] = resource
-        }
-        return current
-    }[key]
 }
 
 func previewArchive(id: UInt32, files: [URL]) -> ArchiverSenderContainer {
@@ -177,7 +121,7 @@ func previewArchive(id: UInt32, files: [URL]) -> ArchiverSenderContainer {
     return ArchiverSenderContainer(path: dir, files: files)
 }
 
-private typealias PreviewSenderMediaPreparation = (item: PreviewSenderPreparedMedia, placeholder: Media, randomId: Int64)
+private typealias PreviewSenderMediaPreparation = (item: PreviewSenderPreparedMedia, original: Media)
 
 private let previewSenderMediaQueues = (0 ..< min(4, max(1, ProcessInfo.processInfo.activeProcessorCount / 2))).map {
     DispatchQueue(label: "PreviewSender.loom.media.\($0)", qos: .userInitiated)
@@ -208,17 +152,14 @@ private func generatePreviewMedias(_ items: [PreviewSenderPreparedMedia], accoun
     return result
 }
 
-private func preparePreviewMedias(left: [PreviewSenderPreparedMedia], right: [PreviewSenderPreparedMedia], isSecretRelated: Bool, account: Account, placeholderResource: TelegramMediaResource?, dimension: CGFloat) -> (EntryChanges<Media>, [PreviewSenderMediaPreparation]) {
+private func preparePreviewMedias(left: [PreviewSenderPreparedMedia], right: [PreviewSenderPreparedMedia], isSecretRelated: Bool, account: Account, dimension: CGFloat) -> (EntryChanges<Media>, [PreviewSenderMediaPreparation]) {
     let (removed, insertedItems, updatedItems) = entryChanges(left, right: right, id: \.stableId) { $0 }
-    let plan = PreviewSenderPlaceholder.plan((insertedItems + updatedItems).map(\.1), shown: Set(left.map(\.stableId)), id: \.stableId) { item in
-        placeholderResource.flatMap { item.makePlaceholder(resource: $0, dimension: dimension) }
-    }
-    let preparations = plan.waiting.map { (item: $0, placeholder: $1.0, randomId: $1.1) }
+    let plan = PreviewSenderPlaceholder.plan((insertedItems + updatedItems).map(\.1), shown: Set(left.map(\.stableId)), id: \.stableId) { $0.makeOriginal(dimension: dimension) }
+    let preparations = plan.waiting.map { (item: $0, original: $1) }
     var generated = generatePreviewMedias(plan.now, account: account, isSecretRelated: isSecretRelated)
-    for preparation in preparations { generated[preparation.item.stableId] = preparation.placeholder }
-    let inserted = insertedItems.map { ($0.0, generated[$0.1.stableId]!) }
-    let updated = updatedItems.map { ($0.0, generated[$0.1.stableId]!) }
-    return ((deleted: removed, inserted: inserted, updated: updated), preparations)
+    for preparation in preparations { generated[preparation.item.stableId] = preparation.original }
+    func made(_ items: [(Int, PreviewSenderPreparedMedia)]) -> [(Int, Media)] { items.map { ($0.0, generated[$0.1.stableId]!) } }
+    return ((deleted: removed, inserted: made(insertedItems), updated: made(updatedItems)), preparations)
 }
 
 private struct PreviewSenderRowEntry {
@@ -504,6 +445,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         queue.maxConcurrentOperationCount = 1
         queue.qualityOfService = .userInitiated
         queue.underlyingQueue = worker
+        queue.isSuspended = true
         return queue
     }
 
@@ -576,7 +518,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         archiveReadiness.dispose()
         inputSwapDisposable.dispose()
         chatSession.disposeContextQuery()
-        mediaPreparationQueues.forEach { $0.cancelAllOperations() }
+        mediaPreparationQueues.forEach { $0.cancelAllOperations(); $0.isSuspended = false }
         if !sent {
             for url in editedVideos.keys {
                 PendingVideoRenders.shared.cancel(path: url.path)
@@ -591,6 +533,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
     func handleAppear(modal: LoomScreenModal) {
         if !appearedOnce {
             appearedOnce = true
+            mediaPreparationQueues.forEach { $0.isSuspended = false }
             LoomPopovers.closeAll(in: InputDataUIHooks.shared.mainWindow())
             analyticsMediaJourney?.previewShown()
         }
@@ -846,44 +789,19 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         let archiveRandomId = UInt32.random(in: .min ... .max)
         let isSecretRelated = chatSession.peerId.namespace == Namespaces.Peer.SecretChat
         let previousMedias = Atomic<[PreviewSenderPreparedMedia]>(value: [])
-        let placeholderResource = previewPlaceholderResource(color: resolvedTheme.colors.grayBackground)
-        let preparedMedias = Atomic<[(Media, Media)]>(value: [])
 
-        let updateState: ((PreviewSenderMediaState) -> PreviewSenderMediaState) -> Void = { [weak self] f in
-            guard let self else { return }
-            self.statePromise.set(self.stateValue.modify(f))
-        }
+        let account = context.account
+        let updateState: ((PreviewSenderMediaState) -> PreviewSenderMediaState) -> Void = { [stateValue, statePromise] in statePromise.set(stateValue.modify($0)) }
 
-        let applyPreparedMedias: () -> Void = {
-            let prepared = preparedMedias.swap([])
-            if prepared.isEmpty { return }
-            updateState { state in
-                var state = state
-                for (placeholder, media) in prepared {
-                    if let index = state.medias.firstIndex(where: { $0 === placeholder }) { state.medias[index] = media }
-                }
-                return state
-            }
-        }
-
-        let startPreparations: ([PreviewSenderMediaPreparation]) -> Void = { [weak self] preparations in
-            guard let self else { return }
+        let startPreparations: ([PreviewSenderMediaPreparation]) -> Void = { [stateValue, mediaPreparationQueues] preparations in
             for (index, preparation) in preparations.enumerated() {
-                self.mediaPreparationQueues[index % self.mediaPreparationQueues.count].addOperation { [weak self] in
-                    guard let self else { return }
-                    let isDisplayed = self.stateValue.with { state in
-                        state.medias.contains(where: { $0 === preparation.placeholder })
-                    }
-                    if isDisplayed {
-                        let media = preparation.item.prepareFinalMedia(account: self.context.account, isSecretRelated: isSecretRelated, randomId: preparation.randomId)
-                        let isFirst = preparedMedias.modify { current in
-                            var current = current
-                            current.append((preparation.placeholder, media))
-                            return current
-                        }.count == 1
-                        if isFirst {
-                            schedulePreviewPreparedMedias(applyPreparedMedias)
-                        }
+                mediaPreparationQueues[index % mediaPreparationQueues.count].addOperation {
+                    guard stateValue.with({ $0.medias.contains { $0 === preparation.original } }), let id = preparation.original.id?.id else { return }
+                    let media = preparation.item.generateMedia(account: account, isSecretRelated: isSecretRelated, runQueue: nil, randomId: id)
+                    updateState { state in
+                        var state = state
+                        if let index = state.medias.firstIndex(where: { $0 === preparation.original }) { state.medias[index] = media }
+                        return state
                     }
                 }
             }
@@ -900,14 +818,13 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
                 PreviewSenderPreparedMedia(container: container, index: index, isCollage: effectiveCollage, customPreview: urlsAndState.previews[container.path])
             }
             return (previews, urlsAndState)
-        } |> map { [weak self] previews, request in
-            guard let self else { return ((deleted: [], inserted: [], updated: []), request, []) }
-            let (transition, preparations) = preparePreviewMedias(left: previousMedias.swap(previews), right: previews, isSecretRelated: isSecretRelated, account: self.context.account, placeholderResource: placeholderResource, dimension: preferences().1)
+        } |> map { previews, request in
+            let (transition, preparations) = preparePreviewMedias(left: previousMedias.swap(previews), right: previews, isSecretRelated: isSecretRelated, account: account, dimension: preferences().1)
             return (transition, request, preparations)
         }
 
         actionsDisposable.add(urlsTransition.start(next: { transition, request, preparations in
-            updateState { $0.apply(transition: transition, request: request) }
+            updateState { $0.apply(transition: transition, originals: preparations.map(\.original), request: request) }
             startPreparations(preparations)
         }))
 
@@ -943,7 +860,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         guard isCurrentMedia(mediaState) else { return }
         archiveReadiness.observe(archiveResources, files: state.mode == .archive ? mediaState.urls : [])
 
-        let isPreparing = senderOptionsPending || medias.contains(where: isPreviewPlaceholder)
+        let isPreparing = senderOptionsPending || mediaState.isPreparing
         if !isPreparing {
             flushPendingRenderSend()
         }
@@ -973,12 +890,13 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         let state = mediaState.currentState
         guard let plan = policy.rows(state, media: mediaState.medias.count, urls: mediaState.urls.count, windowHeight: previewWindowHeight,
             composerHeight: composerHeight, singlePreview: LoomSkinHost.token("mediaSendDialog", screen: "media.preview_sender") == 1) else { return }
+        let shown = mediaState.shown
         let initialSize = CGSize(width: plan.previewWidth, height: 300)
         var nextEntries: [PreviewSenderRowEntry] = []
 
         switch plan.kind {
         case .archive:
-            if !plan.parts.isEmpty, let media = mediaState.medias.first {
+            if !plan.parts.isEmpty, let media = shown.first {
                 let item = MediaPreviewRowItem(initialSize, media: media, context: context, isSpoiler: false, payAmount: nil, maxSingleHeight: plan.maxHeight, delete: {})
                 nextEntries.append(PreviewSenderRowEntry(key: "archive", item: item))
             }
@@ -986,14 +904,14 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
             for (row, indices) in plan.parts.enumerated() {
                 let urls = indices.map { mediaState.urls[$0] }
                 let messages = indices.map { index in
-                    Message(mediaState.medias[index], stableId: UInt32(index), messageId: MessageId(peerId: PeerId(0), namespace: 0, id: MessageId.Id(index)))
+                    Message(shown[index], stableId: UInt32(index), messageId: MessageId(peerId: PeerId(0), namespace: 0, id: MessageId.Id(index)))
                 }
                 let item = MediaGroupPreviewRowItem(
                     initialSize,
                     messages: messages,
                     urls: urls, keyForURL: attachmentEdits.key,
                     renderingPreviews: mediaState.renderingPreviews,
-                    spoilers: indices.map { isAttachmentSpoiler(state, mediaState.urls[$0], mediaState.medias[$0]) },
+                    spoilers: indices.map { isAttachmentSpoiler(state, mediaState.urls[$0], shown[$0]) },
                     payAmount: state.payAmount,
                     edit: { [weak self] url in self?.runEditor(url, paint: false) },
                     paint: { [weak self] url in self?.runEditor(url, paint: true) },
@@ -1006,7 +924,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         case .single:
             for index in plan.parts.joined() {
                 let url = mediaState.urls[index]
-                let media = mediaState.medias[index]
+                let media = shown[index]
                 let item = MediaPreviewRowItem(
                     initialSize,
                     media: media,
@@ -1260,7 +1178,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
 
     private func flushPendingRenderSend() {
         let preview = stateValue.with { $0 }
-        guard let send = renderWait.takeSend(when: { !archiveReadiness.isRetrying && !senderOptionsPending && isCurrentMedia(preview) && !preview.medias.contains(where: isPreviewPlaceholder) }) else { return }
+        guard let send = renderWait.takeSend(when: { !archiveReadiness.isRetrying && !senderOptionsPending && isCurrentMedia(preview) && !preview.isPreparing }) else { return }
         publishStateIfReady()
         send()
     }
@@ -1288,7 +1206,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
             let preview = stateValue.with { $0 }
             guard preview.urls == _urls, preview.urls.count == preview.medias.count,
                   let index = _urls.firstIndex(where: { attachmentEdits.key($0) == key }),
-                  sendingState.canHaveSpoiler(preview.medias[index]), !isPreviewPlaceholder(preview.medias[index]) else { return }
+                  sendingState.canHaveSpoiler(preview.medias[index]), !preview.isWaiting(preview.medias[index]) else { return }
             sendingState.setSpoiler(hidden, for: _urls[index])
             pendingActions.invalidate()
             submitMediaRequest()
@@ -1479,11 +1397,11 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
                     },
                     updatePreview: { [weak self] preview in
                         guard let self else { return }
-                        self.statePromise.set(self.stateValue.modify { $0.withUpdatedRenderingPreviews { previews in
-                            var previews = previews
-                            previews[url] = preview
-                            return previews
-                        } })
+                        self.statePromise.set(self.stateValue.modify {
+                            var state = $0
+                            state.renderingPreviews[url] = preview
+                            return state
+                        })
                     },
                     finishRendering: { [weak self] applied in
                         self?.finishRenderingEdit(applied: applied)
@@ -1663,7 +1581,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         let bypassAgent = agentCaptionBypass
         agentCaptionBypass = false
         guard validateSendSource() else { return call.send(event, PreviewSenderSendCheck.Refusal.preparing.answer) }
-        if appFile == nil, renderWait.isRendering || !isCurrentMedia(stateValue.with { $0 }) || archiveReadiness.retry() {
+        if appFile == nil, renderWait.isRendering || senderOptionsPending || stateValue.with({ !isCurrentMedia($0) || $0.isPreparing }) || archiveReadiness.retry() {
             let current = renderWait.isRendering ? nil : pendingActions.capture()
             renderWait.hold {
                 guard current?() != false else { return }
@@ -1728,7 +1646,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         let preview = stateValue.with { $0 }, state = preview.currentState, medias = preview.medias, peer = chatSession.peer, cachedData = chatSession.cachedData
         let check = PreviewSenderSendCheck(count: medias.count, firstTakesCaption: medias.first?.canHaveCaption == true, isCollage: state.isCollage,
             slowMode: chatSession.slowMode.map { $0.hasLocked ? .locked : .active }, typedLength: inputState.length, hasText: !input.inputText.isEmpty)
-        let refusal = check.refusal(isReady: isCurrentMedia(preview) && !medias.contains(where: isPreviewPlaceholder), boosts: cachedData is CachedChannelData ? chatSession.totalBoostNeed : nil,
+        let refusal = check.refusal(isReady: isCurrentMedia(preview) && !preview.isPreparing, boosts: cachedData is CachedChannelData ? chatSession.totalBoostNeed : nil,
             archive: { ((medias[$0] as? TelegramMediaFile)?.resource as? LocalFileArchiveMediaResource).map { archiveReadiness.state($0.id) } ?? .ready }, ban: { item, boosts in
                 let data: CachedPeerData? = boosts.flatMap { (cachedData as? CachedChannelData)?.withUpdatedAppliedBoosts($0) } ?? cachedData
                 guard let item else { return permissionText(from: peer, for: .banSendText, cachedData: data) }
@@ -2164,8 +2082,8 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
                 current = existing
                 isNew = false
             } else {
-                current = InputSwapSuggestionsPanel(inputView: textView, anchorView: textView.scrollView, relativeView: view, context: context, presentation: resolvedTheme, highlightRect: { [weak self] range, whole in
-                    self?.textView.highlight(for: range, whole: whole) ?? .zero
+                current = InputSwapSuggestionsPanel(inputView: textView, anchorView: textView.scrollView, relativeView: view, context: context, presentation: resolvedTheme, highlightRect: { [weak self] range in
+                    self?.textView.highlight(for: range) ?? .zero
                 })
                 textInputSuggestionsView = current
                 isNew = true
@@ -2291,7 +2209,7 @@ private final class PreviewSenderSession: LoomAttachmentDraft {
         (snapshot.chatComposer, snapshot.hasPeer, snapshot.isSecretChat) = (chatComposer, peer != nil, chatSession.isSecretChat)
         (snapshot.isChannel, snapshot.isUserPeer) = (peer?.isChannel == true, peer?.isUser == true)
         snapshot.paidMediaAllowed = cachedData?.flags.contains(.paidMediaAllowed) == true
-        snapshot.isPreparing = !isAppFile && (senderOptionsPending || !isCurrentMedia(mediaState) || medias.contains(where: isPreviewPlaceholder))
+        snapshot.isPreparing = !isAppFile && (senderOptionsPending || !isCurrentMedia(mediaState) || mediaState.isPreparing)
         (snapshot.canCancelRender, snapshot.pendingRenderSend) = (renderWait.cancel != nil, renderWait.holdsSend)
         snapshot.captionLength = textView.string().trimmed.length
         snapshot.captionDirty = initialCaptionState != textView.inputTextState.textInputState().withUpdatedRange(0..<0)

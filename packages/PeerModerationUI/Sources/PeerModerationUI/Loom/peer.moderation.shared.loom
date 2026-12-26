@@ -7,14 +7,6 @@ func displayMedia(rows, grouped) = orderedByKind(rows, ["photos", "videos", "vid
 func sortByInvite(rows) = sortBy(rows, r => r.invitedAt ?? -2147483648)
 func moderationBarState(editing, searchHidden, editHidden) = profileMediaList == 1 ? [] : [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": searchHidden], ["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit", "hidden": editHidden]]
 
-func moderationInterval(seconds, monthSeconds, includeYears) = seconds < 60 ? l10n("Timer.Seconds_other", seconds)
-    : seconds < 3600 ? l10n("Timer.Minutes_other", floor(seconds / 60))
-    : seconds < 86400 ? l10n("Timer.Hours_other", floor(seconds / 3600))
-    : seconds < 604800 ? l10n("Timer.Days_other", floor(seconds / 86400))
-    : seconds < monthSeconds ? l10n("Timer.Weeks_other", floor(seconds / 604800))
-    : !includeYears || seconds < 31104000 ? l10n("Timer.Months_other", floor(seconds / monthSeconds))
-    : l10n("Timer.Years_other", max(1, floor(seconds / 31536000)))
-
 component ModerationDirectoryScreen(query, canAdd, addTitle, addEnabled = true) {
     Surface(role: "card") {
         VStack(spacing: 0) {

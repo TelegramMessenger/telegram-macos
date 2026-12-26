@@ -1,3 +1,5 @@
+import nameMark from "telegram:peerStatus"
+
 func shortAddress(value) = substring(value, 0, 4) + "..." + substring(value, count(value) - 4)
 func peerStatus(p) = (p.username ?? "") != "" ? "@" + p.username : p.address != nil ? shortAddress(p.address) : ""
 
@@ -23,6 +25,8 @@ component RecipientInitial(title, side) {
     }.frame(width: side, height: side)
 }
 
+func recipientMark(peer) = nameMark.row(peer, peer.id)
+
 component RecipientSection(title, items, prefix = "peer.", resolving = nil, limited = false) {
     if count(items) > 0 {
         SectionGap().frame(height: 12)
@@ -30,8 +34,10 @@ component RecipientSection(title, items, prefix = "peer.", resolving = nil, limi
         Card {
             for p, i in limited ? slice(items, 0, 5) : items key p.id {
                 if i > 0 { RowSeparator(inset: 40) }
+                let mark = recipientMark(p)
                 ZStack(alignment: .leading) {
-                    PeerRow(id: prefix + p.id, avatar: p.avatar, title: p.title, status: p.status ?? peerStatus(p), statusColor: p.active ? "accent" : "secondary", height: 44, photo: 30).onTap { emit("pick", p.id) }
+                    PeerRow(id: prefix + p.id, avatar: p.avatar, title: p.title, status: p.status ?? peerStatus(p), statusColor: p.active ? "accent" : "secondary",
+                            badge: mark.badge, mark: mark.mark, markWidth: mark.markWidth, leftMark: mark.leftMark, trust: mark.trust, height: 44, photo: 30).onTap { emit("pick", p.id) }
                     if p.avatar == "" {
                         RecipientInitial(title: p.title, side: 30).padding(leading: 14).onTap { emit("pick", p.id) }
                     }

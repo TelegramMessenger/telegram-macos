@@ -63,6 +63,15 @@ public enum ImageDecodeLimits {
         return validFrameCount(count) && index >= 0 && index < count
     }
 
+    public static func needsThumbnail(width: Int, height: Int, requested: Int, thumbnail: Bool) -> Bool {
+        thumbnail || max(width, height) > requested || !validOutput(width: width, height: height)
+    }
+
+    public static func scaledSize(width: Int, height: Int, maximum: Int) -> (width: Int, height: Int) {
+        let ratio = min(1, Double(maximum) / Double(max(width, height)))
+        return (max(1, Int(Double(width) * ratio)), max(1, Int(Double(height) * ratio)))
+    }
+
     public static func validPixels(width: Int, height: Int, bytesPerPixel: Int = 4, rowBytes: Int, byteCount: Int, maximumPixelSize: Int = maximumSide) -> Bool {
         guard validOutput(width: width, height: height, bytesPerPixel: bytesPerPixel), width <= maximumPixelSize, height <= maximumPixelSize else { return false }
         let packedBytes = width * bytesPerPixel

@@ -1,8 +1,9 @@
 import ui
-import format
+import sizes from "telegram:sizes"
+import timer from "telegram:timer"
 
 func stagedCaption(f) {
-    let details = filter([f.duration > 0 ? format.duration(round(f.duration)) : "", f.size > 0 ? format.bytes(f.size) : ""], field => field != "")
+    let details = filter([f.duration > 0 ? timer.clock(round(f.duration)) : "", f.size > 0 ? sizes.text(f.size) : ""], field => field != "")
     let ext = upper(f.extension ?? "")
     return f.coordinates != nil ? (f.address != "" ? f.address : fixed(f.coordinates[0], 5) + ", " + fixed(f.coordinates[1], 5))
         : f.itemCount != nil ? l10nPlural("Chat.InputStagedFilesView.ItemCount", f.itemCount)

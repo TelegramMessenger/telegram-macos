@@ -101,7 +101,7 @@ final class ShareBehaviorTests: XCTestCase {
 
     func testPeerFilteringShareObjects() {
         let u = testUser(2, first: "Alice", last: "Smith", phone: "+123"), bot = testUser(3, botFlags: [])
-        let broadcast = testChannel(4, broadcast: true, username: "news", admin: true), group = testChannel(5, broadcast: false), bannedMedia = testChannel(6, broadcast: false, banned: [.banSendMedia])
+        let broadcast = testChannel(4, broadcast: true, username: "news", admin: true), group = testChannel(5, broadcast: false)
         let sc = TelegramSecretChat(id: testPeerId(Namespaces.Peer.SecretChat, 7), creationDate: 0, regularPeerId: u.id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
         let comm = TelegramCommunity(id: testPeerId(Namespaces.Peer.CloudChannel, 8), accessHash: nil, title: "Community", photo: [], creationDate: 0, participationStatus: .member, flags: [], collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil)
 
@@ -125,12 +125,31 @@ final class ShareBehaviorTests: XCTestCase {
 
         let contact = ShareContactObject(context, user: u), media = contact.media as? TelegramMediaContact
         XCTAssertTrue(contact.messagesCount == 1 && media?.firstName == "Alice" && media?.lastName == "Smith" && media?.phoneNumber == "+123")
-        let story = ShareStoryObject(context, media: contact.media, hasLink: true, storyId: StoryId(peerId: u.id, id: 1), additionTopItems: nil, repostAction: {})
-        XCTAssertTrue(story.hasLink && !story.possibilityPerformTo(sc) && !story.possibilityPerformTo(bannedMedia) && story.possibilityPerformTo(u))
+        let story = ShareStoryObject(context, media: TelegramMediaStory(storyId: StoryId(peerId: u.id, id: 1), isMention: false), hasLink: true, storyId: StoryId(peerId: u.id, id: 1), additionTopItems: nil, repostAction: {})
+        XCTAssertTrue(story.hasLink && !story.possibilityPerformTo(sc) && story.possibilityPerformTo(u))
 
         let msg = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: broadcast.id, namespace: Namespaces.Message.Cloud, id: 42), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: broadcast, text: "hi", attributes: [], media: [], peers: SimpleDictionary([broadcast.id: broadcast]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let msgObj = ShareMessageObject(context, msg), replyObj = ReplyForwardMessageObject(context, message: msg, subject: EngineMessageReplySubject(messageId: msg.id, quote: nil, innerSubject: nil))
         XCTAssertTrue(msgObj.link == "https://t.me/news/42" && msgObj.hasLink && msgObj.messagesCount == 1 && shareAIContent(msgObj) == .messages([msg.id]))
         XCTAssertTrue(!replyObj.multipleSelection && replyObj.messagesCount == 1 && !replyObj.possibilityPerformTo(sc) && replyObj.possibilityPerformTo(u))
+    }
+
+    func testChatsAreOfferedByWhatTheyAccept() {
+        func offered(_ share: ShareObject) -> [String] {
+            let banned: [(String, TelegramChatBannedRightsFlags)] = [("photos", .banSendPhotos), ("videos", .banSendVideos), ("polls", .banSendPolls), ("text", .banSendText)]
+            return banned.filter { share.possibilityPerformTo(testChannel(6, broadcast: false, banned: $0.1)) }.map(\.0)
+        }
+        let user = testUser(2, first: "Alice"), subject = { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) }
+        let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let story = TelegramMediaStory(storyId: StoryId(peerId: user.id, id: 1), isMention: false), checklist = TelegramMediaTodo(flags: [], text: "List", textEntities: [], items: [])
+        func message(_ media: [Media]) -> Message {
+            Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: user.id, namespace: Namespaces.Message.Cloud, id: 42), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: user, text: "", attributes: [], media: media, peers: SimpleDictionary([user.id: user]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        }
+        for (media, chats) in [([photo], ["videos", "polls", "text"]), ([story], ["polls", "text"]), ([checklist], ["photos", "videos", "text"]), ([], ["photos", "videos", "polls"])] as [([Media], [String])] {
+            XCTAssertEqual(offered(ShareMessageObject(context, message(media))), chats)
+            XCTAssertEqual(offered(ReplyForwardMessageObject(context, message: message(media), subject: subject(message(media).id))), ["photos", "videos", "polls", "text"])
+        }
+        XCTAssertEqual(offered(ShareStoryObject(context, media: story, hasLink: true, storyId: StoryId(peerId: user.id, id: 1), additionTopItems: nil, repostAction: {})), ["polls", "text"])
+        XCTAssertEqual(offered(ShareContactObject(context, user: user)), ["photos", "videos", "polls"])
     }
 }

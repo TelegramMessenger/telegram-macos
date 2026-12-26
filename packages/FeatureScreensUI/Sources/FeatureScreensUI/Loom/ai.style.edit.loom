@@ -27,14 +27,19 @@ state isPremium = false from account.isPremium()
 state savedLimitDefault = nil from account.config("aicompose_tone_saved_limit_default")
 state savedLimitPremium = nil from account.config("aicompose_tone_saved_limit_premium")
 state saving = false
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
 state titleKey = "AIStyleModal.NewStyleTitle"
 state button = ["title": "AIStyleModal.Create"]
 
+func fields() = [name, instructions, displayAuthor, fileId]
+func hasDraft() = !saving && opened != nil && opened != fields()
 func premiumLimit() = savedLimitPremium ?? 20
 func savedLimit() = isPremium ? premiumLimit() : (savedLimitDefault ?? 5)
 func canDelete() = styleId != ""
 
 on appear() {
+    if opened == nil { opened = fields() }
     titleKey = isEditing ? "AIStyleModal.EditStyleTitle" : "AIStyleModal.NewStyleTitle"
     button["title"] = isEditing ? "AIStyleModal.Save" : "AIStyleModal.Create"
 }
@@ -108,6 +113,6 @@ FormPage(sections: [
                 }
             }.frame(width: 80, height: 80)
             }.pressScale(1.03).id("icon").onTap { emit("pickIcon") }.accessibility(l10n("VoiceOver.Common.ChooseIcon"), role: "button")
-        }.frame(height: 100).fillWidth().accessibility(l10n("VoiceOver.Common.Emoji"), role: "group")
+        }.frame(height: 100).fillWidth().accessibility(l10n("VoiceOver.Common.Emoji"), role: "groupWithChildren")
     }
 }

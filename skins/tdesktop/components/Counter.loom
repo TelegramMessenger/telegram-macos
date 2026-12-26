@@ -1,12 +1,7 @@
 component Counter(text, kind = "accent", muted = false) {
-    if kind == "unread" || kind == "pending" {
-        let side = kind == "pending" ? 22 : 19
-        HStack(spacing: 0) {
-            Text(text).font(size: 12, weight: .bold).color("accentText").lineLimit(1).padding(h: 5).offsetY(-0.5)
-        }.justify(.center).pixelCenter("round").frame(minWidth: side, height: side)
-            .background(kind == "pending" ? "chatBadge" : (muted ? "chatBadgeMuted" : "chatBadge"))
-            .cornerRadius(side / 2).accessibility(role: "none")
-    } else if kind == "prominent" {
+    if kind == "unread" {
+        UnreadCount(variant: .row, text: text, state: muted ? "muted" : "unread")
+    } else if kind == "pending" || kind == "prominent" {
         HStack(spacing: 0) {
             Text(text).font(size: 12, weight: .bold).color("accentText").lineLimit(1).padding(h: 5).offsetY(-0.5)
         }.justify(.center).pixelCenter("round").frame(minWidth: 22, height: 22)

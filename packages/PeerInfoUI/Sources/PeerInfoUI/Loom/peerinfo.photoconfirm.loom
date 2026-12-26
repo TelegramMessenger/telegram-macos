@@ -14,6 +14,7 @@ meta analytics = "peer_info.photo_suggestion"
 
 import peers
 import ui
+import people from "telegram:people"
 
 state setPhoto = false
 state headerTitle = "UserInfo.Suggest.Title"
@@ -29,12 +30,6 @@ state peerId = ""
 state proposed = nil
 state preview = nil from peers.peer(proposed == nil ? "" : peerId)
 state submitted = false
-
-func compactName(user) {
-    let name = find([user.firstName, user.lastName, user.phone], value => value != nil && value != "")
-    let deleted = user.deleted
-    return user.anonymous ? l10n("ChatList.AuthorHidden") : (name ?? (deleted ? l10n("Peer.DeletedUser") : " "))
-}
 
 on primary() {
     if (preview.kind == "user" || preview.kind == "bot") && proposed != nil && !submitted {
@@ -54,7 +49,7 @@ Screen {
                 Avatar(image: proposed, size: 50, shape: .circle).contentMode("fit")
                     .accessibility(l10n("VoiceOver.Common.Photo"), role: "image")
             }.frame(width: 150, height: 50)
-            let name = compactName(preview)
+            let name = people.shortName(preview)
             Label(text: setPhoto ? l10n("UserInfo.SetPhoto.Confirm", name, name) : l10n("UserInfo.Suggest.Confirm", name), role: .primary, tone: .muted).textAlign(.center).fillWidth().padding(h: 34, top: 12)
         }.id("preview").fillWidth()
     }

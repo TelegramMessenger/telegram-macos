@@ -27,13 +27,8 @@ func makeBlurOutput(from pixels: [UInt8], width: Int, height: Int, rowBytes: Int
 }
 
 @inline(__always)
-private func loadPixel32(_ pixels: [UInt8], _ offset: Int) -> SIMD4<UInt32> {
-    SIMD4(UInt32(pixels[offset]), UInt32(pixels[offset + 1]), UInt32(pixels[offset + 2]), UInt32(pixels[offset + 3]))
-}
-
-@inline(__always)
-private func loadPixel64(_ pixels: [UInt8], _ offset: Int) -> SIMD4<UInt64> {
-    SIMD4(UInt64(pixels[offset]), UInt64(pixels[offset + 1]), UInt64(pixels[offset + 2]), UInt64(pixels[offset + 3]))
+private func loadPixel<T: FixedWidthInteger & UnsignedInteger & SIMDScalar>(_ pixels: [UInt8], _ offset: Int) -> SIMD4<T> {
+    SIMD4(T(pixels[offset]), T(pixels[offset + 1]), T(pixels[offset + 2]), T(pixels[offset + 3]))
 }
 
 @inline(__always)
@@ -88,12 +83,19 @@ func boxBlurPassFast(
         return
     }
     #endif
+    let rounding = SIMD4<UInt32>(repeating: UInt32(boxSize * boxSize) >> 1)
     if shift == 32 {
-        boxBlurPassArray(pixels, into: &output, columns: &columns, width: width, height: height, rowBytes: rowBytes, boxSize: boxSize, recip: recip, shift: 32)
+        boxBlurPassArray(pixels, into: &output, columns: &columns, width: width, height: height, rowBytes: rowBytes, boxSize: boxSize) {
+            quantizePixel($0, rounding, recip, shift: 32)
+        }
     } else if shift == 40 {
-        boxBlurPassArray(pixels, into: &output, columns: &columns, width: width, height: height, rowBytes: rowBytes, boxSize: boxSize, recip: recip, shift: 40)
+        boxBlurPassArray(pixels, into: &output, columns: &columns, width: width, height: height, rowBytes: rowBytes, boxSize: boxSize) {
+            quantizePixel($0, rounding, recip, shift: 40)
+        }
     } else {
-        boxBlurPassArray(pixels, into: &output, columns: &columns, width: width, height: height, rowBytes: rowBytes, boxSize: boxSize, recip: recip, shift: 48)
+        boxBlurPassArray(pixels, into: &output, columns: &columns, width: width, height: height, rowBytes: rowBytes, boxSize: boxSize) {
+            quantizePixel($0, rounding, recip, shift: 48)
+        }
     }
 }
 
@@ -191,32 +193,30 @@ private func boxBlurPassAlignedSpan(
 #endif
 
 @inline(__always)
-private func boxBlurPassArray(
+private func boxBlurPassArray<T: FixedWidthInteger & UnsignedInteger & SIMDScalar>(
     _ pixels: [UInt8],
     into output: inout [UInt8],
-    columns: inout ContiguousArray<SIMD4<UInt32>>,
+    columns: inout ContiguousArray<SIMD4<T>>,
     width: Int,
     height: Int,
     rowBytes: Int,
     boxSize: Int,
-    recip: SIMD4<UInt64>,
-    shift: Int
+    quantize: (SIMD4<T>) -> SIMD4<UInt8>
 ) {
     let half = boxSize >> 1
-    let rounding = SIMD4<UInt32>(repeating: UInt32(boxSize * boxSize) >> 1)
-    let initWeight = UInt32(half + 1)
-    for x in 0 ..< width { columns[x] = loadPixel32(pixels, x * 4) &* initWeight }
+    let initWeight = T(half + 1)
+    for x in 0 ..< width { columns[x] = loadPixel(pixels, x * 4) &* initWeight }
     let vEnd = min(half + 1, height)
     for y in 1 ..< vEnd {
         let row = y * rowBytes
-        for x in 0 ..< width { columns[x] &+= loadPixel32(pixels, row + x * 4) }
+        for x in 0 ..< width { columns[x] &+= loadPixel(pixels, row + x * 4) }
     }
     if vEnd < half + 1 {
         let lastRow = (height - 1) * rowBytes
-        let tailWeight = UInt32(half + 1 - vEnd)
-        for x in 0 ..< width { columns[x] &+= loadPixel32(pixels, lastRow + x * 4) &* tailWeight }
+        let tailWeight = T(half + 1 - vEnd)
+        for x in 0 ..< width { columns[x] &+= loadPixel(pixels, lastRow + x * 4) &* tailWeight }
     }
-    let hEnd = min(half + 1, width), hTailWeight = UInt32(half + 1 - hEnd), lastX = width - 1
+    let hEnd = min(half + 1, width), hTailWeight = T(half + 1 - hEnd), lastX = width - 1
     let hasInterior = width > (half << 1) + 1, interiorEnd = width - half - 1
     for y in 0 ..< height {
         let row = y * rowBytes
@@ -226,21 +226,21 @@ private func boxBlurPassArray(
         if hasInterior {
             let firstCol = columns[0], lastCol = columns[lastX]
             for x in 0 ..< half {
-                storePixel(&output, row + x * 4, quantizePixel(sum, rounding, recip, shift: shift))
+                storePixel(&output, row + x * 4, quantize(sum))
                 sum = sum &- firstCol &+ columns[x + half + 1]
             }
             for x in half ..< interiorEnd {
-                storePixel(&output, row + x * 4, quantizePixel(sum, rounding, recip, shift: shift))
+                storePixel(&output, row + x * 4, quantize(sum))
                 sum = sum &- columns[x - half] &+ columns[x + half + 1]
             }
             for x in interiorEnd ..< lastX {
-                storePixel(&output, row + x * 4, quantizePixel(sum, rounding, recip, shift: shift))
+                storePixel(&output, row + x * 4, quantize(sum))
                 sum = sum &- columns[x - half] &+ lastCol
             }
-            storePixel(&output, row + lastX * 4, quantizePixel(sum, rounding, recip, shift: shift))
+            storePixel(&output, row + lastX * 4, quantize(sum))
         } else {
             for x in 0 ..< width {
-                storePixel(&output, row + x * 4, quantizePixel(sum, rounding, recip, shift: shift))
+                storePixel(&output, row + x * 4, quantize(sum))
                 if x + 1 < width {
                     let leaving = x > half ? x - half : 0
                     let entering = x + half + 1 < width ? x + half + 1 : lastX
@@ -255,7 +255,7 @@ private func boxBlurPassArray(
                 let leaveRow = leaveY * rowBytes, enterRow = enterY * rowBytes
                 for x in 0 ..< width {
                     let p = x * 4
-                    columns[x] = columns[x] &- loadPixel32(pixels, leaveRow + p) &+ loadPixel32(pixels, enterRow + p)
+                    columns[x] = columns[x] &- loadPixel(pixels, leaveRow + p) &+ loadPixel(pixels, enterRow + p)
                 }
             }
         }
@@ -271,51 +271,15 @@ func boxBlurPassWide(
     rowBytes: Int,
     boxSize: Int
 ) {
-    let half = boxSize >> 1
     let divisor = UInt64(boxSize) &* UInt64(boxSize)
     let rounding = SIMD4<UInt64>(repeating: divisor >> 1)
-    let initWeight = UInt64(half + 1)
-    for x in 0 ..< width { columns[x] = loadPixel64(pixels, x * 4) &* initWeight }
-    let vEnd = min(half + 1, height)
-    for y in 1 ..< vEnd {
-        let row = y * rowBytes
-        for x in 0 ..< width { columns[x] &+= loadPixel64(pixels, row + x * 4) }
-    }
-    if vEnd < half + 1 {
-        let lastRow = (height - 1) * rowBytes
-        let tailWeight = UInt64(half + 1 - vEnd)
-        for x in 0 ..< width { columns[x] &+= loadPixel64(pixels, lastRow + x * 4) &* tailWeight }
-    }
-    let hEnd = min(half + 1, width), hTailWeight = UInt64(half + 1 - hEnd), lastX = width - 1
-    for y in 0 ..< height {
-        let row = y * rowBytes
-        var sum = columns[0] &* initWeight
-        for x in 1 ..< hEnd { sum &+= columns[x] }
-        if hTailWeight > 0 { sum &+= columns[lastX] &* hTailWeight }
-        for x in 0 ..< width {
-            let rounded = sum &+ rounding
-            storePixel(&output, row + x * 4, SIMD4<UInt8>(
-                UInt8(truncatingIfNeeded: rounded[0] / divisor),
-                UInt8(truncatingIfNeeded: rounded[1] / divisor),
-                UInt8(truncatingIfNeeded: rounded[2] / divisor),
-                UInt8(truncatingIfNeeded: rounded[3] / divisor)
-            ))
-            if x + 1 < width {
-                let leaving = x > half ? x - half : 0
-                let entering = x + half + 1 < width ? x + half + 1 : lastX
-                sum = sum &- columns[leaving] &+ columns[entering]
-            }
-        }
-        if y + 1 < height {
-            let leaveY = y >= half ? y - half : 0
-            let enterY = y + half + 1 < height ? y + half + 1 : height - 1
-            if leaveY != enterY {
-                let leaveRow = leaveY * rowBytes, enterRow = enterY * rowBytes
-                for x in 0 ..< width {
-                    let p = x * 4
-                    columns[x] = columns[x] &- loadPixel64(pixels, leaveRow + p) &+ loadPixel64(pixels, enterRow + p)
-                }
-            }
-        }
+    boxBlurPassArray(pixels, into: &output, columns: &columns, width: width, height: height, rowBytes: rowBytes, boxSize: boxSize) { sum in
+        let rounded = sum &+ rounding
+        return SIMD4<UInt8>(
+            UInt8(truncatingIfNeeded: rounded[0] / divisor),
+            UInt8(truncatingIfNeeded: rounded[1] / divisor),
+            UInt8(truncatingIfNeeded: rounded[2] / divisor),
+            UInt8(truncatingIfNeeded: rounded[3] / divisor)
+        )
     }
 }

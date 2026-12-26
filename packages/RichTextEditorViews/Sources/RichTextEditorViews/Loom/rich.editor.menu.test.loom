@@ -62,15 +62,26 @@ test "The button row menu checks the current alignment" {
 }
 
 test "The edit menu enables what applies and adds look up and share for a selection" {
-    handle("menu", args: [["kind": "edit", "selection": false, "canPaste": true, "hasText": true]])
+    handle("menu", args: [["kind": "edit", "selection": false, "canLookUp": true, "canPaste": true, "hasText": true]])
     expect(count(state("items")) == 6)
     expect(state("items")[0] == ["title": "Cut", "id": "cut", "enabled": false])
     expect(state("items")[2] == ["title": "Paste", "id": "paste", "enabled": true])
     expect(state("items")[5].title == "Format")
     expect(count(state("items")[5].items) == 3)
-    handle("menu", args: [["kind": "edit", "selection": true, "canPaste": false, "hasText": true]])
+    handle("menu", args: [["kind": "edit", "selection": true, "canLookUp": true, "canShare": false, "canPaste": false, "hasText": true]])
+    expect(count(state("items")) == 8)
+    expect(state("items")[1].enabled == true)
+    expect(state("items")[7].id == "lookUp")
+    handle("menu", args: [["kind": "edit", "selection": true, "canLookUp": true, "canShare": true, "canPaste": false, "hasText": true]])
     expect(count(state("items")) == 9)
     expect(state("items")[1] == ["title": "Copy", "id": "copy", "enabled": true])
     expect(state("items")[7] == ["title": "Look Up", "id": "lookUp"])
     expect(state("items")[8] == ["title": "Share…", "id": "share"])
+}
+
+test "A selection still offers Share when definitions are unavailable" {
+    handle("menu", args: [["kind": "edit", "selection": true, "canLookUp": false, "canShare": true, "canPaste": false, "hasText": true]])
+    expect(count(state("items")) == 8)
+    expect(state("items")[6] == ["separator": true])
+    expect(state("items")[7] == ["title": "Share…", "id": "share"])
 }

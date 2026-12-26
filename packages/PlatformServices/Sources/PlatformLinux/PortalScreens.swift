@@ -100,9 +100,8 @@ public protocol LinuxDisplaySource: AnyObject {
 public typealias LinuxScreens = PlatformScreensStore<LinuxDisplayLayout>
 
 public extension PlatformScreensStore where Layout == LinuxDisplayLayout {
-    convenience init(source: LinuxDisplaySource, windows: LinuxWindowSource? = nil) {
-        self.init(initial: LinuxDisplayLayout([]), readLayout: { LinuxDisplayLayout(source.currentMonitors()) }, readWindow: { number, layout in
-            windows.flatMap { source in PlatformWindowInfo.lookup(number: number, read: source.window, handle: \.window.handle) { $0.info(in: layout) } }
-        }, observeChanges: source.observeDisplayChanges)
+    convenience init(source: LinuxDisplaySource) {
+        self.init(initial: LinuxDisplayLayout([]), readLayout: { LinuxDisplayLayout(source.currentMonitors()) },
+                  readWindow: nil, observeChanges: source.observeDisplayChanges)
     }
 }

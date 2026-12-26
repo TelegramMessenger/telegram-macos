@@ -292,10 +292,6 @@ public struct ChatLoomVisualBubble {
     public var timers: [(countdown: Countdown, outer: CGFloat)] = []
     public var texts: [DrawnText] = []
 
-    public static func isCandidate(_ row: HostedRowItem) -> Bool {
-        ChatDrawnRowsHooks.shared.isLocationRow(row)
-    }
-
     public static func progress(_ status: Status?, isVideo: Bool, grouped: Bool, sentGrouped: Bool) -> Progress? {
         guard let status else { return nil }
         let shown: MediaResourceStatus
@@ -365,8 +361,7 @@ public struct ChatLoomVisualBubble {
             return true
         }
         if let file = media as? TelegramMediaFile {
-            return file.isVideo && !file.isInstantVideo && !file.probablySticker
-                && ChatDrawnRowsHooks.shared.isInteractiveVideoContent(file)
+            return file.isVideo && !file.isInstantVideo && !file.probablySticker && !(file.isAnimated && file.hasGifMimeType)
         }
         return false
     }
@@ -493,8 +488,8 @@ public struct ChatLoomVisualBubble {
         let secret = parent.containsSecretMedia
         let autoremove = parent.autoremoveAttribute
         let lite = file.map { $0.isAnimated ? TelegramUtilsHooks.shared.isLite(.gif) : TelegramUtilsHooks.shared.isLite(.video) } ?? false
-        let isSensitive = ChatLoomDrawnWebpageMedia.isSensitive(parent, context: context)
-        let isSpoiler = (parent.isMediaSpoilered || parameters.forceSpoiler || isSensitive) && !parameters.isRevealed
+        let isSensitive = context.isSensitive(parent)
+        let isSpoiler = (context.coversMedia(of: parent) || parameters.forceSpoiler) && !parameters.isRevealed
         guard !isSpoiler || parameters.payAmount == nil else { return nil }
         let isStory = parent.media.first is TelegramMediaStory
         let isHLS = file.map { isHLSVideo(file: $0) } ?? false

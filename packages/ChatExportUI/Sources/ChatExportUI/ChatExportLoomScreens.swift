@@ -2,6 +2,7 @@ import ChatExport
 import Foundation
 import InputDataUI
 import LoomCore
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -32,8 +33,7 @@ public enum ChatExportLoomScreens {
     ]
 
     static var initialState: [String: Value] {
-        guard let path = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?.path else { return [:] }
-        return ["folder": .record(["path": .string(path)])]
+        ["folder": .record(["path": .string(Platform.current.workspace.defaultDownloadDirectory)])]
     }
 
     static func exportChat(_ context: any AccountContextProtocol, peer: Peer, _ value: Value) {

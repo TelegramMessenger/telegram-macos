@@ -78,7 +78,7 @@ final class LoomRichInputCounterTests: XCTestCase {
         let control = LoomRichInputControl(initial, changed: { _ in })
         let (window, editor) = try mount(control, element: initial)
         let surface = try XCTUnwrap(control.view as? LoomView)
-        let mounted = try XCTUnwrap(editor.enclosingScrollView), input = try text(of: editor)
+        let mounted = try XCTUnwrap(ChatInputTextView.owner(of: editor)).scrollView, input = try text(of: editor)
         XCTAssertIdentical(window.content.flatMap { LoomRichInputControl.find(in: $0, id: "rich-input") }, control)
         XCTAssertFalse(clips(surface))
         #if os(macOS)
@@ -129,7 +129,7 @@ final class LoomRichInputCounterTests: XCTestCase {
         let control = LoomRichInputControl(initial, changed: { _ in })
         let (window, editor) = try mount(control, element: initial)
         let surface = try XCTUnwrap(control.view as? LoomView)
-        let mounted = try XCTUnwrap(surface.element(withId: "rich-input-editor").flatMap { surface.nativeView(for: $0) } as? ScrollView)
+        let mounted = try XCTUnwrap(surface.element(withId: "rich-input-editor").flatMap { surface.nativeView(for: $0) } as? LoomView)
         let owner = try XCTUnwrap(ChatInputTextView.owner(of: editor))
         let session = try XCTUnwrap(owner.delegate as? InputEditingSession), input = owner.textView
         XCTAssertIdentical(session.inputView, input)
@@ -189,6 +189,32 @@ final class LoomRichInputCounterTests: XCTestCase {
         XCTAssertTrue(surface.usesAppKitAccessibility)
     }
 
+    func testCommittedTextAndPasteFollowTheCurrentRichFieldFilter() throws {
+        func filtered(_ option: String) -> Element {
+            let rich = Prop(.rich, .constant(.record([option: .bool(true)])))
+            return LoomRuntime(document: Document(nodes: [Node(kind: .textField, props: [rich])])).root
+        }
+        let reactions = filtered("reactions")
+        let control = LoomRichInputControl(reactions, changed: { _ in })
+        let (window, editor) = try mount(control, element: reactions)
+        defer { withExtendedLifetime(window) {} }
+        let input = try text(of: editor)
+        func type(_ text: String) { input.insertText(text, replacementRange: input.selectedRange()) }
+        type("👍")
+        input.setSelectedRange(NSRange(location: 0, length: 2))
+        type("abc")
+        XCTAssertEqual(input.string, "👍")
+        type("")
+        XCTAssertEqual(input.string, "")
+        control.update(filtered("digits"), theme: .light, animated: false)
+        try paste("12", into: editor)
+        type("3a")
+        XCTAssertEqual(input.string, "12")
+        control.update(field(""), theme: .light, animated: false)
+        type("abc")
+        XCTAssertEqual(input.string, "abc")
+    }
+
     func testPasteCountsTheNativeUTF16ValueWithoutAddingAnAccessibilityStop() throws {
         let initial = field("abcdefgh")
         var published: Value?
@@ -246,7 +272,7 @@ final class LoomRichInputCounterTests: XCTestCase {
         let control = LoomRichInputControl(element, changed: { _ in })
         let (window, editor) = try mount(control, element: element)
         let surface = try XCTUnwrap(control.view as? LoomView)
-        let scroll = try XCTUnwrap(editor.enclosingScrollView)
+        let scroll = try XCTUnwrap(ChatInputTextView.owner(of: editor)).scrollView
         let slot: () throws -> CGRect = { surface.rect(of: try XCTUnwrap(surface.element(id: "rich-input-editor"))) }
         XCTAssertEqual(scroll.frame, try slot())
 

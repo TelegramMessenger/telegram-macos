@@ -23,11 +23,4 @@ final class MacContentWindowTests: XCTestCase {
         XCTAssertFalse(application.windowState(window).isOrderedIn)
         XCTAssertNil(application.openWindow(showing: NSObject(), title: "", size: .zero) {})
     }
-
-    @MainActor
-    func testOnlyAScrollViewIsAScrollBoundary() {
-        let scroll: PlatformHost = NSScrollView(), view: PlatformHost = NSView()
-        XCTAssertTrue(scroll is PlatformScrollBoundary)
-        XCTAssertFalse(view is PlatformScrollBoundary)
-    }
 }

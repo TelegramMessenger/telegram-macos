@@ -1,6 +1,7 @@
 #!/bin/bash
 
 set -euo pipefail
+unset CDPATH
 set -x
 
 SOURCE_DIR="${1:-}"

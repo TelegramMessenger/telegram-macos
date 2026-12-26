@@ -12,6 +12,7 @@ import "./peer.info.card.loom"
 import "./peer.info.edit.card.loom"
 import "./peer.info.header-palette.loom"
 import "./peer.info.header-geometry.loom"
+import counts from "telegram:counts"
 
 meta background = "clear"
 meta structuralAnimation = 0
@@ -445,7 +446,6 @@ on notice(kind, values) {
     if kind == "sharing" { await changeSharing(values[0]) }
     if kind == "error" { ui.toast(l10n("UnknownError")) }
     if kind == "errorAlert" { ui.info(l10n("UnknownError")) }
-    if kind == "anError" { ui.info(l10n("Error.AnError")) }
     if kind == "somethingWentWrong" { ui.info(l10n("GroupInfo.SomethingWentWrong")) }
     if kind == "addBotNoRights" { ui.info(l10n("Channel.AddBotErrorHaveRights")) }
     if kind == "providerFailed" { ui.info(l10n(agentErrorKey(values[0]))) }
@@ -1007,7 +1007,7 @@ ZStack(alignment: .topLeading) {
                     RowBackdrop(variant: .detail, height: 62, press: "highlight") {
                         HStack(spacing: 30, alignment: .top) {
                             TintedIcon(name: "td_profile_row_common_groups", ink: memberFacts.text, size: 35).id("sidebarMembersIcon")
-                            TintedLabel(text: upper(l10n("CommunityView.Members_other", memberFacts.memberCount ?? count(sidebarMembers))), font: 14, ink: memberFacts.text, weight: "semibold").lineLimit(1).id("sidebarMembersTitle").margin(top: 8)
+                            TintedLabel(text: upper(counts.grouped(l10n("CommunityView.Members_other", memberFacts.memberCount ?? count(sidebarMembers)), memberFacts.memberCount ?? count(sidebarMembers))), font: 14, ink: memberFacts.text, weight: "semibold").lineLimit(1).id("sidebarMembersTitle").margin(top: 8)
                             Spacer()
                         }.padding(leading: 22, trailing: 9, top: 11).fillWidth()
                     }.id("sidebarMembersHeader")

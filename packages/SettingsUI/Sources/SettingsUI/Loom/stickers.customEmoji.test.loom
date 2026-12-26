@@ -12,8 +12,14 @@ test "a pack opens its emoji link and removal waits for confirmation" {
     tap("pack-19")
     expectCall("navigate.url", args: ["https://t.me/addemoji/cats"])
     handle("removePack", args: ["19"])
-    handle("removeConfirmed")
-    handle("removeConfirmed")
+    expectCall("ui.ask", count: 1)
+    expectCall("stickers.remove", count: 0)
+}
+test "an emoji pack is removed after a yes" {
+    scenario("confirmed")
+    set(snapshot: [["id": "19", "stored": 7, "shortName": "cats", "title": "Cats", "count": 7, "thumbnail": ""]])
+    handle("change", args: ["snapshot"])
+    handle("removePack", args: ["19"])
     expectCall("stickers.remove", args: ["emoji", "19"])
     expectCall("stickers.remove", count: 1)
 }

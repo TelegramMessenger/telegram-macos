@@ -1,5 +1,0 @@
-component ToolbarGlassSquare() {
-    HStack(spacing: 0) {
-        content
-    }.padding(h: 4, v: 4).frame(width: 38, height: 38).glass(radius: 19)
-}

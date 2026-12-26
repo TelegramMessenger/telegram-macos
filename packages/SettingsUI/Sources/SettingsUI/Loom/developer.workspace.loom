@@ -410,7 +410,7 @@ component AIToolsSheet(tools) {
             }.fillWidth() }.fillWidth().id("aiToolsConnected")
             }.padding(h: pageInset).fillWidth()
             Label(text: l10n("LoomDeveloper.ToolSetup.Footer"), role: .small, tone: .secondary).padding(h: 34, top: 10, bottom: 20).fillWidth()
-        }.frame(width: 500) }.pressOpacity(1).onTap { }.id("aiToolsSheet")
+        }.frame(width: 500) }.pressOpacity(1).onTap { }.accessibility(role: "groupWithChildren").id("aiToolsSheet")
     }.fillWidth().fillHeight().aboveNatives().transition(.fade).id("aiTools")
 }
 

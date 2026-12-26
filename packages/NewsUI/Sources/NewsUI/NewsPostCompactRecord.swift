@@ -1,3 +1,4 @@
+import InlineStickerLayer
 import Foundation
 import TelegramTheme
 import LoomCore
@@ -108,11 +109,7 @@ extension NewsPostRowItem {
         if peer.emojiStatus != nil, !peer.isScam, !peer.isFake {
             return (peer.id.toInt64(), nil, size)
         }
-        if peer.isVerified { return (nil, "verified", size) }
-        if peer.isScam { return (nil, "scam", size) }
-        if peer.isFake { return (nil, "fake", size) }
-        if peer.isPremium { return (nil, "premium", size) }
-        return nil
+        return PremiumStatusControl.badge(peer).map { (nil, $0.rawValue, size) }
     }
 
     var imageSpecs: [String: NewsRowImages.Spec] {

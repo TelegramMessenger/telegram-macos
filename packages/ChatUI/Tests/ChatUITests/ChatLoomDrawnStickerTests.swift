@@ -153,8 +153,8 @@ final class ChatLoomDrawnStickerTests: XCTestCase {
         XCTAssertNil(ChatLoomDrawnGiveaway.hostedLayer(argument: "not-a-sticker"))
         let hosted = try XCTUnwrap(ChatLoomDrawnGiveaway.hostedLayer(argument: LocalAnimatedSticker.premium_gift_3.rawValue) as? ChatLoomDrawnLocalStickerLayer)
         XCTAssertTrue(hosted.playsMedia && hosted.layer === hosted.player.layer)
-        XCTAssertEqual(ChatDrawnRowsHooks.shared.localStickerPolicy(.premium_gift_3), .onceEnd)
-        XCTAssertEqual(ChatDrawnRowsHooks.shared.localStickerPolicy(.gift), .once)
+        XCTAssertEqual(hosted.policy, .onceEnd)
+        XCTAssertEqual((ChatLoomDrawnGiveaway.hostedLayer(argument: LocalAnimatedSticker.gift.rawValue) as? ChatLoomDrawnLocalStickerLayer)?.policy, .once)
 
         let sample = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../submodules/telegram-ios/Telegram/WatchApp/Assets/SampleStickers/sticker_lottie.tgs")
         try XCTSkipUnless(FileManager.default.fileExists(atPath: sample.path), "the telegram-ios sample stickers are not checked out")

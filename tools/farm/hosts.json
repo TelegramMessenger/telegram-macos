@@ -1,0 +1,5 @@
+{
+ "r": {"slots": 5, "slot_gb": 60, "shared_gb": 20, "free_gb": 400, "builds": 2, "jobs": 12, "token": "~/projects/claude-token.sh"},
+ "tmac": {"slots": 2, "slot_gb": 35, "shared_gb": 12, "free_gb": 70, "builds": 1, "jobs": 6, "token": "~/projects/claude-token.sh"},
+ "tmac2": {"slots": 3, "slot_gb": 35, "shared_gb": 12, "free_gb": 90, "builds": 1, "jobs": 7, "token": "~/.claude-token-3"}
+}

@@ -37,7 +37,7 @@ final class NewsRowImages: LoomImageSource {
 
         private var wholePictureSize: CGSize? {
             guard let size = NewsPictureGeometry.drawingSize(dimensions: dimensions, square: square),
-                  !isProtected, !message.containsSecretMedia, !message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) else { return nil }
+                  !isProtected, !message.containsSecretMedia else { return nil }
             return size
         }
 

@@ -132,7 +132,7 @@
     },
     "error": {
       "state": {
-        "lastError": "invalid",
+        "lastError": "invalidPhoneNumber",
         "code": "+",
         "number": "",
         "shownNumber": "",

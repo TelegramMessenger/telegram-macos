@@ -1898,6 +1898,7 @@ extension ChatCompactTextItem: ChatDrawnRichDocumentRow, ChatDrawnRichTextRow {
     var richDocumentAutoplay: AutoplayMediaPreferences { entry.autoplayMedia }
     var richDocumentMediaCorners: LoomImageOptions? { isList ? nil : messageBubbleCorners(incoming: leading, neighbors: neighbors, inset: 1) }
     var richDocumentBubbled: Bool { !isList }
+    var linkText: ChatDrawnSelectableText? { body ?? foldedBody?.linkText }
 }
 
 

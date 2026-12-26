@@ -112,6 +112,22 @@ public extension PlatformPanelResult {
     }
 }
 
+package extension PlatformPanelResult where Value == [URL] {
+    static func validatedFiles(_ entries: [String], allowsMultiple: Bool, decode: (String) -> URL?) -> Self {
+        let urls = entries.compactMap(decode)
+        guard !urls.isEmpty, urls.count == entries.count, urls.count == 1 || allowsMultiple else { return .failed }
+        return .chosen(urls)
+    }
+
+    var singleFile: PlatformPanelResult<URL> {
+        switch self {
+        case let .chosen(urls): return urls.count == 1 ? .chosen(urls[0]) : .failed
+        case .cancelled: return .cancelled
+        case .failed: return .failed
+        }
+    }
+}
+
 public protocol PlatformPanel: AnyObject {
     func cancel()
 }
@@ -223,6 +239,11 @@ public enum PlatformShareItem {
 }
 
 public protocol PlatformSharing: AnyObject {
+    var isAvailable: Bool { get }
     func showPicker(items: [PlatformShareItem], relativeTo rectInWindow: CGRect, in window: AnyObject, preferredEdge: PlatformRectEdge,
                     completion: ((Bool) -> Void)?)
+}
+
+public extension PlatformSharing {
+    var isAvailable: Bool { true }
 }

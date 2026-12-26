@@ -21,6 +21,7 @@ import payments
 import app
 import "./wallet.backup.failure.loom"
 import "./wallet.error.text.loom"
+import "./wallet.address.loom"
 
 state data = ["ready": false, "mode": "importWallet", "words": [], "suggestions": nil, "pending": false] from app.secretWords()
 state button = ["title": "Wallet.ImportController.Import", "enabled": false, "loading": false]
@@ -152,13 +153,11 @@ on verificationFailed() {
     }
 }
 
-func notice(title, text, ok) = ["title": title, "text": text, "ok": ok, "single": true, "palette": "wallet"]
+func notice(title, text, ok) = walletAlertSpec(["title": title, "text": text], ok)
 
 on wordCountInvalid(words) {
     let answer = await ui.ask(notice(l10n("Wallet.ImportController.InvalidPhraseTitle"), l10n(data.mode == "enableBackup" ? "Wallet.ImportController.InvalidWordCountCurrent_other" : "Wallet.ImportController.InvalidWordCount_other", words), l10n("Modal.OK")))
 }
-
-func addressLines(address) = join(map(chunk(map(range(ceil(count(address) / 4)), i => substring(address, i * 4, min(count(address), i * 4 + 4))), 6), line => join(line, " ")), "\n")
 
 func importFailure(failure, mode) {
     let restoring = mode == "enterRecoveryPhrase"
@@ -166,7 +165,7 @@ func importFailure(failure, mode) {
     return failure.code == "invalidPhrase" ? notice(l10n("Wallet.ImportController.InvalidPhraseTitle"), l10n("Wallet.ImportController.InvalidPhraseInfo"), l10n("Wallet.ImportController.Ok"))
         : failure.code == "phraseOutdated" ? notice(l10n("Wallet.ImportController.PhraseChangedTitle"), l10n("Wallet.ImportController.PhraseChangedInfo"), l10n("Wallet.ImportController.Proceed"))
         : failure.code == "storage" || failure.code == "identityMismatch" ? notice(l10n("Wallet.ImportController.SaveFailedTitle"), l10n("Wallet.ImportController.SaveFailedInfo"), l10n("Modal.OK"))
-        : failure.code == "wrongPhrase" ? notice(l10n("Wallet.ImportController.WrongPhraseTitle"), l10n("Wallet.ImportController.WrongPhraseInfo") + (failure.address == "" ? "" : "\n\n" + addressLines(failure.address)), l10n("Wallet.ImportController.Ok"))
+        : failure.code == "wrongPhrase" ? notice(l10n("Wallet.ImportController.WrongPhraseTitle"), l10n("Wallet.ImportController.WrongPhraseInfo") + (failure.address == "" ? "" : "\n\n" + walletAddressLines(failure.address, 6)), l10n("Wallet.ImportController.Ok"))
         : notice(message.title ?? l10n(restoring ? "Wallet.ImportController.RestoreFailedTitle" : "Wallet.ImportController.ImportFailedTitle"), message.text ?? l10n("Wallet.ImportController.ImportFailedInfo"), l10n("Modal.OK"))
 }
 

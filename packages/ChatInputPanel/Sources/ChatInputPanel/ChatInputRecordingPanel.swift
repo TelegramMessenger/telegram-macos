@@ -145,6 +145,8 @@ final class ChatInputRecordingPanel {
                     self.updateClock(duration, running: false)
                     self.updatePaused(true)
                 }
+            case let .interrupted(problem, duration):
+                self.interrupted(problem, duration: duration)
             }
         }))
     }
@@ -370,7 +372,7 @@ final class ChatInputRecordingPanel {
         case "partRound":
             switch args.first?.asString {
             case "shape":
-                if isVideoRecorder, args.count == 2 { _ = VideoRecorderPresentationHooks.shared.currentModal()?.screen.handle("selectVideoShape", [args[1]], directInput: true) }
+                if isVideoRecorder, args.count == 2 { _ = VideoRecorderModal.current?.screen.handle("selectVideoShape", [args[1]], directInput: true) }
             case "pause": togglePause()
             case "once": toggleViewOnce()
             case "transcribe":
@@ -426,7 +428,7 @@ final class ChatInputRecordingPanel {
                 self.convertTooltip.update(at: event.locationInWindow, in: source, presenter: self.overlayControlVisible("transcribe") ? self.overlayScreen?.presenter?.view : nil)
                 if self.isPaused { return .rejected }
                 self.pointerHits("inside")
-                return isVideoRecorder && source === self.overlayWindow ? .invokeNext : .invoked
+                return isVideoRecorder && self.overlayScreen?.view.hostWindow === source ? .invokeNext : .invoked
             }
             source.set(.mouseDown, with: self, priority: .modal) { _ in .invoked }
             source.set(.mouseUp, with: self, priority: .modal, processMouseUp)
@@ -438,14 +440,13 @@ final class ChatInputRecordingPanel {
             if self.state != .fixed { self.handleDrag() }
             return .invoked
         }
-        let windowRightMouse: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in self?.shouldPassMouseEvent(includeNavigation: false) == true ? .invokeNext : .invoked }
-        let overlayRightMouse: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in
-            guard let self, self.canTranscribe else { return .invoked }
-            return self.pointerHits("over") || self.overlayMouseInside("transcribe") ? .invokeNext : .invoked
+        let rightMouse: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in
+            guard let self else { return .invoked }
+            let opensMenu = self.canTranscribe && (self.pointerHits("over") || self.overlayMouseInside("transcribe"))
+            return opensMenu || self.shouldPassMouseEvent(includeNavigation: false) ? .invokeNext : .invoked
         }
-        for event: PlatformEventKind in [.rightMouseDown, .rightMouseUp] {
-            window.set(event, with: self, priority: .modal, windowRightMouse)
-            overlayWindow.set(event, with: self, priority: .modal, overlayRightMouse)
+        for source: HandlerWindow in [window, overlayWindow] {
+            for event: PlatformEventKind in [.rightMouseDown, .rightMouseUp] { source.set(event, with: self, priority: .modal, rightMouse) }
         }
         if recorder.autohold { hold() }
     }
@@ -464,7 +465,7 @@ final class ChatInputRecordingPanel {
     }
 
     private func isOverPreview(_ event: PlatformInputEvent) -> Bool {
-        guard let view = VideoRecorderPresentationHooks.shared.currentModal()?.screen.loomView, let point = view.handlerWindow?.point(of: event) else { return false }
+        guard let view = VideoRecorderModal.current?.screen.loomView, let point = view.handlerWindow?.point(of: event) else { return false }
         return view.bounds.contains(view.convert(point, from: nil))
     }
 
@@ -743,8 +744,28 @@ final class ChatInputRecordingPanel {
         }
     }
 
+    private func interrupted(_ problem: ChatRecordingProblem, duration: Double) {
+        let parent = self.parent, prompt = recordingFeedback(problem.rawValue, requested: true)
+        if isTranscribing {
+            chatInteraction.voiceTranscription?.recordingStopped()
+        } else if duration > 0 {
+            recorder.analyticsRecordingJourney?.paused()
+            updateClock(duration, running: false)
+            if isPaused { loadPreview() } else { updatePaused(true) }
+            if state != .fixed { hold() }
+        } else {
+            recorder.analyticsRecordingJourney?.fail(problem == .microphoneDenied ? .permission : .preparation)
+            discardRecording()
+        }
+        showRecordingFailure(prompt, for: parent)
+    }
+
     private func showRecordingFailure() {
-        guard let parent, let prompt = recordingFeedback("failure", requested: true), case .record = prompt else { return }
+        showRecordingFailure(recordingFeedback("failure", requested: true), for: parent)
+    }
+
+    private func showRecordingFailure(_ prompt: Value?, for parent: HandlerWindow?) {
+        guard let parent, let prompt, case .record = prompt else { return }
         LoomAsk.present(for: parent, spec: prompt, appName: appName, images: nil) { _ in }
     }
 

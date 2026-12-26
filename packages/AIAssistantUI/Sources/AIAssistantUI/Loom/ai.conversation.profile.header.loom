@@ -1,17 +1,40 @@
+func profileCandidates(custom, existingIds) = map(filter(custom, a => !contains(existingIds, a.id)), a => ["title": a.name, "id": a.id])
+
 component ProfileAction(title, symbol, color = "accent") {
     Surface(role: .card, shape: .panelSmooth) { VStack(spacing: 4, alignment: .center) {
-        HStack(spacing: 0) { Icon(name: "symbol:" + symbol + ":18:" + color) }.frame(height: 22.5).padding(top: 0.5).pixelCenter()
+        HStack(spacing: 0) { Icon(name: "symbol:" + symbol + ":18:" + color) }.padding(top: 0.5).frame(height: 22.5).pixelCenter()
         TintedLabel(text: title, font: 12, ink: color).textAlign(.center).lineLimit(1)
     }.pixelCenter().fillWidth() }.pixelCenter().padding(h: 4, top: 8, bottom: 8.5).frame(minWidth: 60).grow().pressScale(0.95).id("action." + symbol).accessibility(title, role: "button")
 }
 
-component ProfileHeader(name, role, avatar) {
+component ProfileHeader(name, role, avatar, animated = false, animation = "") {
     VStack(spacing: 0, alignment: .center) {
-        Avatar(image: avatar, size: 96, shape: .circle)
+        if animated {
+            ZStack {
+                Avatar(image: avatar, size: 96, shape: .circle)
+                if animation != "" { Surface(role: .plain, shape: .capsule) { Media(animation).id("avatar-animation").frame(width: 96, height: 96) }.clip().transition("|fade/0.25/easeOut") }
+            }.frame(width: 96, height: 96)
+        } else { Avatar(image: avatar, size: 96, shape: .circle) }
         Label(text: name, role: .titleMedium).textAlign(.center).lineLimit(2).padding(h: 30, top: 12)
-        if role != "" {
-            Label(text: role, role: .secondary).textAlign(.center).lineLimit(3).padding(h: 30, top: 4)
-        }
-        HStack(spacing: 10) { content }.justify(.center).frame(maxWidth: 440).padding(h: 40, top: role != "" ? 16 : 14)
+        if role != "" { Label(text: role, role: .secondary).textAlign(.center).lineLimit(3).padding(h: 30, top: 4) }
+        if animated { HStack(spacing: 10) { content }.justify(.center).padding(h: 40, top: 16).frame(maxWidth: 439) }
+        else { HStack(spacing: 10) { content }.justify(.center).frame(maxWidth: 440).padding(h: 40, top: role != "" ? 16 : 14) }
     }.padding(top: 8, bottom: 4).fillWidth().pixelCenter().accessibility(role == "" ? name : name + ", " + role)
+}
+
+component ProfileMemberRow(id, avatar, title, detail, showsDetail, showsNext) {
+    Row(id: id, height: showsDetail ? 48 : 40) {
+        if avatar != "" { HStack(spacing: 0) { Avatar(image: avatar, size: 30) }.padding(top: showsDetail ? 2 : 3, trailing: 10).frame(width: 40, height: showsDetail ? 32 : 33) }
+        if showsDetail { RowTitleDesc(title: title, desc: detail) } else { RowTitle(text: title) }
+        Spacer()
+        if showsNext { RowNext() }
+    }
+}
+
+component ProfileAddRow(id, title, enabled = true) {
+    Row(id: id, enabled: enabled) {
+        Icon(name: "symbol:plus:15:" + (enabled ? "accent" : "gray") + ":row").offset(y: 1).padding(trailing: 10)
+        RowTitle(text: title, color: enabled ? "accent" : "secondary")
+        Spacer()
+    }
 }

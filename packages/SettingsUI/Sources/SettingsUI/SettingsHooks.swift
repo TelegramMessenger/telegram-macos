@@ -67,19 +67,11 @@ public struct SettingsHooks {
         self.appUpdateState = appUpdateState
     }
 
-    private static var _shared: SettingsHooks?
-
-    public static var shared: SettingsHooks {
-        if let value = _shared {
-            return value
-        }
-        assertionFailure("SettingsHooks.install must be called before settings screens are used")
-        return .placeholder
-    }
+    public private(set) static var shared = placeholder
 
     public static func install(_ hooks: SettingsHooks) {
         assert(Thread.isMainThread, "SettingsHooks.install must be called on the main thread")
-        _shared = hooks
+        shared = hooks
         AppActions.register(.featurePeerColors) { settingsPeerColorsLabelValue(peer: $1, context: $0) }
     }
 

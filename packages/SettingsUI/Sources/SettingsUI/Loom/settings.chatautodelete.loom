@@ -12,6 +12,8 @@ meta analytics = "chat.auto_delete"
 import peers
 import chats
 import ui
+import timer from "telegram:timer"
+import people from "telegram:people"
 
 state peerId = nil
 state onlyDelete = false
@@ -29,21 +31,11 @@ func canSetTimer() = ready() && chat.canSetAutoremove && !peer.isSelf
 func canClearForEveryone() = chat?.canClearForEveryone == true
 func isUser() = peer?.kind == "user" || peer?.kind == "bot"
 
-func userTitle(user) = user.deleted ? l10n("Peer.DeletedUser") :
-    !isEmpty(user.title) ? user.title : !isEmpty(user.phone) ? user.phone : " "
+func userTitle(peer) = people.readyTitle(peer)
 
 func chatTitle() = isUser() ? userTitle(peer) : peer.title
-func presets() = [0, 86400, 604800, 2678400]
-func durations() = sort(presets() + (contains(presets(), currentTimeout()) ? [] : [currentTimeout()]))
-func units(seconds, unit) = (seconds - seconds % unit) / unit
-func timeoutTitle(seconds) = seconds == 0 ? l10n("AutoremoveMessages.Never") :
-    seconds < 60 ? l10n("Timer.Seconds_other", seconds) :
-    seconds < 3600 ? l10n("Timer.Minutes_other", units(seconds, 60)) :
-    seconds < 86400 ? l10n("Timer.Hours_other", units(seconds, 3600)) :
-    seconds < 604800 ? l10n("Timer.Days_other", units(seconds, 86400)) :
-    seconds < 2419200 ? l10n("Timer.Weeks_other", units(seconds, 604800)) :
-    seconds < 31104000 ? l10n("Timer.Months_other", units(seconds, 2419200)) :
-    l10n("Timer.Years_other", max(1, units(seconds, 31536000)))
+func durations() = timer.offered(timer.autoDeleteChoices(), currentTimeout())
+func timeoutTitle(seconds) = seconds == 0 ? l10n("AutoremoveMessages.Never") : timer.periodTitle(seconds)
 
 func confirmText() = peer.isSelf ? l10n("peerInfo.Confirm.ClearHistory.SavedMesssages") :
     canClearForEveryone() || peer.kind == "secret" ? l10n("peerInfo.Confirm.ClearHistory.UserBothSides") :

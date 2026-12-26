@@ -70,3 +70,17 @@ test "reply spans keep the old 512-span cap" {
     expect(count(replySpans("cap", range(511))) == 512)
     expect(count(replySpans("cap", range(512))) == 512)
 }
+
+test "a quick reply waits for the answer" {
+    set(source: [["id": 5, "shortcut": "price"]], replies: ["ready": true, "configured": 20, "avatar": "", "items": [["id": "price", "preview": ["text": "Hi", "marks": []], "total": 1]]])
+    handle("remove", args: ["price"])
+    expectCall("ui.ask", count: 1)
+    expectCall("business.deleteQuickReplies", count: 0)
+}
+
+test "a quick reply goes after a yes" {
+    scenario("confirmed")
+    set(source: [["id": 5, "shortcut": "price"]], replies: ["ready": true, "configured": 20, "avatar": "", "items": [["id": "price", "preview": ["text": "Hi", "marks": []], "total": 1]]])
+    handle("remove", args: ["price"])
+    expectCall("business.deleteQuickReplies", args: [[5]], count: 1)
+}

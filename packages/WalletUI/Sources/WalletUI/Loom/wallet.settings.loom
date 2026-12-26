@@ -18,6 +18,7 @@ import "./wallet.gram-format.loom"
 import "./wallet.fiat-format.loom"
 import "./wallet.backup.failure.loom"
 import "./wallet.error.text.loom"
+import "./wallet.address.loom"
 
 state info = ["ready": false, "phase": "wallet", "canSign": false, "canExportPhrase": false, "canEnableBackup": false, "backupEnabled": false, "previous": [], "pending": ""] from payments.walletKeys()
 state locale = ["language": nil, "decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
@@ -31,8 +32,6 @@ func previousWallets(wallets) {
     let addresses = unique(map(ordered, "address"))
     return count(addresses) == count(ordered) ? ordered : firstWallets(addresses, groupBy(ordered, "address"))
 }
-
-func addressGroups(address) = map(range(ceil(count(address) / 4)), i => substring(address, i * 4, min(count(address), i * 4 + 4)))
 
 func walletBalance(balance) {
     let amount = balance == nil ? nil : gramAmount(balance, locale.decimalSeparator, locale.groupingSeparator, 2)
@@ -49,7 +48,7 @@ func lastUsedText(timestamp, now, language) {
 func previousRows(wallets) {
     return map(previousWallets(wallets), item => [
         "id": item.id,
-        "address": join(map(chunk(addressGroups(item.address), 6), line => join(line, " ")), "\n"),
+        "address": walletAddressLines(item.address, 6),
         "balance": walletBalance(item.balance),
         "lastUsed": lastUsedText(item.lastUsedAt, now, locale.language)
     ])
@@ -102,14 +101,12 @@ on question(id, name, details) {
     }
 }
 
-func alertSpec(message) = [...message, "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"]
-
-on disableBackupFailed(failure) { let answer = await ui.ask(alertSpec(disableBackupMessage(failure))) }
+on disableBackupFailed(failure) { let answer = await ui.ask(walletAlertSpec(disableBackupMessage(failure), nil)) }
 
 on notice(name) {
     if name == "backupDisabled" { ui.toast(l10n("Wallet.SettingsController.BackupDisabledNotice"), l10n("Wallet.SettingsController.BackupDisabled")) }
     if name == "backupEnabled" { ui.toast(l10n("Wallet.SettingsController.BackupEnabledNotice"), l10n("Wallet.SettingsController.BackupEnabled")) }
-    if name == "walletChanged" { let answer = await ui.ask(alertSpec(["title": l10n("Wallet.SettingsController.WalletChanged"), "text": l10n("Wallet.SettingsController.WalletChangedInfo")])) }
+    if name == "walletChanged" { let answer = await ui.ask(walletAlertSpec(["title": l10n("Wallet.SettingsController.WalletChanged"), "text": l10n("Wallet.SettingsController.WalletChangedInfo")], nil)) }
 }
 
 func shownPending() = authorizing ? "" : info.pending ?? ""

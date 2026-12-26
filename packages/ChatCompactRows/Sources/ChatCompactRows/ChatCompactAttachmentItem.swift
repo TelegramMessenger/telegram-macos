@@ -278,7 +278,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
         let neighbors = ChatCompactChrome.neighbors(attachment, interaction: interaction, itemType: itemType)
         let mediaPresentation = ChatMediaPresentation.make(for: attachment, account: context.account, renderType: entry.renderType, theme: presentation)
         let parameters = ChatCompactAttachmentParameters(isWebpage: false, presentation: mediaPresentation, media: file,
-                                                          automaticDownload: entry.additionalData.automaticDownload.isDownloable(attachment),
+                                                          automaticDownload: entry.additionalData.automaticDownload.settings.isDownloable(attachment),
                                                           autoplayMedia: entry.autoplayMedia)
         parameters.chatLocationInput = interaction.chatLocationInput
         parameters.chatMode = interaction.mode

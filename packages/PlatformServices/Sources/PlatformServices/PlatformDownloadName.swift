@@ -21,7 +21,7 @@ public struct PlatformDownloadName {
         self.windows = windows
         var name = ""
         for scalar in raw.unicodeScalars {
-            name.unicodeScalars.append(scalar == "/" || scalar.value == 0 || Self.isBidiControl(scalar) || (name.isEmpty && scalar == ".") ? "_" : scalar)
+            name.unicodeScalars.append(scalar == "/" || scalar.value == 0 || Self.isBidiControl(scalar) || (name.isEmpty && (scalar == "." || "/\(Character(scalar))".count == 1)) ? "_" : scalar)
         }
         if windows {
             name = Self.windowsComponent(name) ?? "_"

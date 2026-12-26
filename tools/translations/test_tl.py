@@ -1,6 +1,9 @@
 import importlib.machinery
 import importlib.util
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -109,6 +112,34 @@ class TranslationJobTests(unittest.TestCase):
         self.assertEqual(tl_worker.translation_hashes([{'k': 'missing'}]), {})
         job = {'lang': 'ru', 'language': 'Russian', 'pluralForms': ['other'], 'items': items}
         self.assertNotIn('"hash"', tl_worker.job_prompt(job, items))
+
+    def test_local_worker_is_started_with_this_python_and_no_shell(self):
+        host = tl.Host('local', 1)
+        self.assertEqual(host.command(), [sys.executable, os.path.join(tl.HERE, 'tl_worker.py')])
+        self.assertEqual(host.environment()['TL_RUN_DIR'], tl.path('run'))
+
+    def test_worker_pipes_are_utf8_when_the_system_encoding_is_not(self):
+        job = {'id': 'ru-1', 'lang': 'ru', 'language': 'Russian', 'pluralForms': ['other'],
+               'items': [{'k': 'Alerts.OK', 'en': 'Fine \u201cquoted\u201d'}]}
+        script = ('import sys, tl_worker\n'
+                  'def reply(system, prompt):\n'
+                  '    assert "\\u201cquoted\\u201d" in prompt, ascii(prompt)\n'
+                  '    return {"result": \'{"Alerts.OK": "\\u0425\\u043e\\u0440\\u043e\\u0448\\u043e"}\'}\n'
+                  'tl_worker.run_claude = reply\n'
+                  'sys.exit(tl_worker.main())\n')
+        process = subprocess.run([sys.executable, '-B', '-c', script], cwd=HERE, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, timeout=60,
+                                 input=json.dumps(job, ensure_ascii=False).encode('utf-8'),
+                                 env=dict(os.environ, PYTHONIOENCODING='cp1252', PYTHONUTF8='0'))
+        self.assertEqual(process.returncode, 0, process.stderr.decode('utf-8', 'replace'))
+        self.assertEqual(json.loads(process.stdout.decode('utf-8'))['translations'],
+                         {'Alerts.OK': '\u0425\u043e\u0440\u043e\u0448\u043e'})
+
+    def test_commands_before_pull_say_to_pull_first(self):
+        tl.WORK = str(self.root / 'empty')
+        for command in ('plan', 'jobs', 'farm', 'merge', 'status'):
+            with self.subTest(command=command), self.assertRaisesRegex(SystemExit, 'run tl pull first'):
+                tl.main([command])
 
 
 if __name__ == '__main__':

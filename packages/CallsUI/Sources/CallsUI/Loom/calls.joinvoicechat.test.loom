@@ -28,3 +28,7 @@ test "joining hands back once" {
     handle("primary")
     expectCall("ui.done", args: [true], count: 1)
 }
+
+test "Joining as somebody with only a number shows the number" {
+    expect(userTitle(["deleted": true, "title": "", "firstName": "", "lastName": "", "phone": "+1555"]) == "+1555")
+}

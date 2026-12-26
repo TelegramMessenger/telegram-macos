@@ -19,6 +19,7 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import ThemeSettings
+import UniqueGiftBackground
 
 enum SelectColorType: String {
     case name
@@ -535,7 +536,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         let wearable: [StarGift.UniqueGift]
         if let selectedCollectionId = state.selectedCollectionId {
             wearable = state.resaleState[selectedCollectionId]?.gifts.compactMap { gift in
-                guard let unique = gift.unique, SelectColorHooks.shared.allowsGiftResaleListing(unique) else { return nil }
+                guard let unique = gift.unique, unique.allowsResaleListing(onlyForStars: SelectColorHooks.shared.restrictGiftResaleToStars()) else { return nil }
                 return unique
             } ?? []
         } else {
@@ -562,7 +563,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         }
 
         let resell = (state.selected_Gift ?? state.emojiStatusGift).flatMap { gift in
-            SelectColorHooks.shared.giftResellAmount(gift).map { amount -> Value in
+            gift.resell.map { amount -> Value in
                 var price = Self.price(amount)
                 price["owned"] = .bool(gift.owner == .peerId(peerId))
                 return .record(price)
@@ -629,8 +630,8 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
 
     fileprivate func profileGiftImage(size: CGSize, geometry: [CGFloat]) -> String? {
         guard geometry.count == 5 else { return nil }
-        return state.previewProfilePeer().emojiStatus.flatMap {
-            SelectColorHooks.shared.profileGiftImage($0, CGPoint(x: size.width * geometry[0], y: geometry[1]), geometry[2], size.height, CGPoint(x: geometry[3], y: geometry[4]))
+        return state.previewProfilePeer().emojiStatus.flatMap(UniqueGiftBackgroundContent.init).map {
+            UniqueGiftLoomImages.name($0, style: .profile(avatarCenter: CGPoint(x: size.width * geometry[0], y: geometry[1]), avatarSize: geometry[2], defaultHeight: size.height, gradientCenter: CGPoint(x: geometry[3], y: geometry[4])))
         }
     }
 
@@ -667,7 +668,6 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             return cached.item
         }
         let fakePeerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0))
-        let chatInteraction = SelectColorHooks.shared.makeSelectColorPreviewContext(context, .peer(fakePeerId), true, true, true)
         let previewPeer: Peer?
         if let user = source.peer as? TelegramUser {
             previewPeer = TelegramUser(id: fakePeerId, accessHash: user.accessHash, firstName: user.firstName, lastName: user.lastName, username: user.username, phone: user.phone, photo: user.photo, botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: state.emojiStatus, usernames: [], storiesHidden: nil, nameColor: state.selected, backgroundEmojiId: state.backgroundEmojiId, profileColor: state.selected?.nameColor, profileBackgroundEmojiId: state.backgroundEmojiId, subscriberCount: nil, verificationIconFileId: nil)
@@ -683,10 +683,11 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         let firstMessage = settingsPreviewMessage(0, id: MessageId(peerId: previewPeer.id, namespace: 0, id: 0), author: previewPeer, peers: peers, timestamp: Int32(fields["firstTime"]?.asInt ?? 0), text: fields["first"]?.text ?? "", incoming: fields["firstIncoming"]?.isTruthy == true, groupingKey: 0)
         let media = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Loaded(TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: "photo", websiteName: appName, title: fields["linkTitle"]?.text ?? "", text: fields["linkText"]?.text ?? "", embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: nil)))
         let secondMessage = settingsPreviewMessage(1, id: MessageId(peerId: previewPeer.id, namespace: 0, id: 1), author: previewPeer, peers: peers, timestamp: Int32(fields["secondTime"]?.asInt ?? 0), text: fields["second"]?.text ?? "", incoming: fields["secondIncoming"]?.isTruthy == true, replyTo: fields["secondRepliesToFirst"]?.isTruthy == true ? firstMessage : nil, media: [media], groupingKey: 0)
-        let item = SelectColorHooks.shared.makeChatPreviewItem(CGSize(width: width, height: 0), chatInteraction, secondMessage, previewTheme)
+        var gradient = CGRect.zero
+        let item = SelectColorHooks.shared.makeChatPreviewItem(width, context, secondMessage, previewTheme) { gradient }
         _ = item.makeSize(max(1, width - CGFloat(fields["textInset"]?.asDouble ?? 0)), oldWidth: 0)
         let rowHeight = item.height + CGFloat(fields["backdropPadding"]?.asDouble ?? 0)
-        chatInteraction.getGradientOffsetRect = { CGRect(origin: CGPoint(x: 0, y: rowHeight), size: CGSize(width: width, height: rowHeight)) }
+        gradient = CGRect(x: 0, y: rowHeight, width: width, height: rowHeight)
         previewCache = (revision, width, themePtr, sample, item)
         return item
     }
@@ -785,7 +786,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         let unowned = unownedGift()
         let holder = unowned?.session ?? self
         guard let context, let gift = unowned?.gift ?? state.selected_Gift ?? state.emojiStatusGift, !gift.isListedOnchain, let collectionId = holder.state.selectedCollectionId,
-              SelectColorHooks.shared.giftHasResellStars(gift, context), let resaleContext = holder.resaleContexts[collectionId] else {
+              gift.resellStars(context) != nil, let resaleContext = holder.resaleContexts[collectionId] else {
             return call.reply(.null)
         }
         let peerSignal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
@@ -797,7 +798,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             guard let self, let context = self.context, let peer else { return .null }
             let offer = SelectColorPurchaseOffer(gift: gift, peer: peer, starsForm: starsForm ?? tonForm, tonForm: tonForm, resaleContext: resaleContext)
             let header = SelectColorHooks.shared.makeBuyGiftHeader(gift, peer, context, gift.resellForTonOnly, gift.resellForTonOnly ? .ton : .stars)
-            header.map { LoomAsk.registerHeader($0.source) }
+            LoomAsk.registerHeader(header.source)
             self.pendingPurchase = nil
             self.purchaseOffer = offer
             self.purchaseHeader = header
@@ -805,7 +806,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         })
     }
 
-    private static func offerRecord(_ offer: SelectColorPurchaseOffer, header: ModalAlertData.LoomRegion?, isSelf: Bool) -> LoomRecord {
+    private static func offerRecord(_ offer: SelectColorPurchaseOffer, header: ModalAlertData.LoomRegion, isSelf: Bool) -> LoomRecord {
         let gift = offer.gift
         func amount(_ form: BotPaymentForm) -> Int64 { form.invoice.prices.first?.amount ?? 0 }
         let attributes: [Value] = gift.attributes.compactMap { attribute in
@@ -829,9 +830,6 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             return .record(LoomRecord(record))
         }
         let value: Value = gift.valueAmount.flatMap { amount in gift.valueCurrency.map { .record(["amount": .int(Int(amount)), "currency": .string($0)]) } } ?? .null
-        let headerRecord: Value = header.map { header in
-            .record(["screen": .string(header.source.id ?? ""), "state": header.state["header"] ?? .null, "height": .double(Double(header.height?(0) ?? 0))])
-        } ?? .null
         return LoomRecord([
             "gift": .string(gift.title),
             "onlyTon": .bool(gift.resellForTonOnly),
@@ -840,7 +838,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
                 "ton": .record(price(CurrencyAmount(amount: StarsAmount(value: amount(offer.tonForm), nanos: 0), currency: .ton))),
             ]),
             "recipient": isSelf ? .null : .string(offer.peer._asPeer().displayTitle),
-            "header": headerRecord,
+            "header": .record(["screen": .string(header.source.id ?? ""), "state": header.state["header"] ?? .null, "height": .double(Double(header.height?(0) ?? 0))]),
             "attributes": .list(attributes),
             "value": value,
         ])

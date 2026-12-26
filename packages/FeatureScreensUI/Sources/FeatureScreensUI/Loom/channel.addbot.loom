@@ -70,11 +70,6 @@ func order() = setup.kind == "channel"
     ? ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "manageCalls", "manageWelcomeMessages", "anonymous", "addAdmins"]
     : ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "manageCalls", "manageWelcomeMessages", "pinMessages", "anonymous", "addAdmins"]
 
-func memberError(e) = e == "bot" ? l10n("Channel.AddBotErrorHaveRights")
-    : e == "kicked" ? l10n("Channel.AddUserKickedError")
-    : e == "generic" ? l10n("UnknownError")
-    : adminRightsError(e, false)
-
 func mayGrant(m) = setup.creator || contains(setup.allowed, m)
 func current() = filter(rights ?? setup.rights, m => mayGrant(m))
 func rightTitle(id) = permissionTitle(id, setup.isGroup, setup.inviteRestricted, true)

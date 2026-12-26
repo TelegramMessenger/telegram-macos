@@ -49,7 +49,6 @@ Seen on the made-up account:
 | there is no menu bar with File, Edit and Window. ⌘Q, ⌘H, ⌘F, ⌘K, ⇧⌘F and ⌘/ work without it | open |
 | ⌘M hides the app instead of putting its window in the Dock | open |
 | a click on a notification brings the window forward but doesn't open the chat | in work for all systems |
-| the old colours don't dissolve when the theme changes | open |
 
 Not linked either: the wallet, the assistant, plugins and mini programs of Loom, and previews of 3D models. A PDF has no preview and an article shows no formulas. The app doesn't update itself, run `gpui-app` again for that.
 
@@ -81,7 +80,6 @@ The gpui window doesn't do these things yet, so it has less work there or shows 
 
 | Missing | Effect on the numbers |
 |---|---|
-| the effect that dissolves the old colours when the theme changes | `theme-change` shows fewer new pictures and costs less |
 | drawing a picture of a film without copying it first | `chat-media` costs more |
 
 A scene where the first input changes nothing within 0.7 seconds is marked in bold, because the numbers then aren't for the same work.

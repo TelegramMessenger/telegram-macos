@@ -1,0 +1,29 @@
+test "a refused address stays under its field" {
+    set(mode: "setupEmail", stage: "email")
+    handle("saved", args: [["error": "invalidEmail"]])
+    expect(state("error") == "Please enter a valid email address.")
+    handle("saved", args: [["error": "generic"]])
+    expect(state("error") == "An error occurred, please try again later.")
+    expectCall("ui.shake", args: ["value"], count: 2)
+}
+
+test "a refused password is told in a window" {
+    set(mode: "change", stage: "hint")
+    handle("saved", args: [["error": "generic"]])
+    expect(state("error") == "")
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
+
+test "a refused email code says what the server said" {
+    set(mode: "enterCode", stage: "code")
+    handle("codeConfirmed", args: ["invalidCode"])
+    expect(state("error") == "Invalid code. Please try again.")
+    handle("codeConfirmed", args: ["expired"])
+    expect(state("error") == "Code expired, please start over.")
+    handle("codeConfirmed", args: ["flood"])
+    expect(state("error") == "Attempts exceeded, please try again later.")
+    handle("codeConfirmed", args: ["invalidEmail"])
+    expect(state("error") == "Please enter a valid email address.")
+    handle("codeConfirmed", args: ["generic"])
+    expect(state("error") == "An error occurred, please try again later.")
+}

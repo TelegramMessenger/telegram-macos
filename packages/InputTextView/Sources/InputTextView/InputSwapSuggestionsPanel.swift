@@ -69,7 +69,7 @@ public final class InputSwapSuggestionsPanel {
     private var screen: LoomEmbeddedScreen?
     private weak var anchorView: PlatformHost?
     private weak var relativeView: PlatformHost?
-    private let highlightRect: (NSRange, Bool) -> NSRect
+    private let highlightRect: (NSRange) -> NSRect
     public var allowsSelection: ((NSRange, String) -> Bool)?
 
     private var range: NSRange?
@@ -77,15 +77,15 @@ public final class InputSwapSuggestionsPanel {
     private var filesByMedia: [String: TelegramMediaFile] = [:]
     private var pushed: Value?
     private var leaving: InputSwapSuggestionsPanel?
-    private var scrollObserver: NSObjectProtocol?
+    private var scrollObserver: Int?
 
-    public init(inputView: InputEditingSession, anchorView: PlatformHost, relativeView: PlatformHost, context: any AccountContextProtocol, presentation: TelegramPresentationTheme = theme, highlightRect: @escaping (NSRange, Bool) -> NSRect) {
+    public init(inputView: InputEditingSession, anchorView: PlatformHost, relativeView: PlatformHost, context: any AccountContextProtocol, presentation: TelegramPresentationTheme = theme, highlightRect: @escaping (NSRange) -> NSRect) {
         self.highlightRect = highlightRect
         self.inputView = inputView
         self.anchorView = anchorView
         self.context = context
         self.relativeView = relativeView
-        scrollObserver = NotificationCenter.default.addObserver(forName: Notification.Name("NSViewBoundsDidChangeNotification"), object: inputView.scrollView.contentView, queue: nil) { [weak self] _ in
+        scrollObserver = inputView.scrollView.addScrollObserver { [weak self] _ in
             self?.updateRect(transition: .immediate)
         }
 
@@ -157,7 +157,7 @@ public final class InputSwapSuggestionsPanel {
     }
 
     deinit {
-        if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
+        scrollObserver.map(inputView.scrollView.removeScrollObserver)
     }
 
     public func apply(_ items: [TelegramMediaFile], range: NSRange, animated: Bool, isNew: Bool) {
@@ -206,9 +206,9 @@ public final class InputSwapSuggestionsPanel {
 
     private func place(transition: ContainedViewLayoutTransition, first: Bool, nextRows: Value) {
         guard let anchorView, let relativeView, let range, let screen else { return }
-        let rect = highlightRect(range, false)
+        let rect = highlightRect(range)
         let anchor = anchorView.rect(rect, toHost: relativeView)
-        let visible = NSPointInRect(NSPoint(x: rect.midX, y: rect.midY), inputView.scrollView.contentView.documentVisibleRect)
+        let visible = NSPointInRect(NSPoint(x: rect.midX, y: rect.midY), inputView.view.shownRect)
         screen.view.frame = relativeView.bounds
         screen.view.runtime.handle("place", [
             .double(Double(anchor.midX)), .double(Double(anchor.minY)), .double(Double(relativeView.frame.width)),

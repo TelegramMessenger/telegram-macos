@@ -9,13 +9,13 @@ import stickers
 import settings
 import navigate
 import ui
+import removals from "telegram:removals"
 import "./stickers.shared.loom"
 
 state snapshot = nil from stickers.packs("emoji")
 state packs = ["ready": false, "items": []]
 state suggest = false from settings.get("emoji.suggest_custom")
 state visible = false
-state removing = ""
 
 func shouldDismiss() = visible && packs.ready && count(packs.items) == 0
 
@@ -49,15 +49,8 @@ on toggle(id) {
 }
 on link(url) { navigate.url("https://t.me/stickers") }
 on removePack(id) {
-    removing = id
-    ui.confirm("removeConfirmed", nil, l10n("CustomEmoji.Remove.Confirm"), l10n("InstalledStickers.Remove.Delete"))
-}
-on removeConfirmed() {
-    let target = removing
-    removing = ""
-    if target != "" && any(packs.items, pack => pack.id == target) {
-        stickers.remove("emoji", target)
-    }
+    let answer = await ui.ask(removals.emojiPack())
+    if answer.ok && any(packs.items, pack => pack.id == id) { stickers.remove("emoji", id) }
 }
 on reorder(from, to) {
     let items = packs.items

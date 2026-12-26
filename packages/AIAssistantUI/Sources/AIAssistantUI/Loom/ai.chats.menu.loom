@@ -1,4 +1,5 @@
 import ui
+import previews from "telegram:preview"
 
 meta background = "clear"
 meta acceptsFocus = false
@@ -9,7 +10,7 @@ func symbol(name) = "symbol:" + name + ":13:text"
 func accessory(chat, checked) {
     let gap = checked ? 6 : 0
     return chat.busy ? ["accessory": ["spinner": true, "color": "secondary@0.75", "width": 14, "height": 14, "gap": gap], "extra": 9 - gap]
-        : chat.unread > 0 ? ["accessory": ["text": chat.unread > 99 ? "99+" : str(chat.unread), "color": "accentText", "gap": gap], "extra": 9 - gap]
+        : chat.unread > 0 ? ["accessory": ["text": previews.cappedCount(chat.unread), "color": "accentText", "gap": gap], "extra": 9 - gap]
         : [:]
 }
 

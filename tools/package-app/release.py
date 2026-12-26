@@ -1,0 +1,146 @@
+import argparse
+import email.utils
+import plistlib
+import struct
+import subprocess
+import sys
+import tarfile
+import urllib.parse
+import zipfile
+from pathlib import Path
+from xml.sax.saxutils import escape, quoteattr
+
+SIGNER = Path(__file__).resolve().parents[2] / "buildbox/ed25519-sign.swift"
+PROGRAMS = {"Telegram.exe": "windows", "Telegram.bin": "linux"}
+PE_MACHINES = {0x8664: "x64", 0xAA64: "arm64"}
+ELF_MACHINES = {62: "x64", 183: "arm64"}
+FEED = """<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+<channel>
+<title>Telegram</title>
+<item>
+<title>{title}</title>
+<description>{notes}</description>
+<pubDate>{date}</pubDate>
+{enclosures}
+</item>
+</channel>
+</rss>
+"""
+
+
+def architecture(program):
+    if program[:4] == b"\x7fELF" and len(program) >= 20:
+        return ELF_MACHINES.get(struct.unpack_from("<H", program, 18)[0])
+    if program[:2] == b"MZ" and len(program) >= 0x40:
+        header = struct.unpack_from("<I", program, 0x3C)[0]
+        if program[header:header + 4] == b"PE\0\0" and len(program) >= header + 6:
+            return PE_MACHINES.get(struct.unpack_from("<H", program, header + 4)[0])
+    return None
+
+
+def beginnings(path, wanted):
+    found = {}
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as archive:
+            for name in archive.namelist():
+                parts = name.split("/")
+                if len(parts) == 2 and parts[1] in wanted:
+                    with archive.open(name) as file:
+                        found[parts[1]] = file.read(1 << 16)
+        return found
+    with tarfile.open(path) as archive:
+        for member in archive:
+            parts = member.name.split("/")
+            if len(parts) == 2 and parts[1] in wanted and member.isfile():
+                found[parts[1]] = archive.extractfile(member).read(1 << 16)
+    return found
+
+
+def read_package(path):
+    try:
+        files = beginnings(path, {"Info.plist", *PROGRAMS})
+        information = plistlib.loads(files["Info.plist"])
+    except (OSError, KeyError, ValueError, tarfile.TarError, zipfile.BadZipFile, plistlib.InvalidFileException):
+        sys.exit(f"{path} is not a package of the app")
+    system = next((f"{system}-{machine}" for name, system in PROGRAMS.items() if (machine := architecture(files.get(name, b"")))), None)
+    if system is None:
+        sys.exit(f"{path} holds no program for Linux or Windows")
+    if not information.get("SUFeedURL") or not information.get("SUPublicEDKey"):
+        sys.exit(f"{path} was packed without --feed, so it could never be updated again")
+    return {
+        "path": path,
+        "system": system,
+        "build": information["CFBundleVersion"],
+        "version": information["CFBundleShortVersionString"],
+        "key": information["SUPublicEDKey"],
+        "feed": information["SUFeedURL"],
+    }
+
+
+def check(packages):
+    for name in ("build", "version", "key", "feed"):
+        values = sorted({package[name] for package in packages})
+        if len(values) != 1:
+            sys.exit(f"the packages don't belong together: {name} is {' and '.join(values)}")
+    systems = [package["system"] for package in packages]
+    for system in systems:
+        if systems.count(system) > 1:
+            sys.exit(f"there is more than one package for {system}")
+
+
+def signer(*arguments):
+    result = subprocess.run(["swift", str(SIGNER), *map(str, arguments)], capture_output=True, encoding="utf-8")
+    if result.returncode:
+        sys.exit(result.stderr.strip() or f"{SIGNER.name} failed")
+    return result.stdout.strip()
+
+
+def feed(packages, address, notes, date=None):
+    enclosures = []
+    for package in packages:
+        attributes = {
+            "url": urllib.parse.urljoin(address, urllib.parse.quote(package["path"].name)),
+            "length": package["path"].stat().st_size,
+            "type": "application/octet-stream",
+            "sparkle:os": package["system"],
+            "sparkle:version": package["build"],
+            "sparkle:shortVersionString": package["version"],
+            "sparkle:edSignature": package["signature"],
+        }
+        enclosures.append("<enclosure " + " ".join(f"{name}={quoteattr(str(value))}" for name, value in attributes.items()) + "/>")
+    first = packages[0]
+    return FEED.format(
+        title=escape(f"{first['version']} ({first['build']})"),
+        notes=escape("<br>".join(escape(line) for line in notes.strip().splitlines())),
+        date=date or email.utils.formatdate(localtime=False),
+        enclosures="\n".join(enclosures),
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Sign the packages of one build and write the feed that updates the app on Linux and Windows. It uploads nothing")
+    parser.add_argument("packages", type=Path, nargs="+", help="the archives from package.py --feed, one for each system")
+    parser.add_argument("--key", type=Path, required=True, help="the private key file that buildbox/ed25519-sign.swift reads")
+    parser.add_argument("--address", required=True, help="the https folder where the packages will lie")
+    parser.add_argument("--notes", type=Path, help="a text file with what is new")
+    parser.add_argument("--output", type=Path, default=Path("versions.xml"), help="the feed to write (versions.xml)")
+    options = parser.parse_args()
+    if not options.address.startswith("https://"):
+        sys.exit("--address has to start with https://")
+    packages = [read_package(path) for path in options.packages]
+    check(packages)
+    if signer("public", options.key) != packages[0]["key"]:
+        sys.exit("the packages expect another key, so no app would accept this update")
+    for package in packages:
+        package["signature"] = signer("sign", package["path"], options.key)
+    text = feed(packages, options.address.rstrip("/") + "/", options.notes.read_text("utf-8") if options.notes else "")
+    options.output.write_text(text, "utf-8", newline="\n")
+    signer("sign-feed", options.output, options.key)
+    for package in packages:
+        print(f"{package['system']}: {package['path'].name}")
+    print(f"{options.output}: {packages[0]['version']} ({packages[0]['build']}), publish it last at {packages[0]['feed']}")
+
+
+if __name__ == "__main__":
+    main()

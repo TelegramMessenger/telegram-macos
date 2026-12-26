@@ -264,18 +264,14 @@ final class ChatInputDocumentComposer {
         accessory.updateLayout(field.inputFrame("accessory").size)
         if let pluginAccessory { LoomViewSlot(pluginAccessory.slot.view).move(to: field.inputFrame("plugin"), curve: curve) }
 
-        let rightToLeft = LoomView.interfaceRightToLeft
-        textView.view.rightToLeftInterface = rightToLeft
-        func inFieldDirection(_ rect: NSRect) -> NSRect {
-            rightToLeft ? NSRect(x: plan.length("fieldW") - rect.maxX, y: rect.minY, width: rect.width, height: rect.height) : rect
-        }
+        textView.view.rightToLeftInterface = LoomView.interfaceRightToLeft
         let preview = ChatInputRootPlanner.rect(field["preview"])
         textView.scrollView.isHidden = preview != nil
         if let preview, let view = richDraftPreview?.screen.view {
-            LoomViewSlot(view).move(to: inFieldDirection(preview), curve: curve)
+            LoomViewSlot(view).move(to: preview, curve: curve)
         } else {
             textView.textAnchorHeight = field["textAnchor"]?.asDouble.map { CGFloat($0) }
-            document.updateTextEditor(frame: inFieldDirection(field.inputFrame("text")), textHeight: input.length("measured"), motion: motion)
+            document.updateTextEditor(frame: field.inputFrame("text"), textHeight: input.length("measured"), motion: motion)
         }
 
         if case let .record(bar)? = plan["recording"] { placeRecording?(bar, motion) }

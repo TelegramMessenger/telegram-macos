@@ -123,11 +123,14 @@ final class ManagedAudioRecorderTests: XCTestCase {
     }
 
     #if !canImport(OpusBinding)
-    func testWithoutACodecNothingIsRecordedOrSent() {
+    func testWithoutACodecNothingIsRecordedOrSentAndTheChatHearsOfIt() {
         VoicePackets.codec = nil
         let path = temporaryPath("voice")
         let recorder = started(path)
-        devices.opened[0].playTone(seconds: 1, amplitude: 8000)
+        var states: [AudioRecordingState] = []
+        recorder.recordingState.start(next: { states.append($0) }).dispose()
+        XCTAssertEqual(states, [.interrupted(.failure, duration: 0)])
+        XCTAssertEqual(devices.opened.count, 0)
         XCTAssertNil(first(recorder.takenRecordedData(notStored: { _, _ in })))
         XCTAssertNil(RecordedOpusReader(path: path))
         XCTAssertFalse(trimOpusFile(path, to: temporaryPath("out"), start: 0, end: 0.5))

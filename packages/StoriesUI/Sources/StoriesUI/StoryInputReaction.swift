@@ -7,6 +7,7 @@ import FeatureNavigation
 import TelegramContext
 import InlineStickerLayer
 import TelegramMedia
+import TelegramTheme
 import TelegramUtils
 import LoomCore
 import LoomUI

@@ -439,6 +439,7 @@ final class AppUpdatesTests: XCTestCase {
             XCTAssertEqual(Set(lines.dropFirst(2)), ["100 starts a link", "100 stays: notReplaced"], behaviour)
             XCTAssertEqual(["build", "stays"].map(read), ["100", "mine"], behaviour)
             XCTAssertEqual(installation.refused, ["101"], behaviour)
+            XCTAssertEqual(installation.refused(at: Date(timeIntervalSinceNow: UpdateInstallation.refusalPeriod + 1)), [], behaviour)
             Thread.sleep(forTimeInterval: 0.5)
             try manager.removeItem(at: scratch)
             try manager.createDirectory(at: scratch, withIntermediateDirectories: true)

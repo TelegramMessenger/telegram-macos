@@ -72,8 +72,8 @@ final class ModelPreviewSharedViewTests: XCTestCase {
 
     private static let theme: Void = {
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in LoomImage(size: CGSize(width: 16, height: 16)) }, icons: { generateIcons(from: $0, bubbled: $1) }, setDefaultTheme: { _ in },
-            liteMode: { .standart }, darkAppearance: { TelegramTheme.theme }))
+            image: { _ in LoomImage(size: CGSize(width: 16, height: 16)) },
+            liteMode: { .standart }))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), window: nil, animated: false)
     }()
 

@@ -76,6 +76,19 @@ struct USDProperty {
     var interpolation: String?
     var elementSize: Int?
     var typeName = ""
+
+    mutating func applyMetadata(_ name: String, _ value: USDValue) {
+        switch name {
+        case "interpolation":
+            interpolation = value.text ?? interpolation
+        case "elementSize":
+            if let size = value.double, size >= 1, size <= 4096 { elementSize = Int(size) }
+        case "bindMaterialAs":
+            overridesDescendants = value.text == "strongerThanDescendants"
+        default:
+            break
+        }
+    }
 }
 
 enum USDSpecifier {
@@ -99,14 +112,26 @@ struct USDLayer {
 
     var childIndex: [Int: [String: Int]] = [:]
 
+    static func joinPath(_ parent: String, _ name: String) -> String {
+        parent == "/" ? "/" + name : parent + "/" + name
+    }
+
     mutating func child(of parent: Int, named name: String, limit: Int) throws -> Int {
         if let existing = childIndex[parent]?[name] {
             return existing
         }
-        let base = prims[parent].path
-        let index = try add(name: name, path: base == "/" ? "/" + name : base + "/" + name, limit: limit)
+        let index = try add(name: name, path: USDLayer.joinPath(prims[parent].path, name), limit: limit)
         prims[parent].children.append(index)
         childIndex[parent, default: [:]][name] = index
+        return index
+    }
+
+    mutating func variant(of owner: Int, set: String, name: String, limit: Int) throws -> Int {
+        if let existing = prims[owner].variants[set]?[name] {
+            return existing
+        }
+        let index = try add(name: prims[owner].name, path: prims[owner].path, limit: limit)
+        prims[owner].variants[set, default: [:]][name] = index
         return index
     }
 

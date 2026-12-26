@@ -132,7 +132,7 @@ public enum ChatCompactTextEntry {
     }
 
     public static func gameContent(_ game: TelegramMediaGame) -> TelegramMediaWebpageLoadedContent {
-        TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: "photo", websiteName: game.name, title: game.name, text: game.description, embedUrl: nil,
+        TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: "photo", websiteName: game.title, title: nil, text: game.description, embedUrl: nil,
                                           embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false,
                                           image: game.image, file: game.file, story: nil, attributes: [], instantPage: nil)
     }

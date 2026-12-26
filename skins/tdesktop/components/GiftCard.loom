@@ -49,10 +49,10 @@ component GiftCard(g, width, height, catalog = false, selected = false, showsTog
                     .frame(width: span, height: span).rotation(45).offsetX(span / 12).offsetY(-span / 12)
             }.frame(width: span, height: span).margin(leading: width - span).id("gift.ribbon." + g.key)
         } else if g.ribbon != nil {
-            if g.ribbon.outline { ZStack { Image("theme:GiftRibbon").tint(.background).frame(width: 66, height: 66).contentMode("stretch") }.frame(width: 66, height: 66).padding(leading: width - 66).offsetX(6.5).offsetY(-4) }
+            if g.ribbon.outline { ZStack { Image("theme:GiftRibbon").tint(.background).frame(width: 66, height: 66).contentMode("stretch") }.padding(leading: width - 66).frame(width: 66, height: 66).offsetX(6.5).offsetY(-4) }
             ZStack(alignment: .topLeading) {
                 GiftRibbon(text: g.ribbon.text, colors: g.ribbon.colors, glass: false, textColor: g.ribbon.textColor, direction: g.ribbon.direction).id("gift.ribbon." + g.key)
-            }.frame(width: 58, height: 58).padding(leading: width - 58).offsetX(2).offsetY(-2)
+            }.padding(leading: width - 58).frame(width: 58, height: 58).offsetX(2).offsetY(-2)
         }
         if directory && g.avatar != "" {
             Avatar(image: g.avatar, size: 26).offsetX(2).offsetY(2)

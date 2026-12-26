@@ -20,7 +20,7 @@ test "the leading slot only hosts a custom verification icon" {
     expect(presentations[96].shown && presentations[96].emoji == "verification" && presentations[96].smallWidth == 16)
     expect(presentations[96].badge == "" && !presentations[96].stars && presentations[96].label == "verified")
     expect(!presentations[80].shown && presentations[80].emoji == "")
-    expect(presentations[99].smallWidth == 36 && presentations[99].label == "scam")
+    expect(presentations[99].smallWidth == 16 && presentations[99].label == "scam")
     expect(!presentations[32].shown && presentations[32].trust == "verified" && presentations[32].label == "")
 }
 

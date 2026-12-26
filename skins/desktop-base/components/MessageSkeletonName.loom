@@ -1,7 +1,0 @@
-component MessageSkeletonName(s, it, skWaveArea, skWaveAt, skScribble) {
-    let w = [96, 128, 84, 112, 140, 104][it.k % 6]
-    Rect().frame(width: w, height: 14)
-        .gradient(type: "shimmer", colors: [color(s.name, 0.3), color(s.name, 0.9)], band: 180, duration: 2.0, within: skWaveArea, at: skWaveAt)
-        .mask { Path(skScribble).border("white", 1.6).frame(width: w, height: 14) }
-        .offset(x: 0, y: 3).accessibility(role: "none")
-}

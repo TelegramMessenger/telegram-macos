@@ -160,17 +160,7 @@ public struct VoiceCallSettings: Codable, Equatable {
 }
 
 public func updateVoiceCallSettingsSettingsInteractively(accountManager: AccountManager<TelegramAccountManagerTypes>, _ f: @escaping (VoiceCallSettings) -> VoiceCallSettings) -> Signal<Void, NoError> {
-    return accountManager.transaction { transaction -> Void in
-        transaction.updateSharedData(ApplicationSharedPreferencesKeys.voiceCallSettings, { entry in
-            let currentSettings: VoiceCallSettings
-            if let entry = entry?.get(VoiceCallSettings.self) {
-                currentSettings = entry
-            } else {
-                currentSettings = VoiceCallSettings.defaultSettings
-            }
-            return PreferencesEntry(f(currentSettings))
-        })
-    }
+    return accountManager.updateSetting(ApplicationSharedPreferencesKeys.voiceCallSettings, default: .defaultSettings, f)
 }
 
 

@@ -425,7 +425,7 @@ extension ChatLoomDrawnPoll {
         if let layout = attached.layout {
             guard let host = chrome.rowItem as? ChatLoomWebpageHost else { return false }
             ChatLoomDrawnWebpage.track(token, item: host)
-            guard ChatDrawnRowsHooks.shared.addPollWebpageMedia(layout, frame, token, &chrome) else { return false }
+            guard let media = layout as? WPMediaLayout, ChatLoomDrawnWebpageMedia.add(media, rect: frame, token: token, to: &chrome) else { return false }
             chrome.families.insert(.webpage)
             return true
         }
@@ -439,7 +439,7 @@ extension ChatLoomDrawnPoll {
     }
 
     private static func mapImage(_ map: TelegramMediaMap, key: String, size: CGSize, radius: CGFloat, account: Account) -> String {
-        let resource = MapSnapshotMediaResource(latitude: map.latitude, longitude: map.longitude, width: Int32(size.width) * 2, height: Int32(size.height) * 2, zoom: 15)
+        let resource = MapSnapshotMediaResource(map: map, width: Int32(size.width) * 2, height: Int32(size.height) * 2, zoom: 15)
         let arguments = TransformImageArguments(corners: LoomImageOptions(radius: radius), imageSize: size, boundingSize: size)
         let name = "\(ChatLoomDrawnWebpage.imagePrefix)\(key):\(map.latitude),\(map.longitude):\(ChatLoomDrawnWebpage.argumentsToken(arguments))"
         return ChatLoomDrawnWebpage.store(name, .transform(signal: { _ in chatMapSnapshotImage(account: account, resource: resource) }, arguments: arguments))
@@ -494,7 +494,7 @@ extension ChatLoomDrawnPoll {
         guard ChatLoomDrawnChrome.valid(frame) else { return false }
         if let webpage = explanation.webpage {
             guard let host = chrome.rowItem as? ChatLoomWebpageHost,
-                  ChatDrawnRowsHooks.shared.addWebpage(webpage, frame, message, host, scale, true, &chrome) else { return false }
+                  ChatLoomDrawnWebpage.add(webpage, frame: frame, message: message, host: host, scale: scale, to: &chrome) else { return false }
             chrome.families.insert(.webpage)
         } else if let text = explanation.text {
             guard let bar = ChatLoomReplyBar(colors: activity, frame: CGRect(x: 0, y: 0, width: 3, height: frame.height)),

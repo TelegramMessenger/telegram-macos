@@ -333,7 +333,7 @@ component Cover(c, marker, y) {
     if preview == "flash" || preview == "flying" || preview == "settled" {
         Avatar(image: preview == "settled" ? "videoAvatar:coverSmall:\(previewRevision)" : "videoAvatar:cover:\(previewRevision)", size: preview == "flash" ? c.side : coverSize, shape: "circle")
             .offset(x: preview == "flash" ? round((windowWidth - videoWidth()) / 2) + c.x : marker - 15, y: preview == "flash" ? playerTop() + c.y : y - 44)
-            .animation(duration: 0.3, curve: "easeInEaseOut")
+            .animation(duration: 0.3, curve: "easeInOut")
             .id("cover").onTap { emit("jumpToStill") }
         if preview == "flash" {
             PlayheadDot(size: c.side)

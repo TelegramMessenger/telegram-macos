@@ -17,50 +17,26 @@ public enum ChatHistoryEntryId : Hashable, ValueEquatable {
     case topicSeparator(MessageIndex)
     case newThread(MessageIndex)
     case bottom
+
     public func hash(into hasher: inout Hasher) {
+        hasher.combine(stableIndex)
         switch self {
-        case .message(let message):
-            hasher.combine(0)
+        case let .message(message):
             hasher.combine(message.stableId)
-        case .groupedPhotos(let groupInfo):
-            hasher.combine(1)
-            hasher.combine(groupInfo.stableId)
-        case .unread:
-            hasher.combine(2)
-        case .date(let index):
-            hasher.combine(3)
+        case let .groupedPhotos(group):
+            hasher.combine(group.stableId)
+        case let .date(index), let .empty(index), let .topicSeparator(index), let .newThread(index):
             hasher.combine(index)
-        case .undefined:
-            hasher.combine(4)
-        case .empty(let index):
-            hasher.combine(5)
-            hasher.combine(index)
-        case .maybeId(let id):
-            hasher.combine(6)
+        case let .maybeId(id):
             hasher.combine(id)
-        case .mediaId(let id, let message):
-            hasher.combine(7)
+        case let .mediaId(id, message):
             hasher.combine(id)
             hasher.combine(message.stableId)
-        case .commentsHeader:
-            hasher.combine(8)
-        case .repliesHeader:
-            hasher.combine(9)
-        case .topThreadInset:
-            hasher.combine(10)
-        case .userInfo:
-            hasher.combine(11)
-        case .topicSeparator(let index):
-            hasher.combine(12)
-            hasher.combine(index)
-        case .newThread(let index):
-            hasher.combine(13)
-            hasher.combine(index)
-        case .bottom:
-            hasher.combine(14)
+        case .unread, .undefined, .commentsHeader, .repliesHeader, .topThreadInset, .userInfo, .bottom:
+            break
         }
     }
-    
+
     public func isValueEqual(to rhs: ChatHistoryEntryId) -> Bool {
         switch (self, rhs) {
         case let (.message(left), .message(right)):
@@ -81,38 +57,24 @@ public enum ChatHistoryEntryId : Hashable, ValueEquatable {
     }
     
     public var stableIndex: UInt64 {
-        switch self {
-        case .message:
-            return UInt64(1) << 40
-        case .groupedPhotos:
-            return UInt64(2) << 40
-        case .unread:
-             return UInt64(3) << 40
-        case .date:
-            return UInt64(4) << 40
-        case .undefined:
-            return UInt64(5) << 40
-        case .maybeId:
-            return UInt64(6) << 40
-        case .commentsHeader:
-            return UInt64(7) << 40
-        case .repliesHeader:
-            return UInt64(8) << 40
-        case .topThreadInset:
-            return UInt64(9) << 40
-        case .empty:
-            return UInt64(10) << 40
-        case .mediaId:
-            return UInt64(11) << 40
-        case .userInfo:
-            return UInt64(12) << 40
-        case .topicSeparator:
-            return UInt64(13) << 40
-        case .newThread:
-            return UInt64(14) << 40
-        case .bottom:
-            return UInt64(15) << 40
+        let kind: UInt64 = switch self {
+        case .message: 1
+        case .groupedPhotos: 2
+        case .unread: 3
+        case .date: 4
+        case .undefined: 5
+        case .maybeId: 6
+        case .commentsHeader: 7
+        case .repliesHeader: 8
+        case .topThreadInset: 9
+        case .empty: 10
+        case .mediaId: 11
+        case .userInfo: 12
+        case .topicSeparator: 13
+        case .newThread: 14
+        case .bottom: 15
         }
+        return kind << 40
     }
 
 }

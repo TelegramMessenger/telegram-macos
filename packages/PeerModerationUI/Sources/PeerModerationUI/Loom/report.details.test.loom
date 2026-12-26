@@ -1,0 +1,12 @@
+test "the details of a report count as unsaved until they are sent" {
+    handle("appear")
+    expect(!hasDraft())
+    type("comment", "The same text every day")
+    expect(hasDraft())
+    set(comment: "")
+    expect(!hasDraft())
+    type("comment", "The same text every day")
+    handle("primary")
+    expectCall("ui.done", args: ["The same text every day"], count: 1)
+    expect(!hasDraft())
+}

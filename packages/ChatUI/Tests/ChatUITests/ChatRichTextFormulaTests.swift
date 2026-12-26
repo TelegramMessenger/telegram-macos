@@ -8,31 +8,16 @@ import XCTest
 
 @available(macOS 12, *)
 final class ChatRichTextFormulaTests: XCTestCase {
-    private var previousHooks: InstantPageRenderHooks?
-
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        previousHooks = InstantPageRenderHooks.shared
-        InstantPageRenderHooks.install(InstantPageRenderHooks(renderMath: { latex, _, textColor, _, _ in
-            guard latex != "bad" else { return nil }
-            let size = CGSize(width: 30, height: 18)
-            var drawing = LoomPictureDrawing(size: size)
-            drawing.fill(drawing.bounds, textColor.cgColor)
-            return InstantPageMathRenderResult(image: LoomImage(drawing.image()!, size: size), size: size, width: size.width, ascent: 14, descent: 4)
-        }))
     }
 
-    override func tearDown() {
-        if let previousHooks {
-            InstantPageRenderHooks.install(previousHooks)
-        }
-        super.tearDown()
-    }
-
-    func testFormulaSizeIsTheNaturalRenderOrNil() {
-        XCTAssertEqual(ChatLoomScreens.formulaSize("E=mc^2"), .list([.double(30), .double(18)]))
-        XCTAssertEqual(ChatLoomScreens.formulaSize("bad"), .null)
+    func testFormulaSizeIsTheNaturalRenderOrNil() throws {
+        let size = try XCTUnwrap(instantPageMathAttachmentForAuthoring(latex: "E=mc^2", fontSize: 24, textColor: .white, mode: .block)).rendered.size
+        XCTAssertGreaterThan(size.width, size.height)
+        XCTAssertEqual(ChatLoomScreens.formulaSize("E=mc^2"), .list([.double(Double(size.width)), .double(Double(size.height))]))
+        XCTAssertEqual(ChatLoomScreens.formulaSize("\\frac{a"), .null)
     }
 
     func testFormulaImageDrawsTheInkTheDocumentNames() throws {
@@ -46,7 +31,7 @@ final class ChatRichTextFormulaTests: XCTestCase {
         XCTAssertEqual(ink.height, ghost.height)
         XCTAssertEqual(try maxAlpha(ink), 1, accuracy: 0.01)
         XCTAssertEqual(try maxAlpha(ghost), 0.35, accuracy: 0.02)
-        XCTAssertNil(images("richTextFormula:text:bad"))
+        XCTAssertNil(images("richTextFormula:text:\\frac{a"))
         XCTAssertNil(images("richTextFormula:E=mc^2"))
     }
 

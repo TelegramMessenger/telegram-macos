@@ -41,6 +41,15 @@ test "an empty language result keeps the search editor available" {
     expect(element("search").exists && !element("pack.de").exists && !element("pack.en").exists)
 }
 
+test "a language search says nothing was found only once the list is there" {
+    set(packs: ["official": [], "saved": []], query: "harbour")
+    expect(!element("searchEmpty").exists)
+    set(packs: packSections(data))
+    expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
+    set(query: "deut")
+    expect(!element("searchEmpty").exists)
+}
+
 test "removing Simplified Chinese keeps Traditional Chinese selected" {
     set(data: ["current": "en", "baseLanguage": "en", "saved": [], "official": [], "ignoredCodes": ["zh-Hans", "zh-Hant"], "translationLanguages": [
         ["language": "Chinese (Simplified)", "codes": ["zh-CN", "zh"], "localizationKey": "Translate.Language.Chinese_Simplified"],

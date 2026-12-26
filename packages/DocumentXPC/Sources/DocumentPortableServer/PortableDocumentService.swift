@@ -26,6 +26,7 @@ public enum PortableDocumentService {
         switch document.kind {
         case .warmUp: return .success(Data())
         case let .text(format, lockdown) where format.isInlineMarkdown || format.sourceFormat == .html || format.sourceFormat == .rtf: return parse(.text(data, format, lockdown))
+        case .text(.sanitizedRTFD, nil) where data.starts(with: "rtfd".utf8): return parse(.text(data, .sanitizedRTFD, nil))
         case .text(.preparedMarkdown, nil): return preparedMarkdown(data).map { .success($0) } ?? .failure(.malformedInput)
         case .native(.contact): return parse(.contact(data))
         case .native(.phone):
@@ -35,7 +36,7 @@ public enum PortableDocumentService {
         #endif
         case .native(.favicon), .native(.sizedImage): return icon(document.kind, data: data)
         case .native(.preparedSVG): return PortableDocumentPicture.preparedSVG(data)
-        case .native(.boundedImage), .naturalPDF: return PortableDocumentPicture.answer(document.kind, data: data)
+        case .native(.boundedImage), .naturalPDF: return PortableDocumentPicture.answer(document.kind, data: data, isCancelled: isCancelled)
         case let .recognize(mode, reportsProgress):
             guard !isCancelled() else { return .failure(.cancelled) }
             guard let surface = document.surface else { return .failure(.malformedInput) }
@@ -54,7 +55,7 @@ public enum PortableDocumentService {
             guard let reply = DocumentRecordWire.encodeRecognitions(values) else { return .failure(.malformedInput) }
             return .success(reply)
         case .liftSubject: return subject(document, data: data, control: request.control, isCancelled: isCancelled)
-        case .receivedPDF: return PortableDocumentPDF.answerReceived(data)
+        case .receivedPDF: return PortableDocumentPDF.answerReceived(data, isCancelled: isCancelled)
         case .text, .native: return .failure(.unsupportedInput)
         }
     }

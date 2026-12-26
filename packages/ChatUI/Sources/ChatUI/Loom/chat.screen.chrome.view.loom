@@ -193,6 +193,7 @@ component VideoNotice(v, motion) {
         }
     }
         .pressScale(panelPressScale)
+        .accessibility(role: "groupWithChildren")
         .onTap { emit("hideVideo") }
         .margin(leading: v.x, top: v.y)
         .animation(duration: motion.d, curve: motion.c)

@@ -5,20 +5,13 @@ meta analytics = "group_call.conference_invitation"
 requires account
 
 import ui
+import people from "telegram:people"
 
 state hasInviter = false
 state participants = []
 state submitted = false
 
-func participantName(peer) {
-    let user = peer.user
-    if user == nil { return peer.title ? peer.title : " " }
-    if user.anonymous { return l10n("ChatList.AuthorHidden") }
-    if user.firstName { return user.firstName }
-    if user.lastName { return user.lastName }
-    if user.phone { return user.phone }
-    return user.firstName == nil && user.lastName == nil ? l10n("Peer.DeletedUser") : " "
-}
+func participantName(peer) = peer.user == nil ? (peer.title ? peer.title : " ") : people.shortName(peer.user)
 
 func participantNames() = map(participants, p => participantName(p))
 func participantAvatars() = map(slice(participants, 0, 3), p => "peer:" + p.id + ":letters:" + str(35 / 3 + 3))

@@ -113,15 +113,25 @@ public struct PortalFileChooserRequest: Equatable {
         }
     }
 
+    private static let mimeTypes = ["public.image": "image/*", "public.movie": "video/*", "public.audio": "audio/*"]
+
+    static func globs(for rule: PortalFileFilter.Rule) -> [String] {
+        switch rule {
+        case let .glob(pattern): return [pattern]
+        case let .mimeType(type):
+            guard let identifier = mimeTypes.first(where: { $0.value == type })?.key else { return [] }
+            return mediaFileExtensions(for: identifier).map { "*." + anyCase($0) }
+        }
+    }
+
     private static func filter(extensions: [LiteralExtension]?, contentTypes: [String]?) -> PortalFileFilter? {
         if let extensions = extensions {
             guard !extensions.isEmpty else { return nil }
             let name = extensions.map { "*." + $0.suffix }.joined(separator: ", ")
             return PortalFileFilter(name: name, rules: extensions.map { .glob($0.glob) })
         }
-        let known = ["public.image": "image/*", "public.movie": "video/*", "public.audio": "audio/*"]
         guard let contentTypes = contentTypes, !contentTypes.isEmpty else { return nil }
-        let types = contentTypes.compactMap { known[$0] }
+        let types = contentTypes.compactMap { mimeTypes[$0] }
         guard types.count == contentTypes.count else { return nil }
         return PortalFileFilter(name: types.joined(separator: ", "), rules: types.map { .mimeType($0) })
     }

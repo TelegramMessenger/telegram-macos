@@ -204,6 +204,18 @@ final class ChatBottomPanelStateTests: XCTestCase {
         }
     }
 
+    func testAPictureIsRefusedOnlyWhenNoWayToSendItIsFree() {
+        func refusal(_ banned: TelegramChatBannedRightsFlags, applied: Int32 = 0) -> String? {
+            state(channel(banned: banned)) { $0.cachedData = CachedChannelData().withUpdatedBoostsToUnrestrict(2).withUpdatedAppliedBoosts(applied) }.restrictionText(ifAllBanned: [.banSendPhotos, .banSendFiles])
+        }
+        for banned in [[], .banSendPhotos, .banSendFiles, .banSendText] as [TelegramChatBannedRightsFlags] { XCTAssertNil(refusal(banned)) }
+        let pictures = channel(banned: [.banSendPhotos, .banSendFiles])
+        XCTAssertNotNil(refusal([.banSendPhotos, .banSendFiles]))
+        XCTAssertEqual(refusal([.banSendPhotos, .banSendFiles]), state(pictures).attachRestrictionText(.photos))
+        XCTAssertNil(refusal([.banSendPhotos, .banSendFiles], applied: 2))
+        XCTAssertNil(state(pictures).restrictionText(ifAllBanned: []))
+    }
+
     func testSpacesAreNoMessage() {
         XCTAssertFalse(sending("  \n").abilityToSend)
         XCTAssertTrue(sending(" a").abilityToSend)

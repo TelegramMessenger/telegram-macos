@@ -12,6 +12,7 @@ import navigate
 import app
 import colors from "telegram:colors"
 import format
+import leftText from "telegram:countdown"
 import markdown from "telegram:markdown"
 import text
 import time
@@ -35,16 +36,7 @@ func ended() = data.finished == true || (hasDetails(data) && now > 0 && data.end
 func earlyBid() = hasDetails(data) && now > 0 && !ended() && data.auctionStart > timestamp()
 func remaining() = hasDetails(data) && now > 0 && !ended() ? (earlyBid() ? data.auctionStart : data.endDate) - timestamp() : 0
 func clockNeeded() = hasDetails(data) && (now == 0 || !ended())
-func countdown() {
-    let seconds = min(remaining(), 2147483647)
-    let days = floor(seconds / 86400)
-    let hours = floor((seconds % 86400) / 3600)
-    let minutes = floor((seconds % 3600) / 60)
-    let minuteText = "\(minutes)" + l10n("Format.TimeoutShort.minute")
-    let hourText = "\(hours)" + l10n("Format.TimeoutShort.hour") + " "
-    let dayText = days > 0 ? "\(days)" + l10n("Format.TimeoutShort.day") + " " : ""
-    return seconds > 0 ? dayText + (days > 0 || hours > 0 ? hourText : "") + minuteText : ""
-}
+func countdown() = leftText.short(remaining())
 
 on change(name) {
     if name == "data" || name == "now" {

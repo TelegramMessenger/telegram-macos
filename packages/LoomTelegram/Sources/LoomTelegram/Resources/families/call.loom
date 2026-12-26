@@ -100,16 +100,6 @@ component CallSchedule(title, timer, date, width) {
         Text(date).font(size: 26, weight: .bold, design: .rounded).color("white").textAlign(.center).frame(maxWidth: width - 60)
     }
 }
-component CallCaption(spans, text, width, height) {
-    ZStack(alignment: .topLeading) {
-        Rect().frame(width: width, height: height)
-            .color("#111111@0.92").cornerRadius(12, curve: "continuous").border("#ffffff@0.16", 1).clip()
-            .accessibility(role: "none")
-        Text(spans: spans).font(size: 15, weight: .medium).color("#ffffff").smoothFonts()
-            .frame(width: width, height: height)
-            .accessibility(role: "staticTextValue", value: text).id("caption-text")
-    }
-}
 component CallHintArrow() {
     Svg("""
         <svg width="30" height="12" viewBox="0 0 30 12">
@@ -171,7 +161,7 @@ component GroupCallTimerPill(segments, width, axis, glyphTransition, textY, anim
 }
 component RecordingBlinkDot() {
     Spacer().frame(width: 8, height: 8).background(.red).cornerRadius(4)
-        .keyframes(opacity: [0.5, 1], duration: 1, repeat: true, autoreverse: true, curve: "easeInEaseOut")
+        .keyframes(opacity: [0.5, 1], duration: 1, repeat: true, autoreverse: true, curve: "easeInOut")
 }
 component StreamCredentialRow(id) {
     Row(id: id, height: 0) { content }.pixelCenter("round").pressColor(.clear)

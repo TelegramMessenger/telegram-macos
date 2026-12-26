@@ -1,4 +1,4 @@
-import Foundation
+import Foundation; import PlatformServices
 import Localization
 import LoomCore
 import Strings
@@ -887,7 +887,7 @@ public final class ChatTextInputState: Codable, ValueEquatable {
         }
 
         let dateDetectionKey = "AutomaticDateDetectionEnabled1TGGrowingTextView"
-        let dateDetectionEnabled = UserDefaults.standard.bool(forKey: dateDetectionKey)
+        let dateDetectionEnabled = UserDefaults.settings.bool(forKey: dateDetectionKey)
         if extractDate && dateDetectionEnabled {
             let extractedDates = extractDates(from: inputText, words: appDateLexicon())
             for extracted in extractedDates {

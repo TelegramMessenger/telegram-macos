@@ -121,3 +121,10 @@ test "archiving reports the removal and unarchiving reports the save on any page
     handle("archived")
     expectCall("ui.toast", args: ["Posted stories can be viewed by others on your profile until you remove them.", "Stories Saved"], count: 1)
 }
+
+test "a story is spoken with its length and its views, and with whichever of the two it has" {
+    expect(spokenValue(["seenCount": nil], nil) == "")
+    expect(spokenValue(["seenCount": nil], "1 minute") == "1 minute")
+    expect(spokenValue(["seenCount": 3], nil) == "3 views")
+    expect(spokenValue(["seenCount": 3], "1 minute") == "1 minute, " + "3 views")
+}

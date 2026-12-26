@@ -1,7 +1,7 @@
 component PluginTile(icon = "", initial = "", kind = "row") {
     let m = pluginTileMetrics[kind] ?? pluginTileMetrics.row
     if kind == "install" && icon != "" {
-        Picture(name: icon).frame(width: m.size, height: m.size).cornerRadius(m.radius, curve: "continuous").clip().padding(bottom: 8)
+        Picture(name: icon).frame(width: m.size, height: m.size).cornerRadius(m.radius, curve: "continuous").clip().margin(bottom: 8)
     } else {
         ZStack(alignment: .center) {
             if icon != "" {

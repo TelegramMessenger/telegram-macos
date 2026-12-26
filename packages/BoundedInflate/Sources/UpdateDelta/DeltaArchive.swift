@@ -99,12 +99,16 @@ public struct DeltaArchive {
         return output
     }
 
+    private func inflateZlib(_ range: Range<Int>, size: Int) -> [UInt8]? {
+        BoundedInflate.decompress(bytes, in: range, format: .zlib, maximumOutputSize: size, allowsTrailingBytes: true)
+    }
+
     private func expand(_ contents: DeltaEntry.Contents) -> [UInt8]? {
         switch contents.encoding {
         case .stored:
             return Array(bytes[contents.range])
         case .zlib:
-            return BoundedInflate.decompress(bytes, in: contents.range, format: .zlib, maximumOutputSize: contents.size, allowsTrailingBytes: true)
+            return inflateZlib(contents.range, size: contents.size)
         case .bzip2:
             var output = [UInt8](repeating: 0, count: contents.size)
             do {
@@ -119,6 +123,11 @@ public struct DeltaArchive {
     }
 
     private static let malformedTable = DeltaFailure("the delta's table of contents is malformed")
+    private static let kinds: [String: DeltaEntry.Kind] = ["file": .file, "directory": .folder, "symlink": .link]
+    private static let encodings: [String: DeltaEntry.Encoding] = ["application/x-bzip2": .bzip2, "application/x-gzip": .zlib, "application/octet-stream": .stored]
+    private static let checksumStyles: [String: DeltaChecksum.Style] = ["sha1": .sha1, "sha256": .sha256, "sha512": .sha512]
+
+    private static func utf8(_ bytes: [UInt8]?) -> String? { bytes.map { String(decoding: $0, as: UTF8.self) } }
 
     private static func bigEndian(_ bytes: ArraySlice<UInt8>) -> UInt64 {
         bytes.reduce(0) { $0 << 8 | UInt64($1) }
@@ -133,7 +142,7 @@ public struct DeltaArchive {
         }
         let start = headerSize + Int(packed)
         heap = start ..< bytes.count
-        guard let table = BoundedInflate.decompress(bytes, in: headerSize ..< start, format: .zlib, maximumOutputSize: Int(size), allowsTrailingBytes: true), table.count == Int(size) else { throw Self.malformedTable }
+        guard let table = inflateZlib(headerSize ..< start, size: Int(size)), table.count == Int(size) else { throw Self.malformedTable }
         do {
             return try ArchiveTable(table)
         } catch {
@@ -198,12 +207,8 @@ public struct DeltaArchive {
             }
         }
         guard let name, DeltaPaths.isSafeComponent(name[...], limit: limits.nameBytes) else { throw DeltaFailure("the delta has an unsafe entry path") }
-        switch type.map({ String(decoding: $0, as: UTF8.self) }) {
-        case "file": entry.kind = .file
-        case "directory": entry.kind = .folder
-        case "symlink": entry.kind = .link
-        default: throw DeltaFailure("the delta has an unsupported entry")
-        }
+        guard let kind = Self.utf8(type).flatMap({ Self.kinds[$0] }) else { throw DeltaFailure("the delta has an unsupported entry") }
+        entry.kind = kind
         entry.path = parent.isEmpty ? name : parent + [0x2F] + name
         guard DeltaPaths.isSafeEntryPath(entry.path, limits: limits) else { throw DeltaFailure("the delta has an unsafe entry path") }
         guard !underLink || entry.onlyRemoves else { throw DeltaFailure("the delta has an entry under a link") }
@@ -237,12 +242,8 @@ public struct DeltaArchive {
             case .size?:
                 size = Self.number(table.trimmedText(of: child))
             case .encoding?:
-                switch table.attribute("style", of: child).map({ String(decoding: $0, as: UTF8.self) }) {
-                case "application/x-bzip2": contents.encoding = .bzip2
-                case "application/x-gzip": contents.encoding = .zlib
-                case "application/octet-stream": contents.encoding = .stored
-                default: throw DeltaFailure("the delta has an unsupported encoding")
-                }
+                guard let encoding = Self.utf8(table.attribute("style", of: child)).flatMap({ Self.encodings[$0] }) else { throw DeltaFailure("the delta has an unsupported encoding") }
+                contents.encoding = encoding
             case .extractedChecksum?:
                 contents.extracted = try Self.checksum(table, child)
             case .archivedChecksum?:
@@ -271,13 +272,7 @@ public struct DeltaArchive {
     }
 
     private static func checksum(_ table: ArchiveTable, _ element: Int) throws -> DeltaChecksum {
-        let style: DeltaChecksum.Style?
-        switch table.attribute("style", of: element).map({ String(decoding: $0, as: UTF8.self) }) {
-        case "sha1": style = .sha1
-        case "sha256": style = .sha256
-        case "sha512": style = .sha512
-        default: style = nil
-        }
+        let style = utf8(table.attribute("style", of: element)).flatMap { checksumStyles[$0] }
         let digits = table.trimmedText(of: element).map { Character(Unicode.Scalar($0)).hexDigitValue }
         guard let style, digits.count == style.size * 2, !digits.contains(nil) else { throw DeltaFailure("the delta has an unsupported checksum") }
         return DeltaChecksum(style: style, bytes: stride(from: 0, to: digits.count, by: 2).map { UInt8((digits[$0] ?? 0) << 4 | (digits[$0 + 1] ?? 0)) })

@@ -9,8 +9,10 @@ meta analytics = folder.mode == "links" ? "settings.folders.sharing.links" : "ch
 meta host = "ChatListUI.SharedFolderBinding"
 requires account
 
+import "./chatlist.shared.loom"
 import ui
 import folders
+import numbers from "telegram:counts"
 
 state folder = ["mode": "join", "name": "", "nameEmoji": [], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": []]
 state selected = []
@@ -32,7 +34,7 @@ func buttonTitle() =
     folder.mode == "join" ? (!folderExists() ? "SharedFolder.Done.AddFolder" : pendingSelection() > 0 ? "SharedFolder.Done.JoinChats" : "Modal.OK") :
     folder.mode == "updates" ? (pendingSelection() > 0 ? "SharedFolder.Done.JoinChats" : "SharedFolder.Done.DonNotJoinChats") :
     count(selected) > 0 ? "SharedFolder.Done.RemoveFolderAndChats" : "SharedFolder.Done.RemoveFolder"
-func peerStatus(p) = counts[p.id] != nil ? l10n("Peer.Status.Member_other", counts[p.id]) :
+func peerStatus(p) = counts[p.id] != nil ? numbers.grouped(l10n("Peer.Status.Member_other", counts[p.id]), counts[p.id]) :
     l10n(p.isChannel ? "Peer.Status.channel" : p.isForum ? "Peer.Status.forum" : "Peer.Status.group")
 func addChatsText() = pendingSelection() == 0 ? l10n("SharedFolder.Status.AddChats_ZeroValueHolder") :
     l10n("SharedFolder.Status.AddChats_other", pendingSelection(), folderName())
@@ -237,15 +239,8 @@ Screen {
     if count(pending) > 0 {
         SectionGap().frame(height: 10)
         let title = l10n(folder.mode == "remove" ? "SharedFolder.ListHeader.Quit_other" : folder.mode == "updates" ? "SharedFolder.ListHeader.Updates_other" : "SharedFolder.ListHeader.ChatsToJoin_other", count(pending))
-        if count(pending) > 1 {
-            HStack(spacing: 20, alignment: .bottom) {
-                Label(text: title, role: .footnote).fillWidth()
-                TextButton(title: l10n(all(pending, p => contains(selected, p.id)) ? "SharedFolder.DeselectAll" : "SharedFolder.SelectAll"), size: 12, height: 14, scale: 1.03)
-                    .onTap { emit("toggleAll") }.id("selectAll").offsetY(1)
-            }.padding(h: 34, top: 4, bottom: 7).fillWidth()
-        } else {
-            Header(text: title)
-        }
+        FolderSelectHeader(title: title, showToggle: count(pending) > 1,
+            toggleTitle: l10n(all(pending, p => contains(selected, p.id)) ? "SharedFolder.DeselectAll" : "SharedFolder.SelectAll"))
         FolderPeerCard(peers: pending)
     }
 
@@ -280,9 +275,9 @@ Screen {
                         }.onTap { ui.publish(["open", link.id]) }
                             .onMenu {
                                 ui.menu("linkMenu", [
-                                    ["title": l10n("Context.Copy"), "id": ["action": "copy", "id": link.id], "icon": "menu_copy"],
-                                    ["separator": true],
-                                    ["title": l10n("ChatList.Filter.InviteLink.Delete"), "id": ["action": "delete", "id": link.id], "icon": "menu_delete", "destructive": true]
+                                    chatMenuEntry(l10n("Context.Copy"), ["action": "copy", "id": link.id], "menu_copy"),
+                                    chatMenuSep(),
+                                    chatMenuDanger(l10n("ChatList.Filter.InviteLink.Delete"), ["action": "delete", "id": link.id], "menu_delete")
                                 ])
                             }
                         if i < count(visibleLinks()) - 1 { RowSeparator(inset: 52) }

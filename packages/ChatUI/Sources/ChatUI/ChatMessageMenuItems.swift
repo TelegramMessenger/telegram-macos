@@ -1343,7 +1343,7 @@ private func buildChatMenuForwardFacts(
         peers[peer.id] = peer
         return .record([
             "id": .int(Int(peer.id.toInt64())),
-            "accepts": .bool(peer.id != context.peerId && peer.canSendMessage(media: message.media.first) && !peer.isDeleted),
+            "accepts": .bool(peer.id != context.peerId && peer.accepts(message) && !peer.isDeleted),
             "secret": .bool(peer.id.namespace == Namespaces.Peer.SecretChat),
         ])
     }

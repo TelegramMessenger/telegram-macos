@@ -1,8 +1,0 @@
-component ScreenGlassMember(m, g) {
-    ZStack {}
-        .frame(width: m.w, height: m.h)
-        .glass(radius: m.r, tint: m.defaultTint == true ? null : m.tint ?? g.tint, appearance: g.appearance, shadow: true, border: true, interactive: true, fadesOut: m.fadesOut == true)
-        .margin(leading: m.x, top: m.y)
-        .animation(duration: m.d, curve: m.c)
-        .transition(m.tr ?? "|")
-}

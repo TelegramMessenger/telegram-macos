@@ -1,5 +1,0 @@
-component PaidStarsText(amount) {
-    Text { Span("🤡").emoji("lottie:star_currency_new:plain"); Span(" " + str(amount)) }
-        .font(size: 13, weight: .medium)
-        .color("#ffffff")
-}

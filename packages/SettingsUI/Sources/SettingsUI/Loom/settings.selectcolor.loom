@@ -14,6 +14,8 @@ import "telegram:giftcard"
 import "./settings.color.shared.loom"
 import "./settings.selectcolor.purchase.shared.loom"
 import "./settings.peer-title.shared.loom"
+import "telegram:avatar"
+import counts from "telegram:counts"
 
 state screenWidth = 600
 state bar = ["title": "SelectColor.Apply", "enabled": false, "loading": false]
@@ -54,7 +56,6 @@ state data = [
 ] from selectColor.state()
 state beforeGift = nil
 
-func avatarLetters(name, points) = contains(name, "peer:") && !contains(name, ":letters:") ? name + ":letters:" + str(points) : name
 func previewSample() = [
     "first": l10n("SelectColor.Message1"),
     "second": l10n("SelectColor.Message2"),
@@ -84,13 +85,12 @@ func showProfile() = data.destination == "all" || data.destination == "profile"
 func showGifts() = data.source == "account" && (count(visibleGifts()) > 0 || data.destination != "all")
 func nameIconFooter() = data.source == "account" ? l10n("SelectColor.Icon.Info.User") : l10n("SelectColor.Icon.Info.Channel")
 func profileIconFooter() = data.source == "account" ? l10n("SelectColor.Icon.Info.User.Profile") : (data.source == "channel" ? l10n("SelectColor.Icon.Info.Channel.Profile") : l10n("SelectColor.Icon.Info.Group.Profile"))
-func profileStatusText() = data.subscribers != nil ? (data.source == "group" ? l10n("Peer.Status.Member_other", data.subscribers) : l10n("Peer.Status.Subscribers_other", data.subscribers)) : l10n("Peer.Status.recently")
-func coverTone(cover) = cover == nil ? nil : (colorLightness(cover.main) > 0.8 ? "#000000" : "#ffffff")
-func profileTextColor() = data.profileCover == nil ? "text" : coverTone(data.profileCover) + "ff"
-func profileSubtextColor() = data.profileCover == nil ? "listGray" : coverTone(data.profileCover) + "66"
+func profileStatusText() = data.subscribers != nil ? (data.source == "group" ? counts.grouped(l10n("Peer.Status.Member_other", data.subscribers), data.subscribers) : counts.grouped(l10n("Peer.Status.Subscribers_other", data.subscribers), data.subscribers)) : l10n("Peer.Status.recently")
+func profileTextColor() = data.profileCover == nil ? "text" : data.profileCover.ink + "ff"
+func profileSubtextColor() = data.profileCover == nil ? "listGray" : data.profileCover.ink + "66"
 func statusShown(s) = s != nil && (s.verified || s.scam || s.fake || s.premium || s.emoji)
 func statusWidth(s) = statusShown(s) ? 20 + (s.scam || s.fake ? 20 : 0) + (s.verified && s.emoji ? 18 : 0) : 0
-func statusMedia(s) = statusShown(s) ? "selectColorStatus:" + (coverTone(data.profileCover) ?? "accent") + ":" + s.key : ""
+func statusMedia(s) = statusShown(s) ? "selectColorStatus:" + (data.profileCover == nil ? "accent" : data.profileCover.ink) + ":" + s.key : ""
 func picks() = data.selection ?? [:]
 func wearsGift() = startsWith(picks().status ?? "", "gift:")
 func giftPicked() = (picks().nameGift ?? "") != "" || (picks().statusGift ?? "") != ""
@@ -327,7 +327,7 @@ component ColorSwatches(colors, selected, scope, id) {
                 }
             }
         }
-    }.padding(leading: inset, top: stackedAppearance() ? 13 : 5, bottom: stackedAppearance() ? 13 : 4, trailing: inset).fillWidth().accessibility(l10n("VoiceOver.Common.Color"), role: "group").id(id)
+    }.padding(leading: inset, top: stackedAppearance() ? 13 : 5, bottom: stackedAppearance() ? 13 : 4, trailing: inset).fillWidth().accessibility(l10n("VoiceOver.Common.Color"), role: "groupWithChildren").id(id)
 }
 
 component NamePreview() {

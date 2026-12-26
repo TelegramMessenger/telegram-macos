@@ -14,6 +14,15 @@ test "birthdays include frequent contacts and nonletters follow the alphabetical
     expectCall("ui.publish", args: ["3"])
 }
 
+test "a recipient search waits for the server before it says nothing was found" {
+    set(recipients: ["ready": true, "frequent": [], "contacts": []], query: "harbour", search: ["query": "harbour", "peers": [], "complete": false])
+    expect(!element("empty").exists)
+    set(search: ["query": "harbour", "peers": [], "complete": true])
+    expect(contains(element("empty").text, "No Results Found") && contains(element("empty").text, "\"harbour\""))
+    set(query: "harbours")
+    expect(!element("empty").exists)
+}
+
 test "only active users and broadcast channels can receive a gift" {
     expect(eligible(["kind": "user"]))
     expect(eligible(["kind": "channel"]))
@@ -29,6 +38,14 @@ test "a stale recipient cannot start a confirmation" {
     handle("open", args: ["3"])
     expect(!confirming)
     expectCall("ui.publish", args: ["3"], count: 0)
+}
+
+test "a person who can receive a gift has the mark and the spoken word of the account" {
+    expect(transferPeer(["id": "5", "title": "Erin", "scam": true], true, false).mark.badge == "icon.peerScam")
+    expect(transferPeer(["id": "5", "title": "Erin", "scam": true], true, false).mark.trust == "Scam")
+    expect(transferPeer(["id": "6", "title": "Fred", "fake": true, "premium": true], false, true).mark.badge == "icon.peerFake")
+    expect(transferPeer(["id": "7", "title": "Gwen", "verified": true, "emojiStatus": true], false, false).mark.mark == "peerStatus:7")
+    expect(transferPeer(["id": "9", "title": "Ivan"], false, false).mark.badge == "")
 }
 
 test "a pasted link offers the person in it" {

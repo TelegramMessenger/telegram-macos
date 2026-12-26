@@ -77,7 +77,7 @@ public final class PickerMediaSession: LoomBoundLibrary {
                 }
                 let scheduled = args[2].isTruthy
                 if !scheduled, let interaction = chat.chatInteraction, let cell {
-                    EntertainmentUIHooks.shared.launchSendFlight(interaction, cell, cell.bounds, cell.layer, file.fileId)
+                    interaction.sendFlight?.launch(from: cell, cell.layer, mediaId: file.fileId)
                 }
                 chat.interactions?.sendGIF(file, args[1].isTruthy, scheduled)
                 screen.handle("sent", [true])

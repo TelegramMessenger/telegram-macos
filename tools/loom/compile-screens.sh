@@ -1,6 +1,7 @@
 #!/bin/bash
 # Compiles every packages/*/Sources/*/Loom folder with loom-screens, the tool behind the LoomScreensPlugin build step, into a scratch folder (default $TMPDIR/loom-screens); the bytecode is a build product and never lands in the tree.
 set -euo pipefail
+unset CDPATH
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="${1:-${TMPDIR:-/tmp}/loom-screens}"
 sh "$ROOT/tools/loom/require-engine.sh" "$ROOT"

@@ -59,7 +59,8 @@ final class ChatReactionsChipContrastTests: XCTestCase {
     }
 
     func testChipColorsForEachPlacementAndReactionKind() {
-        for palette in [dayClassicPalette, nightAccentPalette] {
+        let yellow = PaletteAccentColor(PlatformColor(0xffcc00))
+        for palette in [dayClassicPalette, nightAccentPalette, dayClassicPalette.withAccentColor(yellow), nightAccentPalette.withAccentColor(yellow)] {
             let theme = generateTheme(palette: palette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
             for stars in [false, true] {
                 let selected = stars ? GOLD : theme.colors.accent
@@ -68,10 +69,10 @@ final class ChatReactionsChipContrastTests: XCTestCase {
                 let onSelection = stars ? PlatformColor(0xffffff) : theme.colors.underSelectedColor
                 let outgoing = theme.chat.bubble(false, true).grayText
                 let placements: [(ChatItemRenderType, Bool, Bool, Bool, PlatformColor, PlatformColor, PlatformColor, PlatformColor)] = [
-                    (.list, false, true, true, highlighted, inactive, selected, selected.underTextColor),
-                    (.bubble, true, false, true, highlighted, inactive, selected, selected.underTextColor),
+                    (.list, false, true, true, highlighted, inactive, selected, onSelection),
+                    (.bubble, true, false, true, highlighted, inactive, selected, onSelection),
                     (.bubble, false, false, false, outgoing.withAlphaComponent(0.15), outgoing, stars ? GOLD : outgoing, stars ? onSelection : theme.colors.blendedOutgoingColors),
-                    (.bubble, false, true, true, theme.blurServiceColor, theme.chatServiceItemTextColor, selected, stars ? onSelection : selected.underTextColor),
+                    (.bubble, false, true, true, theme.blurServiceColor, theme.chatServiceItemTextColor, selected, onSelection),
                     (.bubble, true, true, false, stars ? highlighted : theme.colors.grayIcon.withAlphaComponent(0.3), inactive, selected, onSelection),
                 ]
                 for (render, incoming, outside, wallpaper, background, text, selection, selectedText) in placements {

@@ -1,13 +1,13 @@
 # Crash reports
 
-How a crash gets from a user's Mac to a symbolicated stack, and how to turn it into a fix. The recipe is `tgdocs how "fix a crash from a crash report"`.
+This guide covers how the app offers crash reports and how to use a symbolicated Mac stack to fix a crash. The recipe is `tgdocs how "fix a crash from a crash report"`.
 
 ## The flow
 
-1. **The app finds the report.** `CrashReportStore` (`packages/FeatureScreensUI/Sources/AppRecovery/CrashReportStore.swift`) scans `~/Library/Logs/DiagnosticReports` for this executable's `.ips` files that are newer than the handled mark (`crashReports.handledUntil.<environment>` in user defaults; the first launch sets the mark to now). A second store watches Dictator's reports. Both are created in `Telegram-Mac/packages-integration/hooks/ChatListUIHooksInstall.swift`.
-2. **The chat list shows a card.** The `chatList.crashReportCard` app action (registered in `Telegram-Mac/packages-integration/hooks/AppActionsInstall.swift`) feeds the "Telegram quit unexpectedly" card. Clicking it opens the crash bot (`crashReportsBotUsername`) with the reports attached; clicking or dismissing marks them handled. The App Store build is sandboxed, so it never sees the system reports and shows no card.
+1. **The app finds the report.** `AppHooks.installCrashReportCard` in `packages/AppWiring` creates a `CrashReportStore` for Telegram. It checks `CrashReportStore.systemReports`: `~/Library/Logs/DiagnosticReports`, or on Windows the folder described below. It takes only this executable's `.ips` files newer than `crashReports.handledUntil.<environment>` in user defaults. The first launch sets that mark to the current time. The Mac app adds a separate store for Dictator.
+2. **The chat list shows a card.** The `chatList.crashReportCard` action offers Telegram reports first. Clicking or dismissing the card marks that group as handled. A click also opens the crash bot (`crashReportsBotUsername`) and requests the file preview with the reports and a caption. The App Store sandbox hides system reports.
 3. **The crash service symbolicates.** The service lives in the private deploy repository (`../deploy`, `crash-service/`, with its own README). Every deploy uploads the archive's dSYMs to a dSYM channel and indexes their UUIDs (`upload-dsym.sh`); the bot looks up each image UUID in that index, runs `atos` in a sandbox and posts `<report>.symbolicated.txt` with the raw `.ips` to the crashes channel. The post names the build, the channel (beta, stable, App Store) and the commit.
-4. **Launch-time recovery.** Separately, `CrashRecoveryUI` arms a signal marker at launch (`armCrashMarker` in `Telegram-Mac/app/AppDelegate.swift`). A crash soon after launch shows the recovery window (`recovery.window.loom`), which offers an update or a local data reset. On Windows the marker is written by the unhandled-exception filter and the `SIGABRT` handler in `CrashSignalMarkerWindows.c`; a fast fail (`0xc0000409` outside `abort`, `0xc0000374`) ends the process before either runs, so it leaves no marker.
+4. **Launch-time recovery.** Separately, `CrashRecoveryUI` arms a signal marker at launch (`armCrashMarker` in `Telegram-Mac/app/AppDelegate.swift`). A crash soon after launch shows the recovery window (`recovery.window.loom`), which offers an update or a local data reset. Both apps consume the marker once with `takeCrashMarker`. TelegramHost shows the same recovery document in its first window before opening accounts. A confirmed reset uses the same folder check and pending wipe as the passcode screen. On Windows the marker is written by the unhandled-exception filter and the `SIGABRT` handler in `CrashSignalMarkerWindows.c`; a fast fail (`0xc0000409` outside `abort`, `0xc0000374`) ends the process before either runs, so it leaves no marker.
 
 ### On Windows
 
@@ -38,6 +38,16 @@ Windows writes no `.ips` file, so the app writes one itself. `armCrashMarker` al
 4. With access to the deploy repository, `python3 crash-service/crashbot.py --process <file>.ips --dry-run` does all of this without posting.
 
 A local Debug build needs no step: ReportCrash symbolicates with the local dSYM.
+
+## Reports of the Linux and Windows app
+
+The package is stripped. [`package.py`](../tools/package-app/README.md) keeps what it took off the programs in `<package>-symbols`, beside the package. Keep that folder for every package that you give away. It holds the paths of the sources on the build machine.
+
+```
+python3 -B tools/package-app/symbolicate.py <report>.ips <package>-symbols <unpacked package>
+```
+
+It needs `llvm-symbolizer` on `PATH`, and names Swift functions when `swift-demangle` is there too. An image is matched by the ID in the report, never by its name: `buildID` on Linux, the PDB's `uuid` and `age` on Windows. The unpacked package is for the libraries that `package.py` doesn't strip. A frame of an image that has no file with its ID says `no symbols`. The report comes from a stranger: the script limits its size and takes only numbers and well-formed IDs from it.
 
 ## From the stack to the fix
 

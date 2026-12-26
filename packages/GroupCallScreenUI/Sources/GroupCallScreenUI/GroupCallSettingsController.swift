@@ -50,7 +50,7 @@ public final class GroupCallSettingsInput: LoomScreenLibrary {
     }
 
     static func open(call: PresentationGroupCall, captions: CallCaptionsSession?, facts: Signal<GroupCallFacts, NoError>, window: PlatformWindow) {
-        let presentation = TelegramThemeHooks.shared.darkAppearance(), avatars = LoomPeerAvatars.make(account: call.accountContext.account)
+        let presentation = darkAppearance, avatars = LoomPeerAvatars.make(account: call.accountContext.account)
         let input = GroupCallSettingsInput(call: call, captions: captions, facts: facts, avatars: avatars)
         guard let environment = InputDataUIHooks.shared.loomEnvironment(presentation),
               let session = GroupCallScreenUIHooks.shared.settingsSession?(call.accountContext, input) else { return }
@@ -76,7 +76,7 @@ public final class GroupCallSettingsInput: LoomScreenLibrary {
         guard let args = value.asList else { return }
         switch args.first?.asString {
         case "checkPermission": permission.set(KeyboardGlobalHandler.hasPermission())
-        case "openPermissions": openSystemSettings(.inputMonitoring)
+        case "openPermissions": Platform.current.workspace.openSettings(.inputMonitoring)
         case "stopShortcut": recorder = nil
         case "recordShortcut":
             let handler = KeyboardGlobalHandler(mode: .global)

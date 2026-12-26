@@ -52,15 +52,6 @@ public enum ListViewScrollToItemDirectionHint {
 
 public protocol LoomPeerLookup: AnyObject { func peer(_ peerId: PeerId) -> Peer? }
 
-public enum ChatActivityAnimation: Int { case none, text, uploading, recording, choosingSticker }
-
-public struct ChatActivityPresentation {
-    public let animation: ChatActivityAnimation, text: String, compactTitle: String?, fallbackText: String
-    public init(animation: ChatActivityAnimation, text: String, compactTitle: String?, fallbackText: String) { self.animation = animation; self.text = text; self.compactTitle = compactTitle; self.fallbackText = fallbackText }
-    public static var resolver: (((PeerId, [(Peer, PeerInputActivity)]), Bool) -> Self?)?
-    public static func resolve(_ activities: (PeerId, [(Peer, PeerInputActivity)]), includesCompactTitle: Bool = false) -> Self? { resolver?(activities, includesCompactTitle) }
-}
-
 public struct ReportReasonValue: Equatable {
     public let reason: ReportReason, comment: String
     public init(reason: ReportReason, comment: String) { self.reason = reason; self.comment = comment }

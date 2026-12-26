@@ -15,6 +15,7 @@ state hours = ["ready": false, "enabled": false, "timezone": "", "days": [], "sa
 state zones = nil from business.timezones()
 state openDay = -1
 state changed = false
+state unsaved = false from ui.unsaved(changed)
 
 func dayTitle(i) = [l10n("Weekday.Monday"), l10n("Weekday.Tuesday"), l10n("Weekday.Wednesday"), l10n("Weekday.Thursday"), l10n("Weekday.Friday"), l10n("Weekday.Saturday"), l10n("Weekday.Sunday")][i]
 func opening(d) = !d.open ? l10n("Business.Hours.Closed") : count(d.hours) == 0 || (d.hours[0].from == 0 && d.hours[0].to == 1440) ? l10n("Business.Hours.24Hours") : join(map(d.hours, h => formatTime(h.from) + " - " + formatTime(h.to)), ", ")

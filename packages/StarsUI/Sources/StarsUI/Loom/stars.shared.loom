@@ -1,0 +1,6 @@
+func subscriptionPeriodName(period) = period == 2592000 ? l10n("Stars.Subscription.Period.Monthly")
+    : period == 604800 ? l10n("Stars.Subscription.Period.Weekly")
+    : period == 86400 ? l10n("Stars.Subscription.Period.Daily")
+    : l10n("Stars.Subscription.Period.Unknown")
+func isText(v) = v != nil && v == str(v)
+func smootherstep(t) = t * t * t * (t * (t * 6 - 15) + 10)

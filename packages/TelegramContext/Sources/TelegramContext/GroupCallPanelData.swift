@@ -2,10 +2,6 @@ import Strings
 import Postbox
 import TelegramCore
 
-public protocol GroupCallHandle: AnyObject {
-    func joinAsSpeakerIfNeeded(_ joinHash: String)
-}
-
 public struct GroupCallPanelData : ValueEquatable {
     public let peerId: PeerId?
     public let info: GroupCallInfo?
@@ -13,7 +9,7 @@ public struct GroupCallPanelData : ValueEquatable {
     public let topParticipants: [GroupCallParticipantsContext.Participant]
     public let participantCount: Int
     public let activeSpeakers: Set<PeerId>
-    public private(set) weak var joinedCall: (any GroupCallHandle)?
+    public private(set) weak var joinedCall: AnyObject?
     private let callPeerId: PeerId?
     public var isJoined: Bool { joinedCall != nil }
     public var joinedPeerId: PeerId? { isJoined ? callPeerId : nil }
@@ -24,7 +20,7 @@ public struct GroupCallPanelData : ValueEquatable {
         topParticipants: [GroupCallParticipantsContext.Participant],
         participantCount: Int,
         activeSpeakers: Set<PeerId>,
-        joinedCall: (any GroupCallHandle)?,
+        joinedCall: AnyObject?,
         joinedPeerId: PeerId?
     ) {
         self.peerId = peerId

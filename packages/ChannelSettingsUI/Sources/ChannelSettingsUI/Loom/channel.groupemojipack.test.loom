@@ -8,3 +8,10 @@ test "a pasted emoji pack link becomes the pack short name" {
     type("packLink", "https://t.me/addemoji/Animated_Cats_by_stickers_bot")
     expect(state("shortName") == "Animated_Cats_by_stickers_bot")
 }
+
+test "a pack search says nothing was found only once the answer is there" {
+    set(searching: true, query: "harbour", results: ["query": "har", "packs": []])
+    expect(!element("searchEmpty").exists)
+    set(results: ["query": "harbour", "packs": []])
+    expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
+}

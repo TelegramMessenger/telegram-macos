@@ -127,6 +127,10 @@ void loom_developer_socket_shutdown(int descriptor) {
     shutdown(descriptor, SHUT_RDWR);
 }
 
+void loom_developer_socket_close_after_send(int descriptor) {
+    loom_file_close(descriptor);
+}
+
 static bool wait_until_ready(int descriptor, short events, double deadline) {
     struct pollfd item = { .fd = descriptor, .events = events, .revents = 0 };
     for (;;) {

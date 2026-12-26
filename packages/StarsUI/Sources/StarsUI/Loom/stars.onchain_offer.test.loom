@@ -22,3 +22,8 @@ test "edits invalidate the funding draft while a wallet request is pending" {
     handle("offerSettled")
     expect(state("draft") == nil)
 }
+
+test "an offer in grams takes the digits of another keyboard" {
+    handle("input", args: ["amount", "۲,۶ TON"])
+    expect(state("amountText") == "2,6")
+}

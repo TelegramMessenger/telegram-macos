@@ -39,6 +39,7 @@ let package = Package(
             .product(name: "SharedCore", package: "SharedCore"),
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
+            .product(name: "TelegramUtils", package: "TelegramUtils"),
             .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "LoomAppKit", package: "LoomAppKit"),
         ], linkerSettings: [windowsStack])
     ]

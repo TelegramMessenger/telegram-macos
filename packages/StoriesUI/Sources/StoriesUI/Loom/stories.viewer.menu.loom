@@ -1,20 +1,22 @@
+import "./stories.shared.loom"
+
 state items = []
 
 on attach(data) {
     items = [
-        ["title": l10n("Story.Input.Attach"), "id": "attachMedia", "icon": "menu_shared_media"],
-        ["title": l10n("Story.Input.File"), "id": "attachFile", "icon": "menu_file"]
+        storyMenuEntry(l10n("Story.Input.Attach"), "attachMedia", "menu_shared_media"),
+        storyMenuEntry(l10n("Story.Input.File"), "attachFile", "menu_file")
     ]
 }
 
 on copyLinkMenu(data) {
-    items = [["title": l10n("Modal.CopyLink"), "id": "copyLink", "icon": "menu_copy_link"]]
+    items = [storyMenuEntry(l10n("Modal.CopyLink"), "copyLink", "menu_copy_link")]
 }
 
 on starPriceMenu(data) {
-    items = (data.hasPeer ? [["title": l10n("Story.LiveStream.Input.Send"), "id": "send", "icon": "menu_send_now"], ["separator": true]] : [])
-        + [["title": l10n("Story.LiveStream.Input.Edit"), "id": "setPrice", "icon": "menu_change_colors"],
-           ["title": l10n("Story.LiveStream.Input.Reset"), "id": "resetPrice", "icon": "menu_reset", "destructive": true]]
+    items = (data.hasPeer ? [storyMenuEntry(l10n("Story.LiveStream.Input.Send"), "send", "menu_send_now"), storyMenuSep()] : [])
+        + [storyMenuEntry(l10n("Story.LiveStream.Input.Edit"), "setPrice", "menu_change_colors"),
+           storyMenuDanger(l10n("Story.LiveStream.Input.Reset"), "resetPrice", "menu_reset")]
 }
 
 on viewers(data) {
@@ -22,26 +24,20 @@ on viewers(data) {
 }
 
 on area(data) {
-    if data.kind == "link" {
-        items = [["title": l10n("StoryView.MediaArea.OpenUrl"), "id": "open", "icon": "menu_copy_link"],
-                 ["separator": true], ["title": data.url, "enabled": false]]
-    } else if data.kind == "venue" {
-        items = [["title": l10n("StoryView.MediaArea.ViewLocation"), "id": "open", "icon": "menu_location"]]
-    } else if data.kind == "starGift" || data.kind == "channelMessage" {
-        items = [["title": l10n(data.kind == "starGift" ? "Story.Widget.OpenGift" : "StoryView.MediaArea.ViewMessage"), "id": "open", "icon": "menu_show_message"]]
-    } else {
-        items = []
-    }
+    items = data.kind == "link" ? [storyMenuEntry(l10n("StoryView.MediaArea.OpenUrl"), "open", "menu_copy_link"), storyMenuSep(), ["title": data.url, "enabled": false]]
+        : data.kind == "venue" ? [storyMenuEntry(l10n("StoryView.MediaArea.ViewLocation"), "open", "menu_location")]
+        : data.kind == "starGift" || data.kind == "channelMessage" ? [storyMenuEntry(l10n(data.kind == "starGift" ? "Story.Widget.OpenGift" : "StoryView.MediaArea.ViewMessage"), "open", "menu_show_message")]
+        : []
 }
 
 on message(data) {
     let mine = data.account || data.sendAs
     let admin = data.admin || data.ownStory
-    let author = data.author != nil ? [["custom": "avatar"], ["title": data.author, "id": "profile", "icon": "menu_open_profile"]] : []
-    let copy = data.hasText ? [["title": l10n("Text.CopyText"), "id": "copy", "icon": "menu_copy"]] : []
-    let remove = data.full && (mine || admin) ? [["title": l10n("Message.Context.Delete"), "id": mine ? "deleteMine" : "delete", "destructive": true, "icon": "menu_delete"]] : []
-    items = author + (count(author) > 0 && count(copy) > 0 ? [["separator": true]] : []) + copy
-        + (count(author) + count(copy) > 0 && count(remove) > 0 ? [["separator": true]] : []) + remove
+    let author = data.author != nil ? [["custom": "avatar"], storyMenuEntry(data.author, "profile", "menu_open_profile")] : []
+    let copy = data.hasText ? [storyMenuEntry(l10n("Text.CopyText"), "copy", "menu_copy")] : []
+    let remove = data.full && (mine || admin) ? [storyMenuDanger(l10n("Message.Context.Delete"), mine ? "deleteMine" : "delete", "menu_delete")] : []
+    items = author + (count(author) > 0 && count(copy) > 0 ? [storyMenuSep()] : []) + copy
+        + (count(author) + count(copy) > 0 && count(remove) > 0 ? [storyMenuSep()] : []) + remove
 }
 
 VStack {}

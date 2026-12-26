@@ -14,10 +14,7 @@ public struct PortalFileChooserResponse: Equatable {
         switch code {
         case 0:
             let directory = request.options["directory"] == .flag(true)
-            let urls = uris.compactMap { DesktopFileURI.fileURL($0, isDirectory: directory) }
-            guard !urls.isEmpty, urls.count == uris.count else { return .failed }
-            guard urls.count == 1 || request.options["multiple"] == .flag(true) else { return .failed }
-            return .chosen(urls)
+            return .validatedFiles(uris, allowsMultiple: request.options["multiple"] == .flag(true)) { DesktopFileURI.fileURL($0, isDirectory: directory) }
         case 1, 2:
             return .cancelled
         default:
@@ -26,13 +23,6 @@ public struct PortalFileChooserResponse: Equatable {
     }
 
     public func file(for request: PortalFileChooserRequest) -> PlatformPanelResult<URL> {
-        switch files(for: request) {
-        case let .chosen(urls):
-            return urls.count == 1 ? .chosen(urls[0]) : .failed
-        case .cancelled:
-            return .cancelled
-        case .failed:
-            return .failed
-        }
+        files(for: request).singleFile
     }
 }

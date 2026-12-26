@@ -1,0 +1,15 @@
+test "The colour of a star amount changes at 50, 100, 250, 500, 2000 and 10000" {
+    expect(amountTier(0) == "#985fdc" && amountTier(49) == "#985fdc")
+    expect(amountTier(50) == "#3e9cdf" && amountTier(99) == "#3e9cdf")
+    expect(amountTier(100) == "#5ab03d" && amountTier(249) == "#5ab03d")
+    expect(amountTier(250) == "#e4a20a" && amountTier(499) == "#e4a20a")
+    expect(amountTier(500) == "#ee7e20" && amountTier(1999) == "#ee7e20")
+    expect(amountTier(2000) == "#e6514e" && amountTier(9999) == "#e6514e")
+    expect(amountTier(10000) == "#7c8695")
+}
+
+test "The badge of a star amount is at least 100 wide and grows with its label" {
+    expect(badgeLayout("50").width == 100)
+    expect(badgeLayout("50").spans[0].rounded == true)
+    expect(badgeLayout("1,234,567").width == 32 + badgeLayout("1,234,567").textWidth + 30)
+}

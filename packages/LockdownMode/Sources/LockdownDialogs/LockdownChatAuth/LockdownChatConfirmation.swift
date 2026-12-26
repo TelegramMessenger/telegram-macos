@@ -1,3 +1,5 @@
+import ChatModeTypes
+import InputDataUI
 import LockdownMode
 import Postbox
 import SwiftSignalKit
@@ -5,12 +7,12 @@ import TelegramContext
 import TelegramCore
 import TelegramUtils
 
-public enum LockdownChatNavigationHooks {
-    public static var isOpen: (any AccountContextProtocol, PeerId) -> Bool = { _, _ in false }
-}
-
 public func confirmLockdownChatNavigation(context: any AccountContextProtocol, peerId: PeerId, open: @escaping () -> Void) {
-    guard !LockdownChatNavigationHooks.isOpen(context, peerId) else { return open() }
+    let isOpen = context.bindings.rootNavigation().stack.contains {
+        guard let page = $0 as? LoomScreenController, page.account === context, !page.isFinishing else { return false }
+        return (page.pageSession as? any ChatPane)?.chatLocation.peerId == peerId
+    }
+    guard !isOpen else { return open() }
     confirmLockdownChat(context: context, peerId: peerId, scope: .extended, open: open)
 }
 

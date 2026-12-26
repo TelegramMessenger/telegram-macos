@@ -61,7 +61,7 @@ final class CrashRecoveryView {
         colors["text"] = palette.text.cgColor
         colors["secondary"] = palette.grayText.cgColor
         colors["accent"] = palette.accent.cgColor
-        colors["accentText"] = (palette.accent.sRGB.lightness > 0.8 ? PlatformColor.black : PlatformColor.white).cgColor
+        colors["accentText"] = palette.underSelectedColor.cgColor
         colors["red"] = palette.redUI.cgColor
         colors["green"] = palette.greenUI.cgColor
         theme.colors = colors

@@ -45,7 +45,7 @@ final class PlatformImageTypesTests: XCTestCase {
 
     func testExtensionsResolveIgnoringCase() {
         let expected = [
-            "jpg": "public.jpeg", "JPEG": "public.jpeg", "jpe": "public.jpeg", "png": "public.png", "HEIC": "public.heic", "heif": "public.heif",
+            "jpg": "public.jpeg", "JPEG": "public.jpeg", "jpe": "public.jpeg", "JFIF": "public.jpeg", "png": "public.png", "HEIC": "public.heic", "heif": "public.heif",
             "tif": "public.tiff", "tiff": "public.tiff", "gif": "com.compuserve.gif", "WebP": "org.webmproject.webp",
             "bmp": "com.microsoft.bmp", "ico": "com.microsoft.ico", "svg": "public.svg-image", "PSD": "com.adobe.photoshop-image", "pdf": "com.adobe.pdf",
             "MOV": "com.apple.quicktime-movie", "mp4": "public.mpeg-4", "mpg4": "public.mpeg-4", "3GPP": "public.3gpp", "3gp2": "public.3gpp2",
@@ -91,7 +91,8 @@ final class PlatformImageTypesTests: XCTestCase {
         for (types, name, selected, suffix) in [(pair, "a.qt", pair[1], "qt"), (live + pair, "a.JPG", pair[0], "JPG"),
                                                  (live + [pair[1]], "a", pair[1], "mov"), (["public.image"], "a", "public.image", "jpg"),
                                                  (["public.movie"], "a", "public.movie", "mov"), (["public.png"], "a.jpg", "public.png", "png"),
-                                                 (["public.mpeg-4"], "a.mov", "public.mpeg-4", "mp4")] {
+                                                 (["public.mpeg-4"], "a.mov", "public.mpeg-4", "mp4"),
+                                                 ([pair[0]], "a.jfif", pair[0], "jfif"), ([pair[0]], "a", pair[0], "jpg")] {
             let input = folder.appendingPathComponent(name), bytes = Data([1, 2, 3])
             try bytes.write(to: input)
             let photo = PlatformFilePhoto(typeIdentifiers: types) { type, receive in

@@ -19,7 +19,7 @@ component EmptyState(text = "", header = "", icon = "icon.emptySearch", loading 
     } else {
         VStack(spacing: 0) {
             if loading {
-                Spinner().frame(width: 36, height: 36).padding(leading: 1, top: 1)
+                Spinner().padding(leading: 1, top: 1).frame(width: 36, height: 36)
             } else {
                 if text == "" {
                     Image(icon).padding(leading: 1, top: 1)

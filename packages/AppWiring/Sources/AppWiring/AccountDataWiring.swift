@@ -50,6 +50,12 @@ public extension HiddenChatsVisibility {
     var readVisibility: LoomTelegramReadVisibility { LoomTelegramReadVisibility(hiddenPeerIds: hiddenPeerIds, isPrivate: isPrivate, isVisible: isVisible) }
 }
 
+public extension AppAccountContext {
+    func loomTelegramReadBackend(visibility: Signal<HiddenChatsVisibility, NoError>) -> LoomTelegramEngineReadBackend {
+        LoomTelegramEngineReadBackend(engine: engine, accountManager: sharedContext.accountManager, visibility: visibility |> map(\.readVisibility))
+    }
+}
+
 public extension LoomAppDataAccountHooks {
     static func visibility(_ account: Account) -> Signal<LoomTelegramReadVisibility, NoError> { HiddenChatsContext.context(for: account).visibility |> map(\.readVisibility) }
 
@@ -91,7 +97,7 @@ public extension LoomAppDataAccountHooks {
                 }))
             }; return d
         }
-        loginWidget = { call in
+        loginWidget = { [weak context] call in
             let target: LoginWidgetBinding? = call.host() ?? call.ownerScreen?.hostObject("loginWidget")
             return target.map { target in
             let data = target.data
@@ -144,6 +150,9 @@ public extension LoomAppDataAccountHooks {
         callIdentities = GroupCallIdentity.records
         newConference = { [weak context] create in
             if let context { showNewCallModal(context: context, create: create) }
+        }
+        joinConference = { [weak context] info, reference in
+            if let context { _ = PhoneCallUIHooks.shared.joinConference(context, info, reference).startStandalone() }
         }
         previewEmojiPack = { [weak context] ref, remove, confirm in
             context?.showStickerPacks([.emoji(ref)], mode: remove ? .groupRemove : .groupSet, confirmed: confirm)

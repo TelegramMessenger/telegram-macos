@@ -25,10 +25,10 @@ final class MapSurface: DesktopMapSurface {
         return view
     }
 
+    private static func ink(_ color: PlatformColor) -> LoomColor { .loomSRGB(red: color.sRGB.redComponent, green: color.sRGB.greenComponent, blue: color.sRGB.blueComponent, alpha: color.alpha) }
     private static func disc(_ color: PlatformColor?, _ frame: CGRect = .zero) -> SimpleLayer {
         let disc = SimpleLayer(), mask = SimpleLayer()
-        (mask.name, mask.backgroundColor) = (LoomKeyframeMirrorSampling.maskName, PlatformColor.white.cgColor)
-        (disc.mask, disc.backgroundColor) = (mask, color?.cgColor)
+        (mask.name, mask.backgroundColor, disc.mask, disc.backgroundColor) = (LoomKeyframeMirrorSampling.maskName, ink(.white), mask, color.map(ink))
         place(disc, frame)
         return disc
     }
@@ -82,7 +82,7 @@ final class MapSurface: DesktopMapSurface {
     }
 
     func setAccessibilityLabel(_ label: String) { view.setAccessibilityLabel(label) }
-    func setAppearance(isDark: Bool) { picture.backgroundColor = PlatformColor(isDark ? 0x2c2c2e : 0xf4f4f4).cgColor }
+    func setAppearance(isDark: Bool) { picture.backgroundColor = Self.ink(PlatformColor(isDark ? 0x2c2c2e : 0xf4f4f4)) }
     func roundCorners(_ radius: CGFloat) { picture.cornerRadius = radius }
 
     func show(_ scene: DesktopMapScene) {

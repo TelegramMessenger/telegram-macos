@@ -15,6 +15,7 @@ test "Empty basic group shows no members or paging" {
 }
 
 test "Single basic group owner keeps its badge and menu" {
+    scenario("confirmed")
     set(data: [
         "now": 1000000,
         "editing": true, "basicGroup": true, "highlightAdmins": true,
@@ -40,6 +41,7 @@ test "Single basic group owner keeps its badge and menu" {
 }
 
 test "Basic group owner can remove a different owner from the menu only" {
+    scenario("confirmed")
     set(data: [
         "now": 1000000,
         "editing": true, "basicGroup": true, "highlightAdmins": true,
@@ -77,6 +79,7 @@ test "Basic group owner can remove a different owner from the menu only" {
 }
 
 test "Basic group admin can remove a regular member" {
+    scenario("confirmed")
     set(data: [
         "now": 1000000,
         "editing": true, "basicGroup": true, "highlightAdmins": true,
@@ -116,6 +119,7 @@ test "Basic group admin can remove a regular member" {
 }
 
 test "An invited admin can be removed only in edit mode" {
+    scenario("confirmed")
     set(data: [
         "now": 1000000,
         "editing": true, "basicGroup": true, "highlightAdmins": true,
@@ -151,6 +155,7 @@ test "An invited admin can be removed only in edit mode" {
 }
 
 test "Basic group duplicate rows preserve presence and invitation order" {
+    scenario("confirmed")
     set(data: [
         "now": 1000000,
         "editing": false, "basicGroup": true, "highlightAdmins": true,
@@ -310,6 +315,7 @@ test "Self tag editing stays available without member moderation" {
 }
 
 test "An admin who promoted another admin gets edit-mode deletion without a menu" {
+    scenario("confirmed")
     set(data: [
         "now": 1000000,
         "editing": true, "basicGroup": false, "highlightAdmins": true,
@@ -452,4 +458,22 @@ test "A member with stories gets the ring, an inset avatar, and loading dashes o
     handle("storyLoading", args: ["7", false])
     advance(300)
     expect(state("storyLoadingShown") == "")
+}
+
+test "a member waits for the answer" {
+    set(data: ["now": 1000000, "editing": true, "basicGroup": true, "highlightAdmins": true, "isAdmin": false, "removing": [], "background": "card", "text": "text", "secondary": "secondary", "border": "separator", "accent": "accent", "radius": 10, "accountId": "1", "basicRole": "owner", "rows": [["avatar": "peer:7", "id": "7", "peerNumber": 7, "role": "member", "title": "Ann", "invitedBy": "1"]]])
+    handle("change", args: ["data"])
+    handle("viewportChanged", args: [0, 700, 0])
+    handle("picked", args: [["peer": "7", "action": "remove"]])
+    expectCall("ui.ask", count: 1)
+    expectCall("peers.removeMember", count: 0)
+}
+
+test "a member goes after a yes" {
+    scenario("confirmed")
+    set(data: ["now": 1000000, "editing": true, "basicGroup": true, "highlightAdmins": true, "isAdmin": false, "removing": [], "background": "card", "text": "text", "secondary": "secondary", "border": "separator", "accent": "accent", "radius": 10, "accountId": "1", "basicRole": "owner", "rows": [["avatar": "peer:7", "id": "7", "peerNumber": 7, "role": "member", "title": "Ann", "invitedBy": "1"]]])
+    handle("change", args: ["data"])
+    handle("viewportChanged", args: [0, 700, 0])
+    handle("picked", args: [["peer": "7", "action": "remove"]])
+    expectCall("peers.removeMember", args: ["", "7", "removeFailed"], count: 1)
 }

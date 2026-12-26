@@ -19,6 +19,10 @@ struct MediaDecodeFile {
     }
 
     var digest: String? { MediaDecodeInput.contentKey(file: handle, size: size) }
+
+    func readChunk(at offset: Int64, count: Int, allowEmpty: Bool = true) -> Data? {
+        MediaDecodeInput.readChunk(file: handle, at: offset, count: count, allowEmpty: allowEmpty)
+    }
 }
 
 enum MediaDecodeInput {
@@ -28,16 +32,20 @@ enum MediaDecodeInput {
         SHA256Digest.hexadecimal(SHA256Digest.hash(data))
     }
 
+    static func readChunk(file: FileHandle, at offset: Int64, count: Int, allowEmpty: Bool = true) -> Data? {
+        var bytes = [UInt8](repeating: 0, count: count)
+        let read = Platform.current.regularFiles.readChunk(file, at: offset, count: count, into: &bytes)
+        let minimum = allowEmpty ? 0 : 1
+        return read.flatMap { (minimum ... count).contains($0) ? Data(bytes.prefix($0)) : nil }
+    }
+
     static func fingerprint(file: FileHandle, size: Int64) -> String? {
         guard accepts(size: size) else { return nil }
-        let files = Platform.current.regularFiles
         var data = MediaDecodeWire.encode([size])
         let length = Int(min(size, 4096))
-        let offsets: [Int64] = size > 4096 ? [0, size - Int64(length)] : [0]
-        for offset in offsets {
-            var bytes = [UInt8](repeating: 0, count: length)
-            guard files.readChunk(file, at: offset, count: length, into: &bytes) == length else { return nil }
-            data.append(contentsOf: bytes)
+        for offset: Int64 in size > 4096 ? [0, size - Int64(length)] : [0] {
+            guard let chunk = readChunk(file: file, at: offset, count: length), chunk.count == length else { return nil }
+            data.append(chunk)
         }
         return digest(data)
     }

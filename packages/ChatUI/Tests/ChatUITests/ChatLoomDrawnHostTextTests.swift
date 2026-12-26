@@ -242,6 +242,18 @@ final class ChatLoomDrawnHostTextTests: XCTestCase {
         let painter = try XCTUnwrap(self.painter(layout, fold: fold))
         let layeredPainter = try XCTUnwrap(self.painter(layout, fold: ChatLoomDrawnTextFold(index: 2, size: size, isRevealed: false, canReveal: true, wrapped: true, fadeOrigin: fadeOrigin, layered: true)))
         let canvasSize = CGSize(width: ceil(layout.layoutSize.width) + 4, height: ceil(layout.layoutSize.height) + 4)
+        #if !canImport(AppKit)
+        final class OpaqueInk: LoomInkBackend {
+            func image(of picture: LoomVectorPicture) -> LoomPixelImage? { nil }
+            func image(of scene: LoomInkScene, width: Int, height: Int, space: LoomColorSpace?, over previous: LoomPixelImage?) -> LoomPixelImage? {
+                LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: [UInt8](repeating: 255, count: width * height * 4))
+            }
+            func draw(_ scene: LoomInkScene, in context: LoomDrawingContext, dirtyRect: CGRect) -> Bool { false }
+        }
+        let backend = LoomPictureBackends.current
+        LoomPictureBackends.current = OpaqueInk()
+        defer { LoomPictureBackends.current = backend }
+        #endif
         for painter in [painter, layeredPainter] {
             let context = try canvas(canvasSize)
             painter.draw(context, .full) { context.setFillColor(PlatformColor.black.cgColor); context.fill(CGRect(origin: .zero, size: canvasSize)) }

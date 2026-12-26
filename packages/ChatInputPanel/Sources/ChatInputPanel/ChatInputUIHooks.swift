@@ -16,7 +16,6 @@ public extension AppAction where Input == Void, Output == (any ChatWalletContext
     static var chatInputWalletContext: Self { .init("chatInput.walletContext") }
 }
 
-
 public enum ChatInputAppActions {
     private static func withPresentation<T>(_ context: any AccountContextProtocol, _ inherited: AnalyticsContext, _ body: (AnalyticsContext) -> T) -> T {
         let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: inherited)
@@ -82,19 +81,11 @@ public struct ChatInputUIHooks {
     @available(macOS 10.15, *)
     public var walletHooks: ChatInputWalletHooks { wallet as! ChatInputWalletHooks }
 
-    private static var _shared: ChatInputUIHooks?
-
-    public static var isInstalled: Bool { _shared != nil }
-
-    public static var shared: ChatInputUIHooks {
-        if let value = _shared { return value }
-        assertionFailure("ChatInputUIHooks.install must be called before the chat input is used")
-        return .placeholder
-    }
+    public private(set) static var shared = placeholder
 
     public static func install(_ hooks: ChatInputUIHooks) {
         assert(Thread.isMainThread, "ChatInputUIHooks.install must be called on the main thread")
-        _shared = hooks
+        shared = hooks
     }
 
     public static let placeholder = ChatInputUIHooks(

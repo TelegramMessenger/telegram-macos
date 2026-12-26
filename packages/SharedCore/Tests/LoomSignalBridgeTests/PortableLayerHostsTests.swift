@@ -83,14 +83,36 @@ final class PortableLayerHostsTests: XCTestCase {
         XCTAssertNil(released)
     }
 
-    func testAnOverlayKeepsItsMarginAroundTheHost() throws {
+    private final class CountingPresenter: LoomWindowPresenter {
+        var presented = 0
+        func present(_ window: LoomPresentedWindow) { presented += 1 }
+        func withdraw(_ window: LoomPresentedWindow) {}
+        func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
+        func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
+        func setTitle(_ window: LoomPresentedWindow, _ title: String) {}
+    }
+
+    func testAnOverlayIsDrawnInTheWindowOfItsHost() throws {
+        let presenter = CountingPresenter(), former = LoomPresentedWindow.presenter
+        LoomPresentedWindow.presenter = presenter
+        defer { LoomPresentedWindow.presenter = former }
         let host = makeWindow(), overlay = try XCTUnwrap(Hosts.current.overlayWindow(over: host, margin: 20))
-        XCTAssertEqual(overlay.frame, CGRect(x: 10, y: 20, width: 240, height: 140))
-        host.mouseLocationOutsideOfEventStream = CGPoint(x: 5, y: 6)
-        XCTAssertEqual(overlay.pointerLocation, CGPoint(x: 25, y: 26))
+        let view = LoomView(document: try LoomCompiler.compile("Rect().frame(width: 9, height: 9)"), frame: .zero, trust: .app)
+        overlay.show(view)
+        XCTAssertFalse(overlay.isAttached)
+        overlay.attach()
+        XCTAssertTrue(overlay.isAttached && view.hostWindow === host)
+        XCTAssertEqual(presenter.presented, 0)
         host.setFrame(CGRect(x: 60, y: 70, width: 300, height: 200), display: false)
         overlay.followHost()
-        XCTAssertEqual(overlay.frame, CGRect(x: 40, y: 50, width: 340, height: 240))
+        XCTAssertEqual(overlay.frame, host.frame)
+        XCTAssertEqual(view.convert(view.bounds, to: nil), host.root.bounds)
+        host.mouseLocationOutsideOfEventStream = CGPoint(x: 250, y: 150)
+        XCTAssertEqual(overlay.pointerLocation, CGPoint(x: 250, y: 150))
+        XCTAssertTrue(host.root.hitTest(CGPoint(x: 250, y: 150)) === host.root)
+        overlay.detach()
+        XCTAssertFalse(overlay.isAttached)
+        XCTAssertTrue(host.root.subviews.isEmpty)
     }
 
     func testTheVisibleShareFollowsTheViewsThatClip() {

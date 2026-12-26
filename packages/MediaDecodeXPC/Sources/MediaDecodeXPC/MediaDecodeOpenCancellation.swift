@@ -7,31 +7,24 @@ public final class MediaDecodeOpenCancellation: @unchecked Sendable {
 
     public init() {}
 
-    public var isCancelled: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return cancelled
-    }
+    public var isCancelled: Bool { lock.withLock { cancelled } }
 
     public func cancel() {
-        lock.lock()
-        cancelled = true
-        let action = handler
-        handler = nil
-        lock.unlock()
+        let action: (() -> Void)? = lock.withLock {
+            cancelled = true
+            defer { handler = nil }
+            return handler
+        }
         action?()
     }
 
     func register(_ action: (() -> Void)?) {
-        lock.lock()
-        if cancelled {
-            lock.unlock()
-            action?()
-            return
+        let (isCancelled, previous): (Bool, (() -> Void)?) = lock.withLock {
+            if cancelled { return (true, nil) }
+            defer { handler = action }
+            return (false, handler)
         }
-        let previous = handler
-        handler = action
-        lock.unlock()
+        if isCancelled { action?() }
         withExtendedLifetime(previous) {}
     }
 }

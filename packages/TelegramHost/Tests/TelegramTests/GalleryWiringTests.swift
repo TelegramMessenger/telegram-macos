@@ -121,8 +121,8 @@ final class GalleryWiringTests: XCTestCase {
     }
 
     override func setUp() {
+        StartTheme.install { .standart }
         AppHooks.install { nil }
-        ChatHistoryModelHooks.install(.placeholder)
     }
 
     private func openContext(_ window: PortableWindow = PortableWindow(size: CGSize(width: 800, height: 600))) throws -> StartContext {
@@ -195,9 +195,15 @@ final class GalleryWiringTests: XCTestCase {
         }
     }
 
+    private static func photo(_ id: Int64) -> TelegramMediaImage {
+        let file = programs.appendingPathComponent("Logo_64.png").resolvingSymlinksInPath()
+        return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id),
+                                  representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 64, height: 64), resource: LocalFileReferenceMediaResource(localFilePath: file.path, randomId: id), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)],
+                                  immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+    }
+
     private func withScreens(_ check: (Screens, StartContext) throws -> Void) throws {
         let screens = Screens()
-        StartTheme.install { .standart }
         LoomPresentedWindow.presenter = screens
         defer {
             closeGalleryViewer(false)
@@ -224,13 +230,9 @@ final class GalleryWiringTests: XCTestCase {
     }
 
     func testClosingTheWindowOfTheViewerClosesTheViewerAndAnotherPhotoOpens() throws {
-        let file = Self.programs.appendingPathComponent("Logo_64.png").resolvingSymlinksInPath()
         try withScreens { screens, context in
             for id in 1 ... 2 as ClosedRange<Int64> {
-                let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id),
-                                               representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 64, height: 64), resource: LocalFileReferenceMediaResource(localFilePath: file.path, randomId: id), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)],
-                                               immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-                XCTAssertTrue(try closes(open(photo, context, on: screens)), "photo \(id) closes")
+                XCTAssertTrue(try closes(open(Self.photo(id), context, on: screens)), "photo \(id) closes")
             }
         }
     }
@@ -247,6 +249,18 @@ final class GalleryWiringTests: XCTestCase {
             XCTAssertTrue(closes(film))
             XCTAssertTrue(film.root.subviews.isEmpty)
             XCTAssertTrue(closes(window))
+        }
+    }
+
+    func testThePhotoOfTheViewerIsDrawnAboveItsDarkBackground() throws {
+        func drawn(_ view: LoomHostView) -> [String] {
+            (view.paintedPicture == nil ? [] : ["photo"]) + view.paintedSubviews.flatMap(drawn) + view.paintedOverlays.filter { $0 is LoomLayerHostRootLayer }.map { _ in "background" }
+        }
+        try withScreens { screens, context in
+            _ = try open(Self.photo(1), context, on: screens)
+            let pages = try XCTUnwrap(viewer).pager.view
+            XCTAssertTrue(Self.wait(10) { drawn(pages).contains("photo") }, "\(drawn(pages))")
+            XCTAssertEqual(drawn(pages), ["background", "photo"])
         }
     }
 

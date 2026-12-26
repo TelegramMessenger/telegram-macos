@@ -4,14 +4,20 @@ import PathRaster
 extension PlatformFormulaDrawing {
     public func raster(scale: CGFloat, color: PlatformColor) -> PlatformImage? {
         let maximumDimension = 16_384, maximumPixels = 16 * 1024 * 1024, maximumMarks = 65_536
-        guard let font = font as? OpenTypeFormulaFont, scale.isFinite, scale > 0,
+        guard scale.isFinite, scale > 0,
               color.components.count == 4, color.components.allSatisfy({ (0...1).contains($0) }),
               let width = Int(exactly: ceil(size.width * scale)), let height = Int(exactly: ceil(size.height * scale)),
               (1...maximumDimension).contains(width), (1...maximumDimension).contains(height),
               width * height <= maximumPixels, marks.count <= maximumMarks else { return nil }
+        return font.raster(self, width: width, height: height, scale: scale, color: color)
+    }
+}
+
+extension OpenTypeFormulaFont {
+    func raster(_ drawing: PlatformFormulaDrawing, width: Int, height: Int, scale: CGFloat, color: PlatformColor) -> PlatformImage? {
         var canvas = FormulaCanvas(width: width, height: height, scale: scale)
         do {
-            for mark in marks { try canvas.draw(mark, font: font) }
+            for mark in drawing.marks { try canvas.draw(mark, font: self) }
         } catch { return nil }
         guard let pixels = canvas.pixels(color) else { return nil }
         return PlatformImage(width: width, height: height, scale: scale, pixels: pixels)

@@ -2,8 +2,8 @@ test "Live dictation offers dictate with ⌘R and the shortcut submenu" {
     handle("menu", args: [["recorded": false, "live": true, "active": false, "recording": false, "shortcut": "automatic"]])
     expectCall("ui.menu", args: ["picked", [
         ["title": "Dictate", "id": "dictate", "key": "⌘R"],
-        ["title": "⌘R: Automatic", "items": [
-            ["title": "What ⌘R does in the message field. Automatic dictates when the field has text and records a message when it is empty.", "wrap": 240, "tail": false, "enabled": false],
+        ["title": keyLabel("⌘R: Automatic"), "items": [
+            ["title": keyLabel("What ⌘R does in the message field. Automatic dictates when the field has text and records a message when it is empty."), "wrap": 240, "tail": false, "enabled": false],
             ["separator": true],
             ["title": "Automatic", "id": "shortcut.automatic", "checked": true],
             ["title": "Record Message", "id": "shortcut.record", "checked": false],
@@ -14,7 +14,7 @@ test "Live dictation offers dictate with ⌘R and the shortcut submenu" {
 
 test "While dictating only the shortcut submenu is left, and without live dictation nothing" {
     expect(count(dictationMenu(["live": true, "active": true, "shortcut": "dictate"])) == 1)
-    expect(dictationMenu(["live": true, "active": true, "shortcut": "dictate"])[0].title == "⌘R: Dictate")
+    expect(dictationMenu(["live": true, "active": true, "shortcut": "dictate"])[0].title == keyLabel("⌘R: Dictate"))
     handle("menu", args: [["recorded": false, "live": false, "active": false, "recording": false, "shortcut": "dictate"]])
     expectCall("ui.menu", count: 0)
 }
@@ -57,8 +57,8 @@ test "Automatic language is checked and named plainly without suggestions" {
 
 test "The voice button shows the menu and reports the pick" {
     handle("menu", args: [["recorded": false, "live": true, "active": true, "recording": false, "shortcut": "record"]])
-    expectCall("ui.menu", args: ["picked", [["title": "⌘R: Record Message", "items": [
-        ["title": "What ⌘R does in the message field. Automatic dictates when the field has text and records a message when it is empty.", "wrap": 240, "tail": false, "enabled": false],
+    expectCall("ui.menu", args: ["picked", [["title": keyLabel("⌘R: Record Message"), "items": [
+        ["title": keyLabel("What ⌘R does in the message field. Automatic dictates when the field has text and records a message when it is empty."), "wrap": 240, "tail": false, "enabled": false],
         ["separator": true],
         ["title": "Automatic", "id": "shortcut.automatic", "checked": false],
         ["title": "Record Message", "id": "shortcut.record", "checked": true],

@@ -11,8 +11,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 PROJECTS = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECTS / "calls"))
-from calls import DOWNLOADS, PINS, TREES, pinned, unpack
+sys.path[:0] = [str(PROJECTS), str(PROJECTS / "calls")]
+import stamp
+from calls import DOWNLOADS, HERE, PINS, TREES, digests, pinned, unpack
 from calls_windows import C_FLAGS, clean_environment, compilers, visual_studio
 
 TOOLS = ("clang", "clang-cl", "lld-link", "llvm-ar", "llvm-nm", "make", "meson", "nasm", "ninja", "sh")
@@ -123,23 +124,28 @@ def main():
     if sys.platform != "win32":
         sys.exit("run this on Windows")
     output = options.output.resolve()
-    if output.exists():
-        sys.exit(f"{output} is there already: remove it or choose another folder")
     if " " in str(output):
         sys.exit("choose a folder without spaces, configure can't read them")
+    formats = components(PINS["ffmpeg"].read_text())
+    built = digests(tuple(RECIPES), [Path(__file__), HERE / "calls.py", HERE / "calls_windows.py"], options.arch, formats)
+    if stamp.is_current(output, output / "include/libavutil/avutil.h", *built):
+        return
     environment = clean_environment(output, visual_studio(options.arch, options.msvc_version))
     missing = [name for name in TOOLS if (options.arch == "x64" or name != "nasm") and shutil.which(name, path=environment["PATH"]) is None]
     if missing:
         sys.exit(f"put {', '.join(missing)} on the PATH, see core-xprojects/ffmpeg/README.md")
+    stamp.clear(output)
+    stamp.begin(output)
     for name in ("build/temporary", "include", "lib"):
         (output / name).mkdir(parents=True)
-    (output / "pkg-config").write_text(PKG_CONFIG.replace("{output}", output.as_posix()), newline="\n")
-    known = {"jobs": options.jobs, "output": output.as_posix(), "c": C_FLAGS, "components": components(PINS["ffmpeg"].read_text())}
+    (output / "pkg-config").write_text(PKG_CONFIG.replace("{output}", output.as_posix()), encoding="utf-8", newline="\n")
+    known = {"jobs": options.jobs, "output": output.as_posix(), "c": C_FLAGS, "components": formats}
     started = time.monotonic()
     with ThreadPoolExecutor() as pool:
         for name in pool.map(lambda name: build(name, output, known, environment, options.arch) or name, ("vpx", "dav1d", "opus", "openh264")):
             print(f"{name} is ready after {time.monotonic() - started:.0f} s", flush=True)
     build("ffmpeg", output, known, environment, options.arch)
+    stamp.finish(output, *built)
     print(f"ffmpeg is ready after {time.monotonic() - started:.0f} s")
 
 

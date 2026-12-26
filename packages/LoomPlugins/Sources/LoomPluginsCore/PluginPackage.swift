@@ -297,9 +297,9 @@ public struct LoomPluginPackage {
         documentBinaries[id].flatMap { try? Document(data: $0) }
     }
 
-    static func localization(from data: Data) -> [String: String]? {
-        guard data.count <= maxSource else { return nil }
-        return try? LoomPluginMetadata.decode([String: String].self, from: data)
+    package static func localizations(_ files: [String: Data]) -> [String: [String: String]] {
+        files.filter { $0.key.hasPrefix("l10n/") && $0.value.count <= maxSource }
+            .compactMapValues { try? LoomPluginMetadata.decode([String: String].self, from: $0) }
     }
 
     public static func metadataInputs(_ files: [String: Data], signed: Bool = false) -> [Data] {
@@ -309,28 +309,13 @@ public struct LoomPluginPackage {
         return inputs
     }
 
-    package func localizedTable(locale: Locale) -> [String: String] {
-        Self.localizedTable(localizations, locale: locale)
-    }
-
-    package static func localizedTable(files: [String: Data], locale: Locale) -> [String: String] {
-        localizedTable(files.filter { $0.key.hasPrefix("l10n/") }.compactMapValues(localization(from:)), locale: locale)
-    }
-
-    package static func localizedTable(_ tables: [String: [String: String]], locale: Locale) -> [String: String] {
-        let language = locale.identifier.replacingOccurrences(of: "_", with: "-")
-        var strings: [String: String] = [:]
-        for key in ["en", String(language.split(separator: "-").first ?? ""), language] {
-            if let entries = tables["l10n/\(key).json"] {
-                strings.merge(entries) { _, new in new }
-            }
-        }
-        return strings
+    package func texts(locale: Locale) -> LoomPluginTexts {
+        LoomPluginTexts(localizations, locale: locale)
     }
 
     package func permissionReasons(locale: Locale) -> [String: String] {
-        let table = localizedTable(locale: locale)
-        return Dictionary(uniqueKeysWithValues: manifest.permissions.map { ($0.id, table[$0.reasonKey] ?? $0.reason) })
+        let texts = self.texts(locale: locale)
+        return Dictionary(uniqueKeysWithValues: manifest.permissions.map { ($0.id, texts[$0.reasonKey] ?? $0.reason) })
     }
 
     public static func ed25519(keys: [String: Data]) -> VerifySignature {

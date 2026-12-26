@@ -1,3 +1,4 @@
+import amounts from "telegram:amounts"
 import "./wallet.send.motion.loom"
 import "./wallet.gram-format.loom"
 import "./wallet.fiat-format.loom"
@@ -5,7 +6,7 @@ import "./wallet.fiat-format.loom"
 func amountFiatInput(value, precision, sep) {
     let digits = walletFiatRoundedDigits(value, precision)
     let split = count(digits) - precision
-    let fraction = trimFractionZeros(substring(digits, split))
+    let fraction = amounts.trimFraction(substring(digits, split))
     return substring(digits, 0, split) + (fraction == "" ? "" : sep + fraction)
 }
 func amountInputText(amount, mode, rate, digits, sep) = amount == nil || amount <= 0 ? ""
@@ -16,12 +17,7 @@ func amountFieldDiamondSide(still) = still ? 34 : 68
 
 func amountChars(text) = map(range(count(text)), i => substring(text, i, i + 1))
 
-func amountDigitBlocks() = ["٠١٢٣٤٥٦٧٨٩", "۰۱۲۳۴۵۶۷۸۹", "०१२३४५६७८९", "০১২৩৪৫৬৭৮৯", "੦੧੨੩੪੫੬੭੮੯", "૦૧૨૩૪૫૬૭૮૯", "୦୧୨୩୪୫୬୭୮୯", "௦௧௨௩௪௫௬௭௮௯", "౦౧౨౩౪౫౬౭౮౯", "೦೧೨೩೪೫೬೭೮೯", "൦൧൨൩൪൫൬൭൮൯", "෦෧෨෩෪෫෬෭෮෯", "๐๑๒๓๔๕๖๗๘๙", "໐໑໒໓໔໕໖໗໘໙", "༠༡༢༣༤༥༦༧༨༩", "၀၁၂၃၄၅၆၇၈၉", "០១២៣៤៥៦៧៨៩", "᠐᠑᠒᠓᠔᠕᠖᠗᠘᠙", "０１２３４５６７８９"]
-
-func amountBlockDigit(found, c) = count(found) > 0 ? str(found[0]) : c
-func amountDigitOf(c) = indexOf("0123456789", c) >= 0 ? c : amountBlockDigit(filter(map(amountDigitBlocks(), block => indexOf(block, c)), i => i >= 0), c)
-
-func amountNormalized(text) = join(map(amountChars(text), c => amountDigitOf(c)), "")
+func amountNormalized(text) = amounts.latinDigits(text)
 
 func amountOccurrences(text, part) = part == "" ? 0 : (count(text) - count(replace(text, part, ""))) / count(part)
 

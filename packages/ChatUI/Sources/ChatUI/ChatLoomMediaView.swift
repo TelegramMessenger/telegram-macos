@@ -275,7 +275,7 @@ final class ChatLoomMediaArtwork {
     }
 
     func audio(_ file: TelegramMediaFile, kind: ChatLoomMediaView.Kind, context: any AccountContextProtocol, parent: Message?, size: CGSize,
-               presentation: ChatMediaPresentation, runtime: LoomRuntime) -> Value {
+               presentation: ChatMediaPresentation, runtime: LoomRuntime, packedBytes: Int64? = nil) -> Value {
         let color = ChatLoomTextBubble.color
         var fields: [String: Value] = [
             "kind": .string(kind.rawValue), "w": .double(Double(size.width)), "h": .double(Double(size.height)),
@@ -283,7 +283,7 @@ final class ChatLoomMediaArtwork {
             "cut": .bool(presentation.cutsOut),
             "tc": .string(color(presentation.text)), "gc": .string(color(presentation.grayText)),
             "tr": .double(Double(CGFloat.cornerRadius)),
-            "duration": .int((file.duration ?? 0).wholeSeconds), "size": .int(Int(file.size ?? file.resource.size ?? 0)),
+            "duration": .int((file.duration ?? 0).wholeSeconds), "size": .int(Int(file.size ?? file.resource.size ?? packedBytes ?? 0)),
             "a": .list([Self.accessibilityFacts(file)]), "name": file.fileName.map(Value.string) ?? .null
         ]
         let icons = owner.images

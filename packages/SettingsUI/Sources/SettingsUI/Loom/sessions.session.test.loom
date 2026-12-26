@@ -43,3 +43,17 @@ test "this device's sheet has the lower button and another device's keeps the st
     handle("appear")
     expect(state("buttonHeight") == nil)
 }
+
+test "another session waits for the answer" {
+    set(sessionId: "17", current: false, closed: false, terminating: false)
+    handle("primary")
+    expectCall("ui.ask", count: 1)
+    expectCall("session.terminate", count: 0)
+}
+
+test "another session goes after a yes" {
+    scenario("confirmed")
+    set(sessionId: "17", current: false, closed: false, terminating: false)
+    handle("primary")
+    expectCall("session.terminate", args: ["17"], count: 1)
+}

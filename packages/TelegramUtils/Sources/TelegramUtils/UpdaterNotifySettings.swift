@@ -42,12 +42,10 @@ public enum AppUpdateMessage {
 }
 
 public func addAppUpdateText(_ postbox: Postbox, applyText: String?) -> Signal<Never, NoError> {
-    postbox.transaction { transaction in
-        transaction.updatePreferencesEntry(key: ApplicationSpecificPreferencesKeys.launchSettings) { entry in
-            var settings = entry?.get(LaunchSettings.self) ?? .defaultSettings
-            settings.applyText = applyText
-            return PreferencesEntry(settings)
-        }
+    postbox.updateSetting(ApplicationSpecificPreferencesKeys.launchSettings, default: .defaultSettings) { (current: LaunchSettings) in
+        var settings = current
+        settings.applyText = applyText
+        return settings
     } |> ignoreValues
 }
 

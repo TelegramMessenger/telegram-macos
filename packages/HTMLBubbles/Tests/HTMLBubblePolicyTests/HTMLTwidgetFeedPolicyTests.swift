@@ -5,7 +5,6 @@ import XCTest
 final class HTMLTwidgetFeedPolicyTests: XCTestCase {
     private protocol Host: AnyObject {
         var parent: Host? { get }
-        var isScroll: Bool { get }
         var owner: Owner? { get }
     }
 
@@ -13,12 +12,10 @@ final class HTMLTwidgetFeedPolicyTests: XCTestCase {
 
     private final class Node: Host {
         let parent: Host?
-        let isScroll: Bool
         let owner: Owner?
 
-        init(_ parent: Host? = nil, scroll: Bool = false, owner: Owner? = nil) {
+        init(_ parent: Host? = nil, owner: Owner? = nil) {
             self.parent = parent
-            self.isScroll = scroll
             self.owner = owner
         }
     }
@@ -30,7 +27,7 @@ final class HTMLTwidgetFeedPolicyTests: XCTestCase {
     private let index = HTMLFeedHistoryIndex()
 
     private func resolve(_ leaf: Host, fallback: (Host) -> Owner? = { _ in nil }) -> Owner? {
-        index.history(of: leaf, parent: { $0.parent }, owner: { $0.owner }, isScrollBoundary: { $0.isScroll }, fallback: fallback)
+        index.history(of: leaf, parent: { $0.parent }, owner: { $0.owner }, fallback: fallback)
     }
 
     func testDirectAnchorWorksBeforeMountAndCanBeReplaced() {
@@ -51,17 +48,8 @@ final class HTMLTwidgetFeedPolicyTests: XCTestCase {
         XCTAssertTrue(resolve(Node(anchored)) === near)
     }
 
-    func testChecksBoundaryItselfButNeverAnOuterAnchor() {
-        let far = Owner(), boundaryOwner = Owner()
-        let outer = Node(), boundary = Node(outer, scroll: true), leaf = Node(Node(boundary))
-        index.anchor(far, at: outer)
-        XCTAssertNil(resolve(leaf))
-        index.anchor(boundaryOwner, at: boundary)
-        XCTAssertTrue(resolve(leaf) === boundaryOwner)
-    }
-
-    func testFallbackReceivesOriginalHostNotScrollBoundary() {
-        let chat = Owner(), boundary = Node(scroll: true), leaf = Node(boundary)
+    func testFallbackReceivesTheOriginalHost() {
+        let chat = Owner(), leaf = Node(Node())
         var calls = 0
         XCTAssertTrue(resolve(leaf) { host in
             calls += 1

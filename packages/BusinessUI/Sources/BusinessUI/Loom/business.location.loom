@@ -17,6 +17,7 @@ state address = ""
 state addressLoaded = false
 state editedPoint = nil
 state changed = false
+state unsaved = false from ui.unsaved(changed)
 state themeKey = 0 from theme.key()
 
 func mapped(text, point) = text == nil || text == "" ? nil : ["address": text, "lat": point.lat, "lon": point.lon]

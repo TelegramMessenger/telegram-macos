@@ -24,3 +24,7 @@ test "confirm waits for the preview" {
     handle("primary")
     expectCall("ui.done", count: 0)
 }
+
+test "A status owner with only a number is named by the number" {
+    expect(statusPeerTitle(["deleted": true, "title": "", "firstName": "", "lastName": "", "phone": "+1555"]) == "+1555")
+}

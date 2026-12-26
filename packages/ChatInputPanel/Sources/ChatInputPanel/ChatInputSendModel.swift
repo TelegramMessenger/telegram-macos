@@ -37,6 +37,16 @@ public enum ChatInputSendModel {
         else { chatInteraction.sendMessage(false, nil, chatInteraction.presentation.messageEffect) }
     }
 
+    static func schedule(_ chatInteraction: ChatInteraction) -> Bool {
+        let menu = sendMessageMenuFacts(chatInteraction: chatInteraction, send: { [weak chatInteraction] silent, schedule in
+            chatInteraction?.sendMessage(silent, schedule, chatInteraction?.presentation.messageEffect)
+        })
+        guard let menu, let schedule = menu.actions["schedule"],
+              LoomMenuHost.evaluate("chat.input.send.menu", bundle: ChatInputPanelBundle.bundle, handler: "schedules", arguments: [.record(LoomRecord(menu.facts))]) == .bool(true) else { return false }
+        schedule()
+        return true
+    }
+
     static func showSendMenu(_ chatInteraction: ChatInteraction, dictating: Bool, recordedAudio: Bool = false, event: PlatformInputEvent, anchor: PlatformHost) {
         if dictating {
             guard let transcription = chatInteraction.voiceTranscription else { return }

@@ -26,6 +26,7 @@ state picking = nil
 state expanded = []
 state pendingRight = ""
 state changed = false
+state unsaved = false from ui.unsaved(changed)
 
 let rightKeys = ["reply", "mark", "deleteSent", "deleteReceived", "name", "bio", "avatar", "username", "view", "sell", "settings", "transfer", "transferStars", "stories"]
 let defaultRights = ["reply", "mark", "deleteSent", "deleteReceived"]

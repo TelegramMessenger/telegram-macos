@@ -11,25 +11,6 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 
-public struct AIAssistantWidgetHooks {
-    public var renderHTMLWidgetSnapshot: (String, String?, Int32, Int32, TelegramPresentationTheme, String, @escaping (LoomPixelImage?, CGSize) -> Void) -> Void = { _, _, _, _, _, _, completion in
-        DispatchQueue.main.async { completion(nil, .zero) }
-    }
-
-    public init() {}
-
-    private static var _shared: AIAssistantWidgetHooks?
-
-    public static var shared: AIAssistantWidgetHooks {
-        _shared ?? AIAssistantWidgetHooks()
-    }
-
-    public static func install(_ hooks: AIAssistantWidgetHooks) {
-        assert(Thread.isMainThread, "AIAssistantWidgetHooks.install must be called on the main thread")
-        _shared = hooks
-    }
-}
-
 final class AIShortcutsBox: LoomScreenLibrary {
     let context: any AccountContextProtocol
     let shortcuts: AIAssistantShortcuts

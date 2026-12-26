@@ -1,13 +1,12 @@
 import ChatInputText
 import ColorPalette
-import HiddenChats
 import InlineStickerLayer
 import InputDataUI
 import LocalAnimations
 import LoomCore
 import LoomUI
 import PlatformServices
-import SwiftSignalKit
+import SwiftSignalKit; import TelegramContext
 import TelegramCore
 import TelegramIconsTheme
 import TelegramMedia
@@ -19,11 +18,15 @@ import UniqueGiftBackground
 
 public extension AppHooks {
     static func installAvatars() {
-        TelegramPeerAvatars.resolver = { account, peerIds in
-            combineLatest(TelegramEngine(account: account).data.subscribe(EngineDataMap(peerIds.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) })), HiddenChatsContext.context(for: account).visibility)
-                |> map { peers, visibility in peerIds.compactMap { $0 == account.peerId || visibility.allowsActivity(from: $0) ? peers[$0]??._asPeer() : nil } }
-        }
         TelegramPeerAvatars.install()
+    }
+
+    static func installPeerBadges(beside layers: LoomScreenController.DefaultLayers? = nil) {
+        let isBadge = { (element: Element) in element.style.image.hasPrefix(LoomEmojiStatusLayer.prefix) }
+        LoomScreenController.defaultLayers = .init(claims: { isBadge($0) || layers?.claims($0) == true }, make: { element, screen in
+            guard isBadge(element) else { return layers?.make(element, screen) }
+            return (screen.account as? any AccountContextProtocol).flatMap { LoomEmojiStatusLayer.make(element, avatars: screen.images as? LoomPeerLookup, context: $0) }
+        })
     }
 }
 

@@ -21,7 +21,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     private func assertFloatingDraft(tool: String, params: [String: Any], caption: String) throws {
-        applyMacEnglishStrings(); ChatHistoryModelHooks.install(.placeholder)
+        applyMacEnglishStrings()
         let shared = try sharedCardAccount()
         let context = MediaModeTestContext(account: shared.account, accountManager: shared.accountManager)
         let recipient = user(PeerId(134), name: "Recipient")

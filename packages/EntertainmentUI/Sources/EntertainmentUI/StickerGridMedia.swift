@@ -330,7 +330,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary {
             return
         }
         if !schedule, let chatInteraction = chat.chatInteraction, let layer = cells[name]?.value?.sticker, let anchor = cells[name]?.value?.anchor() {
-            EntertainmentUIHooks.shared.launchSendFlight(chatInteraction, anchor, anchor.bounds, layer, file.fileId)
+            chatInteraction.sendFlight?.launch(from: anchor, layer, mediaId: file.fileId)
         }
         chat.interactions?.sendSticker(file, silent, schedule, StickerGridMedia.collectionId(packId))
     }

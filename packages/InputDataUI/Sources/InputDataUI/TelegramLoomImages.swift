@@ -254,7 +254,6 @@ public enum TelegramLoomImages {
             ("icon.fragmentAdsLock", "Icon_Fragment_Lock", .palette(\.accent)), ("icon.fragmentWithdrawLock", "Icon_Fragment_Lock", .palette(\.underSelectedColor)),
             ("icon.fragmentSplitRevenue", "Icon_Fragment_SplitRevenue", .palette(\.accent)), ("icon.fragmentAdsRevenue", "Icon_Fragment_SplitRevenue", .palette(\.accent)),
             ("icon.fragmentMonetization", "Icon_Fragment_Monetization", .palette(\.underSelectedColor)),
-            ("icon.appUpdate.white", "Icon_AppUpdate", .fixed(PlatformColor(0xffffff))), ("icon.appUpdate.black", "Icon_AppUpdate", .fixed(PlatformColor(0x000000))),
         ]
         for (name, asset, tint) in namedAssets { table[name] = .namedAsset(asset, tint) }
         let walletAssets: [(String, Tint)] = [

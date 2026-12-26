@@ -6,6 +6,7 @@ meta background = "clear"
 meta acceptsFocus = false
 
 import rowFields from "./chatlist.row-fields.loom"
+import previews from "telegram:preview"
 
 state panels = ["navigation": 50, "underButtons": 50, "downloads": true, "undo": true]
 state frames = [:]
@@ -271,7 +272,7 @@ on previewSpans(preview, still) {
 }
 
 on unreadBadge(count, markedUnread, mention, transfer) {
-    decision = rowFields.unreadBadge(count, markedUnread, mention, transfer)
+    decision = previews.unreadText(count, markedUnread, mention || (count == 1 && transfer))
 }
 
 on navigationOptions(mode, full, contacts, tokens) {

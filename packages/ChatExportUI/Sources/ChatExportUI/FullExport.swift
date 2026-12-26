@@ -9,7 +9,7 @@ import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
 import TelegramMedia
-import FeatureNavigation
+import HiddenChats
 import TelegramUtils
 
 func currentExportThemeColors() -> ExportThemeColors {
@@ -704,7 +704,7 @@ private final class FullExportRun {
                 }
             }
             var result: [ChatEntry] = []
-            let visibility = FeatureHiddenChatsHooks.context(for: self.context.account).current
+            let visibility = HiddenChatsContext.context(for: self.context.account).current
             for id in ids where visibility.isVisible(id) {
                 guard let peer = transaction.getPeer(id) else {
                     continue

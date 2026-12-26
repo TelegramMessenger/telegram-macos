@@ -88,4 +88,30 @@ final class MediaDecodeWireTests: XCTestCase {
         XCTAssertNil(MediaDecodeInfo(wire: MediaDecodeWire.encode(base + matrix + [0])))
         XCTAssertNil(MediaDecodeInfo(wire: MediaDecodeWire.encode(base + Array(repeating: 0, count: 6) + [1])))
     }
+
+    func testStreamInfoFromValuesMatchesWireDecoding() throws {
+        let matrix = [0.0, 1, -1, 0, 1080, 0].map(MediaDecodeWire.word)
+        let base: [Int64] = [1920, 1080, 0, 0, 9009, 30000, 0, MediaDecodeWire.word(1)]
+        let samples: [[Int64]] = [
+            base,
+            base + matrix + [1],
+            base + matrix + [1, MediaDecodeWire.word(29.97)],
+            [0, 0, 48_000, 2, 1000, 1000, 0, MediaDecodeWire.word(1)] + Array(repeating: 0, count: 8)
+        ]
+        for values in samples {
+            let direct = try XCTUnwrap(MediaDecodeInfo(values: values))
+            let wired = try XCTUnwrap(MediaDecodeInfo(wire: MediaDecodeWire.encode(values)))
+            XCTAssertEqual(direct.width, wired.width)
+            XCTAssertEqual(direct.height, wired.height)
+            XCTAssertEqual(direct.sampleRate, wired.sampleRate)
+            XCTAssertEqual(direct.channels, wired.channels)
+            XCTAssertEqual(direct.durationValue, wired.durationValue)
+            XCTAssertEqual(direct.durationTimescale, wired.durationTimescale)
+            XCTAssertEqual(direct.frameRate, wired.frameRate)
+            XCTAssertEqual(direct.displayMatrix?.tx, wired.displayMatrix?.tx)
+        }
+        for count in [0, 7, 9, 14, 17] {
+            XCTAssertNil(MediaDecodeInfo(values: Array(repeating: 0, count: count)))
+        }
+    }
 }

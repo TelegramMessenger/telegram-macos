@@ -70,7 +70,7 @@ final class DateSelectorFlowTests: XCTestCase {
         libraries.implement("app.dateMoment") { args in fixture.moment(args[0].asInt ?? Int(args[0].asDouble ?? 0)) }
         libraries.implement("app.now") { _ in .double(fixture.now) }
         libraries.implementSource("peers.peer") { _, _, update in
-            update(mode == "schedule" ? ["isSelf": false, "presence": ["status": .string(fixture.online ? "online" : "recently")]] : .null)
+            update(mode == "schedule" ? ["isSelf": false, "presence": ["status": .string(fixture.online ? "present" : "recently")]] : .null)
             return {}
         }
         libraries.implementSource("account.isPremium") { _, _, update in

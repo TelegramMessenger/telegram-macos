@@ -7,6 +7,7 @@ import InAppSettings
 import InputDataUI
 import LoomTelegram
 import TelegramContext
+import TelegramEngineBackend
 
 private struct TopicMenu: LoomEncodableRecord {
     let hasForum, managed, item, topic, user, owner, admin, unread: Bool
@@ -95,7 +96,7 @@ extension ChatController {
             let facts = TopicMenu(
                 hasForum: flags?.contains(.hasForum) == true, managed: flags?.contains(.forumManagedByUser) == true,
                 item: item != nil, topic: thread != nil, user: user != nil, owner: thread?.isOwnedByMe == true,
-                admin: peer.isAdmin, unread: item?.readCounters?.isUnread == true, paid: peer.sendPaidMessageStars != nil,
+                admin: peer.isAdmin, unread: item?.readCounters?.isUnread == true, paid: chargedPrice(peer.sendPaidMessageStars) != nil,
                 feeRemoved: chatInteraction.presentation.removePaidMessageFeeData != nil, current: user?.id.toInt64() == chatInteraction.chatLocation.threadId,
                 pinned: item?.chatListIndex.pinningIndex != nil, canPin: (peer as? TelegramChannel)?.hasPermission(.pinMessages) ?? peer.isBot,
                 muted: item?.isMuted == true, closed: thread?.isClosed == true

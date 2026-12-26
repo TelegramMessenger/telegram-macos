@@ -22,7 +22,7 @@ final class AppNotificationsTests: XCTestCase {
 
     override class func setUp() {
         super.setUp()
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(size: CGSize(width: 1, height: 1)) }, icons: generateIcons(from:bubbled:), setDefaultTheme: setDefaultTheme(for:), liteMode: { .standart }, darkAppearance: { theme }))
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(size: CGSize(width: 1, height: 1)) }, liteMode: { .standart }))
         setDefaultTheme()
     }
 
@@ -97,10 +97,10 @@ final class AppNotificationsTests: XCTestCase {
         center.delegate?.platformNotification(PlatformDeliveredNotification(identifier: "shown", userInfo: userInfo), didReceive: response)
     }
 
-    private func store(_ id: Int32, in chat: Peer, threadId: Int64? = nil) -> MessageId {
+    private func store(_ id: Int32, in chat: Peer, threadId: Int64? = nil, flags: StoreMessageFlags = [.Incoming]) -> MessageId {
         let messageId = MessageId(peerId: chat.id, namespace: Namespaces.Message.Cloud, id: id)
         change { transaction in
-            _ = transaction.addMessages([StoreMessage(id: messageId, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: threadId, timestamp: id, flags: [.Incoming], tags: [], globalTags: [], localTags: [],
+            _ = transaction.addMessages([StoreMessage(id: messageId, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: threadId, timestamp: id, flags: flags, tags: [], globalTags: [], localTags: [],
                                                       forwardInfo: nil, authorId: chat.id, text: "Question", attributes: [], media: [])], location: .UpperHistoryBlock)
         }
         return messageId
@@ -276,11 +276,45 @@ final class AppNotificationsTests: XCTestCase {
         markAsRead()
         XCTAssertEqual(unread(ann), 1)
         isLocked = false
-        let cleared = DeliveredNotifications.clearRead(of: offline.account)
-        defer { cleared.dispose() }
         markAsRead()
         wait("read") { unread(ann) == 0 }
         wait("removed") { center.removed == [shown.identifier] }
+    }
+
+    func testANotificationGoesAwayWhenItsMessageIsDeleted() {
+        server.send("Mistake", from: ann.id, id: 1)
+        server.send("Kept", from: bob.id, id: 2)
+        let shown = shown(2)
+        server.delete([1])
+        wait("removed") { !center.removed.isEmpty }
+        change { _ in }
+        XCTAssertEqual(center.removed, [shown[0].identifier])
+    }
+
+    func testANotificationOfAReactionGoesAwayWithTheOwnMessage() {
+        var userInfo: [String: Any] = ["accountId": offline.account.id.int64]
+        setNotificationMessageId(store(1, in: ann, flags: []), for: "reply", in: &userInfo)
+        notifications.deliver(PlatformNotificationRequest(identifier: "reaction", title: "Ann", body: "Liked it", userInfo: userInfo))
+        server.delete([1])
+        wait("removed") { center.removed == ["reaction"] }
+    }
+
+    func testALoggedOutAccountTakesItsNotificationsAway() {
+        server.send("Hello", from: ann.id, id: 1)
+        let shown = shown()
+        follow([])
+        wait("removed") { center.removed == Set(shown.map(\.identifier)) }
+    }
+
+    func testReadingOnAnotherDeviceClearsTheNotificationsOfAnAccountInTheBackground() {
+        listener.updateAccounts((nil, [(offline.account.id, offline.account)]))
+        server.send("Hello", from: ann.id, id: 1)
+        server.send("Kept", from: bob.id, id: 2)
+        let shown = shown(2), ann = ann.id
+        change { $0.applyIncomingReadMaxId(MessageId(peerId: ann, namespace: Namespaces.Message.Cloud, id: 1)) }
+        wait("removed") { !center.removed.isEmpty }
+        change { _ in }
+        XCTAssertEqual(center.removed, [shown[0].identifier])
     }
 
     func testOpeningAndAnUnknownAccountStayWithTheApp() {

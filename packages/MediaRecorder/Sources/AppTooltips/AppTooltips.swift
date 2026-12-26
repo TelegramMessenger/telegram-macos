@@ -1,4 +1,4 @@
-import Foundation
+import Foundation; import PlatformServices
 
 public enum AppTooltip {
     case voiceRecording
@@ -24,14 +24,13 @@ public enum AppTooltip {
     }
 
     fileprivate func show(limit: Int? = nil, callback: (String) -> Void) {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.settings
         let key = self.key
         let shownCount = defaults.integer(forKey: key)
         if let limit, shownCount >= limit {
             return
         }
         defaults.set(shownCount + 1, forKey: key)
-        defaults.synchronize()
         callback(localizedString)
     }
 }

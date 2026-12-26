@@ -37,7 +37,6 @@ state subtitle = ""
 state query = ""
 state selected = []
 state selectedMap = [:]
-state trustText = []
 state initialized = false
 state interacted = false
 state confirming = false
@@ -86,7 +85,6 @@ on change(name) {
         button = buttonFor()
     }
     if name == "list" {
-        trustText = trustLabels()
         list.items = list.facts != nil ? callRows(list.facts) : orderedEntries(list.items)
         if list.facts != nil && list.facts.kind == "invite" && count(selected) > 0 {
             let unavailable = filter(list.facts.people + list.facts.global, p => (p.inCall || p.invited) && isSelected(p.row.peerId))
@@ -187,7 +185,7 @@ PickerSurface(fill: "card") { ScrollView {
                 .fillWidth()
         }
         if list.ready && (count(initialPeerIds) == 0 || initialized) {
-            PickerEntryList(items: list.items, labels: trustText, selectedMap: selectedMap, single: isSingle())
+            PickerEntryList(items: list.items, selectedMap: selectedMap, single: isSingle(), query: list.facts.request ?? list.query)
         }
     }.justify(.start).frame(minHeight: 400).fillWidth()
 }.fillHeight() }.fillHeight()

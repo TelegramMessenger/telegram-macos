@@ -1,23 +1,10 @@
 import Foundation
 import PlatformServices
 
-public enum SoundEffect {
-    case confetti
-    case sent
-    public var name: String {
-        switch self {
-        case .confetti:
-            return "confetti"
-        case .sent:
-            return "sent"
-        }
-    }
-    public var ext: String {
-        switch self {
-        case .confetti, .sent:
-            return "mp3"
-        }
-    }
+public enum SoundEffect: String {
+    case confetti, sent
+    public var name: String { rawValue }
+    public var ext: String { "mp3" }
 }
 
 public func playSoundEffect(_ sound: SoundEffect) {

@@ -34,7 +34,9 @@ func memberStatus(m) = m.bannedBy != nil ? ["restrictedBy": peerInfo.title(m.ban
 func memberRow(m) = ["id": m.peer.id, "avatar": m.peer.avatar, "title": peerInfo.title(m.peer), "status": memberStatus(m), "editable": m.invitedAt != nil, "invitedAt": m.invitedAt]
 func isChannel() = chat == nil ? false : chat.isChannel
 func members() = banned == nil ? [] : banned.members
-func loadingMembers() = banned == nil ? true : searching && query != "" ? false : banned.loading && count(banned.members) == 0
+func loadingMembers() = banned == nil ? true : banned.loading && count(banned.members) == 0
+func searchingFor() = searching || profileMediaList == 1 ? trim(query) : ""
+func foundNobody() = searchingFor() != "" && !data.loading && count(data.peers) == 0
 func assembled() = ["ready": true, "channel": isChannel(), "loading": loadingMembers(), "canBan": isChannel() ? chat.canBan : false, "isGroup": isChannel() ? chat.isGroup : false,
     "isChannel": isChannel() ? !chat.isGroup : false, "isCommunity": main == nil ? false : main.kind == "community", "timeDifference": timeDifference, "peers": map(members(), m => memberRow(m))]
 
@@ -165,8 +167,10 @@ if profileMediaList == 1 && data.channel {
                     }
                 }
             }
-            if query == "" || count(data.peers) == 0 {
-                Label(text: l10n(query != "" ? "News.SearchController.NoResults" : data.isCommunity ? "ChannelBlocklist.CommunityEmptyDescription" : data.isGroup ? "Channel.Blacklist.DescGroup" : "Channel.Blacklist.DescChannel"), role: .secondary).textAlign(.center).padding(h: 22, v: 24).fillWidth().id("description")
+            if foundNobody() {
+                SearchEmpty(query: query).id("searchEmpty")
+            } else if query == "" || count(data.peers) == 0 {
+                Label(text: l10n(data.isCommunity ? "ChannelBlocklist.CommunityEmptyDescription" : data.isGroup ? "Channel.Blacklist.DescGroup" : "Channel.Blacklist.DescChannel"), role: .secondary).textAlign(.center).padding(h: 22, v: 24).fillWidth().id("description")
             }
         }
     }
@@ -179,6 +183,7 @@ if profileMediaList == 1 && data.channel {
                 Footer(text: l10n(data.isGroup ? "Channel.Blacklist.DescGroup" : "Channel.Blacklist.DescChannel"))
             }
             let size = count(data.peers)
+            if foundNobody() { SearchEmpty(query: query).id("searchEmpty") }
             if size > 0 {
                 if data.canBan || searching { SectionGap() }
                 LazySection(items: shownPeers(data.peers), height: peerHeight, inset: editing ? 104 : 66, header: l10n("ChannelBlacklist.Blocked"), token: size, loading: data.loading) {

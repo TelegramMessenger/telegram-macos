@@ -6,6 +6,7 @@ meta width = 360
 meta height = 400
 meta analytics = "community.add_chat"
 
+import "./feature.shared.loom"
 import peers
 import ui
 
@@ -42,22 +43,6 @@ on primary() {
     }
 }
 
-component VisibilityRow(id, title, description, selected, separator = false) {
-    let enabled = phase == "idle"
-    ZStack {
-        Row(id: id, height: 48, enabled: enabled) {
-            Radio(selected: selected).frame(width: 22, height: 22).opacity(enabled ? 1 : 0.7)
-            Spacer().frame(width: 16)
-            VStack(spacing: 3, alignment: .leading) {
-                RowTitle(text: title, enabled: enabled).lineLimit(1)
-                Label(description).lineLimit(4).padding(bottom: 1)
-            }.justify(.spaceBetween).padding(top: 5, bottom: 4).fillHeight().grow().accessibility(title, help: description)
-            Spacer().frame(width: 2)
-        }.pixelCenter("round")
-        if separator { RowSeparator(inset: 38).fillWidth().alignSelf(.bottom) }
-    }
-}
-
 func memberStatus() = (memberCount ?? 0) > 0 ? l10n("CommunityAdd.Members_other", memberCount ?? 0) : ""
 
 FormPage(sections: [
@@ -70,10 +55,7 @@ FormPage(sections: [
                 Card { PeerRow(id: "chat", avatar: first(chats).avatar, title: first(chats).title, status: memberStatus(), height: 62, photo: 50) }
             }
         } else {
-            Card(trailing: 0) {
-                VisibilityRow(id: "visible", title: l10n("CommunityAdd.Visible"), description: l10n("CommunityAdd.VisibleInfo"), selected: visible, separator: true)
-                VisibilityRow(id: "hidden", title: l10n("CommunityAdd.Hidden"), description: l10n("CommunityAdd.HiddenInfo"), selected: !visible)
-            }
+            CommunityVisibilityCard(visibleTitle: l10n("CommunityAdd.Visible"), visibleInfo: l10n("CommunityAdd.VisibleInfo"), hiddenTitle: l10n("CommunityAdd.Hidden"), hiddenInfo: l10n("CommunityAdd.HiddenInfo"), selected: visible, enabled: phase == "idle")
         }
     }
 }

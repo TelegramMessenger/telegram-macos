@@ -1,0 +1,5 @@
+test "a count inside a label is grouped by the region" {
+    expect(grouped("7 members", 7) == "7 members")
+    expect(grouped("999 members", 999) == "999 members")
+    expect(grouped("1234567 members", 1234567) != "1234567 members")
+}

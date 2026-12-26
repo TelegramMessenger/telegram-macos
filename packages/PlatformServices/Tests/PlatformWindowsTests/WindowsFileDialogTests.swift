@@ -274,8 +274,8 @@ final class WindowsFileDialogTests: XCTestCase {
         XCTAssertEqual(chosenFolder?[0].absoluteString, "file:///C:/Users/Alice/Docs/")
 
         XCTAssertEqual(WindowsFileDialogResponse.chosen(["C:\\out.txt"]).file(for: save).value?.absoluteString, "file:///C:/out.txt")
-        XCTAssertEqual(outcome(WindowsFileDialogResponse.cancelled.files(for: one)), "cancelled")
-        XCTAssertEqual(outcome(WindowsFileDialogResponse.failed.files(for: one)), "failed")
+        XCTAssertEqual([outcome(WindowsFileDialogResponse.cancelled.files(for: one)), outcome(WindowsFileDialogResponse.cancelled.file(for: save))], ["cancelled", "cancelled"])
+        XCTAssertEqual([outcome(WindowsFileDialogResponse.failed.files(for: one)), outcome(WindowsFileDialogResponse.failed.file(for: save))], ["failed", "failed"])
     }
 
     func testInvalidResponsesFailClosed() {

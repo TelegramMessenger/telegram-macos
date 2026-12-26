@@ -1,11 +1,12 @@
 import dates from "telegram:dates"
+import amounts from "telegram:amounts"
 meta background = "clear"
 meta acceptsFocus = false
 
 state spec = nil
 
 func suggestedAmount(f) = f.currency == "ton" ? f.ton + " TON"
-    : f.currency == "stars" ? l10nPlural("Star.List.Item.Count", f.stars)
+    : f.currency == "stars" ? amounts.starsLabel(f.stars)
     : l10n("Chat.Service.SuggestPost.Header.Price.Free")
 
 func suggestPublish(f) {

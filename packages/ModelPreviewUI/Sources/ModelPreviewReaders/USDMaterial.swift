@@ -18,7 +18,7 @@ struct USDMaterialReader {
             switch input(surface, "diffuseColor") {
             case let .value(value):
                 if let color = value.values, color.count == 3 {
-                    diffuse = SIMD3(unit(color[0], 1), unit(color[1], 1), unit(color[2], 1))
+                    diffuse = SIMD3(ModelColor.clamped(Float(color[0])), ModelColor.clamped(Float(color[1])), ModelColor.clamped(Float(color[2])))
                 }
             case let .texture(texture, file):
                 result.texture = image(file, of: texture, assembly: &assembly)
@@ -30,10 +30,10 @@ struct USDMaterialReader {
                 result.color = SIMD4(color.x, color.y, color.z, 1)
             }
             if case let .value(value) = input(surface, "metallic"), let number = value.double {
-                result.metalness = unit(number, 0)
+                result.metalness = ModelColor.clamped(Float(number), fallback: 0)
             }
             if case let .value(value) = input(surface, "roughness"), let number = value.double {
-                result.roughness = unit(number, 0.5)
+                result.roughness = ModelColor.clamped(Float(number), fallback: 0.5)
             }
             return result
         }
@@ -44,11 +44,6 @@ struct USDMaterialReader {
             ModelPreviewPayload.Material(color: SIMD4(1, 1, 1, 1), metalness: 0, roughness: 0.4845292, texture: -1,
                                          lighting: .blinn, isDoubleSided: doubleSided)
         }
-    }
-
-    private func unit(_ value: Double, _ fallback: Float) -> Float {
-        let value = Float(value)
-        return value.isFinite ? min(max(value, 0), 1) : fallback
     }
 
     private func image(_ file: String, of texture: USDNode, assembly: inout ModelAssembly) -> Int32 {

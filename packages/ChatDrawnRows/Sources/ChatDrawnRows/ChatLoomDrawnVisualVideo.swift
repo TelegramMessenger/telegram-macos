@@ -230,7 +230,14 @@ public final class ChatLoomVisualPlayerLayer: LoomHostedArtwork {
         let surface = MediaPlayerSurface()
         surface.preventsCapture = config.protected
         surface.corners = config.corners
-        let player = ChatDrawnRowsHooks.shared.makeVideoAutoplayPlayer(config, surface)
+        let player: any ChatDrawnVideoAutoplayPlayer
+        if config.mode == .autoplay, shouldUseChunkedVideoPlayer(file: config.reference.media) {
+            player = ChatVideoChunkedAutoplayPlayer(postbox: config.postbox, fileReference: config.reference, volume: 0.0, surface: surface)
+        } else {
+            player = MediaPlayer(postbox: config.postbox, userLocation: config.reference.userLocation, userContentType: config.reference.userContentType,
+                                 reference: config.reference.resourceReference(config.reference.media.resource), streamable: config.file.isStreamable,
+                                 video: true, preferSoftwareDecoding: false, enableSound: false, volume: 0.0, fetchAutomatically: false)
+        }
         switch config.mode {
         case .autoplay:
             player.setActionAtEnd(.loop(nil))

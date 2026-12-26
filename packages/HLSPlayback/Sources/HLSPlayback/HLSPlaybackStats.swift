@@ -66,27 +66,20 @@ public final class HLSPlaybackStats {
             }
         } else {
             self.closeInterval(now: now)
-            if !isBuffering && isPlayRequested {
-                self.isSeekPending = false
-            }
+            if !isBuffering && isPlayRequested { self.isSeekPending = false }
         }
         self.lastEventTime = now
     }
 
     // The level under the playhead (nil when nothing is buffered there) and whether the clock moves.
     public func notePlayhead(level: Int?, isPlaying: Bool, now: Double) {
-        if let lastPlayhead = self.lastPlayhead {
-            if lastPlayhead.isPlaying && now > lastPlayhead.now {
-                self.closed.playedTime += now - lastPlayhead.now
-                if let level = lastPlayhead.level {
-                    self.closed.secondsPerLevel[level, default: 0.0] += now - lastPlayhead.now
-                }
-            }
+        if let lastPlayhead = self.lastPlayhead, lastPlayhead.isPlaying, now > lastPlayhead.now {
+            let delta = now - lastPlayhead.now
+            self.closed.playedTime += delta
+            if let level = lastPlayhead.level { self.closed.secondsPerLevel[level, default: 0.0] += delta }
         }
         if let level {
-            if let previous = self.lastKnownLevel, previous != level {
-                self.closed.levelSwitches += 1
-            }
+            if let previous = self.lastKnownLevel, previous != level { self.closed.levelSwitches += 1 }
             self.lastKnownLevel = level
         }
         self.lastPlayhead = (level, isPlaying, now)
@@ -97,36 +90,29 @@ public final class HLSPlaybackStats {
     public var summary: Summary {
         var result = self.closed
         if let interval = self.interval, let lastEventTime = self.lastEventTime {
-            switch interval {
-            case let .stall(start):
-                result.stallTime += max(0.0, lastEventTime - start)
-            case let .seekWait(start):
-                result.seekWaitTime += max(0.0, lastEventTime - start)
-            }
+            Self.addInterval(interval, until: lastEventTime, to: &result)
         }
         return result
+    }
+
+    private static func addInterval(_ interval: Interval, until now: Double, to summary: inout Summary) {
+        switch interval {
+        case let .stall(start): summary.stallTime += max(0.0, now - start)
+        case let .seekWait(start): summary.seekWaitTime += max(0.0, now - start)
+        }
     }
 
     private func openInterval(_ interval: Interval) {
         self.interval = interval
         switch interval {
-        case .stall:
-            self.closed.stallCount += 1
-        case .seekWait:
-            self.closed.seekWaitCount += 1
+        case .stall: self.closed.stallCount += 1
+        case .seekWait: self.closed.seekWaitCount += 1
         }
     }
 
     private func closeInterval(now: Double) {
-        guard let interval = self.interval else {
-            return
-        }
+        guard let interval = self.interval else { return }
         self.interval = nil
-        switch interval {
-        case let .stall(start):
-            self.closed.stallTime += max(0.0, now - start)
-        case let .seekWait(start):
-            self.closed.seekWaitTime += max(0.0, now - start)
-        }
+        Self.addInterval(interval, until: now, to: &self.closed)
     }
 }

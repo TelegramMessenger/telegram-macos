@@ -32,8 +32,6 @@ func walletNotice(kind, r) = kind == "error" ? walletErrorMessage(r)
     : kind == "approvalFailed" ? ["text": r.failed]
     : nil
 
-func noticeQuestion(notice) = notice.cancel == nil ? [...notice, "title": notice.title ?? "Telegram", "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"] : [...notice, "palette": "wallet"]
-
 on resolve(kind, r) { result = walletNotice(kind, r) }
 on question(kind, r) { result = noticeQuestion(walletNotice(kind, r)) }
 

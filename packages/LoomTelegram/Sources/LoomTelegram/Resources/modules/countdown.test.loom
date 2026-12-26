@@ -1,0 +1,39 @@
+test "a link's time left keeps its hours up to a day and rounds days and weeks up" {
+    expect(expiry(0) == "00:00:00" && expiry(59) == "00:00:59" && expiry(60) == "00:01:00" && expiry(3599) == "00:59:59")
+    expect(expiry(3600) == "01:00:00" && expiry(86399) == "23:59:59" && expiry(86400) == "24:00:00")
+    expect(expiry(183600) == "3 days" && expiry(604800) == "1 week" && expiry(1209600) == "2 weeks" && expiry(1209601) == "3 weeks")
+    expect(expiry(-5) == "00:00:00" && expiry(-65) == "00:00:00")
+}
+
+test "an auction's time left is short, empty when nothing is left" {
+    expect(short(0) == "" && short(59) == "0m" && short(60) == "1m" && short(3599) == "59m")
+    expect(short(3600) == "1h 0m" && short(86399) == "23h 59m" && short(86400) == "1d 0h 0m")
+    expect(short(183600) == "2d 3h 0m" && short(604800) == "7d 0h 0m" && short(1209600) == "14d 0h 0m")
+    expect(short(-5) == "" && short(-65) == "")
+}
+
+test "the wait for a reset names days, hours and minutes in the right number" {
+    expect(join(units(0), ", ") == "0 minutes" && join(units(59), ", ") == "1 minute" && join(units(60), ", ") == "1 minute")
+    expect(join(units(3599), ", ") == "59 minutes" && join(units(3600), ", ") == "1 hour, 0 minutes")
+    expect(join(units(86399), ", ") == "23 hours, 59 minutes" && join(units(86400), ", ") == "1 day, 0 hours, 0 minutes")
+    expect(join(units(183600), ", ") == "2 days, 3 hours, 0 minutes" && join(units(604800), ", ") == "7 days, 0 hours, 0 minutes")
+    expect(join(units(1209600), ", ") == "14 days, 0 hours, 0 minutes" && join(units(-5), ", ") == "0 minutes" && join(units(-65), ", ") == "0 minutes")
+}
+
+test "a period set for deleting keeps weeks to four and then counts months" {
+    expect(setting(0) == "0 seconds" && setting(59) == "59 seconds" && setting(60) == "1 minute" && setting(3599) == "59 minutes")
+    expect(setting(3600) == "1 hour" && setting(86399) == "23 hours" && setting(86400) == "1 day" && setting(183600) == "2 days")
+    expect(setting(604800) == "1 week" && setting(1209600) == "2 weeks" && setting(2419200) == "1 month" && setting(5184000) == "2 months")
+    expect(setting(31104000) == "1 year")
+}
+
+test "minutes and seconds of a wait inside a sentence" {
+    expect(wholeMinutes(0) == 0 && wholeMinutes(59) == 0 && wholeMinutes(60) == 1 && wholeMinutes(3599) == 59 && wholeMinutes(3600) == 60)
+    expect(secondsOfMinute(0) == "00" && secondsOfMinute(59) == "59" && secondsOfMinute(60) == "00" && secondsOfMinute(65) == "05")
+}
+
+test "the clock and the period of the shared timer say the same on every page" {
+    expect(timerText(0) == "00:00" && timerText(59) == "00:59" && timerText(60) == "01:00" && timerText(3599) == "59:59")
+    expect(timerText(3600) == "1:00:00" && timerText(86399) == "23:59:59" && timerText(86400) == "1 day" && timerText(183600) == "2 days")
+    expect(timerText(604800) == "1 week" && timerText(1209600) == "2 weeks" && timerText(-5) == "-00:05" && timerText(-65) == "-01:05")
+}

@@ -20,6 +20,7 @@ import navigate
 import motion
 import scroll
 import ui
+import removals from "telegram:removals"
 import duration from "./entertainment.duration.loom"
 import itemRules from "./entertainment.emoji.item.rules.loom"
 import packs from "./entertainment.emoji.pack.geometry.loom"
@@ -355,7 +356,9 @@ on packTabMenu(tab) {
 on packTabMenuAction(action) {
     if menuTarget != nil && menuTarget.kind == "packTab" {
         if action == "remove" {
-            stickers.remove("emoji", menuTarget.packId, menuTarget.archive)
+            let target = menuTarget
+            let answer = target.archive ? ["ok": true] : await ui.ask(removals.emojiPack())
+            if answer.ok { stickers.remove("emoji", target.packId, target.archive) }
         } else if action == "devCopyThumb" {
             emojiPanel.exportSetAsset("copyThumb", menuTarget.packId)
         } else if action == "devSaveAll" {

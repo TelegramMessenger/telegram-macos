@@ -9,6 +9,7 @@ import "./stars.gift.transfer.attributes.loom"
 import account
 import peers
 import ui
+import amounts from "telegram:amounts"
 
 state giftRecord = ["name": "", "number": 0, "attributes": []]
 state peerId = ""
@@ -19,7 +20,7 @@ state peer = false from peers.peer(peerId)
 func transfer() = transferRecord(giftRecord, peer == false ? nil : peer, stars)
 
 func paid() = stars != nil && stars > 0
-func starsText() = l10n("Star.List.Item.Count_other", stars)
+func starsText() = amounts.starsLabel(stars)
 func info(gift) = paid() ? l10n("Gift.Transfer.Confirmation.Text", transferGiftName(gift), gift.peer, starsText()) : l10n("Gift.Transfer.Confirmation.TextFree", transferGiftName(gift), gift.peer)
 func buttonTitle() = paid() ? l10n("Gift.Transfer.Confirmation.Transfer") + " " + starsText() : l10n("Gift.Transfer.Confirmation.TransferFree")
 

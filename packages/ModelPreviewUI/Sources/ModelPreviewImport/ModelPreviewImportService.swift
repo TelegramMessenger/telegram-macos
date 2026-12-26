@@ -38,8 +38,7 @@ public enum ModelPreviewImportService {
             }
             try payload.validate(limits: limits)
             let data = payload.encoded()
-            let maxBytes = min(limits.maxPayloadBytes, ModelPreviewAdmission.maximumReplyBytesPerRequest)
-            guard data.count <= maxBytes else { return .failure(.tooComplex) }
+            guard data.count <= limits.maximumReplyBytes else { return .failure(.tooComplex) }
             return .success(data)
         } catch let error as ModelPreviewImportError {
             return .failure(error)

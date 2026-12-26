@@ -21,7 +21,7 @@ public enum ChatLoomDrawnRichActions {
     }
 
     public static func reveal(_ parameters: ChatMediaLayoutParameters?, parent: Message) -> Bool {
-        guard let parameters, parameters.canReveal else { return false }
+        guard let parameters else { return false }
         parameters.revealMedia(parent)
         return true
     }
@@ -80,20 +80,19 @@ public enum ChatLoomDrawnRichActions {
             return true
         }
         guard let parameters else { return false }
-        let sensitive = ChatLoomDrawnWebpageMedia.isSensitive(parent, context: context)
-        if (parent.isMediaSpoilered || parameters.forceSpoiler || sensitive) && !parameters.isRevealed, parameters.canReveal {
+        if (context.coversMedia(of: parent) || parameters.forceSpoiler) && !parameters.isRevealed {
             parameters.revealMedia(parent)
             return true
         }
         if let file = media as? TelegramMediaFile, file.isVideo, file.isStreamable, !isPending(parent), parent.id.peerId.namespace != Namespaces.Peer.SecretChat {
-            show(media, parent: parent, parameters: parameters)
+            show(media, parent: parent, parameters: parameters, context: context)
             return true
         }
         switch status(media, parent: parent, context: context) {
         case .Remote?:
             fetch(media, parent: parent, context: context)
         case .Local?:
-            show(media, parent: parent, parameters: parameters)
+            show(media, parent: parent, parameters: parameters, context: context)
         default:
             break
         }
@@ -106,8 +105,8 @@ public enum ChatLoomDrawnRichActions {
         }
     }
 
-    public static func show(_ media: Media, parent: Message, parameters: ChatMediaLayoutParameters) {
-        if (parent.isMediaSpoilered || parameters.forceSpoiler) && !parameters.isRevealed {
+    public static func show(_ media: Media, parent: Message, parameters: ChatMediaLayoutParameters, context: any AccountContextProtocol) {
+        if (context.coversMedia(of: parent) || parameters.forceSpoiler) && !parameters.isRevealed {
             parameters.revealMedia(parent)
         } else {
             report(media, parent: parent, parameters: parameters)

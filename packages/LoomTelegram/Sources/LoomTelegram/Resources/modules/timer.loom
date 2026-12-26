@@ -1,3 +1,5 @@
+import format
+
 func timerPeriod(seconds) = seconds < 60 ? l10nPlural("Timer.Seconds", seconds)
     : seconds < 3600 ? l10nPlural("Timer.Minutes", floor(seconds / 60))
     : seconds < 86400 ? l10nPlural("Timer.Hours", floor(seconds / 3600))
@@ -5,8 +7,28 @@ func timerPeriod(seconds) = seconds < 60 ? l10nPlural("Timer.Seconds", seconds)
     : seconds < 30 * 86400 ? l10nPlural("Timer.Weeks", floor(seconds / (7 * 86400)))
     : seconds < 360 * 86400 ? l10nPlural("Timer.Months", floor(seconds / (30 * 86400)))
     : l10nPlural("Timer.Years", max(1, floor(seconds / (365 * 86400))))
+func wholePeriod(seconds) {
+    let unit = seconds < 60 ? 1 : seconds < 3600 ? 60 : seconds < 86400 ? 3600 : 86400
+    let length = round(seconds / unit) * unit
+    return length < 31536000 && length % 2678400 == 0 ? length / 31 * 30 : length
+}
+func periodTitle(seconds) {
+    let length = wholePeriod(seconds)
+    let days = length / 86400
+    let unit = days < 7 ? 1 : days < 30 ? 7 : days < 360 ? 30 : 365
+    return days < 1 || days % unit == 0 || days > 366 ? timerPeriod(length) : l10nPlural("Timer.Days", days)
+}
+func shortPeriod(seconds) = seconds < 60 ? l10n("MessageTimer.ShortSeconds", "\(max(1, seconds))")
+    : seconds < 3600 ? l10n("MessageTimer.ShortMinutes", "\(floor(seconds / 60))")
+    : seconds < 86400 ? l10n("MessageTimer.ShortHours", "\(floor(seconds / 3600))")
+    : seconds <= 604800 ? l10n("MessageTimer.ShortDays", "\(floor(seconds / 86400))")
+    : seconds < 2419200 ? l10n("MessageTimer.ShortWeeks", "\(floor(seconds / 604800))")
+    : l10n("MessageTimer.ShortMonths", "\(floor(seconds / (seconds < 31104000 ? 2419200 : 2592000)))")
+func offered(choices, current) = current == nil || contains(choices, current) ? choices
+    : sort(filter(choices, choice => wholePeriod(choice) != wholePeriod(current)) + [current])
+func autoDeleteChoices() = [0, 86400, 604800, 2678400]
+func autoDeletePeriods() = map([1, 2, 3, 4, 5, 6, 7, 14, 21, 31, 90, 180, 365], days => days * 86400)
 
-func timerText(seconds) = seconds < 0 ? "-" + timerText(-seconds)
-    : seconds >= 86400 ? timerPeriod(seconds)
-    : (seconds >= 3600 ? padStart(str(floor(seconds / 3600)), 2, "0") + ":" : "")
-        + padStart(str(floor(seconds / 60) % 60), 2, "0") + ":" + padStart(str(seconds % 60), 2, "0")
+func clock(seconds) = padStart(format.duration(seconds), 5, "0")
+func timerText(seconds) = seconds < 0 ? "-" + timerText(-seconds) : seconds < 86400 ? clock(seconds) : timerPeriod(seconds)
+func brief(seconds) = seconds < 60 ? "\(max(0, seconds))s" : "\(floor(seconds / 60)):\(padStart(str(seconds % 60), 2, "0"))"

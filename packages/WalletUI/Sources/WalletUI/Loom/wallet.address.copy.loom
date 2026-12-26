@@ -1,14 +1,7 @@
-func copyAddressSpan(address, index) {
-    let group = floor(index / 2)
-    let column = group % 4
-    let separator = index % 2 != 0
-    let text = separator ? (column == 3 ? "\n" : " ") : substring(address, group * 4, group * 4 + 4)
-    let color = separator || (floor(group / 4) + column) % 2 == 0 ? "text" : "text@0.32"
-    return ["text": text, "color": color, "size": 15, "weight": "semibold", "mono": true]
-}
+import "./wallet.address.loom"
 
 component CopyWalletAddress(address) {
-    let spans = map(range(max(0, 2 * ceil(count(address) / 4) - 1)), index => copyAddressSpan(address, index))
+    let spans = walletAddressSpans(address, 4, "text", "text@0.32", ["size": 15, "weight": "semibold", "mono": true])
     VStack(spacing: 0) {
         AddressPill(spans: spans).pressScale(1.03).pressOpacity(1)
             .accessibility(l10n("VoiceOver.Common.Copy"), value: address, role: "button").onTap { emit("copy") }.id("address")

@@ -32,7 +32,7 @@ func chatListPreviewMedia(_ messages: [Message], context: any AccountContextProt
                     case let .full(media): append(message, media: media, paid: true)
                     }
                 }
-            } else if !message.containsSecretMedia && !message.isMediaSpoilered {
+            } else if !message.containsSecretMedia && !context.coversMedia(of: message) {
                 append(message, media: media, paid: false)
             }
         }
@@ -40,9 +40,10 @@ func chatListPreviewMedia(_ messages: [Message], context: any AccountContextProt
     return specs
 }
 
-func chatListMediaPreviewItem(account: Account, message: Message, media: Media) -> LoomMediaImages.Item? {
+func chatListMediaPreviewItem(context: any AccountContextProtocol, message: Message, media: Media) -> LoomMediaImages.Item? {
+    let account = context.account
     guard !LockdownContentPolicy.restricts(message) else { return nil }
-    if message.isMediaSpoilered { return concealedChatListMediaPreviewItem(account: account, message: message, media: media) }
+    if context.coversMedia(of: message) { return concealedChatListMediaPreviewItem(account: account, message: message, media: media) }
     if let image = media as? TelegramMediaImage, let representation = largestImageRepresentation(image.representations) {
         let reference = ImageMediaReference.message(message: MessageReference(message), media: image)
         return LoomMediaImages.Item(media: image, dimensions: representation.dimensions.size, signal: { scale in

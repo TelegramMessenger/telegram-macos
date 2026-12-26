@@ -191,14 +191,6 @@ public enum ChatLoomDrawnWebpageMedia {
         return ChatLoomDrawnWebpage.store("\(ChatLoomDrawnWebpage.imagePrefix)node:\(token):\(size.width)x\(size.height)", .textNode(node))
     }
 
-    public static func isSensitive(_ parent: Message, context: any AccountContextProtocol) -> Bool {
-        parent.isSensitiveContent(platform: "ios", contentSettings: context.contentSettings) && !context.contentConfig.sensitiveContentEnabled
-    }
-
-    public static func isSpoilered(_ parent: Message, context: any AccountContextProtocol) -> Bool {
-        parent.isMediaSpoilered || isSensitive(parent, context: context)
-    }
-
     public enum Kind {
         case photo(TelegramMediaImage)
         case document(TelegramMediaFile, ChatFileLayoutParameters)

@@ -10,6 +10,7 @@ meta height = 300
 meta returnKey = "primary"
 meta analytics = "peer_info.reactions"
 
+import shared from "./channel.shared.loom"
 import account
 import boosts
 import navigate
@@ -233,10 +234,11 @@ on submit(id) {
     if id == "emojies" { emit("primary") }
 }
 
+func setSaving(active) { canSave = !active; button = ["loading": active] }
+
 on primary() {
     if canSave {
-        canSave = false
-        button = ["loading": true]
+        setSaving(true)
         try { await ui.request(["closePicker"]) } catch _ {}
         let ids = enabled ? selected() : []
         let reactions = saveReactions(ids)
@@ -250,8 +252,7 @@ on primary() {
             ui.toast(l10n("ChannelReactions.Success"))
             ui.done()
         } catch err {
-            canSave = true
-            button = ["loading": false]
+            setSaving(false)
             if err == "boostRequired" { navigate.boost(peerId, "reactions") }
             if err == "failed" { ui.info(l10n("UnknownError")) }
         }
@@ -283,11 +284,7 @@ FillFormPage(sections: [
         Card {
             ReactionInputRow(text: $text, id: "emojies", entities: entities, placeholder: l10n("ChannelReactions.Placeholder"), level: level, builtin: builtinIds + [paidId])
             RowSeparator()
-            Row(id: "add", enabled: canSave) {
-                RowTitle(text: l10n("ChannelReactions.Add")).id("add-title")
-                Spacer()
-                RowNext()
-            }.pixelCenter()
+            shared.ReactionAddRow(enabled: canSave)
         }
     }
 }

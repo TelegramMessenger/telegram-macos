@@ -119,39 +119,18 @@ private final class LoomMenuEmojiMedia: LoomMediaContent {
 }
 
 private final class LoomMenuLottieMedia: LoomMediaContent {
-    private let sticker: LocalAnimatedSticker
-    private let player = LottieLayerPlayer(frame: menuIconSize.bounds)
-    private var hot = false
+    private let icon: MenuIconPlayer
+    private var color: PlatformColor { tint ?? theme.colors.text }
 
     init(_ sticker: LocalAnimatedSticker) {
-        self.sticker = sticker
+        icon = MenuIconPlayer(sticker, frames: LoomMediaControl.menuIcons, playsOnHover: { !TelegramUtilsHooks.shared.isLite(.menu_animations) })
         super.init(context: nil)
-        slot.view.layer?.addSublayer(player.layer)
+        slot.view.layer?.addSublayer(icon.layer)
     }
 
-    override func load(_ size: CGSize) {
-        let color = tint ?? theme.colors.text
-        let scale = Int(System.backingScale)
-        player.set(nil)
-        player.layer.contents = sticker.menuIcon(color, scale: scale)
-        guard player.layer.contents == nil else { return }
-        LoomMediaControl.menuIcons.load(sticker, color: color, scale: scale) { [weak self] image in
-            guard let self, self.player.animation == nil, (self.tint ?? theme.colors.text) == color else { return }
-            self.player.layer.contents = image
-        }
-    }
+    override func load(_ size: CGSize) { icon.load(color, scale: Int(System.backingScale)) }
 
-    func update(hot: Bool) {
-        defer { self.hot = hot }
-        guard hot, !self.hot, !TelegramUtilsHooks.shared.isLite(.menu_animations),
-              sticker.skinMenuIcon == nil else { return }
-        if player.animation != nil {
-            if player.currentState != .playing { player.playAgain() }
-        } else if let animation = LoomMediaControl.menuIcons.animation(sticker, color: tint ?? theme.colors.text, scale: Int(System.backingScale)) {
-            player.layer.contents = nil
-            player.set(animation.withUpdatedPolicy(.once), saveContext: true)
-        }
-    }
+    func update(hot: Bool) { icon.update(hot: hot, color: color, scale: Int(System.backingScale)) }
 }
 
 private class LoomMediaContent {

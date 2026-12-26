@@ -156,6 +156,22 @@ final class PlatformFormulaFontsTests: XCTestCase {
         XCTAssertNil(render([], 1, .init(space: .sRGB, components: [1, 1])))
     }
 
+    func testEveryFontIsAskedOnlyForPicturesWithinTheLimits() {
+        let font = RecordingFormulaFont(), dot = PlatformFormulaMark.line(from: .zero, to: .zero, thickness: 1, round: true)
+        func draw(_ width: CGFloat, _ height: CGFloat, marks: Int = 1, scale: CGFloat = 1, color: PlatformColor = .init(red: 0, green: 0, blue: 0)) {
+            XCTAssertNil(PlatformFormulaDrawing(font: font, size: CGSize(width: width, height: height), marks: Array(repeating: dot, count: marks)).raster(scale: scale, color: color))
+        }
+        for (width, height) in [(16_385, 1), (1, 16_385), (4097, 4096), (0, 1), (-1, 1), (.infinity, 1), (1, .nan)] as [(CGFloat, CGFloat)] { draw(width, height) }
+        for scale in [CGFloat.nan, .infinity, 0, -1, 16_385] { draw(1, 1, scale: scale) }
+        draw(1, 1, marks: 65_537)
+        draw(1, 1, color: .init(space: .sRGB, components: [0, 1]))
+        draw(1, 1, color: .init(red: 2, green: 0, blue: 0))
+        XCTAssertTrue(font.asked.isEmpty)
+        draw(16_384, 1024, marks: 65_536)
+        draw(10.2, 3, scale: 2)
+        XCTAssertEqual(font.asked, [[16_384, 1024], [21, 6]])
+    }
+
     func testLargeRoundDotStillCoversTheCanvas() throws {
         let point = CGPoint(x: 2, y: -9e199)
         let dot = PlatformFormulaMark.line(from: point, to: point, thickness: 2e200, round: true)
@@ -357,5 +373,20 @@ private struct Generator: RandomNumberGenerator {
     mutating func next() -> UInt64 {
         state = state &* 6364136223846793005 &+ 1442695040888963407
         return state ^ (state >> 32)
+    }
+}
+
+private final class RecordingFormulaFont: PlatformFormulaFont {
+    let unitsPerEm = 1000
+    private(set) var asked: [[Int]] = []
+
+    func glyph(named name: String) -> UInt16 { 0 }
+    func name(of glyph: UInt16) -> String { "" }
+    func glyph(for character: Character) -> UInt16 { 0 }
+    func metrics(of glyph: UInt16, size: CGFloat) -> PlatformGlyphMetrics { PlatformGlyphMetrics(advance: 0, bounds: .zero) }
+    func metrics(of text: String, size: CGFloat) -> PlatformGlyphMetrics { PlatformGlyphMetrics(advance: 0, bounds: .zero) }
+    func raster(_: PlatformFormulaDrawing, width: Int, height: Int, scale _: CGFloat, color _: PlatformColor) -> PlatformImage? {
+        asked.append([width, height])
+        return nil
     }
 }

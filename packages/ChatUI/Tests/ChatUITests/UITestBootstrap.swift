@@ -15,7 +15,6 @@ import PlatformServices
 import ColorPalette
 import ThemeSettings
 import TelegramTheme
-import ChatHistoryModel
 import ChatUI
 @testable import InputDataUI
 @testable import LockdownMode
@@ -135,7 +134,6 @@ enum UITestBootstrap {
         LoomController.onReady = { $0.ready.set(.single(true)) }
         LoomController.onKeyWindowChange = { $0.isKeyWindow.set(.single($1)) }
         ChatUIHooks.install(.placeholder)
-        ChatHistoryModelHooks.install(.placeholder)
         if InputDataUIHooks.current == nil {
             InputDataUIHooks.install(.init(mainWindow: { inputWindow }))
         }
@@ -144,16 +142,7 @@ enum UITestBootstrap {
         }
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { TestImages.icon($0) },
-            icons: { generateIcons(from: $0, bubbled: $1) },
-            setDefaultTheme: { _ in },
-            liteMode: { .standart },
-            darkAppearance: { theme }))
-        InstantPageRenderHooks.install(InstantPageRenderHooks(renderMath: { _, _, _, _, _ in
-            let size = CGSize(width: 20, height: 16)
-            var drawing = LoomPictureDrawing(size: size)
-            drawing.fill(drawing.bounds, .black)
-            return InstantPageMathRenderResult(image: LoomImage(drawing.image()!, size: size), size: size, width: size.width, ascent: 12, descent: 4)
-        }))
+            liteMode: { .standart }))
         let telegramTheme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
         telegramUpdateTheme(telegramTheme, window: nil, animated: false)
     }()

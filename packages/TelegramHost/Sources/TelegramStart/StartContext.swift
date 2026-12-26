@@ -17,6 +17,7 @@ final class StartShared: AppShared, SharedAccountContextProtocol {
     var appEncryptionValue: AppEncryptionParameters { folder.key }
     var showUpgrade: (Float, Bool) -> Void = { _, _ in }
     let systemProxy: SystemProxyFollower
+    var accountReady: () -> Void = {}
     private let deviceName = MetaDisposable()
     var callStatusBarMenuItems: (() -> [ContextMenuItem])? { didSet { Queue.mainQueue().async { [weak self] in self?.refreshTray() } } }
     private lazy var tray = StartTray(self)
@@ -56,13 +57,19 @@ final class StartContext: AppContext<StartShared>, AppAccountContext, LoomBacken
         return LoomAppDataAccountBackend(engine: engine, hooks: hooks)
     }()
 
-    init(_ account: Account, shared: StartShared, window: PlatformWindow, environment: LoomUIEnvironment, isExternal: Bool = false, initialData: AccountContextInitialData? = nil) {
+    init(_ account: Account, shared: StartShared, window: PlatformWindow, environment: LoomUIEnvironment, isExternal: Bool = false, restricted: Bool = false, initialData: AccountContextInitialData? = nil) {
         loomUI = environment
         super.init(engine: TelegramEngine(account: account), sharedContext: shared, window: window, isExternal: isExternal, initialData: initialData)
         observePremiumProducts(.single([]))
         guard !isExternal else { return }
-        Self.current = self
-        follow(in: window)
+        Self.current = restricted ? nil : self
+        follow(in: window, restricted: restricted)
+        guard !restricted else { return }
         subscriptions.add(showLimitedAccountNotices(self))
+    }
+
+    override func deferredStartup() {
+        super.deferredStartup()
+        sharedContext.accountReady()
     }
 }

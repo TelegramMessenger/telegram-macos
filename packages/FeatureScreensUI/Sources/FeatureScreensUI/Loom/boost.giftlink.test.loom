@@ -225,3 +225,8 @@ test "the screen builds its rows from the code, the account and the peers" {
     expectCall("navigate.peer", args: ["1"], count: 1)
     expectCall("ui.done", count: 2)
 }
+
+test "A gift link names a person by the number and never by nothing" {
+    expect(peerTitle(["deleted": true, "title": "", "phone": "+1555"]) == "+1555")
+    expect(peerTitle(["deleted": false, "title": ""]) == "")
+}

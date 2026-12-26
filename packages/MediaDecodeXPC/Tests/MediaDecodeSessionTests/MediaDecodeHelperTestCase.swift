@@ -19,6 +19,13 @@ final class ClipInput: MediaDecodeInputSource {
 }
 
 class MediaDecodeHelperTestCase: XCTestCase {
+    final class Screen: PlatformVideoSurface {
+        private let shown: (PlatformVideoFrame) -> Void
+        init(_ shown: @escaping (PlatformVideoFrame) -> Void) { self.shown = shown }
+        func show(_ frame: PlatformVideoFrame) { shown(frame) }
+        func clear() {}
+    }
+
     #if os(Windows)
     static let programs = try! IsolatedHelperFolder.make(Dictionary(uniqueKeysWithValues: [IsolatedHelper.mediaDecode, .mediaDecodeStandby].map { ($0.name, $0.name) }))
     #else

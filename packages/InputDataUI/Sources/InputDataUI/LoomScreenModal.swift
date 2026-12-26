@@ -116,13 +116,20 @@ open class LoomScreenModal: ModalPresentable {
     }
     open func escapeKeyAction() -> KeyHandlerResult {
         guard pendingPage != nil || !pages.isEmpty else { return screen.runKey("escape") ? .invoked : .rejected }
-        if pendingPage == nil, let page = pages.last, Self.morphs(page), page.handle("close") { return .invoked }
-        pop(animated: true)
+        if pendingPage == nil, let page = pages.last, Self.morphs(page) {
+            if page.asksBeforeLeaving(then: { [weak self, weak page] in if let page, self?.pages.last === page { _ = self?.escapeKeyAction() } }) { return .invoked }
+            if page.handle("close") { return .invoked }
+        }
+        if let page = pendingPage ?? pages.last { popLoomPage(page) }
         return .invoked
     }
     open func close(animationType: ModalAnimationCloseBehaviour = .common) {
         let page = chromeScreen
-        if !isDismissing, !page.isFinishing, page.handle("close") { return }
+        if !isDismissing, !page.isFinishing {
+            let edited = pages.last { $0.hasUnsavedInput } ?? screen
+            if edited.asksBeforeLeaving(then: { [weak self] in self?.close(animationType: animationType) }) { return }
+            if page.handle("close") { return }
+        }
         page.loomView?.runtime.cancelScheduledActions()
         modal?.close(animationType: animationType)
     }
@@ -132,7 +139,9 @@ open class LoomScreenModal: ModalPresentable {
         isDismissing = false
     }
     func popLoomPage(_ page: LoomScreenController) {
-        if (pendingPage ?? pages.last) === page { pop(animated: true) }
+        guard (pendingPage ?? pages.last) === page else { return }
+        if page.asksBeforeLeaving(then: { [weak self, weak page] in if let page { self?.popLoomPage(page) } }) { return }
+        pop(animated: true)
     }
     open func push(_ page: LoomScreenController, animated: Bool) {
         guard acceptsPages, page !== screen, pendingPage !== page, !pages.contains(where: { $0 === page }) else { return }
@@ -168,8 +177,6 @@ open class LoomScreenModal: ModalPresentable {
         }))
     }
     private func cancelPendingPage() {
-        settleResizeWork?.cancel()
-        settleResizeWork = nil
         guard let page = pendingPage else { return }
         pendingPage = nil
         pageReadiness?.dispose()
@@ -187,9 +194,10 @@ open class LoomScreenModal: ModalPresentable {
         outgoing.viewWillDisappear(animated)
         incoming.viewWillAppear(animated)
         let width = contentFrame.width
-        let pageView = page.view
+        let pageView = page.view, morphing = Self.morphs(page)
         pageView.frame = contentFrame
-        let content = previous.loomView ?? previous.view
+        let content = morphing ? previous.view : previous.loomView ?? previous.view
+        let origin = modal?.rootView.containerFrame.origin ?? .zero
         func finish() {
             withExtendedLifetime(page) {
                 pageView.removeFromSuperview()
@@ -197,8 +205,12 @@ open class LoomScreenModal: ModalPresentable {
                 page.didRemovedFromStack()
             }
         }
-        let morphing = Self.morphs(page)
-        let motion = [Value.double(Double(width)), .bool(morphing)]
+        if pushing ? (morphing || Self.morphs(previous)) : morphing { applyButtonState(force: true) }
+        lastContentHeight = incoming.listHeight
+        updateSize(animated, chrome: true)
+        incoming.view.frame = contentFrame
+        let settled = modal?.rootView.containerFrame.origin ?? origin
+        let motion = [Value.double(Double(width)), .bool(morphing), .double(Double(settled.x - origin.x)), .double(Double(settled.y - origin.y)), LoomDocumentModal.metrics["resize"] ?? .null, .double(Double(cornerRadius))]
         if morphing {
             if !animated {
                 content.alphaValue = pushing ? 0 : 1
@@ -217,10 +229,6 @@ open class LoomScreenModal: ModalPresentable {
                 LoomHostMotion.host.play(pushing ? "pagePush" : "pagePop", motion, [.play("page.incoming", on: (pushing ? pageView : content).layer), .play("page.outgoing", on: (pushing ? content : pageView).layer)], completion: pushing ? nil : finish)
             } else if !pushing { finish() }
         }
-        if pushing ? (morphing || Self.morphs(previous)) : morphing { applyButtonState(force: true) }
-        lastContentHeight = incoming.listHeight
-        updateSize(animated)
-        modal?.updateChrome(refreshTheme: true)
         if usesActivePageChrome {
             appliedHeader = nil
             appliedRight = nil
@@ -232,20 +240,9 @@ open class LoomScreenModal: ModalPresentable {
         if pushing { previous.viewDidDisappear(animated) }
         incoming.viewDidAppear(animated)
         if let responder = incoming.firstResponder() { _ = window?.makeFirstResponder(responder) }
-        scheduleSettleResize()
     }
     private var lastContentHeight: CGFloat = 0
     private var appliedScrollHeaderState: Bool?
-    private var settleResizeWork: DispatchWorkItem?
-    private func scheduleSettleResize() {
-        settleResizeWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            self?.settleResizeWork = nil
-            self?.updateSize(false)
-        }
-        settleResizeWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36, execute: work)
-    }
     private func applyScrollHeaderState(_ state: Bool, animated: Bool) {
         appliedScrollHeaderState = state
         modal?.setHeaderActive(state, animated: animated)
@@ -332,7 +329,6 @@ open class LoomScreenModal: ModalPresentable {
     deinit {
         untrackAppearance()
         onDeinit?()
-        settleResizeWork?.cancel()
         appearanceDisposable.dispose()
         pageReadiness?.dispose()
     }
@@ -370,11 +366,8 @@ open class LoomScreenModal: ModalPresentable {
     public func modalFirstResponder() -> LoomFocusTarget? { firstResponder() }
     public func modalLayout(_ frame: NSRect, duration: Double?, curve: String) {
         guard frame != contentFrame else { return }
-        let resized = frame.size != contentFrame.size
         contentFrame = frame
-        screen.view.frame = frame
-        guard resized else { return }
-        pages.forEach { $0.view.frame = frame }
+        (Self.morphs(currentPage) ? [currentPage] : [screen] + pages).forEach { $0.view.frame = frame }
         pendingPage?.view.frame = frame.offsetBy(dx: frame.width, dy: 0)
     }
     open var contentBelowBackground: Bool { false }
@@ -561,6 +554,7 @@ open class LoomScreenModal: ModalPresentable {
     }
     open var modalHeader: (left: ModalHeaderData?, center: ModalHeaderData?, right: ModalHeaderData?)? {
         if let page = pages.last {
+            if page.leftModalHeader == nil, case .bool(false)? = page.meta["header"] { return nil }
             appliedPageSubtitle = subtitle(of: page, meta: page.meta)
             let center = usesActivePageChrome ? ModalHeaderData(title: currentTitle, subtitle: currentSubtitle, badge: currentBadge) : ModalHeaderData(title: page.defaultBarTitle, subtitle: appliedPageSubtitle)
             return (page.leftModalHeader, center, page.doneModalHeader ?? (usesActivePageChrome || page.meta["rightButton"] != nil ? rightHeader(for: page) : nil))
@@ -704,7 +698,7 @@ open class LoomScreenModal: ModalPresentable {
         screen._frameRect.size.width = width
         return true
     }
-    open var responderPriority: HandlerPriority { meta["priority"]?.asString == "supreme" ? .supreme : .modal }
+    open var responderPriority: HandlerPriority { meta["priority"]?.asString == "supreme" || modal?.isOverlay == true ? .supreme : .modal }
     open var shouldCloseAllTheSameModals: Bool { false }
     open var containerBackground: PlatformColor {
         guard let color = modalColor(stateChrome.background ?? chromeMeta["modalBackground"]).map { PlatformColor($0) }, color.alphaComponent > 0 else { return .clear }
@@ -748,9 +742,10 @@ open class LoomScreenModal: ModalPresentable {
         lastContentHeight = currentPage.listHeight
         modal?.resize(to: NSMakeSize(contentWidth(available: size.width), contentHeight(available: size.height)), animated: false)
     }
-    open func updateSize(_ animated: Bool) {
-        guard !isFixedSize, let contentSize = modal?.window.contentHost?.frame.size else { return }
-        modal?.resize(to: NSMakeSize(contentWidth(available: contentSize.width), contentHeight(available: contentSize.height)), animated: animated)
+    open func updateSize(_ animated: Bool) { updateSize(animated, chrome: false) }
+    private func updateSize(_ animated: Bool, chrome: Bool) {
+        let size = isFixedSize ? nil : (modal?.window.contentHost?.frame.size).map { NSMakeSize(contentWidth(available: $0.width), contentHeight(available: $0.height)) }
+        if chrome { modal?.updateChrome(refreshTheme: true, size: size, animated: animated) } else if let size { modal?.resize(to: size, animated: animated) }
     }
     private func contentWidth(available: CGFloat) -> CGFloat {
         let inset = CGFloat(meta["horizontalInset"]?.asDouble ?? 0)

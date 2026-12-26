@@ -7,7 +7,8 @@ test "changing one permission preserves the rest" {
 
 test "the creator cannot be dismissed" {
     scenario("creator")
-    handle("dismissConfirmed")
+    handle("open", args: ["dismiss"])
+    expectCall("ui.ask", count: 0)
     handle("primary")
     expectCall("peers.setCommunityAdmin", count: 0)
     expectCall("ui.done", count: 1)
@@ -23,4 +24,16 @@ test "admin failures are localized in the document" {
     expect(adminError("channelLimit") == "Invite.ChannelsTooMuch")
     expect(adminError("kicked") == "Channel.AddAdminKickedError")
     expect(adminError("failed") == "Channel.Admins.AddAdminError")
+}
+
+test "a community admin waits for the answer" {
+    handle("open", args: ["dismiss"])
+    expectCall("ui.ask", count: 1)
+    expectCall("peers.setCommunityAdmin", count: 0)
+}
+
+test "a community admin goes after a yes" {
+    scenario("confirmed")
+    handle("open", args: ["dismiss"])
+    expectCall("peers.setCommunityAdmin", args: ["42", "7", nil], count: 1)
 }

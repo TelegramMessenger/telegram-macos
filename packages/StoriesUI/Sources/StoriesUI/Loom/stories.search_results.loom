@@ -10,13 +10,14 @@ meta ready = "results"
 meta rightButton = "share"
 meta subtitleState = "subtitle"
 
+import "./stories.shared.loom"
 import app
-import format
 import navigate
 import stories
 import storySearch
 import ui
 import dates from "telegram:dates"
+import timer from "telegram:timer"
 
 state coordinate = nil
 state venue = nil
@@ -50,17 +51,13 @@ on openMaps() {
     }
 }
 
-func privacyImage(base) = ["", "theme:Icon_PeerStory_Contacts:white", "theme:Icon_PeerStory_CloseFriends:white", "theme:Icon_PeerStory_SomeUsers:white"][base]
+func privacyImage(base) = storyTilePrivacyIcon(["", "contacts", "closeFriends", "nobody"][base])
 
-func storySpokenDuration(story) = story.duration != nil && story.duration >= 1 ? formatDuration(floor(story.duration), "full") ?? "" : ""
+func storySpokenDuration(story) = spokenStoryDuration(story.duration) ?? ""
 
 func storyViewsCaption(views) = views >= 1000 ? formatCompactNumber(views) : str(views)
 
-func storyDetails(story) {
-    let views = story.views == nil ? "" : l10n("Story.MyInput.Views_other", story.views)
-    let spoken = storySpokenDuration(story)
-    return spoken == "" ? views : (views == "" ? spoken : spoken + ", " + views)
-}
+func storyDetails(story) = storySpokenValue(story.duration, story.views)
 
 component StoryTile(story) {
     ZStack(alignment: .topLeading) {
@@ -89,7 +86,7 @@ component StoryTile(story) {
             }
 
             if story.duration != nil {
-                MediaDuration(text: padStart(format.duration(story.duration), 5, "0"), live: story.streamable, kind: "search").margin(trailing: 5, bottom: 5).alignSelf(.bottomTrailing).id("duration." + story.id)
+                MediaDuration(text: timer.clock(story.duration), live: story.streamable, kind: "search").margin(trailing: 5, bottom: 5).alignSelf(.bottomTrailing).id("duration." + story.id)
             } else if story.livePhoto {
                 Icon("icon.storySearchLivePhoto").margin(trailing: 5, bottom: 5).alignSelf(.bottomTrailing)
             }

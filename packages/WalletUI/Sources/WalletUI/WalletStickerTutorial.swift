@@ -43,7 +43,7 @@ final class WalletStickerTutorial {
     }
 
     var seen: Bool {
-        return shown || UserDefaults.standard.bool(forKey: noticeKey)
+        return shown || UserDefaults.settings.bool(forKey: noticeKey)
     }
 
     func start(card: WalletCardSession, grid: WalletCollectablesGrid, gift: WalletContext.Collectible, spot: WalletCardSession.StickerSpot, canStart: @escaping () -> Bool) {
@@ -61,7 +61,7 @@ final class WalletStickerTutorial {
         }
         let gift = offer.gift
         shown = true
-        UserDefaults.standard.set(true, forKey: noticeKey)
+        UserDefaults.settings.set(true, forKey: noticeKey)
         self.card = card
         self.grid = grid
         let size = card.surfaceSize

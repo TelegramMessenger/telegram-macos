@@ -87,7 +87,7 @@ component RecipientPill(peer, selectable) {
             HStack(spacing: 0) {
                 Icon(name: "theme:Icon_Affiliate_Expand:accent")
                 Spacer()
-            }.frame(width: 16, height: 26).padding(leading: 4).pixelCenter("round")
+            }.padding(leading: 4).frame(width: 16, height: 26).pixelCenter("round")
         }
         Spacer().frame(width: 10)
     }

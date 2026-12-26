@@ -1,16 +1,6 @@
 import Postbox
 import TelegramCore
 
-struct InstantPageExternalMediaResourceId {
-    let url: String
-
-    var uniqueId: String {
-        return "instantpage-media-\(persistentHash32(self.url))"
-    }
-}
-
-
-
 public class InstantPageExternalMediaResource: TelegramMediaResource {
     public let url: String
 
@@ -31,7 +21,7 @@ public class InstantPageExternalMediaResource: TelegramMediaResource {
     }
 
     public var id: MediaResourceId {
-        return MediaResourceId(InstantPageExternalMediaResourceId(url: self.url).uniqueId)
+        return .init("instantpage-media-\(persistentHash32(url))")
     }
 
     public func isEqual(to: MediaResource) -> Bool {

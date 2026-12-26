@@ -10,7 +10,6 @@ meta chrome = true
 meta structuralAnimation = 0
 
 state update = ["status": "unavailable"] from app.update()
-state inks = [] from theme.components(["accent", "green", "red"])
 state compact = false
 state parentWidth = 400
 state wasInstalling = false
@@ -26,7 +25,7 @@ state age = 0 from time.tick(86400000, 2, run, visible && !critical && update.st
 state shakes = 0 from time.tick(3600000, 0, run, visible && !compact)
 
 on change(slot) {
-    if slot == "update" || slot == "inks" {
+    if slot == "update" {
         let presentation = updatePresentation()
         if presentation != lastUpdatePresentation {
             lastUpdatePresentation = presentation
@@ -66,17 +65,11 @@ func tint() {
     return critical || age >= 2 ? "red" : age == 1 ? "green" : "accent"
 }
 
-func lightness(rgb) = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
-
-func foregroundFor(rgb) = rgb == nil ? nil : lightness(rgb) > 0.8 ? "#000000" : "#ffffff"
-
-func foreground() = foregroundFor(critical || age >= 2 ? inks[2] : age == 1 ? inks[1] : inks[0])
-
 func titleFont() = ["size": 14, "weight": "medium"]
 
 func titleSize() = text.measure(l10n("Update.UpdateTelegram"), titleFont(), 280, 1)
 
-func titleSpans() = [["text": l10n("Update.UpdateTelegram"), "size": 14, "weight": "medium", "color": foreground()]]
+func titleSpans() = [["text": l10n("Update.UpdateTelegram"), "size": 14, "weight": "medium", "color": tint() + "Text"]]
 
 func installing() = update.status == "installing"
 
@@ -92,7 +85,7 @@ func screenWidth() = docked() ? max(400, parentWidth) : 400
 
 func barFrame() = ["width": capsuleWidth(), "height": barHeight(), "gap": docked() ? 0 : 12, "screen": screenWidth()]
 
-func updatePresentation() = [update.status, update.critical, update.store, expandedWidth(), map(inks, c => foregroundFor(c))]
+func updatePresentation() = [update.status, update.critical, update.store, expandedWidth()]
 
 func capsuleLeft() = round((parentWidth - capsuleWidth()) / 2) - floor((parentWidth - screenWidth()) / 2)
 
@@ -102,12 +95,12 @@ if visible {
             ZStack {
                 VStack(spacing: 0) {
                     if installing() {
-                        BusyIndicator(variant: .tinted, ink: foreground()).frame(width: 24, height: 24).id("progress")
+                        BusyIndicator(variant: .tinted, ink: tint() + "Text").frame(width: 24, height: 24).id("progress")
                     } else if compact && !docked() {
-                        Picture(name: foreground() == "#000000" ? "icon.appUpdate.black" : "icon.appUpdate.white").id("icon")
+                        Picture(name: "theme:Icon_AppUpdate:" + tint() + "Text").id("icon")
                     } else if docked() {
-                        UpdateBarLabel(title: compact || parentWidth < 260 ? "" : l10n("Update.UpdateTelegram"), ink: foreground(),
-                                       icon: foreground() == "#000000" ? "icon.appUpdate.black" : "icon.appUpdate.white")
+                        UpdateBarLabel(title: compact || parentWidth < 260 ? "" : l10n("Update.UpdateTelegram"), ink: tint() + "Text",
+                                       icon: "theme:Icon_AppUpdate:" + tint() + "Text")
                             .accessibilityRole("none").id("title")
                     } else {
                         MeasuredText(spans: titleSpans(), smooth: smoothText)

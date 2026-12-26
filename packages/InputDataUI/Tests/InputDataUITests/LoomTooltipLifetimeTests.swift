@@ -2,6 +2,7 @@ import ColorPalette
 import LoomCore
 import LoomUI
 import TelegramTheme
+import TelegramUtils
 import XCTest
 @testable import InputDataUI
 
@@ -65,6 +66,35 @@ final class LoomTooltipLifetimeTests: XCTestCase {
         XCTAssertEqual(tooltips.count, 1)
         let tip = tooltips[0].frame, anchor = anchors[0].frame
         XCTAssertTrue(window.contentView?.isFlipped == true ? tip.maxY <= anchor.minY : tip.minY >= anchor.maxY, "\(tip) is not above \(anchor)")
+        anchors[0].removeFromSuperview()
+        waitForDismissal()
+    }
+
+    private var shownText: String? { (tooltips.first as? LoomView)?.runtime.value(of: "text")?.asString }
+
+    func testSlowModeSaysHowLongToWaitAndCountsDown() {
+        let anchor = InteractionContentAnchor.Region(view: anchors[0], rect: anchors[0].bounds)
+        showSlowModeTimeoutTooltip(SlowMode(timeout: 0), at: anchor)
+        XCTAssertEqual(tooltips.count, 0)
+        showSlowModeTimeoutTooltip(SlowMode(validUntil: Int32(Date().timeIntervalSince1970) + 65, timeout: 65), at: anchor)
+        XCTAssertEqual(tooltips.count, 1)
+        XCTAssertEqual(shownText, slowModeTooltipText(65))
+        let later = (60 ... 64).map { slowModeTooltipText($0) }, deadline = Date().addingTimeInterval(5)
+        while !later.contains(shownText ?? "") && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertTrue(later.contains(shownText ?? ""), shownText ?? "no tooltip")
+    }
+
+    func testSlowModeSaysThatAMessageIsStillBeingSent() {
+        let detached = anchors[1]
+        detached.removeFromSuperview()
+        let waiting = SlowMode(validUntil: Int32(Date().timeIntervalSince1970) + 65, timeout: 65)
+        showSlowModeTimeoutTooltip(waiting, at: .init(view: detached, rect: detached.bounds))
+        XCTAssertTrue(tooltips.isEmpty)
+        showSlowModeTimeoutTooltip(waiting, at: .init(view: anchors[0], rect: anchors[0].bounds))
+        showSlowModeTimeoutTooltip(SlowMode(sendingIds: [.init(peerId: .init(0), namespace: 0, id: 1)]), at: .init(view: anchors[0], rect: anchors[0].bounds))
+        XCTAssertEqual(shownText, SlowMode(sendingIds: [.init(peerId: .init(0), namespace: 0, id: 1)]).errorText)
+        XCTAssertNotNil(shownText)
+        XCTAssertEqual(tooltips.count, 1)
         anchors[0].removeFromSuperview()
         waitForDismissal()
     }

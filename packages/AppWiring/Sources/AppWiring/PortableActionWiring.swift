@@ -1,12 +1,15 @@
 import AppAnalytics
+import ChatHistoryModel
 import InputDataUI
 import LoomUI
 import PlatformServices
 import Postbox
 import StarsUI
+import StoriesUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramTheme
 import TelegramUtils
 import WebAppUI
 
@@ -47,6 +50,11 @@ public extension AppHooks {
     internal static func installPortableActions() {
         AppActions.register(.notificationAuthorizationStatus) { context, _ in recurrentNotificationAuthorizationStatus(context) }
         AppActions.register(.browserOpenInvoice) { presentBrowserInvoice(context: $0, invoice: $1.0, slug: $1.1, window: $1.2, analyticsContext: $1.3, completion: $1.4) }
+        AppActions.register(.browserUploadStory) { context, input in
+            _ = (Sender.generateMedia(for: .init(path: input.0), account: context.account, isSecretRelated: false, isUniquelyReferencedTemporaryFile: false) |> deliverOnMainQueue).startStandalone(next: { media, _ in
+                LoomScreens.present("stories.privacy", context: context, state: ["caption": .string(input.2 ?? "")], native: ["post": StoryPostMedia(context: context, presentation: theme, reason: .upload(media, .init(input.1)))], window: input.3)
+            })
+        }
         AppActions.register(.settingsDownloadAndApplyCloudTheme) { AppTheme.downloadAndApplyCloudTheme(context: $0, theme: $1.0, palette: $1.1, install: $1.2) }
     }
 }

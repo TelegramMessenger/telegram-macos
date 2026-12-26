@@ -1,4 +1,5 @@
 import ui
+import timer from "telegram:timer"
 
 func fieldButtonVisibility(v) {
     let idle = v.empty && !v.editing
@@ -46,20 +47,7 @@ func fieldButtonRect(x, y, height) = [x, y + (40 - height) / 2, 40, height]
 func fieldButtonHold(id, s) = id == "shortcuts" || (id == "secretTimer" && s.timerMenu) ? "menu"
     : id == "keyboard" || id == "gift" || id == "suggestPost" ? "activateOnRelease" : "suppressTap"
 func fieldButtonPress(id) = id == "shortcuts" || id == "mute" || id == "gift" || id == "suggestPost" ? 1.03 : 1
-func fieldButtonTimerLabel(ttl) = ttl < 60 ? l10n("Timer.Seconds_other", ttl)
-    : ttl < 3600 ? l10n("Timer.Minutes_other", floor(ttl / 60))
-    : ttl < 86400 ? l10n("Timer.Hours_other", floor(ttl / 3600))
-    : ttl < 604800 ? l10n("Timer.Days_other", floor(ttl / 86400))
-    : ttl < 2419200 ? l10n("Timer.Weeks_other", floor(ttl / 604800))
-    : ttl < 31104000 ? l10n("Timer.Months_other", floor(ttl / 2419200))
-    : l10n("Timer.Years_other", max(1, floor(ttl / 31536000)))
-func fieldButtonTimerIcon(ttl) = ttl == nil ? nil
-    : ttl < 60 ? l10n("MessageTimer.ShortSeconds", "\(max(1, ttl))")
-    : ttl < 3600 ? l10n("MessageTimer.ShortMinutes", "\(max(1, floor(ttl / 60)))")
-    : ttl < 86400 ? l10n("MessageTimer.ShortHours", "\(max(1, floor(ttl / 3600)))")
-    : ttl <= 604800 ? l10n("MessageTimer.ShortDays", "\(max(1, floor(ttl / 86400)))")
-    : ttl < 2419200 ? l10n("MessageTimer.ShortWeeks", "\(floor(ttl / 604800))")
-    : l10n("MessageTimer.ShortMonths", "\(floor(ttl / (ttl < 31104000 ? 2419200 : 2592000)))")
+func fieldButtonTimerIcon(ttl) = ttl == nil ? nil : timer.shortPeriod(ttl)
 func fieldButtonLabel(id, s) = id == "entertainments" ? (s.emoji ? l10n("VoiceOver.Common.Emoji") : l10n("VoiceOver.Stickers"))
     : id == "shortcuts" ? l10n("Chat.InputActionsView.Shortcuts")
     : id == "keyboard" ? l10n("VoiceOver.BotKeyboard")
@@ -67,7 +55,7 @@ func fieldButtonLabel(id, s) = id == "entertainments" ? (s.emoji ? l10n("VoiceOv
     : id == "gift" ? l10n("VoiceOver.Common.Gift")
     : id == "suggestPost" ? l10n("VoiceOver.SuggestPost")
     : id == "scheduled" ? l10n("VoiceOver.ScheduledMessages")
-    : id == "secretTimer" ? (s.timerDuration == nil ? l10n("VoiceOver.SelfDestructTimerOff") : l10n("VoiceOver.SelfDestructTimerOn", fieldButtonTimerLabel(s.timerDuration)))
+    : id == "secretTimer" ? (s.timerDuration == nil ? l10n("VoiceOver.SelfDestructTimerOff") : l10n("VoiceOver.SelfDestructTimerOn", timer.timerPeriod(s.timerDuration)))
     : ""
 func fieldButtonHelp(id, s) = id == "shortcuts" ? (s.shortcuts ? l10n("Chat.InputActionsView.HideShortcuts") : l10n("Chat.InputActionsView.ShowShortcuts")) : ""
 func fieldButtonIcon(id, s) = id == "entertainments" ? (s.emoji ? "icon.chatEntertainment" : "icon.chatEntertainmentSticker")
@@ -100,11 +88,9 @@ func fieldButtonData(id, frame, shown, s) {
 
 func fieldButtonTimerOptions(v) {
     let off = v.canSetTimer && v.hasTimer ? [["title": l10n("SecretTimer.Off"), "seconds": nil]] : []
-    let seconds = map(range(30), x => ["title": l10n("Timer.Seconds_other", x + 1), "seconds": x + 1])
-    let minutes = map([1, 2, 3, 4, 5, 10, 15, 30], x => ["title": l10n("Timer.Minutes_other", x), "seconds": x * 60])
-    let hours = map([1, 2, 3, 5, 8, 12, 24], x => ["title": l10n("Timer.Hours_other", x), "seconds": x * 3600])
-    let days = map([1, 2, 3, 4, 5, 6], x => ["title": l10n("Timer.Days_other", x), "seconds": x * 86400])
-    return v.secretChat ? off + seconds + minutes + hours + days + [["title": l10n("Timer.Weeks_other", 1), "seconds": 604800]] : off
+    let periods = map(range(30), x => x + 1) + [60, 120, 180, 240, 300, 600, 900, 1800, 3600, 7200, 10800, 18000, 28800, 43200]
+        + map(range(7), x => (x + 1) * 86400)
+    return v.secretChat ? off + map(periods, seconds => ["title": timer.periodTitle(seconds), "seconds": seconds]) : off
 }
 
 func fieldButtonRoute(id, fromPress, v) {

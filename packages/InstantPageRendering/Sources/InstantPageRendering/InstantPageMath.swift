@@ -1,5 +1,10 @@
 import InstantPageCore; import LoomCore; import Colors; import Foundation; import LoomUI
+import PlatformServices
 import Postbox
+import SwiftMath
+#if canImport(MacPixels)
+import MacPixels
+#endif
 
 protocol InstantPageStoredFormula: Media, InstantPageFormula {
     func attachment(fontSize: CGFloat, textColor: PlatformColor) -> InstantPageMathAttachment?
@@ -45,10 +50,10 @@ public func instantPageMathImageForAuthoring(latex: String, fontSize: CGFloat, c
 }
 
 private func makeInstantPageMathAttachment(latex: String, fontSize: CGFloat, textColor: PlatformColor, mode: InstantPageMathMode, authoring: Bool) -> InstantPageMathAttachment? {
-    let multiplier: CGFloat = 1.12
-    let effectiveFontSize = fontSize * multiplier
-    guard let rendered = InstantPageRenderHooks.shared.renderMath(latex, effectiveFontSize, textColor, mode, authoring) else {
-        return nil
-    }
-    return InstantPageMathAttachment(rendered: rendered)
+    let mode: MTMathUILabelMode = mode == .inline ? .text : .display, fontSize = fontSize * 1.12
+    let formula = authoring ? MTMathRenderer.renderForAuthoring(latex: latex, fontSize: fontSize, mode: mode)
+        : MTMathRenderer.render(latex: latex, fontSize: fontSize, mode: mode)
+    guard let formula, let pixels = formula.drawing.raster(scale: System.backingScale, color: textColor.sRGB)?.cgImage else { return nil }
+    return InstantPageMathAttachment(rendered: InstantPageMathRenderResult(image: LoomImage(pixels, size: formula.size), size: formula.size, width: formula.width,
+                                                                           ascent: formula.ascent, descent: formula.descent))
 }

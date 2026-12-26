@@ -1,5 +1,6 @@
 #if DEBUG
 import AIAssistantUI
+import AppWiring
 import AssistantStudio
 import AssistantStudioEditor
 import Cocoa

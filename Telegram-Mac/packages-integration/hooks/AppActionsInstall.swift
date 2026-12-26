@@ -31,7 +31,6 @@ import WebAppUI
 import LockdownDialogs
 import AvatarEditorUI
 import WalletUI
-import HTMLBubbles
 import TelegramTheme
 import TelegramUtils
 import ChatHistoryModel
@@ -75,13 +74,8 @@ func refreshedWalletBalance(_ wallet: WalletContext) -> Signal<Int64?, NoError> 
 
 func installLoomScreens() {
     let screens: [() -> Void] = [
-        ChatLoomScreens.register, CommunityLoomScreens.register,
-        {
-            var aiWidgetHooks = AIAssistantWidgetHooks()
-            aiWidgetHooks.renderHTMLWidgetSnapshot = HTMLWidgetSnapshot.render
-            AIAssistantWidgetHooks.install(aiWidgetHooks)
-        },
-        InstantPageInlineViews.install, StoriesLoomScreens.register, WebAppLoomScreens.register, WalletLoomScreens.register,
+        ChatLoomScreens.register,
+        InstantPageInlineViews.install, WebAppLoomScreens.register, WalletLoomScreens.register,
     ]
     screens.forEach { $0() }
 }
@@ -120,24 +114,21 @@ func installAppActions() {
     }
     sweepExportStaging()
     installWalletAppActions()
-    installCallsAppActions()
     installPeerInfoAppActions()
     installSettingsAppActions()
-    installCallsCoreAppActions()
-    installBrowserAppActions()
     installStarsAppActions()
     installChatListAppActions()
 }
 
 private func installChatListAppActions() {
-    AppActions.register(.chatListCrashReportCard) { context, _ in makeChatListCrashReportCard(context) }
+    AppHooks.installCrashReportCard(channel: crashReportSource, others: [crashedDictator()])
 }
 
 private func installStarsAppActions() {
     registerForAccount(.starsGiftTransferBlockchainOption, whenUnavailable: nil) { makeGiftTransferBlockchainOption(context: $0, window: $1.0, gift: $1.1, reference: $1.2, profileGiftsContext: $1.3, analyticsContext: $1.4) }
     if #available(macOS 10.15, *) {
         registerForAccount(.starsCanManageOnchainGift, whenUnavailable: false) { WalletUI.canManageOnchainGift(peerId: $0.peerId, gift: $1, walletAddress: giftWalletAddress($0)) }
-        registerForAccount(.starsCanMakeOnchainGiftOffer, whenUnavailable: false) { WalletUI.canMakeStarGiftOnchainOffer(context: $0, gift: $1, hooks: walletOnchainGiftHooks) }
+        registerForAccount(.starsCanMakeOnchainGiftOffer, whenUnavailable: false) { WalletUI.canMakeStarGiftOnchainOffer(context: $0, gift: $1) }
         registerForAccount(.starsOpenMarketplaceWallet) { context, window in
             if context.walletContext != nil {
                 WalletUI.showWallet(context: context, walletContext: context.walletContext, for: window)
@@ -145,39 +136,18 @@ private func installStarsAppActions() {
                 context.showStars(currency: .ton, in: window)
             }
         }
-        registerForAccount(.starsDepositForOnchainGiftOffer) { WalletUI.depositForOnchainGiftOffer(context: $0, window: $1.0, required: $1.1, hooks: walletOnchainGiftHooks) }
+        registerForAccount(.starsDepositForOnchainGiftOffer) { WalletUI.depositForOnchainGiftOffer(context: $0, window: $1.0, required: $1.1) }
         AppActions.register(.starsSendOnchainGiftOffer) { context, input in
             guard let context = context as? AccountContext else { input.4?.finishPreparation(); return }
-            let form = input.4.map { WalletGiftOfferFundingForm(close: $0.close, reopen: $0.reopen, isCurrent: $0.isCurrent, finishPreparation: $0.finishPreparation) }
-            WalletUI.sendStarGiftOnchainOffer(context: context, window: input.0, gift: input.1, amount: input.2, duration: input.3, fundingForm: form, hooks: walletOnchainGiftHooks)
+            WalletUI.sendStarGiftOnchainOffer(context: context, window: input.0, gift: input.1, amount: input.2, duration: input.3, fundingForm: input.4)
         }
-        registerForAccount(.starsBuyCraftGift) { WalletUI.buyCraftGift(context: $0, window: $1.0, gift: $1.1, hooks: walletOnchainGiftHooks, ready: $1.2) }
-        registerForAccount(.starsPerformOnchainGiftAction) { WalletUI.performOnchainGiftWalletAction(context: $0, window: $1.0, gift: $1.1, action: $1.2, hooks: walletOnchainGiftHooks, submitted: $1.3, failed: $1.4) }
+        registerForAccount(.starsBuyCraftGift) { WalletUI.buyCraftGift(context: $0, window: $1.0, gift: $1.1, ready: $1.2) }
+        registerForAccount(.starsPerformOnchainGiftAction) { WalletUI.performOnchainGiftWalletAction(context: $0, window: $1.0, gift: $1.1, action: $1.2, submitted: $1.3, failed: $1.4) }
         registerForAccount(.starsGiftMoveToGiftsAction, whenUnavailable: nil) { context, input in
             guard case let .address(address) = input.1.owner, let walletContext = context.walletContext, WalletContext.isSelfTransfer(recipient: address, walletAddress: giftWalletAddress(context)) else { return nil }
             let gift = input.1
             return { WalletUI.walletMoveCollectibleToGifts(context: context, walletContext: walletContext, collectible: nil, slug: gift.slug, name: "\(gift.title) #\(gift.number)", window: input.0) }
         }
-    }
-}
-
-private func installBrowserAppActions() {
-    registerForAccount(.browserUploadStory) { context, input in
-        let (source, botPeer, text, window) = input
-        _ = (Sender.generateMedia(for: .init(path: source), account: context.account, isSecretRelated: false, isUniquelyReferencedTemporaryFile: false) |> deliverOnMainQueue).startStandalone(next: { media, _ in
-            LoomScreens.present("stories.privacy", context: context, state: ["caption": .string(text ?? "")], native: ["post": StoryPostMedia(context: context, presentation: theme, reason: .upload(media, .init(botPeer)))], window: window)
-        })
-    }
-}
-
-private func installCallsCoreAppActions() {
-    AppActions.register(.callsCorePresentUpgradedConferenceCall) { accountContext, input in
-        guard let sharedContext = input.0 as? SharedAccountContext, let accountContext = accountContext as? AccountContext, let window = input.2 as? CallWindow else { return }
-        let callContext = GroupCallContext(call: input.1, peerMemberContextsManager: accountContext.peerChannelMemberCategoriesContextsManager, window: window)
-        sharedContext.dropCrossCall()
-        sharedContext.peerCall?.contextObject = nil
-        sharedContext.peerCall?.onCompletion?()
-        applyGroupCallResult(sharedContext, callContext)
     }
 }
 
@@ -210,49 +180,12 @@ private func installPeerInfoAppActions() {
     }
 }
 
-private func installCallsAppActions() {
-    func joinConference(_ context: any AccountContextProtocol, _ input: (GroupCallInfo, InternalGroupCallReference)) -> Signal<ConferenceCallJoinResult, NoError> {
-        requestOrJoinConferenceCall(context: context.concrete, initialInfo: input.0, reference: input.1) |> map { result in
-            switch result {
-            case let .success(callContext): return .success(callContext)
-            case .fail: return .fail
-            case let .samePeer(callContext): return .samePeer(callContext)
-            }
-        }
-    }
-    AppActions.register(.callsRequestOrJoinConferenceCall, joinConference)
-}
-
-let walletOnchainGiftHooks = WalletOnchainGiftHooks(
-    offerCard: { message in
-        guard let card = StarGiftOnchainOfferCard(message: message) else { return nil }
-        return WalletGiftOfferCard(offer: card.offer, messageId: card.messageId, allows: { decision, timestamp in
-            switch decision {
-            case .accept: return card.allows(.accept, at: timestamp)
-            case .decline: return card.allows(.decline, at: timestamp)
-            case .cancel: return card.allows(.cancel, at: timestamp)
-            }
-        })
-    },
-    offerRequestErrorMessage: { error in
-        switch StarGiftOnchainOfferRequestFailure(code: Int(error.code), description: error.description) {
-        case .walletSetup: return nil
-        case let .message(text): return text
-        }
-    },
-    withdrawalPasswordError: tonWalletWithdrawalPasswordError,
-    platformFee: starGiftOnchainPlatformFee(_:basisPoints:),
-    reviewHeader: { gift, context, close in
-        let region = TransferUniqueGiftHeader.region(gift: gift, context: context, transferType: .onchainConfirmation(""), close: close)
-        return WalletGiftReviewHeaderRegion(state: region.state, images: region.images, layers: region.layers, onEvent: region.onEvent)
-    }
-)
-
 private func installWalletAppActions() {
     if #available(macOS 10.15, *) {
         WalletUIHooks.install(.init(submit: LoomAppDataAccountBackend.submitTransfer,
             walletContext: { ($0 as? AccountContext)?.walletContext },
             restrictsTrading: { StarsHooks.shared.restrictGiftResaleToStars },
+            giftReviewHeader: { TransferUniqueGiftHeader.region(gift: $0, context: $1, transferType: .onchainConfirmation(""), close: $2) },
             onrampNavigation: { context, url in
                 guard let context = context as? AccountContext else { return nil }
                 let link = inApp(for: url.nsstring, context: context, openInfo: { peerId, _, messageId, initialAction in

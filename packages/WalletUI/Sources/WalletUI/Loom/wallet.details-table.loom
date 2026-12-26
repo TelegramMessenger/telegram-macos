@@ -1,4 +1,5 @@
 import text
+import "./wallet.address.loom"
 
 let walletDetailsCodeFont = ["size": 13, "monospaced": true, "weight": "medium"]
 
@@ -7,16 +8,14 @@ func walletDetailsShapingWidth(width) = max(width, 0.000001)
 func walletDetailsPixelFloor(value, scale) = floor(value * scale) / scale
 func walletDetailsHasAlphanumeric(value) = regexMatches(value, "[^ -/:-@\\[-`{-~\\s‐-⁯　-〿！-／：-＠［-｀｛-･]") == true
 func walletDetailsCapitalized(value) = upper(substring(value, 0, 1)) + substring(value, 1)
-
-func walletDetailsGroups(address) = map(range(floor((count(address) + 3) / 4)), index => substring(address, index * 4, min(count(address), index * 4 + 4)))
-
-func walletDetailsGrid(address) {
-    let groups = walletDetailsGroups(address)
-    let spans = reduce(groups, [], (spans, group, position) => spans
-        + (position == 0 ? [] : [["text": position % 4 == 0 ? "\n" : " "]])
-        + [(floor(position / 4) + position % 4) % 2 == 0 ? ["text": group] : ["text": group, "color": "secondary"]])
-    return ["text": join(map(spans, span => span.text), ""), "spans": spans]
+func walletDetailsColumn(labels) = min(160, reduce(labels, 0, (widest, label) => max(widest, label[0])) + 24)
+func walletDetailsBadge(badge, width) {
+    let size = badge == nil ? [0, 0] : text.measure(badge, 11, walletDetailsShapingWidth(width), 1)
+    return badge == nil ? [0, 0] : [size[0] + 10, size[1] + 4]
 }
+func walletDetailsActionWidth(action, width) = action == nil ? 0 : max(text.measure(action, 11, walletDetailsShapingWidth(width), 1)[0] + 12, 18)
+
+func walletDetailsGrid(address) = ["text": walletAddressLines(address, 4), "spans": walletAddressSpans(address, 4, nil, "secondary", [:])]
 
 func walletDetailsRow(r, label, column, width, vertical, scale) {
     let isAddress = r.address ? true : false
@@ -27,12 +26,9 @@ func walletDetailsRow(r, label, column, width, vertical, scale) {
     let secondary = walletDetailsText(r.secondary)
     let loading = r.loading ? true : false
     let start = width - column - 24 - (icon == nil ? 0 : 21)
-    let badgeLabel = badge == nil ? [0, 0] : text.measure(badge, 11, walletDetailsShapingWidth(start), 1)
-    let badgeWidth = badge == nil ? 0 : badgeLabel[0] + 10
-    let badgeHeight = badge == nil ? 0 : badgeLabel[1] + 4
-    let afterBadge = badge == nil ? start : start - badgeWidth - 6
-    let actionLabel = action == nil ? [0, 0] : text.measure(action, 11, walletDetailsShapingWidth(afterBadge), 1)
-    let actionWidth = action == nil ? 0 : max(actionLabel[0] + 12, 18)
+    let badgeSize = walletDetailsBadge(badge, start)
+    let afterBadge = badge == nil ? start : start - badgeSize[0] - 6
+    let actionWidth = walletDetailsActionWidth(action, afterBadge)
     let afterAction = action == nil ? afterBadge : afterBadge - actionWidth - 6
     let secondaryWidth = secondary == nil ? 0 : text.measure(secondary, 13, walletDetailsShapingWidth(afterAction), 1)[0]
     let afterSecondary = secondary == nil ? afterAction : afterAction - secondaryWidth - 5
@@ -44,7 +40,7 @@ func walletDetailsRow(r, label, column, width, vertical, scale) {
         : hidesAction ? text.measure(grid.text, walletDetailsCodeFont, walletDetailsShapingWidth(available))[1] : gridSize[1]
     let line = min(valueHeight, 22)
     let showAction = action != nil && !hidesAction
-    let content = max(max(max(max(valueHeight, icon == nil ? 0 : 16), badgeHeight), showAction ? 18 : 0), loading ? 16 : 0)
+    let content = max(max(max(max(valueHeight, icon == nil ? 0 : 16), badgeSize[1]), showAction ? 18 : 0), loading ? 16 : 0)
     let height = max(label[1], content) + vertical * 2
     return [
         ...r,
@@ -52,7 +48,7 @@ func walletDetailsRow(r, label, column, width, vertical, scale) {
         "action": action ?? "", "secondary": secondary ?? "", "valueColor": walletDetailsText(r.valueColor) ?? "text",
         "address": isAddress, "loading": loading, "tap": r.tap ? true : false,
         ...(action == nil || !walletDetailsHasAlphanumeric(action) ? [:] : ["actionLabel": walletDetailsCapitalized(action)]),
-        ...(badge == nil ? [:] : ["badgeMax": max(0, start), "badgeY": walletDetailsPixelFloor((line - badgeHeight) / 2, scale)]),
+        ...(badge == nil ? [:] : ["badgeMax": max(0, start), "badgeY": walletDetailsPixelFloor((line - badgeSize[1]) / 2, scale)]),
         ...(action == nil ? [:] : ["actionMax": max(0, afterBadge), "actionWidth": actionWidth, "actionY": walletDetailsPixelFloor((line - 18) / 2, scale)]),
         ...(secondary == nil ? [:] : ["secondaryMax": max(0, afterAction), "secondaryY": walletDetailsPixelFloor((line - text.measure(secondary, 13, 1000, 1)[1]) / 2, scale)]),
         ...(icon == nil ? [:] : ["iconY": walletDetailsPixelFloor((line - 16) / 2, scale)]),
@@ -65,7 +61,7 @@ func walletDetailsRow(r, label, column, width, vertical, scale) {
 func walletDetailsTable(rows, width, receipt, scale) {
     let records = filter(rows, row => row != nil)
     let labels = map(records, row => text.measure(row.label == nil ? "" : str(row.label), 13, 160, 1))
-    let column = min(160, reduce(labels, 0, (widest, label) => max(widest, label[0])) + 24)
+    let column = walletDetailsColumn(labels)
     let vertical = receipt ? 9 : 11
     return ["column": column, "rows": map(records, (row, index) => walletDetailsRow(row, labels[index], column, width, vertical, scale))]
 }
