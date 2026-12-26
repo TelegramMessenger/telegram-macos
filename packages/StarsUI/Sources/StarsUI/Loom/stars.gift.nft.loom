@@ -7,6 +7,7 @@ meta closable = "canClose"
 meta width = 340
 meta modalWidthState = "dialogWidth"
 meta measureOutsideScrollState = "includeDialogChrome"
+meta windowHeightInset = "windowInset"
 meta height = 300
 meta scrollElasticity = "none"
 meta background = "card"
@@ -88,6 +89,8 @@ state data = [
 state detailWidth = 0
 state dialogWidth = 340
 state includeDialogChrome = false
+state windowInset = nil
+state bodyScroll = ["fromBottom": 0]
 state button = ["title": "Modal.OK", "enabled": false, "destructive": false]
 state working = ""
 state canClose = true
@@ -406,6 +409,7 @@ on appear() {
         button = buttonFor(data)
         includeDialogChrome = integratedGift(data)
         dialogWidth = includeDialogChrome ? detailPanelWidth() : 340
+        windowInset = includeDialogChrome ? 20 : nil
         app.trackGiftMode(data.analytics)
     }
 }
@@ -415,6 +419,7 @@ on change(name) {
         button = buttonFor(data)
         includeDialogChrome = integratedGift(data)
         dialogWidth = includeDialogChrome ? detailPanelWidth() : 340
+        windowInset = includeDialogChrome ? 20 : nil
         app.trackGiftMode(data.analytics)
     }
 }
@@ -927,7 +932,10 @@ GiftNftLayout(integrated: integratedGift(data)) {
         ZStack(alignment: .topLeading) {
             if data.ready && integratedGift(data) && !okHidden(data) {
                 VStack(spacing: 0) {
-                    GiftDetailBody(metrics: metrics)
+                    ZStack(alignment: .bottom) {
+                        GiftDetailBody(metrics: metrics).geometry($bodyScroll)
+                        if bodyScroll.fromBottom > 0 { Separator().id("moreBelow") }
+                    }.fillWidth().fillHeight()
                     GiftDetailAction(title: okTitle(data), enabled: button.enabled, loading: button.loading ?? false)
                 }.fillWidth().fillHeight()
             } else {
