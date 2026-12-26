@@ -1479,7 +1479,7 @@ component AudioDurationPill(a, v) {
         if v.unread {
             Circle().fill("emptyChatServiceText").frame(width: 6, height: 6)
         }
-    }.padding(h: 6, v: 3)
+    }.padding(h: 6)
 }
 component ViewOnceBadge(background, foreground, cutout) {
     let disk = "M30 15 C30 23.284 23.284 30 15 30 C6.716 30 0 23.284 0 15 C0 6.716 6.716 0 15 0 C23.284 0 30 6.716 30 15 Z"
