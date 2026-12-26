@@ -112,8 +112,8 @@ def native_stamps(manifests):
 
 
 @cache
-def tracked(path):
-    found = stamp.contents(path)
+def tracked(path, exclude=stamp.LEFT_OUT):
+    found = stamp.contents(path, exclude)
     if not found:
         raise OSError(f"git knows no file in {path}")
     return found
@@ -121,9 +121,10 @@ def tracked(path):
 
 def fingerprint(sources, version, package, name):
     try:
-        manifests, folders = sources.of(ROOT / "packages" / package, name)
+        manifests, folders, resources = sources.of(ROOT / "packages" / package, name)
         asked = {key for manifest in manifests for key in re.findall(r'environment\["(\w+)"\]', manifest.read_text(encoding="utf-8"))}
-        return stamp.digest([*manifests, *folders], version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: os.environ.get(key) for key in sorted(asked)}, native_stamps(manifests), read=tracked)
+        paths = [*manifests, *folders, *sorted(resources.difference(manifests, folders))]
+        return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: os.environ.get(key) for key in sorted(asked)}, native_stamps(manifests), read=lambda path: tracked(path, () if path in resources else stamp.LEFT_OUT))
     except (KeyError, LookupError, OSError, ValueError, subprocess.CalledProcessError) as reason:
         print(f"{name} is built in any case: {reason}", flush=True)
         return ""
