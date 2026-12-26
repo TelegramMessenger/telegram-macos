@@ -123,3 +123,103 @@ test "Profile insets align business hours and right-align the local time zone wi
     expect(result.today.x + result.today.width == 396 && result.zone.x + result.zone.width == 396)
     expect(result.zone.y >= result.today.y + result.today.height + 4)
 }
+
+test "Sunday from midnight through Monday morning never shows Open beside closed" {
+    handle("schedule", args: [["today": 0, "weekMinute": 60, "localOffset": 0, "local": false, "revealed": true,
+        "intervals": [["start": 8640, "end": 10200]]]])
+    expect(result.open && result.today == 0)
+    expect(result.business[6].kind == "allDay")
+    expect(result.business[0].intervals == [["start": 0, "end": 120]])
+    expect(result.clockMinutes == [0, 120])
+    handle("presentation", args: [result, ["0": "00:00", "120": "02:00"], nil])
+    expect(result.status == "Open" && result.today == "00:00 - 02:00")
+    expect(result.days[5] == ["day": "Sunday", "hours": ["open 24 hours"]])
+}
+
+test "Monday hours overlapping the end of a long Sunday shift appear once" {
+    handle("schedule", args: [["today": 0, "weekMinute": 45, "localOffset": 0, "local": true,
+        "intervals": [["start": 8640, "end": 10200], ["start": 90, "end": 180]]]])
+    expect(result.open && result.local[0].intervals == [["start": 0, "end": 180]])
+}
+
+test "A long shift crossing a local Sunday keeps its Monday closing time" {
+    handle("schedule", args: [["today": 0, "weekMinute": 120, "localOffset": -60, "local": true,
+        "intervals": [["start": 8700, "end": 10260]]]])
+    expect(result.open && result.today == 0 && result.local[6].kind == "allDay")
+    expect(result.local[0].intervals == [["start": 0, "end": 120]])
+    handle("presentation", args: [result, ["0": "00:00", "120": "02:00"], nil])
+    expect(result.today == "00:00 - 02:00" && result.zone == "local time")
+}
+
+test "Monday morning through Tuesday noon is longer than three hours" {
+    handle("schedule", args: [["today": 1, "weekMinute": 1980, "localOffset": 0, "local": false, "revealed": true,
+        "intervals": [["start": 540, "end": 2160]]]])
+    expect(result.open && result.today == 1)
+    expect(result.business[0].intervals == [["start": 540, "end": 0]])
+    expect(result.business[1].intervals == [["start": 0, "end": 720]])
+    handle("presentation", args: [result, ["540": "09:00", "0": "00:00", "720": "12:00"], nil])
+    expect(result.today == "00:00 - 12:00" && count(result.days) == 6)
+    expect(result.days[5] == ["day": "Monday", "hours": ["09:00 - 00:00"]])
+}
+
+test "Local midnight splits a multi-day opening after shifting the whole range" {
+    handle("schedule", args: [["today": 1, "weekMinute": 1800, "localOffset": 330, "local": true,
+        "intervals": [["start": 540, "end": 1440], ["start": 1440, "end": 2880]]]])
+    expect(result.open && result.today == 1 && result.local[1].kind == "allDay")
+    expect(result.local[0].intervals == [["start": 870, "end": 0]])
+    expect(result.local[2].intervals == [["start": 0, "end": 330]])
+    handle("presentation", args: [result, ["0": "00:00", "330": "05:30", "540": "09:00", "870": "14:30"], nil])
+    expect(result.today == "open 24 hours" && result.zone == "local time")
+}
+
+test "Expanding during lunch shows both shifts as well as the countdown" {
+    handle("schedule", args: [["today": 0, "weekMinute": 750, "localOffset": 0, "local": false, "revealed": true,
+        "intervals": [["start": 540, "end": 720], ["start": 780, "end": 1080]]]])
+    handle("presentation", args: [result, ["540": "09:00", "720": "12:00", "780": "13:00", "1080": "18:00"], nil])
+    expect(result.today == "Opens in 30 minutes" && count(result.days) == 7)
+    expect(result.days[0] == ["day": "Monday", "hours": ["09:00 - 12:00", "13:00 - 18:00"]])
+    expect(result.days[6].day == "Sunday")
+    expect(contains(result.accessibility, "Monday 09:00 - 12:00, 13:00 - 18:00"))
+    handle("layout", args: [["width": 360, "arrow": 12, "revealed": true, "schedule": result]])
+    expect(count(result.days[0].lines) == 2 && result.days[6].y + result.days[6].height == result.daysHeight)
+}
+
+test "Expanding before opening uses the viewer's weekday even across the week boundary" {
+    handle("schedule", args: [["today": 0, "weekMinute": 30, "localOffset": -120, "local": true, "revealed": true,
+        "intervals": [["start": 60, "end": 110]]]])
+    handle("presentation", args: [result, ["60": "01:00", "110": "01:50", "1380": "23:00", "1430": "23:50"], nil])
+    expect(result.days[0] == ["day": "Sunday", "hours": ["23:00 - 23:50"]])
+    expect(result.days[1].day == "Monday" && result.days[6].day == "Saturday")
+}
+
+test "Empty and backwards ranges never predict an opening absent from the week" {
+    handle("schedule", args: [["today": 0, "weekMinute": 30, "localOffset": 60, "local": true,
+        "intervals": [["start": 40, "end": 40], ["start": 50, "end": 20], ["start": 80, "end": 140]]]])
+    expect(!result.open && result.next == 50)
+    handle("schedule", args: [["today": 0, "weekMinute": 30, "localOffset": 60, "local": false,
+        "intervals": [["start": 40, "end": 40]]]])
+    expect(!result.open && result.next == nil && result.clockMinutes == [])
+}
+
+test "A saved full day ending at 23:59 stays open through its last minute on both clocks" {
+    handle("schedule", args: [["today": 0, "weekMinute": 1439, "localOffset": 330, "local": true,
+        "intervals": [["start": 0, "end": 1439]]]])
+    expect(result.business[0].kind == "allDay" && result.open && result.next == nil)
+    expect(result.local[0].intervals == [["start": 330, "end": 330]] && result.today == 0)
+}
+
+test "A partial shift ending at 23:59 still closes at that minute" {
+    handle("schedule", args: [["today": 0, "weekMinute": 1439, "localOffset": 330, "local": true,
+        "intervals": [["start": 540, "end": 1439]]]])
+    expect(!result.open && result.today == 1 && result.next == 9181)
+    expect(result.local[0].intervals == [["start": 870, "end": 329]])
+}
+
+test "At closing time a normal overnight shift leaves the header on the current day" {
+    handle("schedule", args: [["today": 1, "weekMinute": 1560, "localOffset": -60, "local": true, "revealed": false,
+        "intervals": [["start": 1200, "end": 1560], ["start": 1590, "end": 1620]]]])
+    expect(!result.open && result.today == 1)
+    handle("presentation", args: [result, ["60": "01:00", "90": "01:30", "120": "02:00", "1140": "19:00"], nil])
+    expect(result.today == "Opens in 30 minutes" && result.accessibility == "Closed, Opens in 30 minutes")
+    expect(result.days[0].day == "Wednesday")
+}
