@@ -552,11 +552,8 @@ final class TIFFFloatYCbCrTests: XCTestCase {
         yccPlanar.fields[530] = [2, 2]
         corpus.append(yccPlanar.file)
 
-        var seed: UInt64 = 42, decoded = 0
-        func next(_ bound: Int) -> Int {
-            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-            return Int(seed >> 33) % bound
-        }
+        let next = makeDamageTestRandom(seed: 42)
+        var decoded = 0
         for _ in 0 ..< 600 {
             var file = corpus[next(corpus.count)]
             for _ in 0 ... next(4) { file[next(file.count)] = [0, 1, 0x7f, 0x80, 0xff, UInt8(next(256))][next(6)] }

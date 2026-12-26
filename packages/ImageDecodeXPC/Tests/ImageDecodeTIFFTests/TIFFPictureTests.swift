@@ -427,11 +427,8 @@ final class TIFFPictureTests: XCTestCase {
     }
 
     func testChangedFilesNeverStopTheReader() {
-        var seed: UInt64 = 11, decoded = 0
-        func random(_ count: Int) -> Int {
-            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-            return Int(seed >> 33) % count
-        }
+        let random = makeDamageTestRandom(seed: 11)
+        var decoded = 0
         let files = TIFFSample.pictures.map(\.file) + TIFFSample.faxes.map(\.1)
         for _ in 0 ..< 3000 {
             var file = files[random(files.count)]

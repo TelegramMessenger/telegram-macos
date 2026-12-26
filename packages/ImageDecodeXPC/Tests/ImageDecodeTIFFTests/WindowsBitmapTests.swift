@@ -231,11 +231,7 @@ final class WindowsBitmapTests: XCTestCase {
         ]
         for broken in invalid { XCTAssertNil(WindowsBitmap(broken)) }
 
-        var state: UInt64 = 109
-        func next(_ limit: Int) -> Int {
-            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-            return Int(state >> 33) % limit
-        }
+        let next = makeDamageTestRandom(seed: 109)
         for seed in [validOS2, validOS2V2, validV5] {
             for _ in 0 ..< 400 {
                 var damaged = seed
