@@ -93,7 +93,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 44 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 45 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 1031 | Legend | 24 | 11 | 9 |
 | 46 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
-| 47 | [@TheStalin1](https://github.com/TheStalin1) | 977 | Legend | 79 | 3 | 58 |
+| 47 | [@TheStalin1](https://github.com/TheStalin1) | 992 | Legend | 80 | 3 | 58 |
 | 48 | [@tkorsi](https://github.com/tkorsi) | 963 | Legend | 18 | 11 | 3 |
 | 49 | [@ludislav](https://github.com/ludislav) | 915 | Legend | 28 | 6 | 30 |
 | 50 | [@waitmyhomie](https://github.com/waitmyhomie) | 903 | Legend | 25 | 3 | 185 |
