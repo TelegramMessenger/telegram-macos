@@ -64,12 +64,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 15 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2770 | Legend | 166 | 41 | 452 |
 | 16 | [@scarexx](https://github.com/scarexx) | 2745 | Legend | 90 | 27 | 154 |
 | 17 | [@vezmenov](https://github.com/vezmenov) | 2603 | Legend | 71 | 12 | 154 |
-| 18 | [@korolevpavel](https://github.com/korolevpavel) | 2444 | Legend | 122 | 6 | 214 |
-| 19 | [@fizicore](https://github.com/fizicore) | 2424 | Legend | 48 | 26 | 51 |
+| 18 | [@fizicore](https://github.com/fizicore) | 2474 | Legend | 49 | 27 | 51 |
+| 19 | [@korolevpavel](https://github.com/korolevpavel) | 2444 | Legend | 122 | 6 | 214 |
 | 20 | [@shttrkk](https://github.com/shttrkk) | 2361 | Legend | 64 | 22 | 79 |
 | 21 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 22 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
-| 23 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 2068 | Legend | 82 | 11 | 329 |
+| 23 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 2078 | Legend | 83 | 11 | 329 |
 | 24 | [@Ampermetorka](https://github.com/Ampermetorka) | 2063 | Legend | 41 | 20 | 76 |
 | 25 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 26 | [@Breakdownx](https://github.com/Breakdownx) | 1994 | Legend | 56 | 20 | 56 |
@@ -85,7 +85,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 36 | [@roxyash](https://github.com/roxyash) | 1427 | Legend | 25 | 12 | 56 |
 | 37 | [@Pilot767](https://github.com/Pilot767) | 1282 | Legend | 22 | 13 | 100 |
 | 38 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
-| 39 | [@Zebatuq](https://github.com/Zebatuq) | 1207 | Legend | 36 | 4 | 30 |
+| 39 | [@Zebatuq](https://github.com/Zebatuq) | 1217 | Legend | 37 | 4 | 30 |
 | 40 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
 | 41 | [@Asofwar](https://github.com/Asofwar) | 1141 | Legend | 30 | 6 | 227 |
 | 42 | [@yakushevhk](https://github.com/yakushevhk) | 1108 | Legend | 70 | 5 | 243 |
@@ -97,7 +97,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 48 | [@ludislav](https://github.com/ludislav) | 990 | Legend | 29 | 7 | 30 |
 | 49 | [@tkorsi](https://github.com/tkorsi) | 963 | Legend | 18 | 11 | 3 |
 | 50 | [@waitmyhomie](https://github.com/waitmyhomie) | 941 | Legend | 26 | 3 | 185 |
-| 51 | [@v0id-core](https://github.com/v0id-core) | 913 | Legend | 44 | 6 | 16 |
+| 51 | [@v0id-core](https://github.com/v0id-core) | 920 | Legend | 45 | 6 | 16 |
 | 52 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 53 | [@SrlDnk](https://github.com/SrlDnk) | 823 | Legend | 26 | 6 | – |
 | 54 | [@KLFzx](https://github.com/KLFzx) | 814 | Legend | 18 | 7 | 3 |
@@ -146,9 +146,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 97 | [@ixorium1337](https://github.com/ixorium1337) | 298 | Regular | 12 | 6 | – |
 | 98 | [@Chr0mat1x](https://github.com/Chr0mat1x) | 278 | Regular | 12 | 2 | – |
 | 99 | [@starsinc1708](https://github.com/starsinc1708) | 276 | Regular | 58 | 0 | – |
-| 100 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
-| 101 | [@synt2x](https://github.com/synt2x) | 271 | Regular | 25 | 0 | 3 |
-| 102 | [@melonqww](https://github.com/melonqww) | 264 | Regular | 8 | 2 | – |
+| 100 | [@melonqww](https://github.com/melonqww) | 274 | Regular | 9 | 2 | – |
+| 101 | [@funkovx](https://github.com/funkovx) | 271 | Regular | 8 | 2 | – |
+| 102 | [@synt2x](https://github.com/synt2x) | 271 | Regular | 25 | 0 | 3 |
 | 103 | [@sashcheka](https://github.com/sashcheka) | 263 | Regular | 16 | 0 | 3 |
 | 104 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
 | 105 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 228 | Regular | 6 | 2 | 3 |
