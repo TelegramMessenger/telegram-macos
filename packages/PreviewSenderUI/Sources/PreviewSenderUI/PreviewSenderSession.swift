@@ -533,16 +533,9 @@ private final class PreviewSenderSession {
 
     deinit {
         cleanup()
-        agentCaption?.disposable.dispose()
         disposable.dispose()
-        pasteDisposable.dispose()
-        richTextImportDisposable.dispose()
-        editorDisposable.dispose()
-        renderCancelDisposable.dispose()
-        senderOptionsDisposable.dispose()
         archiveReadiness.dispose()
         inputSwapDisposable.dispose()
-        suggestionQuery.cancel()
         mediaPreparationQueues.forEach { $0.cancelAllOperations(); $0.isSuspended = false }
         if !sent {
             for url in editedVideos.keys {
@@ -572,9 +565,7 @@ private final class PreviewSenderSession {
     }
 
     func attachLoomView(_ view: LoomView) {
-        if loomView !== view {
-            loomView = view
-        }
+        loomView = view
         if let window = view.handlerWindow {
             installWindowHandlers(on: window)
         }
@@ -1118,17 +1109,11 @@ private final class PreviewSenderSession {
         let filePath = context.account.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1) |> map { $0.path }
         appFilePromoteDisposable.set((filePath |> deliverOnMainQueue).start(next: { [weak self] path in
             guard let self, !self.pendingActions.isClosed, !self.sent, self.appFile != nil else { return }
-            let ext: String
-            if let nameExt = file.fileName?.pathWithSingleSlashes.pathExtension, !nameExt.isEmpty {
-                ext = nameExt
-            } else if file.mimeType.hasSuffix("gif") {
-                ext = "gif"
-            } else {
-                ext = "mp4"
-            }
+            let name = file.fileName?.pathWithSingleSlashes.pathExtension ?? ""
+            let ext = !name.isEmpty ? name : file.mimeType.hasSuffix("gif") ? "gif" : "mp4"
             let tempUrl = URL(fileURLWithPath: NSTemporaryDirectory() + "tg_preview_\(file.fileId.id)_\(UInt32.random(in: .min ... .max)).\(ext)")
             do {
-                try FileManager.default.copyItem(atPath: path, toPath: tempUrl.path)
+                try MediaBoxContent.copyItem(atPath: path, toPath: tempUrl.path)
             } catch {
                 Platform.current.sounds.beep()
                 return
@@ -1567,11 +1552,6 @@ private final class PreviewSenderSession {
             guard let self, let anchorControl, anchorControl.window != nil else { return }
             let openPremium = self.makeEffectPremiumAction()
             let current = self.messageEffect
-            var selectedItems: [PreviewSenderEmojiSelectedItem] = []
-            if let effect = current {
-                selectedItems.append(.init(source: .custom(effect.effect.effectSticker.fileId.id), type: .transparent))
-            }
-
             let updateEffect: (Int64, CGRect?) -> Void = { [weak self] fileId, fromRect in
                 let effect = reactions.first(where: { $0.effectSticker.fileId.id == fileId })
                 let current = self?.messageEffect
@@ -1584,7 +1564,7 @@ private final class PreviewSenderSession {
                 self?.setMessageEffect(value)
             }
 
-            let panel = PreviewSenderChatHooks.shared.makeMessageEffectsPanel(context, peerId, reactions, selectedItems, current, resolvedTheme, effectsTitle, openPremium, updateEffect)
+            let panel = PreviewSenderChatHooks.shared.makeMessageEffectsPanel(context, peerId, reactions, current, resolvedTheme, effectsTitle, openPremium, updateEffect)
 
             LoomMenuHost.present(items, event: triggerEvent, for: anchorControl, topWindow: showEffects ? panel : nil, bottomAnchor: anchorId != "actionsButton")
         })

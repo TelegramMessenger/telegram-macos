@@ -79,18 +79,6 @@ public struct PreviewSenderImageEditorHooks {
     }
 }
 
-public struct PreviewSenderEmojiSelectedItem: Equatable {
-    public typealias Source = ChatEmojiSelection.Source
-    public typealias Selection = ChatEmojiSelection.Style
-
-    public let source: Source
-    public let type: Selection
-    public init(source: Source, type: Selection) {
-        self.source = source
-        self.type = type
-    }
-}
-
 public struct PreviewSenderEmojies {
     public let controller: LoomScreenHost
     public let update: (PeerId, @escaping (String, CGRect?) -> Void, @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, ChatInteraction) -> Void
@@ -113,7 +101,7 @@ public protocol PreviewSenderMediaContentViewHost: AnyObject {
 public struct PreviewSenderChatHooks {
     public var makeMediaContentView: (Media, any AccountContextProtocol) -> (any PreviewSenderMediaContentViewHost)? = { _, _ in nil }
     public var mediaContentIdentifier: (Media) -> String = { _ in "" }
-    public var makeMessageEffectsPanel: (any AccountContextProtocol, PeerId, [AvailableMessageEffects.MessageEffect], [PreviewSenderEmojiSelectedItem], ChatInterfaceMessageEffect?, TelegramPresentationTheme, String, @escaping () -> Void, @escaping (Int64, NSRect?) -> Void) -> PlatformWindow? = { _, _, _, _, _, _, _, _, _ in nil }
+    public var makeMessageEffectsPanel: (any AccountContextProtocol, PeerId, [AvailableMessageEffects.MessageEffect], ChatInterfaceMessageEffect?, TelegramPresentationTheme, String, @escaping () -> Void, @escaping (Int64, NSRect?) -> Void) -> PlatformWindow? = { _, _, _, _, _, _, _, _ in nil }
     public var makeAgentGlow: (LoomView, CGRect, CGFloat) -> (any PreviewSenderAgentGlowHost)? = { _, _, _ in nil }
 
     public init() {}
