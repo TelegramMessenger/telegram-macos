@@ -1,9 +1,9 @@
 import LoomCore
 import Postbox
 import TelegramCore
-@testable import TelegramEngineBackend
-@testable import TelegramWalletBackend
+import TelegramEngineBackend
 import WalletContext
+@testable import WalletUI
 import XCTest
 
 final class WalletRecordsTests: XCTestCase {
@@ -46,11 +46,11 @@ final class WalletRecordsTests: XCTestCase {
 
     func testOtherSideOfATransfer() {
         func party(_ peer: WalletContext.Transaction.Peer) -> Value {
-            .record(Backend.walletParty(peer, title: { "title \($0.id.id._internalGetInt64Value())" }, avatar: { "avatar \($0.id._internalGetInt64Value())" }))
+            .record(Backend.walletParty(peer))
         }
         let ann = EnginePeer(.sample(5, "Ann"))
         XCTAssertEqual(party(.user(ann, address: "a", domain: "ann.ton")),
-                       ["kind": "user", "address": "a", "name": "title 5", "avatar": "avatar 5", "peerId": .peerKey(ann.id)])
+                       ["kind": "user", "address": "a", "name": "Ann", "avatar": "peer:5", "peerId": .peerKey(ann.id)])
         XCTAssertEqual(party(.address("a", domain: " ann.ton ")), ["kind": "address", "address": "a", "domain": "ann.ton"])
         XCTAssertEqual(party(.address("", domain: "  ")), ["kind": "address", "address": "", "domain": .null])
         XCTAssertEqual(party(.onramp(address: "a", domain: nil, providerName: "Shop")), ["kind": "onramp", "address": "a", "provider": "Shop"])

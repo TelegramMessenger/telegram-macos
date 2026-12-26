@@ -30,11 +30,8 @@ public final class WalletDestination: LoomBoundLibrary {
     let avatars: any FeaturePeerAvatarSource
 
     private var openedCollectiblePreview = false
-    public let initialQuery: String
-    public var isCollectible: Bool { mode != .transfer }
-    public func eligible(_ peer: EnginePeer) -> Bool { (peer._asPeer() as? TelegramUser)?.canBeDirectRecipient(accountPeerId: context.peerId) == true }
-    public func title(_ peer: EnginePeer) -> String { peer._asPeer().displayTitle }
-    public func update(_ peers: [EnginePeer]) { avatars.update(peers.map { $0._asPeer() }) }
+    let initialQuery: String
+    func eligible(_ peer: EnginePeer) -> Bool { (peer._asPeer() as? TelegramUser)?.canBeDirectRecipient(accountPeerId: context.peerId) == true }
     private weak var sendPage: LoomScreenController?
     weak var modal: LoomScreenModal?
 
@@ -94,19 +91,19 @@ public final class WalletDestination: LoomBoundLibrary {
         LoomScreens.present("wallet.transaction", context: context, native: ["wallet": walletContext, "subject": subject, "success": onSuccess as Any], window: targetWindow)
     }
 
-    public func open(_ address: String?, _ key: Data?, _ peer: EnginePeer?, _ typed: Bool, _ amount: Int64?, _ comment: String?) {
+    func open(_ address: String?, _ key: Data?, _ peer: EnginePeer?, _ typed: Bool, _ amount: Int64?, _ comment: String?) {
         switch mode {
         case .transfer: openSendStep(address, key, peer?._asPeer(), typed, amount: amount, comment: comment)
         case let .collectible(item): if let address { openCollectiblePreview(address, peer, item) }
         }
     }
 
-    public func moveToGifts() {
+    func moveToGifts() {
         guard let (collectible, slug) = mode.giftForMove(restrictsTrading: walletRestrictsTrading) else { return }
         walletMoveCollectibleToGifts(context: context, walletContext: walletContext, collectible: collectible, slug: slug, name: collectible.name, window: context.window)
     }
 
-    public func deposit(_ address: String) {
+    func deposit(_ address: String) {
         LoomScreens.present("wallet.receive", context: context, state: ["address": .string(address)], native: ["wallet": walletContext], window: window)
     }
 

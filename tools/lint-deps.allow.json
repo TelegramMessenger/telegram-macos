@@ -488,7 +488,7 @@
   "QrStudioUI -> UniqueGiftBackground": "Draws the backdrop and the pattern of a gift with the shared gift pictures.",
   "QrStudioUI -> TelegramEngineBackend": "Reads whom a code belongs to and the files of its stickers.",
   "TelegramScreenBackend -> HiddenChats": "Pictures that a page only names are looked up with the same rule for hidden chats on all systems",
-  "TelegramWalletBackend -> WalletContext": "Read wallet positions and submit authorized staking operations through the account backend",
+  "WalletUI -> TelegramEngineBackend": "Answers the requests of the wallet's own pages next to the pages, with the types of the account backend (#3885)",
   "AppWiring -> FeatureScreensUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> HostedRows": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> InstantPageUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",

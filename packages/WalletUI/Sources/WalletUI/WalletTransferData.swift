@@ -1,44 +1,21 @@
 import Foundation
+import CurrencyFormat
 import LoomCore
 import LoomTelegramAPI
+import LoomUI
 import PasscodeCore
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
+import TelegramTheme
+import TelegramUtils
 import WalletContext
-
-@available(macOS 10.15, *)
-public protocol LoomTransferDraft: LoomWalletFeed {
-    var peerId: PeerId? { get }
-    var address: String? { get }
-    var locked: Bool { get }
-    var staking: Bool { get }
-    var register: ((WalletContext.WalletInfo, PeerId, LoomTransferOrder, Data?) -> Signal<(String, Signal<LoomTransferEvent, WalletContext.WalletError>), WalletContext.WalletError>)? { get set }
-    var draftInput: (amount: Int64, revision: Int, comment: String?, loading: Bool, resolving: Bool, authorizing: Bool, sending: Bool) { get }
-    var feeInput: (requested: Bool, matches: Bool?, fee: Int64?, quota: WalletGaslessInfo?) { get }
-    var draftAppearance: (peer: EnginePeer?, title: String, family: String, scale: Double, digits: Int, time: Double) { get }
-    func subscribe(_ update: @escaping () -> Void) -> () -> Void
-    func connect(_ quote: @escaping (String, WalletContext.TransferFeeComment) -> Signal<Int64, WalletContext.WalletError>)
-    func link(_ peer: EnginePeer, address: String)
-    func resolve(_ address: String?, publicKey: Data?)
-    func setAmount(_ amount: Int64, refresh: Bool)
-    func submit()
-    func deposit(anchor: String?, call: LoomCall)
-    func editComment()
-    func showRecipientInfo()
-    func openPeer()
-    func cancelSend()
-    func dismiss()
-    func prepareTransfer()
-    func launchTransfer(fly: Bool)
-}
+import WalletRules
 
 @available(macOS 10.15, *)
 extension LoomAppDataAccountBackend {
-    func transferDraft(_ call: LoomCall) -> (any LoomTransferDraft)? {
-        hooks.hostObject("transferDraft", call) as? any LoomTransferDraft
-    }
-
     static func walletQuota(_ quota: WalletGaslessInfo?) -> Value {
         quota.map { ["available": .bool($0.available), "left": .integer($0.left), "minimum": .integer($0.minAmount)] } ?? .null
     }
@@ -63,7 +40,7 @@ extension LoomAppDataAccountBackend {
         }
     }
 
-    public static func submitTransfer(_ wallet: WalletContext, _ transfer: WalletContext.PreparedTransfer, _ peer: PeerId?, _ session: PasscodeSession?) -> Signal<LoomTransferEvent, WalletContext.WalletError> {
+    static func submitTransfer(_ wallet: WalletContext, _ transfer: WalletContext.PreparedTransfer, _ peer: PeerId?, _ session: PasscodeSession?) -> Signal<LoomTransferEvent, WalletContext.WalletError> {
         observeSubmission(wallet, id: transfer.id, registered: false, request: wallet.submitTransfer(transfer, recipientPeerId: peer, session: session))
     }
 
@@ -108,7 +85,7 @@ extension LoomAppDataAccountBackend {
         }
     }
 
-    private static func registerOrder(_ order: LoomTransferOrder, wallet: WalletContext, identity: WalletContext.WalletInfo, peer: PeerId, key: Data?)
+    static func registerOrder(_ order: LoomTransferOrder, wallet: WalletContext, identity: WalletContext.WalletInfo, peer: PeerId, key: Data?)
         -> Signal<(String, Signal<LoomTransferEvent, WalletContext.WalletError>), WalletContext.WalletError> {
         wallet.state |> filter { $0.activeOperation == nil } |> take(1) |> castError(WalletContext.WalletError.self)
         |> mapToSignal { _ in wallet.beginWalletFlow(reason: "Send Grams") }
@@ -140,18 +117,13 @@ extension LoomAppDataAccountBackend {
         }
     }
 
-    func observeTransfer(_ host: any LoomTransferDraft, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
+    func observeTransfer(_ host: WalletSendSession, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
         let wallet = host.walletContext
-        host.register = { Self.registerOrder($2, wallet: wallet, identity: $0, peer: $1, key: $3) }
-        host.connect { address, comment in
-            let ready = wallet.state |> filter { $0.activeOperation == nil } |> take(1) |> castError(WalletContext.WalletError.self)
-            return Signal<Int64, WalletContext.WalletError>.complete() |> delay(0.4, queue: .mainQueue())
-            |> then(ready |> mapToSignal { _ in wallet.estimateTransferFee(address: address, comment: comment) |> map { $0.fee } })
-        }
+        host.startFeeEstimates()
         let jobs = DisposableSet()
         jobs.add(wallet.refreshBalance())
         if !host.staking { jobs.add(wallet.beginGaslessInfoUpdates()) }
-        if let id = host.peerId {
+        if let id = host.stateValue.with({ $0.selectedPeer?.id }) {
             if host.locked { host.resolve(host.address, publicKey: nil) }
             else {
                 jobs.add((engine.transferTarget(id) |> take(1) |> deliverOnMainQueue).start(next: { [weak host] target in
@@ -178,48 +150,33 @@ extension LoomAppDataAccountBackend {
         }))
         let unsubscribe = host.subscribe { [weak host] in
             guard let host, var record = fields else { return }
-            let draft = host.draftInput, fees = host.feeInput, visual = host.draftAppearance
-            let peer = visual.peer, address = host.address
+            let draft = host.stateValue.with { $0 }, address = draft.resolved?.address, request = walletSendFeeRequest(draft)
+            let peer = draft.selectedPeer ?? walletSendLinkedPeer(draft), scale = Double(Platform.current.screens.main?.backingScaleFactor ?? 2)
             record["ready"] = true
-            record["isPeerMode"] = .bool(host.peerId != nil)
-            record["hasSelectedPeer"] = .bool(host.peerId != nil)
+            record["isPeerMode"] = .bool(draft.isPeerMode)
+            record["hasSelectedPeer"] = .bool(draft.isPeerMode)
             record["hasRecipient"] = .bool(address != nil)
-            record["isResolving"] = .bool(draft.resolving)
-            record["rateObservationTime"] = .double(visual.time)
+            record["isResolving"] = .bool(draft.isResolving)
+            record["rateObservationTime"] = .double(PlatformClock.now)
             record["recipient"] = peer == nil && (address ?? "").isEmpty ? .null : [
                 "hasPeer": .bool(peer != nil), "peerId": peer.map { .peerKey($0.id) } ?? .null,
-                "avatar": .string(peer?.id.avatarName ?? ""), "name": .string(visual.title),
+                "avatar": .string(peer?.id.avatarName ?? ""), "name": .string(peer?._asPeer().displayTitle ?? ""),
                 "username": .string(peer?.addressName ?? ""), "address": .string(address ?? ""),
-                "fontFamily": .string(visual.family), "scale": .double(visual.scale)]
+                "fontFamily": .string(theme.fonts.id), "scale": .double(scale)]
             record["amount"] = .integer(draft.amount)
-            record["fiatDigits"] = .int(visual.digits)
+            record["fiatDigits"] = .int(currencyDecimalDigits(draft.currency.code))
             record["amountRevision"] = .int(draft.revision)
-            record["scale"] = .double(max(1, visual.scale))
+            record["scale"] = .double(max(1, scale))
             record["comment"] = .string(draft.comment ?? "")
-            record["isLoading"] = .bool(draft.loading)
-            record["isResolvingSigningAccess"] = .bool(draft.authorizing)
-            record["isSending"] = .bool(draft.sending)
+            record["isLoading"] = .bool(draft.isLoading)
+            record["isResolvingSigningAccess"] = .bool(draft.isResolvingSigningAccess)
+            record["isSending"] = .bool(draft.isSending)
             record["isSelfTransfer"] = .bool(address.map { WalletContext.isSelfTransfer(recipient: $0, walletAddress: wallet.stateValue.walletAddress) } ?? false)
-            record["quota"] = Self.walletQuota(fees.quota)
-            record["hasFeeRequest"] = .bool(fees.requested)
-            record["feeEstimate"] = fees.matches.map { ["matchesRequest": .bool($0), "fee": .optionalInt(fees.fee)] } ?? .null
+            record["quota"] = Self.walletQuota(draft.gaslessInfo)
+            record["hasFeeRequest"] = .bool(request != nil)
+            record["feeEstimate"] = draft.feeEstimate.map { ["matchesRequest": .bool($0.request == request), "fee": .optionalInt($0.fee)] } ?? .null
             emit(LoomAppDataUpdate(.record(record)))
         }
         return { unsubscribe(); jobs.dispose() }
-    }
-
-    func transferAction(_ host: any LoomTransferDraft, _ requestAction: LoomActionRequest) {
-        switch requestAction.fields {
-        case .setTransferAmount(let inputNanograms, let inputRefresh): if let value = Value.double(inputNanograms).asInt { host.setAmount(Int64(value), refresh: inputRefresh) }
-        case .submitTransfer: host.submit()
-        case .transferComment: host.editComment()
-        case .transferDetails: host.showRecipientInfo()
-        case .transferPeer: host.openPeer()
-        case .cancelTransfer: host.cancelSend()
-        case .dismissTransfer: host.dismiss()
-        case .prepareTransfer: host.prepareTransfer()
-        case .launchTransfer(let inputFly): host.launchTransfer(fly: inputFly)
-        default: break
-        }
     }
 }

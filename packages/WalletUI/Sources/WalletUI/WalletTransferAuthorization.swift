@@ -4,6 +4,7 @@ import FeatureNavigation
 import InputDataUI
 import LoomCore
 import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
 import PasscodeCore
 import Postbox
@@ -11,6 +12,7 @@ import SwiftSignalKit
 import PlatformServices
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 import WalletContext
@@ -86,37 +88,33 @@ func walletTransactionCollectibleHeroContent(_ state: WalletAuthorizationState, 
 
 @available(macOS 10.15, *)
 public final class WalletTransferAuthorization: LoomBoundLibrary {
-    private let context: any AccountContextProtocol
+    let context: any AccountContextProtocol
     public let walletContext: WalletContext
     private let subject: WalletTransactionSubject
-    private let origin: WalletTransactionOrigin
-    private let decryptCommentOnOpen: Bool
+    let origin: WalletTransactionOrigin
+    let decryptCommentOnOpen: Bool
     private let transferAnimation: WalletSendTransferAnimation?
     private let onSuccess: (() -> Void)?
-    private let previewTimestamp: Int32
-    public var transaction: WalletContext.Transaction? { state.transaction }
-    public var displayedFee: Int64? { state.displayedFee }
-    public var counterparty: WalletContext.Transaction.Peer {
+    let previewTimestamp: Int32
+    var transaction: WalletContext.Transaction? { state.transaction }
+    var displayedFee: Int64? { state.displayedFee }
+    var counterparty: WalletContext.Transaction.Peer {
         transaction?.peer ?? walletPreviewTransactionPeer(recipient: state.preparedTransfer?.recipient ?? subjectAddress, recipientPeer: subjectRecipient)
     }
-    public var prepare: ((String, Int64, Bool, String?, Bool, PasscodeSession?, Int64?) -> Signal<WalletContext.PreparedTransfer, WalletContext.WalletError>)?
-    public var discard: ((WalletContext.PreparedTransfer) -> Void)?
-    public var monitor: ((String) -> Signal<Bool, NoError>)?
-    public var decrypt: (() -> Void)?
-    public let isPreview: Bool
+    let isPreview: Bool
     private let subjectAddress: String
-    public let subjectAmount: Int64
-    private let subjectSendAll: Bool
-    public let subjectCollectible: WalletContext.Collectible?
+    let subjectAmount: Int64
+    let subjectSendAll: Bool
+    let subjectCollectible: WalletContext.Collectible?
     private let subjectRecipient: EnginePeer?
 
-    public let actionsDisposable = DisposableSet()
+    let actionsDisposable = DisposableSet()
     private let transferDisposable = MetaDisposable()
     private let returnToWalletDisposable = MetaDisposable()
     private var pendingReturn: ((Bool) -> Void)?
-    public let decryptCommentDisposable = MetaDisposable()
+    private let decryptCommentDisposable = MetaDisposable()
     private let commentSessionDisposable = MetaDisposable()
-    public let firstIncomingTransferDisposable = MetaDisposable()
+    let firstIncomingTransferDisposable = MetaDisposable()
     private let restoreAuthorization: WalletFlowAuthorization
 
     let images: any FeaturePeerAvatarSource
@@ -124,7 +122,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
     let collectibleHero: WalletCollectiblePlayback
     private weak var screen: LoomScreenController?
 
-    private var state: WalletAuthorizationState
+    private(set) var state: WalletAuthorizationState
     private var commentSession: PasscodeSession? = nil
     private var commentSessionGeneration: UInt64 = 0
     private var commentSessionHandedOff = false
@@ -212,7 +210,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
 
     }
 
-    public func begin() {
+    func begin() {
         if isPreview, state.preparedTransfer == nil, state.previewOperation == .ready {
             prepareCurrentComment(revision: 0, submitAfterPreparation: false)
         }
@@ -241,7 +239,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         guard !didCleanUp else { return }
         didCleanUp = true
         if isPreview, !state.previewOperation.isTerminal, state.previewOperation != .submitting, let preparedTransfer = state.preparedTransfer {
-            discard?(preparedTransfer)
+            discard(preparedTransfer)
         }
         if !commentSessionHandedOff {
             commentSession?.invalidate()
@@ -255,7 +253,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         walletUIWindow(context, screen)
     }
 
-    public func attach(_ call: LoomCall) {
+    func attach(_ call: LoomCall) {
         if screen == nil { screen = call.walletScreen }
     }
 
@@ -263,29 +261,12 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         screen?.hostModal?.close()
     }
 
-    public var reviewState: (operation: String, sendAll: Bool, amount: Int64?, timestamp: Int32, scale: Double, chat: Bool, decrypt: Bool) {
-        let prepared = state.preparedTransfer
-        return (state.previewOperation.rawValue, prepared?.isSendAll ?? subjectSendAll, prepared?.amount, previewTimestamp, Double(System.backingScale), origin == .chat, decryptCommentOnOpen)
-    }
-
-    public var commentState: (text: String, encrypted: Bool, authorizing: Bool, decrypted: String?, decrypting: Bool) {
-        (state.comment, state.encryptComment, state.isAuthorizingComment, state.decryptedComment, state.isDecryptingComment)
-    }
-
-    public var artworkItem: (WalletContext.Collectible, Bool)? {
-        collectibleHero.content.map { ($0.collectible, $0.gift) }
-    }
-
-    public var transactionHash: String? {
+    var transactionHash: String? {
         guard let tx = transaction else { return nil }
         return [tx.transactionHash, tx.id, tx.externalMessageHash].lazy.compactMap { $0.flatMap(walletNormalizedTransactionHash) }.first
     }
 
-    public func title(_ peer: EnginePeer?) -> String? {
-        (peer?._asPeer() ?? context.myPeer).map { $0.displayTitle }
-    }
-
-    public func subscribe(_ update: @escaping () -> Void) -> () -> Void {
+    func subscribe(_ update: @escaping () -> Void) -> () -> Void {
         publisher.subscribe(initial: .null) { _ in update() }
     }
 
@@ -304,11 +285,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         updateState { $0 = transform($0) }
     }
 
-    public func matchesExternal(_ candidate: WalletContext.Transaction, _ original: WalletContext.Transaction) -> Bool {
-        walletTransactionHashMatches(candidate.externalMessageHash, original.externalMessageHash)
-    }
-
-    public func receive(_ walletState: WalletContext.State, transaction: WalletContext.Transaction?, reset: Bool) {
+    func receive(_ walletState: WalletContext.State, transaction: WalletContext.Transaction?, reset: Bool) {
         if reset { decryptCommentDisposable.set(nil) }
         updateState {
             $0.walletState = walletState
@@ -320,14 +297,49 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         }
     }
 
-    public func decryptionState(_ busy: Bool, text: String?, error: WalletContext.WalletError?) {
+    func decryptionState(_ busy: Bool, text: String?, error: WalletContext.WalletError?) {
         updateState { $0.isDecryptingComment = busy; $0.decryptedComment = text }
         if let error, error != .authorizationCancelled {
             showTransactionNotice("decryptFailed", LoomRecord(walletErrorFields(error)), for: window)
         }
     }
 
-    public func authorizeComment(_ info: WalletContext.WalletInfo, resume: @escaping () -> Void, cancel: @escaping () -> Void) {
+    func prepare(address: String, amount: Int64, sendAll: Bool, comment: String?, encrypted: Bool, estimate: Int64?) -> Signal<WalletContext.PreparedTransfer, WalletContext.WalletError> {
+        let wallet = walletContext, age = Date().timeIntervalSince1970 - TimeInterval(previewTimestamp)
+        if let collectible = subjectCollectible {
+            return wallet.state |> filter { $0.activeOperation == nil } |> take(1) |> castError(WalletContext.WalletError.self)
+            |> mapToSignal { _ in wallet.prepareCollectibleTransfer(address: address, collectible: collectible, comment: comment) }
+        }
+        let order = LoomTransferOrder(address: address, amount: amount, sendAll: sendAll, comment: comment, encrypted: encrypted,
+                                      estimatedFee: !sendAll && !encrypted && age >= 0 && age < 300 ? estimate : nil)
+        return LoomAppDataAccountBackend.prepareOrder(order, wallet: wallet, session: order.encrypted ? commentSession : nil)
+    }
+
+    private func discard(_ transfer: WalletContext.PreparedTransfer) { _ = walletContext.discardPreparedTransfer(transfer).startStandalone() }
+
+    func decrypt() {
+        guard !state.isDecryptingComment, state.decryptedComment == nil, let tx = transaction, tx.commentEncrypted, tx.comment?.isEmpty == false else { return }
+        let wallet = walletContext
+        guard let info = wallet.stateValue.phase.walletInfo else { return decryptionState(false, text: nil, error: .unavailable) }
+        func matches(_ state: WalletContext.State) -> Bool {
+            state.phase.walletInfo.map { $0.address == info.address && $0.publicKey == info.publicKey } == true
+        }
+        decryptionState(true, text: nil, error: nil)
+        authorizeComment(info, resume: { [weak self] in
+            guard let self, state.isDecryptingComment, transaction?.comment == tx.comment else { return }
+            if wallet.stateValue.phase.walletInfo != nil, !matches(wallet.stateValue) {
+                return decryptionState(false, text: nil, error: .unavailable)
+            }
+            let result = wallet.state |> filter { $0.phase.walletInfo?.canSign == true && $0.activeOperation == nil && matches($0) }
+            |> take(1) |> castError(WalletContext.WalletError.self)
+            |> mapToSignal { _ in wallet.decryptTransactionComment(tx) } |> deliverOnMainQueue
+            decryptCommentDisposable.set(result.start(next: { [weak self] text in
+                if matches(wallet.stateValue), self?.transaction?.comment == tx.comment { self?.decryptionState(false, text: text, error: nil) }
+            }, error: { [weak self] in self?.decryptionState(false, text: nil, error: $0) }))
+        }, cancel: { [weak self] in self?.decryptionState(false, text: nil, error: nil) })
+    }
+
+    private func authorizeComment(_ info: WalletContext.WalletInfo, resume: @escaping () -> Void, cancel: @escaping () -> Void) {
         let target = window
         if info.canSign {
             restoreAuthorization.end()
@@ -336,7 +348,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
             decryptCommentDisposable.set(walletRestoreSigningAccess(context: context, window: target,
                 walletContext: walletContext, authorization: restoreAuthorization, retry: { [weak self] in
                     cancel()
-                    self?.decrypt?()
+                    self?.decrypt()
                 }, next: resume, failed: cancel))
         } else {
             showTransactionNotice("phraseRequired", for: target) { [context, walletContext] accepted in
@@ -345,7 +357,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         }
     }
 
-    public func firstReceipt() -> Bool {
+    func firstReceipt() -> Bool {
         guard screen?.window != nil else { return false }
         LoomScreens.present("wallet.info", context: context, state: ["mode": "firstGrams"], window: window)
         return true
@@ -381,7 +393,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         guard let previous = state.preparedTransfer, subjectCollectible == nil else {
             return
         }
-        discard?(previous)
+        discard(previous)
         updateState { $0.preparedTransfer = nil }
     }
 
@@ -523,24 +535,23 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         let current = state.preparedTransfer
         let requestedAmount = current?.requestedAmount ?? subjectAmount
         let sendAll = current?.isSendAll ?? subjectSendAll
-        guard let prepare else { return }
         let estimate: Int64?
         if case let .preview(_, _, _, initialComment, fee) = subject, !preparedTransferNeedsRefresh, current == nil,
            comment == walletTransactionComment(initialComment) {
             estimate = fee
         } else { estimate = nil }
-        transferDisposable.set((prepare(address, requestedAmount, sendAll, comment, encryptComment, commentSession, estimate)
+        transferDisposable.set((prepare(address: address, amount: requestedAmount, sendAll: sendAll, comment: comment, encrypted: encryptComment, estimate: estimate)
         |> deliverOnMainQueue).start(next: { [weak self] updatedTransfer in
             guard let self else { return }
             if let revision = revision, revision != self.commentRevision {
-                self.discard?(updatedTransfer)
+                self.discard(updatedTransfer)
                 return
             }
             let shouldSubmit = submitAfterPreparation || self.preparingForSend
             self.preparingForSend = false
             self.preparedTransferNeedsRefresh = false
             if let previous = self.state.preparedTransfer, previous.id != updatedTransfer.id {
-                self.discard?(previous)
+                self.discard(previous)
             }
             self.updateState {
                 $0.preparedTransfer = updatedTransfer
@@ -625,12 +636,13 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
             self?.returnToWalletDisposable.set(nil)
             self?.closeModal()
         }, analyticsContext: analyticsContext)
-        if let pending = monitor?(preparedTransfer.id) {
-            returnToWalletDisposable.set(analyticsContext.preservingPresentation(pending).start(next: { _ in returnToWallet() }))
-        }
+        let pending = walletContext.state |> filter { state in
+            state.pendingTransfers.contains { $0.id == preparedTransfer.id } && state.transactions.items.contains { $0.presentationId == "pending:\(preparedTransfer.id)" && $0.status != .failed }
+        } |> take(1) |> deliverOnMainQueue
+        returnToWalletDisposable.set(analyticsContext.preservingPresentation(pending).start(next: { _ in returnToWallet() }))
     }
 
-    public func send() {
+    func send() {
         guard isPreview, !preparingForSend, state.previewOperation == .ready || state.previewOperation == .preparing else {
             return
         }
@@ -659,7 +671,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         }
     }
 
-    public func updateComment(_ text: String) {
+    func updateComment(_ text: String) {
         guard isPreview else {
             return
         }
@@ -672,7 +684,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         previewCommentUpdated()
     }
 
-    public func toggleEncryptComment() {
+    func toggleEncryptComment() {
         guard isPreview, subjectCollectible == nil else {
             return
         }
@@ -688,17 +700,13 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         }
     }
 
-    public func returnHome(fly: Bool) {
+    func returnHome(fly: Bool) {
         let finish = pendingReturn
         pendingReturn = nil
         finish?(fly)
     }
 
-    public func openWallet() {
-        showWallet(context: context, walletContext: walletContext, for: context.window)
-    }
-
-    public func sendToCounterparty(_ target: EnginePeer?, addressText: String) {
+    func sendToCounterparty(_ target: EnginePeer?, addressText: String) {
         let targetWindow = context.window
         let address = addressText.isEmpty ? nil : addressText
         let normalized = address.map { walletSendRecipientAddress($0) ?? $0 }
@@ -716,7 +724,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         openSend(target?._asPeer())
     }
 
-    public func showWhatsGram(fromRow: Bool, call: LoomCall) {
+    func showWhatsGram(fromRow: Bool, call: LoomCall) {
         let source: LoomModalSource = fromRow ? (call.origin as? LoomView).map { .element("whats_gram", in: $0) } ?? .automatic : .automatic
         LoomScreens.present("wallet.info", context: context, state: ["mode": "wallet"], source: source, window: window)
     }

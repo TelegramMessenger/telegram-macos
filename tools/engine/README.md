@@ -52,7 +52,7 @@ swift test --package-path <folder> --skip-build
 
 ## Wallet
 
-`WalletContext` is staged too. It needs the wallet engine, so the package has the module only when `packages/WalletEngine` was built before staging (see its README). `packages/TelegramCoreBackend` offers `TelegramWalletBackend` and its tests under the same condition.
+`WalletContext` is staged too. It needs the wallet engine, so the package has the module only when `packages/WalletEngine` was built before staging (see its README). `packages/WalletUI` builds its pages and their tests under the same condition.
 
 - The wallet's secrets have no store yet: every operation throws and nothing is opened or created. All calls to the store are in `WalletSecrets.swift`, which saves and resets with the functions every `PlatformSecrets` shares.
 - A write that can't read the old secret first writes nothing. Every write is read back. A reset that can't list or can't remove everything is an error.

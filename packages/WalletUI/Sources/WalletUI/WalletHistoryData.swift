@@ -1,6 +1,8 @@
 import LoomCore
 import Postbox
 import TelegramCore
+import TelegramEngineBackend
+import TelegramUtils
 import WalletContext
 
 @available(macOS 10.15, *)
@@ -47,12 +49,12 @@ extension LoomAppDataAccountBackend {
         return .record(fields)
     }
 
-    static func walletParty(_ peer: WalletContext.Transaction.Peer, title: (EnginePeer) -> String, avatar: (PeerId) -> String) -> LoomRecord {
+    static func walletParty(_ peer: WalletContext.Transaction.Peer) -> LoomRecord {
         var fields: LoomRecord = ["address": .optionalString(peer.address)]
         if let contact = peer.peer {
-            fields["name"] = .string(title(contact))
+            fields["name"] = .string(contact._asPeer().displayTitle)
             fields["peerId"] = .peerKey(contact.id)
-            fields["avatar"] = .string(avatar(contact.id))
+            fields["avatar"] = .string(contact.id.avatarName)
         }
         switch peer {
         case .user: fields["kind"] = "user"
@@ -81,8 +83,8 @@ extension LoomAppDataAccountBackend {
         tx?.direction == .incoming ? "incoming" : tx?.direction == .unknown ? "unknown" : "outgoing"
     }
 
-    static func walletHistoryItem(_ tx: WalletContext.Transaction, address: String, host: any LoomWalletDashboard, avatar: (PeerId) -> String) -> Value {
-        var peer = walletParty(tx.peer, title: host.title, avatar: avatar)
+    static func walletHistoryItem(_ tx: WalletContext.Transaction, address: String) -> Value {
+        var peer = walletParty(tx.peer)
         if case let .address(value, _) = tx.peer {
             peer["address"] = .string(WalletContext.transferAddress(from: value, preserveBounce: true) ?? value)
         }

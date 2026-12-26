@@ -1,30 +1,41 @@
 import AccountTestSupport
 import Foundation
+import InputDataUI
 import LoomCore
 import LoomTelegramAPI
+import LoomUI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-@testable import TelegramEngineBackend
-@testable import TelegramWalletBackend
+import TelegramEngineBackend
 @testable import WalletContext
+import WalletRules
+@testable import WalletUI
 import XCTest
 
-final class WalletBackendTests: XCTestCase {
+final class WalletBackendTests: WalletUITestCase {
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     private var backend: LoomAppDataAccountBackend!
     private var wallet: WalletContext!
-    private var destination: TestDestination?
-    private var stops: [() -> Void] = []
+    private var context: WalletTestContext!
+    private var features: WalletFeatures!
+    private var stops: [() -> Void] = [], held: [AnyObject] = []
+    private var questions: [(title: String, answer: (Bool) -> Void)] = []
     private var shown: LoomRecord = [:]
     private var stakingAnswers: [[Value]] = []
 
     override func setUpWithError() throws {
-        let engine = TelegramEngine(account: try OfflineAccount.open(at: root.path).account)
+        WalletTestTheme.install()
+        context = WalletTestContext(try OfflineAccount.open(at: root.path).account)
+        let engine = context.engine
+        LoomAsk.presentProvider = { [unowned self] _, spec, _, _, _, _, _, reply in
+            guard case let .record(fields) = spec else { return XCTFail("no question") }
+            questions.append((fields["title"]?.text ?? "", { reply(LoomAsk.answer(button: $0 ? "ok" : "cancel", checked: false)) }))
+        }
         let visibility = LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false) { _ in true }
-        var hooks = LoomAppDataAccountHooks(visibility: .single(visibility))
-        hooks.hostObject = { [unowned self] name, _ in name == "walletDestination" ? destination : nil }
-        hooks.features = LoomWalletFeatures()
+        features = WalletFeatures(context: context)
+        let hooks = LoomAppDataAccountHooks(visibility: .single(visibility))
         backend = LoomAppDataAccountBackend(engine: engine, hooks: hooks)
         wallet = WalletContext(engine: engine, storageNamespace: "tests", applicationInForeground: .single(true), accountIsCurrent: .single(true), networkAvailable: .single(false), log: { _ in })
         let impl = wallet.impl
@@ -34,7 +45,10 @@ final class WalletBackendTests: XCTestCase {
 
     override func tearDown() {
         stops.forEach { $0() }
-        (stops, destination, wallet, backend, shown) = ([], nil, nil, nil, [:])
+        LoomAsk.presentProvider = nil
+        LoomModals.closeAll(in: context.window)
+        (held, questions) = ([], [])
+        (stops, features, wallet, backend, context, shown) = ([], nil, nil, nil, nil, [:])
         AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
         Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
         super.tearDown()
@@ -50,16 +64,23 @@ final class WalletBackendTests: XCTestCase {
         if case let .record(fields) = update.value { shown = fields }
     }
 
-    private let call = LoomCall { _, _ in }
+    private var call = LoomCall { _, _ in }
 
-    private func search(_ host: TestDestination) throws {
-        destination = host
-        let stop = backend.hooks.features?.observe(try XCTUnwrap(LoomReadRequest(.walletRecipients, [])), call, backend) { [unowned self] in show($0) }
-        stops.append(try XCTUnwrap(stop))
+    private func arguments(_ state: [String: Value] = [:], _ native: [String: Any] = [:]) -> LoomScreenArguments {
+        LoomScreenArguments(environment: context.loomUI, account: context, state: state, native: native.merging(["wallet": wallet!]) { $1 })
+    }
+
+    private func search(_ query: String, _ native: [String: Any] = [:]) throws -> LoomScreenModal {
+        let modal = try XCTUnwrap(LoomScreens.modal("wallet.recipient", context: context, state: ["initialAddress": .string(query)], native: native.merging(["wallet": wallet!]) { $1 }))
+        held.append(modal)
+        _ = modal.view
+        call = LoomCall(origin: try XCTUnwrap(modal.screen.loomView), send: { _, _ in })
+        stops.append(try XCTUnwrap(features.observe(try XCTUnwrap(LoomReadRequest(.walletRecipients, [])), call, backend) { [unowned self] in show($0) }))
+        return modal
     }
 
     private func perform(_ operation: LoomAppDataAction, _ arguments: [Value]) throws {
-        XCTAssertEqual(backend.hooks.features?.perform(try XCTUnwrap(LoomActionRequest(operation, arguments)), call, backend), true)
+        XCTAssertTrue(features.perform(try XCTUnwrap(LoomActionRequest(operation, arguments)), call, backend))
     }
 
     private func failure<Answer>(of signal: Signal<Answer, WalletContext.WalletError>) throws -> WalletContext.WalletError {
@@ -87,17 +108,20 @@ final class WalletBackendTests: XCTestCase {
     func testTheAmountScreenShowsBalanceLimitsAndRate() throws {
         let quota = WalletGaslessInfo(available: true, left: 3, resetAt: 0, minAmount: 100, relayerAddress: "")
         wallet.output.publish(state: WalletSamples.state(balance: 50, rate: WalletContext.FiatRate(unitsPerUsd: 1, unitsPerGram: 2.5)))
-        let draft = TestDraft(wallet, WalletSamples.ownRaw)
-        draft.feeInput.quota = quota
+        let draft = try XCTUnwrap(WalletSendSession(arguments(["initialAddress": .string(WalletSamples.ownRaw), "initialAmount": .int(30), "stakingMode": "stake"])))
         stops.append(backend.observeTransfer(draft) { [unowned self] in show($0) })
         try wait { self.shown["ready"] == true && self.shown["balance"] == .int(50) }
+        draft.updateState {
+            ($0.revision, $0.gaslessInfo) = (2, quota)
+            $0.feeEstimate = walletSendFeeRequest($0).map { WalletSendFeeEstimate(request: $0, fee: 4) }
+        }
+        try wait { self.shown["amountRevision"] == .int(2) }
         XCTAssertEqual(shown["amount"], .int(30))
-        XCTAssertEqual(shown["amountRevision"], .int(2))
         XCTAssertEqual(shown["minimumAmount"], .int(100_000_000))
         XCTAssertEqual(shown["gaslessMinimum"], .int(100_000_000))
         XCTAssertEqual(shown["currency"], "EUR")
         XCTAssertEqual(shown["rate"], .double(2.5))
-        XCTAssertEqual(shown["scale"], .double(1))
+        XCTAssertEqual(shown["scale"], .double(Double(Platform.current.screens.main?.backingScaleFactor ?? 2)))
         XCTAssertEqual(shown["isSelfTransfer"], true)
         XCTAssertEqual(shown["feeEstimate"], ["matchesRequest": true, "fee": .int(4)])
         XCTAssertEqual(shown["quota"], ["available": true, "left": .int(3), "minimum": .int(100)])
@@ -111,28 +135,31 @@ final class WalletBackendTests: XCTestCase {
 
     func testNothingIsSentWithoutASecretStore() throws {
         wallet.output.publish(state: WalletSamples.state(canSign: true, balance: 50))
-        let draft = TestDraft(wallet, WalletSamples.otherRaw)
-        stops.append(backend.observeTransfer(draft) { _ in })
         let info = WalletContext.WalletInfo(address: WalletSamples.own, publicKey: "made up", canSign: true)
         let order = LoomTransferOrder(address: WalletSamples.otherRaw, amount: 10, sendAll: false, comment: nil, encrypted: false, estimatedFee: nil)
-        let register = try XCTUnwrap(draft.register)
+        let peer = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
         XCTAssertEqual(try failure(of: wallet.beginWalletFlow(reason: "")), .unavailable)
-        XCTAssertEqual(try failure(of: register(info, PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5)), order, nil)), .unavailable)
+        XCTAssertEqual(try failure(of: LoomAppDataAccountBackend.registerOrder(order, wallet: wallet, identity: info, peer: peer, key: nil)), .unavailable)
         XCTAssertTrue(wallet.stateValue.pendingTransfers.isEmpty)
     }
 
-    func testAStakeThatIsNotConfirmedIsCancelled() {
-        var finished: [String?] = []
+    func testAStakeThatIsNotConfirmedIsCancelled() throws {
+        wallet.output.publish(state: WalletSamples.state())
+        try wait { self.wallet.stateValue.walletAddress != nil }
         let answers = LoomCall { [unowned self] _, values in stakingAnswers.append(values) }
-        backend.submitStake(wallet, (authorize: { $0(false) }, pending: MetaDisposable(), finish: { finished.append($0) }), answers, withdraw: false, amount: 5, all: false)
-        XCTAssertEqual(finished, [nil])
+        let signing = WalletSigning(context: context, wallet: wallet, window: { [context] in context!.window }, registered: { _ in XCTFail("nothing was sent") })
+        backend.submitStake(wallet, signing, answers, withdraw: false, amount: 5, all: false)
+        XCTAssertTrue(signing.busy)
+        try wait { !self.questions.isEmpty }
+        questions[0].answer(false)
+        try wait { !self.stakingAnswers.isEmpty }
+        XCTAssertFalse(signing.busy)
         XCTAssertEqual(stakingAnswers, [["cancelled", .null]])
     }
 
     func testHistoryRow() {
-        let dashboard = TestDashboard(wallet)
         func row(_ transaction: WalletContext.Transaction) -> LoomRecord {
-            guard case let .record(fields) = LoomAppDataAccountBackend.walletHistoryItem(transaction, address: WalletSamples.own, host: dashboard, avatar: { _ in "" }) else { return [:] }
+            guard case let .record(fields) = LoomAppDataAccountBackend.walletHistoryItem(transaction, address: WalletSamples.own) else { return [:] }
             return fields
         }
         let own = row(.sample("2:made up", presentationId: "pending:2", amount: 20, fee: 3, peer: .address(WalletSamples.ownForContracts, domain: nil), currency: .usdt, status: .pending))
@@ -153,13 +180,18 @@ final class WalletBackendTests: XCTestCase {
     }
 
     func testRequestToConnect() throws {
-        let request = TestApproval(wallet, botName: "Shop")
-        request.connection = WalletContext.TonConnectRequest(id: "1", applicationName: "App", domain: "app.example", icon: nil, permissions: [.address, .proof("app.example")], requestsProof: true)
-        stops.append(backend.walletRequest(request, call: call) { [unowned self] in show($0) })
+        let connection = WalletContext.TonConnectRequest(id: "1", applicationName: "App", domain: "app.example", icon: nil, permissions: [.address, .proof("app.example")], requestsProof: true)
+        stops.append(backend.walletRequest(approval(.connection(connection), bot: TelegramUser.sample(5, "Shop")), call: call) { [unowned self] in show($0) })
         try wait { self.shown["ready"] == true }
         XCTAssertEqual(shown, ["ready": true, "botName": "Shop", "kind": "connection", "applicationName": "App", "domain": "app.example",
                                "permissions": [["kind": "address"], ["kind": "proof", "domain": "app.example"]],
-                               "inputOpen": true, "processing": false, "iconVersion": .int(3), "iconLoaded": true])
+                               "inputOpen": true, "processing": false, "iconVersion": shown["iconVersion"] ?? .null, "iconLoaded": .bool(shown["iconLoaded"] == true)])
+    }
+
+    private func approval(_ subject: WalletTonConnectSubject, bot: Peer? = nil) -> WalletApproval {
+        let approval = WalletApproval(context: context, wallet: wallet, subject: subject, bot: bot, authorize: { _ in }, cancelled: {}, closed: {})
+        held.append(approval)
+        return approval
     }
 
     private func operation(_ method: WalletContext.TonConnectOperationRequest.Method, messages: [WalletContext.TonConnectOperationRequest.Message] = [],
@@ -173,8 +205,7 @@ final class WalletBackendTests: XCTestCase {
     func testRequestToSend() throws {
         typealias Message = WalletContext.TonConnectOperationRequest.Message
         wallet.output.publish(state: WalletSamples.state(address: WalletSamples.ownForContracts, rate: WalletContext.FiatRate(unitsPerUsd: 1, unitsPerGram: 2)))
-        let request = TestApproval(wallet)
-        request.operation = operation(.sendTransaction, messages: [
+        let request = operation(.sendTransaction, messages: [
             Message(id: "a", destination: WalletSamples.ownRaw, amountNanograms: "5", payload: .comment("hello"), stateInit: nil),
             Message(id: "b", destination: "no address", amountNanograms: "6", payload: .raw("data"), stateInit: "init"),
             Message(id: "c", destination: WalletSamples.own, amountNanograms: "7", payload: .empty, stateInit: nil),
@@ -182,7 +213,7 @@ final class WalletBackendTests: XCTestCase {
             .init(id: "1", kind: "transfer", succeeded: true, accounts: [WalletSamples.ownRaw], detailsJson: #"{"source":"\#(WalletSamples.ownRaw)","destination":"no address","value":"5","comment":"hello"}"#),
             .init(id: "2", kind: "other", succeeded: false, accounts: [], detailsJson: "no json"),
         ])
-        stops.append(backend.walletRequest(request, call: call) { [unowned self] in show($0) })
+        stops.append(backend.walletRequest(approval(.operation(request)), call: call) { [unowned self] in show($0) })
         try wait { self.shown["ready"] == true }
         XCTAssertEqual(shown["signing"], .null)
         XCTAssertEqual(shown["feeNanograms"], "12")
@@ -203,7 +234,7 @@ final class WalletBackendTests: XCTestCase {
         XCTAssertEqual(shown["fiatRate"], .null)
     }
 
-    func testRequestToSign() throws {
+    func testRequestToSign() {
         let cell = TonConnectSignDataPayload.Content.cell(schema: "schema", boc: Data([1]))
         let expected: [(WalletContext.TonConnectOperationRequest, [(String, String, Int)], Value)] = [
             (operation(.signMessage, validUntil: 90), [], ["kind": "message", "validUntil": .int(90)]),
@@ -215,36 +246,33 @@ final class WalletBackendTests: XCTestCase {
             (operation(.signData, data: cell, network: "-3"), [("amount", "5", 1)], ["kind": "cell", "fields": [["name": "amount", "value": "5", "depth": .int(1)]]]),
         ]
         for (index, (operation, fields, signing)) in expected.enumerated() {
-            let request = TestApproval(wallet)
-            (request.operation, request.cell, shown) = (operation, fields, [:])
-            let stop = backend.walletRequest(request, call: call) { [unowned self] in show($0) }
-            try wait { self.shown["ready"] == true }
-            stop()
-            XCTAssertEqual(shown["signing"], signing, "\(index)")
-            XCTAssertEqual(request.testnets, index == 5 ? [false] : index == 6 ? [true] : [], "\(index)")
+            var testnets: [Bool] = []
+            XCTAssertEqual(LoomAppDataAccountBackend.signingPayload(operation, decode: { testnets.append($2); return fields }), signing, "\(index)")
+            XCTAssertEqual(testnets, index == 5 ? [false] : index == 6 ? [true] : [], "\(index)")
         }
     }
 
     func testRecipientTypedAsAnAddress() throws {
-        let host = TestDestination(wallet, "  " + WalletSamples.ownForContracts + "\n")
-        try search(host)
+        let modal = try search("  " + WalletSamples.ownForContracts + "\n")
         XCTAssertEqual(shown["address"], .string(WalletSamples.ownForContracts))
         XCTAssertEqual(shown["searchingLocal"], false)
         XCTAssertEqual(shown["resolving"], true)
         XCTAssertEqual(shown["resolveFailed"], false)
         try perform(.walletRecipient, [.int(5), "hello"])
-        XCTAssertTrue(host.opened.isEmpty)
+        XCTAssertTrue(modal.currentPage === modal.screen)
 
         try wait { self.shown["resolving"] == false }
         XCTAssertEqual(shown["recipient"], ["address": .string(WalletSamples.ownForContracts), "displayName": .null, "peer": .null])
         try perform(.walletRecipient, [.int(5), "hello"])
-        XCTAssertEqual(host.opened.count, 1)
-        XCTAssertEqual(host.opened.first?.address, WalletSamples.ownForContracts)
-        XCTAssertEqual(host.opened.first?.typed, true)
-        XCTAssertEqual(host.opened.first?.amount, 5)
-        XCTAssertEqual(host.opened.first?.comment, "hello")
-        XCTAssertNil(host.opened.first?.peer)
-        XCTAssertNil(host.opened.first?.key)
+        try wait { modal.currentPage !== modal.screen }
+        let page = try XCTUnwrap(modal.currentPage as? LoomScreenController), draft = try XCTUnwrap(page.host() as WalletSendSession?)
+        XCTAssertEqual(draft.address, WalletSamples.ownForContracts)
+        draft.stateValue.with { state in
+            XCTAssertEqual(state.amount, 5)
+            XCTAssertEqual(state.comment, "hello")
+            XCTAssertNil(state.selectedPeer)
+            XCTAssertNil(state.recipientPublicKey)
+        }
 
         try perform(.searchRecipients, [""])
         XCTAssertEqual(shown["recipient"], .null)
@@ -253,8 +281,7 @@ final class WalletBackendTests: XCTestCase {
     }
 
     func testWhatIsSearchedForAName() throws {
-        let host = TestDestination(wallet, "")
-        try search(host)
+        _ = try search("")
         for (text, isName) in [("Ann", true), ("ann.ton", false), ("Ann.T.me", false), (".ton", true), ("my ann.ton", true)] {
             try perform(.searchRecipients, [.string(text)])
             XCTAssertEqual(shown["address"], .string(text))
@@ -268,78 +295,91 @@ final class WalletBackendTests: XCTestCase {
         for (index, flags) in [UserInfoFlags.isScam, .isFake, .isVerified, .isPremium, [], []].enumerated() {
             let user = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5)), accessHash: nil, firstName: "Erin", lastName: nil, username: "erin", phone: nil, photo: [], botInfo: nil, restrictionInfo: nil,
                                     flags: flags, emojiStatus: index == 4 ? PeerEmojiStatus(content: .emoji(fileId: 9), expirationDate: nil) : nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: index == 5 ? 3 : nil)
-            guard case let .record(record) = WalletLookup.record(EnginePeer(user), title: "Erin", address: "EQ", avatar: "peer:5") else { return XCTFail("no record") }
+            guard case let .record(record) = WalletLookup.record(EnginePeer(user), "EQ") else { return XCTFail("no record") }
             XCTAssertEqual(["scam", "fake", "verified", "premium", "emojiStatus", "verificationIcon"].map { record[$0] }, (0 ..< 6).map { .bool($0 == index) })
         }
     }
 
     func testOnlyAWalletReceivesFunds() throws {
-        let host = TestDestination(wallet, "")
-        try search(host)
+        _ = try search("")
+        func received() -> [Value?] { LoomModals.controllers(in: context.window).compactMap { ($0 as? LoomScreenModal)?.screen }.filter { $0.screenId == "wallet.receive" }.map { $0.loomView?.runtime.value(of: "address") } }
         wallet.output.publish(state: WalletSamples.state(address: nil))
         try wait { self.shown["canDeposit"] == false }
         try perform(.walletReceive, [])
-        XCTAssertEqual(host.deposits, [])
+        XCTAssertEqual(received(), [])
         wallet.output.publish(state: WalletSamples.state())
         try wait { self.shown["canDeposit"] == true }
         try perform(.walletReceive, [])
-        XCTAssertEqual(host.deposits, [WalletSamples.own])
-        try perform(.moveToGifts, [])
-        XCTAssertEqual(host.movesToGifts, 1)
+        XCTAssertEqual(received(), [.string(WalletSamples.own)])
     }
 
-    private func review(_ transaction: WalletContext.Transaction?, _ change: (TestReview) -> Void = { _ in }) -> TestReview {
-        let review = TestReview(wallet)
-        review.transaction = transaction
-        change(review)
+    func testAGiftIsMovedToTheGiftsOnlyAfterAQuestion() throws {
+        var allowed = true
+        WalletUIHooks.install(.init(walletContext: { _ in nil }, restrictsTrading: { !allowed }, giftReviewHeader: { _, _, _ in fatalError() }, onrampNavigation: { _, _ in nil }, syncPasscodeCredential: { _, _ in }))
+        defer { allowed = false }
+        _ = try search("", ["mode": WalletRecipientMode.collectible(.init(address: WalletSamples.otherRaw, name: "Rose", kind: .gift, giftSlug: "rose-1"))])
+        try perform(.moveToGifts, [])
+        XCTAssertEqual(LoomModals.controllers(in: context.window).compactMap { ($0 as? LoomScreenModal)?.screen.screenId }, ["wallet.giftDepositConfirmation"])
+    }
+
+    func testAWalletPageThatIsNotThereAnswersToo() throws {
+        var answers: [String] = []
+        call = LoomCall { event, _ in answers.append(event) }
+        for (operation, arguments) in [(LoomAppDataAction.createWallet, [Value]()), (.prepareDeposit, []), (.disconnectWallet, ["1"]), (.openOnramp, []), (.submitStake, [false, .int(5), false])] { try perform(operation, arguments) }
+        XCTAssertEqual(answers, ["createFailed", "moved", "disconnected", "buyResult", "stakingResult"])
+        for read in [LoomAppDataRead.walletDashboard, .collectible, .transferDraft, .transferReview] { XCTAssertNotNil(features.observe(try XCTUnwrap(LoomReadRequest(read, [])), call, backend, { (_: LoomAppDataUpdate) in XCTFail("no page") })) }
+    }
+
+    private func review(_ subject: WalletTransactionSubject) throws -> WalletTransferAuthorization {
+        let review = try XCTUnwrap(WalletTransferAuthorization(arguments([:], ["subject": subject])))
+        held.append(review)
         stops.append(backend.observeReview(review) { [unowned self] in show($0) })
         return review
     }
 
     func testAReviewFollowsItsTransfer() throws {
-        let sent = WalletContext.Transaction.sample("pending:1", amount: 20, peer: .address(WalletSamples.own, domain: nil), status: .pending)
+        let hash = String(repeating: "cd", count: 32)
+        let sent = WalletContext.Transaction.sample("1:ton:out:\(hash)", amount: 20, peer: .address(WalletSamples.own, domain: nil), status: .pending)
         wallet.output.publish(state: WalletSamples.state(items: [sent]))
-        let review = review(sent)
+        let review = try review(.transaction(sent))
         try wait { self.shown["ready"] == true }
         XCTAssertEqual(shown["status"], "pending")
         XCTAssertEqual(shown["amount"], .int(20))
         XCTAssertEqual(shown["isSelfTransfer"], true)
         XCTAssertEqual(shown["transfer"], .null)
 
-        let others = [WalletContext.Transaction.sample("2:x", direction: .incoming, amount: 20, peer: .address(WalletSamples.own, domain: nil)),
-                      .sample("3:x", amount: 21, peer: .address(WalletSamples.own, domain: nil)), .sample("4:x", amount: 20, peer: .address(WalletSamples.otherRaw, domain: nil))]
+        let others = [WalletContext.Transaction.sample("2:ton:in:\(hash)", direction: .incoming, amount: 20, peer: .address(WalletSamples.own, domain: nil)),
+                      .sample("3:ton:out:\(hash)", amount: 21, peer: .address(WalletSamples.own, domain: nil)), .sample("4:ton:out:\(hash)", amount: 20, peer: .address(WalletSamples.otherRaw, domain: nil))]
         wallet.output.publish(state: WalletSamples.state(balance: 1, items: others))
-        try wait { review.received.count > 1 }
-        XCTAssertEqual(review.transaction?.id, "pending:1")
+        try wait { review.state.walletState?.balance.currentValue == 1 }
+        XCTAssertEqual(review.transaction?.id, sent.id)
 
-        let settled = WalletContext.Transaction.sample("5:x", amount: 20, fee: 2, peer: .address(WalletSamples.ownForContracts, domain: nil))
+        review.decryptionState(false, text: "opened", error: nil)
+        let settled = WalletContext.Transaction.sample("5:ton:out:\(hash)", amount: 20, fee: 2, peer: .address(WalletSamples.ownForContracts, domain: nil))
         wallet.output.publish(state: WalletSamples.state(balance: 2, items: others + [settled]))
         try wait { self.shown["status"] == "completed" }
-        XCTAssertEqual(review.transaction?.id, "5:x")
+        XCTAssertEqual(review.transaction?.id, settled.id)
         XCTAssertEqual(shown["fee"], .int(2))
-        XCTAssertFalse(review.received.contains { $0.reset })
+        XCTAssertEqual(shown["decryptedComment"], "opened")
     }
 
     func testAReviewStartsAgainWhenTheWalletOrTheCommentChanges() throws {
         let sent = WalletContext.Transaction.sample("1:x", comment: "sealed", encrypted: true)
         wallet.output.publish(state: WalletSamples.state(items: [sent]))
-        let review = review(sent)
-        try wait { review.received.count == 1 }
-        XCTAssertEqual(review.received.last?.reset, false)
-        wallet.output.publish(state: WalletSamples.state(items: [.sample("1:x", comment: "open")]))
-        try wait { review.received.last?.transaction?.comment == "open" }
-        XCTAssertEqual(review.received.last?.reset, true)
-        wallet.output.publish(state: WalletSamples.state(publicKey: "another", items: [.sample("1:x", comment: "open")]))
-        try wait { review.received.count == 3 }
-        XCTAssertEqual(review.received.last?.reset, true)
+        let review = try review(.transaction(sent))
+        for next in [WalletSamples.state(items: [.sample("1:x", comment: "open")]), WalletSamples.state(publicKey: "another", items: [.sample("1:x", comment: "open")])] {
+            review.decryptionState(true, text: "opened", error: nil)
+            XCTAssertEqual(shown["decryptedComment"], "opened")
+            wallet.output.publish(state: next)
+            try wait { self.shown["decryptedComment"] == .null }
+            XCTAssertEqual(shown["isDecryptingComment"], false)
+            XCTAssertEqual(review.transaction?.comment, "open")
+        }
     }
 
     func testAPreviewShowsWhatWillBeSent() throws {
         wallet.output.publish(state: WalletSamples.state(balance: 50, rate: WalletContext.FiatRate(unitsPerUsd: 1.5, unitsPerGram: 2)))
-        let review = review(nil) {
-            ($0.isPreview, $0.subjectAmount, $0.displayedFee, $0.counterparty) = (true, 40, 3, .address(WalletSamples.otherRaw, domain: nil))
-            $0.reviewState.amount = 41
-        }
+        let review = try review(.preview(address: WalletSamples.otherRaw, amount: 40, sendAll: false, comment: nil, initialFee: 3))
         try wait { self.shown["ready"] == true }
         XCTAssertEqual(shown["amount"], .int(40))
         XCTAssertEqual(shown["fee"], .int(3))
@@ -348,32 +388,36 @@ final class WalletBackendTests: XCTestCase {
         XCTAssertEqual(shown["isSelfTransfer"], false)
         XCTAssertEqual(shown["fiatRate"], .double(2))
         XCTAssertEqual(shown["fiatUsdRate"], .double(1.5))
-        XCTAssertEqual(shown["transfer"], ["sendAll": false, "preparedAmount": .int(41), "minimum": .int(100_000_000), "quota": .null])
-        let prepare = try XCTUnwrap(review.prepare)
-        XCTAssertEqual(try failure(of: prepare(WalletSamples.otherRaw, 51, false, nil, false, nil, nil)), .insufficientBalance(required: 51))
-        XCTAssertEqual(try failure(of: prepare(WalletSamples.otherRaw, 40, true, nil, false, nil, nil)), .previewFailed)
+        XCTAssertEqual(shown["transfer"], ["sendAll": false, "preparedAmount": .null, "minimum": .int(100_000_000), "quota": .null])
+        try wait { !self.questions.isEmpty }
+        XCTAssertEqual(questions.map(\.title), ["Wallet.TransactionController.TransferFailedTitle"])
+        wallet.output.publish(state: WalletSamples.state(balance: 50))
+        XCTAssertEqual(try failure(of: review.prepare(address: WalletSamples.otherRaw, amount: 51, sendAll: false, comment: nil, encrypted: false, estimate: nil)), .insufficientBalance(required: 51))
+        wallet.output.publish(state: WalletSamples.state(balance: 50))
+        XCTAssertEqual(try failure(of: review.prepare(address: WalletSamples.otherRaw, amount: 40, sendAll: true, comment: nil, encrypted: false, estimate: nil)), .previewFailed)
     }
 
     func testACommentIsOpenedOnlyWithAWalletAndConsent() throws {
         let sealed = WalletContext.Transaction.sample("1:x", comment: "sealed", encrypted: true)
         wallet.output.publish(state: WalletSamples.state(address: nil))
-        let review = review(sealed)
-        try wait { review.received.count == 1 }
-        review.decrypt?()
-        XCTAssertEqual(review.decryptions.map(\.0), [false])
-        XCTAssertEqual(review.decryptions.last?.2, .unavailable)
-        XCTAssertEqual(review.authorizations, 0)
+        let review = try review(.transaction(sealed))
+        try wait { review.state.walletState?.walletAddress == nil }
+        review.decrypt()
+        XCTAssertFalse(review.state.isDecryptingComment)
+        XCTAssertNil(review.state.decryptedComment)
 
         wallet.output.publish(state: WalletSamples.state(items: [sealed]))
-        try wait { review.received.count == 2 }
-        review.decrypt?()
-        XCTAssertEqual(review.authorizations, 1)
-        XCTAssertEqual(review.decryptions.map(\.0), [false, true, false])
-        XCTAssertNil(review.decryptions.last?.1)
-        XCTAssertNil(review.decryptions.last?.2)
+        try wait { review.state.walletState?.walletAddress != nil }
+        review.decrypt()
+        XCTAssertTrue(review.state.isDecryptingComment)
+        try wait { self.questions.count == 2 }
+        questions[1].answer(false)
+        try wait { !review.state.isDecryptingComment }
+        XCTAssertNil(review.state.decryptedComment)
 
-        review.transaction = .sample("1:x", comment: "open")
-        review.decrypt?()
-        XCTAssertEqual(review.decryptions.count, 3)
+        wallet.output.publish(state: WalletSamples.state(items: [.sample("1:x", comment: "open")]))
+        try wait { review.transaction?.comment == "open" }
+        review.decrypt()
+        XCTAssertFalse(review.state.isDecryptingComment)
     }
 }

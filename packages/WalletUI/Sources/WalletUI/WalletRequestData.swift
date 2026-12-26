@@ -3,24 +3,13 @@ import LoomCore
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
+import TelegramUtils
 import WalletContext
 
 @available(macOS 10.15, *)
-public protocol LoomWalletApproval: AnyObject {
-    var wallet: WalletContext { get }
-    var connection: WalletContext.TonConnectRequest? { get }
-    var operation: WalletContext.TonConnectOperationRequest? { get }
-    var botName: String? { get }
-    func observe(_ call: LoomCall) -> Signal<(Bool, Bool, Int, Bool), NoError>
-    func render(_ state: WalletContext.State, owner: String)
-    func decodeCell(_ schema: String, _ cell: Data, _ testnet: Bool) -> [(String, String, Int)]
-    func approve(_ notices: LoomRecord)
-    func reject()
-}
-
-@available(macOS 10.15, *)
 extension LoomAppDataAccountBackend {
-    func walletRequest(_ request: any LoomWalletApproval, call: LoomCall, emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
+    func walletRequest(_ request: WalletApproval, call: LoomCall, emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
         var fields: LoomRecord = ["ready": true, "botName": .optionalString(request.botName)]
         if let connection = request.connection {
             fields["kind"] = "connection"
@@ -36,7 +25,7 @@ extension LoomAppDataAccountBackend {
             fields["kind"] = "operation"
             fields["applicationName"] = .string(operation.applicationName)
             fields["domain"] = .string(operation.domain)
-            fields["signing"] = Self.signingPayload(operation, decode: request.decodeCell)
+            fields["signing"] = Self.signingPayload(operation, decode: WalletApproval.decodeCell)
             fields["feeNanograms"] = .optionalString(operation.feeNanograms)
             fields["messages"] = .list(operation.messages.map(Self.transferMessage))
             fields["actions"] = .list(operation.actions.map(Self.transferAction))
@@ -57,11 +46,11 @@ extension LoomAppDataAccountBackend {
                 record["fiatSymbol"] = .string(wallet.fiat.selectedCurrency.symbol)
             }
             emit(LoomAppDataUpdate(.record(record)))
-            request?.render(wallet, owner: peer.map { LoomTelegramReadHooks.current.peerDisplayTitle($0._asPeer()) } ?? "")
+            request?.render(wallet, owner: peer.map { $0._asPeer().displayTitle } ?? "")
         }).dispose
     }
 
-    private static func signingPayload(_ request: WalletContext.TonConnectOperationRequest, decode: (String, Data, Bool) -> [(String, String, Int)]) -> Value {
+    static func signingPayload(_ request: WalletContext.TonConnectOperationRequest, decode: (String, Data, Bool) -> [(String, String, Int)]) -> Value {
         let binary: Value = ["kind": "binary"]
         switch request.method {
         case .sendTransaction: return .null

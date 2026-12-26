@@ -214,7 +214,7 @@
     "SwiftMath": ["SwiftMath"],
     "TelegramCallsCore": ["CCallEngine", "CallDeviceRouting", "CallEngine", "CallRules", "CallSessions", "TelegramCallsCore"],
     "TelegramContext": ["TelegramContext", "TelegramContextShare"],
-    "TelegramCoreBackend": ["TelegramEngineBackend", "TelegramScreenBackend", "TelegramWalletBackend"],
+    "TelegramCoreBackend": ["TelegramEngineBackend", "TelegramScreenBackend"],
     "TelegramHelpers": ["TelegramHelpers"],
     "TelegramIconsTheme": ["TelegramIconsTheme"],
     "TelegramLinks": ["TelegramLinks"],

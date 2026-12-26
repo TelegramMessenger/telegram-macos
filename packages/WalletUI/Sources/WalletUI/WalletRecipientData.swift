@@ -4,37 +4,25 @@ import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
+import TelegramUtils
 import WalletContext
-
-@available(macOS 10.15, *)
-public protocol LoomWalletDestination: AnyObject {
-    var walletContext: WalletContext { get }
-    var initialQuery: String { get }
-    var isCollectible: Bool { get }
-    func eligible(_ peer: EnginePeer) -> Bool
-    func title(_ peer: EnginePeer) -> String
-    func update(_ peers: [EnginePeer])
-    func open(_ address: String?, _ key: Data?, _ peer: EnginePeer?, _ typed: Bool, _ amount: Int64?, _ comment: String?)
-    func moveToGifts()
-    func deposit(_ address: String)
-}
 
 @available(macOS 10.15, *)
 final class WalletLookup {
     private typealias Results = (peers: [EnginePeer], addresses: [PeerId: String]?)
     private typealias Destination = WalletContext.ResolvedTransferRecipient
     private let engine: TelegramEngine
-    private var hooks: LoomAppDataAccountHooks
-    private let host: any LoomWalletDestination
+    private let visibility: Signal<LoomTelegramReadVisibility, NoError>
+    private let host: WalletDestination
     private let emit: (LoomAppDataUpdate) -> Void
     private let lifetime = DisposableSet(), search = MetaDisposable(), selection = MetaDisposable()
     private var recent: Results = ([], nil), local: Results = ([], nil), remote: Results = ([], nil)
     private var query = "", pendingLocal = false, pendingRemote = false, resolving = false, canDeposit = false
     private var destination: Destination?, owner: EnginePeer?, publicKey: Data?, selecting: PeerId?
 
-    init(_ engine: TelegramEngine, _ hooks: LoomAppDataAccountHooks, _ host: any LoomWalletDestination, _ emit: @escaping (LoomAppDataUpdate) -> Void) {
-        (self.engine, self.hooks, self.host, self.emit) = (engine, hooks, host, emit)
-        self.hooks.features = nil
+    init(_ engine: TelegramEngine, _ visibility: Signal<LoomTelegramReadVisibility, NoError>, _ host: WalletDestination, _ emit: @escaping (LoomAppDataUpdate) -> Void) {
+        (self.engine, self.visibility, self.host, self.emit) = (engine, visibility, host, emit)
     }
 
     func cancel() { lifetime.dispose() }
@@ -61,7 +49,7 @@ final class WalletLookup {
     }
 
     private func users(_ source: Signal<[EnginePeer], NoError>) -> Signal<Results, NoError> {
-        combineLatest(source, hooks.visibility) |> mapToSignal { [engine, host] peers, visibility -> Signal<Results, NoError> in
+        combineLatest(source, visibility) |> mapToSignal { [engine, host] peers, visibility -> Signal<Results, NoError> in
             let candidates = Array(peers.lazy.filter { host.eligible($0) && visibility.isVisible($0.id) }.prefix(100))
             guard !candidates.isEmpty else { return .single(([], [:])) }
             return engine.wallet.getUserAddresses(userIds: candidates.map(\.id), force: false)
@@ -125,7 +113,7 @@ final class WalletLookup {
             return engine.walletAddressOwner(recipient.address) |> timeout(5, queue: .mainQueue(), alternate: .single((nil, nil)))
             |> map { (recipient, $0, $1) }
         }
-        jobs.add((combineLatest(resolved, hooks.visibility) |> deliverOnMainQueue).start(next: { [weak self] result, visibility in
+        jobs.add((combineLatest(resolved, visibility) |> deliverOnMainQueue).start(next: { [weak self] result, visibility in
             guard let self, query == text else { return }
             resolving = false
             destination = result.0
@@ -145,7 +133,7 @@ final class WalletLookup {
         case .moveToGifts: host.moveToGifts()
         case .walletPeer(let inputId, let inputEvent):
             guard selecting == nil, let peer = peers.first(where: { String($0.id.toInt64()) == inputId }) else { return }
-            guard host.isCollectible else { return host.open(nil, nil, peer, false, nil, nil) }
+            guard host.mode != .transfer else { return host.open(nil, nil, peer, false, nil, nil) }
             selecting = peer.id
             publish()
             selection.set((engine.transferTarget(peer.id)
@@ -161,22 +149,19 @@ final class WalletLookup {
         }
     }
 
-    static func record(_ peer: EnginePeer, title: String, address: String?, avatar: String) -> Value {
-        ["id": .peerKey(peer.id), "title": .string(title), "username": .optionalString(peer.addressName),
-         "address": .optionalString(address), "avatar": .string(avatar),
+    static func record(_ peer: EnginePeer, _ address: String?) -> Value {
+        ["id": .peerKey(peer.id), "title": .string(peer._asPeer().displayTitle), "username": .optionalString(peer.addressName),
+         "address": .optionalString(address), "avatar": .string(peer.id.avatarName),
          "verified": .bool(peer.isVerified), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake), "premium": .bool(peer.isPremium),
          "emojiStatus": .bool(peer.emojiStatus != nil), "verificationIcon": .bool(peer.verificationIconFileId != nil)]
     }
 
     private var peers: [EnginePeer] { recent.peers + local.peers + remote.peers }
     private func publish() {
-        host.update(peers + [owner].compactMap { $0 })
-        func record(_ peer: EnginePeer, _ address: String?) -> Value {
-            Self.record(peer, title: host.title(peer), address: address, avatar: peer.id.avatarName)
-        }
-        func records(_ results: Results) -> Value { .list(results.peers.map { record($0, results.addresses?[$0.id]) }) }
+        host.avatars.update((peers + [owner].compactMap { $0 }).map { $0._asPeer() })
+        func records(_ results: Results) -> Value { .list(results.peers.map { Self.record($0, results.addresses?[$0.id]) }) }
         let recipient: Value = destination.map { item in
-            ["address": .string(item.address), "displayName": .optionalString(item.displayName), "peer": owner.map { record($0, item.address) } ?? .null]
+            ["address": .string(item.address), "displayName": .optionalString(item.displayName), "peer": owner.map { Self.record($0, item.address) } ?? .null]
         } ?? .null
         emit(LoomAppDataUpdate(["address": .string(query), "resolving": .bool(resolving), "resolveFailed": .bool(!query.isEmpty && !resolving && destination == nil),
             "searchingLocal": .bool(pendingLocal), "searchingRemote": .bool(pendingRemote), "recipient": recipient, "canDeposit": .bool(canDeposit),

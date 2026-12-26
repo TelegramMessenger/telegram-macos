@@ -2,7 +2,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 
-package typealias EngineItem = TelegramEngine.EngineData.Item
+public typealias EngineItem = TelegramEngine.EngineData.Item
 func loomMessageCounterStartId(after cursorId: MessageId.Id?) -> MessageId.Id? {
     guard cursorId != .max else { return nil }
     return (cursorId ?? 0) + 1

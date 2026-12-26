@@ -1,46 +1,18 @@
+import FeatureNavigation
+import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore
+import TelegramContext
+import TelegramEngineBackend
+import TelegramTheme
+import TelegramUtils
 import WalletContext
 
 @available(macOS 10.15, *)
-public protocol LoomWalletDashboard: LoomWalletFeed {
-    var page: MetaDisposable { get }
-    var refresh: ((Bool) -> Void)? { get set }
-    func attach(_ call: LoomCall)
-    var flightRecord: ((WalletContext.Transaction) -> Value)? { get set }
-    var historyRevision: Int { get }
-    var dashboardState: (String, Bool, String, ObjectIdentifier) { get }
-    func visibleTransaction(_ tx: WalletContext.Transaction) -> WalletContext.Transaction
-    func title(_ peer: EnginePeer) -> String
-    func subscribe(_ update: @escaping () -> Void) -> () -> Void
-    func setAccount(_ peer: EnginePeer?)
-    func setBalanceURL(_ url: String?, available: Bool)
-    func openWaltBalance(_ request: Signal<String?, NoError>)
-    func openAccountProtection()
-    func openPasscode()
-    func openSettings()
-    func openEarnings()
-    func hide(_ ids: [String])
-    func endTransfer(_ id: String)
-    func showNotice(_ kind: String)
-    func showCard(_ balance: Int64?)
-    func tabChanged()
-    func receiveFunds(_ call: LoomCall)
-    func sendFunds(_ call: LoomCall)
-    func restoreSend(_ call: LoomCall)
-    func stake(_ mode: String, amount: Value, closesAt: Value, source: String?, call: LoomCall)
-    func transaction(_ id: String, source: String?, index: Int?, call: LoomCall)
-}
-
-@available(macOS 10.15, *)
 extension LoomAppDataAccountBackend {
-    func dashboard(_ call: LoomCall) -> (any LoomWalletDashboard)? {
-        hooks.hostObject("dashboard", call) as? any LoomWalletDashboard
-    }
-
-    func observeDashboard(_ slot: any LoomWalletDashboard, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
+    func observeDashboard(_ slot: WalletHomeLoomSession, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
         let wallet = slot.walletContext
         let jobs = DisposableSet(), auth = MetaDisposable(), balance = MetaDisposable(), previous = MetaDisposable()
         let earnings = engine.payments.peerStarsRevenueContext(peerId: engine.account.peerId, ton: true)
@@ -84,21 +56,18 @@ extension LoomAppDataAccountBackend {
             slot?.configure(config)
             publish(["minimumAmount": .string(String(config.transferMinAmount)), "freeTransfers": .int(Int(config.transferGaslessDailyLimit))])
         }))
-        slot.flightRecord = { ["history": .bool($0.isVisibleInWalletHistory), "status": Self.walletStatus($0)] }
         var cached: (items: [WalletContext.Transaction], address: String, revision: Int, language: ObjectIdentifier)?
         var current = wallet.stateValue
-        func rate(_ amount: Double, _ symbol: String) -> Value { ["rate": .double(amount), "symbol": .string(symbol)] }
         let cancel = slot.subscribe { [weak slot] in
             guard let slot else { return }
-            let (name, resolving, pending, language) = slot.dashboardState
-            let items = current.transactions.items, address = current.walletAddress ?? "", fiat = current.fiat
+            let home = slot.state, language = ObjectIdentifier(appAppearance.language)
+            let items = current.transactions.items, address = current.walletAddress ?? ""
             if cached?.items != items || cached?.address != address || cached?.revision != slot.historyRevision || cached?.language != language {
                 cached = (items, address, slot.historyRevision, language)
-                record["transactions"] = .list(items.map { Self.walletHistoryItem(slot.visibleTransaction($0), address: address, host: slot, avatar: \.avatarName) })
+                record["transactions"] = .list(items.map { Self.walletHistoryItem(walletTransactionHidingPeer($0, visibility: home.hiddenChats), address: address) })
             }
-            publish(["accountName": .string(name), "resolvingSigningAccess": .bool(resolving), "pending": .string(pending),
-                     "fiat": ["selected": fiat.selectedRate.map { rate($0.unitsPerGram, fiat.selectedCurrency.symbol) } ?? .null,
-                              "usd": fiat.rates.currentValue?[.usd].map { rate($0.unitsPerGram, WalletContext.FiatCurrency.usd.symbol) } ?? .null]])
+            publish(["accountName": .string(home.accountName), "resolvingSigningAccess": .bool(home.isResolvingSigningAccess), "pending": .string(home.pendingControl),
+                     "fiat": walletFiatRates(current)])
         }
         var phase: WalletContext.Phase?, owner: String?
         jobs.add((wallet.state |> deliverOnMainQueue).start(next: { [weak slot] state in
@@ -123,10 +92,10 @@ extension LoomAppDataAccountBackend {
                      "canLoadMore": .bool(history.canLoadMore), "loadingMore": .bool(history.isLoadingMore),
                      "transactionsFailed": .bool(history.error != nil), "collectiblesFailed": .bool(list.error != nil)])
         }))
-        return { [weak slot] in slot?.refresh = nil; slot?.flightRecord = nil; cancel(); jobs.dispose() }
+        return { [weak slot] in slot?.refresh = nil; cancel(); jobs.dispose() }
     }
 
-    func dashboardAction(_ slot: any LoomWalletDashboard, _ requestAction: LoomActionRequest, _ call: LoomCall) {
+    func dashboardAction(_ slot: WalletHomeLoomSession, _ requestAction: LoomActionRequest, _ call: LoomCall) {
         let wallet = slot.walletContext
         switch requestAction.fields {
         case .walletNext(let key):
@@ -144,18 +113,18 @@ extension LoomAppDataAccountBackend {
                 |> map { Optional($0.url) } |> `catch` { _ in .single(nil) })
         case .setFiatCurrency(let key):
             if let currency = WalletContext.FiatCurrency.allCases.first(where: { $0.code == key }) { wallet.setFiatCurrency(currency) }
-        case .hideCollectibles(let inputAddresses): slot.hide(inputAddresses.map { $0.text })
-        case .walletSend: slot.sendFunds(call)
-        case .staking(let key, let inputAmount, let inputClosesAt, let inputSource): slot.stake(key, amount: inputAmount.map(Value.int) ?? .null, closesAt: inputClosesAt.map(Value.int) ?? .null, source: inputSource, call: call)
-        case .walletTransaction(let key, let inputRowId, let inputIndex): slot.transaction(key, source: Optional(inputRowId), index: Optional(inputIndex), call: call)
+        case .hideCollectibles(let inputAddresses): slot.collectables.hide(Set(inputAddresses.map { $0.text }))
+        case .walletSend: slot.send(slot.morphSource("actionSend", call: call))
+        case .staking(let key, let inputAmount, let inputClosesAt, let inputSource): slot.openStaking(mode: key, amount: inputAmount.map(Value.int) ?? .null, closesAt: inputClosesAt.map(Value.int) ?? .null, morphSource: inputSource.flatMap { slot.morphSource($0, call: call) })
+        case .walletTransaction(let key, let inputRowId, let inputIndex): slot.openTransaction(key, at: inputIndex, morphSource: slot.morphSource(inputRowId, call: call))
         case .showWalletCard(let balance): slot.showCard(Int64(balance.text))
         case .refreshWalletMedia: slot.tabChanged()
-        case .endTransfer(let key): slot.endTransfer(key)
-        case .accountProtection: slot.openAccountProtection()
-        case .walletNotice(let key): slot.showNotice(key)
-        case .openPasscode: slot.openPasscode()
-        case .walletSettings: slot.openSettings()
-        case .tonEarnings: slot.openEarnings()
+        case .endTransfer(let key): slot.flights.end(key)
+        case .accountProtection: openWalletSettingsPage("settings.twostep", context: slot.context)
+        case .walletNotice(let key): showWalletNotice(key, context: slot.context, for: slot.context.window)
+        case .openPasscode: openWalletSettingsPage("settings.passcode_settings", context: slot.context, state: ["installsForWallet": .bool(true)])
+        case .walletSettings: LoomScreens.present("wallet.settings", context: slot.context, native: ["wallet": wallet])
+        case .tonEarnings: slot.context.showStars(currency: .ton)
         default: break
         }
     }

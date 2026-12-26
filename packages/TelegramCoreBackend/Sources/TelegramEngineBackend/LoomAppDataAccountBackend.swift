@@ -13,10 +13,10 @@ import TelegramContext
 import TelegramCore
 import ThemeSettings
 
-package typealias AppDataSignal = Signal<LoomAppDataUpdate, NoError>
+public typealias AppDataSignal = Signal<LoomAppDataUpdate, NoError>
 public typealias AppValueSignal = Signal<Value, NoError>
 
-extension LoomAppDataUpdate { package static let emptyUpdate = LoomAppDataUpdate(.null) }
+extension LoomAppDataUpdate { public static let emptyUpdate = LoomAppDataUpdate(.null) }
 public protocol LoomAppDataAccountProviding: AnyObject {
     var loomAppData: LoomAppDataAccountBackend { get }
     var mediaContentSettings: ValuePromise<ContentSettingsConfiguration> { get }
@@ -49,7 +49,7 @@ public protocol LoomPageBackend: AnyObject {
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool
 }
-package protocol LoomBackendFeatures: LoomPageBackend {
+public protocol LoomBackendFeatures: LoomPageBackend {
     func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (Value) -> Void) -> (() -> Void)?
     func signal(_ read: LoomReadRequest, _ backend: LoomAppDataAccountBackend) -> AppDataSignal?
 }
@@ -146,8 +146,6 @@ public struct LoomAppDataAccountHooks {
     public typealias GiftCatalog = (recipient: PeerId, appearance: Signal<Void, NoError>,
         prepare: (EnginePeer, TelegramDisallowedGifts) -> (String, [Value]), card: (String, StarGift.Gift) -> Value, collectible: GiftCard,
         locked: (String, String, [MessageTextEntity]) -> Void, transfer: (Signal<Never, TransferStarGiftError>) -> Void)
-    public typealias Deposit = (slug: String, fee: Signal<Int64?, NoError>, pending: MetaDisposable, prepare: (StarGiftDepositPayload) -> Signal<(Bool, Value), NoError>)
-    public var deposit: (LoomCall) -> Deposit? = { _ in nil }
     public var crafting: (LoomCall) -> CraftSource? = { _ in nil }, giftCatalog: (LoomCall) -> GiftCatalog? = { _ in nil }
     public var premiumOrder: (LoomCall) -> PremiumOrder? = { _ in nil }, starInvoice: (LoomCall) -> StarInvoice? = { _ in nil }
     public var shipping: (LoomCall) -> Shipping? = { _ in nil }, paidReaction: (LoomCall) -> PaidReaction? = { _ in nil }
@@ -174,14 +172,8 @@ public struct LoomAppDataAccountHooks {
     public var storageUsageHost: () -> StorageUsageHost? = { nil }
     public var channelMembers: ((PeerId, LoomCall) -> Signal<(contacts: [RenderedChannelParticipant]?, recent: [RenderedChannelParticipant]?), NoError>)?
     public var analytics: (LoomCall) -> () -> AnyObject? = { _ in { nil } }
-    public typealias CreateWallet = (@escaping (Bool, Value) -> Void) -> Void
-    public var createWallet: (LoomCall) -> CreateWallet? = { _ in nil }
-    public typealias Card = (id: Int64, name: String, state: Signal<(String?, Value, Int64?, Int64?), NoError>, attach: (LoomCall) -> Void, render: (WalletCard?, Value, Int64?) -> Void)
-    public var walletCard: (LoomCall) -> Card? = { _ in nil }
     public weak var context: (any LoomBackendContext)?
-    package var features: (any LoomBackendFeatures)?
-    public typealias Signing = (authorize: (@escaping (Bool) -> Void) -> Void, pending: MetaDisposable, finish: (String?) -> Void)
-    public var signing: (LoomCall) -> Signing? = { _ in nil }
+    public var features: (any LoomBackendFeatures)?
     public var walletProtection: Signal<(enabled: Bool, biometricsEnabled: Bool)?, NoError> = .single(nil)
     public var chooseToneFiles: (LoomCall, @escaping ([String]) -> Void) -> Void = { _, done in done([]) }
     public var toneTooLarge: (Int, LoomCall) -> Void = { _, _ in }, playSound: (TelegramMediaResource) -> Void = { _ in }
@@ -257,7 +249,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     }
 
     public let hub = LoomAppDataHub()
-    package let engine: TelegramEngine, hooks: LoomAppDataAccountHooks
+    public let engine: TelegramEngine, hooks: LoomAppDataAccountHooks
     private lazy var archiveSettings = LoomArchivePreferences(engine: engine)
     private lazy var notificationTones = LoomAppDataNotifications(engine: engine, hooks: hooks)
     private lazy var lockdownPrivacy = LoomAppDataLockdownPrivacy(engine: engine)
@@ -393,9 +385,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 ]
                 emit(LoomAppDataUpdate(.record(fields), native: (contacts + recent).map { $0.peer._asPeer() }))
             }).dispose
-        }
-        if read == .depositFee, let request = hooks.deposit(call) {
-            return (request.fee |> take(1) |> deliverOnMainQueue).start(next: { emit(LoomAppDataUpdate(.optionalInt($0))) }).dispose
         }
         if read == .crafting, let source = hooks.crafting(call) { return crafting(source, emit) }
         if read == .giftCatalog, let origin = call.origin, let assets = hooks.giftCatalog(call) { return catalog(ObjectIdentifier(origin), assets, emit) }
@@ -2005,16 +1994,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .preparePayment: call.send("prepared", ["unavailable"])
         case .submitPayment: call.send("payment", ["retry"])
         case .giftAuctionBid: call.send("auctionBidOpened", [false])
-        case .createWallet:
-            guard let create = hooks.createWallet(call) else { return call.send("createFailed", [.null]) }
-            create { ok, reason in call.send(ok ? "walletCreated" : "createFailed", ok ? [] : [reason]) }
-        case .prepareDeposit:
-            guard let request = hooks.deposit(call) else { return call.send("moved", [false, .null]) }
-            let transfer = engine.payments.depositStarGift(peerId: engine.account.peerId, slug: request.slug, hideSender: false)
-            |> mapToSignal { payload in request.prepare(payload) |> castError(DepositStarGiftError.self) }
-            request.pending.set((transfer |> deliverOnMainQueue).start(next: { ok, failure in
-                call.send("moved", [.bool(ok), failure])
-            }, error: { _ in call.send("moved", [false, ["kind": "deposit"]]) }))
+        case .createWallet: call.send("createFailed", [.null])
+        case .prepareDeposit: call.send("moved", [false, .null])
         case .payStars:
             guard let invoice = hooks.starInvoice(call) else { return }
             invoice.pay(call) { [engine] id in engine.payments.sendStarsPaymentForm(formId: id, source: invoice.source) }

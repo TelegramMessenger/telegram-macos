@@ -1,13 +1,22 @@
 import Foundation
 import LoomCore
 @testable import LoomUI
+import PlatformServices
 import XCTest
 
 #if canImport(AppKit)
+import LoomAppKit
+
 enum WalletTestSurface {
     static func install() {}
+
+    static func window() -> Window {
+        Window(contentRect: CGRect(x: 0, y: 0, width: 420, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
+    }
 }
 #else
+import LoomSignalBridge
+
 enum WalletTestSurface {
     private static let installed: Void = {
         LoomPictureBackends.current = PictureSizes()
@@ -17,6 +26,8 @@ enum WalletTestSurface {
     static func install() {
         _ = installed
     }
+
+    static func window() -> PortableWindow { PortableWindow(size: CGSize(width: 420, height: 600)) }
 }
 
 private final class PictureSizes: LoomPictureBackend {

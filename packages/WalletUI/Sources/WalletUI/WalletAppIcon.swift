@@ -38,19 +38,17 @@ func walletFetchAppIcon(context: any AccountContextProtocol, icon: WalletTonConn
 
 public final class WalletAppIcons: LoomBoundLibrary {
     private let images = LoomImagePipeline()
-    private let operation = MetaDisposable()
-    private let loaded = ValuePromise<Set<String>>([], ignoreRepeated: true)
+    let operation = MetaDisposable()
+    let loaded = ValuePromise<Set<String>>([], ignoreRepeated: true)
     private var files: [Int64: WalletTonConnectIcon] = [:]
     private var cache: [String: LoomPixelImage] = [:]
 
-    public var binding: (update: ([Int64: WalletTonConnectIcon]) -> Void, loaded: Signal<Set<String>, NoError>, operation: MetaDisposable) {
-        ({ [weak self] files in
-            guard let self, self.files != files else { return }
-            self.files = files
-            let active = Set(files.values.map(\.url))
-            cache = cache.filter { active.contains($0.key) }
-            loaded.set(Set(cache.keys))
-        }, loaded.get(), operation)
+    func update(_ files: [Int64: WalletTonConnectIcon]) {
+        guard self.files != files else { return }
+        self.files = files
+        let active = Set(files.values.map(\.url))
+        cache = cache.filter { active.contains($0.key) }
+        loaded.set(Set(cache.keys))
     }
 
     public init?(_ arguments: LoomScreenArguments) {

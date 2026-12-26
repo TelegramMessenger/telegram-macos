@@ -3,45 +3,11 @@ import LoomCore
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 import WalletContext
 
 @available(macOS 10.15, *)
-public protocol LoomWalletFeed: AnyObject {
-    var walletContext: WalletContext { get }
-    func configure(_ config: WalletConfiguration)
-    func receive(_ state: WalletContext.State)
-}
-
-@available(macOS 10.15, *)
-public protocol LoomCollectibleSlot: AnyObject {
-    var walletContext: WalletContext { get }
-    var disposables: DisposableSet { get }
-    var loadMoreDisposable: MetaDisposable { get }
-    var isActive: Bool { get }
-    var colorCollectionGifts: [String: StarGift.Gift] { get set }
-    var visualAssets: Signal<LoomRecord, NoError> { get }
-    var selected: WalletContext.Collectible? { get }
-    var selection: ((Int?) -> Void)? { get set }
-    func configure(_ config: WalletConfiguration)
-    func display(_ item: WalletContext.Collectible, gift: StarGift.UniqueGift?, listed: Bool, own: StarGift.UniqueGift?, reload: Bool)
-    func transfer(call: LoomCall, event: String)
-    func usernameTargets(_ name: String, _ call: LoomCall)
-    func assignUsername(_ name: String, _ target: String, _ call: LoomCall)
-    func craftCollectible(_ address: String, _ call: LoomCall)
-    func openTopUp(walletAddress: String)
-    func openOwnListing()
-    func openTrait(_ key: String)
-    func openValue(call: LoomCall, event: String)
-    func performCardAction(color: Bool, delay: Double, call: LoomCall, event: String)
-    func openColorCollection(_ key: String)
-}
-
-@available(macOS 10.15, *)
 extension LoomAppDataAccountBackend {
-    func collectibleSlot(_ call: LoomCall) -> (any LoomCollectibleSlot)? {
-        hooks.hostObject("collectible", call) as? any LoomCollectibleSlot
-    }
-
     private static func inventoryItem(_ item: WalletContext.Collectible, gift: StarGift.UniqueGift?, listing: StarGift.UniqueGift?,
                                       own: Bool, visible: Bool?, wallet: WalletContext.State, index: Int, count: Int, explorer: String) -> LoomRecord {
         func address(_ value: String) -> Value { .string(WalletContext.transferAddress(from: value) ?? value) }
@@ -77,7 +43,7 @@ extension LoomAppDataAccountBackend {
                 "pageError": .bool(page.error != nil), "walletBusy": .bool(wallet.activeOperation != nil)]
     }
 
-    func watchCollectible(_ slot: any LoomCollectibleSlot, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
+    func watchCollectible(_ slot: WalletCollectibleAssets, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
         guard var item = slot.selected else { return {} }
         let jobs = DisposableSet(), lookup = MetaDisposable(), engine = self.engine
         jobs.add(lookup)
@@ -85,7 +51,7 @@ extension LoomAppDataAccountBackend {
         var gift: StarGift.UniqueGift?, remote: StarGift.UniqueGift?, visible: [String: Bool] = [:]
         var explorer = WalletConfiguration.defaultValue.explorerUrl
         let records = ValuePromise<LoomRecord>(ignoreRepeated: true)
-        func publish(_ host: any LoomCollectibleSlot, reload: Bool) {
+        func publish(_ host: WalletCollectibleAssets, reload: Bool) {
             var listing = remote ?? item.nft?.gift
             if listing?.isMySale != true && listing?.isListedOnchain != true { listing = nil }
             var own = listing?.isMySale == true
@@ -97,7 +63,7 @@ extension LoomAppDataAccountBackend {
             records.set(Self.inventoryItem(item, gift: gift, listing: listing, own: own, visible: item.giftSlug.flatMap { visible[$0] },
                                            wallet: state, index: index, count: items.count, explorer: explorer))
         }
-        func refresh(_ host: any LoomCollectibleSlot) {
+        func refresh(_ host: WalletCollectibleAssets) {
             lookup.set(nil)
             gift = item.nft?.gift
             publish(host, reload: true)
@@ -150,8 +116,7 @@ extension LoomAppDataAccountBackend {
         return { [weak slot] in slot?.selection = nil; jobs.dispose() }
     }
 
-    func collectibleAction(_ requestAction: LoomActionRequest, _ call: LoomCall) {
-        guard let slot = collectibleSlot(call), slot.isActive else { return }
+    func collectibleAction(_ slot: WalletCollectibleAssets, _ requestAction: LoomActionRequest, _ call: LoomCall) {
         switch requestAction.fields {
         case .selectCollectible(let inputIndex): slot.selection?(inputIndex)
         case .collectiblesNext(let key, let inputPage):
@@ -175,7 +140,7 @@ extension LoomAppDataAccountBackend {
         }
     }
 
-    func cardCollections(_ slot: any LoomCollectibleSlot, _ call: LoomCall) {
+    func cardCollections(_ slot: WalletCollectibleAssets, _ call: LoomCall) {
         let config = engine.data.get(EngineItem.Configuration.App())
         let gifts = engine.payments.cachedStarGifts() |> take(1)
         slot.disposables.add((combineLatest(config, gifts) |> deliverOnMainQueue).start(next: { [weak slot] app, catalog in

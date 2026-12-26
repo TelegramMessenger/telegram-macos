@@ -4,10 +4,13 @@ import InputDataUI
 import Localization
 import LoomCore
 import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
 import FoundationUtils; import Colors
 import InlineStickerLayer
+import Postbox
 import TelegramCore
+import TelegramEngineBackend
 import SwiftSignalKit
 import TelegramContext
 import WalletContext
@@ -456,29 +459,36 @@ public func preloadWalletPeerCard(context: any AccountContextProtocol, card: Wal
     }
 }
 
-public final class WalletCardMedia {
-    public let binding: (id: Int64, name: String, state: Signal<(String?, Value, Int64?, Int64?), NoError>, attach: (LoomCall) -> Void, render: (WalletCard?, Value, Int64?) -> Void)
+@available(macOS 10.15, *)
+final class WalletCardMedia {
+    private let card: WalletCardSession, context: any AccountContextProtocol, wallet: WalletContext, id: PeerId, name: String
     private let current = Atomic<String?>(value: nil)
     var address: String? { current.with { $0 } }
 
-    @available(macOS 10.15, *)
-    init(card: WalletCardSession, context: any AccountContextProtocol, wallet: WalletContext, id: Int64, name: String) {
+    init(card: WalletCardSession, context: any AccountContextProtocol, wallet: WalletContext, peer: Peer) {
+        (self.card, self.context, self.wallet, id, name) = (card, context, wallet, peer.id, peer.displayTitle)
         card.stickerMode = .play
-        let own = id == context.peerId.toInt64()
-        let updates = own ? wallet.staking.beginUpdates() : nil
-        let available = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App())
-        |> map { WalletConfiguration.with(appConfiguration: $0).isStakingAvailable } |> distinctUntilChanged
-        let position: Signal<WalletStakingInfo?, NoError> = own ? (combineLatest(wallet.staking.info, available) |> map { $1 ? $0 : nil }) : .single(nil)
-        let state = combineLatest(queue: .mainQueue(), wallet.state, position)
-        |> map { ($0.walletAddress, walletFiatRates($0), $1?.staked, $1?.monthlyProfit) }
-        |> afterDisposed { updates?.dispose() }
-        binding = (id, name, state, { call in
-            guard let view = call.origin as? LoomView else { return }
+    }
+
+    func observe(_ call: LoomCall, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
+        if let view = call.origin as? LoomView {
             card.receive = { [weak view] in view?.handle("receive") }
             card.install(in: view)
-        }, { [current] source, rates, balance in
+        }
+        let data = context.engine.data, own = id == context.peerId
+        let updates = own ? wallet.staking.beginUpdates() : nil
+        let available = data.subscribe(EngineItem.Configuration.App())
+        |> map { WalletConfiguration.with(appConfiguration: $0).isStakingAvailable } |> distinctUntilChanged
+        let position: Signal<WalletStakingInfo?, NoError> = own ? (combineLatest(wallet.staking.info, available) |> map { $1 ? $0 : nil }) : .single(nil)
+        let cards = data.subscribe(EngineItem.Peer.CachedData(id: id)) |> map { ($0 as? CachedUserData)?.walletCard } |> distinctUntilChanged
+        let updated = combineLatest(queue: .mainQueue(), cards, wallet.state, position) |> afterDisposed { updates?.dispose() }
+        return updated.start(next: { [self] source, wallet, position in
+            let staked = position?.staked ?? source?.stakedBalance, balance = source?.totalBalance(staked: staked)
             _ = current.swap(source?.address)
-            card.render(source, balance: balance, name: name, rates: rates, context: context)
-        })
+            card.render(source, balance: balance, name: name, rates: walletFiatRates(wallet), context: context)
+            emit(LoomAppDataUpdate(["peerId": .integer(id.toInt64()), "accountPeerId": .integer(context.peerId.toInt64()), "name": .string(name),
+                "walletAddress": .optionalString(wallet.walletAddress), "balance": .optionalInt(balance), "staked": .optionalInt(staked),
+                "reward": .optionalInt(position?.monthlyProfit ?? source?.monthlyProfit), "address": .optionalString(source?.address)]))
+        }).dispose
     }
 }

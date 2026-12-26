@@ -3,17 +3,13 @@ import LoomCore
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 import WalletContext
-
-public protocol LoomWalletAccount: LoomBackendContext {
-    @available(macOS 10.15, *)
-    var walletContext: WalletContext? { get }
-}
 
 @available(macOS 10.15, *)
 extension LoomAppDataAccountBackend {
-    func walletApps(_ wallet: WalletContext, icons: LoomAppDataAccountHooks.WalletIcons?, emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
-        let updates = combineLatest(queue: .mainQueue(), wallet.tonConnectState, icons?.loaded ?? .single([]))
+    func walletApps(_ wallet: WalletContext, icons: WalletAppIcons?, emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
+        let updates = combineLatest(queue: .mainQueue(), wallet.tonConnectState, icons?.loaded.get() ?? .single([]))
         return updates.start(next: { state, loaded in
             var files: [Int64: WalletTonConnectIcon] = [:]
             let items = state.sessions.compactMap { session -> Value? in
@@ -79,7 +75,7 @@ extension LoomAppDataAccountBackend {
         }
     }
 
-    func submitStake(_ wallet: WalletContext, _ signing: LoomAppDataAccountHooks.Signing, _ call: LoomCall, withdraw: Bool, amount: Int64, all: Bool) {
+    func submitStake(_ wallet: WalletContext, _ signing: WalletSigning, _ call: LoomCall, withdraw: Bool, amount: Int64, all: Bool) {
         signing.authorize { authorized in
             guard authorized else {
                 signing.finish(nil)
@@ -114,21 +110,22 @@ extension LoomAppDataAccountBackend {
     }
 }
 
+@available(macOS 10.15, *)
 extension LoomAppDataAccountBackend {
-    func prepareOnramp(_ slot: LoomOnramp, _ call: LoomCall) {
-        guard !slot.address.isEmpty, #available(macOS 10.15, *) else { return call.send("buyResult", ["failed"]) }
+    func prepareOnramp(_ slot: LoomOnramp, wallet: WalletContext?, _ call: LoomCall) {
+        guard !slot.address.isEmpty else { return call.send("buyResult", ["failed"]) }
         let address = slot.address, presentation = hooks.analytics(call)
         let held = presentation()
         defer { withExtendedLifetime(held) {} }
         let request = engine.payments.getOnrampProviders(cryptoCurrency: "gram")
         |> map(Optional.init) |> `catch` { _ in Signal<[OnrampProviderInfo]?, NoError>.single(nil) }
         |> deliverOnMainQueue
-        |> mapToSignal { [engine, hooks] providers -> Signal<String?, NoError> in
+        |> mapToSignal { [engine] providers -> Signal<String?, NoError> in
             guard let providers else { return .single(nil) }
             guard providers.contains(where: { $0.id == "wallet" }) else { return .single("") }
             let held = presentation()
             defer { withExtendedLifetime(held) {} }
-            let currency = hooks.context?.walletContext?.stateValue.fiat.selectedCurrency.code
+            let currency = wallet?.stateValue.fiat.selectedCurrency.code
             return engine.payments.createOnrampSession(provider: "wallet", cryptoCurrency: "gram", address: address, paymentMethod: nil, baseCurrency: currency, theme: nil, successReturnUrl: nil, failReturnUrl: nil)
             |> map { Optional($0.url) } |> `catch` { _ in .single(nil) }
         }
