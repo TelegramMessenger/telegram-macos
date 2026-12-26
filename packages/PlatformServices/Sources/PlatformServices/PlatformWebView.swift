@@ -5,10 +5,12 @@ public protocol PlatformWebViews: AnyObject {
     func canLoad(scheme: String) -> Bool
     func clearCache()
     var opensLockedDownPages: Bool { get }
+    func removeData(from store: PlatformWebStore, completion: @escaping (Bool) -> Void)
 }
 
 public extension PlatformWebViews {
     var opensLockedDownPages: Bool { true }
+    func removeData(from store: PlatformWebStore, completion: @escaping (Bool) -> Void) { completion(false) }
 }
 
 public protocol PlatformWebView: AnyObject {

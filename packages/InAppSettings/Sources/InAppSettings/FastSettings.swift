@@ -690,43 +690,34 @@ public class FastSettings {
         UserDefaults.settings.set(unique, forKey: "dismissedPerks")
     }
 
-    public static func getUUID(_ id: Int64) -> UUID? {
-        let stored = UserDefaults.settings.string(forKey: "_uuid_\(id)")
-        if let stored = stored {
-            return .init(uuidString: stored)
-        } else {
-            let uuid: UUID = UUID()
-            UserDefaults.settings.set(uuid.uuidString, forKey: "_uuid_\(id)")
-            return uuid
-        }
+    private static func uuid(for key: String) -> UUID? {
+        let defaults = UserDefaults.settings
+        if let stored = defaults.string(forKey: key) { return UUID(uuidString: stored) }
+        let uuid = UUID()
+        defaults.set(uuid.uuidString, forKey: key)
+        return uuid
     }
-    
-    public static func defaultUUID() -> UUID? {
-        let stored = UserDefaults.settings.string(forKey: "_uuid_default")
-        if let stored = stored {
-            return .init(uuidString: stored)
-        } else {
-            let uuid: UUID = UUID()
-            UserDefaults.settings.set(uuid.uuidString, forKey: "_uuid_default")
-            return uuid
-        }
-    }
-    
-    public static func isDefaultAccount(_ id: Int64) -> Bool {
-        let accountId = UserDefaults.settings.object(forKey: "_default_account_id")
-        
-        if let accountId = (accountId as? NSNumber)?.int64Value {
-            return accountId == id
-        } else {
-            UserDefaults.settings.set(id, forKey: "_default_account_id")
-            return true
-        }
 
+    public static func getUUID(_ id: Int64) -> UUID? { uuid(for: "_uuid_\(id)") }
+    public static func defaultUUID() -> UUID? { uuid(for: "_uuid_default") }
+
+    public static func isDefaultAccount(_ id: Int64) -> Bool {
+        let defaults = UserDefaults.settings
+        if let current = defaults.object(forKey: "_default_account_id") as? NSNumber { return current.int64Value == id }
+        defaults.set(id, forKey: "_default_account_id")
+        return true
     }
-    
-    public static func clear_uuid(_ id: Int64) {
-        if #available(macOS 14.0, *) {
-            _ = FastSettings.getUUID(id)
+
+    public static func clear_uuid(_ id: Int64, lastAccount: Bool, remove: (PlatformWebStore, @escaping (Bool) -> Void) -> Void) {
+        let defaults = UserDefaults.settings, key = "_uuid_\(id)"
+        if let stored = defaults.string(forKey: key), let profile = UUID(uuidString: stored) {
+            remove(.profile(profile)) { removed in
+                if removed, defaults.string(forKey: key) == stored { defaults.removeObject(forKey: key) }
+            }
         }
+        if !lastAccount {
+            guard #available(macOS 14.0, *), (defaults.object(forKey: "_default_account_id") as? NSNumber)?.int64Value == id else { return }
+        }
+        remove(.shared) { _ in }
     }
 }

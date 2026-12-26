@@ -331,6 +331,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             }
         }
         if case .wiped = localWipe {
+            if ApiEnvironment.isolatedTestProfile == nil { Platform.current.webViews?.eraseWebsiteData() }
             setupLogger(containerPath: rootPath)
         }
         if localWipe != .notPending {
@@ -1014,6 +1015,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             try? FileManager.default.removeItem(atPath: containerPath)
             try? FileManager.default.createDirectory(atPath: containerPath, withIntermediateDirectories: true, attributes: nil)
             setupLogger(containerPath: containerPath)
+            if ApiEnvironment.isolatedTestProfile == nil { Platform.current.webViews?.eraseWebsiteData() }
             Logger.shared.log("CrashRecovery", "local data was reset")
         }
         armCrashMarker(folder: containerPath)
