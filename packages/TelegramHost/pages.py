@@ -240,7 +240,7 @@ def shows(page):
     waits = f", nothing from {names(silent)}" if silent else ""
     if any(kinds.get(kind) for kind in ("spinner", "infiniteProgress")):
         return "only a spinner" + waits
-    if set(kinds) - {"vstack", "hstack", "zstack", "spacer", "scroll", "list", "conditional", "forEach", "group", "bind", "fits", "wrap", "hscroll", "hlist", "grid"}:
+    if set(kinds) - {"text", "vstack", "hstack", "zstack", "spacer", "scroll", "list", "conditional", "forEach", "group", "bind", "fits", "wrap", "hscroll", "hlist", "grid"}:
         return "no text"
     if waits:
         return "**empty**" + waits
