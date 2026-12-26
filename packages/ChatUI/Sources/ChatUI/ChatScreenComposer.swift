@@ -37,26 +37,19 @@ extension ChatControllerView {
 
     public func inputChanged(height: CGFloat, animated: Bool) {
         if view.superview != nil {
-            movePanels(animated: animated)
+            moveComposer(animated: animated)
         }
         syncHistoryInset(height)
     }
 
     func updateTextInputSuggestions(_ files: [TelegramMediaFile], range: NSRange, animated: Bool) {
         if !files.isEmpty {
-            let current: InputSwapSuggestionsPanel
-            let isNew: Bool
-            if let view = self.textInputSuggestionsView {
-                current = view
-                isNew = false
-            } else {
-                current = InputSwapSuggestionsPanel(inputView: self.inputView.textView, anchorView: self.inputView.textFieldContainer, relativeView: view, context: chatInteraction.interactionContext, highlightRect: { [weak self] range in
-                    return self?.inputView.textView.highlight(for: range) ?? .zero
-                })
-                self.textInputSuggestionsView = current
-                isNew = true
-            }
-            current.apply(files, range: range, animated: animated, isNew: isNew)
+            let isNew = textInputSuggestionsView == nil
+            let panel = textInputSuggestionsView ?? InputSwapSuggestionsPanel(inputView: inputView.textView, anchorView: inputView.textFieldContainer, relativeView: view, context: chatInteraction.interactionContext, highlightRect: { [weak self] in
+                self?.inputView.textView.highlight(for: $0) ?? .zero
+            })
+            textInputSuggestionsView = panel
+            panel.apply(files, range: range, animated: animated, isNew: isNew)
         } else if let view = self.textInputSuggestionsView {
             view.close(animated: animated)
             self.textInputSuggestionsView = nil
