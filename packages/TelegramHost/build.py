@@ -56,6 +56,16 @@ def call_engine(jobs=None):
     return library.parent
 
 
+def build_app(*command, **folders):
+    try:
+        run(*command, **folders)
+    except subprocess.CalledProcessError:
+        calls = CALL_ENGINE / architecture()
+        if SYSTEM != "Darwin" and calls.is_dir() and not stamp.saved(calls) and not (calls / stamp.UNFINISHED).is_file():
+            sys.exit(f"The app didn't build, and nothing says what {calls} was built from, so it may be older than its sources. Remove it and run build.py again")
+        raise
+
+
 def bash(script, *arguments):
     program = "bash"
     if SYSTEM == "Windows":
@@ -303,7 +313,7 @@ def main():
     if options.sample_account:
         flags += ["-Xswiftc", "-DSAMPLE_ACCOUNT"]
     with short_folder(scratch) as short:
-        run("swift", "build", *(["--build-tests"] if options.test else ["--product", "Telegram"]), *short, *flags, **folders)
+        build_app("swift", "build", *(["--build-tests"] if options.test else ["--product", "Telegram"]), *short, *flags, **folders)
     output = products(options.configuration, "--scratch-path", scratch, **folders)
     if SYSTEM != "Darwin":
         if options.only_app:

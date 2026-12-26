@@ -207,6 +207,17 @@ class BuildTests(unittest.TestCase):
         with patch.object(build, "rust_library", lambda script, name, *_, **options: name != "tlottie"), self.assertRaisesRegex(SystemExit, "older: tlottie[.]"):
             self.check()
 
+    def test_an_app_that_does_not_build_names_a_call_library_that_nothing_says_how_it_was_built(self):
+        calls = self.root / "core-xprojects/calls/build" / build.architecture()
+        self.write(f"{calls.relative_to(self.root)}/lib/libcall_engine.so", "old")
+        with patch.object(build, "CALL_ENGINE", calls.parent), patch.object(build, "run", lambda *command, **_: subprocess.run(["false"], check=True)):
+            with self.assertRaisesRegex(SystemExit, f"nothing says what {calls} was built from, so it may be older than its sources. Remove it"):
+                build.build_app("swift", "build")
+            for name in (stamp.UNFINISHED, stamp.NAME):
+                self.write(f"{calls.relative_to(self.root)}/{name}", "one")
+                with self.assertRaises(subprocess.CalledProcessError):
+                    build.build_app("swift", "build")
+
     def test_the_resources_of_a_program_come_with_it(self):
         with patch.object(build, "SYSTEM", "Windows"), patch.object(build, "copy_swift_runtime", lambda output: None), patch.object(build, "short_folder", return_value=contextlib.nullcontext([])):
             self.write("packages/Films/bin/Films_FilmService.bundle/words.txt", "one")
