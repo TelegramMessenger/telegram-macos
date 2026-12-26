@@ -42,7 +42,7 @@ state button = ["title": "EditInvitation.OK.Create"]
 state canSave = false
 state chat = nil from peers.peer(peerId)
 state maxFeeConfig = nil from account.config("stars_subscription_amount_max")
-state clock = 0 from time.now(1000)
+state clock = 0 from time.now(60000)
 state appLocale = nil from app.locale()
 
 func never() = 2147483647
@@ -154,6 +154,7 @@ on open(id) {
 }
 
 on datePicked(at) {
+    clock = app.now()
     let seconds = floor(at - clock)
     expires = seconds
     tempDate = seconds
@@ -175,6 +176,7 @@ on primary() {
             ui.shake("fee")
         } else {
             saving = true
+            clock = app.now()
             button = buttonState()
             try {
                 let appr = approved()
