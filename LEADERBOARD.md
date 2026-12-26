@@ -54,7 +54,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7649 | Legend | 353 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7193 | Legend | 173 | 45 | 1923 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5208 | Legend | 387 | 32 | 319 |
-| 8 | [@amrual](https://github.com/amrual) | 4131 | Legend | 55 | 14 | 2178 |
+| 8 | [@amrual](https://github.com/amrual) | 4146 | Legend | 56 | 14 | 2178 |
 | 9 | [@markovvii](https://github.com/markovvii) | 4082 | Legend | 72 | 38 | 372 |
 | 10 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 11 | [@savvax](https://github.com/savvax) | 3694 | Legend | 72 | 33 | 297 |
@@ -73,7 +73,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 24 | [@Breakdownx](https://github.com/Breakdownx) | 1994 | Legend | 56 | 20 | 56 |
 | 25 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 1904 | Legend | 75 | 11 | 329 |
 | 26 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
-| 27 | [@vezmenov](https://github.com/vezmenov) | 1814 | Legend | 50 | 9 | 154 |
+| 27 | [@vezmenov](https://github.com/vezmenov) | 1829 | Legend | 51 | 9 | 154 |
 | 28 | [@Zhelobov](https://github.com/Zhelobov) | 1793 | Legend | 70 | 42 | 9 |
 | 29 | [@null00x](https://github.com/null00x) | 1746 | Legend | 33 | 17 | 391 |
 | 30 | [@null-nick](https://github.com/null-nick) | 1663 | Legend | 96 | 13 | 6 |
