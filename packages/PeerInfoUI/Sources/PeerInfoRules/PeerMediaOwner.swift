@@ -16,6 +16,8 @@ public struct PeerMediaOwner {
     public var hasArchive: Bool { isProfile && isOwn && !isThread }
     public var hasMediaDirectory: Bool { isProfile && !isOwn && !isThread && [.user, .group, .channel].contains(kind) }
 
+    public func hasRealBar(isDirectory: Bool) -> Bool { !isProfile && (isOwn || !isDirectory) }
+
     public func queryPlan(hasLoom: Bool = true, hasCommonGroupsPage: Bool = true, opensWithoutHistory: Bool = false) -> PeerMediaQueryPlan {
         let hasPages = !isProfile || hasLoom
         return PeerMediaQueryPlan(
