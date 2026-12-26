@@ -31,20 +31,9 @@ public extension PlatformRegularFiles {
         let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue)
         source.setEventHandler {
             var bytes = [UInt8](repeating: 0, count: 4096)
-            let count = read(descriptor, &bytes, bytes.count), header = MemoryLayout<inotify_event>.size
-            var offset = 0, isChanged = false, isGone = false
-            func field(_ index: Int) -> UInt32 { bytes[offset + index ..< offset + index + 4].reversed().reduce(0) { $0 << 8 | UInt32($1) } }
-            while offset + header <= count {
-                let watch = Int32(bitPattern: field(0)), mask = field(4), end = offset + header + Int(field(12))
-                if parent >= 0, watch == parent, parent != directory {
-                    isGone = isGone || bytes[offset + header ..< end].prefix { $0 != 0 }.elementsEqual(name)
-                } else {
-                    isGone = isGone || mask & UInt32(IN_IGNORED | IN_Q_OVERFLOW) != 0
-                    isChanged = isChanged || mask & UInt32(IN_IGNORED) == 0
-                }
-                offset = end
-            }
-            if isChanged || isGone && includingItself { changed(isGone) }
+            let count = read(descriptor, &bytes, bytes.count)
+            let result = Self.parseInotifyEvents(bytes, count: count, headerSize: MemoryLayout<inotify_event>.size, parent: parent, directory: directory, name: name, ignoredMask: UInt32(IN_IGNORED), overflowMask: UInt32(IN_Q_OVERFLOW))
+            if result.isChanged || result.isGone && includingItself { changed(result.isGone) }
         }
         #elseif os(Windows)
         guard let watch = DirectoryWatch(path, includingItself: includingItself, queue: queue, changed) else { return nil }
@@ -57,6 +46,38 @@ public extension PlatformRegularFiles {
         source.resume()
         return PlatformBlockObservation { source.cancel() }
         #endif
+    }
+}
+
+extension PlatformRegularFiles {
+    static func parseInotifyEvents(_ bytes: [UInt8], count: Int, headerSize: Int, parent: Int32, directory: Int32, name: [UInt8], ignoredMask: UInt32, overflowMask: UInt32) -> (isChanged: Bool, isGone: Bool) {
+        let limit = min(max(0, count), bytes.count)
+        guard headerSize >= 16 else { return (false, false) }
+        var offset = 0, isChanged = false, isGone = false
+        func field(_ index: Int) -> UInt32 { bytes[offset + index ..< offset + index + 4].reversed().reduce(0) { $0 << 8 | UInt32($1) } }
+        while offset <= limit - headerSize {
+            let watch = Int32(bitPattern: field(0)), mask = field(4)
+            let payloadStart = offset + headerSize
+            guard let nameLength = Int(exactly: field(12)), nameLength <= limit - payloadStart else { break }
+            let end = payloadStart + nameLength
+            if parent >= 0, watch == parent, parent != directory {
+                isGone = isGone || bytes[payloadStart ..< end].prefix { $0 != 0 }.elementsEqual(name)
+            } else {
+                isGone = isGone || mask & (ignoredMask | overflowMask) != 0
+                isChanged = isChanged || mask & ignoredMask == 0
+            }
+            offset = end
+        }
+        return (isChanged, isGone)
+    }
+
+    static func isDotDirectoryEntry(_ first: UInt16, _ second: UInt16, _ third: UInt16) -> Bool {
+        first == 0 || (first == 0x2e && (second == 0 || (second == 0x2e && third == 0)))
+    }
+
+    static func directorySearchPattern(_ place: [UInt16]) -> [UInt16]? {
+        guard !place.isEmpty else { return nil }
+        return (place.last == 0x5c ? place : place + [0x5c]) + [0x2a, 0]
     }
 }
 
@@ -74,8 +95,8 @@ private final class DirectoryWatch {
         directory = Self.opened(CreateFileW(nativePath(path), DWORD(FILE_READ_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE),
                                             nil, DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_BACKUP_SEMANTICS), nil))
         entries = Self.watch(nativePath(path), FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME)
-        lookAround()
         guard directory != nil, entries != nil, !isRemoved, Self.slots.wait(timeout: .now()) == .success else { return nil }
+        lookAround()
         DispatchQueue(label: "DirectoryWatch").async { [self] in
             serve()
             close()
@@ -152,14 +173,18 @@ private final class DirectoryWatch {
     private var currentPlace: [WCHAR] {
         var path = [WCHAR](repeating: 0, count: 1 << 15)
         let length = Int(GetFinalPathNameByHandleW(directory, &path, DWORD(path.count), 0))
-        return length < path.count ? Array(path.prefix(length)) : []
+        return length > 0 && length < path.count ? Array(path.prefix(length)) : []
     }
 
     private var hasEntries: Bool {
+        guard let pattern = PlatformRegularFiles.directorySearchPattern(currentPlace) else { return false }
         var info = WIN32_FIND_DATAW()
-        guard let search = FindFirstFileW(currentPlace + "\\*".utf16 + [0], &info), search != INVALID_HANDLE_VALUE else { return false }
+        guard let search = FindFirstFileW(pattern, &info), search != INVALID_HANDLE_VALUE else { return false }
         defer { FindClose(search) }
-        return FindNextFileW(search, &info) && FindNextFileW(search, &info)
+        repeat {
+            if !PlatformRegularFiles.isDotDirectoryEntry(info.cFileName.0, info.cFileName.1, info.cFileName.2) { return true }
+        } while FindNextFileW(search, &info)
+        return false
     }
 
     private static func watchParent(of place: [WCHAR]) -> HANDLE? {

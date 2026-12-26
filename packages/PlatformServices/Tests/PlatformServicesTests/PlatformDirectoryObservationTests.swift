@@ -1,6 +1,6 @@
 import Dispatch
 import Foundation
-import PlatformServices
+@testable import PlatformServices
 import XCTest
 #if os(Windows)
 import WinSDK
@@ -201,6 +201,36 @@ final class PlatformDirectoryObservationTests: XCTestCase {
         }
     }
     #endif
+
+    func testDirectoryEntryAndSearchPatternHelpers() {
+        XCTAssertTrue(PlatformRegularFiles.isDotDirectoryEntry(0, 0, 0))
+        XCTAssertTrue(PlatformRegularFiles.isDotDirectoryEntry(0x2e, 0, 0))
+        XCTAssertTrue(PlatformRegularFiles.isDotDirectoryEntry(0x2e, 0x2e, 0))
+        XCTAssertFalse(PlatformRegularFiles.isDotDirectoryEntry(0x2e, 0x61, 0))
+        XCTAssertFalse(PlatformRegularFiles.isDotDirectoryEntry(0x2e, 0x2e, 0x61))
+        XCTAssertFalse(PlatformRegularFiles.isDotDirectoryEntry(0x2e, 0x2e, 0x2e))
+        XCTAssertFalse(PlatformRegularFiles.isDotDirectoryEntry(0x61, 0, 0))
+        XCTAssertNil(PlatformRegularFiles.directorySearchPattern([]))
+        XCTAssertEqual(PlatformRegularFiles.directorySearchPattern(Array(#"\\?\C:\"#.utf16)), Array(#"\\?\C:\*"#.utf16) + [0])
+        XCTAssertEqual(PlatformRegularFiles.directorySearchPattern(Array(#"\\?\C:\folder"#.utf16)), Array(#"\\?\C:\folder\*"#.utf16) + [0])
+    }
+
+    func testTruncatedInotifyEventStopsWithoutOutOfBoundsRead() {
+        func appendLE(_ value: UInt32, to bytes: inout [UInt8]) {
+            for shift in [0, 8, 16, 24] { bytes.append(UInt8(truncatingIfNeeded: value >> shift)) }
+        }
+        var bytes: [UInt8] = []
+        appendLE(2, to: &bytes); appendLE(0x100, to: &bytes); appendLE(0, to: &bytes); appendLE(0, to: &bytes)
+        appendLE(1, to: &bytes); appendLE(0x200, to: &bytes); appendLE(0, to: &bytes); appendLE(64, to: &bytes)
+        let truncated = PlatformRegularFiles.parseInotifyEvents(bytes, count: bytes.count, headerSize: 16, parent: 1, directory: 2, name: Array("folder".utf8), ignoredMask: 0x8000, overflowMask: 0x4000)
+        XCTAssertEqual(truncated.isChanged, true)
+        XCTAssertEqual(truncated.isGone, false)
+        var overflowing: [UInt8] = []
+        appendLE(1, to: &overflowing); appendLE(0x200, to: &overflowing); appendLE(0, to: &overflowing); appendLE(UInt32.max, to: &overflowing)
+        let badLength = PlatformRegularFiles.parseInotifyEvents(overflowing, count: overflowing.count, headerSize: 16, parent: 1, directory: 2, name: Array("folder".utf8), ignoredMask: 0x8000, overflowMask: 0x4000)
+        XCTAssertEqual(badLength.isChanged, false)
+        XCTAssertEqual(badLength.isGone, false)
+    }
 
     private func observe(includingItself: Bool) throws -> PlatformObservation {
         try XCTUnwrap(files.observeDirectory(folder.path, includingItself: includingItself, queue: queue) { [weak self, queue] isGone in
