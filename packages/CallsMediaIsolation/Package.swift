@@ -80,9 +80,18 @@ let package = Package(
 )
 
 #if !os(macOS)
+let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
+package.dependencies += [.package(name: "PlatformIsolation", path: "../PlatformIsolation")]
+if let calls = ProcessInfo.processInfo.environment["CLIENT_CALLS_LIBRARY"], !calls.isEmpty {
+    package.products += [.library(name: "CallMediaServer", targets: ["CallMediaServer"]), .executable(name: "CallAudioService", targets: ["CallAudioService"]), .executable(name: "CallVideoService", targets: ["CallVideoService"])]
+    package.targets += [
+        .target(name: "CCallMedia", exclude: ["call_media.cpp"], linkerSettings: [.linkedLibrary("call_media"), .unsafeFlags(["-L" + calls]), .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", calls], .when(platforms: [.linux]))]),
+        .target(name: "CallMediaServer", dependencies: ["CallParts", "CCallMedia", process, services]),
+        .executableTarget(name: "CallAudioService", dependencies: ["CallMediaServer", "CallParts"]),
+        .executableTarget(name: "CallVideoService", dependencies: ["CallMediaServer", "CallParts"]),
+    ]
+}
 if let ffmpeg = [processor].map({ projects + "ffmpeg/build/" + $0 }).first(where: { FileManager.default.fileExists(atPath: $0 + "/include/libavformat/avformat.h") }) {
-    let process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
-    package.dependencies += [.package(name: "PlatformIsolation", path: "../PlatformIsolation")]
     package.products += [.executable(name: "CallPartsService", targets: ["CallPartsService"])]
     package.targets += [
         .target(name: "CCallParts", cxxSettings: [.unsafeFlags(["-I" + ffmpeg + "/include"])], linkerSettings: [.unsafeFlags(["-L" + ffmpeg + "/lib"])] + ["avformat", "avcodec", "swresample", "avutil", "vpx", "opus", "dav1d", "openh264"].map { .linkedLibrary($0) }

@@ -2,75 +2,7 @@ import CallEngine
 import Foundation
 import XCTest
 
-private final class QuitAfterTests: NSObject, XCTestObservation {
-    func testBundleDidFinish(_: Bundle) { CallInstance.prepareToQuit() }
-}
-
-final class CallLoopbackTests: XCTestCase {
-    private final class Side {
-        var instance: CallInstance?
-        var events: [CallInstance.Event] = []
-        var tapped: [UInt32: Int] = [:]
-        private(set) var heard: [Int16] = []
-        private let frequency: Double
-        private var sent = 0
-
-        init(frequency: Double) { self.frequency = frequency }
-
-        func exchangeAudio() {
-            instance?.push(captured: (sent ..< sent + 480).map { Int16(12_000 * sin(2 * .pi * frequency * Double($0) / 48_000)) })
-            sent += 480
-            heard = (heard + (instance?.pullPlayed(atMost: 4_800) ?? [])).suffix(48_000)
-        }
-
-        func strength(of frequency: Double) -> Double {
-            let recent = heard.suffix(24_000)
-            guard recent.count == 24_000 else { return 0 }
-            let parts = recent.enumerated().reduce(into: (0.0, 0.0)) { parts, sample in
-                let angle = 2 * .pi * frequency * Double(sample.offset) / 48_000
-                parts.0 += Double(sample.element) * cos(angle)
-                parts.1 += Double(sample.element) * sin(angle)
-            }
-            return 2 * (parts.0 * parts.0 + parts.1 * parts.1).squareRoot() / 24_000
-        }
-    }
-
-    private let queue = DispatchQueue(label: "CallLoopbackTests")
-
-    override class func setUp() {
-        UserDefaults.standard.register(defaults: ["CallsRemoteOpusAudio": false])
-        XCTestObservationCenter.shared.addTestObserver(QuitAfterTests())
-    }
-
-    private func configuration(_ version: String, isOutgoing: Bool, key: Data = Data((0 ..< 256).map { UInt8($0) })) -> CallInstance.Configuration {
-        var configuration = CallInstance.Configuration(version: version, key: key, isOutgoing: isOutgoing)
-        configuration.allowsP2P = true
-        configuration.audio = .external(isProcessed: true)
-        return configuration
-    }
-
-    private func connect(_ version: String, _ caller: Side, _ callee: Side) {
-        queue.sync {
-            for (side, other, isOutgoing) in [(caller, callee, true), (callee, caller, false)] {
-                side.instance = CallInstance(configuration(version, isOutgoing: isOutgoing), camera: nil, queue: queue) { [unowned side, unowned other] event in
-                    if case let .signaling(data) = event { other.instance?.receive(signaling: data) } else { side.events.append(event) }
-                }
-                side.instance?.setMuted(false)
-            }
-        }
-    }
-
-    private func wait(_ seconds: Double, _ sides: [Side], until isDone: () -> Bool) -> Bool {
-        let end = Date(timeIntervalSinceNow: seconds)
-        var next = Date()
-        while Date() < end {
-            if queue.sync(execute: { sides.forEach { $0.exchangeAudio() }; return isDone() }) { return true }
-            next += 0.01
-            Thread.sleep(until: next)
-        }
-        return false
-    }
-
+final class CallLoopbackTests: CallTestCase {
     func testTwoInstancesConnectAndHearEachOtherInEveryVersion() {
         for version in CallInstance.versions {
             let caller = Side(frequency: 440), callee = Side(frequency: 880)
@@ -78,15 +10,8 @@ final class CallLoopbackTests: XCTestCase {
             XCTAssertTrue(wait(20, [caller, callee]) { caller.events.contains(.connected) && callee.events.contains(.connected) }, "\(version) connects")
             XCTAssertTrue(wait(10, [caller, callee]) { caller.strength(of: 880) > 3_000 && callee.strength(of: 440) > 3_000 }, "\(version) carries sound: \(caller.strength(of: 880)) \(callee.strength(of: 440))")
             XCTAssertLessThan(caller.strength(of: 440), 300, "\(version) plays no echo")
-            let stopped = expectation(description: "\(version) stops")
-            stopped.expectedFulfillmentCount = 2
-            queue.sync {
-                for side in [caller, callee] {
-                    side.instance?.stop { _ in stopped.fulfill() }
-                    side.instance = nil
-                }
-            }
-            wait(for: [stopped], timeout: 10)
+            stop([caller, callee])
+            XCTAssertTrue(CallDecoderProgram.endSound(), "\(version) decodes in the program")
         }
     }
 

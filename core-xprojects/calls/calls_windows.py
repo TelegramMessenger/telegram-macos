@@ -264,7 +264,8 @@ def check_library(output, library, environment):
     foreign = [name for name in names if not name.startswith(f"{library}_")]
     if not names or foreign:
         sys.exit(f"{path.name} exports {', '.join(foreign) or 'nothing'}")
-    if output.as_posix().lower().encode() in path.read_bytes().lower().replace(b"\\", b"/"):
+    data = path.read_bytes().lower().replace(b"\\", b"/")
+    if any(folder.as_posix().lower().encode() in data for folder in (output, REPO)):
         sys.exit(f"{path.name} has paths of this machine in it")
 
 
@@ -300,7 +301,7 @@ def build_calls(output, known, environment):
         configure.append("-DCALLS_ARCH=arm64")
     run(*configure, "-S", HERE, "-B", folder, f"-DCALLS_OUTPUT={output.as_posix()}", env=environment)
     run("ninja", "-C", folder, f"-j{known['jobs']}", env=environment)
-    for library in ("call_engine", "call_parts"):
+    for library in ("call_engine", "call_parts", "call_media"):
         check_library(output, library, environment)
         if known.get("arch") == "arm64":
             check_arm64_image(output / f"lib/{library}.dll")

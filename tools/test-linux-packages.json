@@ -109,7 +109,7 @@
     "LinuxServices": "linux"
   },
   "blocked": {
-    "CallsMediaIsolation": "its helper and tests need the headers and libraries of FFmpeg, which the CI image does not have; the rest is Objective-C++ over XPC and IOSurface",
+    "CallsMediaIsolation": "its helpers and tests need FFmpeg and the call library, which the CI image does not have; the rest is C++ for the call library and Objective-C++ for the Mac",
     "DocumentXPC": "needs the submodule Loom, which the CI job does not have",
     "ImageDecodeXPC": "needs the submodule Loom, which the CI job does not have",
     "LiveCaptions": "its helper needs the library of core-xprojects/tinyasr/build.sh, which the CI job does not build; without it the manifest offers only the client",

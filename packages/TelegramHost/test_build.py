@@ -137,6 +137,13 @@ class BuildTests(unittest.TestCase):
         with patch.object(build, "HELPER_FLAGS", ["--configuration", "debug"]):
             self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
 
+    def test_the_packages_are_asked_with_the_call_library_also_when_only_a_package_is_made(self):
+        asked = []
+        with patch.dict(os.environ), patch.object(LinkedSources, "ask", staticmethod(lambda folder: asked.append(os.environ.get("CLIENT_CALLS_LIBRARY")) or self.describe(folder))):
+            os.environ.pop("CLIENT_CALLS_LIBRARY", None)
+            self.helpers()
+        self.assertEqual(set(asked), {(build.CALL_ENGINE / build.architecture() / "lib").as_posix()})
+
     def test_what_has_no_fingerprint_is_built_every_time(self):
         self.helpers()
         (self.root / "core-xprojects/films/build/x64/stamp").rename(self.root / "core-xprojects/films/build/x64/unfinished")

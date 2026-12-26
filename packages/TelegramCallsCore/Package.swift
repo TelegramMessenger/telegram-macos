@@ -50,7 +50,8 @@ let withoutEngine = portableOnly && engine.isEmpty
 let linksLibrary = portableOnly && !(isMac && !withoutEngine)
 let callsLibrary = portableOnly ? ProcessInfo.processInfo.environment["CLIENT_CALLS_LIBRARY"] ?? "" : ""
 let engineDefines = ["WEBRTC_POSIX", "NDEBUG", "RTC_ENABLE_VP9", "RTC_ENABLE_H265", "WEBRTC_WITHOUT_RUST", "ABSL_ALLOCATOR_NOTHROW", "WEBRTC_NON_STATIC_TRACE_EVENT_HANDLERS"]
-let engineSettings: [CXXSetting] = [.unsafeFlags((engineHeaders.map { "\(tgcalls)/\($0)" } + [conferenceHeaders]).map { "-I" + $0 })] + engineDefines.map { .define($0, to: "1") }
+let mediaHeaders = coreXprojects.appendingPathComponent("../packages/CallsMediaIsolation/include").standardized.path
+let engineSettings: [CXXSetting] = [.unsafeFlags((engineHeaders.map { "\(tgcalls)/\($0)" } + [conferenceHeaders, mediaHeaders]).map { "-I" + $0 })] + engineDefines.map { .define($0, to: "1") }
     + [.define("WEBRTC_MAC", to: "1", .when(platforms: [.macOS])), .define("WEBRTC_LINUX", to: "1", .when(platforms: [.linux]))]
 let macOnly: [Target.Dependency] = linksLibrary ? [] : [.product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: .when(platforms: [.macOS]))]
 let libraryLinks: [LinkerSetting] = [.linkedLibrary("call_engine")] + (callsLibrary.isEmpty ? [] : [
@@ -58,7 +59,7 @@ let libraryLinks: [LinkerSetting] = [.linkedLibrary("call_engine")] + (callsLibr
 ])
 let engineTargets: [Target] = [
     linksLibrary
-        ? .target(name: "CCallEngine", exclude: ["call_audio.cpp", "call_broadcast.cpp", "call_conference.cpp", "call_engine.cpp", "call_group.cpp", "call_session.cpp", "call_video.cpp", "darwin"], linkerSettings: libraryLinks)
+        ? .target(name: "CCallEngine", exclude: ["call_audio.cpp", "call_broadcast.cpp", "call_conference.cpp", "call_decoders.cpp", "call_engine.cpp", "call_group.cpp", "call_session.cpp", "call_video.cpp", "darwin"], linkerSettings: libraryLinks)
         : .target(name: "CCallEngine", dependencies: macOnly, cxxSettings: engineSettings, linkerSettings: portableOnly ? engineLinks : []),
     .target(name: "CallEngine", dependencies: ["CCallEngine", .product(name: "CallParts", package: "CallsMediaIsolation"), .product(name: "PlatformServices", package: "PlatformServices")]),
 ]
@@ -112,7 +113,7 @@ let linkedTests: [Target] = portableOnly && (withoutEngine || callsLibrary.isEmp
         linkerSettings: portableOnly ? [] : engineLinks),
     .testTarget(name: "TelegramCallsCoreTests",
         dependencies: [
-            "CallEngine", "TelegramCallsCore",
+            "TelegramCallsCore",
             .product(name: "SharedCore", package: "SharedCore"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
@@ -123,6 +124,7 @@ let linkedTests: [Target] = portableOnly && (withoutEngine || callsLibrary.isEmp
         linkerSettings: portableOnly ? [] : engineLinks),
 ]
 let macTests: [Target] = portableOnly ? [] : [
+    .testTarget(name: "CallEngineTests", dependencies: ["CallEngine"], linkerSettings: engineLinks),
     .testTarget(name: "CCallEngineTests", dependencies: ["CCallEngine", .product(name: "CCallParts", package: "CallsMediaIsolation"), .product(name: "PartSamples", package: "CallsMediaIsolation")],
         cxxSettings: [.headerSearchPath("../../Sources/CCallEngine")] + engineSettings, linkerSettings: engineLinks),
 ]
@@ -164,3 +166,16 @@ let package = Package(
     targets: targets + engineTargets + wholeTargets + linkedTests + macTests,
     cxxLanguageStandard: .cxx20
 )
+
+#if !os(macOS)
+if !callsLibrary.isEmpty {
+    package.dependencies += [.package(name: "PlatformIsolation", path: "../PlatformIsolation")]
+    package.targets += [
+        .executableTarget(name: "CallEngineTestHelper", dependencies: [.product(name: "CallMediaServer", package: "CallsMediaIsolation"), .product(name: "CallParts", package: "CallsMediaIsolation")], path: "Tests/CallEngineTestHelper"),
+        .testTarget(name: "CallEngineTests", dependencies: [
+            "CallEngine", "CallEngineTestHelper", .product(name: "CallParts", package: "CallsMediaIsolation"), .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "IsolatedProcess", package: "PlatformIsolation"), .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
+        ]),
+    ]
+}
+#endif

@@ -469,6 +469,7 @@ class TelegramPackageTests(unittest.TestCase):
         for system, codec in (("Linux", "calls/x64"), ("Windows", "calls/x64"), ("Darwin", None)):
             with self.subTest(system), patch.object(build, "SYSTEM", system), patch.object(build, "call_engine", return_value=Path("calls/x64/lib")):
                 self.assertEqual(build.variables("engine").get("VOICE_OPUS_LIBRARY"), codec)
+                self.assertEqual("call_media.dll" in {file.name for file in build.files(Path("engine"))}, system == "Windows")
 
     def test_the_engine_is_staged_and_the_build_script_runs(self):
         app = package.App(HOST)

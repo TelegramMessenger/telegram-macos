@@ -703,13 +703,13 @@ Evidence:
 
 ## Sandboxed call media (CallsMediaHelper)
 
-Remote call media is decoded in `CallsMediaHelper.xpc` (`org.telegram.calls.RemoteVideo`, app sandbox only). Two persistent preferences select it: `CallsRemoteSoftwareVideo` and `CallsRemoteOpusAudio`. Both read true when unset; Debug developer settings store an explicit value, and each call factory samples it when the call starts. When OFF, the original factories are returned and nothing is allocated. RTP/SRTP processing stays in the app. H.264/H.265 keep the system VideoToolbox decoder, which runs in Apple's `VTDecoderXPCService`.
+Remote call media is decoded in `CallsMediaHelper.xpc` (`org.telegram.calls.RemoteVideo`, app sandbox only), on Linux and Windows in [`CallAudioService` and `CallVideoService`](#call-media-on-linux-and-windows) by the same rules. Two persistent preferences select it: `CallsRemoteSoftwareVideo` and `CallsRemoteOpusAudio`. Both read true when unset; Debug developer settings store an explicit value, and each call factory samples it when the call starts. When OFF, the original factories are returned and nothing is allocated. RTP/SRTP processing stays in the app. H.264/H.265 keep the system VideoToolbox decoder, which runs in Apple's `VTDecoderXPCService`.
 
 Bootstrap drop: before `xpc_main` the helper creates and frees a small IOSurface and logs once at info level. `accept()` then runs `calls_media_bootstrap_drop()` (`service/CallsBootstrapDrop.hpp`) once, before it resumes the first peer connection, so no request is handled while the bootstrap port is still held. The drop clears `TASK_BOOTSTRAP_PORT`, sets `bootstrap_port` to null, releases every user reference to that name (including libxpc's), clears registered ports that still hold it, and logs `CallsMediaHelper: bootstrap dropped=1`. From then on `bootstrap_look_up` and `xpc_connection_create_mach_service` fail with EPIPE (pasteboard, LaunchServices, WindowServer, Dock, tccd, CARenderServer). New peers still arrive on the listener's receive right. The audio worker, `audio_hold`, the watchdog, IOSurfaces and the shared mappings don't use the bootstrap port. Every reply carries `bootstrap_dropped`; Debug app builds log it with `RTC_LOG` once per audio handshake and once per video transport. The lab harness is `tests/bootstrap/run.sh`.
 
 ### Remote software video decoder
 
-The Darwin decoder factory wraps VP8, VP9 and AV1 in `remote/Proxy.mm`.
+The decoder factory wraps VP8, VP9 and AV1 in `remote/Proxy.cpp`, on Linux and Windows H.264 too.
 
 | State | Event | Transition and effects |
 |---|---|---|
@@ -755,6 +755,24 @@ Limits: 2 MiB encoded frames, six surfaces per session, 96 MiB of retained surfa
 | Any | Decoder destroyed | Cancel queued work; keep attribution for up to 200 ms if native work is running. |
 
 Limits: one outstanding operation per decoder, 65,536 encoded bytes and 5,760 samples per channel at 48 kHz mono or stereo. Tests: `packages/CallsMediaIsolation/tests/run.sh` (transport, reconnect gate, and audio with NetEq and the mixer).
+
+### Call media on Linux and Windows
+
+The rules above hold there too, because the code is the same: `audio/Proxy.cpp`, `MailboxTransport.cpp`, `Mixer.cpp`, `Playout.cpp` and `remote/Proxy.cpp` in the call library, `AudioSession.hpp` and `PictureSession.hpp` in the helpers. Only the way between them differs. `channel/Client.cpp` stands where the Mac has XPC, shared memory and IOSurfaces: each decoder is one `IsolatedChannel`, and `CallDecoders` in `CallEngine` carries its messages (`channel/Messages.hpp`) when the engine wakes it. Sound goes to `CallAudioService` and pictures to `CallVideoService`, so a picture that ends its helper leaves the voices alone.
+
+| State | Event | Transition and effects |
+|---|---|---|
+| Starting | Sound decoder created | Open a channel, which starts the helper if none runs, and ask an empty question. Its answer makes the decoder ready. Give up after 10 s. |
+| Awaiting keyframe, Ready | Picture arrived | Wait up to 500 ms, also while the helper starts. Then the proxy asks for a new keyframe. The limit is longer than on the Mac, because slow computers decode in software here. |
+| Ready | Question answered | Check the sequence, every field and the exact number of bytes before anything is copied. A wrong answer is a helper failure. |
+| Any | Channel ended | A helper failure. A packet whose `inspect`, `fec`, `dredParse` or `dredDecode` question was open is quarantined, because NetEq would hand it to the next helper. It may be the packet of a silent microphone, which is the same for everybody. Nobody hears that, because NetEq fills the gap with silence. A packet that was being decoded isn't handed over twice, and neither is a picture. A stream of pictures that had no question open goes on with its next keyframe, without a pause. |
+| Any | Decoder closed with a question that is unanswered for 2 s, or for 10 s when no channel of this helper has had an answer yet | Give the helper up: `IsolatedChannels.giveUpHelper` ends the process and every channel, and the decoders reconnect. A helper that is still starting keeps its 30 s. The two programs have no watchdog of their own. |
+| Helper missing or not started | Decoder created | Its channel ends. Sound stays silent and pictures stay away: nothing is decoded in the app. |
+| Idle | No decoder for 10 s | The helper ends. |
+
+H.264, which VideoToolbox decodes on the Mac, is decoded by `CallVideoService` within the same limits. The colour space of a picture isn't sent, because nothing on Linux and Windows reads it. The preferences of the Mac don't exist there; only `group_probe` of `core-xprojects/calls` decodes in its own process, with `call_engine_decode_here()`.
+
+Tests: `CallEngineTests` in `packages/TelegramCallsCore` with `CLIENT_CALLS_LIBRARY` set. Calls in every engine version and pictures of every codec go through real helper processes, which are ended and stopped. Wrong and missing answers come from a stand-in inside the test. `group_probe` checks that the two group engines ask for every sound decoder as well.
 
 ### Broadcast parts (CallPartsService)
 

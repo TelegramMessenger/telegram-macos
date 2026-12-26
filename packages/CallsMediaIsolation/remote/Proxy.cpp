@@ -155,6 +155,9 @@ public:
         if (absl::EqualsIgnoreCase(format.name, "VP8")) return makeProxy(webrtc::kVideoCodecVP8);
         if (absl::EqualsIgnoreCase(format.name, "VP9")) return makeProxy(webrtc::kVideoCodecVP9);
         if (absl::EqualsIgnoreCase(format.name, "AV1")) return makeProxy(webrtc::kVideoCodecAV1);
+#ifndef __APPLE__
+        if (absl::EqualsIgnoreCase(format.name, "H264")) return makeProxy(webrtc::kVideoCodecH264);
+#endif
         return factory_->Create(env, format);
     }
 private:
