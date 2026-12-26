@@ -178,6 +178,11 @@ enum L {
         static var confirmClear: String { Localization.translate(key: "PeerInfo.Confirm.Clear", hash: 0xa31e99ee9dfc7abf) }
     }
 
+    enum plugins {
+        static func chatListMenuMore(_ p1: String) -> String { Localization.translate(key: "Plugins.ChatListMenuMore", hash: 0xc7e8e1fb8a6539a0, [p1]) }
+        static var updateTelegramButton: String { Localization.translate(key: "Plugins.UpdateTelegramButton", hash: 0xe764db0c87d1bebb) }
+    }
+
     enum premium {
         static var giftTitle: String { Localization.translate(key: "Premium.Gift.Title", hash: 0x8547bdc056edb93f) }
         static var offsetAlreadyHave: String { Localization.translate(key: "Premium.Offset.AlreadyHave", hash: 0xa9eed116177fd7d2) }

@@ -127,8 +127,11 @@ final class PluginNetworkRuleTests: XCTestCase {
         XCTAssertFalse(server.requests.contains { $0.text.lowercased().contains("\r\ncookie:") })
         for configuration in network.configurations {
             XCTAssertNil(configuration.httpCookieStorage)
+            XCTAssertFalse(configuration.httpShouldSetCookies)
+            XCTAssertEqual(configuration.httpCookieAcceptPolicy, .never)
             XCTAssertNil(configuration.urlCredentialStorage)
             XCTAssertNil(configuration.urlCache)
+            XCTAssertEqual(configuration.requestCachePolicy, .reloadIgnoringLocalAndRemoteCacheData)
         }
     }
 

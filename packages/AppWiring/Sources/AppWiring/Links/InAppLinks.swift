@@ -342,7 +342,7 @@ extension LinkResolver {
         case let .stickerPack(_, .emoji(name), peerId): context.showStickerPacks([.emoji(.name(name))], peerId: peerId, in: window)
         case let .confirmPhone(_, phone, hash): confirmPhone(phone, hash: hash)
         case let .unsupportedScheme(link, path):
-            if path == "plugin" || path == "plugins" { return afterComplete(AppLinks.shared.plugin(link, context)) }
+            if path == "plugin" || path == "plugins" { return afterComplete(TelegramLoomPlugins.link(link, context: context)) }
             _ = pending(context.engine.resolve.getDeepLinkInfo(path: path)).start(next: { info in
                 if let info { updateAppAsYouWish(text: info.message, updateApp: info.updateApp) }
             })

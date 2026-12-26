@@ -571,7 +571,6 @@
 		1B9F929C2602A6BA69F337AD /* LoomUIContextExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2828E211136AB37226B02AAE /* LoomUIContextExtensions.swift */; };
 		D346E3DC4663D29AB99D2B36 /* LoomUpdatesInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 089A86460C65863EEB3D64B3 /* LoomUpdatesInstall.swift */; };
 		771D019263465331244062ED /* LoomPluginsInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA80B8D46ADF4E1E3652F966 /* LoomPluginsInstall.swift */; };
-		F4777891DB3536C48AD9CD6F /* LoomPluginComposerBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09F86F873E7B96DBCA4BDBE0 /* LoomPluginComposerBackend.swift */; };
 		60EC1573674723565258146E /* AppActionsInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5E0DCAF7D2084EEA97A3FF0 /* AppActionsInstall.swift */; };
 		6DCB4879C6F331129C3908BC /* StartupAlert.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FBF83B9E609D8BC28E38586 /* StartupAlert.swift */; };
 		C66EE0C30FDB4353A7C1C2C9 /* NotificationListenerHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4268BA30618546549436BE9F /* NotificationListenerHooksInstall.swift */; };
@@ -1599,7 +1598,6 @@
 		2828E211136AB37226B02AAE /* LoomUIContextExtensions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomUIContextExtensions.swift; sourceTree = "<group>"; };
 		089A86460C65863EEB3D64B3 /* LoomUpdatesInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomUpdatesInstall.swift; sourceTree = "<group>"; };
 		CA80B8D46ADF4E1E3652F966 /* LoomPluginsInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomPluginsInstall.swift; sourceTree = "<group>"; };
-		09F86F873E7B96DBCA4BDBE0 /* LoomPluginComposerBackend.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomPluginComposerBackend.swift; sourceTree = "<group>"; };
 		E5E0DCAF7D2084EEA97A3FF0 /* AppActionsInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppActionsInstall.swift; sourceTree = "<group>"; };
 		9FBF83B9E609D8BC28E38586 /* StartupAlert.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StartupAlert.swift; sourceTree = "<group>"; };
 		4268BA30618546549436BE9F /* NotificationListenerHooksInstall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationListenerHooksInstall.swift; sourceTree = "<group>"; };
@@ -3202,7 +3200,6 @@
 				2828E211136AB37226B02AAE /* LoomUIContextExtensions.swift */,
 				089A86460C65863EEB3D64B3 /* LoomUpdatesInstall.swift */,
 				CA80B8D46ADF4E1E3652F966 /* LoomPluginsInstall.swift */,
-				09F86F873E7B96DBCA4BDBE0 /* LoomPluginComposerBackend.swift */,
 				B9015F12CCB6A7B8ABB58C3B /* ChatUIHooksInstall.swift */,
 				4B04BB44A47007D52799F477 /* LocalAgentHooksInstall.swift */,
 				47318F78978A06BD3FA4B985 /* PasscodeUIHooksInstall.swift */,
@@ -4901,7 +4898,6 @@
 				1B9F929C2602A6BA69F337AD /* LoomUIContextExtensions.swift in Sources */,
 				D346E3DC4663D29AB99D2B36 /* LoomUpdatesInstall.swift in Sources */,
 				771D019263465331244062ED /* LoomPluginsInstall.swift in Sources */,
-				F4777891DB3536C48AD9CD6F /* LoomPluginComposerBackend.swift in Sources */,
 				60EC1573674723565258146E /* AppActionsInstall.swift in Sources */,
 				6DCB4879C6F331129C3908BC /* StartupAlert.swift in Sources */,
 				C66EE0C30FDB4353A7C1C2C9 /* NotificationListenerHooksInstall.swift in Sources */,

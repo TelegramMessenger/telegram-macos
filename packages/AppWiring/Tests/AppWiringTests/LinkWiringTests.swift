@@ -1,11 +1,14 @@
 import ChatCore; import AppWiring
 import ChatInputText
+import ChatListUI
 import Foundation
 @testable import InputDataUI
 import InputTextView
 import LoomUI
 import PlatformServices
 import Postbox
+import SettingsUI
+import SwiftSignalKit
 import XCTest
 
 final class LinkWiringTests: WiringTestCase {
@@ -42,5 +45,32 @@ final class LinkWiringTests: WiringTestCase {
         let data = try XCTUnwrap(pasteboard.data(forType: PlatformPasteboardType("TelegramTextPboardType")))
         XCTAssertEqual(Set(try AdaptedPostboxDecoder().decode(ChatTextInputState.self, from: data).attributes.map { "\($0)" }),
                        Set([ChatTextInputAttribute.bold(0 ..< 4), .url(5 ..< 9, "https://example.org")].map { "\($0)" }))
+    }
+
+    func testPluginActivationInstallsSharedHooksAndLinks() throws {
+        let context = try account()
+        let previousSettings = SettingsPluginHooks.open, previousHeader = ChatListPluginHooks.headerMenu, previousSide = ChatPluginHooks.toggleSidePanel
+        defer {
+            TelegramLoomPlugins.shutdown()
+            SettingsPluginHooks.open = previousSettings
+            ChatListPluginHooks.headerMenu = previousHeader
+            ChatPluginHooks.toggleSidePanel = previousSide
+        }
+        SettingsPluginHooks.open = nil
+        ChatListPluginHooks.headerMenu = nil
+        ChatPluginHooks.toggleSidePanel = nil
+        TelegramLoomPlugins.activate(context, passcode: .single(false), host: TelegramLoomPluginHost(publisherKey: nil, repositoryURL: nil))
+        XCTAssertTrue(TelegramLoomPlugins.isActive(context))
+        XCTAssertNotNil(SettingsPluginHooks.open)
+        XCTAssertNotNil(ChatListPluginHooks.headerMenu)
+        XCTAssertNotNil(ChatPluginHooks.toggleSidePanel)
+        XCTAssertFalse(TelegramLoomPlugins.link("tg://plugins", context: context))
+        XCTAssertFalse(TelegramLoomPlugins.link("tg://plugin?id=demo", context: context))
+        XCTAssertNil(TelegramLoomPlugins.pluginChatKind(nil))
+        var completed: [Bool] = []
+        execute(inapp: inApp(for: "tg://plugins" as NSString, context: context), afterComplete: { completed.append($0) })
+        XCTAssertEqual(completed, [false])
+        TelegramLoomPlugins.shutdown()
+        XCTAssertFalse(TelegramLoomPlugins.isActive(context))
     }
 }
