@@ -10,6 +10,7 @@ import TelegramCore
 import SwiftSignalKit
 import LottiePlayer
 import TelegramContext
+import TelegramUtils
 
 public final class CustomReactionEffect {
     public enum Style {
@@ -191,7 +192,7 @@ public final class CustomReactionEffect {
             if case .inlinePattern = style {
                 showsLottie = true
             } else {
-                showsLottie = !SceneEffectsHooks.shared.isDefaultStatusesPack(statusFile)
+                showsLottie = !isDefaultStatusesPackId(statusFile.emojiReference)
             }
             if showsLottie {
                 self.setAnimation(animation)

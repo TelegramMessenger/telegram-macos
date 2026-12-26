@@ -11,18 +11,15 @@ public struct SceneEffectsHooks {
     public let customReactionFallbackData: () -> Data?
     public let loadCustomReactionFileAndAnimation: (any AccountContextProtocol, Int64, CGSize) -> Signal<(TelegramMediaFile?, LottieAnimation?), NoError>
     public let inlineStickerContent: (any AccountContextProtocol, Int64, TelegramMediaFile?) -> LayerContent
-    public let isDefaultStatusesPack: (TelegramMediaFile) -> Bool
 
     public init(
         customReactionFallbackData: @escaping () -> Data? = { nil },
         loadCustomReactionFileAndAnimation: @escaping (any AccountContextProtocol, Int64, CGSize) -> Signal<(TelegramMediaFile?, LottieAnimation?), NoError> = { _, _, _ in .single((nil, nil)) },
-        inlineStickerContent: @escaping (any AccountContextProtocol, Int64, TelegramMediaFile?) -> LayerContent = { _, _, _ in .init() },
-        isDefaultStatusesPack: @escaping (TelegramMediaFile) -> Bool = { _ in false }
+        inlineStickerContent: @escaping (any AccountContextProtocol, Int64, TelegramMediaFile?) -> LayerContent = { _, _, _ in .init() }
     ) {
         self.customReactionFallbackData = customReactionFallbackData
         self.loadCustomReactionFileAndAnimation = loadCustomReactionFileAndAnimation
         self.inlineStickerContent = inlineStickerContent
-        self.isDefaultStatusesPack = isDefaultStatusesPack
     }
 
     public private(set) static var shared = placeholder
