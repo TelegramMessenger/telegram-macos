@@ -1,3 +1,4 @@
+import ChatModeTypes
 import Foundation
 import CurrencyFormat
 import InputDataUI
@@ -85,7 +86,6 @@ public func performOnchainGiftWalletAction(
     window: PlatformWindow,
     gift: StarGift.UniqueGift,
     action: StarGiftOnchainSaleAction,
-    hooks: WalletOnchainGiftHooks,
     submitted: @escaping (@escaping () -> Void) -> Void,
     failed: @escaping (StarGiftOnchainSaleError) -> Void
 ) {
@@ -120,12 +120,11 @@ public func performOnchainGiftWalletAction(
     } else {
         guard ownsGift else { showSaleError(.notOwner); return }
     }
-    guard let operation = GiftOfferOperation(account: context.account.id.int64, scope: "sale:\(gift.slug)", timestamp: context.timestamp) else {
+    guard let operation = GiftOfferOperation(account: context.account.id.int64, scope: "sale:\(gift.slug)", timestamp: context.timestamp, defaults: .settings) else {
         showGiftNotice("listingInProgress", context: context, for: window)
         return
     }
-    let environment = walletHooks.makeEnvironment(context)
-    walletEnsureSigningAccess(context: context, environment: environment, walletContext: wallet, window: window, next: {
+    walletEnsureSigningAccess(context: context, walletContext: wallet, window: window, next: {
         let preparation = context.engine.payments.requestStarGiftOnchainSalePayload(slug: gift.slug, action: action)
         |> mapError { OnchainGiftWalletError.sale($0) }
         |> mapToSignal { payload -> Signal<(WalletContext.PreparedTransfer, StarGiftOnchainSalePayload), OnchainGiftWalletError> in
@@ -163,7 +162,7 @@ public func performOnchainGiftWalletAction(
                 guard !confirmed else { return }
                 confirmed = true
                 operation.hold(until: prepared.expiresAt)
-                submitWalletTransferDetached(context: context, environment: environment, walletContext: wallet, prepared: prepared, window: window, recipientName: nil, showTransferSuccess: false, submitted: {
+                submitWalletTransferDetached(context: context, walletContext: wallet, prepared: prepared, window: window, recipientName: nil, showTransferSuccess: false, submitted: {
                     submitted {
                         wallet.refreshCollectibles()
                         operation.finish()
@@ -182,7 +181,7 @@ public func performOnchainGiftWalletAction(
             presentOnchainGiftConfirmation(
                 context: context, window: window, gift: gift, action: action,
                 prepared: prepared, saleAddress: saleAddress, gaslessAvailable: gaslessAvailable,
-                hooks: hooks, approved: approve, dismissed: dismiss
+                approved: approve, dismissed: dismiss
             )
         }, error: { error in
             switch error {
@@ -214,8 +213,8 @@ public func performOnchainGiftWalletAction(
                 showSaleError(.walletUnavailable)
             case let .wallet(.insufficientBalance(required)):
                 if action.isBuy {
-                    depositForOnchainGiftOffer(context: context, window: window, required: required, hooks: hooks, retry: {
-                        performOnchainGiftWalletAction(context: context, window: window, gift: gift, action: action, hooks: hooks, submitted: submitted, failed: failed)
+                    depositForOnchainGiftOffer(context: context, window: window, required: required, retry: {
+                        performOnchainGiftWalletAction(context: context, window: window, gift: gift, action: action, submitted: submitted, failed: failed)
                     })
                 } else {
                     showGiftOfferWalletError(.insufficientBalance(required: required), context: context, window: window)
@@ -228,8 +227,8 @@ public func performOnchainGiftWalletAction(
 }
 
 @available(macOS 10.15, *)
-public func depositForOnchainGiftOffer(context: any AccountContextProtocol, window: PlatformWindow, required: Int64, hooks: WalletOnchainGiftHooks, retry: (() -> Void)? = nil) {
-    fundOnchainGiftPurchase(context: context, window: window, required: required, hooks: hooks, retry: retry)
+public func depositForOnchainGiftOffer(context: any AccountContextProtocol, window: PlatformWindow, required: Int64, retry: (() -> Void)? = nil) {
+    fundOnchainGiftPurchase(context: context, window: window, required: required, retry: retry)
 }
 
 private func availableGramEarnings(context: any AccountContextProtocol) -> Signal<Int64?, NoError> {
@@ -248,8 +247,8 @@ private func availableGramEarnings(context: any AccountContextProtocol) -> Signa
 }
 
 @available(macOS 10.15, *)
-private func fundOnchainGiftPurchase(context: any AccountContextProtocol, window: PlatformWindow, required: Int64, hooks: WalletOnchainGiftHooks, retry: (() -> Void)?,
-                                    form: WalletGiftOfferFundingForm? = nil) {
+private func fundOnchainGiftPurchase(context: any AccountContextProtocol, window: PlatformWindow, required: Int64, retry: (() -> Void)?,
+                                    form: StarGiftOnchainOfferFundingForm? = nil) {
     guard form?.isCurrent() != false else {
         form?.finishPreparation()
         return
@@ -262,7 +261,7 @@ private func fundOnchainGiftPurchase(context: any AccountContextProtocol, window
     }
     let deposit = {
         form?.close()
-        LoomScreens.present("wallet.receive", context: context, state: ["address": .string(address)], native: ["environment": walletHooks.makeEnvironment(context), "wallet": wallet], window: window, onClose: form?.reopen)
+        LoomScreens.present("wallet.receive", context: context, state: ["address": .string(address)], native: ["wallet": wallet], window: window, onClose: form?.reopen)
     }
     guard required > 0, let balance = wallet.stateValue.balance.currentValue, required > balance else {
         deposit()
@@ -296,7 +295,7 @@ private func fundOnchainGiftPurchase(context: any AccountContextProtocol, window
             let check: (String) -> Signal<Never, String> = { password in
                 Signal { subscriber in
                     guard wallet.stateValue.walletAddress == address,
-                          let operation = GiftOfferOperation(account: context.account.id.int64, scope: "earnings-withdrawal", timestamp: context.timestamp) else {
+                          let operation = GiftOfferOperation(account: context.account.id.int64, scope: "earnings-withdrawal", timestamp: context.timestamp, defaults: .settings) else {
                         subscriber.putError("")
                         return EmptyDisposable
                     }
@@ -314,7 +313,7 @@ private func fundOnchainGiftPurchase(context: any AccountContextProtocol, window
                             } else {
                                 withdrawalPending = false
                                 if passwordClosed { form?.reopen() }
-                                subscriber.putError(hooks.withdrawalPasswordError(error))
+                                subscriber.putError(tonWalletWithdrawalPasswordError(error))
                             }
                         }
                     }, completed: {
@@ -354,8 +353,8 @@ private func fundOnchainGiftPurchase(context: any AccountContextProtocol, window
 }
 
 @available(macOS 10.15, *)
-public func canMakeStarGiftOnchainOffer(context: any AccountContextProtocol, gift: StarGift.UniqueGift, hooks: WalletOnchainGiftHooks) -> Bool {
-    guard !hooks.restrictsCollectibleTrading(),
+public func canMakeStarGiftOnchainOffer(context: any AccountContextProtocol, gift: StarGift.UniqueGift) -> Bool {
+    guard !walletRestrictsTrading,
           let wallet = WalletUIHooks.shared?.walletContext(context), WalletConfiguration.with(appConfiguration: context.appConfiguration).isAvailable,
           gift.giftAddress != nil, !gift.slug.isEmpty, gift.hostPeerId != context.peerId,
           !gift.flags.contains(.isBurned), !gift.isMySale, !gift.isListedOnchain, gift.resellAmounts?.isEmpty != false,
@@ -372,12 +371,12 @@ public func canMakeStarGiftOnchainOffer(context: any AccountContextProtocol, gif
 }
 
 @available(macOS 10.15, *)
-public func sendStarGiftOnchainOffer(context: any AccountContextProtocol, window: PlatformWindow, gift: StarGift.UniqueGift, amount grossAmount: Int64, duration: Int32, fundingForm: WalletGiftOfferFundingForm?, hooks: WalletOnchainGiftHooks, checkEarnings: Bool = true) {
+public func sendStarGiftOnchainOffer(context: any AccountContextProtocol, window: PlatformWindow, gift: StarGift.UniqueGift, amount grossAmount: Int64, duration: Int32, fundingForm: StarGiftOnchainOfferFundingForm?, checkEarnings: Bool = true) {
     guard fundingForm?.isCurrent() != false else {
         fundingForm?.finishPreparation()
         return
     }
-    guard canMakeStarGiftOnchainOffer(context: context, gift: gift, hooks: hooks) else {
+    guard canMakeStarGiftOnchainOffer(context: context, gift: gift) else {
         fundingForm?.finishPreparation()
         fundingForm?.reopen()
         showGiftNotice("offerIneligible", context: context, for: window)
@@ -393,11 +392,11 @@ public func sendStarGiftOnchainOffer(context: any AccountContextProtocol, window
                 return
             }
             guard latestBalance >= grossAmount || (earnings ?? 0) >= grossAmount - max(0, latestBalance) else {
-                fundOnchainGiftPurchase(context: context, window: window, required: 0, hooks: hooks, retry: nil, form: fundingForm)
+                fundOnchainGiftPurchase(context: context, window: window, required: 0, retry: nil, form: fundingForm)
                 return
             }
             sendStarGiftOnchainOffer(context: context, window: window, gift: gift, amount: grossAmount, duration: duration,
-                                     fundingForm: fundingForm, hooks: hooks, checkEarnings: false)
+                                     fundingForm: fundingForm, checkEarnings: false)
         })
         return
     }
@@ -415,46 +414,46 @@ public func sendStarGiftOnchainOffer(context: any AccountContextProtocol, window
             return .fail(error)
         }
     }
-    performGiftOfferTransfer(context: context, window: window, hooks: hooks, scope: "gift:\(gift.slug)", gift: gift, amount: grossAmount, decision: nil, fundingForm: fundingForm, forgetIntent: intent.forget, retry: {
+    performGiftOfferTransfer(context: context, window: window, scope: "gift:\(gift.slug)", gift: gift, amount: grossAmount, decision: nil, fundingForm: fundingForm, forgetIntent: intent.forget, retry: {
         sendStarGiftOnchainOffer(context: context, window: window, gift: gift, amount: grossAmount, duration: duration,
-                                 fundingForm: fundingForm, hooks: hooks, checkEarnings: false)
+                                 fundingForm: fundingForm, checkEarnings: false)
     }, request: {
         requestOffer(retryExpired: true)
     })
 }
 
 @available(macOS 10.15, *)
-public func resolveStarGiftOnchainOffer(context: any AccountContextProtocol, messageId: MessageId, decision: WalletGiftOfferDecision, hooks: WalletOnchainGiftHooks) {
+public func resolveStarGiftOnchainOffer(context: any AccountContextProtocol, messageId: MessageId, decision: StarGiftOnchainOfferDecision) {
     let window = context.window
-    if case .accept = decision, hooks.restrictsCollectibleTrading() {
+    if case .accept = decision, walletRestrictsTrading {
         showGiftNotice("offerUnavailable", context: context, for: window)
         return
     }
     let loadCard = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId))
-    |> map { $0.flatMap { hooks.offerCard($0._asMessage()) } }
+    |> map { $0.flatMap { StarGiftOnchainOfferCard(message: $0._asMessage()) } }
     |> deliverOnMainQueue
     _ = loadCard.startStandalone(next: { card in
-        guard let card, card.allows(decision, context.timestamp), let gift = card.offer.gift.unique else {
+        guard let card, card.allows(decision, at: context.timestamp), let gift = card.offer.gift.unique else {
             showGiftNotice("offerUnavailable", context: context, for: window)
             return
         }
         let scope = "card:\(card.messageId.id)"
         let isStillAvailable = loadCard |> map { current in
-            return current?.offer.offerId == card.offer.offerId && current?.allows(decision, context.timestamp) == true
+            return current?.offer.offerId == card.offer.offerId && current?.allows(decision, at: context.timestamp) == true
         }
         switch decision {
         case .accept:
-            performGiftOfferTransfer(context: context, window: window, hooks: hooks, scope: scope, gift: gift, amount: card.offer.amount, decision: .accept,
+            performGiftOfferTransfer(context: context, window: window, scope: scope, gift: gift, amount: card.offer.amount, decision: .accept,
                                      feeBasisPoints: card.offer.feeBps, offerId: card.offer.offerId, messageId: card.messageId,
                                      isStillAvailable: isStillAvailable, request: {
                 return context.engine.payments.acceptStarGiftOnchainOffer(offerMessageId: card.messageId.id)
             })
         case .cancel:
-            performGiftOfferTransfer(context: context, window: window, hooks: hooks, scope: scope, gift: gift, amount: card.offer.amount, decision: .cancel, offerId: card.offer.offerId, messageId: card.messageId, isStillAvailable: isStillAvailable, request: {
+            performGiftOfferTransfer(context: context, window: window, scope: scope, gift: gift, amount: card.offer.amount, decision: .cancel, offerId: card.offer.offerId, messageId: card.messageId, isStillAvailable: isStillAvailable, request: {
                 return context.engine.payments.cancelStarGiftOnchainOffer(offerMessageId: card.messageId.id)
             })
         case .decline:
-            guard let operation = GiftOfferOperation(account: context.account.id.int64, scope: scope, timestamp: context.timestamp) else {
+            guard let operation = GiftOfferOperation(account: context.account.id.int64, scope: scope, timestamp: context.timestamp, defaults: .settings) else {
                 showGiftNotice("offerInProgress", context: context, for: window)
                 return
             }
@@ -467,7 +466,7 @@ public func resolveStarGiftOnchainOffer(context: any AccountContextProtocol, mes
                     let request = context.engine.payments.declineStarGiftOnchainOffer(offerMessageId: card.messageId.id)
                     _ = (request |> deliverOnMainQueue).startStandalone(error: { error in
                         withExtendedLifetime(operation) {
-                            showGiftOfferRequestError(error, context: context, window: window, hooks: hooks)
+                            showGiftOfferRequestError(error, context: context, window: window)
                         }
                     }, completed: {
                         operation.hold(until: Int32(clamping: Int64(context.timestamp) + 60))
@@ -481,11 +480,10 @@ public func resolveStarGiftOnchainOffer(context: any AccountContextProtocol, mes
 }
 
 @available(macOS 10.15, *)
-private func showGiftOfferRequestError(_ error: TonApiRequestError, context: any AccountContextProtocol, window: PlatformWindow, hooks: WalletOnchainGiftHooks) {
-    if let text = hooks.offerRequestErrorMessage(error) {
-        showGiftNotice("text", ["text": .string(text)], context: context, for: window)
-    } else {
-        showGiftNotice("setUpWallet", context: context, for: window) { showWalletForGift(context: context, window: window) }
+private func showGiftOfferRequestError(_ error: TonApiRequestError, context: any AccountContextProtocol, window: PlatformWindow) {
+    switch StarGiftOnchainOfferRequestFailure(code: Int(error.code), description: error.description) {
+    case let .message(text): showGiftNotice("text", ["text": .string(text)], context: context, for: window)
+    case .walletSetup: showGiftNotice("setUpWallet", context: context, for: window) { showWalletForGift(context: context, window: window) }
     }
 }
 
@@ -500,16 +498,15 @@ private enum GiftOfferPreparationError: Error {
 private func performGiftOfferTransfer(
     context: any AccountContextProtocol,
     window: PlatformWindow,
-    hooks: WalletOnchainGiftHooks,
     scope: String,
     gift: StarGift.UniqueGift,
     amount: Int64,
-    decision: WalletGiftOfferDecision?,
+    decision: StarGiftOnchainOfferDecision?,
     feeBasisPoints: Int32? = nil,
     offerId: Int64? = nil,
     messageId: MessageId? = nil,
     isStillAvailable: Signal<Bool, NoError> = .single(true),
-    fundingForm: WalletGiftOfferFundingForm? = nil,
+    fundingForm: StarGiftOnchainOfferFundingForm? = nil,
     forgetIntent: (() -> Void)? = nil,
     retry: (() -> Void)? = nil,
     request: @escaping () -> Signal<StarGiftOnchainOfferTransaction, TonApiRequestError>
@@ -525,13 +522,12 @@ private func performGiftOfferTransfer(
         return
     }
 
-    let environment = walletHooks.makeEnvironment(context)
-    walletEnsureSigningAccess(context: context, environment: environment, walletContext: wallet, window: window, cancelled: fundingForm?.finishPreparation, next: {
+    walletEnsureSigningAccess(context: context, walletContext: wallet, window: window, cancelled: fundingForm?.finishPreparation, next: {
         guard fundingForm?.isCurrent() != false else {
             fundingForm?.finishPreparation()
             return
         }
-        guard let operation = GiftOfferOperation(account: context.account.id.int64, scope: scope, timestamp: context.timestamp) else {
+        guard let operation = GiftOfferOperation(account: context.account.id.int64, scope: scope, timestamp: context.timestamp, defaults: .settings) else {
             fundingForm?.finishPreparation()
             showGiftNotice("offerInProgress", context: context, for: window)
             return
@@ -568,7 +564,7 @@ private func performGiftOfferTransfer(
             fundingForm?.close()
             presentGiftOfferWalletReview(
                 context: context, window: window, gift: gift, amount: amount, decision: decision, feeBasisPoints: feeBasisPoints,
-                transaction: transaction, prepared: prepared, hooks: hooks, approved: {
+                transaction: transaction, prepared: prepared, approved: {
                     _ = isStillAvailable.startStandalone(next: { available in
                         guard available, prepared.expiresAt > context.timestamp else {
                             if transaction.expiresAt <= context.timestamp {
@@ -593,7 +589,7 @@ private func performGiftOfferTransfer(
                                 } else if decision == nil {
                                     forgetIntent?()
                                     showGiftNotice("offerSubmitted", context: context, for: window)
-                                    observeFundedGiftOffer(context: context, window: window, offerId: transaction.offerId, hooks: hooks)
+                                    observeFundedGiftOffer(context: context, window: window, offerId: transaction.offerId)
                                 } else {
                                     if let messageId, let offerId, didSend.with({ $0 }) {
                                         let flags: StarGiftOnchainOffer.Flags = decision == .accept ? .accepting : .cancelling
@@ -625,14 +621,14 @@ private func performGiftOfferTransfer(
                 }
                 if case let .wallet(.insufficientBalance(required)) = error, decision == nil {
                     operation.finish()
-                    fundOnchainGiftPurchase(context: context, window: window, required: required, hooks: hooks, retry: retry, form: fundingForm)
+                    fundOnchainGiftPurchase(context: context, window: window, required: required, retry: retry, form: fundingForm)
                     return
                 }
                 fundingForm?.finishPreparation()
                 fundingForm?.reopen()
                 switch error {
                 case let .request(error):
-                    showGiftOfferRequestError(error, context: context, window: window, hooks: hooks)
+                    showGiftOfferRequestError(error, context: context, window: window)
                 case let .wallet(error):
                     showGiftOfferWalletError(error, context: context, window: window)
                 case .staleOffer:
@@ -643,11 +639,11 @@ private func performGiftOfferTransfer(
     })
 }
 
-private func observeFundedGiftOffer(context: any AccountContextProtocol, window: PlatformWindow, offerId: Int64, hooks: WalletOnchainGiftHooks) {
+private func observeFundedGiftOffer(context: any AccountContextProtocol, window: PlatformWindow, offerId: Int64) {
     let funded = context.engine.recentWalletGiftOfferHistory(account: context.account)
     |> map { view in
-        view.entries.lazy.compactMap { hooks.offerCard($0.message) }.first {
-            $0.offer.offerId == offerId && $0.allows(.cancel, context.timestamp)
+        view.entries.lazy.compactMap { StarGiftOnchainOfferCard(message: $0.message) }.first {
+            $0.offer.offerId == offerId && $0.allows(.cancel, at: context.timestamp)
         }?.offer
     }
     |> filter { $0 != nil }
@@ -691,5 +687,5 @@ private extension TelegramEngine {
 @available(macOS 10.15, *)
 private func showWalletForGift(context: any AccountContextProtocol, window: PlatformWindow) {
     guard let hooks = WalletUIHooks.shared else { return }
-    showWallet(context: context, environment: hooks.makeEnvironment(context), walletContext: hooks.walletContext(context), for: window)
+    showWallet(context: context, walletContext: hooks.walletContext(context), for: window)
 }

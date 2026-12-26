@@ -1,3 +1,5 @@
+import names from "telegram:names"
+
 func usernameChoices(targets) = [
     ["id": targets.profile, "title": l10n("Wallet.Username.MyProfile"), "subtitle": targets.profileTitle ?? "", "avatar": targets.profileAvatar, "section": ""],
     ["id": "wallet", "title": l10n("Wallet.Username.MyWallet"), "subtitle": targets.walletAddress ?? "", "section": ""]
@@ -6,8 +8,8 @@ func usernameChoices(targets) = [
 
 func usernameSubtitle(item) = item.subtitle ?? ((item.username ?? "") == "" ? "" : "@" + item.username)
 func usernameResults(choices, query) {
-    let term = lower(trim(query))
-    return term == "" ? choices : filter(choices, c => contains(lower(c.title), term) || contains(lower(usernameSubtitle(c)), term) || ((c.username ?? "") != "" && contains(lower("@" + c.username), term)))
+    let typed = names.typed(query)
+    return filter(choices, c => names.fits(c.title + "\n" + usernameSubtitle(c) + ((c.username ?? "") == "" ? "" : "\n@" + c.username), typed))
 }
 func usernamePhoto(item) {
     let image = item.avatar ?? item.id

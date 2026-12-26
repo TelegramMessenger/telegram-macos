@@ -17,20 +17,22 @@ state center = 0
 state trailing = 0
 state trailingWidth = 0
 
+func barStart() = env.rtl ? w - barX - barW : barX
+
 ZStack(alignment: .topLeading) {
     if surface {
         NavigationBarSurface(width: max(0, w), height: max(0, h), inset: clamp(inset, 0, max(0, h)), blur: blur && blurEnabled)
     }
     if bar != nil {
-        NavigationBarContent(bar: bar, width: max(0, barW), height: max(0, barH), leading: max(0, barLeading)).margin(leading: barX, top: barY)
+        NavigationBarContent(bar: bar, width: max(0, barW), height: max(0, barH), leading: max(0, barLeading)).margin(leading: barStart(), top: barY)
     }
     for slot in (center > 0 ? [center] : []) key slot {
-        Media("navigation:center").frame(width: max(0, barW), height: max(0, barH)).margin(leading: barX, top: barY)
+        Media("navigation:center").frame(width: max(0, barW), height: max(0, barH)).margin(leading: barStart(), top: barY)
     }
     for slot in (trailing > 0 ? [trailing] : []) key slot {
         HStack(spacing: 0, alignment: .center) {
             Spacer()
             Media("navigation:trailing").frame(width: max(0, trailingWidth), height: max(0, barH))
-        }.padding(trailing: 12).frame(width: max(0, barW), height: max(0, barH)).margin(leading: barX, top: barY).hitThrough()
+        }.padding(trailing: 12).frame(width: max(0, barW), height: max(0, barH)).margin(leading: barStart(), top: barY).hitThrough()
     }
 }.frame(width: max(0, w), height: max(0, h)).hitThrough()

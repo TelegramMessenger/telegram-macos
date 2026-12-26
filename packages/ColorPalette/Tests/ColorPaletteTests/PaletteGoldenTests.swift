@@ -76,7 +76,7 @@ final class PaletteGoldenTests: XCTestCase {
             lines.append("peerColors \(index) \(describe(colors.top)) \(describe(colors.bottom))")
         }
         for fill in [PlatformColor(rgb: 0xffffff), PlatformColor(rgb: 0x000000), PlatformColor(rgb: 0x2481cc), PlatformColor(rgb: 0xffd60a)] {
-            lines.append("onFill \(describe(fill)) -> \(describe(palette.onFillColor(fill)))")
+            lines.append("onFill \(describe(fill)) -> \(describe(fill.readableInk))")
         }
         for named in palette.namedColors {
             lines.append("named \(named.name) \(describe(named.color))")
@@ -266,7 +266,7 @@ final class PaletteGoldenTests: XCTestCase {
         let text = PlatformColor(0xffffff, 0.85)
         let control = PlatformColor(0x1E1E1E)
         let white = PlatformColor.white
-        let onAccent = palette.onFillColor(accent)
+        let onAccent = accent.readableInk
         let expected: [String: PlatformColor] = [
             "background": PlatformColor(0x282828), "grayBackground": window, "link": accent, "selectText": accent.darker(), "accent": accent,
             "accentIcon": accent, "grayIcon": secondary, "redUI": PlatformColor(0xFF453A), "greenUI": PlatformColor(0x32D74B), "text": text,

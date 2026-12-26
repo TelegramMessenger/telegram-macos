@@ -1,3 +1,4 @@
+import sizes from "telegram:sizes"
 import format
 
 let perkTitles = [
@@ -90,18 +91,14 @@ let perkAssets = [
     "rich_formatting": "Icon_Premium_Boarding_Article"
 ]
 
-let uploadUnits = ["B", "KB", "MB", "GB", "TB"]
 
 func perkTitle(id) = l10n(perkTitles[id])
 func perkIcon(id) = perkAssets[id] == nil ? "" : "theme:" + perkAssets[id]
 func simplePerkInfo(id) = l10n(simplePerkInfos[id])
 
-func uploadSize(bytes, unit) = bytes >= 1000 && unit < 4 ? uploadSize(bytes / 1000.0, unit + 1) :
-    fixed(bytes, 0) + " " + uploadUnits[unit]
-
 func perkInfo(id, limits) =
     id == "double_limits" ? l10n("Premium.Boarding.Double.Info", str(limits.channels), str(limits.folders), str(limits.pins), str(limits.publicLinks)) :
-    id == "more_upload" ? l10n("Premium.Boarding.FileSize.Info", uploadSize(limits.uploadBytes, 0)) : simplePerkInfo(id)
+    id == "more_upload" ? l10n("Premium.Boarding.FileSize.Info", sizes.whole(limits.uploadBytes)) : simplePerkInfo(id)
 
 func fullAmount(p) = p.fullAmount ?? format.currency(p.amount, p.currency)
 func monthlyAmount(p) = p.monthlyAmount ?? format.currency(floor(p.amount / p.months), p.currency)

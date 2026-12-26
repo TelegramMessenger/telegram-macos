@@ -18,6 +18,7 @@ import app
 import account
 import text
 import ui
+import "telegram:starbadge"
 
 state amount = 10
 state position = 0
@@ -31,16 +32,7 @@ state preview = nil
 state submitted = false
 state button = ["title": ""]
 
-func badgeLayout(label) {
-    let size = text.measure(label, ["size": 25, "weight": "bold", "design": "rounded"])
-    let content = 32 + size[0]
-    let width = max(100, content + 30)
-    let contentHeight = max(30, size[1])
-    return ["width": width, "inset": round((width - content) / 2), "textWidth": size[0], "textHeight": size[1],
-        "textTop": 10 + round((contentHeight - size[1]) / 2), "starTop": 8 + round((contentHeight - 30) / 2),
-        "spans": [["text": label, "size": 25, "weight": "bold", "rounded": true, "color": "#ffffff"]]]
-}
-func buttonState() = ["title": l10n("Story.LiveStream.StarMessage.Add", l10n("Star.List.Item.Count_other", amount))]
+func buttonState() = ["title": l10n("Story.LiveStream.StarMessage.Add", amounts.starsLabel(amount))]
 
 func sliderPosition(value) = amounts.sliderPosition(value, sliderMinimum, 10000)
 func sliderAmount(value) = amounts.sliderAmount(value, sliderMinimum, 10000)

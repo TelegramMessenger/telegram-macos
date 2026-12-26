@@ -5,6 +5,7 @@ import FoundationUtils
 import HostedRows
 import Colors
 import FeatureNavigation
+import HiddenChats
 import InputDataUI
 import PlatformServices
 import LoomCore
@@ -147,7 +148,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     func enableTranslate() {
         let navigation = pullNavigation()
         let previousChat = PeerInfoUIHooks.shared.isChatControllerForPeer(navigation?.previousController, peerId, false) ? navigation?.previousController : nil
-        if FeatureHiddenChatsHooks.context(for: context.account).current.opensWithoutHistory(peerId) {
+        if HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId) {
             if let previousChat { PeerInfoUIHooks.shared.triggerChatTranslation(previousChat) }
         } else {
             _ = updateChatTranslationStateInteractively(engine: context.engine, peerId: peerId) {
@@ -170,9 +171,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     }
 
     func makeVoiceChat(_ current: CachedChannelData.ActiveCall?, callJoinPeerId: PeerId?) {
-        let context = self.context
-        let notice = self.notice
-        PeerInfoUIHooks.shared.makeVoiceChat(context, peerId, current, callJoinPeerId) { notice("anError", []) }
+        PeerInfoUIHooks.shared.makeVoiceChat(context, peerId, current, callJoinPeerId)
     }
 
     func openNameColor(peer: Peer) {
@@ -390,8 +389,6 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     private var profileOwnsNavigationTitle = true
     var onProfileIdentityChange: (() -> Void)?
     let profileBackdrop: PeerInfoBackdrop
-    private var profileClub: (any ProfileGiftDropSurface)?
-    private var sharedClub: SimpleLayer?
     private var hasProfileLighting = false
     let pushBackdrop: PeerInfoBackdrop
     private var showsProfilePattern = false
@@ -452,7 +449,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         showsProfilePattern = decor["pattern"]?.isTruthy == true
         updateProfileCover()
         if hadColor != hasColor { pushBackdrop.screen?.view.alphaValue = decor.dimension("opacity") }
-        if !showsProfilePattern { setProfileMusicLighting(night: 0, avatar: .zero, pulse: .silence, lights: []) }
+        if !showsProfilePattern { setProfileMusicLighting(night: 0, scene: [:]) }
         if gradientChanged || hadColor != hasColor {
             updateNavigationBackdrop()
             layoutProfileIdentity()
@@ -460,31 +457,17 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         if hadColor || hasColor || wasEditingContact != editingContact { updateProfileCards() }
     }
 
-    private func ensureProfileClub() -> (any ProfileGiftDropSurface, SimpleLayer)? {
-        if let profileClub, let sharedClub { return (profileClub, sharedClub) }
-        guard PeerInfoUIHooks.shared.profileGiftDropSupportsClubLighting(),
-              let club = PeerInfoUIHooks.shared.makeProfileGiftDropSurface(.club) else { return nil }
-        let mirror = SimpleLayer()
-        club.isHidden = true
-        club.setCloneLayers([mirror])
-        if let layer = club.layer.appKitLayer { profileBackdrop.screen?.view.layer?.addSublayer(layer) }
-        pushBackdrop.screen?.view.layer?.addSublayer(mirror)
-        profileClub = club
-        sharedClub = mirror
-        return (club, mirror)
-    }
-
-    func setProfileMusicLighting(night: CGFloat, avatar: CGRect, pulse: ProfileOrbitPulse, lights: [Float]) {
-        let available = night > 0 && showsProfilePattern && PeerInfoUIHooks.shared.profileGiftDropSupportsClubLighting()
+    func setProfileMusicLighting(night: Double, scene: LoomRecord) {
+        let available = night > 0 && showsProfilePattern && LoomShaders.isAvailable
         guard let local = profileBackdrop.screen?.view, local.runtime.handle("music", [.double(night), .bool(available)]),
               case let .record(light)? = local.runtime.value(of: "light") else { return }
         hasProfileLighting = light["active"]?.isTruthy == true
-        if hasProfileLighting, let (profileClub, sharedClub) = ensureProfileClub(), let shared = pushBackdrop.screen?.view {
-            let color = profileBackdrop.profileGradientColor(at: avatar.midY, sample: "sampleLight")
-            profileClub.updateClub(in: local, extendingTo: shared, mirror: sharedClub, avatar: avatar, night: light.dimension("amount"), pulse: pulse,
-                                   fallback: color, lights: lights)
-        } else {
-            profileClub?.hideClub()
+        let amount = Value.double(hasProfileLighting ? Double(light.dimension("amount")) : 0)
+        local.handle("club", [.record(scene), amount, .double(0), .double(0)])
+        if let shared = pushBackdrop.screen?.view {
+            let covers = shared.window != nil && shared.window === local.window && shared.bounds.width > local.bounds.width
+            let offset = shared.convert(NSPoint.zero, from: local)
+            shared.handle("club", [.record(scene), covers ? amount : .double(0), .double(Double(offset.x)), .double(Double(offset.y))])
         }
         if light["updateCover"]?.isTruthy == true { updateProfileCover() }
         if light["updateCards"]?.isTruthy == true { updateProfileCards() }

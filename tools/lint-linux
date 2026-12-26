@@ -153,7 +153,7 @@ def dump(folder, linux, cache, engine=None):
         os.makedirs(place)
         with open(os.path.join(place, "Package.swift"), "w", encoding="utf-8") as handle:
             handle.write(source)
-        done = subprocess.run(["swift", "package", "--package-path", place, "dump-package"], capture_output=True, text=True, env={**os.environ, "LOOM_PORTABLE": "", "TELEGRAM_ENGINE": engine or ""})
+        done = subprocess.run(["swift", "package", "--package-path", place, "dump-package"], capture_output=True, text=True, env={**os.environ, "LOOM_PORTABLE": "1" if folder.endswith("/Loom/Devkit/desktop") else "", "TELEGRAM_ENGINE": engine or ""})
         if done.returncode:
             raise RuntimeError(f"cannot read {os.path.join(folder, 'Package.swift')}: {done.stderr.strip()[-600:]}")
         manifest = json.loads(done.stdout.replace(json.dumps(os.path.realpath(scratch))[1:-1], "").replace(json.dumps(scratch)[1:-1], ""))

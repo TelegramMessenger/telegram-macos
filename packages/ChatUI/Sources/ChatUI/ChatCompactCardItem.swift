@@ -384,7 +384,7 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
         if case .invoice = card { return nil }
         guard let message = firstMessage else { return nil }
         return ChatCompactReactions.layout(message, entry: entry, interaction: chatInteraction, presentation: presentation, isIncoming: isIncoming,
-                                           isList: false, canApply: { [weak self] in self != nil })
+                                           isList: !isBubbled, canApply: { [weak self] in self != nil })
     }()
 
     func reactionsFrame(_ geometry: ChatCompactCardGeometry) -> CGRect? {
@@ -434,7 +434,7 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
             if isBubbled {
                 guard ChatCompactChrome.addMarkup(markup, bubble: chrome.frame, leading: geometry.leading, families: &chrome.families, extras: &chrome.extras) else { return nil }
             } else {
-                guard ChatCompactChrome.addMarkup(markup, content: geometry.contentFrame, extra: emptyCaptionHeight, families: &chrome.families,
+                guard ChatCompactChrome.addMarkup(markup, content: geometry.contentFrame, above: [reactionsFrame(geometry)], extra: reactionsLayout == nil ? emptyCaptionHeight : 0, families: &chrome.families,
                                                  extras: &chrome.extras, pressable: true) else { return nil }
             }
         }
@@ -601,9 +601,11 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
         if let listChrome = cardList {
             guard let value = listCard(blockWidth: blockWidth) else { return nil }
             header = listChrome.header(width: blockWidth)
+            reactionsLayout?.measure(for: blockWidth)
+            let reactionsHeight = reactionsLayout.map { $0.size.height + ChatCompactRowGeometry.reactionsInset } ?? 0
             let markupHeight = (chrome.markup.map { $0.height + ChatHistoryMetrics.defaultContentInnerInset } ?? 0) + (chrome.comments == nil ? 0 : ChatCompactChrome.Comments.height)
             measured = (value.card, .list(rowWidth: rowWidth, chrome: listChrome, header: header, contentSize: value.size,
-                                          captionHeight: emptyCaptionHeight, markupHeight: markupHeight), nil)
+                                          captionHeight: emptyCaptionHeight + reactionsHeight, markupHeight: markupHeight), nil)
             cache = MeasuredLayoutCache(baseBlockWidth: blockWidth, cardBlockWidth: blockWidth, backingScale: scale, insets: .none, replyElementsInset: 0)
         } else {
             forward = ChatCompactForward.measure(chrome.forward, blockWidth: blockWidth)

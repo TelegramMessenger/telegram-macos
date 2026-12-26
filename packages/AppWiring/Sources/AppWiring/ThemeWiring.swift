@@ -1,15 +1,22 @@
-import ChatListUI
+import ChatInputText; import ChatListUI
 import ColorPalette
 import DataUsageUI
+import FeatureNavigation
 import Foundation
-import InputDataUI
+import InputDataUI; import InputTextView
 import LoomCore
 import LoomSignalBridge
 import LoomTelegram
 import LoomUI
 import PlatformServices
+import Postbox
+import SwiftSignalKit
+import TelegramContext
+import TelegramCore
 import TelegramIconsTheme
-import TelegramTheme
+import TelegramLinks
+import TelegramMedia
+import TelegramTheme; import TelegramUtils
 import ThemeSettings
 
 public enum AppTheme {
@@ -76,7 +83,7 @@ public enum AppTheme {
         case "icon.newBadge": return generateTextIcon_NewBadge(bgColor: colors.accent, textColor: colors.underSelectedColor)
         case "icon.roundVideoMute": return TelegramThemeHooks.shared.image(.iconVideoMessageMutedIcon).cgImage
         case "icon.communityHidden": return TelegramThemeHooks.shared.image(.iconCommunityHidden).cgImage
-        default: return nil
+        default: return name.hasPrefix("resource:") ? AppScenes.picture(name) : nil
         }
     }
 
@@ -88,6 +95,36 @@ public enum AppTheme {
 
     public static func preview(_ palette: ColorPalette, wallpaper: Wallpaper, backgroundMode: TableBackgroundMode) -> LoomPixelImage {
         renderThemePreview(for: palette, wallpaper: wallpaper, backgroundMode: backgroundMode) { TelegramThemeHooks.shared.image($0) }
+    }
+
+    static func export(named name: String?) {
+        let palette = theme.colors.withUpdatedWallpaper(theme.wallpaper.paletteWallpaper).withUpdatedName(name ?? theme.cloudTheme?.title ?? theme.colors.name)
+        let file = NSTemporaryDirectory() + "tmac.palette"
+        try? palette.toString.write(to: URL(fileURLWithPath: file), atomically: true, encoding: .utf8)
+        FeatureFilePanelsHooks.savePanel(file: file, ext: "palette", for: InputDataUIHooks.shared.mainWindow(), defaultName: "\(palette.name).palette") { path in
+            if name != nil, let path { Platform.current.workspace.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+        }
+    }
+
+    private static func nativeLink(_ value: Any) -> Any {
+        if let markdown = value as? LoomMarkdownLink { return inAppLink.callback(markdown.target, { _ in }) }
+        guard let target = value as? String else { return value }
+        if LoomText.isValidEmail(target) || URL(string: target)?.scheme?.isEmpty == false { return inAppLink.external(link: target, false) }
+        return inAppLink.callback(target, { _ in })
+    }
+
+    public static func context(_ theme: LoomTheme, libraries: LoomLibraries) -> LoomUIContext {
+        var context = LoomUIContext(theme: theme, localize: AppScreenUpdates.localized)
+        context.libraries = libraries
+        context.hostTextFields()
+        context.format = { AppScreenUpdates.string($0) == nil ? Value.localized($0, $1) : nil }
+        context.copyText = { LoomView.copyTextToPasteboard($0) }
+        context.textMenu = { $0.showTextMenu($1, nativeLink: nativeLink) }
+        context.copyAttributedText = { text in
+            let (copy, rtf) = ChatAttributedTextValue.legacy(text) { LinkHooks.shared.copiedLinkURL(nativeLink($0)) }
+            return copyToClipboard(copy.state, rtf: rtf)
+        }
+        return context
     }
 
     public static func loomTheme(_ presentation: TelegramPresentationTheme, images host: TelegramLoomImages.Host = images(), bundledIcons: Bool = false) -> LoomTheme {
@@ -118,9 +155,98 @@ public enum AppTheme {
         loomTheme.colors["emptyChatBackground"] = presentation.chatBackground.cgColor
         loomTheme.colors["emptyChatService"] = presentation.chatServiceItemColor.cgColor
         loomTheme.colors["emptyChatServiceText"] = presentation.chatServiceItemTextColor.cgColor
+        loomTheme.colors["themePreviewService"] = presentation.chatServiceItemColor.cgColor
+        loomTheme.colors["themePreviewServiceSelected"] = presentation.chatServiceItemColor.darker().cgColor
         LoomSkinThemeKeys.cascade(&loomTheme.colors)
         loomTheme.prefetchImages = images.prefetch
         loomTheme.wallpaperProvider = { (LoomWallpaperMode(presentation.backgroundMode), 0) }
         return loomTheme
+    }
+
+    public static func downloadAndApplyCloudTheme(context: any AccountContextProtocol, theme cloudTheme: TelegramTheme, palette: ColorPalette? = nil, install: Bool = false) -> Signal<Never, Void> {
+        let cloudSettings = cloudTheme.effectiveSettings(for: palette ?? theme.colors)
+        guard cloudSettings != nil || cloudTheme.file != nil else { return .complete() }
+        return Signal { subscriber in
+            let disposables = DisposableSet()
+            func apply(_ palette: ColorPalette, associated: AssociatedWallpaper? = nil, cached: Wallpaper? = nil) {
+                _ = updateThemeInteractivetly(accountManager: context.sharedContext.accountManager, f: { settings in
+                    var settings = settings.withUpdatedPalette(palette).withUpdatedCloudTheme(cloudTheme)
+                    let updated = (palette.isDark ? settings.defaultDark : settings.defaultDay).updateCloud { current in
+                        let wallpaper = associated ?? current?.wallpaper ?? AssociatedWallpaper(cloud: nil, wallpaper: palette.wallpaper.wallpaper)
+                        return DefaultCloudTheme(cloud: cloudTheme, palette: palette, wallpaper: wallpaper)
+                    }
+                    settings = palette.isDark ? settings.withUpdatedDefaultDark(updated) : settings.withUpdatedDefaultDay(updated)
+                    if let associated {
+                        let active = cached.map { AssociatedWallpaper(cloud: associated.cloud, wallpaper: $0) } ?? associated
+                        settings = settings.withUpdatedDefaultIsDark(palette.isDark).updateWallpaper {
+                            $0.withUpdatedWallpaper(active.wallpaper).withUpdatedAssociated(active)
+                        }.saveDefaultWallpaper()
+                    }
+                    if let cloudSettings {
+                        settings = settings.withSavedAssociatedTheme().saveDefaultAccent(color: cloudSettings.accent)
+                    }
+                    return settings
+                }).start()
+                subscriber.putCompletion()
+            }
+
+            func cache(_ cloud: TelegramWallpaper, palette: ColorPalette, settings: WallpaperSettings? = nil) {
+                let wallpaper = settings.map { Wallpaper(cloud).withUpdatedSettings($0) } ?? Wallpaper(cloud)
+                disposables.add(moveWallpaperToCache(postbox: context.account.postbox, wallpaper: wallpaper).start(next: { cached in
+                    let associated = AssociatedWallpaper(cloud: cloud, wallpaper: cloudSettings == nil ? wallpaper : cached)
+                    apply(palette, associated: associated, cached: cached)
+                }))
+            }
+
+            func shouldReplaceWallpaper() -> Bool {
+                install || theme.wallpaper.wallpaper == theme.wallpaper.associated?.wallpaper
+            }
+
+            if let cloudSettings {
+                let palette = cloudSettings.palette
+                if let wallpaper = cloudSettings.wallpaper, shouldReplaceWallpaper() {
+                    cache(wallpaper, palette: palette)
+                } else if install, let wallpaper = palette.wallpaper.wallpaper.cloudWallpaper {
+                    cache(wallpaper, palette: palette)
+                } else {
+                    apply(palette)
+                }
+            } else if let file = cloudTheme.file {
+                let mediaBox = context.account.postbox.mediaBox
+                disposables.add(fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: .file, reference: .standalone(resource: file.resource)).start())
+                let resource = mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1)
+                disposables.add(resource.start(next: { data in
+                    guard let palette = data.read().flatMap({ String(data: $0, encoding: .utf8) }).flatMap({ importPalette(contents: $0) }) else { return }
+                    guard shouldReplaceWallpaper() else { return apply(palette) }
+                    switch palette.wallpaper {
+                    case .none:
+                        apply(palette, associated: AssociatedWallpaper(cloud: nil, wallpaper: .none))
+                    case .builtin:
+                        cache(.builtin(WallpaperSettings()), palette: palette, settings: WallpaperSettings())
+                    case let .color(color):
+                        cache(.color(color.argb), palette: palette, settings: WallpaperSettings())
+                    case let .url(string):
+                        guard case let .wallpaper(_, preview) = parseInAppLink(string as NSString, options: InAppLinkParsingOptions(hasContext: true)) else { return apply(palette) }
+                        switch preview {
+                        case let .slug(slug, settings):
+                            if let cloud = theme.wallpaper.associated?.cloud, case let .file(values) = cloud, values.settings == settings {
+                                cache(cloud, palette: palette, settings: settings)
+                            } else {
+                                disposables.add(getWallpaper(network: context.account.network, slug: slug).start(next: {
+                                    cache($0, palette: palette, settings: settings)
+                                }, error: { _ in subscriber.putCompletion() }))
+                            }
+                        case let .gradient(_, colors, settings):
+                            let values = colors.map { $0 & 0xffffff }
+                            let gradient = WallpaperSettings(colors: values, rotation: settings.rotation)
+                            cache(.gradient(.init(id: nil, colors: values, settings: gradient)), palette: palette, settings: gradient)
+                        }
+                    }
+                }))
+            }
+            return disposables
+        }
+        |> runOn(.mainQueue())
+        |> deliverOnMainQueue
     }
 }

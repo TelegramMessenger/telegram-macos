@@ -35,6 +35,12 @@ final class WindowsCameraSessionTests: XCTestCase {
         }
     }
 
+    private final class Surface: PlatformVideoSurface {
+        var frame: PlatformVideoFrame?
+        func show(_ frame: PlatformVideoFrame) { self.frame = frame }
+        func clear() { frame = nil }
+    }
+
     private let host = Host()
     private lazy var devices = WindowsCaptureDevices(source: host)
     private lazy var permissions = WindowsCapturePermissions(host: host, deliver: { $0() })
@@ -52,6 +58,29 @@ final class WindowsCameraSessionTests: XCTestCase {
         host.answer?(WindowsCapabilityAccess.allowed.rawValue)
         XCTAssertTrue(host.opened.isEmpty)
         XCTAssertEqual(host.enumerated, 0)
+    }
+
+    func testThePreviewOfACameraReadsItsLinkWhileItIsShown() throws {
+        host.status = .allowed
+        let id = try XCTUnwrap(devices.defaultCamera?.uniqueID), previous = Platform.current, surface = Surface()
+        Platform.install(Platform.headless(capturePermissions: permissions, captureDevices: devices, cameraSession: { [devices, host] in
+            devices.makeCameraSession(uniqueID: $0, permissions: $1, host: host)
+        }))
+        Platform.makeCameraSurface = { surface }
+        defer {
+            Platform.makeCameraSurface = nil
+            Platform.install(previous)
+        }
+        XCTAssertNil(devices.cameraPreview(uniqueID: "other", mirrored: true, fills: true))
+        let preview = try XCTUnwrap(devices.cameraPreview(uniqueID: id, mirrored: nil, fills: true))
+        XCTAssertTrue(host.opened.isEmpty)
+        preview.setRunning(true)
+        XCTAssertEqual(host.opened, ["Camera-Link#{first}"])
+        host.sample?(try XCTUnwrap(PlatformVideoFrame(width: 2, height: 1, planes: [21, 22, 90, 100])), 44)
+        XCTAssertEqual(surface.frame?.planes, [22, 21, 90, 100])
+        preview.setRunning(false)
+        XCTAssertEqual(host.closed, 1)
+        XCTAssertNil(surface.frame)
     }
 
     func testAMissingOrInvalidLinkDoesNotOpenTheDefaultCamera() {

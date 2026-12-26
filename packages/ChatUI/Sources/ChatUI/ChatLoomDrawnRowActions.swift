@@ -139,7 +139,6 @@ final class ChatLoomDrawnRowActionsState {
         owner.actionsState
     }
 
-    var serviceRegions: [Int: [(region: ChatLoomDrawnService.Region, frame: CGRect)]] = [:]
     let dates = ChatLoomDrawnDateHover()
 
     private final class Fetch {
@@ -283,8 +282,7 @@ enum ChatLoomDrawnRowActions {
         guard region.kind == .media, let cell = cell(region, item: item), let media = cell.media,
               let parameters = cell.parameters, !parameters.isProtected,
               let id = watchID(cell), case .Local? = owner.visual.status(id)?.authentic else { return nil }
-        let sensitive = cell.parent.isSensitiveContent(platform: "ios", contentSettings: item.context.contentSettings) && !item.context.contentConfig.sensitiveContentEnabled
-        if cell.parent.isMediaSpoilered || parameters.forceSpoiler || sensitive {
+        if item.context.coversMedia(of: cell.parent) || parameters.forceSpoiler {
             guard parameters.isRevealed else { return nil }
         }
         return (media, cell.parent)
@@ -294,9 +292,7 @@ enum ChatLoomDrawnRowActions {
         guard let cell = cell(region, item: item), let media = cell.media, let id = watchID(cell),
               case .Local? = owner.visual.status(id)?.display else { return nil }
         let parent = cell.parent
-        let context = item.context
-        let sensitive = parent.isSensitiveContent(platform: "ios", contentSettings: context.contentSettings) && !context.contentConfig.sensitiveContentEnabled
-        if parent.isMediaSpoilered || cell.parameters?.forceSpoiler == true || sensitive {
+        if item.context.coversMedia(of: parent) || cell.parameters?.forceSpoiler == true {
             guard cell.parameters?.isRevealed == true else { return nil }
         }
         return (media, parent)
@@ -344,12 +340,10 @@ enum ChatLoomDrawnRowActions {
         guard let parameters = cell.parameters, let id = watchID(cell) else { return false }
         let parent = cell.parent
         let context = item.context
-        if !isControl {
-            let sensitive = parent.isSensitiveContent(platform: "ios", contentSettings: context.contentSettings) && !context.contentConfig.sensitiveContentEnabled
-            if (parent.isMediaSpoilered || parameters.forceSpoiler || sensitive) && !parameters.isRevealed, parameters.canReveal {
-                parameters.revealMedia(parent)
-                return true
-            }
+        let isCovered = (context.coversMedia(of: parent) || parameters.forceSpoiler) && !parameters.isRevealed
+        if isCovered, !isControl {
+            parameters.revealMedia(parent)
+            return true
         }
         guard let status = owner.visual.status(id) else { return false }
         switch usesAuthenticInteractionStatus ? status.authentic : status.display {
@@ -364,23 +358,15 @@ enum ChatLoomDrawnRowActions {
             cancelFetching(cell, owner: owner)
         case .Remote:
             fetch(cell, context: context, owner: owner)
-        case .Local:
-            open(cell)
-        }
-        return true
-    }
-
-    private static func open(_ cell: VisualCell) {
-        guard let parameters = cell.parameters else { return }
-        let parent = cell.parent
-        if (parent.isMediaSpoilered || parameters.forceSpoiler) && !parameters.isRevealed {
+        case .Local where isCovered:
             parameters.revealMedia(parent)
-        } else {
+        case .Local:
             if let media = cell.media, let kind = EngineFeedMediaKind(media: media) {
                 parameters.feedInteraction?.reportFeedEvent?(parent.id, .openMedia(kind))
             }
             parameters.showMedia(parent)
         }
+        return true
     }
 
     private static func fetch(_ cell: VisualCell, context: any AccountContextProtocol, owner: ChatLoomDrawnRows) {
@@ -412,6 +398,11 @@ enum ChatLoomDrawnRowActions {
 extension ChatLoomHistoryList {
     var drawnOwner: ChatLoomDrawnRows? { drawnRows }
 
+    func performDrawnService(_ region: ChatLoomDrawnService.Region, item: HostedRowItem) -> Bool {
+        if region == .datePill { drawnRows.actionsState.dates.cancel() }
+        return ChatLoomDrawnService.perform(region, item: item)
+    }
+
     func drawnServiceHit(atRoot point: CGPoint) -> (key: Int, item: HostedRowItem, region: ChatLoomDrawnService.Region)? {
         guard let hit = realizedRow(at: point), drawnRows.registration(for: hit.key)?.families.contains(.service) == true,
               let item = self.item(for: hit.key) else { return nil }
@@ -419,7 +410,7 @@ extension ChatLoomHistoryList {
         if let warning = item as? ChatCompactUnsupportedItem {
             return warning.layout.pillRect(in: warning.cardFrame).contains(local) ? (hit.key, item, .updateApp) : nil
         }
-        let regions = ChatLoomDrawnRowActionsState.state(for: drawnRows).serviceRegions[hit.key]
+        let regions = drawnRows.serviceRegions[hit.key]
         guard let region = regions?.first(where: { $0.frame.contains(local) })?.region else { return nil }
         return (hit.key, item, region)
     }
@@ -472,7 +463,7 @@ extension ChatLoomHistoryList {
             frame = sticker.geometry.content
         }
         if frame == nil, target.item is ChatHistoryServiceRow {
-            frame = ChatLoomDrawnRowActionsState.state(for: drawnRows).serviceRegions[target.key]?.first(where: { $0.region == .photo })?.frame
+            frame = drawnRows.serviceRegions[target.key]?.first(where: { $0.region == .photo })?.frame
                 ?? target.anchors.first(where: { $0.id == ChatLoomDrawnCard.anchorPrefix + "photo" })?.frame
         }
         if frame == nil {

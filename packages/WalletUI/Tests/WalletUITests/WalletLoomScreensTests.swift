@@ -1,6 +1,6 @@
 import XCTest
 import InputDataUI
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import LoomCore
 import LoomTelegram
 @testable import LoomUI

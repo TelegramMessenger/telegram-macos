@@ -1,0 +1,13 @@
+import amounts from "telegram:amounts"
+
+func scaled(value, base, forced, unit) = unit < 4 && value >= (unit > 0 ? base - 0.05 : base)
+    ? scaled(value / base, base, forced, unit + 1)
+    : fixed(value, value != ceil(value) || (forced && unit > 0) ? 1 : 0) + " " + ["B", "KB", "MB", "GB", "TB"][unit]
+
+func text(bytes) = scaled(bytes * 1.0, 1024, false, 0)
+func precise(bytes) = scaled(bytes * 1.0, 1024, true, 0)
+func decimal(bytes) = scaled(bytes * 1.0, 1000, false, 0)
+func regional(bytes) = replace(text(bytes), ".", amounts.decimalSeparator())
+
+func whole(bytes) = wholeAt(bytes * 1.0, 0)
+func wholeAt(value, unit) = value >= 1000 && unit < 4 ? wholeAt(value / 1000, unit + 1) : fixed(value, 0) + " " + ["B", "KB", "MB", "GB", "TB"][unit]

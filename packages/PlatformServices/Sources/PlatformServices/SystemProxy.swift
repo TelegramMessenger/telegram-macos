@@ -10,9 +10,18 @@ public struct SystemProxyEndpoint: Hashable, Sendable {
     }
 
     package init?(socks text: String, needsScheme: Bool = false) {
+        self.init(text, schemes: ["socks", "socks5", "socks5h"], port: 1080, needsScheme: needsScheme)
+    }
+
+    package init?(http text: String, needsScheme: Bool = false) {
+        guard Self.strippingUserInfo(text) == text else { return nil }
+        self.init(text, schemes: ["http"], port: 80, needsScheme: needsScheme)
+    }
+
+    private init?(_ text: String, schemes: [String], port usual: UInt16, needsScheme: Bool) {
         let mark = text.range(of: "://")
         if let mark {
-            guard ["socks", "socks5", "socks5h"].contains(text[..<mark.lowerBound].lowercased()) else { return nil }
+            guard schemes.contains(text[..<mark.lowerBound].lowercased()) else { return nil }
         } else if needsScheme {
             return nil
         }
@@ -34,11 +43,17 @@ public struct SystemProxyEndpoint: Hashable, Sendable {
             guard !host.isEmpty, !host.contains("["), !host.contains("]") else { return nil }
         }
         if tail.isEmpty {
-            self.init(host: String(host), port: 1080)
+            self.init(host: String(host), port: usual)
         } else {
             guard tail.hasPrefix(":"), let port = UInt16(portText: tail.dropFirst()) else { return nil }
             self.init(host: String(host), port: port)
         }
+    }
+    package static func strippingUserInfo(_ value: String) -> String {
+        let start = value.range(of: "://")?.upperBound ?? value.startIndex
+        let authority = value[start...].prefix { !"/?#".contains($0) }
+        guard let at = authority.lastIndex(of: "@") else { return value }
+        return String(value[..<start] + value[at...].dropFirst())
     }
 }
 
@@ -60,10 +75,37 @@ package struct SystemProxyTarget: Sendable {
         let name = host.lowercased()
         return name.hasSuffix(".") ? String(name.dropLast()) : name
     }
+
+    package func uri(port: Int?) -> String {
+        "\(scheme)://\(IPAddressText.bracketed(host))\(port.map { ":\($0)" } ?? "")/"
+    }
 }
 
 package enum IPAddressText {
+    package static let loopback6: [UInt8] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+
+    package static func bracketed(_ host: String) -> String {
+        host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
+    }
+
     package static func bytes(_ text: String) -> [UInt8]? { version4(text) ?? version6(text) }
+
+    package static func cidr(_ text: String) -> ([UInt8], Int)? {
+        let parts = text.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2, let address = bytes(String(parts[0])),
+              parts[1].allSatisfy({ $0.isASCII && $0.isNumber }),
+              let prefix = Int(parts[1]), prefix >= 0, prefix <= address.count * 8 else { return nil }
+        return (address, prefix)
+    }
+
+    package static func matches(_ address: [UInt8], network: [UInt8], prefix: Int) -> Bool {
+        guard address.count == network.count, prefix >= 0, prefix <= address.count * 8 else { return false }
+        let full = prefix / 8, rest = prefix % 8
+        if address.prefix(full) != network.prefix(full) { return false }
+        if rest == 0 { return true }
+        let mask = UInt8((0xFF << (8 - rest)) & 0xFF)
+        return (address[full] & mask) == (network[full] & mask)
+    }
 
     package static func version6(_ text: String) -> [UInt8]? {
         let sides = text.components(separatedBy: "::")
@@ -105,10 +147,22 @@ package extension UInt16 {
     }
 }
 
+package extension StringProtocol {
+    var trimmedNonEmpty: String? {
+        let value = trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? nil : value
+    }
+}
+
 public enum SystemProxyResolution: Equatable, Hashable, Sendable {
     case direct
     case socks5(SystemProxyEndpoint)
+    case http(SystemProxyEndpoint)
     case unavailable
+
+    package init(http: SystemProxyEndpoint?, skipsProxy: Bool) {
+        self = http.map(Self.http) ?? (skipsProxy ? .unavailable : .direct)
+    }
 }
 
 public struct SystemProxySettings: Equatable, Sendable {
@@ -134,12 +188,15 @@ public protocol PlatformSystemProxy: Sendable {
     func currentSettings() -> SystemProxySettings
     func resolve(for url: URL) -> SystemProxyResolution
     func resolve(for url: URL, completion: @escaping @Sendable (SystemProxyResolution) -> Void)
+    func observeSettings(_ changed: @escaping @Sendable () -> Void) -> PlatformObservation?
 }
 
 public extension PlatformSystemProxy {
     func resolve(for url: URL, completion: @escaping @Sendable (SystemProxyResolution) -> Void) {
         completion(resolve(for: url))
     }
+
+    func observeSettings(_ changed: @escaping @Sendable () -> Void) -> PlatformObservation? { nil }
 
     func resolve(host: String, port: UInt16 = 443, scheme: String = "https") -> SystemProxyResolution {
         guard let url = Self.makeURL(host: host, port: port, scheme: scheme) else {
@@ -162,17 +219,10 @@ public extension PlatformSystemProxy {
     }
 
     private static func makeURL(host: String, port: UInt16, scheme: String) -> URL? {
-        let trimmedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedHost.isEmpty else {
+        guard let trimmedHost = host.trimmedNonEmpty else {
             return nil
         }
-        let formattedHost: String
-        if trimmedHost.contains(":") && !trimmedHost.hasPrefix("[") {
-            formattedHost = "[\(trimmedHost)]"
-        } else {
-            formattedHost = trimmedHost
-        }
-        return URL(string: "\(scheme)://\(formattedHost):\(port)/")
+        return URL(string: "\(scheme)://\(IPAddressText.bracketed(trimmedHost)):\(port)/")
     }
 }
 

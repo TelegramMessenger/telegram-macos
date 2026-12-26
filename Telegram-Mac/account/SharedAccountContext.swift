@@ -11,8 +11,7 @@ import ApiCredentials
 import TelegramContextShare
 import TelegramThemeShare
 #else
-import LocalAgent
-import OnDeviceSpeech
+import AppWiring
 import ChatListUI
 import PrivateCallScreen
 import TelegramContext
@@ -107,20 +106,15 @@ final class SharedAccountContext: SharedAccountContextBase {
             #endif
         }, closed: { [weak self] id in
             #if !SHARE
-            if let self, self.getAudioPlayer()?.account.id == id { self.endInlinePlayer(animated: false) }
+            self?.accountClosed(id)
             #endif
-        }, upgrading: displayUpgradeProgress, cleanup: {
+        }, upgrading: { progress, _ in displayUpgradeProgress(progress) }, cleanup: {
             managedCleanupAccounts(networkArguments: networkArguments, accountManager: accountManager, rootPath: rootPath, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptionParameters: encryptionParameters)
         }, signsInToTest: ApiEnvironment.isolatedTestProfile != nil))
         openAccounts.start()
 
         #if !SHARE
-        SpeechModels.shared.bind(accounts: self.activeAccounts |> map { primary, accounts, _ in
-            if let primary, !primary.testingEnvironment {
-                return primary
-            }
-            return accounts.lazy.map { $0.1 }.first { !$0.testingEnvironment }
-        }, keyboardLanguages: LocalAgentLanguages.keyboardLanguages)
+        connectSpeech()
         #endif
 
         let signal = activeAccountsWithInfo |> mapToSignal { (primary, accounts) -> Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo], [PeerId : CGImage]), NoError> in
@@ -140,20 +134,14 @@ final class SharedAccountContext: SharedAccountContextBase {
         } |> deliverOnMainQueue
         
         #if !SHARE
-        var spotlights:[AccountRecordId : SpotlightContext] = [:]
+        let spotlights = SpotlightAccounts()
         
         _ = signal.start(next: { (primary, accounts, photos) in
             self.activeAccountsInfoValue = (primary, accounts)
             self.accountPhotos = photos
             BrowserStateContext.checkActive(accounts.map { $0.account.id })
             
-            let activeAccountIds = Set(accounts.map { $0.account.id })
-            for accountId in Array(spotlights.keys) where !activeAccountIds.contains(accountId) {
-                spotlights.removeValue(forKey: accountId)
-            }
-            for info in accounts where spotlights[info.account.id]?.engine.account !== info.account {
-                spotlights[info.account.id] = SpotlightContext(engine: TelegramEngine(account: info.account), thumbnail: PlatformImage(theme.icons[.appUpdate]))
-            }
+            spotlights.show(accounts.map(\.account), thumbnail: PlatformImage(theme.icons[.appUpdate]))
         })
         #endif
     }

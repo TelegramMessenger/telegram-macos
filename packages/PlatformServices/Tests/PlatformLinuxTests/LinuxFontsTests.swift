@@ -72,7 +72,7 @@ final class LinuxFontsTests: XCTestCase {
     }
 
     func testTextUsesItsOwnFontAndBorrowsEmoji() throws {
-        let fonts = try fonts(["system/fonts/emoji.ttf": emoji(), "system/fonts/truetype/text.ttf": text()])
+        let fonts: any PlatformFonts = try fonts(["system/fonts/emoji.ttf": emoji(), "system/fonts/truetype/text.ttf": text()])
         for name in [nil, "Helvetica", "DejaVu Sans", "DejaVuSans-Book"] {
             let typeface = fonts.typeface(named: name, size: 10)
             XCTAssertEqual(typeface.runs(in: "ab😀❤❤️1️⃣1漢").map(\.font), ["DejaVu Sans", "AppleColorEmoji", "DejaVu Sans", "AppleColorEmoji", "DejaVu Sans", "LastResort"].map { name == "DejaVuSans-Book" && $0 == "DejaVu Sans" ? "DejaVuSans-Book" : $0 })
@@ -147,7 +147,7 @@ extension LinuxFontsTests {
         files["system/fonts/mono.ttf"] = outlined("DejaVu Sans Mono", "Book")
         files["system/fonts/other.ttf"] = outlined("Zed", "Regular", "a漢")
         files["system/fonts/hollow.ttf"] = text("Liberation Sans")
-        let fonts = try fonts(files)
+        let fonts: any PlatformFonts = try fonts(files)
         func name(_ font: PlatformPDFFont) -> String? { fonts.fontFile(for: font).map { ($0.path as NSString).lastPathComponent } }
         XCTAssertEqual(name(PlatformPDFFont(size: 12)), "plain.ttf")
         XCTAssertEqual(name(PlatformPDFFont(name: "Helvetica", size: 12, isBold: true)), "heavy.ttf")

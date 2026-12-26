@@ -115,7 +115,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(addedCard.groups.flatMap(\.layers).contains { if case let .imageSource(n, f) = $0 { return n.contains("community_\(community.id.toInt64())") && f.size == CGSize(width: 80, height: 80) }; return false })
             let removed = makeChatTestMessage(stableId: 11, id: MessageId(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: 11), timestamp: 1_800_000_001, flags: [.Incoming], author: channel, media: [TelegramMediaAction(action: .communityChanged(communityId: nil))], peers: cPeers)
             XCTAssertNil(ChatCompactActionCardItem.makeAction(CGSize(width: 460, height: 0), entry: bubbleTestEntry(removed), interaction: cInt, presentation: theme))
-            XCTAssertTrue(ChatLoomHistoryServiceItem.handles(bubbleTestEntry(removed)))
+            XCTAssertNotNil(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(removed), interaction: cInt, presentation: theme, anyAction: true))
         }
     }
 

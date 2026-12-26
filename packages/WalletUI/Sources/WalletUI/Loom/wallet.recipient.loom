@@ -23,6 +23,7 @@ import ui
 import payments
 import navigate
 import "./wallet.recipient.picker.loom"
+import usernames from "telegram:usernames"
 
 state data = ["resolving": false, "recipient": nil, "recent": [], "local": [], "remote": []] from payments.walletRecipients()
 state usernameMode = false
@@ -127,7 +128,7 @@ on input(id, text) {
     } else {
         address = singleLine(substring(trimmed, 0, 512))
     }
-    let destination = trim(address)
+    let destination = usernames.searched(trim(address))
     if destination != query {
         if !isLink {
             amount = nil
@@ -341,7 +342,9 @@ if usernameMode {
                 Header(text: l10n("Wallet.RecipientController.RecipientHeader"))
                 Card {
                     if data.recipient.peer != nil {
-                        PeerRow(id: "recipient", avatar: data.recipient.peer.avatar, title: data.recipient.peer.title, status: peerStatus(data.recipient.peer), height: 44, photo: 30)
+                        let mark = recipientMark(data.recipient.peer)
+                        PeerRow(id: "recipient", avatar: data.recipient.peer.avatar, title: data.recipient.peer.title, status: peerStatus(data.recipient.peer),
+                            badge: mark.badge, mark: mark.mark, markWidth: mark.markWidth, leftMark: mark.leftMark, trust: mark.trust, height: 44, photo: 30)
                     } else if data.recipient.displayName != nil {
                         Row(id: "recipient", height: 48) {
                             Icon(name: "icon.Wallet_Ton", size: 30).margin(top: 2, trailing: 10)

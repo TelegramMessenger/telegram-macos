@@ -10,8 +10,11 @@ requires account
 import "./compose.username_status.loom"
 import account
 import navigate
+import typedName from "telegram:typedName"
 import peers
 import ui
+import timer from "telegram:timer"
+import people from "telegram:people"
 
 state reportErrors = false
 state requiresUsername = false
@@ -35,30 +38,13 @@ state revoked = false
 state creating = false
 state bar = ["loading": false]
 
+func shortName(peer) = peer.user == nil ? (peer.title ?? "") : people.shortName(peer.user)
+
 func needsSlot() = requiresUsername && !revoked && count(options.channels) > 0
 func hasValidation() = hasPublicNameValidation(username, validation)
 func canEditUsername() = requiresUsername && !needsSlot()
 func timeout() = autoremove != nil ? autoremove : privacy.timeout
-func timerTitle(seconds) {
-    let duration = seconds ?? 0
-    return duration == 0 ? l10n("PrivacySettings.GlobalTimer.Never")
-        : duration < 60 ? l10n("Timer.Seconds_other", duration)
-        : duration < 3600 ? l10n("Timer.Minutes_other", floor(duration / 60))
-        : duration < 86400 ? l10n("Timer.Hours_other", floor(duration / 3600))
-        : duration < 604800 ? l10n("Timer.Days_other", floor(duration / 86400))
-        : duration < 2592000 ? l10n("Timer.Weeks_other", floor(duration / 604800))
-        : duration < 31104000 ? l10n("Timer.Months_other", floor(duration / 2592000))
-        : l10n("Timer.Years_other", max(1, floor(duration / 31536000)))
-}
-func shortName(peer) {
-    let user = peer.user
-    if user == nil { return peer.title ?? "" }
-    if user.anonymous { return l10n("ChatList.AuthorHidden") }
-    return first([user.firstName, user.lastName, user.phone], s => s != nil && s != "") ??
-        (user.firstName == nil && user.lastName == nil ? l10n("Peer.DeletedUser") : " ")
-}
-
-func timerValues() = [86400, 172800, 259200, 345600, 432000, 518400, 604800, 1209600, 1814400, 2592000, 7776000, 15552000, 31536000]
+func timerTitle(seconds) = (seconds ?? 0) == 0 ? l10n("PrivacySettings.GlobalTimer.Never") : timer.periodTitle(seconds)
 func shownMembers() = filter(members, m => contains(peerIds, m.id))
 
 on appear() { ui.focus("name") }
@@ -71,7 +57,8 @@ on change(slot) {
 
 on done() {
     if options.ready && !creating {
-        if trim(name) == "" {
+        let title = typedName.title(name)
+        if title == "" {
             ui.shake("name")
         } else if needsSlot() {
             ui.alert(l10n("CreateChannel.Username.Error"))
@@ -81,7 +68,7 @@ on done() {
             creating = true
             bar = ["loading": true]
             try {
-                let id = await peers.createGroup(name, peerIds, autoremove, requiresUsername ? username : "", requiresForum, supergroup || requiresUsername || requiresForum)
+                let id = await peers.createGroup(title, peerIds, autoremove, requiresUsername ? username : "", requiresForum, supergroup || requiresUsername || requiresForum)
                 ui.publish([id, photo])
             } catch err {
                 if err != "cancelled" { ui.publish(nil) }
@@ -127,7 +114,7 @@ on added(ids) {
 
 on select(id) {
     if id == "timer" && privacy != nil {
-        ui.menu("timerPicked", (timeout() > 0 ? [["id": 0, "title": l10n("PrivacySettings.GlobalTimer.Disable")]] : []) + map(timerValues(), v => ["id": v, "title": timerTitle(v)]))
+        ui.menu("timerPicked", (timeout() > 0 ? [["id": 0, "title": l10n("PrivacySettings.GlobalTimer.Disable")]] : []) + map(timer.autoDeletePeriods(), v => ["id": v, "title": timerTitle(v)]))
     }
 }
 
@@ -211,7 +198,7 @@ FormPage(ready: options.ready, sections: [
             Row(id: "forum", enabled: false) { RowIcon(name: "theme:Icon_Profile_Topics"); RowTitle(text: l10n("PeerInfo.Forum")); Spacer(); RowSwitch(on: true, enabled: false) }
         } else {
             CreatePhotoNameRow(photo: photo, name: name, placeholder: l10n("CreateGroup.NameHolder")) {
-                slot field(fill, hint) { PlainTextInput(text: $name, placeholder: hint, fill: fill).limit(140).id("name").fillWidth().onChange { ui.publish("change_title") } }
+                slot field(fill, hint) { PlainTextInput(text: $name, placeholder: hint, fill: fill).limit(typedName.titleLimit()).id("name").fillWidth().onChange { ui.publish("change_title") } }
             }
         }
     }

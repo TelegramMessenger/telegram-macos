@@ -13,7 +13,8 @@ import navigate
 import payments
 import text
 import ui
-import "./stars.balance.loom"
+import amounts from "telegram:amounts"
+import people from "telegram:people"
 
 state checkout = nil from payments.starsInvoice()
 state merchantTitle = ""
@@ -24,19 +25,6 @@ state detached = false
 state finished = false
 state canClose = true
 state paying = false
-
-func merchantName(merchant) {
-    let first = merchant.firstName
-    let last = merchant.lastName
-    let separator = first != nil && last != nil ? " " : ""
-    let name = (first ?? "") + separator + (last ?? "")
-    let phone = merchant.phone ?? ""
-    let title = merchant.title ?? ""
-    return !merchant.user ? (title == "" ? " " : title) :
-        merchant.anonymous ? l10n("ChatList.AuthorHidden") :
-        first == nil && last == nil ? l10n("Peer.DeletedUser") :
-        name != "" ? name : phone != "" ? phone : " "
-}
 
 func badgeSize(count) {
     let measured = text.measure(str(count), ["size": 11, "weight": "bold", "design": "rounded"])
@@ -78,7 +66,7 @@ func mediaSuccess(countText) = l10n("Star.Purchase.PaidMedia.Success", countText
 func successFor(p) =
     p.kind == "subscription" ? l10n("Stars.Purchase.Subscribe.Success", p.merchantTitle) :
     p.kind == "botSubscription" ? l10n("Stars.Purchase.BotSubscribe.Success", p.item, p.merchantTitle) :
-    p.kind == "paidMedia" ? mediaSuccess(l10n("Star.List.Item.Count_other", p.count)) :
+    p.kind == "paidMedia" ? mediaSuccess(amounts.starsLabel(p.count)) :
     l10n("Star.Purchase.Success", p.item, p.merchantTitle, price(p))
 func payTitle(p, icon) =
     p.kind == "subscription" ? l10n("Stars.Purchase.Subscribe.Action") :
@@ -91,7 +79,7 @@ on change(name) {
             failed = true
             ui.alert(l10n("Checkout.ErrorPaymentFailed"))
         } else if checkout != nil {
-            merchantTitle = merchantName(checkout.merchant)
+            merchantTitle = !checkout.merchant.user ? ((checkout.merchant.title ?? "") == "" ? " " : checkout.merchant.title) : people.longName(checkout.merchant)
         }
     }
 }
@@ -201,7 +189,7 @@ ScrollPage(role: .card) {
                 PurchaseClose().offset(x: 10, y: -3)
                 HStack(spacing: 0) {
                     Spacer()
-                    BodySpans(variant: .body, spans: inlineStarSpans(l10n("Star.Purchase.Balance", "🤡  " + starsBalanceText(p.balance, p.balanceNanos)), "🤡", ["text": "🤡", "emoji": "starsPurchaseBalance:" + (p.themeKey ?? "")]))
+                    BodySpans(variant: .body, spans: inlineStarSpans(l10n("Star.Purchase.Balance", "🤡  " + amounts.stars(p.balance, p.balanceNanos)), "🤡", ["text": "🤡", "emoji": "starsPurchaseBalance:" + (p.themeKey ?? "")]))
                         .textAlign(.trailing).id("balance")
                 }.frame(height: 50).padding(trailing: 12).fillWidth().pixelCenter().offsetY(-10)
             }.frame(height: 100).fillWidth()

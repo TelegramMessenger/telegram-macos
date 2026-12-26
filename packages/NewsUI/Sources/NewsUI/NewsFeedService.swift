@@ -64,7 +64,7 @@ private final class EngineNewsFeedService: NewsFeedService {
     }
 
     func resolveMessages(ids: [MessageId]) -> Signal<NewsResolvedMessages, NoError> {
-        newsFeedMessages(engine: self.context.engine, ids: ids)
+        newsFeedMessages(context: self.context, ids: ids)
     }
 
     func search(query: String, limit: Int32) -> Signal<[EngineFeedEntry]?, NoError> {

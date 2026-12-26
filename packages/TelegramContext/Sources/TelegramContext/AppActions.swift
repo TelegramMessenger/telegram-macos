@@ -1,4 +1,14 @@
+import ColorPalette
 import Foundation
+import SwiftSignalKit
+import TelegramCore
+
+public enum NotificationAuthorizationStatus: Int {
+    case notDetermined = 0
+    case denied = 1
+    case authorized = 2
+    case provisional = 3
+}
 
 public struct AppAction<Input, Output> {
     public let name: String
@@ -8,8 +18,19 @@ public struct AppAction<Input, Output> {
     }
 }
 
+public extension AppAction where Input == Void, Output == Signal<NotificationAuthorizationStatus, NoError> {
+    static var notificationAuthorizationStatus: Self { .init("notifications.authorizationStatus") }
+}
+
+public extension AppAction where Input == (TelegramTheme, ColorPalette?, Bool), Output == Signal<Never, Void> {
+    static var settingsDownloadAndApplyCloudTheme: Self { .init("settings.downloadAndApplyCloudTheme") }
+}
+
 public enum AppActions {
+    public static var missing: (String) -> Void = { _ in }
     private static var handlers: [String: Any] = [:]
+
+    public static var names: [String] { handlers.keys.sorted() }
 
     public static func register<Input, Output>(_ action: AppAction<Input, Output>, _ handler: @escaping (any AccountContextProtocol, Input) -> Output) {
         assert(Thread.isMainThread)
@@ -26,7 +47,11 @@ public enum AppActions {
 
     @discardableResult
     public static func perform<Input, Output>(_ action: AppAction<Input, Output>, _ context: any AccountContextProtocol, _ input: Input) -> Output? {
-        (handlers[action.name] as? (any AccountContextProtocol, Input) -> Output)?(context, input)
+        guard let handler = handlers[action.name] as? (any AccountContextProtocol, Input) -> Output else {
+            missing(action.name)
+            return nil
+        }
+        return handler(context, input)
     }
 
     @discardableResult

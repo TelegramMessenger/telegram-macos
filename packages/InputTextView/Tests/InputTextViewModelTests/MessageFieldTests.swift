@@ -8,6 +8,7 @@ import InputView
 import LoomCore
 import LoomNavigation
 import LoomSignalBridge
+import LoomSpelling
 import Localization
 import LoomUI
 import PlatformServices
@@ -47,10 +48,7 @@ final class MessageFieldTests: XCTestCase {
         System.liquidGlass = false
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { _ in LoomImage(size: CGSize(width: 16, height: 16)) },
-            icons: { generateIcons(from: $0, bubbled: $1) },
-            setDefaultTheme: { _ in },
-            liteMode: { .standart },
-            darkAppearance: { theme }))
+            liteMode: { .standart }))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), window: nil, animated: false)
     }()
 
@@ -120,6 +118,23 @@ final class MessageFieldTests: XCTestCase {
         XCTAssertEqual(session.selectedRange, NSRange(location: 6, length: 5))
     }
 
+    func testCharacterFilterLeavesEditingCommandsToTheEditor() {
+        session.interactions.filterCharacters = digitsOnlyFilterAllows
+        session.typeText("123")
+        press("left")
+        press("backspace")
+        XCTAssertEqual(session.string(), "13")
+        press("z", .command)
+        XCTAssertEqual(session.string(), "123")
+        press("z", [.command, .shift])
+        XCTAssertEqual(session.string(), "13")
+        press("a", .command)
+        XCTAssertEqual(session.selectedRange, NSRange(location: 0, length: 2))
+        session.interactions.filterEvent = { _ in false }
+        press("backspace")
+        XCTAssertEqual(session.string(), "13")
+    }
+
     func testReturnIsOfferedToTheOwnerAndOtherwiseBreaksTheLine() {
         var offered = 0
         session.interactions.processEnter = { _ in
@@ -163,6 +178,23 @@ final class MessageFieldTests: XCTestCase {
             XCTAssertTrue(session.interactions.presentation.attributes.contains(attribute), "\(style)")
         }
         XCTAssertNotEqual(session.textFont(at: 0).face.weight, session.textFont(at: 4).face.weight)
+    }
+
+    func testFormattingRightAfterSelectingFormatsTheSelection() {
+        session.typeText("one two")
+        XCTAssertTrue(press("a", .command))
+        session.inputApplyTransform(.attribute(.bold))
+        XCTAssertEqual(session.interactions.presentation.attributes, [.bold(0 ..< 7)])
+        XCTAssertEqual(session.interactions.presentation.selectionRange, 0 ..< 7)
+        XCTAssertEqual(session.string(), "one two")
+    }
+
+    func testFormattedTextInsertedRightAfterSelectingReplacesTheSelection() {
+        session.typeText("one two")
+        XCTAssertTrue(press("a", .command))
+        session.insertText(ChatTextInputState(inputText: "three", selectionRange: 5 ..< 5, attributes: [.bold(0 ..< 5)]).textInputState())
+        XCTAssertEqual(session.string(), "three")
+        XCTAssertEqual(session.interactions.presentation.attributes, [.bold(0 ..< 5)])
     }
 
     func testAQuoteMakesRoomAndKeepsItsTextInside() {
@@ -224,6 +256,74 @@ final class MessageFieldTests: XCTestCase {
         XCTAssertEqual(session.string(), "")
     }
 
+    func testARightClickCorrectsIgnoresAndLearnsAWrongWord() throws {
+        let setting = "ContinuousSpellCheckingEnabledTGGrowingTextView", saved = UserDefaults.standard.object(forKey: setting), presenter = LoomAppMenuHooks.customPresenter
+        var rows: [ContextMenuItem] = [], menus = 0, learned: [String] = [], late: [() -> Void] = [], waits = false
+        defer {
+            UserDefaults.standard.set(saved, forKey: setting)
+            LoomAppMenuHooks.customPresenter = presenter
+            LoomTypesetEditor.speller = nil
+        }
+        LoomAppMenuHooks.customPresenter = { menu, _ in
+            (rows, menus) = (menu.items, menus + 1)
+            return true
+        }
+        let words = try XCTUnwrap(LoomSpellingDictionary(affixes: Array("SET UTF-8\n".utf8), words: Array("3\nhello\nthe\nworld\n".utf8)))
+        let speller = LoomSpellingChecker(keep: { learned.append($0) }, work: { find, done in waits ? late.append { done(find()) } : done(find()) }) { script, done in done(script == .latin ? [words] : []) }
+        speller.onChange = LoomTypesetEditor.checkSpellingAgain
+        func shown(_ title: String) -> String { ContextMenuItem(title).title }
+        func choice(_ title: String) -> ContextMenuItem? { rows.first { $0.title == shown(title) } }
+        func checkWhileTyping() -> ContextMenuItem? { choice(L.generalSettings.spellingCheckWhileTyping) }
+        session.typeText("wrold ")
+        point(.secondaryDown, before: 2)
+        XCTAssertNil(checkWhileTyping())
+
+        LoomTypesetEditor.speller = speller
+        point(.secondaryDown, before: 2)
+        XCTAssertEqual(rows.first?.title, L.richTextEditor.menuSelectAll)
+        XCTAssertEqual(checkWhileTyping()?.state, .off)
+        checkWhileTyping()?.handler?()
+        point(.secondaryDown, before: 2)
+        XCTAssertEqual(rows.first?.title, "world")
+        XCTAssertEqual(checkWhileTyping()?.state, .on)
+
+        try setUpWithError()
+        session.typeText("wrold teh thx ")
+        (menus, waits) = (0, true)
+        point(.secondaryDown, before: 8)
+        point(.secondaryDown, before: 2)
+        XCTAssertEqual(menus, 0)
+        waits = false
+        late.forEach { $0() }
+        XCTAssertEqual(menus, 1)
+        XCTAssertEqual(rows.prefix(5).map(\.title), ["world", "", shown(L.richTextEditor.menuIgnoreSpelling), shown(L.richTextEditor.menuLearnSpelling), ""])
+        rows[0].handler?()
+        XCTAssertEqual(session.interactions.presentation.string, "world teh thx ")
+        point(.secondaryDown, before: 2)
+        XCTAssertEqual(rows.first?.title, L.richTextEditor.menuSelectAll)
+        point(.secondaryDown, before: 8)
+        choice(L.richTextEditor.menuIgnoreSpelling)?.handler?()
+        point(.secondaryDown, before: 12)
+        XCTAssertEqual(rows.first?.title, "the")
+        choice(L.richTextEditor.menuLearnSpelling)?.handler?()
+        XCTAssertEqual(learned, ["thx"])
+        for index in [8, 12] {
+            point(.secondaryDown, before: index)
+            XCTAssertEqual(rows.first?.title, L.richTextEditor.menuSelectAll)
+        }
+        session.select(NSRange(location: 14, length: 0))
+        session.typeText("wrold ")
+        session.isEditable = false
+        point(.secondaryDown, before: 16)
+        XCTAssertEqual(rows.first?.title, L.richTextEditor.menuSelectAll)
+        XCTAssertNil(checkWhileTyping())
+        session.isEditable = true
+        point(.secondaryDown, before: 16)
+        XCTAssertEqual(rows.first?.title, "world")
+        checkWhileTyping()?.handler?()
+        XCTAssertFalse(UserDefaults.standard.bool(forKey: setting))
+    }
+
     func testAReadOnlyFieldKeepsItsText() {
         session.typeText("one")
         session.isEditable = false
@@ -265,6 +365,12 @@ final class MessageFieldTests: XCTestCase {
         let control = LoomRichInputControl(element, changed: { _ in })
         control.update(element, theme: .light, animated: false)
         let editor = try XCTUnwrap(ChatInputTextView.owner(of: XCTUnwrap(control.focusTarget)))
+        board.setString("🙂a", forType: .string)
+        _ = try XCTUnwrap((editor.textView.surface as? LoomView)?.documentTextInput).performCommand("paste:")
+        XCTAssertEqual(control.secretText, "")
+        copyToClipboard(ChatTextInputState(inputText: "abc", selectionRange: 3 ..< 3, attributes: []))
+        editor.pasteSelection { XCTFail("Rejected Telegram text must not fall through") }
+        XCTAssertEqual(control.secretText, "")
         copyToClipboard(ChatTextInputState(inputText: "👍", selectionRange: 2 ..< 2, attributes: []))
         board.setString("fallback", forType: .string)
         board.setData(Data([1]), forType: .png)

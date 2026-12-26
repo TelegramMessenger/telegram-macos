@@ -45,7 +45,7 @@ package = Package(
             .product(name: "LocalizedDateFormatting", package: "TelegramUtils"),
             .product(name: "RepliesPeerIds", package: "TelegramUtils"),
         ]),
-        .testTarget(name: "ChatPermissionsTests", dependencies: ["ChatPermissions", "SharedCore"]),
+        .testTarget(name: "ChatPermissionsTests", dependencies: ["ChatPermissions", "SharedCore", .product(name: "RepliesPeerIds", package: "TelegramUtils")]),
         .target(name: "ChatModeTypes", dependencies: [
             "ChatPermissions", "MessageTypes", "PreviewRanges", "SharedCore", "TelegramUtils", "TelegramLinks",
             "TelegramContext", "TelegramTheme", "TelegramMediaImages", "OnDeviceSpeech", "AppAnalytics",
@@ -53,7 +53,7 @@ package = Package(
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "ChatInputText", package: "InputView"), .product(name: "InlineText", package: "InlineStickerLayer"),
         ] + (portableOnly ? [] : [.product(name: "PlatformTextMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]), exclude: portableOnly ? [] : ["Portable"]),
-        .testTarget(name: "ChatModeTypesTests", dependencies: ["ChatModeTypes", "SharedCore", "TelegramTheme", "TelegramUtils"],
+        .testTarget(name: "ChatModeTypesTests", dependencies: ["ChatModeTypes", "OnDeviceSpeech", "SharedCore", "TelegramTheme", "TelegramUtils"],
                     exclude: ["MessageDateFormatting/FormattingGolden.txt"]),
     ]
 )

@@ -1,5 +1,5 @@
 import InputDataUI
-import LoomAppKit
+import PlatformServices
 import XCTest
 @testable import WebAppUI
 
@@ -10,13 +10,6 @@ final class MiniAppAgentBridgeTests: WebPageTestCase {
         var agentWebView: PlatformWebView? { view.isClosed ? nil : view }
         func agentInfo(id: Int) -> MiniAppAgentInfo { MiniAppAgentInfo(id: id, kind: "website", title: "Page", url: "", bot: nil, mainButton: nil, secondaryButton: nil, hasBackButton: false, hasSettings: false, isFront: MiniAppAgentBridge.isFront(agentHost)) }
         func agentPress(_ control: MiniAppAgentControl) -> Bool { control == .reload }
-    }
-
-    private final class FrontWindow: Window {
-        var isKey = false, isMain = false
-        override var isVisible: Bool { true }
-        override var isKeyWindow: Bool { isKey }
-        override var isMainWindow: Bool { isMain }
     }
 
     private func makePage() throws -> (page: Page, id: Int) {
@@ -44,8 +37,7 @@ final class MiniAppAgentBridgeTests: WebPageTestCase {
     }
 
     func testOnlyAPageThatCanBeSeenIsShown() throws {
-        let (page, id) = try makePage(), other = FrontWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
-        other.isReleasedWhenClosed = false
+        let (page, id) = try makePage(), other = FrontTestWindow.make()
         XCTAssertNil(MiniAppAgentBridge.shown(in: window))
         page.view.host = window.contentView
         XCTAssertEqual(MiniAppAgentBridge.shown(in: window)?.info.id, id)
@@ -56,14 +48,13 @@ final class MiniAppAgentBridgeTests: WebPageTestCase {
     }
 
     func testAPageIsInFrontOfAnotherAppWindowOnlyAsTheMainOne() throws {
-        let (page, _) = try makePage(), front = FrontWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
-        front.isReleasedWhenClosed = false
+        let (page, _) = try makePage(), front = FrontTestWindow.make()
         XCTAssertFalse(MiniAppAgentBridge.isFront(page.agentHost))
         page.view.host = front.contentView
         XCTAssertTrue(MiniAppAgentBridge.isFront(page.agentHost))
         windows.update(self) { $0.isKey = true }
-        for (isKey, isMain) in [(false, false), (true, false), (false, true)] {
-            (front.isKey, front.isMain) = (isKey, isMain)
+        for (isKey, isMain) in FrontTestWindow.places {
+            front.take(isKey: isKey, isMain: isMain)
             XCTAssertEqual(MiniAppAgentBridge.list().last?.isFront, isKey || isMain)
         }
     }

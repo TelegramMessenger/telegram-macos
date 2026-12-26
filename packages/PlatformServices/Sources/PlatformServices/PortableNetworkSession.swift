@@ -16,6 +16,16 @@ public enum PortableNetworkSession {
     }
 }
 
+public final class PortableNetwork: PlatformNetwork {
+    private let path = UnknownNetwork()
+
+    public init() {}
+
+    public func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation { path.observePath(on: queue, handler) }
+
+    public func session(_ configuration: URLSessionConfiguration, handlers: PlatformSessionHandlers) -> URLSession? { PortableNetworkSession.make(configuration, handlers: handlers) }
+}
+
 enum SessionRedirect {
     private static let portableHeaders: Set = ["accept", "accept-encoding", "accept-language", "range", "sec-websocket-protocol", "user-agent"]
 
@@ -82,7 +92,7 @@ private final class GuardedSession: URLSession, @unchecked Sendable {
 private final class SessionRules: URLSessionDataDelegate, URLSessionWebSocketDelegate, @unchecked Sendable {
     private struct Visit {
         var error: URLError?
-        var hasOpened = false, hasClosed = false
+        var hasOpened = false, hasClosed = false, endsWithRedirect = false
         var deadline: DispatchWorkItem?
     }
 
@@ -121,8 +131,13 @@ private final class SessionRules: URLSessionDataDelegate, URLSessionWebSocketDel
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        guard isRunning(task), let source = response.url, let next = SessionRedirect.next(from: source, request),
-              let answer = handlers.redirect(next), let target = answer.url, SessionRedirect.allows(source, target) else { return completionHandler(nil) }
+        guard isRunning(task), task.state == .running else { return }
+        guard let source = response.url, let next = SessionRedirect.next(from: source, request),
+              let answer = handlers.redirect(next), let target = answer.url, SessionRedirect.allows(source, target) else {
+            let isAccepted = handlers.respond(response)
+            lock.withLock { visits[task.taskIdentifier]?.endsWithRedirect = isAccepted }
+            return stop(task, .cancelled)
+        }
         completionHandler(answer)
     }
 
@@ -152,8 +167,8 @@ private final class SessionRules: URLSessionDataDelegate, URLSessionWebSocketDel
         if let socket { close(socket) }
         let visit = lock.withLock { visits.removeValue(forKey: task.taskIdentifier) }
         visit?.deadline?.cancel()
-        let isRefused = socket != nil && visit?.hasOpened != true
-        handlers.complete(visit?.error ?? error ?? (isRefused ? URLError(.badServerResponse) : nil))
+        let isRefused = socket != nil && visit?.hasOpened != true, failure = visit?.endsWithRedirect == true ? nil : visit?.error ?? error
+        handlers.complete(failure ?? (isRefused ? URLError(.badServerResponse) : nil))
     }
 
     private func close(_ task: URLSessionWebSocketTask) {

@@ -56,5 +56,11 @@ final class DeviceNameTests: XCTestCase {
 
         ApiEnvironment.customDeviceModel = "Work laptop"
         XCTAssertEqual(networks.map { $0.flatMap(name) }, ["Work laptop", "Work laptop"])
+
+        let boxes = [auth.postbox, both.primary?.postbox, both.currentAuth?.postbox].compactMap { $0?.mediaBox } + [shared.accountManager.mediaBox]
+        let written = expectation(description: "the folder is no longer being written")
+        let request = combineLatest(boxes.map { combineLatest($0.storageBox.all(), $0.cacheStorageBox.all()) }).start(completed: { written.fulfill() })
+        defer { request.dispose() }
+        wait(for: [written], timeout: 60)
     }
 }

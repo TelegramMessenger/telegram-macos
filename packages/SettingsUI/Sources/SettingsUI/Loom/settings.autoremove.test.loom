@@ -37,3 +37,13 @@ test "swiping back saves the local choice once despite a concurrent refresh" {
     handle("removed")
     expectCall("globalAutoremove.commit", args: [604800], count: 1)
 }
+
+test "a month set on another device is the month of the list, once" {
+    set(current: ["seconds": 2678400])
+    expect(timerValues(2678400) == [0, 86400, 604800, 2678400])
+    expect(timerValues(2592000) == [0, 86400, 604800, 2592000])
+    expect(timerValues(864000) == [0, 86400, 604800, 864000, 2678400])
+    handle("select", args: ["custom"])
+    expectCall("ui.menu", args: ["customPicked", customTimers()], count: 1)
+    expect(customTimers()[9] == ["title": "1 month", "id": "2678400"])
+}

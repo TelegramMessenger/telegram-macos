@@ -1,6 +1,7 @@
 import AppAnalytics
 import ChatModeTypes
 import FeatureNavigation
+import HiddenChats
 import Foundation
 import InlineStickerLayer
 import InputDataUI
@@ -76,6 +77,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
         let share: ShareObject
         if let object: ShareObject = arguments.native("share") { share = object }
         else if let request: ShareRequest = arguments.native("request") { share = shareObject(request, context: context, origin: arguments.native("analyticsContext")) }
+        else if let picture: ShareImage = arguments.native("image") { share = ShareImageObject(context, image: picture.data, link: picture.link) }
         else if let link = arguments.state["link"]?.asString { share = ShareLinkObject(context, link: link, text: arguments.state["linkText"]?.asString, defaultSelectedIds: arguments.native("defaultSelectedIds") ?? []) }
         else if let messages: [Message] = arguments.native("forward") { share = ForwardMessagesObject(context, messages: messages, emptyPerformOnClose: arguments.state["emptyOnClose"]?.isTruthy == true) }
         else if let user: TelegramUser = arguments.native("contact") { share = ShareContactObject(context, user: user) }
@@ -121,8 +123,7 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
             guard let self, element.style.image.hasPrefix("share:topic:"), let spec = self.topicIcons[String(element.style.image.dropFirst("share:topic:".count))] else { return nil }
             let layer: InlineStickerItemLayer
             if let fileId = spec.fileId { layer = InlineStickerItemLayer(account: self.context.account, inlinePacksContext: self.context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: element.frame.size, playPolicy: .framesCount(1)) }
-            else if let file = TelegramUtilsHooks.shared.topicFile?(spec.title, spec.iconColor, spec.isGeneral) { layer = InlineStickerItemLayer(account: self.context.account, file: file, size: element.frame.size, playPolicy: .playCount(2)) }
-            else { return nil }
+            else { layer = InlineStickerItemLayer(account: self.context.account, file: TelegramUtils.TopicIcon.file(title: spec.title, iconColor: spec.iconColor, isGeneral: spec.isGeneral), size: element.frame.size, playPolicy: .playCount(2)) }
             return LoomAnimatedEmoji(layer)
         }
     }
@@ -158,10 +159,10 @@ final class ShareHost: LoomShareHost, LoomBoundLibrary {
         return (title, peer.compactDisplayTitle, status, active, isForum, peer.id.namespace._internalGetInt32Value() != ChatListFilterPeerCategories.Namespace)
     }
     func shareFilterStrangers(_ remote: [Any], query: String) -> [Any] {
-        let hidden = FeatureHiddenChatsHooks.context(for: context.account).current
+        let hidden = HiddenChatsContext.context(for: context.account).current
         return remote.compactMap { $0 as? RenderedPeer }.filter { r in
             guard let peer = r.peer, hidden.showsAsStranger(peer, query: query) else { return false }
-            return canDisplaySharePeer(FeatureHiddenChatsHooks.strangerPeer(peer), share: share)
+            return canDisplaySharePeer(hiddenChatsStrangerPeer(peer), share: share)
         }
     }
     func shareIsSavedMessagesQuery(_ query: String) -> Bool { query.isSavedMessagesText }

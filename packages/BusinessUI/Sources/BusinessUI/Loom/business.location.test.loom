@@ -77,3 +77,12 @@ test "the remove action also clears a saved address without a pin" {
     handle("done")
     expectCall("business.setLocation", args: ["", nil, nil], count: 1)
 }
+
+test "closing the map without a point leaves the map off" {
+    set(loc: ["enabled": false, "address": "", "lat": nil, "lon": nil])
+    handle("change", args: ["loc"])
+    tap("map")
+    tap("map")
+    expectCall("ui.pickLocation", args: ["picked", nil, nil], count: 2)
+    expect(!onMap() && !changed && !element("preview").exists)
+}

@@ -19,3 +19,10 @@ export func spans(preview, still) = preview == nil ? []
     : runs(preview.text, preview.serviceInk == false ? filter(preview.marks, m => m.kind != "service") : preview.marks, still)
 
 export func plain(preview) = preview == nil ? [] : runs(preview.text, filter(preview.marks, m => !inked(m.kind)), false)
+
+func unreadText(count, marked, mention) = count == nil ? "" : count > 1 ? str(count)
+    : mention ? "" : count == 1 ? "1" : marked ? " " : ""
+
+func unreadState(muted, selected) = selected ? "selected" : muted ? "muted" : "unread"
+
+func cappedCount(count) = count == nil || count <= 0 ? "" : count > 99 ? "99+" : str(count)

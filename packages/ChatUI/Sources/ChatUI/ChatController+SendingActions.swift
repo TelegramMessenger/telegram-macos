@@ -7,6 +7,7 @@ import SwiftSignalKit
 import ChatHistoryModel
 import ChatModeTypes
 import FeatureNavigation
+import InAppSettings
 import InputDataUI
 import InstantPageRendering
 import TelegramContext
@@ -486,19 +487,17 @@ extension ChatController {
                                         let forwardingPresentation = forwardingContext.beginPresentation()
                                         defer { forwardingPresentation.end() }
                                         startSending()
+                                        let unsent = Atomic<ChatInterfaceState?>(value: presentation.interfaceState)
+                                        controller.forwardsAfterText = unsent
                                         return forwardingContext.preservingPresentation(makeTextSignal(forwardingContext) |> then(deferred {
+                                            guard unsent.swap(nil) != nil else {
+                                                resultGroup?.complete(index: hasText ? 1 : 0, result: nil)
+                                                return .complete()
+                                            }
                                             if messages.count != fwdIds.count {
                                                 resultGroup?.complete(index: hasText ? 1 : 0, result: nil)
                                             }
-                                            let errors: [String] = messages.compactMap { message in
-                                                if peer.hasBannedRights(.banSendInline), message.attributes.contains(where: { $0 is InlineBotMessageAttribute }) {
-                                                    return permissionText(from: peer, for: .banSendInline, cachedData: cachedData)
-                                                }
-                                                if let media = message.anyMedia, !(media is TelegramMediaWebpage) {
-                                                    return checkMediaPermission(media, for: peer, cachedData: cachedData)
-                                                }
-                                                return permissionText(from: peer, for: .banSendText, cachedData: cachedData)
-                                            }
+                                            let errors = messages.compactMap { checkForwardPermission($0, for: peer, cachedData: cachedData) }
                                             if !errors.isEmpty {
                                                 resultGroup?.complete(index: hasText ? 1 : 0, result: .rejected)
                                                 let alertPresentation = forwardingContext.beginPresentation()

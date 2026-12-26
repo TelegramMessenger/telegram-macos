@@ -1,14 +1,11 @@
 import ui
+import "./chat.menu.shared.loom"
 
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 
-func entry(title, icon, id) = ["title": title, "icon": icon, "id": id]
-
-func present(list) = filter(list, item => item != nil)
-
-func ownerRows(owner) = owner != nil ? [["separator": true], ["title": owner.title, "id": "owner", "image": owner.image]] : []
+func ownerRows(owner) = owner != nil ? [separator(), ["title": owner.title, "id": "owner", "image": owner.image]] : []
 
 export func tonMenuItems(data) = present([
     data.walletAvailable ? entry(l10n("Chat.Controller.SendMoney"), "menu_gram", "send") : nil,

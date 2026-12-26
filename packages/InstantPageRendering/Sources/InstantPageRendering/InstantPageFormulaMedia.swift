@@ -6,14 +6,14 @@ import DocumentXPC
 import MacPixels
 #endif
 
+public func registerInstantPageFormulas() { InstantPageFormulaMedia.register() }
+
 final class InstantPageFormulaMedia: EngineCustomMedia, InstantPageStoredFormula {
     private static let registration: Void = {
         declareEncodable(InstantPageFormulaMedia.self, f: { InstantPageFormulaMedia(decoder: $0) })
     }()
 
-    static func register() {
-        _ = registration
-    }
+    static func register() { _ = registration }
 
     let id: MediaId?
     let peerIds: [PeerId] = []

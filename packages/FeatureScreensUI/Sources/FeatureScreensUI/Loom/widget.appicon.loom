@@ -72,7 +72,7 @@ ZStack(alignment: .topLeading) {
                 DockIconPanel(width: 280, height: height) {
                     for d in dockIcons(data, shown) key d.id { DockIcon(d: d) }
                 }
-            }.frame(width: 290, height: height).accessibility(l10n("AppearanceSettings.DockIcon"), role: "group").id("dock")
+            }.frame(width: 290, height: height).accessibility(l10n("AppearanceSettings.DockIcon"), role: "groupWithChildren").id("dock")
             Label(text: l10n("EmptyChat.AppIcon.Desc"), role: .text, tone: .secondary).markdown().textAlign(.center).frame(width: 290).id("desc")
         }.frame(width: 290).margin(leading: 15, top: 93)
     }

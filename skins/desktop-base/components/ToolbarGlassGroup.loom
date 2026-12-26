@@ -1,5 +1,0 @@
-component ToolbarGlassGroup(spacing) {
-    HStack(spacing: spacing) {
-        content
-    }.padding(h: 5, v: 4).frame(height: 38).glass(radius: 19)
-}

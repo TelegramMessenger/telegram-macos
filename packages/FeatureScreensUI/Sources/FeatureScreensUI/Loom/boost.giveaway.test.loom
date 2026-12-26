@@ -35,7 +35,7 @@ test "additional prizes footer formats single subscription with custom prize" {
     ])
     handle("change", args: ["setup"])
     set(additionalPrizes: true, quantity: 1, months: 3, prize: "Signed book")
-    expect(contains(element("").text, "All prizes: **1** Signed book with Telegram Premium subscriptions for **3** months."))
+    expect(contains(element("").text, "All prizes: **1** Signed book with Telegram Premium subscription for **3** months."))
 }
 
 test "additional prizes footer formats 25 and 50 quantities" {

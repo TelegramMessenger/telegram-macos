@@ -20,10 +20,7 @@ let banSendText = 33554432
 let banEditRank = 67108864
 let banSendReactions = 134217728
 
-func mediaSubBits() = [
-    banSendPhotos, banSendVideos, banSendGifs, banSendMusic, banSendFiles,
-    banSendVoice, banSendInstantVideos, banEmbedLinks, banSendPolls, banSendReactions
-]
+func mediaSubBits() = map(mediaSubRights(), "bit")
 func gifRelatedBits() = [banSendStickers, banSendGifs, banSendGames, banSendInline]
 func publicRestrictedBits() = [banPinMessages, banChangeInfo]
 
@@ -40,42 +37,15 @@ func mediaSubRights() = [
     ["bit": banSendReactions, "kind": "reactions"]
 ]
 
-func allPossibleRights() = [
+func groupRights(isForum) = [
     ["bit": banSendText, "kind": "text"],
     ["bit": banSendMedia, "kind": "media"],
-    ["bit": banSendPhotos, "kind": "photos"],
-    ["bit": banSendVideos, "kind": "videos"],
-    ["bit": banSendGifs, "kind": "gifs"],
-    ["bit": banSendMusic, "kind": "music"],
-    ["bit": banSendFiles, "kind": "files"],
-    ["bit": banSendVoice, "kind": "voice"],
-    ["bit": banSendInstantVideos, "kind": "videoMessages"],
-    ["bit": banEmbedLinks, "kind": "links"],
-    ["bit": banSendPolls, "kind": "polls"],
-    ["bit": banSendReactions, "kind": "reactions"],
     ["bit": banAddMembers, "kind": "addMembers"],
     ["bit": banPinMessages, "kind": "pinMessages"],
-    ["bit": banEditRank, "kind": "editRank"],
-    ["bit": banManageTopics, "kind": "topics"],
-    ["bit": banChangeInfo, "kind": "changeInfo"]
-]
+    ["bit": banEditRank, "kind": "editRank"]
+] + (isForum ? [["bit": banManageTopics, "kind": "topics"]] : []) + [["bit": banChangeInfo, "kind": "changeInfo"]]
 
-func groupRights(isForum) = isForum ? [
-    ["bit": banSendText, "kind": "text"],
-    ["bit": banSendMedia, "kind": "media"],
-    ["bit": banAddMembers, "kind": "addMembers"],
-    ["bit": banPinMessages, "kind": "pinMessages"],
-    ["bit": banEditRank, "kind": "editRank"],
-    ["bit": banManageTopics, "kind": "topics"],
-    ["bit": banChangeInfo, "kind": "changeInfo"]
-] : [
-    ["bit": banSendText, "kind": "text"],
-    ["bit": banSendMedia, "kind": "media"],
-    ["bit": banAddMembers, "kind": "addMembers"],
-    ["bit": banPinMessages, "kind": "pinMessages"],
-    ["bit": banEditRank, "kind": "editRank"],
-    ["bit": banChangeInfo, "kind": "changeInfo"]
-]
+func singleRights(isForum) = reduce(groupRights(isForum), [], (rights, right) => rights + (right.bit == banSendMedia ? mediaSubRights() : [right]))
 
 func hasBit(flags, bit) = floor((flags ?? 0) / bit) % 2 != 0
 func addBit(flags, bit) = hasBit(flags, bit) ? flags : flags + bit
@@ -84,30 +54,27 @@ func addBits(flags, bits) = reduce(bits, flags, (acc, bit) => addBit(acc, bit))
 func removeBits(flags, bits) = reduce(bits, flags, (acc, bit) => removeBit(acc, bit))
 func unionFlags(a, b) = reduce(range(30), 0, (acc, i) => (hasBit(a, pow(2, i)) || hasBit(b, pow(2, i))) ? acc + pow(2, i) : acc)
 
-func rightDependencies(bit) = bit == banEmbedLinks ? [banSendText] : bit == banSendMedia ? mediaSubBits() : []
-
 func completeRights(flags) {
-    let base = removeBit(flags ?? 0, banReadMessages)
+    let base = removeBits(flags ?? 0, [banReadMessages, banSendMedia])
     return hasBit(base, banSendGifs) ? addBits(base, gifRelatedBits()) : removeBits(base, gifRelatedBits())
 }
 
-func toggleRestrictedRight(flags, bit, allow) {
-    let affected = [bit] + rightDependencies(bit)
-    return allow ? removeBits(flags ?? 0, affected) : addBits(flags ?? 0, affected)
+func openBits(bit, defaults) = filter(bit == banSendMedia ? mediaSubBits() : [bit], item => !hasBit(defaults, item))
+func isRightOpen(bit, defaults) = count(openBits(bit, defaults)) > 0
+func isRightOn(flags, bit, defaults) = isRightOpen(bit, defaults) && !any(openBits(bit, defaults), item => hasBit(flags, item))
+
+func switchRight(flags, bit, on) {
+    let affected = bit == banSendMedia ? mediaSubBits()
+        : bit == (on ? banEmbedLinks : banSendText) ? [banSendText, banEmbedLinks] : [bit]
+    return on ? removeBits(flags ?? 0, affected) : addBits(flags ?? 0, affected)
 }
 
-func toggleDefaultRight(flags, bit, allow, isChannel) {
-    let base = flags ?? 0
-    let sub = mediaSubBits()
-    let mediaAndSub = [banSendMedia] + sub
-    let updated = bit == banSendMedia
-        ? (allow ? removeBits(base, mediaAndSub) : addBits(base, mediaAndSub))
-        : (allow
-            ? removeBits(base, [bit] + rightDependencies(bit))
-            : addBits(base, [bit] + (contains(sub, bit) ? [banSendMedia] : []) + (isChannel && bit == banSendText ? [banEmbedLinks] : [])))
-    return isChannel
-        ? (all(sub, item => !hasBit(updated, item)) ? removeBit(updated, banSendMedia) : addBit(updated, banSendMedia))
-        : updated
+func rightCount(flags, rights, defaults) = "\(count(rights, right => isRightOn(flags, right.bit, defaults)))/\(count(rights))"
+
+func newBans(flags, base, bits) = filter(bits, bit => hasBit(flags, bit) && !hasBit(base, bit))
+func bannedKinds(flags, base) {
+    let rights = newBans(flags, base, mediaSubBits()) == mediaSubBits() ? groupRights(true) : singleRights(true)
+    return map(filter(rights, right => right.bit == banSendMedia || count(newBans(flags, base, right.bit == banSendGifs ? gifRelatedBits() : [right.bit])) > 0), "kind")
 }
 
 func permissionTitle(kind) = l10n([

@@ -67,6 +67,7 @@ struct IsolatedSession {
     private var lastID: UInt64 = 0
     private var lastFrameID: UInt64 = 0
     private var failures = 0
+    private var failedStarts = 0
     private var nextLaunch: TimeInterval = 0
     private var recentLosses: [TimeInterval] = []
     private var idleDeadline = TimeInterval.infinity
@@ -81,6 +82,7 @@ struct IsolatedSession {
     }
 
     private var active: [Running] { running.values.filter { !$0.isDraining }.sorted { $0.request.id < $1.request.id } }
+    private var cannotStart: Bool { failedStarts >= limits.maximumFailedStarts }
     private var isServing: Bool { running.values.contains { !$0.isDraining } }
 
     var isReady: Bool {
@@ -224,6 +226,7 @@ struct IsolatedSession {
                 guard let frame = next else { return nil }
                 if isStarting {
                     phase = .ready
+                    failedStarts = 0
                 } else if frame.header.kind == .message {
                     guard messages?.accepts(frame.message, fromHelper: true) == true else { throw IsolatedFrameError.unexpectedFrame }
                     failures = 0
@@ -264,6 +267,7 @@ struct IsolatedSession {
 
     mutating func disconnect(generation: UInt64, culprits: Set<UInt64> = [], now: TimeInterval) {
         expire(now)
+        if isLive(generation), case .starting = phase { failedStarts += 1 }
         lose(.crashed, blaming: culprits, generation: generation, now: now)
         pump(now)
     }
@@ -322,7 +326,7 @@ struct IsolatedSession {
     private mutating func delayLaunch(_ now: TimeInterval) {
         failures = min(failures + 1, 16)
         let delay = failures == 1 ? 0 : limits.relaunchDelay * Double(1 << (failures - 2))
-        nextLaunch = now + min(delay, limits.maximumRelaunchDelay)
+        nextLaunch = now + (cannotStart ? limits.failedStartDelay : min(delay, limits.maximumRelaunchDelay))
         guard limits.maximumLossesPerMinute < .max else { return }
         recentLosses = recentLosses.filter { $0 > now - 60 } + [now]
         if recentLosses.count >= limits.maximumLossesPerMinute { nextLaunch = max(nextLaunch, recentLosses[0] + 60) }
@@ -384,7 +388,7 @@ struct IsolatedSession {
     }
 
     private mutating func refusePaused(_ now: TimeInterval) {
-        guard limits.refusesPausedRequests else { return }
+        guard limits.refusesPausedRequests || cannotStart else { return }
         let latest = nextLaunch - now > limits.startupTime ? .infinity : nextLaunch
         for request in queue where request.deadline <= latest { complete(request.id, .failure(.unavailable)) }
         queue.removeAll { $0.deadline <= latest }

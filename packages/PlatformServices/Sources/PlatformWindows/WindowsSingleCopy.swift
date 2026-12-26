@@ -54,13 +54,18 @@ public final class WindowsFolderLock {
 public final class WindowsLinkReceiver {
     private static let clients = 8
 
-    private let name: [WCHAR], user: WindowsUserIdentifier, receive: ([String]) -> Void
+    private enum Arrival {
+        case links([String])
+        case files([String])
+    }
+
+    private let name: [WCHAR], user: WindowsUserIdentifier, receive: ([String]) -> Void, receiveFiles: (([String]) -> Void)?
     private let slots = DispatchSemaphore(value: WindowsLinkReceiver.clients), lock = NSLock()
     private var stopped = false
 
-    public init?(folder: String, receive: @escaping (_ links: [String]) -> Void) {
+    public init?(folder: String, receive: @escaping (_ links: [String]) -> Void, receiveFiles: ((_ files: [String]) -> Void)? = nil) {
         guard let name = WindowsInstance.pipeName(folder), let user = WindowsInstance.user else { return nil }
-        (self.name, self.user, self.receive) = (name, user, receive)
+        (self.name, self.user, self.receive, self.receiveFiles) = (name, user, receive, receiveFiles)
         let first = Self.pipe(name, user, isFirst: true)
         Thread.detachNewThread { [self] in accept(first) }
     }
@@ -112,30 +117,51 @@ public final class WindowsLinkReceiver {
             slots.wait()
             next = Self.pipe(name, user, isFirst: false)
             Thread.detachNewThread { [self] in
-                let links = serve(handle)
+                let arrival = serve(handle)
                 DisconnectNamedPipe(handle)
                 CloseHandle(handle)
                 slots.signal()
-                if let links { receive(links) }
+                switch arrival {
+                case let .links(links): receive(links)
+                case let .files(files): receiveFiles?(files)
+                case nil: break
+                }
             }
         }
         if let next { CloseHandle(next) }
     }
 
-    private func serve(_ handle: HANDLE) -> [String]? {
+    private func serve(_ handle: HANDLE) -> Arrival? {
         let bytes = WindowsInstance.message(from: handle, limit: PlatformLinkMessage.byteLimit, until: WindowsInstance.now + WindowsInstance.patience) { [self] in isStopped }
         guard let bytes, !isStopped else { return nil }
-        let links = PlatformLinkMessage.decode(bytes)
-        guard WindowsInstance.write([links == nil ? 0 : 1], to: handle) else { return nil }
+        let arrival: Arrival?
+        if bytes.starts(with: Array(PlatformShareMessage.head.utf8)) {
+            arrival = receiveFiles == nil ? nil : PlatformShareMessage.decode(bytes).map { Arrival.files($0) }
+        } else {
+            arrival = PlatformLinkMessage.decode(bytes).map { Arrival.links($0) }
+        }
+        guard WindowsInstance.write([arrival == nil ? 0 : 1], to: handle) else { return nil }
         let end = WindowsInstance.now + 0.5
         while WindowsInstance.now < end, !isStopped, WindowsInstance.waiting(in: handle) != nil { Sleep(5) }
-        return links
+        return arrival
     }
 }
 
 public enum WindowsLinkSender {
     public static func send(_ links: [String], folder: String, within seconds: Double = 3) -> Bool {
-        guard let message = PlatformLinkMessage.encode(links), let name = WindowsInstance.pipeName(folder), let user = WindowsInstance.user else { return false }
+        guard let message = PlatformLinkMessage.encode(links) else { return false }
+        return deliver(message, folder: folder, within: seconds)
+    }
+
+    public static func sendFiles(_ paths: [String], folder: String, within seconds: Double = 3) -> PlatformShareDelivery {
+        switch PlatformShareMessage.encode(paths) {
+        case let .failure(refusal): return .refused(refusal)
+        case let .success(message): return deliver(message, folder: folder, within: seconds) ? .delivered : .noAnswer
+        }
+    }
+
+    private static func deliver(_ message: [UInt8], folder: String, within seconds: Double) -> Bool {
+        guard let name = WindowsInstance.pipeName(folder), let user = WindowsInstance.user else { return false }
         let end = WindowsInstance.now + seconds
         repeat {
             if let handle = WindowsInstance.connect(name) {

@@ -358,89 +358,24 @@ private final class RenderFpsLoop {
 }
 
 
-final class RenderedWebmFrame : RenderedFrame, ValueEquatable {
-    
-    let _image: LoomPixelImage?
+class RenderedPixelFrame: RenderedFrame {
     let frame: Int32
-    let size: NSSize
-    let backingScale: Int
-    let key: LottieAnimationEntryKey
-    private var _pixels: [UInt8]?
-    private let fps: Int
-    let fromCache: Bool
-    init(key: LottieAnimationEntryKey, frame: Int32, fps: Int, size: NSSize, pixels: [UInt8], backingScale: Int, fromCache: Bool = false) {
-        self.key = key
-        self.backingScale = backingScale
-        self.size = size
-        self.frame = frame
-        self.fps = fps
-        self.fromCache = fromCache
-        
-        let s:(w: Int, h: Int) = (w: Int(size.width) * backingScale, h: Int(size.height) * backingScale)
-        let bytesPerRow = LoomBitmap.rowBytes(s.w)
-        let bufferSize = s.h * bytesPerRow
-        guard s.w > 0, s.h > 0, bufferSize > 0, pixels.count >= bufferSize else {
-            self._pixels = pixels
-            _image = nil
-            return
-        }
-        var framePixels = pixels
-        if key.mirror && !fromCache {
-            mirrorFrameRows(&framePixels, width: s.w, height: s.h, bytesPerRow: bytesPerRow)
-        }
-        self._pixels = framePixels
-        _image = makeFrameImage(framePixels, size: size, backingScale: backingScale, width: s.w, height: s.h, bytesPerRow: bytesPerRow)
-    }
-    
-    var image: LoomPixelImage? {
-        return _image
-    }
-    var duration: TimeInterval {
-        return 1.0 / Double(self.fps)
-    }
-    var bufferSize: Int {
-        let s:(w: Int, h: Int) = (w: Int(size.width) * backingScale, h: Int(size.height) * backingScale)
-        let bytesPerRow = LoomBitmap.rowBytes(s.w)
-
-        return s.h * bytesPerRow
-    }
-    var pixels: [UInt8]? {
-        return _pixels
-    }
-    
-    func releaseData() {
-        returnFramePixels(_pixels, bufferSize: bufferSize)
-        _pixels = nil
-    }
-    func isValueEqual(to rhs: RenderedWebmFrame) -> Bool {
-        let lhs = self
-        return lhs.key == rhs.key
-    }
-    
-    deinit {
-        returnFramePixels(_pixels, bufferSize: bufferSize)
-    }
-}
-
-
-final class RenderedLottieFrame : RenderedFrame, ValueEquatable {
-    let frame: Int32
-    private(set) var pixels: [UInt8]?
+    private(set) final var pixels: [UInt8]?
     let size: NSSize
     let backingScale: Int
     let key: LottieAnimationEntryKey
     let fps: Int
     let fromCache: Bool
-    
     let _image: LoomPixelImage?
-    init(key: LottieAnimationEntryKey, fps: Int, frame: Int32, size: NSSize, pixels: [UInt8], backingScale: Int, fromCache: Bool = false) {
+
+    fileprivate init(key: LottieAnimationEntryKey, frame: Int32, fps: Int, size: NSSize, pixels: [UInt8], backingScale: Int, fromCache: Bool) {
         self.key = key
         self.frame = frame
         self.size = size
         self.backingScale = backingScale
         self.fps = fps
         self.fromCache = fromCache
-        
+
         let s:(w: Int, h: Int) = (w: Int(size.width) * backingScale, h: Int(size.height) * backingScale)
         let bytesPerRow = LoomBitmap.rowBytes(s.w)
         let bufferSize = s.h * bytesPerRow
@@ -456,7 +391,8 @@ final class RenderedLottieFrame : RenderedFrame, ValueEquatable {
         self.pixels = framePixels
         _image = makeFrameImage(framePixels, size: size, backingScale: backingScale, width: s.w, height: s.h, bytesPerRow: bytesPerRow)
     }
-    init(reusing previous: RenderedLottieFrame, frame: Int32) {
+
+    fileprivate init(reusingPixelsOf previous: RenderedPixelFrame, frame: Int32) {
         self.key = previous.key
         self.frame = frame
         self.size = previous.size
@@ -466,37 +402,51 @@ final class RenderedLottieFrame : RenderedFrame, ValueEquatable {
         self.fromCache = true
         self._image = previous._image
     }
-    func releaseData() {
+
+    final func releaseData() {
         returnFramePixels(pixels, bufferSize: bufferSize)
         pixels = nil
     }
-    func isValueEqual(to rhs: RenderedLottieFrame) -> Bool {
-        let lhs = self
-        return lhs.frame == rhs.frame
-    }
-    var bufferSize: Int {
+    final var bufferSize: Int {
         let s:(w: Int, h: Int) = (w: Int(size.width) * backingScale, h: Int(size.height) * backingScale)
         return s.h * bytesPerRow
     }
-    
-    var bytesPerRow: Int {
+    final var bytesPerRow: Int {
         let s:(w: Int, h: Int) = (w: Int(size.width) * backingScale, h: Int(size.height) * backingScale)
-        let bytesPerRow = LoomBitmap.rowBytes(s.w)
-        return bytesPerRow
+        return LoomBitmap.rowBytes(s.w)
     }
-    var duration: TimeInterval {
+    final var duration: TimeInterval {
         return 1.0 / Double(self.fps)
     }
-    var image: LoomPixelImage? {
+    final var image: LoomPixelImage? {
         return _image
     }
-    
-    
+
     deinit {
         returnFramePixels(pixels, bufferSize: bufferSize)
     }
 }
 
+final class RenderedWebmFrame: RenderedPixelFrame, ValueEquatable {
+    override init(key: LottieAnimationEntryKey, frame: Int32, fps: Int, size: NSSize, pixels: [UInt8], backingScale: Int, fromCache: Bool = false) {
+        super.init(key: key, frame: frame, fps: fps, size: size, pixels: pixels, backingScale: backingScale, fromCache: fromCache)
+    }
+    func isValueEqual(to rhs: RenderedWebmFrame) -> Bool {
+        return key == rhs.key
+    }
+}
+
+final class RenderedLottieFrame: RenderedPixelFrame, ValueEquatable {
+    init(key: LottieAnimationEntryKey, fps: Int, frame: Int32, size: NSSize, pixels: [UInt8], backingScale: Int, fromCache: Bool = false) {
+        super.init(key: key, frame: frame, fps: fps, size: size, pixels: pixels, backingScale: backingScale, fromCache: fromCache)
+    }
+    init(reusing previous: RenderedLottieFrame, frame: Int32) {
+        super.init(reusingPixelsOf: previous, frame: frame)
+    }
+    func isValueEqual(to rhs: RenderedLottieFrame) -> Bool {
+        return frame == rhs.frame
+    }
+}
 
 private final class RendererState  {
     private(set) var frames: [RenderedFrame] = []
@@ -1246,53 +1196,33 @@ public enum LottiePlayPolicy : Hashable, ValueEquatable {
     case framesCount(Int32)
     case onceToFrame(Int32)
     case playCount(Int32)
-    
-    
-    public func isValueEqual(to rhs: LottiePlayPolicy) -> Bool {
-    
-    
-        let lhs = self
-        switch lhs {
-        case .loop:
-            if case .loop = rhs {
-                return true
-            }
-        case let .loopAt(firstStart, range):
-            if case .loopAt(firstStart, range) = rhs {
-                return true
-            }
-        case .once:
-            if case .once = rhs {
-                return true
-            }
-        case .onceEnd:
-            if case .onceEnd = rhs {
-                return true
-            }
-        case .toEnd:
-            if case .toEnd = rhs {
-                return true
-            }
-        case .toStart:
-            if case .toStart = rhs {
-                return true
-            }
-        case let .framesCount(count):
-            if case .framesCount(count) = rhs {
-                return true
-            }
-        case let .onceToFrame(count):
-            if case .onceToFrame(count) = rhs {
-                return true
-            }
-        case .playCount:
-            if case .playCount = rhs {
-                return true
-            }
-        }
-        return false
+
+    private enum Identity: Hashable {
+        case loop, loopAt(Int32?, ClosedRange<Int32>), once, onceEnd
+        case toEnd, toStart, framesCount(Int32), onceToFrame(Int32), playCount
     }
 
+    private var identity: Identity {
+        switch self {
+        case .loop: return .loop
+        case let .loopAt(start, range): return .loopAt(start, range)
+        case .once: return .once
+        case .onceEnd: return .onceEnd
+        case .toEnd: return .toEnd
+        case .toStart: return .toStart
+        case let .framesCount(count): return .framesCount(count)
+        case let .onceToFrame(frame): return .onceToFrame(frame)
+        case .playCount: return .playCount
+        }
+    }
+
+    public func isValueEqual(to rhs: LottiePlayPolicy) -> Bool {
+        identity == rhs.identity
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        identity.hash(into: &hasher)
+    }
 }
 
 public struct LottieColor : Equatable {

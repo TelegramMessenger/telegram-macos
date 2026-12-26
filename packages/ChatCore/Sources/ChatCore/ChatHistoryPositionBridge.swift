@@ -628,14 +628,9 @@ public final class ChatHistoryPositionBridge {
     }
 
     public func reconcile(_ decision: Decision) {
-        guard tracking == nil, decision.mode.tracking == nil, engine.rowCount > 0 else { return }
+        guard glide == nil, tracking == nil, decision.mode.tracking == nil, decision.mode.navigating == nil, engine.rowCount > 0 else { return }
         guard case .none = decision.navigation else { return }
-        if let glide {
-            guard model.surface?.surfaceKeepsGliding == false else { return }
-            startGlide(id: glide.id, target: decision.offsetPx, duration: max(0, glide.duration - (PlatformClock.now - glide.startedAt)), timing: .easeOut)
-            return
-        }
-        guard decision.mode.navigating == nil, let offsets = loomOffsets(), abs(offsets.model - decision.offsetPx) > 1 else { return }
+        guard let offsets = loomOffsets(), abs(offsets.model - decision.offsetPx) > 1 else { return }
         model.moveEngineOffset(decision, animated: false)
     }
 
@@ -702,15 +697,15 @@ public final class ChatHistoryPositionBridge {
             return displayed.hold
         }
         let lines = engine.lines
-        let scale = lines.scale
+        let scale = lines.scale, lag = model.surface?.surfaceScrollLag ?? 0
         if case let .point(anchor) = decision.anchor, let item = item(anchor.key) {
-            return (item, CGFloat(scale.points(anchor.screenYPx - anchor.pointPx)))
+            return (item, CGFloat(scale.points(anchor.screenYPx - anchor.pointPx)) + lag)
         }
         let offset = decision.offsetPx
         let candidates = [engine.key(atScreenY: lines.topPx), engine.key(atScreenY: lines.bottomPx - 1), known.last, known.first]
         for case let key? in candidates {
             if let top = engine.topPx(of: key), let item = item(key) {
-                return (item, CGFloat(scale.points(top - offset)))
+                return (item, CGFloat(scale.points(top - offset)) + lag)
             }
         }
         return nil

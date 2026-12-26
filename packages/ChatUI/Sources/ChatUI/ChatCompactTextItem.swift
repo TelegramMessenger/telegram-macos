@@ -1221,7 +1221,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
 
     func revealRichTextSpoilers() {
         guard let id = message?.id, !chatInteraction.presentation.interfaceState.revealedSpoilers.contains(id) else { return }
-        chatInteraction.update({ $0.updatedInterfaceState({ $0.withRevealedSpoiler(id) }) })
+        chatInteraction.revealSpoiler(id)
         ChatLoomDrawnRichTextRefresh.invalidate(self)
     }
 
@@ -1299,7 +1299,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
     private func showMore() -> Bool {
         guard let message, showMoreText != nil else { return false }
         let messageId = message.id
-        ChatLoomRichShowMore.setExpanded(messageId, true)
+        ChatCompactTextEntry.setExpanded(messageId, true)
         if let full = message.attributes.compactMap({ $0 as? RichTextMessageAttribute }).first?.fullInstantPage {
             expandRich(full)
             return true
@@ -1313,7 +1313,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             ChatLoomDrawnRichTextShowMore.loading[messageId] = nil
             guard let self else { return }
             guard let full = attribute?.fullInstantPage else {
-                ChatLoomRichShowMore.setExpanded(messageId, false)
+                ChatCompactTextEntry.setExpanded(messageId, false)
                 ChatLoomDrawnRichTextRefresh.invalidate(self)
                 return
             }
@@ -1898,6 +1898,7 @@ extension ChatCompactTextItem: ChatDrawnRichDocumentRow, ChatDrawnRichTextRow {
     var richDocumentAutoplay: AutoplayMediaPreferences { entry.autoplayMedia }
     var richDocumentMediaCorners: LoomImageOptions? { isList ? nil : messageBubbleCorners(incoming: leading, neighbors: neighbors, inset: 1) }
     var richDocumentBubbled: Bool { !isList }
+    var linkText: ChatDrawnSelectableText? { body ?? foldedBody?.linkText }
 }
 
 

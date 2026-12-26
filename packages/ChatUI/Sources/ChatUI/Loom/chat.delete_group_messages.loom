@@ -12,7 +12,9 @@ requires account
 import messages
 import peers
 import ui
-import chatRights from "telegram:rights"
+import "telegram:rights"
+import counts from "telegram:counts"
+import people from "telegram:people"
 
 state options = ["ready": false] from messages.moderation()
 state authors = [] from peers.list(options.peerIds ?? [])
@@ -26,7 +28,7 @@ state history = []
 state reactions = []
 state banned = []
 state banFully = true
-state allowedRights = nil
+state editedFlags = nil
 state communityBan = false
 state expanded = ["history": false, "ban": false, "media": false]
 state pending = nil
@@ -35,7 +37,7 @@ state submitting = false
 
 func singlePeer() = count(options.peerIds) == 1
 func subOptions() = singlePeer() && options.canDeleteReactions
-func authorTitle(peer) = peer.deleted ? l10n("Peer.DeletedUser") : ((peer.title ?? "") != "" ? peer.title : ((peer.phone ?? "") != "" ? peer.phone : " "))
+func authorTitle(peer) = people.readyTitle(peer)
 func compactName(peer) = (peer.firstName ?? "") != "" ? peer.firstName
     : (peer.lastName ?? "") != "" ? peer.lastName
     : (peer.phone ?? "") != "" ? peer.phone : authorTitle(peer)
@@ -43,22 +45,13 @@ func authorName() = count(authors) == 1 ? compactName(authors[0]) : nil
 func groupName() = options.groupTitle == "" ? " " : options.groupTitle
 func chatCount() = count(unique(community.creatorIds + community.joinedIds))
 func communityAvailable() = community.canBan && (count(community.creatorIds) > 0 || count(community.joinedIds) > 0)
-func rightRecord(right) = ["id": right.bit, "kind": right.kind]
-func groupRights() = map(chatRights.groupRights(options.forum == true), right => rightRecord(right))
-func mediaRights() = map(chatRights.mediaSubRights(), right => rightRecord(right))
-func rightIds() = map(groupRights() + mediaRights(), right => right.id)
-func hasRight(mask, id) = floor(mask / id) % 2 != 0
-func defaultBanned(id) = hasRight(options.defaultBanMask, id)
-func initialRights() {
-    let mediaIds = map(mediaRights(), item => item.id)
-    let initial = [chatRights.banSendText, chatRights.banSendMedia] + mediaIds
-    return options.defaultBanMask == nil ? [] : filter(rightIds(), id => contains(initial, id) || defaultBanned(id))
-}
-func rights() = allowedRights ?? initialRights()
-func bannedMask() = sum(filter(rightIds(), id => !contains(rights(), id)))
-func permissionEnabled(right) = options.defaultBanMask != nil && !defaultBanned(right.id)
-func permissionTitle(right) = chatRights.permissionTitle(right.kind)
-func permissionOn(right) = permissionEnabled(right) && contains(rights(), right.id)
+func rights() = groupRights(options.forum == true)
+func defaults() = options.defaultBanMask ?? addBits(0, map(singleRights(options.forum == true), "bit"))
+func closedRights() = filter(map(rights(), "bit"), bit => bit != banSendText && bit != banSendMedia && !hasBit(defaults(), bit))
+func flags() = editedFlags ?? (options.defaultBanMask == nil ? defaults() : addBits(0, closedRights()))
+func permissionEnabled(right) = isRightOpen(right.bit, defaults())
+func permissionOn(right) = isRightOn(flags(), right.bit, defaults())
+func mediaCount() = rightCount(flags(), mediaSubRights(), defaults())
 func flip(values, id) = contains(values, id) ? filter(values, item => item != id) : values + [id]
 func scopePick(values) = count(values) == 0 ? options.peerIds : []
 func chevron(open) = open ? "theme:Icon_Small_Chevron_Up:text" : "theme:Icon_Small_Chevron_Down:text"
@@ -69,7 +62,7 @@ func deleteLabel() = options.reactionAuthor != nil ? l10n("DeleteGroupMessages.D
 func historyLabel() = subOptions() && authorName() != nil ? l10n("DeleteGroupMessages.DeleteAllFromPeer", authorName()) : (singlePeer() ? l10n("Supergroup.DeleteRestriction.DeleteAllMessages") : l10n("Supergroup.DeleteRestriction.DeleteAllMessages.Multi"))
 func banLabel() = banFully ? (singlePeer() ? l10n("Supergroup.DeleteRestriction.BanUser") : l10n("Supergroup.DeleteRestriction.BanUser.Multi")) : (singlePeer() ? l10n("Supergroup.DeleteRestriction.RestrictUser") : l10n("Supergroup.DeleteRestriction.RestrictUser.Multi"))
 func boxLinkLabel(text) = join(split(split(text, "](")[0], "["), "")
-func warningLine(chat) = chat.members > 0 ? chat.title + " · " + l10n("DeleteGroupMessages.MemberCount_other", chat.members) : chat.title
+func warningLine(chat) = chat.members > 0 ? chat.title + " · " + counts.grouped(l10n("DeleteGroupMessages.MemberCount_other", chat.members), chat.members) : chat.title
 
 func warningRoster() {
     let chats = map(community.creatorIds, id => community.chats[id])
@@ -114,11 +107,7 @@ on pickPeer(section, id) {
 on expand(id) { expanded[id] = !expanded[id] }
 
 on changePermission(right) {
-    if permissionEnabled(right) {
-        let affected = [right.id] + filter(rightIds(), id => contains(chatRights.rightDependencies(right.id), id))
-        let unaffected = filter(rights(), id => !contains(affected, id))
-        allowedRights = permissionOn(right) ? unaffected : unaffected + affected
-    }
+    if permissionEnabled(right) { editedFlags = switchRight(flags(), right.bit, !permissionOn(right)) }
 }
 
 on link(url) {
@@ -139,7 +128,7 @@ on primary() {
     if options.ready && hasSelection() && !authorizing && !submitting {
         pending = [
             "delete": deleteSelected, "spam": spam, "history": history, "reactions": reactions,
-            "ban": banned, "banFully": banFully, "bans": bannedMask(),
+            "ban": banned, "banFully": banFully, "bans": completeRights(flags()),
             "community": communityBan, "creatorIds": community.creatorIds
         ]
         authorizing = true
@@ -219,11 +208,9 @@ component AuthorRows(section, selection, last) {
 }
 
 component MediaPermission(right) {
-    let allowed = rights()
-    let mediaCount = count(mediaRights(), item => contains(allowed, item.id))
     RowSurface(variant: .pressable, height: listRowHeight) {
-        RowTitle(text: permissionTitle(right), enabled: permissionEnabled(right))
-        Label(text: "\(mediaCount)/\(count(mediaRights()))", role: .headline).padding(leading: 8, bottom: 2)
+        RowTitle(text: permissionTitle(right.kind), enabled: permissionEnabled(right))
+        Label(text: mediaCount(), role: .headline).padding(leading: 8, bottom: 2)
         Picture(name: chevron(expanded.media)).padding(leading: 3).offsetY(-1)
         Spacer()
         Switch(on: permissionOn(right), enabled: permissionEnabled(right))
@@ -245,20 +232,18 @@ component BoxStrip(title, open) {
 component BoxRights() {
     VStack(spacing: 0, alignment: .leading) {
         TintedLabel(text: l10n("Chat.ManageMessages.What_other", count(banned)), font: 14, ink: "accent", weight: "semibold").lineLimit(1).padding(leading: 24, top: 14, bottom: 6)
-        for right in slice(groupRights(), 0, 32) key right.id {
-            if right.id == chatRights.banSendMedia {
-                let allowed = rights()
-                let mediaCount = count(mediaRights(), item => contains(allowed, item.id))
-                BoxOption(id: "permission.media", title: permissionTitle(right), selected: permissionOn(right), detail: "\(mediaCount)/\(count(mediaRights()))", open: expanded.media, enabled: permissionEnabled(right), expandId: "media")
+        for right in slice(rights(), 0, 32) key right.bit {
+            if right.bit == banSendMedia {
+                BoxOption(id: "permission.media", title: permissionTitle(right.kind), selected: permissionOn(right), detail: mediaCount(), open: expanded.media, enabled: permissionEnabled(right), expandId: "media")
                     .onTap { emit("changePermission", right) }
                 if expanded.media {
-                    for sub in slice(mediaRights(), 0, 32) key sub.id {
-                        BoxOption(id: "permission." + str(sub.id), title: permissionTitle(sub), selected: permissionOn(sub), indent: 34, enabled: permissionEnabled(sub))
+                    for sub in slice(mediaSubRights(), 0, 32) key sub.bit {
+                        BoxOption(id: "permission." + str(sub.bit), title: permissionTitle(sub.kind), selected: permissionOn(sub), indent: 34, enabled: permissionEnabled(sub))
                             .onTap { emit("changePermission", sub) }
                     }
                 }
             } else {
-                BoxOption(id: "permission." + str(right.id), title: permissionTitle(right), selected: permissionOn(right), enabled: permissionEnabled(right))
+                BoxOption(id: "permission." + str(right.bit), title: permissionTitle(right.kind), selected: permissionOn(right), enabled: permissionEnabled(right))
                     .onTap { emit("changePermission", right) }
             }
         }
@@ -351,19 +336,19 @@ ModerationPage(layout: pageLayout) {
                     }
                 } else if !banFully {
                     Card {
-                        for right, i in groupRights() key right.id {
+                        for right, i in rights() key right.bit {
                             if i > 0 { RowSeparator() }
-                            if right.id == chatRights.banSendMedia {
+                            if right.bit == banSendMedia {
                                 MediaPermission(right: right)
                                 if expanded.media {
-                                    for sub in slice(mediaRights(), 0, 32) key sub.id {
+                                    for sub in slice(mediaSubRights(), 0, 32) key sub.bit {
                                         RowSeparator(inset: 38)
-                                        CheckRow(id: "permission." + str(sub.id), title: permissionTitle(sub), selected: permissionOn(sub), enabled: permissionEnabled(sub))
+                                        CheckRow(id: "permission." + str(sub.bit), title: permissionTitle(sub.kind), selected: permissionOn(sub), enabled: permissionEnabled(sub))
                                             .onTap { emit("changePermission", sub) }
                                     }
                                 }
                             } else {
-                                SwitchRow(title: permissionTitle(right), on: permissionOn(right), id: "permission." + str(right.id), enabled: permissionEnabled(right))
+                                SwitchRow(title: permissionTitle(right.kind), on: permissionOn(right), id: "permission." + str(right.bit), enabled: permissionEnabled(right))
                                     .onTap { emit("changePermission", right) }
                             }
                         }

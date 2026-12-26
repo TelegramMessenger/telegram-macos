@@ -1,10 +1,8 @@
 import ChatCore
 import ChatHeaderPanels
 import ChatInputPanel
-import InlineStickerLayer
 import LoomCore
 import LoomUI
-import Postbox
 
 private final class ChatSearchInputContextHelperAdapter: ChatSearchInputContextHelper {
     private let helper: InputContextHelper
@@ -39,22 +37,8 @@ extension LoomCurve {
 }
 
 private let installChatHeaderPanelsHooksOnce: Void = {
-    ChatHeaderPanelsHooks.shared = ChatHeaderPanelsHooks(
-        chatMenuItems: { message, chatInteraction in
-            chatMenuItems(for: message, entry: nil, textLayout: nil, chatInteraction: chatInteraction)
-        },
-        emojiImage: { file, account, size, scale, color in
-            ChatLoomDrawnWebpageMedia.emojiImage(file, account: account, size: size, scale: scale, textColor: color)
-        },
-        fieldMotionDuration: ChatInputSendModel.fieldMotionDuration,
-        scrambleSymbols: ChatDictationTextEffect.allSymbols,
-        makeSearchInputContextHelper: { interaction in
-            ChatSearchInputContextHelperAdapter(chatInteraction: interaction)
-        },
-        makeAccessoryEmoji: { emoji, size, color, context in
-            LoomAnimatedEmoji.make(InlineStickerItem(source: .attribute(emoji)), size: size, tint: color.cgColor, context: context)
-        }
-    )
+    ChatHeaderPanelsHooks.chatMenuItems = { chatMenuItems(for: $0, entry: nil, textLayout: nil, chatInteraction: $1) }
+    ChatHeaderPanelsHooks.makeSearchInputContextHelper = { ChatSearchInputContextHelperAdapter(chatInteraction: $0) }
 }()
 
 func installChatHeaderPanelsHooksIfNeeded() {

@@ -14,7 +14,8 @@ import format
 import navigate
 import scroll
 import storageUsageScreen
-import byteSize from "./byte-size.loom"
+import markdown from "telegram:markdown"
+import sizes from "telegram:sizes"
 
 state peerId = ""
 state data = ["ready": false, "headerAppearance": 0, "peer": "", "avatar": "", "title": "", "cleared": false, "hasStats": false, "total": 0, "allTotal": 0, "device": 0, "categories": [], "limit": 0, "keep": ["privateChats": 2147483647, "groups": 2147483647, "channels": 2147483647, "stories": 2147483647], "exceptions": [], "segments": false, "tabs": [], "editing": false, "selecting": false, "selectedBytes": -1, "hasMessages": false, "hasPeers": false] from storageUsageScreen.state()
@@ -33,7 +34,7 @@ let compactStorage = dataStorageLayout == 1
 func title(id) = id == "photos" ? l10n("StorageUsage.Category.Photos") : id == "videos" ? l10n("StorageUsage.Category.Videos") : id == "files" ? l10n("StorageUsage.Category.Files") : id == "music" ? l10n("StorageUsage.Category.Music") : id == "other" ? l10n("StorageUsage.Category.Other") : id == "stickers" ? l10n("StorageUsage.Category.Stickers") : id == "avatars" ? l10n("StorageUsage.Category.Avatars") : id == "misc" ? l10n("StorageUsage.Category.Miscellaneous") : l10n("StorageUsage.Category.Stories")
 func tint(id) = id == "photos" ? "#5ac8fa" : id == "videos" ? "#3478f6" : id == "files" ? "#34c759" : id == "music" ? "#ff2d55" : id == "other" ? "#c4c4c6" : id == "stickers" ? "#5856d6" : id == "avatars" ? "#af52de" : id == "misc" ? "#ff9500" : "#3478f6"
 
-func sizeText(b) = byteSize.label(b, 1000)
+func sizeText(b) = sizes.decimal(b)
 func bytes(id) = first(data.categories, c => c.id == id).bytes ?? 0
 func others() = count(data.categories) - min(4, count(data.categories)) > 1 ? map(slice(sortBy(data.categories, c => c.bytes), 0, 3), "id") : []
 func otherBytes(o) = sum(filter(data.categories, c => contains(o, c.id)), "bytes")
@@ -181,10 +182,7 @@ on keepPicked(seconds) {
     }
 }
 
-func boldRuns(s) {
-    let parts = split(s, "**")
-    return filter(map(range(count(parts)), i => ["text": parts[i], "weight": i % 2 == 1 && i < count(parts) - 1 ? "medium" : "regular"]), r => r.text != "")
-}
+func boldRuns(s) = markdown.spans(s, ["base": ["weight": "regular"], "bold": ["weight": "medium"]])
 func captionWidth(s, maxWidth) = text.measure(boldRuns(s), 13, maxWidth)[0]
 
 component UsageHeader(header, text, progress, width) {
@@ -368,7 +366,7 @@ ZStack(alignment: .bottom) {
                 if data.segments {
                     VStack(spacing: 0, alignment: .center) {
                         ChatsAndMediaPane(tabs: data.tabs ?? [], height: max(1, viewport - 64), width: width)
-                    }.frame(height: max(1, viewport - 64)).fillWidth().accessibility(l10n("VoiceOver.StorageUsage.ChatsAndMedia"), role: "group").id("segments")
+                    }.frame(height: max(1, viewport - 64)).fillWidth().accessibility(l10n("VoiceOver.StorageUsage.ChatsAndMedia"), role: "groupWithChildren").id("segments")
                 } else {
                     SectionGap()
                 }

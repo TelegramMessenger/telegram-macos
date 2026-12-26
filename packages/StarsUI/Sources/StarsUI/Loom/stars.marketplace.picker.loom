@@ -16,7 +16,9 @@ requires account
 
 import ui
 import account
-import "./stars.marketplace.format.loom"
+import amounts from "telegram:amounts"
+import names from "telegram:names"
+import giftrarity from "telegram:giftrarity"
 
 state kind = ""
 state title = ""
@@ -45,7 +47,7 @@ func collectionPrice(stars) {
     let usd = withdrawRate ?? 1200
     let gram = gramRate ?? 1.0
     return (stars ?? 0) <= 0 || usd <= 0 || gram <= 0 ? ""
-        : marketGramAmount(floor(stars * (usd / 100000.0) / gram * 1000000000), groupingSeparator, decimalSeparator, 1)
+        : amounts.gramAmount(floor(stars * (usd / 100000.0) / gram * 1000000000), decimalSeparator, groupingSeparator, 1)
 }
 
 func craftedIds() = map(filter(items, item => item.crafted == true), "id")
@@ -65,16 +67,12 @@ func changed() = count(checked) != count(initial) ? true
     : initialAll ? false
     : checked == initial ? false : sort(checked) != sort(initial)
 func visible() {
-    let q = lower(trim(query))
-    let filtered = q == "" ? items : filter(items, item => contains(lower(item.name), q))
+    let filtered = names.matching(items, "name", query)
     return byPrice
         ? sortBy(filtered, item => item.floorStars ?? 9007199254740991)
         : sortBy(filtered, item => -item.count)
 }
-func tenths(permille) = parseInt(permille / 10)
-func rarityName(r) = r == "uncommon" ? "Uncommon" : (r == "rare" ? "Rare" : (r == "epic" ? "Epic" : (r == "legendary" ? "Legendary" : "")))
-func rarityText(item) = item.rarity == nil ? "" : (rarityName(item.rarity) != "" ? l10n("Gift.Unique.Rarity.\(rarityName(item.rarity))")
-    : (item.rarity == 0 ? "<0.1%" : (item.rarity == tenths(item.rarity) * 10 ? "\(tenths(item.rarity))%" : "\(tenths(item.rarity)).\(item.rarity - tenths(item.rarity) * 10)%")))
+func rarityText(item) = giftrarity.giftRarityText(item.rarity) ?? ""
 
 on appear() {
     if !started {
@@ -163,7 +161,7 @@ component Pill(id, icon = "", check = false, label) {
 component PickerRow(item, last) {
     let on = useUnchecked ? !contains(unchecked, item.id) : contains(checked, item.id)
     let rarity = rarityText(item)
-    let sale = item.owned ? "\(item.count)" : l10n("Gift.Market.OnSale", marketInteger(item.count ?? 0, groupingSeparator))
+    let sale = item.owned ? "\(item.count)" : l10n("Gift.Market.OnSale", amounts.integer(item.count ?? 0, groupingSeparator))
     let model = [...item, "image": artwork[item.id] ?? item.image, "backdrop": backdrops[item.id] ?? item.backdrop]
     MarketPickerRow(item: model, last: last, on: on, rarity: rarity, sale: sale, marketInteger: collectionPrice(item.floorStars))
 }

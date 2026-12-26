@@ -4,6 +4,7 @@ import LoomCore
 import LoomUI
 import PlatformServices
 import SwiftSignalKit
+import TelegramCore
 import TelegramTheme
 import XCTest
 #if os(macOS)
@@ -82,6 +83,46 @@ final class LockdownSettingsTests: XCTestCase {
         settings.disable(call, "Title", "Text", "Off")
         try question().finish(.bool(true))
         XCTAssertFalse(LockdownMode.isEnabled)
+    }
+
+    private let deletion: Value = .record(["count": .int(2), "peerTitle": "Club", "peerIsUser": .bool(false), "reach": "offersEveryone", "giveawayUntil": .null, "suggestedPostCurrency": .null])
+
+    private func answering(_ button: String, checked: Bool = false, _ ask: () -> Void) {
+        let provider = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = provider }
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in reply(LoomAsk.answer(button: button, checked: checked)) }
+        ask()
+    }
+
+    func testOnlyAConfirmedQuestionDeletesMessages() {
+        let answers: [(button: String, checked: Bool, deleted: [InteractiveMessagesDeletionType])] = [("ok", true, [.forEveryone]), ("ok", false, [.forLocalPeer]), ("cancel", true, [])]
+        for answer in answers {
+            var deleted: [InteractiveMessagesDeletionType] = []
+            answering(answer.button, checked: answer.checked) {
+                confirmMessageDeletion(deletion, scope: .baseline, for: window, type: { $0 ? .forEveryone : .forLocalPeer }) { deleted.append($0) }
+            }
+            XCTAssertEqual(deleted, answer.deleted)
+        }
+    }
+
+    func testTheSecondQuestionSaysWhatHappensToTheMessages() throws {
+        settings.enable()
+        var asked: LoomAppUI.DeletionNotice?
+        answering("ok") { LoomAppUI.askToDelete(deletion, for: window) { asked = $1 } }
+        let notice = try XCTUnwrap(asked)
+        XCTAssertNotEqual(notice.forEveryone, notice.forMe)
+        let answers: [(InteractiveMessagesDeletionType, String)] = [(.forEveryone, notice.forEveryone), (.forLocalPeer, notice.forMe)]
+        for (type, text) in answers {
+            for confirmed in [false, true] {
+                var deleted: [InteractiveMessagesDeletionType] = []
+                answering("ok") { confirmMessageDeletion(deletion, scope: .baseline, for: window, type: { _ in type }) { deleted.append($0) } }
+                let screen = try question()
+                XCTAssertEqual(["title", "information"].map { screen.loomView?.runtime.value(of: $0) }, [.string(notice.title), .string(text)])
+                XCTAssertEqual(deleted, [])
+                screen.finish(.bool(confirmed))
+                XCTAssertEqual(deleted, confirmed ? [type] : [])
+            }
+        }
     }
 
     func testTheSliderOfTheQuestionShowsItsTrackAndThumb() throws {

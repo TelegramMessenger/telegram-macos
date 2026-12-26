@@ -3,7 +3,30 @@ import Foundation
 import LoomSIMD
 #endif
 
+extension SIMD3 where Scalar == Float {
+    var isFinite: Bool { x.isFinite && y.isFinite && z.isFinite }
+}
+
+extension Array where Element == Float {
+    @inline(__always)
+    mutating func append(_ vector: SIMD3<Float>) {
+        append(vector.x)
+        append(vector.y)
+        append(vector.z)
+    }
+}
+
 enum ModelMath {
+    @inline(__always)
+    static func cross(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> SIMD3<Float> {
+        SIMD3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+    }
+
+    @inline(__always)
+    static func dot(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float {
+        (a * b).sum()
+    }
+
     static func linear(_ transform: simd_float4x4) -> simd_float3x3 {
         simd_float3x3(columns: (
             SIMD3(transform.columns.0.x, transform.columns.0.y, transform.columns.0.z),
@@ -40,8 +63,11 @@ enum ModelMath {
         for axis in 0 ..< 3 where !scale[axis].isFinite {
             scale[axis] = 1
         }
-        let finite = translation.x.isFinite && translation.y.isFinite && translation.z.isFinite
-        return (finite ? translation : .zero, quaternion(rotation.vector), scale)
+        return (translation.isFinite ? translation : .zero, quaternion(rotation.vector), scale)
+    }
+
+    static func realFirstQuaternion(_ w: Float, _ x: Float, _ y: Float, _ z: Float) -> SIMD4<Float> {
+        quaternion(SIMD4(x, y, z, w))
     }
 
     static func quaternion(_ value: SIMD4<Float>) -> SIMD4<Float> {

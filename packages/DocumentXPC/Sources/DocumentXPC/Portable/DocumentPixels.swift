@@ -35,7 +35,7 @@ public struct DocumentSurface {
     }
 
     func image(colorSpace: PlatformColorSpace) -> PlatformImage? {
-        PlatformImage(data: pixels, layout: PlatformPixelLayout(width: width, height: height, bytesPerRow: bytesPerRow, format: pixelFormat == Self.bgraFormat ? .bgra8 : .rgba8, colorSpace: colorSpace))
+        DocumentLimits.pixelLayout(self, colorSpace: colorSpace).flatMap { PlatformImage(data: pixels, layout: $0) }
     }
 }
 
@@ -71,7 +71,7 @@ extension DocumentLimits {
     static let requestAttachments = IsolatedAttachmentCount.none
     static let replyAttachments = IsolatedAttachmentCount.none
     static func alignedRow(width: Int) -> Int { width * 4 }
-    public static func image(_ surface: DocumentSurface, colorSpace: PlatformColorSpace = .sRGB) -> PlatformImage? { validSurface(surface) ? surface.image(colorSpace: colorSpace) : nil }
+    public static func image(_ surface: DocumentSurface, colorSpace: PlatformColorSpace = .sRGB) -> PlatformImage? { surface.image(colorSpace: colorSpace) }
 }
 
 extension DocumentClient {

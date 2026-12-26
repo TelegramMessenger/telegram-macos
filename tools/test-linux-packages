@@ -60,7 +60,10 @@ def main(argv=None):
     if lost := removed(recorded(options.base), whole(listed)) if options.base else []:
         print(f"error: {LIST} lost {', '.join(lost)}\n{RULE}")
         return 1
-    version = subprocess.run([*options.prefix, "swift", "--version"], check=True, stdout=subprocess.PIPE, text=True).stdout.splitlines()[0]
+    try:
+        version = subprocess.run([*options.prefix, "swift", "--version"], check=True, stdout=subprocess.PIPE, text=True).stdout.splitlines()[0]
+    except (OSError, subprocess.CalledProcessError) as error:
+        parser.error(f"cannot run {shlex.join([*options.prefix, 'swift', '--version'])}: {error}")
     print(version, flush=True)
     lines, failed = [f"## Whole packages on {PLATFORM.capitalize()}", "", f"- {version}", "", "| Package | Seconds | Result |", "| --- | --- | --- |"], []
     skips = {name: reason for name in names if (reason := skipped(name, listed))}

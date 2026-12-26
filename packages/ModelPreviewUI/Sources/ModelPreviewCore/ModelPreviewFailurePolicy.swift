@@ -8,28 +8,15 @@ struct ModelPreviewFailurePolicy {
     private var quarantine = ModelQuarantine()
 
     static var defaultFile: URL? {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "Telegram", isDirectory: true)
-            .appendingPathComponent("ModelPreview/quarantine-v1.json")
+        PlatformRegularFiles.failureLedger("ModelPreview/quarantine-v1.json")
     }
 
-    init(file: URL? = Self.defaultFile, build: String = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "") {
+    init(file: URL? = Self.defaultFile, build: String = PlatformRegularFiles.appBuild) {
         self.file = file
         guard let file else { return }
-        Self.resetForBuild(file, build: build)
+        Platform.current.regularFiles.resetFailureLedger(file, build: build)
         guard let ledger = Platform.current.regularFiles.readFile(file, maximumBytes: ModelQuarantine.maximumBytes) else { return }
         quarantine = ModelQuarantine(data: Data(ledger.bytes), maximumSize: ModelPreviewLimits.standard.maxFileSize, formats: ModelPreviewFormat.importExtensions)
-    }
-
-    static func resetForBuild(_ file: URL, build: String) {
-        guard !build.isEmpty else { return }
-        let marker = file.appendingPathExtension("build")
-        let files = Platform.current.regularFiles
-        let stored = files.readFile(marker, maximumBytes: 256).flatMap { String(bytes: $0.bytes, encoding: .utf8) }
-        guard stored != build else { return }
-        files.removeFile(file.path)
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? Data(build.utf8).write(to: marker, options: .atomic)
     }
 
     func contains(_ file: FileHandle, format: String) -> Bool {

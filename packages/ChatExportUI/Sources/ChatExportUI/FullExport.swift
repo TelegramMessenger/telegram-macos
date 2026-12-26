@@ -9,7 +9,7 @@ import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
 import TelegramMedia
-import FeatureNavigation
+import HiddenChats
 import TelegramUtils
 
 func currentExportThemeColors() -> ExportThemeColors {
@@ -31,7 +31,7 @@ func currentExportThemeColors() -> ExportThemeColors {
 extension ChatExportContext {
     init(_ context: any AccountContextProtocol) {
         self.init(peerId: context.peerId, postbox: context.account.postbox, stagingRoot: exportStagingRoot, keepsCancelled: true, colors: currentExportThemeColors, title: { $0.displayTitle }, fileExtension: fileExt, serviceText: { message in
-            let (text, entities, _) = serviceMessageText(message, account: context.account)
+            let (text, entities, _) = serviceMessageText(message, context: context)
             return (text, entities)
         }, refresh: { peerId in
             context.engine.peers.fetchAndUpdateCachedPeerData(peerId: peerId)
@@ -704,7 +704,7 @@ private final class FullExportRun {
                 }
             }
             var result: [ChatEntry] = []
-            let visibility = FeatureHiddenChatsHooks.context(for: self.context.account).current
+            let visibility = HiddenChatsContext.context(for: self.context.account).current
             for id in ids where visibility.isVisible(id) {
                 guard let peer = transaction.getPeer(id) else {
                     continue

@@ -60,6 +60,9 @@ public final class ChatInputSendProvider {
             case .cancel, .progress: ChatInputSendModel.cancelInline(chatInteraction)
             case .slow: if let anchor = actionRegion(for: .slow) { ChatInputSendModel.slowModeTap(chatInteraction, anchor: anchor) }
             }
+        case ("partSchedule", .send?):
+            guard active == .send, facts["enabled"] == .bool(true) else { return }
+            if isDictating || !ChatInputSendModel.schedule(chatInteraction) { ChatInputSendModel.activateSend(chatInteraction, dictating: isDictating) }
         case ("partLong", .send?):
             guard active == .send else { return }
             showSendMenu(atPointer: true)

@@ -37,9 +37,9 @@ final class SlideshowTests: XCTestCase {
     func testVoiceOverReadsThePageAndOffersPreviousAndNext() throws {
         let view = try makeView()
         var group: Element?
-        view.runtime.root.forEachDescendant { e in if e.style.accessibilityRole == "group", e.style.onSwipe != nil { group = e } }
+        view.runtime.root.forEachDescendant { e in if e.style.accessibilityRole == "groupWithChildren", e.style.onSwipe != nil { group = e } }
         let e = try XCTUnwrap(group)
-        let actions = view.namedActions(for: e)
+        let actions = view.customActions(for: e)
         XCTAssertEqual(actions.count, 2)
         XCTAssertTrue(actions[1].handler())
         view.updateNow()

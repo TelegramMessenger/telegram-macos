@@ -52,12 +52,13 @@ final class AssistantContents: ChatCustomContentsProtocol {
     let kind: ChatCustomContentsKind
     let messageLimit: Int? = nil
     var streaming = false
+    private(set) var enqueued: [EnqueueMessage] = []
     var tokenize: ((String) -> String?)?
     func pasteToken(for text: String) -> String? { tokenize?(text) }
     init(_ kind: ChatCustomContentsKind) { self.kind = kind }
     var historyView: Signal<(MessageHistoryView, ViewUpdateType), NoError> { .never() }
     func isStreaming(_ message: Message) -> Bool { streaming }
-    func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> { .single([]) }
+    func enqueueMessages(messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> { enqueued = messages; return .single([]) }
     func deleteMessages(ids: [EngineMessage.Id]) {}
     func messagesAtIds(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError> { .single([]) }
     func loadMore() {}

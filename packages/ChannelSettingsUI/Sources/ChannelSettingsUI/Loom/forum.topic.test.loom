@@ -7,6 +7,21 @@ test "a new topic starts from the letter icon and the create title" {
     expect(state("bar").title == "ForumTopic.Done.New")
 }
 
+test "a topic needs more than spaces and loses those around its name" {
+    set(name: "   ")
+    expect(!savable())
+    set(name: " News ")
+    expect(savable())
+    handle("done")
+    expectCall("peers.createForumTopic", args: [peer, "News", emojiId(), icon.kind == "letter" ? icon.color : nil], count: 1)
+}
+
+test "a renamed topic loses the spaces around its name" {
+    set(purpose: "edit", originalName: "Old", name: " News ")
+    handle("done")
+    expectCall("peers.editForumTopic", args: [peer, threadId, "News", general ? "" : emojiId(), nil], count: 1)
+}
+
 test "a new topic is created with the letter colour it shows" {
     set(peer: "1")
     handle("appear")
@@ -81,4 +96,18 @@ test "free topic emoji are allowed without Premium while other premium emoji sta
     set(me: ["premium": true])
     handle("pick", args: [["kind": "emoji", "fileId": "99", "isPremiumEmoji": true, "effectId": "99"]])
     expect(iconSpec() == "emoji:99")
+}
+
+test "the name of a new topic counts as unsaved until it is saved" {
+    set(purpose: "create", peer: "1")
+    handle("appear")
+    expect(!hasDraft())
+    set(name: "News")
+    expect(hasDraft())
+    set(name: "")
+    expect(!hasDraft())
+    set(icon: ["kind": "emoji", "fileId": "7", "color": 0, "title": ""])
+    expect(hasDraft())
+    set(name: "News", saving: true)
+    expect(!hasDraft())
 }

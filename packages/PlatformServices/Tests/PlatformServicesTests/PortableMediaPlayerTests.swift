@@ -535,4 +535,12 @@ final class PortableMediaPlayerTests: XCTestCase {
             XCTAssertEqual(bench.movie.time, 1, accuracy: 1e-6)
         }
     }
+
+    func testBothPlayersFollowTheSameRules() {
+        typealias Rules = PlatformMediaPlaybackRules
+        XCTAssertEqual([1.5, -0.1, .nan, .infinity].map(Rules.time), [1.5, 0, 0, 0])
+        XCTAssertEqual([0.2, 0, -1, .nan, .infinity].map(Rules.tolerance), [0.2, 0, 0, 0, .infinity])
+        XCTAssertEqual([0.5, 0.001, -1, .nan].map(Rules.interval), [0.5, 1.0 / 120, 1.0 / 120, 1])
+        XCTAssertEqual([true, false].map(Rules.gravity), [.resizeAspectFill, .resizeAspect])
+    }
 }

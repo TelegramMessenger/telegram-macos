@@ -194,7 +194,9 @@ FillScreen(bottom: 0, surface: "card") {
             let rows = expired() && story.views != nil && reacted() == 0 ? [] : page.rows
             if count(rows) == 0 {
                 if query != "" || mode != 0 {
-                    ZStack { EmptyState() }.frame(height: bodyHeight()).fillWidth().id("emptySearch")
+                    ZStack {
+                        if page.pending == true { LoadingState() } else { SearchEmpty(query: query) }
+                    }.frame(height: bodyHeight()).fillWidth().id("emptySearch")
                 } else {
                     ViewerEmpty().id("empty")
                 }

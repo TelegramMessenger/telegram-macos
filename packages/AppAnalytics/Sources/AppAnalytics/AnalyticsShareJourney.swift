@@ -1,5 +1,4 @@
-
-public final class AnalyticsShareJourney: AnalyticsFlowJourney {
+public final class AnalyticsShareJourney: AnalyticsRetryFlowJourney {
     public typealias Spec = AnalyticsFlows.ChatShare
 
     public enum Result {
@@ -9,7 +8,7 @@ public final class AnalyticsShareJourney: AnalyticsFlowJourney {
         case unknown
     }
 
-    private enum Stage {
+    enum Stage {
         case loading
         case ready
         case picker
@@ -18,55 +17,30 @@ public final class AnalyticsShareJourney: AnalyticsFlowJourney {
 
     let scope: AnalyticsScope?
     var flow: AnalyticsFlow<Spec>?
-    private var stage: Stage?
-    private var retryPending = false
-    private var retryCount = 0
+    var stage: Stage?
+    var retryPending = false
+    var retryCount = 0
     private var confirmationOpen = false
 
     public init(context: AnalyticsContext, entry: Spec.EntryPoint, source: AnalyticsScreen? = nil) {
-        scope = context.isExcluded || source?.isAnalyticsExcluded == true ? nil : context.scope
-        scope?.perform {
-            guard let analytics = context.analytics else { return }
-            let flow = AnalyticsFlow<Spec>(analytics: analytics, scope: scope, source: source)
-            flow.set(entryPoint: entry)
-            flow.set(retryCount: ._0)
-            flow.step(.request)
-            guard scope?.isValid == true else { return }
-            self.flow = flow
+        scope = Self.eligibleScope(for: context, source: source)
+        start(context: context, source: source, prepare: {
+            $0.set(entryPoint: entry)
+            $0.set(retryCount: ._0)
+            $0.step(.request)
+        }, activate: { _ in
             stage = entry == .profileContact ? .loading : .ready
-            scope?.observe(self)
-        }
+        })
     }
 
-    public func sourceReady() {
-        scope?.perform {
-            guard stage == .loading else { return }
-            stage = .ready
-            flow?.step(.sourceReady)
-        }
-    }
-
-    public func sourceUnavailable() {
-        scope?.perform {
-            guard stage == .loading else { return }
-            flow?.set(result: .sourceUnavailable)
-            flow?.step(.sourceUnavailable)
-            finish(.fail)
-        }
-    }
-
-    public func pickerOpened() {
-        scope?.perform {
-            guard stage == .ready else { return }
-            stage = .picker
-            flow?.step(.openPicker)
-        }
-    }
+    public func sourceReady() { transition(from: .loading, to: .ready, step: .sourceReady) }
+    public func sourceUnavailable() { finishResult(from: .loading, param: .result, result: Spec.Result.sourceUnavailable, outcome: .fail) }
+    public func pickerOpened() { transition(from: .ready, to: .picker, step: .openPicker) }
 
     public func submitted() {
         scope?.perform {
             guard stage == .picker, !confirmationOpen else { return }
-            retryIfBlocked()
+            consumeRetry(param: .retryCount, step: .retry)
             guard stage == .picker, scope?.isValid == true else { return }
             stage = .submitting
             flow?.step(.submit)
@@ -84,11 +58,8 @@ public final class AnalyticsShareJourney: AnalyticsFlowJourney {
 
     public func retryIfBlocked() {
         scope?.perform {
-            guard stage == .picker, retryPending, !confirmationOpen else { return }
-            retryPending = false
-            retryCount = min(retryCount + 1, 4)
-            flow?.set(retryCount: retryCount == 1 ? ._1 : retryCount < 4 ? ._2_3 : ._4_plus)
-            flow?.step(.retry)
+            guard stage == .picker, !confirmationOpen else { return }
+            consumeRetry(param: .retryCount, step: .retry)
         }
     }
 
@@ -109,60 +80,23 @@ public final class AnalyticsShareJourney: AnalyticsFlowJourney {
         }
     }
 
-    public func paymentConfirmationEnded() {
-        scope?.policy.sync {
-            if confirmationOpen { discard() }
-        }
-    }
-
-    public func topUpOpened() {
-        scope?.perform {
-            guard stage == .picker else { return }
-            flow?.step(.openTopUp)
-        }
-    }
+    public func paymentConfirmationEnded() { discardIf { confirmationOpen } }
+    public func topUpOpened() { step(in: .picker, .openTopUp) }
 
     public func complete(_ result: Result) {
-        scope?.perform {
-            guard stage == .submitting else { return }
-            switch result {
-            case .accepted:
-                flow?.set(result: .accepted)
-                flow?.step(.accepted)
-                finish(.success)
-            case .partiallyAccepted:
-                flow?.set(result: .partiallyAccepted)
-                flow?.step(.partiallyAccepted)
-                finish(.fail)
-            case .rejected:
-                flow?.set(result: .rejected)
-                flow?.step(.rejected)
-                finish(.fail)
-            case .unknown:
-                flow?.set(result: .acceptanceUnknown)
-                flow?.step(.acceptanceUnknown)
-                finish(.fail)
-            }
+        let spec: Spec.Result
+        switch result {
+        case .accepted: spec = .accepted
+        case .partiallyAccepted: spec = .partiallyAccepted
+        case .rejected: spec = .rejected
+        case .unknown: spec = .acceptanceUnknown
         }
+        finishResult(from: .submitting, param: .result, result: spec, outcome: result == .accepted ? .success : .fail)
     }
 
-    public func cancel() {
-        scope?.perform {
-            guard stage == .picker || stage == .submitting else { return }
-            flow?.step(.cancel)
-            finish(.cancelled)
-        }
-    }
-
-    public func submissionEnded() {
-        scope?.policy.sync {
-            if stage == .submitting { discard() }
-        }
-    }
-
-    public func discard() {
-        endObservation()
-    }
+    public func cancel() { finishStep(when: { stage == .picker || stage == .submitting }, step: .cancel, outcome: .cancelled) }
+    public func submissionEnded() { discardIf { stage == .submitting } }
+    public func discard() { endObservation() }
 
     func revokeAnalytics() {
         flow?.discard()
@@ -175,7 +109,5 @@ public final class AnalyticsShareJourney: AnalyticsFlowJourney {
 
     var retainedStateCount: Int { retained([stage != nil, retryPending, retryCount != 0, confirmationOpen]) }
 
-    deinit {
-        discard()
-    }
+    deinit { discard() }
 }

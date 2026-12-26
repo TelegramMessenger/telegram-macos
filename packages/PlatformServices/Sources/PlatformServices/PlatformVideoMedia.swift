@@ -25,7 +25,7 @@ public final class SteppedVideoFrameReader: PlatformVideoFrameReader {
     private var current: PlatformImage?
 
     public init(duration: Double, frameRate: Double, targetFps: Int, rewind: @escaping () -> Bool, next: @escaping () -> (() -> PlatformImage?)?) {
-        rate = frameRate > 0 ? frameRate : Double(targetFps)
+        rate = frameRate > 0 ? (frameRate * 1000).rounded() / 1000 : Double(targetFps)
         frameCount = max(1, Int(min(duration * Double(targetFps), Double(Int32.max))))
         (self.targetFps, self.rewind, self.next) = (targetFps, rewind, next)
     }

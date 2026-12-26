@@ -84,7 +84,7 @@ public enum LoomSkinPolicy {
         "account.verifyage", "hiddenchats.phrase", "peerinfo.agentprovider.key", "sessions.", "settings.cancelreset",
         "settings.phone.", "settings.lockdown", "settings.logout", "export.account", "chat.export",
         "payments.", "payment.", "wallet.", "ton.", "monetization.", "stars.", "premium.gifting", "premium.boarding",
-        "boost.giveaway", "chat.dice.stake", "chat.input.paidstars", "media.paidprice", "stories.live.starmessage",
+        "boost.giveaway", "chat.dice.stake", "media.paidprice", "stories.live.starmessage",
         "privacy.", "invite.privacy", "settings.privacy", "settings.security", "settings.sessions", "settings.twostep",
         "settings.autoremove", "settings.chatautodelete", "settings.blocked", "peer.blocklist", "stories.privacy",
         "webapp.emojistatus_permission", "webapp.transferdata", "webapp.sharemessage", "premium.status",

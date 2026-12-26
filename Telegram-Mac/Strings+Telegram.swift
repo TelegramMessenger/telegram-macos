@@ -67,18 +67,6 @@ enum L {
         static var delete: String { Localization.translate(key: "Confirm.Delete", hash: 0xd9604f619aeb5782) }
     }
 
-    enum crashReport {
-        static func caption(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "CrashReport.Caption", hash: 0xb5fbe224d4939d82, [p1, p2, p3]) }
-        static var cardInfo: String { Localization.translate(key: "CrashReport.CardInfo", hash: 0x52a554764d3de0ae) }
-        static var cardTitle: String { Localization.translate(key: "CrashReport.CardTitle", hash: 0x28f8b6ee6d9838e3) }
-        static func cardTitleTimes(_ p1: Int) -> String { Localization.translate(key: "CrashReport.CardTitleTimes_other", pluralHashes: .init(zeroHolder: 0x87641bf879150e2e, zero: 0xa4b6ccaec6471e5a, one: 0x594e7057a723364c, two: 0x648dccb2fe1d9e0c, few: 0xb54a9507e8b998ac, many: 0x9fb19367467dd304, other: 0xc0421287b2e34153), [p1]) }
-        static func couldNotOpenBot(_ p1: String) -> String { Localization.translate(key: "CrashReport.CouldNotOpenBot", hash: 0xc1de36c5475ae669, [p1]) }
-    }
-
-    enum error {
-        static var anError: String { Localization.translate(key: "Error.AnError", hash: 0x02baddfb944750ae) }
-    }
-
     enum gift {
         static var moveToWalletSuccess: String { Localization.translate(key: "Gift.MoveToWallet.Success", hash: 0x545c4d33286217bd) }
         static var moveToWalletText: String { Localization.translate(key: "Gift.MoveToWallet.Text", hash: 0x288396a807332ecd) }
@@ -180,14 +168,7 @@ enum L {
     }
 
     enum notification {
-        static var inputReply: String { Localization.translate(key: "Notification.Input.Reply", hash: 0x7cd334691b6f3844) }
         static var lockedPreview: String { Localization.translate(key: "Notification.LockedPreview", hash: 0xc26ee4289cb97b3b) }
-        static var reply: String { Localization.translate(key: "Notification.Reply", hash: 0xf1f5673486b28818) }
-        static var titleReply: String { Localization.translate(key: "Notification.Title.Reply", hash: 0x528579c93f574bab) }
-    }
-
-    enum peer {
-        static var savedMessages: String { Localization.translate(key: "Peer.SavedMessages", hash: 0xeb9eb149f3bc1707) }
     }
 
     enum peerInfo {
@@ -209,10 +190,6 @@ enum L {
 
     enum selectPeers {
         static var titleSelectChat: String { Localization.translate(key: "SelectPeers.Title.SelectChat", hash: 0xb2e7d657397e4a08) }
-    }
-
-    enum storiesHooksInstall {
-        static var reactionLoadFailed: String { Localization.translate(key: "StoriesHooksInstall.ReactionLoadFailed", hash: 0xb58db697eed95951) }
     }
 
     enum twoStepAuth {

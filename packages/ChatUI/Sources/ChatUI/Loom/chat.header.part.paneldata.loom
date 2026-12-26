@@ -1,4 +1,6 @@
+import amounts from "telegram:amounts"
 import text
+import markdown from "telegram:markdown"
 
 func headerIconY(height, imageHeight, scale) = floor((height - imageHeight) / 2 * scale) / scale
 
@@ -26,13 +28,7 @@ func headerActionButtons(p) =
 
 func headerAfterFirst(parts, separator) = join(slice(parts, 1, count(parts)), separator)
 
-func headerPremiumSpans(text) {
-    let open = split(text, "[")
-    let close = split(headerAfterFirst(open, "["), "]()")
-    return count(open) > 1 && count(close) > 1
-        ? [["text": open[0]], ["text": close[0], "weight": "medium", "color": "link", "link": "premium"], ["text": headerAfterFirst(close, "]()")]]
-        : [["text": text]]
-}
+func headerPremiumSpans(text) = markdown.spans(text, ["link": ["weight": "medium", "color": "link"], "linkPrefix": "premium"])
 
 func headerReportStatus(fileId) {
     let parts = split(l10n("CustomStatus.ReportSpam"), "🤡")
@@ -62,19 +58,19 @@ func headerActionsData(p, width) {
     ]
 }
 
-func headerRequestSpans(parts) =
-    filter(map(parts, (piece, index) => index % 2 == 1 && index < count(parts) - 1
-        ? ["text": piece, "weight": "medium"] : ["text": piece]), span => span.text != "")
+func headerRequestTitle(p) = p.requester == nil ? p.markedTitle
+    : l10n(p.isChannel ? "Chat.InviteRequestAdminChannel" : "Chat.InviteRequestAdminGroup", "{{requester}}", "{{chat}}")
+
+func headerRequestSpans(p) = map(markdown.bold([["text": headerRequestTitle(p) ?? ""]], ["bold": ["weight": "medium"]]),
+    span => [...span, "text": join(map(split(span.text, "{{requester}}"), part => replace(part, "{{chat}}", p.chat ?? "")), p.requester ?? "")])
 
 func headerRequestData(p, width) {
     let hasRequest = p.requester != nil
-    let markedTitle = hasRequest ? l10n(p.isChannel ? "Chat.InviteRequestAdminChannel" : "Chat.InviteRequestAdminGroup", p.requester, p.chat) : p.markedTitle
-    let parts = split(markedTitle ?? "", "**")
-    let spans = headerRequestSpans(parts)
+    let spans = headerRequestSpans(p)
     let height = hasRequest ? text.measure(spans, 13, max(width - 60, 0.000001))[1] : p.wrappedHeight
-    return markedTitle == nil ? p : [
+    return headerRequestTitle(p) == nil ? p : [
         "spans": spans,
-        "text": join(parts, ""),
+        "text": join(map(spans, span => span.text), ""),
         "info": hasRequest ? l10n("Chat.InviteRequestInfo", p.chat, formatDate(p.timestamp, "dateTimeSeconds")) : p.info,
         "dismissWidth": p.dismissIcon.width,
         "dismissY": headerIconY(36, p.dismissIcon.height, p.dismissIcon.scale),
@@ -83,11 +79,10 @@ func headerRequestData(p, width) {
 }
 
 func headerFeeName(name) = count(name) > 30 ? substring(name, 0, 27) + "..." : name
-func headerFeeAmount(amount) = fixed(amount, amount % 1 == 0 ? 0 : 2)
 
 func headerFeeData(p) {
     let key = p.monoforum ? "Chat.Header.RemoveFee.Monoforum.Text" : "Chat.Header.RemoveFee.Text"
-    let label = p.amount == nil ? "" : l10n(key, headerFeeName(p.peerTitle), "🤡  " + headerFeeAmount(p.amount))
+    let label = p.amount == nil ? "" : l10n(key, headerFeeName(p.peerTitle), "🤡  " + amounts.stars(p.amount, 0))
     let parts = split(label, "🤡")
     return p.amount == nil ? p : [
         "spans": count(parts) > 1
@@ -101,7 +96,7 @@ func headerRemoveFeeQuestion(request) = [
     "title": l10n("Chat.Header.RemoveFee.Confirm.Header"),
     "text": l10n(request.monoforum ? "Chat.Header.RemoveFee.Monoforum.Confirm.Info" : "Chat.Header.RemoveFee.Confirm.Info", request.title),
     "ok": l10n("Chat.Header.RemoveFee.Confirm.OK"),
-    "option": request.revenue > 0 ? l10n("Chat.Header.RemoveFee.Confirm.Option", l10nPlural("Star.List.Item.Count", request.revenue)) : nil,
+    "option": request.revenue > 0 ? l10n("Chat.Header.RemoveFee.Confirm.Option", amounts.starsLabel(request.revenue)) : nil,
     "checked": false
 ]
 

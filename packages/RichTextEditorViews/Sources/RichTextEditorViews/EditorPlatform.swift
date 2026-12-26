@@ -47,12 +47,16 @@ extension LoomFont {
     }
 }
 
-extension LoomContextInk {
+extension LoomImage {
     var attachmentPicture: AnyObject? {
         #if os(macOS) && !LOOM_PORTABLE
-        return attachmentImage()?.nsImage
+        return nsImage
         #else
-        return attachmentImage()?.cgImage
+        return cgImage
         #endif
     }
+}
+
+extension LoomContextInk {
+    var attachmentPicture: AnyObject? { attachmentImage()?.attachmentPicture }
 }

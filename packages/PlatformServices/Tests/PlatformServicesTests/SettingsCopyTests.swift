@@ -43,6 +43,31 @@ final class SettingsCopyTests: XCTestCase {
         }
     }
 
+    func testRemovedSettingsTakeTheirCopyAlong() throws {
+        XCTAssertTrue(save(["first": 1]))
+        XCTAssertNotNil(values(saved))
+        XCTAssertTrue(SettingsCopy(of: file).remove())
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [])
+        XCTAssertTrue(SettingsCopy(of: file).remove())
+    }
+
+    func testRemovingSettingsTakesTheFileOfFoundationAlong() throws {
+        let older = root.appendingPathComponent("older.plist")
+        try write(["first": 1], to: older)
+        XCTAssertTrue(save(["second": 2]))
+        XCTAssertTrue(SettingsCopy(of: file, foundationFile: older).remove())
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [])
+    }
+
+    func testRemovingSettingsKeepsOtherFilesInTheFolder() throws {
+        XCTAssertTrue(save(["first": 1]))
+        let other = folder.appendingPathComponent("other")
+        try Data([1]).write(to: other)
+        XCTAssertTrue(SettingsCopy(of: file).remove())
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["other"])
+        XCTAssertEqual(try Data(contentsOf: other), Data([1]))
+    }
+
     func testAWriteThatIsCutShortLeavesTheSettingsAsTheyWere() {
         XCTAssertTrue(save(["first": 1]))
         for size in [0, 40, 200] {
@@ -204,6 +229,24 @@ final class SettingsCopyTests: XCTestCase {
         XCTAssertEqual(values(file), ["first": 1, "second": 2, "third": 3])
     }
 
+    func testAWriterWithoutTheLockMustRetryTheMerge() throws {
+        var copy = SettingsCopy(of: file)
+        XCTAssertTrue(copy.save { copy.write(["first": 1]) })
+        copy.lockAttempts = 0
+        XCTAssertFalse(copy.save(requiresLock: true) { XCTFail("unlocked"); return true })
+        XCTAssertEqual(values(file), ["first": 1])
+    }
+
+    func testWithoutAnySettingThereIsNoFile() {
+        let copy = SettingsCopy(of: file)
+        XCTAssertTrue(copy.save { copy.write([:]) })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertTrue(copy.write(["first": 1]))
+        XCTAssertEqual(values(file), ["first": 1])
+        XCTAssertTrue(copy.write([:]))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
     func testWithoutAFolderForTheCopyTheSettingsAreStillSaved() throws {
         try Data().write(to: folder)
         XCTAssertTrue(save(["first": 1]))
@@ -327,10 +370,21 @@ final class SettingsCopyTests: XCTestCase {
         XCTAssertTrue(SettingsCopy(of: link).restore())
         XCTAssertEqual(values(file), ["first": 1])
         XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), file.path)
+        XCTAssertFalse(SettingsCopy(of: link).remove())
+        XCTAssertEqual(values(file), ["first": 1])
     }
     #endif
 
     #if canImport(Glibc)
+    func testAnInterruptedWriteLeavesTheWholePreviousFile() throws {
+        let copy = SettingsCopy(of: file)
+        XCTAssertTrue(copy.save { copy.write(["first": 1]) })
+        try withFileSizeLimit(1000) {
+            XCTAssertFalse(copy.write(["second": String(repeating: "x", count: 5000)]))
+            XCTAssertEqual(values(file), ["first": 1])
+        }
+    }
+
     func testNothingIsWrittenWhileThereIsNoSpaceForTheCopy() throws {
         let text = ["text": String(repeating: "x", count: 5000)]
         XCTAssertTrue(save(["first": 1]))

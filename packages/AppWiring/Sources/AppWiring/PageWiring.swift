@@ -1,46 +1,78 @@
+import AvatarEditorUI
+import CallsUI
 import ChannelSettingsUI
+import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 import ChatUI
+import Colors
 import EntertainmentUI
 import FeatureNavigation
 import FeatureScreensUI
 import Foundation
+import GalleryUI
 import GroupCallScreenUI
 import InAppSettings
+import InlineStickerLayer
+import InlineStickers
 import InputDataUI
 import InputView
-import InstantPageRendering
+import LocalAnimations
+import LockdownDialogs
 import LoomUI
+import LottiePlayer
 import PeerModerationUI
+import PlatformServices
 import PollResultsUI
 import Postbox
 import PremiumUI
 import PreviewSenderUI
 import QrStudioUI
+import SceneEffects
+import StoriesUI
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import TelegramMedia
+import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
+import WebAppUI
 
 public extension AppHooks {
     internal static func installPages() {
+        LottiePlayerView.registerAnimationSlot()
+        LockdownDialogsHooks.install(lockdownDialogs)
+        SceneEffectsHooks.install(sceneEffects)
         FeatureNavigationHooks.install(featureNavigation)
-        PollResultsHooks.install(pollResultsHooks())
+        BrowserHooks.install(browserHooks())
+        GalleryHooks.install(galleryHooks())
         GroupCallScreenUIHooks.install(groupCallHooks())
-        installTranslation()
+        AppActions.register(.groupCallShowReactionsWindow) { context, input in
+            ReactionsWindowController(context, peerId: input.0, selectedItems: [], react: input.1, onClose: input.2, presentation: input.3, name: input.4, moveTop: true, parentWindow: input.5 as? HandlerWindow).show(input.6)
+        }
+        AppActions.register(.avatarEditorMakeStickerPremiumPreview) { context, _ in StickerPremiumPreview(account: context.account) }
+        CallsLoomScreens.register()
         WallpaperHooks.install(WallpaperHooks(makeChatPreview: { context in
             let interaction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context, disableSelectAbility: true)
             return ChatLoomAppearancePreview(interaction: interaction, layout: .wallpaper)
         }, animatedEmojies: { context, emojis in
             return context.diceCache.animatedEmojies(for: emojis)
         }))
-        PremiumAppActions.installLimit()
+        installStars()
+        installSelectColors()
         DateSelectorAppActions.install()
         InactiveChannelsAppActions.install()
         ReportAppActions.install()
         BoostHooks.installFeatureInfoAction()
+        CommunityLoomScreens.register()
+        PreviewSenderChatHooks.install(previewSenderChatHooks())
+        PreviewSenderImageEditorHooks.install(previewSenderEditorHooks())
+        installPreviewSenderAppActions()
+        PollResultsHooks.install(pollResultsHooks())
+        StoriesHooks.install(storiesHooks())
+        StoriesLoomScreens.register()
+        installImageCanvasActions()
         register(.qrStudioMakeEmojiPicker, or: nil) { context, input in
             guard let picker = AppEmojiPicker(context, mode: .emoji, presentation: input.0, glass: true, staticEmojiFilter: input.1, sendEmoji: { emoji, _ in input.2(nil, emoji) }, sendAnimatedEmoji: { sticker, _, _, _, _ in input.2(sticker.file._parse(), nil) }) else {
                 return nil
@@ -53,6 +85,60 @@ public extension AppHooks {
                 panel?.setSelectedItems(custom + builtin)
             })
         }
+    }
+
+    static var lockdownDialogs: LockdownDialogsHooks {
+        LockdownDialogsHooks(renderLockFrames: { scale in
+            guard let data = LocalAnimatedSticker.menu_lock.data else { return [] }
+            let colors = [LottieColor(keyPath: "**", color: .white)]
+            let key = LottieAnimationEntryKey(key: .bundle(LocalAnimatedSticker.menu_lock.rawValue), size: CGSize(width: 24, height: 24), backingScale: scale, colors: colors)
+            guard let renderer = LottieAnimation(compressed: data, key: key, cachePurpose: .none, colors: colors).initialize() else { return [] }
+            return (0...10).map { renderer.renderWaiting(at: Int32($0), timeout: 1)?.image }
+        })
+    }
+
+    static var sceneEffects: SceneEffectsHooks {
+        SceneEffectsHooks(
+            customReactionFallbackData: {
+                LocalAnimatedSticker.custom_reaction.data
+            },
+            loadCustomReactionFileAndAnimation: { context, fileId, size in
+                context.inlinePacksContext.load(fileId: fileId) |> mapToSignal { file in
+                    guard let file, let emoji = file.customEmojiText else { return .single((file, nil)) }
+                    return context.reactions.stateValue
+                    |> take(1) |> mapToSignal { value in
+                        guard let animation = value?.reactions.first(where: { $0.value == .builtin(emoji) })?.aroundAnimation?._parse() else {
+                            return .single((file, nil))
+                        }
+                        return context.account.postbox.mediaBox.resourceData(animation.resource)
+                        |> take(1)
+                        |> map { data in
+                            guard data.complete, let bytes = data.read() else { return (file, nil) }
+                            let key = LottieAnimationEntryKey(key: .bundle("_status_effect_\(animation.fileId.id)"), size: size, backingScale: Int(System.backingScale), mirror: false)
+                            return (file, LottieAnimation(compressed: bytes, key: key, cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd))
+                        }
+                    }
+                }
+            },
+            inlineStickerContent: { context, fileId, file in
+                .init { size in
+                    let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, checkStatus: true)
+                    sticker.isPlayable = true
+                    return sticker
+                }
+            },
+            isDefaultStatusesPack: { file in
+                isDefaultStatusesPackId(file.emojiReference)
+            }
+        )
+    }
+
+    static func audioPlayer(_ account: @escaping () -> (any AppAccountContext)?) -> AudioPlayerUIHooks {
+        var hooks = AudioPlayerUIHooks()
+        hooks.focusSearch = { context, text in
+            (context.mainShell ?? account()?.mainShell)?.focusSearch(animated: true, text: text)
+        }
+        return hooks
     }
 
     static var featureNavigation: FeatureNavigationHooks {
@@ -68,77 +154,9 @@ public extension AppHooks {
         hooks.requestUserLocation = LocationNavigation.requestLocation
         return hooks
     }
-
-    private static func installTranslation() {
-        var hooks = TranslateHooks()
-        hooks.aiEditorCloudStyle = { settings in
-            ChatAIEditorSettings(kind: ChatAIEditorSettings.Kind(rawValue: settings.kind.rawValue) ?? .style, language: settings.language, emojify: settings.emojify, style: settings.style).cloudStyle
-        }
-        hooks.clearAIEditorSettings = { ChatAIEditorSettings.save(nil, postbox: $0, peerId: $1) }
-        hooks.observeAIEditorSettings = { engine, peerId in
-            ChatAIEditorSettings.observe(engine: engine, peerId: peerId) |> map { saved in
-                saved.map { TranslateAIEditorSettings(kind: TranslateAIEditorSettings.Kind(rawValue: $0.kind.rawValue) ?? .style, language: $0.language, emojify: $0.emojify, style: $0.style) }
-            }
-        }
-        hooks.richTextInstantPageFromBlocks = { richTextInstantPage(from: outgoingBlocks(fromSelection: $0), media: [:]) }
-        hooks.richTextPlainPreview = richTextPlainPreview(from:)
-        hooks.richTextCoreBlocks = { coreBlocks(fromOutgoing: richTextOutgoing(from: $0).0) }
-        hooks.layoutRichPage = { page, available, collapsedLimit, presentation in
-            let webpage = TelegramMediaWebpage(
-                webpageId: MediaId(namespace: 0, id: 0),
-                content: .Loaded(TelegramMediaWebpageLoadedContent(
-                    url: "", displayUrl: "", hash: 0, type: nil,
-                    websiteName: nil, title: nil, text: nil,
-                    embedUrl: nil, embedType: nil, embedSize: nil, duration: nil,
-                    author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false,
-                    image: nil, file: nil, story: nil, attributes: [],
-                    instantPage: page
-                ))
-            )
-            let ipTheme = ChatInstantPageTheme.buildInstantPageTheme(for: presentation, isIncoming: true, isBubbled: false)
-            let layout = layoutInstantPageV2(webpage: webpage, instantPage: page, boundingWidth: available, horizontalInset: 0, theme: ipTheme)
-            let fullHeight = layout.items.map(\.frame.maxY).max() ?? layout.contentSize.height
-            var snapped: CGFloat = 0
-            for item in layout.items {
-                if case let .text(textValue) = item {
-                    for line in textValue.textItem.lines {
-                        let bottom = textValue.frame.minY + line.frame.maxY
-                        if bottom <= collapsedLimit { snapped = max(snapped, bottom) }
-                    }
-                } else if item.frame.maxY <= collapsedLimit { snapped = max(snapped, item.frame.maxY) }
-            }
-            return AppTranslateRichLayout(layout: layout, theme: ipTheme, fullHeight: fullHeight, collapsedHeight: snapped > 0 ? snapped + 2 : collapsedLimit)
-        }
-        hooks.makeRichPreviewSurface = { context in
-            guard let rich = ArticlePreview() else { return nil }
-            rich.view.layer?.masksToBounds = true
-            rich.context = context
-            return rich
-        }
-        TranslateHooks.install(hooks)
-    }
 }
 
-private final class AppTranslateRichLayout: TranslateRichLayout {
-    let layout: InstantPageV2Layout
-    let theme: InstantPageTheme
-    let fullHeight: CGFloat
-    let collapsedHeight: CGFloat
-
-    init(layout: InstantPageV2Layout, theme: InstantPageTheme, fullHeight: CGFloat, collapsedHeight: CGFloat) {
-        self.layout = layout
-        self.theme = theme
-        self.fullHeight = fullHeight
-        self.collapsedHeight = collapsedHeight
-    }
-}
-
-extension ArticlePreview: @retroactive TranslateRichPreviewSurface {
-    public func update(layout: any TranslateRichLayout) {
-        guard let wrapped = layout as? AppTranslateRichLayout else { return }
-        update(layout: wrapped.layout, theme: wrapped.theme)
-    }
-}
+extension StickerPremiumPreview: @retroactive AvatarEditorStickerPremiumPreview {}
 
 extension ChatLoomAppearancePreview: @retroactive WallpaperChatPreview {
     public func update(messages: [Message], presentation: TelegramPresentationTheme) {
@@ -147,4 +165,14 @@ extension ChatLoomAppearancePreview: @retroactive WallpaperChatPreview {
         }
         self.update(entries: entries, presentation: presentation)
     }
+}
+
+func pollResultsHooks() -> PollResultsHooks {
+    var hooks = PollResultsHooks()
+    hooks.agentRewrite = { ChatAgentHooks.shared.transformInAccount?($0, $1, .poll, $2) }
+    hooks.agentGlow = { host, rect, radius in
+        let glow = InputDataUIHooks.shared.loomEnvironment(theme).flatMap { ChatAgentGlow(host: host, rect: rect, cornerRadius: radius, environment: $0) }
+        return { glow?.finish() }
+    }
+    return hooks
 }

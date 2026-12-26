@@ -9,11 +9,13 @@ meta ready = "community"
 meta titleState = "heading"
 requires account, communityId
 
+import "./feature.shared.loom"
 import chats
 import community
 import previews from "telegram:preview"
 import navigate
 import ui
+import counts from "telegram:counts"
 
 state communityId = ""
 state community = nil from community.view(communityId)
@@ -49,8 +51,7 @@ on toggle(id) {
 
 on open(id) {
     if id == "edit" && community.admin {
-        ui.done()
-        ui.open("community.edit", ["communityId": communityId], "push")
+        emit("communityViewRequestSettings")
     } else if id == "requests" && community.admin && community.pending > 0 {
         ui.open("community.requests", ["communityId": communityId], "modal", "requestsClosed")
     } else if id != nil && any(community.chats, chat => chat.id == id) {
@@ -79,14 +80,14 @@ on menu(id) {
     let chat = find(community.chats, item => item.id == id)
     if chat != nil && section(chat) != "requestable" {
         var items = []
-        if chat.botHasWebApp { items = items + [["title": l10n("ChatList.OpenMiniApp"), "id": ["app", id], "icon": "menu_folder_bot"]] }
+        if chat.botHasWebApp { items = items + [featureMenuEntry(l10n("ChatList.OpenMiniApp"), ["app", id], "menu_folder_bot")] }
         if section(chat) == "joined" {
-            items = items + [["title": l10n(chat.muted ? "CommunityView.Unmute" : "CommunityView.Mute"), "id": ["mute", id], "icon": chat.muted ? "menu_unmuted" : "menu_mute"]]
+            items = items + [featureMenuEntry(l10n(chat.muted ? "CommunityView.Unmute" : "CommunityView.Mute"), ["mute", id], chat.muted ? "menu_unmuted" : "menu_mute")]
         }
         if community.admin {
             items = items + [
-                ["title": l10n(hiddenChat(chat) ? "CommunityView.ShowChat" : "CommunityView.HideChat"), "id": ["visibility", id], "icon": hiddenChat(chat) ? "menu_eye" : "menu_eye_slash"],
-                ["title": l10n("CommunityView.RemoveFromCommunity"), "id": ["remove", id], "icon": "menu_delete", "destructive": true]
+                featureMenuEntry(l10n(hiddenChat(chat) ? "CommunityView.ShowChat" : "CommunityView.HideChat"), ["visibility", id], hiddenChat(chat) ? "menu_eye" : "menu_eye_slash"),
+                featureMenuDanger(l10n("CommunityView.RemoveFromCommunity"), ["remove", id], "menu_delete")
             ]
         }
         if count(items) > 0 { ui.menu("chatMenu", items) }
@@ -130,8 +131,11 @@ on communityViewChatPicked(id) {
 
 on chatAdded() { community.refresh(communityId) }
 
+func unreadBadge(chat) = ["text": previews.unreadText(chat.unread, chat.markedUnread, false), "state": previews.unreadState(chat.muted, false)]
+
 component UnreadBadge(chat) {
-    Counter(text: chat.unread > 0 ? str(chat.unread) : " ", kind: .unread, muted: chat.unread > 0 && chat.muted)
+    let badge = unreadBadge(chat)
+    UnreadCount(variant: .row, text: badge.text, state: badge.state)
 }
 
 component PreviewRow(chat, separator) {
@@ -183,7 +187,7 @@ component PreviewRow(chat, separator) {
 }
 
 component RequestRow(chat, separator) {
-    let status = chat.members > 0 ? l10n("CommunityView.Members_other", chat.members) : ""
+    let status = chat.members > 0 ? counts.grouped(l10n("CommunityView.Members_other", chat.members), chat.members) : ""
     ZStack(alignment: .bottom) {
         ZStack(alignment: .top) {
             PeerRow(id: chat.id, avatar: avatar(chat), title: chat.title, status: status,
@@ -214,7 +218,7 @@ FillScreen(bottom: 0) {
         SectionGap().frame(height: 10)
         if community.title != nil {
             Card {
-                SwitchRow(title: l10n("CommunityView.ShowAsOneChat"), on: community.collapsed == true, id: "collapse")
+                SwitchRow(title: l10n("CommunityView.ShowAsOneChat"), on: community.collapsed == true, id: "collapse", controlled: true)
             }
             Footer(text: l10n("CommunityView.ShowAsOneChatInfo"))
             if community.admin {

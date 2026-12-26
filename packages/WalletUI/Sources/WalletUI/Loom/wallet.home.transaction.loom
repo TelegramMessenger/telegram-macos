@@ -3,6 +3,7 @@ import "./wallet.gram-format.loom"
 import "./wallet.date-format.loom"
 import "./wallet.transfer.motion.loom"
 import text
+import amounts from "telegram:amounts"
 
 let homeRowWidth = 360
 let homeRowInset = 14
@@ -70,7 +71,7 @@ func homeTokenAmount(digits, decimal) {
     let negative = startsWith(digits, "-")
     let padded = padStart(negative ? substring(digits, 1) : digits, 7, "0")
     let split = count(padded) - 6
-    let fraction = trimFractionZeros(substring(padded, split))
+    let fraction = amounts.trimFraction(substring(padded, split))
     return (negative ? "-" : "") + substring(padded, 0, split) + (fraction == "" ? "" : decimal + substring(fraction, 0, 2))
 }
 

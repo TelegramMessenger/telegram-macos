@@ -40,7 +40,7 @@ func currencyMinorUnits(value: Double, decimalDigits: Int) -> Int64? {
     return Int64(exactly: (value * factor).rounded())
 }
 
-public func formatCurrencyAmount(_ amount: Int64, currency: String) -> String {
+public func formatCurrencyAmount(_ amount: Int64, currency: String, trimZeros: Bool = false) -> String {
     let entry = currencyFormatterEntry(currency)
     var result = ""
     if amount < 0 {
@@ -60,8 +60,8 @@ public func formatCurrencyAmount(_ amount: Int64, currency: String) -> String {
         for _ in 0 ..< entry.decimalDigits {
             let part = integerPart % 10
             integerPart /= 10
-            if let scalar = UnicodeScalar(UInt32(part + 48)) {
-                fractional.append(Character(scalar))
+            if !trimZeros || part != 0 || !fractional.isEmpty {
+                fractional.append(Character(String(part)))
             }
         }
     }

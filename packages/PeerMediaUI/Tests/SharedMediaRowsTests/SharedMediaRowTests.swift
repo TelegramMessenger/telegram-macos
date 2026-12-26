@@ -1,4 +1,5 @@
 import LoomCore
+import MessageTypes
 import Postbox
 @testable import SharedMediaRows
 import TelegramCore
@@ -36,6 +37,14 @@ final class SharedMediaRowTests: XCTestCase {
             ["id": 1, "url": "https://example.com", "label": "here", "webURL": "https://example.com"],
             ["id": 2, "url": "me@example.org", "label": "me@example.org", "webURL": .null],
         ])
+    }
+
+    func testADateInFrontOfALinkShowsTheTimeOfTheReader() {
+        let format = MessageTextEntityType.DateTimeFormat.full(timeFormat: .short, dateFormat: nil, dayOfWeek: false)
+        let shared = message("At noon: example.org", [(3 ..< 7, .FormattedDate(format: format, date: 1_700_000_000)), (9 ..< 20, .Url)])
+        let text = Value.string("At \(formatDateTimeEntity(format: format, date: 1_700_000_000)): example.org")
+        let fields = SharedMediaRow.link.fields(shared, nil)
+        XCTAssertEqual([fields["subtitle"], fields["message"], fields["title"]], [text, text, "example.org"])
     }
 
     func testAMarkOutsideTheTextIsNoLink() {
@@ -79,6 +88,7 @@ final class SharedMediaRowTests: XCTestCase {
         XCTAssertTrue(opens(.paragraph(.empty)))
         XCTAssertFalse(opens(.paragraph(.empty), type: "telegram_album"))
         XCTAssertFalse(opens(.paragraph(.empty), site: "Instagram"))
+        XCTAssertTrue(opens(.paragraph(.empty), site: "Telegram"))
         XCTAssertFalse(SharedMediaRow.hasInstantPage(page("https://example.org")))
     }
 

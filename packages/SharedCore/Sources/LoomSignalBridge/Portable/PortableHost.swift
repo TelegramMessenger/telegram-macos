@@ -173,18 +173,20 @@ final class PortableEvent: PlatformInputEvent, LoomInputEvent {
     }
 }
 
-open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, DesktopWindow {
+open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, DesktopWindow, PlatformTrackedWindow, PlatformAppearanceWindow {
     public static var commands: (PlatformInputEvent) -> [String] = { _ in [] }
     public weak var rootController: LoomController?
     public var copyhandler: (() -> Void)?
     public var pastehandler: (() -> Bool)?
     public var undoHistory: UndoManager?
     public var modalInset: CGFloat = 0
+    public var drawsToFile = false
     private var closeModals: ((HandlerWindow) -> Void)?
     private let shown = ValuePromise<Bool>(true, ignoreRepeated: true)
     private let key = ValuePromise<Bool>(true, ignoreRepeated: true)
     private var observers: [PlatformObservation] = []
     private var attached: [PortableWindow] = []
+    private var wasKeyBeforeResign = false
 
     public override init(size: CGSize) {
         super.init(size: size)
@@ -202,8 +204,25 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
             watch(name, of: self) { [weak self] in
                 self.map { $0.key.set($0.isKeyWindow) }
                 self?.announce(event)
+                self?.track(event == .windowDidBecomeKey ? .raised : .changed)
             }
         } + [watch(LoomHostView.frameDidChangeNotification, of: root) { [weak self] in self?.announce(.windowDidResize) }]
+        let application = Platform.current.application
+        observers += [
+            NotificationCenter.default.observe([application.notification(.didResignActive)]) { [weak self] in self?.programResigned() },
+            NotificationCenter.default.observe([application.notification(.didBecomeActive)]) { [weak self] in self?.programBecameActive() },
+        ]
+    }
+
+    private func programResigned() {
+        wasKeyBeforeResign = isKeyWindow
+        if isKeyWindow { isKeyWindow = false }
+    }
+
+    private func programBecameActive() {
+        guard wasKeyBeforeResign else { return }
+        wasKeyBeforeResign = false
+        if isVisible, canBecomeKey { isKeyWindow = true }
     }
 
     deinit { observers.forEach { $0.cancel() } }
@@ -222,13 +241,15 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
 
     private func announce(_ event: PlatformApplicationEvent) { NotificationCenter.default.post(name: Platform.current.application.notification(event), object: self) }
 
+    private func track(_ change: PlatformWindowChange) { Platform.current.application.track(self, change) }
+
     private var input: LoomViewInput? { focusTarget as? LoomViewInput }
     private var editor: LoomDocumentTextInput? { focusedTextInput?.documentTextInput }
     public var isComposingText: Bool { editor.map { $0.markedRange.location != NSNotFound } == true }
     public var hasTextResponder: Bool { hasEditableTextResponder }
     public var hasEditableTextResponder: Bool { input != nil || (editor as? LoomTypesetEditor)?.isEditable == true }
     public var isEditingText: Bool { hasEditableTextResponder }
-    public var hasTypedText: Bool { input?.element?.style.text.isEmpty == false }
+    public var hasTypedText: Bool { (input?.element?.style.text ?? editor?.string)?.isEmpty == false }
     public var textFieldOwner: AnyObject? { input }
     public var exposure: Signal<Bool, NoError> { shown.get() }
     public var keyWindowUpdater: Signal<Bool, NoError> { key.get() }
@@ -242,6 +263,7 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
     open override func shownChanged(_ isShown: Bool) {
         if !isShown { isKeyWindow = false }
         shown.set(isShown)
+        track(isShown ? .raised : .changed)
         for child in attached { isShown ? child.orderFront(nil) : child.orderOut(nil) }
     }
 
@@ -284,6 +306,7 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
         announce(.windowWillClose)
         attached.forEach { $0.close() }
         closeModals?(self)
+        track(.closing)
     }
 
     public override func orderFrontRegardless() { orderFront(nil) }
@@ -323,6 +346,8 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
     public func replaceEditedText(of field: AnyObject, with text: String) {}
     public override var isFullScreen: Bool { super.isFullScreen ?? isShownFullScreen }
     open func setTitle(_ title: String) { self.title = title }
+    public func apply(appearance: PlatformAppearance, background: PlatformColor, titlebar: PlatformColor) { root.background = background.cgColor }
+    public func layoutAfterAppearanceChange() { root.layoutSubtreeIfNeeded() }
 
     public func markDocumentEdited(_ edited: Bool) {}
     public func presentDocument(_ content: LoomScreenHost, installHandlers: () -> Void) {
@@ -392,22 +417,29 @@ private final class PortablePopup: PortableWindow, PopupWindow {
 
 private final class PortableOverlay: PortableWindow, OverlayWindow {
     private(set) weak var host: HandlerWindow?
-    let margin: CGFloat
+    let margin: CGFloat = 0
 
-    init(over host: HandlerWindow, margin: CGFloat) {
-        (self.host, self.margin) = (host, margin)
+    init(over host: HandlerWindow) {
+        self.host = host
         super.init(size: host.frame.size)
         (_canBecomeKey, isVisible, isKeyWindow) = (false, false, false)
+        (root.autoresizingMask, root.isEventLess) = ([.width, .height], true)
         followHost()
     }
 
-    var isAttached: Bool { isVisible }
+    override func show(_ view: LoomView) {
+        super.show(view)
+        (view.autoresizingMask, view.passesThroughNonInteractive) = ([.width, .height], true)
+    }
+
+    override var pointerLocation: CGPoint { host.map { point($0.pointerLocation, from: $0) } ?? super.pointerLocation }
+    var isAttached: Bool { root.superview != nil }
     func attach() {
         followHost()
-        orderFront(nil)
+        (host as? LoomViewWindow)?.root.addSubview(root)
     }
 
-    func detach() { orderOut(nil) }
+    func detach() { root.removeFromSuperview() }
 }
 
 extension LoomPopoverSurface: PopoverPanel {
@@ -457,7 +489,7 @@ final class PortableHosts: HostProvider {
         return PlatformImage(width: picture.width, height: picture.height, scale: CGFloat(picture.width) / image.size.width, storage: picture.storage)
     }
 
-    func spriteProgram(_ name: String) -> SpriteProgram? { nil }
+    func spriteProgram(_ name: String) -> SpriteProgram? { name == "lockdown" ? LockdownPainter() : nil }
     func spriteSurface(_ program: SpriteProgram?, framebufferOnly: Bool, hasBackdrop: Bool, onResize: @escaping (CGSize) -> Void) -> SpriteSurface { PortableSurface(onResize: onResize) }
     func texturePainter(vertex: String, fragment: String, images: [String]) -> TexturePainter? { RainPainter(vertex: vertex, fragment: fragment, images: images) }
 
@@ -482,7 +514,7 @@ final class PortableHosts: HostProvider {
 
     func popupWindow(_ rect: CGRect) -> PopupWindow { PortablePopup(rect) }
     func popupPanel(_ rect: CGRect, holding owner: AnyObject?) -> PlatformWindow { PortablePopup(rect, holding: owner) }
-    func overlayWindow(over host: HandlerWindow, margin: CGFloat) -> OverlayWindow? { PortableOverlay(over: host, margin: margin) }
+    func overlayWindow(over host: HandlerWindow, margin: CGFloat) -> OverlayWindow? { PortableOverlay(over: host) }
     func documentWindow(name: String, title: String, size: CGSize, minimum: CGSize) -> DocumentWindow {
         let window = PortableWindow(size: size)
         (window.name, window.title, window.minSize) = (name, title, minimum)
@@ -545,7 +577,6 @@ final class PortableHosts: HostProvider {
     var controlsInset: CGFloat { 0 }
     func controlClickHandled() {}
     func clip(_ host: LoomHost) { host.hostView?.masksToBounds = true }
-    func clip(_ host: LoomPlatformView, below edge: (top: CGFloat, cornerRadius: CGFloat)?) {}
     func layOut(_ host: LoomPlatformView) {
         if let view = host as? LoomView { view.layoutSubtreeIfNeeded() } else { host.subviews.forEach(layOut) }
     }
@@ -581,6 +612,7 @@ final class PortableHosts: HostProvider {
     func dropStaleMoves(_ view: LoomView) {}
     func morphLayer(of host: PlatformHost) -> LoomHostLayer? { (host as? LoomHostView)?.layer }
     func morphImage(of host: PlatformHost) -> LoomPixelImage? { host is LoomInteractionView ? (host as? LoomInteractionView)?.elementSnapshot : (host as? LoomHostView)?.layer?.picture }
+    func windowImage(of window: PlatformWindow) -> LoomPixelImage? { (window as? PortableWindow).flatMap { $0.drawsToFile ? nil : LoomModalMorph.controlImage($0.root) } }
 
     func floatingPicture(_ image: LoomPixelImage, frame: CGRect) -> FloatingPicture? { PortableFloatingPicture(image, frame: frame, in: Platform.current.application.keyWindow as? LoomViewWindow) }
     func trackHover(_ view: LoomView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject { (view as LoomHostView).trackHover(moved: moved, exited: exited) as AnyObject }
@@ -596,9 +628,8 @@ final class PortableHosts: HostProvider {
         LoomView.windowBridge = .routed
         ControllerSignals.install()
         Platform.textEditors = PortableTextEditors()
-        #if !os(macOS)
         Platform.hostTextStyles = PortableTextStyles()
-        #endif
+        Platform.mapSurface = MapSurface.init
     }()
 
     static func installBridge() { _ = bridge }

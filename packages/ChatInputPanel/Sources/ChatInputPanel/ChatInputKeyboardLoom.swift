@@ -25,7 +25,7 @@ extension ChatInputPartScreen {
         }
     }
 
-    private static func keyboardContent(_ rows: [ReplyMarkupRow], theme: TelegramPresentationTheme, images: KeyboardImages?) -> Value {
+    static func keyboardContent(_ rows: [ReplyMarkupRow], theme: TelegramPresentationTheme, images: KeyboardImages?) -> Value {
         var hasActionAssets = false
         let rawRows: [Value] = rows.map { row in
             .list(row.buttons.map { button in
@@ -45,7 +45,7 @@ extension ChatInputPartScreen {
         typealias StyleColor = ReplyMarkupButton.Style.Color
         func ink(_ token: String, _ color: PlatformColor, _ global: PlatformColor) -> Value {
             ["token": .string(token), "hex": .string(color.loomSRGBHex(uppercase: false)),
-             "global": .string(global.loomSRGBHex(uppercase: false))]
+             "global": .string(global.loomSRGBHex(uppercase: false)), "ink": .string(color.readableInk.loomSRGBHex(uppercase: false))]
         }
         var icons: [String: Value] = [:]
         let prefix = hasActionAssets ? "chatKeyboard:\(UInt(bitPattern: ObjectIdentifier(theme).hashValue)):" : ""
@@ -73,7 +73,7 @@ extension ChatInputPartScreen {
         ])
     }
 
-    private final class KeyboardImages: LoomImageSource {
+    final class KeyboardImages: LoomImageSource {
         var icons: [String: LoomPixelImage] = [:]
         weak var context: (any AccountContextProtocol)?
 

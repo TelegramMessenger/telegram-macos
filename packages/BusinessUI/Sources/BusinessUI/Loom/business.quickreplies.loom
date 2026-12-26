@@ -9,6 +9,7 @@ import business
 import navigate
 import ui
 import previews from "telegram:preview"
+import removals from "telegram:removals"
 
 state source = nil from business.quickReplies()
 state me = nil from account.me()
@@ -17,7 +18,6 @@ state replies = ["ready": false, "configured": 20, "avatar": "", "items": []]
 state naming = nil
 state editing = false
 state bar = ["title": "Navigation.Edit", "enabled": true]
-state removing = ""
 
 func replySpans(shortcut, preview) = slice([["text": "/" + shortcut + " ", "color": "text"]] + preview, 0, 512)
 func moreCount(total) = max(0, total - 1)
@@ -60,13 +60,8 @@ on rowAction(pick) {
     if pick[0] == "editName" && any(replies.items, r => r.id == pick[1]) { emit("askName", pick[1]) }
 }
 on remove(id) {
-    removing = id
-    ui.confirm("removeConfirmed", nil, l10n("Business.QuickReply.ConfirmDelete"), l10n("Modal.Delete"))
-}
-on removeConfirmed() {
-    let target = removing
-    removing = ""
-    if target != "" && any(replies.items, r => r.id == target) && shortcutId(target) != nil { business.deleteQuickReplies([shortcutId(target)]) }
+    let answer = await ui.ask(removals.quickReply())
+    if answer.ok && any(replies.items, r => r.id == id) && shortcutId(id) != nil { business.deleteQuickReplies([shortcutId(id)]) }
 }
 on reordered(from, to) {
     let size = count(replies.items)

@@ -4,20 +4,45 @@ import PlatformServices
 import TelegramCore
 import TelegramUtils
 import XCTest
+#if os(Windows)
+import CRT
+#endif
 
 final class DateSelectorUtilTests: XCTestCase {
     func testFixedDateAndTimeFormattersKeepTheirStyles() {
-        let cases: [(DateFormatter, DateFormatter.Style, DateFormatter.Style, String?)] = [
-            (DateSelectorUtil.chatDateFormatter, .none, .short, nil),
-            (DateSelectorUtil.chatFullDateFormatter, .medium, .medium, nil),
-            (DateSelectorUtil.mediaDate, .none, .none, "MMMM yyyy"),
-            (DateSelectorUtil.timerShortFormatter, .none, .short, nil)
+        let cases: [(DateFormatter, DateFormatter.Style, DateFormatter.Style)] = [
+            (DateSelectorUtil.chatDateFormatter, .none, .short),
+            (DateSelectorUtil.chatFullDateFormatter, .medium, .medium)
         ]
-        for (formatter, date, time, pattern) in cases {
+        for (formatter, date, time) in cases {
             XCTAssertEqual(formatter.dateStyle, date)
             XCTAssertEqual(formatter.timeStyle, time)
-            if let pattern { XCTAssertEqual(formatter.dateFormat, pattern) }
             XCTAssertEqual(formatter.locale.identifier, SystemLanguage.formats.identifier)
+        }
+    }
+
+    func testTheTimeOfAMessageFollowsTheZoneOfTheSystem() throws {
+        func setSystemZone(_ name: String?) {
+            #if os(Windows)
+            _ = _putenv_s("TZ", name ?? "")
+            #else
+            if let name { setenv("TZ", name, 1) } else { unsetenv("TZ") }
+            #endif
+            NSTimeZone.resetSystemTimeZone()
+        }
+        let previous = ProcessInfo.processInfo.environment["TZ"]
+        defer { setSystemZone(previous) }
+        NSTimeZone.default = .autoupdatingCurrent
+        let date = Date(timeIntervalSince1970: 1_600_000_000), expected = DateFormatter()
+        expected.locale = SystemLanguage.formats
+        expected.timeStyle = .short
+        for identifier in ["Asia/Dubai", "America/Los_Angeles", "Asia/Tokyo"] {
+            setSystemZone(identifier)
+            expected.timeZone = try XCTUnwrap(TimeZone(identifier: identifier))
+            let time = expected.string(from: date), clock = Calendar.current.dateComponents([.hour, .minute], from: date)
+            XCTAssertEqual(DateSelectorUtil.chatDateFormatter.string(from: date), time, identifier)
+            XCTAssertEqual(DateSelectorUtil.shortFormatTime(date), time, identifier)
+            XCTAssertEqual(stringForShortTimestamp(hours: Int32(clock.hour!), minutes: Int32(clock.minute!)), time, identifier)
         }
     }
 

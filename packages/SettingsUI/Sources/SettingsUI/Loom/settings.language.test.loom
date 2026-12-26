@@ -28,6 +28,8 @@ test "language search filters localized names and restores all results on escape
     set(packs: packSections(data), query: "DEUT", searchResponding: true)
     expect(element("search").exists)
     expect(element("pack.de").exists && !element("pack.en").exists)
+    set(query: "deut ")
+    expect(element("pack.de").exists && !element("pack.en").exists)
     handle("key", args: ["escape"])
     expect(query == "")
     expect(element("pack.de").exists && element("pack.en").exists)
@@ -37,6 +39,15 @@ test "language search filters localized names and restores all results on escape
 test "an empty language result keeps the search editor available" {
     set(packs: packSections(data), query: "zz-no-match")
     expect(element("search").exists && !element("pack.de").exists && !element("pack.en").exists)
+}
+
+test "a language search says nothing was found only once the list is there" {
+    set(packs: ["official": [], "saved": []], query: "harbour")
+    expect(!element("searchEmpty").exists)
+    set(packs: packSections(data))
+    expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
+    set(query: "deut")
+    expect(!element("searchEmpty").exists)
 }
 
 test "removing Simplified Chinese keeps Traditional Chinese selected" {

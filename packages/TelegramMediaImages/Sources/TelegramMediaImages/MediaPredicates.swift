@@ -18,3 +18,17 @@ public extension Media {
         return false
     }
 }
+
+public extension TelegramMediaFile {
+    @inline(__always)
+    var hasGifMimeType: Bool {
+        let bytes = mimeType.utf8
+        guard bytes.count >= 3 else {
+            return false
+        }
+        let i2 = bytes.index(before: bytes.endIndex)
+        let i1 = bytes.index(before: i2)
+        let i0 = bytes.index(before: i1)
+        return (bytes[i0] | 0x20) == 0x67 && (bytes[i1] | 0x20) == 0x69 && (bytes[i2] | 0x20) == 0x66
+    }
+}

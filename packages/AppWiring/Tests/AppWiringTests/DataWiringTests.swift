@@ -1,5 +1,7 @@
-import AppWiring
+@testable import AppWiring
+import ChatModeTypes
 import ColorPalette
+import FeatureScreensUI
 import Foundation
 import HiddenChats
 import InputDataUI
@@ -19,8 +21,12 @@ import XCTest
 final class DataWiringTests: WiringTestCase {
     private let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
 
+    private func person(_ flags: UserInfoFlags = [], bot: Bool = false) -> TelegramUser {
+        TelegramUser(id: friend, accessHash: nil, firstName: "Anna", lastName: "Lee", username: "anna", phone: nil, photo: [], botInfo: bot ? BotUserInfo(flags: [], inlinePlaceholder: nil) : nil, restrictionInfo: nil, flags: flags, emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: bot ? 1200 : nil, verificationIconFileId: nil)
+    }
+
     private func store(_ flags: UserInfoFlags, in context: WiredAccount) throws -> LoomRecord {
-        let user = TelegramUser(id: friend, accessHash: nil, firstName: "Anna", lastName: "Lee", username: "anna", phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: flags, emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        let user = person(flags)
         var stored: PeerView?
         _ = (context.account.postbox.transaction { $0.updatePeersInternal([user], update: { _, updated in updated }) }
             |> mapToSignal { context.account.postbox.peerView(id: user.id) } |> take(1) |> deliverOnMainQueue).start(next: { stored = $0 })
@@ -111,6 +117,33 @@ final class DataWiringTests: WiringTestCase {
         LockdownMode.setRule(.never, for: .destructiveActions)
         context.hooks.confirmClearHistory(friend, call) { answers.append($0) }
         waitUntil("The history stays") { answers == [true, false] }
+    }
+
+    func testTheTimerForExistingChatsAsksWhichOnes() throws {
+        watch("share.modal")
+        let context = try account()
+        var hooks = context.hooks, picked: [[PeerId]] = []
+        hooks.connectSettingsPages(context)
+        hooks.pickAutoremoveChats(86400) { picked.append($0); return .complete() }
+        waitUntil("The window for choosing chats opens") { !OpenedScreen.opened.isEmpty }
+        let share: ShareObject = try XCTUnwrap(OpenedScreen.opened.first?.native("share"))
+        XCTAssertEqual((share as? ShareAutoDeletionPicker)?.autoDeletionTimeout, 86400)
+        XCTAssertTrue(OpenedScreen.opened.first?.account === context)
+        XCTAssertTrue(share.possibilityPerformTo(person()))
+        XCTAssertFalse(share.possibilityPerformTo(person(bot: true)))
+        XCTAssertEqual(picked, [])
+        _ = share.perform(to: [friend], threadId: nil).start()
+        XCTAssertEqual(picked, [[friend]])
+    }
+
+    func testASimilarBotHasItsNameAndItsUsers() throws {
+        let context = try account()
+        guard case let .record(bot) = context.hooks.recommendation(EnginePeer(person(bot: true)), nil) else { return XCTFail("There is no record") }
+        XCTAssertEqual(bot["id"], .string("42"))
+        XCTAssertEqual(bot["title"], .string("Anna Lee"))
+        XCTAssertEqual(bot["users"], .int(1200))
+        guard case let .record(channel) = context.hooks.recommendation(EnginePeer(person()), 7) else { return XCTFail("There is no record") }
+        XCTAssertEqual(channel["subscribers"], .int(7))
     }
 
     func testDocumentsFollowTheAppearanceOfTheApp() {

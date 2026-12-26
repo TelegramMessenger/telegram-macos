@@ -23,7 +23,7 @@ public struct MediaDecodeFiles: PlatformMediaFiles {
     public func firstFrame(path: String, maximumSize: CGSize) -> PlatformImage? {
         func side(_ length: CGFloat) -> CGFloat { length >= 1 && length < Self.largestSide ? length.rounded(.down) : Self.largestSide }
         guard let file = MediaDecodeFile(path: target(path)) else { return nil }
-        let limit = CGSize(width: side(maximumSize.width), height: side(maximumSize.height)), input = MediaDecodeFileInput(file)
+        let limit = CGSize(width: side(maximumSize.width), height: side(maximumSize.height)), input = MediaDecodeChunkInput(file)
         let first = MediaDecodeWait.value { client.firstFrame(input: input, size: file.size, identity: file.key, maximumSize: limit, completion: $0) }
         return first?.image
     }
@@ -58,20 +58,25 @@ enum MediaDecodeWait {
     static func value<Value>(_ start: (@escaping (Result<Value, MediaDecodeError>) -> Void) -> Void) -> Value? { try? result(start).get() }
 }
 
-final class MediaDecodeFileInput: MediaDecodeInputSource {
-    private let file: MediaDecodeFile
-    private let queue = DispatchQueue(label: "org.telegram.MediaDecode.editing-input", qos: .userInitiated)
+final class MediaDecodeChunkInput: MediaDecodeInputSource {
+    private let size: Int64
+    private let queue: DispatchQueue
+    private let chunk: (Int64, Int) -> Data?
 
-    init(_ file: MediaDecodeFile) { self.file = file }
+    init(size: Int64, label: String, read: @escaping (Int64, Int) -> Data?) {
+        (self.size, queue, chunk) = (size, DispatchQueue(label: label, qos: .userInitiated), read)
+    }
+
+    convenience init(_ file: MediaDecodeFile) {
+        self.init(size: file.size, label: "org.telegram.MediaDecode.editing-input") { file.readChunk(at: $0, count: $1) }
+    }
 
     func read(_ offset: Int64, count: Int32, reply: @escaping (Data?) -> Void) {
-        queue.async { [file] in
-            guard offset >= 0, offset <= file.size, count > 0, count <= MediaDecodeNeed.maximumBytes else { return reply(nil) }
-            let length = Int(min(Int64(count), file.size - offset))
+        queue.async { [size, chunk] in
+            guard offset >= 0, offset <= size, count > 0, count <= MediaDecodeNeed.maximumBytes else { return reply(nil) }
+            let length = Int(min(Int64(count), size - offset))
             guard length > 0 else { return reply(Data()) }
-            var bytes = [UInt8](repeating: 0, count: length)
-            let read = Platform.current.regularFiles.readChunk(file.handle, at: offset, count: length, into: &bytes)
-            reply(read.flatMap { (0 ... length).contains($0) ? Data(bytes.prefix($0)) : nil })
+            reply(chunk(offset, length).flatMap { $0.count <= length ? $0 : nil })
         }
     }
 }

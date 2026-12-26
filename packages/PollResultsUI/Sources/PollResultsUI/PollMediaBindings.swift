@@ -9,6 +9,7 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import TelegramMediaImages
+import ChatHistoryModel
 import ChatModeTypes
 import FoundationUtils
 import Strings
@@ -185,7 +186,7 @@ final class PollMediaBindings: LoomScreenLibrary {
         let account = context.account
         let signal = preparedPath |> mapToSignal { path -> Signal<(Media, String), NoError> in
             let container = MediaSenderContainer(path: path, isFile: isFile)
-            return PollResultsHooks.shared.generateMedia(container, account, false) |> map { media, _ in
+            return Sender.generateMedia(for: container, account: account, isSecretRelated: false) |> map { media, _ in
                 return (media, path)
             }
         } |> deliverOnMainQueue

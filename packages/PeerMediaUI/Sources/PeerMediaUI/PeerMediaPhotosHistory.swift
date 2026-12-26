@@ -9,6 +9,7 @@ import FeatureNavigation
 import TelegramMedia
 import InputDataUI
 import TelegramContext
+import TelegramEngineBackend
 import TelegramMediaImages
 import TelegramUtils
 import LoomCore
@@ -26,15 +27,22 @@ func photosTab(_ context: any AccountContextProtocol, _ interaction: any PeerMed
         guard let history else { return EmptyDisposable }
         return ActionDisposable(action: history.subscribe(update: subscriber.putNext))
     }
-    let input = PeerMediaInput(state: state, page: { [weak history] provider in
-        if provider == "history" { history?.start() }
-        else if provider == "search" { history?.searchMore() }
-        else if let direction = PeerMediaHistoryDirection(rawValue: provider) { history?.page(direction) }
-    }, fetch: nil, cancel: nil, save: { [weak history] key, quality, reply in
-        guard let message = history?.message(key) else { return reply("") }
-        PeerMediaPhotoExports.save(message, quality: quality, context: context, reply: reply)
-    })
-    guard let source = PeerMediaUIHooks.shared.sharedMedia?(context, input) else { return nil }
+    guard let appContext = context as? any LoomAppDataAccountProviding else { return nil }
+    let source = appContext.loomAppData.sharedMedia(
+        settings: appContext.mediaContentSettings.get(),
+        state: state,
+        page: { [weak history] provider in
+            if provider == "history" { history?.start() }
+            else if provider == "search" { history?.searchMore() }
+            else if let direction = PeerMediaHistoryDirection(rawValue: provider) { history?.page(direction) }
+        },
+        fetch: nil,
+        cancel: nil,
+        save: { [weak history] key, quality, reply in
+            guard let message = history?.message(key) else { return reply("") }
+            PeerMediaPhotoExports.save(message, quality: quality, context: context, reply: reply)
+        }
+    )
     let layers: LoomHostedLayerFactory = { element in
         let prefix = "peermedia:"
         guard element.style.image.hasPrefix(prefix) else { return nil }
@@ -238,7 +246,8 @@ final class PeerMediaPhotosHistory {
             if changed { self.apply(nil, loading: true, reset: true) }
             if !search.request.isEmpty {
                 let target = SearchMessagesLocation.peer(peerId: peerId, fromId: nil, tags: tags, reactions: [], threadId: threadId, minDate: nil, maxDate: nil)
-                return PeerMediaUIHooks.shared.searchMedia(context, target, search.request, searchLoadMore, 0.2)
+                let results = (context as? any LoomAppDataAccountProviding)?.loomAppData.searchMedia(peerMediaSearchMessages, location: target, query: search.request, loadMore: searchLoadMore, pageDelay: 0.2) ?? .single([])
+                return results
                     |> deliverOnMainQueue |> map { [weak self] messages in self?.apply(messages, loading: messages == nil) }
             }
             return self.location.get() |> mapToSignal { location in
@@ -426,16 +435,16 @@ final class PeerMediaPhotosHistory {
         let image = message.media.first as? TelegramMediaImage
         let dimensions = image.flatMap { largestImageRepresentation($0.representations)?.dimensions }
         let isCopyProtected = message.isCopyProtected() || message.peers[message.id.peerId]?.isCopyProtected(cachedData: cachedData) == true
-        let sensitive = message.isSensitiveContent(platform: "ios", contentSettings: context.contentSettings)
+        let item = MediaGridItem(message: message, context: context)
         let hasSpoiler = message.isMediaSpoilered
-        let obscured = hasSpoiler || sensitive
+        let obscured = item.isSpoiler
         let gif = file?.isAnimated == true && file?.isVideo == true
         let hasPreview = file != nil || dimensions != nil
         let processing = message.pendingProcessingAttribute != nil
         let saved = message.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile
         let facts = Photo(id: key, messageId: message.id.id, timestamp: message.timestamp, month: month(message.timestamp), spoiler: hasSpoiler,
             secret: message.containsSecretMedia, image: dimensions != nil, missingPreview: file?.previewRepresentations.isEmpty == true,
-            sensitive: sensitive, forward: canForwardMessage(message, chatInteraction: chatInteraction),
+            sensitive: item.isSensitive, forward: canForwardMessage(message, chatInteraction: chatInteraction),
             delete: canDeleteMessage(message, account: context.account, chatLocation: chatInteraction.chatLocation, mode: .history) && !isRichSharedMediaItem(message),
             copyProtected: isCopyProtected, processing: processing, animated: file?.isAnimated, video: file?.isVideo,
             streamable: file?.isStreamable, imageVideo: image?.video != nil,

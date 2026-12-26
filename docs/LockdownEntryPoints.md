@@ -24,7 +24,7 @@ Destructive actions and assistant retain Ask because both actually had Lockdown 
 
 ## Chat navigation
 
-`authorizeLockdownChat` classifies contacts, bots and secret-chat users. Contacts, own account and non-user destinations are exempt. Bots always use EXTENDED because the base exempted them. Existing secret-chat IDs use EXTENDED because the base helper only checked cloud-user IDs. The navigation-only `confirmLockdownChatNavigation` checks the installed open-chat hook before calling the classifier; it never supplies the authorization for creating a secret chat. Share destination pipelines perform the same open-controller check.
+`authorizeLockdownChat` classifies contacts, bots and secret-chat users. Contacts, own account and non-user destinations are exempt. Bots always use EXTENDED because the base exempted them. Existing secret-chat IDs use EXTENDED because the base helper only checked cloud-user IDs. The navigation-only `confirmLockdownChatNavigation` looks for the chat in the open pages before calling the classifier; it never supplies the authorization for creating a secret chat. Share destination pipelines perform the same open-controller check.
 
 | Class | Entry points | Boundary / source |
 | --- | --- | --- |

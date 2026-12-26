@@ -49,11 +49,11 @@ on hiddenResult(peerId, hidden, error) {
     if error == nil && !hidden {
         items = filter(items, i => i.peerId != peerId)
     } else if error != nil {
-        ui.info(l10n(error == "limit" ? "News.Settings.HideLimit" : "UnknownError"))
+        ui.info(error == "limit" ? l10n("News.Settings.HideLimit") : l10n("UnknownError"))
     }
 }
 
-ListPage(items: items, key: "peerId", query: $query, placeholder: l10n("SearchField.Search"), empty: failed ? l10n("News.Controller.LoadFailed") : l10n("News.Settings.HiddenEmpty"), emptyId: "hiddenEmpty", loading: loading, limit: 300) {
+ListPage(items: items, key: "peerId", query: $query, placeholder: l10n("SearchField.Search"), empty: failed ? l10n("News.Controller.LoadFailed") : l10n("News.Settings.HiddenEmpty"), emptyId: "hiddenEmpty", loading: loading, limit: 300, answered: !failed) {
     slot row(c) {
         let subtitle = c.status ?? (c.username != nil && c.username != "" ? "@" + c.username : "")
         HStack(spacing: 10, alignment: .center) {

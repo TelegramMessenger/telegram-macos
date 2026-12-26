@@ -50,7 +50,7 @@ public final class GroupCallSettingsInput: LoomScreenLibrary {
     }
 
     static func open(call: PresentationGroupCall, captions: CallCaptionsSession?, facts: Signal<GroupCallFacts, NoError>, window: PlatformWindow) {
-        let presentation = TelegramThemeHooks.shared.darkAppearance(), avatars = LoomPeerAvatars.make(account: call.accountContext.account)
+        let presentation = darkAppearance, avatars = LoomPeerAvatars.make(account: call.accountContext.account)
         let input = GroupCallSettingsInput(call: call, captions: captions, facts: facts, avatars: avatars)
         guard let environment = InputDataUIHooks.shared.loomEnvironment(presentation),
               let session = GroupCallScreenUIHooks.shared.settingsSession?(call.accountContext, input) else { return }
@@ -76,7 +76,7 @@ public final class GroupCallSettingsInput: LoomScreenLibrary {
         guard let args = value.asList else { return }
         switch args.first?.asString {
         case "checkPermission": permission.set(KeyboardGlobalHandler.hasPermission())
-        case "openPermissions": openSystemSettings(.inputMonitoring)
+        case "openPermissions": Platform.current.workspace.openSettings(.inputMonitoring)
         case "stopShortcut": recorder = nil
         case "recordShortcut":
             let handler = KeyboardGlobalHandler(mode: .global)
@@ -145,10 +145,19 @@ public final class GroupCallSettingsInput: LoomScreenLibrary {
     }
 }
 
+#if os(macOS)
+private let systemKeyName = "⌘"
+#elseif os(Windows)
+private let systemKeyName = "Win"
+#else
+private let systemKeyName = "Super"
+#endif
+
 private func pushToTalkKeyNames(_ value: PushToTalkValue) -> Value {
     let character = Platform.current.input.latinCharacter(forKeyCode:)
     let modifier = value.modifierFlags.max { $0.flag < $1.flag }.map { KeyNames.text(keyCode: $0.keyCode, modifiers: $0.flag, character: character) } ?? ""
     return .record([
+        "system": .string(systemKeyName),
         "modifier": .string(modifier),
         "keys": .list(value.keyCodes.map { .string(KeyNames.text(keyCode: $0, character: character)) }),
         "mouse": .list(value.otherMouse.map { .int($0) }),

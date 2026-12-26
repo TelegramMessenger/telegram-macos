@@ -492,6 +492,14 @@ test "uncached search keeps chat venues while loading and a cache hit wins immed
     expect(venueColor(["type": "other", "colorHash": -23]) == venueColor(["type": "other", "colorHash": 23]))
 }
 
+test "a place search says nothing was found only once the answer is there" {
+    scenario("nearby-expanded")
+    set(mode: "expanded", query: "harbour", venues: ["loading": true, "query": "harbour", "items": []], venueRows: [])
+    expect(!element("empty").exists)
+    set(venues: ["loading": false, "query": "harbour", "items": []])
+    expect(contains(element("empty").text, "No Results Found") && contains(element("empty").text, "\"harbour\""))
+}
+
 test "the drawn pin and the sampled coordinate stay at the center of the visible map" {
     set(height: 500, destination: "chat", mode: "normal", venues: ["loading": true, "query": "", "items": []])
     expect(element("map").frame.height == 390)

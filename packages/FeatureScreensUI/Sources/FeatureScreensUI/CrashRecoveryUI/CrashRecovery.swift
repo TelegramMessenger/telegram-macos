@@ -1,4 +1,6 @@
 import Foundation; import PlatformServices
+import LoomSignalBridge
+import LoomUI
 import InputDataUI; import FoundationUtils; import TelegramTheme
 import SwiftSignalKit
 import ColorPalette
@@ -34,13 +36,9 @@ public func runCrashRecovery(update: CrashRecoveryUpdate) -> CrashRecoveryResult
     defer { updateTheme(previousTheme) }
     guard let controller = CrashRecoveryWindowController(update: update, palette: palette) else {
         assertionFailure("recovery.window.loomb is missing from the FeatureScreensUI bundle")
-        return runFallbackRecovery()
+        return Hosts.current.confirmCritical(L.crashRecovery.resetTitle, L.crashRecovery.resetInfo, keep: L.crashRecovery.continueAnyway, destroy: L.crashRecovery.resetConfirm) ? .resetLocalData : .continueLaunch
     }
     return controller.run()
-}
-
-private func runFallbackRecovery() -> CrashRecoveryResult {
-    Hosts.current.confirmCritical(L.crashRecovery.resetTitle, L.crashRecovery.resetInfo, keep: L.crashRecovery.continueAnyway, destroy: L.crashRecovery.resetConfirm) ? .resetLocalData : .continueLaunch
 }
 
 private func systemPalette() -> ColorPalette {
@@ -49,23 +47,32 @@ private func systemPalette() -> ColorPalette {
 }
 
 private let appStoreURL = URL(string: "macappstore://apps.apple.com/app/id747648890")!
+#if os(macOS)
 private let websiteURL = URL(string: "https://macos.telegram.org")!
+#else
+private let websiteURL = URL(string: "https://desktop.telegram.org/")!
+#endif
 
-private final class CrashRecoveryWindowController {
+public final class CrashRecoveryWindowController {
+    private var completion: ((CrashRecoveryResult) -> Void)?
+    public var content: LoomView { view.loomView }
+
+    public convenience init?(in window: DialogWindow, completion: @escaping (CrashRecoveryResult) -> Void) {
+        self.init(update: .website, palette: presentation.colors, host: window)
+        self.completion = completion
+    }
+
     private let update: CrashRecoveryUpdate, window: DialogWindow, view: CrashRecoveryView
     private let disposable = MetaDisposable()
     private var state: CrashRecoveryUpdateState = .checking
     private var pendingState: CrashRecoveryUpdateState?
     private var openedExternal = false, confirmingReset = false
     private var result: CrashRecoveryResult = .continueLaunch
-    init?(update: CrashRecoveryUpdate, palette: ColorPalette) {
+    init?(update: CrashRecoveryUpdate, palette: ColorPalette, host: DialogWindow? = nil) {
         guard let view = CrashRecoveryView(palette: palette) else { return nil }
         (self.update, self.view) = (update, view)
-        window = Hosts.current.dialogWindow(view.loomView, title: L.crashRecovery.title, background: palette.background, isDark: palette.isDark)
+        window = host ?? Hosts.current.dialogWindow(view.loomView, title: L.crashRecovery.title, background: palette.background, isDark: palette.isDark)
         window.closeInterceptor = { [weak self] in self?.dismiss(); return true }
-    }
-
-    func run() -> CrashRecoveryResult {
         view.loomView.onEmit = { [weak self] event, _ in
             guard let self else { return }
             switch event {
@@ -80,9 +87,9 @@ private final class CrashRecoveryWindowController {
                 }
             case "secondary": self.finish(.continueLaunch)
             case "website": self.openExternal(websiteURL)
-            case "reset": self.confirmReset()
-            case "confirmCancel": self.cancelResetConfirmation()
-            case "confirmReset": self.resetLocalData()
+            case "reset": self.setConfirmingReset(true)
+            case "confirmCancel": self.setConfirmingReset(false)
+            case "confirmReset" where self.confirmingReset: self.finish(.resetLocalData)
             default: break
             }
         }
@@ -95,13 +102,17 @@ private final class CrashRecoveryWindowController {
         }
         window.set(.Return, nil, with: self, priority: .high) { [weak self] _ in
             guard let self else { return .invoked }
-            if self.confirmingReset { self.cancelResetConfirmation() } else if !self.openedExternal { self.view.loomView.runtime.handle("performPrimary", []) }
+            if self.confirmingReset { self.setConfirmingReset(false) } else if !self.openedExternal { self.view.loomView.runtime.handle("performPrimary", []) }
             return .invoked
         }
         window.set(.Escape, nil, with: self, priority: .high) { [weak self] _ in
             self?.dismiss()
             return .invoked
         }
+        Analytics.shared.screens.showStandalone(.appCrashRecovery, owner: self)
+    }
+
+    func run() -> CrashRecoveryResult {
         window.presentDialog(size: CGSize(width: CrashRecoveryView.width, height: view.requiredHeight))
         let quitMonitor = Platform.current.input.monitorLocal([.keyDown]) { event in
             if event.modifiers == .command, event.charactersIgnoringModifiers == "q" {
@@ -110,15 +121,20 @@ private final class CrashRecoveryWindowController {
             }
             return event
         }
-        Analytics.shared.screens.showStandalone(.appCrashRecovery, owner: self)
         Platform.current.application.runModal(for: window)
-        Analytics.shared.screens.hideStandalone(owner: self)
-        if confirmingReset { Analytics.shared.screens.hideStandalone(owner: window) }
         quitMonitor?.cancel()
-        disposable.dispose()
-        window.removeAllHandlers(for: self)
+        close()
         window.orderOut(nil)
         return result
+    }
+
+    private func close() {
+        window.closeInterceptor = nil
+        Analytics.shared.screens.hideStandalone(owner: self)
+        if confirmingReset { Analytics.shared.screens.hideStandalone(owner: window) }
+        confirmingReset = false
+        disposable.dispose()
+        window.removeAllHandlers(for: self)
     }
 
     private func enqueue(_ state: CrashRecoveryUpdateState) {
@@ -147,29 +163,25 @@ private final class CrashRecoveryWindowController {
         }
     }
 
-    private func confirmReset() {
-        guard !confirmingReset else { return }
-        confirmingReset = true
-        Analytics.shared.screens.showStandalone(.appCrashRecoveryResetConfirmation, owner: window)
-        view.setConfirming(true, animated: true)
+    private func setConfirmingReset(_ value: Bool) {
+        guard confirmingReset != value else { return }
+        confirmingReset = value
+        if value { Analytics.shared.screens.showStandalone(.appCrashRecoveryResetConfirmation, owner: window) }
+        else { Analytics.shared.screens.hideStandalone(owner: window) }
+        view.setConfirming(value, animated: true)
     }
 
-    private func cancelResetConfirmation() {
-        guard confirmingReset else { return }
-        confirmingReset = false
-        Analytics.shared.screens.hideStandalone(owner: window)
-        view.setConfirming(false, animated: true)
-    }
-
-    private func resetLocalData() {
-        guard confirmingReset else { return }
-        confirmingReset = false
-        Analytics.shared.screens.hideStandalone(owner: window)
-        finish(.resetLocalData)
-    }
     private func finish(_ result: CrashRecoveryResult) {
-        self.result = result
-        Platform.current.application.stopModal(code: nil)
+        if let completion {
+            self.completion = nil
+            close()
+            content.onEmit = nil
+            content.removeFromSuperview()
+            completion(result)
+        } else {
+            self.result = result
+            Platform.current.application.stopModal(code: nil)
+        }
     }
-    private func dismiss() { if confirmingReset { cancelResetConfirmation() } else { finish(.continueLaunch) } }
+    private func dismiss() { if confirmingReset { setConfirmingReset(false) } else { finish(.continueLaunch) } }
 }

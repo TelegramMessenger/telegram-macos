@@ -38,4 +38,56 @@ final class LoomArchiveMemoryTests: XCTestCase {
         let bytes = Data("xabc".utf8).dropFirst()
         XCTAssertEqual(LoomUpdateFormat.sha256(bytes), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
     }
+
+    func testSharedManifestListDownloadAndArchiveChecks() throws {
+        let sha = String(repeating: "A", count: 64)
+        let entry: [String: Any] = ["id": "chat.row", "sha256": sha, "size": 12, "added": true]
+        let allowed = try LoomUpdateManifest.File.parseList([entry], maxSize: 12, allowAdded: true)
+        XCTAssertEqual(allowed, [LoomUpdateManifest.File(id: "chat.row", sha256: sha.lowercased(), size: 12, added: true)])
+        let ignoredAdded = try LoomUpdateManifest.File.parseList([entry], maxSize: 12, allowAdded: false, noun: "skin")
+        XCTAssertEqual(ignoredAdded.first?.added, false)
+        XCTAssertThrowsError(try LoomUpdateManifest.File.parseList([entry, entry], maxSize: 12, noun: "skin"))
+        XCTAssertThrowsError(try LoomUpdateManifest.File.parseList([entry], maxSize: 11))
+        XCTAssertThrowsError(try LoomUpdateFormat.integer(["value": true], "value"))
+        XCTAssertThrowsError(try LoomUpdateFormat.integer(["value": false], "value"))
+        XCTAssertThrowsError(try LoomUpdateFormat.integer(["value": NSNumber(value: true)], "value"))
+        XCTAssertEqual(try LoomUpdateFormat.integer(["value": NSNumber(value: 42)], "value"), 42)
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("loom-shared-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let jsonURL = root.appendingPathComponent("nested/record.json")
+        try LoomUpdateFormat.writeJSON(["sequence": NSNumber(value: 9)], to: jsonURL, createDirectory: true)
+        let object = try LoomUpdateFormat.object(try Data(contentsOf: jsonURL), limit: 256)
+        XCTAssertEqual(try LoomUpdateFormat.integer(object, "sequence"), 9)
+
+        let fileURL = root.appendingPathComponent("payload.bin")
+        let payload = Data("hello-update".utf8)
+        try payload.write(to: fileURL)
+        XCTAssertEqual(try LoomUpdateFormat.readDownload(fileURL, size: payload.count, limit: payload.count, what: "archive"), payload)
+        XCTAssertThrowsError(try LoomUpdateFormat.readDownload(fileURL, size: payload.count + 1, limit: 64, what: "archive"))
+        XCTAssertThrowsError(try LoomUpdateFormat.readDownload(fileURL, size: payload.count, limit: payload.count - 1, what: "index"))
+
+        let key = Data(repeating: 3, count: 32)
+        let abi = String(repeating: "a", count: 64)
+        let config = try XCTUnwrap(LoomUpdateStore.Configuration(flavour: "beta", appBuild: "100", abi: abi, publicKey: key.base64EncodedString(), directory: root, bundles: nil))
+        let altRoot = root.appendingPathComponent("sources", isDirectory: true)
+        XCTAssertEqual(config.buildDirectory(in: altRoot).path, altRoot.appendingPathComponent("beta/100").path)
+        let sig = Data(repeating: 9, count: 64)
+        let verify: LoomUpdateStore.Verify = { data, s, k in data == payload && s == sig && k == key }
+        XCTAssertNoThrow(try config.verifyArchive(payload, size: payload.count, sha256: LoomUpdateFormat.sha256(payload), signature: sig, verify: verify, what: "archive"))
+        XCTAssertThrowsError(try config.verifyArchive(payload, size: payload.count + 1, sha256: LoomUpdateFormat.sha256(payload), signature: sig, verify: verify, what: "sources", plural: true))
+        XCTAssertThrowsError(try config.verifyArchive(payload, size: payload.count, sha256: String(repeating: "0", count: 64), signature: sig, verify: verify, what: "archive"))
+        XCTAssertThrowsError(try config.verifyArchive(payload, size: payload.count, sha256: LoomUpdateFormat.sha256(payload), signature: Data(repeating: 1, count: 64), verify: verify, what: "archive"))
+        XCTAssertEqual(try config.loadSignedArchive(at: fileURL, signature: sig, verify: verify, what: "kept sources'"), payload)
+        XCTAssertThrowsError(try config.loadSignedArchive(at: fileURL, signature: Data(repeating: 1, count: 64), verify: verify, what: "kept sources'"))
+        XCTAssertNoThrow(try config.verifyTarget(flavour: "beta", appBuild: "100", abi: abi, revision: 5, expectedRevision: 5, what: "update"))
+        XCTAssertThrowsError(try config.verifyTarget(flavour: "stable", appBuild: "100", abi: abi, revision: 5, expectedRevision: 5, what: "sources", plural: true))
+        XCTAssertThrowsError(try config.verifyTarget(flavour: "beta", appBuild: "100", abi: String(repeating: "b", count: 64), revision: 5, expectedRevision: 5, what: "update"))
+        XCTAssertThrowsError(try config.verifyTarget(flavour: "beta", appBuild: "100", abi: abi, revision: 4, expectedRevision: 5, what: "update"))
+
+        let matched = LoomUpdateIndex.Build(flavour: "beta", appBuild: "100", abi: abi, update: nil)
+        let wrongABI = LoomUpdateIndex.Build(flavour: "beta", appBuild: "100", abi: String(repeating: "b", count: 64), update: nil)
+        XCTAssertEqual(LoomUpdateIndex(sequence: 1, builds: [matched]).matchingBuild(for: config)?.appBuild, "100")
+        XCTAssertNil(LoomUpdateIndex(sequence: 1, builds: [wrongABI]).matchingBuild(for: config))
+    }
 }

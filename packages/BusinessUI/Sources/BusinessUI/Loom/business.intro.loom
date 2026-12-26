@@ -20,6 +20,7 @@ state message = ""
 state sticker = ""
 state saved = nil
 state canSave = false
+state unsaved = false from ui.unsaved(canSave)
 
 func titleLimit() = configTitleLimit ?? 32
 func messageLimit() = configMessageLimit ?? 70

@@ -20,6 +20,8 @@ import TelegramUtils
 public extension AppHooks {
     static var history: ChatHistoryUIHooks {
         var hooks = ChatHistoryUIHooks()
+        hooks.pushReactionPeerInfo = { pushProfile($0, $1, reaction: $2, origin: $3) }
+        hooks.pushEditPeerInfo = { pushProfile($0, $1, editing: true) }
         hooks.generateSyntaxThemeParams = generateSyntaxThemeParams(_:bubbled:isIncoming:)
         hooks.codeSyntax = { text, range, language, message, isIncoming, bubbled, isDark, textColor, fontSize, codeSyntaxData, loadCodeSyntax in
             let length = (text as NSString).length

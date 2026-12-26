@@ -21,13 +21,13 @@ enum AIFloatingPanelResize {
     }
 
     static func size(in bounds: NSRect, margin: CGFloat) -> NSSize {
-        let stored = (UserDefaults.standard.array(forKey: sizeKey) as? [Double]).flatMap { $0.count == 2 ? Value.list($0.map(Value.double)) : nil }
+        let stored = (UserDefaults.settings.array(forKey: sizeKey) as? [Double]).flatMap { $0.count == 2 ? Value.list($0.map(Value.double)) : nil }
         let size = layout.evaluate("fit", [stored ?? .null, rect(bounds), .double(margin)])
         return NSSize(width: size.dimension("width"), height: size.dimension("height"))
     }
 
     static func store(_ size: NSSize) {
-        UserDefaults.standard.set([Double(size.width), Double(size.height)], forKey: sizeKey)
+        UserDefaults.settings.set([Double(size.width), Double(size.height)], forKey: sizeKey)
     }
 
     static func cursor(_ name: Value?) -> PlatformCursorShape? {

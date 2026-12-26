@@ -5,6 +5,7 @@ requires account
 
 import dictator
 import ui
+import sizes from "telegram:sizes"
 
 state installer = nil from dictator.status()
 
@@ -86,7 +87,7 @@ InfoSheet(bottom: 19, ready: installer != nil, blocks: [
         ["kind": "dictator", "id": "install", "title": label(installer.managesApp ? "InstallDictator" : "DownloadDictator"), "value": taskText(installer.task), "color": "accent", "enabled": !busy()]]]],
     ["kind": "section", "gap": sectionGap, "hidden": installer.app == nil, "section": ["footer": noticeFooter(), "plain": true, "footerColor": noticeColor(), "rows": [
         ["kind": "action", "id": "open", "title": label("OpenDictator")],
-        ["kind": "dictator", "id": "update", "title": l10n("Dictator.Controller.UpdateTo", releaseTitle(installer.notice)), "value": installer.notice.sizeText ?? "", "color": "accent", "hidden": installer.notice.kind != "available" || busy()],
+        ["kind": "dictator", "id": "update", "title": l10n("Dictator.Controller.UpdateTo", releaseTitle(installer.notice)), "value": installer.notice.length == nil ? "" : sizes.regional(installer.notice.length), "color": "accent", "hidden": installer.notice.kind != "available" || busy()],
         ["kind": "dictator", "id": "check", "title": label("CheckForUpdates"), "value": busy() ? taskText(installer.task) : checkText(installer.notice), "enabled": !busy()]]]],
     ["kind": "section", "gap": sectionGap, "hidden": installer.app == nil, "section": ["header": label("OnThisMac"), "footer": installer.managesApp ? nil : label("RemoveInfo"), "bold": false, "rows": [
         ["kind": "path", "id": "app", "title": label("App"), "value": displayPath(installer.app.path, installer.homePath)],

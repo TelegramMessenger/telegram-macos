@@ -26,19 +26,6 @@ public final class VideoMediaResourceAdjustments: PostboxCoding, ValueEquatable 
     }
 }
 
-struct VideoLibraryMediaResourceId {
-    let localIdentifier: String
-    let adjustmentsDigest: MemoryBuffer?
-    
-    var uniqueId: String {
-        if let adjustmentsDigest = self.adjustmentsDigest {
-            return "vi-\(self.localIdentifier.replacingOccurrences(of: "/", with: "_"))-\(adjustmentsDigest.description)"
-        } else {
-            return "vi-\(self.localIdentifier.replacingOccurrences(of: "/", with: "_"))"
-        }
-    }
-}
-
 final class VideoLibraryMediaResource: TelegramMediaResource {
     func isEqual(to: MediaResource) -> Bool {
         return to.id == self.id
@@ -70,20 +57,14 @@ final class VideoLibraryMediaResource: TelegramMediaResource {
     }
     
     var id: MediaResourceId {
-        return .init(VideoLibraryMediaResourceId(localIdentifier: self.localIdentifier, adjustmentsDigest: self.adjustments?.digest).uniqueId)
+        let base = "vi-\(localIdentifier.replacingOccurrences(of: "/", with: "_"))"
+        if let digest = adjustments?.digest {
+            return .init("\(base)-\(digest.description)")
+        }
+        return .init(base)
     }
 
 }
-
-struct LocalFileGifMediaResourceId {
-    let randomId: Int64
-    
-    var uniqueId: String {
-        return "lgif-\(self.randomId)"
-    }
-}
-
-
 
 public final class LocalFileGifMediaResource: TelegramMediaResource {
     public func isEqual(to: MediaResource) -> Bool {
@@ -113,17 +94,9 @@ public final class LocalFileGifMediaResource: TelegramMediaResource {
     }
     
     public var id: MediaResourceId {
-        return .init(LocalFileGifMediaResourceId(randomId: self.randomId).uniqueId)
+        return .init("lgif-\(randomId)")
     }
     
-}
-
-struct LocalFileVideoMediaResourceId {
-    let randomId: Int64
-    
-    var uniqueId: String {
-        return "lmov-\(self.randomId)"
-    }
 }
 
 public final class LocalFileVideoMediaResource: TelegramMediaResource {
@@ -162,17 +135,9 @@ public final class LocalFileVideoMediaResource: TelegramMediaResource {
     }
     
     public var id: MediaResourceId {
-        return .init(LocalFileVideoMediaResourceId(randomId: self.randomId).uniqueId)
+        return .init("lmov-\(randomId)")
     }
     
-}
-
-struct LottieSoundMediaResourceId {
-    let randomId: Int64
-    
-    var uniqueId: String {
-        return "lottie-sound-\(self.randomId)"
-    }
 }
 
 public final class LottieSoundMediaResource: TelegramMediaResource {
@@ -197,20 +162,12 @@ public final class LottieSoundMediaResource: TelegramMediaResource {
     }
     
     public var id: MediaResourceId {
-        return .init(LottieSoundMediaResourceId(randomId: self.randomId).uniqueId)
+        return .init("lottie-sound-\(randomId)")
     }
     
 }
 
 
-
-struct LocalFileArchiveMediaResourceId {
-    let randomId: Int64
-    
-    var uniqueId: String {
-        return "larchive-\(self.randomId)"
-    }
-}
 
 public final class LocalFileArchiveMediaResource: TelegramMediaResource {
     public func isEqual(to: MediaResource) -> Bool {
@@ -243,25 +200,9 @@ public final class LocalFileArchiveMediaResource: TelegramMediaResource {
     }
     
     public var id: MediaResourceId {
-        return .init(LocalFileArchiveMediaResourceId(randomId: self.randomId).uniqueId)
+        return .init("larchive-\(randomId)")
     }
 
-}
-
-
-struct ExternalMusicAlbumArtResourceId {
-    let title: String
-    let performer: String
-    let isThumbnail: Bool
-    
-    var uniqueId: String {
-        let id = "ext-album-art-\(isThumbnail ? "thump" : "full")-\(self.title.replacingOccurrences(of: "/", with: "_"))-\(self.performer.replacingOccurrences(of: "/", with: "_"))"
-        #if os(Windows)
-        return PlatformDownloadName.windowsComponent(id) ?? id
-        #else
-        return id
-        #endif
-    }
 }
 
 
@@ -296,35 +237,16 @@ public class ExternalMusicAlbumArtResource: TelegramMediaResource {
     }
     
     public var id: MediaResourceId {
-        return .init(ExternalMusicAlbumArtResourceId(title: self.title, performer: self.performer, isThumbnail: self.isThumbnail).uniqueId)
+        let id = "ext-album-art-\(isThumbnail ? "thump" : "full")-\(title.replacingOccurrences(of: "/", with: "_"))-\(performer.replacingOccurrences(of: "/", with: "_"))"
+        #if os(Windows)
+        return .init(PlatformDownloadName.windowsComponent(id) ?? id)
+        #else
+        return .init(id)
+        #endif
     }
 
 }
 
-
-struct LocalBundleResourceId {
-    let name: String
-    let ext: String
-    let colorHex: String?
-    let resize: Bool
-
-    init(name: String, ext: String, colorHex: String? = nil, resize: Bool = true) {
-        self.name = name
-        self.ext = ext
-        self.colorHex = colorHex
-        self.resize = resize
-    }
-
-    var uniqueId: String {
-        if let colorHex = self.colorHex {
-            return "local-bundle-\(self.name)-\(self.ext)-\(colorHex)-\(self.resize ? 1 : 0)"
-        }
-        if !self.resize {
-            return "local-bundle-\(self.name)-\(self.ext)-nr"
-        }
-        return "local-bundle-\(self.name)-\(self.ext)"
-    }
-}
 
 public class LocalBundleResource: TelegramMediaResource {
     
@@ -367,7 +289,11 @@ public class LocalBundleResource: TelegramMediaResource {
     }
     
     public var id: MediaResourceId {
-        return .init(LocalBundleResourceId(name: self.name, ext: self.ext, colorHex: self.color?.hexString, resize: self.resize).uniqueId)
+        let base = "local-bundle-\(name)-\(ext)"
+        if let color {
+            return .init("\(base)-\(color.hexString)-\(resize ? 1 : 0)")
+        }
+        return .init(resize ? base : "\(base)-nr")
     }
     
     public func isEqual(to: MediaResource) -> Bool {
@@ -380,14 +306,6 @@ public class LocalBundleResource: TelegramMediaResource {
 }
 
 
-struct ForumTopicIconResourceId {
-    let title: String
-    let bgColors: [PlatformColor]
-    let strokeColors: [PlatformColor]
-    var uniqueId: String {
-        return "forum-topic-icon-\(self.title)-\(self.bgColors.map { $0.hexString })-\(self.strokeColors.map { $0.hexString })"
-    }
-}
 public class ForumTopicIconResource: TelegramMediaResource {
     
     
@@ -426,7 +344,7 @@ public class ForumTopicIconResource: TelegramMediaResource {
     }
     
     public var id: MediaResourceId {
-        return .init(ForumTopicIconResourceId(title: title, bgColors: bgColors, strokeColors: self.strokeColors).uniqueId)
+        return .init("forum-topic-icon-\(title)-\(bgColors.map { $0.hexString })-\(strokeColors.map { $0.hexString })")
     }
     
     public func isEqual(to: MediaResource) -> Bool {

@@ -62,7 +62,7 @@ public struct WindowsRegistrationQuery: Equatable, Sendable {
         clientDataJSON = clientData.json
         hashAlgorithm = "SHA-256"
         userID = request.userID
-        let name = WindowsSearchIndex.sanitizeText(request.userName, maxUTF8Bytes: Self.maximumUserName)
+        let name = WindowsText.sanitize(request.userName, maxUTF8Bytes: Self.maximumUserName)
         userName = name.isEmpty ? clientData.relyingParty : name
         self.algorithms = algorithms
         requiresResidentKey = true
@@ -131,7 +131,8 @@ public final class WindowsPasskeys: PlatformPasskeys {
     private let host: WindowsPasskeyHost
     private let onMain: (@escaping () -> Void) -> Void
     private let lock = NSLock()
-    private var last: WindowsPasskeyTurn?
+    private let prompts = PlatformPromptQueue()
+    private var cancelLast: () -> Void = {}
 
     public init(host: WindowsPasskeyHost, onMain: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
         self.host = host
@@ -161,17 +162,13 @@ public final class WindowsPasskeys: PlatformPasskeys {
         return PlatformBlockObservation { registration.cancel() }
     }
 
-    private func begin(_ request: WindowsPasskeyTurn) {
-        let previous: WindowsPasskeyTurn? = lock.withLock {
-            defer { last = request }
-            return last
+    private func begin<Answer>(_ request: WindowsPasskeyRequest<Answer>) {
+        let cancelPrevious = lock.withLock {
+            defer { cancelLast = request.cancel }
+            return cancelLast
         }
-        if let previous = previous {
-            previous.whenClosed { request.start() }
-            previous.cancel()
-        } else {
-            request.start()
-        }
+        prompts.add(request.start)
+        cancelPrevious()
     }
 
     private static func assertion(_ answer: WindowsAssertion, _ query: WindowsAssertionQuery) -> PlatformPasskeyAssertion? {
@@ -190,87 +187,31 @@ public final class WindowsPasskeys: PlatformPasskeys {
     }
 }
 
-private protocol WindowsPasskeyTurn: AnyObject {
-    func whenClosed(_ handler: @escaping () -> Void)
-    func start()
-    func cancel()
-}
-
-private final class WindowsPasskeyRequest<Answer>: WindowsPasskeyTurn {
+private final class WindowsPasskeyRequest<Answer> {
     private let cancelled: Answer
     private let onMain: (@escaping () -> Void) -> Void
     private let ask: (PlatformWindow, @escaping (Answer) -> Void) -> PlatformObservation
-    private let lock = NSLock()
+    private let prompt: PlatformPromptTurn<Answer>
     private weak var window: PlatformWindow?
-    private var completion: ((Answer) -> Void)?
-    private var isStarted = false
-    private var isClosed = false
-    private var prompt: PlatformObservation?
-    private var closedHandlers: [() -> Void] = []
 
     init(window: PlatformWindow, cancelled: Answer, onMain: @escaping (@escaping () -> Void) -> Void, completion: @escaping (Answer) -> Void,
          ask: @escaping (PlatformWindow, @escaping (Answer) -> Void) -> PlatformObservation) {
-        self.window = window
-        self.cancelled = cancelled
-        self.onMain = onMain
-        self.completion = completion
-        self.ask = ask
+        (self.window, self.cancelled, self.onMain, self.ask) = (window, cancelled, onMain, ask)
+        prompt = PlatformPromptTurn(deliver: onMain, completion: completion)
     }
 
-    func whenClosed(_ handler: @escaping () -> Void) {
-        let runsNow: Bool = lock.withLock {
-            if !isClosed { closedHandlers.append(handler) }
-            return isClosed
-        }
-        if runsNow { handler() }
-    }
-
-    func start() {
+    func start(_ turn: PlatformObservation) {
         onMain { [self] in
-            guard let window = window else { return end(cancelled) }
-            let asks: Bool = lock.withLock {
-                guard !isStarted, completion != nil else { return false }
-                isStarted = true
-                return true
-            }
-            guard asks else { return close() }
-            keep(ask(window) { [self] in end($0) })
+            guard let window else { return end(cancelled, turn) }
+            guard prompt.begin(turn) else { return }
+            prompt.keep(ask(window) { [self] in end($0, turn) })
         }
     }
 
-    func cancel() {
-        finish(cancelled)
-    }
+    func cancel() { prompt.finish(cancelled) }
 
-    private func end(_ answer: Answer) {
-        finish(answer)
-        close()
-    }
-
-    private func finish(_ answer: Answer) {
-        lock.lock()
-        let completion = self.completion, prompt = self.prompt
-        self.completion = nil
-        self.prompt = nil
-        lock.unlock()
-        prompt?.cancel()
-        if let completion = completion { onMain { completion(answer) } }
-    }
-
-    private func close() {
-        let handlers: [() -> Void] = lock.withLock {
-            defer { closedHandlers = [] }
-            isClosed = true
-            return closedHandlers
-        }
-        handlers.forEach { $0() }
-    }
-
-    private func keep(_ observation: PlatformObservation) {
-        let isOpen: Bool = lock.withLock {
-            if completion != nil { prompt = observation }
-            return completion != nil
-        }
-        if !isOpen { observation.cancel() }
+    private func end(_ answer: Answer, _ turn: PlatformObservation) {
+        prompt.finish(answer)
+        turn.cancel()
     }
 }

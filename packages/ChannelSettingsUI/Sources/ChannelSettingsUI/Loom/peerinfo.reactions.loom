@@ -7,6 +7,7 @@ meta done = "Modal.Save"
 meta doneState = "saveState"
 meta widthState = "width"
 
+import shared from "./channel.shared.loom"
 import account
 import peers
 import stickers
@@ -41,21 +42,15 @@ func commitPayload(commit) = commit.chat == "none" ? ["allowed": "empty"]
     : (commit.chat == "all" ? ["allowed": "all"]
        : ["allowed": map(commit.keys, key => reactionRecord(key))])
 
-func selectedKeys(rows) {
-    return draft != nil ? draft.selected
-        : (catalog != nil && chatChoice() == "all" ? reactionKeys(rows)
-           : map(allowed.ids ?? [], id => selectionKey(id)))
-}
+func selectedKeys(rows) = draft != nil ? draft.selected
+    : (catalog != nil && chatChoice() == "all" ? reactionKeys(rows)
+       : map(allowed.ids ?? [], id => selectionKey(id)))
 
-func commitChoice(chat, selected, enabledCount) {
-    return mode == "group" ? (chat == "some" || chat == "none" ? chat : "all")
-        : (count(selected) == 0 ? "none" : (count(selected) == enabledCount ? "all" : "some"))
-}
+func commitChoice(chat, selected, enabledCount) = mode == "group" ? (chat == "some" || chat == "none" ? chat : "all")
+    : (count(selected) == 0 ? "none" : (count(selected) == enabledCount ? "all" : "some"))
 
-func makeDraft(chat, selected, enabledCount) {
-    return ["chat": chat, "selected": selected,
-             "commit": ["chat": commitChoice(chat, selected, enabledCount), "keys": selected]]
-}
+func makeDraft(chat, selected, enabledCount) = ["chat": chat, "selected": selected,
+    "commit": ["chat": commitChoice(chat, selected, enabledCount), "keys": selected]]
 
 func chooseChat(chat) {
     let rows = enabledReactions()
@@ -65,6 +60,7 @@ func chooseChat(chat) {
 }
 
 func saveBar() = ["hidden": mode != "group", "enabled": !saving && catalog != nil, "loading": saving]
+func setSaving(active) { saving = active; saveState = saveBar() }
 
 on appear() {
     if limited != nil { allowed = ["chat": "some", "ids": limited] }
@@ -79,14 +75,12 @@ on barButton(id) {
         if draft == nil {
             navigate.back()
         } else {
-            saving = true
-            saveState = saveBar()
+            setSaving(true)
             try {
                 await peers.setReactions(peer, commitPayload(draft.commit))
                 navigate.back()
             } catch _ {
-                saving = false
-                saveState = saveBar()
+                setSaving(false)
                 ui.info(l10n("UnknownError"))
             }
         }
@@ -188,7 +182,7 @@ component GroupReactionPicker(selected) {
 }
 
 component ReactionTitle(reaction) {
-    Picture(name: "reaction:" + reaction.id).frame(width: 30, height: 22).padding(top: 2, trailing: 10)
+    Picture(name: "reaction:" + reaction.id).padding(top: 2, trailing: 10).frame(width: 30, height: 22)
     RowTitle(text: reaction.title)
 }
 
@@ -222,13 +216,7 @@ SettingsPage(sections: [
             if mode == "group" {
                 Card {
                     if !hasPicker || count(selected) > 0 { GroupReactionPicker(selected: selected) }
-                    if hasPicker {
-                        Row(id: "add", enabled: !saving) {
-                            RowTitle(text: l10n("ChannelReactions.Add")).id("add-title")
-                            Spacer()
-                            RowNext()
-                        }.pixelCenter()
-                    }
+                    if hasPicker { shared.ReactionAddRow(enabled: !saving) }
                 }
             } else {
                 Card {

@@ -3,7 +3,7 @@ import TelegramCore
 import TelegramTheme
 import Postbox
 import TelegramContext
-import FeatureNavigation
+import HiddenChats
 import ChatHistoryModel
 import PeerInfoRules
 import TelegramLinks
@@ -11,7 +11,7 @@ import TelegramLinks
 typealias PeerMediaTabAvailability = PeerMediaTabEntry<PeerMediaCollectionMode>
 
 func peerMediaAvailableTabs(sources: PeerInfoMediaSources, context: any AccountContextProtocol, peerId: PeerId, threadInfo: ThreadInfo?, owner: PeerMediaOwner, hasLoom: Bool, hasCommonGroupsPage: Bool, storyListContext: StoryListContext, archiveStoryListContext: StoryListContext?, tagsList: [PeerMediaCollectionMode]) -> Signal<[PeerMediaTabAvailability], NoError> {
-    let opensWithoutHistory = FeatureHiddenChatsHooks.context(for: context.account).current.opensWithoutHistory(peerId)
+    let opensWithoutHistory = HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId)
     let plan = owner.queryPlan(hasLoom: hasLoom, hasCommonGroupsPage: hasCommonGroupsPage, opensWithoutHistory: opensWithoutHistory)
     func absent(_ mode: PeerMediaCollectionMode) -> Signal<PeerMediaTabAvailability, NoError> {
         .single((mode, false, true))

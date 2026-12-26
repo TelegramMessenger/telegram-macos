@@ -1,4 +1,6 @@
+import DocumentXPC
 import FilePreviewRules
+import InstantPageRendering
 import InputDataUI
 import LockdownDialogs
 import LockdownMode
@@ -21,7 +23,7 @@ public final class QuickLookPreview {
     private var context: (any AccountContextProtocol)!
     private var media:Media!
     private let disposable:MetaDisposable = MetaDisposable()
-    private var documentRequest: (() -> Void)?
+    private var documentRequest: DocumentCancellation?
     private var documentGeneration = UUID()
     private var generatedPreview: URL?
     
@@ -42,7 +44,7 @@ public final class QuickLookPreview {
             } else {
                 QuickLookPreview.refuseInLockdown(context: context, file: file)
             }
-        } else if let file = media as? TelegramMediaFile, needsPreviewWarning(file), GalleryHooks.shared.documentPreviewFormat((file.fileName ?? "").pathWithSingleSlashes.pathExtension, file.mimeType) == nil {
+        } else if let file = media as? TelegramMediaFile, needsPreviewWarning(file), DocumentFilePreview.format(extension: (file.fileName ?? "").pathWithSingleSlashes.pathExtension, mimeType: file.mimeType) == nil {
             LoomAppUI.ask(L.chat.fileQuickLookMalf, for: context.window) { [weak self] answer in
                 guard answer.ok else { return }
                 self?.present(context: context, with: media, stableId: stableId, delegate)
@@ -110,11 +112,11 @@ public final class QuickLookPreview {
             return
         }
         let ext = path.nsstring.pathExtension
-        if let format = GalleryHooks.shared.documentPreviewFormat(ext, (self.media as? TelegramMediaFile)?.mimeType) {
+        if let format = DocumentFilePreview.format(extension: ext, mimeType: (self.media as? TelegramMediaFile)?.mimeType) {
             resetDocumentPreview()
             let generation = documentGeneration
             let unavailable = L.unscoped.unknownError
-            documentRequest = GalleryHooks.shared.prepareDocumentPreview(URL(fileURLWithPath: path), format) { [weak self] document in
+            documentRequest = DocumentFilePreview.prepareDocument(at: URL(fileURLWithPath: path), formatHint: format, pdf: DocumentPreviewRenderer.pdf) { [weak self] document in
                 let preview = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(document?.ext ?? "txt")
                 guard (try? (document?.data ?? Data(unavailable.utf8)).write(to: preview, options: .atomic)) != nil else { return }
                 DispatchQueue.main.async { [weak self] in
@@ -202,7 +204,7 @@ public final class QuickLookPreview {
     }
 
     deinit {
-        documentRequest?()
+        documentRequest?.cancel()
         if let generatedPreview { try? FileManager.default.removeItem(at: generatedPreview) }
         disposable.dispose()
         previewLease.swap(nil)?.release()
@@ -224,7 +226,7 @@ public final class QuickLookPreview {
 
     private func resetDocumentPreview() {
         documentGeneration = UUID()
-        documentRequest?()
+        documentRequest?.cancel()
         documentRequest = nil
         if let generatedPreview { try? FileManager.default.removeItem(at: generatedPreview) }
         generatedPreview = nil

@@ -91,7 +91,10 @@ enum L {
         static var unsupportedMessageTitle: String { Localization.translate(key: "Chat.Unsupported.MessageTitle", hash: 0x0dbaef7392f4dbea) }
         static var unsupportedUpdate: String { Localization.translate(key: "Chat.Unsupported.Update", hash: 0x12b5c985e0d3a88f) }
         static func videoProccessingMessageTime(_ p1: String) -> String { Localization.translate(key: "Chat.VideoProccessing.MessageTime", hash: 0x84168f3ca7b6ca16, [p1]) }
-        static var voiceTransribeError: String { Localization.translate(key: "Chat.Voice.Transribe.Error", hash: 0x8e9676d5a2f58301) }
+    }
+
+    enum chatExport {
+        static var menuTitle: String { Localization.translate(key: "ChatExport.MenuTitle", hash: 0x58cf351eb677733e) }
     }
 
     enum chatHTML {
@@ -130,10 +133,6 @@ enum L {
 
     enum emojiPack {
         static var moreEmoji: String { Localization.translate(key: "EmojiPack.MoreEmoji", hash: 0x46b3b4fe3099310e) }
-    }
-
-    enum error {
-        static var anError: String { Localization.translate(key: "Error.AnError", hash: 0x02baddfb944750ae) }
     }
 
     enum factCheck {

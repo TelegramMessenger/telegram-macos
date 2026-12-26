@@ -57,16 +57,19 @@ test "both reset confirmations start the account reset" {
     expectCall("auth.performAccountReset", args: [], count: 2)
 }
 
-test "passkeyErrorText maps every verification error name identically to legacy fallback" {
-    expect(passkeyErrorText("limitExceeded") != passkeyErrorText("unknown"))
-    expect(passkeyErrorText("invalidCode") != passkeyErrorText("unknown"))
-    expect(passkeyErrorText("codeExpired") != passkeyErrorText("unknown"))
-    expect(passkeyErrorText("invalidEmailToken") == passkeyErrorText("unknown"))
-    expect(passkeyErrorText("generic") == passkeyErrorText("unknown"))
-    expect(passkeyErrorText("invalidEmailAddress") == passkeyErrorText("unknown"))
-    expect(passkeyErrorText("") == passkeyErrorText("unknown"))
-    expect(passkeyErrorText(nil) == passkeyErrorText("unknown"))
-    expect(passkeyErrorText("خطأ") == passkeyErrorText("unknown"))
+test "a refused passkey or account reset says what the server said" {
+    set(data: ["ready": true, "stage": "phoneEntry", "prompt": ["id": 1, "kind": "refused", "value": "limitExceeded"]])
+    handle("change", args: ["data"])
+    expectCall("ui.info", args: ["Attempts exceeded, please try again later."], count: 1)
+    set(data: ["ready": true, "stage": "phoneEntry", "prompt": ["id": 2, "kind": "refused", "value": "codeExpired"]])
+    handle("change", args: ["data"])
+    expectCall("ui.info", args: ["Code expired, please start over."], count: 1)
+    set(data: ["ready": true, "stage": "phoneEntry", "prompt": ["id": 3, "kind": "refused", "value": "invalidCode"]])
+    handle("change", args: ["data"])
+    expectCall("ui.info", args: ["Invalid code. Please try again."], count: 1)
+    set(data: ["ready": true, "stage": "phoneEntry", "prompt": ["id": 4, "kind": "refused", "value": "generic"]])
+    handle("change", args: ["data"])
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
 
 test "a language that fails to download gives the button back with the error" {
@@ -141,4 +144,51 @@ test "update banner follows app.update, ages for desktop builds and dismisses on
     handle("change", args: ["update"])
     expect(!element("install-update").exists)
     expect(state("updateVisible") == false)
+}
+
+test "short QR host clears language and update controls without moving other sign-in steps" {
+    scenario("shortQr")
+    set(data: ["stage": "displayToken", "languageTitle": "", "languageCode": "", "currentLanguage": "en"])
+    expect(element("step-token").frame.height == 360)
+    expect(element("step-token").frame.y == 0)
+
+    set(data: ["stage": "displayToken", "languageTitle": "Continue in English", "languageCode": "en", "currentLanguage": "de"])
+    expect(element("step-token").frame.y == 40)
+    expect(element("step-token").frame.height == 280)
+    expect(element("step-token").frame.y + element("step-token").frame.height <= element("language").frame.y)
+
+    set(update: ["status": "ready", "critical": false, "store": false])
+    handle("change", args: ["update"])
+    expect(element("step-token").frame.y + element("step-token").frame.height <= element("install-update").frame.y)
+
+    set(data: ["stage": "displayToken", "languageTitle": "", "languageCode": "", "currentLanguage": "en"])
+    expect(element("step-token").frame.height == 280)
+    expect(element("step-token").frame.y + element("step-token").frame.height <= element("install-update").frame.y)
+
+    set(data: ["stage": "phoneEntry", "languageTitle": "Continue in English", "languageCode": "en", "currentLanguage": "de"])
+    expect(element("step-phone").frame.y == 0)
+    expect(element("step-phone").frame.height == 360)
+
+    set(data: ["stage": "displayToken", "languageTitle": "", "languageCode": "", "currentLanguage": "en"])
+    set(update: ["status": "uptodate", "critical": false, "store": false])
+    handle("change", args: ["update"])
+    expect(element("step-token").frame.y == 0)
+    expect(element("step-token").frame.height == 360)
+}
+
+test "a tall QR host stays centered when a footer appears or disappears" {
+    set(data: ["stage": "displayToken", "languageTitle": "", "languageCode": "", "currentLanguage": "en"])
+    expect(element("step-token").frame.y == 0)
+    expect(element("step-token").frame.height == 600)
+
+    set(update: ["status": "ready", "critical": false, "store": false])
+    handle("change", args: ["update"])
+    expect(element("step-token").frame.y == 40)
+    expect(element("step-token").frame.height == 520)
+    expect(element("step-token").frame.y + element("step-token").frame.height <= element("install-update").frame.y)
+
+    set(update: ["status": "uptodate", "critical": false, "store": false])
+    handle("change", args: ["update"])
+    expect(element("step-token").frame.y == 0)
+    expect(element("step-token").frame.height == 600)
 }

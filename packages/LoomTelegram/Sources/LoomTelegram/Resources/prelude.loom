@@ -474,7 +474,7 @@ component InfoPillButton(p: InfoPill) {
         ModalWideButton(title: p.title, color: p.color ?? "accentText", loading: p.loading == true).glass(radius: 999, tint: p.tint).onTap { emit("button", p.id) }.id(p.id)
     }
 }
-component ListPage(items, query, match = [], key = "id", placeholder = "", empty = "", emptyId = "empty", loading = false, limit = 200, separators = false, header = "", footer = "", top = sectionGap, ready = true) {
+component ListPage(items, query, match = [], key = "id", placeholder = "", empty = "", emptyId = "empty", loading = false, limit = 200, separators = false, header = "", footer = "", top = sectionGap, ready = true, answered = true) {
     let needle = lower(trim(str(query)))
     let shown = count(match) == 0 || needle == "" ? items : filter(items, it => any(match, f => contains(lower(str(it[f] ?? "")), needle)))
     Screen {
@@ -482,7 +482,11 @@ component ListPage(items, query, match = [], key = "id", placeholder = "", empty
             Spacer().frame(height: top)
             Card { SearchRow(text: query, id: "search", placeholder: placeholder) }
             SectionGap()
-            ListSection(items: shown, key: key, empty: empty, emptyId: emptyId, loading: loading, limit: limit, separators: separators, header: header, footer: footer) { slot row(x) { slot row(x) { ListRow(item: x) } } slot footer(x) { slot footer(x) { } } }
+            if needle != "" && count(shown) == 0 && !loading && answered {
+                SearchEmpty(query: query).id("searchEmpty")
+            } else {
+                ListSection(items: shown, key: key, empty: empty, emptyId: emptyId, loading: loading, limit: limit, separators: separators, header: header, footer: footer) { slot row(x) { slot row(x) { ListRow(item: x) } } slot footer(x) { slot footer(x) { } } }
+            }
             content
         }
     }
@@ -1052,7 +1056,7 @@ component ThemeStrip(themes, selected) {
                 slot card(t) { ThemeCard(id: t.id, title: t.title, image: t.image, selected: t.id == selected, loading: t.loading == true, platform: t.platform == true, isNew: t.isNew == true) }
             }
             Spacer().frame(width: 10)
-        }.accessibility(l10n("VoiceOver.Common.Theme"), role: "group")
+        }.accessibility(l10n("VoiceOver.Common.Theme"), role: "groupWithChildren")
     }.padding(v: 12).fillWidth()
 }
 component ColorStrip(colors, selected, hex, add = true, id = "colors", transparent = false, band = "surface", line = "separator", ring = "surface", field = "card", fieldLine = "separator") {
@@ -1102,11 +1106,11 @@ component Slideshow(page, count, dir = "fade", width, height, on = "white", off 
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) { ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).contentTransition(dir) }.frame(width: width, height: height).clip()
         HStack(spacing: 0) {
-            Rect().background("clear").frame(width: width / 2, height: height - tapTop).onTap { emit("prev", id, page) }
-            Rect().background("clear").frame(width: width - width / 2, height: height - tapTop).onTap { emit("next", id, page) }
+            Rect().background("clear").frame(width: width / 2, height: height - tapTop).onTap { emit("prev", id, page) }.accessibility(role: "none")
+            Rect().background("clear").frame(width: width - width / 2, height: height - tapTop).onTap { emit("next", id, page) }.accessibility(role: "none")
         }.offset(y: tapTop)
         PageDots(count: count, page: page, width: width, height: height, on: on, off: off, id: id)
-    }.frame(width: width, height: height).onSwipe { if direction > 0 { emit("next", id, page) } else { emit("prev", id, page) } }.accessibility(count > 1 ? l10n("VoiceOver.Common.PageOf", page + 1, count) : "", role: "group").accessibilityAction(count > 1 ? [l10n("VoiceOver.Common.Previous"), l10n("VoiceOver.Common.Next")] : []) { if action == 0 { emit("prev", id, page) } else { emit("next", id, page) } }
+    }.frame(width: width, height: height).onSwipe { if direction > 0 { emit("next", id, page) } else { emit("prev", id, page) } }.accessibility(count > 1 ? l10n("VoiceOver.Common.PageOf", page + 1, count) : "", role: "groupWithChildren").accessibilityAction(count > 1 ? [l10n("VoiceOver.Common.Previous"), l10n("VoiceOver.Common.Next")] : []) { if action == 0 { emit("prev", id, page) } else { emit("next", id, page) } }
 }
 component DatePicker(title, width = 124, height = 30, glass = true, label = "") {
     if glass { DatePickerLabel(title: title, width: width, height: height, label: label).glass(radius: 16) } else { DatePickerLabel(title: title, width: width, height: height, label: label) }
@@ -1121,7 +1125,7 @@ component PageDots(count, page, width, height, on = "white", off = "#ffffff80", 
     let start = count <= 7 ? 0 : max(0, min(page - 3, count - 7))
     ZStack(alignment: .topLeading) {
         for i in range(max(0, start - 3), min(count, start + n + 3)) key i {
-            Svg("<svg viewBox='0 0 6 6' width='6' height='6'><circle cx='3' cy='3' r='3' fill='currentColor'/></svg>").color(i == page ? on : off).rasterize(true).hardEdges().frame(width: 6, height: 6).padding((15 - 6) / 2).frame(width: 15, height: 15).offset(x: (i - start) * 12).opacity(i >= start && i < start + n ? 1 : 0).animation(duration: 0.2, curve: "easeInOut", appear: "pixelSteps").onTap { emit("page", id, i) }.accessibility(l10n("VoiceOver.Common.PageOf", i + 1, count), role: i >= start && i < start + n ? "button" : "none", value: i == page ? "1" : "0")
+            Svg("<svg viewBox='0 0 6 6' width='6' height='6'><circle cx='3' cy='3' r='3' fill='currentColor'/></svg>").color(i == page ? on : off).rasterize(true).hardEdges().padding((15 - 6) / 2).frame(width: 15, height: 15).offset(x: (i - start) * 12).opacity(i >= start && i < start + n ? 1 : 0).animation(duration: 0.2, curve: "easeInOut", appear: "pixelSteps").onTap { emit("page", id, i) }.accessibility(l10n("VoiceOver.Common.PageOf", i + 1, count), role: i >= start && i < start + n ? "button" : "none", value: i == page ? "1" : "0")
         }
     }.frame(width: n * 12 + 15, height: 15).clip().offset(x: (width - (n * 12 + 15) + 12) / 2, y: height - 23)
 }
@@ -1279,7 +1283,7 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
         if badgeSpace {
             ZStack(alignment: .trailing) {
                 Rect().frame(width: 40, height: 1)
-                if badge != "" { MenuBadge(text: badge) }
+                if badge != "" { Counter(text: badge) }
             }
         }
     }
@@ -1394,7 +1398,7 @@ component MenuToneRow(variants = [], pick = -1, label = "") {
             }.frame(width: 30, height: 30).pressColor("grayForeground").pressOpacity(1).cornerRadius(5).onTap { emit("menuRow", pick, "tone", v.modifier) }.accessibility(v.title, role: "button")
         }
         Spacer()
-    }.spacing(0).padding(leading: 8, trailing: 2, top: 1).frame(height: 30).fillWidth().accessibility(label, role: "group")
+    }.spacing(0).padding(leading: 8, trailing: 2, top: 1).frame(height: 30).fillWidth().accessibility(label, role: "groupWithChildren")
 }
 component MenuMediaRow(media, label = "") {
     VStack(spacing: 0) {
@@ -1413,7 +1417,7 @@ component MenuStripRow(tiles = [], pick = -1, label = "") {
             }.frame(width: (t.size ?? 26) + 8, height: (t.size ?? 26) + 8).hoverColor("grayIcon@0.15").pressColor("grayIcon@0.15").pressScale(1.08).pressOpacity(1).cornerRadius(7, curve: "continuous").onTap { emit("menuRow", pick, "strip", t.id) }.accessibility(t.label ?? "", role: "button").id("menu.strip." + str(t.id))
         }
         Spacer()
-    }.spacing(2).padding(leading: 6, trailing: 6, top: 1, bottom: 1).fillWidth().accessibility(label, role: "group")
+    }.spacing(2).padding(leading: 6, trailing: 6, top: 1, bottom: 1).fillWidth().accessibility(label, role: "groupWithChildren")
 }
 component MenuReserve(reserve) {
     ZStack(alignment: .leading) {
@@ -1434,11 +1438,6 @@ component MenuAvatars(images, color = "grayIcon@0.14") {
                 .offset(x: (total - 1 - i) * 16, y: 0)
         }
     }.frame(width: total > 0 ? total * 17 + 1 : 0, height: 18).accessibility(role: "none")
-}
-component MenuBadge(text) {
-    HStack(spacing: 0) {
-        Text(text).font(size: 11, weight: "semibold").color("accentText").lineLimit(1)
-    }.justify(.center).pixelCenter("round").padding(leading: 4, trailing: 4).frame(minWidth: 20, height: 20).background("accent").cornerRadius(10, curve: "drawn")
 }
 component MenuPeerRow(title, avatar, status = "", ring = false, lock = false, enabled = true, selected = false, pick = -1, lockImage = "") {
     VStack(spacing: 0) {
@@ -1686,7 +1685,7 @@ component ModalButtons(accept, cancel = "", layout = "single", cancelStyle = "gl
             ModalEventCatcher(height: height, eventless: eventless)
             HStack(spacing: 8) {
                 if !hidden {
-                    if glass { ModalWideButton(title: accept, color: "accentText", height: 40, enabled: enabled, action: "done", loading: loading, image: image, imageInset: imageInset).glass(radius: 999, tint: destructive ? .red : .accent, interactive: true).shadow(color: "black", radius: shadow ? 8 : 0, x: 0, y: -3, opacity: shadow ? 0.28 : 0, path: false) } else { ModalWideButton(title: accept, color: "accentText", height: 40, enabled: enabled, background: destructive ? "red" : "", action: "done", loading: loading, image: image, imageInset: imageInset, shadow: shadow) }
+                    if glass { ModalWideButton(title: accept, color: acceptInk(destructive), height: 40, enabled: enabled, action: "done", loading: loading, image: image, imageInset: imageInset).glass(radius: 999, tint: destructive ? .red : .accent, interactive: true).shadow(color: "black", radius: shadow ? 8 : 0, x: 0, y: -3, opacity: shadow ? 0.28 : 0, path: false) } else { ModalWideButton(title: accept, color: acceptInk(destructive), height: 40, enabled: enabled, background: destructive ? "red" : "", action: "done", loading: loading, image: image, imageInset: imageInset, shadow: shadow) }
                 } else {
                     Spacer()
                 }
@@ -1701,7 +1700,7 @@ component ModalButtons(accept, cancel = "", layout = "single", cancelStyle = "gl
             ModalEventCatcher(height: height, eventless: eventless)
             HStack(spacing: 10) {
                 if cancelStyle == "filled" { ModalWideButton(title: cancel, color: "text", height: 40, background: "text@0.1", highlight: "text@0.16", action: "cancel") } else if glass { ModalWideButton(title: cancel, color: "text", height: 40, action: "cancel").glass(radius: 999, appearance: "chrome", interactive: true) } else { ModalWideButton(title: cancel, color: "text", height: 40, action: "cancel") }
-                if glass { ModalWideButton(title: accept, color: "accentText", height: 40, enabled: enabled, action: "done", loading: loading).glass(radius: 999, tint: destructive ? .red : .accent, interactive: true).shadow(color: "black", radius: shadow ? 8 : 0, x: 0, y: -3, opacity: shadow ? 0.28 : 0, path: false).opacity(hidden ? 0 : 1) } else { ModalWideButton(title: accept, color: "accentText", height: 40, enabled: enabled, background: destructive ? "red" : "", action: "done", loading: loading, shadow: shadow).opacity(hidden ? 0 : 1) }
+                if glass { ModalWideButton(title: accept, color: acceptInk(destructive), height: 40, enabled: enabled, action: "done", loading: loading).glass(radius: 999, tint: destructive ? .red : .accent, interactive: true).shadow(color: "black", radius: shadow ? 8 : 0, x: 0, y: -3, opacity: shadow ? 0.28 : 0, path: false).opacity(hidden ? 0 : 1) } else { ModalWideButton(title: accept, color: acceptInk(destructive), height: 40, enabled: enabled, background: destructive ? "red" : "", action: "done", loading: loading, shadow: shadow).opacity(hidden ? 0 : 1) }
             }.padding(h: pageInset).frame(height: height).fillWidth()
         }.frame(height: height).fillWidth()
     } else if cancel != "" {
@@ -1711,13 +1710,13 @@ component ModalButtons(accept, cancel = "", layout = "single", cancelStyle = "gl
                 if cancelLeft { TextButton(title: cancel, size: 13, weight: "medium", color: "accent", height: height - 10, scale: 1.03).onTap { emit("cancel") } }
                 Spacer()
                 if !cancelLeft { TextButton(title: cancel, size: 13, weight: "medium", color: "accent", height: height - 10, scale: 1.03).onTap { emit("cancel") } }
-                if !hidden { TextButton(title: accept, size: 13, weight: "medium", color: "accent", background: destructive ? "red" : "", height: height - 10, scale: 1.03, enabled: enabled && !loading).onTap { emit("done") } }
+                if !hidden { TextButton(title: accept, size: 13, weight: "medium", color: plainInk(destructive), background: destructive ? "red" : "", height: height - 10, scale: 1.03, enabled: enabled && !loading).onTap { emit("done") } }
             }.padding(leading: cancelLeft ? 20 : 0, trailing: 30).frame(height: height).fillWidth()
         }.frame(height: height).fillWidth()
     } else {
         ZStack(alignment: .topLeading) {
             ModalEventCatcher(height: height, eventless: eventless)
-            if !hidden { ModalWideButton(title: accept, color: "accent", height: height, enabled: enabled, background: destructive ? "red" : "", action: "done", loading: loading, capsule: false) }
+            if !hidden { ModalWideButton(title: accept, color: plainInk(destructive), height: height, enabled: enabled, background: destructive ? "red" : "", action: "done", loading: loading, capsule: false) }
         }.frame(height: height).fillWidth()
     }
 }
@@ -1786,10 +1785,10 @@ component GiftCard(g, width, height, catalog = false, selected = false, showsTog
             Rect().border(g.premiumBorder, 1).cornerRadius(16, curve: "continuous").frame(width: width - 2, height: height - 2).offsetX(1).offsetY(1)
         }
         if g.ribbon != nil {
-            if g.ribbon.outline { ZStack { Image("theme:GiftRibbon").tint(.background).frame(width: 66, height: 66).contentMode("stretch") }.frame(width: 66, height: 66).padding(leading: width - 66).offsetX(6.5).offsetY(-4) }
+            if g.ribbon.outline { ZStack { Image("theme:GiftRibbon").tint(.background).frame(width: 66, height: 66).contentMode("stretch") }.padding(leading: width - 66).frame(width: 66, height: 66).offsetX(6.5).offsetY(-4) }
             ZStack(alignment: .topLeading) {
                 GiftRibbon(text: g.ribbon.text, colors: g.ribbon.colors, glass: g.ribbon.glass, textColor: g.ribbon.textColor, direction: g.ribbon.direction).id("gift.ribbon." + g.key)
-            }.frame(width: 58, height: 58).padding(leading: width - 58).offsetX(2).offsetY(-2)
+            }.padding(leading: width - 58).frame(width: 58, height: 58).offsetX(2).offsetY(-2)
         }
         if g.avatar != "" { Avatar(image: g.avatar, size: 20).offsetX(4).offsetY(4) }
         if g.invisible {
@@ -1956,7 +1955,7 @@ component WalletDetailsTable(table, receipt = false, label = "", intro = ["phase
             }.fillWidth()
             Rect().fill(.clear).border(line, 1).cornerRadius(20, curve: "continuous").fillWidth().fillHeight()
         }.font(size: 13).cornerRadius(20, curve: "path").clip().fillWidth()
-            .accessibility(label, value: spoken ?? t.spoken, role: "group")
+            .accessibility(label, value: spoken ?? t.spoken, role: "groupWithChildren")
     }.padding(h: pageInset).id(id)
 }
 component TrimTimeline(t, id = "timeline", label = l10n("VoiceOver.Media.TrimmedRange")) {
@@ -2369,10 +2368,8 @@ component RichLabel(spans, role = "primary", tone = "", links = false, loading =
     let resolved = map(spans, s => s.role == nil && s.tone == nil ? s : ["text": s.text, "size": richSpanStyles[s.role ?? ""]?.size, "weight": richSpanStyles[s.role ?? ""]?.weight, "color": labelToneInks[s.tone ?? ""], "link": s.link, "emoji": s.emoji])
     if links {
         Text(spans: resolved).font(style.font).fontWeight(style.weight).color(labelToneInks[tone] ?? style.ink).onLink { emit("link", url) }.accessibility(role: "staticText")
-    } else if loading {
-        Text(spans: resolved).font(style.font).fontWeight(style.weight).color(labelToneInks[tone] ?? style.ink).mask("shimmer").accessibility(role: "staticText")
     } else {
-        Text(spans: resolved).font(style.font).fontWeight(style.weight).color(labelToneInks[tone] ?? style.ink).accessibility(role: "staticText")
+        Text(spans: resolved).font(style.font).fontWeight(style.weight).color(labelToneInks[tone] ?? style.ink).mask(loading ? "shimmer" : nil).accessibility(role: "staticText")
     }
 }
 component Icon(name, role = "original", size = nil) {
@@ -2522,11 +2519,7 @@ component AvatarBadgeAI(ring) {
     }.frame(width: 18, height: 18).background(ring).cornerRadius(9)
 }
 component PressRow(kind = "highlight") {
-    if pressRowMasks[kind] == true {
-        ZStack { content }.pressColor(pressRowInks[kind] ?? "highlight").mask("row")
-    } else {
-        ZStack { content }.pressColor(pressRowInks[kind] ?? "highlight")
-    }
+    ZStack { content }.pressColor(pressRowInks[kind] ?? "highlight").mask(pressRowMasks[kind] == true ? "row" : nil)
 }
 component FieldFrame(counter = "", over = false) {
     ZStack(alignment: .bottomTrailing) {
@@ -2582,12 +2575,6 @@ component ListIcon(name) { Image(name).mask("thumb") }
 component ColorFill(color, shape = "rectangle") {
     ZStack { content }.background(color).cornerRadius(surfaceShapeRadii[shape] ?? 0)
 }
-component ColorChoice(color, selected) {
-    ZStack {
-        Rect().fill(.clear).border(color, 2).cornerRadius(17.5).frame(width: 35, height: 35)
-        Circle().fill(color).frame(width: 35, height: 35).scale(selected ? 0.8 : 1).animation(duration: 0.2, curve: "easeOut")
-    }
-}
 component ColorTag(spans, color) {
     HStack(spacing: 0) {
         Text(spans: spans).font(size: 11, weight: .bold).color(color).lineLimit(1)
@@ -2613,16 +2600,36 @@ component TitleBadge(text, kind = "new", selected = false) {
         Text(text).font(size: 11, weight: "bold", design: "rounded").color(selected ? "listSelectionBadgeText" : "accentText").lineLimit(1)
     }.justify(.center).pixelCenter("round").padding(h: 3, v: 2).background(selected ? "listSelectionBadge" : "accent").cornerRadius(5).accessibility(role: "none")
 }
-component Counter(text, kind = "accent", muted = false) {
-    if kind == "unread" || kind == "pending" {
-        let side = kind == "pending" ? 22 : 20
+let unreadBadgeFills = ["unread": "chatBadge", "muted": "chatBadgeMuted", "selected": "chatBadgeSelected", "accent": "accent"]
+component UnreadCount(text, state = "unread", smooth = false, ink = "", variant = "row") {
+    if variant == "avatar" {
         HStack(spacing: 0) {
-            Text(text).font(size: kind == "pending" ? 12 : 11, weight: .medium).color(kind == "pending" ? "badgeOnAccent" : "card").lineLimit(1).padding(h: 4).offsetY(-0.5)
-        }.justify(.center).pixelCenter("round").frame(minWidth: side, height: side).cornerRadius(side / 2)
-            .glass(radius: side / 2, tint: kind == "pending" ? "accent" : (muted ? "chatBadgeMuted" : "chatBadge"), tintAlpha: 0.96, appearance: "dark", border: true, shadow: false, interactive: false, look: "baked").accessibility(role: "none")
+            Text(text).font(size: 11, weight: .medium).color(state == "selected" ? "chatBadgeSelectedText" : "card").lineLimit(1).padding(h: 5).offsetY(-0.5)
+        }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: 20).cornerRadius(10).border("background", 2)
+            .glass(radius: 10, tint: unreadBadgeFills[state] ?? "chatBadge", tintAlpha: 0.96, appearance: "dark", border: true, shadow: false, interactive: false, look: "baked").accessibility(role: "none")
+    } else if variant == "dense" {
+        HStack(spacing: 0) {
+            Text(text).font(size: 12, weight: .semibold).color(state == "selected" ? "chatBadgeSelectedText" : "accentText")
+                .lineLimit(1).padding(h: 6).offsetY(-0.5).counter()
+        }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: 20).background(unreadBadgeFills[state] ?? "chatBadge").cornerRadius(10)
+    } else {
+        HStack(spacing: 0) {
+            Text(text).font(size: 11, weight: .medium).smoothFonts(smooth).color(ink != "" ? ink : (state == "selected" ? "chatBadgeSelectedText" : "card")).lineLimit(1).padding(h: 5).offsetY(-0.5)
+        }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: 20).cornerRadius(10)
+            .glass(radius: 10, tint: unreadBadgeFills[state] ?? "chatBadge", tintAlpha: 0.96, appearance: "dark", border: true, shadow: false, interactive: false, look: "baked").accessibility(role: "none")
+    }
+}
+component Counter(text, kind = "accent", muted = false) {
+    if kind == "unread" {
+        UnreadCount(variant: .row, text: text, state: muted ? "muted" : "unread")
+    } else if kind == "pending" {
+        HStack(spacing: 0) {
+            Text(text).font(size: 12, weight: .medium).color("accentText").lineLimit(1).padding(h: 4).offsetY(-0.5)
+        }.justify(.center).pixelCenter("round").frame(minWidth: 22, height: 22).cornerRadius(11)
+            .glass(radius: 11, tint: "accent", tintAlpha: 0.96, appearance: "dark", border: true, shadow: false, interactive: false, look: "baked").accessibility(role: "none")
     } else if kind == "prominent" {
         HStack(spacing: 0) {
-            Text(text).font(size: 12, weight: .medium).color(.badgeOnAccent).lineLimit(1).padding(h: 4)
+            Text(text).font(size: 12, weight: .medium).color(.accentText).lineLimit(1).padding(h: 4)
         }.justify(.center).pixelCenter().frame(minWidth: 22, height: 22).background(.accent).cornerRadius(11, curve: "drawn")
     } else {
         HStack(spacing: 0) {
@@ -2656,14 +2663,24 @@ component PageDot(selected) {
 component MeterSegment(on, kind = "standard") {
     Rect().background(on ? "accent" : (kind == "progress" ? "progressTrack" : "track")).cornerRadius(2, curve: "drawn")
 }
+component InputLevel(value, kind = "standard") {
+    let level = floor(min(1, max(0, value)) * 36)
+    let active = floor(level * 20 / 36)
+    HStack(spacing: 0) {
+        Label(text: l10n("CallSettings.InputLevel"), role: .row).padding(top: 1); Spacer()
+        HStack(spacing: 4) {
+            for i in range(20) key i {
+                MeterSegment(on: i < active, kind: kind)
+                    .frame(width: 4, height: 12).id("input-level-\(i)")
+            }
+        }.padding(v: 4, trailing: 4).accessibility(role: "none")
+    }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().accessibility(l10n("CallSettings.InputLevel"), role: "staticText", value: "\(round(level * 100 / 36))%")
+}
 component CodeText(text) {
     Text(text).font(size: 14, weight: "medium").monospaced().color(.accent)
 }
 component EmbeddedScreenSlot(source, id, height = nil) {
     Media(source).frame(height: height).fillWidth().id(id)
-}
-component SecretCodeHost(source) {
-    Media(source).font(size: 18, weight: "medium").monospaced().kerning(1.5)
 }
 component TintedLabel(text, font = "body", ink = "text", weight = "regular", smooth = false) {
     Text(text).font(font).fontWeight(weight).color(ink).smoothFonts(smooth)
@@ -2897,6 +2914,9 @@ component ModalChromeHeader(header, height, titleOpacity) {
         }.pixelCenter("round").frame(height: height).fillWidth()
     }.frame(height: height).fillWidth().id("modal.header")
 }
+func acceptInk(destructive) = destructive == true ? "redText" : "accentText"
+func plainInk(destructive) = destructive == true ? "redText" : "accent"
+
 component ModalChromeFooter(f, width, cancel = "") {
     ZStack(alignment: .topLeading) {
         Rect().frame(height: f.height).fillWidth().background(f.flowsBehind ? "clear" : (f.layout == "single" ? "listBackground" : "background")).onTap {}.accessibility(role: "none")
@@ -2904,9 +2924,9 @@ component ModalChromeFooter(f, width, cancel = "") {
             HStack(spacing: 8) {
                 if !f.hidden {
                     if f.destructive {
-                        ModalChromeWideButton(f: f, color: "accentText", height: 40, background: "", capsule: true).glass(radius: 999, tint: .red, interactive: true).shadow(color: "black", radius: f.shadow ? 8 : 0, x: 0, y: -3, opacity: f.shadow ? 0.28 : 0, path: false)
+                        ModalChromeWideButton(f: f, color: acceptInk(f.destructive), height: 40, background: "", capsule: true).glass(radius: 999, tint: .red, interactive: true).shadow(color: "black", radius: f.shadow ? 8 : 0, x: 0, y: -3, opacity: f.shadow ? 0.28 : 0, path: false)
                     } else {
-                        ModalChromeWideButton(f: f, color: "accentText", height: 40, background: "", capsule: true).glass(radius: 999, tint: .accent, interactive: true).shadow(color: "black", radius: f.shadow ? 8 : 0, x: 0, y: -3, opacity: f.shadow ? 0.28 : 0, path: false)
+                        ModalChromeWideButton(f: f, color: acceptInk(f.destructive), height: 40, background: "", capsule: true).glass(radius: 999, tint: .accent, interactive: true).shadow(color: "black", radius: f.shadow ? 8 : 0, x: 0, y: -3, opacity: f.shadow ? 0.28 : 0, path: false)
                     }
                 } else {
                     Spacer()
@@ -2929,9 +2949,9 @@ component ModalChromeFooter(f, width, cancel = "") {
                     ModalChromeCancelWide(f: f, background: "", highlight: "").glass(radius: 999, appearance: f.glass, interactive: true)
                 }
                 if f.destructive {
-                    ModalChromeWideButton(f: f, color: "accentText", height: 40, background: "", capsule: true).glass(radius: 999, tint: .red, interactive: true).opacity(f.hidden ? 0 : 1)
+                    ModalChromeWideButton(f: f, color: acceptInk(f.destructive), height: 40, background: "", capsule: true).glass(radius: 999, tint: .red, interactive: true).opacity(f.hidden ? 0 : 1)
                 } else {
-                    ModalChromeWideButton(f: f, color: "accentText", height: 40, background: "", capsule: true).glass(radius: 999, tint: .accent, interactive: true).opacity(f.hidden ? 0 : 1)
+                    ModalChromeWideButton(f: f, color: acceptInk(f.destructive), height: 40, background: "", capsule: true).glass(radius: 999, tint: .accent, interactive: true).opacity(f.hidden ? 0 : 1)
                 }
             }.pixelCenter("round").padding(h: 20).frame(height: f.height).fillWidth()
         } else if f.cancel != "" {
@@ -2942,7 +2962,7 @@ component ModalChromeFooter(f, width, cancel = "") {
                 if !f.hidden { ModalChromePlainAccept(f: f) }
             }.pixelCenter("round").padding(leading: f.cancelLeft ? 20 : 0, trailing: 30).frame(height: f.height).fillWidth()
         } else if !f.hidden {
-            ModalChromeWideButton(f: f, color: "accent", height: f.height, background: f.destructive ? "red" : "", capsule: false)
+            ModalChromeWideButton(f: f, color: plainInk(f.destructive), height: f.height, background: f.destructive ? "red" : "", capsule: false)
         }
         if f.border && !f.flowsBehind { Rect().background("border").frame(height: 1).fillWidth().accessibility(role: "none") }
     }.frame(height: f.height).fillWidth().id("modal.footer")
@@ -3489,12 +3509,12 @@ component ActionButton(title = "", width = 0, height = 0, inset = 0, labelWidth 
         TextButton(title: title, weight: "medium", color: ink, height: 36, padH: 20, scale: 1.03)
             .glass(radius: 999, tint: variant == "glassFilled" ? "accent" : nil, interactive: true)
     } else if variant == "video" || variant == "videoPrimary" {
-        TextButton(title: title, size: 13, color: "#ffffff", background: variant == "videoPrimary" ? "accent" : "secondary", highlight: variant == "videoPrimary" ? "accentHighlight" : "secondary@0.8", radius: 5, width: 80, height: 20, scale: 1)
+        TextButton(title: title, size: 13, color: variant == "videoPrimary" ? "accentText" : "#ffffff", background: variant == "videoPrimary" ? "accent" : "secondary", highlight: variant == "videoPrimary" ? "accentHighlight" : "secondary@0.8", radius: 5, width: 80, height: 20, scale: 1)
             .shadow(color: "#000000", radius: 5, x: 0, y: 2, opacity: 0.2)
     } else if variant == "sheet" || variant == "sheetPrimary" {
         Button {
             HStack {
-                Text(title).font(size: 13, weight: "medium").color(enabled ? "white" : "#ffffff80").lineLimit(1).textAlign(.center)
+                Text(title).font(size: 13, weight: "medium").color(variant == "sheetPrimary" ? "accentText" : "white").opacity(enabled ? 1 : 0.5).lineLimit(1).textAlign(.center)
             }.fillWidth().pixelCenter("round")
         }.frame(width: 100, height: 30).glass(radius: 15, tint: variant == "sheetPrimary" ? "accent" : nil, interactive: true)
     } else if variant == "dialog" {
@@ -3750,7 +3770,7 @@ component EmptyState(text = "", header = "", icon = "icon.emptySearch", loading 
     } else {
         VStack(spacing: 0) {
             if loading {
-                Spinner().frame(width: 36, height: 36).padding(leading: 1, top: 1)
+                Spinner().padding(leading: 1, top: 1).frame(width: 36, height: 36)
             } else {
                 if text == "" {
                     Image(icon).padding(leading: 1, top: 1)
@@ -3762,6 +3782,21 @@ component EmptyState(text = "", header = "", icon = "icon.emptySearch", loading 
             }
         }.fillWidth().fillHeight()
     }
+}
+component SearchEmptyWords(query = "") {
+    let typed = trim(query ?? "")
+    VStack(spacing: 8, alignment: .center) {
+        Label(text: l10n("RequestJoin.List.SearchEmpty.Header"), role: .heading).textAlign(.center).lineLimit(2)
+        if typed != "" {
+            Label(text: l10n("RequestJoin.List.SearchEmpty", count(typed) > 80 ? substring(typed, 0, 80) + "…" : typed), role: .secondary).textAlign(.center).lineLimit(4)
+        }
+    }.padding(h: 24, top: 8).fillWidth()
+}
+component SearchEmpty(query = "") {
+    VStack(spacing: 8, alignment: .center) {
+        Image("icon.emptySearch").accessibility(role: "none")
+        SearchEmptyWords(query: query)
+    }.padding(v: 12).fillWidth().fillHeight()
 }
 component BusyIndicator(tone = "", ink = "text", size = 28, variant = "standard") {
     if variant == "tinted" {
@@ -4038,16 +4073,17 @@ component MediaDuration(text, live = false, smooth = false, kind = "tile", varia
         .margin(leading: variant == "grid" ? 5 : 0, top: variant == "grid" ? 5 : 0)
 }
 
-func storyRingModel(count, unseen, size, active, close, live, rounded, palette, lineWidth, seenWidth, spacing, loading, upload) {
+func storyRingModel(count, unseen, size, active, close, live, rounded, colors, lineWidth, seenWidth, spacing, loading, upload) {
     let pi = 3.141592653589793
     let total = max(0, floor(count ?? 0))
     let fresh = max(0, min(floor(unseen ?? 0), total))
     let lit = active ?? fresh > 0
     let gap = 3 * clamp(spacing ?? 1, 0, 1)
     let line = max(0, lit ? lineWidth ?? 2 : seenWidth ?? 1)
-    let basic = palette.colors ?? ["#34C76F", "#3DA1FD"]
-    let shown = live ? palette.live ?? ["#FF3777", "#FF2D55"] : close ? palette.close ?? ["#7CD636", "#26B470"] : basic
-    let dim = palette.seen ?? [color(light: "#D8D8E1", dark: "secondary@0.5")]
+    let basic = colors ?? ["storyUnreadStart", "storyUnreadEnd"]
+    let shown = live ? ["storyLiveStart", "storyLiveEnd"] : close ? colors ?? ["storyCloseStart", "storyCloseEnd"] : basic
+    let dim = ["storyRead"]
+    let face = live || lit ? shown : dim
     let radius = (size - line) / 2
     let c = size / 2
     let piece = radius > 0 ? (2 * pi * radius - gap * total) / max(1, total) : 0
@@ -4064,9 +4100,9 @@ func storyRingModel(count, unseen, size, active, close, live, rounded, palette, 
     let outline = segmented ? "" : rounded
         ? "M\(inset + corner) \(inset)H\(size - inset - corner)A\(corner) \(corner) 0 0 1 \(size - inset) \(inset + corner)V\(size - inset - corner)A\(corner) \(corner) 0 0 1 \(size - inset - corner) \(size - inset)H\(inset + corner)A\(corner) \(corner) 0 0 1 \(inset) \(size - inset - corner)V\(inset + corner)A\(corner) \(corner) 0 0 1 \(inset + corner) \(inset)Z"
         : "M\(c) \(inset)A\(radius) \(radius) 0 1 1 \(c) \(size - inset)A\(radius) \(radius) 0 1 1 \(c) \(inset)Z"
-    let whole = !segmented ? (live || lit ? shown : dim) : seenArcs != "" ? dim : shown
+    let whole = !segmented ? face : seenArcs != "" ? dim : shown
     let progressing = loading || upload != nil
-    let progressColors = !progressing ? [] : upload != nil ? basic : palette.loading ?? (lit ? (close ? ["#7CD636", "#26B470"] : ["#34C76F", "#3DA1FD"]) : dim)
+    let progressColors = !progressing ? [] : upload != nil ? basic : face
     let pr = (size - (lineWidth ?? 2)) / 2
     return [
         "line": line, "dim": dim, "shown": shown, "whole": whole, "seen": seenArcs, "fresh": freshArcs,
@@ -4079,9 +4115,9 @@ func storyRingModel(count, unseen, size, active, close, live, rounded, palette, 
     ]
 }
 
-component StoryRing(count, unseen, size = 40, active = nil, close = false, live = false, rounded = false, colors = nil, closeColors = nil, liveColors = nil, seen = nil,
-                    lineWidth = 2, seenWidth = 1, spacing = 1, loading = false, loadingColors = nil, upload = nil) {
-    let r = storyRingModel(count, unseen, size, active, close, live, rounded, ["colors": colors, "close": closeColors, "live": liveColors, "seen": seen, "loading": loadingColors], lineWidth, seenWidth, spacing, loading, upload)
+component StoryRing(count, unseen, size = 40, active = nil, close = false, live = false, rounded = false, colors = nil,
+                    lineWidth = 2, seenWidth = 1, spacing = 1, loading = false, upload = nil) {
+    let r = storyRingModel(count, unseen, size, active, close, live, rounded, colors, lineWidth, seenWidth, spacing, loading, upload)
     ZStack(alignment: .topLeading) {
         if upload != nil {
             Rect().gradient(colors: r.progressColors, angle: 90).frame(width: size, height: size)
@@ -4090,28 +4126,34 @@ component StoryRing(count, unseen, size = 40, active = nil, close = false, live 
                         .frame(width: size, height: size).animation(duration: 0.3, curve: "easeInOut")
                         .keyframes(rotation: [0, 360], duration: 2, repeat: true, curve: "linear")
                 }
-        } else if loading {
-            Rect().gradient(colors: r.progressColors, angle: 90).frame(width: size, height: size)
-                .mask {
-                    ZStack(alignment: .topLeading) {
-                        Path(r.circle).contentMode("original").border("#FFFFFFFF", r.progressLine).lineCap("round").stroke(start: 0, end: 0.0333)
-                            .frame(width: size, height: size)
-                            .keyframes(strokeStart: [0, 0.0333, 0.0333, 0], times: [0, 0.45, 0.55, 1], duration: 2.5, repeat: true, curve: "linear")
-                    }.frame(width: size, height: size).replicate(count: 30, rotation: 12, delay: 0.025).keyframes(rotation: [0, 360], duration: 4, repeat: true, curve: "linear")
-                }
-        } else if r.pair {
-            if r.flatDim { Path(r.seen).contentMode("original").border(r.dim[0], r.line).lineCap("round").frame(width: size, height: size) }
-            else { Rect().gradient(colors: r.dim, angle: 90).frame(width: size, height: size).mask(path: r.seen, stroke: r.line, cap: "round") }
-            if r.flatShown { Path(r.fresh).contentMode("original").border(r.shown[0], r.line).lineCap("round").frame(width: size, height: size) }
-            else { Rect().gradient(colors: r.shown, angle: 90).frame(width: size, height: size).mask(path: r.fresh, stroke: r.line, cap: "round") }
-            if r.overlap {
-                if r.flatShown { Path(r.seen).contentMode("original").border(r.shown[0], r.line).lineCap("round").frame(width: size, height: size).opacity(1 - spacing) }
-                else { Rect().gradient(colors: r.shown, angle: 90).frame(width: size, height: size).mask(path: r.seen, stroke: r.line, cap: "round").opacity(1 - spacing) }
-            }
-        } else if r.flatWhole {
-            Path(r.single).contentMode("original").border(r.whole[0], r.line).lineCap("round").frame(width: size, height: size)
         } else {
-            Rect().gradient(colors: r.whole, angle: 90).frame(width: size, height: size).mask(path: r.single, stroke: r.line, cap: "round")
+            ZStack(alignment: .topLeading) {
+                if r.pair {
+                    if r.flatDim { Path(r.seen).contentMode("original").border(r.dim[0], r.line).lineCap("round").frame(width: size, height: size) }
+                    else { Rect().gradient(colors: r.dim, angle: 90).frame(width: size, height: size).mask(path: r.seen, stroke: r.line, cap: "round") }
+                    if r.flatShown { Path(r.fresh).contentMode("original").border(r.shown[0], r.line).lineCap("round").frame(width: size, height: size) }
+                    else { Rect().gradient(colors: r.shown, angle: 90).frame(width: size, height: size).mask(path: r.fresh, stroke: r.line, cap: "round") }
+                    if r.overlap {
+                        if r.flatShown { Path(r.seen).contentMode("original").border(r.shown[0], r.line).lineCap("round").frame(width: size, height: size).opacity(1 - spacing) }
+                        else { Rect().gradient(colors: r.shown, angle: 90).frame(width: size, height: size).mask(path: r.seen, stroke: r.line, cap: "round").opacity(1 - spacing) }
+                    }
+                } else if r.flatWhole {
+                    Path(r.single).contentMode("original").border(r.whole[0], r.line).lineCap("round").frame(width: size, height: size)
+                } else {
+                    Rect().gradient(colors: r.whole, angle: 90).frame(width: size, height: size).mask(path: r.single, stroke: r.line, cap: "round")
+                }
+            }.frame(width: size, height: size).opacity(loading ? 0 : 1).animation(duration: 0.2, curve: "easeOut")
+            if loading {
+                Rect().gradient(colors: r.progressColors, angle: 90).frame(width: size, height: size)
+                    .mask {
+                        ZStack(alignment: .topLeading) {
+                            Path(r.circle).contentMode("original").border("#FFFFFFFF", r.progressLine).lineCap("round").stroke(start: 0, end: 0.0333)
+                                .frame(width: size, height: size)
+                                .keyframes(strokeStart: [0, 0.0333, 0.0333, 0], times: [0, 0.45, 0.55, 1], duration: 2.5, repeat: true, curve: "linear")
+                        }.frame(width: size, height: size).replicate(count: 30, rotation: 12, delay: 0.025).keyframes(rotation: [0, 360], duration: 4, repeat: true, curve: "linear")
+                    }
+                    .transition(.fade).animation(duration: 0.2, curve: "easeOut")
+            }
         }
     }.frame(width: size, height: size)
 }

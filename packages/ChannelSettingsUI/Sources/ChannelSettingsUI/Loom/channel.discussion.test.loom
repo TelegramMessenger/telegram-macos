@@ -1,4 +1,4 @@
-test "wordPrefix matches title start and space-delimited words ignoring case" {
+test "the search finds any part of a title ignoring case" {
     set(
         isChannel: true,
         peerId: "100",
@@ -27,7 +27,10 @@ test "wordPrefix matches title start and space-delimited words ignoring case" {
     expect(!element("2").exists)
 
     handle("search", args: ["shop"])
-    expect(!element("1").exists)
+    expect(element("1").exists)
+
+    handle("search", args: ["design work"])
+    expect(element("1").exists && !element("3").exists)
 
     handle("search", args: ["photo"])
     expect(element("4").exists)
@@ -70,6 +73,15 @@ test "discussion search follows the picker threshold and clears on shrinking lis
     set(available: [])
     handle("change", args: ["available"])
     expect(!searching && query == "")
+}
+
+test "a group search that matches nothing says so instead of losing the list" {
+    set(isChannel: true, linked: ["id": ""], available: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"], searching: true, query: "harbour", groups: [])
+    expect(!element("searchEmpty").exists)
+    set(groups: [["id": "1", "title": "Garden", "avatar": ""], ["id": "2", "title": "Kitchen", "avatar": ""]])
+    expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
+    set(query: "gar")
+    expect(!element("searchEmpty").exists)
 }
 
 test "the linked peer supplies the title and discussion mode" {

@@ -627,8 +627,8 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
             parameters.chatLocationInput = interaction.chatLocationInput
             parameters.chatMode = interaction.mode
             if hasBubble {
-                parameters.bubbleCorners = { [neighbors, isIncoming] in
-                    messageBubbleCorners(incoming: self.leading, neighbors: neighbors, inset: ChatCompactMediaGeometry.cornerInset)
+                parameters.bubbleCorners = { [weak self, neighbors, isIncoming] in
+                    messageBubbleCorners(incoming: self?.leading ?? isIncoming, neighbors: neighbors, inset: ChatCompactMediaGeometry.cornerInset)
                 }
             }
             return parameters
@@ -671,8 +671,8 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         parameters.chatMode = chatInteraction.mode
         parameters.isProtected = message.containsSecretMedia || message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData)
         if hasBubble {
-            parameters.bubbleCorners = { [neighbors, isIncoming] in
-                messageBubbleCorners(incoming: self.leading, neighbors: neighbors, inset: ChatCompactMediaGeometry.cornerInset)
+            parameters.bubbleCorners = { [weak self, neighbors, isIncoming] in
+                messageBubbleCorners(incoming: self?.leading ?? isIncoming, neighbors: neighbors, inset: ChatCompactMediaGeometry.cornerInset)
             }
         }
         parameters.getUpdatingMediaProgress = { [weak self] _ in

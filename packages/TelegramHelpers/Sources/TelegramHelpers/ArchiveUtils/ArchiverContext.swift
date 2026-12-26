@@ -87,6 +87,7 @@ private final class Archiver {
     
     func cancel() {
         _ = cancelled.swap(true)
+        try? FileManager.default.removeItem(at: destination)
     }
     
     func start(keeping destinations: [URL]) {
@@ -103,8 +104,10 @@ private final class Archiver {
                     let isFinished = try ZipArchive.write(contents, to: destination, progress: { progress in
                         status.set(.progress(progress))
                     }, isCancelled: { cancelled.with { $0 } })
-                    if isFinished {
+                    if isFinished, !cancelled.with({ $0 }) {
                         status.set(.done(destination))
+                    } else {
+                        try? FileManager.default.removeItem(at: destination)
                     }
                 } catch {
                     if let error = error as? ZipError {
@@ -117,16 +120,12 @@ private final class Archiver {
         }
         
     }
-    
 }
-// добавить отмену архивирования если разлонигиваемся
 private final class ArchiveStatusContext {
     var status: ArchiveStatus = .none
     let subscribers = Bag<(ArchiveStatus) -> Void>()
 }
 public class ArchiverContext {
-    public var statuses:[ArchiveSource : ArchiveStatus] = [:]
-    
     private let queue = Queue(name: "ArchiverContext")
     private var contexts: [ArchiveSource: Archiver] = [:]
     private let archiveQueue: Queue = Queue.concurrentDefaultQueue()
@@ -148,7 +147,6 @@ public class ArchiverContext {
         queue.async {
             self.contexts.removeValue(forKey: source)?.cancel()
             self.statusesDisposable[source]?.dispose()
-            self.statuses.removeValue(forKey: source)
         }
     }
     
@@ -166,34 +164,28 @@ public class ArchiverContext {
                 subscriber.putNext(status)
             })
             
-            if let _ = self.contexts[source] {
-                if let statusContext = self.statusContexts[source] {
-                    for subscriber in statusContext.subscribers.copyItems() {
-                        subscriber(statusContext.status)
-                    }
-                }
-            } else {
-                if startIfNeeded {
-                    let archiver = Archiver(source: source, queue: self.archiveQueue)
-                    self.contexts[source] = archiver
-                    self.statusesDisposable[source] = (archiver.statusSignal |> deliverOn(queue)).start(next: { status in
-                        statusContext.status = status
-                        for subscriber in statusContext.subscribers.copyItems() {
-                            subscriber(statusContext.status)
-                        }
-                    }, completed: {
-                        subscriber.putCompletion()
-                    })
-                    
-                    archiver.start(keeping: self.contexts.values.map { $0.destination })
-                } else {
-                    for subscriber in statusContext.subscribers.copyItems() {
-                        subscriber(statusContext.status)
-                    }
-                }
-                
+            if startIfNeeded, case let .done(url) = statusContext.status, !FileManager.default.fileExists(atPath: url.path) {
+                self.contexts.removeValue(forKey: source)
+                self.statusesDisposable[source]?.dispose()
             }
             
+            if self.contexts[source] == nil, startIfNeeded {
+                let archiver = Archiver(source: source, queue: self.archiveQueue)
+                self.contexts[source] = archiver
+                self.statusesDisposable[source] = (archiver.statusSignal |> deliverOn(queue)).start(next: { status in
+                    statusContext.status = status
+                    for subscriber in statusContext.subscribers.copyItems() {
+                        subscriber(statusContext.status)
+                    }
+                }, completed: {
+                    subscriber.putCompletion()
+                })
+                archiver.start(keeping: self.contexts.values.map { $0.destination })
+            } else {
+                for subscriber in statusContext.subscribers.copyItems() {
+                    subscriber(statusContext.status)
+                }
+            }
             
             return ActionDisposable {
                 self.queue.async {
@@ -206,8 +198,5 @@ public class ArchiverContext {
     }
 
 }
-
-
-
 
 public let archiver: ArchiverContext = ArchiverContext()

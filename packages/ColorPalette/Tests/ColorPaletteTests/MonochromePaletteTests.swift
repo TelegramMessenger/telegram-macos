@@ -103,13 +103,27 @@ final class MonochromePaletteTests: XCTestCase {
         }
     }
 
+    func testTheRingOfAStoryIsAccentAndGrayInABlackAndWhiteTheme() {
+        func ink(_ palette: ColorPalette, _ names: String...) -> [UInt32?] { names.map { palette.documentColors["story" + $0]?.argb } }
+        for palette in [monochromePalette, monochromeDarkPalette] {
+            let accent = palette.accent.argb, gray = palette.darkGrayText.argb
+            XCTAssertEqual(ink(palette, "UnreadStart", "UnreadEnd", "CloseStart", "CloseEnd", "LiveStart", "LiveEnd"), [accent, gray, gray, accent, accent, accent], palette.name)
+        }
+        for palette in [dayClassicPalette, whitePalette, nightAccentPalette] {
+            XCTAssertEqual(ink(palette, "UnreadStart", "UnreadEnd", "CloseStart", "CloseEnd", "LiveStart", "LiveEnd"),
+                           [0xff34c76f, 0xff3da1fd, 0xff7cd636, 0xff26b470, 0xffff3777, 0xffff2d55], palette.name)
+        }
+        XCTAssertEqual(ink(dayClassicPalette, "Read"), [0xffd8d8e1])
+        XCTAssertEqual(ink(nightAccentPalette, "Read"), [nightAccentPalette.grayText.withAlphaComponent(0.5).argb])
+    }
+
     func testForegroundOnAForeignAccentFollowsTheFill() {
         let periwinkle = nightAccentPalette.withAccentColor(PaletteAccentColor(PlatformColor(0xb4c0ff)))
         XCTAssertFalse(periwinkle.parent.isMonochrome)
         XCTAssertEqual(periwinkle.underSelectedColor.argb, 0xff000000)
         XCTAssertEqual(nightAccentPalette.withAccentColor(PaletteAccentColor(PlatformColor(0x3e88f7))).underSelectedColor.argb, 0xffffffff)
-        XCTAssertEqual(dayClassicPalette.onFillColor(PlatformColor(0xffd54f)).argb, 0xff000000)
-        XCTAssertEqual(dayClassicPalette.onFillColor(PlatformColor(0x0088ff)).argb, 0xffffffff)
+        XCTAssertEqual(PlatformColor(0xffd54f).readableInk.argb, 0xff000000)
+        XCTAssertEqual(PlatformColor(0x0088ff).readableInk.argb, 0xffffffff)
     }
 
     func testNoPureBlackOrWhiteSurfacesOrText() {

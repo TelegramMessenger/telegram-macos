@@ -31,7 +31,7 @@ extension ChatHistoryMediaModeTests {
                                            flags: [.Incoming], author: peer, text: text, attributes: [play], media: [game], peers: SimpleDictionary([peer.id: peer]))
             }
             guard case let .content(content)? = ChatCompactTextEntry.webpage(gameMsg(imgGame), allowsPreview: true) else { return XCTFail("game has preview") }
-            XCTAssertTrue(content.title == "labgame" && content.text == "Tap bars" && content.image != nil)
+            XCTAssertTrue(content.websiteName == "Lab Game" && content.title == nil && content.text == "Tap bars" && content.image != nil)
             guard case .ignored? = ChatCompactTextEntry.webpage(gameMsg(imgGame), allowsPreview: false) else { return XCTFail("preview ignored when off") }
 
             for (game, text) in [(imgGame, ""), (bareGame, ""), (imgGame, "Lab Game"), (bareGame, "Lab Game")] {

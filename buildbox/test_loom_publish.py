@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import runpy
 import shutil
 import subprocess
 import sys
@@ -151,6 +152,7 @@ class Fixture:
             (folder / (identifier + ".loomb")).write_bytes(data)
 
 
+@unittest.skipUnless(shutil.which("xcrun"), "the publisher signs with a helper built by xcrun swiftc (CryptoKit): needs a Mac")
 class LoomPublishTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -286,7 +288,17 @@ class LoomPublishTests(unittest.TestCase):
         source = self.fixture.repository / "skins" / "desktop"
         source.mkdir()
         (source / "skin.json").write_text('{"manifest": {"id": "desktop"}}')
-        shutil.copy(HERE.parent / "skins" / "pack.py", self.fixture.repository / "skins" / "pack.py")
+        for name in ("skins/pack.py", "tools/skins/contracts.py", "packages/LoomTelegram/Sources/LoomTelegram/Resources/contracts.json"):
+            (self.fixture.repository / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(HERE.parent / name, self.fixture.repository / name)
+        contracts = runpy.run_path(str(HERE.parent / "tools/skins/contracts.py"))["read_contracts"]
+        checked = len(contracts(HERE.parent / "packages/LoomTelegram/Sources/LoomTelegram/Resources/contracts.json"))
+        report = json.dumps({"passed": True, "conditional": {}, "checked": checked})
+        for name, text in (("tools/loom/loom", "#!/bin/sh\nif [ \"$1\" = contract-test ]; then echo '%s'; fi\n" % report),
+                           ("tools/skins/contract-coverage.json", '{"builtin": {}}')):
+            (self.fixture.repository / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.fixture.repository / name).write_text(text)
+        (self.fixture.repository / "tools/loom/loom").chmod(0o755)
         package = folder / "desktop.tgskin"
         package.write_bytes(b'{"stale": true}')
         status, output = self.main("sign-skins", str(folder))

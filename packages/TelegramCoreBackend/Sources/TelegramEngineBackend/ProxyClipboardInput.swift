@@ -1,4 +1,5 @@
 import Foundation
+import TelegramLinks
 
 enum ProxyClipboardInput: Equatable {
     case telegram(String)
@@ -16,7 +17,7 @@ enum ProxyClipboardInput: Equatable {
               link.port == nil, link.fragment == nil, let host = link.host?.lowercased(),
               let query = link.percentEncodedQuery else { return nil }
         let telegram = link.scheme?.lowercased() == "tg" && link.path.isEmpty
-        let shortLink = link.scheme?.lowercased() == "https" && host == "t.me" && link.path.hasPrefix("/")
+        let shortLink = link.scheme?.lowercased() == "https" && isTelegramWebHost(host) && link.path.hasPrefix("/")
         let kind = telegram ? host : shortLink ? String(link.path.dropFirst()) : ""
         guard ["socks", "proxy", "webproxy"].contains(kind) else { return nil }
         self = .telegram("tg://" + kind + "?" + query)

@@ -6,7 +6,7 @@ import PlatformServices
 
 public struct ImageDecodeRequest {
     public static let maximumEndedSessions = 16
-    static let maximumSlots = 16
+    public static let maximumSlots = 16
     public var options: ImageDecodeOptions
     public var profile: Data?
     public var restrictsFormats: Bool
@@ -53,13 +53,15 @@ public struct ImageDecodeRequest {
         if format != .automatic && format != .webP && format.pluginImageType == nil && !ImageDecodeLimits.validOutput(width: Int(ceil(width * scale)), height: Int(ceil(height * scale))) { return false }
         guard options.svgSlots.count <= Self.maximumSlots, options.slotBytes <= 16 * 1024 * 1024, (1 ... 65536).contains(options.stickerSide ?? 512),
               !options.preserveSourceColorSpace || profile == nil else { return false }
-        if format.pluginImageType != nil {
-            guard maximum <= ImageDecodeLimits.maximumPluginImageSide, options.frameIndex == 0, !options.incremental,
-                  !options.gifSession, !options.webPSession, !options.preserveSourceColorSpace, !options.preserveSourceBitDepth,
-                  profile == nil, options.svgSlots.isEmpty else { return false }
-        }
+        if format.pluginImageType != nil, !options.hasValidPluginImage(hasProfile: profile != nil) { return false }
         if options.gifSession && (format != .automatic || options.incremental) { return false }
         return !options.webPSession || ((format == .automatic || format == .webP) && !options.incremental && !options.gifSession)
+    }
+
+    public func validatedColorSpace() -> ImageDecodeColorSpace?? {
+        guard hasValidOptions else { return nil }
+        guard let profile else { return .some(nil) }
+        return ImageDecodeColorSpace.cached(iccData: profile).map { .some($0) }
     }
 
     public var message: IsolatedMessage {

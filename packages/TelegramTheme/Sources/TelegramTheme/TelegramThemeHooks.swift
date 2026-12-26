@@ -104,12 +104,7 @@ public enum TelegramThemeImage: String, CaseIterable {
     case iconStarTransactionRowStars = "Icon_StarTransaction_Row_Stars"
     case iconVideoPlayerPause = "Icon_VideoPlayer_Pause"
     case iconVideoPlayerPlay = "Icon_VideoPlayer_Play"
-    case menuCalendarUp = "menu_calendar_up"
-    case menuCashUp = "menu_cash_up"
     case menuCocoon = "menu_cocoon"
-    case menuDelete = "menu_delete"
-    case menuEyeSlash = "menu_eye_slash"
-    case menuHashtagUp = "menu_hashtag_up"
     case iconPremiumPlus = "Icon_Premium_Plus"
     case starReactionParticle = "star_reaction_particle"
     case iconPremiumBoardingAI = "Icon_PremiumBoarding_AI"
@@ -260,7 +255,6 @@ public enum TelegramThemeImage: String, CaseIterable {
     case iconUnsupportedBackground = "Icon_Unsupported_Background"
     case iconUnsupportedForeground = "Icon_Unsupported_Foreground"
     case menuAdd = "menu_add"
-    case menuLock = "menu_lock"
     case iconExpandRichText = "Icon_ExpandRichText"
     case iconMessageActionPanelDelete = "Icon_MessageActionPanelDelete"
     case iconMessageActionPanelForward = "Icon_MessageActionPanelForward"
@@ -294,7 +288,6 @@ public enum TelegramThemeImage: String, CaseIterable {
     case menuCenterHorizontal = "menu_center_horizontal"
     case menuChecklist = "menu_checklist"
     case menuCode = "menu_code"
-    case menuCopy = "menu_copy"
     case menuCut = "menu_cut"
     case menuDeleteCell = "menu_delete_cell"
     case menuFormula = "menu_formula"
@@ -314,7 +307,6 @@ public enum TelegramThemeImage: String, CaseIterable {
     case menuOutdent = "menu_outdent"
     case menuPaste = "menu_paste"
     case menuPullquote = "menu_pullquote"
-    case menuQuote = "menu_quote"
     case menuRemoveHighlight = "menu_remove_highlight"
     case menuSelectAll = "menu_select_all"
     case menuSpoiler = "menu_spoiler"
@@ -659,7 +651,9 @@ public enum TelegramThemeImage: String, CaseIterable {
     case iconStoryReply = "Icon_StoryReply"
     case iconStoryViewRead = "Icon_StoryViewRead"
     case iconStreamingDownload = "Icon_StreamingDownload"
+    case iconTabChatList = "Icon_TabChatList"
     case iconTabContacts = "Icon_TabContacts"
+    case iconTabRecentCalls = "Icon_TabRecentCalls"
     case iconTabSettings = "Icon_TabSettings"
     case iconTonBalanceFilled = "Icon_Ton_Balance_Filled"
     case iconTouchId = "Icon_TouchId"
@@ -740,16 +734,10 @@ public enum TelegramThemeImage: String, CaseIterable {
 
 public struct TelegramThemeHooks {
     public let image: (TelegramThemeImage) -> LoomImage
-    public let icons: (ColorPalette, Bool) -> TelegramIconsTheme
-    public let setDefaultTheme: ((any PlatformAppearanceWindow)?) -> Void
     public let liteMode: () -> LiteMode
-    public let darkAppearance: () -> TelegramPresentationTheme
 
     public init(image: @escaping (TelegramThemeImage) -> LoomImage,
-                icons: @escaping (ColorPalette, Bool) -> TelegramIconsTheme,
-                setDefaultTheme: @escaping ((any PlatformAppearanceWindow)?) -> Void,
-                liteMode: @escaping () -> LiteMode,
-                darkAppearance: @escaping () -> TelegramPresentationTheme) {
+                liteMode: @escaping () -> LiteMode) {
         self.image = { name in
             return TelegramThemeContentImages.resolve(name) { name in
                 #if !SHARE
@@ -760,13 +748,11 @@ public struct TelegramThemeHooks {
                 return image(name)
             }
         }
-        self.icons = icons
-        self.setDefaultTheme = setDefaultTheme
         self.liteMode = liteMode
-        self.darkAppearance = darkAppearance
     }
 
     private static var _shared: TelegramThemeHooks?
+    public static var prepareChange: ((PlatformWindow, _ animated: Bool, _ dark: Bool, _ bubbled: Bool?) -> (() -> Void)?)?
     public static var platformImage: (LoomImage) -> PlatformImage = { image in
         image.pixels.flatMap { PlatformImage(width: $0.width, height: $0.height, scale: $0.scale, pixels: PlatformPixels(premultipliedRGBA: $0.premultipliedRGBA)) } ?? .empty
     }

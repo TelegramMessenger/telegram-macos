@@ -20,7 +20,7 @@ let values: [Target.Dependency] = [
     .product(name: "TelegramMediaResources", package: "TelegramMediaResources"),
 ] : [.product(name: "SharedCore", package: "SharedCore")])
 let document: [Target] = portableOnly && engine.isEmpty ? [] : [
-    .target(name: "InstantPageDocument", dependencies: values),
+    .target(name: "InstantPageDocument", dependencies: values + [.product(name: "MessageTypes", package: "ChatModeTypes")]),
     .testTarget(name: "InstantPageDocumentTests", dependencies: ["InstantPageDocument"] + values),
 ]
 
@@ -46,6 +46,7 @@ let pagePackages: [Package.Dependency] = !hasPages ? [] : [
     .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
 ]
 
+let noTargets: [Target] = []
 let package = Package(
     name: "InstantPageUI",
     platforms: [.macOS(.v10_13)],
@@ -55,7 +56,7 @@ let package = Package(
     dependencies: documentPackages + systemPackages + pagePackages,
     targets: [
         .target(name: "InstantPageState"), .testTarget(name: "InstantPageStateTests", dependencies: ["InstantPageState"]),
-    ] + document + (!hasPages ? [] : [
+    ] + document + (!hasPages ? noTargets : [
         .target(
             name: "InstantPageUI",
             dependencies: [

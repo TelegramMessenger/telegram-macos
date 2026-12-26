@@ -1,5 +1,6 @@
 import XCTest
 import MediaDecodeValidation
+import PlatformServices
 @testable import MediaDecodeXPC
 
 final class MediaDecodeMetadataTests: XCTestCase {
@@ -64,5 +65,50 @@ final class MediaDecodeMetadataTests: XCTestCase {
         try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: paths[2])
         XCTAssertNil(cache.key(link))
         #endif
+        let empty = folder.appendingPathComponent("empty.mp4").path
+        try Data().write(to: URL(fileURLWithPath: empty))
+        XCTAssertNil(cache.key(empty))
+        XCTAssertNil(cache.key(folder.path))
+        XCTAssertNil(cache.key(paths[2] + "\0"))
+    }
+
+    func testChunkInputAndFileReadChunkEnforceBounds() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("sample.bin")
+        let payload = Data([10, 20, 30, 40, 50])
+        try payload.write(to: url)
+        let file = try XCTUnwrap(MediaDecodeFile(path: url.path))
+        XCTAssertEqual(file.readChunk(at: 1, count: 3), Data([20, 30, 40]))
+        XCTAssertEqual(file.readChunk(at: 5, count: 2, allowEmpty: true), Data())
+        XCTAssertNil(file.readChunk(at: 5, count: 2, allowEmpty: false))
+
+        func read(_ input: MediaDecodeChunkInput, offset: Int64, count: Int32) -> Data? {
+            MediaDecodeWait.wait { reply in input.read(offset, count: count) { reply($0) } } ?? nil
+        }
+        let fileInput = MediaDecodeChunkInput(file)
+        XCTAssertEqual(read(fileInput, offset: 2, count: 10), Data([30, 40, 50]))
+        XCTAssertEqual(read(fileInput, offset: 5, count: 4), Data())
+        XCTAssertNil(read(fileInput, offset: -1, count: 2))
+        XCTAssertNil(read(fileInput, offset: 6, count: 2))
+        XCTAssertNil(read(fileInput, offset: 0, count: 0))
+        XCTAssertNil(read(fileInput, offset: 0, count: Int32(MediaDecodeNeed.maximumBytes) + 1))
+
+        let oversized = MediaDecodeChunkInput(size: 4, label: "test.oversized") { _, length in Data(count: length + 1) }
+        XCTAssertNil(read(oversized, offset: 0, count: 2))
+    }
+
+    func testVideoEncoderUsesPlatformProviderWhenInstalled() throws {
+        final class StubEncoder: PlatformVideoEncoder {
+            func start(on _: DispatchQueue, cancelled _: @escaping () -> Bool, next _: @escaping () -> PlatformVideoEncodingFrame, completed: @escaping (Bool) -> Void) { completed(true) }
+            func cancel() {}
+        }
+        let installed = Platform.current
+        let stub = StubEncoder()
+        Platform.install(Platform.headless(videoEncoder: { _ in stub }))
+        defer { Platform.install(installed) }
+        let config = try XCTUnwrap(PlatformVideoEncoderConfiguration(output: FileManager.default.temporaryDirectory.appendingPathComponent("stub.mp4"), width: 64, height: 64, codec: .h264, bitRate: 100_000, keyFrameInterval: 30))
+        XCTAssertTrue((MediaEncoders.video(config) as AnyObject?) === stub)
     }
 }

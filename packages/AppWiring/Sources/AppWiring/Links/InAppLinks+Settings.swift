@@ -5,6 +5,7 @@ import InputDataUI
 import NetworkPrimitives
 import PremiumUI
 import QrStudioUI
+import SettingsUI
 import StarsUI
 import SwiftSignalKit
 import TelegramTheme
@@ -155,7 +156,7 @@ extension LinkResolver {
                 guard let peerId else { return }
                 context.pushChat(peerId, in: navigation)
             })
-        case .faq: _ = pending(AppLinks.shared.faq(context)).start()
+        case .faq: _ = pending(resolveFaq(context: context)).start()
         case .privacy_policy: execute(inapp: .external(link: "https://telegram.org/privacy", true))
         case .search:
             guard let main = context.mainShell else { break }
@@ -174,7 +175,7 @@ extension LinkResolver {
         case .stars(.gift): multigift(context: context, type: .stars)
         case .stars(.earn):
             LoomScreens.open("affiliate.programs", context: context, state: ["peerId": .string(String(context.peerId.toInt64()))], presentation: .push, navigation: navigation)
-        case .premium: present(LoomScreens.controller("premium.boarding", context: context) as? ModalPresentable)
+        case .premium: context.showPremium(in: window)
         case .language: return page("settings.language")
         case let .translation(subSection): return page("settings.language", focus: subSection == .do_not_translate ? "doNotTranslate" : "")
         case .ton: context.showStars(currency: .ton, in: window)

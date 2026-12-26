@@ -350,6 +350,24 @@
          self.apiEnvironment = apiEnvironment
  
          let arena = RustEngineArena()
+@@ -1723,7 +1726,7 @@
+             proxy.kind = UInt8(MTProxyKindMTProxy)
+             proxy.secret = arena.bytes(secret)
+         } else {
+-            proxy.kind = UInt8(MTProxyKindSocks5)
++            proxy.kind = UInt8(settings.httpProxy ? MTProxyKindHttp : MTProxyKindSocks5)
+             proxy.username = arena.string(settings.username)
+             proxy.password = arena.string(settings.password)
+         }
+@@ -1735,7 +1738,7 @@
+         case (nil, nil):
+             return true
+         case let (lhs?, rhs?):
+-            return lhs.ip == rhs.ip && lhs.port == rhs.port && lhs.username == rhs.username && lhs.password == rhs.password && lhs.secret == rhs.secret && lhs.webProxy == rhs.webProxy
++            return lhs.ip == rhs.ip && lhs.port == rhs.port && lhs.username == rhs.username && lhs.password == rhs.password && lhs.secret == rhs.secret && lhs.webProxy == rhs.webProxy && lhs.httpProxy == rhs.httpProxy
+         default:
+             return false
+         }
 --- a/Sources/ManagedFile/ManagedFile.swift
 +++ b/Sources/ManagedFile/ManagedFile.swift
 @@ -28,7 +28,7 @@
@@ -1449,6 +1467,29 @@
  }
  
  private func isValidSRPGroup(encryptionProvider: EncryptionProvider, g: Int32, p: Data, keychain: MTKeychain) -> Bool {
+--- a/Sources/TelegramCore/Account/AccountManager.swift
++++ b/Sources/TelegramCore/Account/AccountManager.swift
+@@ -144,6 +144,7 @@
+     declareEncodable(OutgoingChatContextResultMessageAttribute.self, f: { OutgoingChatContextResultMessageAttribute(decoder: $0) })
+     declareEncodable(HttpReferenceMediaResource.self, f: { HttpReferenceMediaResource(decoder: $0) })
+     declareEncodable(WebFileReferenceMediaResource.self, f: { WebFileReferenceMediaResource(decoder: $0) })
++    declareEncodable(MapGeoWebFileMediaResource.self, f: { MapGeoWebFileMediaResource(decoder: $0) })
+     declareEncodable(EmptyMediaResource.self, f: { EmptyMediaResource(decoder: $0) })
+     declareEncodable(TelegramSecretChat.self, f: { TelegramSecretChat(decoder: $0) })
+     declareEncodable(SecretChatState.self, f: { SecretChatState(decoder: $0) })
+--- a/Sources/TelegramCore/ApiUtils/TelegramMediaMap.swift
++++ b/Sources/TelegramCore/ApiUtils/TelegramMediaMap.swift
+@@ -10,8 +10,8 @@
+     }
+     switch geo {
+         case let .geoPoint(geoPointData):
+-            let (_, long, lat, _, accuracyRadius) = (geoPointData.flags, geoPointData.long, geoPointData.lat, geoPointData.accessHash, geoPointData.accuracyRadius)
+-            return TelegramMediaMap(latitude: lat, longitude: long, heading: heading, accuracyRadius: accuracyRadius.flatMap { Double($0) }, venue: venue, liveBroadcastingTimeout: liveBroadcastingTimeout, liveProximityNotificationRadius: liveProximityNotificationRadius)
++            let (_, long, lat, accessHash, accuracyRadius) = (geoPointData.flags, geoPointData.long, geoPointData.lat, geoPointData.accessHash, geoPointData.accuracyRadius)
++            return TelegramMediaMap(latitude: lat, longitude: long, heading: heading, accuracyRadius: accuracyRadius.flatMap { Double($0) }, venue: venue, liveBroadcastingTimeout: liveBroadcastingTimeout, liveProximityNotificationRadius: liveProximityNotificationRadius, accessHash: accessHash)
+         case .geoPointEmpty:
+             return TelegramMediaMap(latitude: 0.0, longitude: 0.0, heading: nil, accuracyRadius: nil, venue: venue, liveBroadcastingTimeout: liveBroadcastingTimeout, liveProximityNotificationRadius: liveProximityNotificationRadius)
+     }
 --- a/Sources/TelegramCore/Authorization.swift
 +++ b/Sources/TelegramCore/Authorization.swift
 @@ -90,6 +90,7 @@
@@ -2020,6 +2061,132 @@
              } else {
                  return nil
              }
+--- a/Sources/TelegramCore/SyncCore/SyncCore_CloudFileMediaResource.swift
++++ b/Sources/TelegramCore/SyncCore/SyncCore_CloudFileMediaResource.swift
+@@ -718,6 +718,81 @@
+     }
+ }
+ 
++public final class MapGeoWebFileMediaResource: TelegramMediaResource, MediaResourceWithWebFileReference {
++    public static let sizeRange: ClosedRange<Int32> = 16 ... 1024
++    public static let zoomRange: ClosedRange<Int32> = 13 ... 20
++    public static let scaleRange: ClosedRange<Int32> = 1 ... 3
++
++    public let latitude: Double
++    public let longitude: Double
++    public let accuracyRadius: Int32?
++    public let accessHash: Int64
++    public let width: Int32
++    public let height: Int32
++    public let zoom: Int32
++    public let scale: Int32
++    public var size: Int64? {
++        return nil
++    }
++
++    public init?(latitude: Double, longitude: Double, accuracyRadius: Int32?, accessHash: Int64, width: Int32, height: Int32, zoom: Int32, scale: Int32) {
++        guard (-90.0 ... 90.0).contains(latitude), (-180.0 ... 180.0).contains(longitude), MapGeoWebFileMediaResource.sizeRange.contains(width), MapGeoWebFileMediaResource.sizeRange.contains(height), MapGeoWebFileMediaResource.zoomRange.contains(zoom), MapGeoWebFileMediaResource.scaleRange.contains(scale) else {
++            return nil
++        }
++        self.latitude = latitude
++        self.longitude = longitude
++        self.accuracyRadius = accuracyRadius
++        self.accessHash = accessHash
++        self.width = width
++        self.height = height
++        self.zoom = zoom
++        self.scale = scale
++    }
++
++    public required init(decoder: PostboxDecoder) {
++        self.latitude = decoder.decodeDoubleForKey("la", orElse: 0.0)
++        self.longitude = decoder.decodeDoubleForKey("lo", orElse: 0.0)
++        self.accuracyRadius = decoder.decodeOptionalInt32ForKey("acc")
++        self.accessHash = decoder.decodeInt64ForKey("ah", orElse: 0)
++        self.width = decoder.decodeInt32ForKey("w", orElse: 0)
++        self.height = decoder.decodeInt32ForKey("h", orElse: 0)
++        self.zoom = decoder.decodeInt32ForKey("z", orElse: 0)
++        self.scale = decoder.decodeInt32ForKey("sc", orElse: 1)
++    }
++
++    public func encode(_ encoder: PostboxEncoder) {
++        encoder.encodeDouble(self.latitude, forKey: "la")
++        encoder.encodeDouble(self.longitude, forKey: "lo")
++        if let accuracyRadius = self.accuracyRadius {
++            encoder.encodeInt32(accuracyRadius, forKey: "acc")
++        } else {
++            encoder.encodeNil(forKey: "acc")
++        }
++        encoder.encodeInt64(self.accessHash, forKey: "ah")
++        encoder.encodeInt32(self.width, forKey: "w")
++        encoder.encodeInt32(self.height, forKey: "h")
++        encoder.encodeInt32(self.zoom, forKey: "z")
++        encoder.encodeInt32(self.scale, forKey: "sc")
++    }
++
++    public var id: MediaResourceId {
++        return MediaResourceId("map-picture-\(self.latitude)-\(self.longitude)-\(self.accuracyRadius ?? -1)-\(self.width)x\(self.height)-\(self.zoom)@\(self.scale)")
++    }
++
++    public func isEqual(to: MediaResource) -> Bool {
++        if let to = to as? MapGeoWebFileMediaResource {
++            return to.latitude == self.latitude && to.longitude == self.longitude && to.accuracyRadius == self.accuracyRadius && to.accessHash == self.accessHash && to.width == self.width && to.height == self.height && to.zoom == self.zoom && to.scale == self.scale
++        } else {
++            return false
++        }
++    }
++
++    var apiInputLocation: Api.InputWebFileLocation {
++        let geoFlags: Int32 = self.accuracyRadius == nil ? 0 : 1 << 0
++        return .inputWebFileGeoPointLocation(.init(geoPoint: .inputGeoPoint(.init(flags: geoFlags, lat: self.latitude, long: self.longitude, accuracyRadius: self.accuracyRadius)), accessHash: self.accessHash, w: self.width, h: self.height, zoom: self.zoom, scale: self.scale))
++    }
++}
++
+ final class AlbumCoverResource: TelegramMediaResource, MediaResourceWithWebFileReference {
+     var id: MediaResourceId {
+         return MediaResourceId("AlbumCoverResource-\(self.datacenterId)-\(self.title)-\(self.performer)")
+--- a/Sources/TelegramCore/SyncCore/SyncCore_TelegramMediaMap.swift
++++ b/Sources/TelegramCore/SyncCore/SyncCore_TelegramMediaMap.swift
+@@ -129,11 +129,12 @@
+     public let address: MapGeoAddress?
+     public let liveBroadcastingTimeout: Int32?
+     public let liveProximityNotificationRadius: Int32?
++    public let accessHash: Int64?
+     
+     public let id: MediaId? = nil
+     public let peerIds: [PeerId] = []
+     
+-    public init(latitude: Double, longitude: Double, heading: Int32?, accuracyRadius: Double?, venue: MapVenue?, address: MapGeoAddress? = nil, liveBroadcastingTimeout: Int32? = nil, liveProximityNotificationRadius: Int32? = nil) {
++    public init(latitude: Double, longitude: Double, heading: Int32?, accuracyRadius: Double?, venue: MapVenue?, address: MapGeoAddress? = nil, liveBroadcastingTimeout: Int32? = nil, liveProximityNotificationRadius: Int32? = nil, accessHash: Int64? = nil) {
+         self.latitude = latitude
+         self.longitude = longitude
+         self.heading = heading
+@@ -142,6 +143,7 @@
+         self.address = address
+         self.liveBroadcastingTimeout = liveBroadcastingTimeout
+         self.liveProximityNotificationRadius = liveProximityNotificationRadius
++        self.accessHash = accessHash
+     }
+     
+     public init(decoder: PostboxDecoder) {
+@@ -153,6 +155,7 @@
+         self.address = decoder.decodeObjectForKey("adr", decoder: { MapGeoAddress(decoder: $0) }) as? MapGeoAddress
+         self.liveBroadcastingTimeout = decoder.decodeOptionalInt32ForKey("bt")
+         self.liveProximityNotificationRadius = decoder.decodeOptionalInt32ForKey("pnr")
++        self.accessHash = decoder.decodeOptionalInt64ForKey("ah")
+     }
+     
+     public func encode(_ encoder: PostboxEncoder) {
+@@ -188,6 +191,9 @@
+         } else {
+             encoder.encodeNil(forKey: "pnr")
+         }
++        if let accessHash = self.accessHash {
++            encoder.encodeInt64(accessHash, forKey: "ah")
++        }
+     }
+     
+     public static func ==(lhs: TelegramMediaMap, rhs: TelegramMediaMap) -> Bool {
 --- a/Sources/TelegramCore/SyncCore/SyncCore_TelegramMediaWidget.swift
 +++ b/Sources/TelegramCore/SyncCore/SyncCore_TelegramMediaWidget.swift
 @@ -1,7 +1,6 @@

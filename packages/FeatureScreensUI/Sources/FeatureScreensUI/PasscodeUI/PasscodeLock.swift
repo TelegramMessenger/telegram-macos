@@ -11,7 +11,7 @@ import PlatformServices
 public final class PasscodeLock: PasscodeLockSession {
     let lockModel = ColdStartLockModel()
     weak var screen: LoomScreenController?
-    var closeImpl: () -> Void = {}
+    var closeImpl: () -> Void = {}, dismissQuestion: (() -> Void)?
     var touchIdCalled = false
     let accountManager: AccountManager<TelegramAccountManagerTypes>
     private let useTouchId: Bool
@@ -24,8 +24,8 @@ public final class PasscodeLock: PasscodeLockSession {
     private var started = false
     private var keyObserver: NSObjectProtocol?
     public init(_ accountManager: AccountManager<TelegramAccountManagerTypes>, useTouchId: Bool, logoutImpl:@escaping()->Signal<Bool, NoError>) {
-        (self.accountManager, self.useTouchId, self.logoutImpl) = (accountManager, useTouchId, logoutImpl)
-        lockModel.isTouchIdVisible = useTouchId
+        (self.accountManager, self.useTouchId, self.logoutImpl) = (accountManager, useTouchId && Platform.current.userVerification.isAvailable, logoutImpl)
+        lockModel.isTouchIdVisible = self.useTouchId
     }
     private func unlock() { lockModel.unlock() }
     private func checkDeviceKey(retrying: Bool = false, _ completion: @escaping (AppEncryptionStatus) -> Void) {
@@ -136,7 +136,7 @@ public final class PasscodeLock: PasscodeLockSession {
         verification = Platform.current.userVerification.verify(tryAnotherWay ? .deviceOwner : .biometrics, reason: L.passcode.unlockTouchIdReason) { [weak self] result in
             guard let self else { return }
             guard case .success = result else {
-                if !tryAnotherWay { self.callTouchId(tryAnotherWay: true) }
+                if !tryAnotherWay { self.callTouchId(tryAnotherWay: true) } else { self.lockModel.isTouchIdVisible = Platform.current.userVerification.isAvailable }
                 return
             }
             self.deviceKeyRecovery.cancel()
@@ -157,6 +157,7 @@ public final class PasscodeLock: PasscodeLockSession {
         keyObserver = nil
     }
     func disappear() {
+        dismissQuestion?()
         deviceKeyRecovery.cancel()
         deviceKeyCheckDisposable.set(nil)
         passcodeCheckGeneration &+= 1
@@ -172,9 +173,8 @@ public final class PasscodeLock: PasscodeLockSession {
             self.windowDidBecomeKey()
         })
         lockModel.logoutImpl = { [weak self] in
-            guard let window = self?.screen?.window else { return }
-            LoomAppUI.ask(L.passcode.lockControllerEraseConfirmation, ok: L.passcode.lockControllerLogOutAndErase, destructive: true, for: window) { [weak self] answer in
-                guard answer.ok, let self else { return }
+            self?.ask(L.passcode.lockControllerEraseConfirmation, erase: L.passcode.lockControllerLogOutAndErase) { [weak self] in
+                guard let self else { return }
                 self.deviceKeyRecovery.cancel()
                 self.deviceKeyCheckDisposable.set(nil)
                 self.passcodeCheckGeneration &+= 1
@@ -182,14 +182,13 @@ public final class PasscodeLock: PasscodeLockSession {
                 self.lockModel.setVerifying(false)
                 self.lockModel.setVerifying(true)
                 _ = (self.logoutImpl() |> deliverOnMainQueue).start(next: { [weak self] loggedOut in
-                    if loggedOut { delay(0.2, closure: { [weak self] in self?.closeImpl() }) } else if let self, let window = self.screen?.window {
+                    if loggedOut { delay(0.2, closure: { [weak self] in self?.closeImpl() }) } else if let self {
                         self.lockModel.setVerifying(false)
-                        LoomAppUI.info(L.passcode.lockControllerEraseFailed, for: window)
+                        self.ask(L.passcode.lockControllerEraseFailed)
                     }
                 })
             }
         }
-
         lockModel.touchIdImpl = { [weak self] in self?.callTouchId() }
         lockModel.onValue = { [weak self] value in self?.submitPasscode(value) }
     }

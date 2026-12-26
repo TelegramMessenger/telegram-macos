@@ -100,7 +100,24 @@ public extension PlatformColor {
     }
 
     var brightnessAdjustedColor: PlatformColor { lightness > 0.7 ? .black : .white }
-    var underTextColor: PlatformColor { lightness > 0.8 ? .black : .white }
+
+    var readableInk: PlatformColor {
+        func luminance(_ color: PlatformColor) -> CGFloat {
+            let color = color.sRGB
+            let y = 0.2126729 * pow(color.redComponent, 2.4) + 0.7151522 * pow(color.greenComponent, 2.4) + 0.0721750 * pow(color.blueComponent, 2.4)
+            return y < 0.022 ? y + pow(0.022 - y, 1.414) : y
+        }
+        let ground = luminance(self)
+        func contrast(_ ink: PlatformColor) -> CGFloat {
+            let text = luminance(ink)
+            guard abs(ground - text) >= 0.0005 else { return 0 }
+            let difference = ground > text ? (pow(ground, 0.56) - pow(text, 0.57)) * 1.14 : (pow(text, 0.62) - pow(ground, 0.65)) * 1.14
+            return difference < 0.1 ? 0 : (difference - 0.027) * 100
+        }
+        let white = PlatformColor(0xffffff), black = PlatformColor(0x000000)
+        let onWhite = contrast(white)
+        return onWhite < 45 && contrast(black) > onWhite + 15 ? black : white
+    }
 
     func withMultiplied(hue: CGFloat, saturation: CGFloat, brightness: CGFloat) -> PlatformColor {
         let own = hsb

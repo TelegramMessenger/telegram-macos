@@ -7,12 +7,12 @@ requires account
 
 import passcodeSettings
 import ui
+import timer from "telegram:timer"
 
 state data = ["ready": false, "hasPasscode": false, "timeout": nil, "biometric": false, "useTouchId": false, "walletAvailable": false, "walletProtection": nil, "walletBiometricsAvailable": false] from passcodeSettings.state()
 state installsForWallet = false
 
-func duration(t) = t < 60 ? l10n("Timer.Seconds_other", t) : t < 3600 ? l10n("Timer.Minutes_other", floor(t / 60)) : t < 86400 ? l10n("Timer.Hours_other", floor(t / 3600)) : l10n("Timer.Days_other", floor(t / 86400))
-func autoLock(t) = t == nil || t < 0 ? l10n("Passcode.AutoLock.Disabled") : l10n("Passcode.AutoLock.IfAway", duration(t))
+func autoLock(t) = t == nil || t < 0 ? l10n("Passcode.AutoLock.Disabled") : l10n("Passcode.AutoLock.IfAway", timer.timerPeriod(t))
 func autoLockMenu() = [
     ["title": l10n("Passcode.AutoLock.Disabled"), "id": -1],
     ["title": autoLock(60), "id": 60],

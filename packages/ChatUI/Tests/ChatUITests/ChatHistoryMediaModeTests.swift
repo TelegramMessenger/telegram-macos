@@ -45,7 +45,6 @@ final class ChatHistoryMediaModeTests: XCTestCase {
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
-        if !ChatInputUIHooks.isInstalled { ChatInputUIHooks.install(.placeholder) }
         LinkHooks.install(.init(callbackLink: { text, _ in text }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text }))
         installChatHistoryTestHooks(mentionLink: { MentionLink(username: $0) }, inAppLink: { PreviewInAppLink() })
     }
@@ -91,6 +90,107 @@ final class ChatHistoryMediaModeTests: XCTestCase {
         XCTAssertEqual(records.dropFirst().map { $0["title"] }, [.string("Restricted"), .string("Open"), .string("")])
         for r in records { XCTAssertTrue(r["detail"] == .string("") && r["height"] == nil && r["label"] == nil && r["accessibilityValue"] == nil) }
         XCTAssertTrue(records.first?["hashtag"] == .string("news") && rows.peers.isEmpty && rows.emojis.isEmpty)
+    }
+
+    func testCopyRequestExpiresByTheConfigurationOfItsAccount() throws {
+        applyMacEnglishStrings()
+        try cardContext { context, peer, _ in
+            defer { context.appConfiguration = .defaultValue }
+            let request = TelegramMediaAction(action: .copyProtectionRequest(hasExpired: false, previousValue: false, newValue: true))
+            let message = cardMessage(chat: peer, media: [request]).withUpdatedTimestamp(context.timestamp - 3600)
+            func texts() -> [String] { [chatListPreviewText(context: context, for: message).text, serviceMessageText(message, context: context).0] }
+            XCTAssertEqual(texts().filter { $0.contains("would like to disable sharing") }.count, 2)
+            context.appConfiguration.data = .dictionary(["no_forwards_request_expire_period": .number(60)])
+            XCTAssertEqual(texts(), Array(repeating: "Sharing request has expired", count: 2))
+        }
+    }
+
+    private var quotedPhoto: TelegramMediaImage {
+        TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [.init(dimensions: .init(width: 40, height: 40), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+    }
+
+    func testAnAdultPictureIsCoveredUntilTheAccountAllowsIt() throws {
+        try cardContext { context, peer, _ in
+            defer { context.contentConfig = .default }
+            let rule = RestrictedContentMessageAttribute(rules: [.init(platform: "all", reason: "sensitive", text: "18+")])
+            let adult = cardMessage(chat: peer, media: [quotedPhoto]).withUpdatedAttributes([rule])
+            let hidden = adult.withUpdatedAttributes([MediaSpoilerMessageAttribute()])
+            for allowed in [false, true] {
+                context.contentConfig.sensitiveContentEnabled = allowed
+                for (message, isCovered) in [(adult, !allowed), (hidden, true)] {
+                    let reply = ReplyModel(message: nil, replyMessageId: message.id, context: context, replyMessage: message)
+                    let tile = MediaGridItem(message: message, context: context)
+                    XCTAssertEqual(context.coversMedia(of: message), isCovered)
+                    XCTAssertEqual(reply.thumbnail(scale: 2)?.name.contains(":\(isCovered):"), true)
+                    XCTAssertEqual(ChatInputAccessoryThumbs.key(reply)?.hasSuffix(isCovered ? ":s" : ":p"), true)
+                    XCTAssertEqual([tile.isSpoiler, tile.isSensitive], [isCovered, message === adult && !allowed])
+                }
+            }
+        }
+    }
+
+    private func shortTexts(of message: Message, pinned: Message, context: any AccountContextProtocol) -> [String] {
+        let reply = ReplyModel(message: nil, replyMessageId: message.id, context: context, replyMessage: message)
+        let found = InputContextLoomRecordCache().rows([.message(message)], kind: "inline", context: context, appearance: Appearance(language: appCurrentLanguage, presentation: theme), width: 400)
+        var detail = ""
+        if case let .record(row)? = found.value.asList?.first { detail = row["detail"]?.asString ?? "" }
+        return [chatListPreviewText(context: context, for: message).text, reply.messageSpans?.string ?? "", detail, chatListPreviewText(context: context, for: pinned).text]
+    }
+
+    func testADateShowsTheTimeOfTheReaderWhereverTheMessageIsQuoted() throws {
+        applyMacEnglishStrings()
+        try cardContext { context, peer, _ in
+            let format = MessageTextEntityType.DateTimeFormat.full(timeFormat: .short, dateFormat: nil, dayOfWeek: false)
+            let time = formatDateTimeEntity(format: format, date: 1_700_000_000)
+            let entities: [MessageTextEntity] = [.init(range: 0 ..< 4, type: .FormattedDate(format: format, date: 1_700_000_000)), .init(range: 5 ..< 10, type: .Bold)]
+            let call = cardMessage(chat: peer, media: []).withUpdatedText("Noon works").withUpdatedAttributes([TextEntitiesMessageAttribute(entities: entities)]).withUpdatedAuthor(peer)
+            let pinned = cardMessage(id: 2, chat: peer, media: [TelegramMediaAction(action: .pinnedMessageUpdated)], replyTo: call)
+            let texts = shortTexts(of: call, pinned: pinned, context: context)
+            XCTAssertEqual(Array(texts.dropLast()), Array(repeating: "\(time) works", count: 3))
+            XCTAssertTrue(texts[3].contains("pinned \"\(time)"), texts[3])
+            XCTAssertEqual(ChatSelectionCopyLoom.transcript([call], timeDifference: 0, threadId: nil)?.hasSuffix("\n\(time) works"), true)
+            let quote = EngineMessageReplyQuote(text: call.text, offset: 0, entities: entities, media: nil)
+            let quoted = ReplyModel(message: nil, replyMessageId: call.id, context: context, replyMessage: call, quote: quote).messageSpans
+            XCTAssertEqual(quoted?.string, "\(time) works")
+            XCTAssertEqual(quoted?.marks.map(\.range), [NSRange(location: time.utf16.count + 1, length: 5)])
+        }
+    }
+
+    func testAVanishingPictureIsCalledThatWhereverItIsQuoted() throws {
+        applyMacEnglishStrings()
+        try cardContext { context, peer, interaction in
+            let timer = AutoclearTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: nil)
+            for (media, line) in [(quotedPhoto as Media, "self-destructing photo"), (TelegramMediaExpiredContent(data: .image), "Expired photo")] {
+                let picture = cardMessage(chat: peer, media: [media]).withUpdatedText("Hello").withUpdatedAttributes([timer]).withUpdatedAuthor(peer)
+                let pinned = cardMessage(id: 2, chat: peer, media: [TelegramMediaAction(action: .pinnedMessageUpdated)], replyTo: picture)
+                let texts = shortTexts(of: picture, pinned: pinned, context: context)
+                XCTAssertEqual(Array(texts.dropLast()), Array(repeating: line, count: 3))
+                XCTAssertFalse(texts[3].contains("Hello"), texts[3])
+                XCTAssertNotNil(ChatLoomHistoryServiceItem.lifetimeMessage(in: cardEntry(picture)))
+                XCTAssertFalse(chatHistoryCanSelect(picture))
+            }
+        }
+    }
+
+    func testABlockedMessageShowsItsReasonWhereverItIsQuoted() throws {
+        applyMacEnglishStrings()
+        try cardContext { context, peer, _ in
+            defer { context.contentSettings = .default }
+            let reason = "Not available in your country."
+            let rule = RestrictedContentMessageAttribute(rules: [.init(platform: "all", reason: "copyright", text: reason)])
+            let blocked = cardMessage(chat: peer, media: [quotedPhoto]).withUpdatedText("Hello").withUpdatedAttributes([rule]).withUpdatedAuthor(peer)
+            let pinned = cardMessage(id: 2, chat: peer, media: [TelegramMediaAction(action: .pinnedMessageUpdated)], replyTo: blocked)
+            func quoted() -> [String] {
+                let reply = ReplyModel(message: nil, replyMessageId: blocked.id, context: context, replyMessage: blocked)
+                XCTAssertEqual(reply.updatedMedia == nil, context.contentSettings == .default)
+                return shortTexts(of: blocked, pinned: pinned, context: context)
+            }
+            let texts = quoted()
+            XCTAssertEqual(Array(texts.dropLast()), [reason, reason, reason])
+            XCTAssertTrue(texts[3].contains("pinned \"Not availabl"), texts[3])
+            context.contentSettings = .init(ignoreContentRestrictionReasons: ["copyright"], addContentRestrictionReasons: [])
+            XCTAssertEqual(quoted().filter { $0.contains("Hello") }.count, 4)
+        }
     }
 
     func testGroupPreviewInvisibleRankPinnedAndPaidMessages() throws {
@@ -303,8 +403,8 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var isSupport: Bool { false }
     var isExternal: Bool { true }
     var timeDifference: TimeInterval { 0 }
-    var appConfiguration: AppConfiguration { .defaultValue }
-    var limitConfiguration: LimitsConfiguration { .defaultValue }
+    var appConfiguration = AppConfiguration.defaultValue
+    var limitConfiguration = LimitsConfiguration.defaultValue
     var peerNameColors: PeerNameColors { .defaultValue }
     var meUrlPrefix: String { "https://t.me/" }
     var meUrlDisplayPrefix: String { "t.me/" }
@@ -312,7 +412,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var layout = SplitViewState.dual { didSet { layoutHandler.set(layout) } }
     private let layoutHandler = ValuePromise<SplitViewState>(ignoreRepeated: true)
     var timestamp: Int32 { Int32(Date().timeIntervalSince1970) }
-    var contentSettings: ContentSettings { .default }
+    var contentSettings = ContentSettings.default
     var isCurrent: Bool { true }
     var recentlyUserPeerIds: Signal<[PeerId], NoError> { .single([]) }
     let cancelGlobalSearch = ValuePromise<Bool>(false)
@@ -354,6 +454,9 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     lazy var blockedPeersContext = BlockedPeersContext(account: account, subject: .blocked)
     var webSessions: WebSessionsContext { fatalError() }
     var isKeyWindow: Signal<Bool, NoError> { .single(playbackWindow?.isKeyWindow == true) }
+    var lockState = AppLockState() { didSet { lockHandler.set(lockState) } }
+    var lockStates: Signal<AppLockState, NoError> { lockHandler.get() }
+    private let lockHandler = ValuePromise(AppLockState(), ignoreRepeated: true)
     private(set) var reads: [(location: ChatLocation, index: MessageIndex)] = []
     var appEncryptionValue: AppEncryptionParameters { fatalError() }
     var activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?), NoError> { .never() }

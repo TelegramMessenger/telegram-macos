@@ -33,6 +33,11 @@ public enum PeerListMode : Equatable {
         return false
     }
 
+    public func drawsForumChange(hasForum: Bool, asTabs: Bool, leave: () -> Void) -> Bool {
+        if isForum, !hasForum || asTabs { leave() }
+        return hasForum || !isForum
+    }
+
     public var isFullForum: Bool {
         if case .forum(_, true, _) = self { return true }
         return false

@@ -7,12 +7,14 @@ import TelegramCore
 import TelegramMediaResources
 import TelegramMedia
 import InAppSettings
+import InstantPageRendering
 import Postbox
 import OnDeviceSpeech
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import ChatModeTypes
+import ChatPermissions
 import ChatHistoryModel
 import LocalAnimations
 import TelegramMediaImages
@@ -20,6 +22,7 @@ import InputDataUI; import LoomUI; import LoomGeometry
 
 import FoundationUtils
 import FeatureNavigation
+import HiddenChats
 import AppAnalytics
 import Strings
 import LoomTelegram
@@ -233,7 +236,6 @@ public class GalleryViewer {
     private let analyticsOrigin: GalleryAnalyticsContext
     public var accountId: AccountRecordId { context.account.id }
     private let indexDisposable = MetaDisposable()
-    private let messagesActionDisposable = MetaDisposable()
     public let interactions = GalleryInteractions()
     public let contentInteractions: (any GalleryContentInteractions)?
     public var cachedPeerData: CachedPeerData?
@@ -319,7 +321,7 @@ public class GalleryViewer {
         window.setGalleryKeyHandler(interactions.next, with: self, for: .RightArrow)
         window.setGalleryKeyHandler(interactions.previous, with: self, for: .LeftArrow)
         window.closeInterceptor = { [weak self] in
-            if let event = Platform.current.input.currentEvent { _ = self?.interactions.dismiss(event) }
+            self?.interactions.close()
             return true
         }
         let pagerKeys: [(KeyboardKey, PlatformModifierFlags?, (GalleryPageController) -> () -> Void)] = [
@@ -351,7 +353,7 @@ public class GalleryViewer {
         if let controller { controls.attach(controller) }
         pager.controlsDocument = controller?.loomView
 
-        if let backdrop = chrome.backdrop { pager.view.layer?.insertSublayer(backdrop.layer, at: 0) }
+        chrome.install(in: pager.view)
         self.window.contentHost?.attachSlot(self.pager.view, below: nil)
         if let controlsView = self.controlsController?.view {
             if let content = self.window.contentHost {
@@ -453,7 +455,7 @@ public class GalleryViewer {
         let state = GalleryHistoryState()
         let request = Promise<MessageIndex>()
         let pagerSize = self.pagerSize
-        let opensWithoutHistory = FeatureHiddenChatsHooks.context(for: context.account).current.opensWithoutHistory(message.id.peerId)
+        let opensWithoutHistory = HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(message.id.peerId)
         self.liveTranslate = .init(peerId: message.id.peerId, context: context, visibleHistory: opensWithoutHistory ? .single([]) : nil)
 
         let translate: Signal<ChatLiveTranslateContext.State?, NoError> = liveTranslate.map { $0.state |> map(Optional.init) } ?? .single(nil)
@@ -554,7 +556,7 @@ public class GalleryViewer {
                 let entries = message.map { expandRichMediaEntries([gallerySingleEntry($0)]) } ?? []
                 var pages = entries.map { itemFor(entry: $0, context: context, pagerSize: pagerSize) }
                 if entries.count == 1, let message, let webpage = message.anyMedia as? TelegramMediaWebpage {
-                    let medias = GalleryHooks.shared.instantPageMedias(webpage).dropFirst()
+                    let medias = instantPageMedias(for: webpage).dropFirst().map { GalleryInstantMedia(index: $0.index, media: $0.media, webpage: $0.webpage) }
                     pages += zip(medias, galleryPictureIDs(medias.map(\.media.id))).compactMap { media, id in
                         var media = media
                         media.pageId = id
@@ -821,52 +823,12 @@ public class GalleryViewer {
     
     private func deleteMessages(_ messages: [Message]) {
         guard let first = messages.first, let peer = coreMessageMainPeer(first) else { return }
-        let messageIds = messages.map(\.id)
-        let chatMode = self.chatMode ?? .history
-        let chatLocation = self.chatLocation ?? .peer(context.peerId)
-        let adminsPromise = ValuePromise<[RenderedChannelParticipant]>([])
-        let (adminsDisposable, _) = context.peerChannelMemberCategoriesContextsManager.admins(peerId: first.id.peerId, updated: { state in
-            if case .loading = state.loadingState, state.list.isEmpty {
-                adminsPromise.set([])
-            } else {
-                adminsPromise.set(state.list)
-            }
-        })
-        let actionDisposables = DisposableSet()
-        actionDisposables.add(adminsDisposable)
-        messagesActionDisposable.set(actionDisposables)
-        actionDisposables.add((adminsPromise.get() |> take(1) |> deliverOnMainQueue).start(next: { [weak self] _ in
-            guard let self else { return }
-            let context = self.context
-            guard let deletion = GalleryDeletion(messages.map { message in
-                GalleryDeletion.Message(
-                    canDelete: canDeleteMessage(message, account: context.account, chatLocation: chatLocation, mode: chatMode) && !isRichSharedMediaItem(message),
-                    canDeleteForEveryone: canDeleteForEveryoneMessage(message, context: context),
-                    mustDeleteForEveryone: mustDeleteForEveryoneMessage(message),
-                    isProtectedIncoming: message.effectiveAuthor?.id != context.peerId && !context.limitConfiguration.canRemoveIncomingMessagesInPrivateChats && message.peers[message.id.peerId] is TelegramUser)
-            }, isSavedMessages: peer.id == context.peerId) else { return }
-            let delete: (InteractiveMessagesDeletionType) -> Void = { [weak self] type in
-                guard let self else { return }
-                let scope = type == .forEveryone ? L.chat.confirmDeleteScopeForEveryone : L.chat.confirmDeleteScopeForMe
-                confirmLockdownDestructiveAction(for: self.window, scope: .extended, title: L.chat.confirmDeleteMessages1(messages.count), information: peer.compactDisplayTitle + "\n\n" + scope, action: L.confirm.delete) { [weak self] confirmed in
-                    if confirmed, let self {
-                        _ = self.context.engine.messages.deleteMessagesInteractively(messageIds: messageIds, type: type).start()
-                    }
-                }
-            }
-            if deletion.offersEveryone {
-                let option = peer.isUser ? L.chat.messageDeleteForMeAndPerson(peer.compactDisplayTitle) : L.chat.confirmDeleteMessagesForEveryone
-                LoomAppUI.ask("", title: L.chat.confirmDeleteMessages1(messages.count), ok: L.confirm.delete, option: option, checked: true, for: self.window) { [weak self] answer in
-                    guard self != nil, answer.ok else { return }
-                    delete(answer.checked ? .forEveryone : .forLocalPeer)
-                }
-            } else {
-                LoomAppUI.ask(deletion.mustDeleteForEveryone ? L.chat.confirmDeleteForEveryone(messages.count) : L.chat.confirmDeleteMessages1(messages.count), title: L.chat.confirmActionUndonable, ok: L.confirm.delete, for: self.window) { [weak self] answer in
-                    guard self != nil, answer.ok else { return }
-                    delete(.forLocalPeer)
-                }
-            }
-        }))
+        let context = self.context, mode = chatMode ?? .history, location = chatLocation ?? .peer(context.peerId)
+        guard messages.allSatisfy({ canDeleteMessage($0, account: context.account, chatLocation: location, mode: mode) && !isRichSharedMediaItem($0) }) else { return }
+        let deletion = MessageDeletion(messages, context: context)
+        confirmMessageDeletion(deletion.question(count: messages.count, in: peer), scope: .extended, for: window, type: deletion.type) { [weak self] type in
+            _ = self?.context.engine.messages.deleteMessagesInteractively(messageIds: messages.map(\.id), type: type).start()
+        }
     }
 
     private func updateMainPhoto() {
@@ -1160,7 +1122,7 @@ public class GalleryViewer {
         Analytics.shared.screens.hideStandalone(owner: self)
         analyticsOrigin.end()
         removeCaptureExclusion()
-        [indexDisposable, disposable, operationDisposable, readyDispose, messagesActionDisposable].forEach { $0.dispose() }
+        [indexDisposable, disposable, operationDisposable, readyDispose].forEach { $0.dispose() }
         window.removeAllHandlers(for: self)
         contentInteractions?.remove_timeCodeInitializer()
     }

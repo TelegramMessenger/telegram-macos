@@ -57,29 +57,6 @@ extension ProfileGiftsContext.State.StarGift {
     }
 }
 
-extension StarGift.UniqueGift {
-    public func resellStars(_ context: (any AccountContextProtocol)) -> CurrencyAmount? {
-        if let value = self.resellAmounts?.first(where: { $0.currency == .stars }) {
-            return value
-        } else if let ton = self.resellAmounts?.first(where: { $0.currency == .ton }) {
-            let usdRate = context.appConfiguration.getGeneralValueDouble("ton_usd_rate", orElse: 3)
-            let tons = Double(ton.amount.value) / 1_000_000_000
-            let usdAmount = tons * usdRate
-            return .init(amount: .init(value: Int64(usdAmount / 0.013), nanos: 0), currency: .stars)
-        } else {
-            return nil
-        }
-    }
-
-    public var resell: CurrencyAmount? {
-        return self.resellAmounts?.first(where: { $0.currency == (resellForTonOnly ? .ton : .stars) })
-    }
-
-    public func resell(_ currency: CurrencyAmount.Currency) -> CurrencyAmount? {
-        return self.resellAmounts?.first(where: { $0.currency == currency })
-    }
-}
-
 extension StarGift.UniqueGift.Attribute {
     private var details: (name: String, file: TelegramMediaFile?, rarity: Rarity, heading: (id: String, title: () -> String)?) {
         switch self {
@@ -111,49 +88,6 @@ func transferAttributeRows(gift unique: StarGift.UniqueGift, includeValue: Bool)
         rows.append(.init(title: L.starGift.valueRowLabel, value: formatCurrencyAmount(valueAmount, currency: currency)))
     }
     return rows
-}
-
-public enum StarGiftNftSource: Equatable {
-    case preview(EnginePeer, StarGiftUpgradePreview)
-    case previewWear(EnginePeer, StarGift.UniqueGift)
-    case upgrade(EnginePeer, StarGiftUpgradePreview, StarGiftReference)
-    case giftUpgrade(EnginePeer, StarGiftUpgradePreview, prepaidUpgradeHash: String)
-    case quickLook(EnginePeer?, StarGift.UniqueGift)
-    case craftSuccess(StarGift.UniqueGift)
-
-    public var attributes: [StarGift.UniqueGift.Attribute] {
-        switch self {
-        case let .preview(_, preview), let .upgrade(_, preview, _), let .giftUpgrade(_, preview, _):
-            return preview.attributes
-        case let .quickLook(_, gift), let .craftSuccess(gift), let .previewWear(_, gift):
-            return gift.attributes
-        }
-    }
-
-    public var isQuickLook: Bool {
-        switch self {
-        case .quickLook, .craftSuccess:
-            return true
-        default:
-            return false
-        }
-    }
-
-    public var peer: EnginePeer? {
-        switch self {
-        case let .preview(peer, _), let .previewWear(peer, _), let .upgrade(peer, _, _), let .giftUpgrade(peer, _, _):
-            return peer
-        case let .quickLook(peer, _):
-            return peer
-        case .craftSuccess:
-            return nil
-        }
-    }
-
-    public var isWearing: Bool {
-        if case .previewWear = self { return true }
-        return false
-    }
 }
 
 public struct GiftPinnedInfo: Equatable {

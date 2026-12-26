@@ -7,6 +7,8 @@ meta height = 400
 meta returnKey = "primary"
 meta analytics = "community.creation"
 
+import typedName from "telegram:typedName"
+import "./feature.shared.loom"
 import peers
 import ui
 
@@ -25,12 +27,13 @@ on open(id) {
 
 on primary() {
     if phase == "idle" {
-        if trim(title) == "" {
+        let name = typedName.title(title)
+        if name == "" {
             ui.shake("title")
         } else {
             phase = "creating"
             try {
-                await peers.createCommunity(peerId, trim(title), visible)
+                await peers.createCommunity(peerId, name, visible)
                 phase = "finished"
                 ui.done()
             } catch error {
@@ -41,26 +44,10 @@ on primary() {
     }
 }
 
-component VisibilityRow(id, title, description, selected, separator = false) {
-    let enabled = phase == "idle"
-    ZStack {
-        Row(id: id, height: 48, enabled: enabled) {
-            Radio(selected: selected).frame(width: 22, height: 22).opacity(enabled ? 1 : 0.7)
-            Spacer().frame(width: 16)
-            VStack(spacing: 3, alignment: .leading) {
-                RowTitle(text: title, enabled: enabled).lineLimit(1)
-                Label(description).lineLimit(4).padding(bottom: 1)
-            }.justify(.spaceBetween).padding(top: 5, bottom: 4).fillHeight().grow().accessibility(title, help: description)
-            Spacer().frame(width: 2)
-        }.pixelCenter("round")
-        if separator { RowSeparator(inset: 38).fillWidth().alignSelf(.bottom) }
-    }
-}
-
 func memberStatus() = (memberCount ?? 0) > 0 ? l10n("Communities.Members_other", memberCount ?? 0) : ""
 
 FormPage(sections: [
-    ["gap": sectionGap, "rows": [["kind": "input", "id": "title", "value": $title, "placeholder": l10n("Communities.CommunityName"), "limit": 128]]],
+    ["gap": sectionGap, "rows": [["kind": "input", "id": "title", "value": $title, "placeholder": l10n("Communities.CommunityName"), "limit": typedName.titleLimit()]]],
     ["id": "chat", "hidden": count(chats) == 0],
     ["id": "visibility", "header": l10n("Communities.ChatVisibility"), "footer": l10n("Communities.CantChangeLater")]
 ]) {
@@ -68,10 +55,7 @@ FormPage(sections: [
         if s.id == "chat" {
             Card { PeerRow(id: "source_peer", avatar: first(chats).avatar, title: first(chats).title, status: memberStatus(), height: 62, photo: 50) }
         } else {
-            Card(trailing: 0) {
-                VisibilityRow(id: "visible", title: l10n("Communities.Visible"), description: l10n("Communities.VisibleInfo"), selected: visible, separator: true)
-                VisibilityRow(id: "hidden", title: l10n("Communities.Hidden"), description: l10n("Communities.HiddenInfo"), selected: !visible)
-            }
+            CommunityVisibilityCard(visibleTitle: l10n("Communities.Visible"), visibleInfo: l10n("Communities.VisibleInfo"), hiddenTitle: l10n("Communities.Hidden"), hiddenInfo: l10n("Communities.HiddenInfo"), selected: visible, enabled: phase == "idle")
         }
     }
     SectionGap()

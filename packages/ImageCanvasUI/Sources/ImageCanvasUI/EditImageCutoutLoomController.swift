@@ -11,7 +11,6 @@ var canLiftSubjects: Bool { if #available(macOS 14.0, *) { return true } else { 
 let canLiftSubjects = false
 #endif
 
-@available(macOS 14.0, *)
 public final class ImageCutout: LoomScreenLibrary {
     private struct Previews {
         let plain: LoomPixelImage
@@ -49,7 +48,7 @@ public final class ImageCutout: LoomScreenLibrary {
     private let completion: (URL, CGSize) -> Void
     private var previews: Previews?
     private let recognition = MetaDisposable()
-    private var subject: TextRecognizing.Subject?
+    private var subjectData: ((Bool) -> Data?)?
     private var export: UUID?
     private weak var screen: LoomScreenController?
     private weak var window: HandlerWindow?
@@ -68,6 +67,7 @@ public final class ImageCutout: LoomScreenLibrary {
         screen.environment = screen.environment.map(EditImageCanvasLoomLibrary.environment)
         screen.state["photoWidth"] = .int(photo.width)
         screen.state["photoHeight"] = .int(photo.height)
+        screen.state["canCutOut"] = .bool(canLiftSubjects)
         screen.state["hasOutputMenu"] = .bool(doneMenu != nil)
         screen.images = LoomClosureImageSource(prefix: "cutout:") { [weak self] name in
             name == "cutout:photo" ? self?.photo : self?.previews?.image(named: name)
@@ -80,11 +80,11 @@ public final class ImageCutout: LoomScreenLibrary {
             guard let self, case let .record(event) = value else { return }
             switch event["action"]?.asString {
             case "appear":
-                TextRecognizing.prewarmSubjectLifting()
+                if #available(macOS 14.0, *) { TextRecognizing.prewarmSubjectLifting() }
                 installUndoKey(in: window)
                 presented?()
-            case "lift": lift()
-            case "discardSubject": (subject, previews) = (nil, nil)
+            case "lift": if #available(macOS 14.0, *) { lift() }
+            case "discardSubject": (subjectData, previews) = (nil, nil)
             case "prepare": prepare(cut: event["cut"]?.isTruthy == true, outlined: event["outlined"]?.isTruthy == true)
             case "outputPrepared": prepared?(event["cut"]?.isTruthy == true)
             case "preparationFailed": failed?()
@@ -128,6 +128,7 @@ public final class ImageCutout: LoomScreenLibrary {
         keyWindow = nil
     }
 
+    @available(macOS 14.0, *)
     private func lift() {
         guard let view = screen?.loomView, let photo = view.element(id: "photo"),
               let click = Platform.current.input.currentEvent, click.hostWindow === view.hostWindow, click.kind == .mouseUp else {
@@ -155,7 +156,7 @@ public final class ImageCutout: LoomScreenLibrary {
                 _ = self.screen?.handle("lifted", [.string("missing"), .null])
                 return
             }
-            self.subject = subject
+            self.subjectData = { subject.stickerData(outline: $0) }
             self.previews = previews
             _ = self.screen?.handle("lifted", [.string("ready"), previews.value])
         }))
@@ -166,12 +167,12 @@ public final class ImageCutout: LoomScreenLibrary {
         let request = UUID()
         export = request
         let photo = self.photo
-        let subject = self.subject
+        let subjectData = self.subjectData
         let preview = outlined ? previews?.outlined : previews?.plain
         Queue.concurrentDefaultQueue().async { [weak self] in
             let encoded: (data: Data, size: CGSize)?
             if cut {
-                if let subject, let preview, let data = subject.stickerData(outline: outlined) {
+                if let preview, let data = subjectData?(outlined) {
                     encoded = (data, preview.size)
                 } else {
                     encoded = nil

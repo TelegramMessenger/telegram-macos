@@ -309,7 +309,7 @@ open class WPLayout: Equatable {
             "title": (content.title ?? content.author).map(Value.string) ?? .null,
             "isAd": .bool(parent.adAttribute != nil),
             "ad": parent.adAttribute?.previewButtonText.map(Value.string) ?? .null,
-            "instantPage": .bool(hasInstantPage(content)),
+            "instantPage": .bool(content.showsInstantViewMark),
             "wallpaper": .bool(content.type == "telegram_background"),
             "theme": .bool(content.type == "telegram_theme" && (content.file != nil || content.isCrossplatformTheme)),
         ]
@@ -403,25 +403,9 @@ open class WPLayout: Equatable {
     }
     
     public var hasInstantPage: Bool {
-        WPLayout.hasInstantPage(content)
+        content.showsInstantViewMark
     }
 
-    private static func hasInstantPage(_ content: TelegramMediaWebpageLoadedContent) -> Bool {
-        guard let instantPage = content.instantPage, !["instagram", "twitter"].contains(content.websiteName?.lowercased()), content.type != "telegram_album" else {
-            return false
-        }
-        let blocks = instantPage._parse().blocks
-        if blocks.count == 3 {
-            switch blocks[2] {
-            case let .collage(_, caption), let .slideshow(_, caption):
-                return instantPageText(caption.text, styleStack: InstantPageTextStyleStack()).length > 0
-            default:
-                break
-            }
-        }
-        return true
-    }
-    
     public var isStickerPreview: Bool {
         return content.attributes.contains { attribute in
             switch attribute {

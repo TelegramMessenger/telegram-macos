@@ -66,6 +66,31 @@ final class ModalChromeTests: WindowTestCase {
         XCTAssertEqual(terms.maxY, 85, accuracy: 0.5)
     }
 
+    private func ink(_ title: String, _ source: String) throws -> ColorRef {
+        try XCTUnwrap(XCTUnwrap(texts(makeView(source, size: CGSize(width: 360, height: 60)))[title]).style.foreground)
+    }
+
+    func testTheAccentButtonOfASheetWritesInTheInkOfTheAccent() throws {
+        for enabled in [true, false] {
+            XCTAssertEqual(try ink("Share", "VStack { ActionButton(title: \"Share\", enabled: \(enabled), variant: .sheetPrimary) }"), .token("accentText"))
+            XCTAssertEqual(try ink("Share", "VStack { ActionButton(title: \"Share\", enabled: \(enabled), variant: .sheet) }"), .token("white"))
+        }
+    }
+
+    func testARedButtonOfAPlainBarWritesInTheInkOfRed() throws {
+        let red = ColorRef.token("redText"), accent = ColorRef.token("accent")
+        for cancel in ["", "Cancel"] {
+            for destructive in [true, false] {
+                let bar = "accept: \"Delete\", cancel: \"\(cancel)\", layout: \"plain\", destructive: \(destructive)"
+                XCTAssertEqual(try ink("Delete", "ModalButtons(\(bar)).frame(width: 360)"), destructive ? red : accent, bar)
+            }
+        }
+        for destructive in [true, false] {
+            let footer = "[\"accept\": \"Delete\", \"subtitle\": \"\", \"label\": \"Delete\", \"busyLabel\": \"\", \"enabled\": true, \"hidden\": false, \"loading\": false, \"image\": \"\", \"cancel\": \"\", \"layout\": \"plain\", \"height\": 60, \"destructive\": \(destructive)]"
+            XCTAssertEqual(try ink("Delete", "ModalChromeFooter(f: \(footer), width: 360).frame(width: 360)"), destructive ? red : accent)
+        }
+    }
+
     private func page(_ args: String, height: Int = 276) -> String {
         "state active = false\nModalPage(height: \(height), title: \"Title\", \(args)) { VStack(spacing: 0) { Rect().frame(height: \(height)).fillWidth().onTap { emit(\"content\") }.id(\"content\") } }.frame(width: 360, height: \(height))"
     }

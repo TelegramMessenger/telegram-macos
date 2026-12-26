@@ -22,6 +22,7 @@ meta structuralAnimation = 0
 
 import ui
 import peers
+import usernames from "telegram:usernames"
 import "./select.peers.row.loom"
 import "./select.peers.call.loom"
 
@@ -36,7 +37,6 @@ state subtitle = ""
 state query = ""
 state selected = []
 state selectedMap = [:]
-state trustText = []
 state initialized = false
 state interacted = false
 state confirming = false
@@ -85,7 +85,6 @@ on change(name) {
         button = buttonFor()
     }
     if name == "list" {
-        trustText = trustLabels()
         list.items = list.facts != nil ? callRows(list.facts) : orderedEntries(list.items)
         if list.facts != nil && list.facts.kind == "invite" && count(selected) > 0 {
             let unavailable = filter(list.facts.people + list.facts.global, p => (p.inCall || p.invited) && isSelected(p.row.peerId))
@@ -106,7 +105,7 @@ on change(name) {
 
 on searchChanged(text) {
     query = text
-    emit("request", ["search", text])
+    emit("request", ["search", usernames.searched(text)])
 }
 
 on togglePeer(peerId) {
@@ -186,7 +185,7 @@ PickerSurface(fill: "card") { ScrollView {
                 .fillWidth()
         }
         if list.ready && (count(initialPeerIds) == 0 || initialized) {
-            PickerEntryList(items: list.items, labels: trustText, selectedMap: selectedMap, single: isSingle())
+            PickerEntryList(items: list.items, selectedMap: selectedMap, single: isSingle(), query: list.facts.request ?? list.query)
         }
     }.justify(.start).frame(minHeight: 400).fillWidth()
 }.fillHeight() }.fillHeight()

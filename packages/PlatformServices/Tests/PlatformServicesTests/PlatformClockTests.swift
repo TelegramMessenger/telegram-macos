@@ -18,4 +18,20 @@ final class PlatformClockTests: XCTestCase {
         while loomTime < end { times.insert(PlatformClock.now) }
         XCTAssertGreaterThan(times.count, 100)
     }
+
+    func testPlayersTellTheTimeOfTheApp() {
+        for clock in [PortableMediaClock(), PortableSoundClock(audio: UnavailableAudio()).clock, HeadlessAudio().makeHostClock(), UnavailableAudio().makeOutputClock()] {
+            let start = PlatformClock.now
+            XCTAssertTrue(clock.setRate(1, anchoredAt: start))
+            let started = PlatformClock.now
+            var times = Set<Double>(), off = 0.0
+            while PlatformClock.now < started + 0.05 {
+                let before = PlatformClock.now, time = clock.seconds, after = PlatformClock.now
+                off = max(off, before - (started - start) - time, time - after)
+                times.insert(time)
+            }
+            XCTAssertLessThan(off, 0.001)
+            XCTAssertGreaterThan(times.count, 50)
+        }
+    }
 }

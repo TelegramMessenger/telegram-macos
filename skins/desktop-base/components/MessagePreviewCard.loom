@@ -1,6 +1,0 @@
-component MessagePreviewCard(flat = false) {
-    ZStack {
-        Wallpaper()
-        content
-    }.frame(maxWidth: 600).cornerRadius(flat ? 0 : 20).clip()
-}

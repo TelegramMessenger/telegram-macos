@@ -16,6 +16,11 @@ extension DocumentLimits {
     public static func validSurface(_ surface: DocumentSurface) -> Bool {
         surfaceLayout(surface).isBitmap
     }
+
+    public static func pixelLayout(_ surface: DocumentSurface, colorSpace: PlatformColorSpace) -> PlatformPixelLayout? {
+        guard validSurface(surface) else { return nil }
+        return PlatformPixelLayout(width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, format: surface.pixelFormat == 0x42475241 ? .bgra8 : .rgba8, colorSpace: colorSpace)
+    }
 }
 
 public enum DocumentWire {

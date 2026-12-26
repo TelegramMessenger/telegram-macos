@@ -38,7 +38,6 @@ state postIdentities = []
 state readingOrdinal = -1
 state readingFraction = 0
 state readingJump = false
-state reducedMotion = false from motion.reduced()
 state readingSnap = false
 state channelsSnap = false
 state channelsWriting = false
@@ -82,16 +81,16 @@ state query = ""
 state searchFocused = false
 state searchResponder = false
 state searchBusy = false
-state pill0 = ["unreadAbove": nil, "phase": "idle", "animated": false] from newsList.pill(0)
-state chrome0 = ["top": 0, "bottom": 0, "blur": false, "jump": nil, "fades": [], "offset": 0] from newsList.chrome(0)
-state edge0 = ["distance": 0, "previous": 0, "extent": 20, "canAnimate": false] from newsList.edge(0)
-state refresh0 = ["phase": "idle", "gap": 0, "at": 0] from newsList.refresh(0)
+state pill0 = newsEmptyPill from newsList.pill(0)
+state chrome0 = newsEmptyChrome from newsList.chrome(0)
+state edge0 = newsEmptyEdge from newsList.edge(0)
+state refresh0 = newsEmptyRefresh from newsList.refresh(0)
 state rows0 = [] from newsList.rows(0)
 state avatars0 = [] from newsList.avatars(0)
-state pill1 = ["unreadAbove": nil, "phase": "idle", "animated": false] from newsList.pill(1)
-state chrome1 = ["top": 0, "bottom": 0, "blur": false, "jump": nil, "fades": [], "offset": 0] from newsList.chrome(1)
-state edge1 = ["distance": 0, "previous": 0, "extent": 20, "canAnimate": false] from newsList.edge(1)
-state refresh1 = ["phase": "idle", "gap": 0, "at": 0] from newsList.refresh(1)
+state pill1 = newsEmptyPill from newsList.pill(1)
+state chrome1 = newsEmptyChrome from newsList.chrome(1)
+state edge1 = newsEmptyEdge from newsList.edge(1)
+state refresh1 = newsEmptyRefresh from newsList.refresh(1)
 state rows1 = [] from newsList.rows(1)
 state avatars1 = [] from newsList.avatars(1)
 state searchSession = 0
@@ -566,15 +565,13 @@ on postMenu(id) {
             joiningPost = id[1]
             let forNews = id[0] == "addToNews"
             try {
-                let title = await newsList.join(id[1], forNews)
+                let notice = newsJoinNotice(await newsList.join(id[1], forNews), forNews)
                 joiningPost = nil
-                if title != nil {
-                    ui.toast(forNews ? l10n("News.Controller.AddedToNews", title) : l10n("News.Controller.AddedToChats", title))
-                }
+                if notice != nil { ui.toast(notice) }
             } catch err {
                 joiningPost = nil
-                if err == "requested" { ui.toast(l10n("Chat.SendJoinRequest.Info"), l10n("Chat.SendJoinRequest.Title")) }
-                else if err != "cancelled" { ui.toast(l10n("UnknownError")) }
+                let notice = newsJoinError(err)
+                if notice != nil { if notice[1] != nil { ui.toast(notice[0], notice[1]) } else { ui.toast(notice[0]) } }
             }
         }
     } else {
@@ -757,7 +754,7 @@ component NewsChannelRow(c, ordinal, unread, now = 0, w = -1) {
 }
 
 component NewsFeedProgress(progress, track) {
-    NewsReadingRail(progress: progress, track: track, jump: readingJump && !readingSnap && !channelsSnap && !reducedMotion).hitThrough().accessibility(role: "none").id("news_reading_rail")
+    NewsReadingRail(progress: progress, track: track, jump: readingJump && !readingSnap && !channelsSnap && !reduceMotion).hitThrough().accessibility(role: "none").id("news_reading_rail")
 }
 
 component NewsChannelHeader(it) {
@@ -874,8 +871,8 @@ component NewsStandaloneHeader() {
                         .frame(maxWidth: max(0, width - 137)).id("title")
                     Spacer()
                     HStack(spacing: -5) {
-                        HeaderGlyph(variant: .action, id: data.mode == 1 ? "newsCollapse" : "newsExpand", icon: data.mode == 1 ? "theme:NewsCompact:text" : "theme:NewsExpanded:text", width: 32, height: 32)
-                            .accessibility(data.mode == 1 ? l10n("News.Controller.Compact") : l10n("News.Controller.Expanded"), role: "button")
+                        HeaderGlyph(variant: .action, id: data.mode == 1 ? "newsCollapse" : "newsExpand", icon: newsModeIcon(data.mode == 1), width: 32, height: 32)
+                            .accessibility(newsModeLabel(data.mode == 1), role: "button")
                             .id("toggleMode").onTap { newsHome.setMode(data.mode == 1 ? 0 : 1) }
                         HeaderGlyph(variant: .action, id: "menu", icon: "theme:Icon_ChatActions:text", width: 32, height: 32)
                             .accessibility(l10n("VoiceOver.Common.More"), role: "button")
@@ -888,7 +885,7 @@ component NewsStandaloneHeader() {
         if !searching && !searchShown && !wideList() {
             NewsSidebarTabs {
                 HStack(spacing: 0) {
-                    for title, i in [l10n("News.Controller.ForYou"), l10n("News.Controller.Added")] key i {
+                    for title, i in newsFeedTabTitles() key i {
                         ZStack {
                             if page == i {
                                 NewsInterestTag(on: false) { Spacer().fillWidth().frame(height: 28) }
@@ -903,6 +900,17 @@ component NewsStandaloneHeader() {
             }.id("tabs")
         }
     }.fillWidth()
+}
+
+func selectFeedTab(value) {
+    page = value
+    pos = value
+    newsHome.selectTab(value)
+}
+
+component HomeFeedPage(tab, rows, avatars, chrome, edge, refresh, pill) {
+    NewsFeedPage(joining: joiningPost, tab: tab, rows: rows, avatars: avatars, chrome: chrome, edge: edge, refresh: refresh, pill: pill, hidden: searchShown, gone: pagesGone, fade: pageFade, pinch: pinchPage == tab ? pinch : 1, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(headerHeight, height, bottomInset), now: clockNow(), language: appLocale.language)
+        .frame(width: width, height: height).id("page\(tab)")
 }
 
 ZStack(alignment: .topLeading) {
@@ -930,13 +938,11 @@ ZStack(alignment: .topLeading) {
                 }.fillWidth()
                 }
                 if deferred < 2 {
-                NewsPagePicker(titles: [l10n("News.Controller.ForYou"), l10n("News.Controller.Added")], selected: page, position: pos).id("tabs")
+                NewsPagePicker(titles: newsFeedTabTitles(), selected: page, position: pos).id("tabs")
                     .opacity(searching || wideList() ? 0 : 1).animation(fades || wideList() ? 0.2 : 0).disabled(searching || wideList()).hidden(wideList())
                     .onChange {
                         picked = true
-                        page = newValue
-                        pos = newValue
-                        newsHome.selectTab(newValue)
+                        selectFeedTab(newValue)
                     }
                     .onTap {
                         if !picked {
@@ -951,16 +957,10 @@ ZStack(alignment: .topLeading) {
     NewsFeedClip(modern: modernChrome) {
         if deferred < 3 && !wideList() {
         Pager(selection: page) {
-            NewsFeedPage(joining: joiningPost, tab: 0, rows: rows0, avatars: avatars0, chrome: chrome0, edge: edge0, refresh: refresh0, pill: pill0, hidden: searchShown, gone: pagesGone, fade: pageFade, pinch: pinchPage == 0 ? pinch : 1, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(headerHeight, height, bottomInset), now: clockNow(), language: appLocale.language)
-                .frame(width: width, height: height).id("page0")
-            NewsFeedPage(joining: joiningPost, tab: 1, rows: rows1, avatars: avatars1, chrome: chrome1, edge: edge1, refresh: refresh1, pill: pill1, hidden: searchShown, gone: pagesGone, fade: pageFade, pinch: pinchPage == 1 ? pinch : 1, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(headerHeight, height, bottomInset), now: clockNow(), language: appLocale.language)
-                .frame(width: width, height: height).id("page1")
+            HomeFeedPage(tab: 0, rows: rows0, avatars: avatars0, chrome: chrome0, edge: edge0, refresh: refresh0, pill: pill0)
+            HomeFeedPage(tab: 1, rows: rows1, avatars: avatars1, chrome: chrome1, edge: edge1, refresh: refresh1, pill: pill1)
         }.frame(width: width, height: height).id("pager").disabled(searching || searchShown)
-            .onChange {
-                page = newValue
-                pos = newValue
-                newsHome.selectTab(newValue)
-            }
+            .onChange { selectFeedTab(newValue) }
             .onPage { pos = position }
         }
     }.frame(width: width, height: height)

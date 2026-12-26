@@ -1,13 +1,14 @@
 component Counter(text, kind = "accent", muted = false) {
-    if kind == "unread" || kind == "pending" {
-        let side = kind == "pending" ? 22 : 20
+    if kind == "unread" {
+        UnreadCount(variant: .row, text: text, state: muted ? "muted" : "unread")
+    } else if kind == "pending" {
         HStack(spacing: 0) {
-            Text(text).font(size: kind == "pending" ? 12 : 11, weight: .medium).color(kind == "pending" ? "badgeOnAccent" : "card").lineLimit(1).padding(h: 4).offsetY(-0.5)
-        }.justify(.center).pixelCenter("round").frame(minWidth: side, height: side).cornerRadius(side / 2)
-            .glass(radius: side / 2, tint: kind == "pending" ? "accent" : (muted ? "chatBadgeMuted" : "chatBadge"), tintAlpha: 0.96, appearance: "dark", border: true, shadow: false, interactive: false, look: "baked").accessibility(role: "none")
+            Text(text).font(size: 12, weight: .medium).color("accentText").lineLimit(1).padding(h: 4).offsetY(-0.5)
+        }.justify(.center).pixelCenter("round").frame(minWidth: 22, height: 22).cornerRadius(11)
+            .glass(radius: 11, tint: "accent", tintAlpha: 0.96, appearance: "dark", border: true, shadow: false, interactive: false, look: "baked").accessibility(role: "none")
     } else if kind == "prominent" {
         HStack(spacing: 0) {
-            Text(text).font(size: 12, weight: .medium).color(.badgeOnAccent).lineLimit(1).padding(h: 4)
+            Text(text).font(size: 12, weight: .medium).color(.accentText).lineLimit(1).padding(h: 4)
         }.justify(.center).pixelCenter().frame(minWidth: 22, height: 22).background(.accent).cornerRadius(11, curve: "drawn")
     } else {
         HStack(spacing: 0) {

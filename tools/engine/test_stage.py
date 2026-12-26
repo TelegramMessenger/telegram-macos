@@ -1,12 +1,15 @@
 import contextlib
+import hashlib
 import io
 import os
 import re
 import runpy
+import socket
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -338,6 +341,23 @@ class EngineTests(FolderTests):
         self.stage(arguments=("--save",), recorded=recorded)
         self.assertEqual((self.root / "engine.patch").read_bytes(), recorded)
 
+    def test_saving_after_a_stopped_run_is_refused(self):
+        self.stage(*self.NAMES)
+        mirror = files.mirror
+
+        def stopped(source, target, kept=()):
+            if Path(target).name == "Sources":
+                raise KeyboardInterrupt
+            mirror(source, target, kept)
+
+        with patch.object(files, "mirror", stopped), self.assertRaises(KeyboardInterrupt):
+            self.stage(*self.NAMES, "Sources/TelegramCore/new.swift")
+        with self.assertRaisesRegex(SystemExit, "stopped before its end"):
+            self.stage(arguments=("--save",))
+        self.assertEqual((self.root / "engine.patch").read_bytes(), b"")
+        self.stage(*self.NAMES)
+        self.assertEqual(self.stage(arguments=("--save",)), "0 files in engine.patch")
+
     def test_manifest_has_every_engine_module_the_packages_take(self):
         shims = {shim.name for shim in (stage.HERE / "Shims").iterdir() if shim.is_dir()}
         modules = shims | {suite.name for suite in (stage.HERE / "Tests").iterdir() if suite.is_dir()} | set(stage.SWIFT_SOURCES) | {Path(name).parts[1] for name in stage.FILES} | {Path(name).name for name in stage.TREES if name.startswith("Sources/")} | {"FlatSerialization", "LeanSyncCoreC", "TelegramApi"}
@@ -401,6 +421,15 @@ class SchemeTests(FolderTests):
 
 
 class ToolTests(FolderTests):
+    def test_missing_checkout_is_named_with_its_command(self):
+        for present, wanted in (((), "submodule update --init -- submodules/telegram-ios"), (("submodules/TelegramCore/Sources/a.swift",), "-C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine")):
+            for name in present:
+                self.put(f"ios/{name}")
+            with self.subTest(wanted), patch.object(stage, "IOS", self.root / "ios"), self.assertRaises(SystemExit) as refused:
+                stage.build_engine(self.root / "base", self.root / "cache")
+            self.assertIn(wanted, str(refused.exception))
+            self.assertFalse((self.root / "base").exists())
+
     def test_missing_tool_is_named_before_any_work(self):
         with patch.object(sys, "argv", ["stage.py", str(self.root / "out")]), patch("shutil.which", side_effect=lambda name: name if name == "git" else None), self.assertRaises(SystemExit) as refused:
             stage.main()
@@ -476,6 +505,42 @@ class GeneratedTests(FolderTests):
                     generated.download("flatc", self.root / "cache")
                 self.assertIn("checksum", str(refused.exception))
                 self.assertEqual(files.listed(self.root / "cache"), set())
+
+    @unittest.skipIf(sys.platform == "win32", "starts a shell script")
+    def test_flatc_is_compiled_where_it_has_no_release(self):
+        names = ["src/flatc.cpp", "src/flathash.cpp", "grpc/src/compiler/swift_generator.cc", "include/codegen/python.cc"]
+        archive = self.root / "v.zip"
+        with zipfile.ZipFile(archive, "w") as contents:
+            for name in names:
+                contents.writestr(f"flatbuffers-{generated.FLATC}/{name}", "")
+        compiler = self.put("bin/clang++", b"""#!/bin/sh
+echo "$@" >> "$0.log"
+for last; do :; done
+printf '#!/bin/sh\necho flatc version %s\n' "$FLATC" > "$last"
+""")
+        compiler.chmod(0o755)
+        host = {"Linux-aarch64": (archive.as_uri(), hashlib.sha256(archive.read_bytes()).hexdigest())}
+        with patch.dict(generated.DOWNLOADS["flatc"], host), patch("platform.system", return_value="Linux"), patch("platform.machine", return_value="aarch64"):
+            with patch.dict(os.environ, {"FLATC": generated.FLATC}), patch("shutil.which", side_effect=lambda name: str(compiler) if name == "clang++" else None), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(generated.tool("flatc", self.root / "cache").name, "flatc")
+        commands = (self.root / "bin/clang++.log").read_text().splitlines()
+        self.assertEqual(len(commands), len(names))
+        self.assertFalse([command for command in commands if "flathash" in command])
+        self.assertEqual(files.listed(self.root / "cache"), {f"flatc-{generated.FLATC}/flatc"})
+
+    def test_download_that_stalls_or_has_no_server_is_named(self):
+        with socket.socket() as server:
+            server.bind(("127.0.0.1", 0))
+            address = f"http://127.0.0.1:{server.getsockname()[1]}/flatc.zip"
+            for listening in (False, True):
+                if listening:
+                    server.listen()
+                with self.subTest(listening=listening), patch.dict(generated.DOWNLOADS["flatc"], {"Windows": (address, "0" * 64)}), patch("platform.system", return_value="Windows"):
+                    with patch.object(generated, "LONGEST_PAUSE", 0.5), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as refused:
+                        generated.download("flatc", self.root / "cache")
+                    self.assertIn(f"{address} could not be downloaded", str(refused.exception))
+                    self.assertIn("on PATH", str(refused.exception))
+                    self.assertEqual(files.listed(self.root / "cache"), set())
 
     def test_missing_download_names_the_tool(self):
         with patch("platform.system", return_value="Darwin"), self.assertRaises(SystemExit) as refused:

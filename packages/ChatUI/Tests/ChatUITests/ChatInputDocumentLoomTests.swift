@@ -303,7 +303,7 @@ final class ChatInputDocumentLoomTests: XCTestCase {
             host.place(field(NSRect(x: 62, y: 0, width: 476, height: 40)), motion: .null); CATransaction.flush()
             XCTAssertNotNil(host.fieldView.layer?.presentation())
             let grown = NSRect(x: 62, y: 0, width: 526, height: 458)
-            host.place(field(grown.offsetBy(dx: 0, dy: -418)), motion: ["duration": .double(ChatInputSendModel.fieldMotionDuration), "curve": "easeOut"])
+            host.place(field(grown.offsetBy(dx: 0, dy: -418)), motion: ["duration": .double(ChatHeaderBubblesView.fieldMotionDuration), "curve": "easeOut"])
             host.composerFrame = NSRect(x: 0, y: 130, width: 600, height: 470)
             host.place(field(grown), motion: ["duration": 0.2, "curve": "easeOut"])
             let layer = try XCTUnwrap(host.fieldView.layer)
@@ -328,9 +328,9 @@ final class ChatInputDocumentLoomTests: XCTestCase {
             let sibling = NSView(frame: NSRect(x: 0, y: 0, width: 15, height: 15)); host.fieldView.addSubview(sibling)
             XCTAssertTrue(host.fieldView.hitTest(host.fieldView.convert(CGPoint(x: 5, y: 5), to: host.view)) === sibling && host.fieldView.hitTest(host.fieldView.convert(CGPoint(x: 2, y: 20), to: host.view)) == nil)
             host.view.userInterfaceLayoutDirection = .rightToLeft
-            let resized = NSRect(x: field.minX, y: field.minY, width: field.width + 20, height: field.height), mirrored = NSRect(x: resized.width - scroll.maxX, y: scroll.minY, width: scroll.width, height: scroll.height)
-            host.place(["field": .slot(resized, ["radius": 20])], motion: .null); host.updateTextEditor(frame: mirrored, textHeight: 18, motion: .null)
-            XCTAssertTrue(host.fieldView.frame.minX == root.bounds.width - resized.maxX && sibling.superview === host.fieldView && sibling.frame == NSRect(x: 0, y: 0, width: 15, height: 15) && editor.scrollView.frame == mirrored)
+            let resized = NSRect(x: field.minX, y: field.minY, width: field.width + 20, height: field.height)
+            host.place(["field": .slot(resized, ["radius": 20])], motion: .null); host.updateTextEditor(frame: scroll, textHeight: 18, motion: .null)
+            XCTAssertTrue(host.fieldView.frame.minX == resized.minX && sibling.superview === host.fieldView && sibling.frame == NSRect(x: 0, y: 0, width: 15, height: 15) && editor.scrollView.frame == scroll)
         }
         do {
             let (window, parent) = makeWindow(NSSize(width: 480, height: 300)); defer { window.close() }

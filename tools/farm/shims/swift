@@ -1,0 +1,6 @@
+#!/bin/bash
+real="$(PATH="${PATH//$(cd "$(dirname "$0")" && pwd)/}" command -v swift)"
+if [ -n "${FW_SANDBOX:-}" ]; then
+    case "${1:-}" in build|test|run|package) verb="$1"; shift; exec "$real" "$verb" --disable-sandbox "$@" ;; esac
+fi
+exec "$real" "$@"

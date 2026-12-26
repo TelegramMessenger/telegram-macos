@@ -14,37 +14,6 @@ import TelegramTheme
 import TelegramUtils
 import HTMLBubbles
 import InputDataUI
-func showCopyRestriction(_ message: Message, chatInteraction: ChatInteraction) -> Bool {
-    guard message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData) else {
-        return false
-    }
-    showProtectedCopyAlert(message, for: chatInteraction.interactionContext.window)
-    return true
-}
-
-func restrictCopying(_ interactions: TextViewInteractions, message: Message, chatInteraction: ChatInteraction, isBlocked: @escaping () -> Bool) {
-    let copy = interactions.copy
-    interactions.copy = { [weak chatInteraction] in
-        guard isBlocked() else {
-            return copy?() ?? false
-        }
-        if let chatInteraction {
-            _ = showCopyRestriction(message, chatInteraction: chatInteraction)
-        }
-        return true
-    }
-    let processURL = interactions.processURL
-    let makeLinkType = interactions.makeLinkType
-    interactions.processURL = { [weak chatInteraction] link in
-        if case .code = makeLinkType((link, "")), isBlocked() {
-            if let chatInteraction {
-                _ = showCopyRestriction(message, chatInteraction: chatInteraction)
-            }
-            return
-        }
-        processURL(link)
-    }
-}
 
 struct SelectContainer {
     let value: ChatTextValue
@@ -54,8 +23,7 @@ struct SelectContainer {
     fileprivate let copyHeader: ChatSelectionCopyHeader?
 }
 
-final class SelectManager {
-    static let didChangeNotification = Notification.Name("SelectManagerDidChange")
+final class SelectManager: ChatDrawnSelectManager {
     fileprivate weak var chatInteraction: ChatInteraction?
     private(set) lazy var focus = Hosts.current.focusAnchor(copied: { [weak self] in self?.copy() }, resigned: { [weak self] in self?.removeAll() })
     
@@ -157,7 +125,7 @@ final class SelectManager {
             }
             return []
         }
-        NotificationCenter.default.post(name: SelectManager.didChangeNotification, object: self)
+        NotificationCenter.default.post(name: ChatLoomDrawnRowNative.selectionDidChange, object: self)
     }
 
     public var isEmpty:Bool {
@@ -308,16 +276,8 @@ final class SelectManager {
         }
     }
 
-    func findAll(_ stableId:AnyHashable) -> [(NSRange, Int)] {
-        return ranges.with { ranges -> [(NSRange, Int)] in
-            var list: [(NSRange, Int)] = []
-            for range in ranges {
-                if range.stableId == stableId {
-                    list.append((range.container.range, range.container.index))
-                }
-            }
-            return list
-        }
+    func contains(_ range: NSRange, stableId: AnyHashable) -> Bool {
+        ranges.with { $0.contains { $0.stableId == stableId && $0.container.range == range } }
     }
     
 }
@@ -326,12 +286,6 @@ let selectManager:SelectManager = SelectManager()
 
 public func initializeSelectManager() {
     _ = selectManager.isEmpty
-}
-
-func chatTextSelectionDidDrag(from start: NSPoint, to location: NSPoint) -> Bool {
-    let dx = location.x - start.x
-    let dy = location.y - start.y
-    return dx * dx + dy * dy > 4 * 4
 }
 
 public typealias ChatSelectionCoordinates = ChatHistoryDocumentCoordinates
@@ -403,6 +357,7 @@ public final class ChatSelectText {
     private var scrollListeners: [AnyObject] = []
     private var messageDragSelection: ChatMessageDragSelection?
     private var started:Bool = false
+    private var pressedOnHistory = false
     private var lastPressureEventStage = 0
     private var inPressedState = false
     private var locationInWindow: NSPoint? = nil
@@ -484,12 +439,13 @@ public final class ChatSelectText {
             self?.locationInWindow = event.locationInWindow
             self?.granularity = ChatTextSelectionGranularity(clickCount: event.clickCount)
             self?.messageDragSelection = nil
+            self?.pressedOnHistory = self?.table.selectionOwns(window.host(at: event.locationInWindow)) == true
 
             if let table = self?.table, let coordinates = table.selectionCoordinates {
                 let documentPoint = coordinates.point(fromWindow: event.locationInWindow)
                 let row = table.selectionRow(at: documentPoint)
                 
-                if row < 0 || (!table.selectionContains(windowPoint: event.locationInWindow) || LoomModals.has(in: window) || (!table.selectionCanMultiselect(at: row, location: event.locationInWindow) && !chatInteraction.presentation.isSelecting)) || !table.selectionOwns(window.host(at: event.locationInWindow)) {
+                if row < 0 || (!table.selectionContains(windowPoint: event.locationInWindow) || LoomModals.has(in: window) || (!table.selectionCanMultiselect(at: row, location: event.locationInWindow) && !chatInteraction.presentation.isSelecting)) || self?.pressedOnHistory != true {
                     self?.beginInnerLocation = NSZeroPoint
                 } else {
                     self?.beginInnerLocation = documentPoint
@@ -525,6 +481,8 @@ public final class ChatSelectText {
             self?.locationInWindow = nil
             self?.isDragConfirmed = false
             self?.messageDragSelection = nil
+            let pressedOnHistory = self?.pressedOnHistory == true
+            self?.pressedOnHistory = false
 
             Queue.mainQueue().justDispatch { [weak chatInteraction] in
                 guard let table = self?.table else {return}
@@ -546,7 +504,7 @@ public final class ChatSelectText {
                         }
                     }
 
-                    if chatInteraction.presentation.reportMode == nil {
+                    if pressedOnHistory, chatInteraction.presentation.reportMode == nil {
                         if view.canDropSelection() {
                             if let result = chatInteraction.presentation.selectionState?.selectedIds.isEmpty, result {
                                 chatInteraction.update({$0.withoutSelectionState()})
@@ -554,7 +512,7 @@ public final class ChatSelectText {
                         }
                     }
                 } else {
-                    if chatInteraction.presentation.reportMode == nil {
+                    if pressedOnHistory, chatInteraction.presentation.reportMode == nil {
                         if let result = chatInteraction.presentation.selectionState?.selectedIds.isEmpty, result {
                             chatInteraction.update({$0.withoutSelectionState()})
                         }

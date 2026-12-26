@@ -5,41 +5,8 @@ import IsolatedServiceChecks
 import PlatformServices
 import XCTest
 
-final class PDFPictureProcessTests: XCTestCase {
-    #if os(Windows)
-    private static let programs = try! IsolatedHelperFolder.make([IsolatedHelper.imageDecode.name: IsolatedHelper.imageDecode.name])
-
-    override class func tearDown() { IsolatedHelperFolder.remove(programs) }
-    #else
-    private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
-    #endif
-
-    private let backend = CountingBackend(programs: PDFPictureProcessTests.programs)
-    private var earlier: Set<HelperProcesses.ID> = []
-
-    override func setUp() { earlier = Set(running()) }
-
-    private func makeClient(_ backend: IsolatedBackend? = nil) -> ImageDecodeClient {
-        let service = Platform.headless(isolatedHelpers: backend ?? self.backend).isolatedService(.imageDecode)
-        return ImageDecodeClient(cachesResults: false) { service }
-    }
-
-    private func decode(_ client: ImageDecodeClient, _ data: Data, _ options: ImageDecodeOptions = ImageDecodeOptions()) -> ImageDecodeOutcome {
-        let done = expectation(description: "answer")
-        var outcome = ImageDecodeOutcome.unavailable
-        let task = client.decodeWithStatus(data, options: options, timeout: 10) {
-            outcome = $0
-            done.fulfill()
-        }
-        wait(for: [done], timeout: 30)
-        return withExtendedLifetime(task) { outcome }
-    }
-
-    private func pixel(_ raster: PlatformImage, _ x: Int, _ y: Int) throws -> [UInt8] {
-        let pixels = try XCTUnwrap(raster.pixels).premultipliedRGBA
-        let index = pixels.startIndex + (y * raster.width + x) * 4
-        return Array(pixels[index ..< index + 4])
-    }
+final class PDFPictureProcessTests: ImageDecodeProcessTestCase {
+    override var patience: TimeInterval { 10 }
 
     private func assertColor(_ actual: [UInt8], equals expected: [UInt8], tolerance: Int = 3, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual(actual.count, 4, message, file: file, line: line)
@@ -47,10 +14,6 @@ final class PDFPictureProcessTests: XCTestCase {
         for channel in 0 ..< 4 {
             XCTAssertLessThanOrEqual(abs(Int(actual[channel]) - Int(expected[channel])), tolerance, "\(message) channel \(channel): \(actual) vs \(expected)", file: file, line: line)
         }
-    }
-
-    private func running() -> [HelperProcesses.ID] {
-        HelperProcesses.running(IsolatedHelper.imageDecode.name).filter { !earlier.contains($0) }
     }
 
     private func makePDF(pages: [(width: Int, height: Int, rgb: String)], encrypted: Bool = false) -> Data {

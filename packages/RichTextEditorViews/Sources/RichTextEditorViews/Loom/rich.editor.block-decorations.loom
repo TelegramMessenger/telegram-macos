@@ -6,6 +6,7 @@ meta pixelSnap = false
 import text
 
 state facts = ["layer": "quotes", "blocks": [], "hints": [], "dark": false]
+state extraCharacters = []
 
 let bulletGlyphs = ["•", "◦", "▪"]
 let alphabet = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m",
@@ -41,6 +42,9 @@ func orderedLabel(ordinal, level) {
     let style = max(0, level) % 3
     return (style == 0 ? str(ordinal) : style == 1 ? alphabeticLabel(ordinal) : romanLabel(ordinal)) + "."
 }
+
+func extraCharacterCount(ordinal, level) = max(0, len(orderedLabel(ordinal, level)) - 2)
+on countExtraCharacters(markers) { extraCharacters = map(markers, marker => extraCharacterCount(marker[0], marker[1])) }
 
 func markerLabel(marker) = marker.kind == "bullet" ? bulletLabel(marker.level) : orderedLabel(marker.ordinal, marker.level)
 func markerLeft(block) = block.frame.x + block.marker.step * block.marker.level

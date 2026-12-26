@@ -129,6 +129,19 @@ test "Configured endings are normalized and the longest typed ending wins" {
     expect(botSuffix("helperbo", []) == "bot")
 }
 
+test "a name of a new bot counts as unsaved until it is put back" {
+    handle("appear")
+    expect(!hasDraft())
+    set(botName: botName + " Weather")
+    expect(hasDraft())
+    set(botName: suggested[0])
+    expect(!hasDraft())
+    set(botUsername: "weather")
+    expect(hasDraft())
+    set(submitting: true)
+    expect(!hasDraft())
+}
+
 test "Only locally valid and eligible names are checked" {
     expect(botLookup("a", false, []) == "")
     expect(botLookup("ab", false, []) == "abbot")
@@ -140,4 +153,20 @@ test "Only locally valid and eligible names are checked" {
     expect(botLookup("aaaaaaaaaaaaaaaaaaaaaaaaaaaaa", false, []) != "")
     expect(botLookup("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", false, []) == "")
     expect(botLookup("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaapp", true, ["app"]) != "")
+}
+
+test "a pasted link or name is checked as the name in it" {
+    type("bot_username", "https://t.me/weather_bot")
+    expect(botUsername == "weather_bot" && botValidation(botUsername) == nil)
+    set(botUsername: "")
+    type("bot_username", " @weather_bot")
+    expect(botUsername == "weather_bot")
+}
+
+test "a refused name says why" {
+    expect(issueText(usernameIssue(botCandidate("_weather_bot", false, [])), false) == "A username can't start with an underscore.")
+    expect(issueText(usernameIssue(botCandidate("1weather_bot", false, [])), false) == "Usernames can't start with a number.")
+    expect(issueText(usernameIssue(botCandidate("a", false, [])), false) == "Usernames must have at least 5 characters.")
+    expect(issueText(usernameIssue(botCandidate("weather-bot", false, [])), false) == "This username is invalid.")
+    expect(issueText(["kind": "taken"], false) == "This username is already taken." && issueText(nil, false) == "An error occurred, please try again later.")
 }

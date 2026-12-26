@@ -17,7 +17,6 @@ enum L {
 
     enum chatList {
         static var filterAddDone: String { Localization.translate(key: "ChatList.Filter.Add.Done", hash: 0x9c422b0e9ca9e767) }
-        static var filterAllChats: String { Localization.translate(key: "ChatList.Filter.AllChats", hash: 0x277433d809c3cc97) }
         static var filterConfirmRemoveHeader: String { Localization.translate(key: "ChatList.Filter.Confirm.Remove.Header", hash: 0xfb833e698058c013) }
         static var filterConfirmRemoveOK: String { Localization.translate(key: "ChatList.Filter.Confirm.Remove.OK", hash: 0x7ffecbcc320bcf06) }
         static var filterConfirmRemoveText: String { Localization.translate(key: "ChatList.Filter.Confirm.Remove.Text", hash: 0x55760f8e6e7bdf21) }

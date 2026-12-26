@@ -198,7 +198,7 @@ public final class NewsHomeFeeds {
         guard let feed = search else { return nil }
         guard let entries else { return feed.receive(.failed(query: query), attempt: attempt) }
         if entries.isEmpty { return feed.receive(.posts(query: query, posts: []), attempt: attempt) }
-        let resolved = NewsResolvedMessages(ids: entries.flatMap { $0.messageIds }, messages: messages, peers: peers)
+        let resolved = NewsResolvedMessages(ids: entries.flatMap { $0.messageIds }, messages: messages, peers: peers, covers: context.coversMedia)
         return feed.receive(.posts(query: query, posts: newsPosts(entries, resolved: resolved)), attempt: attempt)
     }
 

@@ -20,7 +20,6 @@ func walletWhenWindowCloses(_ window: @escaping () -> PlatformWindow?, _ closed:
 @available(macOS 10.15, *)
 public final class WalletKeyAccess: LoomBoundLibrary {
     private let context: any AccountContextProtocol
-    private let environment: WalletUIEnvironment
     public let walletContext: WalletContext
     private let settingsFlow: WalletFlowAuthorization
     private let restoreAuthorization: WalletFlowAuthorization
@@ -57,10 +56,8 @@ public final class WalletKeyAccess: LoomBoundLibrary {
     private var isOpeningPreviousWalletPhrase = false
 
     public init?(_ arguments: LoomScreenArguments) {
-        guard let context = arguments.context, let environment: WalletUIEnvironment = arguments.native("environment"),
-              let walletContext: WalletContext = arguments.native("wallet") else { return nil }
+        guard let context = arguments.context, let walletContext: WalletContext = arguments.native("wallet") else { return nil }
         self.context = context
-        self.environment = environment
         self.walletContext = walletContext
         self.settingsFlow = WalletFlowAuthorization(walletContext: walletContext, reason: walletConfirmAccessFlowReason)
         self.restoreAuthorization = WalletFlowAuthorization(walletContext: walletContext, reason: walletRestoreFlowReason)
@@ -243,7 +240,7 @@ public final class WalletKeyAccess: LoomBoundLibrary {
         guard case let .wallet(info) = snapshot?().phase else {
             return
         }
-        LoomScreens.present("wallet.receive", context: context, state: ["address": .string(info.address)], native: ["environment": environment, "wallet": walletContext], window: targetWindow)
+        LoomScreens.present("wallet.receive", context: context, state: ["address": .string(info.address)], native: ["wallet": walletContext], window: targetWindow)
     }
 
     private func continueWithPreparedBackupDisable(_ prepared: WalletContext.PreparedBackupDisable, _ targetWindow: PlatformWindow) {
@@ -421,7 +418,7 @@ public final class WalletKeyAccess: LoomBoundLibrary {
             self.presentDisableBackupAlert(restarting: false)
         }
         if info.canExportPhrase {
-            backupAccessDisposable.set(walletRestoreSigningAccess(context: context, environment: environment, window: targetWindow, walletContext: walletContext, authorization: restoreAuthorization, progress: pending.progress("disable_backup"), retry: { [weak self] in
+            backupAccessDisposable.set(walletRestoreSigningAccess(context: context, window: targetWindow, walletContext: walletContext, authorization: restoreAuthorization, progress: pending.progress("disable_backup"), retry: { [weak self] in
                 self?.backup(false)
             }, next: {
                 resumeIfReady()
@@ -447,13 +444,12 @@ public final class WalletKeyAccess: LoomBoundLibrary {
         abandonWalletFlow()
         let targetWindow = window
         let context = self.context
-        let environment = self.environment
         LoomScreens.present("wallet.recoveryWarning", context: context, state: ["mode": "recovery"], window: targetWindow, onResult: { [weak self] _ in
             guard let self else { return }
             self.recoveryDisposable.set(performWalletAuthorizedOperation(context: context, window: targetWindow, progress: self.pending.progress("show_phrase"), operation: request, next: { words in
                 LoomScreens.present("wallet.words", context: context, native: ["words": WalletSecretWords(words: words)], window: targetWindow)
             }, failed: { error in
-                showWalletErrorNotice("phraseFailed", error, environment: environment, for: targetWindow)
+                showWalletErrorNotice("phraseFailed", error, context: context, for: targetWindow)
             }))
         })
     }
@@ -464,14 +460,13 @@ public final class WalletKeyAccess: LoomBoundLibrary {
         isOpeningPreviousWalletPhrase = true
         let targetWindow = window
         let context = self.context
-        let environment = self.environment
         previousPhraseDisposable.set((walletSpinner(request, progress: pending.progress(id), window: targetWindow)
         |> deliverOnMainQueue).start(next: { [weak self] words in
             self?.isOpeningPreviousWalletPhrase = false
             LoomScreens.present("wallet.words", context: context, native: ["words": WalletSecretWords(words: words)], window: targetWindow)
         }, error: { [weak self] error in
             self?.isOpeningPreviousWalletPhrase = false
-            showWalletErrorNotice("phraseFailed", error, environment: environment, for: targetWindow)
+            showWalletErrorNotice("phraseFailed", error, context: context, for: targetWindow)
         }, completed: { [weak self] in
             self?.isOpeningPreviousWalletPhrase = false
         }))
@@ -481,10 +476,9 @@ public final class WalletKeyAccess: LoomBoundLibrary {
         abandonWalletFlow()
         let targetWindow = window
         let context = self.context
-        let environment = self.environment
         let walletContext = self.walletContext
         delay(0.25, closure: {
-            WalletLoomScreens.replace(context: context, environment: environment, wallet: walletContext, window: targetWindow)
+            WalletLoomScreens.replace(context: context, wallet: walletContext, window: targetWindow)
         })
     }
 }

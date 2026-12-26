@@ -180,5 +180,15 @@ class SuiteTests(unittest.TestCase):
                 self.assertIn(f"path = {path}\n", modules)
 
 
+class SubmoduleTests(unittest.TestCase):
+    def test_missing_submodule_is_named_before_anything_runs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "packages/Loom").mkdir(parents=True)
+            with mock.patch.object(tool, "ROOT", Path(folder)), mock.patch("sys.argv", ["test-linux-parsers", "LoomAssetTests"]), mock.patch.object(tool.subprocess, "run", side_effect=AssertionError("ran a command")):
+                with self.assertRaises(SystemExit) as stopped:
+                    tool.main()
+        self.assertIn("git submodule update --init -- packages/Loom", str(stopped.exception.code))
+
+
 if __name__ == "__main__":
     unittest.main()

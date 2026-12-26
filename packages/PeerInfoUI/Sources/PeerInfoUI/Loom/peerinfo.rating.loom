@@ -10,6 +10,8 @@ meta returnKey = "primary"
 import peers
 import text
 import ui
+import amounts from "telegram:amounts"
+import people from "telegram:people"
 
 state peerId = ""
 state backingScale = 1
@@ -21,21 +23,13 @@ func negativeRating() = rating.level == -1
 func pendingStars() = rating.pendingStars == nil ? 0 : max(0, rating.pendingStars - rating.stars)
 func ratingAccessibilityValue() = rating.formattedStars + (rating.nextLevelStars == nil ? "" : " / " + rating.formattedNextLevelStars)
 
-func decimalSeparator() = slice(formatUnits(15, 1), 1, 2)
-
-func compactCount(value, separator, unit) {
-    let whole = (value - value % 1000) / 1000
-    let fraction = (value % 1000 - value % 100) / 100
-    return value < 1000 ? str(value)
-        : whole >= 1000 && unit < 3 ? compactCount(whole, separator, unit + 1)
-        : str(whole) + (fraction == 0 ? "" : separator + str(fraction)) + ["K", "M", "B", "T"][unit]
-}
+func ratingCount(value) = value < 1000 ? str(value) : formatCompactNumber(value)
 
 func ratingBadge(d) {
-    let formattedStars = compactCount(d.stars, d.separator, 0)
+    let formattedStars = ratingCount(d.stars)
     let next = d.nextLevelStars
     let current = d.currentLevelStars
-    let formattedNext = next == nil ? nil : compactCount(next, d.separator, 0)
+    let formattedNext = next == nil ? nil : ratingCount(next)
     let progress = d.stars < 0 ? 0.5 : next == nil ? 1
         : next == current ? 0 : max(0, (d.stars - current) / (next - current))
     return [
@@ -48,7 +42,7 @@ func ratingBadge(d) {
 
 func ratingRecord(user, value, scale) {
     let own = user.isSelf
-    let badge = ratingBadge(["own": own, "stars": value.stars, "currentLevelStars": value.currentLevelStars, "nextLevelStars": value.nextLevelStars, "separator": decimalSeparator()])
+    let badge = ratingBadge(["own": own, "stars": value.stars, "currentLevelStars": value.currentLevelStars, "nextLevelStars": value.nextLevelStars])
     let crown = badge.alert ? "Icon_Rating_Alert" : "Icon_Rating_Crown"
     let crownSize = imageSize(crown) ?? [24, 24]
     return [
@@ -69,18 +63,14 @@ on change(slot) {
     }
 }
 
-func ratingUserName(user, compact) {
-    let name = compact ? (user.firstName != "" ? user.firstName : user.lastName) : user.title
-    let fallback = (compact || !user.deleted) && user.phone != "" ? user.phone : (user.deleted ? l10n("Peer.DeletedUser") : " ")
-    return name != "" ? name : fallback
-}
+func ratingUserName(user, compact) = compact ? people.shortName(user) : people.readyTitle(user)
 
 func ratingPeerTitle(compact) {
     let user = rating.peer
     return user == nil ? "" : (user.kind == "user" || user.kind == "bot" ? ratingUserName(user, compact) : (user.title != "" ? user.title : " "))
 }
 
-func header() = negativeRating() ? (rating.own ? l10n("Peer.Rating.Negative.Self", l10n("Star.List.Item.Count_other", abs(rating.stars))) : l10n("Peer.Rating.Negative.Other", ratingPeerTitle(false))) : (rating.own ? l10n("Peer.RatingPreview.Info.Header.You") : l10n("Peer.RatingPreview.Info.Header", ratingPeerTitle(true)))
+func header() = negativeRating() ? (rating.own ? l10n("Peer.Rating.Negative.Self", amounts.starsLabel(abs(rating.stars))) : l10n("Peer.Rating.Negative.Other", ratingPeerTitle(false))) : (rating.own ? l10n("Peer.RatingPreview.Info.Header.You") : l10n("Peer.RatingPreview.Info.Header", ratingPeerTitle(true)))
 
 func ratingPi() = 3.141592653589793
 func ratingX(x) = fixed(x, 3)

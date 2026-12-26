@@ -35,10 +35,12 @@ final class ChatLoomDrawnServiceTests: XCTestCase {
                 .clip(NSMakeRect(10, 150, 80, 30), radius: 0, [.text("ga", inner, NSMakePoint(2, 3))], press: 1.03, key: "author")
             ], press: 1.03, key: "gift")
         ]
+        service.regions = [(.photo, CGRect(x: 90, y: 40, width: 220, height: 200))]
         owner.begin(token, key: 7, revision: 1, palette: LoomTheme.light.identity, candidate: .service(service))
         defer { owner.end(token) }
         let registration = try XCTUnwrap(owner.registration(for: 7))
         guard case let .record(row) = registration.value, let layers = row["layers"]?.asList else { return XCTFail("Missing layers") }
+        XCTAssertEqual(owner.serviceRegions[7]?.map(\.region), [.photo])
         let source = ChatLoomDrawnServiceAssets(owner: owner, fallback: nil)
         for (asset, layer) in zip(assets, layers) {
             guard case let .record(fields) = layer, case let .string(name)? = fields["s"] else { return XCTFail("Missing artwork") }

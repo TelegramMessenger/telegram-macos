@@ -2,6 +2,8 @@ import app
 import text
 import "./stars.transaction.header.loom"
 import markdown from "telegram:markdown"
+import giftrarity from "telegram:giftrarity"
+import amounts from "telegram:amounts"
 
 let tableWidth = 340 - 2 * pageInset
 let tableLabelLimit = 340 / 1.5 - 40
@@ -96,17 +98,13 @@ func genericRows(m) {
             l10n("Star.Transaction.Visibility.Hide"), "displayOnMyPage", "")] : [])
 }
 
-func rarityText(r) = r == "rare" ? l10n("Gift.Unique.Rarity.Rare") : r == "epic" ? l10n("Gift.Unique.Rarity.Epic")
-    : r == "legendary" ? l10n("Gift.Unique.Rarity.Legendary") : r == "uncommon" ? l10n("Gift.Unique.Rarity.Uncommon")
-    : r == 0 ? "<0.1%" : str(r / 10) + "%"
-
 func attributeRow(a) {
     let label = l10n(a.kind == "model" ? "Gift.Unique.Model" : a.kind == "pattern" ? "Gift.Unique.Symbol" : "Gift.Unique.Backdrop")
     let row = plainRow("attr." + a.kind + "." + str(a.index), label, a.name)
-    return [...withBadge(row, rarityText(a.rarity), "", ""), "rarity": a.rarity]
+    return [...withBadge(row, giftrarity.giftRarityText(a.rarity), "", ""), "rarity": a.rarity]
 }
 
-func rarityInk(r) = r == "rare" ? "#25a3b9ff" : r == "epic" ? "#af52deff" : r == "legendary" ? "#d57e32ff" : r == "uncommon" ? "#22b447ff" : "accent"
+func rarityInk(r) = giftrarity.giftRarityColor(r) ?? "accent"
 
 func giftRows(m) {
     let g = m.gift
@@ -166,6 +164,6 @@ func transactionTable(m, specs) {
 }
 
 func transactionRows(m) = peerRows(m) + identifierRows(m) + (m.giveawayId == nil ? [] : [
-    plainRow("giveawayGift", l10n("Star.Transaction.Gift"), l10n("Star.List.Item.Count_other", m.value)),
+    plainRow("giveawayGift", l10n("Star.Transaction.Gift"), amounts.starsLabel(m.value)),
     plainRow("giveawayReason", l10n("Star.Transaction.Reason"), l10n("Star.Transaction.Reason.Giveaway"))
 ]) + dateRows(m) + (m.purpose == "unavailableGift" ? stockRows(m.stock) : m.gift != nil ? giftRows(m) : [])

@@ -1,3 +1,4 @@
+import ChatCore
 import LoomCore
 import Foundation
 import Postbox
@@ -10,7 +11,7 @@ final class MediaPreviewRowItem: PreviewSenderItem {
     let media: Media
     private let context: any AccountContextProtocol
     private let initialSize: CGSize
-    private let parameters: (any PreviewSenderMediaParametersHost)?
+    private let parameters: ChatMediaLayoutParameters
     let edit: () -> Void
     let paint: () -> Void
     let delete: (() -> Void)?
@@ -26,7 +27,8 @@ final class MediaPreviewRowItem: PreviewSenderItem {
         self.delete = delete
         self.media = media
         self.context = context
-        self.parameters = PreviewSenderChatHooks.shared.makeMediaParameters(media, isSpoiler, payAmount)
+        parameters = ChatMediaLayoutParameters(presentation: .empty, media: media)
+        (parameters.forceSpoiler, parameters.payAmount) = (isSpoiler || payAmount != nil, payAmount)
         self.initialSize = initialSize
     }
     var facts: PreviewSenderFacts {

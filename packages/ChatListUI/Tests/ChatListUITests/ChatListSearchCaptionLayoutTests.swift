@@ -34,7 +34,7 @@ final class SearchCaptionTestContext: AccountContextProtocol, SharedAccountConte
     var account: Account { fatalError() }; var hostWindow: PlatformWindow { fatalError() }; var engine: TelegramEngine { fatalError() }; var myPeer: Peer? { fatalError() }
     var isPremium: Bool { fatalError() }; var isSupport: Bool { fatalError() }; var isExternal: Bool { fatalError() }; var timeDifference: TimeInterval { 0 }
     var limitConfiguration: LimitsConfiguration { fatalError() }; var peerNameColors: PeerNameColors { fatalError() }; var meUrlPrefix: String { fatalError() }
-    var meUrlDisplayPrefix: String { fatalError() }; var meUrlHost: String { fatalError() }; var timestamp: Int32 { fatalError() }; var contentSettings: ContentSettings { fatalError() }
+    var meUrlDisplayPrefix: String { fatalError() }; var meUrlHost: String { fatalError() }; var timestamp: Int32 { fatalError() }; var contentSettings = ContentSettings.default
     var isCurrent: Bool { fatalError() }; var recentlyUserPeerIds: Signal<[PeerId], NoError> { fatalError() }; var cancelGlobalSearch: ValuePromise<Bool> { fatalError() }
     var bindings: AccountContextBindings { fatalError() }; var isFrozen: Bool { false }; var cloudThemeList: Signal<[TelegramTheme], NoError> { fatalError() }; var peerChannelMemberCategoriesContextsManager: PeerChannelMemberCategoriesContextsManager { fatalError() }
     var premiumLimits: PremiumLimitConfig { fatalError() }; var premiumOrder: PremiumPromoOrder { fatalError() }; var globalPeerHandler: Promise<ChatLocation?> { fatalError() }
@@ -42,7 +42,7 @@ final class SearchCaptionTestContext: AccountContextProtocol, SharedAccountConte
     var layoutValue: Signal<SplitViewState, NoError> { fatalError() }; var isInGlobalSearch: Bool { get { fatalError() } set { fatalError() } }; var stickerSettings: StickerSettings { fatalError() }
     var emojiGameInfo: EmojiGameInfo { fatalError() }; var audioTranscriptionTrial: AudioTranscription.TrialState { fatalError() }; var giftAuctionsManager: GiftAuctionsManager { fatalError() }
     var debug: Bool { fatalError() }; var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) { fatalError() }
-    var temporaryPassword: String? { fatalError() }; var premiumIsBlocked: Bool { fatalError() }; var contentConfig: ContentSettingsConfiguration { get { fatalError() } set { fatalError() } }
+    var temporaryPassword: String? { fatalError() }; var premiumIsBlocked: Bool { fatalError() }; var contentConfig = ContentSettingsConfiguration.default
     var inAppPurchaseManager: any InAppPurchaseManagerProtocol { fatalError() }; var starsContext: StarsContext { fatalError() }; var tonContext: StarsContext { fatalError() }
     var starsSubscriptionsContext: StarsSubscriptionsContext { fatalError() }; var activeSessionsContext: ActiveSessionsContext { fatalError() }; var blockedPeersContext: BlockedPeersContext { fatalError() }
     var webSessions: WebSessionsContext { fatalError() }; var isKeyWindow: Signal<Bool, NoError> { fatalError() }; var accountManager: AccountManager<TelegramAccountManagerTypes> { fatalError() }

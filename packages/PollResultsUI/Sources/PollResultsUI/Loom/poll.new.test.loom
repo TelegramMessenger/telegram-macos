@@ -307,25 +307,21 @@ test "multiple choice polls still wait for option uploads" {
     expectCall("messages.rewritePoll", count: 1)
 }
 
-test "closing a quiz with only an explanation asks before discarding" {
+test "a quiz with only an explanation counts as unsaved" {
     handle("toggleQuiz")
     handle("fieldInput", args: ["explanation", "Because A", []])
-    handle("close")
-    expectCall("ui.confirm", count: 1)
-    expectCall("ui.done", count: 0)
+    expect(hasDraft())
 }
 
-test "closing a poll with only an attachment asks before discarding" {
+test "a poll with only an attachment counts as unsaved" {
     set(attachments: ["description": ["type": "photo", "image": "media:photo"]])
-    handle("close")
-    expectCall("ui.confirm", count: 1)
-    expectCall("ui.done", count: 0)
+    expect(hasDraft())
 }
 
-test "an attachment of a hidden quiz explanation closes without asking" {
+test "an attachment of a hidden quiz explanation doesn't count as unsaved" {
     set(attachments: ["solution": ["type": "photo", "image": "media:photo"]])
+    expect(!hasDraft())
     handle("close")
-    expectCall("ui.confirm", count: 0)
     expectCall("ui.done", count: 1)
 }
 
@@ -335,4 +331,12 @@ test "a field that reports plain text keeps the question and every answer" {
     type("opt_2", "Third")
     expect(state("question") == "First")
     expect(state("options")[0].text == "Second" && state("options")[1].text == "Third")
+}
+
+test "the date window opens on the deadline that was chosen" {
+    handle("deadlinePicked", args: ["custom"])
+    expectCall("ui.pickDate", args: ["customDeadlinePicked", nil, "Deadline", "Set Deadline", 86400], count: 1)
+    handle("customDeadlinePicked", args: [1760529600])
+    handle("deadlinePicked", args: ["custom"])
+    expectCall("ui.pickDate", args: ["customDeadlinePicked", 1760529600, "Deadline", "Set Deadline", 0], count: 1)
 }

@@ -38,7 +38,7 @@ private final class ColdStartControllerFixture {
         set { passcodeLock.lock(); storedPasscode = newValue; passcodeLock.unlock() }
     }
     func passcodeState() -> AppPasscodeState { passcodeOnDisk }
-    func dismissResetConfirmation() { dismissals += 1 }
+    lazy var dismissQuestion: (() -> Void)? = { [weak self] in self?.dismissals += 1 }
     func confirmErase(_ erase: @escaping () -> Void) { recheckBeforeErase(erase) }
     func focus() { lockModel.focusInput() }
     func start(_ status: AppEncryptionStatus = .deviceKeyUnavailable) { apply(status) }

@@ -204,6 +204,18 @@ final class MCPTests: XCTestCase {
         XCTAssertTrue(DeveloperMethod.appMethods.allSatisfy { !$0.required.contains("project") && $0.required.count + $0.optional.count <= 4 })
         XCTAssertEqual(DeveloperMCP.wireValue("theme", ["icons": ["a": "accent"]]), #"{"icons":{"a":"accent"}}"#)
         XCTAssertNil(DeveloperMCP.wireValue("theme", "accent"))
+
+        let validPNG = Data([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])
+        let reviewFolder = FileManager.default.temporaryDirectory.appendingPathComponent("loom-review-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: reviewFolder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: reviewFolder) }
+        let summary = try DeveloperCLI.savedReview(["id": "s", "images": [["theme": "Day", "width": 360, "base64": validPNG.base64EncodedString()]]], id: "s", folder: nil) as? [String: Any]
+        XCTAssertEqual(summary?["images"] as? Int, 1)
+        let saved = try DeveloperCLI.savedReview(["id": "s", "images": [["theme": "Night!", "width": 360, "base64": validPNG.base64EncodedString()]]], id: "s", folder: reviewFolder.path) as? [String: Any]
+        let savedPath = try XCTUnwrap((saved?["images"] as? [String])?.first)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: savedPath)), validPNG)
+        XCTAssertThrowsError(try DeveloperCLI.savedReview(["id": "s", "images": [["theme": "Day", "width": 360, "base64": Data("not-png".utf8).base64EncodedString()]]], id: "s", folder: reviewFolder.path))
+        XCTAssertThrowsError(try DeveloperCLI.savedReview(["id": "s", "images": [["theme": "!!!", "width": 360, "base64": validPNG.base64EncodedString()]]], id: "s", folder: reviewFolder.path))
     }
 
     func testStdioToolListPairAndCallThroughSocket() throws {

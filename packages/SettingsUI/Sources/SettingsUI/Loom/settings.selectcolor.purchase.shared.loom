@@ -1,7 +1,9 @@
+import amounts from "telegram:amounts"
 import format
+import giftrarity from "telegram:giftrarity"
 
-func amountText(price) = price.currency == "ton" ? formatUnits(price.value, 9, 2, 0, ".", ",") + " TON"
-    : replace(l10nPlural("Star.List.Item.Count", price.value), str(price.value), formatUnits(price.value, 0, 0, 0, ".", " "))
+func amountText(price) = price.currency == "ton" ? amounts.ton(price.value, 2) + " TON"
+    : amounts.starsLabel(price.value)
 
 func notice(paid) = paid == nil ? nil
     : paid.peer == nil ? l10n("Star.Nft.Gift.Buy.Success.Self", paid.gift, amountText(paid.price))
@@ -19,16 +21,9 @@ func failure(err) = err.reason == nil ? err
     ][err.reason] ?? "UnknownError")
 
 let attributeTitles = ["model": "Gift.Unique.Model", "pattern": "Gift.Unique.Symbol", "backdrop": "Gift.Unique.Backdrop"]
-let rarityTiers = [
-    "rare": ["key": "Gift.Unique.Rarity.Rare", "color": "#25A3B9"],
-    "epic": ["key": "Gift.Unique.Rarity.Epic", "color": "#AF52DE"],
-    "legendary": ["key": "Gift.Unique.Rarity.Legendary", "color": "#D57E32"],
-    "uncommon": ["key": "Gift.Unique.Rarity.Uncommon", "color": "#22B447"]
-]
-
 func rarityBadge(attribute) = attribute.tier != nil
-    ? ["badge": l10n(rarityTiers[attribute.tier].key), "badgeColor": rarityTiers[attribute.tier].color]
-    : ["badge": attribute.permille == 0 ? "<0.1%" : formatUnits(attribute.permille, 1, 1, 0, ".", "") + "%"]
+    ? ["badge": giftrarity.giftRarityText(attribute.tier), "badgeColor": giftrarity.giftRarityColor(attribute.tier)]
+    : ["badge": giftrarity.giftRarityPercent(attribute.permille)]
 
 func attributeRow(attribute) = mergeRecord(["title": l10n(attributeTitles[attribute.kind]), "value": attribute.name], rarityBadge(attribute))
 

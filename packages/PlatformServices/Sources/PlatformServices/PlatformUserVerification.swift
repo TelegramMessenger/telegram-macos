@@ -26,7 +26,42 @@ public enum PlatformUserVerificationError: Error, Hashable {
 
 public protocol PlatformUserVerification: AnyObject {
     var biometry: PlatformBiometry { get }
+    var isAvailable: Bool { get }
     func verify(_ method: PlatformUserVerificationMethod, reason: String, completion: @escaping (Result<Void, PlatformUserVerificationError>) -> Void) -> PlatformObservation
+}
+
+public extension PlatformUserVerification {
+    var isAvailable: Bool { biometry.isAvailable }
+}
+
+package final class PlatformVerificationState<State> {
+    private let read: (@escaping (State) -> Void) -> Void
+    private let lock = NSLock()
+    private var known: State
+    private var isRefreshing = false
+
+    package init(_ initial: State, read: @escaping (@escaping (State) -> Void) -> Void) {
+        known = initial
+        self.read = read
+        refresh()
+    }
+
+    package var current: State {
+        refresh()
+        return lock.withLock { known }
+    }
+
+    private func refresh() {
+        let starts: Bool = lock.withLock {
+            defer { isRefreshing = true }
+            return !isRefreshing
+        }
+        guard starts else { return }
+        read { [weak self] state in
+            guard let self else { return }
+            self.lock.withLock { (self.known, self.isRefreshing) = (state, false) }
+        }
+    }
 }
 
 public final class HeadlessUserVerification: PlatformUserVerification {

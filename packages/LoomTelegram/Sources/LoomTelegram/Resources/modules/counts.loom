@@ -1,0 +1,3 @@
+import format
+
+func grouped(label, n) = replace(label, str(n), format.number(n))

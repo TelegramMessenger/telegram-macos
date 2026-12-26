@@ -12,6 +12,8 @@ test "filters timezones and returns picked zone" {
     expect(element("timezone.Asia/Kathmandu").exists)
     type("search", "UTC+5.75")
     expect(!element("timezone.Europe/London").exists)
+    set(query: "kath utc+5:45 ")
+    expect(element("timezone.Asia/Kathmandu").exists && !element("timezone.Europe/London").exists)
     tap("timezone.Asia/Kathmandu")
     expectCall("ui.done", args: [["id": "Asia/Kathmandu", "offset": 20700, "title": "Kathmandu", "utc": "UTC+5.75"]], count: 1)
 }
@@ -27,6 +29,13 @@ test "decimal half-hour searches find zones on either side of UTC" {
     expect(!element("timezone.Asia/Kolkata").exists)
     tap("timezone.America/St_Johns")
     expectCall("ui.done", args: [["id": "America/St_Johns", "offset": -12600, "title": "St. John's", "utc": "UTC-3:30"]], count: 1)
+}
+
+test "a time zone search that matches nothing says so in words" {
+    set(data: ["ready": false, "timezones": [], "selected": nil], query: "harbour")
+    expect(!element("empty").exists)
+    set(data: ["ready": true, "timezones": [["id": "Asia/Kathmandu", "title": "Kathmandu", "utcOffset": 20700]], "selected": nil])
+    expect(contains(element("empty").text, "No Results Found") && contains(element("empty").text, "\"harbour\""))
 }
 
 test "return confirms selected zone even when filtered empty" {

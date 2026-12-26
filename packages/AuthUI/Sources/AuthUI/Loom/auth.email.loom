@@ -5,6 +5,7 @@ meta analytics = "auth.email_code"
 
 import auth
 import ui
+import refusals from "telegram:refusals"
 
 state data = ["ready": false, "locked": false, "error": nil, "errorRevision": 0, "pattern": ""] from auth.step("email")
 state lastErrorRevision = 0
@@ -25,7 +26,6 @@ on change(name) {
 }
 
 func nextLastError(current, previous) = current != nil ? current : previous
-func errorText(error) = error == "invalidCode" ? l10n("TwoStepAuth.EmailCodeInvalid") : error == "expired" ? l10n("TwoStepAuth.EmailCodeExpired") : error == "limitExceeded" ? l10n("Login.FloodWait") : error == "generic" ? l10n("UnknownError") : ""
 
 VStack(spacing: 0) {
     if data.ready {
@@ -35,7 +35,7 @@ VStack(spacing: 0) {
             .accessibility(l10n("Login.New.Email.Header"))
             .onChange { if newValue.kind != "delete" { auth.clearError("email") } }
         ZStack(alignment: .top) {
-            ErrorLabel(text: errorText(nextLastError(data.error, lastError)), shown: data.error != nil)
+            ErrorLabel(text: refusals.refusal(nextLastError(data.error, lastError)), shown: data.error != nil).id("error")
         }.padding(top: 10).frame(height: 40).fillWidth()
         AuthButton(title: l10n("Login.Next"), enabled: !data.locked)
             .id("next")

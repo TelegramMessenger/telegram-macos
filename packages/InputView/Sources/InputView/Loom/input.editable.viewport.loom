@@ -1,27 +1,57 @@
-state layout = [:]
-state elastic = false
-state cursorTarget = nil
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta pixelSnap = false
 
-on configure(viewportHeight, textHeight, anchor, allowsAnimation, animatedTransition, textAttached, emojiAttached) {
+state layout = ["width": 0, "documentHeight": 0, "textY": 0, "animateText": false, "animateEmoji": false, "elastic": "none"]
+state extent = nil
+state target = nil
+
+let textInset = 5
+
+on configure(width, viewportHeight, textHeight, anchor, allowsAnimation, animatedTransition, textAttached, emojiAttached) {
     let height = max(textHeight, viewportHeight)
     let textContainerHeight = anchor != nil && anchor < viewportHeight ? max(anchor, textHeight) : height
     let animate = allowsAnimation && animatedTransition
     layout = [
+        "width": width,
         "documentHeight": height,
         "textY": round((textContainerHeight - textHeight) / 2),
         "animateText": animate && textAttached,
-        "animateEmoji": animate && emojiAttached
+        "animateEmoji": animate && emojiAttached,
+        "elastic": textHeight > viewportHeight ? "both" : "none"
     ]
 }
 
-on elasticity(documentHeight, viewportHeight) {
-    elastic = documentHeight > viewportHeight
+on reveal(top, bottom) {
+    target = nil
+    if extent {
+        let above = top <= textInset ? 0 : top
+        let below = bottom >= layout.documentHeight - textInset ? layout.documentHeight : bottom
+        let past = above < extent.y ? above - extent.y : max(0, below - extent.y - extent.height)
+        if past != 0 { target = extent.y + past }
+    }
 }
 
-on scrollToCursor(line, documentHeight, viewportHeight, visible) {
-    let y = min(max(line.y, 0), documentHeight - viewportHeight)
-    let inView = line.x >= visible.left && line.x < visible.right && y >= visible.top && y < visible.bottom
-    cursorTarget = inView ? nil : ["x": line.x, "y": y]
+on scrollToCursor(top, bottom) {
+    target = nil
+    if extent {
+        let end = extent.y + extent.height
+        if top < extent.y || top >= end {
+            target = top
+        } else if bottom > end {
+            target = bottom - extent.height
+        }
+    }
 }
 
-Spacer().hidden()
+ScrollView {
+    Media("editable-content").frame(width: layout.width, height: layout.documentHeight).pixelSnap(false).id("editable-content")
+}
+.geometry($extent)
+.elastic(layout.elastic)
+.scrollIndicators(false)
+.fillWidth()
+.fillHeight()
+.layoutDirection(.leftToRight)
+.id("editable-scroll")

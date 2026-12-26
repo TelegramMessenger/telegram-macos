@@ -15,7 +15,7 @@ public protocol WindowsClipboardTransport: AnyObject {
     var sequenceNumber: UInt32 { get }
     func availableFormats() -> [WindowsClipboardFormat]
     func read(_ format: WindowsClipboardFormat) -> Data?
-    func write(_ entries: [WindowsClipboardEntry]) -> Bool
+    func write(_ entries: [WindowsClipboardEntry], expecting sequence: UInt32?) -> Bool
 }
 
 public final class WindowsPasteboard: PlatformPasteboard {
@@ -24,8 +24,7 @@ public final class WindowsPasteboard: PlatformPasteboard {
     private let transport: WindowsClipboardTransport
     private let lock = NSLock()
     private var ownedSequence: UInt32?
-    private var stagedOrder: [WindowsClipboardFormat] = []
-    private var stagedData: [WindowsClipboardFormat: Data] = [:]
+    private var staged: [WindowsClipboardEntry] = []
     private var isConcealed = false
 
     public init(transport: WindowsClipboardTransport) {
@@ -84,12 +83,11 @@ public final class WindowsPasteboard: PlatformPasteboard {
     public func declareTypes(_ types: [PlatformPasteboardType]) -> Int {
         let concealed = types.contains(.concealed)
         let entries = concealed ? Self.privacyEntries() : []
-        let wrote = transport.write(entries)
+        let wrote = transport.write(entries, expecting: nil)
         let sequence = transport.sequenceNumber
         lock.lock()
         ownedSequence = wrote ? sequence : nil
-        stagedOrder = []
-        stagedData = [:]
+        staged = []
         isConcealed = concealed
         lock.unlock()
         return Int(sequence)
@@ -105,11 +103,11 @@ public final class WindowsPasteboard: PlatformPasteboard {
         if addsConcealed {
             forgetReplacedCopyLocked(sequenceBefore)
             isConcealed = true
-            if ownedSequence != nil && !isMarked { pendingCommit = buildEntriesLocked() }
+            if ownedSequence != nil && !isMarked { pendingCommit = staged + Self.privacyEntries() }
         }
         lock.unlock()
         if let entries = pendingCommit {
-            if transport.write(entries) {
+            if transport.write(entries, expecting: sequenceBefore) {
                 let updated = transport.sequenceNumber
                 lock.lock()
                 ownedSequence = updated
@@ -240,18 +238,12 @@ public final class WindowsPasteboard: PlatformPasteboard {
 
     @discardableResult
     public func copyImage(_ image: PlatformImage) -> Bool {
-        let entries = Self.imageEntries(from: image)
-        guard !entries.isEmpty else { return false }
-        return replaceClipboard(with: entries, concealed: false)
+        write(fileURLs: [], images: [image])
     }
 
     @discardableResult
     public func writeFileURLs(_ urls: [URL]) -> Bool {
-        guard let drop = WindowsClipboardCodec.encodeDropFiles(urls) else {
-            _ = clearContents()
-            return false
-        }
-        return replaceClipboard(with: [WindowsClipboardEntry(format: .dropFiles, data: drop)], concealed: false)
+        write(fileURLs: urls, images: [])
     }
 
     @discardableResult
@@ -267,34 +259,22 @@ public final class WindowsPasteboard: PlatformPasteboard {
             if images.isEmpty { _ = clearContents() }
             return false
         }
-        return replaceClipboard(with: entries, concealed: false)
-    }
-
-    private func replaceClipboard(with entries: [WindowsClipboardEntry], concealed: Bool) -> Bool {
-        let payload = concealed ? entries + Self.privacyEntries() : entries
-        guard transport.write(payload) else {
-            lock.lock()
-            ownedSequence = nil
-            stagedOrder = []
-            stagedData = [:]
-            isConcealed = false
-            lock.unlock()
-            return false
-        }
-        let sequence = transport.sequenceNumber
+        let wrote = transport.write(entries, expecting: nil)
+        let sequence = wrote ? transport.sequenceNumber : nil
         lock.lock()
         ownedSequence = sequence
-        stagedOrder = entries.map(\.format)
-        stagedData = Dictionary(uniqueKeysWithValues: entries.map { ($0.format, $0.data) })
-        isConcealed = concealed
+        staged = wrote ? entries : []
+        isConcealed = false
         lock.unlock()
-        return true
+        return wrote
     }
 
     private func commit(format: WindowsClipboardFormat, data: Data?, marksConcealed: Bool) -> Bool {
         let sequenceBefore = transport.sequenceNumber
         lock.lock()
-        let isLate = ownedSequence != sequenceBefore && !stagedOrder.isEmpty && (data == nil || stagedOrder != [format])
+        let replacesOnlyFormat = staged.count == 1 && staged.first?.format == format
+        let isPart = !staged.isEmpty && (data == nil || !replacesOnlyFormat)
+        let isLate = isPart && ownedSequence != sequenceBefore
         if marksConcealed || !isLate { forgetReplacedCopyLocked(sequenceBefore) }
         let nextConcealed = isConcealed || marksConcealed
         isConcealed = nextConcealed
@@ -302,29 +282,25 @@ public final class WindowsPasteboard: PlatformPasteboard {
             lock.unlock()
             return false
         }
-        var nextOrder = stagedOrder
-        var nextData = stagedData
+        var next = staged
         if let data {
-            if nextData[format] == nil {
-                nextOrder.append(format)
+            let entry = WindowsClipboardEntry(format: format, data: data)
+            if let index = next.firstIndex(where: { $0.format == format }) {
+                next[index] = entry
+            } else {
+                next.append(entry)
             }
-            nextData[format] = data
         } else {
-            nextOrder.removeAll { $0 == format }
-            nextData.removeValue(forKey: format)
+            next.removeAll { $0.format == format }
         }
-        var entries = nextOrder.compactMap { fmt in nextData[fmt].map { WindowsClipboardEntry(format: fmt, data: $0) } }
-        if nextConcealed {
-            entries.append(contentsOf: Self.privacyEntries())
-        }
+        let entries = nextConcealed ? next + Self.privacyEntries() : next
         lock.unlock()
 
-        guard transport.write(entries) else { return false }
+        guard transport.write(entries, expecting: isPart ? sequenceBefore : nil) else { return false }
         let sequenceAfter = transport.sequenceNumber
         lock.lock()
         ownedSequence = sequenceAfter
-        stagedOrder = nextOrder
-        stagedData = nextData
+        staged = next
         isConcealed = nextConcealed
         lock.unlock()
         return true
@@ -332,18 +308,9 @@ public final class WindowsPasteboard: PlatformPasteboard {
 
     private func forgetReplacedCopyLocked(_ sequence: UInt32) {
         guard ownedSequence != sequence else { return }
-        isConcealed = isConcealed && stagedOrder.isEmpty
+        isConcealed = isConcealed && staged.isEmpty
         ownedSequence = nil
-        stagedOrder = []
-        stagedData = [:]
-    }
-
-    private func buildEntriesLocked() -> [WindowsClipboardEntry] {
-        var entries = stagedOrder.compactMap { fmt in stagedData[fmt].map { WindowsClipboardEntry(format: fmt, data: $0) } }
-        if isConcealed {
-            entries.append(contentsOf: Self.privacyEntries())
-        }
-        return entries
+        staged = []
     }
 
     private static func privacyEntries() -> [WindowsClipboardEntry] {

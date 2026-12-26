@@ -8,9 +8,8 @@ public enum DocumentInlineMarkdownWire {
 
     public static func encode(_ value: DocumentInlineMarkdown) -> Data? {
         guard value.isValid else { return nil }
-        var writer = DocumentWireWriter(data: Data(capacity: 20 + value.text.utf8.count + value.entities.count * 12))
-        writer.data.append(magic)
-        writer.integer(value.wantsPage ? 1 : 0)
+        var writer = DocumentWireWriter(magic: magic, capacity: 20 + value.text.utf8.count + value.entities.count * 12)
+        writer.bool(value.wantsPage)
         writer.string(value.text)
         writer.integer(value.entities.count)
         for entity in value.entities {
@@ -32,28 +31,24 @@ public enum DocumentInlineMarkdownWire {
                 writer.string(language)
             }
         }
-        return writer.data.count <= DocumentLimits.maximumReplyBytes ? writer.data : nil
+        return writer.finish(limit: DocumentLimits.maximumReplyBytes)
     }
 
     public static func decode(_ data: Data) -> DocumentInlineMarkdown? {
-        guard data.count <= DocumentLimits.maximumReplyBytes, data.starts(with: magic) else { return nil }
-        do {
-            var reader = DocumentWireReader(data: data)
-            let wantsPage = try reader.integer()
+        DocumentWireReader.decode(data, magic: magic, limit: DocumentLimits.maximumReplyBytes) { reader in
+            let wantsPage = try reader.bool()
             let text = try reader.string(limit: DocumentTextPolicy.maximumInputBytes)
             let count = try reader.integer()
-            guard wantsPage <= 1, count <= DocumentTextPolicy.maximumRuns, count <= (data.count - reader.offset) / 12 else { throw DocumentWireError.invalid }
+            guard count <= DocumentTextPolicy.maximumRuns, count <= (data.count - reader.offset) / 12 else { throw DocumentWireError.invalid }
             var entities: [DocumentInlineMarkdown.Entity] = []
             entities.reserveCapacity(count)
             for _ in 0 ..< count {
-                let location = try reader.integer()
-                let length = try reader.integer()
+                let location = try reader.integer(), length = try reader.integer()
                 entities.append(.init(range: location ..< location + length, type: try kind(&reader)))
             }
-            let value = DocumentInlineMarkdown(text: text, entities: entities, wantsPage: wantsPage == 1)
-            guard reader.offset == data.count, value.isValid else { throw DocumentWireError.invalid }
-            return value
-        } catch { return nil }
+            let value = DocumentInlineMarkdown(text: text, entities: entities, wantsPage: wantsPage)
+            return value.isValid ? value : nil
+        }
     }
 
     private static func kind(_ reader: inout DocumentWireReader) throws -> DocumentInlineMarkdown.Entity.Kind {

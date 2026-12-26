@@ -121,20 +121,25 @@ test "pending points appear between the level and header" {
 }
 
 test "Rating badge derives locale-aware text and fractional progress from thresholds" {
-    expect(ratingBadge(["stars": 1250, "currentLevelStars": 1000, "nextLevelStars": 2000, "separator": ","]).formattedStars == "1,2K")
-    expect(ratingBadge(["stars": 1250, "currentLevelStars": 1000, "nextLevelStars": 2000, "separator": ","]).formattedNextLevelStars == "2K")
-    expect(ratingBadge(["stars": 1250, "currentLevelStars": 1000, "nextLevelStars": 2000, "separator": ","]).caption == "1,2K")
-    expect(ratingBadge(["stars": 1250, "currentLevelStars": 1000, "nextLevelStars": 2000, "separator": ","]).threshold == " / 2K")
-    expect(ratingBadge(["stars": 1250, "currentLevelStars": 1000, "nextLevelStars": 2000, "separator": ","]).progress == 0.25)
-    expect(ratingBadge(["stars": 1234567, "currentLevelStars": 1000000, "separator": "."]) == ["formattedStars": "1.2M", "formattedNextLevelStars": nil, "caption": "1.2M", "threshold": nil, "progress": 1, "alert": false, "red": false])
-    expect(ratingBadge(["stars": 999999999999999, "currentLevelStars": 1000000, "separator": "."]).caption == "999.9T")
+    expect(ratingBadge(["stars": 1250, "currentLevelStars": 1000, "nextLevelStars": 2000]).formattedStars == formatCompactNumber(1250))
+    expect(ratingBadge(["stars": 1250, "currentLevelStars": 1000, "nextLevelStars": 2000]).formattedNextLevelStars == "2K")
+    expect(ratingBadge(["stars": 1250, "currentLevelStars": 1000, "nextLevelStars": 2000]).caption == formatCompactNumber(1250))
+    expect(ratingBadge(["stars": 1250, "currentLevelStars": 1000, "nextLevelStars": 2000]).threshold == " / 2K")
+    expect(ratingBadge(["stars": 1250, "currentLevelStars": 1000, "nextLevelStars": 2000]).progress == 0.25)
+    expect(ratingBadge(["stars": 1234567, "currentLevelStars": 1000000]) == ["formattedStars": formatCompactNumber(1234567), "formattedNextLevelStars": nil, "caption": formatCompactNumber(1234567), "threshold": nil, "progress": 1, "alert": false, "red": false])
+    expect(ratingBadge(["stars": 999999999999999, "currentLevelStars": 1000000]).caption == formatCompactNumber(999999999999999))
+}
+
+test "A rating of thousands of Stars shows the decimal of its short number" {
+    expect(ratingRecord(["isSelf": false], ["level": 5, "stars": 1500, "currentLevelStars": 1000, "nextLevelStars": 2500], 1).badge.caption
+        == ["stars": "1" + substring(formatNumber(1.5), 1, 2) + "5K", "next": " / 2" + substring(formatNumber(1.5), 1, 2) + "5K"])
 }
 
 test "Rating badge preserves negative, zero, owner, and inconsistent-threshold states" {
-    expect(ratingBadge(["stars": -1250, "own": true, "currentLevelStars": 0, "nextLevelStars": 1000, "separator": "."]) == ["formattedStars": "-1250", "formattedNextLevelStars": "1K", "caption": "-1250", "threshold": " / 1K", "progress": 0.5, "alert": true, "red": true])
-    expect(ratingBadge(["stars": 0, "currentLevelStars": 100, "nextLevelStars": 1000, "separator": "."]) == ["formattedStars": "0", "formattedNextLevelStars": "1K", "caption": nil, "threshold": " / 1K", "progress": 0, "alert": false, "red": true])
-    expect(ratingBadge(["stars": 0, "own": true, "currentLevelStars": 0, "nextLevelStars": 0, "separator": "."]).caption == "0")
-    expect(ratingBadge(["stars": 0, "own": true, "currentLevelStars": 0, "nextLevelStars": 0, "separator": "."]).progress == 0)
+    expect(ratingBadge(["stars": -1250, "own": true, "currentLevelStars": 0, "nextLevelStars": 1000]) == ["formattedStars": "-1250", "formattedNextLevelStars": "1K", "caption": "-1250", "threshold": " / 1K", "progress": 0.5, "alert": true, "red": true])
+    expect(ratingBadge(["stars": 0, "currentLevelStars": 100, "nextLevelStars": 1000]) == ["formattedStars": "0", "formattedNextLevelStars": "1K", "caption": nil, "threshold": " / 1K", "progress": 0, "alert": false, "red": true])
+    expect(ratingBadge(["stars": 0, "own": true, "currentLevelStars": 0, "nextLevelStars": 0]).caption == "0")
+    expect(ratingBadge(["stars": 0, "own": true, "currentLevelStars": 0, "nextLevelStars": 0]).progress == 0)
 }
 
 test "The rating comes from the peers API and the badge is derived in the document" {

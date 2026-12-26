@@ -12,7 +12,7 @@
 
 __declspec(dllimport) const char *dispatch_queue_get_label(void *queue);
 
-enum { breakpointSignal = 5, threadNameInformation = 38 };
+enum { breakpointSignal = 5, threadNameInformation = 38, setThreadNameException = 0x406d1388 };
 
 typedef void (__cdecl *AbortHandler)(int);
 
@@ -154,6 +154,13 @@ static void __cdecl handleAbort(int signalNumber) {
     }
 }
 
+static void letSwiftInstallItsCrashFilter(void) {
+    __try {
+        RaiseException(setThreadNameException, 0, 0, NULL);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
+
 void armCrashSignalMarker(const char * _Nonnull markerPath, const char * _Nonnull bundleVersion) {
     crashClockStart = GetTickCount64() / 1000;
     crashMarkerWritten = 0;
@@ -165,6 +172,7 @@ void armCrashSignalMarker(const char * _Nonnull markerPath, const char * _Nonnul
     }
     strncpy_s(crashMarkerBundleVersion, sizeof(crashMarkerBundleVersion), bundleVersion, _TRUNCATE);
     crashFilterInstalled = 1;
+    letSwiftInstallItsCrashFilter();
     previousCrashFilter = SetUnhandledExceptionFilter(handleCrashException);
     previousAbortHandler = signal(SIGABRT, handleAbort);
 }

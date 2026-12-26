@@ -13,11 +13,16 @@ public enum WindowsToastSetting {
 
 public protocol WindowsToastBus: AnyObject {
     var setting: WindowsToastSetting { get }
+    var isUnrestricted: Bool { get }
     func observe(_ activated: @escaping (_ arguments: String, _ input: String?) -> Void) -> PlatformObservation
     func show(_ toast: WindowsToast) throws
     func shownTags(in group: String) throws -> Set<String>
     func remove(tag: String, group: String)
     func removeAll()
+}
+
+public extension WindowsToastBus {
+    var isUnrestricted: Bool { false }
 }
 
 public final class WindowsNotificationCenter: DesktopNotifications {
@@ -32,18 +37,17 @@ public final class WindowsNotificationCenter: DesktopNotifications {
     }
 
     private let bus: WindowsToastBus
-    private let packagedSounds: [String: String]
     private let pictures: WindowsToastPictures
     private let session = UUID().uuidString
     private var records: [Key: Record] = [:]
     private var lastNumber: UInt64 = 0
 
-    public init(bus: WindowsToastBus, packagedSounds: [String: String] = [:], pictures: URL? = nil, isolate: ((@escaping () -> Void) -> Void)? = nil,
-                deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
+    public init(bus: WindowsToastBus, pictures: URL? = nil, isolate: ((@escaping () -> Void) -> Void)? = nil,
+                deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) },
+                sounds: @escaping () -> PlatformSounds = { Platform.current.sounds }, soundPause: TimeInterval = 0.5) {
         self.bus = bus
-        self.packagedSounds = packagedSounds
         self.pictures = WindowsToastPictures(folder: pictures)
-        super.init(label: "org.telegram.windows-notifications", isolate: isolate, deliver: deliver)
+        super.init(label: "org.telegram.windows-notifications", isolate: isolate, deliver: deliver, sounds: sounds, soundPause: soundPause)
         keep(bus.observe { [weak self] arguments, input in self?.onQueue { $0.respond(arguments, input) } })
         onQueue {
             $0.bus.removeAll()
@@ -91,10 +95,6 @@ public final class WindowsNotificationCenter: DesktopNotifications {
         }
     }
 
-    private func onQueue(ifReleased fallback: (() -> Void)? = nil, _ body: @escaping (WindowsNotificationCenter) -> Void) {
-        run(ifReleased: fallback) { ($0 as? WindowsNotificationCenter).map(body) }
-    }
-
     private func withSetting(_ body: @escaping (WindowsToastSetting) -> Void) {
         onQueue(ifReleased: { body(.unavailable) }) { center in
             let setting = center.bus.setting
@@ -105,20 +105,22 @@ public final class WindowsNotificationCenter: DesktopNotifications {
 
     private func show(_ request: PlatformNotificationRequest) throws -> PlatformDeliveredNotification {
         let key = Key(request)
-        let notification = PlatformDeliveredNotification(identifier: request.identifier, userInfo: request.userInfo)
+        let notification = PlatformDeliveredNotification(request)
+        let playsTone = request.soundFile != nil && bus.isUnrestricted
         lastNumber += 1
         let reply = replyAction(for: request.categoryIdentifier)
         let record = Record(number: records[key]?.number ?? lastNumber, notification: notification,
                             canReply: reply != nil, canDismiss: request.dismissButtonTitle != nil,
                             picture: request.image.flatMap { pictures.save($0, name: "\(session)-\(lastNumber)") })
         do {
-            try bus.show(WindowsToast(request, reply: reply, picture: record.picture, tag: record.tag, group: session, packagedSounds: packagedSounds))
+            try bus.show(WindowsToast(request, reply: reply, picture: record.picture, tag: record.tag, group: session, isSilent: playsTone))
         } catch {
             pictures.remove(record.picture)
             throw error
         }
         pictures.remove(records[key]?.picture)
         records[key] = record
+        if playsTone { playSound(of: request) }
         return notification
     }
 

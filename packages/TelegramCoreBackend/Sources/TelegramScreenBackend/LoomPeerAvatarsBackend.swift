@@ -1,5 +1,5 @@
+import HiddenChats
 import InputDataUI
-import Localization
 import LoomCore; import PlatformServices; import Colors; import FoundationUtils
 import LoomUI
 import Postbox
@@ -56,8 +56,6 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
         let c = PlatformCache<AnyObject, LoomPixelImage>(); c.countLimit = 64; c.totalCostLimit = 2 * 1024 * 1024; return c
     }()
 
-    public static var resolver: ((Account, [PeerId]) -> Signal<[Peer], NoError>)?
-
     private let account: Account
     private var avatarAccounts: [PeerId: Account] = [:]
     private let fallback: LoomImageSource?
@@ -67,20 +65,17 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
     public var inlineEmoji: ((_ id: String, _ size: CGSize, _ tint: LoomColor) -> LoomInlineMedia?)?
     private var peers: [PeerId: Peer] = [:]
     private var loads: [PeerId: [ObjectIdentifier: Load]] = [:]
-    private let resolve: (([PeerId]) -> Signal<[Peer], NoError>)?
     private var resolving: [PeerId: Batch] = [:]
     private var collecting: Batch?
 
     public init(account: Account, fallback: LoomImageSource? = nil, roundsForumAvatars: Bool = false, placeholderFont: @escaping (CGSize) -> LoomFont = { _ in .avatar(.text) }) {
         self.account = account; self.fallback = fallback; self.roundsForumAvatars = roundsForumAvatars; self.placeholderFont = placeholderFont
         rules = PeerAvatarRules(roundsForumAvatars: roundsForumAvatars, isSynthetic: { $0.emptyAvatar != nil }, letters: TelegramUtils.peerDisplayLetters)
-        self.resolve = Self.resolver.map { r in { r(account, $0) } }
     }
 
     public static func install() {
         LoomPeerAvatars.makeProvider = { TelegramPeerAvatars(account: $0, fallback: $1, roundsForumAvatars: $2, placeholderFont: $3) }
         LoomPeerAvatars.savedLookNameProvider = savedLookName
-        ChatActivityPresentation.resolver = resolveChatActivity
         LoomTelegramReadHooks.install(.init(peerDisplayTitle: { $0.displayTitle }, peerDisplayLetters: TelegramUtils.peerDisplayLetters))
     }
 
@@ -234,7 +229,7 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
     }
 
     private func resolvePeer(_ peerId: PeerId) {
-        guard resolve != nil, resolving[peerId] == nil else { return }
+        guard resolving[peerId] == nil else { return }
         let batch = collecting ?? Batch()
         if collecting == nil {
             collecting = batch
@@ -244,9 +239,15 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
         resolving[peerId] = batch
     }
 
+    private func resolve(_ ids: [PeerId]) -> Signal<[Peer], NoError> {
+        let peers = TelegramEngine(account: account).data.subscribe(EngineDataMap(ids.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) }))
+        return combineLatest(peers, HiddenChatsContext.context(for: account).visibility) |> map { [own = account.peerId] peers, visibility in
+            ids.compactMap { $0 == own || visibility.allowsActivity(from: $0) ? peers[$0]??._asPeer() : nil }
+        }
+    }
+
     private func startResolving(_ batch: Batch) {
         if collecting === batch { collecting = nil }
-        guard let resolve else { return }
         var seen: Set<PeerId> = []
         let ids = batch.ids.filter { resolving[$0] === batch && seen.insert($0).inserted }
         guard !ids.isEmpty else { return }
@@ -299,49 +300,4 @@ public final class TelegramPeerAvatars: LoomPeerAvatarSource, LoomPeerLookup {
         let photo: PeerPhoto = .peer(peer, rep, look.namePeerColor, peerDisplayLetters(look), nil, nil)
         return peerAvatarImage(account: account, photo: photo, displayDimensions: size, scale: scale, font: font, genCap: genCap, synchronousLoad: syncPlaceholder && rep == nil, disableForum: !isForum && !forceForum, forceForum: forceForum)
     }
-}
-
-private func singleChatActivity(_ activity: PeerInputActivity, name: String?) -> (ChatActivityAnimation, String) {
-    switch activity {
-    case .recordingVoice: return (.recording, name.map(L.peer.activityChatRecordingAudio) ?? L.peer.activityUserRecordingAudio)
-    case .uploadingFile: return (.uploading, name.map(L.peer.activityChatSendingFile) ?? L.peer.activityUserSendingFile)
-    case .uploadingVideo: return (.uploading, name.map(L.peer.activityChatSendingVideo) ?? L.peer.activityUserSendingVideo)
-    case .uploadingPhoto: return (.uploading, name.map(L.peer.activityChatSendingPhoto) ?? L.peer.activityUserSendingPhoto)
-    case .choosingSticker: return (.choosingSticker, name.map(L.peer.activityChatChoosingSticker) ?? L.peer.activityUserChoosingSticker)
-    case let .seeingEmojiInteraction(e): return (.choosingSticker, name.map { L.peer.activityChatEnjoyingAnimations($0, e) } ?? L.peer.activityUserEnjoyingAnimations(e))
-    case .recordingInstantVideo: return (.recording, name.map(L.peer.activityChatRecordingVideo) ?? L.peer.activityUserRecordingVideo)
-    case .playingGame: return (.text, name.map(L.peer.activityChatPlayingGame) ?? L.peer.activityUserPlayingGame)
-    default: return (.text, name.map(L.peer.activityChatTypingText) ?? L.peer.activityUserTypingText)
-    }
-}
-
-public func resolveChatActivity(_ activities: (PeerId, [(Peer, PeerInputActivity)]), includesCompactTitle: Bool) -> ChatActivityPresentation? {
-    guard !activities.1.isEmpty else { return nil }
-    let firstActivity = activities.1[0].1
-    if activities.1.count == 1 {
-        let isDirect = activities.0.namespace == Namespaces.Peer.CloudUser || activities.0.namespace == Namespaces.Peer.SecretChat
-        let (anim, text) = singleChatActivity(firstActivity, name: isDirect ? nil : activities.1[0].0.compactDisplayTitle)
-        return ChatActivityPresentation(animation: anim, text: text, compactTitle: nil, fallbackText: singleChatActivity(firstActivity, name: nil).1)
-    }
-    var anim: ChatActivityAnimation = .text, fallback: PeerInputActivity = firstActivity
-    let same: Bool = { if case .typingText = firstActivity { return false }; return activities.1.dropFirst().allSatisfy { $0.1 == firstActivity } }()
-    let format: ((String, Int) -> String)?
-    if same {
-        switch firstActivity {
-        case .recordingVoice: anim = .recording; format = L.peer.activityChatMultiRecordingAudio1
-        case .uploadingFile: anim = .uploading; format = L.peer.activityChatMultiSendingFile1
-        case .uploadingPhoto: anim = .uploading; format = L.peer.activityChatMultiSendingPhoto1
-        case .uploadingVideo: anim = .uploading; format = L.peer.activityChatMultiSendingVideo1
-        case .recordingInstantVideo: anim = .recording; format = L.peer.activityChatMultiRecordingVideo1
-        case .choosingSticker: anim = .choosingSticker; format = L.peer.activityChatMultiChoosingSticker1
-        case .playingGame: format = L.peer.activityChatMultiPlayingGame1
-        default: fallback = .typingText; format = L.peer.activityChatMultiTypingText1
-        }
-    } else {
-        fallback = .typingText; format = activities.1.count > 2 ? L.peer.activityChatMultiTypingText1 : nil
-    }
-    let first = activities.1[0].0, others = activities.1.count - 1
-    let text = format?(first.displayTitle, others) ?? activities.1.map { $0.0.compactDisplayTitle }.joined(separator: ", ")
-    let compact = (includesCompactTitle && first.compactDisplayTitle != first.displayTitle) ? format?(first.compactDisplayTitle, others) : nil
-    return ChatActivityPresentation(animation: anim, text: text, compactTitle: compact, fallbackText: singleChatActivity(fallback, name: nil).1)
 }

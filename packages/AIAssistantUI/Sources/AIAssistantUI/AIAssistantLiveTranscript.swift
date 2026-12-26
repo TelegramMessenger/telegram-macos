@@ -77,7 +77,7 @@ public final class AIAssistantLiveTranscript {
     private lazy var live = AssistantLiveTranscript(.init(key: key, title: heading, started: Date()))
     private var shownWidget = ""
     private static let languageKey = "ai_assistant_live_language"
-    private var language = AIAssistantCallLanguage(initial: UserDefaults.standard.string(forKey: AIAssistantLiveTranscript.languageKey))
+    private var language = AIAssistantCallLanguage(initial: UserDefaults.settings.string(forKey: AIAssistantLiveTranscript.languageKey))
     private let candidateLanguages: [String]
     private let chunks = AssistantLiveTranscript.Chunks<AIAssistantCallChunk>()
     private var unlockObserver: NSObjectProtocol?
@@ -157,7 +157,7 @@ public final class AIAssistantLiveTranscript {
         queue.async { [weak self] in
             self?.language.set(code)
         }
-        UserDefaults.standard.set(code, forKey: AIAssistantLiveTranscript.languageKey)
+        UserDefaults.settings.set(code, forKey: AIAssistantLiveTranscript.languageKey)
         contents?.receive(L.aiAssistant.liveTranscriptTranscribingInFromNowOn(name))
     }
 
@@ -211,7 +211,7 @@ public final class AIAssistantLiveTranscript {
                 let previous = self.language.current
                 let accepted = self.language.observe(detected, textLength: text.trimmingCharacters(in: .whitespacesAndNewlines).count)
                 if let current = self.language.current, current != previous {
-                    UserDefaults.standard.set(current, forKey: AIAssistantLiveTranscript.languageKey)
+                    UserDefaults.settings.set(current, forKey: AIAssistantLiveTranscript.languageKey)
                 }
                 if !accepted, let current = self.language.current {
                     result = LocalAgentClient().transcribe(audio: audio, languages: [current], gate: .shared)

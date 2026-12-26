@@ -92,7 +92,7 @@ enum DocumentParser {
     }
 
     static func renderFaviconSVG(_ input: DocumentFaviconInput) -> MacDocumentPicture? {
-        guard input.isValid, input.allowSVG, DocumentSVGPreflight.isAcceptable(input.data), let prepared = prepareSvgImage(input.data), prepared.count >= 8 else { return nil }
+        guard input.isValid, input.allowSVG, SvgPreflight.isAcceptable(input.data), let prepared = prepareSvgImage(input.data), prepared.count >= 8 else { return nil }
         let width = prepared.prefix(4).reversed().reduce(0) { ($0 << 8) | Int($1) }
         let height = prepared.dropFirst(4).prefix(4).reversed().reduce(0) { ($0 << 8) | Int($1) }
         guard width > 0, width <= 8192, height > 0, height <= 8192 else { return nil }

@@ -1,7 +1,9 @@
 import AppAnalytics
 import ChatCore
+import ChatPermissions
 import Foundation
 import FeatureNavigation
+import HiddenChats
 import InAppSettings
 import InputDataUI
 import LoomCore
@@ -49,7 +51,8 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
     let cachedChannel = peerView.cachedData as? CachedChannelData
     let access = peer?.groupAccess, bot = user?.botInfo
     let other = peer.map { $0.id != context.peerId } ?? false
-    let baseMuted = peerView.notificationSettings?.isRemovedFromTotalUnreadCount(default: mutedByDefault)
+    let serverNow = context.timestamp, chatMute = (peerView.notificationSettings as? TelegramPeerNotificationSettings)?.muteState
+    let baseMuted = peerView.notificationSettings.map { PeerMuteRules.isMuted($0, byDefault: mutedByDefault, serverNow: serverNow) }
     let translationHidden = cachedUser?.flags.contains(.translationHidden)
         ?? cachedGroup?.flags.contains(.translationHidden) ?? cachedChannel?.flags.contains(.translationHidden) ?? false
     let walletPlatform: Bool = { if #available(macOS 10.15, *) { return true }; return false }()
@@ -57,7 +60,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
     let directory = usesProfileLayout && LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1
     let contactMenu = directory && other && bot == nil && peerView.peerIsContact && peerView.peerId == user?.id
     let chatMenu = directory && threadId == nil && (group != nil || channel?.isMonoForum == false)
-    let canExport = (contactMenu || chatMenu) && FeatureHiddenChatsHooks.context(for: context.account).current.allowsActivity(from: peerView.peerId) && peer.map { ChatNavigationHooks.shared.canExportChat($0, peerView.cachedData) } == true
+    let canExport = (contactMenu || chatMenu) && HiddenChatsContext.context(for: context.account).current.allowsActivity(from: peerView.peerId) && peer.map { chatExportIsRestricted(peer: $0, cachedData: peerView.cachedData) } == false
     let facts: LoomRecord = [
         "editStories": .bool(channel?.adminRights?.rights.contains(.canEditStories) == true), "direct": .bool(access?.canManageDirect == true),
         "revenue": .bool(cachedChannel?.flags.contains(.canViewRevenue) == true || cachedChannel?.flags.contains(.canViewStarsRevenue) == true),
@@ -72,7 +75,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
         "directory": .bool(directory), "sidebar": .bool(arguments.sidebar), "openedFromChat": .bool(arguments.openedFromChat), "group": .bool(group != nil),
         "channel": .bool(channel != nil), "supergroup": .bool(peer?.isSupergroup == true),
         "gigagroup": .bool(channel?.flags.contains(.isGigagroup) == true), "broadcast": .bool(channel?.isChannel == true),
-        "muted": baseMuted.map(Value.bool) ?? .null, "topicMuted": topic.map { .bool($0.notificationSettings.isMuted) } ?? .null,
+        "muted": baseMuted.map(Value.bool) ?? .null, "topicMuted": topic.map { .bool(PeerMuteRules.isMuted(topic: $0.notificationSettings.muteState, chat: chatMute, byDefault: mutedByDefault, serverNow: serverNow)) } ?? .null,
         "thread": .bool(threadId != nil), "selfView": .bool(peerView.peerId == context.peerId),
         "secretView": .bool(peerView.peerId.namespace == Namespaces.Peer.SecretChat),
         "translationHidden": .bool(translationHidden), "translateChats": .bool(context.sharedContext.baseSettings.translateChats),

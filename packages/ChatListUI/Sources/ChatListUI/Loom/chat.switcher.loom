@@ -94,7 +94,7 @@ component Cell(item, active) {
         }
         Avatar(image: item.avatar, size: 50).margin(top: 8).id("peer_\(item.index)").onTap { emit("pick", item.index) }
         TintedLabel(text: title, font: 11, ink: "white").lineLimit(1).truncation(.middle).frame(maxWidth: 62).margin(top: 62)
-    }.frame(width: 80, height: 80).accessibility(title, role: "radioButton", value: active)
+    }.frame(width: 80, height: 80).accessibility(title, role: "radioButton", value: active).onAccessibilityPress { emit("pick", item.index) }
 }
 
 ZStack(alignment: .topLeading) {

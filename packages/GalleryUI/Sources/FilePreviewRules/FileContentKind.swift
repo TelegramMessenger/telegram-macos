@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 public enum FileContentKind {
     case executable
@@ -42,8 +43,7 @@ private let archiveFormats: Set<String> = ["docx", "dotx", "xlsx", "xltx", "pptx
                                            "xmind", "fig", "xd", "idml", "3mf", "xps", "oxps", "procreate", "kra", "ora"]
 
 private func fileExtension(_ name: String) -> String {
-    let component = name.split(separator: "/").last.map(String.init) ?? ""
-    return (component as NSString).pathExtension.lowercased()
+    name.pathWithSingleSlashes.pathExtension.lowercased()
 }
 
 public func fileContentMismatch(path: String, fileName: String?, allowsExtension: (String) -> Bool) -> FileContentKind? {

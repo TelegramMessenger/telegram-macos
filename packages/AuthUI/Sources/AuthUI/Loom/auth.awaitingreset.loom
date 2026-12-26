@@ -5,24 +5,21 @@ meta analytics = "auth.reset_wait"
 
 import time
 import auth
+import timeUnits from "telegram:countdown"
+import markdown from "telegram:markdown"
 
 state data = ["ready": false, "protectedUntil": nil, "number": "", "resetting": false] from auth.step("awaitingReset")
 state now = 0 from time.now(1000, data.ready && deadline() > now)
 
 func deadline() = data.protectedUntil ?? 0
 func remaining() = max(0, deadline() - floor(now))
-func days(r) = floor(r / 86400)
-func hours(r) = floor((r % 86400) / 3600)
-func minutes(r) = days(r) == 0 && hours(r) == 0 && floor((r % 3600) / 60) == 0 && r > 0 ? 1 : floor((r % 3600) / 60)
 func part(text) = [["text": text, "size": 13, "weight": "semibold", "color": "secondary"]]
 func gap() = [["text": " ", "size": 14, "weight": "medium", "mono": true, "color": "secondary"]]
-func timer(r) = (days(r) > 0 ? part(l10n("Timer.Days_other", days(r))) + gap() : []) + (hours(r) > 0 || days(r) > 0 ? part(l10n("Timer.Hours_other", hours(r))) + gap() : []) + part(l10n("Timer.Minutes_other", minutes(r)))
-func infoSpan(text, emphasized) = ["text": text, "size": emphasized ? 15.0 : 13.5, "weight": emphasized ? "medium" : "regular", "color": "secondary"]
-func infoSpans(text) {
-    let parts = split(text, "**")
-    let spans = map(parts, (part, index) => infoSpan(part, index % 2 == 1 && index < count(parts) - 1))
-    return filter(spans, span => span.text != "")
+func timer(r) {
+    let texts = timeUnits.units(r)
+    return part(texts[0]) + (count(texts) > 1 ? gap() + part(texts[1]) : []) + (count(texts) > 2 ? gap() + part(texts[2]) : [])
 }
+func infoSpans(text) = markdown.spans(text, ["base": ["size": 13.5, "weight": "regular", "color": "secondary"], "bold": ["size": 15.0, "weight": "medium"]])
 
 VStack(spacing: 0) {
     if data.ready {

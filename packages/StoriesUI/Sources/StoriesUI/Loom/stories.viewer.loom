@@ -17,6 +17,7 @@ meta analytics = "stories.viewer"
 meta closable = true
 meta structuralAnimation = 0
 
+import "./stories.shared.loom"
 import "./stories.viewer.clock.loom"
 import account
 import motion
@@ -222,8 +223,6 @@ func formatTransform(name) = name == "formatBold" ? "bold"
     : name == "formatUrl" ? "url"
     : ""
 
-func storyMenuItem(title, id, icon) = ["title": title, "id": id, "icon": icon, "destructive": false]
-
 func storyMenuPin(story) {
     let title = story.mine
         ? (story.pinned ? l10n("Story.MyInput.RemoveFromProfile") : l10n("Story.MyInput.SaveToProfile"))
@@ -251,7 +250,7 @@ func storyMenuModeration(story) {
     let canDelete = story.channel && (story.delete || story.ownItem)
     return (story.channel && story.post ? [storyMenuPin(story)] : [])
         + (story.live ? [] : [storyMenuItem(l10n("Story.Controls.Menu.StealtMode"), "stealth", "menu_eye_slash"), storyMenuArchive(story)])
-        + (canDelete ? [["separator": true], ["title": l10n("Message.Context.Delete"), "id": "delete", "icon": "menu_delete", "destructive": true]]
+        + (canDelete ? [storyMenuSep(), storyMenuDanger(l10n("Message.Context.Delete"), "delete", "menu_delete")]
             : [storyMenuItem(l10n("Story.Controls.Menu.Report"), "report", "menu_report")])
 }
 
@@ -266,10 +265,10 @@ on planStoryMenu(story) {
     storyMenuRows = story.mine ? ownStoryMenu(story) : otherStoryMenu(story)
 }
 
-func avatarMenu(peer) = [["custom": "avatar"], ["id": "profile", "title": peer.title, "icon": "menu_open_profile"]]
-    + (peer.username != nil ? [["id": "username", "title": peer.username, "icon": "menu_atsign"]] : [])
+func avatarMenu(peer) = [["custom": "avatar"], storyMenuEntry(peer.title, "profile", "menu_open_profile")]
+    + (peer.username != nil ? [storyMenuEntry(peer.username, "username", "menu_atsign")] : [])
     + (peer.about != "" ? [["id": "about", "title": peer.about, "icon": "menu_bio", "tail": false, "wrap": 200]] : [])
-    + [["separator": true], ["id": "chat", "title": l10n(peer.isChannel ? "Story.AvatarContext.OpenChannel" : "Story.AvatarContext.SendMessage"), "icon": "menu_read"]]
+    + [storyMenuSep(), storyMenuEntry(l10n(peer.isChannel ? "Story.AvatarContext.OpenChannel" : "Story.AvatarContext.SendMessage"), "chat", "menu_read")]
 
 on planAvatarMenu(peer) {
     avatarMenuRows = avatarMenu(peer)
@@ -279,28 +278,20 @@ on reactionPop() { reactionPopRun += 1 }
 
 on pageAppear() { pageAppearRun += 1 }
 
+func noticeToast(kind) = kind == "emojiLimit" ? l10n("Story.Input.EmojiLimitReached")
+    : kind == "messageNotExist" ? l10n("Chat.Open.MessageNotExist")
+    : kind == "liveEmojiLimit" ? l10n("Story.LiveStream.Input.EmojiLimitReached")
+    : kind == "liveInputLimit" ? l10n("Story.LiveStream.Input.LimitReached")
+    : kind == "linkCopied" ? l10n("Share.Link.Copied")
+    : kind == "musicSaved" ? l10n("Audio.Playlist.Alert.SavedSuccess")
+    : kind == "musicAddedToProfile" ? l10n("Audio.Playlist.Alert.AddedToProfile") : ""
+
 on notice(kind) {
-    if kind == "emojiLimit" {
-        ui.toast(l10n("Story.Input.EmojiLimitReached"))
-    } else if kind == "messageNotExist" {
-        ui.toast(l10n("Chat.Open.MessageNotExist"))
-    } else if kind == "liveEmojiLimit" {
-        ui.toast(l10n("Story.LiveStream.Input.EmojiLimitReached"))
-    } else if kind == "liveInputLimit" {
-        ui.toast(l10n("Story.LiveStream.Input.LimitReached"))
-    } else if kind == "linkCopied" {
-        ui.toast(l10n("Share.Link.Copied"))
-    } else if kind == "musicSaved" {
-        ui.toast(l10n("Audio.Playlist.Alert.SavedSuccess"))
-    } else if kind == "musicAddedToProfile" {
-        ui.toast(l10n("Audio.Playlist.Alert.AddedToProfile"))
-    } else if kind == "qualityLowered" {
-        ui.toast(l10n("Story.Context.LowerQuality.Tooltip.Text"), l10n("Story.Context.LowerQuality.Tooltip.Title"))
-    } else if kind == "qualityRaised" {
-        ui.toast(l10n("Story.Context.IncreaseQuality.Tooltip.Text"), l10n("Story.Context.IncreaseQuality.Tooltip.Title"))
-    } else if kind == "error" {
-        ui.info(l10n("UnknownError"))
-    }
+    let text = noticeToast(kind)
+    if text != "" { ui.toast(text) }
+    else if kind == "qualityLowered" { ui.toast(l10n("Story.Context.LowerQuality.Tooltip.Text"), l10n("Story.Context.LowerQuality.Tooltip.Title")) }
+    else if kind == "qualityRaised" { ui.toast(l10n("Story.Context.IncreaseQuality.Tooltip.Text"), l10n("Story.Context.IncreaseQuality.Tooltip.Title")) }
+    else if kind == "error" { ui.info(l10n("UnknownError")) }
 }
 
 func pollOverlays() {
@@ -747,10 +738,8 @@ func tooltipText(tooltip) {
         : kind == "mediaSent" ? l10n("Story.Tooltip.MediaSent")
         : kind == "photoSent" ? l10n("Story.Tooltip.PhotoSent")
         : kind == "messageSent" ? l10n("Story.Tooltip.MessageSent")
-        : kind == "savedToProfileChannel" ? l10n("Story.Tooltip.SavedToProfile.Channel")
-        : kind == "savedToProfile" ? l10n("Story.Tooltip.SavedToProfile")
-        : kind == "removedFromProfileChannel" ? l10n("Story.Tooltip.RemovedFromProfile.Channel")
-        : kind == "removedFromProfile" ? l10n("Story.Tooltip.RemovedFromProfile")
+        : kind == "savedToProfileChannel" || kind == "savedToProfile" ? storyArchiveToast(true, kind == "savedToProfileChannel")
+        : kind == "removedFromProfileChannel" || kind == "removedFromProfile" ? storyArchiveToast(false, kind == "removedFromProfileChannel")
         : kind == "linkCopied" ? l10n("Story.Tooltip.LinkCopied")
         : kind == "noViews" ? l10n("Story.Alert.NoViews")
         : kind == "saveToGalleryPremium" ? l10n("Story.Tooltip.SaveToGallery.Premium")

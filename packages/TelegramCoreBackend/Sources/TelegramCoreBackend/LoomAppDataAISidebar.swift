@@ -1,4 +1,4 @@
-import Foundation
+import Foundation; import PlatformServices
 import LocalAgent
 import LoomCore
 import LoomTelegram
@@ -272,8 +272,8 @@ extension LoomAppDataAccountBackend {
         switch requestAction.fields {
         case .assistantSidebarPlayAvatar(let inputAvatar): aiSidebarState(call)?.playAvatar(inputAvatar)
         case .assistantSidebarSaveLayout(let inputCollapsed, let inputOrder):
-            UserDefaults.standard.set(Array(Set((inputCollapsed).compactMap(\.asString))).sorted(), forKey: "ai_assistant_sidebar_collapsed")
-            UserDefaults.standard.set((inputOrder).compactMap(\.asString), forKey: "ai_assistant_sidebar_order")
+            UserDefaults.settings.set(Array(Set((inputCollapsed).compactMap(\.asString))).sorted(), forKey: "ai_assistant_sidebar_collapsed")
+            UserDefaults.settings.set((inputOrder).compactMap(\.asString), forKey: "ai_assistant_sidebar_order")
         case .assistantSidebarDragSection(let inputSection, let inputDy, let inputEnded, let inputVisible):
             hooks.aiUI?.sidebar(call)?.dragSection(inputSection, CGFloat(inputDy), inputEnded, (inputVisible).compactMap(\.asString), call)
         case .assistantSidebarRequest(let inputOperation, let inputItem, let inputValue):

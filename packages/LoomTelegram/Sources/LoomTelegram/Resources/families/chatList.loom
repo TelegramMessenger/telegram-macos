@@ -46,7 +46,6 @@ let chatListTextRoles = [
     "storyTitle": ["font": 10, "ink": "text", "active": "secondary"],
     "headerTitle": ["font": "row", "weight": "medium", "ink": "text", "active": "text"]
 ]
-let unreadBadgeFills = ["unread": "chatBadge", "muted": "chatBadgeMuted", "selected": "chatBadgeSelected", "accent": "accent"]
 component ChatListText(text, role = "preview", active = false, smooth = false, ink = "") {
     let style = chatListTextRoles[role] ?? chatListTextRoles.preview
     Text(text).font(style.font).fontWeight(style.weight).smoothFonts(smooth).color(active ? style.active : (ink == "" ? style.ink : ink))
@@ -286,9 +285,6 @@ component TabBarAvatarIcon(selected, hidden = false, glyph = "", glyphWidth = 0,
 component ChatListSearchEndPill(text, ink, fill, size, height, padH, radius, weight = "regular") {
     Text(text).font(size: size, weight: weight).color(ink).padding(h: padH).frame(height: height).background(fill).cornerRadius(radius)
 }
-component CreatePeerPhotoRing() {
-    Rect().frame(width: 52, height: 52).cornerRadius(25).border(.grayIcon, 1)
-}
 component CommunityAddChatButton(title) {
     TextButtonFrame(title: title) {
         Rect().background(.accentText).frame(width: 22, height: 22).mask {
@@ -465,15 +461,6 @@ component FolderEdgeFadeLabel(title, leading) {
 component ChatListStateArt(sticker) {
     Media("lottie:" + sticker).frame(width: 112, height: 112).margin(top: -132, bottom: 20)
 }
-component ChatListHeaderStatus(width, height) {
-    ZStack(alignment: .topLeading) {
-        ZStack { content }.frame(width: width, height: height)
-            .margin(leading: round((20 - width) / 2), top: round((20 - height) / 2))
-    }.frame(width: 20, height: 20).pressScale(1.03).pressOpacity(1)
-}
-component ChatListEmptyPrompt() {
-    slot body(false) {}
-}
 component ChatListStateButton(kind = "primary") {
     Button { content }.background(kind == "plain" ? "card" : "accent").cornerRadius(kind == "plain" ? 0 : 4, curve: "continuous").clip()
 }
@@ -555,9 +542,6 @@ component BirthdaySecondAvatar(image) {
         ChatListBirthdayMask()
     }
 }
-component ChatBannerCard(fill, stroke, press) {
-    ChatListCard(fill: fill, stroke: stroke) { content }.pressOpacity(1).pressColor(press)
-}
 component NewSessionNotice(fill, stroke) {
     VStack(spacing: 0) { content }.fillWidth()
         .background(fill).border(stroke, 1).cornerRadius(10, curve: "continuous")
@@ -602,78 +586,7 @@ component StoryStripRing(total, unseen, active, close, live, loading, upload, pr
     content
 }
 component ChatListStoryRing(total, unseen, close = false, live = false, forum = false, loading = false, active = false, size = 50) {
-    let pi = 3.141592653589793
-    let lw = unseen > 0 ? 2 : 1
-    let lit = live ? ["#FF3777", "#FF2D55"] : (close ? ["#7CD636", "#26B470"] : ["#34C76F", "#3DA1FD"])
-    let dim = color(light: "#D8D8E1", dark: "secondary@0.5")
-    let c = size / 2
-    let r = (size - lw) / 2
-    let k = r * 0.5522847498
-    let top = fixed(c, 4) + " " + fixed(c - r, 4)
-    let circle = "M" + top
-        + " C" + fixed(c + k, 4) + " " + fixed(c - r, 4) + " " + fixed(c + r, 4) + " " + fixed(c - k, 4) + " " + fixed(c + r, 4) + " " + fixed(c, 4)
-        + " C" + fixed(c + r, 4) + " " + fixed(c + k, 4) + " " + fixed(c + k, 4) + " " + fixed(c + r, 4) + " " + fixed(c, 4) + " " + fixed(c + r, 4)
-        + " C" + fixed(c - k, 4) + " " + fixed(c + r, 4) + " " + fixed(c - r, 4) + " " + fixed(c + k, 4) + " " + fixed(c - r, 4) + " " + fixed(c, 4)
-        + " C" + fixed(c - r, 4) + " " + fixed(c - k, 4) + " " + fixed(c - k, 4) + " " + fixed(c - r, 4) + " " + top
-    let length = 2 * pi * r
-    let gap = 3 / length
-    let piece = (length - 3 * total) / total / length
-    let segmented = !live && !forum && total > 1 && total < 50 && piece * length >= 1
-    let seen = total - unseen
-    ZStack(alignment: .topLeading) {
-        ZStack(alignment: .topLeading) {
-            if forum {
-                Rect().gradient(colors: unseen > 0 || live ? lit : [dim, dim], angle: 90).frame(width: size, height: size)
-                    .mask { Rect().border("#FFFFFFFF", lw).cornerRadius(min(floor(size * 0.33), r) + lw / 2).frame(width: size, height: size) }
-            } else if segmented {
-                if seen > 0 {
-                    Rect().gradient(colors: [dim, dim], angle: 90).frame(width: size, height: size)
-                        .mask {
-                            ZStack(alignment: .topLeading) {
-                                for i in range(seen) key i {
-                                    Path(circle).border("#FFFFFFFF", lw).lineCap("round").stroke(start: i * (gap + piece) + gap / 2, end: i * (gap + piece) + gap / 2 + piece)
-                                        .frame(width: 2 * r, height: 2 * r).margin(leading: c - r, top: c - r)
-                                }
-                            }.frame(width: size, height: size)
-                        }
-                }
-                if unseen > 0 {
-                    Rect().gradient(colors: lit, angle: 90).frame(width: size, height: size)
-                        .mask {
-                            ZStack(alignment: .topLeading) {
-                                for i in range(seen, total) key i {
-                                    Path(circle).border("#FFFFFFFF", lw).lineCap("round").stroke(start: i * (gap + piece) + gap / 2, end: i * (gap + piece) + gap / 2 + piece)
-                                        .frame(width: 2 * r, height: 2 * r).margin(leading: c - r, top: c - r)
-                                }
-                            }.frame(width: size, height: size)
-                        }
-                }
-            } else {
-                Rect().gradient(colors: unseen > 0 || live ? lit : [dim, dim], angle: 90).frame(width: size, height: size)
-                    .mask { Path(circle).border("#FFFFFFFF", lw).lineCap("round").frame(width: 2 * r, height: 2 * r).margin(leading: c - r, top: c - r) }
-            }
-        }
-            .frame(width: size, height: size)
-            .opacity(loading ? 0 : 1)
-            .animation(duration: 0.2, curve: "easeOut")
-        if loading {
-            Rect().gradient(colors: unseen > 0 || live ? lit : [dim, dim], angle: 90).frame(width: size, height: size)
-                .mask {
-                    ZStack(alignment: .topLeading) {
-                        Path(circle).border("#FFFFFFFF", lw).lineCap("round").lineJoin("round").stroke(start: 0, end: 0.0333)
-                            .frame(width: 2 * r, height: 2 * r).margin(leading: c - r, top: c - r)
-                            .keyframes(strokeStart: [0, 0.0333, 0.0333, 0], times: [0, 0.45, 0.55, 1], duration: 2.5, repeat: true, curve: "linear")
-                    }
-                        .frame(width: size, height: size)
-                        .replicate(count: 30, rotation: 12, delay: 0.025)
-                        .keyframes(rotation: [0, 360], duration: 4, repeat: true, curve: "linear")
-                }
-                .transition(.fade)
-                .animation(duration: 0.2, curve: "easeOut")
-        }
-    }
-        .frame(width: size, height: size)
-        .accessibility(role: "none")
+    StoryRing(count: total, unseen: unseen, close: close, live: live, rounded: forum, loading: loading, size: size).accessibility(role: "none")
 }
 component ChatListTopicChip(lines, width, height) {
     let a = lines[0]
@@ -865,23 +778,5 @@ component ChatBadge(active = false, muted = false, mutedInk = "chatBadgeMutedIco
             Icon(name: "theme:Icon_Star_Outline", role: .onBadge, size: 24)
             Icon(name: "icon.starCurrency", size: 24)
         }.frame(width: 24, height: 24).accessibility(role: "none")
-    }
-}
-component UnreadCount(text, state = "unread", smooth = false, ink = "", variant = "row") {
-    if variant == "avatar" {
-        HStack(spacing: 0) {
-            Text(text).font(size: 11, weight: .medium).color(state == "selected" ? "chatBadgeSelectedText" : "card").lineLimit(1).padding(h: 5).offsetY(-0.5)
-        }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: 20).cornerRadius(10).border("background", 2)
-            .glass(radius: 10, tint: unreadBadgeFills[state] ?? "chatBadge", tintAlpha: 0.96, appearance: "dark", border: true, shadow: false, interactive: false, look: "baked").accessibility(role: "none")
-    } else if variant == "dense" {
-        HStack(spacing: 0) {
-            Text(text).font(size: 12, weight: .semibold).color(state == "selected" ? "chatBadgeSelectedText" : "accentText")
-                .lineLimit(1).padding(h: 6).offsetY(-0.5).counter()
-        }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: 20).background(unreadBadgeFills[state] ?? "chatBadge").cornerRadius(10)
-    } else {
-        HStack(spacing: 0) {
-            Text(text).font(size: 11, weight: .medium).smoothFonts(smooth).color(ink != "" ? ink : (state == "selected" ? "chatBadgeSelectedText" : "card")).lineLimit(1).padding(h: 5).offsetY(-0.5)
-        }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: 20).cornerRadius(10)
-            .glass(radius: 10, tint: unreadBadgeFills[state] ?? "chatBadge", tintAlpha: 0.96, appearance: "dark", border: true, shadow: false, interactive: false, look: "baked").accessibility(role: "none")
     }
 }

@@ -89,3 +89,14 @@ test "links are limited to the configured t.me host" {
     expect(linkHost("tg.dev") == "tg.dev")
     expect(linkHosts() == ["telegram.org"])
 }
+
+test "a new text of a fact check counts as unsaved until it is sent" {
+    set(configuredLimit: nil, urlPrefix: nil)
+    expect(!hasDraft())
+    set(text: "Checked by us")
+    expect(hasDraft())
+    set(text: "")
+    expect(!hasDraft())
+    set(text: "Checked by us", submitted: true)
+    expect(!hasDraft())
+}

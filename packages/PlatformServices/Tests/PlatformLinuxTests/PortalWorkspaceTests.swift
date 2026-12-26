@@ -205,7 +205,7 @@ final class PortalWorkspaceTests: XCTestCase {
     #endif
 }
 
-private final class WorkspaceBus: LinuxBrowserBus {
+final class WorkspaceBus: LinuxBrowserBus {
     var desktopID: String? = "org.example.Browser.desktop"
     var types: [String] = []
     var browsers: [String] = []

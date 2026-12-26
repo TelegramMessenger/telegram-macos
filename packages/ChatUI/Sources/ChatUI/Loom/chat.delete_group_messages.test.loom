@@ -8,7 +8,7 @@ test "Zero targets can still request deletion and send empty selections" {
     expectCall("ui.confirmDestructive", args: ["Delete 0 Messages", "مجموعة طويلة جدًا لاختبار اتجاه الكتابة\n\nDelete", "Done"])
     expectCall("messages.moderate", args: [[
         "delete": true, "spam": false, "history": [], "reactions": [], "ban": [], "banFully": true,
-        "bans": 268076436, "community": false, "creatorIds": []
+        "bans": 268076536, "community": false, "creatorIds": []
     ]])
 }
 
@@ -82,20 +82,20 @@ test "A reaction uses its own title and keeps independent author actions" {
     ]])
 }
 
-test "Default bans disable their rows and embed links still depend on text" {
+test "Default bans disable their rows and links go off without the text" {
     tap("ban")
     handle("link", args: ["part"])
     expect(element("permission.131072").disabled)
-    expect(element("permission.media").text == "Send Media 10/10")
+    expect(element("permission.media").text == "Send Media 9/10")
     tap("permission.media")
     expect(element("permission.524288").disabled)
     tap("permission.128")
-    expect(element("permission.media").text == "Send Media 9/10")
+    expect(element("permission.media").text == "Send Media 8/10")
     handle("primary")
     expectCall("ui.confirmDestructive", args: ["Delete 1 Messages", "مجموعة طويلة جدًا لاختبار اتجاه الكتابة\n\nDone", "Done"])
     expectCall("messages.moderate", args: [[
         "delete": true, "spam": false, "history": [], "reactions": [], "ban": ["90"], "banFully": false,
-        "bans": 100697216,
+        "bans": 67142784,
         "community": false, "creatorIds": []
     ]])
 }
@@ -105,15 +105,15 @@ test "The checklist arrow expands media without changing any granted rights" {
     tap("ban")
     handle("link", args: ["part"])
     expect(element("permission.131072").disabled)
-    expect(element("permission.media").text == "Send Media 10/10")
+    expect(element("permission.media").text == "Send Media 9/10")
     tap("expand.permission.media")
     expect(element("permission.524288").disabled)
-    expect(element("permission.media").text == "Send Media 10/10")
-    tap("permission.128")
     expect(element("permission.media").text == "Send Media 9/10")
+    tap("permission.128")
+    expect(element("permission.media").text == "Send Media 8/10")
     tap("expand.permission.media")
     expect(!element("permission.128").exists)
-    expect(element("permission.media").text == "Send Media 9/10")
+    expect(element("permission.media").text == "Send Media 8/10")
 }
 
 test "Community warning keeps creator order and omits unavailable chat details" {
@@ -134,17 +134,44 @@ test "Community warning keeps creator order and omits unavailable chat details" 
     ]])
 }
 
-test "The shared rights module names, orders and links the permissions" {
-    expect(rightIds() == [33554432, 4, 32768, 131072, 67108864, 1024, 524288, 1048576, 16, 4194304, 16777216, 8388608, 2097152, 128, 256, 134217728])
-    expect(permissionTitle(["id": 33554432, "kind": "text"]) == "Send Messages")
-    expect(permissionTitle(groupRights()[1]) == "Send Media")
+test "The media switch follows its kinds and the group" {
+    scenario("many")
+    tap("ban")
+    handle("link", args: ["part"])
+    expect(permissionOn(["bit": 4]) && mediaCount() == "10/10")
+    handle("changePermission", args: [["bit": 524288]])
+    expect(!permissionOn(["bit": 4]) && mediaCount() == "9/10")
+    handle("changePermission", args: [["bit": 524288]])
+    expect(permissionOn(["bit": 4]) && mediaCount() == "10/10")
+    handle("changePermission", args: [["bit": 4]])
+    expect(!permissionOn(["bit": 4]) && mediaCount() == "0/10")
+    set(options: ["ready": true, "defaultBanMask": 167248376], editedFlags: nil)
+    expect(!permissionEnabled(["bit": 4]) && !permissionOn(["bit": 4]) && mediaCount() == "0/10")
+}
+
+test "Turning off stickers and GIFs bans stickers, games and the results of bots too" {
+    tap("ban")
+    handle("link", args: ["part"])
+    tap("permission.media")
+    tap("permission.16")
+    handle("primary")
+    expectCall("messages.moderate", args: [[
+        "delete": true, "spam": false, "history": [], "reactions": [], "ban": ["90"], "banFully": false,
+        "bans": 67142776,
+        "community": false, "creatorIds": []
+    ]])
+}
+
+test "A chat without permissions of its own has no switch to turn" {
+    set(options: ["ready": true, "canBan": true, "peerIds": ["90"], "forum": true])
+    expect(!permissionEnabled(["bit": 33554432]) && !permissionOn(["bit": 33554432]) && !permissionEnabled(["bit": 4]))
+    expect(mediaCount() == "0/10" && flags() == 268338576)
 }
 
 test "Forum groups add the topics right" {
     scenario("many")
-    expect(count(groupRights()) == 7 && groupRights()[5].id == 262144)
-    expect(permissionTitle(groupRights()[5]) == "Create Topics")
-    expect(bannedMask() == 67535872)
+    expect(count(rights()) == 7 && rights()[5].kind == "topics")
+    expect(flags() == 67535872)
 }
 
 test "Restricting partially lists the rights and banning fully hides them" {
@@ -155,4 +182,8 @@ test "Restricting partially lists the rights and banning fully hides them" {
     expect(element("permission.media").exists)
     handle("link", args: ["full"])
     expect(!element("permission.33554432").exists)
+}
+
+test "An author with only a number is named by the number" {
+    expect(authorTitle(["deleted": true, "title": "", "firstName": "", "lastName": "", "phone": "+1555"]) == "+1555")
 }

@@ -10,6 +10,8 @@ meta analytics = "group_call.invitation"
 
 import peers
 import ui
+import counts from "telegram:counts"
+import people from "telegram:people"
 
 state callTitle = nil
 state peerId = ""
@@ -17,7 +19,7 @@ state peer = nil from peers.peer(peerId)
 state participants = 0
 state submitted = false
 
-func userTitle(user) = user.deleted ? l10n("Peer.DeletedUser") : (user.title != "" ? user.title : (user.phone != "" ? user.phone : " "))
+func userTitle(user) = people.readyTitle(user)
 
 func peerTitle(value) = value == nil ? ""
     : value.kind == "user" || value.kind == "bot" ? userTitle(value)
@@ -32,7 +34,7 @@ on primary() {
 
 Screen {
     let title = callTitle ?? peerTitle(peer)
-    let count = l10n("Chat.VoiceChat.JoinLink.Participants_other", participants)
+    let count = counts.grouped(l10n("Chat.VoiceChat.JoinLink.Participants_other", participants), participants)
     SectionGap()
     VStack(spacing: 0) {
         Avatar(image: "peer:" + peerId + ":letters:20", size: 70).accessibility(role: "none").id("avatar")

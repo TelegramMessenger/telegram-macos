@@ -8,6 +8,34 @@ public enum MediaDecodeService {
     public static func run() -> Never { MediaDecodeHelperCore().run() }
 }
 
+protocol MediaDecodeManagedStream: AnyObject { func close() }
+
+final class MediaDecodeStreamTable<Stream: MediaDecodeManagedStream> {
+    private let lock = NSLock()
+    private var streams: [Int64: Stream] = [:]
+
+    deinit { streams.values.forEach { $0.close() } }
+    func insert(_ stream: Stream, for id: Int64) -> Bool {
+        lock.withLock {
+            guard streams[id] == nil else { return false }
+            streams[id] = stream
+            return true
+        }
+    }
+    func stream(_ id: Int64) -> Stream? { lock.withLock { streams[id] } }
+    func with(_ id: Int64, _ body: (Stream) -> MediaDecodeAnswer) -> MediaDecodeAnswer { stream(id).map(body) ?? MediaDecodeAnswer(.unknownStream) }
+    func remove(_ id: Int64) -> Stream? { lock.withLock { streams.removeValue(forKey: id) } }
+}
+
+extension UUID {
+    static func mediaDecodeOwner(_ value: UInt64, encoder: Bool = false) -> UUID {
+        func byte(_ index: UInt64) -> UInt8 { UInt8(truncatingIfNeeded: value >> (8 * index)) }
+        return encoder
+            ? UUID(uuid: (byte(7), byte(6), byte(5), byte(4), byte(3), byte(2), byte(1), byte(0), 1, 0, 0, 0, 0, 0, 0, 0))
+            : UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, byte(7), byte(6), byte(5), byte(4), byte(3), byte(2), byte(1), byte(0)))
+    }
+}
+
 struct MediaDecodeAnswer {
     var reply: MediaDecodeReply
     var surface: MediaDecodeSurface?
@@ -15,6 +43,10 @@ struct MediaDecodeAnswer {
     init(_ reply: MediaDecodeReply, surface: MediaDecodeSurface? = nil) { (self.reply, self.surface) = (reply, surface) }
     init(_ status: MediaDecodeReply.Status) { self.init(MediaDecodeReply(status)) }
     init(facts values: [Int64]?) { self = values.map { MediaDecodeAnswer(MediaDecodeReply(.facts, values: $0)) } ?? MediaDecodeAnswer(.rejected) }
+
+    static func picture(_ surface: MediaDecodeSurface?, colorSpace: Int64 = 0, sourceSize: CGSize) -> MediaDecodeAnswer {
+        MediaDecodeAnswer(MediaDecodeReply(.picture, values: [colorSpace, MediaDecodeWire.word(Double(sourceSize.width)), MediaDecodeWire.word(Double(sourceSize.height))]), surface: surface)
+    }
 
     init(_ step: MediaDecodeParkingLane<MediaDecodeAnswer>.Step?) {
         switch step {
@@ -51,16 +83,13 @@ final class MediaDecodeHelperCore {
     private let previews = MediaDecodeStreamBudget(maximum: 8)
     private let video: MediaDecodeSurfaceBudget
     private let audio = MediaDecodeSurfaceBudget(maximumBytes: 128 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes)
-    private let lock = NSLock()
-    private var streams: [Int64: MediaDecodeHelperStream] = [:]
+    private let streams = MediaDecodeStreamTable<MediaDecodeHelperStream>()
     private let encoders = MediaEncodeHelperStreams()
 
     init(maximum: Int = MediaDecodeLimits.maximumStreams, reservedForAudio: Int = MediaDecodeLimits.audioReservedStreams, residentBytes: @escaping () -> Int = MediaDecodeHelperCore.residentBytes) {
         playbacks = MediaDecodeStreamBudget(maximum: maximum, reservedForAudio: reservedForAudio)
         video = MediaDecodeSurfaceBudget(maximumBytes: 432 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes, maximumResidentBytes: 448 << 20, residentBytes: residentBytes)
     }
-
-    deinit { streams.values.forEach { $0.close() } }
 
     func perform(_ command: MediaDecodeCommand, file: FileHandle? = nil) -> MediaDecodeAnswer {
         switch command {
@@ -69,18 +98,18 @@ final class MediaDecodeHelperCore {
             return start(id, size: size, .playback(audio: sound), hardware: hardware, ignoreEditList: ignoreEditList)
         case let .firstFrame(id, size, width, height): return start(id, size: size, .picture(Int(width), Int(height)))
         case let .read(id, released):
-            return with(id) {
+            return streams.with(id) {
                 $0.release(released)
                 return $0.read()
             }
-        case let .supply(id, offset, bytes): return with(id) { settle(id, $0, $0.supply(offset: offset, bytes: bytes)) }
+        case let .supply(id, offset, bytes): return streams.with(id) { settle(id, $0, $0.supply(offset: offset, bytes: bytes)) }
         case let .seek(id, value, timescale, released):
-            return with(id) {
+            return streams.with(id) {
                 $0.release(released)
                 return $0.seek(value, timescale: timescale)
             }
         case let .release(id, frames):
-            lock.withLock { streams[id] }?.release(frames)
+            streams.stream(id)?.release(frames)
             return MediaDecodeAnswer(.done)
         case let .close(id):
             close(id)
@@ -95,12 +124,7 @@ final class MediaDecodeHelperCore {
     func start(_ id: Int64, size: Int64, _ kind: MediaDecodeStreamKind, hardware: Bool = false, ignoreEditList: Bool = false) -> MediaDecodeAnswer {
         guard admit(kind) else { return MediaDecodeAnswer(.busy) }
         let stream = MediaDecodeHelperStream(size: size, kind: kind, budget: kind.isAudio ? audio : video)
-        let isNew = lock.withLock { () -> Bool in
-            guard streams[id] == nil else { return false }
-            streams[id] = stream
-            return true
-        }
-        guard isNew else {
+        guard streams.insert(stream, for: id) else {
             releaseAdmission(of: kind)
             return MediaDecodeAnswer(.rejected)
         }
@@ -116,10 +140,6 @@ final class MediaDecodeHelperCore {
         if case let .playback(audio) = kind { playbacks.release(audio: audio) } else { previews.release() }
     }
 
-    private func with(_ id: Int64, _ body: (MediaDecodeHelperStream) -> MediaDecodeAnswer) -> MediaDecodeAnswer {
-        lock.withLock { streams[id] }.map(body) ?? MediaDecodeAnswer(.unknownStream)
-    }
-
     private func settle(_ id: Int64, _ stream: MediaDecodeHelperStream, _ answer: MediaDecodeAnswer) -> MediaDecodeAnswer {
         if answer.reply.need == nil, !stream.isOpen { close(id) }
         return answer
@@ -127,7 +147,7 @@ final class MediaDecodeHelperCore {
 
     private func close(_ id: Int64) {
         encoders.close(id)
-        guard let stream = lock.withLock({ streams.removeValue(forKey: id) }) else { return }
+        guard let stream = streams.remove(id) else { return }
         stream.close()
         releaseAdmission(of: stream.kind)
         if video.reservedBytes == 0, audio.reservedBytes == 0 { reclaimMemory() }

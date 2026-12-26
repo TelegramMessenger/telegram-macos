@@ -226,6 +226,50 @@ final class PeerInfoEntryTests: XCTestCase {
         XCTAssertEqual(canInviteBotAsAdmin(testChannel(id: 22)), false)
     }
 
+    func testTheMuteButtonOfAProfileAsksTheRuleForTheChatAndForTheTopic() throws {
+        InputDataUIHooks.install(.init(mainWindow: { fatalError() }))
+        UITestBootstrap.install()
+        try withPostbox { postbox in
+            let now: Int32 = 1_800_000_000
+            let context = EntryTestContext(fixturePeerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)))
+            context.clock = now
+            let broadcast = testChannel(id: 33, flags: [.isCreator], broadcast: true)
+            func settings(_ state: PeerMuteState) -> TelegramPeerNotificationSettings { TelegramPeerNotificationSettings(muteState: state, messageSound: .default, displayPreviews: .default, storySettings: .default) }
+            func shownAsMuted(chat: PeerMuteState, topic: PeerMuteState?, byDefault: Bool) throws -> Bool? {
+                try read(postbox.transaction { transaction in
+                    transaction.updatePeersInternal([broadcast]) { _, u in u }
+                    transaction.updatePeerCachedData(peerIds: [broadcast.id]) { _, _ in CachedChannelData().withUpdatedAbout("Info") }
+                    transaction.updateCurrentPeerNotificationSettings([broadcast.id: settings(chat)])
+                })
+                let view = try peerView(postbox, broadcast.id)
+                let actions: PeerInfoHeaderActionSet
+                if let topic {
+                    let args = TopicInfoArguments(context: context, peerId: broadcast.id, state: TopicInfoState(threadId: 42), pushViewController: { _ in }, pullNavigation: { nil }, mediaController: { nil })
+                    var thread = threadData(author: broadcast.id)
+                    thread.notificationSettings = settings(topic)
+                    _ = topicInfoEntries(view: view, threadData: thread, threadPeer: nil, arguments: args, mediaTabsData: PeerMediaTabsData(collections: [], loaded: true))
+                    actions = peerInfoHeaderActions(arguments: args, peerView: view, peer: broadcast, threadId: 42, usesProfileLayout: true, profileBandWidth: 360, colored: false, accent: "#0000ff", mutedByDefault: byDefault, translate: {}, width: 360, theme: theme)
+                } else {
+                    let args = testChannelArgs(context: context, peerId: broadcast.id)
+                    args.peer = broadcast
+                    actions = peerInfoHeaderActions(arguments: args, peerView: view, peer: broadcast, threadId: nil, usesProfileLayout: true, profileBandWidth: 360, colored: false, accent: "#0000ff", mutedByDefault: byDefault, translate: {}, width: 360, theme: theme)
+                }
+                let buttons = actions.buttons + actions.buttons.flatMap { ($0["subItems"]?.asList ?? []).compactMap { if case let .record(item) = $0 { return item } else { return nil } } }
+                guard let button = buttons.first(where: { $0["action"]?.asString == "mute" }), let label = button["label"]?.asString else { return nil }
+                return label == "PeerInfo.Action.Unmute"
+            }
+            XCTAssertEqual(try shownAsMuted(chat: .default, topic: nil, byDefault: true), true)
+            XCTAssertEqual(try shownAsMuted(chat: .default, topic: nil, byDefault: false), false)
+            XCTAssertEqual(try shownAsMuted(chat: .unmuted, topic: nil, byDefault: true), false)
+            XCTAssertEqual(try shownAsMuted(chat: .muted(until: now - 1), topic: nil, byDefault: false), false)
+            XCTAssertEqual(try shownAsMuted(chat: .muted(until: now + 1), topic: nil, byDefault: false), true)
+            XCTAssertEqual(try shownAsMuted(chat: .muted(until: now + 1), topic: .default, byDefault: false), true)
+            XCTAssertEqual(try shownAsMuted(chat: .muted(until: now + 1), topic: .unmuted, byDefault: false), false)
+            XCTAssertEqual(try shownAsMuted(chat: .default, topic: .default, byDefault: true), true)
+            XCTAssertEqual(try shownAsMuted(chat: .default, topic: .muted(until: now - 1), byDefault: true), false)
+        }
+    }
+
     private func threadData(author: PeerId) -> MessageHistoryThreadData {
         MessageHistoryThreadData(
             creationDate: 100, isOwnedByMe: false, author: author, info: .init(title: "Topic", icon: nil, iconColor: 0x6FB9F0),

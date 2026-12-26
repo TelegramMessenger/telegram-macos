@@ -1,8 +1,9 @@
+import sizes from "telegram:sizes"
 func exportSizeText(value) {
     let mb = value == true ? 1 : value == false ? 0 : parseInt(value)
     let valid = mb != nil && mb >= -2147483648 && mb <= 2147483647 && (value != str(value) || value == trim(value))
     let unlimited = mb == -1
-    let title = unlimited ? l10n("ChatExport.Unlimited") : mb >= 1024 && mb % 1024 == 0 ? "\(mb / 1024) GB" : "\(mb) MB"
+    let title = unlimited ? l10n("ChatExport.Unlimited") : sizes.text(mb * 1048576)
     let caption = unlimited ? l10n("ChatExport.SizeLimitInfoUnlimited") : replace(l10n("ChatExport.SizeLimitInfo"), "{size}", title)
     return valid ? ["title": title, "caption": caption] : nil
 }

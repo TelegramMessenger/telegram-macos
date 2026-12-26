@@ -511,39 +511,7 @@ public class ColorPalette : ValueEquatable {
         if parent.isMonochrome, abs(accent.lightness - background.lightness) > 0.5 {
             return background
         }
-        return onFill(accent)
-    }
-
-    public func onFillColor(_ fill: PlatformColor) -> PlatformColor {
-        return ColorPalette.onFill(fill)
-    }
-
-    private static func onFill(_ fill: PlatformColor) -> PlatformColor {
-        func apcaContrast(text: PlatformColor, background: PlatformColor) -> CGFloat {
-            func apcaLuminance(_ color: PlatformColor) -> CGFloat {
-                let color = color.sRGB
-                let y = 0.2126729 * pow(color.redComponent, 2.4) + 0.7151522 * pow(color.greenComponent, 2.4) + 0.0721750 * pow(color.blueComponent, 2.4)
-                return y < 0.022 ? y + pow(0.022 - y, 1.414) : y
-            }
-
-            let textY = apcaLuminance(text)
-            let backgroundY = apcaLuminance(background)
-            if abs(backgroundY - textY) < 0.0005 {
-                return 0
-            }
-            if backgroundY > textY {
-                let sapc = (pow(backgroundY, 0.56) - pow(textY, 0.57)) * 1.14
-                return sapc < 0.1 ? 0 : (sapc - 0.027) * 100
-            }
-            let sapc = (pow(backgroundY, 0.65) - pow(textY, 0.62)) * 1.14
-            return sapc > -0.1 ? 0 : (sapc + 0.027) * 100
-        }
-
-        let white = PlatformColor(0xffffff)
-        let black = PlatformColor(0x000000)
-        let onWhite = abs(apcaContrast(text: white, background: fill))
-        let onBlack = abs(apcaContrast(text: black, background: fill))
-        return onWhite < 45 && onBlack > onWhite + 15 ? black : white
+        return accent.readableInk
     }
 
     public func peerColors(_ index: Int) -> (top: PlatformColor, bottom: PlatformColor) {

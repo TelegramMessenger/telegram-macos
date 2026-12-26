@@ -7,6 +7,7 @@ import LoomUI
 import SwiftSignalKit
 import InAppSettings
 import FeatureNavigation
+import HiddenChats
 import InputDataUI
 import LoomCore
 import TelegramContext
@@ -82,8 +83,8 @@ class ChannelInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArgu
 
     func join_channel() {
         let context = self.context, peerId = self.peerId
-        if FeatureHiddenChatsHooks.context(for: context.account).current.opensWithoutHistory(peerId) {
-            _ = FeatureHiddenChatsHooks.context(for: context.account).releaseFromMain(peerId).start()
+        if HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId) {
+            _ = HiddenChatsContext.context(for: context.account).releaseFromMain(peerId).start()
             _ = (context.account.postbox.transaction { $0.getPeer(peerId) } |> deliverOnMainQueue).start(next: { [weak self] peer in
                 if let channel = peer as? TelegramChannel, channel.participationStatus != .member {
                     ChatCore.joinChannel(context: context, peerId: peerId)
@@ -179,7 +180,7 @@ struct ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
             }
             return PeerInfoActionRowItem(initialSize, stableId: sid, name: L.peerInfo.subscribers, icon: theme.icons[.peerInfoMembers], type: .nextCount(count), viewType: viewType, action: arguments.members, customTheme: actionCardTheme)
         case let .admins(count):
-            if !editorTitle.isEmpty { return editorAction(initialSize, arguments.admins) }
+            if editActionKind == .row || placement.role["contactMode"] != nil { return editorAction(initialSize, arguments.admins) }
             return PeerInfoActionRowItem(initialSize, stableId: sid, name: L.peerInfo.administrators, icon: theme.icons[.peerInfoAdmins], type: .nextCount(count), viewType: viewType, action: arguments.admins, customTheme: actionCardTheme)
         case .recent:
             if editActionKind == .row { return editorAction(initialSize, arguments.eventLog) }

@@ -1,5 +1,6 @@
 import AppWiring
 import ChatListUI
+import ChatUI
 import FeatureNavigation
 import Foundation
 import InputDataUI
@@ -23,13 +24,22 @@ final class MainWindow {
         let appearance = WindowAppearance(split: columns.split, pages: pages)
         (self.appearance, self.pages, self.shell, self.panes, ordinaryEmpty, self.empty) = (appearance, pages, shell, panes, empty, empty)
         columns.emptyPage = { [weak self] in self?.empty ?? empty }
-        panes.bind(turnWallpaper: appearance.turnWallpaper)
+        panes.bind { [weak appearance] in appearance?.turnWallpaper() }
         panes.installKeys(in: window)
+        panes.foldersMoved = { [weak window, weak panes] delta, right in
+            guard let window, let panes else { return }
+            let movable = ProcessInfo.processInfo.environment["WAYLAND_DISPLAY"]?.isEmpty != false
+            let change = folderWindow(window.frame, screen: window.visibleScreenFrame, fixed: window.isFullScreen == true, width: panes.foldersWidth, delta: delta, onRight: right, movable: movable)
+            window.minSize = change.minimum
+            if let frame = change.frame { window.setFrame(frame, display: true) }
+        }
         var hooks = FeatureNavigationHooks.shared
-        hooks.isEmptyChatController = { $0 === empty }
+        hooks.isEmptyChatController = HiddenChatsCoordinator.isEmptyPage
         FeatureNavigationHooks.install(hooks)
         window.rootController = pages
         context.sharedContext.lock.installShortcut(in: context, for: self)
+        installSearch("quick_search", in: window) { [weak context] in _ = context.map { LoomScreens.open("quick.switcher", context: $0) } }
+        installSearch("global_search", in: window) { [weak shell] in shell?.focusSearch(animated: true) }
         columns.start()
         columns.split.layout()
         columns.split.view.frame = window.root.bounds
@@ -38,8 +48,18 @@ final class MainWindow {
         panes.follow()
         panes.prepare(first)
         panes.open()
+        context.sharedContext.showRunning(in: context)
         appearance.applyTheme()
         DispatchQueue.main.async { shell.preloadNews() }
+    }
+
+    private func installSearch(_ command: String, in window: PortableWindow, open: @escaping () -> Void) {
+        let lock = shell.context.sharedContext.lock
+        window.set(shortcut: command, with: self) { [weak window] _ in
+            guard let window, !lock.state.isLocked, !LoomModals.has(in: window) else { return .rejected }
+            open()
+            return .invoked
+        }
     }
 
     func showEmptyPage(isPrivate: Bool) {
@@ -49,6 +69,8 @@ final class MainWindow {
     }
 
     func hide(_ isHidden: Bool) { panes.columns.split.view.isHidden = isHidden }
+
+    func saveChat(until deadline: DispatchTime) { ChatController<StartContext>.binding(pages.controller)?.saveBeforeLeaving(until: deadline) }
 
     func close() { panes.columns.split.view.removeFromSuperview() }
 }

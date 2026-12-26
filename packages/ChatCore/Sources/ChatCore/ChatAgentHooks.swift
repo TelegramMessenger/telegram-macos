@@ -7,6 +7,7 @@ public enum ChatAgentTextEvent {
     case send
     case edit
     case caption
+    case poll
     case story
 }
 

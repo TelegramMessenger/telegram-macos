@@ -5,6 +5,7 @@ meta structuralAnimation = 0
 import app
 import navigate
 import peers
+import people from "telegram:people"
 
 state favorite = nil from peers.top(8)
 state recent = nil from peers.opened(8)
@@ -33,20 +34,9 @@ func mixed(recent, favorite) {
         count(peers) >= 8 || contains(map(peers, "id"), peer.id) ? peers : peers + [peer])
 }
 
-func userTitle(peer) {
-    let firstName = peer.firstName ?? ""
-    let lastName = peer.lastName ?? ""
-    let phone = peer.phone ?? ""
-    return firstName != "" ? firstName
-        : lastName != "" ? lastName
-        : phone != "" ? phone
-        : peer.deleted ? l10n("Peer.DeletedUser")
-        : " "
-}
-
 func compactTitle(peer) {
     let title = peer.title ?? ""
-    return peer.kind == "user" || peer.kind == "bot" ? userTitle(peer)
+    return peer.kind == "user" || peer.kind == "bot" ? people.shortName(peer)
         : title != "" ? title
         : " "
 }

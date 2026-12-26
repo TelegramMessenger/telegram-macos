@@ -16,6 +16,18 @@ public enum PlatformFiles {
 
     private static let unfinishedMark = ".writing-"
 
+    private static let uuid = "[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}"
+
+    private static let leftoverNames = [
+        "tg_image_[0-9]+\\.[A-Za-z0-9]+", "tg_image_\(uuid)\\.(jpeg|tiff)", "tg_avatar_[0-9]+\\.jpg",
+        "tg_preview_-?[0-9]+_[0-9]+\\.[^.]*", "tg_preview_placeholder_.+\\.png", "loom-image-\(uuid)\\.png",
+        "telegram_event_\(uuid)\\.ics", "voice_trim(_source)?_\(uuid)\\.ogg",
+    ]
+
+    static func isTemporaryName(_ name: String) -> Bool {
+        name.range(of: "^(\(leftoverNames.joined(separator: "|")))$", options: .regularExpression) != nil
+    }
+
     public static func exists(_ url: URL) -> Bool {
         kind(url) != .missing
     }
@@ -56,6 +68,8 @@ extension PlatformFiles {
         let handle = CreateFileW(path, access, sharing, nil, DWORD(disposition), DWORD(FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT), nil)
         return handle == INVALID_HANDLE_VALUE ? nil : handle
     }
+
+    @discardableResult public static func usePrivateTemporaryDirectory() throws -> URL? { nil }
 
     private static func retrying<R>(_ body: () -> R?, whenDenied: Bool = false) -> R? {
         for attempt in 1 ... attempts {
@@ -275,6 +289,41 @@ extension PlatformFiles {
         guard descriptor >= 0 else { return false }
         defer { close(descriptor) }
         return flush(descriptor)
+    }
+
+    @discardableResult public static func usePrivateTemporaryDirectory() throws -> URL? {
+        let present = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        var attributes = stat()
+        if stat(present.path, &attributes) == 0, attributes.st_uid == getuid(), attributes.st_mode & (S_IRWXG | S_IRWXO) == 0 {
+            keepFromCleaners(present)
+            return nil
+        }
+        var template = Array(present.appendingPathComponent("tg-XXXXXX").path.utf8CString)
+        guard mkdtemp(&template) != nil else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let folder = URL(fileURLWithPath: String(cString: template), isDirectory: true)
+        guard setenv("TMPDIR", folder.path, 1) == 0 else {
+            removeDirectory(folder)
+            throw POSIXError(.ENOMEM)
+        }
+        keepFromCleaners(folder)
+        restrictTemporaryLeftovers(in: present)
+        return folder
+    }
+
+    private static func keepFromCleaners(_ folder: URL) {
+        let descriptor = open(folder.path, O_RDONLY | O_CLOEXEC)
+        if descriptor >= 0 { _ = flock(descriptor, LOCK_SH | LOCK_NB) }
+    }
+
+    static func restrictTemporaryLeftovers(in folder: URL) {
+        for name in entries(folder) ?? [] where isTemporaryName(name) {
+            let descriptor = open(folder.appendingPathComponent(name).path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            guard descriptor >= 0 else { continue }
+            defer { close(descriptor) }
+            var attributes = stat()
+            guard fstat(descriptor, &attributes) == 0, attributes.st_uid == getuid(), attributes.st_mode & S_IFMT == S_IFREG, attributes.st_nlink == 1 else { continue }
+            _ = fchmod(descriptor, S_IRUSR | S_IWUSR)
+        }
     }
 
     public static func withExclusiveLock<R>(at url: URL, _ body: () throws -> R) throws -> R {

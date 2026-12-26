@@ -51,13 +51,13 @@ class MGalleryExternalVideoItem: MGalleryItem {
     override func appear(for view: PlatformHost?) {
         super.appear(for: view)
         pausepip()
-        isPausedGlobalPlayer = GalleryHooks.shared.pauseGlobalAudio(context)
+        isPausedGlobalPlayer = APController.current(context)?.pause() ?? false
         playAfter = view !== player?.host || player?.play() != true
     }
 
     override func disappear(for view: PlatformHost?) {
         super.disappear(for: view)
-        if isPausedGlobalPlayer { GalleryHooks.shared.resumeGlobalAudio(context) }
+        if isPausedGlobalPlayer { _ = APController.current(context)?.play() }
         if view === player?.host { player?.pause() }
         playAfter = false
     }

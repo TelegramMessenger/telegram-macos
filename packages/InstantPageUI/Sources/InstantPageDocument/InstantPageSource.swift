@@ -1,4 +1,5 @@
 import Foundation
+import MessageTypes
 import InstantPageCore
 import LockdownMode
 import LoomCore
@@ -35,49 +36,53 @@ package struct InstantPageRuns {
 
     private mutating func walk(_ node: RichText, _ style: [String: Value]) {
         func with(_ key: String, _ value: Value = .bool(true)) -> [String: Value] { style.merging([key: value]) { $1 } }
-        switch node {
+        switch RichTextMeaning.of(node) {
         case .empty: break
-        case let .plain(text): append(text, style)
-        case let .concat(items): items.forEach { walk($0, style) }
-        case let .bold(inner): walk(inner, with("bold"))
-        case let .italic(inner): walk(inner, with("italic"))
-        case let .underline(inner): walk(inner, with("underline"))
-        case let .strikethrough(inner): walk(inner, with("strike"))
-        case let .fixed(inner): walk(inner, with("mono"))
-        case let .marked(inner): walk(inner, with("marked"))
-        case let .textSpoiler(inner): walk(inner, with("spoiler"))
-        case let .subscript(inner), let .superscript(inner): walk(inner, with("script", .int((style["script"]?.asInt ?? 0) + 1)))
-        case let .url(inner, url, webpageId):
-            if let webpageId { links[url] = .string(ArticleIdentifiers.encodeMediaId(webpageId)) }
-            walk(inner, with("link", .string(url)).merging(webpageId == nil ? [:] : ["instant": .bool(true)]) { $1 })
-        case let .email(inner, email): walk(inner, with("link", .string("mailto:\(email)")).merging(["contact": .bool(true)]) { $1 })
-        case let .phone(inner, phone): walk(inner, with("link", .string("tel:\(phone)")).merging(["contact": .bool(true)]) { $1 })
-        case let .textAutoEmail(inner): walk(inner, with("link", .string("mailto:\(inner.plainText)")))
-        case let .textAutoPhone(inner): walk(inner, with("link", .string("tel:\(inner.plainText)")))
-        case let .textAutoUrl(inner), let .textMention(inner), let .textHashtag(inner), let .textBotCommand(inner), let .textCashtag(inner):
-            walk(inner, with("link", .string(inner.plainText)))
-        case let .textTonAddress(inner):
-            partial = true
-            var components = URLComponents(string: "https://t.me/sendgrams")
-            components?.queryItems = [URLQueryItem(name: "to", value: inner.plainText)]
-            walk(inner, with("link", .string(components?.string ?? inner.plainText)))
-        case let .textMentionName(inner, peerId):
-            walk(inner, peerId > 0 && peerId < (1 << 52) ? with("link", .string("tg://user?id=\(peerId)")) : style)
-        case let .textBankCard(inner): walk(inner, with("card"))
-        case let .textDate(inner, _, _): walk(inner, style)
-        case let .textButton(button):
-            partial = true
-            walk(button.text, style)
-        case let .textCustomEmoji(fileId, alt): runs.append(style.merging(["text": .string(alt.isEmpty ? " " : alt), "emoji": .string("\(fileId)")]) { $1 })
-        case let .formula(latex):
-            partial = true
-            append(latex, style)
-        case let .image(id, _):
-            partial = true
-            append(instantPageFormulaLatex(in: media[id]) ?? "", style)
-        case let .anchor(inner, name):
-            anchors.append((name, inner == .empty))
+        case let .text(text): append(text, style)
+        case let .parts(items): items.forEach { walk($0, style) }
+        case let .styled(kind, inner):
+            switch kind {
+            case .bold: walk(inner, with("bold"))
+            case .italic: walk(inner, with("italic"))
+            case .underline: walk(inner, with("underline"))
+            case .strikethrough: walk(inner, with("strike"))
+            case .fixed: walk(inner, with("mono"))
+            case .marked: walk(inner, with("marked"))
+            case .spoiler: walk(inner, with("spoiler"))
+            case .subscript, .superscript: walk(inner, with("script", .int((style["script"]?.asInt ?? 0) + 1)))
+            }
+        case let .linked(link, inner):
+            switch link {
+            case let .url(url, webpageId):
+                if let webpageId { links[url] = .string(ArticleIdentifiers.encodeMediaId(webpageId)) }
+                walk(inner, with("link", .string(url)).merging(webpageId == nil ? [:] : ["instant": .bool(true)]) { $1 })
+            case .email, .phone:
+                walk(inner, with("link", .string(link.target ?? "")).merging(["contact": .bool(true)]) { $1 })
+            case .tonAddress:
+                partial = true
+                walk(inner, with("link", .string(link.target ?? inner.plainText)))
+            case .user, .detectedURL, .detectedEmail, .detectedPhone, .detectedMention, .detectedHashtag, .detectedBotCommand, .detectedCashtag:
+                walk(inner, with("link", .string(link.target ?? "")))
+            case .bankCard: walk(inner, with("card"))
+            case .date: walk(inner, style)
+            }
+        case let .transparent(inner): walk(inner, style)
+        case let .anchored(name, inner, isEmpty):
+            anchors.append((name, isEmpty))
             walk(inner, style)
+        case let .atom(atom):
+            switch atom {
+            case let .button(button):
+                partial = true
+                walk(button.text, style)
+            case let .customEmoji(fileId, _): runs.append(style.merging(["text": .string(atom.emojiPlaceholder ?? " "), "emoji": .string("\(fileId)")]) { $1 })
+            case let .formula(latex):
+                partial = true
+                append(latex, style)
+            case let .image(id, _):
+                partial = true
+                append(instantPageFormulaLatex(in: media[id]) ?? "", style)
+            }
         }
     }
 }

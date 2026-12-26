@@ -1,6 +1,24 @@
 import Foundation
 import LoomCore
+import LoomUI
+import PlatformServices
 import Postbox
+import TelegramTheme
+
+public enum PremiumStatusBadge: String {
+    case scam, fake, verified, premium
+
+    public var icon: String { "icon.peer" + rawValue.capitalized }
+
+    public func image(_ color: PlatformColor) -> LoomPixelImage? {
+        switch self {
+        case .scam: return theme.icons[.scam]
+        case .fake: return theme.icons[.fake]
+        case .verified: return theme.icons[.verifyDialog]
+        case .premium: return theme.chat.premiumBadge(color)
+        }
+    }
+}
 
 struct PremiumStatusPresentation {
     enum Label: String {
@@ -22,6 +40,7 @@ struct PremiumStatusPresentation {
     let shown: Bool
     let smallSize: CGSize
     let bigSize: CGSize
+    let badge: PremiumStatusBadge?
     let trust: Label
     let label: Label
 
@@ -38,6 +57,7 @@ struct PremiumStatusPresentation {
         shown = field("shown").isTruthy
         smallSize = CGSize(width: field("smallWidth").asInt ?? 0, height: field("smallHeight").asInt ?? 0)
         bigSize = CGSize(width: field("bigWidth").asInt ?? 0, height: field("bigHeight").asInt ?? 0)
+        badge = PremiumStatusBadge(rawValue: field("badge").text)
         trust = Label(rawValue: field("trust").text) ?? .none
         label = Label(rawValue: field("label").text) ?? .none
     }

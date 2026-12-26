@@ -30,8 +30,9 @@ import navigate
 import app
 import store
 import "telegram:giftcard"
-import "./stars.marketplace.format.loom"
+import amounts from "telegram:amounts"
 import "./stars.gift.craft.time.loom"
+import "./stars.shared.loom"
 
 state marketLink = [:]
 state linkCollections = nil
@@ -78,13 +79,12 @@ func queryText(text) = substring(trim(text), 0, 64)
 func knownCollections(ids) = slice(filter(unique(ids), id => any(data.collections, item => item.id == id)), 0, collectionLimit)
 func selectedFor(kind, owned) = filter(owned ? ownedSelected : data.selected, id => inGroup(id, kind))
 func attributeTitle(kind, total) = total == 0 ? l10n("Gift.Marketplace.Attr.\(kind)_ZeroValueHolder") : l10n("Gift.Marketplace.Attr.\(kind)_other", total)
-func marketplaceSmootherstep(t) = t * t * t * (t * (t * 6 - 15) + 10)
-let marketplaceEdgeColors = [color("card", opacity: 0.75), color("card", opacity: 0.75)] + map(range(33), i => color("card", opacity: 0.75 * (1 - marketplaceSmootherstep(i / 32))))
+let marketplaceEdgeColors = [color("card", opacity: 0.75), color("card", opacity: 0.75)] + map(range(33), i => color("card", opacity: 0.75 * (1 - smootherstep(i / 32))))
 let marketplaceEdgeStops = [0, 77 / 107] + map(range(33), i => 77 / 107 + 30 / 107 * (i / 32))
 func listingCount() = data.listingCount ?? data.collectionListingCount ?? reduce(data.collections ?? [], 0, (total, collection) => total + collection.count)
-func listingCountText() = marketInteger(listingCount(), data.groupingSeparator ?? ",")
-func starsBalance() = !data.ready && data.stars == nil ? "" : marketInteger(funds?.balance ?? data.stars ?? 0, data.groupingSeparator ?? ",")
-func gramsBalance() = data.grams == nil ? nil : marketGramAmount(data.grams, data.groupingSeparator ?? ",", data.decimalSeparator ?? ".", 2)
+func listingCountText() = amounts.integer(listingCount(), data.groupingSeparator ?? ",")
+func starsBalance() = !data.ready && data.stars == nil ? "" : amounts.integer(funds?.balance ?? data.stars ?? 0, data.groupingSeparator ?? ",")
+func gramsBalance() = data.grams == nil ? nil : amounts.gramAmount(data.grams, data.decimalSeparator ?? ".", data.groupingSeparator ?? ",", 2)
 func balanceMenu() = [
     ["id": "stars", "title": l10n("AccountSettings.Stars"), "detail": starsBalance(), "image": "theme:Icon_Menu_Star_Outline:text"],
     ["id": "ton", "title": "My Grams", "detail": gramsBalance(), "icon": "menu_gram"] //TODOLANG
@@ -690,12 +690,14 @@ component RecentChip(item) {
 
 component RecentBox() {
     VStack(spacing: 0) {
-        MarketRecentsPanel(glass: data.glass) {
-            Label(text: l10n("Gift.Market.Recent"), role: .headline, tone: .secondary).lineLimit(1)
-            Wrap(8) {
-                for item in slice(recents, 0, 8) key item.id { RecentChip(item: item) }
-            }.fillWidth()
-        }.id("recents")
+        ZStack {
+            MarketRecentsPanel(glass: data.glass) {
+                Label(text: l10n("Gift.Market.Recent"), role: .headline, tone: .secondary).lineLimit(1)
+                Wrap(8) {
+                    for item in slice(recents, 0, 8) key item.id { RecentChip(item: item) }
+                }.fillWidth()
+            }
+        }.fillWidth().id("recents")
     }.padding(h: 10).fillWidth()
 }
 

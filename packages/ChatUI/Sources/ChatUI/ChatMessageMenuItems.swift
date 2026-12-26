@@ -1246,7 +1246,7 @@ private func buildChatMenuMediaFacts(_ facts: inout [String: Value], actions: in
             let variants = quality.qualityFiles.map { key, value -> Value in
                 if value.media.size != nil { actions["hls:\(key)"] = { downloadOrShow(value.media) } }
                 return .record([
-                    "key": .int(key), "quality": .int(ChatNavigationHooks.shared.roundToStandardQuality(key)),
+                    "key": .int(key), "quality": .int(roundToStandardQuality(size: key)),
                     "size": value.media.size.map { .string(String.prettySized(with: $0)) } ?? .null
                 ])
             }
@@ -1343,7 +1343,7 @@ private func buildChatMenuForwardFacts(
         peers[peer.id] = peer
         return .record([
             "id": .int(Int(peer.id.toInt64())),
-            "accepts": .bool(peer.id != context.peerId && peer.canSendMessage(media: message.media.first) && !peer.isDeleted),
+            "accepts": .bool(peer.id != context.peerId && peer.accepts(message) && !peer.isDeleted),
             "secret": .bool(peer.id.namespace == Namespaces.Peer.SecretChat),
         ])
     }

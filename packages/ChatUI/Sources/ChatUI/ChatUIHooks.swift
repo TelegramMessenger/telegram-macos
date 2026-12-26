@@ -19,7 +19,6 @@ public struct ChatUIHooks {
     public var sponsoredHistory: (any AccountContextProtocol, PeerId) -> (messages: Signal<(Int32?, [Message]), NoError>, actions: LoomSponsoredActions) = { _, _ in
         (.never(), LoomSponsoredActions(viewed: { _ in }, opened: { _, _ in }, removed: { _ in }))
     }
-    public var inlineResults: (any AccountContextProtocol) -> LoomInlineResults<ChatContextResultCollection> = { _ in .mock([:]) }
     public typealias DraftMessages = (
         load: (MessageId) -> Signal<Message?, NoError>,
         enqueue: (PeerId, EnqueueMessage) -> Signal<[MessageId?], NoError>,
@@ -71,7 +70,7 @@ public struct ChatUIHooks {
     public var restoreInlineAudioPlayer: (LoomNavigationHost, APController, any AccountContextProtocol, @escaping (APController) -> Void) -> Void = { _, _, _, _ in }
     public typealias PreviewSender = ([URL], ChatInteraction, Bool, Updated_ChatTextInputState?, AnalyticsContext, AnalyticsMediaJourney?, @escaping () -> Bool, @escaping () -> ModalMorphRegion?) -> Void
     public var showPreviewSender: PreviewSender = { _, _, _, _, _, journey, _, _ in journey?.discard() }
-    public var requestOrJoinGroupCall: (any AccountContextProtocol, PeerId?, PeerId, CachedChannelData.ActiveCall?, GroupCallInfo?, String?, InternalGroupCallReference?) -> Signal<ChatGroupCallJoinResult, NoError> = { _, _, _, _, _, _, _ in .single(.fail) }
+    public var requestOrJoinGroupCall: (any AccountContextProtocol, PeerId?, PeerId, CachedChannelData.ActiveCall?, GroupCallInfo?, String?, InternalGroupCallReference?) -> Signal<Void, NoError> = { _, _, _, _, _, _, _ in .complete() }
     public var createVoiceChat: (any AccountContextProtocol, PeerId, Bool) -> Void = { _, _, _ in }
     public var editForumTopic: (PeerId, MessageHistoryThreadData, Int64, any AccountContextProtocol) -> Void = { _, _, _, _ in }
     public var createForumTopic: (PeerId, any AccountContextProtocol) -> Void = { _, _ in }
@@ -81,27 +80,17 @@ public struct ChatUIHooks {
     public var updateForumSidebarPane: ((any AccountContextProtocol, LoomScreenController, LoomScreenController?, Bool) -> Void)? = nil
     public var createGroupDirectly: (any AccountContextProtocol, [PeerId]) -> Void = { _, _ in }
     public var openSpamBot: (any AccountContextProtocol, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> Void = { _, _ in }
-    public var appIsLocked: () -> Signal<Bool, NoError>? = { return nil }
-    public var appIsLockedValue: () -> Bool? = { return nil }
 
     public init() {}
 
-    private static var _shared: ChatUIHooks?
-
-    public static var shared: ChatUIHooks {
-        if let value = _shared {
-            return value
-        }
-        assertionFailure("ChatUIHooks.install must be called before the chat screen is used")
-        return .placeholder
-    }
+    public private(set) static var shared = placeholder
 
     public static func install(_ hooks: ChatUIHooks) {
         assert(Thread.isMainThread, "ChatUIHooks.install must be called on the main thread")
         installChatCoreHooksIfNeeded()
         installChatHeaderPanelsHooksIfNeeded()
         installChatInputPanelHooksIfNeeded()
-        _shared = hooks
+        shared = hooks
     }
 
     public static let placeholder = ChatUIHooks()

@@ -15,7 +15,7 @@ private final class ModelViewerTarget: LoomScreenLibrary {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state = [
-            "sizeText": .string(ByteCountFormatter.string(fromByteCount: request.fileSize, countStyle: .file)),
+            "bytes": .int(Int(request.fileSize)),
             "format": ModelPreviewFormat.fileExtension(fileName: request.fileName, mimeType: request.mimeType).map(Value.string) ?? .null,
             "canOpen": .bool(request.canOpenExternally),
             "canFinder": .bool(request.showInFinder != nil),

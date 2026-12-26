@@ -30,6 +30,7 @@ state othersCanComplete = false
 state othersCanAdd = false
 state pendingRewrite = nil
 state saving = false
+state unsaved = false from ui.unsaved(hasDraft())
 
 func appending() = data.mode == "append"
 func taskLimit() = max(0, data.taskLimit)
@@ -238,14 +239,8 @@ on saveDraft(replacement) {
 on close() {
     pendingRewrite = nil
     ui.publish(nil)
-    if hasDraft() {
-        ui.confirm("discardConfirmed", nil, l10n("Chat.Edit.Cancel.Text"), l10n("Alert.Discard"), false, l10n("Alert.NO"))
-    } else {
-        ui.done()
-    }
+    ui.done()
 }
-
-on discardConfirmed() { ui.done() }
 
 component TaskInput(task) {
     let trail = 47 + (premium ? 24 : 0)

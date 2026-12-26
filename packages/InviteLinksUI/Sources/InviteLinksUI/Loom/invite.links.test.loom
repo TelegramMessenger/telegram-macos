@@ -25,12 +25,18 @@ test "loading links show the loading row" {
 }
 
 test "counts and expiry units are derived in the document" {
-    expect(expiryUnits(90000, false) == 2)
-    expect(expiryUnits(1209600, true) == 2)
-    expect(expiryUnits(1296000, true) == 3)
+    expect(timeLeft(90000) == "2 days")
+    expect(timeLeft(1209600) == "2 weeks")
+    expect(timeLeft(1296000) == "3 weeks")
     expect(shortCount("1500 joined", 1500) == formatCompactNumber(1500) + " joined")
     expect(shortCount("999 joined", 999) == "999 joined")
     expect(timeLeft(3661) == "01:01:01")
+}
+
+test "the time left of a link, from nothing to weeks" {
+    expect(timeLeft(0) == "00:00:00" && timeLeft(59) == "00:00:59" && timeLeft(60) == "00:01:00" && timeLeft(3599) == "00:59:59")
+    expect(timeLeft(3600) == "01:00:00" && timeLeft(86399) == "23:59:59" && timeLeft(86400) == "24:00:00" && timeLeft(183600) == "3 days")
+    expect(timeLeft(604800) == "1 week" && timeLeft(1209600) == "2 weeks" && timeLeft(-5) == "00:00:00" && timeLeft(-65) == "00:00:00")
 }
 
 test "the primary link comes first and admins precede revoked links" {
@@ -64,4 +70,18 @@ test "a channel opened without the flag still gets the channel QR code" {
 test "the header of the revoked links stands on the left, delete all on the right" {
     expect(element("revoked_header").frame.x < 40)
     expect(element("delete_all").frame.x > 200)
+}
+
+test "a link in the list waits for the answer" {
+    set(peerId: "10", busy: "")
+    handle("linkAction", args: [["action": "revoke", "url": data.primary.url]])
+    expectCall("ui.ask", count: 1)
+    expectCall("peers.revokeInviteLink", count: 0)
+}
+
+test "a link in the list goes after a yes" {
+    scenario("confirmed")
+    set(peerId: "10", busy: "")
+    handle("linkAction", args: [["action": "revoke", "url": data.primary.url]])
+    expectCall("peers.revokeInviteLink", args: ["10", data.primary.url], count: 1)
 }

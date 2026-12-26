@@ -28,15 +28,8 @@ public final class ModelPreviewModel {
             let normals = $0.normals.count == $0.positions.count ? $0.normals : ModelPreviewGeometry.computeNormals(positions: $0.positions, indices: $0.indices)
             return ($0.positions, normals, $0.texcoords, $0.indices, $0.material)
         }, payload.materials.map { material in
-            let lighting: PlatformModelLightingModel
-            switch material.lighting {
-            case .blinn: lighting = .blinn
-            case .physicallyBased: lighting = .physicallyBased
-            case .lambert: lighting = .lambert
-            case .phong: lighting = .phong
-            case .constant: lighting = .constant
-            }
-            return (material.color, material.metalness, material.roughness, material.texture, lighting, material.isDoubleSided)
+            (material.color, material.metalness, material.roughness, material.texture,
+             PlatformModelLightingModel(rawValue: material.lighting.rawValue) ?? .blinn, material.isDoubleSided)
         }, payload.textures.map { ($0.width, $0.height, $0.pixels) }, statistics.center))
     }
 

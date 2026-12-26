@@ -20,17 +20,17 @@ test "error retains last error while fading and shakes on each revision" {
     set(data: ["ready": true, "locked": false, "error": "invalidCode", "errorRevision": 1, "pattern": "a***@example.com"])
     handle("change", args: ["data"])
     expect(state("lastError") == "invalidCode")
-    expect(errorText(nextLastError(state("data").error, state("lastError"))) == "You have entered an invalid code. Please try again.")
+    expect(element("error").text == "Invalid code. Please try again.")
     expectCall("ui.shake", args: ["code"])
 
     set(data: ["ready": true, "locked": false, "error": nil, "errorRevision": 1, "pattern": "a***@example.com"])
     handle("change", args: ["data"])
     expect(state("lastError") == "invalidCode")
-    expect(errorText(nextLastError(state("data").error, state("lastError"))) == "You have entered an invalid code. Please try again.")
+    expect(element("error").text == "Invalid code. Please try again.")
 
     set(data: ["ready": true, "locked": false, "error": "expired", "errorRevision": 2, "pattern": "a***@example.com"])
     handle("change", args: ["data"])
     expect(state("lastError") == "expired")
-    expect(errorText(nextLastError(state("data").error, state("lastError"))) == errorText("expired"))
+    expect(element("error").text == "Code expired, please start over.")
     expectCall("ui.shake", count: 2)
 }

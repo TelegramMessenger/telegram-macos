@@ -1,4 +1,4 @@
-import AppAnalytics; import ChatInputText; import PlatformServices
+import AppAnalytics; import ChatInputText; import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import Postbox
@@ -29,9 +29,17 @@ public protocol ChatInteractionProtocol: AnyObject {
     var showEmojiUseTooltip: () -> Void { get }
     func sendFile(_ file: TelegramMediaFile, silent: Bool, query: String?, scheduled: Bool, collectionId: ItemCollectionId?)
     @discardableResult func appendText(_ text: Updated_ChatTextInputState, selectedRange: Range<Int>?) -> Range<Int>
+    @discardableResult func appendTextObserved(_ text: Updated_ChatTextInputState, selectedRange: Range<Int>?, analyticsContext: AnalyticsContext) -> Range<Int>
+    func sendFile(_ file: TelegramMediaFile, silent: Bool, scheduled: Bool, analyticsContext: AnalyticsContext)
+    func sendCreatedSticker(_ file: TelegramMediaFile, analyticsContext: AnalyticsContext, request: AnalyticsStickerSendRequest?)
+    var sendFlight: (any ChatSendFlight)? { get }
     func setIsEmojiSection(_ value: Bool)
     var photoStickerSender: ((String) -> Void)? { get }
     var stickerPresentationUpdates: Signal<ChatStickerPresentation, NoError> { get }
+}
+
+public protocol ChatSendFlight: AnyObject {
+    func launch(from view: LoomPlatformView, _ layer: LoomHostLayer?, mediaId: MediaId)
 }
 
 public protocol ChatPane: AnyObject {

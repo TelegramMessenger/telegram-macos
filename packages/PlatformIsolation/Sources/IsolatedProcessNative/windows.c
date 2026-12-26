@@ -119,27 +119,36 @@ static void share_file(wchar_t *path, DWORD rights, DWORD inheritance) {
     LocalFree(descriptor);
 }
 
-static BOOL CALLBACK share_libraries(PINIT_ONCE once, void *program, void **context) {
+static void share_libraries(const wchar_t *program) {
+    static SRWLOCK lock = SRWLOCK_INIT;
+    static wchar_t shared[1024];
     wchar_t path[1024];
     const size_t capacity = sizeof(path) / sizeof(*path);
     WIN32_FIND_DATAW found;
     size_t folder = wcslen(program);
-    while (folder && !wcschr(L"\\/", ((const wchar_t *)program)[folder - 1])) folder--;
-    if (!folder || folder + 6 > capacity) return TRUE;
+    while (folder && !wcschr(L"\\/", program[folder - 1])) folder--;
+    if (!folder || folder + 6 > capacity) return;
     wmemcpy(path, program, folder);
     path[folder] = 0;
+    AcquireSRWLockExclusive(&lock);
+    if (!wcscmp(shared, path)) {
+        ReleaseSRWLockExclusive(&lock);
+        return;
+    }
+    wmemcpy(shared, path, folder + 1);
     share_file(path, FILE_READ_ATTRIBUTES | SYNCHRONIZE, NO_INHERITANCE);
     wmemcpy(path + folder, L"*.dll", 6);
     HANDLE search = FindFirstFileW(path, &found);
-    if (search == INVALID_HANDLE_VALUE) return TRUE;
-    do {
-        size_t length = wcslen(found.cFileName) + 1;
-        if (found.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) || folder + length > capacity) continue;
-        wmemcpy(path + folder, found.cFileName, length);
-        share_file(path, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, NO_INHERITANCE);
-    } while (FindNextFileW(search, &found));
-    FindClose(search);
-    return TRUE;
+    if (search != INVALID_HANDLE_VALUE) {
+        do {
+            size_t length = wcslen(found.cFileName) + 1;
+            if (found.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) || folder + length > capacity) continue;
+            wmemcpy(path + folder, found.cFileName, length);
+            share_file(path, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, NO_INHERITANCE);
+        } while (FindNextFileW(search, &found));
+        FindClose(search);
+    }
+    ReleaseSRWLockExclusive(&lock);
 }
 
 static wchar_t desktop_name[48];
@@ -178,7 +187,7 @@ static BOOL create_helper(wchar_t *program, HANDLE input, HANDLE output, HANDLE 
     DWORD no_children = PROCESS_CREATION_CHILD_PROCESS_RESTRICTED;
     DWORD64 mitigations = PROCESS_CREATION_MITIGATION_POLICY_PROHIBIT_DYNAMIC_CODE_ALWAYS_ON | PROCESS_CREATION_MITIGATION_POLICY_EXTENSION_POINT_DISABLE_ALWAYS_ON
         | PROCESS_CREATION_MITIGATION_POLICY_IMAGE_LOAD_NO_REMOTE_ALWAYS_ON | PROCESS_CREATION_MITIGATION_POLICY_IMAGE_LOAD_NO_LOW_LABEL_ALWAYS_ON;
-    static INIT_ONCE desktop = INIT_ONCE_STATIC_INIT, libraries = INIT_ONCE_STATIC_INIT, profiles = INIT_ONCE_STATIC_INIT;
+    static INIT_ONCE desktop = INIT_ONCE_STATIC_INIT, profiles = INIT_ONCE_STATIC_INIT;
     STARTUPINFOEXW startup = { 0 };
     wchar_t name[64], root[MAX_PATH], environment[2 * MAX_PATH + 128];
     const size_t capacity = sizeof(environment) / sizeof(*environment);
@@ -193,7 +202,7 @@ static BOOL create_helper(wchar_t *program, HANDLE input, HANDLE output, HANDLE 
     BOOL started = FALSE;
     if (!InitOnceExecuteOnce(&profiles, wait_at_exit, NULL, NULL)) return FALSE;
     if (!shows_window && !InitOnceExecuteOnce(&desktop, create_desktop, NULL, NULL)) return FALSE;
-    InitOnceExecuteOnce(&libraries, share_libraries, program, NULL);
+    share_libraries(program);
     share_file(program, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, NO_INHERITANCE);
     InitializeProcThreadAttributeList(NULL, 5, 0, &size);
     startup.StartupInfo.cb = sizeof(startup);
@@ -248,6 +257,7 @@ static isolated_process launch(const char *program, int32_t cpu_seconds, BOOL sh
     PROCESS_INFORMATION helper = { 0 };
     wchar_t *path = wide_path(program);
     if (!path) return process;
+    SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
     if (CreatePipe(&child_input, &output, NULL, 1 << 16) && CreatePipe(&input, &child_output, NULL, 1 << 16) && CreatePipe(&report, &child_report, NULL, 64)
         && SetHandleInformation(child_report, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT)
         && SetHandleInformation(child_input, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) && SetHandleInformation(child_output, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT)

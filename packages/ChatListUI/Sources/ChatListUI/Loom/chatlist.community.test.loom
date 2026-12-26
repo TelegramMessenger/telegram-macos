@@ -305,6 +305,13 @@ test "Search filters keep the query and reset pagination" {
     expect(state("page") == 0 && state("query") == "news" && state("searching"))
 }
 
+test "a community search says nothing was found only once the answer is there" {
+    set(searching: true, query: "harbour", matches: ["peers": [], "messages": [], "loading": true, "completed": nil])
+    expect(!element("search-empty").exists)
+    set(matches: ["peers": [], "messages": [], "loading": false, "completed": true])
+    expect(contains(element("search-empty").text, "No Results Found") && contains(element("search-empty").text, "\"harbour\""))
+}
+
 test "An empty search pages only when an incomplete result has arrived" {
     set(searching: true)
     set(matches: ["peers": [], "messages": [], "loading": false, "completed": nil])
@@ -404,13 +411,17 @@ test "A skin's title buttons move back to the title row and give search the full
 }
 
 test "Peer search matches titles case-insensitively and typed in the Russian layout" {
-    expect(titleMatches("Design Community", ""))
-    expect(titleMatches("Design Community", "COMM"))
-    expect(titleMatches("Design Community", "сщььгтшен"))
-    expect(!titleMatches("Design Community", "news"))
-    set(searching: true, query: "des")
+    set(searching: true, query: "")
     set(matches: ["loading": false, "completed": true, "messages": [],
         "peers": [["avatar": "peer:1", "id": "1", "title": "Design Community"], ["avatar": "peer:2", "id": "2", "title": "News"]]])
+    set(query: "des")
+    expect(count(peerMatches()) == 1 && peerMatches()[0].id == "1")
+    set(query: "COMM")
+    expect(count(peerMatches()) == 1 && peerMatches()[0].id == "1")
+    set(query: "community ")
+    expect(count(peerMatches()) == 1 && peerMatches()[0].id == "1")
+    set(query: "сщььгтшен")
+    expect(count(peerMatches()) == 1 && peerMatches()[0].id == "1")
     expect(element("peer-1").exists && !element("peer-2").exists)
 }
 

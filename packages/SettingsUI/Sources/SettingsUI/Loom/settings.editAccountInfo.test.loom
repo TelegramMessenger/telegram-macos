@@ -16,6 +16,19 @@ test "name fields fit the identity card at narrow width" {
     expect(element("last_name").frame.height == 33)
 }
 
+test "a last name alone becomes the first name and spaces around a name go" {
+    set(firstName: " ", lastName: " Kovalenko ")
+    handle("done")
+    expectCall("account.updateProfile", args: ["Kovalenko", "", nil], count: 1)
+}
+
+test "a name of spaces stays open" {
+    set(firstName: "  ", lastName: "")
+    handle("done")
+    expectCall("account.updateProfile", count: 0)
+    expectCall("ui.shake", args: ["first_name"], count: 1)
+}
+
 test "name fields fit the identity card at default width" {
     scenario("default")
     set(layout: 0)
@@ -197,4 +210,22 @@ test "leaving the overview commits the last pending bio once" {
     handle("input", args: ["about", "Updated\nbio"])
     handle("willDisappear")
     expectCall("account.updateProfile", args: [nil, nil, "Updated bio"], count: 1)
+}
+
+test "Another account has the same unread badge as in Settings" {
+    scenario("hours-only")
+    set(layout: 1, sidebar: ["accountPicker": ["currentId": "1"], "accounts": [
+        ["id": "1", "title": "Ada", "unread": 5], ["id": "2", "title": "Grace", "unread": 1234], ["id": "3", "title": "Alan", "unread": 0]]])
+    expect(contains(element("account:2").text, formatCompactNumber(1234)))
+    expect(!contains(element("account:3").text, "0"))
+}
+
+test "a new name or bio counts as unsaved until it is put back" {
+    expect(!hasDraft())
+    set(lastName: lastName + "x")
+    expect(hasDraft())
+    set(lastName: data.lastName ?? "")
+    expect(!hasDraft())
+    set(about: about + "x")
+    expect(hasDraft())
 }

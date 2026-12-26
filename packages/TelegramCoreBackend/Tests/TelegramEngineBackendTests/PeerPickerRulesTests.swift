@@ -1,3 +1,4 @@
+import HiddenChats
 import LoomCore
 import Postbox
 import TelegramCore
@@ -17,14 +18,14 @@ final class PeerPickerRulesTests: XCTestCase {
             }
         }
     }
-    private func contacts(_ people: [Peer]? = nil, recent: [Peer]? = nil, blocks: [PeerPickerBlock] = [], selected: [PeerId] = [], excluded: Set<PeerId> = [], excludeBots: Bool = false, visibility: PeerPickerVisibility = .init()) -> [String] {
+    private func contacts(_ people: [Peer]? = nil, recent: [Peer]? = nil, blocks: [PeerPickerBlock] = [], selected: [PeerId] = [], excluded: Set<PeerId> = [], excludeBots: Bool = false, visibility: HiddenChatsVisibility = .unfiltered) -> [String] {
         describe(PeerPickerRules.contactRows(contacts: people ?? [anna, me, soloBot, groupBot, deleted, boris], account: me, recent: recent, blocks: blocks, defaultSelected: selected, excluded: excluded, excludeBots: excludeBots, visibility: visibility, presence: { _ in nil }))
     }
 
     func testContactsAreSortedByLastNameWithoutTheAccountDeletedPeopleAndBotsThatCannotJoinGroups() {
         XCTAssertEqual(contacts(), ["3", "2", "5"])
         XCTAssertEqual(contacts(excludeBots: true), ["3", "2"])
-        XCTAssertEqual(contacts(visibility: .init(isPrivate: true, allowsActivity: { $0 != self.boris.id })), ["2", "5"])
+        XCTAssertEqual(contacts(visibility: HiddenChatsVisibility(hiddenPeerIds: [boris.id], privatePeerIds: nil)), ["2", "5"])
     }
 
     func testExcludedContactsStayInTheListDisabled() {
@@ -40,7 +41,7 @@ final class PeerPickerRulesTests: XCTestCase {
     func testSearchKeepsLocalResultsOutOfTheGlobalOnes() {
         let news = PickerPeers.channel(7, "News"), team = PickerPeers.channel(8, "Team", group: true)
         func find(_ settings: PeerPickerSettings) -> [String] {
-            let found = PeerPickerRules.contactMatches(local: [me, anna, soloBot, news], remote: [anna, boris, team, groupBot], query: "a", settings: settings, visibility: .init(), accountPeerId: me.id)
+            let found = PeerPickerRules.contactMatches(local: [me, anna, soloBot, news], remote: [anna, boris, team, groupBot], query: "a", settings: settings, visibility: .unfiltered, accountPeerId: me.id)
             return describe(PeerPickerRules.contactMatchRows(found, excluded: [boris.id], presences: [:]))
         }
         XCTAssertEqual(find([]), ["2", "globalPeers", "3 off", "5"])
@@ -75,14 +76,54 @@ final class PeerPickerRulesTests: XCTestCase {
         XCTAssertEqual(find("bor", members: people), ["groupAdmins", "3", "groupMembers", "2"])
     }
 
+    func testWordsInAnyOrderUserNameAlphabetAndKeyboardFindAPerson() {
+        let anna = PickerPeers.user(11, "Anna", last: "Kovalenko", username: "ak_music"), petr = PickerPeers.user(12, "Пётр", last: "Иванов"), flower = PickerPeers.user(13, "🌸")
+        let people = [anna, petr, flower], titles = [anna.id: "Anna Kovalenko", petr.id: "Пётр Иванов", flower.id: "🌸"]
+        let title: (Peer) -> String = { titles[$0.id] ?? "" }
+        let list = [GroupParticipant.creator(id: anna.id, rank: nil)] + [petr, flower].map { .member(id: $0.id, invitedBy: anna.id, invitedAt: 0, rank: nil) }
+        let admins = people.map { RenderedChannelParticipant(participant: .creator(id: $0.id, adminInfo: nil, rank: nil), peer: .init($0)) }
+        func find(_ query: String) -> [String] {
+            let members = PeerPickerRules.groupMembers(list, peers: Dictionary(uniqueKeysWithValues: people.map { ($0.id, $0) }), query: query, accountPeerId: me.id, title: title)?.map(PeerPickerRules.row)
+            let found = describe(members ?? [])
+            XCTAssertEqual(describe(PeerPickerRules.ownerRows(admins: admins, members: [], query: query, accountPeerId: me.id, title: title)), found.isEmpty ? [] : ["groupAdmins"] + found, query)
+            return found
+        }
+        for query in ["Anna Kovalenko", "kovalenko anna", " anna  kov ", "@ak_music", "анна", "фттф", "ЛЩМ фттф"] { XCTAssertEqual(find(query), ["11"], query) }
+        for query in ["Пётр Иванов", "иванов п", "petr", "Petr "] { XCTAssertEqual(find(query), ["12"], query) }
+        XCTAssertEqual(find("🌸"), ["13"])
+        XCTAssertEqual(find("  "), ["11", "12", "13"])
+        for query in ["anna ivanov", "ovalenko", "anna k b", "."] { XCTAssertEqual(find(query), [], query) }
+    }
+
+    func testCommunityChatsAreFoundByWordsUserNameAndAnyPartOfTheTitle() {
+        let design = PickerPeers.channel(14, "Design Workshop", group: true, username: "dwork"), news = PickerPeers.channel(15, "News")
+        func find(_ query: String, excluded: Set<PeerId> = []) -> [PeerId] {
+            PeerPickerRules.communityChats([design, news], query: query, excluded: excluded, title: { $0.id == design.id ? "Design Workshop" : "News" }).map(\.id)
+        }
+        for query in ["shop", "n work", "workshop design", "design ", "dwork", "вуышпт"] { XCTAssertEqual(find(query), [design.id], query) }
+        XCTAssertEqual(find(""), [design.id, news.id])
+        XCTAssertEqual(find("workshop design", excluded: [design.id]), [])
+        XCTAssertEqual(find("design news"), [])
+    }
+
     func testBotRequestAsksForTheRightChats() {
         let own = PickerPeers.channel(9, "Own", flags: [.isCreator], rights: [.canPostMessages], username: "own"), other = PickerPeers.channel(10, "Other")
         let request = ReplyMarkupButtonRequestPeerType.channel(.init(isCreator: true, hasUsername: true, userAdminRights: .init(rights: [.canPostMessages]), botAdminRights: .init(rights: [.canPinMessages, .canPostMessages, .canPostStories])))
         XCTAssertEqual([own, other].map { PeerPickerRules.matchesBotRequest($0, request) }, [true, false])
         XCTAssertFalse(PeerPickerRules.matchesBotRequest(anna, request))
-        let needs = PeerPickerRules.botRequirements(request) { "\($0.rawValue)" }
-        XCTAssertTrue(needs.hasHeader)
-        guard case let .record(record) = needs.record else { return XCTFail("Expected a record") }
-        XCTAssertEqual(record["adminRights"], .list([TelegramChatAdminRightsFlags.canPostMessages, .canPinMessages].map { .string("\($0.rawValue)") }))
+        XCTAssertTrue(PeerPickerRules.botRequirements(request) { _, _ in "" }.hasHeader)
+    }
+
+    func testBotRequestNamesTheRightsThePersonNeeds() {
+        let person = TelegramChatAdminRights(rights: [.canDeleteStories, .canPostMessages, .canChangeInfo, .canManageTopics]), bot = TelegramChatAdminRights(rights: [.canPinMessages])
+        let requests: [(ReplyMarkupButtonRequestPeerType, String)] = [
+            (.channel(.init(isCreator: false, hasUsername: nil, userAdminRights: person, botAdminRights: bot)), "channel"),
+            (.group(.init(isCreator: false, hasUsername: nil, isForum: nil, botParticipant: false, userAdminRights: person, botAdminRights: bot)), "group")
+        ]
+        for (request, kind) in requests {
+            guard case let .record(record) = PeerPickerRules.botRequirements(request, rightTitle: { "\($1 ? "group" : "channel") \($0.rawValue)" }).record else { return XCTFail("Expected a record") }
+            XCTAssertEqual(record["kind"], .string(kind))
+            XCTAssertEqual(record["adminRights"], .list([TelegramChatAdminRightsFlags.canChangeInfo, .canPostMessages, .canDeleteStories, .canManageTopics].map { .string("\(kind) \($0.rawValue)") }))
+        }
     }
 }

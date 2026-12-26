@@ -101,28 +101,6 @@ enum ChatHeaderTitleParts {
     }
 }
 
-enum ChatHeaderTitleStatusMark {
-    static func image(_ peer: Peer) -> LoomPixelImage? {
-        if peer.isVerified {
-            return theme.icons[.verifyDialog]
-        } else if peer.isScam {
-            return theme.icons[.scam]
-        } else if peer.isFake {
-            return theme.icons[.fake]
-        } else if peer.isPremium && peer.emojiStatus == nil {
-            return theme.chat.premiumBadge(theme.colors.accent)
-        }
-        return nil
-    }
-
-    static func isStatic(_ peer: Peer) -> Bool {
-        if peer.isFake || peer.isScam {
-            return true
-        }
-        return peer.emojiStatus == nil
-    }
-}
-
 struct ChatHeaderTitleAvatarSpec {
     let peer: Peer
     let representation: TelegramMediaImageRepresentation?
@@ -263,79 +241,15 @@ final class ChatHeaderTitlePartsImages: LoomImageSource {
             return nil
         }
         let size = NSMakeSize(side, side)
-        guard let resource = file.resource as? ForumTopicIconResource, let make = TelegramUtilsHooks.shared.topicImage else { return nil }
+        guard let resource = file.resource as? ForumTopicIconResource else { return nil }
         let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size, emptyColor: nil)
-        let disposable = (make(resource.title, resource.iconColor) |> map { data -> LoomPixelImage? in
+        let disposable = (makeTopicIcon(resource.title, resource.iconColor) |> map { data -> LoomPixelImage? in
             let context = data.execute(arguments, data.data)
             return context?.displayImage(content: true)
         } |> deliverOnMainQueue).start(next: { image in
             update(image, false)
         })
         return LoomImageRequest { disposable.dispose() }
-    }
-}
-
-enum ChatHeaderStoryRingLoom {
-    static let maxOuterInset: CGFloat = 3
-
-    struct Ring: Equatable {
-        var hasUnseen: Bool
-        var closeFriends: Bool
-        var live: Bool
-        var total: Int
-        var unseen: Int
-    }
-
-    static func activeColors(_ ring: Ring) -> [PlatformColor] {
-        if theme.colors.parent.isMonochrome {
-            let accent = theme.colors.accent
-            let muted = theme.colors.darkGrayText
-            if ring.live {
-                return [accent, accent]
-            }
-            return ring.closeFriends ? [muted, accent] : [accent, muted]
-        }
-        if ring.live {
-            return [PlatformColor(rgb: 0xFF3777), PlatformColor(rgb: 0xFF2D55)]
-        }
-        if ring.closeFriends {
-            return [PlatformColor(rgb: 0x7CD636), PlatformColor(rgb: 0x26B470)]
-        }
-        return [PlatformColor(rgb: 0x34C76F), PlatformColor(rgb: 0x3DA1FD)]
-    }
-
-    static func inactiveColors() -> [PlatformColor] {
-        if theme.colors.isDark {
-            let color = theme.colors.grayText.withAlphaComponent(0.5)
-            return [color, color]
-        }
-        return [PlatformColor(rgb: 0xD8D8E1), PlatformColor(rgb: 0xD8D8E1)]
-    }
-
-    static func loadingColors(_ ring: Ring) -> [PlatformColor] {
-        if ring.hasUnseen {
-            return ring.closeFriends ? [PlatformColor(rgb: 0x7CD636), PlatformColor(rgb: 0x26B470)] : [PlatformColor(rgb: 0x34C76F), PlatformColor(rgb: 0x3DA1FD)]
-        }
-        return inactiveColors()
-    }
-
-    private static func hexes(_ colors: [PlatformColor]) -> Value {
-        .list(colors.map { .string($0.loomSRGBHex) })
-    }
-
-    static func value(_ ring: Ring, available: CGFloat, appear: Bool) -> Value {
-        .record([
-            "on": .bool(true),
-            "appear": .bool(appear),
-            "available": .double(Double(available)),
-            "hasUnseen": .bool(ring.hasUnseen),
-            "live": .bool(ring.live),
-            "total": .int(ring.total),
-            "unseen": .int(ring.unseen),
-            "active": hexes(activeColors(ring)),
-            "inactive": hexes(inactiveColors()),
-            "loadingColors": hexes(loadingColors(ring)),
-        ])
     }
 }
 
@@ -372,8 +286,8 @@ extension ChatHeaderTitleLoomView {
     }
 
     static func topicFile(_ presentation: ChatPresentationInterfaceState) -> TelegramMediaFile? {
-        guard let threadInfo = presentation.threadInfo, threadInfo.info.icon == nil, let make = TelegramUtilsHooks.shared.topicFile else { return nil }
-        return make(threadInfo.info.title, threadInfo.info.iconColor, presentation.chatLocation.threadId == 1)
+        guard let threadInfo = presentation.threadInfo, threadInfo.info.icon == nil else { return nil }
+        return TopicIcon.file(title: threadInfo.info.title, iconColor: threadInfo.info.iconColor, isGeneral: presentation.chatLocation.threadId == 1)
     }
 
     func installParts() {
@@ -384,7 +298,8 @@ extension ChatHeaderTitleLoomView {
 
     func fillParts(_ state: inout LoomRecord, _ input: ChatHeaderTitlePartsInput) {
         guard let parts = images as? ChatHeaderTitlePartsImages else { return }
-        if let peer = statusPeer, ChatHeaderTitleStatusMark.isStatic(peer), let image = ChatHeaderTitleStatusMark.image(peer) {
+        if let peer = statusPeer, peer.emojiStatus == nil || peer.isScam || peer.isFake,
+           let image = PremiumStatusControl.badge(peer)?.image(theme.colors.accent) {
             let size = image.backingSize
             state["mark"] = .record([
                 "on": .bool(true),
@@ -424,7 +339,7 @@ extension ChatHeaderTitleLoomView {
             return .record(LoomRecord(fields))
         }
         let story = input.story.flatMap { $0.items.isEmpty ? nil : $0 }
-        let inset: CGFloat = story != nil ? ChatHeaderStoryRingLoom.maxOuterInset : 0
+        let inset: CGFloat = story != nil ? 3 : 0
         let side = size - inset * 2
         let image: String
         switch source {
@@ -442,8 +357,8 @@ extension ChatHeaderTitleLoomView {
         fields["ia"] = .double(insetMoves ? 0.2 : 0)
         ringShown = story != nil
         if let story {
-            let ring = ChatHeaderStoryRingLoom.Ring(hasUnseen: story.hasUnseen, closeFriends: story.hasUnseenCloseFriends, live: story.hasLiveItems, total: story.items.count, unseen: story.unseenCount)
-            fields["ring"] = ChatHeaderStoryRingLoom.value(ring, available: side, appear: appear)
+            fields["ring"] = .record(["on": .bool(true), "appear": .bool(appear), "count": .int(story.items.count), "unseen": .int(story.unseenCount),
+                                      "active": .bool(story.hasUnseen), "close": .bool(story.hasUnseenCloseFriends), "live": .bool(story.hasLiveItems)])
         } else {
             fields["ring"] = .record(["on": .bool(false)])
         }

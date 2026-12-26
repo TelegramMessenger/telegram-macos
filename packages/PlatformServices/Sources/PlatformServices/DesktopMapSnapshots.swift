@@ -4,6 +4,8 @@ public struct DesktopMapTile: Hashable {
     public let zoom: Int
     public let x: Int
     public let y: Int
+
+    public init(zoom: Int, x: Int, y: Int) { (self.zoom, self.x, self.y) = (zoom, x, y) }
 }
 
 public protocol DesktopMapTileTransport {

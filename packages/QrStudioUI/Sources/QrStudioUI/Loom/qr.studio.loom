@@ -10,6 +10,7 @@ meta structuralAnimation = 0
 requires account
 
 import ui
+import format
 import motion
 import app
 import account
@@ -310,8 +311,6 @@ func pillDetailX() = pillSlashed() ? pillStartX() + 15 + pill.titleW + 13 : pill
 func pillGlyphColor() = pill.isLight ? "#1a1a1a" : "#f5f5f5"
 func pillDotColor() = pill.isLight ? "#1a1a1a80" : "#f5f5f580"
 
-func pillClock(seconds) = "\(floor(seconds / 60)):\(padStart(str(seconds % 60), 2, "0"))"
-
 func baseLink() = address != "" ? "https://t.me/" + address : phone != nil ? "https://t.me/+" + phone : channelNumber != nil ? "https://t.me/c/" + channelNumber : ""
 func activeLink() = contactOnly ? expiring : data.codeExpires && expiring != nil ? expiring : permanent
 func shareURL() {
@@ -400,7 +399,7 @@ on change(slot) {
         let parts = split(l10n("QrStudio.Controller.PillRemoveFee", str(fee.price)), "⭐")
         let title = free ? l10n("QrStudio.Controller.PillFree") : trim(first(parts))
         let detail = !free ? trim(join(slice(parts, 1, count(parts)), "")) : (fee.expires
-            ? l10n("QrStudio.Controller.PillExpiresIn", pillClock(seconds)) : l10n("QrStudio.Controller.PillPermanent"))
+            ? l10n("QrStudio.Controller.PillExpiresIn", format.duration(seconds)) : l10n("QrStudio.Controller.PillPermanent"))
         let ink = fee.isLight ? "#1a1a1a" : "#f5f5f5"
         let lead = [["text": title, "size": 12, "weight": free ? "medium" : "regular", "kern": -0.24, "color": ink]]
         let tail = [["text": detail, "size": 12, "digits": free, "kern": -0.24, "color": ink]]
@@ -419,7 +418,7 @@ on change(slot) {
 func pillAccessibility() = pill.kind == 0
     ? (pill.price == nil ? "" : l10n("QrStudio.Controller.PillRemoveFee", str(pill.price)))
     : l10n("QrStudio.Controller.PillFree") + ", " + (pill.kind == 2
-        ? l10n("QrStudio.Controller.PillExpiresIn", pillClock(pill.remainingSeconds))
+        ? l10n("QrStudio.Controller.PillExpiresIn", format.duration(pill.remainingSeconds))
         : l10n("QrStudio.Controller.PillPermanent"))
 
 func toastText(kind) = kind == "premiumEmoji" ? l10n("QrStudio.Controller.PremiumEmoji")

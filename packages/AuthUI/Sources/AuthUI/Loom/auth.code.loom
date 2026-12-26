@@ -4,9 +4,12 @@ meta ready = "data"
 meta analytics = "auth.code"
 
 import time
+import leftText from "telegram:countdown"
 import auth
 import navigate
 import ui
+import markdown from "telegram:markdown"
+import refusals from "telegram:refusals"
 
 state data = ["ready": false, "locked": false, "error": nil, "errorRevision": 0, "kind": "sms", "length": nil, "number": "", "emailPattern": nil, "fragmentUrl": nil, "nextType": nil, "countdownStart": 0, "timeout": nil] from auth.step("code")
 state elapsed = 0 from time.tick(1000, max(0, countdownDuration(data.timeout)), data.countdownStart, data.ready && countdownDuration(data.timeout) > 0)
@@ -36,11 +39,6 @@ on change(name) {
     }
 }
 
-func errorText(error) =
-    error == "limitExceeded" ? l10n("Login.FloodWait") :
-    (error == "invalidCode" || error == "invalidEmailToken") ? l10n("PHONE_CODE_INVALID") :
-    (error == "generic" || error == "codeExpired") ? l10n("PHONE_CODE_EXPIRED") :
-    error == "invalidEmailAddress" ? l10n("AuthEmailSetup.ErrorEmailNotAllowed") : ""
 func header() = data.kind == "otherSession" ? l10n("Login.New.Code.EnterCode") : l10n("Login.New.Code.EnterSms")
 func info() =
     data.kind == "otherSession" ? l10n("Login.New.Code.CodeInfo", data.number) :
@@ -48,15 +46,15 @@ func info() =
     data.kind == "email" ? l10n("Login.New.Code.Email", data.emailPattern ?? "") :
     (data.kind == "sms" || data.kind == "firebase") ? l10n("Login.New.Code.SmsInfo", data.number) :
     l10n("Login.New.Code.CallInfo", data.number)
-func infoPart(text, emphasized) = ["text": text, "size": emphasized ? 15 : 13.5, "weight": emphasized ? "medium" : "regular"]
-func infoSpans(parts) = map(parts, (part, index) => infoPart(part, index % 2 == 1 && index < count(parts) - 1))
+func infoSpans() = data.kind == "email" ? [["text": info(), "size": 13.5, "weight": "regular"]]
+    : map(markdown.spans(info(), ["base": ["size": 13.5, "weight": "regular"], "bold": ["size": 15, "weight": "medium"]]),
+        span => span.link == "" ? [...span, "link": "edit"] : span)
 func countdownDuration(timeout) = timeout == nil ? -1 : max(0, timeout)
 func remaining() {
     let duration = countdownDuration(data.timeout)
     return duration < 0 ? -1 : max(0, duration - elapsed)
 }
-func seconds(r) = padStart(str(r % 60), 2, "0")
-func countdown(r) = r > 0 ? (data.nextType == "call" ? l10n("Login.willCall", floor(r / 60), seconds(r)) : data.nextType == "sms" ? l10n("Login.willSendSms", floor(r / 60), seconds(r)) : "") : (data.nextType == "call" ? l10n("Login.PhoneDialed") : "")
+func countdown(r) = r > 0 ? (data.nextType == "call" ? l10n("Login.willCall", leftText.wholeMinutes(r), leftText.secondsOfMinute(r)) : data.nextType == "sms" ? l10n("Login.willSendSms", leftText.wholeMinutes(r), leftText.secondsOfMinute(r)) : "") : (data.nextType == "call" ? l10n("Login.PhoneDialed") : "")
 func base() = data.kind == "otherSession" ? l10n("Login.SendSmsIfNotReceivedAppCode") : ""
 func nextText() = data.nextType == nil ? base() : (remaining() < 0 ? l10n("Login.SendSmsIfNotReceivedAppCode") : (countdown(remaining()) != "" ? countdown(remaining()) : base()))
 
@@ -66,13 +64,13 @@ VStack(spacing: 0) {
         for animation in [data.kind == "fragment" ? "lottie:pirate_flag" : "lottie:code_note:once"] key animation {
             AuthHeader(title: header(), animation: animation)
         }
-        RichLabel(spans: infoSpans(data.kind == "email" ? [info()] : split(info(), "**")), role: "authInfo").accessibility(role: "").markdown("links").textAlign(.center).padding(top: 10).id("info")
-            .onLink { if url == "" { auth.changeNumber() } else { navigate.external(url) } }
+        RichLabel(spans: infoSpans(), role: "authInfo").accessibility(role: "").textAlign(.center).padding(top: 10).id("info")
+            .onLink { if url == "edit" { auth.changeNumber() } else { navigate.external(url) } }
         CodeInput(count: length).secretField("auth.code").frame(width: length * 48 + 12, height: 40).margin(top: 20).disabled(data.locked).id("code")
             .accessibility(header())
             .onChange { if newValue.kind != "delete" { auth.clearError("code") } }
         ZStack(alignment: .top) {
-            ErrorLabel(text: errorText(lastError), shown: data.error != nil)
+            ErrorLabel(text: refusals.refusal(lastError), shown: data.error != nil).id("error")
         }.padding(top: 10).frame(height: 40).fillWidth()
         AuthButton(title: l10n(data.kind == "fragment" ? "Login.Next.Fragment" : "Login.Next"), enabled: !data.locked)
             .id("next")

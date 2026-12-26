@@ -1,12 +1,5 @@
 component StoryStripRing(total, unseen, active, close, live, loading, upload, progress, size) {
-    let colors = ["storyUnreadStart", "storyUnreadEnd"]
-    let friends = ["#7CD636", "#26B470"]
-    let stream = ["#FF3777", "#FF2D55"]
-    let dim = "storyRead"
-    let seen = [dim, dim]
     StoryRing(count: total, unseen: unseen, active: active, close: close, live: live, rounded: false,
-              colors: colors, closeColors: friends, liveColors: stream, seen: seen,
-              lineWidth: 1.5 + progress / 2, seenWidth: progress, spacing: progress,
-              loading: loading, loadingColors: live ? stream : (close ? friends : (active ? colors : seen)), upload: upload, size: size)
+              lineWidth: 1.5 + progress / 2, seenWidth: progress, spacing: progress, loading: loading, upload: upload, size: size)
         .frame(width: size, height: size)
 }

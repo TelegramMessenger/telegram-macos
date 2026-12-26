@@ -18,8 +18,23 @@
     "LICENSE-dav1d.txt": "../../core-xprojects/ffmpeg/build/*/build/dav1d/COPYING",
     "LICENSE-WebRTC.txt": "../../submodules/tg_owt/LICENSE",
     "LICENSE-tgcalls.txt": "../../submodules/tgcalls/LICENSE",
-    "LICENSE-tlottie.txt": "../../submodules/tlottie/LICENSE"
+    "LICENSE-tlottie.txt": "../../submodules/tlottie/LICENSE",
+    "LICENSE-tinyasr-tinylid.txt": "../../submodules/tinyasr/LICENSE",
+    "LICENSE-SwiftMath.txt": "../../submodules/telegram-ios/third-party/SwiftMath/LICENSE",
+    "LICENSE-SQLCipher.txt": "../../submodules/telegram-ios/submodules/sqlcipher/Sources/sqlite3.c#Begin file sqlcipher.c",
+    "LICENSE-Lean.txt": "../../submodules/telegram-ios/third-party/lean-runtime/lean/LICENSE",
+    "LICENSE-mimalloc.txt": "../../submodules/telegram-ios/third-party/lean-runtime/mimalloc/LICENSE",
+    "LICENSE-OpenSSL.txt": "../../core-xprojects/calls/build/*/build/openssl/LICENSE.txt",
+    "LICENSE-mozjpeg.txt": "../../submodules/telegram-ios/third-party/mozjpeg/mozjpeg/LICENSE.md",
+    "LICENSE-TDLib.txt": "../../submodules/telegram-ios/third-party/td/td/LICENSE_1_0.txt"
   },
+  "libraries": {
+    "libloom_gpui.so": ["LICENSE-Loom.txt", "LICENSE-IBM-Plex.txt"],
+    "libcall_engine.so": ["LICENSE-WebRTC.txt", "LICENSE-tgcalls.txt"]
+  },
+  "rustCrates": ["engine:native", "../Loom/Devkit/gpui", "../Loom/Devkit/media", "../../submodules/tlottie"],
   "desktop": {"entry": "telegram.desktop", "icon": "../../Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_256.png"},
-  "smoke": ["--open", "settings.general"]
+  "setup": "telegram.iss",
+  "smoke": ["--open", "settings.general", "--wait", "10"],
+  "oldest": {"GLIBC": "2.35", "GLIBCXX": "3.4.30"}
 }

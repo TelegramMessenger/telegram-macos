@@ -147,7 +147,7 @@ extension ChatHistoryMediaModeTests {
         editor.pasteSelection { XCTFail("Expected a text token") }
         XCTAssertEqual(texts, ["plain text", "short", "Office text"])
         XCTAssertEqual(previews.count, 3)
-        editor.attributedText = NSAttributedString()
+        editor.attributedText = NSAttributedString(string: "")
     }
 
     func testAssistantCardsAreProjectedIntoTheHistoryAndReplacedWithTheirRow() throws {

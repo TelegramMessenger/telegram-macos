@@ -12,6 +12,8 @@ import ui
 import app
 import account
 import time
+import countdown from "telegram:countdown"
+import refusals from "telegram:refusals"
 
 state phone = ""
 state hash = ""
@@ -29,14 +31,13 @@ func timeout() = info.next == nil || info.timeout == nil ? -1 : max(0, info.time
 func countdownStart() = timeout() < 0 ? 0.0 : info.receivedAt
 func left() = timeout() < 0 ? -1 : max(0, timeout() - elapsed)
 func limit() = info.length > 0 ? info.length : 255
-func clock(key) = l10n(key, floor(left() / 60), padStart(str(left() % 60), 2, "0"))
+func clock(key) = l10n(key, countdown.wholeMinutes(left()), countdown.secondsOfMinute(left()))
 func fallback() = info.type == "otherSession" ? l10n("Login.SendSmsIfNotReceivedAppCode") : ""
 func option() = info.next == nil ? ""
     : left() < 0 ? l10n("Login.SendSmsIfNotReceivedAppCode")
     : left() > 0 ? (info.next == 1 ? clock("Login.willCall") : info.next == 0 ? clock("Login.willSendSms") : fallback())
     : info.next == 1 ? l10n("Login.PhoneDialed") : fallback()
 func footer() = option() == "" ? l10n("CancelResetAccount.TextSMS", shownPhone()) : l10n("CancelResetAccount.TextSMS", shownPhone()) + "\n\n" + option()
-func message(e) = e == "invalidCode" ? l10n("TwoStepAuth.RecoveryCodeInvalid") : e == "expired" ? l10n("TwoStepAuth.RecoveryCodeExpired") : e == "limitExceeded" ? l10n("TwoStepAuth.FloodError") : l10n("TwoStepAuth.GenericError")
 
 on appear() {
     emit("change", "info")
@@ -87,7 +88,7 @@ on primary() {
             if err != "cancelled" {
                 checking = false
                 button = ["loading": false]
-                error = message(err)
+                error = refusals.refusal(err)
                 ui.shake("code")
             }
         }

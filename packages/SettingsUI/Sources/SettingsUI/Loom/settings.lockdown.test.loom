@@ -33,3 +33,18 @@ test "turning Lockdown Mode off asks with the document's texts" {
     expectCall("ui.open", count: 0)
     expect(disablePrompt().title == "Turn Off Lockdown Mode?" && disablePrompt().ok == "Turn Off")
 }
+
+test "closing the introduction or the question changes nothing, and the switch asks again" {
+    set(lockdown: ["enabled": false, "rules": [["id": "bots", "supported": ["ask", "never"], "rule": "ask", "defaultRule": "ask"]]])
+    tap("enabled")
+    tap("enabled")
+    expectCall("ui.open", args: ["settings.lockdown.intro", [:], "modal"], count: 2)
+    expectCall("lockdown.disable", count: 0)
+    expect(!element("bots").exists)
+    set(lockdown: ["enabled": true, "rules": [["id": "bots", "supported": ["ask", "never"], "rule": "ask", "defaultRule": "ask"]]])
+    tap("enabled")
+    tap("enabled")
+    expectCall("lockdown.disable", args: [disablePrompt()], count: 2)
+    expectCall("ui.open", count: 2)
+    expect(element("bots").exists)
+}

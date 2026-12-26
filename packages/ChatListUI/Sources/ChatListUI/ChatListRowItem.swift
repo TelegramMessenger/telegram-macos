@@ -662,7 +662,7 @@ public class ChatListRowItem: ChatListRow {
 
                 if draft == nil, !isSecret {
                     let size = ChatListLoomRows.previewMediaSize
-                    let count = chatListPreviewMedia(messages, size: size, limit: ChatListLoomRows.previewMediaLimit).count
+                    let count = chatListPreviewMedia(messages, context: context, size: size, limit: ChatListLoomRows.previewMediaLimit).count
                     if count > 0 {
                         textLeftCutout = CGFloat(count) * size.width + CGFloat(count - 1) * 2 + 5
                     }
@@ -675,7 +675,7 @@ public class ChatListRowItem: ChatListRow {
         }
 
         if forumTopicItems.isEmpty {
-            let messageText = ChatListLockdownPreview.text(chatListPreviewText(account: context.account, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: draft, folder: false, applyUserName: false, isPremium: context.isPremium), message: message, draft: draft)
+            let messageText = ChatListLockdownPreview.text(chatListPreviewText(context: context, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: draft, folder: false, applyUserName: false, isPremium: context.isPremium), message: message, draft: draft)
             let preview = messageText.previewPrefix(lines: 2).trimmed()
             if !preview.isEmpty {
                 searchCaptions?.preview = preview
@@ -873,24 +873,20 @@ public class ChatListRowItem: ChatListRow {
     
     public static func toggleMuted(context: any AccountContextProtocol, peerId: PeerId, isMuted: Bool, threadId: Int64?, threadData: MessageHistoryThreadData?) {
         if isMuted {
-            if let threadId, threadData?.notificationSettings.muteState == .default {
-                _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: threadId, muteInterval: 0).start()
-            } else {
-                _ = context.engine.peers.togglePeerMuted(peerId: peerId, threadId: threadId).start()
-            }
+            _ = PeerMuteRules.toggle(context.engine, peerId: peerId, threadId: threadId).start()
             return
         }
-        let entries: [(String, Int32, Bool)] = [
-            (L.chatList.mute1Hour, 60 * 60, false),
-            (L.chatList.mute4Hours, 60 * 60 * 4, false),
-            (L.chatList.mute8Hours, 60 * 60 * 8, false),
-            (L.chatList.mute1Day, 60 * 60 * 24, false),
-            (L.chatList.mute3Days, 60 * 60 * 24 * 3, false),
-            (L.chatList.muteForever, Int32.max, true),
+        let entries: [(String, PeerMuteRules.Change, Bool)] = [
+            (L.chatList.mute1Hour, .seconds(60 * 60), false),
+            (L.chatList.mute4Hours, .seconds(60 * 60 * 4), false),
+            (L.chatList.mute8Hours, .seconds(60 * 60 * 8), false),
+            (L.chatList.mute1Day, .seconds(60 * 60 * 24), false),
+            (L.chatList.mute3Days, .seconds(60 * 60 * 24 * 3), false),
+            (L.chatList.muteForever, .forever, true),
         ]
         LoomScreens.present("input.options", context: context, state: ["promptTitle": .record(["text": .string(L.peerInfo.notifications)]), "button": .record(["title": .string(L.chat.inputMute)]), "selectOne": .bool(true), "options": .list(entries.map { .record(["title": .string($0.0), "editable": .bool(true)]) }), "selection": .list(entries.map { .bool($0.2) })]) { value in
             for (picked, entry) in zip(value.asList ?? [], entries) where picked == .bool(true) {
-                _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: threadId, muteInterval: entry.1).start()
+                _ = context.engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: threadId, muteInterval: entry.1.muteInterval).start()
             }
         }
     }
@@ -1160,13 +1156,13 @@ public class ChatListRowItem: ChatListRow {
                 case "muteFor":
                     select(.mute)
                     if let effectivePeerId, let interval = ChatListRowMenu.argument(id)?.asInt {
-                        _ = context.engine.peers.updatePeerMuteSetting(peerId: effectivePeerId, threadId: threadId, muteInterval: Int32(clamping: interval)).start()
+                        _ = context.engine.peers.updatePeerMuteSetting(peerId: effectivePeerId, threadId: threadId, muteInterval: PeerMuteRules.Change(seconds: interval).muteInterval).start()
                     }
                 case "muteUntil":
                     select(.mute)
                     guard let effectivePeerId else { return }
                     AppActions.perform(.featureSelectDate, context, (context.window, nil, nil, .date(title: L.chatList.muteUntilTitle, doneTitle: L.chatList.muteUntilOK), nil, { date, _ in
-                        _ = context.engine.peers.updatePeerMuteSetting(peerId: effectivePeerId, threadId: threadId, muteInterval: Int32(date.timeIntervalSince1970 - Date().timeIntervalSince1970)).start()
+                        _ = context.engine.peers.updatePeerMuteSetting(peerId: effectivePeerId, threadId: threadId, muteInterval: PeerMuteRules.Change.until(date).muteInterval).start()
                     }, nil, nil))
                 case "sound":
                     guard let peerId, let tone = ChatListRowMenu.argument(id).flatMap({ ChatListRowMenu.sound(id: $0.text) }) else { return }
@@ -1308,7 +1304,7 @@ extension ChatListRowItem {
 
     public static func dialogFields(peer: Peer?, peerId: PeerId, messages: [Message], renderedPeer: EngineRenderedPeer, pinned: Bool, muted: Bool, context: any AccountContextProtocol) -> LoomRecord {
         let message = messages.first
-        let content = chatListPreviewText(account: context.account, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, isPremium: context.isPremium)
+        let content = chatListPreviewText(context: context, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, isPremium: context.isPremium)
         let preview = ChatListLoomRows.previewText(ChatListLockdownPreview.text(content, message: message))
         let spans = ChatListLoomRows.previewSpans(preview, still: context.isLite(.emoji))
         var text = preview.text

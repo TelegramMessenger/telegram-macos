@@ -13,19 +13,10 @@ struct ConfirmationParticleSprite: Equatable {
 struct ConfirmationParticleInput {
     var size: CGSize
     var progress: CGFloat
-    var steps: Int
-    var delta: Double
-    var reducedMotion: Bool
-    var emitting: Bool
-
-    init(size: CGSize, progress: CGFloat, steps: Int = 1, delta: Double = 1 / 60, reducedMotion: Bool = false, emitting: Bool = true) {
-        self.size = size
-        self.progress = progress
-        self.steps = steps
-        self.delta = delta
-        self.reducedMotion = reducedMotion
-        self.emitting = emitting
-    }
+    var steps = 1
+    var delta: Double = 1 / 60
+    var reducedMotion = false
+    var emitting = true
 }
 
 struct ConfirmationParticleFrame: Equatable {
@@ -34,8 +25,6 @@ struct ConfirmationParticleFrame: Equatable {
     var spriteBuffer: [Float]
     var width: Float
     var height: Float
-
-    var count: Int { values.count }
 
     func uniforms(color: SIMD4<Float>, scale: CGFloat, phase: Float, caption: CGRect, canvas: CGSize? = nil,
                   origin: CGPoint = CGPoint(x: 0, y: ConfirmationParticles.overflow)) -> (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) {
@@ -47,14 +36,6 @@ struct ConfirmationParticleFrame: Equatable {
 
     subscript(index: Int) -> ConfirmationParticleValue {
         values[index]
-    }
-
-    subscript(range: ClosedRange<Int>) -> ArraySlice<ConfirmationParticleValue> {
-        values[range]
-    }
-
-    subscript(range: Range<Int>) -> ArraySlice<ConfirmationParticleValue> {
-        values[range]
     }
 }
 
@@ -94,13 +75,9 @@ final class ConfirmationParticles {
         let sprites = Self.sprites(births: births, width: width, height: height)
         var spriteBuffer = [Float](repeating: 0, count: sprites.count * 8)
         for index in sprites.indices {
-            let sprite = sprites[index]
-            let offset = index * 8
-            spriteBuffer[offset] = sprite.x
-            spriteBuffer[offset + 1] = sprite.y
-            spriteBuffer[offset + 2] = sprite.radius
-            spriteBuffer[offset + 3] = sprite.alpha
-            spriteBuffer[offset + 4] = sprite.shade
+            let sprite = sprites[index], offset = index * 8
+            (spriteBuffer[offset], spriteBuffer[offset + 1], spriteBuffer[offset + 2]) = (sprite.x, sprite.y, sprite.radius)
+            (spriteBuffer[offset + 3], spriteBuffer[offset + 4]) = (sprite.alpha, sprite.shade)
         }
         return ConfirmationParticleFrame(values: births, sprites: sprites, spriteBuffer: spriteBuffer, width: width, height: height)
     }

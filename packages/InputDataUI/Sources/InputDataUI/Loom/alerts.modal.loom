@@ -12,8 +12,10 @@ meta headerState = "modalHeader"
 meta closeButtonState = "modalClose"
 
 import entities from "telegram:entities"
+import markdown from "telegram:markdown"
 import text
 import ui
+import people from "telegram:people"
 
 state width = 280
 state appliedRevision = 0
@@ -54,110 +56,24 @@ func fontWeight(w) =
 func resolvedSpans(list) = list == nil ? nil : map(list, span =>
     span.weight != nil ? span : [...span, "weight": fontWeight(span.weightTrait ?? 0)])
 
-func unescapeMarkdown(s) {
-    let parts = split(s, "\\")
-    let last = count(parts) - 1
-    return last <= 0 ? s : reduce(parts, ["out": "", "bs": false], (acc, part, idx) =>
-        idx == 0 ? ["out": part, "bs": false]
-        : acc.bs ? ["out": acc.out + part, "bs": false]
-        : part == "" && idx < last ? ["out": acc.out + "\\", "bs": true]
-        : ["out": acc.out + part, "bs": false]
-    ).out
-}
-
-func nextUnescaped(text, delim, from) {
-    let idx = indexOf(text, delim, from)
-    return idx < 0 ? -1
-        : (idx > 0 && substring(text, idx - 1, idx) == "\\"
-            ? nextUnescaped(text, delim, idx + 1)
-            : idx)
-}
-
-func parseLinkAt(text, len, open, runs) {
-    let close = nextUnescaped(text, "]", open + 1)
-    let hasParen = close >= 0 && close + 1 < len && substring(text, close + 1, close + 2) == "("
-    let paren = hasParen ? nextUnescaped(text, ")", close + 2) : -1
-    let label = paren >= 0 ? unescapeMarkdown(substring(text, open + 1, close)) : ""
-    let target = paren >= 0 ? unescapeMarkdown(substring(text, close + 2, paren)) : ""
-    return paren < 0
-        ? ["pos": open + 1, "runs": runs]
-        : ["pos": paren + 1, "runs": label != "" ? runs + [["text": label, "link": target]] : runs]
-}
-
-func parseLinkStep(text, len, acc) {
-    let open = indexOf(text, "[", acc.pos)
-    let prefix = open < 0 ? substring(text, acc.pos) : substring(text, acc.pos, open)
-    let withPrefix = prefix != "" ? acc.runs + [["text": prefix, "link": nil]] : acc.runs
-    return open < 0 ? ["pos": len, "runs": withPrefix] : parseLinkAt(text, len, open, withPrefix)
-}
-
-func parseMarkdownLinks(text) {
-    let parts = split(text, "[")
-    let len = count(text)
-    return count(parts) <= 1 ? (len > 0 ? [["text": text, "link": nil]] : [])
-        : reduce(parts, ["pos": 0, "runs": []], (acc, _, i) => acc.pos >= len ? acc : parseLinkStep(text, len, acc)).runs
-}
-
-func appendMergedSpan(spans, span) {
-    let n = count(spans)
-    let prev = n > 0 ? spans[n - 1] : nil
-    let same = prev != nil && prev.size == span.size && prev.weight == span.weight && prev.color == span.color && prev.link == span.link
-    return same
-        ? slice(spans, 0, n - 1) + [[...prev, "text": prev.text + span.text]]
-        : spans + [span]
-}
-
-func markdownPieceSpan(piece, isBold, link, bodyColor, emphasisSize, emphasisWeight, linkColor, linkPrefix) {
-    let isLink = link != nil
-    let base = [
-        "text": piece,
-        "size": isBold ? emphasisSize : 13,
-        "weight": isBold ? emphasisWeight : (isLink ? "medium" : "regular"),
-        "color": isLink ? linkColor : bodyColor
-    ]
-    return isLink ? [...base, "link": linkPrefix + link] : base
-}
-
-func markdownPieceStep(inner, piece, idx, last, pairedStars, link, bodyColor, emphasisSize, emphasisWeight, linkColor, linkPrefix) {
-    let isBold = inner.star % 2 == 1 && inner.star < pairedStars
-    let nextSpans = piece != ""
-        ? appendMergedSpan(inner.spans, markdownPieceSpan(piece, isBold, link, bodyColor, emphasisSize, emphasisWeight, linkColor, linkPrefix))
-        : inner.spans
-    return ["star": idx < last ? inner.star + 1 : inner.star, "spans": nextSpans]
-}
-
-func markdownRunStep(acc, r, pairedStars, bodyColor, emphasisSize, emphasisWeight, linkColor, linkPrefix) {
-    let pieces = split(r.text, "**")
-    let last = count(pieces) - 1
-    return reduce(pieces, acc, (inner, piece, idx) =>
-        markdownPieceStep(inner, piece, idx, last, pairedStars, r.link, bodyColor, emphasisSize, emphasisWeight, linkColor, linkPrefix)
-    )
-}
-
-func markdownSpans(text, bodyColor, emphasisSize, emphasisWeight, linkColor, linkPrefix) {
-    let runs = parseMarkdownLinks(text)
-    let totalStars = reduce(runs, 0, (n, r) => n + count(split(r.text, "**")) - 1)
-    let pairedStars = totalStars - (totalStars % 2)
-    return reduce(runs, ["star": 0, "spans": []], (acc, r) =>
-        markdownRunStep(acc, r, pairedStars, bodyColor, emphasisSize, emphasisWeight, linkColor, linkPrefix)
-    ).spans
-}
-
 func richStyle(color, size, linkPrefix) = ["base": ["size": size, "weight": "regular", "color": color], "linkPrefix": linkPrefix,
     "medium": ["weight": "medium"], "code": ["mono": true, "color": data.monospacedCode], "pre": ["mono": true, "color": data.monospacedPre],
     "customEmoji": [:], "quote": [:]]
 
+func markdownSpans(text, color, emphasis, linkPrefix) = markdown.spans(text, [...richStyle(color, 13, linkPrefix), "bold": emphasis,
+    "link": ["weight": "medium", "color": data.accentColor ?? "accent"]])
+
 func richSpans(rich, color, linkPrefix) = rich.markdown
-    ? markdownSpans(rich.text, color, rich.size, rich.emphasis, data.accentColor ?? "accent", linkPrefix)
+    ? markdownSpans(rich.text, color, ["size": rich.size, "weight": rich.emphasis], linkPrefix)
     : entities.spans(rich.text, rich.marks, richStyle(color, rich.size, linkPrefix))
 
 func optionSpans(opt) = opt.spans != nil
     ? resolvedSpans(opt.spans)
-    : markdownSpans(opt.text ?? "", data.textColor ?? "text", 13.0, "medium", data.accentColor ?? "accent", "ext:")
+    : markdownSpans(opt.text, data.textColor ?? "text", ["weight": "medium"], "ext:")
 
 func alertLayoutWidth(content) = text.size(content, ["size": 13])[0] + 10
 func alertButtonWidth(title) = text.size(title, ["size": 13, "weight": "medium"])[0] + 10
-func alertOptionWidth(option) = alertLayoutWidth(markdownSpans(option.text ?? "", "text", 13.0, "bold", "accent", "ext:"))
+func alertOptionWidth(option) = alertLayoutWidth(markdownSpans(option.text, "text", ["weight": "bold"], "ext:"))
 
 func alertModalWidth(d) = alertMeasuredWidth(d, alertWidth, alertOptionsWidth)
 
@@ -183,21 +99,9 @@ func applyModalChrome() {
     modalClose = alertHasHeader(data) && data.hasClose == true
 }
 
-func ownershipUserTitle(user) {
-    let firstName = user.firstName
-    let lastName = user.lastName
-    let separator = firstName != nil && lastName != nil ? " " : ""
-    let name = (firstName ?? "") + separator + (lastName ?? "")
-    let phone = user.phone ?? ""
-    return user.anonymous ? l10n("ChatList.AuthorHidden")
-        : firstName == nil && lastName == nil ? l10n("Peer.DeletedUser")
-        : name != "" ? name
-        : phone != "" ? phone : " "
-}
-
 func ownershipPeerTitle(peer) {
     let title = peer.title ?? ""
-    return peer.user != nil ? ownershipUserTitle(peer.user) : (peer.repost || title != "" ? title : " ")
+    return peer.user != nil ? people.longName(peer.user) : (peer.repost || title != "" ? title : " ")
 }
 
 func syncData() {
@@ -248,10 +152,10 @@ on toggleOption(index) {
 }
 
 on key(name) {
-    if name == "return" {
-        emit("primary")
-    } else {
+    if name != "return" {
         ui.pass()
+    } else if data.needsPress != true {
+        emit("primary")
     }
 }
 
@@ -309,13 +213,13 @@ AlertPage(color: data.backgroundColor, monochrome: data.monochrome == true, dark
             let enabled = actionEnabled()
             let infoSpans = data.richInfo != nil
                 ? richSpans(data.richInfo, data.darkGrayText ?? "secondary", "rich:")
-                : markdownSpans(data.info ?? "", data.darkGrayText ?? "secondary", 13.0, "medium", data.accentColor ?? "accent", "md:")
+                : markdownSpans(data.info, data.darkGrayText ?? "secondary", ["weight": "medium"], "md:")
             let hasInfo = count(infoSpans) > 0
             let hasOptions = count(data.options) > 0
             let descSpans = data.description == nil ? []
                 : (data.description.spans != nil
                     ? resolvedSpans(data.description.spans)
-                    : markdownSpans(data.description.text ?? "", data.textColor ?? "text", 13.0, "medium", data.accentColor ?? "accent", "ext:"))
+                    : markdownSpans(data.description.text, data.textColor ?? "text", ["weight": "medium"], "ext:"))
             let hasDesc = count(descSpans) > 0 && (!data.description.onlyWhenEnabled || enabled)
             let hasDisclaimer = (data.disclaimer ?? "") != ""
             let hasRowContent = hasInfo || hasOptions || hasDesc || hasDisclaimer

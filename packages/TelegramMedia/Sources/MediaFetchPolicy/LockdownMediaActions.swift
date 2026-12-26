@@ -1,4 +1,5 @@
 import TelegramMediaImages
+import LockdownDialogs
 import LockdownMode
 import Postbox
 import PlatformServices

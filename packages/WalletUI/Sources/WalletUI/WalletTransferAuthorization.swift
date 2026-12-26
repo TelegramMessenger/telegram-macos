@@ -87,7 +87,6 @@ func walletTransactionCollectibleHeroContent(_ state: WalletAuthorizationState, 
 @available(macOS 10.15, *)
 public final class WalletTransferAuthorization: LoomBoundLibrary {
     private let context: any AccountContextProtocol
-    private let environment: WalletUIEnvironment
     public let walletContext: WalletContext
     private let subject: WalletTransactionSubject
     private let origin: WalletTransactionOrigin
@@ -136,9 +135,8 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
     private let publisher = WalletLoomPublisher()
 
     public init?(_ arguments: LoomScreenArguments) {
-        guard let (context, environment, walletContext) = arguments.walletServices, let subject: WalletTransactionSubject = arguments.native("subject") else { return nil }
+        guard let (context, walletContext) = arguments.walletServices, let subject: WalletTransactionSubject = arguments.native("subject") else { return nil }
         self.context = context
-        self.environment = environment
         self.walletContext = walletContext
         self.subject = subject
         amountHero = WalletAmountHeroLoom(arguments)
@@ -189,7 +187,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         let artwork = LoomImagePipeline()
         self.images = FeaturePeerAvatars.make(account: context.account, fallback: artwork)
         let collectibleContent = walletTransactionCollectibleHeroContent(initialState, subject: subject)
-        self.collectibleHero = WalletCollectiblePlayback(context: context, environment: environment, content: collectibleContent)
+        self.collectibleHero = WalletCollectiblePlayback(context: context, content: collectibleContent)
 
         actionsDisposable.add(returnToWalletDisposable)
         actionsDisposable.add(transferDisposable)
@@ -284,7 +282,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
     }
 
     public func title(_ peer: EnginePeer?) -> String? {
-        (peer?._asPeer() ?? context.myPeer).map { environment.peerTitle($0, compact: false) }
+        (peer?._asPeer() ?? context.myPeer).map { $0.displayTitle }
     }
 
     public func subscribe(_ update: @escaping () -> Void) -> () -> Void {
@@ -335,7 +333,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
             restoreAuthorization.end()
             resume()
         } else if info.canExportPhrase {
-            decryptCommentDisposable.set(walletRestoreSigningAccess(context: context, environment: environment, window: target,
+            decryptCommentDisposable.set(walletRestoreSigningAccess(context: context, window: target,
                 walletContext: walletContext, authorization: restoreAuthorization, retry: { [weak self] in
                     cancel()
                     self?.decrypt?()
@@ -369,11 +367,10 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         }
         let targetWindow = window
         let context = self.context
-        let environment = self.environment
         let walletContext = self.walletContext
         showTransactionNotice("transferFailed", ["code": .string(code), "collectible": .bool(subjectCollectible != nil)], for: targetWindow) { accepted in
             guard accepted, case let .wallet(info) = walletContext.stateValue.phase,
-                  let controller = LoomScreens.controller("wallet.receive", context: context, state: ["address": .string(info.address)], native: ["environment": environment, "wallet": walletContext]) else {
+                  let controller = LoomScreens.controller("wallet.receive", context: context, state: ["address": .string(info.address)], native: ["wallet": walletContext]) else {
                 return
             }
             LoomScreens.present(controller, for: targetWindow)
@@ -575,7 +572,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         let presentation = analyticsContext.beginPresentation()
         defer { withExtendedLifetime(presentation) {} }
         preparedTransferNeedsRefresh = false
-        let recipientName = subjectRecipient.map { environment.peerTitle($0._asPeer(), compact: false) }
+        let recipientName = subjectRecipient.map { $0._asPeer().displayTitle }
         var session: PasscodeSession? = nil
         if preparedTransfer.commentEncrypted, let current = commentSession, current.isValid {
             session = current
@@ -585,7 +582,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         guard let transferAnimation, subjectCollectible == nil else {
             updateState { $0.previewOperation = .confirmed }
             closeModal()
-            submitWalletTransferDetached(context: context, environment: environment, walletContext: walletContext, prepared: preparedTransfer, window: targetWindow, recipientName: recipientName, session: session, submitted: { [onSuccess] in
+            submitWalletTransferDetached(context: context, walletContext: walletContext, prepared: preparedTransfer, window: targetWindow, recipientName: recipientName, session: session, submitted: { [onSuccess] in
                 onSuccess?()
             }, analyticsContext: analyticsContext)
             return
@@ -609,13 +606,9 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
             }
             self.pendingReturn = { [weak self] fly in
                 guard let self else { return }
-                #if arch(arm64)
                 let source = fly ? self.amountHero.takeTransferDiamond(beforeRelease: {
                     _ = self.screen?.handle("transferLeaves")
                 }) : nil
-                #else
-                let source: DiamondFlight? = nil
-                #endif
                 if !transferAnimation(presentationId, source) {
                     source?.discard()
                 }
@@ -625,7 +618,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
                 self.returnHome(fly: false)
             }
         }
-        submitWalletTransferDetached(context: context, environment: environment, walletContext: walletContext, prepared: preparedTransfer, window: targetWindow, recipientName: recipientName, session: session, submitted: { [onSuccess] in
+        submitWalletTransferDetached(context: context, walletContext: walletContext, prepared: preparedTransfer, window: targetWindow, recipientName: recipientName, session: session, submitted: { [onSuccess] in
             returnToWallet()
             onSuccess?()
         }, failed: { [weak self] in
@@ -702,7 +695,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
     }
 
     public func openWallet() {
-        showWallet(context: context, environment: environment, walletContext: walletContext, for: context.window)
+        showWallet(context: context, walletContext: walletContext, for: context.window)
     }
 
     public func sendToCounterparty(_ target: EnginePeer?, addressText: String) {
@@ -710,15 +703,14 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         let address = addressText.isEmpty ? nil : addressText
         let normalized = address.map { walletSendRecipientAddress($0) ?? $0 }
         let context = self.context
-        let environment = self.environment
         let walletContext = self.walletContext
         let transferAnimation = self.transferAnimation
         let openSend: (Peer?) -> Void = { [weak self] peer in
             self?.closeModal()
             if let peer {
-                LoomScreens.present("wallet.send", context: context, state: ["initialAddress": .string(normalized ?? "")], native: ["wallet": walletContext, "environment": environment, "peer": peer, "animation": transferAnimation as Any], window: targetWindow)
+                LoomScreens.present("wallet.send", context: context, state: ["initialAddress": .string(normalized ?? "")], native: ["wallet": walletContext, "peer": peer, "animation": transferAnimation as Any], window: targetWindow)
             } else if let normalized {
-                LoomScreens.present(WalletLoomScreens.transferScreen(normalized), context: context, state: ["initialAddress": .string(normalized)], native: ["wallet": walletContext, "environment": environment, "animation": transferAnimation as Any], window: targetWindow)
+                LoomScreens.present(WalletLoomScreens.transferScreen(normalized), context: context, state: ["initialAddress": .string(normalized)], native: ["wallet": walletContext, "animation": transferAnimation as Any], window: targetWindow)
             }
         }
         openSend(target?._asPeer())

@@ -9,6 +9,7 @@ import ai
 import format
 import "./ai.error.loom"
 import "./ai.agent.routines.loom"
+import "./ai.shared.loom"
 meta priority = "medium"
 meta titleState = "heading"
 meta navigationTitleState = "heading"
@@ -87,7 +88,7 @@ SettingsPage(sections: [
                 for chat, i in chats key chat.id {
                     RowSeparator()
                     Row(id: "chat.\(chat.id)") { RowTitle(text: chat.title != "" ? chat.title : l10n("AIRoutine.EditorController.ChatIdentifier", str(chat.id))); Spacer() }
-                        .onMenu { ui.menu("chatMenu", [["title": l10n("AIRoutine.EditorController.Remove"), "id": i, "destructive": true, "icon": "menu_delete"]]) }
+                        .onMenu { ui.menu("chatMenu", [aiMenuDanger(l10n("AIRoutine.EditorController.Remove"), i, "menu_delete")]) }
                 }
                 RowSeparator()
                 ActionRow(title: l10n("AIRoutine.EditorController.AddChat"), id: "add_chat").onTap { ai.pickChat("chatPicked") }

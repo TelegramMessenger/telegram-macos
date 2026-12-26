@@ -1,0 +1,9 @@
+test "A point is in a rectangle widened by the inset on every side, and the far edge is out" {
+    expect(searchContains([10, 10], [10, 10, 20, 20], 0))
+    expect(!searchContains([30, 20], [10, 10, 20, 20], 0))
+    expect(!searchContains([20, 30], [10, 10, 20, 20], 0))
+    expect(!searchContains([9, 20], [10, 10, 20, 20], 0))
+    expect(searchContains([6, 20], [10, 10, 20, 20], 4))
+    expect(searchContains([33, 20], [10, 10, 20, 20], 4))
+    expect(!searchContains([34, 20], [10, 10, 20, 20], 4))
+}

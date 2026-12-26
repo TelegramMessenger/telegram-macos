@@ -2,6 +2,7 @@ import Foundation
 import InAppSettings
 import LoomCore
 import LoomTelegramAPI
+import PeerDisplayName
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -156,7 +157,7 @@ final class FolderEditorSession {
             if let cat = host.categoryForPeer(peer.id), let name = Self.categoryNames[cat] {
                 return .record(["id": .peerKey(peer.id), "categoryName": .string(name)])
             }
-            return .record(["id": .peerKey(peer.id), "title": .string(loomPeerDisplayName(peer))])
+            return .record(["id": .peerKey(peer.id), "title": .string(PeerDisplayRule.named(peer))])
         }
         let limits = host.limits(), title = draft.filter.folderTitle
         let swatches = host.swatches().map { Value.record(["index": .int($0.0), "hex": .string($0.1)]) }
@@ -515,12 +516,11 @@ extension LoomAppDataAccountBackend {
         guard let host = hooks.foldersHost(), let id = Int32(idText), host.sidebarEntry(call, id) != nil else {
             return call.reply(.bool(false))
         }
-        let engine = self.engine
+        let engine = self.engine, clock = { [weak context = hooks.context] in context?.timeDifference ?? 0 }
         let signal = combineLatest(engine.peers.currentChatListFilters() |> take(1), hooks.visibility |> take(1))
         |> mapToSignal { filters, visibility -> Signal<Bool, NoError> in
             guard let data = filters.first(where: { $0.folderId == id })?.folderData else { return .single(false) }
-            return engine.data.get(EngineDataList(data.includePeers.peers.filter(visibility.allowsActivity).map(TelegramEngine.EngineData.Item.Peer.NotificationSettings.init(id:))))
-            |> map { list in !list.contains { if case .default = $0.muteState { true } else if case .unmuted = $0.muteState { true } else { false } } }
+            return PeerMuteRules.allMuted(engine.account.postbox, peerIds: data.includePeers.peers.filter(visibility.allowsActivity), serverNow: PeerMuteRules.serverNow(timeDifference: clock()))
         }
         let disposable = (signal |> take(1) |> deliverOnMainQueue).start(next: { call.reply(.bool($0)) })
         call.onCancel { disposable.dispose() }

@@ -17,8 +17,14 @@ public struct DocumentWallpaperInput: Codable {
         density = Double(scale)
     }
 
+    public static let maximumDataBytes = 8 * 1024 * 1024
+
     public var isValid: Bool {
-        !data.isEmpty && data.count <= 8 * 1024 * 1024 && scale.isFinite && scale >= 1 && scale <= 3 && size.width.isFinite && size.height.isFinite && size.width >= 1 && size.height >= 1 && size.width * scale <= 4096 && size.height * scale <= 4096 && (pattern?.isValid ?? true)
+        !data.isEmpty && data.count <= Self.maximumDataBytes && scale.isFinite && scale >= 1 && scale <= 3 && size.width.isFinite && size.height.isFinite && size.width >= 1 && size.height >= 1 && size.width * scale <= 4096 && size.height * scale <= 4096 && (pattern?.isValid ?? true)
+    }
+
+    public func decompressedData(using inflate: (Data, Int) -> Data?) -> Data? {
+        data.starts(with: [0x1f, 0x8b]) ? inflate(data, Self.maximumDataBytes) : data
     }
 }
 
@@ -43,7 +49,15 @@ public struct DocumentWallpaperMetadata: Codable {
         }
     }
 
+    public static let maximumJSONBytes = 2 * 1024 * 1024
+
     public func jsonData() -> Data? { isValid ? try? JSONEncoder().encode(self) : nil }
+
+    public static func decode(jsonObject value: Any) -> Self? {
+        guard JSONSerialization.isValidJSONObject(value), let bytes = try? JSONSerialization.data(withJSONObject: value),
+              bytes.count <= maximumJSONBytes, let decoded = try? JSONDecoder().decode(Self.self, from: bytes), decoded.isValid else { return nil }
+        return decoded
+    }
 }
 
 public struct DocumentWallpaperResult: Codable {

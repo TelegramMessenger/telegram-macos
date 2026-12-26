@@ -62,6 +62,20 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
         _ = groupCall.swap(call)
     }
 
+    public func showRunning(in context: any AppAccountContext) {
+        for call in [getCrossAccountCallSession(), getCrossAccountGroupCall()] as [Any?] { if let call { showNavigationCall(call, in: context) } }
+        getCrossInlinePlayer()?.show(in: context.bindings.rootNavigation())
+    }
+
+    public func accountClosed(_ id: AccountRecordId) {
+        if let call = getCrossAccountCallSession(), call.account.id == id {
+            call.setToRemovableState()
+            call.hangUpCurrentCall()
+        }
+        if getCrossAccountGroupCall()?.call.account.id == id { _ = endGroupCall(terminate: false).start() }
+        if getAudioPlayer()?.account.id == id { endInlinePlayer(animated: false) }
+    }
+
     public func updateCurrentGroupCallValue(_ value: GroupCallContext?) { groupCalls.set(.single(groupCall.modify { _ in value })) }
 
     public func endCurrentCall() -> Signal<Bool, NoError> {
@@ -91,7 +105,7 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     }
 }
 
-public func showNavigationCall(_ call: Any, in context: any AppAccountContext) {
+private func showNavigationCall(_ call: Any, in context: any AppAccountContext) {
     let binding: CallNavigationLoomContent.Binding
     if let group = call as? GroupCallContext {
         binding = .init(facts: group.call.barFacts, audioLevel: group.call.barLevel(isVisible: group.window.window.unoccluded), canBeRemoved: group.call.canBeRemoved, isFlat: group.call.sharedContext.isLite(.blur),

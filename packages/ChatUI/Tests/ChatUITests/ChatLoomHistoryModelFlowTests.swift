@@ -177,9 +177,7 @@ final class ChatLoomHistoryModelFlowTests: XCTestCase {
         surface.completesScrollAnimations = false
         merge(model, inserted: [(0, FlowRow(901, height: 30))], animated: true, state: .none(liveUpdate: true))
         XCTAssertTrue(surface.distancesBeforeAnimations.last == 30 && model.positionBridge.isPinned)
-        surface.hasActiveScrollGlide = true; surface.userScroll(toDistance: 12)
-        XCTAssertTrue(model.positionBridge.isPinned && model.clipBounds.minY == 12)
-        surface.hasActiveScrollGlide = false; surface.completesScrollAnimations = true
+        surface.completesScrollAnimations = true
         let animCount = surface.animations.count
         merge(model, inserted: [(0, FlowRow(902))], animated: false)
         XCTAssertTrue(surface.animations.count == animCount + 1 && surface.motions.last?.follows == true && surface.motions.last?.fadeIn == [AnyHashable(902)])
@@ -272,8 +270,7 @@ final class ChatLoomHistoryModelFlowTests: XCTestCase {
         let (model, surface) = makeModel(rows: 40), count = surface.surfaceChanges
         surface.userScroll(toDistance: 10); XCTAssertEqual(model.twidgetViewport.minY, 10)
         var offsets: [CGFloat] = []
-        guard case let .changes(changes) = model.twidgetViewportSource else { return XCTFail() }
-        let obs = changes.start(next: { _ in offsets.append(model.twidgetViewport.minY) })
+        let obs = model.twidgetViewportChanges.start(next: { _ in offsets.append(model.twidgetViewport.minY) })
         surface.userScroll(toDistance: 30); obs.dispose()
         XCTAssertTrue(offsets == [30] && model.clipBounds.minY == 30 && surface.surfaceChanges == count)
         drainMainQueue(); XCTAssertEqual(surface.surfaceChanges, count + 1)

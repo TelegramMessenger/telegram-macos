@@ -1,0 +1,85 @@
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+NAME, UNFINISHED = "stamp", "unfinished"
+LEFT_OUT = (":(exclude,glob)**/*.md", ":(exclude,glob)**/test_*.py", ":(exclude,glob)**/__pycache__/**")
+
+
+def git(folder, *arguments, text=None):
+    return subprocess.run(["git", "-C", str(folder), *arguments], input=text, check=True, stdout=subprocess.PIPE).stdout
+
+
+def contents(path):
+    path = Path(path)
+    folder, chosen = (path, ".") if path.is_dir() else (path.parent, f":(literal){path.name}")
+    entries = [entry.split(b"\t", 1) for entry in git(folder, "ls-files", "-s", "-z", "--", chosen, *LEFT_OUT).split(b"\0") if entry]
+    found = {os.fsdecode(name): kind.split()[1].decode() for kind, name in entries}
+    nested = {os.fsdecode(name) for kind, name in entries if kind.startswith(b"160000")}
+    changed = {os.fsdecode(name) for name in git(folder, "ls-files", "-m", "-o", "--exclude-standard", "-z", "--", chosen, *LEFT_OUT).split(b"\0") if name}
+    for name in nested | changed:
+        place = folder / name
+        if place.is_dir() and not place.is_symlink():
+            if (place / ".git").exists():
+                found[name] = contents(place)
+        elif not place.is_file():
+            found.pop(name, None)
+    written = sorted(name for name in changed if (folder / name).is_file())
+    if written:
+        top, inside = git(folder, "rev-parse", "--show-toplevel", "--show-prefix").splitlines()
+        hashes = git(os.fsdecode(top), "hash-object", "--stdin-paths", text=b"".join(inside + os.fsencode(name) + b"\n" for name in written))
+        found |= dict(zip(written, hashes.decode().split()))
+    return found
+
+
+def digest(paths, *options):
+    try:
+        with ThreadPoolExecutor() as pool:
+            found = [[Path(path).name, files] for path, files in zip(paths, pool.map(contents, paths)) if files]
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+    return hashlib.sha256(json.dumps([options, found], sort_keys=True).encode()).hexdigest()
+
+
+def saved(folder):
+    file = folder / NAME
+    return file.read_text().split() if file.is_file() else []
+
+
+def is_current(folder, ready, *digests):
+    if not ready.is_file():
+        return False
+    if not saved(folder) or not all(digests):
+        print(f"{folder} stays as it is: {'git cannot read its sources' if saved(folder) else 'nothing says what it was built from'}. Remove the folder to build it again", flush=True)
+        return True
+    return saved(folder) == list(digests)
+
+
+def only_last_changed(folder, work, *digests):
+    return work.is_dir() and all(digests) and len(digests) > 1 and saved(folder)[:-1] == list(digests[:-1])
+
+
+def clear(folder):
+    if not folder.exists():
+        return
+    if not any((folder / name).is_file() for name in (NAME, UNFINISHED)):
+        sys.exit(f"{folder} is there already: remove it or choose another folder")
+    print(f"{folder} is built again", flush=True)
+    shutil.rmtree(folder)
+
+
+def begin(folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / NAME).unlink(missing_ok=True)
+    (folder / UNFINISHED).touch()
+
+
+def finish(folder, *digests):
+    if all(digests):
+        (folder / NAME).write_text("\n".join(digests) + "\n")
+    (folder / UNFINISHED).unlink(missing_ok=True)

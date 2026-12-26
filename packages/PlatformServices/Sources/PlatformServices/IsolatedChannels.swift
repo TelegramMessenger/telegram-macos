@@ -195,7 +195,7 @@ struct IsolatedChannelEnvelope: Equatable {
     static func decode(_ data: Data) -> IsolatedChannelEnvelope? {
         IsolatedReader.read(data) { reader in
             let epoch = try reader.integer(UInt64.self), channel = try reader.integer(UInt64.self)
-            guard let event = Event(rawValue: try reader.integer()) else { throw IsolatedFailureCode.malformedInput }
+            let event: Event = try reader.raw()
             let envelope = IsolatedChannelEnvelope(epoch: epoch, channel: channel, event: event, kind: try reader.integer(), call: try reader.integer(),
                                                    body: try reader.bytes(maximum: IsolatedFrame.maximumPayloadBytes))
             try reader.check(epoch != 0 && channel != 0 && (envelope.call != 0) == (event == .call || event == .reply))
@@ -266,7 +266,7 @@ final class IsolatedChannelTable {
         let isClosing = envelope.event == .close
         if isClosing { channel.end() }
         guard isClosing || !channel.receive(envelope, attachments) else { return }
-        DispatchQueue.global(qos: .userInitiated).async { [self] in isClosing ? remove(channel) : channel.close() }
+        DispatchQueue(label: "org.telegram.IsolatedChannelTable.upkeep", qos: .userInitiated).async { [self] in isClosing ? remove(channel) : channel.close() }
     }
 }
 

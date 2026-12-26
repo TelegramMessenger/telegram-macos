@@ -67,6 +67,17 @@ The target `probe` in [CMakeLists.txt](CMakeLists.txt) shows what a program need
 
 The same inputs give the same files, so `<folder>/<arch>` can be kept, moved and used again for the same submodule commits, everything in `core-xprojects`, `packages/TelegramCallsCore/Sources/CCallEngine`, `packages/CallsMediaIsolation/Sources/CCallParts` and Ubuntu packages. Of the caller's environment only `HOME`, `PATH` and `TMPDIR` reach the build, the date is fixed, and paths of the machine are mapped or stripped.
 
+## Built once
+
+Run the scripts as often as you like: a library is only built again when something it is made from changed. Each finished folder has a file `stamp` with a digest of the sources (also of changes that aren't committed), the scripts, the patches, the options and the architecture. [`stamp.py`](../stamp.py) compares it in under a second.
+
+- After a change the folder is removed and built again. When only `packages/TelegramCallsCore/Sources/CCallEngine` or `packages/CallsMediaIsolation/Sources/CCallParts` changed, just those are compiled and linked.
+- A build that stops leaves no `stamp` and starts anew the next time.
+- A folder without a `stamp`, from before there were stamps, stays and the script says so. Remove it to build it again.
+- Compilers and system packages aren't part of the digest, nor is `--msvc-version`. Remove the folder after changing them.
+
+`packages/TelegramHost/build.py` does the same for the Rust libraries `loom-media`, `speech-native`, `tinyasr` and `tlottie`.
+
 ## Windows
 
 You need:
@@ -141,7 +152,7 @@ python3 -B core-xprojects/calls/opus.py <folder>
 LOOM_PORTABLE=1 VOICE_OPUS_LIBRARY=<folder> swift test --package-path packages/MediaRecorder
 ```
 
-`<folder>` is an absolute path. `<folder>/<arch>` of `calls.py` works too. With it the package has the product `OpusPackets`, whose `LibOpus` is the codec for `OggOpusVoiceCodec`. Without it the package builds as before. It is for the recordings the app makes itself: voice messages from other people are read by the sandboxed player.
+`<folder>` is an absolute path. `<folder>/<arch>` of `calls.py` works too. With it the package has the product `OpusPackets`, whose `LibOpus` is the codec for `OggOpusVoiceCodec`. With `TELEGRAM_ENGINE` as well, `MediaRecorder` on Linux and Windows records voice messages with it. Without it the package builds as before, and a recording says that it failed. It is for the recordings the app makes itself: voice messages from other people are read by the sandboxed player.
 
 ## Build time
 

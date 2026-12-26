@@ -14,10 +14,13 @@ import ui
 import peers
 import chats
 import navigate
+import nameMark from "telegram:peerStatus"
+import names from "telegram:names"
+import usernames from "telegram:usernames"
 
 state mode = "quick"
 state query = ""
-state list = ["ready": false, "recent": [], "peers": [], "me": nil, "accountsLimit": 0, "premiumBlocked": false] from peers.discovery(query, mode == "accounts")
+state list = ["ready": false, "query": "", "complete": false, "recent": [], "peers": [], "me": nil, "accountsLimit": 0, "premiumBlocked": false] from peers.discovery(usernames.searched(query), mode == "accounts")
 state forum = ""
 state forumGeneration = 0
 state topicReply = nil from chats.topics(["peer": forum, "generation": forumGeneration])
@@ -34,18 +37,18 @@ func distinctPeers(peers) {
     let places = groupBy(range(count(peers)), i => peers[i].peerId ?? "nil")
     return filter(peers, (p, i) => places[p.peerId ?? "nil"][0] == i)
 }
-func accountPeers() = sortBy(filter(list.peers, p => query == "" || contains(lower(p.title), lower(query))), p => p.primary ? 0 : 1)
+func accountPeers() = sortBy(names.matching(list.peers, "title", query), p => p.primary ? 0 : 1)
 func searchPeers() = savedMatch(query) && list.me != nil ? [list.me] + list.peers : list.peers
+func answered() = list.complete && list.query == usernames.searched(query)
 func listedPeers() = mode == "accounts" ? accountPeers() : searchPeers()
 func accountsRoom() = list.premiumBlocked ? list.accountsLimit : list.accountsLimit + 1
-func hasMark(p) = p.isVerified || p.isScam || p.isFake || p.premium || p.hasEmojiStatus
 func peerItem(p, separator) {
     let saved = mode == "quick" && p.isSelf
+    let mark = saved ? [:] : nameMark.row(p, p.peerId)
     return [...p, "kind": "peer", "separator": separator, "saved": saved, "avatar": saved ? p.savedAvatar : p.avatar,
-        "mark": !saved && hasMark(p) ? "peerStatus:\(p.peerId)" : "",
-        "markWidth": 16 + (p.isScam || p.isFake ? 20 : 0) + (p.isVerified && p.hasEmojiStatus ? 18 : 0),
-        "leftMark": !saved && p.hasVerificationIcon ? "peerStatus:\(p.peerId):left" : ""]
+        "mark": mark.status ?? "", "markWidth": mark.statusWidth ?? 16, "leftMark": mark.leftMark ?? ""]
 }
+func itemLabel(item) = item.saved ? l10n("Peer.SavedMessages") : nameMark.spokenName(item.title, item)
 func listItems() {
     let recent = distinctPeers(list.recent)
     let lastRecent = count(list.recent) > 0 ? last(list.recent).peerId : ""
@@ -57,7 +60,7 @@ func listItems() {
 }
 func inForum() = forum != "" && topics != nil && topics.ready && topics.peer == forum && topics.generation == forumGeneration
 func newestTopics() = reverse(topics.items)
-func visibleTopics() = query == "" ? newestTopics() : filter(newestTopics(), t => contains(lower(t.title), lower(query)))
+func visibleTopics() = names.matching(newestTopics(), "title", query)
 func rows() = inForum() ? visibleTopics() : filter(peerItems(), item => selectable(item))
 func current() = inForum() ? topicHighlighted : highlighted
 func firstId(items) = count(items) > 0 ? items[0].id : ""
@@ -118,24 +121,19 @@ on move(delta) {
     }
 }
 
+func setHighlighted(id) {
+    if inForum() { topicHighlighted = id }
+    else { highlighted = id }
+}
+
 on highlight(id, edge) {
-    if inForum() {
-        topicHighlighted = id
-    } else {
-        highlighted = id
-    }
-    if edge != "" {
-        ui.revealMinimal(rowId(id), edge)
-    }
+    setHighlighted(id)
+    if edge != "" { ui.revealMinimal(rowId(id), edge) }
 }
 
 on pick(id, pane) {
     if pane == (inForum() ? "topics" : "peers") {
-        if inForum() {
-            topicHighlighted = id
-        } else {
-            highlighted = id
-        }
+        setHighlighted(id)
         emit("activate", id)
     } else if pane == "topics" {
         emit("activate", current())
@@ -194,23 +192,21 @@ on leaveForum() {
     }
 }
 
+component PeerMarkSlot(mark, width, selected) {
+    ZStack {
+        if slide != "in" { Media(selected ? "\(mark):selected" : mark).fillWidth().fillHeight() }
+    }.frame(width: width, height: 16)
+}
+
 component PeerItem(item, selected) {
     let title = item.saved ? l10n("Peer.SavedMessages") : item.title
     QuickSwitcherRow(selected: selected, alignment: "bottom") {
         HStack(spacing: 0) {
             Avatar(image: item.avatar, size: 30)
             HStack(spacing: 0, alignment: .top) {
-                if item.leftMark != "" {
-                    ZStack {
-                        if slide != "in" { Media(selected ? "\(item.leftMark):selected" : item.leftMark).fillWidth().fillHeight() }
-                    }.frame(width: 16, height: 16).margin(top: 1, trailing: 2)
-                }
+                if item.leftMark != "" { PeerMarkSlot(mark: item.leftMark, width: 16, selected: selected).margin(top: 1, trailing: 2) }
                 Label(text: title, role: .headline, tone: selected ? "onAccent" : (item.secret ? "accent" : "primary")).lineLimit(1)
-                if item.mark != "" {
-                    ZStack {
-                        if slide != "in" { Media(selected ? "\(item.mark):selected" : item.mark).fillWidth().fillHeight() }
-                    }.frame(width: item.markWidth, height: 16).margin(leading: 2, top: 1)
-                }
+                if item.mark != "" { PeerMarkSlot(mark: item.mark, width: item.markWidth, selected: selected).margin(leading: 2, top: 1) }
             }.padding(leading: 10)
             Spacer()
             if forum == item.id && !inForum() { RowSpinner(color: selected ? "accentText" : "grayIcon") }
@@ -220,7 +216,7 @@ component PeerItem(item, selected) {
         }
     }.frame(height: 40).fillWidth()
         .id("row_\(item.id)")
-        .busy(forum == item.id && !inForum()).accessibility(title, role: "button")
+        .busy(forum == item.id && !inForum()).accessibility(itemLabel(item), role: "button")
         .onTap { emit("pick", item.id, "peers") }
 }
 
@@ -275,10 +271,10 @@ Surface(role: .card) {
                             } else if item.kind == "addAccount" {
                                 AddAccountItem(item: item, selected: item.id == highlighted)
                             } else if item.kind == "empty" {
-                                VStack(spacing: 0) {
-                                    Spacer()
-                                    Icon(name: "icon.emptySearch")
-                                    Spacer()
+                                ZStack {
+                                    if query == "" { EmptyState() }
+                                    else if answered() { SearchEmpty(query: query) }
+                                    else { LoadingState() }
                                 }.frame(height: 260).fillWidth().id("row_empty")
                             }
                         }
@@ -293,6 +289,9 @@ Surface(role: .card) {
                         List(spacing: 0) {
                             for topic in topicItems key topic.id {
                                 TopicItem(topic: topic, selected: topic.id == topicHighlighted)
+                            }
+                            if inForum() && trim(query) != "" && count(topicItems) == 0 {
+                                ZStack { SearchEmpty(query: query) }.frame(height: 260).fillWidth().id("topics_empty")
                             }
                         }.fillWidth()
                     }.fillWidth().fillHeight().id("topics")

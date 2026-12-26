@@ -317,11 +317,11 @@ enum LoomNotificationRecords {
     private static let exceptionShape = LoomShape.of(sorted: ["kind", "mute", "sound", "storyHideSender", "storyMute", "storySound"])
     static let reactionSources: [String: PeerReactionNotificationSettings.Sources] = ["everyone": .everyone, "contacts": .contacts, "nobody": .nobody]
     static func name(_ source: PeerReactionNotificationSettings.Sources) -> String { reactionSources.first { $0.value == source }?.key ?? "" }
-    static func mute(_ state: PeerMuteState) -> (name: String, until: Int32?) {
-        switch state {
-        case .default: return ("default", nil)
-        case .unmuted: return ("unmuted", nil)
-        case let .muted(until): return ("muted", until)
+    static func mute(_ state: PeerMuteState, serverNow: Int32 = PeerMuteRules.serverNow()) -> (name: String, until: Int32?) {
+        switch PeerMuteRules.state(state) {
+        case .followDefault: return ("default", nil)
+        case .on: return ("unmuted", nil)
+        case let .mutedUntil(until): return until > serverNow ? ("muted", until) : ("unmuted", nil)
         }
     }
     static func name(_ mute: PeerStoryNotificationSettings.Mute) -> String {
@@ -540,10 +540,10 @@ extension LoomAppDataNotifications {
         let peers = engine.peers
         switch requestAction.fields {
         case .muteException(_, let seconds):
-            _ = peers.updatePeerMuteSetting(peerId: id, threadId: nil, muteInterval: Int32(clamping: seconds)).start()
+            _ = peers.updatePeerMuteSetting(peerId: id, threadId: nil, muteInterval: PeerMuteRules.Change(seconds: seconds).muteInterval).start()
         case .muteExceptionUntil(_, let timestamp):
-            let interval = Int32(clamping: timestamp - Int(Date().timeIntervalSince1970))
-            if interval > 0 { _ = peers.updatePeerMuteSetting(peerId: id, threadId: nil, muteInterval: interval).start() }
+            let change = PeerMuteRules.Change.until(Date(timeIntervalSince1970: TimeInterval(timestamp)))
+            if change != .unmute { _ = peers.updatePeerMuteSetting(peerId: id, threadId: nil, muteInterval: change.muteInterval).start() }
         case .setExceptionStories(_, let inputMuted):
             sharedScreens?.exceptions.add(id)
             _ = peers.updatePeerStoriesMutedSetting(peerId: id, mute: inputMuted ? .muted : .unmuted).start()
@@ -564,7 +564,7 @@ extension LoomAppDataNotifications {
             if !previews.isEmpty { _ = peers.updatePeerStoriesHideSenderSetting(peerId: id, hideSender: previews == "on" ? .show : .hide).start() }
             if let tone { _ = peers.updatePeerStorySoundInteractive(peerId: id, sound: tone).start() }
         } else {
-            if !mute.isEmpty { _ = peers.updatePeerMuteSetting(peerId: id, threadId: nil, muteInterval: mute == "on" ? 0 : Int32.max).start() }
+            if !mute.isEmpty { _ = peers.updatePeerMuteSetting(peerId: id, threadId: nil, muteInterval: (mute == "on" ? PeerMuteRules.Change.unmute : .forever).muteInterval).start() }
             if !previews.isEmpty { _ = peers.updatePeerDisplayPreviewsSetting(peerId: id, threadId: nil, displayPreviews: previews == "on" ? .show : .hide).start() }
             if let tone { _ = peers.updatePeerNotificationSoundInteractive(peerId: id, threadId: nil, sound: tone).start() }
         }

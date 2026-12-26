@@ -1,7 +1,12 @@
+import BoundedInflate
 import Foundation
 import ImageDecodeValidation
 
 public struct PhotoshopPicture: RowPicture {
+    private enum Packing: Int {
+        case raw = 0, packBits, zip, zipPrediction
+    }
+
     private enum Mode: Int {
         case bitmap = 0
         case gray = 1
@@ -30,7 +35,8 @@ public struct PhotoshopPicture: RowPicture {
     private let mode: Mode
     private let depth: Int
     private let palette: Range<Int>
-    private let isPacked: Bool
+    private let channels: Int
+    private let packing: Packing
     private let start: Int
     private var profile: Range<Int>?
 
@@ -43,10 +49,16 @@ public struct PhotoshopPicture: RowPicture {
               let depth = file.integer(22, 2), let mode = file.integer(24, 2).flatMap(Mode.init), channels >= mode.channels, mode.depths.contains(depth),
               let palette = file.section(26), mode != .indexed || palette.count == 768,
               let resources = file.section(palette.upperBound), let layers = file.section(resources.upperBound),
-              let packing = file.integer(layers.upperBound, 2), packing < 2 else { return nil }
+              let packing = file.integer(layers.upperBound, 2).flatMap(Packing.init) else { return nil }
         (self.bytes, self.width, self.height, self.mode, self.depth, self.palette) = (bytes, width, height, mode, depth, palette)
-        (isPacked, start) = (packing == 1, layers.upperBound + 2)
-        guard isPacked ? start + channels * height * 2 <= bytes.count : start + channels * height * rowBytes <= bytes.count else { return nil }
+        (self.channels, self.packing, start) = (channels, packing, layers.upperBound + 2)
+        switch packing {
+        case .raw: guard bytes.count - start >= compositeBytes else { return nil }
+        case .packBits: guard bytes.count - start >= channels * height * 2 else { return nil }
+        case .zip, .zipPrediction:
+            guard packing != .zipPrediction || depth != 1, file.hasZlibHeader(at: start),
+                  inflateBytes <= TIFFPicture.maximumRawBytes else { return nil }
+        }
         var isTransparent = layers.count > 5 && bytes[layers.lowerBound + 4] >= 0x80
         var place = resources.lowerBound
         while let resource = file.resource(at: place, before: resources.upperBound) {
@@ -65,24 +77,52 @@ public struct PhotoshopPicture: RowPicture {
     }
 
     private var rowBytes: Int { (width * depth + 7) / 8 }
+    private var compositeBytes: Int { channels * height * rowBytes }
+    private var inflateBytes: Int { 3 * compositeBytes + 2 * TIFFCompression.spareBytes }
     private var samples: Int { mode.channels + (hasAlphaPlane ? 1 : 0) }
 
-    public var bufferBytes: Int { width * Self.mostRowPixels + (isPacked ? samples * height * 8 : 0) + (profile.map { $0.count + Self.profileBytes } ?? 0) }
+    public var bufferBytes: Int {
+        let base = width * Self.mostRowPixels + (profile.map { $0.count + Self.profileBytes } ?? 0)
+        switch packing {
+        case .raw: return base
+        case .packBits: return base + samples * height * 8
+        case .zip, .zipPrediction: return base + inflateBytes
+        }
+    }
 
     public func premultipliedBGRA(width targetWidth: Int, height targetHeight: Int, isTurned: Bool, isCancelled: () -> Bool) -> [UInt8]? {
-        guard (1 ... width).contains(targetWidth), (1 ... height).contains(targetHeight) else { return nil }
-        let painter = painter(), places = isPacked ? packedRows() : []
+        guard (1 ... width).contains(targetWidth), (1 ... height).contains(targetHeight), !isCancelled() else { return nil }
+        let source: [UInt8], offset: Int
+        switch packing {
+        case .raw, .packBits:
+            source = bytes
+            offset = start
+        case .zip, .zipPrediction:
+            guard let decoded = BoundedInflate.decompress(bytes, in: start ..< bytes.count, format: .zlib, maximumOutputSize: compositeBytes),
+                  decoded.count == compositeBytes, !isCancelled() else { return nil }
+            source = decoded
+            offset = 0
+        }
+        let painter = painter(), places = packing == .packBits ? packedRows() : []
+        var line = [UInt8](repeating: 0, count: packing == .zipPrediction ? rowBytes : 0)
+        var scratch = [UInt8](repeating: 0, count: depth == 32 ? line.count : 0)
         var scaler = TIFFScaler(from: (width, height), to: (targetWidth, targetHeight))
         var values = [UInt16](repeating: 0, count: width * samples), row = [UInt8](repeating: 0, count: width * 4)
         for y in 0 ..< height {
             if y & 63 == 0, isCancelled() { return nil }
             for channel in 0 ..< samples {
                 let index = channel * height + y
-                if isPacked {
+                switch packing {
+                case .packBits:
                     let line = TIFFCompression.packBits.expanded(bytes, in: places[index] ..< places[index + 1], size: rowBytes, isCancelled: { false })
                     unpack(line + [UInt8](repeating: 0, count: rowBytes - line.count), from: 0, channel: channel, into: &values)
-                } else {
-                    unpack(bytes, from: start + index * rowBytes, channel: channel, into: &values)
+                case .zipPrediction:
+                    let from = index * rowBytes
+                    line.replaceSubrange(0 ..< rowBytes, with: source[from ..< from + rowBytes])
+                    TIFFPicture.undoPrediction(&line, scratch: &scratch, bits: depth, step: 1, floatingPoint: depth == 32, littleEndian: false)
+                    unpack(line, from: 0, channel: channel, into: &values)
+                case .raw, .zip:
+                    unpack(source, from: offset + index * rowBytes, channel: channel, into: &values)
                 }
             }
             painter.paint(values, count: width, into: &row, at: 0)
@@ -98,7 +138,7 @@ public struct PhotoshopPicture: RowPicture {
     }
 
     private func packedRows() -> [Int] {
-        let counts = Reader(bytes: bytes), channels = counts.integer(12, 2) ?? 0
+        let counts = Reader(bytes: bytes)
         var place = start + channels * height * 2, places: [Int] = []
         places.reserveCapacity(samples * height + 1)
         for index in 0 ... samples * height {
@@ -148,6 +188,11 @@ public struct PhotoshopPicture: RowPicture {
         func integer(_ offset: Int, _ size: Int) -> Int? {
             guard offset <= bytes.count - size else { return nil }
             return (0 ..< size).reduce(0) { $0 << 8 | Int(bytes[offset + $1]) }
+        }
+
+        func hasZlibHeader(at offset: Int) -> Bool {
+            guard bytes.count - offset >= 8, let header = integer(offset, 2) else { return false }
+            return header >> 12 <= 7 && (header >> 8) & 15 == 8 && header & 32 == 0 && header % 31 == 0
         }
 
         func section(_ offset: Int) -> Range<Int>? {

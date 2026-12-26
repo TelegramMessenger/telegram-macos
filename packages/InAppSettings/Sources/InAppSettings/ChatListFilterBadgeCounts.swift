@@ -66,7 +66,8 @@ public func chatListFilterBadgeCounts(engine: TelegramEngine, filters: [ChatList
                     } else {
                         let topics = transaction.getMessageHistoryThreadIndex(peerId: id, limit: 20)
                         for topic in topics where topic.info.summary.totalUnreadCount > 0 {
-                            badges[id] = badges[id] == true || topic.info.summary.mutedUntil == nil
+                            let ownMute = topic.info.summary.mutedUntil.map { PeerMuteRules.State.mutedUntil($0) } ?? .followDefault
+                            badges[id] = badges[id] == true || !PeerMuteRules.isMuted(ownMute, inherited: false, serverNow: PeerMuteRules.serverNow())
                         }
                     }
                 }
@@ -108,7 +109,7 @@ public func chatListFilterBadgeCounts(engine: TelegramEngine, filters: [ChatList
                 let tag = postbox.seedConfiguration.peerSummaryCounterTags(peer, settingsView.isContact)
                 let isMutedByDefault = !globalNotificationSettingsAccessor.defaultIncludePeer(peer)
                 let notificationSettings = settingsView.notificationSettings as? TelegramPeerNotificationSettings
-                let isMuted = notificationSettings?.isRemovedFromTotalUnreadCount(default: isMutedByDefault) ?? isMutedByDefault
+                let isMuted = PeerMuteRules.isMuted(notificationSettings, byDefault: isMutedByDefault, serverNow: PeerMuteRules.serverNow())
                 unreadChats[peerId] = ChatListFilterBadgeChat(tag: tag, groupId: groupId, isMuted: isMuted, isUnreadInGroupTotals: badges[peerId] ?? true)
             }
 

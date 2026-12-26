@@ -4,6 +4,10 @@ public enum SHA512Digest {
         0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1,
         0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179,
     ]
+    private static let shortState: [UInt64] = [
+        0xcbbb9d5dc1059ed8, 0x629a292a367cd507, 0x9159015a3070dd17, 0x152fecd8f70e5939,
+        0x67332667ffc00b31, 0x8eb44a8768581511, 0xdb0c2e0d64f98fa7, 0x47b5481dbefa4fa4,
+    ]
     private static let roundConstants: [UInt64] = [
         0x428a2f98d728ae22, 0x7137449123ef65cd, 0xb5c0fbcfec4d3b2f, 0xe9b5dba58189dbbc,
         0x3956c25bf348b538, 0x59f111f1b605d019, 0x923f82a4af194f9b, 0xab1c5ed5da6d8118,
@@ -28,15 +32,42 @@ public enum SHA512Digest {
     ]
 
     public static func hash(_ message: [UInt8]) -> [UInt8] {
-        let whole = message.count / blockBytes * blockBytes, rest = message.count - whole
-        var tail = [UInt8](repeating: 0, count: rest < blockBytes - 16 ? blockBytes : blockBytes * 2)
-        for index in 0..<rest { tail[index] = message[whole + index] }
-        tail[rest] = 0x80
-        for index in 0..<8 { tail[tail.count - 1 - index] = UInt8(truncatingIfNeeded: (UInt64(message.count) &* 8) >> UInt64(index * 8)) }
-        var state = initialState
-        compress(message, blocks: whole / blockBytes, into: &state)
-        compress(tail, blocks: tail.count / blockBytes, into: &state)
-        return state.flatMap { word in (0..<8).map { UInt8(truncatingIfNeeded: word >> (56 - $0 * 8)) } }
+        var stream = Stream()
+        stream.update(message)
+        return stream.finalize()
+    }
+
+    public static func hash384(_ message: [UInt8]) -> [UInt8] {
+        var stream = Stream(shortState)
+        stream.update(message)
+        return Array(stream.finalize().prefix(48))
+    }
+
+    public struct Stream {
+        private var state: [UInt64]
+        private var pending: [UInt8] = []
+        private var length: UInt64 = 0
+
+        public init() { self.init(SHA512Digest.initialState) }
+
+        fileprivate init(_ state: [UInt64]) { self.state = state }
+
+        public mutating func update(_ bytes: [UInt8]) {
+            length &+= UInt64(bytes.count)
+            let joined = pending.isEmpty ? bytes : pending + bytes
+            let whole = joined.count / blockBytes
+            compress(joined, blocks: whole, into: &state)
+            pending = Array(joined[(whole * blockBytes)...])
+        }
+
+        public func finalize() -> [UInt8] {
+            var state = state, tail = pending + [0x80]
+            let blocks = pending.count < blockBytes - 16 ? 1 : 2
+            tail += [UInt8](repeating: 0, count: blocks * blockBytes - 8 - tail.count)
+            tail += (0..<8).map { UInt8(truncatingIfNeeded: (length &* 8) >> (56 - $0 * 8)) }
+            compress(tail, blocks: blocks, into: &state)
+            return state.flatMap { word in (0..<8).map { UInt8(truncatingIfNeeded: word >> (56 - $0 * 8)) } }
+        }
     }
 
     @inline(__always)

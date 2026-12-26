@@ -5,6 +5,7 @@ meta ready = "subscription"
 meta width = 340
 meta analytics = "stars.subscription"
 
+import amounts from "telegram:amounts"
 import app
 import dates from "telegram:dates"
 import navigate
@@ -12,6 +13,7 @@ import stars
 import text
 import time
 import ui
+import people from "telegram:people"
 
 state subscriptionId = ""
 state subscription = nil from stars.subscription(subscriptionId)
@@ -21,15 +23,10 @@ state button = ["enabled": false]
 state finished = false
 
 func isBot(s) = s.peer.kind == "bot"
-func peerName(s) = s.peer.deleted ? l10n("Peer.DeletedUser") : s.peer.title
+func peerName(s) = people.readyTitle(s.peer)
 func heroImage(s) = s.photo ?? (s.peer.avatar == "" ? "" : s.peer.avatar + ":letters:20")
 
 func action(s) = s.status == "active" ? (isBot(s) ? "Star.SubScreen.Action.Bot" : (s.refulfil ? "Star.SubScreen.Action.Join" : "Star.SubScreen.Action.Open")) : (s.refulfil ? "Star.SubScreen.Action.Join" : "Star.SubScreen.Action.Renew")
-
-func subscriptionAmount(s) {
-    let amount = s.amountNanos == 0 ? s.amount : (s.amount * 1000000000.0 + s.amountNanos) / 1000000000.0
-    return fixed(amount, amount % 1 == 0 ? 0 : 2)
-}
 
 on change(name) {
     if name == "subscription" && subscription != nil {
@@ -115,7 +112,7 @@ component SubscriptionPrice(amount) {
 }
 
 component SubscriptionHero(s) {
-    let amount = subscriptionAmount(s)
+    let amount = amounts.stars(s.amount, s.amountNanos)
     ZStack(alignment: .topLeading) {
         StarsScene(role: "receipt", id: "hero-scene")
         VStack(spacing: 0, alignment: .center) {

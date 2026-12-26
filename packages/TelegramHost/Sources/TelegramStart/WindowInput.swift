@@ -37,7 +37,7 @@ public final class WindowInput: DesktopInputHost {
         let held = [DesktopKeyModifiers.shift, .control, .alt, .meta].filter { event.modifiers.isSuperset(of: $0.platformFlags) }
         return DesktopInputEvent(typeMask: event.kind.mask, kind: event.kind, timestamp: event.timestamp, hostWindow: event.hostWindow, clickCount: event.clickCount, isARepeat: event.isARepeat, characters: event.characters,
                                  charactersIgnoringModifiers: event.charactersIgnoringModifiers, scrollingDeltaX: event.scrollingDeltaX, scrollingDeltaY: event.scrollingDeltaY, hasPreciseScrollingDeltas: event.hasPreciseScrollingDeltas,
-                                 keyPress: event.keyPress, modifiers: DesktopKeyModifiers(held), location: event.locationInWindow, scrollPhase: event.scrollPhase, momentumScrollPhase: event.momentumScrollPhase, deltaX: event.deltaX, deltaY: event.deltaY)
+                                 keyPress: event.keyPress, modifiers: DesktopKeyModifiers(held), location: event.locationInWindow, scrollPhase: event.scrollPhase, momentumScrollPhase: event.momentumScrollPhase, deltaX: event.deltaX, deltaY: event.deltaY, isFromHardware: event.isFromHardware)
     }
 
     public let keyboardLanguages: [String] = [], keyboardLanguage: String? = nil, idleTime: TimeInterval = 0

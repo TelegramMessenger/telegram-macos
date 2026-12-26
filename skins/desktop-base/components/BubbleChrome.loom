@@ -11,7 +11,7 @@ component BubbleChrome(c, hovered = false, ins = 0, upd = null) {
                 MessageVisibilityBadge(b: c.visibility, motion: upd)
             }
             for a in c.av key "\(a.p):\(a.w)" {
-                BubbleChromeAvatar(a: a, m: upd).transition(upd ? "fade|fade" : "none")
+                ZStack(alignment: .topLeading) { BubbleChromeAvatar(a: a, m: upd) }.transition(upd ? "fade|fade" : "none")
             }
             if c.cmf {
                 CommentsBar(f: c.cmf, m: upd)

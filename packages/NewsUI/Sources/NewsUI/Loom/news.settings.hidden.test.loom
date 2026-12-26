@@ -11,6 +11,17 @@ test "pages hidden channels and unhides one" {
     expect(!element("hidden_10").exists)
 }
 
+test "a search among hidden channels never says that none are hidden" {
+    set(loading: true, items: [], query: "harbour")
+    expect(!element("searchEmpty").exists && !element("hiddenEmpty").exists)
+    set(loading: false)
+    expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\"") && !element("hiddenEmpty").exists)
+    set(failed: true)
+    expect(!element("searchEmpty").exists && element("hiddenEmpty").exists)
+    set(failed: false, query: "  ")
+    expect(!element("searchEmpty").exists && element("hiddenEmpty").text == "You haven't hidden any channels.")
+}
+
 test "unhide errors show generic error unless limit is reported" {
     set(page: ["attempt": 0, "items": [["peerId": 10, "title": "Alpha", "avatar": "peer:10", "status": "1K subscribers"]], "nextOffset": nil, "count": 1, "failed": false])
     handle("change", args: ["page"])

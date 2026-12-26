@@ -1,3 +1,0 @@
-component WalletRecipientText(spans, x, y, w, h, opacity) {
-    Text(spans: spans).frame(width: w, height: h).offset(x: x, y: y).opacity(opacity).accessibility(role: "none")
-}

@@ -1,4 +1,4 @@
-import Foundation
+import Foundation; import PlatformServices
 import InputDataUI
 import LoomUI
 import LoomCore
@@ -17,7 +17,7 @@ public struct MainTabOrder {
     public private(set) var tabs: [MainTab]
     private let defaults: UserDefaults
 
-    public init(defaults: UserDefaults = .standard) {
+    public init(defaults: UserDefaults = .settings) {
         self.defaults = defaults
         self.tabs = MainTabOrder.merge(saved: defaults.stringArray(forKey: MainTabOrder.defaultsKey) ?? [])
     }

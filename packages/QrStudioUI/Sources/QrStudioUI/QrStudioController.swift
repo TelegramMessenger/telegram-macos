@@ -18,10 +18,6 @@ import TelegramEngineBackend
 import UniqueGiftBackground
 import FeatureNavigation
 
-public extension AppAction where Input == (String, String, PlatformWindow), Output == Void {
-    static var qrStudioShareImage: Self { .init("qrStudio.shareImage") }
-}
-
 public func showQrStudio(context: any AccountContextProtocol, peerId: PeerId, morphSource: (() -> LoomHost?)? = nil, analyticsContext: AnalyticsContext? = nil) {
     let window = context.hostWindow
     guard !QrCard.isPresented(in: window) else { return }
@@ -370,7 +366,7 @@ public enum QrCard {
 
         private static func emojiPresentation(isDark: Bool) -> TelegramPresentationTheme {
             if theme.colors.isDark == isDark { return theme }
-            return isDark ? TelegramThemeHooks.shared.darkAppearance() : theme.withUpdatedColors(dayClassicPalette)
+            return isDark ? darkAppearance : theme.withUpdatedColors(dayClassicPalette)
         }
 
         private func emojiPickerControl(isDark: Bool) -> LoomNativeControl? {
@@ -606,11 +602,11 @@ public enum QrCard {
             let canvas = QrStudioExportCanvas.screen(size: self.modalSize, scale: max(1.0, targetWindow.backingScaleFactor))
             self.exportImage(canvas: canvas, window: targetWindow) { [weak targetWindow] session, image in
                 guard let targetWindow else { return }
-                guard let url = qrStudioWriteTemporaryImage(image, name: "qr-code-\(UInt32.random(in: 0 ... UInt32.max)).jpg") else {
+                guard let picture = qrStudioJPEG(image) else {
                     session.showToast("somethingWentWrong")
                     return
                 }
-                AppActions.perform(.qrStudioShareImage, session.context, (url.path, link, targetWindow))
+                ShareImage.present(picture, link: link, context: session.context, window: targetWindow)
             }
         }
 

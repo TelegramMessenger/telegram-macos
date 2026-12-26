@@ -64,6 +64,7 @@
     }
   },
   "scenarios": {
+    "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
     "loading": {
       "state": {
         "data": {

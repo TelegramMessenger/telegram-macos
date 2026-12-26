@@ -93,3 +93,16 @@ test "a selected chat that left the folder does not count as one of the chats to
     handle("primary")
     expectCall("folders.editLink", args: ["Team chats", ["101", "102", "103"]], count: 1)
 }
+
+test "a new name or chat of a folder link counts as unsaved until it is put back" {
+    handle("appear")
+    expect(!hasDraft())
+    set(draftTitle: "Another name")
+    expect(hasDraft())
+    set(draftTitle: link.title ?? "")
+    expect(!hasDraft())
+    tap("103")
+    expect(hasDraft())
+    set(pending: true)
+    expect(!hasDraft())
+}

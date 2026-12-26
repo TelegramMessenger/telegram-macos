@@ -1206,6 +1206,7 @@ public final class ChatLoomDrawnRows: LoomRowDataSource {
     var serviceAssets: ChatLoomDrawnServiceAssets?
     public lazy var cardState = ChatLoomDrawnCardState()
     public var actionsStateStorage: AnyObject?
+    public internal(set) var serviceRegions: [Int: [(region: ChatLoomDrawnService.Region, frame: CGRect)]] = [:]
     public let stickerPlayers = NSMapTable<NSNumber, AnyObject>.strongToWeakObjects()
 
     public func stickerPlayer(for key: Int) -> (any ChatDrawnStickerPlayer)? {
@@ -1366,7 +1367,7 @@ public final class ChatLoomDrawnRows: LoomRowDataSource {
         if let control = ChatDrawnRowsHooks.shared.makeWidgetControl(self, source, size) { return control }
         if let control = ChatLoomDrawnRowChrome.control(source: source, owner: self, size: size) { return control }
         if let control = ChatDrawnRowsHooks.shared.serviceMediaControl(self, source, size) { return control }
-        if let control = ChatLoomDrawnRich.mediaControl(owner: self, source: source, size: size) { return control }
+        if let control = ChatLoomDrawnAudioLive.live(for: self)?.modelControl(source: source) { return control }
         if let control = ChatLoomDrawnCard.mediaControl(owner: self, source: source, size: size) { return control }
         return nil
     }

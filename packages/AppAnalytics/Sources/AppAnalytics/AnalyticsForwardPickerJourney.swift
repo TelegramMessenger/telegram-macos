@@ -1,14 +1,14 @@
 import Foundation
 
-public final class AnalyticsForwardPickerJourney: AnalyticsFlowJourney {
+public final class AnalyticsForwardPickerJourney: AnalyticsRetryFlowJourney {
     public typealias Spec = AnalyticsFlows.ChatForwardPicker
     public enum Navigation { case forum, community, back }
-    private enum Stage { case loading, ready, picker, submitting }
+    enum Stage { case loading, ready, picker, submitting }
     let scope: AnalyticsScope?
     var flow: AnalyticsFlow<Spec>?
-    private var stage: Stage?
-    private var retryPending = false
-    private var retryCount = 0
+    var stage: Stage?
+    var retryPending = false
+    var retryCount = 0
     private var submission: UUID?
     private var searched = false
 
@@ -17,20 +17,16 @@ public final class AnalyticsForwardPickerJourney: AnalyticsFlowJourney {
     }
 
     public init(context: AnalyticsContext, entry: Spec.EntryPoint, sourceLookup: Bool) {
-        scope = context.isExcluded ? nil : context.scope
-        scope?.perform {
-            guard let analytics = context.analytics else { return }
-            let flow = AnalyticsFlow<Spec>(analytics: analytics, scope: scope)
-            flow.set(entryPoint: entry)
-            flow.set(retryCount: ._0)
-            flow.set(searchUsed: false)
-            flow.set(sourceLookup: sourceLookup)
-            guard scope?.isValid == true else { return }
-            self.flow = flow
+        scope = Self.eligibleScope(for: context)
+        start(context: context, prepare: {
+            $0.set(entryPoint: entry)
+            $0.set(retryCount: ._0)
+            $0.set(searchUsed: false)
+            $0.set(sourceLookup: sourceLookup)
+        }, activate: { flow in
             stage = sourceLookup ? .loading : .ready
-            scope?.observe(self)
             if sourceLookup { flow.step(.lookupSource) }
-        }
+        })
     }
 
     public func sourceReady(coverage: @autoclosure () -> Spec.SourceCoverage? = nil) {
@@ -44,32 +40,13 @@ public final class AnalyticsForwardPickerJourney: AnalyticsFlowJourney {
         }
     }
 
-    public func restrict(to context: AnalyticsContext) {
-        scope?.policy.sync {
-            if context.isExcluded || context.scope !== scope { discard() }
-        }
-    }
-
-    public func sourceUnavailable() {
-        scope?.perform {
-            guard stage == .loading else { return }
-            flow?.set(result: .sourceUnavailable)
-            flow?.step(.sourceUnavailable)
-            finish(.fail)
-        }
-    }
-
-    public func pickerOpened() {
-        scope?.perform {
-            guard stage == .ready else { return }
-            stage = .picker
-            flow?.step(.openPicker)
-        }
-    }
+    public func restrict(to context: AnalyticsContext) { restrictScope(to: context) }
+    public func sourceUnavailable() { finishResult(from: .loading, param: .result, result: Spec.Result.sourceUnavailable, outcome: .fail) }
+    public func pickerOpened() { transition(from: .ready, to: .picker, step: .openPicker) }
 
     public func searchUsed(if hasQuery: @autoclosure () -> Bool = true) {
         scope?.perform {
-            guard stage == .picker, !searched, hasQuery() else { return }
+            guard stage == .picker, !searched, hasQuery(), stage == .picker, scope?.isValid == true else { return }
             searched = true
             flow?.set(searchUsed: true)
             flow?.step(.search)
@@ -77,26 +54,15 @@ public final class AnalyticsForwardPickerJourney: AnalyticsFlowJourney {
     }
 
     public func navigated(_ navigation: Navigation) {
-        scope?.perform {
-            guard stage == .picker else { return }
-            switch navigation {
-            case .forum: flow?.step(.openForum)
-            case .community: flow?.step(.openCommunity)
-            case .back: flow?.step(.back)
-            }
-        }
+        let target: Spec.Step = navigation == .forum ? .openForum : navigation == .community ? .openCommunity : .back
+        step(in: .picker, target)
     }
 
     public func beginSubmission(topic: Bool, activation: Spec.Activation? = nil) -> () -> Void {
         var submission: UUID?
         scope?.perform {
             guard stage == .picker else { return }
-            if retryPending {
-                retryPending = false
-                retryCount = min(retryCount + 1, 4)
-                flow?.set(retryCount: retryCount == 1 ? ._1 : retryCount < 4 ? ._2_3 : ._4_plus)
-                flow?.step(.retry)
-            }
+            consumeRetry(param: .retryCount, step: .retry)
             guard stage == .picker, scope?.isValid == true else { return }
             stage = .submitting
             let identity = UUID()
@@ -108,10 +74,7 @@ public final class AnalyticsForwardPickerJourney: AnalyticsFlowJourney {
         }
         return { [weak self] in
             guard let self, let submission else { return }
-            self.scope?.policy.sync {
-                guard self.submission == submission, self.stage == .submitting else { return }
-                self.discard()
-            }
+            self.discardIf { self.submission == submission && self.stage == .submitting }
         }
     }
 
@@ -133,34 +96,12 @@ public final class AnalyticsForwardPickerJourney: AnalyticsFlowJourney {
     }
 
     public func complete(_ result: Spec.Result) {
-        scope?.perform {
-            guard stage == .submitting else { return }
-            flow?.set(result: result)
-            switch result {
-            case .draftPrepared: flow?.step(.draftPrepared)
-            case .destinationReady: flow?.step(.destinationReady)
-            case .accepted: flow?.step(.accepted)
-            case .partiallyAccepted: flow?.step(.partiallyAccepted)
-            case .rejected: flow?.step(.rejected)
-            case .acceptanceUnknown: flow?.step(.acceptanceUnknown)
-            case .sourceUnavailable: flow?.step(.sourceUnavailable)
-            case .targetUnavailable: flow?.step(.targetUnavailable)
-            }
-            finish(result == .draftPrepared || result == .destinationReady || result == .accepted ? .success : .fail)
-        }
+        let outcome: AnalyticsFlowOutcome = result == .draftPrepared || result == .destinationReady || result == .accepted ? .success : .fail
+        finishResult(from: .submitting, param: .result, result: result, outcome: outcome)
     }
 
-    public func cancel() {
-        scope?.perform {
-            guard stage == .picker || stage == .submitting else { return }
-            flow?.step(.cancel)
-            finish(.cancelled)
-        }
-    }
-
-    public func discard() {
-        endObservation()
-    }
+    public func cancel() { finishStep(when: { stage == .picker || stage == .submitting }, step: .cancel, outcome: .cancelled) }
+    public func discard() { endObservation() }
 
     func revokeAnalytics() {
         flow?.discard()

@@ -113,7 +113,7 @@ enum PeerInfoProfileTextRow {
                                                            share: ((String) -> Void)? = nil) -> TextAndLabelItem {
         let names = Value.list(addresses.map { .string($0.username) })
         let plan = PeerInfoRowPolicy.record("username", ["usernames": names, "share": .bool(share != nil), "sidebar": .bool(arguments.sidebar), "prefix": .string(arguments.context.meUrlPrefix)])
-        let link = plan["primary"]?.asString ?? ""
+        let link = plan["link"]?.asString ?? ""
         let interactions = TextViewInteractions()
         interactions.processURL = { link in
             guard let value = (link as? ChatHistoryInAppLinkValue)?.link else { return }

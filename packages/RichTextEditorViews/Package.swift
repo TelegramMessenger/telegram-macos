@@ -1,4 +1,5 @@
 // swift-tools-version: 5.9
+import Foundation
 import PackageDescription
 
 #if os(macOS)
@@ -9,6 +10,8 @@ let portableOnly = true
 
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let hasCore = !portableOnly || !engine.isEmpty
+let hostLibrary = Context.environment["LOOM_HOST_LIBRARY"] ?? Context.packageDirectory + "/../Loom/Devkit/gpui/target/release"
+let drawsPictures = portableOnly && ["libloom_gpui.so", "loom_gpui.lib"].contains { FileManager.default.fileExists(atPath: hostLibrary + "/" + $0) }
 let core: Target.Dependency = .product(name: "RichTextEditorCore", package: portableOnly ? "TelegramEngine" : "RichTextEditor")
 let colors: Target.Dependency = portableOnly ? .product(name: "Colors", package: "Strings") : .product(name: "SharedCore", package: "SharedCore")
 let bridge: [Target.Dependency] = portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : []
@@ -20,16 +23,14 @@ let nativePackages: [Package.Dependency] = [
     .package(name: "PlatformMac", path: "../PlatformMac"),
     .package(name: "SharedCore", path: "../SharedCore"),
     .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor"),
-    .package(name: "SwiftMath", path: "../SwiftMath"),
 ]
+let nativeViews: [Target.Dependency] = [.product(name: "MacPixels", package: "PlatformMac", condition: .when(platforms: [.macOS]))]
 let macOnlyTests = [
-    "Support/AppKitTestSupport.swift", "CanvasAppKitTests.swift", "CanvasCaretPresentationTests.swift", "DocumentInkTests.swift", "DocumentReplayTests.swift",
+    "Support/AppKitTestSupport.swift", "CanvasAppKitTests.swift", "DocumentInkTests.swift",
 ]
 let portableOnlyTests = ["Support/PortableTestSupport.swift", "PortableEditorTests.swift", "PortableTextFlowTests.swift"]
 let nativeTests: [Target.Dependency] = [
     .product(name: "LoomAppKit", package: "LoomAppKit"),
-    .product(name: "PlatformFormulaMac", package: "PlatformMac"),
-    .product(name: "SwiftMath", package: "SwiftMath"),
 ]
 
 let products: [Product] = !hasCore ? [] : [
@@ -38,10 +39,11 @@ let products: [Product] = !hasCore ? [] : [
 
 let dependencies: [Package.Dependency] = !hasCore ? [] : (portableOnly ? portablePackages : nativePackages) + [
     .package(name: "PlatformServices", path: "../PlatformServices"),
+    .package(name: "SwiftMath", path: "../SwiftMath"),
     .package(name: "TelegramTheme", path: "../TelegramTheme"),
     .package(name: "Loom", path: "../Loom"),
     .package(name: "LoomTelegram", path: "../LoomTelegram"),
-]
+] + (drawsPictures ? [.package(name: "LoomDesktop", path: "../Loom/Devkit/desktop")] : [])
 
 let portableTargets: [Target] = [
     .target(name: "EditorButtonLayout"),
@@ -60,12 +62,13 @@ let viewsTarget: Target = .target(
         "EditorTextGeometry",
         colors,
         .product(name: "PlatformServices", package: "PlatformServices"),
+        .product(name: "SwiftMath", package: "SwiftMath"),
         .product(name: "ThemeInk", package: "TelegramTheme"),
         .product(name: "LoomCore", package: "Loom"),
         .product(name: "LoomUI", package: "Loom"),
         .product(name: "LoomTelegram", package: "LoomTelegram"),
         core,
-    ] + bridge,
+    ] + (portableOnly ? bridge : nativeViews),
     exclude: ["Loom"],
     plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")])
 
@@ -76,12 +79,13 @@ let testDependencies: [Target.Dependency] = [
     .product(name: "LoomUI", package: "Loom"),
     .product(name: "LoomCore", package: "Loom"),
     core,
-] + (portableOnly ? [] : nativeTests)
+] + (portableOnly ? [] : nativeTests) + (drawsPictures ? [.product(name: "LoomDesktopHost", package: "LoomDesktop")] : [])
 
 let viewsTestTarget: Target = .testTarget(
     name: "RichTextEditorViewsTests",
     dependencies: testDependencies,
-    exclude: portableOnly ? macOnlyTests : portableOnlyTests)
+    exclude: portableOnly ? macOnlyTests : portableOnlyTests,
+    swiftSettings: drawsPictures ? [.define("DRAWS_PICTURES")] : [])
 
 let viewsTargets: [Target] = !hasCore ? [] : [viewsTarget, viewsTestTarget]
 

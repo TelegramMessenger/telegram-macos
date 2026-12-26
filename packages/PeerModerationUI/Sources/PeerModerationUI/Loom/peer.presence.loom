@@ -1,0 +1,3 @@
+func title(peer) = peer.deleted ? l10n("Peer.DeletedUser") : peer.title
+
+func presence(peer, skipBots) = (skipBots && peer.kind == "bot") || peer.presence == nil ? nil : peer.presence

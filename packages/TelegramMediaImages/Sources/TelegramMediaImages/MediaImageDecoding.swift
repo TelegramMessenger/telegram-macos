@@ -1,7 +1,7 @@
 import LoomCore
 import Foundation
 import ImageDecodeXPC
-import LoomUI; import FoundationUtils
+import LoomUI; import FoundationUtils; import Colors
 
 func decodeMediaThumbnail(_ data: Data?, identity: String? = nil, maxPixelSize: Int = 150) -> LoomPixelImage? {
     guard let data, !data.isEmpty, data.count <= ImageDecodeLimits.maximumInputBytes,
@@ -34,6 +34,15 @@ public func decodeFullMediaImage(_ data: Data, identity: String? = nil) -> LoomP
 
 func decodeDisplayImage(_ data: ImageRenderData, fitting size: CGSize, scale: CGFloat, transform: Bool = false) -> LoomPixelImage? {
     data.fullSizeData.flatMap { decodeMediaImage($0, identity: data.fullSizeIdentity, complete: data.fullSizeComplete, maxPixelSize: max(size.width, size.height) * scale, transform: transform) }
+}
+
+func decodeOriginalImage(_ data: ImageRenderData, maxPixelSize: CGFloat) -> LoomPixelImage? {
+    guard let bytes = data.fullSizeData, let image = decodeMediaImage(bytes, identity: data.fullSizeIdentity, complete: data.fullSizeComplete, maxPixelSize: maxPixelSize, transform: true) else { return nil }
+    if image.isOpaque { return image }
+    var drawing = LoomPictureDrawing(size: image.size)
+    drawing.fill(image.size.bounds, PlatformColor.white.cgColor, blend: .copy)
+    drawing.draw(image, in: image.size.bounds)
+    return drawing.image()
 }
 
 public func snappedToBoundingSize(_ size: CGSize, _ arguments: TransformImageArguments) -> CGSize {

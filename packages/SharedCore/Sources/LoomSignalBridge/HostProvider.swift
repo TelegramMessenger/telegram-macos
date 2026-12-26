@@ -21,7 +21,6 @@ public protocol HostProvider: AnyObject {
     func passRightClick(_ event: PlatformInputEvent, after view: LoomView)
     func type(_ event: PlatformInputEvent, in target: LoomFocusTarget?)
     func clip(_ host: LoomHost)
-    func clip(_ host: LoomPlatformView, below edge: (top: CGFloat, cornerRadius: CGFloat)?)
     func layOut(_ host: LoomPlatformView)
     func linkText(at hit: LoomPlatformView?) -> LoomPlatformView?
     func transitionEnd(of host: LoomPlatformView, from now: CFTimeInterval) -> CFTimeInterval
@@ -32,6 +31,7 @@ public protocol HostProvider: AnyObject {
     func pressRegions(_ regions: [LoomHostedSubviewPressRegion], in view: LoomView)
     func morphLayer(of host: PlatformHost) -> LoomHostLayer?
     func morphImage(of host: PlatformHost) -> LoomPixelImage?
+    func windowImage(of window: PlatformWindow) -> LoomPixelImage?
     func dropAppearAnimations(_ view: LoomView)
     func dropStaleMoves(_ view: LoomView)
     func popover(_ content: LoomHost, in parent: LoomHost, frame: CGRect, corner: CGFloat, background: LoomColor) -> PopoverPanel
@@ -78,6 +78,24 @@ public extension HostProvider {
     func accessory(of view: LoomView) -> AnyObject? { view.companions[ObjectIdentifier(HostProvider.self)] }
     func clipsContent(_ host: LoomPlatformView) -> Bool { host.layer?.masksToBounds == true }
 
+    func clip(_ host: LoomPlatformView, below edge: (top: CGFloat, cornerRadius: CGFloat)?) {
+        guard let layer = host.layer else { return }
+        let known = layer.mask as? PageClipMask
+        guard let edge else {
+            if known != nil { layer.mask = nil }
+            return
+        }
+        let frame = CGRect(x: 0, y: edge.top, width: host.frame.width, height: max(0, host.frame.height - edge.top))
+        withoutLayerActions {
+            let mask = known ?? PageClipMask()
+            mask.backgroundColor = LoomTheme.rgb(0)
+            mask.cornerRadius = edge.cornerRadius
+            mask.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+            if mask.frame != frame { mask.frame = frame }
+            if layer.mask !== mask { layer.mask = mask }
+        }
+    }
+
     func textureEffect(vertex: String, fragment: String, images: [String], opacity: Float, frame: @escaping (Double, Double, Double, Double) -> TextureEffectFrame?) -> LoomHostedLayer? {
         texturePainter(vertex: vertex, fragment: fragment, images: images).map { TextureEffect($0, opacity: opacity, frame: frame) }
     }
@@ -88,7 +106,7 @@ public extension HostProvider {
         let full = host.rect(bounds, toHost: nil)
         var visible = full
         for ancestor in sequence(first: host, next: \.parentHost).dropFirst()
-            where ancestor === window.contentHost || ancestor.parentHost is PlatformScrollBoundary || (ancestor as? LoomPlatformView).map(clipsContent) == true {
+            where ancestor === window.contentHost || (ancestor as? LoomPlatformView).map(clipsContent) == true {
             visible = visible.intersection(ancestor.rect(ancestor.bounds, toHost: nil))
         }
         return visible.isEmpty ? 0 : visible.width * visible.height / (full.width * full.height)
@@ -137,6 +155,8 @@ public extension HostProvider {
         #endif
     }
 }
+
+private final class PageClipMask: SimpleLayer {}
 
 extension LoomHostLayer {
     var drawn: LoomPlatformLayer? { self as? LoomPlatformLayer }

@@ -130,12 +130,12 @@ private final class WalletPeerBalanceFlight {
 }
 
 @available(macOS 10.15, *)
-public func showWalletPeerBalance(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, peer: Peer, morphSource: (() -> LoomHost?)? = nil, analyticsContext: AnalyticsContext) {
+public func showWalletPeerBalance(context: any AccountContextProtocol, walletContext: WalletContext, peer: Peer, morphSource: (() -> LoomHost?)? = nil, analyticsContext: AnalyticsContext) {
     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peer.id, inherited: analyticsContext)
     guard let base = (context as? LoomUIContextProviding)?.loomUI else { return }
     let card = WalletCardSession(account: context.account)
-    let media = WalletCardMedia(card: card, context: context, wallet: walletContext, id: peer.id.toInt64(), name: environment.peerTitle(peer, compact: false))
-    let libraries = LoomLibraries.walletNavigation(context: context, environment: environment, wallet: walletContext, peer: peer, media: media)
+    let media = WalletCardMedia(card: card, context: context, wallet: walletContext, id: peer.id.toInt64(), name: peer.displayTitle)
+    let libraries = LoomLibraries.walletNavigation(context: context, wallet: walletContext, peer: peer, media: media)
     let id = "wallet.peerBalance"
     let flight = LoomSkinHost.token("walletCardFlight", screen: id) ?? 0
     guard let controller = LoomScreens.make(.bundled(id: id, bundle: .module), environment: walletLoomEnvironment(base), account: context, state: ["cardMotion": .int(flight)],

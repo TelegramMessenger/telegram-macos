@@ -209,7 +209,6 @@ final class ProfileMemberList<Context: AccountContextProtocol>: ProfileMemberSou
             "horizontalInset": card.map { .double(Double($0.horizontalInset)) } ?? .null,
             "radius": card.map { .double(Double($0.cornerRadius)) } ?? .null,
             "plainBackground": .bool(theme.colors.listBackground == theme.colors.background),
-            "monochrome": .bool(theme.colors.parent.isMonochrome),
         ])
     }
 
@@ -329,15 +328,8 @@ final class ProfileMemberList<Context: AccountContextProtocol>: ProfileMemberSou
         fields["joinedAt"] = member.joinedAt.map { .int(Int($0)) } ?? .null
         if let presence = member.presence {
             fields["lastActivity"] = .int(Int(presence.lastActivity))
-            switch presence.status {
-            case let .present(until):
-                fields["presence"] = .string("present")
-                fields["until"] = .int(Int(until))
-            case .recently: fields["presence"] = .string("recently")
-            case .lastWeek: fields["presence"] = .string("lastWeek")
-            case .lastMonth: fields["presence"] = .string("lastMonth")
-            case .none: fields["presence"] = .string("none")
-            }
+            fields["presence"] = .string(UserPresenceFacts.word(presence))
+            if case let .present(until) = presence.status { fields["until"] = .int(Int(until)) }
         }
         return .record(fields)
     }

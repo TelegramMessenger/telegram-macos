@@ -1,3 +1,0 @@
-component WalletCommentText(spans, x, y, w, h, smooth) {
-    Text(spans: spans).smoothFonts(smooth).frame(width: w, height: h).offset(x: x, y: y).accessibility(role: "none")
-}

@@ -868,7 +868,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
         frame.fields["recentReactions"] = frame.reactions(orderedTags ?? lists.reactions[rules.recentReactions] ?? [])
         frame.fields["reactions"] = available.map(Value.list) ?? .null
         frame.fields["statusDefaults"] = frame.files(defaultFiles)
-        frame.fields["recentStatus"] = frame.recentStatuses(lists.media["recentStatus"])
+        frame.fields["recentStatus"] = frame.recentStatuses(lists.media["recentStatus"], isDefault: { isDefaultStatusesPackId($0.emojiReference) })
         frame.fields["featuredStatus"] = frame.files((lists.media["featuredStatus"] ?? []).map { $0.media._parse() })
         frame.fields["statusSearch"] = frame.files(statuses)
         frame.fields["gifts"] = frame.collectibles(lists.gifts)
@@ -909,8 +909,8 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
                 ["id": .int(segment), "glyphs": .list(glyphs.filter { staticEmojiFilter?($0) ?? true }.map(Value.string))]
             })
         }
-        if mode == .forumTopic, let file = TelegramUtilsHooks.shared.topicFile?(host.topicTitle, host.topicColor, false) {
-            let item = EmojiesItem(file: file)
+        if mode == .forumTopic {
+            let item = EmojiesItem(file: TopicIcon.file(title: host.topicTitle, iconColor: host.topicColor))
             hostItems[item.fileId] = item
             fields["topicIcon"] = item.record()
         }

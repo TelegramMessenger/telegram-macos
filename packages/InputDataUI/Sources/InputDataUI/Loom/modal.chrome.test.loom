@@ -115,6 +115,12 @@ test "a fitted root and its pushed lists share the same window cap and restore t
     expect(element("modal.container").frame.height == 1012)
 }
 
+test "the text of a red button takes the ink of red, every other one the ink of the accent" {
+    expect(acceptInk(true) == "redText")
+    expect(acceptInk(false) == "accentText")
+    expect(acceptInk(nil) == "accentText")
+}
+
 test "a footer cancel replacing close keeps its side and an explicit cancel keeps its action" {
     set(footer: mergeRecord(footer, ["single": true]))
     handle("cancel")

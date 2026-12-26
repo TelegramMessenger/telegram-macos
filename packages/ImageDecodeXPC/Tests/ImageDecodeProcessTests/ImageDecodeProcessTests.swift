@@ -21,29 +21,39 @@ final class CountingBackend: IsolatedBackend {
     }
 }
 
-final class ImageDecodeProcessTests: XCTestCase {
+class ImageDecodeProcessTestCase: XCTestCase {
     #if os(Windows)
-    fileprivate static let programs = try! IsolatedHelperFolder.make([IsolatedHelper.imageDecode.name: IsolatedHelper.imageDecode.name])
+    private static var folder: URL?
+    static var programs: URL {
+        if let folder { return folder }
+        let made = try! IsolatedHelperFolder.make([IsolatedHelper.imageDecode.name: IsolatedHelper.imageDecode.name])
+        folder = made
+        return made
+    }
 
-    override class func tearDown() { IsolatedHelperFolder.remove(programs) }
+    override class func tearDown() {
+        if let folder { IsolatedHelperFolder.remove(folder) }
+        folder = nil
+    }
     #else
-    fileprivate static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     #endif
-    private static let red: [UInt8] = [255, 0, 0, 255], green: [UInt8] = [0, 255, 0, 255], blue: [UInt8] = [0, 0, 255, 255], white: [UInt8] = [255, 255, 255, 255]
-    private let backend = CountingBackend(programs: ImageDecodeProcessTests.programs)
+    static let red: [UInt8] = [255, 0, 0, 255], green: [UInt8] = [0, 255, 0, 255], blue: [UInt8] = [0, 0, 255, 255], white: [UInt8] = [255, 255, 255, 255], black: [UInt8] = [0, 0, 0, 255]
+    let backend = CountingBackend(programs: ImageDecodeProcessTestCase.programs)
+    var patience: TimeInterval { 6 }
     private var earlier: Set<HelperProcesses.ID> = []
 
     override func setUp() { earlier = Set(running()) }
 
-    private func makeClient(_ backend: IsolatedBackend? = nil) -> ImageDecodeClient {
+    func makeClient(_ backend: IsolatedBackend? = nil) -> ImageDecodeClient {
         let service = Platform.headless(isolatedHelpers: backend ?? self.backend).isolatedService(.imageDecode)
         return ImageDecodeClient(cachesResults: false) { service }
     }
 
-    private func decode(_ client: ImageDecodeClient, _ data: Data, _ options: ImageDecodeOptions = ImageDecodeOptions()) -> ImageDecodeOutcome {
+    func decode(_ client: ImageDecodeClient, _ data: Data, _ options: ImageDecodeOptions = ImageDecodeOptions()) -> ImageDecodeOutcome {
         let done = expectation(description: "answer")
         var outcome = ImageDecodeOutcome.unavailable
-        let task = client.decodeWithStatus(data, options: options, timeout: 6) {
+        let task = client.decodeWithStatus(data, options: options, timeout: patience) {
             outcome = $0
             done.fulfill()
         }
@@ -51,6 +61,17 @@ final class ImageDecodeProcessTests: XCTestCase {
         return withExtendedLifetime(task) { outcome }
     }
 
+    func pixel(_ raster: PlatformImage, _ x: Int, _ y: Int) throws -> [UInt8] {
+        let pixels = try XCTUnwrap(raster.pixels).premultipliedRGBA, index = pixels.startIndex + (y * raster.width + x) * 4
+        return Array(pixels[index ..< index + 4])
+    }
+
+    func running() -> [HelperProcesses.ID] {
+        HelperProcesses.running(IsolatedHelper.imageDecode.name).filter { !earlier.contains($0) }
+    }
+}
+
+final class ImageDecodeProcessTests: ImageDecodeProcessTestCase {
     private func decodeTogether(_ client: ImageDecodeClient, _ pictures: [Data]) -> [ImageDecodeResult?] {
         let done = expectation(description: "answers"), lock = NSLock()
         done.expectedFulfillmentCount = pictures.count
@@ -65,11 +86,6 @@ final class ImageDecodeProcessTests: XCTestCase {
         return withExtendedLifetime(tasks) { results }
     }
 
-    private func pixel(_ raster: PlatformImage, _ x: Int, _ y: Int) throws -> [UInt8] {
-        let pixels = try XCTUnwrap(raster.pixels).premultipliedRGBA, index = pixels.startIndex + (y * raster.width + x) * 4
-        return Array(pixels[index ..< index + 4])
-    }
-
     private func assertCorners(_ raster: PlatformImage?, _ message: String, _ expected: [[UInt8]] = [red, green, blue, white], within tolerance: Int = 3, line: UInt = #line) throws {
         let raster = try XCTUnwrap(raster, message, line: line)
         let found = try [(1, 1), (3, 1), (1, 3), (3, 3)].map { try pixel(raster, raster.width * $0 / 4, raster.height * $1 / 4) }
@@ -78,10 +94,6 @@ final class ImageDecodeProcessTests: XCTestCase {
 
     private func plainPNG(_ side: Int, _ color: [UInt8]) throws -> Data {
         try XCTUnwrap(PlatformPNG.encode(width: side, height: side, premultipliedRGBA: Array(repeatElement(color, count: side * side).joined())))
-    }
-
-    private func running() -> [HelperProcesses.ID] {
-        HelperProcesses.running(IsolatedHelper.imageDecode.name).filter { !earlier.contains($0) }
     }
 
     func testPicturesComeThroughTheClient() throws {
@@ -592,6 +604,39 @@ final class ImageDecodeProcessTests: XCTestCase {
         }
     }
 
+    func testTwelveBitTIFFThroughTheClient() throws {
+        let client = makeClient(), file = PictureSample.twelveBitTIFF
+        let full = try XCTUnwrap(decode(client, file, ImageDecodeOptions(thumbnail: false)).result?.raster)
+        XCTAssertEqual([full.width, full.height], [5, 2])
+        XCTAssertEqual(try pixel(full, 1, 0), [64, 191, 32, 255])
+        XCTAssertEqual(try pixel(full, 0, 1), [255, 0, 127, 255])
+        XCTAssertNil(decode(client, file.prefix(12)).result)
+        let small = try XCTUnwrap(decode(client, file, ImageDecodeOptions(maxPixelSize: 3)).result?.raster)
+        XCTAssertEqual([small.width, small.height], [3, 1])
+        XCTAssertEqual(try pixel(small, 0, 0), [127, 127, 63, 255])
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testBigTIFFPagesThroughTheClient() throws {
+        let client = makeClient()
+        let file = try XCTUnwrap(Data(base64Encoded: "TU0AKwAIAAAAAAAAAAAAEAAAAAAAAAANAQAABAAAAAAAAAABAAAAEAAAAAABAQAEAAAAAAAAAAEAAAAIAAAAAAECAAMAAAAAAAAAAwAIAAgACAAAAQMAAwAAAAAAAAABgLIAAAAAAAABBgADAAAAAAAAAAEAAgAAAAAAAAERABAAAAAAAAAABAAAAAAAAAEkARUAAwAAAAAAAAABAAMAAAAAAAABFgAEAAAAAAAAAAEAAAACAAAAAAEXAAMAAAAAAAAABAAVABUAFAAUARoABQAAAAAAAAABAAAAAQAAAAEBGwAFAAAAAAAAAAEAAAABAAAAAQEcAAMAAAAAAAAAAQABAAAAAAAAASgAAwAAAAAAAAABAAEAAAAAAAAAAAAAAAABogAAAAAAAAFQAAAAAAAAAWUAAAAAAAABegAAAAAAAAGOAAAAAAAAAAAAAAAAeJz7z8DwHxvCLvoflzBO9QAamh/heJz7z8DwHxvCLvoflzBO9QAamh/heJxjYPjPgA3hAlgV41EPAIZmP8F4nGNg+M+ADeECWBXjUQ8AhmY/wQAAAAAAAAAPAQAABAAAAAAAAAABAAAAEAAAAAABAQAEAAAAAAAAAAEAAAAIAAAAAAECAAMAAAAAAAAAAwAIAAgACAAAAQMAAwAAAAAAAAABgLIAAAAAAAABBgADAAAAAAAAAAEAAgAAAAAAAAESAAMAAAAAAAAAAQAGAAAAAAAAARUAAwAAAAAAAAABAAMAAAAAAAABGgAFAAAAAAAAAAEAAAABAAAAAQEbAAUAAAAAAAAAAQAAAAEAAAABARwAAwAAAAAAAAABAAEAAAAAAAABKAADAAAAAAAAAAEAAQAAAAAAAAFCAAQAAAAAAAAAAQAAABAAAAAAAUMABAAAAAAAAAABAAAAEAAAAAABRAAQAAAAAAAAAAEAAAAAAAAC4AFFABAAAAAAAAAAAQAAAAAAAAAgAAAAAAAAAAAAAHic+8/A8B8bwi76H5fwgKnHJYELDD71o2AgAQDlPb9B"))
+        let probe = try XCTUnwrap(decode(client, file, ImageDecodeOptions(probeOnly: true)).result)
+        XCTAssertEqual(probe.typeIdentifier, "public.tiff")
+        XCTAssertNil(probe.raster)
+        XCTAssertEqual([probe.frameCount, Int(probe.originalSize.width), Int(probe.originalSize.height)], [2, 16, 8])
+        try assertCorners(decode(client, file).result?.raster, "strips", within: 0)
+        XCTAssertNil(decode(client, file, ImageDecodeOptions(frameIndex: 2)).result)
+        XCTAssertNil(decode(client, file, ImageDecodeOptions(format: .pluginPNG)).result)
+        var broken = file
+        broken[8] = 255
+        XCTAssertNil(decode(client, broken).result)
+        XCTAssertFalse(client.isPayloadPoisoned(broken))
+        let second = try XCTUnwrap(decode(client, file, ImageDecodeOptions(maxPixelSize: 8, frameIndex: 1)).result)
+        XCTAssertEqual([second.raster?.width, second.raster?.height, second.orientation], [4, 8, 6])
+        try assertCorners(second.raster, "tile", [Self.blue, Self.red, Self.white, Self.green], within: 0)
+        XCTAssertEqual(backend.launches, 1)
+    }
+
     func testEveryPageOfATIFFComesThroughTheClient() throws {
         let client = makeClient(), half: [[UInt8]] = [[128, 0, 0, 128], [0, 128, 0, 128], [0, 0, 128, 128], [128, 128, 128, 128]]
         let plain = [Self.red, Self.green, Self.blue, Self.white], packed: [[UInt8]] = [[250, 2, 0, 255], [3, 254, 1, 255], [1, 0, 254, 255], [255, 255, 255, 255]]
@@ -656,6 +701,22 @@ final class ImageDecodeProcessTests: XCTestCase {
             }
         }
         try assertCorners(decode(client, float32).result?.raster, "after damaged")
+        XCTAssertEqual(backend.launches, 1)
+    }
+
+    func testPredictedPhotoshopZIPThroughTheClient() throws {
+        let client = makeClient()
+        let file = try XCTUnwrap(Data(base64Encoded: "OEJQUwABAAAAAAAAAAMAAAAIAAAAEAAIAAMAAAAAAAAAAAAAAAAAA3ic+88AAYxQ+j+JfAY08aHKJxdQai8AtzAT8Q=="))
+        let probe = try XCTUnwrap(decode(client, file, ImageDecodeOptions(probeOnly: true)).result)
+        XCTAssertNil(probe.raster)
+        XCTAssertEqual(probe.typeIdentifier, "com.adobe.photoshop-image")
+        XCTAssertEqual([Int(probe.originalSize.width), Int(probe.originalSize.height)], [16, 8])
+        let damaged = Data(file.dropLast())
+        XCTAssertNil(decode(client, damaged).result)
+        XCTAssertFalse(client.isPayloadPoisoned(damaged))
+        let small = try XCTUnwrap(decode(client, file, ImageDecodeOptions(maxPixelSize: 8)).result?.raster)
+        XCTAssertEqual([small.width, small.height], [8, 4])
+        try assertCorners(small, "ZIP with prediction", within: 0)
         XCTAssertEqual(backend.launches, 1)
     }
 

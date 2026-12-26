@@ -7,3 +7,8 @@ func adminRightsError(e, isGroup) = e == "notMemberCannotInvite" ? l10n("Channel
     : e == "tooMuchJoined" ? l10n("Invite.ChannelsTooMuch")
     : e == "kicked" ? l10n("Channel.AddAdminKickedError")
     : l10n("Channel.Admins.AddAdminError")
+
+func memberError(e) = e == "bot" ? l10n("Channel.AddBotErrorHaveRights")
+    : e == "kicked" ? l10n("Channel.AddUserKickedError")
+    : e == "generic" ? l10n("UnknownError")
+    : adminRightsError(e, false)

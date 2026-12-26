@@ -5,15 +5,17 @@ import LoomCore
 import LoomSignalBridge
 import LoomUI
 import NetworkPrimitives
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramMedia
+import ThemeTestSupport
 @testable import TelegramStart
 import XCTest
 
-final class SeveralAccountsTests: XCTestCase {
+class OfflineAccountsTestCase: XCTestCase {
     private final class SilentServer: NetworkEngineFactory, NetworkEngine, NetworkEngineSession, NetworkEngineRequestService {
         let kind: NetworkEngineKind = .rust
         let datacenterId = 2
@@ -29,26 +31,12 @@ final class SeveralAccountsTests: XCTestCase {
         func add(_ request: NetworkEngineRequest) -> Disposable { EmptyDisposable }
     }
 
-    private static var logger: Logger!
+    static var loggers: [Logger] = []
 
-    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("several-accounts-" + UUID().uuidString)
-    private let window = PortableWindow(size: CGSize(width: 900, height: 640))
-    private var shared: StartShared!
-    private var libraries: StartLibraries!
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("several-accounts-" + UUID().uuidString)
+    var shared: StartShared!
 
-    override func setUpWithError() throws {
-        StartTheme.install { .standart }
-        let opened = try StartFolder(folder, warn: { _ in })
-        shared = StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true)
-        Self.logger = .shared
-        libraries = StartLibraries(shared, window: window)
-        shared.beginNewAuth(testingEnvironment: false)
-        _ = value(shared.accountManager.accountRecords()) { $0.currentAuthAccount != nil }
-        shared.openAccounts(with: offlineHost())
-        shared.openAccounts.start()
-    }
-
-    private func offlineHost() -> OpenAccounts.Host {
+    func offlineHost() -> OpenAccounts.Host {
         let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: .init(data: Data(repeating: 7, count: 32))!, salt: .init(data: Data(repeating: 9, count: 16))!)
         let network = NetworkInitializationArguments(apiId: 1, apiHash: "", languagesCategory: "macos", appVersion: "TelegramTests", voipMaxLayer: 92, voipVersions: [], appData: .single(nil),
                                                      externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in .complete() }, autolockDeadine: .single(nil),
@@ -60,7 +48,7 @@ final class SeveralAccountsTests: XCTestCase {
         return OpenAccounts.Host(open: open, openSignIn: open, setup: { _ in }, cleanup: { .complete() }, signsInToTest: true)
     }
 
-    private func value<T>(_ signal: Signal<T, NoError>, _ isExpected: @escaping (T) -> Bool = { _ in true }) -> T? {
+    func value<T>(_ signal: Signal<T, NoError>, _ isExpected: @escaping (T) -> Bool = { _ in true }) -> T? {
         let arrives = expectation(description: "a value arrives")
         var result: T?
         let disposable = (signal |> filter(isExpected) |> take(1) |> deliverOnMainQueue).start(next: {
@@ -72,13 +60,17 @@ final class SeveralAccountsTests: XCTestCase {
         return result
     }
 
-    private func person(_ id: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)) }
+    fileprivate func person(_ id: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)) }
 
-    private func signIn(_ id: Int64) throws {
-        let account = try XCTUnwrap(value(shared.openAccounts.signIns, { $0 != nil }) ?? nil).account
+    func signIn(_ id: Int64, state: PreferencesEntry? = nil) throws {
+        let (account, others) = try XCTUnwrap(value(shared.openAccounts.signIns, { $0 != nil }) ?? nil)
+        XCTAssertEqual(others.map { $0.1 }, shared.openAccounts.state?.accounts.map { $0.0 })
+        XCTAssertEqual(others.compactMap { $0.0 }, id == 3 ? ["15550100"] : [])
+        XCTAssertTrue(others.allSatisfy { $0.2 })
         XCTAssertTrue(account.testingEnvironment)
-        let user = TelegramUser(id: person(id), accessHash: nil, firstName: "Person \(id)", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        let user = TelegramUser(id: person(id), accessHash: nil, firstName: "Person \(id)", lastName: nil, username: nil, phone: id == 2 ? "15550100" : nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         _ = value(account.postbox.transaction { transaction in
+            transaction.setPreferencesEntry(key: PreferencesKeys.simBindState, value: state)
             transaction.updatePeersInternal([user]) { $1 }
             transaction.setState(AuthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: 2, peerId: user.id, state: nil, invalidatedChannels: []))
         })
@@ -88,6 +80,23 @@ final class SeveralAccountsTests: XCTestCase {
             transaction.removeAuth()
         })
         XCTAssertEqual(value(shared.activeAccounts) { $0.primary?.peerId == user.id }?.accounts.count, Int(id))
+    }
+}
+
+final class SeveralAccountsTests: OfflineAccountsTestCase {
+    private let window = PortableWindow(size: CGSize(width: 900, height: 640))
+    private var libraries: StartLibraries!
+
+    override func setUpWithError() throws {
+        StartTheme.install { .standart }
+        let opened = try StartFolder(folder, warn: { _ in })
+        shared = StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true)
+        Self.loggers.append(.shared)
+        libraries = StartLibraries(shared, window: window)
+        shared.beginNewAuth(testingEnvironment: false)
+        _ = value(shared.accountManager.accountRecords()) { $0.currentAuthAccount != nil }
+        shared.openAccounts(with: offlineHost())
+        shared.openAccounts.start()
     }
 
     private func logOutPage() throws -> LoomView {
@@ -123,6 +132,66 @@ final class SeveralAccountsTests: XCTestCase {
         let wallet = StartLibraries.registry { _, _ in nil }
         AppLibrary.install(wallet, walletBalance: { _ in .single(1_250_000_000) })
         XCTAssertEqual(warning(wallet, page), .record(["balance": 1_250_000_000]))
+    }
+
+    func testAnErrorWithoutAnAlertToShowItInDoesNotAskForTheNextOne() {
+        let usual = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = usual }
+        var shown = 0
+        LoomAsk.presentProvider = { [unowned self] _, _, _, _, _, _, _, _ in
+            shown += 1
+            if shown < 5 { libraries.unavailable() }
+        }
+
+        libraries.unavailable()
+        XCTAssertEqual(shown, 1)
+        libraries.unavailable()
+        XCTAssertEqual(shown, 2)
+    }
+
+    private func isReleased(_ objects: @escaping () -> [AnyObject?]) -> Bool {
+        let released = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in objects().allSatisfy { $0 == nil } }, object: nil)
+        return XCTWaiter().wait(for: [released], timeout: 10) == .completed
+    }
+
+    private func showAndLeave(_ id: Int64, _ environment: LoomUIEnvironment, leaving: () throws -> Void = {}) throws -> () -> AnyObject? {
+        shared.switchToAccount(id: try XCTUnwrap(shared.openAccounts.state?.accounts.first { $0.1.peerId == self.person(id) }?.0), action: nil)
+        let account = try XCTUnwrap(value(shared.activeAccounts) { $0.primary?.peerId == self.person(id) }?.primary)
+        let context = StartContext(account, shared: shared, window: window, environment: environment)
+        let main = MainWindow(context, window: window, first: nil)
+        _ = context.loomAppData
+        try leaving()
+        main.close()
+        context.cleanup()
+        return { [weak context] in context }
+    }
+
+    func testTheAccountThatIsLeftAndTheOneThatIsLoggedOutLeaveMemory() throws {
+        try signIn(1)
+        shared.beginNewAuth(testingEnvironment: false)
+        try signIn(2)
+        let usual = Platform.current, usualScale = System.backingScale, pictures = LoomPictureBackends.current, missing = LoomScreenConfiguration.missingLibrary
+        Platform.install(Platform.headless())
+        System.updateScaleFactor(2)
+        LoomPictureBackends.current = BlankInkBackend()
+        LoomScreenConfiguration.missingLibrary = { _ in }
+        defer {
+            Platform.install(usual)
+            System.updateScaleFactor(usualScale)
+            LoomPictureBackends.current = pictures
+            LoomScreenConfiguration.missingLibrary = missing
+        }
+        let environment = LoomUIEnvironment { [libraries] in libraries!.context() }
+        let left = try (0 ..< 6).map { try showAndLeave(Int64($0 % 2 + 1), environment) }.dropLast()
+        XCTAssertTrue(isReleased { left.map { $0() } }, "\(left.filter { $0() != nil }.count) of 5 account contexts are still there")
+
+        weak var loggedOut: Account?
+        let last = try showAndLeave(2, environment) {
+            loggedOut = shared.openAccounts.state?.primary
+            _ = value(logoutFromAccount(id: try XCTUnwrap(loggedOut).id, accountManager: shared.accountManager, alreadyLoggedOutRemotely: false))
+            _ = value(shared.activeAccounts) { $0.accounts.count == 1 }
+        }
+        XCTAssertTrue(isReleased { [last(), loggedOut] }, "after logging out the context is \(last() == nil ? "gone" : "there"), the account \(loggedOut == nil ? "gone" : "there")")
     }
 
     func testTheWarningTheLimitOfThreeAndTheAccountThatOpensAfterLoggingOut() throws {

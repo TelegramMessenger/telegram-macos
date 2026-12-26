@@ -66,29 +66,11 @@ public enum ChatPollSource {
     case addOption(messageId: MessageId, existingOptions: [String])
 }
 
-public enum ChatGroupCallJoinResult {
-    case success(any GroupCallHandle)
-    case fail
-    case samePeer(any GroupCallHandle)
-}
-
-public struct ChatOnchainGiftOfferActions {
-    public let originalMessageId: MessageId?
-
-    public init(originalMessageId: MessageId?, accept _: (() -> Void)?, decline _: (() -> Void)?, cancel _: (() -> Void)?) {
-        self.originalMessageId = originalMessageId
-    }
-}
-
 public struct ChatNavigationHooks {
     public var showGiftTransaction: (any AccountContextProtocol, EnginePeer?, StarsContext.State.Transaction, ChatGiftTransactionPurpose, StarGiftReference?) -> Void = { _, _, _, _, _ in }
     public var showCollectibleGift: (any AccountContextProtocol, StarGift.UniqueGift, StarsContext.State.Transaction?, ChatGiftTransactionPurpose?, Bool, (() -> ModalMorphRegion?)?) -> Void = { _, _, _, _, _, _ in }
 
-    public var onchainGiftOfferActions: (any AccountContextProtocol, Message) -> ChatOnchainGiftOfferActions? = { _, _ in nil }
-    public var onchainGiftOfferDetails: (StarGiftOnchainOffer, Int32) -> String = { _, _ in "" }
-
     public var widgetWalletAvailable: (any AccountContextProtocol) -> Bool = { _ in false }
-    public var showCalendar: (ChatInteraction, Date, () -> Void, @escaping (Date) -> Void) -> Bool = { _, _, _, _ in false }
     public var showDateSelector: (any AccountContextProtocol, Date?, Int32?, ChatDateSelectorMode, @escaping (Date, Int32?) -> Void, String?, AnalyticsContext) -> Void = { _, _, _, _, _, _, _ in }
     public func pushGroupsInCommonObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, analyticsContext: AnalyticsContext) {
         withChatPresentation(context, peerId, inherited: analyticsContext) {
@@ -101,9 +83,7 @@ public struct ChatNavigationHooks {
             LoomScreens.open("statistics.message", context: context, state: ["peerId": .string(String(peerId)), "postId": .string("message:\(peerId):\(id.namespace):\(id.id)")], native: ["analyticsContext": $0], presentation: .push)
         }
     }
-    public var chatExportMenuTitle: () -> String = { "" }
     public var showChatExport: (any AccountContextProtocol, Peer) -> Void = { _, _ in }
-    public var canExportChat: (Peer, CachedPeerData?) -> Bool = { _, _ in false }
     public var showPaymentsReceipt: (any AccountContextProtocol, MessageId, TelegramMediaInvoice, AnalyticsContext?) -> Void = { _, _, _, _ in }
 
     public func showPaymentsReceiptObserved(_ context: any AccountContextProtocol, _ messageId: MessageId, _ invoice: TelegramMediaInvoice, analyticsContext: AnalyticsContext) {
@@ -155,27 +135,12 @@ public struct ChatNavigationHooks {
     }
 
     public var reportSponsoredAd: (any AccountContextProtocol, Data, @escaping () -> Void) -> Void = { _, _, _ in }
-    public var roundToStandardQuality: (Int) -> Int = { $0 }
     public var startPhoneCall: (any AccountContextProtocol, PeerId, Bool) -> Disposable = { _, _, _ in EmptyDisposable }
-    public var requestConferenceCall: (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Signal<ChatGroupCallJoinResult, NoError> = { _, _, _ in .single(.fail) }
+    public var requestConferenceCall: (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Signal<Void, NoError> = { _, _, _ in .complete() }
     public var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void) -> Void = { _, _, _ in }
-    public var applyGroupCallResult: (any SharedAccountContextProtocol, any GroupCallHandle) -> Void = { _, _ in }
     public var showNewTodo: (ChatInteraction, ChatTodoSource, (() -> ModalMorphRegion?)?) -> Void = { _, _, _ in }
     public var showNewPoll: (ChatInteraction, ChatPollSource, (() -> ModalMorphRegion?)?) -> Void = { _, _, _ in }
-    public var showPollResult: (any AccountContextProtocol, Message, Data?) -> Void = { _, _, _ in }
-    public var showLocationPicker: (ChatInteraction, (() -> ModalMorphRegion?)?) -> Void = { _, _ in }
-    public var showLocationSelector: (ChatInteraction, @escaping (TelegramMediaMap) -> Void, AnalyticsContext) -> Void = { _, _, _ in }
 
-    public func showLocationSelectorObserved(_ interaction: ChatInteraction, _ select: @escaping (TelegramMediaMap) -> Void, analyticsContext: AnalyticsContext) {
-        let context = interaction.interactionContext
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        let selected: (TelegramMediaMap) -> Void = { map in
-            withChatPresentation(context, context.peerId, inherited: origin) { _ in select(map) }
-        }
-        showLocationSelector(interaction, selected, origin)
-    }
     public var openPhotoEditor: (any AccountContextProtocol, TelegramMediaImage) -> Void = { _, _ in }
     public var editImage: (any AccountContextProtocol, URL, OpaqueEditedImageData?, AnalyticsContext, @escaping () -> Void, @escaping () -> Void) -> Signal<(URL, OpaqueEditedImageData?), NoError> = { _, _, _, _, _, _ in .never() }
 

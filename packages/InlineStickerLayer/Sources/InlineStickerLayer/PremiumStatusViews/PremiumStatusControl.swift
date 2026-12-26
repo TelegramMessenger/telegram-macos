@@ -240,6 +240,10 @@ public final class PremiumStatusControl {
         PremiumStatusPresentation.forPeer(peer, left: left).label.localized
     }
 
+    public static func badge(_ peer: Peer) -> PremiumStatusBadge? {
+        PremiumStatusPresentation.forPeer(peer, left: false).badge
+    }
+
     public static func hasControl(_ peer: Peer, left: Bool) -> Bool {
         PremiumStatusPresentation.forPeer(peer, left: left).shown
     }

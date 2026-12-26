@@ -136,11 +136,8 @@ public enum LoomScreens {
            bundle.url(forResource: id, withExtension: "loomb", subdirectory: "Loom") != nil || bundle.url(forResource: id, withExtension: "loom", subdirectory: "Loom") != nil {
             return (.bundled(id: id, bundle: bundle), false)
         }
-        guard let file = LoomScreenCatalog.bundledScreens().first(where: { $0.id == id })?.url else {
-            return LoomDownloadedScreens.addedSource(id, near: source).map { ($0, true) }
-        }
-        let root = file.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return Bundle(url: root).map { (.bundled(id: id, bundle: $0), false) }
+        if let entry = LoomScreenIndex.entry(id) { return (entry.source, false) }
+        return LoomDownloadedScreens.addedSource(id, near: source).map { ($0, true) }
     }
 
     private static func buttonFooter(_ screen: LoomScreenController, slot: String, width: CGFloat) -> LoomView? {

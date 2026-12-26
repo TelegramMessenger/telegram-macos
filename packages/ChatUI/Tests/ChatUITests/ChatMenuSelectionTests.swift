@@ -180,7 +180,6 @@ extension ChatHistoryMediaModeTests {
         let chat = try resizeConversation(id: id, title: "Copied rows"), interaction = chat.interaction
         let context = try sharedCardAccount()
         interaction.update { $0.updatingHeader { $0.peer = chat.peers[chat.groupId] } }
-        MediaFetchPolicyHooks.install(.init())
         let group = album ? MessageGroupInfo(stableId: UInt32(id)) : nil
         var messages: [Message] = []
         for (index, line) in lines.enumerated() {
@@ -521,7 +520,7 @@ extension ChatHistoryMediaModeTests {
         let once = AutoclearTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: nil)
         let opened = AutoclearTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: 1_800_000_000)
         let bold = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 4, type: .Bold)])
-        let states: [([MessageAttribute], Media, String)] = [([once], localTestPhoto(711), "Photo"), ([once, bold], localTestPhoto(712), "Photo"), ([opened], TelegramMediaExpiredContent(data: .image), ""), ([], TelegramMediaExpiredContent(data: .file), "")]
+        let states: [([MessageAttribute], Media, String)] = [([once], localTestPhoto(711), "Photo"), ([once, bold], localTestPhoto(712), "Photo"), ([opened], TelegramMediaExpiredContent(data: .image), "Expired photo"), ([], TelegramMediaExpiredContent(data: .file), "Expired video")]
         for (index, (attributes, media, label)) in states.enumerated() {
             try withRows(5251 + Int64(index) * 10, [Line(text: "once only", attributes: attributes, media: [media]), Line(text: "answer", mine: true, replyTo: 0), Line(text: "last")]) { rows in
                 let picked = try ticked(rows, [2, 3], at: 2)

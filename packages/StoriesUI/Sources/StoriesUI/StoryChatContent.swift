@@ -9,7 +9,7 @@ import TelegramUtils
 import TelegramMediaImages
 import TelegramMedia
 
-import FeatureNavigation
+import HiddenChats
 import LoomCore
 
 private func preferHighQualityStoriesSignal(
@@ -27,7 +27,7 @@ extension StoryContentSource {
             account: context.account, engine: context.engine,
             prefersHighQuality: preferHighQualityStoriesSignal(context: context, settingsSignal: context.sharedContext.baseApplicationSettings),
             subscriptions: { isHidden in
-                combineLatest(context.engine.messages.storySubscriptions(isHidden: isHidden, tempKeepNewlyArchived: true), FeatureHiddenChatsHooks.context(for: context.account).visibility)
+                combineLatest(context.engine.messages.storySubscriptions(isHidden: isHidden, tempKeepNewlyArchived: true), HiddenChatsContext.context(for: context.account).visibility)
                     |> map { storySubscriptions, visibility in visibility.apply(to: storySubscriptions) }
             },
             refresh: { context.engine.messages.refreshStories(peerId: $0, ids: $1) },

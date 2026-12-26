@@ -57,4 +57,11 @@ final class PremiumStatusPresentationTests: XCTestCase {
         XCTAssertTrue(left.shown)
         XCTAssertEqual(left.label, .verified)
     }
+
+    func testEveryScreenGetsTheSameBadgeAndTheCheckMarkComesFirst() {
+        let expected: [(UserInfoFlags, String?)] = [([], nil), (.isVerified, "Verified"), (.isPremium, "Premium"), (.isScam, "Scam"), (.isFake, "Fake"), ([.isVerified, .isPremium], "Verified"),
+                                                    ([.isVerified, .isScam], "Verified"), ([.isVerified, .isFake, .isPremium], "Verified"), ([.isScam, .isFake], "Scam")]
+        for (flags, badge) in expected { XCTAssertEqual(PremiumStatusControl.badge(user(flags))?.icon, badge.map { "icon.peer" + $0 }, "\(flags)") }
+        XCTAssertNil(PremiumStatusControl.badge(user([], verificationIconFileId: 5)))
+    }
 }

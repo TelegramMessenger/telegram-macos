@@ -1,5 +1,6 @@
 import argparse
 import os
+import platform
 import re
 import shlex
 import shutil
@@ -10,8 +11,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 PROJECTS = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECTS / "calls"))
-from calls import DOWNLOADS, PINS, TREES, pinned, unpack
+sys.path[:0] = [str(PROJECTS), str(PROJECTS / "calls")]
+import stamp
+from calls import DOWNLOADS, HERE, PINS, TREES, digests, pinned, unpack
 from calls_windows import C_FLAGS, clean_environment, compilers, visual_studio
 
 TOOLS = ("clang", "clang-cl", "lld-link", "llvm-ar", "llvm-nm", "make", "meson", "nasm", "ninja", "sh")
@@ -63,6 +65,16 @@ esac
 """
 
 
+def recipes(arch):
+    if arch == "x64":
+        return RECIPES
+    return RECIPES | {
+        "vpx": [RECIPES["vpx"][0].replace("x86_64-win64-gcc", "arm64-win64-gcc"), RECIPES["vpx"][1]],
+        "opus": [RECIPES["opus"][0] + " -Drtcd=disabled", *RECIPES["opus"][1:]],
+        "ffmpeg": [RECIPES["ffmpeg"][0].replace("--arch=x86_64", "--arch=aarch64"), *RECIPES["ffmpeg"][1:]],
+    }
+
+
 def components(script):
     found = {kind: re.search(rf"--enable-{kind}=(\S+)", script)[1].split(",") for kind in COMPONENTS}
     return " ".join(f"--enable-{kind}={','.join(WITHOUT_APPLE.get(name, name) for name in names)}" for kind, names in found.items())
@@ -75,21 +87,21 @@ def copy(source, target):
     shutil.copytree(source, target, ignore=shutil.ignore_patterns(".git"), copy_function=copy_file)
 
 
-def build(name, output, known, environment):
+def build(name, output, known, environment, arch):
     folder = output / "build" / name
     version, checksum = pinned(name) if name in PINS else (None, None)
     if name in DOWNLOADS:
         unpack(DOWNLOADS[name] / f"{name}-{version}.tar.gz", checksum, folder)
     else:
         copy(Path(str(TREES[name]).format(version=version)), folder)
-    environment = environment | (compilers(name, output) if name in ("vpx", "ffmpeg") else {"CC": "clang", "CXX": "clang++"})
+    environment = environment | (compilers(name, output, arch) if name in ("vpx", "ffmpeg") else {"CC": "clang", "CXX": "clang++"})
     if name == "openh264":
         (folder / "test").mkdir(exist_ok=True)
         (folder / "test/meson.build").touch()
     inside = folder / "out" if name == "vpx" else folder
     inside.mkdir(exist_ok=True)
     with open(folder.with_suffix(".log"), "wb") as log:
-        for line in RECIPES[name]:
+        for line in recipes(arch)[name]:
             command = shlex.split(line.format(**known))
             program = shutil.which(command[0], path=environment["PATH"])
             if subprocess.run([program, *command[1:]], cwd=inside, env=environment, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT).returncode:
@@ -103,30 +115,37 @@ def build(name, output, known, environment):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Build FFmpeg with dav1d, libvpx, OpenH264 and Opus on Windows x64")
+    parser = argparse.ArgumentParser(description="Build FFmpeg with dav1d, libvpx, OpenH264 and Opus on Windows")
     parser.add_argument("output", type=Path)
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
+    parser.add_argument("--arch", choices=("x64", "arm64"), default="arm64" if platform.machine().lower() == "arm64" else "x64")
+    parser.add_argument("--msvc-version", default="", help="an installed Visual Studio toolset, for ARM64 only")
     options = parser.parse_args()
     if sys.platform != "win32":
         sys.exit("run this on Windows")
     output = options.output.resolve()
-    if output.exists():
-        sys.exit(f"{output} is there already: remove it or choose another folder")
     if " " in str(output):
         sys.exit("choose a folder without spaces, configure can't read them")
-    environment = clean_environment(output, visual_studio())
-    missing = [name for name in TOOLS if shutil.which(name, path=environment["PATH"]) is None]
+    formats = components(PINS["ffmpeg"].read_text())
+    built = digests(tuple(RECIPES), [Path(__file__), HERE / "calls.py", HERE / "calls_windows.py"], options.arch, formats)
+    if stamp.is_current(output, output / "include/libavutil/avutil.h", *built):
+        return
+    environment = clean_environment(output, visual_studio(options.arch, options.msvc_version))
+    missing = [name for name in TOOLS if (options.arch == "x64" or name != "nasm") and shutil.which(name, path=environment["PATH"]) is None]
     if missing:
         sys.exit(f"put {', '.join(missing)} on the PATH, see core-xprojects/ffmpeg/README.md")
+    stamp.clear(output)
+    stamp.begin(output)
     for name in ("build/temporary", "include", "lib"):
         (output / name).mkdir(parents=True)
-    (output / "pkg-config").write_text(PKG_CONFIG.replace("{output}", output.as_posix()), newline="\n")
-    known = {"jobs": options.jobs, "output": output.as_posix(), "c": C_FLAGS, "components": components(PINS["ffmpeg"].read_text())}
+    (output / "pkg-config").write_text(PKG_CONFIG.replace("{output}", output.as_posix()), encoding="utf-8", newline="\n")
+    known = {"jobs": options.jobs, "output": output.as_posix(), "c": C_FLAGS, "components": formats}
     started = time.monotonic()
     with ThreadPoolExecutor() as pool:
-        for name in pool.map(lambda name: build(name, output, known, environment) or name, ("vpx", "dav1d", "opus", "openh264")):
+        for name in pool.map(lambda name: build(name, output, known, environment, options.arch) or name, ("vpx", "dav1d", "opus", "openh264")):
             print(f"{name} is ready after {time.monotonic() - started:.0f} s", flush=True)
-    build("ffmpeg", output, known, environment)
+    build("ffmpeg", output, known, environment, options.arch)
+    stamp.finish(output, *built)
     print(f"ffmpeg is ready after {time.monotonic() - started:.0f} s")
 
 

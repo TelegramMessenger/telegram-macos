@@ -47,7 +47,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let glass: PlatformGlassFactory = MacGlassFactory()
     public let fonts: PlatformFonts = MacFonts()
     public let formulaFonts: PlatformFormulaFonts = MacFormulaFonts.shared
-    public let textStyles: PlatformTextStyles = MacTextStyles()
+    public var textStyles: PlatformTextStyles { Platform.hostTextStyles ?? macTextStyles }
     public let geocoder: PlatformGeocoder = MacGeocoder()
     public let passkeys: PlatformPasskeys = MacPasskeys()
     public let store: PlatformStore? = MacStore()
@@ -59,6 +59,8 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public var biometricsAvailable: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) }
     public let compositor: PlatformCompositor = MacCompositor()
     public let pictures: PlatformPictures = MacPictures()
+
+    private let macTextStyles = MacTextStyles()
 
     public init(input: PlatformInput? = nil) { self.input = input ?? macApplication }
     public func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { MacExternalVideoPlayer() }
@@ -175,9 +177,7 @@ public protocol MacSnapshotHost: PlatformHost {
                                             prepareFallback: (() -> Void)?) -> CGImage?
 }
 
-extension NSScrollView: @retroactive PlatformScrollBoundary {}
-
-extension NSView: @retroactive PlatformHost, @retroactive PlatformBoundsSource, MacSnapshotHost, MacInspectedHost {
+extension NSView: @retroactive PlatformHost, MacSnapshotHost, MacInspectedHost {
     public var snapshotScale: CGFloat { window?.backingScaleFactor ?? 2 }
     public func attachSnapshotLayer(_ overlay: CALayer) {
         wantsLayer = true
@@ -241,23 +241,14 @@ extension NSView: @retroactive PlatformHost, @retroactive PlatformBoundsSource, 
         if let sibling { nativeHost(slot).map { addSubview($0, positioned: .below, relativeTo: nativeHost(sibling)) } }
         else { nativeHost(slot).map(addSubview) }
     }
-    public func observeOwnBounds(_ changed: @escaping () -> Void) -> PlatformObservation {
-        postsBoundsChangedNotifications = true
-        let center = NotificationCenter.default
-        let token = center.addObserver(forName: Self.boundsDidChangeNotification, object: self, queue: nil) { _ in changed() }
-        return PlatformBlockObservation { center.removeObserver(token) }
-    }
     public func observeHostWindow(_ changed: @escaping (PlatformWindow?) -> Void) -> PlatformObservation {
         let observation = observe(\.window, options: [.new]) { host, _ in changed(host.hostWindow) }
         return PlatformBlockObservation(observation.invalidate)
     }
     public func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation {
-        let center = NotificationCenter.default, clip = enclosingScrollView?.contentView
-        let hosts = [self, superview, clip === superview ? nil : clip].compactMap { $0 }
-        clip?.postsBoundsChangedNotifications = true
+        let center = NotificationCenter.default, hosts = [self, superview].compactMap { $0 }
         hosts.forEach { $0.postsFrameChangedNotifications = true }
-        let sources = hosts.map { (Self.frameDidChangeNotification, $0) } + (clip.map { [(Self.boundsDidChangeNotification, $0)] } ?? [])
-        let tokens = sources.map { name, host in center.addObserver(forName: name, object: host, queue: .main) { _ in changed() } }
+        let tokens = hosts.map { center.addObserver(forName: Self.frameDidChangeNotification, object: $0, queue: .main) { _ in changed() } }
         return PlatformBlockObservation { tokens.forEach(center.removeObserver) }
     }
 }

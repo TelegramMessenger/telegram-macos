@@ -1,3 +1,4 @@
+import CLoomHost
 import Foundation
 import LoomCore
 import LoomDesktop
@@ -6,6 +7,7 @@ import TelegramStart
 #if os(macOS)
 import PlatformMac
 #elseif os(Linux)
+import LinuxPortal
 import LinuxServices
 #elseif os(Windows)
 import PlatformWindows
@@ -16,7 +18,16 @@ import WindowsServices
 WindowsOutput.prepare()
 #endif
 
-var arguments = Array(CommandLine.arguments.dropFirst())
+func report(_ message: String) { try? FileHandle.standardError.write(contentsOf: Data((message + "\n").utf8)) }
+
+let given = Array(CommandLine.arguments.dropFirst())
+if TelegramStart.installsUpdate(given, warn: report) { exit(0) }
+
+var temporary: URL?
+do { temporary = try PlatformFiles.usePrivateTemporaryDirectory() } catch { report("The temporary files stay in the shared folder: \(error)") }
+
+var arguments = given
+let shareArguments = TelegramStart.takeShare(from: &arguments)
 let markedLinks = TelegramStart.takeMarkedLinks(from: &arguments)
 
 func take(_ name: String) -> String? {
@@ -34,13 +45,31 @@ func takeFlag(_ name: String) -> Bool {
 let folder = take("--root").map { URL(fileURLWithPath: $0) } ?? TelegramStart.home
 let screen = take("--open")
 let sample = take("--sample")
+let pages = take("--pages")
 let peer = take("--peer").flatMap(Int.init)
+let story = take("--story").flatMap(Int64.init)
+let mapTiles = take("--map-tiles")
 let production = takeFlag("--production") || TelegramStart.hasOwnFolder && sample == nil
+let removesData = takeFlag("--remove-data")
 let isDark = takeFlag("--night") ? true : takeFlag("--day") ? false : nil
 let links = markedLinks + TelegramStart.takeLinks(from: &arguments)
 var windowButtons: CGPoint?
 
-func report(_ message: String) { FileHandle.standardError.write(Data((message + "\n").utf8)) }
+func end(_ status: Int32) -> Never {
+    temporary.map(PlatformFiles.removeDirectory)
+    exit(status)
+}
+
+let sharedFiles: [String]
+do {
+    let files = try shareArguments.map { try TelegramStart.sharedFiles($0) }
+    files?.problems.forEach { report("Not shared: \($0)") }
+    sharedFiles = files?.paths ?? []
+    if !sharedFiles.isEmpty, try TelegramStart.handOver(files: sharedFiles, to: folder) { end(0) }
+} catch {
+    report("\(error)")
+    end(1)
+}
 
 do {
     #if os(macOS)
@@ -54,21 +83,64 @@ do {
     #else
     Platform.install(Platform.headless(input: WindowInput.start(), films: StartFilms.make()))
     #endif
-    let program = try LoomHostProgram(arguments, size: TelegramStart.size)
-    let start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, links: links, warn: report)
+    var runPages: ((TelegramStart) throws -> Void)?
+    #if DEBUG
+    if let pages, sample != nil {
+        if takeFlag("--press-pages") {
+            for _ in 0..<20_000 { arguments += ["--wait", "0.05"] }
+            TelegramStart.prepareClicks(report) { point, secondary in
+                for kind: UInt32 in 0...2 { loom_host_send_mouse(kind, Float(point.x), Float(point.y), secondary, 1) }
+            }
+        }
+        runPages = { try $0.openEveryPage(of: URL(fileURLWithPath: pages)) }
+    }
+    #endif
+    let program = try LoomHostProgram(TelegramStart.windowArguments(arguments, keptIn: folder), size: TelegramStart.size, identity: HostIdentity(id: StartIdentity.id, name: StartIdentity.name, program: Bundle.main.executablePath ?? CommandLine.arguments[0], earlierID: StartIdentity.earlierID))
+    program.staysInTray = true
+    #if os(Windows)
+    WindowsTimeZone.repairCurrent()
+    Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
+    #endif
+    #if os(Linux)
+    LinuxPlatform.install(searchProvider: (busName: StartSearch.busName, objectPath: StartSearch.objectPath))
+    LoomHostProgram.filmEncoders = StartServices.filmEncoders()
+    #endif
+    if removesData {
+        try TelegramStart.removeData(in: folder, warn: report)
+        end(0)
+    }
+    let start: TelegramStart
+    do {
+        start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, mapTiles: mapTiles, links: links, warn: report)
+    } catch let error where !(error is TelegramStart.LinksHandedOver) {
+        let failure = StartFailure(error), message = StartFailureWindow(failure, size: program.size, isDark: isDark)
+        report(failure.text)
+        _ = try program.run(message.window, title: "Telegram")
+        guard message.triesAgain else { end(1) }
+        do { try Platform.current.application.relaunchAfterExit() } catch {
+            report("\(error)")
+            end(1)
+        }
+        exit(0)
+    }
+    start.window.drawsToFile = arguments.contains("--shot")
+    registerLinks()
     if let sample {
-        start.start(first: screen, state: peer.map { ["peerId": .int($0)] } ?? [:], sample: sample)
+        start.start(first: screen, state: peer.map { ["peerId": .int($0)] } ?? [:], sample: sample, story: story)
+        try runPages?(start)
     } else if let screen {
         guard start.open(screen) else { throw CocoaError(.featureUnsupported, userInfo: [NSLocalizedDescriptionKey: "\(screen) can't be opened"]) }
     } else {
         start.start()
     }
+    start.share(sharedFiles)
+    start.whenSharing { registerShare(in: folder) }
     let finished = try program.run(start.window, title: "Telegram", buttons: windowButtons)
-    start.finish()
+    start.finish(restart: TelegramStart.restartArguments(given, links: links))
     exit(finished && start.unopened == nil ? 0 : 1)
 } catch is TelegramStart.LinksHandedOver {
-    exit(0)
+    end(0)
 } catch {
     report("\(error)")
-    exit(1)
+    end(1)
 }

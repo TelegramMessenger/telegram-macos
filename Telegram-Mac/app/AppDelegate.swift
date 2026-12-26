@@ -8,7 +8,6 @@ import TelegramCore
 import Foundation
 import LoomAppKit; import PlatformMac
 import AppAnalytics
-import AppWiring
 import Quartz
 import NetworkPrimitives
 import MTProtoRustEngine
@@ -106,7 +105,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
 
     private(set) var currentApplicationContext: AuthorizedApplicationContext?
     private var authContextValue: UnauthorizedApplicationContext?
-    private var authDissolve: ThemeDissolveCover?
+    private let signInDissolve = SignInDissolve()
     private var animateSignIn = false
     private var pendingURL: String?
     private var pendingSpotlight: SpotlightIdentifier?
@@ -196,7 +195,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         makeLottieRenderer = { data, color, fitzModifier in
             return LottieRemoteHooks.makeRenderer(data, color: color, fitzModifier: fitzModifier)
         }
-        LoomMediaControl.menuIcons.prepare(color: theme.colors.text, scale: Int(System.backingScale))
+        AppHooks.prepareMenuIcons()
         DispatchQueue.global(qos: .utility).async {
             mirrorEnglishCatalog(into: containerUrl)
         }
@@ -218,10 +217,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         if MTLCreateSystemDefaultDevice() != nil {
             v.layer?.addSublayer(MetalEngine.shared.rootLayer)
         }
-        uiLocalizationFunc = { key in
-            return _NSLocalizedString(key)
-        }
-        DateUtils.setDateLocalizationFunc { _NSLocalizedString($0) }
+        AppHooks.installTexts()
         FFMpegGlobals.initializeGlobals()
         telegramUIDeclareEncodables()
         Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
@@ -631,7 +627,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         if let rootPath = containerUrl {
             HiddenChatsCoordinator.shared.install(rootPath: rootPath, accountManager: accountManager, isPasscodeLocked: self.isPasscodeLocked, context: { [weak self] in self?.currentApplicationContext?.context },
                                                   showEmptyPage: { [weak self] in self?.currentApplicationContext?.updateHiddenChatsMode($0) },
-                                                  closeWindows: { [weak self] in self?.supportAccountContextValue?.close(peerIds: $0, accountId: $1) })
+                                                  closeWindows: { [weak self] in self?.supportAccountContextValue?.chats.close(peerIds: $0, accountId: $1) })
         }
         clearUserDefaultsObject(forKeyPrefix: "dice_")
         self.appEncryption = appEncryption
@@ -743,10 +739,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         let networkArguments = NetworkInitializationArguments(apiId: ApiEnvironment.apiId, apiHash: ApiEnvironment.apiHash, languagesCategory: ApiEnvironment.language, appVersion: ApiEnvironment.version, voipMaxLayer: OngoingCallContext.maxLayer, voipVersions: .supported, appData: appData, externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in return .complete() }, autolockDeadine: .single(nil), encryptionProvider: OpenSSLEncryptionProvider(), deviceModelName: ApiEnvironment.customDeviceModel ?? systemDeviceModel, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: RustNetworkEngineFactory())
         let sharedContext = SharedAccountContext(accountManager: accountManager, networkArguments: networkArguments, rootPath: rootPath, encryptionParameters: encryptionParameters, appEncryption: appEncryption) { [weak self] progress in
             guard let self else { return }
-            let existing = DatabaseUpgradeOverlay.existing(in: self.window)
-            let overlay = existing.flatMap { $0.isDismissing ? nil : $0 } ?? DatabaseUpgradeOverlay(size: self.window.bounds.size)
-            overlay?.setProgress(progress)
-            overlay?.show(in: self.window, behindContent: true)
+            DatabaseUpgradeOverlay.show(progress, in: self.window, behindContent: true)
             self.window.makeKeyAndOrderFront(self)
             self.revealLaunchWindow()
         }
@@ -766,40 +759,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 window.deminiaturize(nil)
                 return
             }
-            switch action {
-            case let .chat(peerId, _):
-                let navigation = context.bindings.rootNavigation()
-                if let chat = ChatController.binding(navigation.controller), chat.chatInteraction.peerId == peerId {
-                    chat.scrollup()
-                } else {
-                    confirmLockdownChat(context: context, peerId: peerId) {
-                        LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], presentation: .push, navigation: navigation)
-                    }
-                }
-            case let .thread(threadId, fromId, threadData, _):
-                if let chat = ChatController.binding(context.bindings.rootNavigation().controller),
-                   chat.chatLocation.peerId == threadId.peerId, chat.chatLocation.threadMsgId == threadId {
-                    chat.scrollup()
-                } else if threadData != nil {
-                    _ = (ForumUI.openTopic(Int64(threadId.id), peerId: threadId.peerId, context: context) |> take(1)).start()
-                } else if let fromId {
-                    let signal = fetchAndPreloadReplyThreadInfo(context: context, subject: .channelPost(threadId))
-                    _ = pendingToast(signal |> take(1), for: context.window).start(next: { result in
-                        confirmLockdownChatNavigation(context: context, peerId: ChatLocation.thread(result.message).peerId) {
-                            context.pushReplyThread(result, fromId: fromId)
-                        }
-                    })
-                }
-            case let .story(peerId):
-                LoomModals.closeAll(in: context.window)
-                context.window.makeKeyAndOrderFront(nil)
-                Platform.current.application.activate(ignoringOtherApps: true)
-                context.window.deminiaturize(nil)
-                context.showStories(StoryInitialIndex(peerId: peerId, id: nil, messageId: nil))
-                return
-            case .settings, .profile:
-                return
-            }
+            guard NotificationNavigation.perform(action, in: context) else { return }
             Platform.current.application.activate(ignoringOtherApps: true)
             context.window.deminiaturize(nil)
         })
@@ -814,7 +774,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
 
     private enum PrimarySession { case active(AuthorizedApplicationContext), restricted(AccountContext) }
 
-    private var restrictedScreen: LoomScreenController?
+    private var restrictedPage: RestrictedAccountPage?
 
     private func observeAccounts(primary: Signal<PrimarySession?, NoError>, signIn: Signal<UnauthorizedApplicationContext?, NoError>) {
         let pending = MetaDisposable()
@@ -827,27 +787,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 pending.set((context.ready |> deliverOnMainQueue).start(next: { [weak self] _ in self?.selectPrimary(context) }))
             case let .restricted(context):
                 self.selectPrimary(nil)
-                let window = context.window
-                LoomModals.closeAll(in: window)
-                let shared = context.sharedContext
-                guard let screen = LoomScreens.controller("sessions.restricted", context: context, onResult: { value in
-                    if let id = value.asString.flatMap(Int64.init) {
-                        shared.switchToAccount(id: AccountRecordId(rawValue: id), action: nil)
-                    }
-                }) as? LoomScreenController else { return }
-                self.restrictedScreen = screen
-                screen.isEmbeddedPage = true
-                screen.loadViewIfNeeded(window.contentView?.bounds ?? .zero)
-                screen.view.autoresizingMask = [.width, .height]
-                screen.viewWillAppear(false)
-                window.contentView?.addSubview(screen.view, positioned: .below, relativeTo: window.contentView?.subviews.first)
-                screen.viewDidAppear(false)
-                pending.set((shared.activeAccountsWithInfo |> deliverOnMainQueue).start(next: { [weak screen] _, accounts in
-                    screen?.set("alternatives", .list(accounts.filter { $0.account.id != context.account.id }.map {
-                        ["id": .string(String($0.account.id.int64)), "title": .string($0.peer.displayTitle)]
-                    }))
-                }))
-                window.makeKeyAndOrderFront(self)
+                LoomModals.closeAll(in: context.window)
+                self.restrictedPage = RestrictedAccountPage(context)
+                context.window.makeKeyAndOrderFront(self)
                 self.revealLaunchWindow()
             case nil: self.selectPrimary(nil)
             }
@@ -861,12 +803,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         #if DEBUG
         LaunchTimeline.mark("context.ready")
         #endif
-        if let screen = restrictedScreen {
-            screen.viewWillDisappear(false)
-            screen.view.removeFromSuperview()
-            screen.viewDidDisappear(false)
-            restrictedScreen = nil
-        }
+        restrictedPage = nil
         let changed = currentApplicationContext !== context
         if let previous = currentApplicationContext {
             LocalAgentActionService.shared.stop()
@@ -904,10 +841,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         context.applyNewTheme()
         context.rootView.frame = window.contentView?.bounds ?? context.rootView.frame
         window.contentView?.addSubview(context.rootView, positioned: .below, relativeTo: window.contentView?.subviews.first)
-        if let dissolve = authDissolve {
-            authDissolve = nil
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { dissolve.reveal() }
-        }
+        signInDissolve.accountShown()
         #if DEBUG
         LaunchTimeline.mark("context.rootViewAdded")
         #endif
@@ -933,16 +867,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         DatabaseUpgradeOverlay.existing(in: window)?.dismiss()
         if let previous = authContextValue {
             previous.account.shouldBeServiceTaskMaster.set(.single(.never))
-            if context == nil, let dissolve = authDissolveCover(window) {
-                authDissolve?.reveal()
-                authDissolve = dissolve
-                let reveal = { [weak self, weak dissolve] in
-                    dissolve?.reveal()
-                    if self?.authDissolve === dissolve { self?.authDissolve = nil }
-                }
-                if currentApplicationContext != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: reveal) }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: reveal)
-            }
+            if context == nil { signInDissolve.begin(in: window, showsAccount: currentApplicationContext != nil) }
             previous.modal.close(animationType: .common)
         }
         authContextValue = context
@@ -976,9 +901,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             return launch |> mapToSignal { result -> Signal<PrimarySession?, NoError> in
                 guard let result else { return .single(nil) }
                 let account = result.account
-                return TelegramEngine(account: account).accountData.simBindState()
-                |> map { $0?.restricted == true } |> distinctUntilChanged |> deliverOnMainQueue
-                |> map { restricted -> PrimarySession? in
+                return RestrictedAccountPage.isNeeded(for: account) |> deliverOnMainQueue |> map { restricted -> PrimarySession? in
                     let (settings, initialData) = result.initialData
                     let folders = result.folders
                     #if DEBUG
@@ -989,7 +912,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                     LaunchTimeline.mark("context.accountContextCreated")
                     #endif
                     if restricted { return .restricted(context) }
-                    let applicationContext = AuthorizedApplicationContext(window: window, context: context, launchSettings: settings ?? LaunchSettings.defaultSettings, callSession: sharedContext.getCrossAccountCallSession(), groupCallContext: sharedContext.getCrossAccountGroupCall(), inlinePlayerContext: sharedContext.getCrossInlinePlayer(), folders: folders)
+                    let applicationContext = AuthorizedApplicationContext(window: window, context: context, launchSettings: settings ?? LaunchSettings.defaultSettings, folders: folders)
                     #if DEBUG
                     LaunchTimeline.mark("context.created")
                     LaunchTimeline.observeNetwork(account.network.connectionStatus)
@@ -1094,18 +1017,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func recoverFromCrashOnLaunchIfNeeded(containerPath: String) {
-        let marker = readCrashMarker(folder: containerPath)
+        let marker = takeCrashMarker(folder: containerPath) { Logger.shared.log("CrashRecovery", $0) }
         AppDelegate.previousRunCrashed = marker != nil
-        clearCrashMarker(folder: containerPath)
-        guard let marker = marker else {
-            return
-        }
-        Logger.shared.log("CrashRecovery", "the previous run crashed: signal \(marker.signal) after \(marker.elapsed) s, build \(marker.bundleVersion ?? "unknown"), queue \(marker.queueLabel ?? "unknown"), thread \(marker.threadName ?? "unnamed")")
-        guard marker.isInstantCrash else {
-            return
-        }
-        Logger.shared.log("CrashRecovery", "crashed on the previous launch, showing recovery")
-        disarmCrashMarker()
+        guard marker?.isInstantCrash == true else { return }
         let result = runCrashRecovery(update: crashRecoveryUpdate())
         Logger.shared.log("CrashRecovery", "result: \(result)")
         if result == .resetLocalData {
@@ -1337,7 +1251,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             chat.saveState(until: deadline)
         }
         enumerateAccountContexts(save)
-        supportAccountContextValue?.enumerateExternalChatContext(save)
+        supportAccountContextValue?.chats.contexts.forEach(save)
         #if !APP_STORE
         if updateAppIfNeeded(completion: { sender.reply(toApplicationShouldTerminate: true) }) {
             return .terminateLater
@@ -1363,7 +1277,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         window.makeKeyAndOrderFront(sender)
     }
     @IBAction func preferencesAction(_ sender: Any) {
-        if let context = currentApplicationContext?.context {
+        if lock?.state.isLocked != true, let context = currentApplicationContext?.context {
             if Platform.current.input.nativeEvent?.type == .keyDown {
                 Analytics.shared.send(AnalyticsEvents.shortcutUse(shortcut: .settings))
             }
@@ -1372,26 +1286,13 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         window.makeKeyAndOrderFront(sender)
     }
     @IBAction func globalSearch(_ sender: Any) {
-        if (NSApp.keyWindow as? Window)?.perform(shortcut: "global_search", event: Platform.current.input.nativeEvent) == .invoked {
-            return
-        }
-        if let context = currentApplicationContext?.context {
-            if Platform.current.input.nativeEvent?.type == .keyDown {
-                Analytics.shared.send(AnalyticsEvents.shortcutUse(shortcut: .globalSearch))
-            }
-            context.bindings.mainViewController?.focusSearch(animated: true)
-        }
+        if lock?.state.isLocked == true { return }
+        let event = Platform.current.input.nativeEvent
+        if (NSApp.keyWindow as? Window)?.perform(shortcut: "global_search", event: event) == .invoked { return }
+        _ = currentApplicationContext?.context.window.perform(shortcut: "global_search", event: event)
     }
     @IBAction func closeWindow(_ sender: Any) {
         NSApp.keyWindow?.close()
-    }
-
-    func showSavedPathSuccess(_ path: String) {
-        if let context = currentApplicationContext?.context {
-            _ = showSaveModal(for: window, context: context, animation: LocalAnimatedSticker.success_saved, kind: "file", onReveal: {
-                Platform.current.workspace.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-            }, delay: 3.0).start()
-        }
     }
 
     func application(_ application: NSApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([NSUserActivityRestoring]) -> Void) -> Bool {
@@ -1417,33 +1318,11 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @IBAction func showQuickSwitcher(_ sender: Any) {
-        let event = Platform.current.input.nativeEvent
-        if (NSApp.keyWindow as? Window)?.perform(shortcut: "quick_search", event: event) == .invoked { return }
-        guard authContextValue == nil else { return }
-        _ = sharedContextOnce.start(next: { applicationContext in
-            guard !applicationContext.sharedContext.lock.state.isLocked else { return }
-            self.enumerateApplicationContexts { applicationContext in
-                let window = applicationContext.context.window
-                guard window.isKeyWindow else { return }
-                let notices = LoomModals.controllers(in: window).filter(\.redirectMouseAfterClosing)
-                notices.forEach { $0.close() }
-                guard !LoomModals.has(in: window) else { return }
-                if !notices.isEmpty, window.perform(shortcut: "quick_search", event: event) == .invoked { return }
-                LoomScreens.open("quick.switcher", context: applicationContext.context)
-                window.makeKeyAndOrderFront(sender)
-            }
-        })
+        if lock?.state.isLocked == true { return }
+        (NSApp.keyWindow as? Window)?.perform(shortcut: "quick_search", event: Platform.current.input.nativeEvent)
     }
 
     func applyExternalLoginCode(_ code: String) {
         authContextValue?.signIn.applyExternalLoginCode(code)
     }
-}
-
-private func authDissolveCover(_ window: Window) -> ThemeDissolveCover? {
-    guard ThemeDissolve.isAvailable, window.isVisible, window.occlusionState.contains(.visible), window.windowNumber > 0,
-          let contentView = window.contentView, !contentView.bounds.isEmpty, let image = window.windowImageShot() else {
-        return nil
-    }
-    return ThemeDissolve.cover(in: window, snapshot: image)
 }

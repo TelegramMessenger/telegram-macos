@@ -545,7 +545,7 @@ component SlideshowView(b, w, h) {
         .frame(width: w, height: h)
         .id("\(b.id)_slides")
         .onSwipe { emit("slideStep", b.id, slideCount, direction > 0 ? 1 : -1, false) }
-        .accessibility(slideCount > 1 ? l10n("VoiceOver.Common.PageOf", page + 1, slideCount) : "", role: "group")
+        .accessibility(slideCount > 1 ? l10n("VoiceOver.Common.PageOf", page + 1, slideCount) : "", role: "groupWithChildren")
         .accessibilityAction(slideCount > 1 ? [l10n("VoiceOver.Common.Previous"), l10n("VoiceOver.Common.Next")] : []) {
             emit("slideStep", b.id, slideCount, action == 0 ? -1 : 1, true)
         }

@@ -15,7 +15,7 @@ let previewShared: [Target.Dependency] = standalone
 let previewLayout: [Target.Dependency] = [.product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices")] + previewShared
 let previewLayoutTests: [Target.Dependency] = ["LinkPreviewLayout", .product(name: "LoomCore", package: "Loom")] + previewLayout
 let engineModules: [Target.Dependency] = modules.map { .product(name: $0, package: $0) }
-let emojiDependencies: [Target.Dependency] = standalone ? [] : engineProducts + engineModules
+let emojiDependencies: [Target.Dependency] = standalone ? [] : engineProducts + engineModules + [.product(name: "TelegramContext", package: "TelegramContext")]
 let emojiTestDependencies: [Target.Dependency] = standalone ? ["EmojiAnimations"] : ["EmojiAnimations"] + engineProducts
 let modulePackages: [Package.Dependency] = modules.map { .package(name: $0, path: "../" + $0) }
 let linuxPackages: [Package.Dependency] = [loom] + modulePackages
@@ -72,11 +72,13 @@ let package = Package(
         ),
         .testTarget(name: "ChatMessageContentTests", dependencies: [
             "ChatMessageContent",
+            .product(name: "ChatModeTypes", package: "ChatModeTypes"),
             .product(name: "InputDataUI", package: "InputDataUI"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "InstantPageRendering", package: "InstantPageRendering"),
             .product(name: "SharedCore", package: "SharedCore"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
+            .product(name: "TelegramUtils", package: "TelegramUtils"),
         ], exclude: portableOnly ? ["InstantPageOverlayTests.swift"] : []),
     ])
 )

@@ -37,6 +37,18 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertFalse(media < instantMedia)
     }
 
+    func testAnItemGivesItsLayerThePixelsOfThePhoto() throws {
+        let pixels = try XCTUnwrap(LoomBitmap.image([UInt8](repeating: 255, count: 64), width: 4, height: 4, bytesPerRow: 16, space: LoomRasterSpace.sRGB))
+        let item = MGalleryItem(GalleryTestContext(), .media(image(1), 0, message(1)), CGSize(width: 600, height: 400)), view = item.singleView()
+        item.view.set(.single(view))
+        for turn in [nil, .right] as [GalleryTurn?] {
+            item.image.set(.single(.image(LoomImage(pixels, size: CGSize(width: 2, height: 2)), turn)))
+            XCTAssertTrue((view as? LoomPlatformView)?.layer?.contents as AnyObject === pixels)
+        }
+        item.releaseDisplayedImage()
+        XCTAssertNil((view as? LoomPlatformView)?.layer?.contents)
+    }
+
     func testSaveControlFactsUseTheSaveProtectionRule() {
         let secret = PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(7))
         for (parent, expected) in [(message(1), false), (message(2, peerId: secret), true)] {

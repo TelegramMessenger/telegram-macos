@@ -1,5 +1,6 @@
 #if !APP_STORE
 import AppKit
+import AppWiring
 import HiddenChats
 import InputDataUI
 import LoomAppsBridge

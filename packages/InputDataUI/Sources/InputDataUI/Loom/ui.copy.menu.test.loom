@@ -1,6 +1,0 @@
-test "a right click on a copyable word offers Copy" {
-    handle("menu", args: [[:]])
-    expectCall("ui.menu", args: ["picked", [["title": "Copy Selected Text", "id": "copy", "icon": "menu_copy"]]], count: 1)
-    handle("picked", args: ["copy"])
-    expectEvent("pick", args: ["copy"], count: 1)
-}

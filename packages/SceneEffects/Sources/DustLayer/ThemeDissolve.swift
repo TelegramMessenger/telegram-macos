@@ -138,7 +138,24 @@ final class ThemeDissolveRun {
 }
 
 public enum ThemeDissolve {
+    private static let motion = LoomKeyframePlayer(bundled: "scene.theme.fade", bundle: .module)
     public static var isAvailable: Bool { SceneOverlay.isAvailable }
+
+    static func picture(of window: PlatformWindow) -> LoomPixelImage? {
+        window.isExposed && window.windowNumber > 0 ? Hosts.current.windowImage(of: window) : nil
+    }
+
+    public static func prepare(in window: PlatformWindow, animated: Bool, intoDark: Bool, bubbled: Bool?) -> (() -> Void)? {
+        let interrupted = cancel(in: window)
+        guard animated, !interrupted, let content = window.contentHost as? LoomPlatformView, let snapshot = picture(of: window) else { return nil }
+        return {
+            guard !start(in: window, snapshot: snapshot, intoDark: intoDark, bubbled: bubbled) else { return }
+            let cover = LoomPresentationHost(frame: CGRect(origin: .zero, size: window.frame.size))
+            cover.layer?.contents = snapshot
+            content.addSubview(cover)
+            motion.play("uncover", [], [.hold("cover", on: cover.layer)]) { [weak cover] in cover?.removeFromSuperview() }
+        }
+    }
 
     @discardableResult
     public static func cancel(in window: PlatformWindow) -> Bool {

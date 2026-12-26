@@ -9,6 +9,8 @@ meta width = 340
 meta height = 400
 
 import ui
+import counts from "telegram:counts"
+import people from "telegram:people"
 
 state canMessage = false
 state chat = nil
@@ -17,39 +19,26 @@ state requestedById = nil
 state button = []
 state finished = false
 
-func userTitle(user) {
-    let separator = user.firstName != nil && user.lastName != nil ? " " : ""
-    let name = (user.firstName ?? "") + separator + (user.lastName ?? "")
-    let fallback = user.phone ?? ""
-    let title = name == "" ? fallback : name
-    let deleted = user.firstName == nil && user.lastName == nil
-    return user.anonymous ? l10n("ChatList.AuthorHidden") : deleted ? l10n("Peer.DeletedUser") : title == "" ? " " : title
-}
-
 func displayTitle(peer) {
     let title = peer.title ?? ""
-    return peer == nil ? l10n("Community.Group") : peer.user != nil ? userTitle(peer.user) : peer.syntheticTitle ?? (title == "" ? " " : title)
+    return peer == nil ? l10n("Community.Group") : peer.user != nil ? people.longName(peer.user) : peer.syntheticTitle ?? (title == "" ? " " : title)
+}
+
+func finish(result) {
+    if !finished {
+        finished = true
+        if result != nil { ui.done(result) } else { ui.done() }
+    }
 }
 
 on appear() {
     if requestedById == nil { button = ["title": "Modal.Cancel"] }
 }
 
-on primary() {
-    if !finished {
-        finished = true
-        if requestedById != nil { ui.done(requestedById) } else { ui.done() }
-    }
-}
+on primary() { finish(requestedById) }
+on cancel() { finish(nil) }
 
-on cancel() {
-    if !finished {
-        finished = true
-        ui.done()
-    }
-}
-
-func subtitle() = (memberCount ?? 0) > 0 ? l10n("Community.Members_other", memberCount ?? 0) : ""
+func subtitle() = (memberCount ?? 0) > 0 ? counts.grouped(l10n("Community.Members_other", memberCount ?? 0), memberCount) : ""
 
 InfoSheet(blocks: [
     ["kind": "header", "gap": sectionGap],

@@ -32,7 +32,7 @@ private func makeChatHistoryWalletHooks() -> Any? {
                                 native: ["wallet": walletContext, "subject": WalletTransactionSubject.transaction(transaction)], source: source)
         }
         hooks.resolveTonAddress = { context, walletContext, address in
-            return walletTonAddressActions(context: context, environment: makeAppWalletUIEnvironment(context.concrete), walletContext: walletContext as! WalletContext, address: address)
+            return walletTonAddressActions(context: context, walletContext: walletContext as! WalletContext, address: address)
             |> map { actions in
                 actions.map { ChatWalletTonAddress(owner: $0.owner, send: $0.send, openExplorer: $0.openExplorer) }
             }
@@ -151,10 +151,6 @@ extension WalletContext: @retroactive ChatWalletContext {
 
 func installChatHistoryUIHooks() {
     var hooks = AppHooks.history
-    hooks.pushReactionPeerInfo = { context, peerId, messageId, analyticsContext in
-        PeerInfoSession.push(navigation: context.bindings.rootNavigation(), context: context.concrete, peerId: peerId, source: .reaction(messageId), analyticsContext: analyticsContext)
-    }
-    hooks.pushEditPeerInfo = { PeerInfoSession.push(navigation: $0.bindings.rootNavigation(), context: $0.concrete, peerId: $1, initialState: .Edit) }
     hooks.checkForUpdates = { (Platform.current.application.delegate as? AppDelegate)?.checkForUpdates("") }
     hooks.wallet = makeChatHistoryWalletHooks()
     ChatHistoryUIHooks.install(hooks)

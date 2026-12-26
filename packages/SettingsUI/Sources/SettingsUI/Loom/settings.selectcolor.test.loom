@@ -132,8 +132,8 @@ test "a pending purchase ignores Buy and Done" {
 
 test "the purchase alert names the gift, the price and the recipient as the Swift confirmation did" {
     set(offer: ["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 1234567], "ton": ["currency": "ton", "value": 1234567890123]], "recipient": nil, "header": ["screen": "stars.gift.transfer.header", "state": ["kind": "buy", "giftTitle": "Plush Pepe", "starsSelected": true, "buy": true], "height": 140], "attributes": [["kind": "model", "name": "Cozy Pepe", "permille": 15], ["kind": "pattern", "name": "Clover", "permille": 0], ["kind": "backdrop", "name": "Midnight", "permille": 120]], "value": ["amount": 1250, "currency": "USD"]])
-    expect(buyAsk(offer, "stars").title == "Buy Gift" && buyAsk(offer, "stars").ok == "Buy for 1 234 567 Stars" && buyAsk(offer, "stars").cancel == "Cancel")
-    expect(buyAsk(offer, "stars").text == "Are you sure you want to buy **Plush Pepe** for **1 234 567 Stars**?")
+    expect(buyAsk(offer, "stars").title == "Buy Gift" && buyAsk(offer, "stars").ok == "Buy for 1,234,567 Stars" && buyAsk(offer, "stars").cancel == "Cancel")
+    expect(buyAsk(offer, "stars").text == "Are you sure you want to buy **Plush Pepe** for **1,234,567 Stars**?")
     expect(buyAsk(mergeRecord(offer, ["recipient": "Alice"]), "ton").text == "Are you sure you want to buy **Plush Pepe** for **1,234.56 TON** and gift it to **Alice**?")
     expect(buyAsk(offer, "ton").ok == "Buy for 1,234.56 TON")
     expect(buyAsk(mergeRecord(offer, ["prices": ["stars": ["currency": "stars", "value": 1], "ton": ["currency": "ton", "value": 2500000000]]]), "ton").ok == "Buy for 2.5 TON")
@@ -151,10 +151,10 @@ test "the purchase alert table lists the attributes with their rarity and the va
         ["title": "Backdrop", "value": "Midnight", "badge": "12%"],
         ["title": "Value", "value": "$12.50"]
     ])
-    expect(attributeRow(["kind": "model", "name": "M", "tier": "rare"]) == ["title": "Model", "value": "M", "badge": "rare", "badgeColor": "#25A3B9"])
-    expect(attributeRow(["kind": "pattern", "name": "M", "tier": "epic"]) == ["title": "Symbol", "value": "M", "badge": "epic", "badgeColor": "#AF52DE"])
-    expect(attributeRow(["kind": "backdrop", "name": "M", "tier": "legendary"]) == ["title": "Backdrop", "value": "M", "badge": "legendary", "badgeColor": "#D57E32"])
-    expect(attributeRow(["kind": "model", "name": "M", "tier": "uncommon"]) == ["title": "Model", "value": "M", "badge": "uncommon", "badgeColor": "#22B447"])
+    expect(attributeRow(["kind": "model", "name": "M", "tier": "rare"]) == ["title": "Model", "value": "M", "badge": "rare", "badgeColor": "#25a3b9ff"])
+    expect(attributeRow(["kind": "pattern", "name": "M", "tier": "epic"]) == ["title": "Symbol", "value": "M", "badge": "epic", "badgeColor": "#af52deff"])
+    expect(attributeRow(["kind": "backdrop", "name": "M", "tier": "legendary"]) == ["title": "Backdrop", "value": "M", "badge": "legendary", "badgeColor": "#d57e32ff"])
+    expect(attributeRow(["kind": "model", "name": "M", "tier": "uncommon"]) == ["title": "Model", "value": "M", "badge": "uncommon", "badgeColor": "#22b447ff"])
     expect(rarityBadge(["permille": 1000]).badge == "100%" && rarityBadge(["permille": 5]).badge == "0.5%" && rarityBadge(["permille": 999]).badge == "99.9%")
     expect(tableRows(mergeRecord(offer, ["value": nil, "attributes": []])) == [])
 }
@@ -239,9 +239,9 @@ test "collections filter by peerColorAvailable on name tab and preserve order on
 test "profile preview switches text colors based on background lightness" {
     set(data: ["ready": true, "source": "account", "destination": "profile", "peer": ["title": "Alex"], "profileCover": nil])
     expect(element("preview_profile_name").text == "Alex")
-    set(data: ["ready": true, "source": "account", "destination": "profile", "peer": ["title": "Alex"], "profileCover": ["main": "#f0f0f0", "secondary": nil]])
+    set(data: ["ready": true, "source": "account", "destination": "profile", "peer": ["title": "Alex"], "profileCover": ["main": "#f0f0f0", "secondary": nil, "ink": "#000000"]])
     expect(element("preview_profile_name").text == "Alex")
-    set(data: ["ready": true, "source": "account", "destination": "profile", "peer": ["title": "Alex"], "profileCover": ["main": "#2481cc", "secondary": "#123456"]])
+    set(data: ["ready": true, "source": "account", "destination": "profile", "peer": ["title": "Alex"], "profileCover": ["main": "#2481cc", "secondary": "#123456", "ink": "#ffffff"]])
     expect(element("preview_profile_name").text == "Alex")
 }
 
@@ -332,21 +332,23 @@ test "a purchase Telegram answered without a notice shows no toast" {
 }
 
 test "the cover tone, status badge and buy price follow the raw peer data" {
-    expect(coverTone(nil) == nil && coverTone(["main": "#f0f0f0"]) == "#000000" && coverTone(["main": "#2481cc"]) == "#ffffff")
-    expect(colorLightness("#ffffff") == 1 && colorLightness("#000000") == 0)
+    set(data: [...data, "profileCover": ["main": "#ffcc00", "ink": "#000000"]])
+    expect(profileTextColor() == "#000000ff" && profileSubtextColor() == "#00000066")
+    set(data: [...data, "profileCover": nil])
+    expect(profileTextColor() == "text" && profileSubtextColor() == "listGray")
     expect(statusWidth(nil) == 0 && statusWidth(["verified": false, "scam": false, "fake": false, "premium": false, "emoji": false]) == 0)
     expect(statusWidth(["verified": false, "scam": false, "fake": false, "premium": true, "emoji": false]) == 20)
     expect(statusWidth(["verified": true, "scam": false, "fake": true, "premium": false, "emoji": true]) == 58 && statusWidth(["verified": true, "scam": false, "fake": false, "premium": false, "emoji": false]) == 20)
     set(data: ["ready": true, "source": "account", "destination": "profile", "selection": ["profileColor": "3"], "selection": ["status": "gift:7", "profileColor": "3"], "resell": ["owned": true, "currency": "stars", "value": 500]])
     expect(selectedProfileSwatch() == "" && buyPrice() == "")
     set(data: ["ready": true, "source": "account", "destination": "profile", "selection": ["profileColor": "3"], "resell": ["owned": false, "currency": "stars", "value": 12500]])
-    expect(selectedProfileSwatch() == "3" && buyPrice() == "12 500 Stars")
+    expect(selectedProfileSwatch() == "3" && buyPrice() == "12,500 Stars")
 }
 
 test "Done and the resets follow the selection against the saved peer" {
     set(data: ["ready": true, "source": "account", "destination": "all", "selection": ["nameColor": "3", "nameIcon": "", "status": ""], "saved": ["nameColor": "3"], "peerNameColor": "3", "profileCover": nil])
     expect(!edited() && !element("reset_color_name").exists && !element("reset_color_profile").exists)
-    set(data: ["ready": true, "source": "account", "destination": "all", "selection": ["nameColor": "collectible:9"], "saved": ["nameColor": "3"], "peerNameColor": "3", "profileCover": ["main": "#2481cc"]])
+    set(data: ["ready": true, "source": "account", "destination": "all", "selection": ["nameColor": "collectible:9"], "saved": ["nameColor": "3"], "peerNameColor": "3", "profileCover": ["main": "#2481cc", "ink": "#ffffff"]])
     expect(edited() && element("reset_color_name").exists && element("reset_color_profile").exists)
     set(data: ["ready": true, "source": "group", "selection": ["nameColor": "3"], "saved": ["nameColor": "3"], "emojiPackEdited": true])
     expect(edited())
@@ -468,7 +470,7 @@ test "stacked group appearance keeps the status picker separate from the profile
 }
 
 test "resetting the profile color takes off a worn gift" {
-    set(data: ["ready": true, "source": "account", "destination": "all", "profileCover": ["main": "#112233"], "selection": ["nameColor": "collectible:8", "nameIcon": "6", "nameGift": "8", "profileColor": "255", "profileIcon": "71", "status": "gift:9", "statusGift": "9"]])
+    set(data: ["ready": true, "source": "account", "destination": "all", "profileCover": ["main": "#112233", "ink": "#ffffff"], "selection": ["nameColor": "collectible:8", "nameIcon": "6", "nameGift": "8", "profileColor": "255", "profileIcon": "71", "status": "gift:9", "statusGift": "9"]])
     tap("reset_color_profile")
     expectCall("selectColor.select", args: [["nameColor": "collectible:8", "nameIcon": "6", "nameGift": "8", "profileColor": "", "profileIcon": "", "status": "", "statusGift": ""]], count: 1)
 }
