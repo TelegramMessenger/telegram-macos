@@ -14,6 +14,7 @@ import InstantPageRendering
 import LocalAnimations
 import Localization
 import LockdownDialogs
+import LoomCompiler
 import LoomCore
 import LoomNavigation
 import LoomUI
@@ -98,6 +99,28 @@ final class PageWiringTests: WiringTestCase {
         XCTAssertFalse(LoomAppMenuHooks.hasIcon("menu_unknown"))
         XCTAssertNotNil(LoomAppMenuHooks.media)
         XCTAssertNotNil(LoomMediaControl.menu("lottie:menu_copy:menu"))
+    }
+
+    func testAnimatedPicturesOfAPageAreDrawnAgainWhenTheScaleChanges() throws {
+        let previousRenderer = makeLottieRenderer, scale = System.backingScale
+        defer {
+            makeLottieRenderer = previousRenderer
+            System.updateScaleFactor(scale)
+            LocalBundleResources.install(StubBundleResources([:]))
+        }
+        LocalBundleResources.install(StubBundleResources([LocalAnimatedSticker.menu_lock.rawValue: Data([1])]))
+        makeLottieRenderer = { _, _, _ in RecordingLottieBridge() }
+        var shown: Element?
+        let view = LoomView(document: try LoomCompiler.compile("Media(\"lottie:menu_lock:once\").frame(width: 40, height: 40)"), context: LoomUIContext(theme: .light, localize: { $0 }),
+                            frame: CGRect(x: 0, y: 0, width: 40, height: 40), layers: { shown = $0; return nil }, trust: .app)
+        view.updateNow()
+        let element = try XCTUnwrap(shown), control = try XCTUnwrap(LoomMediaControl.make(element, context: try account()) as? LoomMediaControl)
+        window.root.addSubview(control.view)
+        for scale in [1, 2] {
+            System.updateScaleFactor(CGFloat(scale))
+            control.update(element, theme: .light, animated: false)
+            waitUntil("a picture at \(scale)") { (control.view.layer?.sublayers?.last?.contents as? LoomPixelImage)?.width == 40 * scale }
+        }
     }
 
     func testThePollComposerAsksTheAgentOfTheChat() throws {

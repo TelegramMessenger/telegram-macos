@@ -35,6 +35,7 @@ private final class AnyAnimation: LocalBundleRemoteSource {
 
 final class MainTabStillIconTests: XCTestCase {
     private var view: LoomView?
+    private var element: Element?
 
     override func setUp() {
         super.setUp()
@@ -56,7 +57,10 @@ final class MainTabStillIconTests: XCTestCase {
             """),
             context: LoomUIContext(theme: .light, localize: { $0 }),
             frame: CGRect(x: 0, y: 0, width: 48, height: 48),
-            layers: { _ in icon },
+            layers: { [weak self] in
+                self?.element = $0
+                return icon
+            },
             trust: .app)
         view.updateNow()
         self.view = view
@@ -90,6 +94,19 @@ final class MainTabStillIconTests: XCTestCase {
         view?.runtime.set("selected", .bool(true))
         view?.updateNow()
         XCTAssertFalse(try XCTUnwrap(picture(icon)) === before)
+    }
+
+    func testTheIconIsDrawnAgainForAnotherScale() throws {
+        makeLottieRenderer = { _, _, _ in OneFrame() }
+        LocalBundleResources.install(AnyAnimation())
+        let icon = MainTabLottieLayer(sticker: .tab_chats)
+        try host(icon)
+        view = nil
+        for scale in [1, 2, 1] {
+            icon.arrange(try XCTUnwrap(element), size: CGSize(width: 48, height: 48), scale: CGFloat(scale), theme: .light)
+            run(5) { self.picture(icon)?.width == 48 * scale }
+            XCTAssertEqual(picture(icon)?.width, 48 * scale)
+        }
     }
 
     func testTheAnimationIsShownWithoutTheStillIcon() throws {

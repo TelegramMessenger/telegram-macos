@@ -304,14 +304,11 @@ final class QuickPreviewAnimationLayer: LoomHostedArtwork {
     private var size: CGSize = .zero
     private var scale = 0
     private var textColor: PlatformColor?
-    private var animation: LottieAnimation?
-    private var player: AnimationPlayerContext?
-    private var generation = 0
+    private let player = LottieLayerPlayer(frame: .zero)
 
     init(load: @escaping Load) {
         self.source = load
-        super.init(playsMedia: false)
-        layer.contentsGravity = .resize
+        super.init(player.layer, playsMedia: false)
     }
 
     deinit { subscription.dispose() }
@@ -328,42 +325,9 @@ final class QuickPreviewAnimationLayer: LoomHostedArtwork {
         self.size = size
         self.scale = scale
         self.textColor = tint
-        let signal = source(size, scale, tint) |> deliverOnMainQueue
-        subscription.set(signal.start(next: { [weak self] animation in self?.play(animation) }))
-    }
-
-    private func play(_ animation: LottieAnimation?) {
-        guard self.animation != animation else { return }
-        let preserveFrame = self.animation?.backingScale != animation?.backingScale && animation != nil
-        self.animation = animation
-        generation += 1
-        let generation = self.generation
-        var hasFrame = false
-        player = animation.map { animation in
-            AnimationPlayerContext(animation, displayFrame: { [weak self] frame, _ in
-                let image = frame.image
-                lottieDispatchMain {
-                    guard let self, self.generation == generation, let image else { return }
-                    self.layer.contents = image
-                    hasFrame = true
-                }
-            }, release: {}, updateState: { [weak self] state in
-                switch state {
-                case .failed, .stoped:
-                    lottieDispatchMain {
-                        guard let self, self.generation == generation, !hasFrame else { return }
-                        self.layer.contents = nil
-                    }
-                default:
-                    break
-                }
-            })
-        }
-        if !preserveFrame, layer.contents != nil {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.032) { [weak self] in
-                guard let self, self.generation == generation, !hasFrame else { return }
-                self.layer.contents = nil
-            }
-        }
+        player.resize(size)
+        subscription.set((source(size, scale, tint) |> deliverOnMainQueue).start(next: { [player] animation in
+            player.set(animation, saveContext: animation != nil && player.animation?.backingScale != scale)
+        }))
     }
 }
