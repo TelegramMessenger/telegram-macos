@@ -28,6 +28,14 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     public var lockState: AppLockState { lock.state }
     public var lockStates: Signal<AppLockState, NoError> { lock.states }
 
+    public override init(accountManager: AccountManager<TelegramAccountManagerTypes>) {
+        super.init(accountManager: accountManager)
+        _ = accountManager.transaction { transaction in
+            Logger.shared.logToFile = (transaction.getSharedData(SharedDataKeys.loggingSettings)?.get(LoggingSettings.self) ?? .defaultSettings).logToFile
+            Logger.shared.redactSensitiveData = true
+        }.start()
+    }
+
     open override func baseSettingsChanged() { applyEffects() }
     open override func batteryChanged() { applyEffects() }
     public func applyEffects() { LoomSkinHost.applyWindowEffects(allowGlass: !isLite(.liquidGlass), allowBlur: !isLite(.blur)) }

@@ -24,9 +24,9 @@ struct OfflineAccount {
     let account: Account
     let manager: AccountManager<TelegramAccountManagerTypes>
 
-    static func open(at root: String, in test: XCTestCase) throws -> OfflineAccount {
+    static func open(at root: String, in test: XCTestCase, manager shared: AccountManager<TelegramAccountManagerTypes>? = nil, ownId: PeerId = OfflineAccount.ownId, peers: [Peer] = []) throws -> OfflineAccount {
         _ = environment
-        let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
+        let manager = shared ?? AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
                                                                   accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
         let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: .init(data: Data(repeating: 7, count: 32))!, salt: .init(data: Data(repeating: 9, count: 16))!)
         let network = NetworkInitializationArguments(apiId: 1, apiHash: "", languagesCategory: "macos", appVersion: "AppWiringTests", voipMaxLayer: 92, voipVersions: [], appData: .single(nil),
@@ -43,6 +43,7 @@ struct OfflineAccount {
             |> mapToSignal { result -> Signal<AccountRecordId, NoError> in
                 guard case let .postbox(postbox) = result else { return .complete() }
                 return postbox.transaction { transaction in
+                    transaction.updatePeersInternal(peers, update: { $1 })
                     transaction.setState(AuthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: 2, peerId: ownId, state: nil, invalidatedChannels: []))
                     return id
                 }
