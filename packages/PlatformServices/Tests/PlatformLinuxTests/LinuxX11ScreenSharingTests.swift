@@ -1,10 +1,11 @@
+import DesktopTestFixtures
 import Foundation
 @testable import PlatformLinux
 import PlatformServices
 import PlatformTestSupport
 import XCTest
 
-final class LinuxX11ScreenSharingTests: XCTestCase {
+final class LinuxX11ScreenSharingTests: XCTestCase, ScreenSharingChecks {
     private final class System: LinuxX11ShareSystem {
         var monitors: [LinuxX11ShareMonitor] = []
         var windows: [LinuxX11ShareWindow] = []
@@ -24,13 +25,8 @@ final class LinuxX11ScreenSharingTests: XCTestCase {
     }
 
     private let system = System()
-    private var read: (() -> Void)?
-    private var reading = 0
-    private lazy var sharing = LinuxX11ScreenSharing(system: system, ownProcess: 1, schedule: { [weak self] action in
-        self?.read = action
-        self?.reading += 1
-        return PlatformBlockObservation { self?.reading -= 1 }
-    })
+    private let readers = Listeners<() -> Void>()
+    private lazy var sharing = LinuxX11ScreenSharing(system: system, ownProcess: 1, schedule: readers.add)
 
     private let surface = StandInScreen()
     private let content = NSObject()
@@ -53,16 +49,8 @@ final class LinuxX11ScreenSharingTests: XCTestCase {
         LinuxX11ShareMonitor(number: number, monitor: LinuxMonitor(name: name, geometry: LinuxRect(x: x, y: 0, width: width, height: height), isPrimary: isPrimary))
     }
 
-    private func window(_ number: UInt32, name: String? = nil) -> LinuxX11ShareWindow {
-        LinuxX11ShareWindow(number: number, processIdentifier: 2, name: name ?? "Window \(number)", width: 800, height: 600)
-    }
-
-    private func screen(_ number: Int, _ title: String, width: Int = 1920, height: Int = 1080) -> PlatformShareSource {
-        PlatformShareSource(id: "desktop_capturer_screen_\(number)", kind: .screen, title: title, pixelWidth: width, pixelHeight: height)
-    }
-
-    private func source(_ number: UInt32, title: String? = nil) -> PlatformShareSource {
-        PlatformShareSource(id: "desktop_capturer_window_\(number)", kind: .window, title: title ?? "Window \(number)", pixelWidth: 800, pixelHeight: 600)
+    private func window(_ number: UInt32, name: String? = nil, width: Int = 800) -> LinuxX11ShareWindow {
+        LinuxX11ShareWindow(number: number, processIdentifier: 2, name: name ?? "Window \(number)", width: width, height: 600)
     }
 
     func testScreensAreNamedAndOrderedAsThoseOfPlatformScreens() {
@@ -217,44 +205,23 @@ final class LinuxX11ScreenSharingTests: XCTestCase {
         XCTAssertEqual(rows, Array(gray.dropLast(11)))
     }
 
+    func show(_ windows: [Window], monitor: Bool) {
+        system.windows = windows.map { window(UInt32($0.number), name: $0.title, width: $0.width) }
+        system.monitors = monitor ? [self.monitor(1, "a", x: 0)] : []
+    }
+
+    func onRead(_ check: @escaping () -> Void) { system.willRead = check }
+
     func testObserversHearOnlyAboutChangesAndWindowsKeepTheirPlaces() throws {
-        var lists: [[PlatformShareSource]] = []
-        let observation = sharing.observeSources {
-            XCTAssertTrue(Thread.isMainThread)
-            lists.append($0)
-        }
-        XCTAssertEqual(reading, 1)
-        let read = try XCTUnwrap(read)
-        func update(_ windows: [LinuxX11ShareWindow]) {
-            system.windows = windows
-            read()
-            let delivered = expectation(description: "The main queue is empty")
-            DispatchQueue.main.async { delivered.fulfill() }
-            wait(for: [delivered], timeout: 10)
-        }
-        update([window(1), window(2)])
-        update([window(2), window(1)])
-        XCTAssertEqual(lists, [[source(1), source(2)]])
-        update([window(3), window(2, name: "Renamed")])
-        XCTAssertEqual(lists.last, [source(2, title: "Renamed"), source(3)])
-        XCTAssertEqual(lists.count, 2)
-        observation.cancel()
-        XCTAssertEqual(reading, 0)
-        system.willRead = { XCTFail("Read sources after cancellation") }
-        withExtendedLifetime(observation) { update([]) }
-        XCTAssertEqual(lists.count, 2)
+        try checkSourceChanges(sharing, readers: readers.all)
+    }
+
+    func testNothingIsReadForAReleasedObserver() throws {
+        try checkSourceChanges(sharing, readers: readers.all, release: true)
     }
 
     func testTheListIsReadOffTheMainThread() {
-        system.windows = [window(1)]
-        system.willRead = { XCTAssertFalse(Thread.isMainThread) }
-        let delivered = expectation(description: "The list is delivered")
-        let observation = LinuxX11ScreenSharing(system: system, ownProcess: 9).observeSources { [expected = source(1)] in
-            XCTAssertEqual($0, [expected])
-            delivered.fulfill()
-        }
-        wait(for: [delivered], timeout: 10)
-        observation.cancel()
+        checkBackgroundRead(LinuxX11ScreenSharing(system: system, ownProcess: 9))
     }
 
     func testOnlyALocalX11SessionIsRead() {
