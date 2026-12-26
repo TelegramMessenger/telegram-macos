@@ -4,6 +4,7 @@ import ColorPalette
 import HostedRows
 import InputDataUI
 import InputView
+import LoomCompiler
 import LoomCore
 import LoomSignalBridge
 import PlatformServices
@@ -336,21 +337,23 @@ extension ChatHistoryMediaModeTests {
 
     func testASearchOpenedDuringTheSlideKeepsTheCaret() throws {
         let chat = try openAnna(45), profile = LoomScreenHost()
+        let beside = LoomView(document: try LoomCompiler.compile("state text = \"\"\nTextField(\"\", text: $text).id(\"field\")"), frame: CGRect(x: 0, y: 0, width: 200, height: 40), trust: .app)
         profile.readyOnce()
-        for (returning, searching) in [(true, false), (true, true), (false, false), (false, true)] {
+        chat.navigation.view.addSubview(beside)
+        for (returning, searching, outside) in [(true, false, false), (true, true, false), (true, true, true), (false, false, false), (false, true, false), (false, true, true)] {
+            if outside { chat.window.makeFirstResponder(nil) } else { XCTAssertTrue(beside.focusField(id: "field")) }
             if returning {
-                chat.window.makeFirstResponder(nil)
                 chat.navigation.push(profile, false)
                 chat.navigation.back(animated: true)
             } else {
                 chat.close()
                 chat.push(anna, animated: true)
             }
-            chat.chat.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: searching)) }
+            if outside { XCTAssertTrue(chat.reach { chat.navigation.isLocked } && beside.focusField(id: "field")) } else { chat.chat.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: searching)) } }
             for sliding in [true, false] {
                 XCTAssertTrue(chat.reach(within: 3) { chat.navigation.isLocked == sliding && chat.window.hasEditableTextResponder })
                 chat.reach(within: 0.1) { false }
-                XCTAssertEqual(chat.chat.isTextFocusOutsideInput, searching, "returning \(returning), sliding \(sliding)")
+                XCTAssertEqual(chat.chat.isTextFocusOutsideInput, searching, "returning \(returning), outside \(outside), sliding \(sliding)")
             }
         }
     }

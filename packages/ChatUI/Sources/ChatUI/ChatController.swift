@@ -891,7 +891,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         context.window.hasEditableTextResponder && context.window.focusTarget !== genericView.inputView.textView.responder
     }
 
-    var hasCaretInOtherField: Bool { isTextFocusOutsideInput && context.window.hasFocus(in: genericView.view) }
+    private weak var focusBeforeOpening: LoomFocusTarget?
+    var hasCaretInOtherField: Bool { isTextFocusOutsideInput && (context.window.focusTarget !== focusBeforeOpening || context.window.hasFocus(in: genericView.view)) }
 
     public func firstResponder() -> LoomFocusTarget? {
         if mode == .preview {
@@ -901,6 +902,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }
 
     private func prepareChat() {
+        focusBeforeOpening = context.window.focusTarget
         imageDecodeDemand.setVisible(true, in: window)
         if self.mode == .history, self.chatInteraction.peerId.namespace == Namespaces.Peer.CloudChannel {
             NewsRecommendationVisit.enterChannel(in: self.context.window, visit: self.newsRecommendationVisit)
