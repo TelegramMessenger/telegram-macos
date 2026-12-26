@@ -8,14 +8,6 @@
 
 import Foundation
 
-protocol MTMathTableFont: AnyObject {
-    var fontSize: CGFloat { get }
-    var unitsPerEm: CGFloat { get }
-    func get(nameForGlyph glyph: UInt16) -> String
-    func get(glyphWithName name: String) -> UInt16
-    func horizontalAdvance(for glyph: UInt16) -> CGFloat
-}
-
 struct GlyphPart {
     /// The glyph that represents this part
     let glyph: UInt16
@@ -74,33 +66,7 @@ final class MTMathTableData: Decodable {
     }
 }
 
-/** This class represents the Math table of an open type font.
- 
- The math table is documented here: https://www.microsoft.com/typography/otspec/math.htm
- 
- How the constants in this class affect the display is documented here:
- http://www.tug.org/TUGboat/tb30-1/tb94vieth.pdf
-
- Note: We don't parse the math table from the open type font. Rather we parse it
- in python and convert it to a .plist file which is easily consumed by this class.
- This approach is preferable to spending an inordinate amount of time figuring out
- how to parse the returned NSData object using the open type rules.
- 
- Remark: This class is not meant to be used outside of this library.
- */
-final class MTFontMathTable {
-    private weak var font: MTMathTableFont?
-    private let unitsPerEm: CGFloat
-    private let fontSize: CGFloat
-    private let mathTable: MTMathTableData
-
-    init(withFont font: MTMathTableFont, mathTable: MTMathTableData) {
-        self.font = font
-        self.unitsPerEm = font.unitsPerEm
-        self.fontSize = font.fontSize
-        self.mathTable = mathTable
-    }
-
+extension MTFont {
     var muUnit: CGFloat { fontSize / 18 }
 
     func fontUnitsToPt(_ fontUnits: Int) -> CGFloat {
@@ -205,45 +171,42 @@ final class MTFontMathTable {
     }
 
     private func variants(for glyph: UInt16, in variants: [String: [String]]) -> [UInt16] {
-        guard let font else { return [glyph] }
-        let name = font.get(nameForGlyph: glyph)
-        guard let names = variants[name], !names.isEmpty else { return [font.get(glyphWithName: name)] }
-        return names.map { font.get(glyphWithName: $0) }
+        let name = typeface.name(of: glyph)
+        guard let names = variants[name], !names.isEmpty else { return [typeface.glyph(named: name)] }
+        return names.map(typeface.glyph(named:))
     }
 
     func getLargerGlyph(_ glyph: UInt16, forDisplayStyle: Bool = false) -> UInt16 {
-        guard let font else { return glyph }
-        let name = font.get(nameForGlyph: glyph)
+        let name = typeface.name(of: glyph)
         guard let names = mathTable.v_variants[name], !names.isEmpty else { return glyph }
 
         if !forDisplayStyle {
             guard let next = names.first(where: { $0 != name }) else { return glyph }
-            return font.get(glyphWithName: next)
+            return typeface.glyph(named: next)
         }
 
         let count = names.count
         let targetIndex = count <= 2 ? count - 1 : min(count - 2, Int(Double(count) * 0.6))
-        return font.get(glyphWithName: names[targetIndex])
+        return typeface.glyph(named: names[targetIndex])
     }
 
     func getItalicCorrection(_ glyph: UInt16) -> CGFloat {
-        guard let font, let value = mathTable.italic[font.get(nameForGlyph: glyph)] else { return 0 }
+        guard let value = mathTable.italic[typeface.name(of: glyph)] else { return 0 }
         return fontUnitsToPt(value)
     }
 
     func getTopAccentAdjustment(_ glyph: UInt16) -> CGFloat {
-        guard let font else { return 0 }
-        if let value = mathTable.accents[font.get(nameForGlyph: glyph)] { return fontUnitsToPt(value) }
-        return font.horizontalAdvance(for: glyph) / 2
+        if let value = mathTable.accents[typeface.name(of: glyph)] { return fontUnitsToPt(value) }
+        return metrics(of: glyph).advance / 2
     }
 
     var minConnectorOverlap: CGFloat { fontUnitsToPt(constants.MinConnectorOverlap) }
 
     func getVerticalGlyphAssembly(forGlyph glyph: UInt16) -> [GlyphPart] {
-        guard let font, let assembly = mathTable.v_assembly[font.get(nameForGlyph: glyph)] else { return [] }
+        guard let assembly = mathTable.v_assembly[typeface.name(of: glyph)] else { return [] }
         return assembly.parts.map { part in
             GlyphPart(
-                glyph: font.get(glyphWithName: part.glyph),
+                glyph: typeface.glyph(named: part.glyph),
                 fullAdvance: fontUnitsToPt(part.advance),
                 startConnectorLength: fontUnitsToPt(part.startConnector),
                 endConnectorLength: fontUnitsToPt(part.endConnector),

@@ -9,28 +9,28 @@ import PlatformServices
 //  MIT license. See the LICENSE file for details.
 //
 
-final class MTFont {
+struct MTFont {
 
     let typeface: PlatformFormulaFont
     /** The size of this font in points. */
-    let fontSize:CGFloat
-    private let rawMathTable: MTMathTableData
-    private(set) var mathTable: MTFontMathTable?
+    private(set) var fontSize: CGFloat
+    let unitsPerEm: CGFloat
+    let mathTable: MTMathTableData
 
     private static let latinModernURL = fontBundle.url(forResource: "latinmodern-math", withExtension: "otf")
     private static let latinModernMathTable = fontBundle.url(forResource: "latinmodern-math", withExtension: "plist")
         .flatMap { try? Data(contentsOf: $0) }.flatMap(MTMathTableData.decode)
 
-    private init(typeface: PlatformFormulaFont, size: CGFloat, rawMathTable: MTMathTableData) {
+    init(typeface: PlatformFormulaFont, size: CGFloat, mathTable: MTMathTableData) {
         self.typeface = typeface
         self.fontSize = size
-        self.rawMathTable = rawMathTable
-        self.mathTable = MTFontMathTable(withFont: self, mathTable: rawMathTable)
+        self.mathTable = mathTable
+        self.unitsPerEm = CGFloat(typeface.unitsPerEm)
     }
 
-    convenience init?(fonts: PlatformFormulaFonts, size: CGFloat) {
-        guard let url = MTFont.latinModernURL, let rawMathTable = MTFont.latinModernMathTable, let typeface = fonts.font(contentsOf: url) else { return nil }
-        self.init(typeface: typeface, size: size, rawMathTable: rawMathTable)
+    init?(fonts: PlatformFormulaFonts, size: CGFloat) {
+        guard let url = MTFont.latinModernURL, let mathTable = MTFont.latinModernMathTable, let typeface = fonts.font(contentsOf: url) else { return nil }
+        self.init(typeface: typeface, size: size, mathTable: mathTable)
     }
     
     static var fontBundle:Bundle {
@@ -43,15 +43,22 @@ final class MTFont {
     
     /** Returns a copy of this font but with a different size. */
     func copy(withSize size: CGFloat) -> MTFont {
-        MTFont(typeface: typeface, size: size, rawMathTable: rawMathTable)
+        var copy = self
+        copy.fontSize = size
+        return copy
     }
     
-    func get(nameForGlyph glyph:UInt16) -> String {
-        typeface.name(of: glyph)
-    }
-    
-    func get(glyphWithName name:String) -> UInt16 {
-        typeface.glyph(named: name)
+    func scaled(for style: MTLineStyle) -> MTFont {
+        let size: CGFloat
+        switch style {
+        case .display, .text:
+            size = fontSize
+        case .script:
+            size = fontSize * scriptScaleDown
+        case .scriptOfScript:
+            size = fontSize * scriptScriptScaleDown
+        }
+        return copy(withSize: max(size, 6))
     }
 
     func metrics(of glyph: UInt16) -> PlatformGlyphMetrics {
@@ -60,13 +67,5 @@ final class MTFont {
 
     func metrics(of text: String) -> PlatformGlyphMetrics {
         typeface.metrics(of: text, size: fontSize)
-    }
-}
-
-extension MTFont: MTMathTableFont {
-    var unitsPerEm: CGFloat { CGFloat(typeface.unitsPerEm) }
-
-    func horizontalAdvance(for glyph: UInt16) -> CGFloat {
-        metrics(of: glyph).advance
     }
 }

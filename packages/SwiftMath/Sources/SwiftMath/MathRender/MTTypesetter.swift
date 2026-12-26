@@ -278,14 +278,8 @@ func getBboxDetails(_ bbox:CGRect, ascent:inout CGFloat, descent:inout CGFloat) 
  */
 class MTTypesetter {
     let font: MTFont
-    var style:MTLineStyle { didSet { _styleFont = nil } }
-    private var _styleFont:MTFont?
-    var styleFont:MTFont {
-        if _styleFont == nil {
-            _styleFont = font.copy(withSize: Self.getStyleSize(style, font: font))
-        }
-        return _styleFont!
-    }
+    var style: MTLineStyle
+    var styleFont: MTFont { font.scaled(for: style) }
     let cramped: Bool
 
     static func createLineForMathList(_ mathList: MTMathList?, font: MTFont?, style: MTLineStyle) -> MTMathListDisplay? {
@@ -337,29 +331,11 @@ class MTTypesetter {
         return preprocessed
     }
     
-    // returns the size of the font in this style
-    static func getStyleSize(_ style:MTLineStyle, font:MTFont?) -> CGFloat {
-        let original = font!.fontSize
-        let scaled: CGFloat
-        switch style {
-            case .display, .text:
-                scaled = original
-            case .script:
-                scaled = original * font!.mathTable!.scriptScaleDown
-            case .scriptOfScript:
-                scaled = original * font!.mathTable!.scriptScriptScaleDown
-        }
-        // Apply minimum font size threshold to prevent deeply nested exponents
-        // from becoming unreadable (common for expressions like 2^{2^{2^2}})
-        // Minimum of 6pt ensures readability while maintaining proper hierarchy
-        return max(scaled, 6.0)
-    }
-    
     // MARK: - Subscript/Superscript
     
     static func scriptStyleAndFont(for style: MTLineStyle, font: MTFont) -> (style: MTLineStyle, font: MTFont) {
         let scriptStyle: MTLineStyle = style == .display || style == .text ? .script : .scriptOfScript
-        return (scriptStyle, font.copy(withSize: getStyleSize(scriptStyle, font: font)))
+        return (scriptStyle, font.scaled(for: scriptStyle))
     }
 
     static func scriptLines(for atom: MTMathAtom, font: MTFont, style: MTLineStyle, cramped: Bool) -> (upper: MTMathListDisplay?, lower: MTMathListDisplay?) {
@@ -373,64 +349,64 @@ class MTTypesetter {
     func numeratorShiftUp(_ hasRule:Bool) -> CGFloat {
         if hasRule {
             if style == .display {
-                return styleFont.mathTable!.fractionNumeratorDisplayStyleShiftUp
+                return styleFont.fractionNumeratorDisplayStyleShiftUp
             } else {
-                return styleFont.mathTable!.fractionNumeratorShiftUp
+                return styleFont.fractionNumeratorShiftUp
             }
         } else {
             if style == .display {
-                return styleFont.mathTable!.stackTopDisplayStyleShiftUp
+                return styleFont.stackTopDisplayStyleShiftUp
             } else {
-                return styleFont.mathTable!.stackTopShiftUp
+                return styleFont.stackTopShiftUp
             }
         }
     }
     
     func numeratorGapMin() -> CGFloat {
         if style == .display {
-            return styleFont.mathTable!.fractionNumeratorDisplayStyleGapMin;
+            return styleFont.fractionNumeratorDisplayStyleGapMin;
         } else {
-            return styleFont.mathTable!.fractionNumeratorGapMin;
+            return styleFont.fractionNumeratorGapMin;
         }
     }
     
     func denominatorShiftDown(_ hasRule:Bool) -> CGFloat {
         if hasRule {
             if style == .display {
-                return styleFont.mathTable!.fractionDenominatorDisplayStyleShiftDown;
+                return styleFont.fractionDenominatorDisplayStyleShiftDown;
             } else {
-                return styleFont.mathTable!.fractionDenominatorShiftDown;
+                return styleFont.fractionDenominatorShiftDown;
             }
         } else {
             if style == .display {
-                return styleFont.mathTable!.stackBottomDisplayStyleShiftDown;
+                return styleFont.stackBottomDisplayStyleShiftDown;
             } else {
-                return styleFont.mathTable!.stackBottomShiftDown;
+                return styleFont.stackBottomShiftDown;
             }
         }
     }
     
     func denominatorGapMin() -> CGFloat {
         if style == .display {
-            return styleFont.mathTable!.fractionDenominatorDisplayStyleGapMin;
+            return styleFont.fractionDenominatorDisplayStyleGapMin;
         } else {
-            return styleFont.mathTable!.fractionDenominatorGapMin;
+            return styleFont.fractionDenominatorGapMin;
         }
     }
     
     func stackGapMin() -> CGFloat {
         if style == .display {
-            return styleFont.mathTable!.stackDisplayStyleGapMin;
+            return styleFont.stackDisplayStyleGapMin;
         } else {
-            return styleFont.mathTable!.stackGapMin;
+            return styleFont.stackGapMin;
         }
     }
     
     func fractionDelimiterHeight()-> CGFloat {
         if style == .display {
-            return styleFont.mathTable!.fractionDelimiterDisplayStyleSize;
+            return styleFont.fractionDelimiterDisplayStyleSize;
         } else {
-            return styleFont.mathTable!.fractionDelimiterSize;
+            return styleFont.fractionDelimiterSize;
         }
     }
     
@@ -470,8 +446,8 @@ class MTTypesetter {
         // determine the location of the numerator
         var numeratorShiftUp = self.numeratorShiftUp(frac.hasRule)
         var denominatorShiftDown = self.denominatorShiftDown(frac.hasRule)
-        let barLocation = styleFont.mathTable!.axisHeight
-        let barThickness = frac.hasRule ? styleFont.mathTable!.fractionRuleThickness : 0
+        let barLocation = styleFont.axisHeight
+        let barThickness = frac.hasRule ? styleFont.fractionRuleThickness : 0
 
         if frac.hasRule {
             // This is the difference between the lowest edge of the numerator and the top edge of the fraction bar
@@ -552,16 +528,16 @@ class MTTypesetter {
     
     func radicalVerticalGap() -> CGFloat {
         if style == .display {
-            return styleFont.mathTable!.radicalDisplayStyleVerticalGap
+            return styleFont.radicalDisplayStyleVerticalGap
         } else {
-            return styleFont.mathTable!.radicalVerticalGap
+            return styleFont.radicalVerticalGap
         }
     }
     
     func makeRadical(_ radicand:MTMathList?, range:NSRange) -> MTRadicalDisplay? {
         let innerDisplay = MTTypesetter.createLineForMathList(radicand, font:font, style:style, cramped:true) ?? MTMathListDisplay(withDisplays: [], range: NSMakeRange(0, 0))
         var clearance = self.radicalVerticalGap()
-        let radicalRuleThickness = styleFont.mathTable!.radicalRuleThickness
+        let radicalRuleThickness = styleFont.radicalRuleThickness
         let radicalHeight = innerDisplay.ascent + innerDisplay.descent + clearance + radicalRuleThickness
         
         let glyph = makeVerticalGlyph(styleFont.typeface.glyph(for: "\u{221A}"), withHeight: radicalHeight)
@@ -583,8 +559,8 @@ class MTTypesetter {
         glyph.shiftDown = -shiftUp
         
         let radical = MTRadicalDisplay(withRadicand: innerDisplay, glyph: glyph, position: CGPoint(), range: range)
-        radical.ascent = radicalAscent + styleFont.mathTable!.radicalExtraAscender
-        radical.topKern = styleFont.mathTable!.radicalExtraAscender
+        radical.ascent = radicalAscent + styleFont.radicalExtraAscender
+        radical.topKern = styleFont.radicalExtraAscender
         radical.lineThickness = radicalRuleThickness
         // Note: Until we have radical construction from parts, it is possible that glyphAscent+glyphDescent is less
         // than the requested height of the glyph (i.e. radicalHeight), so in the case the innerDisplay has a larger
@@ -600,7 +576,7 @@ class MTTypesetter {
     private func makeVerticalGlyph(_ baseGlyph: UInt16, withHeight height: CGFloat) -> MTDisplayDS {
         var glyph = baseGlyph
         var ascent = CGFloat(0), descent = CGFloat(0), width = CGFloat(0)
-        for variant in styleFont.mathTable!.getVerticalVariantsForGlyph(baseGlyph) {
+        for variant in styleFont.getVerticalVariantsForGlyph(baseGlyph) {
             let metrics = styleFont.metrics(of: variant)
             glyph = variant
             width = metrics.advance
@@ -625,7 +601,7 @@ class MTTypesetter {
             return nil
         }
         let glyphHeight = min(requestedGlyphHeight, styleFont.fontSize * MTTypesetter.maximumConstructedGlyphHeightInEms)
-        let parts = styleFont.mathTable!.getVerticalGlyphAssembly(forGlyph: glyph)
+        let parts = styleFont.getVerticalGlyphAssembly(forGlyph: glyph)
         if parts.count == 0 {
             return nil
         }
@@ -647,7 +623,7 @@ class MTTypesetter {
             var offsetsRv = [CGFloat]()
             
             var prev:GlyphPart? = nil;
-            let minDistance = styleFont.mathTable!.minConnectorOverlap;
+            let minDistance = styleFont.minConnectorOverlap;
             var minOffset = CGFloat(0)
             var maxDelta = CGFloat.greatestFiniteMagnitude  // the maximum amount we can increase the offsets by
             
@@ -715,7 +691,7 @@ class MTTypesetter {
         // For inline mode, we still center limits below for operators like \lim, but with tighter spacing
         if let base = op.base {
             let display = MTTypesetter.createLineForMathList(base, font: font, style: style, cramped: cramped)
-            display?.width += styleFont.mathTable!.muUnit * op.spacing
+            display?.width += styleFont.muUnit * op.spacing
             return display.map { self.addLimitsToDisplay($0, forOperator: op, delta: 0) }
         }
         var delta = CGFloat(0)
@@ -723,17 +699,17 @@ class MTTypesetter {
             var glyph = self.findGlyphForCharacterAtIndex(op.nucleus.startIndex, inString:op.nucleus)
             if glyph != 0 {
                 if style == .display || style == .text {
-                    glyph = styleFont.mathTable!.getLargerGlyph(glyph, forDisplayStyle: style == .display)
+                    glyph = styleFont.getLargerGlyph(glyph, forDisplayStyle: style == .display)
                 }
             }
             // This is be the italic correction of the character.
-            delta = styleFont.mathTable!.getItalicCorrection(glyph)
+            delta = styleFont.getItalicCorrection(glyph)
 
             // vertically center
             let metrics = styleFont.metrics(of: glyph)
             var ascent=CGFloat(0), descent=CGFloat(0)
             getBboxDetails(metrics.bounds, ascent: &ascent, descent: &descent)
-            let shiftDown = 0.5*(ascent - descent) - styleFont.mathTable!.axisHeight;
+            let shiftDown = 0.5*(ascent - descent) - styleFont.axisHeight;
             let glyphDisplay = MTGlyphDisplay(withGlpyh: glyph, range: op.indexRange, font: styleFont)
             glyphDisplay.ascent = ascent;
             glyphDisplay.descent = descent;
@@ -757,10 +733,10 @@ class MTTypesetter {
 
         // Use standard OpenType MATH metrics for limit spacing
         if superScript != nil {
-            opsDisplay.upperLimitGap = max(styleFont.mathTable!.upperLimitGapMin, styleFont.mathTable!.upperLimitBaselineRiseMin - superScript!.descent)
+            opsDisplay.upperLimitGap = max(styleFont.upperLimitGapMin, styleFont.upperLimitBaselineRiseMin - superScript!.descent)
         }
         if subScript != nil {
-            opsDisplay.lowerLimitGap = max(styleFont.mathTable!.lowerLimitGapMin, styleFont.mathTable!.lowerLimitBaselineDropMin - subScript!.ascent)
+            opsDisplay.lowerLimitGap = max(styleFont.lowerLimitGapMin, styleFont.lowerLimitBaselineDropMin - subScript!.ascent)
         }
         opsDisplay.range = op.indexRange;
         return opsDisplay;
@@ -786,7 +762,7 @@ class MTTypesetter {
         } else {
             // Calculate height based on inner content (for \left...\right)
             innerListDisplay = MTTypesetter.createLineForMathList(inner!.innerList, font:font, style:style, cramped:cramped) ?? MTMathListDisplay(withDisplays: [], range: NSMakeRange(0, 0))
-            let axisHeight = styleFont.mathTable!.axisHeight
+            let axisHeight = styleFont.axisHeight
             // delta is the max distance from the axis
             let delta = max(innerListDisplay!.ascent - axisHeight, innerListDisplay!.descent + axisHeight);
             let d1 = (delta / 500) * MTTypesetter.kDelimiterFactor;  // This represents atleast 90% of the formula
@@ -801,7 +777,7 @@ class MTTypesetter {
 
         // Add horizontal padding between delimiters and content
         // Use 2 mu (about 1/9 em) for breathing room, matching TeX standards
-        let delimiterPadding = styleFont.mathTable!.muUnit * 2
+        let delimiterPadding = styleFont.muUnit * 2
 
         if inner!.leftBoundary != nil && !inner!.leftBoundary!.nucleus.isEmpty {
             let leftGlyph = self.findGlyphForBoundary(inner!.leftBoundary!.nucleus, withHeight:glyphHeight)
@@ -836,7 +812,7 @@ class MTTypesetter {
         let glyph = findGlyphForCharacterAtIndex(delimiter.startIndex, inString: delimiter)
         let glyphDisplay = makeVerticalGlyph(glyph, withHeight: glyphHeight)
         // Center the glyph on the axis
-        glyphDisplay.shiftDown = 0.5 * (glyphDisplay.ascent - glyphDisplay.descent) - styleFont.mathTable!.axisHeight
+        glyphDisplay.shiftDown = 0.5 * (glyphDisplay.ascent - glyphDisplay.descent) - styleFont.axisHeight
         return glyphDisplay
     }
 
@@ -845,14 +821,14 @@ class MTTypesetter {
     func makeUnderline(_ under:MTUnderLine?) -> MTDisplay? {
         let innerListDisplay = MTTypesetter.createLineForMathList(under!.innerList, font:font, style:style, cramped:cramped) ?? MTMathListDisplay(withDisplays: [], range: NSMakeRange(0, 0))
         if under!.isBoxed {
-            return MTBoxDisplay(withInner: innerListDisplay, position: CGPoint(), range: under!.indexRange, padding: styleFont.fontSize * 0.3, thickness: styleFont.mathTable!.underbarRuleThickness)
+            return MTBoxDisplay(withInner: innerListDisplay, position: CGPoint(), range: under!.indexRange, padding: styleFont.fontSize * 0.3, thickness: styleFont.underbarRuleThickness)
         }
         let underDisplay = MTLineDisplay(withInner: innerListDisplay, position: CGPoint(), range: under!.indexRange)
         // Move the line down by the vertical gap.
-        underDisplay.lineShiftUp = -(innerListDisplay.descent + styleFont.mathTable!.underbarVerticalGap);
-        underDisplay.lineThickness = styleFont.mathTable!.underbarRuleThickness;
+        underDisplay.lineShiftUp = -(innerListDisplay.descent + styleFont.underbarVerticalGap);
+        underDisplay.lineThickness = styleFont.underbarRuleThickness;
         underDisplay.ascent = innerListDisplay.ascent
-        underDisplay.descent = innerListDisplay.descent + styleFont.mathTable!.underbarVerticalGap + styleFont.mathTable!.underbarRuleThickness + styleFont.mathTable!.underbarExtraDescender;
+        underDisplay.descent = innerListDisplay.descent + styleFont.underbarVerticalGap + styleFont.underbarRuleThickness + styleFont.underbarExtraDescender;
         underDisplay.width = innerListDisplay.width;
         return underDisplay;
     }
@@ -860,9 +836,9 @@ class MTTypesetter {
     func makeOverline(_ over:MTOverLine?) -> MTDisplay? {
         let innerListDisplay = MTTypesetter.createLineForMathList(over!.innerList, font:font, style:style, cramped:true) ?? MTMathListDisplay(withDisplays: [], range: NSMakeRange(0, 0))
         let overDisplay = MTLineDisplay(withInner:innerListDisplay, position: CGPoint(), range:over!.indexRange)
-        overDisplay.lineShiftUp = innerListDisplay.ascent + styleFont.mathTable!.overbarVerticalGap;
-        overDisplay.lineThickness = styleFont.mathTable!.underbarRuleThickness;
-        overDisplay.ascent = innerListDisplay.ascent + styleFont.mathTable!.overbarVerticalGap + styleFont.mathTable!.overbarRuleThickness + styleFont.mathTable!.overbarExtraAscender;
+        overDisplay.lineShiftUp = innerListDisplay.ascent + styleFont.overbarVerticalGap;
+        overDisplay.lineThickness = styleFont.underbarRuleThickness;
+        overDisplay.ascent = innerListDisplay.ascent + styleFont.overbarVerticalGap + styleFont.overbarRuleThickness + styleFont.overbarExtraAscender;
         overDisplay.descent = innerListDisplay.descent;
         overDisplay.width = innerListDisplay.width;
         return overDisplay;
@@ -890,15 +866,15 @@ class MTTypesetter {
               var base = Self.createLineForMathList(list, font: font, style: style, cramped: true) else {
             return MTMathListDisplay(withDisplays: [], range: accent.indexRange)
         }
-        guard let table = styleFont.mathTable else { return nil }
+        let accentFont = styleFont
 
         func variant(_ glyph: UInt16, fitting width: CGFloat) -> (display: MTGlyphDisplay, minY: CGFloat) {
-            let variants = table.getHorizontalVariantsForGlyph(glyph)
+            let variants = accentFont.getHorizontalVariantsForGlyph(glyph)
             var selected = variants.first ?? glyph
-            var metrics = styleFont.metrics(of: selected)
+            var metrics = accentFont.metrics(of: selected)
             if NSMaxX(metrics.bounds) <= width {
                 for candidate in variants.dropFirst() {
-                    let next = styleFont.metrics(of: candidate)
+                    let next = accentFont.metrics(of: candidate)
                     guard NSMaxX(next.bounds) <= width else { break }
                     selected = candidate
                     metrics = next
@@ -907,13 +883,13 @@ class MTTypesetter {
 
             let display: MTGlyphDisplay
             if case .vector = accent.kind, metrics.advance == 0,
-               let visible = table.getHorizontalVariantsForGlyph(selected).dropFirst().first {
-                metrics = styleFont.metrics(of: visible)
-                display = MTGlyphDisplay(withGlpyh: visible, range: accent.indexRange, font: styleFont)
+               let visible = accentFont.getHorizontalVariantsForGlyph(selected).dropFirst().first {
+                metrics = accentFont.metrics(of: visible)
+                display = MTGlyphDisplay(withGlpyh: visible, range: accent.indexRange, font: accentFont)
                 display.ascent = NSMaxY(metrics.bounds)
                 display.descent = -NSMinY(metrics.bounds)
             } else {
-                display = MTGlyphDisplay(withGlpyh: selected, range: accent.indexRange, font: styleFont)
+                display = MTGlyphDisplay(withGlpyh: selected, range: accent.indexRange, font: accentFont)
                 getBboxDetails(metrics.bounds, ascent: &display.ascent, descent: &display.descent)
             }
             display.width = metrics.advance
@@ -921,8 +897,8 @@ class MTTypesetter {
         }
 
         func stretched(_ name: String, fitting width: CGFloat, padding: CGFloat) -> MTGlyphDisplay {
-            let (mark, minY) = variant(styleFont.get(glyphWithName: name), fitting: width)
-            mark.position.y = base.ascent + table.upperLimitGapMin - max(0, minY)
+            let (mark, minY) = variant(accentFont.typeface.glyph(named: name), fitting: width)
+            mark.position.y = base.ascent + accentFont.upperLimitGapMin - max(0, minY)
             if mark.width < base.width {
                 let target = base.width + padding
                 mark.scaleX = target / mark.width
@@ -938,20 +914,20 @@ class MTTypesetter {
         switch accent.kind {
         case .regular:
             guard let character = accent.nucleus.last else { return base }
-            mark = variant(styleFont.typeface.glyph(for: character), fitting: base.width).display
+            mark = variant(accentFont.typeface.glyph(for: character), fitting: base.width).display
             let center = single?.nucleus.first.map {
-                table.getTopAccentAdjustment(styleFont.typeface.glyph(for: $0))
+                accentFont.getTopAccentAdjustment(accentFont.typeface.glyph(for: $0))
             } ?? base.width / 2
-            mark.position.x = center - table.getTopAccentAdjustment(mark.glyph)
-            mark.position.y = base.ascent - min(base.ascent, table.accentBaseHeight)
+            mark.position.x = center - accentFont.getTopAccentAdjustment(mark.glyph)
+            mark.position.y = base.ascent - min(base.ascent, accentFont.accentBaseHeight)
         case let .vector(name):
-            mark = variant(styleFont.get(glyphWithName: name), fitting: 1).display
+            mark = variant(accentFont.typeface.glyph(named: name), fitting: 1).display
             mark.position.x = (base.width - mark.width) / 2
-            mark.position.y = base.ascent - min(base.ascent, table.accentBaseHeight)
+            mark.position.y = base.ascent - min(base.ascent, accentFont.accentBaseHeight)
         case let .arrow(name):
-            mark = stretched(name, fitting: base.width * 1.1, padding: styleFont.fontSize / 6)
+            mark = stretched(name, fitting: base.width * 1.1, padding: accentFont.fontSize / 6)
         case let .wide(name):
-            mark = stretched(name, fitting: base.width * wideAccentMultiplier(list), padding: styleFont.fontSize / 10)
+            mark = stretched(name, fitting: base.width * wideAccentMultiplier(list), padding: accentFont.fontSize / 10)
         }
 
         if let single, accent.subScript != nil || accent.superScript != nil {
@@ -1042,7 +1018,7 @@ class MTTypesetter {
             // If col.range is invalid or has zero length, skip it - don't update rowRange
 
             col.position = CGPoint(x: cellPos, y: 0);
-            columnStart += colWidth + table!.interColumnSpacing * styleFont.mathTable!.muUnit;
+            columnStart += colWidth + table!.interColumnSpacing * styleFont.muUnit;
         }
 
         // If no valid ranges were found (all cells had zero-length ranges), use a synthetic range
@@ -1089,7 +1065,7 @@ class MTTypesetter {
         // The descent of the structure is the position of the last row
         // plus the descent of the last row.
         let descent =  -currPos + prevRowDescent;
-        let shiftDown = 0.5*(ascent - descent) - styleFont.mathTable!.axisHeight;
+        let shiftDown = 0.5*(ascent - descent) - styleFont.axisHeight;
 
         for row in rows {
             row.position = CGPoint(x: row.position.x, y: row.position.y - shiftDown);
