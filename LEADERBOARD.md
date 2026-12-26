@@ -85,9 +85,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 36 | [@roxyash](https://github.com/roxyash) | 1427 | Legend | 25 | 12 | 56 |
 | 37 | [@Pilot767](https://github.com/Pilot767) | 1282 | Legend | 22 | 13 | 100 |
 | 38 | [@bozzhik](https://github.com/bozzhik) | 1242 | Legend | 23 | 12 | 103 |
-| 39 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
-| 40 | [@Asofwar](https://github.com/Asofwar) | 1141 | Legend | 30 | 6 | 227 |
-| 41 | [@Zebatuq](https://github.com/Zebatuq) | 1132 | Legend | 35 | 3 | 30 |
+| 39 | [@Zebatuq](https://github.com/Zebatuq) | 1207 | Legend | 36 | 4 | 30 |
+| 40 | [@linkoln-1](https://github.com/linkoln-1) | 1175 | Legend | 21 | 11 | 38 |
+| 41 | [@Asofwar](https://github.com/Asofwar) | 1141 | Legend | 30 | 6 | 227 |
 | 42 | [@yakushevhk](https://github.com/yakushevhk) | 1108 | Legend | 70 | 5 | 243 |
 | 43 | [@lickovan2](https://github.com/lickovan2) | 1089 | Legend | 25 | 10 | – |
 | 44 | [@TheStalin1](https://github.com/TheStalin1) | 1080 | Legend | 84 | 3 | 58 |
