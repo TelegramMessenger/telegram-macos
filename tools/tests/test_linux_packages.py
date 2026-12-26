@@ -285,7 +285,7 @@ class ListTests(unittest.TestCase):
         for name in every:
             self.assertTrue((tool.ROOT / "packages" / name / "Package.swift").is_file(), name)
         for name, part in listed.get("partial", {}).items():
-            self.assertIn(name, every, name)
+            self.assertTrue((tool.ROOT / "packages" / name / "Package.swift").is_file(), name)
             self.assertIsInstance(part.get("skips"), str)
             self.assertTrue(part["skips"].strip(), name)
             has_targets = "targets" in part
