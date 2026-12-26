@@ -723,6 +723,7 @@ private struct PlacedGlyph {
 
     #if compiler(>=6.4) && _endian(little)
     @available(macOS 26.0, *)
+    @inline(__always)
     func blendDirectGradient(into words: inout MutableSpan<UInt32>, rowStart: Int, row: Int, centerX: Float, slopeX: Float, square: Float, rampSpan: Span<SIMD4<Float>>) {
         let sSpan = samples4.span, wSpan = rows.weights.span
         forEachGradientSample(row: row, centerX: centerX, slopeX: slopeX, square: square,
