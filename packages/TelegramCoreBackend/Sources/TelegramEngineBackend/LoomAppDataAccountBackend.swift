@@ -420,23 +420,13 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         }
     }
     private let savedOrder = MetaDisposable()
-    private let statisticsAds = DisposableDict<PeerId>(), statisticsTransactions = DisposableSet()
-    deinit { savedOrder.dispose(); statisticsAds.dispose(); statisticsTransactions.dispose() }
+    private let statisticsAds = DisposableDict<PeerId>()
+    deinit { savedOrder.dispose(); statisticsAds.dispose() }
 
     public func setStatisticsAdsRestricted(_ restricted: Bool, for id: PeerId) {
         statisticsAds.set(engine.peers.updateChannelRestrictAdMessages(peerId: id, restricted: restricted).start(), forKey: id)
     }
 
-    public func loadStatisticsTransactions(_ page: StarsTransactionsContext?) {
-        guard let page, let state = page.currentState, state.canLoadMore, !state.isLoading else { return }
-        page.loadMore()
-        let load = MetaDisposable()
-        statisticsTransactions.add(load)
-        load.set((page.state |> filter { !$0.isLoading } |> take(1)).start(next: { [weak self, weak load] _ in
-            if let load { self?.statisticsTransactions.remove(load) }
-            withExtendedLifetime(page) {}
-        }))
-    }
     public func setting(_ key: String) -> LoomAppSetting? { nil }
     public func linkPreview(existing: String?, prepare: @escaping (String, TelegramMediaWebpage?) -> AppValueSignal) -> (key: String, close: () -> Void) {
         return register(\.linkPreviews, { [engine] url in

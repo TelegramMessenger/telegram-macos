@@ -45,7 +45,7 @@ public final class StatisticsPage: LoomBoundLibrary, LoomPageBackend {
         }
         func revenue(_ key: String, _ source: (Monetization) -> AppDataSignal) -> AppDataSignal? {
             visible(key) { id in
-                let store = money ?? Monetization(backend, id)
+                let store = money ?? Monetization(engine, id)
                 money = store
                 return source(store)
             }
@@ -56,8 +56,8 @@ public final class StatisticsPage: LoomBoundLibrary, LoomPageBackend {
         case let .channelBoosts(key): source = visible(key) { channelBoosts($0, backend) }
         case let .channelStats(key): source = visible(key) { channelStats($0, backend.hooks.messageText) }
         case let .postStats(id): source = id == post ? postStats(id) : nil
-        case let .starMonetization(key): source = revenue(key) { $0.stars() }
-        case let .monetizationRevenue(key, ton): source = revenue(key) { $0.revenue(onlyTon: ton ?? false) }
+        case let .starMonetization(key): source = revenue(key) { $0.stars(backend.hooks) }
+        case let .monetizationRevenue(key, ton): source = revenue(key) { $0.revenue(backend.hooks, onlyTon: ton ?? false) }
         case let .monetizationAdControls(key, active): source = revenue(key) { $0.adControls(active ?? false) }
         case let .starsRevenue(key): source = visible(key.text, starsRevenue)
         default: return nil
@@ -74,7 +74,7 @@ public final class StatisticsPage: LoomBoundLibrary, LoomPageBackend {
         case let .loadPostForwards(id) where id == post: forwards?.loadMore()
         case let .moreBoosters(key) where key == peer:
             if let id = backend.peerId(key) { backend.whenVisible(id) { [weak boosters] in boosters?.loadMore() } }
-        default: return money?.perform(action, call) ?? false
+        default: return money?.perform(action, call, backend) ?? false
         }
         return true
     }
@@ -127,7 +127,8 @@ extension StatisticsPage {
                     return .single(LoomAppDataUpdate(["dates": .null, "overview": .record([:]), "posters": .list([]), "admins": .list([]), "inviters": .list([]),
                                                       "charts": charts.placeholders(["growthGraph", "membersGraph"])]))
                 }
-                let records = Dictionary(uniqueKeysWithValues: sources.lazy.map { ($0.id, charts.loadGraph($0.id, stats[keyPath: $0.graph], $0.kind, $0.load)) })
+                var records: [String: Value] = [:]
+                for source in sources { records[source.id] = charts.loadGraph(source.id, stats[keyPath: source.graph], source.kind, source.load) }
                 let ids = Set(stats.topPosters.map(\.peerId) + stats.topAdmins.map(\.peerId) + stats.topInviters.map(\.peerId))
                 return engine.data.get(EngineDataMap(ids.map { EngineItem.Peer.Peer(id: $0) })) |> map { peers in
                     func row(_ peerId: PeerId, _ counts: [String: Int32]) -> Value {
