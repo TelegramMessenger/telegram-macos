@@ -339,7 +339,7 @@ final class ChatListLoomBody {
             }
             guard let entry = self.entries[key]?.entry, let actions = self.rowActions else { return }
             switch (event, entry) {
-            case let ("editFilter", .empty(filter, _, _, _, _)): actions.openFilterSettings(filter)
+            case let ("editFilter", .empty(filter, _, _, _, _, false)): actions.openFilterSettings(filter)
             case ("newTopic", .empty): actions.createTopic()
             case let ("openBanner", .custom(banner)): banner.action()
             case let ("dismissBanner", .custom(banner)): banner.dismiss()

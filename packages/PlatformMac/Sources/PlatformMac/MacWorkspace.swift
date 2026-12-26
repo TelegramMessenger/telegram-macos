@@ -26,6 +26,20 @@ final class MacRunningApplication: PlatformRunningApplication {
     func terminate() -> Bool { application.terminate() }
 }
 
+extension MacPlatform {
+    public static var hasActiveConsoleSession: Bool {
+        isActiveConsoleSession(CGSessionCopyCurrentDictionary() as? [String: Any])
+    }
+
+    static func isActiveConsoleSession(_ session: [String: Any]?) -> Bool {
+        guard let session, session[kCGSessionOnConsoleKey] as? Bool == true,
+              session[kCGSessionLoginDoneKey] as? Bool == true else { return false }
+        // macOS may omit the lock key on an unlocked console.
+        guard let locked = session["CGSSessionScreenIsLocked"] else { return true }
+        return locked as? Bool == false
+    }
+}
+
 final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
     func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? {
         NSRunningApplication(processIdentifier: processIdentifier).map(MacRunningApplication.init)

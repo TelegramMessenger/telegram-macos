@@ -36,6 +36,27 @@ test "all chats and custom folders render their original empty captions" {
     expectEvent("editFilter", args: ["empty"])
 }
 
+test "Focus explains a hidden folder without offering to edit it" {
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isFolder": true, "hiddenByFocus": true]], "pinned": [], "rest": []])
+    expect(element("empty-text").text == "All chats in this folder are hidden by Focus settings.")
+    set(viewportWidth: 320)
+    expect(stateCaption(element("empty-text").text, 14).spoken == "All chats in this folder are hidden by Focus settings.")
+    expect(!stateCaption(element("empty-text").text, 14).hasLinks)
+    handle("emptyLink", args: ["empty", "filter"])
+    expectEvent("editFilter", count: 0)
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isFolder": true, "hiddenByFocus": false]], "pinned": [], "rest": []])
+    expect(contains(element("empty-text").text, "Edit Folder"))
+    handle("emptyLink", args: ["empty", "filter"])
+    expectEvent("editFilter", args: ["empty"])
+}
+
+test "compact and hidden rows suppress the Focus caption and sticker" {
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isFolder": true, "hiddenByFocus": true, "hideContent": true]], "pinned": [], "rest": []])
+    expect(!element("empty-text").exists && !element("empty-sticker").exists)
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isFolder": true, "hiddenByFocus": true, "compactLayout": true]], "pinned": [], "rest": []])
+    expect(!element("empty-text").exists && !element("empty-sticker").exists)
+}
+
 test "only forum creators get the actions and compact layout suppresses them" {
     set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isForum": true, "isCreator": false]], "pinned": [], "rest": []])
     expect(element("empty-text").text == "No Topics here yet")

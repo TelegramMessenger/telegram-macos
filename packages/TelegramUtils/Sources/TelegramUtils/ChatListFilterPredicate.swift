@@ -67,11 +67,11 @@ func forumTopicIsMuted(topic: TelegramPeerNotificationSettings, chat: PeerNotifi
     PeerMuteRules.isMuted(topic: topic.muteState, chat: (chat as? TelegramPeerNotificationSettings)?.muteState, byDefault: PeerMuteRules.Defaults(global).isMuted(peer), serverNow: serverNow)
 }
 
-public func chatListViewForLocation(chatListLocation: ChatListControllerLocation, location: ChatListIndexRequest, filter: ChatListFilter?, account: Account) -> Signal<ChatListViewUpdate, NoError> {
+public func chatListViewForLocation(chatListLocation: ChatListControllerLocation, location: ChatListIndexRequest, filter: ChatListFilter?, account: Account, predicateTransform: @escaping (ChatListFilterPredicate?) -> ChatListFilterPredicate? = { $0 }) -> Signal<ChatListViewUpdate, NoError> {
     switch chatListLocation {
     case let .chatList(groupId):
         return communityFilterCategories(account: account) |> mapToSignal { communityCategories in
-            let predicate = chatListFilterPredicate(for: filter, communityCategories: communityCategories)
+            let predicate = predicateTransform(chatListFilterPredicate(for: filter, communityCategories: communityCategories))
             let signal: Signal<(ChatListView, ViewUpdateType), NoError>
             let scroll: TableScrollState?
             switch location {

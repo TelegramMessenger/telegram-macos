@@ -5,17 +5,33 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 
+public struct NotificationDelivery {
+    let filterCriteria: String?
+    let hidePreview: Bool
+
+    public init(filterCriteria: String? = nil, hidePreview: Bool = false) {
+        self.filterCriteria = filterCriteria
+        self.hidePreview = hidePreview
+    }
+}
+
 public struct NotificationHost {
     let account: (AccountRecordId) -> Account?, isKeyWindow: (AccountRecordId?) -> Bool?
     let requestsAttention: () -> Bool, open: ([String: Any]) -> Void
     public var isLocked: () -> Bool = { false }
     public var whenUnlocked: (@escaping () -> Void) -> Void = { $0() }
     public var sound: (String) -> String? = { $0 }
+    public var resolveDelivery: (AccountRecordId, PeerId, @escaping (NotificationDelivery?) -> Void) -> Void = { _, _, done in done(.init()) }
     public var rewrite: (PeerId, String) -> Signal<String, NoError>? = { _, _ in nil }
     public var sent: (PeerId, String) -> Void = { _, _ in }
 
     public init(account: @escaping (AccountRecordId) -> Account?, isKeyWindow: @escaping (AccountRecordId?) -> Bool?, requestsAttention: @escaping () -> Bool, open: @escaping ([String: Any]) -> Void) {
         (self.account, self.isKeyWindow, self.requestsAttention, self.open) = (account, isKeyWindow, requestsAttention, open)
+    }
+
+    func resolveDelivery(for userInfo: [String: Any], completion: @escaping (NotificationDelivery?) -> Void) {
+        guard let accountId = userInfo["accountId"] as? Int64, let peerId = notificationPeerId(userInfo) else { return completion(.init()) }
+        resolveDelivery(AccountRecordId(rawValue: accountId), peerId, completion)
     }
 }
 
@@ -49,13 +65,24 @@ public final class AppNotifications: PlatformNotificationsDelegate {
 
     public func post(_ notification: PlatformNotificationRequest) {
         let notifications = Platform.current.notifications
-        guard let sound = notification.soundName, sound != PlatformNotificationRequest.defaultSoundName, notifications.isSupported else {
-            return notifications.post(notification, completion: nil)
+        let sound = notification.soundName
+        let custom = sound != nil && sound != PlatformNotificationRequest.defaultSoundName && notifications.isSupported
+        let send: (Bool) -> Void = { [host] soundsEnabled in
+            host.resolveDelivery(for: notification.userInfo) { delivery in
+                guard let delivery, var request = hiddenChatNotification(notification, allowsActivity: true, hidden: delivery.hidePreview) else { return }
+                request.filterCriteria = delivery.filterCriteria
+                if delivery.hidePreview { request.userInfo["privatePreview"] = true }
+                if custom, let sound { request.soundName = soundsEnabled ? host.sound(sound) : nil }
+                notifications.post(request, completion: nil)
+            }
         }
-        notifications.soundsEnabled { [host] enabled in
-            var notification = notification
-            notification.soundName = enabled ? host.sound(sound) : nil
-            notifications.post(notification, completion: nil)
+        if custom { notifications.soundsEnabled(send) } else { send(true) }
+    }
+
+    public func platformNotification(_ notification: PlatformDeliveredNotification, shouldPresent completion: @escaping (Bool) -> Void) {
+        host.resolveDelivery(for: notification.userInfo) { delivery in
+            guard let delivery else { return completion(false) }
+            completion(!delivery.hidePreview || notification.userInfo["privatePreview"] as? Bool == true)
         }
     }
 

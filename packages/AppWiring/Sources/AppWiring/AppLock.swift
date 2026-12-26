@@ -20,6 +20,7 @@ import WebAppUI
 public final class AppLock {
     public struct Host {
         let windows: () -> [any AppAccountContext], hideContent: (Bool) -> Void, erase: () -> Bool
+        public var checkingLock: (Bool) -> Void = { _ in }
         public var willLock: () -> Void = {}
         public var willChange: (AppLockState) -> Void = { _ in }
         public var didChange: () -> Void = {}
@@ -65,7 +66,10 @@ public final class AppLock {
             absences = [.screenDidLock]
             update { $0.isScreenLocked = true }
         }
-        let windows = trigger.signal |> mapToSignal { show in additionalSettings(accountManager: accountManager) |> take(1) |> map { (show, $0.useTouchId) } } |> deliverOnMainQueue
+        let windows = trigger.signal |> deliverOnMainQueue |> mapToSignal { show in
+            if show { host.checkingLock(true) }
+            return additionalSettings(accountManager: accountManager) |> take(1) |> map { (show, $0.useTouchId) }
+        } |> deliverOnMainQueue
             |> mapToSignal { [weak self] show, useTouchId -> Signal<Bool, NoError> in
                 guard let self else { return .never() }
                 return show ? lockWindows(useTouchId: useTouchId) : isResolved ? .never() : .single(false)
@@ -82,6 +86,7 @@ public final class AppLock {
             }
             isResolved = true
             update { $0.isPasscodeLocked = isLocked }
+            host.checkingLock(false)
         }))
         idleLimit.set(combineLatest(accountManager.accessChallengeData(), passcodeSettingsView(accountManager)) |> map { $0.data.isLockable ? $1.timeout : nil })
         trigger.installIdleTrigger(idleCheck(.single(()) |> delay(10, queue: .concurrentDefaultQueue()) |> restart))
@@ -156,7 +161,15 @@ public final class AppLock {
 
     public func isLockScreen(_ modal: ModalPresentable?) -> Bool { screens.contains { $0 === modal } }
 
-    public func lock() { if !state.isPasscodeLocked { trigger.trigger(shared.accountManager.transaction { $0.getAccessChallengeData() != .none }) } }
+    public func lock() {
+        guard !state.isPasscodeLocked else { return }
+        host?.checkingLock(true)
+        let check = shared.accountManager.transaction { $0.getAccessChallengeData() != .none } |> deliverOnMainQueue
+        trigger.trigger(check |> map { [weak self] shouldLock in
+            if !shouldLock { self?.host?.checkingLock(false) }
+            return shouldLock
+        })
+    }
 
     public func deferUntilUnlock(_ action: @escaping () -> Void) -> Bool { deferral.deferWhileLocked(action) }
 

@@ -21,10 +21,8 @@ public final class ApiEnvironment {
         return containerUrl
     }
     
-    public static func migrate() {
-        if isolatedTestProfile != nil {
-            return
-        }
+    public static func migrate(preserving groupDirectories: Set<String> = []) {
+        guard isolatedTestProfile == nil else { return }
         if let containerURL = containerURL, let legacy = legacyContainerURL, let sequence = FileManager.default.enumerator(atPath: legacy.path) {
             let contents = try? FileManager.default.contentsOfDirectory(at: containerURL, includingPropertiesForKeys: nil, options: [])
             if let contents = contents, !contents.isEmpty {
@@ -32,7 +30,9 @@ public final class ApiEnvironment {
             }
             for value in sequence {
                 if let value = value as? String {
-                    if !prefixList.contains(value) && !value.hasPrefix("debug-") {
+                    if groupDirectories.contains(value) {
+                        sequence.skipDescendants()
+                    } else if !prefixList.contains(value) && !value.hasPrefix("debug-") {
                         try? FileManager.default.moveItem(at: legacy.appendingPathComponent(value), to: containerURL.appendingPathComponent(value))
                     }
                 }

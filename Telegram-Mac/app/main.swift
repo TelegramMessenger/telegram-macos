@@ -9,6 +9,7 @@ import LoomCompilerXPC
 import LoomUI
 import DocumentXPC
 import ApiCredentials
+import FocusFilterInfrastructure
 import FeatureScreensUI
 import LockdownMode
 import SharedCore
@@ -133,6 +134,10 @@ LocalBundleResources.install(RemoteAnimations.shared)
 DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {
     DocumentClient.shared.prewarm()
     DocumentClient.fast.prewarm()
+}
+
+if #available(macOS 13.0, *), ApiEnvironment.isolatedTestProfile == nil {
+    FocusExtensionLifecycle.applicationDidLaunch(appGroupIdentifier: ApiEnvironment.group, buildSource: Bundle.main.object(forInfoDictionaryKey: "SOURCE") as? String)
 }
 
 #if DEBUG

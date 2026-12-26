@@ -18,7 +18,7 @@ package dependencies, so once the submodules are checked out the build is offlin
   ```
 - Homebrew and these packages:
   ```
-  brew install cmake ninja meson nasm yasm openssl@1.1 zlib autoconf libtool automake pkg-config
+  brew install cmake ninja meson nasm yasm zlib autoconf libtool automake pkg-config
   ```
 - A Rust toolchain via rustup. The TON wallet engine (`wallet-engine`), the on-device
   speech library (`speech-native`) and the tlottie sticker renderer are Rust libraries;
@@ -42,8 +42,8 @@ package dependencies, so once the submodules are checked out the build is offlin
 ## 1. Clone with submodules
 
 ```
-git clone --recurse-submodules https://github.com/macosswift/telegram.git
-cd telegram
+git clone --branch loom --recurse-submodules https://github.com/TelegramMessenger/telegram-macos.git
+cd telegram-macos
 ```
 
 For an existing checkout:
@@ -63,28 +63,27 @@ Two of the submodules are this app's own projects:
   `.loom` documents inside the packages in `packages/`.
 - `tools/agent-harness`: Dictator, the local AI assistant app that pairs with Telegram
   ([TelegramMessenger/Dictator](https://github.com/TelegramMessenger/Dictator)). The Telegram app builds
-  without it; build it with `tools/agent-harness/build.sh`.
+  links its agent bridge. Build the standalone assistant with `tools/agent-harness/build.sh`.
 
 ## 2. Prepare the machine
 
 ```
-sh scripts/setup_build_env.sh
+bash scripts/setup_build_env.sh
 ```
 
-The script is idempotent and does everything from the requirements list that can be
-automated: installs Homebrew and the packages, installs Rosetta 2 on Apple Silicon,
-checks that full Xcode is selected, initialises the submodules recursively, and patches
-`ABSL_ATTRIBUTE_LIFETIME_BOUND` in `tg_owt`'s abseil copy, which recent clang rejects.
-It does not install Rust; do that yourself (see above).
+The script checks full Xcode and its macOS SDK, installs Homebrew and the packages,
+installs Rosetta 2 on Apple Silicon if needed and initialises the submodules recursively.
+Install Rust separately. To use a different Xcode installation, export `DEVELOPER_DIR`
+before running setup and building the libraries.
 
-Run it with `--build` to continue straight into step 3.
+On Xcode 27, run `bash scripts/xcode27.sh apply` now, before building the libraries.
+See [XCODE27.md](XCODE27.md). With other supported Xcode versions you can pass
+`--build` to the setup script to continue straight into step 3.
 
 ## 3. Build the native libraries (once)
 
 ```
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-CMAKE_POLICY_VERSION_MINIMUM=3.5 \
-sh scripts/configure_frameworks.sh
+CMAKE_POLICY_VERSION_MINIMUM=3.5 bash scripts/configure_frameworks.sh
 ```
 
 This takes a while, mostly because of WebRTC. The script:
@@ -116,9 +115,6 @@ default), run the script, and set it back to `no`.
 
 `CMAKE_POLICY_VERSION_MINIMUM=3.5` is required with CMake 4, which dropped support for
 the old `cmake_minimum_required` versions that mozjpeg and td still declare.
-
-On Xcode 27, run `scripts/xcode27.sh apply` before this step: the library projects target
-macOS 10.11–10.13, which Xcode 27 rejects. See [XCODE27.md](XCODE27.md).
 
 ### Rebuilding only the wallet engine
 
@@ -178,16 +174,19 @@ Schemes:
 |---|---|
 | `Telegram` | Day-to-day development, Debug configuration (`Telegram-Mac/Debug.xcconfig`) |
 | `TelegramShare` | The share extension on its own |
+| `FocusIntents` | The macOS 13+ Focus filter extension on its own |
 | `Release` | Release archives (`Telegram-Mac/Release.xcconfig`) |
 
 From the command line:
 
 ```
-xcodebuild -workspace Telegram-Mac.xcworkspace -scheme Telegram -configuration Debug build
+xcodebuild -workspace Telegram-Mac.xcworkspace -scheme Telegram -configuration Debug -skipPackagePluginValidation build
+xcodebuild -workspace Telegram-Mac.xcworkspace -scheme FocusIntents -configuration Debug -skipPackagePluginValidation build
 ```
 
-The main app and share extension target macOS 10.13. Swift packages are
-resolved from the local paths in the workspace; no network access is needed.
+The `Telegram` scheme already embeds `FocusIntents`. The second command builds the
+extension separately. The app and share extension target macOS 10.13. The local
+Xcode 27 preparation raises those targets to 12.0 and keeps `FocusIntents` at 13.0.
 
 ### Generated Lean sync sources
 
@@ -332,12 +331,10 @@ actual archive script against a small unsigned universal app, checking its chann
 condition and dSYM with default settings and with compilation caching enabled.
 It does not replace validation of a signed Telegram archive on the release runner.
 
-Version numbers are bumped manually at release time, not per build: run
-`tools/bump_build_number.sh Telegram-Mac/Info.plist` to increment `CFBundleVersion`, then
-`tools/sync_share_version.sh Telegram-Mac/Info.plist TelegramShare/Info.plist` so the share
-extension matches (App Store validation requires it). These used to run from a build phase on the
-`Telegram` target, which rewrote `Info.plist` on every build and so made every incremental build
-re-package and re-link the app.
+At release time, update `CFBundleVersion` in `Telegram-Mac/Info.plist` and
+`TelegramShare/Info.plist` together as described in [SHIPPING_BETA.md](docs/SHIPPING_BETA.md).
+The Focus extension copies the app's build number into its generated plist in DerivedData.
+All three targets inherit `MARKETING_VERSION` from the Xcode project.
 
 ## Localized strings
 
@@ -378,11 +375,8 @@ cd packages/LoomNative && swift build
   Rosetta 2 (`softwareupdate --install-rosetta --agree-to-license`).
 - **CMake complains about `cmake_minimum_required`**: export
   `CMAKE_POLICY_VERSION_MINIMUM=3.5` before running `configure_frameworks.sh`.
-- **clang error about `lifetimebound` in abseil** while building webrtc: run
-  `scripts/setup_build_env.sh` again; it applies the patch.
-- **Xcode reports a missing library or `SharedHeaders` directory**: a library was skipped
-  because a stale `core-xprojects/<lib>/build` directory existed. Delete it and rerun
-  `configure_frameworks.sh`.
+- **Xcode reports a missing library or `SharedHeaders` directory**. Rerun
+  `bash scripts/configure_frameworks.sh` to rebuild incomplete outputs.
 - **`wallet_engineFFI.xcframework` or `WalletEngineFFI.swift` not found**: the wallet engine
   bindings were not generated yet (or Rust was not available when the frameworks were built).
   Install rustup, then rerun `./scripts/configure_frameworks.sh` or the wallet engine
@@ -437,7 +431,7 @@ Before deployment, `buildbox/verify-build.sh` runs `buildbox/verify-no-labs.py` 
 Run its native fixture checks with `python3 -m unittest discover -s buildbox -p 'test_verify_no_labs.py' -v`. These exercise clean, contaminated, stripped and nested binaries. They do not replace verification of the actual CI archive.
 
 `buildbox/verify-build.sh` also runs `buildbox/verify-x86_64-loading.py`, because nobody can launch builds on macOS 10.13 or 10.14. It reads the x86_64 slice of every executable, library and framework in the app. It fails the build when one of them:
-- requires a macOS newer than 10.13;
+- requires a macOS newer than 10.13 (13.0 for the independently launched Focus extension executable only);
 - loads a library from `/usr/lib/swift` without weak linking (that folder only exists from macOS 10.14.4);
 - needs an `@rpath` library that dyld on macOS 10.13 would not find in the app, including the libraries those load.
 

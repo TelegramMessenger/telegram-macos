@@ -63,8 +63,17 @@ enum L {
         static func hooksInstallDictatorQuitUnexpectedly(_ p1: Int) -> String { Localization.translate(key: "ChatListUI.HooksInstall.DictatorQuitUnexpectedly_other", pluralHashes: .init(zeroHolder: 0xa477227306fb07a8, zero: 0x86d4e5619ab0bfd4, one: 0x69d7a3ab208a3812, two: 0x605235d05b97c1a3, few: 0xa1fa7d76f53f29b8, many: 0xc53619bb65db85b0, other: 0x908e2148ee3727a2), [p1]) }
     }
 
+    enum compose {
+        static var selectSecretChat: String { Localization.translate(key: "Compose.Select.SecretChat", hash: 0x8543dc72c32abf59) }
+    }
+
     enum confirm {
         static var delete: String { Localization.translate(key: "Confirm.Delete", hash: 0xd9604f619aeb5782) }
+    }
+
+    enum focusFilter {
+        static var unavailableMessage: String { Localization.translate(key: "FocusFilter.Unavailable.Message", hash: 0xbc1f3f47b989be93) }
+        static var unavailableTitle: String { Localization.translate(key: "FocusFilter.Unavailable.Title", hash: 0x8af250d16076ab39) }
     }
 
     enum gift {
@@ -169,6 +178,10 @@ enum L {
 
     enum notification {
         static var lockedPreview: String { Localization.translate(key: "Notification.LockedPreview", hash: 0xc26ee4289cb97b3b) }
+    }
+
+    enum peer {
+        static var deletedUser: String { Localization.translate(key: "Peer.DeletedUser", hash: 0x156478dca6a4dab2) }
     }
 
     enum peerInfo {

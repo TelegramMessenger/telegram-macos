@@ -22,6 +22,8 @@ import FeatureScreensUI
 import GalleryUI
 import ChatUI
 import ChatListUI
+import FocusFilterCore
+import FocusFilterInfrastructure
 import WalletContext
 import InputDataUI
 import HTMLBubbles
@@ -115,6 +117,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     private(set) var appEncryption: AppEncryptionParameters!
     private var memoryPressureMonitor: MemoryPressureMonitor?
     private var browserKeyMonitor: PlatformObservation?
+    private let focus = FocusFilterSession()
+    private var focusWarningShown = false
+    private var focusWarningVisible = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         #if DEBUG
@@ -170,7 +175,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             Platform.current.application.terminate()
             return
         }
-        ApiEnvironment.migrate()
+        ApiEnvironment.migrate(preserving: [FocusFilterStorageLocation.runtimeDirectoryName])
         self.containerUrl = containerUrl.path
         setupLogger(containerPath: containerUrl.path)
         language = AppLanguage(in: containerUrl) { UNUserNotifications.current?.registerCategories() }
@@ -314,6 +319,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func launchInterface() {
+        focus.updateAccess(false)
         initializeAccountManagement()
         let rootPath = containerUrl!
         let window = self.window!
@@ -701,7 +707,26 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         let sharedContext = makeSharedContext(accountManager, encryptionParameters, appEncryption, rootPath)
         let notificationsBindings = notificationBindings(sharedContext, window: window)
         let presence = AccountPresence(sharedContext.openAccounts, isLocked: { [unowned sharedContext] in sharedContext.lock.state.isLocked }, isSupport: { appDelegate?.supportAccountContextValue?.find($0) != nil })
-        let sharedNotificationManager = SharedNotificationManager(sharedContext, bindings: notificationsBindings, presence: presence)
+        let policySource = focus.start(sharedContext)
+        let policies = Signal<FocusFilterPolicy, NoError> { subscriber in
+            let observation = policySource.observe { subscriber.putNext($0) }
+            return ActionDisposable { observation.invalidate() }
+        }
+        ChatListFocusHooks.install(.init(selection: { accountId in
+            policies |> map { policy in
+                policy.selection(accountId: accountId, effect: .chatList).map {
+                    ChatListFocusSelection(excluding: $0.mode == .excludeSelected, peerIds: $0.peerIds)
+                }
+            } |> distinctUntilChanged
+        }))
+        accountSubscriptions.add((combineLatest(policies |> map { $0.isNotificationFilteringUnavailable } |> distinctUntilChanged, sharedContext.lock.states)
+        |> deliverOnMainQueue).start(next: { [weak self] unavailable, state in
+            if !unavailable { self?.focusWarningShown = false }
+            if unavailable && !state.isLocked { self?.showFocusWarningIfNeeded() }
+        }))
+        let sharedNotificationManager = SharedNotificationManager(sharedContext, bindings: notificationsBindings, presence: presence,
+            focusPolicySource: policySource, publishedCatalogAccounts: focus.publishedAccounts.get(),
+            catalogAccessUpdated: { [weak self] in self?.focus.updateAccess($0) })
         let sharedApplicationContext = SharedApplicationContext(sharedContext: sharedContext, notificationManager: sharedNotificationManager, presence: presence)
         self.sharedApplicationContextValue = sharedApplicationContext
         self.supportAccountContextValue = .init(applicationContext: sharedApplicationContext) { [weak self] in self?.updateActiveContexts() }
@@ -849,6 +874,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         Platform.current.application.activate(ignoringOtherApps: true)
         TelegramLoomPlugins.whenSurfacesReady(within: 0.15) { [weak self] in self?.revealLaunchWindow() }
         ChatOpenWarmup.start(context: context.context)
+        showFocusWarningIfNeeded()
         #if DEBUG
         LaunchTimeline.mark("context.applied")
         #endif
@@ -1086,7 +1112,18 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         return rect;
     }
 
+    private func showFocusWarningIfNeeded() {
+        guard currentApplicationContext != nil, lock?.state.isLocked == false, focus.notificationsUnavailable,
+              !focusWarningShown, !focusWarningVisible else { return }
+        focusWarningShown = true
+        focusWarningVisible = true
+        LoomAppUI.ask(L.focusFilter.unavailableMessage, title: L.focusFilter.unavailableTitle, single: true, plain: true, for: window, closed: { [weak self] in
+            self?.focusWarningVisible = false
+        })
+    }
+
     func applicationDidBecomeActive(_ notification: Notification) {
+        focus.refresh()
         Analytics.shared.startSession()
         analyticsForegroundStart = Analytics.shared.now
         Analytics.shared.send(AnalyticsEvents.appForeground())
@@ -1185,6 +1222,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        focus.stop()
         browserKeyMonitor?.cancel()
         browserKeyMonitor = nil
         TelegramLoomPlugins.shutdown()
