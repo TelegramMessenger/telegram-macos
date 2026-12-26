@@ -398,6 +398,25 @@ final class ChatExportRunTests: XCTestCase {
         XCTAssertEqual(names, ["a"])
     }
 
+    func testASavedFileCreatesItsFolderAndAMissingOneDoesNot() throws {
+        let source = saved.appendingPathComponent("source"), files = ExportFileSaver()
+        try Data([1]).write(to: source)
+        func data(_ url: URL) -> MediaResourceData { MediaResourceData(path: url.path, offset: 0, size: 1, complete: true) }
+        XCTAssertEqual(files.save(data(source), as: "photo.jpg", in: "a/b", of: saved), "a/b/photo.jpg")
+        XCTAssertNil(files.save(data(folder.appendingPathComponent("gone")), as: "photo.jpg", in: "c", of: saved))
+        XCTAssertEqual(Set(names), ["a", "source"])
+    }
+
+    func testAnEncryptedExportNamesTheChatsThatFailed() throws {
+        let failed = ExportFailedChat(peerId: 5, reason: ExportFailure(.unverified))
+        let updates = exportUpdates(on: "test", encrypted: true, password: "correct horse battery", stagingRoot: staging, destinationPath: saved.path, folderName: { "Export" }) { folder, _, emit in
+            _ = folder.map { try? FileManager.default.createDirectory(at: $0, withIntermediateDirectories: true) }
+            emit(.completed(self.saved, failedChats: [failed], encrypted: false))
+        }
+        guard case let .completed(_, chats, true) = try read(updates |> filter { if case .completed = $0 { true } else { false } }) else { return XCTFail("not encrypted") }
+        XCTAssertEqual(chats, [failed])
+    }
+
     func testAFileThatDidNotArriveIsNotBlamedOnTheSettings() throws {
         func away(_ id: Int64, _ type: String, _ attributes: [TelegramMediaFileAttribute], _ previews: [TelegramMediaImageRepresentation] = []) -> TelegramMediaFile {
             TelegramMediaFile(fileId: MediaId(namespace: 0, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: previews, videoThumbnails: [], immediateThumbnailData: nil, mimeType: type, size: 900,

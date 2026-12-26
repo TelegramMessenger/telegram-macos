@@ -170,50 +170,11 @@ package struct ChatExportContext {
 }
 
 package func exportChatToHtml(context: ChatExportContext, peerId: PeerId, peerTitle: String, settings: ChatExportSettings, password: String? = nil) -> Signal<ExportUpdate, NoError> {
-    return Signal { subscriber in
-        let queue = Queue(name: "org.telegram.chatExport")
-        let cancelled = Atomic<Bool>(value: false)
-        queue.async {
-            if settings.encrypted {
-                guard let password = password, !password.isEmpty else {
-                    subscriber.putNext(.failed(ExportFailure(.password)))
-                    subscriber.putCompletion()
-                    return
-                }
-                let folderName = chatExportFolderName(peerTitle).component(lengthUnit: .forVolume(containing: context.stagingRoot))
-                let result = runEncryptedExport(stagingRoot: context.stagingRoot, destinationPath: settings.path, folderName: folderName, password: password, cancelled: cancelled, produce: { folder in
-                    let run = ChatExportRun(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings, cancelled: cancelled, outputURL: folder, emit: { update in
-                        if case .completed = update {
-                            return
-                        }
-                        subscriber.putNext(update)
-                    })
-                    return run.run()
-                }, progress: { fraction in
-                    subscriber.putNext(.encrypting(fraction))
-                })
-                switch result {
-                case let .exported(url):
-                    subscriber.putNext(.completed(url, encrypted: true))
-                case let .failed(reason):
-                    if !cancelled.with({ $0 }) {
-                        subscriber.putNext(.failed(reason))
-                    }
-                case .cancelled, .exportFailed:
-                    break
-                }
-            } else {
-                let run = ChatExportRun(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings, cancelled: cancelled, emit: { update in
-                    subscriber.putNext(update)
-                })
-                if !run.run(), !context.keepsCancelled, cancelled.with({ $0 }), let folder = run.chatBaseURL {
-                    try? FileManager.default.removeItem(at: folder)
-                }
-            }
-            subscriber.putCompletion()
-        }
-        return ActionDisposable {
-            let _ = cancelled.swap(true)
+    let folderName = { chatExportFolderName(peerTitle).component(lengthUnit: .forVolume(containing: context.stagingRoot)) }
+    return exportUpdates(on: "org.telegram.chatExport", encrypted: settings.encrypted, password: password, stagingRoot: context.stagingRoot, destinationPath: settings.path, folderName: folderName) { outputURL, cancelled, emit in
+        let run = ChatExportRun(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings, cancelled: cancelled, outputURL: outputURL, emit: emit)
+        if !run.run(), outputURL == nil, !context.keepsCancelled, cancelled.with({ $0 }), let folder = run.chatBaseURL {
+            try? FileManager.default.removeItem(at: folder)
         }
     }
 }
@@ -777,7 +738,6 @@ package final class ChatExportRun {
         if isCancelled {
             return nil
         }
-        let mediaBox = context.postbox.mediaBox
         let messageRef = MessageReference(message)
         let reference: MediaResourceReference
         if let file = media as? TelegramMediaFile {
@@ -787,8 +747,6 @@ package final class ChatExportRun {
         } else {
             return nil
         }
-
-        let fetchDisposable = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(peerId), userContentType: contentType, reference: reference).start()
 
         let progressValue = Atomic<Float>(value: 0)
         var statusDisposable: Disposable?
@@ -802,37 +760,25 @@ package final class ChatExportRun {
             setMediaProgress(name: mediaName, progress: 0)
         }
 
-        let data = waitForComplete(mediaBox: mediaBox, resource: resource, showProgress: showProgress, name: mediaName, progressValue: progressValue, timeout: downloadTimeout)
+        let data = downloadedForExport(resource, reference, in: context.postbox.mediaBox, for: .peer(peerId), as: contentType, timeout: downloadTimeout, isCancelled: { isCancelled }, progress: {
+            let progress = progressValue.with { $0 }
+            if showProgress {
+                setMediaProgress(name: mediaName, progress: progress)
+            }
+            return progress
+        })
         statusDisposable?.dispose()
-        fetchDisposable.dispose()
         if showProgress {
             // Keep the last file "sticky" at 100% so the modal's media row does
             // not flicker to a placeholder between downloads (static height).
             setMediaProgress(name: mediaName, progress: 1.0)
         }
 
-        guard let data = data, FileManager.default.fileExists(atPath: data.storagePath) else {
-            return nil
-        }
-
-        let directory = chatBaseURL.appendingPathComponent(subdir, isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
-        guard let destination = files.save(data, as: fileName, in: directory) else {
+        guard let data, let destination = files.save(data, as: fileName, in: subdir, of: chatBaseURL) else {
             return nil
         }
         context.saved(destination)
         return "\(subdir)/\(destination.lastPathComponent)"
-    }
-
-    private func waitForComplete(mediaBox: MediaBox, resource: MediaResource, showProgress: Bool, name: String, progressValue: Atomic<Float>, timeout: Double) -> MediaResourceData? {
-        let complete = mediaBox.resourceData(resource) |> filter { $0.complete } |> take(1)
-        return exportBlockingFirst(complete, timeout: timeout, isCancelled: { self.isCancelled }, progress: {
-            let progress = progressValue.with { $0 }
-            if showProgress {
-                setMediaProgress(name: name, progress: progress)
-            }
-            return progress
-        })
     }
 
     // MARK: - Media helpers
@@ -921,21 +867,8 @@ package final class ChatExportRun {
         guard let representation = largestImageRepresentation(peer.profileImageRepresentations), let peerReference = PeerReference(peer) else {
             return nil
         }
-        let mediaBox = context.postbox.mediaBox
-        let reference = MediaResourceReference.avatar(peer: peerReference, resource: representation.resource)
-        let fetchDisposable = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(peer.id), userContentType: .image, reference: reference).start()
-        let data = waitForResource(mediaBox: mediaBox, resource: representation.resource, timeout: 30.0)
-        fetchDisposable.dispose()
-        guard let data = data, FileManager.default.fileExists(atPath: data.storagePath) else {
-            return nil
-        }
-        let directory = chatBaseURL.appendingPathComponent("photos", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
-        let destination = directory.appendingPathComponent(fileName)
-        guard files.save(data, to: destination) else {
-            return nil
-        }
-        return "photos/\(fileName)"
+        return downloadedForExport(representation.resource, .avatar(peer: peerReference, resource: representation.resource), in: context.postbox.mediaBox, for: .peer(peer.id), as: .image, timeout: 30.0, isCancelled: { isCancelled })
+            .flatMap { files.save($0, as: fileName, in: "photos", of: chatBaseURL) }
     }
 
     private func authorAvatarSrc(_ peer: Peer?) -> String? {
@@ -948,10 +881,6 @@ package final class ChatExportRun {
         let src = downloadPeerAvatar(peer, fileName: "author_\(UInt64(bitPattern: peer.id.toInt64())).jpg")
         authorAvatars[peer.id] = src
         return src
-    }
-
-    private func waitForResource(mediaBox: MediaBox, resource: MediaResource, timeout: Double) -> MediaResourceData? {
-        return blockingFirst(mediaBox.resourceData(resource) |> filter { $0.complete } |> take(1), timeout: timeout)
     }
 
     private func chatHeaderSubtitle(peer: Peer, cachedData: CachedPeerData?) -> String? {
