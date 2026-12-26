@@ -24,23 +24,7 @@ private final class RecordedEncoder: OpusPacketEncoder {
     func copy() -> OpusPacketEncoder? { RecordedEncoder(lookahead, packets) }
 }
 
-final class RecorderTrimAndDataItemTests: XCTestCase {
-    private var paths: [String] = []
-
-    override func tearDown() {
-        for path in self.paths {
-            try? FileManager.default.removeItem(atPath: path)
-        }
-        self.paths = []
-        super.tearDown()
-    }
-
-    private func temporaryPath(_ name: String) -> String {
-        let path = NSTemporaryDirectory() + "\(name)-\(UUID().uuidString).ogg"
-        self.paths.append(path)
-        return path
-    }
-
+final class RecorderTrimAndDataItemTests: MediaRecorderTestCase {
     func testTheSwiftWriterGivesTheSameFileForTheSamePackets() throws {
         for seconds in [0.02, 0.98, 1, 1.02, 5.5, 63] {
             let path = try self.encodedSource(seconds: seconds)
