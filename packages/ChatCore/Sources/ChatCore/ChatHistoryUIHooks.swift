@@ -242,22 +242,11 @@ public struct ChatHistoryUIHooks {
         return wallet as? ChatHistoryWalletHooks ?? ChatHistoryWalletHooks()
     }
 
-    private static var _shared: ChatHistoryUIHooks?
-
-    public static var isInstalled: Bool {
-        return _shared != nil
-    }
-
-    public static var shared: ChatHistoryUIHooks {
-        if let value = _shared {
-            return value
-        }
-        preconditionFailure("ChatHistoryUIHooks.install must be called before chat history rows are used")
-    }
+    public private(set) static var shared = ChatHistoryUIHooks(), isInstalled = false
 
     public static func install(_ hooks: ChatHistoryUIHooks) {
         assert(Thread.isMainThread, "ChatHistoryUIHooks.install must be called on the main thread")
-        _shared = hooks
+        (shared, isInstalled) = (hooks, true)
     }
 }
 

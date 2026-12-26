@@ -12,59 +12,30 @@ import InputDataUI
 import TelegramUtils
 import LoomCore
 
-private struct HookBox<T> {
-    private var value: T?
-    private let name: String
-    private let placeholder: T
-
-    init(_ name: String, placeholder: T) { (self.name, self.placeholder) = (name, placeholder) }
-    var isInstalled: Bool { value != nil }
-    var shared: T {
-        if let value { return value }
-        assertionFailure("\(name).install must be called before use")
-        return placeholder
-    }
-    mutating func install(_ hooks: T) {
-        assert(Thread.isMainThread, "\(name).install must be called on the main thread")
-        value = hooks
-    }
-}
-
 public protocol PhoneCallScreenHost: SharedAccountContextProtocol {
     var peerCall: PeerCallScreen? { get set }
 }
 
-public enum ConferenceCallJoinResult {
-    case success(any GroupCallContextProtocol), fail, samePeer(any GroupCallContextProtocol)
-}
-
-public extension AppAction where Input == (GroupCallInfo, InternalGroupCallReference), Output == Signal<ConferenceCallJoinResult, NoError> {
-    static var callsRequestOrJoinConferenceCall: Self { .init("calls.requestOrJoinConferenceCall") }
-}
-
-
 public struct PhoneCallUIHooks {
     public let getCrossAccountCallSession: (any SharedAccountContextProtocol) -> PCallSession?
     public let getCrossAccountGroupCall: (any SharedAccountContextProtocol) -> (any GroupCallContextProtocol)?
-    public let applyGroupCallResult: (any SharedAccountContextProtocol, any GroupCallContextProtocol) -> Void
+    public let joinConference: (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Signal<any GroupCallContextProtocol, NoError>
     public let isPasscodeLocked: () -> Bool
 
-    public init(getCrossAccountCallSession: @escaping (any SharedAccountContextProtocol) -> PCallSession?, getCrossAccountGroupCall: @escaping (any SharedAccountContextProtocol) -> (any GroupCallContextProtocol)?, applyGroupCallResult: @escaping (any SharedAccountContextProtocol, any GroupCallContextProtocol) -> Void, isPasscodeLocked: @escaping () -> Bool = { false }) {
-        (self.getCrossAccountCallSession, self.getCrossAccountGroupCall, self.applyGroupCallResult, self.isPasscodeLocked) = (getCrossAccountCallSession, getCrossAccountGroupCall, applyGroupCallResult, isPasscodeLocked)
+    public init(getCrossAccountCallSession: @escaping (any SharedAccountContextProtocol) -> PCallSession?, getCrossAccountGroupCall: @escaping (any SharedAccountContextProtocol) -> (any GroupCallContextProtocol)?, joinConference: @escaping (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Signal<any GroupCallContextProtocol, NoError>, isPasscodeLocked: @escaping () -> Bool = { false }) {
+        (self.getCrossAccountCallSession, self.getCrossAccountGroupCall, self.joinConference, self.isPasscodeLocked) = (getCrossAccountCallSession, getCrossAccountGroupCall, joinConference, isPasscodeLocked)
     }
 
-    public static let placeholder = PhoneCallUIHooks(getCrossAccountCallSession: { _ in nil }, getCrossAccountGroupCall: { _ in nil }, applyGroupCallResult: { _, _ in })
-    private static var box = HookBox("PhoneCallUIHooks", placeholder: placeholder)
-    public static var isInstalled: Bool { box.isInstalled }
-    public static var shared: PhoneCallUIHooks { box.shared }
+    public static let placeholder = PhoneCallUIHooks(getCrossAccountCallSession: { _ in nil }, getCrossAccountGroupCall: { _ in nil }, joinConference: { _, _, _ in .complete() })
+    public private(set) static var shared = placeholder
     public static func install(_ hooks: PhoneCallUIHooks) {
-        box.install(hooks)
+        shared = hooks
         AppActions.register(.featureMakeGroupCallAvatarMenuItem) { GroupCallAvatarMenuItem($1, context: $0) }
     }
 }
 
 public func callActionBlockedByPasscodeLock(_ window: PlatformWindow?) -> Bool {
-    guard PhoneCallUIHooks.isInstalled, PhoneCallUIHooks.shared.isPasscodeLocked() else { return false }
+    guard PhoneCallUIHooks.shared.isPasscodeLocked() else { return false }
     if let window { CallNotices.show("passcodeLocked", for: window) }
     return true
 }

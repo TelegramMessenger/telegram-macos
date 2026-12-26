@@ -1,0 +1,5 @@
+#!/bin/bash
+for word in "$@"; do
+    case "$word" in -d|-q|-u|-dq|-qd) ;; *) exec /usr/bin/mktemp "$@" ;; esac
+done
+exec /usr/bin/mktemp "$@" "${TMPDIR:-/tmp/}tmp.XXXXXXXXXX"

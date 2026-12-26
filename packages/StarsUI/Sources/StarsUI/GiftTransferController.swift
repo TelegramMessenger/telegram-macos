@@ -4,6 +4,7 @@ import Foundation
 import LoomCore
 import TelegramUtils
 import FeatureNavigation
+import HiddenChats
 import InputDataUI
 import SwiftSignalKit
 import TelegramTheme
@@ -42,7 +43,7 @@ func presentGiftTransfer(
             return
         }
         guard let id = Int64(value.text).map(EnginePeer.Id.init),
-              FeatureHiddenChatsHooks.context(for: context.account).current.isVisible(id),
+              HiddenChatsContext.context(for: context.account).current.isVisible(id),
               let stored = avatars.peer(id), id != context.peerId, !EnginePeer(stored).isDeleted else {
             _ = screen.handle("recipientUnavailable")
             return

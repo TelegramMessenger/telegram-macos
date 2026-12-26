@@ -13,7 +13,7 @@ import WinSDK
 #endif
 
 final class DatabaseKeyTests: XCTestCase {
-    private final class Keyring: PlatformSecrets {
+    final class Keyring: PlatformSecrets {
         var kept: [String: Data] = [:], failure: PlatformSecretsError?
 
         func services(prefix: String) throws -> [String] { try check(kept.isEmpty || !DatabaseKey.service.hasPrefix(prefix) ? [] : [DatabaseKey.service]) }

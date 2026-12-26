@@ -1,4 +1,5 @@
 import Foundation
+import HiddenChats
 import LoomCore
 import Postbox
 import TelegramCore
@@ -49,23 +50,6 @@ public struct PeerPickerBlock {
     }
 }
 
-public struct PeerPickerVisibility {
-    public let isPrivate: Bool
-    public let hiddenPeerIds: Set<PeerId>
-    public let allowsActivity: (PeerId) -> Bool
-    public let showsAsStranger: (Peer, String) -> Bool
-    public init(isPrivate: Bool = false, hiddenPeerIds: Set<PeerId> = [], allowsActivity: @escaping (PeerId) -> Bool = { _ in true }, showsAsStranger: @escaping (Peer, String) -> Bool = { _, _ in false }) {
-        self.isPrivate = isPrivate
-        self.hiddenPeerIds = hiddenPeerIds
-        self.allowsActivity = allowsActivity
-        self.showsAsStranger = showsAsStranger
-    }
-    package func allows(_ peer: Peer, query: String) -> Bool {
-        guard isPrivate || !hiddenPeerIds.isEmpty else { return true }
-        return allowsActivity(peer.id) || showsAsStranger(peer, query)
-    }
-}
-
 package enum PeerPickerSection: Equatable {
     case block(String)
     case frequent, contacts, globalPeers, memberContacts, memberGlobal, groupAdmins, groupMembers
@@ -97,10 +81,10 @@ private struct PickerPeerKind {
 }
 
 package enum PeerPickerRules {
-    package static func contactRows(contacts: [Peer], account: Peer, recent: [Peer]?, blocks: [PeerPickerBlock], defaultSelected: [PeerId], excluded: Set<PeerId>, excludeBots: Bool, visibility: PeerPickerVisibility, presence: (PeerId) -> PeerPresence?) -> [PeerPickerRow] {
+    package static func contactRows(contacts: [Peer], account: Peer, recent: [Peer]?, blocks: [PeerPickerBlock], defaultSelected: [PeerId], excluded: Set<PeerId>, excludeBots: Bool, visibility: HiddenChatsVisibility, presence: (PeerId) -> PeerPresence?) -> [PeerPickerRow] {
         let ok: (Peer) -> Bool = { !$0.isDeleted && (!excludeBots || !PickerPeerKind($0).isBot) }
         var rows: [PeerPickerRow] = [], seen: Set<PeerId> = []
-        var peers = contacts.filter { ok($0) && visibility.allowsActivity($0.id) }.sorted(by: isPeerLess)
+        var peers = contacts.filter { ok($0) && visibility.allowsActivity(from: $0.id) }.sorted(by: isPeerLess)
         let all = peers + [account]
         func add(_ peer: Peer) {
             seen.insert(peer.id)
@@ -115,7 +99,7 @@ package enum PeerPickerRules {
         }
         let preselected = Set(defaultSelected)
         for peer in peers where preselected.contains(peer.id) && !seen.contains(peer.id) { add(peer) }
-        let frequent = (recent ?? []).filter { !seen.contains($0.id) && (!excludeBots || ok($0)) && visibility.allowsActivity($0.id) }
+        let frequent = (recent ?? []).filter { !seen.contains($0.id) && (!excludeBots || ok($0)) && visibility.allowsActivity(from: $0.id) }
         if !frequent.isEmpty {
             rows.append(.section(.frequent))
             for peer in frequent where !peer.isEqual(account) { add(peer) }
@@ -129,7 +113,7 @@ package enum PeerPickerRules {
         return rows
     }
 
-    package static func contactMatches(local: [Peer], remote: [Peer], query: String, settings: PeerPickerSettings, visibility: PeerPickerVisibility, accountPeerId: PeerId) -> (local: [Peer], global: [Peer]) {
+    package static func contactMatches(local: [Peer], remote: [Peer], query: String, settings: PeerPickerSettings, visibility: HiddenChatsVisibility, accountPeerId: PeerId) -> (local: [Peer], global: [Peer]) {
         let ok: (Peer) -> Bool = { peer in
             let kind = PickerPeerKind(peer)
             if peer.isDeleted || peer.id == accountPeerId || !kind.worksWithGroups { return false }
@@ -137,9 +121,9 @@ package enum PeerPickerRules {
             if kind.isBroadcast && !settings.contains(.channels) { return false }
             return settings.contains(.groups) || !kind.isBasicOrSupergroup
         }
-        let local = local.filter { ok($0) && visibility.allowsActivity($0.id) }
+        let local = local.filter { ok($0) && visibility.allowsActivity(from: $0.id) }
         let localIds = Set(local.map(\.id))
-        return (local, remote.filter { ok($0) && visibility.allows($0, query: query) && !localIds.contains($0.id) })
+        return (local, remote.filter { ok($0) && (visibility.allowsActivity(from: $0.id) || visibility.showsAsStranger($0, query: query)) && !localIds.contains($0.id) })
     }
 
     package static func contactMatchRows(_ matches: (local: [Peer], global: [Peer]), excluded: Set<PeerId>, presences: [PeerId: PeerPresence]) -> [PeerPickerRow] {
@@ -168,10 +152,10 @@ package enum PeerPickerRules {
         }
     }
 
-    package static func memberMatches(local: [Peer], remote: [Peer], query: String, visibility: PeerPickerVisibility, presences: [PeerId: PeerPresence]) -> (contacts: [(Peer, PeerPresence?)], global: [(Peer, PeerPresence?)]) {
+    package static func memberMatches(local: [Peer], remote: [Peer], query: String, visibility: HiddenChatsVisibility, presences: [PeerId: PeerPresence]) -> (contacts: [(Peer, PeerPresence?)], global: [(Peer, PeerPresence?)]) {
         let ok: (Peer) -> Bool = { PickerPeerKind($0).isUser }
-        let contacts = local.filter { ok($0) && visibility.allowsActivity($0.id) }.map { ($0, presences[$0.id]) }
-        let global = (local.filter { visibility.showsAsStranger($0, query) } + remote).filter(ok).map { ($0, visibility.allowsActivity($0.id) ? presences[$0.id] : nil) }
+        let contacts = local.filter { ok($0) && visibility.allowsActivity(from: $0.id) }.map { ($0, presences[$0.id]) }
+        let global = (local.filter { visibility.showsAsStranger($0, query: query) } + remote).filter(ok).map { ($0, visibility.allowsActivity(from: $0.id) ? presences[$0.id] : nil) }
         return (contacts, global)
     }
 

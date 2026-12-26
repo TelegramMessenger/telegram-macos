@@ -333,11 +333,33 @@ private func chatTextInputValueKey(_ attribute: ChatTextInputAttribute) -> Int? 
     }
 }
 
+private func chatTextInputOverlappingValues(_ attributes: [ChatTextInputAttribute]) -> Set<Int> {
+    var values: [(key: Int, range: Range<Int>, index: Int)] = []
+    for (index, attribute) in attributes.enumerated() {
+        if let key = chatTextInputValueKey(attribute) { values.append((key, attribute.range, index)) }
+    }
+    values.sort { $0.key != $1.key ? $0.key < $1.key : $0.range.lowerBound < $1.range.lowerBound }
+    var overlapping: Set<Int> = []
+    var end = 0
+    for (previous, value) in zip(values, values.dropFirst()) {
+        guard previous.key == value.key else {
+            end = 0
+            continue
+        }
+        end = max(end, previous.range.upperBound)
+        if previous.range.upperBound > value.range.lowerBound { overlapping.insert(previous.index) }
+        if end > value.range.lowerBound { overlapping.insert(value.index) }
+    }
+    return overlapping
+}
+
 private func chatTextInputResolvedOverlaps(_ attributes: [ChatTextInputAttribute]) -> [ChatTextInputAttribute] {
+    let overlapping = chatTextInputOverlappingValues(attributes)
+    guard !overlapping.isEmpty else { return attributes }
     var resolved: [ChatTextInputAttribute] = []
     resolved.reserveCapacity(attributes.count)
-    for attribute in attributes {
-        if let key = chatTextInputValueKey(attribute), resolved.contains(where: { chatTextInputValueKey($0) == key && $0.range.overlaps(attribute.range) && !$0.isSameAttribute(attribute) }) {
+    for (index, attribute) in attributes.enumerated() {
+        if overlapping.contains(index), let key = chatTextInputValueKey(attribute), resolved.contains(where: { chatTextInputValueKey($0) == key && $0.range.overlaps(attribute.range) && !$0.isSameAttribute(attribute) }) {
             let range = attribute.range
             resolved = resolved.flatMap { earlier -> [ChatTextInputAttribute] in
                 guard chatTextInputValueKey(earlier) == key, earlier.range.overlaps(range), !earlier.isSameAttribute(attribute) else { return [earlier] }
@@ -350,6 +372,35 @@ private func chatTextInputResolvedOverlaps(_ attributes: [ChatTextInputAttribute
         resolved.append(attribute)
     }
     return resolved
+}
+
+private func chatTextInputJoinedRanges(_ ranges: [Range<Int>]) -> [Range<Int>] {
+    var joined: [Range<Int>] = []
+    for range in ranges.sorted(by: { $0.lowerBound < $1.lowerBound }) {
+        if let last = joined.last, last.upperBound >= range.lowerBound {
+            joined[joined.count - 1] = last.lowerBound ..< max(last.upperBound, range.upperBound)
+        } else {
+            joined.append(range)
+        }
+    }
+    return joined
+}
+
+private func chatTextInputPieces(of range: Range<Int>, outside blocks: [Range<Int>]) -> [Range<Int>] {
+    var low = 0, high = blocks.count
+    while low < high {
+        let middle = (low + high) / 2
+        if blocks[middle].upperBound <= range.lowerBound { low = middle + 1 } else { high = middle }
+    }
+    var pieces: [Range<Int>] = []
+    var start = range.lowerBound
+    for block in blocks[low...] {
+        guard block.lowerBound < range.upperBound else { break }
+        if start < block.lowerBound { pieces.append(start ..< block.lowerBound) }
+        start = block.upperBound
+    }
+    if start < range.upperBound { pieces.append(start ..< range.upperBound) }
+    return pieces
 }
 
 package func chatTextInputNormalizedAttributes(_ attributes: [ChatTextInputAttribute], length: Int) -> [ChatTextInputAttribute] {
@@ -372,19 +423,10 @@ package func chatTextInputNormalizedAttributes(_ attributes: [ChatTextInputAttri
     }
     clipped = chatTextInputResolvedOverlaps(clipped)
     if !pres.isEmpty {
+        let blocks = chatTextInputJoinedRanges(pres)
         clipped = clipped.flatMap { attribute -> [ChatTextInputAttribute] in
             guard case .code = attribute else { return [attribute] }
-            var pieces = [attribute.range]
-            for pre in pres {
-                pieces = pieces.flatMap { piece -> [Range<Int>] in
-                    guard piece.overlaps(pre) else { return [piece] }
-                    var rest: [Range<Int>] = []
-                    if piece.lowerBound < pre.lowerBound { rest.append(piece.lowerBound ..< pre.lowerBound) }
-                    if piece.upperBound > pre.upperBound { rest.append(pre.upperBound ..< piece.upperBound) }
-                    return rest
-                }
-            }
-            return pieces.map { attribute.updateRange($0) }
+            return chatTextInputPieces(of: attribute.range, outside: blocks).map { attribute.updateRange($0) }
         }
     }
     clipped.sort { lhs, rhs in

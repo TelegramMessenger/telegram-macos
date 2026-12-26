@@ -1,6 +1,0 @@
-component MessageSkeletonInk(fits = true, m = nil, w, x, top, skInk, skWaveArea, skWaveAt, skScribble) {
-    Rect().frame(width: w, height: 14).opacity(fits ? 1 : 0).animation(m)
-        .gradient(type: "shimmer", colors: [color(skInk, 0.28), color(skInk, 0.85)], band: 180, duration: 2.0, within: skWaveArea, at: skWaveAt)
-        .mask { Path(skScribble).border("white", 1.5).frame(width: w, height: 14) }
-        .offset(x: x, y: top).accessibility(role: "none")
-}

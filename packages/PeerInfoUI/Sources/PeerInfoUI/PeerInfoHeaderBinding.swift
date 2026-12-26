@@ -13,7 +13,6 @@ import LoomCore
 import Colors; import FoundationUtils
 import LoomTelegram
 import LoomUI
-import PeerInfoLayout
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -159,12 +158,9 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
         let badges = (left: Self.badgeValue(peer, left: true), right: Self.badgeValue(peer, left: false))
         self.badges = badges
         var result = stringStatus(for: peerView, context: context, expanded: true)
-        let presence: Value = switch (peerView.peerPresences[arguments.peerId] as? TelegramUserPresence)?.status {
-        case let .lastMonth(hidden)?: .record(["kind": "lastMonth", "hidden": .bool(hidden)])
-        case let .lastWeek(hidden)?: .record(["kind": "lastWeek", "hidden": .bool(hidden)])
-        case let .recently(hidden)?: .record(["kind": "recently", "hidden": .bool(hidden)])
-        default: .null
-        }
+        let presence: Value = (peerView.peerPresences[arguments.peerId] as? TelegramUserPresence).map {
+            .record(["kind": .string(UserPresenceFacts.word($0)), "hidden": .bool(UserPresenceFacts.isHidden($0))])
+        } ?? .null
         let giftSlug: Value = { if case let .starGift(_, _, _, slug, _, _, _, _, _)? = peer?.emojiStatus?.content { return .string(slug) }; return .null }()
         let rating: Value = cachedUser?.starRating.map { .record(["peerId": peer.map { .string(String($0.id.toInt64())) } ?? .null, "level": .int(Int($0.level))]) } ?? .null
         let facts: LoomRecord = [
@@ -267,10 +263,10 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
     init(page: PeerInfoLoomPage) {
         self.page = page
         giftOrbit.attachSticker = { [weak self] in $0.superview = self?.page?.screen?.view }
-        giftOrbit.musicLighting = { [weak self] night, avatar, pulse, lights in
+        giftOrbit.musicLighting = { [weak self] night, scene in
             guard let self, let page = self.page, let view = page.profileOwner as? PeerInfoView<Context>, let root = view.page?.view, let pageView = page.screen?.view else { return }
             let origin = root.convert(NSPoint(x: self.block.minX, y: self.block.minY - page.liveDocumentOffset.y), from: pageView)
-            view.setProfileMusicLighting(night: night, avatar: avatar == .zero ? .zero : avatar.offsetBy(dx: origin.x, dy: origin.y), pulse: pulse, lights: ProfileGiftOrbitGeometry.moved(lights, x: origin.x, y: origin.y))
+            view.setProfileMusicLighting(night: night, scene: scene.merging(["x": .double(Double(origin.x)), "y": .double(Double(origin.y)), "zoom": .double(Double(page.backingScaleFactor))]) { $1 })
         }
         giftOrbit.openGift = { [weak self] context, peer, _, gift, giftsContext, morph in
             guard let self, let page = self.page, let window = page.window,

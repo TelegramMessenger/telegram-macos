@@ -9,6 +9,7 @@ import InAppSettings
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
+import HTMLBubbles
 
 public enum UIChatListEntryId : Hashable {
     case chatId(EngineChatList.Item.Id, PeerId, Int32)
@@ -282,6 +283,6 @@ func makeChatListEntryItem(_ entry: AppearanceWrapperEntry<UIChatListEntry>, arg
     case let .aiChat(item, appearMode, hideContent):
         return AIChatListRowItem(initialSize, context: arguments.context, stableId: entry.entry.stableId, item: item, appearMode: appearMode, hideContent: hideContent)
     case let .htmlDemo(_, id):
-        return HTMLDemoChatListRowItem(initialSize, context: arguments.context, stableId: entry.entry.stableId, chat: ChatHTMLDemoHooks.shared.chatPreview(id)!)
+        return HTMLDemoChatListRowItem(initialSize, context: arguments.context, stableId: entry.entry.stableId, chat: HTMLDemoCatalog.chat(id)!)
     }
 }

@@ -17,7 +17,7 @@ final class ChatInputStagedFilesProvider {
         var address: String?, coordinates: [Double]?, itemCount: Int?, duration: Double?, size: Int64?, `extension`: String?
     }
 
-    private static let timedExtensions: Set<String> = ["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "aiff", "aif", "mp4", "mov", "m4v", "webm", "mkv", "avi"]
+    private static let timedExtensions = Set(MediaFileKinds.soundExtensions + MediaFileKinds.filmExtensions)
     private final class Images: LoomImageSource {
         var files: [Int: ChatCustomStagedFile] = [:]
         let remove = Hosts.current.symbol("xmark", color: .white, size: 9, weight: .bold)

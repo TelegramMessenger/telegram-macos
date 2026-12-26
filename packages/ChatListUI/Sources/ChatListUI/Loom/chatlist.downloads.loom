@@ -7,6 +7,7 @@ meta barHeight = 0
 meta host = "ChatListUI.DownloadResources"
 requires account
 
+import "./chatlist.shared.loom"
 import app
 import text
 import ui
@@ -45,13 +46,13 @@ on rowMenu(action) {
 func menuItems(f) {
     let canSave = !f.copyProtected
     return filter([
-        canSave ? ["title": l10n("Context.SaveMedia"), "id": "save", "icon": "menu_save_as"] : nil,
-        canSave && f.status == "local" ? ["title": l10n("Context.ShowInFinder"), "id": "finder", "icon": "menu_show_in_finder"] : nil,
-        canSave ? ["separator": true] : nil,
-        f.canForward ? ["title": l10n("Message.Context.Forward"), "id": "forward", "icon": "menu_forward"] : nil,
-        ["title": l10n("Message.Context.Goto"), "id": "goto", "icon": "menu_show_message"],
-        ["separator": true],
-        ["title": l10n("Message.Context.Delete"), "id": "delete", "icon": "menu_delete", "destructive": true]
+        canSave ? chatMenuEntry(l10n("Context.SaveMedia"), "save", "menu_save_as") : nil,
+        canSave && f.status == "local" ? chatMenuEntry(l10n("Context.ShowInFinder"), "finder", "menu_show_in_finder") : nil,
+        canSave ? chatMenuSep() : nil,
+        f.canForward ? chatMenuEntry(l10n("Message.Context.Forward"), "forward", "menu_forward") : nil,
+        chatMenuEntry(l10n("Message.Context.Goto"), "goto", "menu_show_message"),
+        chatMenuSep(),
+        chatMenuDanger(l10n("Message.Context.Delete"), "delete", "menu_delete")
     ], x => x != nil)
 }
 

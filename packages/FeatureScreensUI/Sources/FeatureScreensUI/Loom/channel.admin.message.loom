@@ -3,11 +3,6 @@ import "./channel.admin.errors.loom"
 
 state event = [:]
 
-func memberError(code) = code == "bot" ? l10n("Channel.AddBotErrorHaveRights")
-    : code == "kicked" ? l10n("Channel.AddUserKickedError")
-    : code == "generic" ? l10n("UnknownError")
-    : adminRightsError(code, false)
-
 func requestedRight(e) {
     let order = ["changeInfo", "postMessages", "editMessages", "deleteMessages", "banUsers", "inviteUsers", "manageDirect", "manageWelcomeMessages",
                  "pinMessages", "addAdmins", "anonymous", "manageCalls", "manageTopics", "postStories", "deleteStories", "editStories"]

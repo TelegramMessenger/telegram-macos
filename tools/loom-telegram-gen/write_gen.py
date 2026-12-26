@@ -301,18 +301,6 @@ def write_manifest_functions(bound):
     return functions
 
 
-def classify_write(method, bindings_by_engine, excluded):
-    key = method["owner"].split(".")[-1] + "." + method["name"]
-    if key in bindings_by_engine:
-        writes = bindings_by_engine[key]
-        names = ", ".join(f"`{w.name}`" for w in writes)
-        return "Write", writes[0].permission, f"{names} (confirmed)"
-    if key in excluded:
-        group, reason = excluded[key]
-        return "Excluded", group, reason
-    return None
-
-
 def write_inventory(bound):
     lines = ["", "## Confirmed write operations", "",
              "Generated from `tools/loom-telegram-gen/writes.py`. Every write is proposed by a foreground document and runs only after the user approves the exact preview in Telegram's own sheet.", "",

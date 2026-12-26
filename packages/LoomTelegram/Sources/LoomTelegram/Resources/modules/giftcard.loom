@@ -1,20 +1,8 @@
 import text
+import amounts from "telegram:amounts"
+import shades from "telegram:colors"
 
-func giftGroupDigits(digits, separator) {
-    let split = count(digits) - 3
-    return split <= 0 || separator == "" ? digits : giftGroupDigits(substring(digits, 0, split), separator) + separator + substring(digits, split)
-}
-func giftTrimFraction(digits) = endsWith(digits, "0") ? giftTrimFraction(substring(digits, 0, count(digits) - 1)) : digits
-func giftDigits(n) = giftGroupDigits(str(n), " ")
-func giftGramAmount(nanotons, grouping, decimal) {
-    let digits = str(nanotons)
-    let split = max(0, count(digits) - 9)
-    let whole = split == 0 ? "0" : substring(digits, 0, split)
-    let full = padStart(substring(digits, split), 9, "0")
-    let short = giftTrimFraction(substring(full, 0, 2))
-    let fraction = whole == "0" && short == "" ? giftTrimFraction(full) : short
-    return giftGroupDigits(whole, grouping) + (fraction == "" ? "" : decimal + fraction)
-}
+func giftDigits(n) = amounts.grouped(str(n), " ")
 func giftQuantity(n, decimal) {
     let divisor = n >= 1000000000 ? 1000000000 : (n >= 1000000 ? 1000000 : 1000)
     let unit = divisor == 1000 ? "K" : (divisor == 1000000 ? "M" : "B")
@@ -64,7 +52,7 @@ func giftPrice(g, catalog, listing, glass, fill, badge) {
     let amount = g.bare ? nil : (g.market ? g.resellStars : (resale ?? g.stars))
     let join = g.auction && !g.soldOut && !g.profile
     let ton = g.market && !g.bare && g.onchain && g.nanotons != nil
-    let label = g.payment ? g.totalPrice : (g.transfer ? l10n("Star.Nft.Transfer") : (ton ? giftGramAmount(g.nanotons, g.grouping, g.decimal) + " TON" : nil))
+    let label = g.payment ? g.totalPrice : (g.transfer ? l10n("Star.Nft.Transfer") : (ton ? amounts.gramAmount(g.nanotons, g.decimal, g.grouping, 2) + " TON" : nil))
     let starsPrice = label == nil
     let plain = g.market
     let gold = starsPrice && !plain
@@ -147,22 +135,7 @@ func giftCard(g, catalog, listing, center) {
 }
 func displayGift(g, catalog, owned) = g.asset == nil ? g : giftCard(g, catalog, false, owned ? 66 : (g.preview ? 62 : nil))
 func listingGift(g) = g.asset == nil ? g : giftCard(g, false, true, nil)
-func giftRGB(value) {
-    let unsigned = value < 0 ? value + 4294967296 : value
-    let rgb = unsigned % 16777216
-    return [floor(rgb / 65536) / 255, floor(rgb / 256) % 256 / 255, rgb % 256 / 255]
-}
-func giftFilterRow(output, saturation, scale) = map([0, 1, 2], input => ((output == input ? saturation : 0) + (1 - saturation) * [0.299, 0.587, 0.114][input]) * scale)
-func giftFiltered(rgb, filter) {
-    let saturation = filter == nil ? 1 : max(0, min(1, filter.saturation))
-    let tint = filter == nil ? nil : filter.tint
-    let scale = tint == nil ? [1, 1, 1] : giftRGB(tint)
-    return saturation >= 1 && tint == nil ? rgb
-        : map([0, 1, 2], output => min(1, max(0, reduce(zip(giftFilterRow(output, saturation, scale[output]), rgb), 0, (sum, pair) => sum + pair[0] * pair[1]))))
-}
-func giftHexByte(component) = padStart(hex(round(max(0, min(1, component)) * 255)), 2, "0")
-func giftHex(rgb) = "#" + giftHexByte(rgb[0]) + giftHexByte(rgb[1]) + giftHexByte(rgb[2])
-func giftInk(value, filter) = giftHex(giftFiltered(giftRGB(value), filter))
+func giftInk(value, filter) = shades.hexColor(shades.filtered(shades.rgbComponents(value), filter))
 func giftHSB(rgb) {
     let high = max(rgb[0], max(rgb[1], rgb[2]))
     let delta = high - min(rgb[0], min(rgb[1], rgb[2]))
@@ -184,27 +157,26 @@ func giftRGBFromHSB(hsb) {
 }
 func giftScaledHSB(rgb, hue, saturation, brightness) {
     let hsb = giftHSB(rgb)
-    return giftHex(giftRGBFromHSB([max(0, min(1, hsb[0] * hue)), max(0, min(1, hsb[1] * saturation)), max(0, min(1, hsb[2] * brightness))]))
+    return shades.hexColor(giftRGBFromHSB([max(0, min(1, hsb[0] * hue)), max(0, min(1, hsb[1] * saturation)), max(0, min(1, hsb[2] * brightness))]))
 }
 func giftCollectibleRibbonRGB(rgb, filter) {
-    let filtered = giftFiltered(slice(rgb, 0, 3), filter)
+    let filtered = shades.filtered(slice(rgb, 0, 3), filter)
     return [giftScaledHSB(filtered, 0.97, 1.45, 0.89) + "ff", giftScaledHSB(filtered, 1.01, 1.22, 1.04) + "ff"]
 }
-func giftCollectibleRibbon(outer, filter) = giftCollectibleRibbonRGB(giftRGB(outer), filter)
-func giftPaletteHex(value, palette, alpha) = giftHex(giftFiltered(giftRGB(value), palette.filter)) + giftHexByte(alpha)
+func giftCollectibleRibbon(outer, filter) = giftCollectibleRibbonRGB(shades.rgbComponents(outer), filter)
+func giftPaletteHex(value, palette, alpha) = shades.hexColor(shades.filtered(shades.rgbComponents(value), palette.filter)) + shades.hexByte(alpha)
 func giftGold(palette) = giftPaletteHex(palette.dark ? 16106837 : 13791755, palette, 1)
 func giftStarInk(palette) = giftPaletteHex(16760359, palette, 1)
 func giftStarFillAlpha(palette) = palette.dark ? 0.1 : 0.2
 func giftStarFill(palette) = giftPaletteHex(16762941, palette, giftStarFillAlpha(palette))
 func giftStarTint(palette) {
-    let rgb = giftFiltered(giftRGB(16762941), palette.filter)
+    let rgb = shades.filtered(shades.rgbComponents(16762941), palette.filter)
     return [rgb[0], rgb[1], rgb[2], giftStarFillAlpha(palette)]
 }
 func giftRibbonValues(name, dark) = name == "purple" ? [7633910, 14903256] : name == "green" ? [4960545, 5494356] : name == "orange" ? [15371009, 16430629]
     : name == "red" ? (dark ? [5382436, 6633012] : [15539238, 16735317]) : (dark ? [1322562, 3493723] : [3450108, 7328767])
 func giftRibbonInks(name, palette) = map(giftRibbonValues(name, palette.dark), value => giftPaletteHex(value, palette, 1))
 func giftBackdrop(b, centerY, radius) = b == nil ? "" : "uniqueGiftBackdrop:" + hex(b.center) + "," + hex(b.edge) + "," + hex(b.pattern) + "," + b.patternId + ",,i," + str(centerY) + "," + str(radius) + ",0"
-func giftRarityColor(rarity) = ["rare": "#25a3b9ff", "epic": "#af52deff", "legendary": "#d57e32ff", "uncommon": "#22b447ff"][str(rarity ?? "")]
 func transferArtwork(h) = h.gift == nil ? h : rawTransferArtwork(h)
 func rawTransferArtwork(h) {
     let g = h.gift

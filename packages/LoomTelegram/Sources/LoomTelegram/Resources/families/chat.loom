@@ -255,7 +255,7 @@ component BubbleChrome(c, hovered = false, ins = 0, upd = null) {
                 MessageVisibilityBadge(b: c.visibility, motion: upd)
             }
             for a in c.av key "\(a.p):\(a.w)" {
-                BubbleChromeAvatar(a: a, m: upd).transition(upd ? "fade|fade" : "none")
+                ZStack(alignment: .topLeading) { BubbleChromeAvatar(a: a, m: upd) }.transition(upd ? "fade|fade" : "none")
             }
             if c.cmf {
                 CommentsBar(f: c.cmf, m: upd)
@@ -660,8 +660,8 @@ component RtRtSlide(e) {
         }.frame(width: e.w, height: e.h).onChange { emit("richSlide", e.row, e.first, newValue) }
         if n > 1 {
             for i in range(0, n) key i {
-                Circle().background(i == e.position ? "#ffffff" : "#ffffff80").frame(width: 6, height: 6)
-                    .padding(3).offset(x: floor((e.w - (n - 1) * 12 - 6) / 2) + i * 12 - 3, y: e.h - 18)
+                ZStack { Circle().background(i == e.position ? "#ffffff" : "#ffffff80").frame(width: 6, height: 6) }
+                    .frame(width: 12, height: 12).offset(x: floor((e.w - (n - 1) * 12 - 6) / 2) + i * 12 - 3, y: e.h - 18)
                     .onTap { emit("richSlide", e.row, e.first, i) }
             }
         }
@@ -1945,88 +1945,6 @@ component ChatInputMicrophoneGlyph(color) {
             .color(color)
     }
 }
-component ChatInputSendPartChatInputSendSparkles(s, idp) {
-    if s.sparkles {
-        for q in [[-10, -5, 1.7, 0], [9, 7, 1.5, 1], [10, -7, 1.0, 2], [-7, 8, 1.0, 3]] key q[3] {
-            Path("M0 -1 Q0 0 1 0 Q0 0 0 1 Q0 0 -1 0 Q0 0 0 -1 Z")
-                .fill(s.spark)
-                .frame(width: q[2] * 2, height: q[2] * 2)
-                .margin(leading: s.w / 2 + q[0] - q[2], top: s.h / 2 + q[1] - q[2])
-                .opacity(0.72)
-                .keyframes(opacity: s.twinkle ? [0.22, 1, 0.22] : [0.72, 0.72], duration: 1.4, repeat: true, curve: "linear")
-                .timeOffset(q[3] * 0.27)
-                .id(idp + "spark." + str(q[3]))
-        }
-    }
-}
-component ChatInputSendPartChatInputSendIcon(s, flight, idp) {
-    let iconX = s.iconX ?? (s.w - s.iconW) / 2
-    let iconY = s.iconY ?? (s.h - s.iconH) / 2
-    if s.morph {
-        for k in [s.key] key k {
-            Picture(name: s.icon)
-                .frame(width: s.iconW, height: s.iconH)
-                .margin(leading: iconX, top: iconY)
-                .keyframes(x: flight.x, y: flight.y, opacity: flight.o, times: flight.t, duration: flight.d, curve: "linear", since: flight.since)
-                .hidden(s.hidden)
-                .transition("grow|shrink")
-                .animation(duration: 0.2, curve: "easeInOut")
-                .id(idp + "icon." + k)
-        }
-    } else {
-        Picture(name: s.icon)
-            .frame(width: s.iconW, height: s.iconH)
-            .margin(leading: iconX, top: iconY)
-            .keyframes(x: flight.x, y: flight.y, opacity: flight.o, times: flight.t, duration: flight.d, curve: "linear", since: flight.since)
-            .hidden(s.hidden)
-            .id(idp + "icon." + s.key)
-    }
-}
-component ChatInputSendPart(key, st) {
-    let idp = key == "" ? "" : key + "."
-    let s = st.s
-    let flight = st.flight
-    let capsule = st.capsule
-    let shown = st.shown
-    let pressed = st.pressed
-    ZStack(alignment: .topLeading) {
-        ZStack(alignment: .topLeading) {
-            ZStack(alignment: .topLeading) {
-                Rect()
-                    .frame(width: s.w, height: s.h)
-                    .cornerRadius(capsule.radius, curve: "continuous")
-                    .fill(pressed ? capsule.pressedFill : capsule.fill)
-                    .colorAnimation(duration: 0.2, curve: "easeOut")
-                    .hidden(!capsule.visible)
-                    .id(idp + "capsule")
-                ChatInputSendPartChatInputSendIcon(s: s, flight: flight, idp: idp)
-                ChatInputSendPartChatInputSendSparkles(s: s, idp: idp)
-            }
-                .frame(width: s.w, height: s.h)
-                .blur(shown ? 0 : 6)
-                .animation(duration: 0.15, curve: "easeOut")
-                .id(idp + "fieldBlur")
-        }
-            .frame(width: s.w, height: s.h)
-            .scale(shown ? 1 : 0.1)
-            .animation(stiffness: 555.027, damping: 47.118, mass: 1)
-            .id(idp + "field")
-    }
-        .frame(width: s.w, height: s.h)
-        .accessibility(role: "none")
-}
-component ChatInputSendClusterSlowBody(sl, idp) {
-    ZStack(alignment: .topLeading) {
-        if sl.boost {
-            ZStack {}
-                .frame(width: sl.w, height: sl.h)
-                .glass(radius: 999, tint: sl.tint, shadow: true, border: true, interactive: true)
-                .id(idp + "slow.glass")
-        }
-        Text(sl.text).font(size: 13).monospaced().color(sl.color).lineLimit(1).textAlign(.center).margin(leading: sl.tx ?? round((sl.w - sl.textW) / 2), top: sl.ty ?? floor((sl.h - sl.textH) / 2)).id(idp + "timer")
-    }
-        .frame(width: sl.w, height: sl.h)
-}
 component TornBubble(b, cut, m) {
     ZStack(alignment: .topLeading) {
         BubbleFrame(b: b, m: m, flip: false, torn: true)
@@ -2110,7 +2028,7 @@ component MediaPreviewIcon(m) {
     if (m.thumb ?? "") != "" {
         Picture(name: m.thumb).contentMode("fill").frame(width: 70, height: 70).cornerRadius(m.tr).clip().id("mediaPreviewThumb")
     } else {
-        RadialProgress("none", progress: 0, image: m.icon, cutout: m.cut).background(m.bg).color(m.fg)
+        RadialProgress("icon", progress: 0, image: m.icon, cutout: m.cut).background(m.bg).color(m.fg)
             .frame(width: 40, height: 40).id("mediaPreviewIcon")
     }
 }
@@ -2283,19 +2201,6 @@ component CurrencyLogo(ton, shift = 0) {
         Media("lottie:star_currency_new:once").frame(width: 20, height: 20).offset(x: shift, y: 0).accessibility(role: "none")
     }
 }
-component ChatInputGlassMember(g, s, name) {
-    ZStack {}
-        .frame(width: s.w, height: s.h)
-        .glass(radius: 20, tint: g.tint, appearance: g.appearance, shadow: true, border: true, interactive: true)
-        .margin(leading: s.x, top: s.y)
-        .animation(duration: s.d, curve: s.c)
-        .id(name)
-}
-component HostSlotArea(r, name) {
-    if r != nil {
-        Rect().frame(width: r[2], height: r[3]).margin(leading: r[0], top: r[1], bottom: r[1] < 0 ? -r[1] : 0).id(name)
-    }
-}
 component RecordingRoundButton(s, idp = "", namePrefix = "round.") {
     ZStack(alignment: .topLeading) {
         if s.glass {
@@ -2328,39 +2233,6 @@ component MoreVoters(option, count, enabled) {
         Label(text: l10n("PollResults.LoadMore_other", count), role: "row", tone: enabled ? "accent" : "secondary").lineLimit(1).margin(top: -1)
         Spacer()
     }.pixelCenter("round").onTap { if enabled { emit("moreVoters", option.id) } }
-}
-component ServiceBubbleServiceInk(p) {
-    ZStack(alignment: .topLeading) {
-        Text(spans: p.spans).padding(h: 2, v: 3).frame(width: p.label.w + 4, height: p.label.h + 6)
-            .offset(x: -2, y: -3).onLink { emit("link", url) }
-            .accessibility(role: "staticTextValue", value: p.foreground, selected: p.selected)
-        for r in p.hover key r.id {
-            Rect().frame(width: r.w, height: r.h).offset(x: r.x, y: r.y)
-                .onHover { emit("hover", r.key, hovering) }.accessibility(role: "none")
-        }
-    }.frame(width: p.label.w, height: p.label.h).offset(x: p.textX, y: p.textY).id("service-ink")
-}
-component ServiceBubble(p) {
-    if p.blur {
-        if count(p.contours) > 0 {
-            ZStack(alignment: .topLeading) {
-                Rect().backdrop(material: "window", tint: p.tint).frame(width: p.prepared.w, height: p.prepared.h)
-                    .accessibility(role: "none")
-                ServiceBubbleServiceInk(p: p)
-            }.frame(width: p.prepared.w, height: p.prepared.h).mask {
-                ZStack(alignment: .topLeading) {
-                    ServiceContour(p: p, color: "white")
-                }.frame(width: p.prepared.w, height: p.prepared.h)
-            }
-        } else {
-            Rect().backdrop(material: "window", tint: p.tint).frame(width: p.prepared.w, height: p.prepared.h)
-                .accessibility(role: "none")
-            ServiceBubbleServiceInk(p: p)
-        }
-    } else {
-        ServiceContour(p: p, color: p.background)
-        ServiceBubbleServiceInk(p: p)
-    }
 }
 component OrderBadge(order) {
     ZStack {
@@ -2825,24 +2697,6 @@ component BlackHoleStamp(data, showCompletion, animated, motion) {
                    curve: cubicBezier(1 / 3, 0, 2 / 3, 1))
         .id("completion")
 }
-component MessageSkeletonInk(fits = true, m = nil, w, x, top, skInk, skWaveArea, skWaveAt, skScribble) {
-    Rect().frame(width: w, height: 14).opacity(fits ? 1 : 0).animation(m)
-        .gradient(type: "shimmer", colors: [color(skInk, 0.28), color(skInk, 0.85)], band: 180, duration: 2.0, within: skWaveArea, at: skWaveAt)
-        .mask { Path(skScribble).border("white", 1.5).frame(width: w, height: 14) }
-        .offset(x: x, y: top).accessibility(role: "none")
-}
-component MessageSkeletonName(s, it, skWaveArea, skWaveAt, skScribble) {
-    let w = [96, 128, 84, 112, 140, 104][it.k % 6]
-    Rect().frame(width: w, height: 14)
-        .gradient(type: "shimmer", colors: [color(s.name, 0.3), color(s.name, 0.9)], band: 180, duration: 2.0, within: skWaveArea, at: skWaveAt)
-        .mask { Path(skScribble).border("white", 1.6).frame(width: w, height: 14) }
-        .offset(x: 0, y: 3).accessibility(role: "none")
-}
-component MessageSkeletonAvatar(s, size, skWaveArea, skWaveAt) {
-    Rect().cornerRadius(size / 2).frame(width: size, height: size)
-        .gradient(type: "shimmer", colors: [color(s.avatar, 0.22), color(s.avatar, 0.5)], band: 180, duration: 2.0, within: skWaveArea, at: skWaveAt)
-        .accessibility(role: "none")
-}
 component ChatInputRecordingTrim(key, st) {
     let idp = key == "" ? "" : key + "."
     let t = st.t
@@ -2889,38 +2743,6 @@ component ChatInputRecordingTrim(key, st) {
         }
     }
         .frame(width: t.w, height: t.h)
-        .accessibility(role: "none")
-}
-component ChatInputRecordModeButton(key, st) {
-    let idp = key == "" ? "" : key + "."
-    let s = st.s
-    ZStack(alignment: .topLeading) {
-        ChatInputMicrophoneGlyph(color: s.color)
-            .frame(width: 30, height: 30)
-            .scale(s.video ? 0.5 : 1)
-            .opacity(s.video ? 0 : 1)
-            .blur(s.video ? 5 : 0)
-            .animation(stiffness: 555.027, damping: 47.118, mass: 1)
-            .id(idp + "voice")
-        Svg("""<svg width="30" height="30" viewBox="0 0 30 30"><path d="M15 4 C11.268 4 9.402 4 7.963 4.693 C6.534 5.381 5.381 6.534 4.693 7.963 C4 9.402 4 11.268 4 15 C4 18.732 4 20.598 4.693 22.037 C5.381 23.466 6.534 24.619 7.963 25.307 C9.402 26 11.268 26 15 26 C18.732 26 20.598 26 22.037 25.307 C23.466 24.619 24.619 23.466 25.307 22.037 C26 20.598 26 18.732 26 15 C26 11.268 26 9.402 25.307 7.963 C24.619 6.534 23.466 5.381 22.037 4.693 C20.598 4 18.732 4 15 4 Z M20 15 C20 17.7614 17.7614 20 15 20 C12.2386 20 10 17.7614 10 15 C10 12.2386 12.2386 10 15 10 C17.7614 10 20 12.2386 20 15 Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>""")
-            .rasterize(false)
-            .color(s.color)
-            .scale(s.video ? 1 : 0.5)
-            .opacity(s.video ? 1 : 0)
-            .blur(s.video ? 0 : 5)
-            .animation(stiffness: 555.027, damping: 47.118, mass: 1)
-            .id(idp + "video")
-    }
-        .frame(width: 30, height: 30)
-        .accessibility(role: "none")
-}
-component ChatInputSlowModeTimer(key, st) {
-    let idp = key == "" ? "" : key + "."
-    let s = st.s
-    ZStack(alignment: .topLeading) {
-        Text(s.text).font(size: 13).monospaced().color(s.color).lineLimit(1).textAlign(.center).margin(leading: s.x, top: s.y).id(idp + "timer")
-    }
-        .frame(width: s.w, height: s.h)
         .accessibility(role: "none")
 }
 component ChatInputTranscriptionAura(key, st) {
@@ -3160,10 +2982,7 @@ component EmojiSearchStatus(data, searchShimmerCols, reduceMotion, query) {
         VStack(spacing: 8) {
             Spacer()
             Media(reduceMotion ? "lottie:duck_empty:still" : "lottie:duck_empty:once").frame(width: 120, height: 120)
-            Label(text: l10n("RequestJoin.List.SearchEmpty.Header"), role: .heading).textAlign(.center).padding(h: 24, top: 8)
-            if query != "" {
-                Label(l10n("RequestJoin.List.SearchEmpty", substring(query, 0, 80)), role: "secondary").textAlign(.center).padding(h: 24)
-            }
+            SearchEmptyWords(query: query)
             Spacer()
         }.fillWidth().fillHeight().padding(bottom: 56).id("searchEmpty")
     }
@@ -3257,13 +3076,10 @@ component GifSearchStatus(search, width) {
             }
         }.justify(.start).padding(h: 3, top: 2).fillWidth().fillHeight().accessibility(l10n("VoiceOver.Common.Loading"), role: "staticText").id("searchLoading")
     } else {
-        VStack(spacing: 0) {
+        VStack(spacing: 8) {
             Spacer()
             Media("lottie:duck_empty:once").frame(width: 120, height: 120)
-            Label(text: l10n("RequestJoin.List.SearchEmpty.Header"), role: .heading).textAlign(.center).lineLimit(2).padding(h: 24, top: 16)
-            if search.query != "" {
-                Label(l10n("RequestJoin.List.SearchEmpty", substring(search.query, 0, 80)), role: "secondary").textAlign(.center).lineLimit(3).padding(h: 24, top: 8)
-            }
+            SearchEmptyWords(query: search.query)
             Spacer()
         }.fillWidth().fillHeight().id("searchEmpty")
     }
@@ -3316,13 +3132,10 @@ component StickerSearchStatus(searchLoading, search, category, columns = 5) {
             }
         }.justify(.start).padding(leading: 5, top: 5).fillWidth().fillHeight().accessibility(l10n("VoiceOver.Common.Loading"), role: "staticText").id("searchLoading")
     } else {
-        VStack(spacing: 0) {
+        VStack(spacing: 8) {
             Spacer()
             Media("lottie:duck_empty:once").frame(width: 120, height: 120)
-            Label(l10n("RequestJoin.List.SearchEmpty.Header"), role: "heading").textAlign(.center).lineLimit(2).padding(h: 24, top: 16)
-            if search.request != "" && category == nil {
-                Label(l10n("RequestJoin.List.SearchEmpty", substring(search.request, 0, 80)), role: "secondary", tone: "muted").textAlign(.center).lineLimit(3).padding(h: 24, top: 8)
-            }
+            SearchEmptyWords(query: category == nil ? search.request : "")
             Spacer()
         }.fillWidth().fillHeight().id("searchEmpty")
     }
@@ -3484,42 +3297,6 @@ component ModerationBoxStrip(title, open, chevron) {
         Spacer()
     }.padding(h: 24).frame(height: 46).fillWidth().pixelCenter("round").background(.highlight).pressOpacity(0.8)
 }
-component ServiceFallbackRow(p, servicePosition) {
-    if p.cardFallback {
-        Rect().frame(width: p.width, height: p.height).id("service-card-fallback")
-            .accessibility(p.foreground, role: p.foreground == "" ? "none" : "staticText", selected: p.selected)
-    } else {
-        let frame = servicePosition
-        ZStack(alignment: .topLeading) {
-            ServiceBubble(p: p)
-        }.frame(width: p.prepared.w, height: p.prepared.h).offset(x: frame.x, y: frame.y).id("service-bubble")
-    }
-}
-component ChatInputGlass(key, st) {
-    let idp = key == "" ? "" : key + "."
-    let g = st.g
-    ZStack(alignment: .topLeading) {
-        if st.a.on {
-            ChatInputGlassMember(g: g, s: st.a, name: idp + "glass.attach")
-        }
-        if st.t.on {
-            ChatInputGlassMember(g: g, s: st.t, name: idp + "glass.text")
-        }
-        if st.v.on {
-            ChatInputGlassMember(g: g, s: st.v, name: idp + "glass.voice")
-        }
-        if st.b.on {
-            ChatInputGlassMember(g: g, s: st.b, name: idp + "glass.botMenu")
-        }
-        if st.k.on {
-            ChatInputGlassMember(g: g, s: st.k, name: idp + "glass.keyboard")
-        }
-    }
-        .frame(width: g.w, height: g.h)
-        .glassGroup(spacing: 5)
-        .accessibility(role: "none")
-        .id(idp + "glass.group")
-}
 component ChatInputRecordingThumbs(key, r) {
     let idp = key == "" ? "" : key + "."
     ZStack(alignment: .topLeading) {
@@ -3642,32 +3419,6 @@ component ChatInputSendIconFace(s, flight, idp) {
             .hidden(s.hidden)
             .id(idp + "icon." + s.key)
     }
-}
-component ChatInputSendBody(c, s, flight, capsule, shown, pressed, idp) {
-    ZStack(alignment: .topLeading) {
-        ZStack(alignment: .topLeading) {
-            ZStack(alignment: .topLeading) {
-                Rect()
-                    .frame(width: s.w, height: s.h)
-                    .cornerRadius(capsule.radius, curve: "continuous")
-                    .fill(pressed ? capsule.pressedFill : capsule.fill)
-                    .colorAnimation(duration: 0.2, curve: "easeOut")
-                    .hidden(!capsule.visible)
-                    .id(idp + "capsule")
-                ChatInputSendIconFace(s: s, flight: flight, idp: idp)
-                ChatInputSendSparkles(s: s, idp: idp)
-            }
-                .frame(width: s.w, height: s.h)
-                .blur(shown ? 0 : 6)
-                .animation(duration: 0.15, curve: "easeOut")
-                .id(idp + "fieldBlur")
-        }
-            .frame(width: s.w, height: s.h)
-            .scale(shown ? 1 : 0.1)
-            .animation(stiffness: 555.027, damping: 47.118, mass: 1)
-            .id(idp + "field")
-    }
-        .frame(width: s.w, height: s.h)
 }
 component ChatInputSendFace(c, s, flight, capsule, idp) {
     ZStack(alignment: .topLeading) {
@@ -4043,7 +3794,7 @@ component ChatSelectionActions(key, actions, cancel, width, height, label) {
     }
         .padding(h: 10)
         .frame(width: width, height: height)
-        .accessibility(label, role: "group")
+        .accessibility(label, role: "groupWithChildren")
         .id(idp + "flat")
 }
 component ComposerActionChip(key, c, chip) {
@@ -4094,23 +3845,6 @@ component ComposerActionChip(key, c, chip) {
         .animation(c.m)
         .transition("springGrow@0.6/0.35|shrink@0.01")
         .id(idp + "chip." + chip.id)
-}
-component ChatInputPaidStarsBar(key, st, iconX, paidStarsCenter, paidStarsCenter2) {
-    let idp = key == "" ? "" : key + "."
-    let p = st.p
-    let gap = 4
-    ZStack(alignment: .topLeading) {
-        Picture(name: p.icon).frame(width: p.iconW, height: p.iconH).margin(leading: iconX, top: paidStarsCenter).id(idp + "star")
-        TintedLabel(text: p.price, font: 13, ink: p.fg, weight: "medium").lineLimit(1).margin(leading: p.scale == nil ? 0 : iconX + p.iconW + gap, top: paidStarsCenter2).id(idp + "price")
-    }
-        .frame(width: p.w, height: 32)
-        .background(p.bg)
-        .cornerRadius(16, curve: "continuous")
-        .pressScale(1.03)
-        .pressOpacity(1)
-        .accessibility(p.label, role: p.label == "" ? "none" : "button")
-        .onTap { emit("chatPaidStarsSend") }
-        .id(idp + "paidStars")
 }
 component AppUpdateCard(u, fs, header, version, build, sections, general, total, collapsible, open, collapsedItems) {
     let tint = u.tc ?? "text"
@@ -4395,13 +4129,6 @@ component MessageRevealBody(height, dx, opacity, duration, delay, mask, wipe, pe
         .animation(duration: duration, curve: "easeOut", delay: delay)
         .mask(mask).keyframes(path: wipe, duration: pen, delay: penDelay, curve: "easeIn")
 }
-component MessageRevealGhost(height, opacity, curve, mask, wipe, pen, penDelay) {
-    ZStack(alignment: .topLeading) {
-        content
-    }.frame(height: height).fillWidth()
-        .opacity(opacity).animation(curve)
-        .mask(mask).keyframes(path: wipe, duration: pen, delay: penDelay, curve: "easeIn")
-}
 component MessageMark(m, motion) {
     Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y).animation(motion)
 }
@@ -4442,10 +4169,6 @@ component TranscriptText(p, motion) {
 }
 component MessageMetaText(spans, x, y, motion) {
     Text(spans: spans).offset(x: x, y: y).animation(motion).contentTransition("textMorph")
-}
-component MessageSkeletonShape(w, h, r, m, fill, alpha, waveArea, waveAt) {
-    Rect().frame(width: w, height: h).cornerRadius(r, curve: "continuous").animation(m)
-        .gradient(type: "shimmer", colors: [color(fill, alpha), color(fill, min(1, alpha + 0.18))], band: 220, duration: 2.0, within: waveArea, at: waveAt)
 }
 component RichImage(e) {
     if e.u {
@@ -4502,9 +4225,6 @@ component StarsArtworkFrame(width, height) {
         content
     }.frame(width: width, height: height).background("#00000000")
 }
-component ReactionsMoreBackdrop() {
-    Rect().fillWidth().fillHeight().background("frost").cornerRadius(13)
-}
 component BlackHoleShockwave(times, fade, radii, flash, start, waves) {
     ZStack {
         Rect().frame(width: 200, height: 124)
@@ -4545,9 +4265,6 @@ component EmptyChatGlass(width, height, radius, tint, assistant) {
 component ServiceText(spans, x, y) {
     Text(spans: spans).font(design: "app").offset(x: x, y: y)
 }
-component TextFlightInk(spans, smooth) {
-    Text(spans: spans).smoothFonts(smooth)
-}
 component AppUpdatePreviewBubble(fill) {
     VStack(spacing: 0, alignment: .trailing) {
         content
@@ -4577,14 +4294,6 @@ component ScreenGlassGroup(width, height) {
     }
         .frame(width: width, height: height)
         .glassGroup(spacing: 5)
-}
-component ScreenGlassMember(m, g) {
-    ZStack {}
-        .frame(width: m.w, height: m.h)
-        .glass(radius: m.r, tint: m.defaultTint == true ? null : m.tint ?? g.tint, appearance: g.appearance, shadow: true, border: true, interactive: true, fadesOut: m.fadesOut == true)
-        .margin(leading: m.x, top: m.y)
-        .animation(duration: m.d, curve: m.c)
-        .transition(m.tr ?? "|")
 }
 component ScreenProgress(blur = false) {
     ZStack(alignment: .topLeading) {
@@ -4921,42 +4630,12 @@ component RoundedFrame(width, height, radius) {
         content
     }.frame(width: width, height: height).cornerRadius(radius)
 }
-component PaidStarsText(amount) {
-    Text { Span("🤡").emoji("lottie:star_currency_new:plain"); Span(" " + str(amount)) }
-        .font(size: 13, weight: .medium)
-        .color("#ffffff")
-}
 component GlassEditBar(width) {
     ZStack {
         content
     }
         .frame(width: width, height: 30)
         .glass(radius: 8, shadow: true, border: true)
-}
-component PreviewPaidSendButton(text) {
-    PlainButton {
-        HStack(spacing: 4) {
-            Picture(name: "icon.chatInputStar").accessibility(role: "none")
-            Label(text: text, role: .textMedium, tone: .onAccent)
-        }.padding(h: 8).pixelCenter()
-    }
-    .frame(minWidth: 40, height: 32)
-    .background(.accent)
-    .pressColor(.accent, opacity: 0.8)
-    .cornerRadius(16)
-}
-component PreviewSendButton() {
-    PlainButton {
-        Picture(name: "icon.sendMessageLarge")
-            .frame(width: 40, height: 40)
-            .offsetY(-4)
-            .accessibility(role: "none")
-            .id("sendGlyph")
-    }
-        .frame(width: 40, height: 32)
-        .background(.accent)
-        .pressColor(.accent, opacity: 0.8)
-        .cornerRadius(16)
 }
 component PreviewDialogLabel(text, caption = false) {
     Label(text: text, role: .listMedium, tone: caption ? "accent" : "secondary")
@@ -5012,11 +4691,6 @@ component PromoStripe(height) {
     Surface(role: .accent).frame(width: 3, height: height)
         .cornerRadius(topLeading: 3, bottomLeading: 3, curve: "path")
 }
-component SpoilerParticles(width, height) {
-    ZStack(alignment: .topLeading) {
-        Rect().frame(width: 0, height: 0)
-    }.particles(style: "spoiler", revealed: false).frame(width: width, height: height)
-}
 component MaskedAvatar(image, size, mask) {
     Avatar(image: image, size: size)
         .mask(mask)
@@ -5069,29 +4743,10 @@ component RoundedScroll(width, height, radius) {
         .frame(width: width, height: height)
         .cornerRadius(radius)
 }
-component TintedImage(name, ink) {
-    Image(name)
-        .color(ink)
-}
 component TopLeadingScreenFill(fill) {
     ZStack(alignment: .topLeading) {
         content
     }.background(fill).fillWidth().fillHeight()
-}
-component ToolbarGlassGroup(spacing) {
-    HStack(spacing: spacing) {
-        content
-    }.padding(h: 5, v: 4).frame(height: 38).glass(radius: 19)
-}
-component ToolbarGlassSquare() {
-    HStack(spacing: 0) {
-        content
-    }.padding(h: 4, v: 4).frame(width: 38, height: 38).glass(radius: 19)
-}
-component GlassToast() {
-    VStack(spacing: 0) {
-        content
-    }.padding(h: 16, v: 8).glass(radius: 999)
 }
 component FilledCircle(fill, size) {
     Circle().fill(fill).frame(width: size, height: size)
@@ -5143,9 +4798,6 @@ component ChatAgentGlowLine(path, width, height, inset) {
     ZStack(alignment: .topLeading) { content }
         .frame(width: width + inset * 2, height: height + inset * 2)
         .mask(path: path, stroke: 1.2)
-}
-component ChatFocusPulseFill() {
-    Rect().background("chatFocusPulse")
 }
 component HeaderPanelStrip(inset) {
     if inset > 0 {

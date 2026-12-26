@@ -11,7 +11,7 @@ func parseBotInviteLink(_ link: String, components: URLComponents, hasContext: B
         username = components.path.isEmpty && usernames.count == 1 ? usernames[0].value : nil
     } else {
         guard components.scheme?.lowercased() == "https" || components.scheme?.lowercased() == "http",
-              let host = components.host?.lowercased(), ["t.me", "telegram.me", "telegram.dog"].contains(host) else {
+              isTelegramWebHost(components.host) else {
             return nil
         }
         let path = components.path

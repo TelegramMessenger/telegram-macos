@@ -1196,53 +1196,33 @@ public enum LottiePlayPolicy : Hashable, ValueEquatable {
     case framesCount(Int32)
     case onceToFrame(Int32)
     case playCount(Int32)
-    
-    
-    public func isValueEqual(to rhs: LottiePlayPolicy) -> Bool {
-    
-    
-        let lhs = self
-        switch lhs {
-        case .loop:
-            if case .loop = rhs {
-                return true
-            }
-        case let .loopAt(firstStart, range):
-            if case .loopAt(firstStart, range) = rhs {
-                return true
-            }
-        case .once:
-            if case .once = rhs {
-                return true
-            }
-        case .onceEnd:
-            if case .onceEnd = rhs {
-                return true
-            }
-        case .toEnd:
-            if case .toEnd = rhs {
-                return true
-            }
-        case .toStart:
-            if case .toStart = rhs {
-                return true
-            }
-        case let .framesCount(count):
-            if case .framesCount(count) = rhs {
-                return true
-            }
-        case let .onceToFrame(count):
-            if case .onceToFrame(count) = rhs {
-                return true
-            }
-        case .playCount:
-            if case .playCount = rhs {
-                return true
-            }
-        }
-        return false
+
+    private enum Identity: Hashable {
+        case loop, loopAt(Int32?, ClosedRange<Int32>), once, onceEnd
+        case toEnd, toStart, framesCount(Int32), onceToFrame(Int32), playCount
     }
 
+    private var identity: Identity {
+        switch self {
+        case .loop: return .loop
+        case let .loopAt(start, range): return .loopAt(start, range)
+        case .once: return .once
+        case .onceEnd: return .onceEnd
+        case .toEnd: return .toEnd
+        case .toStart: return .toStart
+        case let .framesCount(count): return .framesCount(count)
+        case let .onceToFrame(frame): return .onceToFrame(frame)
+        case .playCount: return .playCount
+        }
+    }
+
+    public func isValueEqual(to rhs: LottiePlayPolicy) -> Bool {
+        identity == rhs.identity
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        identity.hash(into: &hasher)
+    }
 }
 
 public struct LottieColor : Equatable {

@@ -2,7 +2,7 @@ import Foundation
 import IsolatedServiceProbes
 
 public enum IsolatedHelperFolder {
-    public static func make(_ programs: [String: String], files data: [URL] = [], isPrepared: Bool = false) throws -> URL {
+    public static func make(_ programs: [String: String], files data: [URL] = []) throws -> URL {
         let files = FileManager.default, build = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
         let folder = files.temporaryDirectory.appendingPathComponent("isolated-helper-" + UUID().uuidString, isDirectory: true)
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -15,14 +15,6 @@ public enum IsolatedHelperFolder {
             for name in try files.contentsOfDirectory(atPath: source.path) where name.lowercased().hasSuffix(".dll") {
                 try files.copyItem(at: source.appendingPathComponent(name), to: folder.appendingPathComponent(name))
             }
-        }
-        let path = folder.path.replacingOccurrences(of: "/", with: "\\")
-        for (item, rights) in [(path + "\\*.dll", "(RX)")] + (isPrepared ? [(path, "(RA,S)")] : []) {
-            let grant = Process()
-            grant.executableURL = URL(fileURLWithPath: "C:\\Windows\\System32\\icacls.exe")
-            grant.arguments = [item, "/grant", "*S-1-15-2-1:" + rights, "/Q"]
-            try grant.run()
-            grant.waitUntilExit()
         }
         #else
         for (name, program) in programs { try files.copyItem(at: build.appendingPathComponent(program), to: folder.appendingPathComponent(name)) }

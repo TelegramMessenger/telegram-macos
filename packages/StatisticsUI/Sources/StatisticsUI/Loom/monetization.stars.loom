@@ -4,11 +4,13 @@ title "Fragment.Stars.Title"
 meta analytics = "peer_info.stars_balance"
 meta priority = "medium"
 
+import amounts from "telegram:amounts"
 import format
 import monetization
 import navigate
 import time
 import ui
+import timer from "telegram:timer"
 
 state peerId = ""
 state dashboard = ["loaded": false, "chart": nil] from monetization.stars(peerId)
@@ -22,8 +24,6 @@ func filterTitle(key) = l10n(["all": "Star.List.Transactions.All", "incoming": "
 func remaining() = dashboard.withdrawalDeadline == nil ? -1 : dashboard.withdrawalDeadline - floor(now + (dashboard.clockOffset ?? 0))
 func availablePositive() = hasPositiveBalance(dashboard.available, dashboard.availableNanos)
 func canWithdraw() = dashboard.withdrawEnabled && availablePositive() && (dashboard.withdrawalDeadline == nil || (now > 0 && remaining() < 0))
-func starsText(value, nanos) = nanos == 0 ? format.currency(value, "XTR") : formatUnits(round((value * 1000000000 + nanos) / 10000000), 2, 2, 2, ".", ",")
-func countdown(seconds) = seconds < 600 ? "0" + format.duration(seconds) : format.duration(seconds)
 
 on change(slot) {
     if slot == "dashboard" {
@@ -82,7 +82,7 @@ component BalanceAction(label, enabled, seconds = -1, loading = false) {
                 Label(text: label, role: .primary, tone: .onAccent).lineLimit(1).padding(top: 5)
                 HStack(spacing: 2) {
                     Picture(name: "icon.starsWithdrawLock").frame(width: 12, height: 12)
-                    Label(text: countdown(seconds), role: .small, tone: .onAccent)
+                    Label(text: timer.clock(seconds), role: .small, tone: .onAccent)
                 }.pixelCenter("floor").padding(top: 22)
             }.frame(height: 40).fillWidth()
         } else if loading {
@@ -97,7 +97,7 @@ func dashboardAvailableUsd() = dashboard.availableUSD ?? starsUsd(dashboard.avai
 func dashboardCurrentUsd() = dashboard.currentUSD ?? starsUsd(dashboard.current ?? 0, dashboard.currentNanos ?? 0, dashboard.usdRate ?? 0)
 
 component BalanceCard() {
-    let available = starsText(dashboard.available ?? 0, dashboard.availableNanos ?? 0)
+    let available = amounts.stars(dashboard.available ?? 0, dashboard.availableNanos ?? 0)
     let usd = dashboardAvailableUsd()
     SectionCard(title: l10n("Fragment.Stars.BalanceTitle")) {
         ZStack(alignment: .top) {
@@ -185,10 +185,10 @@ Screen {
                 }
                 SectionCard(title: l10n("Fragment.Stars.Overvew")) {
                     ZStack(alignment: .bottomLeading) {
-                        OverviewAmount(amount: starsText(dashboard.available ?? 0, dashboard.availableNanos ?? 0), usd: dashboardAvailableUsd(), label: l10n("Fragment.Stars.AvailableBalance")).id("available")
+                        OverviewAmount(amount: amounts.stars(dashboard.available ?? 0, dashboard.availableNanos ?? 0), usd: dashboardAvailableUsd(), label: l10n("Fragment.Stars.AvailableBalance")).id("available")
                         RowSeparator()
                     }
-                    OverviewAmount(amount: starsText(dashboard.current ?? 0, dashboard.currentNanos ?? 0), usd: dashboardCurrentUsd(), label: l10n("Fragment.Stars.TotalCurrent")).id("current")
+                    OverviewAmount(amount: amounts.stars(dashboard.current ?? 0, dashboard.currentNanos ?? 0), usd: dashboardCurrentUsd(), label: l10n("Fragment.Stars.TotalCurrent")).id("current")
                 }
                 BalanceCard()
                 Footer(text: l10n("Fragment.Stars.WithdrawInfo"))

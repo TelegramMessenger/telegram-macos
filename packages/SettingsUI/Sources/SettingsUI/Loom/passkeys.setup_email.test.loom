@@ -10,3 +10,58 @@ test "a sent code moves to the code screen" {
 test "a URL is not an email" {
     expect(validEmail("ada@example.test") && !validEmail("mailto:ada@example.test") && !validEmail("//ada@example.test") && !validEmail("ada@example"))
 }
+
+test "too many addresses are named" {
+    scenario("sendTooOften")
+    handle("primary")
+    advance(10)
+    expectCall("ui.toast", args: ["Attempts exceeded, please try again later."], count: 1)
+}
+
+test "an address that can't be used is named" {
+    scenario("sendNotAllowed")
+    handle("primary")
+    advance(10)
+    expectCall("ui.toast", args: ["Sorry, this email can't be used."], count: 1)
+}
+
+test "a lost connection is named" {
+    scenario("sendOffline")
+    handle("primary")
+    advance(10)
+    expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
+}
+
+test "a mistyped address is named" {
+    set(email: "fixture")
+    handle("primary")
+    expect(error == "Please enter a valid email address.")
+}
+
+test "a wrong code is named" {
+    scenario("wrongCode")
+    handle("codeInput", args: [["kind": "submit"]])
+    advance(10)
+    expect(error == "Invalid code. Please try again.")
+}
+
+test "an old code is named" {
+    scenario("oldCode")
+    handle("codeInput", args: [["kind": "submit"]])
+    advance(10)
+    expect(error == "Code expired, please start over.")
+}
+
+test "too many codes are named" {
+    scenario("tooManyCodes")
+    handle("codeInput", args: [["kind": "submit"]])
+    advance(10)
+    expect(error == "Attempts exceeded, please try again later.")
+}
+
+test "an unknown fault is not blamed on the code" {
+    scenario("failedCode")
+    handle("codeInput", args: [["kind": "submit"]])
+    advance(10)
+    expect(error == "An error occurred, please try again later.")
+}

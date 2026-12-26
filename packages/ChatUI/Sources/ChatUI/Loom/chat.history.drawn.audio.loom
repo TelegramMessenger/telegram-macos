@@ -6,6 +6,8 @@ import "./chat.history.drawn.interaction.loom"
 import "./chat.history.drawn.chrome.loom"
 import "./chat.history.drawn.markup.loom"
 import "./chat.history.drawn.hosttext.loom"
+import sizes from "telegram:sizes"
+import timer from "telegram:timer"
 
 func audioTransferring(state) = state == "fetching" || state == "paused"
 
@@ -32,7 +34,7 @@ func audioVoicePresentation(a, v) {
     let wave = audioWaveState(playback)
     return playback == nil ? v :
         [...v, "st": radial[0], "p": radial[1], "ic": playing ? a.pause : a.play, "io": playing ? 0 : 1,
-            "cur": wave.cur, "w": wave.w, "d": hasTime ? audioClock(playback.time) : nil]
+            "cur": wave.cur, "w": wave.w, "d": hasTime ? timer.clock(round(playback.time)) : nil]
 }
 
 func audioMusicPresentation(v) {
@@ -45,7 +47,7 @@ func audioMusicPresentation(v) {
 func audioFileTransferText(f, size) {
     let progress = f.progress ?? 0
     return f.unsent && !f.failed ? l10n("Messages.File.State.FetchingOut_2", str(floor(audioSingle(progress * 100))) + "%")
-        : audioByteSize(floor(audioSingle(audioSingle(size) * progress)), true) + " / " + audioByteSize(size, false)
+        : sizes.precise(floor(audioSingle(audioSingle(size) * progress))) + " / " + sizes.text(size)
 }
 
 func audioFileArchiveText(f, archive) =
@@ -71,7 +73,7 @@ func audioFilePresentation(a, v) {
 
 func audioRoundIdle(v) = v.playback == nil && v.completeAt == nil && (v.transfer.state == "unknown" || (v.transfer.state == "local" && !v.spoiler))
 
-func audioRoundPresentation(v) = v.duration == nil ? v : audioRoundIdle(v) ? ["d": audioClock(v.duration), "mute": true, "unread": !v.consumed] : audioRoundState(v)
+func audioRoundPresentation(v) = v.duration == nil ? v : audioRoundIdle(v) ? ["d": timer.clock(round(v.duration)), "mute": true, "unread": !v.consumed] : audioRoundState(v)
 
 func audioRoundState(v) {
     let f = v.transfer
@@ -84,7 +86,7 @@ func audioRoundState(v) {
     let seconds = active ? playback.time : v.duration
     return ["st": status, "p": completing ? 1 : status == "fetching" ? f.progress : nil, "completeAt": completing ? v.completeAt : nil,
         "badge": shown && v.spoiler && v.cloud, "ring": active ? playback.progress : nil, "ringForce": playback.state == "paused",
-        "d": audioClock(seconds < 0 ? ceil(seconds) : floor(seconds)), "mute": !playing, "unread": !v.consumed]
+        "d": timer.clock(seconds < 0 ? ceil(seconds) : floor(seconds)), "mute": !playing, "unread": !v.consumed]
 }
 
 component AudioVoice(a, live, m = null, fl = nil, ft = false) {

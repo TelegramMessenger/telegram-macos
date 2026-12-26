@@ -9,11 +9,13 @@ meta widthState = "width"
 meta heightState = "viewportHeight"
 meta lazyMargin = 0.5
 
-import format
+import "./stories.shared.loom"
 import dates from "telegram:dates"
 import stories
 import storyGrid
 import ui
+import timer from "telegram:timer"
+import "./stories.spoken.loom"
 
 state session = ""
 state width = 600
@@ -70,7 +72,7 @@ func gridLayout(w, standalone) {
     let block = standalone ? min(600, w - 40) : w
     let columns = fitColumns(block, fitColumns(w, 6, 100), 90)
     let side = (block - columns * 2) / columns
-    return ["block": block, "left": standalone ? floor((w - block) / 2 * 2) / 2 : 0, "columns": columns, "tileWidth": ceil(side) + 2, "tileHeight": ceil(side * 1.36) + 2]
+    return ["block": block, "left": standalone ? floor((w - block) / 2 * 2) / 2 : 0, "columns": columns, ...storyGridTile(side)]
 }
 func postedGrid(w) {
     let columns = fitColumns(w - 4, 6, 90)
@@ -103,7 +105,7 @@ func fill() = data.theme == nil ? "card" : data.theme.background
 func accentText() = data.theme == nil ? "accentText" : data.theme.background
 func radius() = data.plain ? 0 : 20
 func views(item) = item.seenCount == nil ? "" : formatCompactNumber(item.seenCount)
-func spokenDuration(item) = item.seconds == nil || item.seconds < 1 ? nil : formatDuration(item.seconds, "full")
+func spokenDuration(item) = spokenStoryDuration(item.seconds)
 
 func hasRows() = count(data.items) > 0
 func showArchiveHeader() = data.standalone && hasRows() && data.archive && data.isMy
@@ -111,31 +113,21 @@ func gapTop() = !data.standalone ? 0 : (!hasRows() || (data.isMy && !data.archiv
 func gapBottom() = !data.standalone || !hasRows() ? 0 : (data.archive && data.isMy ? 40 : 20)
 func emptyKind() = hasRows() || !data.isMy || data.loading ? "" : (data.album ? "album" : (data.archive ? "archive" : "self"))
 
-func privacyIcon(audience) = audience == "closeFriends" ? "theme:Icon_PeerStory_CloseFriends:white"
-    : audience == "contacts" ? "theme:Icon_PeerStory_Contacts:white"
-    : audience == "nobody" ? "theme:Icon_PeerStory_SomeUsers:white"
-    : ""
 func tilePrivacy(item) = !item.own || item.audience == nil || data.selecting ? nil
-    : (item.pinned ? "theme:Icon_PeerStory_Pinned:white" : privacyIcon(item.audience))
-func durationText(item) = item.seconds == nil ? "" : padStart(format.duration(item.seconds), 5, "0")
-
-func archiveToast() = savedToProfile
-    ? l10n(data.isChannel ? "Story.Tooltip.SavedToProfile.Channel" : "Story.Tooltip.SavedToProfile")
-    : l10n(data.isChannel ? "Story.Tooltip.RemovedFromProfile.Channel" : "Story.Tooltip.RemovedFromProfile")
+    : (item.pinned ? "theme:Icon_PeerStory_Pinned:white" : storyTilePrivacyIcon(item.audience))
 func togglePinned(ids, id) = contains(ids, id) ? filter(ids, x => x != id) : ids + [id]
 
 on scrollEnd() {
     stories.mediaLoadMore(session)
 }
 
-func albumItems(menu) = (count(menu.albums) < menu.albumsLimit ? [["title": l10n("StoryMedia.Album.ContextMenu.NewAlbum"), "id": ["new", menu.id], "icon": "menu_folder_add"], ["separator": true]] : [])
+func albumItems(menu) = (count(menu.albums) < menu.albumsLimit ? [storyMenuEntry(l10n("StoryMedia.Album.ContextMenu.NewAlbum"), ["new", menu.id], "menu_folder_add"), storyMenuSep()] : [])
     + map(menu.albums, a => ["title": a.title, "id": ["album", menu.id, a.id], "checked": a.contains, "image": a.image])
 
-func storyItems(menu) = (count(albumItems(menu)) > 0 ? [["title": l10n("StoryMedia.Album.ContextMenu.AddToAlbum"), "icon": "menu_add_to_folder", "items": albumItems(menu)], ["separator": true]] : [])
-    + [menu.inProfile ? ["title": l10n("StoryMedia.Archive"), "id": ["archive", menu.id, false], "icon": "menu_archive"] : ["title": l10n("StoryMedia.Unarchive"), "id": ["archive", menu.id, true], "icon": "menu_save_to_profile"]]
-    + (data.archive ? [] : [["title": l10n(menu.pinned ? "Message.Context.Unpin" : "Message.Context.Pin"), "id": ["pin", menu.id, menu.storyId], "icon": menu.pinned ? "menu_unpin" : "menu_pin"]])
-    + [["title": l10n("Message.Context.Select"), "id": ["select", menu.id], "icon": "menu_check_selected"], ["separator": true]]
-    + [["title": l10n("Message.Context.Delete"), "id": ["delete", menu.id], "icon": "menu_delete", "destructive": true]]
+func storyItems(menu) = (count(albumItems(menu)) > 0 ? [["title": l10n("StoryMedia.Album.ContextMenu.AddToAlbum"), "icon": "menu_add_to_folder", "items": albumItems(menu)], storyMenuSep()] : [])
+    + [menu.inProfile ? storyMenuEntry(l10n("StoryMedia.Archive"), ["archive", menu.id, false], "menu_archive") : storyMenuEntry(l10n("StoryMedia.Unarchive"), ["archive", menu.id, true], "menu_save_to_profile")]
+    + (data.archive ? [] : [storyMenuEntry(l10n(menu.pinned ? "Message.Context.Unpin" : "Message.Context.Pin"), ["pin", menu.id, menu.storyId], menu.pinned ? "menu_unpin" : "menu_pin")])
+    + [storyMenuEntry(l10n("Message.Context.Select"), ["select", menu.id], "menu_check_selected"), storyMenuSep(), storyMenuDanger(l10n("Message.Context.Delete"), ["delete", menu.id], "menu_delete")]
 
 on storyMenu(menu) {
     ui.menu("storyPick", storyItems(menu))
@@ -182,7 +174,7 @@ on unpinned() {
 }
 
 on archived() {
-    ui.toast(archiveToast(), l10n(savedToProfile ? "Story.Tooltip.Saved.Title" : "Story.Tooltip.Removed.Title"))
+    ui.toast(storyArchiveToast(savedToProfile, data.isChannel), l10n(savedToProfile ? "Story.Tooltip.Saved.Title" : "Story.Tooltip.Removed.Title"))
 }
 
 on albumAdded(title) {
@@ -209,13 +201,6 @@ on press(item) {
     }
 }
 
-func spokenValue(story) = story.seenCount == nil ? (spokenDuration(story) ?? "")
-    : (spokenDuration(story) == nil ? "" : spokenDuration(story) + ", ") + l10n("Story.MyInput.Views_other", story.seenCount)
-
-component Duration(item) {
-    StoryGridDuration(text: durationText(item), live: item.streamable)
-}
-
 component Tile(item, corners, g) {
     let pending = mutation != nil && mutation.story == item.storyId
     let viewsText = views(item)
@@ -224,7 +209,7 @@ component Tile(item, corners, g) {
             MediaTileClip(corners: corners) {
                 Picture(name: item.art).frame(width: g.tileWidth - (g.gap ?? 1), height: g.tileHeight)
             }.frame(width: g.tileWidth - (g.gap ?? 1), height: g.tileHeight).id("art.\(item.id)")
-            if item.seconds != nil { Duration(item: item) }
+            if item.seconds != nil { StoryGridDuration(text: storyDurationText(item.seconds), live: item.streamable) }
         } else {
             TintedLabel(text: l10n("MediaCell.Unsupported"), font: "callout", ink: "listGray", weight: "italic").lineLimit(1)
                 .frame(maxWidth: g.tileWidth - 10).alignSelf(.center)
@@ -251,7 +236,7 @@ component Tile(item, corners, g) {
             BusyIndicator(variant: .thumbnail).alignSelf(.center).id("busy." + item.id)
         }
     }.frame(width: g.tileWidth, height: g.tileHeight).pressOpacity(1).busy(pending)
-        .accessibility(l10n("VoiceOver.Common.Story") + ", " + dates.fullDate(item.timestamp), role: data.selecting ? "checkBox" : "button", value: data.selecting ? data.selected[item.id] == true : spokenValue(item))
+        .accessibility(l10n("VoiceOver.Common.Story") + ", " + dates.fullDate(item.timestamp), role: data.selecting ? "checkBox" : "button", value: data.selecting ? data.selected[item.id] == true : spokenValue(item, spokenDuration(item)))
         .onTap { emit("press", item) }
         .onMenu { if mutation == nil && data.isMy && !data.selecting { storyGrid.perform(["action": "storyMenu", "key": item.id]) } }
         .id(item.id)

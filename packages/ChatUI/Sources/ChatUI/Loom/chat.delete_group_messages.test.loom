@@ -183,3 +183,7 @@ test "Restricting partially lists the rights and banning fully hides them" {
     handle("link", args: ["full"])
     expect(!element("permission.33554432").exists)
 }
+
+test "An author with only a number is named by the number" {
+    expect(authorTitle(["deleted": true, "title": "", "firstName": "", "lastName": "", "phone": "+1555"]) == "+1555")
+}

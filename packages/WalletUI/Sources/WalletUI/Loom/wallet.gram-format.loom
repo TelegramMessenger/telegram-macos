@@ -1,18 +1,3 @@
-func groupGrams(digits, separator) {
-    let split = count(digits) - 3
-    return split <= 0 || separator == "" ? digits : groupGrams(substring(digits, 0, split), separator) + separator + substring(digits, split)
-}
+import amounts from "telegram:amounts"
 
-func trimFractionZeros(digits) = endsWith(digits, "0") ? trimFractionZeros(substring(digits, 0, count(digits) - 1)) : digits
-
-func gramAmount(balance, decimalSeparator, groupingSeparator, precision) {
-    let amount = str(balance)
-    let negative = startsWith(amount, "-")
-    let digits = negative ? substring(amount, 1) : amount
-    let split = max(0, count(digits) - 9)
-    let whole = split == 0 ? "0" : substring(digits, 0, split)
-    let fullFraction = padStart(substring(digits, split), 9, "0")
-    let abbreviated = substring(fullFraction, 0, precision)
-    let fraction = trimFractionZeros(whole == "0" && trimFractionZeros(abbreviated) == "" ? fullFraction : abbreviated)
-    return (negative ? "-" : "") + groupGrams(whole, groupingSeparator) + (fraction == "" ? "" : decimalSeparator + fraction)
-}
+func gramAmount(balance, decimalSeparator, groupingSeparator, precision) = amounts.gramAmount(balance, decimalSeparator, groupingSeparator, precision)

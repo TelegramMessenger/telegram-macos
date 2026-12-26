@@ -29,19 +29,23 @@ open class DesktopNotifications: PlatformNotifications {
     public weak var delegate: PlatformNotificationsDelegate?
     private let isolate: (@escaping () -> Void) -> Void
     private let deliver: (@escaping () -> Void) -> Void
+    private let sounds: () -> PlatformSounds
+    private let soundPause: TimeInterval
     private let lock = NSLock()
     private var supported = true
     private var observation: PlatformObservation?
     private var replies: [String: PlatformNotificationReplyAction] = [:]
+    private var lastSound = -TimeInterval.infinity
 
     public init(label: String, isolate: ((@escaping () -> Void) -> Void)? = nil,
-                deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
+                deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) },
+                sounds: @escaping () -> PlatformSounds = { Platform.current.sounds }, soundPause: TimeInterval = 0.5) {
         let queue = DispatchQueue(label: label)
         self.isolate = isolate ?? { body in
             let work = Work(body)
             queue.async { work.body() }
         }
-        self.deliver = deliver
+        (self.deliver, self.sounds, self.soundPause) = (deliver, sounds, soundPause)
     }
 
     deinit { observation?.cancel() }
@@ -72,6 +76,16 @@ open class DesktopNotifications: PlatformNotifications {
     public final func dispatch(_ body: @escaping () -> Void) { deliver(body) }
     public final func deliverDelivered(_ notification: PlatformDeliveredNotification) { deliver { [weak self] in self?.delegate?.platformNotificationDelivered(notification) } }
     public final func deliverResponse(_ notification: PlatformDeliveredNotification, _ response: PlatformNotificationResponse) { deliver { [weak self] in self?.delegate?.platformNotification(notification, didReceive: response) } }
+
+    public final func playSound(of request: PlatformNotificationRequest, defaultSound: String? = nil) {
+        let file = request.soundFile, now = ProcessInfo.processInfo.systemUptime
+        guard file != nil || (request.soundName != nil && defaultSound != nil), now - lastSound >= soundPause else { return }
+        lastSound = now
+        dispatch { [sounds] in
+            if let file { sounds().playInterfaceEffect(contentsOf: URL(fileURLWithPath: file)) }
+            else { defaultSound.flatMap(sounds().sound(named:))?.play() }
+        }
+    }
 
     public final func run(ifReleased fallback: (() -> Void)? = nil, _ body: @escaping (DesktopNotifications) -> Void) {
         isolate { [weak self, deliver] in

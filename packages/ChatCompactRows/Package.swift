@@ -80,6 +80,7 @@ package = Package(
             exclude: ["Loom"],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]
         ),
+        .testTarget(name: "ChatCompactRowsTests", dependencies: ["ChatCompactRows", "SharedCore"]),
     ]
 )
 }

@@ -48,20 +48,20 @@ extension WalletContext.CollectiblesState {
 }
 
 @available(macOS 10.15, *)
-public func buyCraftGift(context: any AccountContextProtocol, window: PlatformWindow, gift: StarGift.UniqueGift, hooks: WalletOnchainGiftHooks, ready: @escaping (StarGift.UniqueGift) -> Void) {
+public func buyCraftGift(context: any AccountContextProtocol, window: PlatformWindow, gift: StarGift.UniqueGift, ready: @escaping (StarGift.UniqueGift) -> Void) {
     guard let price = gift.resellAmounts?.first(where: { $0.currency == .ton })?.amount.value, price > 0, let ui = WalletUIHooks.shared, let wallet = ui.walletContext(context), let address = wallet.stateValue.walletAddress else {
         return showGiftNotice("transferFailed", context: context, for: window)
     }
     let (required, overflow) = price.addingReportingOverflow(100_000_000)
     guard !overflow else { return showGiftNotice("transferFailed", context: context, for: window) }
     if (wallet.stateValue.balance.currentValue ?? 0) < required {
-        return depositForOnchainGiftOffer(context: context, window: window, required: required, hooks: hooks) {
+        return depositForOnchainGiftOffer(context: context, window: window, required: required) {
             guard wallet.stateValue.walletAddress == address else { return }
-            buyCraftGift(context: context, window: window, gift: gift, hooks: hooks, ready: ready)
+            buyCraftGift(context: context, window: window, gift: gift, ready: ready)
         }
     }
     let action = StarGiftOnchainSaleAction.buy(expectedAmount: price, peerId: nil, hideName: true, text: nil, entities: nil)
-    performOnchainGiftWalletAction(context: context, window: window, gift: gift, action: action, hooks: hooks, submitted: { release in
+    performOnchainGiftWalletAction(context: context, window: window, gift: gift, action: action, submitted: { release in
         let generation = wallet.stateValue.collectibles.generation
         wallet.pollCollectibles(untilGiftSlug: gift.slug)
         let arrival = wallet.state

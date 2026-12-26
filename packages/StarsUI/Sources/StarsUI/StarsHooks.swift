@@ -49,23 +49,15 @@ public struct StarsHooks {
     public var restrictGiftResaleToStars = false
 
     public func allowsGiftResaleListing(_ gift: StarGift.UniqueGift) -> Bool {
-        guard restrictGiftResaleToStars else { return true }
-        return !gift.usesOnchainSale && !gift.resellForTonOnly && (gift.resell(.stars)?.amount ?? .zero) > .zero
+        gift.allowsResaleListing(onlyForStars: restrictGiftResaleToStars)
     }
 
     public init() {}
 
-    private static var value: StarsHooks?
-
-    public static var shared: StarsHooks {
-        guard let value = value else {
-            preconditionFailure("StarsHooks not installed")
-        }
-        return value
-    }
+    public private(set) static var shared = StarsHooks()
 
     public static func install(_ hooks: StarsHooks) {
-        self.value = hooks
+        shared = hooks
     }
 }
 

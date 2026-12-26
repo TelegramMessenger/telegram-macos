@@ -6,9 +6,14 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 
 state items = []
+state result = false
 
 on menu(m) {
     ui.menu("picked", sendMenu(m))
+}
+
+on schedules(m) {
+    result = scheduling(m)
 }
 
 on picked(id) {

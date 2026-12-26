@@ -49,6 +49,15 @@ class OpusTests(unittest.TestCase):
         for flag in ("-DOPUS_DRED=ON", "-DNDEBUG", "-DUSE_WEIGHTS_FILE"):
             self.assertIn(flag, windows)
 
+    def test_only_windows_on_arm_takes_neon_for_granted(self):
+        def configure(system, machine):
+            return " ".join(opus.commands(system, 4, machine)[0])
+
+        for flag in ("-DOPUS_MAY_HAVE_NEON=OFF", "-DOPUS_PRESUME_NEON=ON", "/DOPUS_ARM_MAY_HAVE_NEON_INTR"):
+            self.assertIn(flag, configure("nt", "ARM64"))
+            self.assertNotIn(flag, configure("nt", "AMD64"))
+            self.assertNotIn(flag, configure("posix", "arm64"))
+
     def test_a_failed_build_and_another_archive_stop(self):
         with self.assertRaises(SystemExit):
             self.build("posix", 1)

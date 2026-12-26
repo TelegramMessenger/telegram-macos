@@ -55,7 +55,7 @@ public final class MediaDecodeEditingSource: PlatformMediaDecoding {
 
     private func open(_ file: MediaDecodeFile, audio: Bool) -> MediaDecodeStream? {
         MediaDecodeWait.value {
-            self.client.open(input: MediaDecodeFileInput(file), size: file.size, identity: file.key, audio: audio, hardware: false, prefetchVideo: true, completion: $0)
+            self.client.open(input: MediaDecodeChunkInput(file), size: file.size, identity: file.key, audio: audio, hardware: false, prefetchVideo: true, completion: $0)
         }
     }
 }

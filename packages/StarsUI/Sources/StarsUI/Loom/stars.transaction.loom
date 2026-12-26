@@ -19,6 +19,7 @@ import "./stars.gift.link.loom"
 
 import "./stars.transaction.header.loom"
 import "./stars.transaction.rows.loom"
+import amounts from "telegram:amounts"
 
 state appLocale = nil from app.locale()
 state convertPeriod = nil from account.config("stargifts_convert_period_max")
@@ -161,7 +162,7 @@ on convertStars() {
             ui.confirm(
                 "convertConfirmed",
                 l10n("Star.Transaction.ConvertAlert.Header"),
-                l10n("Star.Transaction.ConvertAlert.Info.Until", q.peer.name, l10n("Star.List.Item.Count_other", q.gift.convertStars), formatDate(q.convertDeadline - (q.timeDifference ?? 0), "medium", appLocale.language)),
+                l10n("Star.Transaction.ConvertAlert.Info.Until", q.peer.name, amounts.starsLabel(q.gift.convertStars), formatDate(q.convertDeadline - (q.timeDifference ?? 0), "medium", appLocale.language)),
                 l10n("Star.Transaction.ConvertAlert.OK")
             )
         } else {

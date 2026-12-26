@@ -167,7 +167,7 @@ let macOnlyTests = [
     "ChatSelectionCoordinatesMacTests", "StarsEmitterPauseMacTests",
 ]
 let waitingTests = [
-    "AssistantSendConfirmationTests", "ChatAudioFileTranscriptionTests", "ChatHLSFragmentTimingTests", "ChatHistoryCopySelectionTests", "ChatHistoryHeadersTests", "ChatHistoryMidRunSplitTests", "ChatLazyRowLeaseTests", "ChatRecordingPointerTests", "ChatSearchClearButtonTests", "ChatSentVideoFrameTests", "ChatWidgetKeyboardTests", "ImageDecodeFixture", "LottieFrameCacheMemoryTests", "StickerShimmerMaskTests",
+    "AssistantSendConfirmationTests", "ChatAudioFileTranscriptionTests", "ChatHLSFragmentTimingTests", "ChatHistoryHeadersTests", "ChatHistoryMidRunSplitTests", "ChatSearchClearButtonTests", "ChatSentVideoFrameTests", "ChatWidgetKeyboardTests", "ImageDecodeFixture", "LottieFrameCacheMemoryTests", "StickerShimmerMaskTests",
 ]
 for target in package.targets {
     target.dependencies.removeAll {

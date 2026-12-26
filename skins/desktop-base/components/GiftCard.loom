@@ -37,10 +37,10 @@ component GiftCard(g, width, height, catalog = false, selected = false, showsTog
             Rect().border(g.premiumBorder, 1).cornerRadius(16, curve: "continuous").frame(width: width - 2, height: height - 2).offsetX(1).offsetY(1)
         }
         if g.ribbon != nil {
-            if g.ribbon.outline { ZStack { Image("theme:GiftRibbon").tint(.background).frame(width: 66, height: 66).contentMode("stretch") }.frame(width: 66, height: 66).padding(leading: width - 66).offsetX(6.5).offsetY(-4) }
+            if g.ribbon.outline { ZStack { Image("theme:GiftRibbon").tint(.background).frame(width: 66, height: 66).contentMode("stretch") }.padding(leading: width - 66).frame(width: 66, height: 66).offsetX(6.5).offsetY(-4) }
             ZStack(alignment: .topLeading) {
                 GiftRibbon(text: g.ribbon.text, colors: g.ribbon.colors, glass: g.ribbon.glass, textColor: g.ribbon.textColor, direction: g.ribbon.direction).id("gift.ribbon." + g.key)
-            }.frame(width: 58, height: 58).padding(leading: width - 58).offsetX(2).offsetY(-2)
+            }.padding(leading: width - 58).frame(width: 58, height: 58).offsetX(2).offsetY(-2)
         }
         if g.avatar != "" { Avatar(image: g.avatar, size: 20).offsetX(4).offsetY(4) }
         if g.invisible {

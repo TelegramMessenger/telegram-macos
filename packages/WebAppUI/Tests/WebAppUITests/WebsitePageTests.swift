@@ -1,5 +1,7 @@
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import InputDataUI
-@testable import LoomAppKit
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -161,8 +163,7 @@ final class WebsitePageTests: WebPageTestCase {
         XCTAssertNil(session)
         XCTAssertEqual(login.last, "close")
         XCTAssertEqual(decide(request("https://other.example")), false)
-        let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: KeyboardKey.Escape.rawValue))
-        XCTAssertEqual(window.routeKeyDown(key, isKeyWindow: { true }), .invokeNext)
+        XCTAssertEqual(try window.pressEscape(), .invokeNext)
     }
 
     func testALocalFileMayReadItsFolder() throws {
@@ -184,11 +185,11 @@ final class WebsitePageTests: WebPageTestCase {
             }
             override func stopLoading() {}
         }
-        URLProtocol.registerClass(Proxy.self)
-        defer { URLProtocol.unregisterClass(Proxy.self) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [Proxy.self]
         let answered = expectation(description: "the proxy answered")
         var answer: PlatformWebResponse?
-        let load = tonSiteLoader(proxyServerHost: "magic.org")(try XCTUnwrap(URL(string: "tonsite://my-site.ton/page")), PlatformReply(fallback: .failure(URLError(.cancelled))) { answer = try? $0.get(); answered.fulfill() })
+        let load = tonSiteLoader(proxyServerHost: "magic.org", session: URLSession(configuration: configuration))(try XCTUnwrap(URL(string: "tonsite://my-site.ton/page")), PlatformReply(fallback: .failure(URLError(.cancelled))) { answer = try? $0.get(); answered.fulfill() })
         wait(for: [answered], timeout: 10)
         XCTAssertEqual(answer?.status, 404)
         XCTAssertEqual(answer?.headers["X-Path"], "/page")

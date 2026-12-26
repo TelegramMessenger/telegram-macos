@@ -40,7 +40,7 @@ final class NumberPluralizationTests: XCTestCase {
             ("ksh", [0, 1, 2], [.zero, .one, .other]),
             ("lag", [0, 1, 2], [.zero, .one, .other]),
             ("shi", [0, 1, 2, 10, 11], [.one, .one, .few, .few, .other]),
-            ("he", [0, 1, 2, 3, 10, 20, 21, -10], [.other, .one, .two, .other, .many, .many, .other, .many]),
+            ("he", [0, 1, 2, 3, 10, 20, 21, -10], [.other, .one, .two, .other, .other, .other, .other, .other]),
             ("cs", [0, 1, 2, 4, 5, 22], [.other, .one, .few, .few, .other, .other]),
             ("sk", [1, 3, 5], [.one, .few, .other]),
             ("br", [0, 1, 2, 3, 4, 5, 9, 10, 11, 12, 19, 21, 22, 29, 71, 72, 73, 91, 92, 99, 1_000_000], [.other, .one, .two, .few, .few, .other, .few, .other, .other, .other, .other, .one, .two, .few, .other, .other, .other, .other, .other, .other, .many]),
@@ -53,6 +53,13 @@ final class NumberPluralizationTests: XCTestCase {
             ("tl", [4, 8], [.other, .one]),
             ("gl", [1, 2, 999_999, 1_000_000, 2_000_000], [.one, .other, .other, .many, .many]),
             ("scn", [1, 1_000_000], [.one, .many]),
+            ("lld", [1, 2, 999_999, 1_000_000], [.one, .other, .other, .many]),
+            ("vec", [1, 2, 2_000_000], [.one, .other, .many]),
+            ("ceb", [0, 1, 3, 4, 6, 9, 10, 14, 24], [.one, .one, .one, .other, .other, .other, .one, .other, .other]),
+            ("sat", [1, 2, 3], [.one, .two, .other]),
+            ("dsb", [1, 2, 3, 4, 5, 101, 102, 103, 111], [.one, .two, .few, .few, .other, .one, .two, .few, .other]),
+            ("hsb", [1, 2, 3, 4, 5, 101, 102, 103, 111], [.one, .two, .few, .few, .other, .one, .two, .few, .other]),
+            ("sgs", [1, 2, 3, 9, 10, 11, 12, 19, 21, 22, 102, 111], [.one, .two, .few, .few, .other, .other, .other, .other, .one, .few, .few, .other]),
             ("prg", [0, 1, 9, 10, 11, 19, 20, 21], [.zero, .one, .other, .zero, .zero, .zero, .zero, .one]),
             ("ro", [0, 1, 2, 19, 20, 100, 101, 119, 120], [.few, .one, .few, .few, .other, .other, .few, .few, .other]),
             ("mo", [2, 20], [.few, .other]),
@@ -74,7 +81,7 @@ final class NumberPluralizationTests: XCTestCase {
     }
 
     func testEveryLanguageHasOneRule() {
-        XCTAssertEqual(PluralRule.ofLanguage.count, 181)
+        XCTAssertEqual(PluralRule.ofLanguage.count, 188)
         XCTAssertEqual(numberPluralizationForm(0, 1), .other)
     }
 }

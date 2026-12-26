@@ -177,8 +177,6 @@ public protocol MacSnapshotHost: PlatformHost {
                                             prepareFallback: (() -> Void)?) -> CGImage?
 }
 
-extension NSScrollView: @retroactive PlatformScrollBoundary {}
-
 extension NSView: @retroactive PlatformHost, MacSnapshotHost, MacInspectedHost {
     public var snapshotScale: CGFloat { window?.backingScaleFactor ?? 2 }
     public func attachSnapshotLayer(_ overlay: CALayer) {
@@ -248,12 +246,9 @@ extension NSView: @retroactive PlatformHost, MacSnapshotHost, MacInspectedHost {
         return PlatformBlockObservation(observation.invalidate)
     }
     public func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation {
-        let center = NotificationCenter.default, clip = enclosingScrollView?.contentView
-        let hosts = [self, superview, clip === superview ? nil : clip].compactMap { $0 }
-        clip?.postsBoundsChangedNotifications = true
+        let center = NotificationCenter.default, hosts = [self, superview].compactMap { $0 }
         hosts.forEach { $0.postsFrameChangedNotifications = true }
-        let sources = hosts.map { (Self.frameDidChangeNotification, $0) } + (clip.map { [(Self.boundsDidChangeNotification, $0)] } ?? [])
-        let tokens = sources.map { name, host in center.addObserver(forName: name, object: host, queue: .main) { _ in changed() } }
+        let tokens = hosts.map { center.addObserver(forName: Self.frameDidChangeNotification, object: $0, queue: .main) { _ in changed() } }
         return PlatformBlockObservation { tokens.forEach(center.removeObserver) }
     }
 }

@@ -1,3 +1,4 @@
+import "./stories.shared.loom"
 import stories
 import ui
 
@@ -34,9 +35,9 @@ on open(id, kind) {
 
 on menu(id, kind) {
     if kind == "album" && data.access && mutation == nil {
-        ui.menu("albumMenu", [["title": l10n("StoryMedia.Album.ContextMenu.AddStories"), "id": ["add", id], "icon": "menu_add"]]
-            + (data.hasAddress ? [["title": l10n("Modal.Share"), "id": ["share", id], "icon": "menu_share"]] : [])
-            + [["title": l10n("StoryMedia.Album.ContextMenu.Rename"), "id": ["rename", id], "icon": "menu_edit"], ["separator": true], ["title": l10n("StoryMedia.Album.ContextMenu.Delete"), "id": ["delete", id], "icon": "menu_delete", "destructive": true]])
+        ui.menu("albumMenu", [storyMenuEntry(l10n("StoryMedia.Album.ContextMenu.AddStories"), ["add", id], "menu_add")]
+            + (data.hasAddress ? [storyMenuEntry(l10n("Modal.Share"), ["share", id], "menu_share")] : [])
+            + [storyMenuEntry(l10n("StoryMedia.Album.ContextMenu.Rename"), ["rename", id], "menu_edit"), storyMenuSep(), storyMenuDanger(l10n("StoryMedia.Album.ContextMenu.Delete"), ["delete", id], "menu_delete")])
     }
 }
 

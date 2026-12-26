@@ -84,8 +84,29 @@ extension LoomAppDataAccountBackend {
         (Calendar(identifier: .gregorian).dateComponents([.day], from: start, to: end).day ?? 0) + 1
     }
 
+    static func calendarPreviews(_ days: [(start: Int, message: Message)], accountPeerId: PeerId, covers: (Message) -> Bool) -> LoomAppDataUpdate {
+        var map: [String: Value] = [:]
+        var items: [String: ImageMediaReference] = [:], files: [String: FileMediaReference] = [:]
+        var secretItems: [String: ImageMediaReference] = [:], secretFiles: [String: FileMediaReference] = [:]
+        for (sec, message) in days {
+            let spoiler = covers(message)
+            let name = "calendarPreview:\(sec):\(accountPeerId.toInt64()):\(spoiler):\(message.id.peerId.toInt64()):\(message.id.namespace):\(message.id.id)"
+            if let image = message.media.compactMap({ $0 as? TelegramMediaImage }).first {
+                let ref = ImageMediaReference.message(message: MessageReference(message), media: image)
+                if spoiler { secretItems[name] = ref } else { items[name] = ref }
+                map[String(sec)] = .string(name)
+            } else if let file = message.media.compactMap({ $0 as? TelegramMediaFile }).first(where: { $0.isVideo }) {
+                let ref = FileMediaReference.message(message: MessageReference(message), media: file)
+                if spoiler { secretFiles[name] = ref } else { files[name] = ref }
+                map[String(sec)] = .string(name)
+            }
+        }
+        return LoomAppDataUpdate(.record(map), native: LoomAppDataImages(items, files: files, secretItems: secretItems, secretFiles: secretFiles))
+    }
+
     func chatCalendar(_ peerId: PeerId, month: Int?) -> AppDataSignal {
         let store = calendarStore, engine = engine, accountPeerId = engine.account.peerId, clock = { [weak context = hooks.context] in context?.timeDifference ?? 0 }
+        let covers = { [weak context = hooks.context] message in context?.coversMedia(of: message) ?? true }
         let canSelect = engine.data.subscribe(EngineItem.Peer.Peer(id: peerId))
             |> map { $0.map(Self.canClearCalendarRange) ?? false } |> distinctUntilChanged
         let previews = Signal<LoomAppDataUpdate, NoError> { subscriber in
@@ -97,24 +118,7 @@ extension LoomAppDataAccountBackend {
                 var days = month.map(LoomCalendarMonth.init)
                 func emit() {
                     guard let starts = days?.dayStarts(in: Calendar(identifier: .gregorian)) else { return subscriber.putNext(LoomAppDataUpdate(.record([:]))) }
-                    var map: [String: Value] = [:]
-                    var items: [String: ImageMediaReference] = [:], files: [String: FileMediaReference] = [:]
-                    var secretItems: [String: ImageMediaReference] = [:], secretFiles: [String: FileMediaReference] = [:]
-                    for sec in starts {
-                        guard let message = s.messagesByDay[sec] else { continue }
-                        let spoiler = message.attributes.contains { $0 is MediaSpoilerMessageAttribute }
-                        let name = "calendarPreview:\(sec):\(accountPeerId.toInt64()):\(spoiler):\(message.id.peerId.toInt64()):\(message.id.namespace):\(message.id.id)"
-                        if let image = message.media.compactMap({ $0 as? TelegramMediaImage }).first {
-                            let ref = ImageMediaReference.message(message: MessageReference(message), media: image)
-                            if spoiler { secretItems[name] = ref } else { items[name] = ref }
-                            map[String(sec)] = .string(name)
-                        } else if let file = message.media.compactMap({ $0 as? TelegramMediaFile }).first(where: { $0.isVideo }) {
-                            let ref = FileMediaReference.message(message: MessageReference(message), media: file)
-                            if spoiler { secretFiles[name] = ref } else { files[name] = ref }
-                            map[String(sec)] = .string(name)
-                        }
-                    }
-                    subscriber.putNext(LoomAppDataUpdate(.record(map), native: LoomAppDataImages(items, files: files, secretItems: secretItems, secretFiles: secretFiles)))
+                    subscriber.putNext(Self.calendarPreviews(starts.compactMap { sec in s.messagesByDay[sec].map { (sec, $0) } }, accountPeerId: accountPeerId, covers: covers))
                 }
                 emit()
                 disposable.set(s.changed.signal().start(next: { _ in emit() }))

@@ -114,3 +114,18 @@ test "a failed save gives the Done button back and shows the error" {
     expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "a changed name or a note counts as unsaved until it is saved" {
+    set(person: ["id": "7", "kind": "user", "firstName": "Nora", "lastName": "Quinn"], initialized: false, note: "")
+    handle("change", args: ["person"])
+    expect(firstName == "Nora" && !hasDraft())
+    set(person: ["id": "7", "kind": "user", "firstName": "Anna", "lastName": "Quinn"])
+    handle("change", args: ["person"])
+    expect(!hasDraft())
+    set(note: "Met at the fair")
+    expect(hasDraft())
+    set(note: "", firstName: firstName + "x")
+    expect(hasDraft())
+    set(saving: true)
+    expect(!hasDraft())
+}

@@ -48,10 +48,7 @@ final class MessageFieldTests: XCTestCase {
         System.liquidGlass = false
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { _ in LoomImage(size: CGSize(width: 16, height: 16)) },
-            icons: { generateIcons(from: $0, bubbled: $1) },
-            setDefaultTheme: { _ in },
-            liteMode: { .standart },
-            darkAppearance: { theme }))
+            liteMode: { .standart }))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), window: nil, animated: false)
     }()
 
@@ -119,6 +116,23 @@ final class MessageFieldTests: XCTestCase {
         point(.primaryDown, before: 8, clicks: 2)
         point(.primaryUp, before: 8, clicks: 2)
         XCTAssertEqual(session.selectedRange, NSRange(location: 6, length: 5))
+    }
+
+    func testCharacterFilterLeavesEditingCommandsToTheEditor() {
+        session.interactions.filterCharacters = digitsOnlyFilterAllows
+        session.typeText("123")
+        press("left")
+        press("backspace")
+        XCTAssertEqual(session.string(), "13")
+        press("z", .command)
+        XCTAssertEqual(session.string(), "123")
+        press("z", [.command, .shift])
+        XCTAssertEqual(session.string(), "13")
+        press("a", .command)
+        XCTAssertEqual(session.selectedRange, NSRange(location: 0, length: 2))
+        session.interactions.filterEvent = { _ in false }
+        press("backspace")
+        XCTAssertEqual(session.string(), "13")
     }
 
     func testReturnIsOfferedToTheOwnerAndOtherwiseBreaksTheLine() {
@@ -351,6 +365,12 @@ final class MessageFieldTests: XCTestCase {
         let control = LoomRichInputControl(element, changed: { _ in })
         control.update(element, theme: .light, animated: false)
         let editor = try XCTUnwrap(ChatInputTextView.owner(of: XCTUnwrap(control.focusTarget)))
+        board.setString("🙂a", forType: .string)
+        _ = try XCTUnwrap((editor.textView.surface as? LoomView)?.documentTextInput).performCommand("paste:")
+        XCTAssertEqual(control.secretText, "")
+        copyToClipboard(ChatTextInputState(inputText: "abc", selectionRange: 3 ..< 3, attributes: []))
+        editor.pasteSelection { XCTFail("Rejected Telegram text must not fall through") }
+        XCTAssertEqual(control.secretText, "")
         copyToClipboard(ChatTextInputState(inputText: "👍", selectionRange: 2 ..< 2, attributes: []))
         board.setString("fallback", forType: .string)
         board.setData(Data([1]), forType: .png)

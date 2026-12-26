@@ -256,21 +256,6 @@ public extension WindowSaver {
 }
 
 extension Window: PlatformAppearanceWindow {
-    public static var appearanceTransition: ((Window, CGImage, Bool, Bool?) -> Bool)?
-    public static var cancelAppearanceTransition: ((Window) -> Bool)?
-    private static let motion = LoomKeyframePlayer(bundled: "window.motion", bundle: .module)
-    public func prepareAppearanceChange(animated: Bool, dark: Bool, bubbled: Bool?) -> (() -> Void)? {
-        let interrupted = Window.cancelAppearanceTransition?(self) == true
-        guard animated, !interrupted, let content = contentView, isVisible,
-              occlusionState.contains(.visible), windowNumber > 0, let image = windowImageShot() else { return nil }
-        return {
-            guard Window.appearanceTransition?(self, image, dark, bubbled) != true else { return }
-            let cover = LoomPresentationHost(frame: self.bounds)
-            cover.layer?.contents = image
-            content.addSubview(cover)
-            Window.motion.play("uncover", [], [.hold("cover", on: cover.layer)]) { [weak cover] in cover?.removeFromSuperview() }
-        }
-    }
     public func layoutAfterAppearanceChange() { contentView?.layoutSubtreeIfNeeded() }
     public func apply(appearance: PlatformAppearance, background: PlatformColor, titlebar: PlatformColor) {
         contentView?.background = background.cgColor

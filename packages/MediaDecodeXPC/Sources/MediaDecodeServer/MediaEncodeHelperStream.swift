@@ -5,20 +5,12 @@ import MediaDecodeXPC
 
 final class MediaEncodeHelperStreams {
     private let admission = MediaDecodeStreamBudget(maximum: 8)
-    private let lock = NSLock()
-    private var streams: [Int64: MediaEncodeHelperStream] = [:]
-
-    deinit { streams.values.forEach { $0.close() } }
+    private let streams = MediaDecodeStreamTable<MediaEncodeHelperStream>()
 
     func open(_ id: Int64, _ format: MediaEncodeFormat, budget: MediaDecodeSurfaceBudget) -> MediaDecodeAnswer {
         guard admission.reserve() else { return MediaDecodeAnswer(.busy) }
         let stream = MediaEncodeHelperStream(format, stream: id, budget: budget)
-        let isNew = lock.withLock { () -> Bool in
-            guard streams[id] == nil else { return false }
-            streams[id] = stream
-            return true
-        }
-        guard isNew else {
+        guard streams.insert(stream, for: id) else {
             admission.release()
             return MediaDecodeAnswer(.rejected)
         }
@@ -27,16 +19,16 @@ final class MediaEncodeHelperStreams {
         return answer
     }
 
-    func with(_ id: Int64, _ body: (MediaEncodeHelperStream) -> MediaDecodeAnswer) -> MediaDecodeAnswer { lock.withLock { streams[id] }.map(body) ?? MediaDecodeAnswer(.unknownStream) }
+    func with(_ id: Int64, _ body: (MediaEncodeHelperStream) -> MediaDecodeAnswer) -> MediaDecodeAnswer { streams.with(id, body) }
 
     func close(_ id: Int64) {
-        guard let stream = lock.withLock({ streams.removeValue(forKey: id) }) else { return }
+        guard let stream = streams.remove(id) else { return }
         stream.close()
         admission.release()
     }
 }
 
-final class MediaEncodeHelperStream {
+final class MediaEncodeHelperStream: MediaDecodeManagedStream {
     private let format: MediaEncodeFormat
     private let budget: MediaDecodeSurfaceBudget
     private let owner: UUID
@@ -44,8 +36,7 @@ final class MediaEncodeHelperStream {
     private var encoder: OpaquePointer?
 
     init(_ format: MediaEncodeFormat, stream: Int64, budget: MediaDecodeSurfaceBudget) {
-        func byte(_ index: Int) -> UInt8 { UInt8(truncatingIfNeeded: stream >> (8 * index)) }
-        owner = UUID(uuid: (byte(7), byte(6), byte(5), byte(4), byte(3), byte(2), byte(1), byte(0), 1, 0, 0, 0, 0, 0, 0, 0))
+        owner = .mediaDecodeOwner(UInt64(bitPattern: stream), encoder: true)
         (self.format, self.budget) = (format, budget)
     }
 

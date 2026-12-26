@@ -67,7 +67,7 @@ struct OfflineAccount {
 
 final class UpdatesServer: NetworkEngineFactory, NetworkEngine, NetworkEngineSession, NetworkEngineRequestService {
     private enum Wire {
-        static let getDifference = int(432207715), differenceEmpty = int(1567990072), updateShortMessage = int(826001400), silent: Int32 = 1 << 13
+        static let getDifference = int(432207715), differenceEmpty = int(1567990072), updateShortMessage = int(826001400), updateShort = int(2027216577), updateDeleteMessages = int(-1576161051), vector = int(481674261), silent: Int32 = 1 << 13
 
         static func int(_ value: Int32) -> Data { Data((0 ..< 4).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }) }
         static func string(_ text: String) -> Data {
@@ -101,7 +101,16 @@ final class UpdatesServer: NetworkEngineFactory, NetworkEngine, NetworkEngineSes
     func send(_ text: String, from user: PeerId, id: Int32, silent: Bool = false) {
         let pts = lastPts.modify { $0 + 1 }, now = Int32(Date().timeIntervalSince1970), author = user.id._internalGetInt64Value()
         let head = [silent ? Wire.silent : 0, id, Int32(truncatingIfNeeded: author), Int32(truncatingIfNeeded: author >> 32)].map(Wire.int).reduce(Wire.updateShortMessage, +)
-        let update = Serialization().parseMessage([pts, 1, now].map(Wire.int).reduce(head + Wire.string(text), +))!
+        receive([pts, 1, now].map(Wire.int).reduce(head + Wire.string(text), +))
+    }
+
+    func delete(_ ids: [Int32]) {
+        let count = Int32(ids.count), pts = lastPts.modify { $0 + count }, head = Wire.updateShort + Wire.updateDeleteMessages + Wire.vector
+        receive(([count] + ids + [pts, count, Int32(Date().timeIntervalSince1970)]).map(Wire.int).reduce(head, +))
+    }
+
+    private func receive(_ data: Data) {
+        let update = Serialization().parseMessage(data)!
         sinks.with { $0 }.forEach { $0.networkSessionDidReceive(message: update) }
     }
 }

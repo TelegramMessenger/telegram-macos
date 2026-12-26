@@ -7,6 +7,13 @@
     "code": {"state": {"stage": "code", "sentEmail": "fixture@example.test", "codeLength": 6}},
     "codeError": {"theme": "dark", "state": {"stage": "code", "sentEmail": "fixture@example.test", "codeLength": 6, "error": "Invalid code, please try again."}},
     "sending": {"state": {"email": "fixture@example.test", "nextAttempt": 1, "activeSend": 1}},
-    "verifying": {"theme": "dark", "state": {"stage": "code", "sentEmail": "fixture@example.test", "codeLength": 6, "nextAttempt": 1, "activeVerify": 1}}
+    "verifying": {"theme": "dark", "state": {"stage": "code", "sentEmail": "fixture@example.test", "codeLength": 6, "nextAttempt": 1, "activeVerify": 1}},
+    "sendTooOften": {"state": {"email": "fixture@example.test"}, "libraries": {"account.sendLoginEmailCode": {"error": "limitExceeded"}}},
+    "sendNotAllowed": {"state": {"email": "fixture@example.test"}, "libraries": {"account.sendLoginEmailCode": {"error": "emailNotAllowed"}}},
+    "sendOffline": {"state": {"email": "fixture@example.test"}, "libraries": {"account.sendLoginEmailCode": {"error": "timeout"}}},
+    "wrongCode": {"state": {"stage": "code", "sentEmail": "fixture@example.test", "codeLength": 6}, "libraries": {"account.verifyLoginEmail": {"error": "invalidCode"}}},
+    "oldCode": {"state": {"stage": "code", "sentEmail": "fixture@example.test", "codeLength": 6}, "libraries": {"account.verifyLoginEmail": {"error": "codeExpired"}}},
+    "tooManyCodes": {"state": {"stage": "code", "sentEmail": "fixture@example.test", "codeLength": 6}, "libraries": {"account.verifyLoginEmail": {"error": "limitExceeded"}}},
+    "failedCode": {"state": {"stage": "code", "sentEmail": "fixture@example.test", "codeLength": 6}, "libraries": {"account.verifyLoginEmail": {"error": "generic"}}}
   }
 }

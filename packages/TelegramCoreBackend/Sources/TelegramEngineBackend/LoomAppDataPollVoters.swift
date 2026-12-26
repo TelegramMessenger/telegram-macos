@@ -84,7 +84,7 @@ package final class PollVoterPages {
                 peers.append(raw)
                 let peer = EnginePeer(raw)
                 return ["id": .peerKey(peer.id), "name": .string(title(raw)), "date": .int(Int(voter.date)), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
-                        "verified": .bool(peer.isVerified), "premium": .bool(peer.isPremium), "emojiStatus": .bool(peer.emojiStatus != nil), "leftVerified": .bool(peer.verificationIconFileId != nil)]
+                        "verified": .bool(peer.isVerified), "premium": .bool(peer.isPremium), "emojiStatus": .bool(peer.emojiStatus != nil), "verificationIcon": .bool(peer.verificationIconFileId != nil)]
             }
             records[vote.opaqueIdentifier.base64EncodedString()] = ["count": page.count.map(Value.int) ?? .null, "loaded": .bool(page.isLoaded), "loading": .bool(page.isLoading), "canLoadMore": .bool(page.canLoadMore), "voters": .list(voters)]
         }

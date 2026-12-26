@@ -38,6 +38,7 @@ let deps: [(String, String)] = [
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramTheme", "../TelegramTheme"),
+    ("HTMLBubbles", "../HTMLBubbles"),
     ("InputDataUI", "../InputDataUI"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("LocalAgent", "../../tools/agent-harness/Packages/LocalAgent"),

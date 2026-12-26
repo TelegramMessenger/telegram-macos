@@ -6,6 +6,7 @@ import NetworkPrimitives
 import PlatformServices
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import ThemeSettings
 
@@ -40,6 +41,7 @@ public protocol LoomBackendContext: AnyObject {
     var starsContext: StarsContext { get }; var tonContext: StarsContext { get }; var starsSubscriptionsContext: StarsSubscriptionsContext { get }
     var giftAuctionsManager: GiftAuctionsManager { get }; var activeSessionsContext: ActiveSessionsContext { get }
     var blockedPeersContext: BlockedPeersContext { get }; var webSessions: WebSessionsContext { get }
+    func coversMedia(of message: Message) -> Bool
 }
 package protocol LoomBackendFeatures: AnyObject {
     func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)?
@@ -875,8 +877,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                         "isScam": .bool(EnginePeer(peer).isScam), "isFake": .bool(EnginePeer(peer).isFake),
                         "hasEmojiStatus": .bool(peer.emojiStatus != nil), "hasVerificationIcon": .bool(peer.verificationIconFileId != nil)]
             }
-            func result(_ peers: [Value], _ native: Any, recent: [Value] = [], me: Value = .null, blocked: Bool = false) -> LoomAppDataUpdate {
-                LoomAppDataUpdate(["ready": true, "accountsLimit": .int(normalAccountsLimit), "premiumBlocked": .bool(blocked),
+            func result(_ peers: [Value], _ native: Any, recent: [Value] = [], me: Value = .null, blocked: Bool = false, complete: Bool = true) -> LoomAppDataUpdate {
+                LoomAppDataUpdate(["ready": true, "query": .string(query), "complete": .bool(complete), "accountsLimit": .int(normalAccountsLimit), "premiumBlocked": .bool(blocked),
                                    "recent": .list(recent), "peers": .list(peers), "me": me], native: native)
             }
             if Value.bool(inputAccounts) == true {
@@ -911,16 +913,16 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 }
             }
             let local = engine.contacts.searchTypedPeers(query)
-            let remote = Signal<[EnginePeer], NoError>.single([]) |> then(engine.contacts.searchRemotePeers(query: query.lowercased()) |> map { ($0 + $1).map(\.peer) })
+            let remote = Signal<([EnginePeer], Bool), NoError>.single(([], false)) |> then(engine.contacts.searchRemotePeers(query: query.lowercased()) |> map { (($0 + $1).map(\.peer), true) })
             let me = engine.data.get(EngineItem.Peer.Peer(id: accountPeerId))
             var username = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             if username.hasPrefix("@") { username.removeFirst() }
             return combineLatest(local, remote, me, hooks.visibility) |> map { matches, remote, me, visibility in
                 let local = matches.compactMap { $0.chatMainPeer?._asPeer() }.filter { !($0 is TelegramSecretChat) }
-                let global = remote.map { $0._asPeer() }, shown = (local + global).filter { visibility.allowsActivity(from: $0.id) }
+                let global = remote.0.map { $0._asPeer() }, shown = (local + global).filter { visibility.allowsActivity(from: $0.id) }
                 let strangers = global.filter { !visibility.isPrivate && visibility.hiddenPeerIds.contains($0.id) && username.count >= 4 && EnginePeer($0).addressName?.lowercased().hasPrefix(username) == true }
                 let peers = shown + strangers
-                return result(peers.map { item($0) }, peers + [me?._asPeer()].compactMap { $0 }, me: me.map { item($0._asPeer()) } ?? .null)
+                return result(peers.map { item($0) }, peers + [me?._asPeer()].compactMap { $0 }, me: me.map { item($0._asPeer()) } ?? .null, complete: remote.1)
             }
         case .topics(let spec):
             guard let data = hooks.discovery, let peer = spec["peer"], let generation = spec["generation"] else { return nil }
@@ -3169,18 +3171,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .creator: ("owner", nil, nil)
         case let .member(_, date, adminInfo, _, _, _): (adminInfo != nil ? "admin" : "member", adminInfo?.promotedBy, date)
         }
-        let presence: Value
-        if let raw = participant.presences[participant.peer.id] as? TelegramUserPresence {
-            switch raw.status {
-            case .none: presence = ["status": "none"]
-            case let .present(until): presence = ["status": "present", "timestamp": .int(Int(until))]
-            case .recently: presence = ["status": "recently", "lastActivity": .int(Int(raw.lastActivity))]
-            case .lastWeek: presence = ["status": "lastWeek"]
-            case .lastMonth: presence = ["status": "lastMonth"]
-            }
-        } else {
-            presence = .null
-        }
+        let presence = UserPresenceFacts.record(participant.presences[participant.peer.id] as? TelegramUserPresence)
         return .record([
             "id": .peerKey(participant.peer.id),
             "title": .string(LoomTelegramReadHooks.current.peerDisplayTitle(participant.peer._asPeer())),

@@ -4,8 +4,7 @@ import TelegramCore
 
 public final class OpenAccounts {
     public typealias State = (primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?)
-    public typealias Phone = (String, AccountRecordId, Bool)
-    public typealias SignInRequest = (account: UnauthorizedAccount, phones: (Phone?, [Phone]))
+    public typealias SignInRequest = (account: UnauthorizedAccount, otherAccounts: [(String?, AccountRecordId, Bool)])
 
     public struct Host {
         let open: (AccountEntry) -> Signal<AccountResult, NoError>, openSignIn: (AccountEntry) -> Signal<AccountResult, NoError>
@@ -31,16 +30,12 @@ public final class OpenAccounts {
     public var signIns: Signal<SignInRequest?, NoError> {
         states |> distinctUntilChanged(isEqual: { $0.currentAuth === $1.currentAuth }) |> mapToSignal { state -> Signal<SignInRequest?, NoError> in
             guard let account = state.currentAuth else { return .single(nil) }
-            let phones = state.accounts.map { _, account, _ in
-                account.postbox.transaction { transaction -> Phone? in
-                    guard let phone = (transaction.getPeer(account.peerId) as? TelegramUser)?.phone else { return nil }
-                    return (phone, account.id, account.testingEnvironment)
+            let others = state.accounts.map { id, opened, _ in
+                opened.postbox.transaction { transaction in
+                    ((transaction.getPeer(opened.peerId) as? TelegramUser)?.phone, id, opened.testingEnvironment)
                 }
             }
-            return combineLatest(phones) |> map { entries in
-                let numbers = entries.compactMap { $0 }
-                return (account, (numbers.first { $0.1 == state.primary?.id }, numbers))
-            }
+            return combineLatest(others) |> map { (account, $0) }
         } |> deliverOnMainQueue
     }
 

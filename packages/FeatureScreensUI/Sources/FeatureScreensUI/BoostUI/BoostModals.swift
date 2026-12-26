@@ -10,6 +10,7 @@ import Colors; import FoundationUtils
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
@@ -48,15 +49,7 @@ final class BoostsOverview: LoomBoundLibrary {
 }
 
 public enum BoostLoomScreens {
-    public static func giveawayHost(_ context: any AccountContextProtocol) -> (
-        initData: (LoomCall) -> (peerId: PeerId, prepaid: PrepaidGiveaway?, isGroup: Bool)?,
-        storeProducts: () -> Signal<[(id: String, currency: String, amount: Int64, multiplied: (Int) -> String)], NoError>,
-        pickRecipients: (PeerId, Set<PeerId>, Bool, LoomCall, @escaping ([PeerId]) -> Void) -> Disposable,
-        pickChannel: (Bool, [PeerId], LoomCall, @escaping ([PeerId]) -> Void) -> Disposable,
-        presentCheckout: (BotPaymentInvoiceSource, TelegramMediaInvoice, LoomCall, @escaping (Bool) -> Void) -> Bool,
-        buyInApp: (String, Int32, AppStoreTransactionPurpose, Signal<Bool, NoError>, LoomCall, @escaping (String) -> Void) -> Disposable,
-        celebrate: (LoomCall) -> Void
-    ) {
+    public static func giveawayHost(_ context: any AccountContextProtocol) -> LoomAppDataAccountHooks.GiveawayHost {
         (
             initData: { $0.host(GiveawayPage.self).map { ($0.peerId, $0.prepaid, $0.isGroup) } },
             storeProducts: {

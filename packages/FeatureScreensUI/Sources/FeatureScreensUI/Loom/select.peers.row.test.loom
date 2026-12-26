@@ -1,0 +1,3 @@
+test "A chosen person with only a number shows the number" {
+    expect(pickerTokens(initialSelected([], [["id": "7", "kind": "user", "firstName": "", "lastName": "", "title": "", "phone": "+1555", "deleted": true]]))[0].title == "+1555")
+}

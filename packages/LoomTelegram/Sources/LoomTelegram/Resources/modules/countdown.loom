@@ -1,0 +1,45 @@
+import "telegram:timer"
+
+func twoDigits(n) = padStart(str(n), 2, "0")
+
+func hms(seconds) {
+    let left = max(0, floor(seconds))
+    return twoDigits(floor(left / 3600)) + ":" + twoDigits(floor(left / 60) % 60) + ":" + twoDigits(left % 60)
+}
+
+func expiry(seconds) {
+    let weeks = seconds >= 604800
+    return seconds <= 86400 ? hms(seconds) : l10nPlural(weeks ? "Timer.Weeks" : "Timer.Days", ceil(seconds / (weeks ? 604800 : 86400)))
+}
+
+func short(seconds) {
+    let left = min(seconds, 2147483647)
+    let days = floor(left / 86400)
+    let hours = floor((left % 86400) / 3600)
+    let minutes = floor((left % 3600) / 60)
+    let minuteText = "\(minutes)" + l10n("Format.TimeoutShort.minute")
+    let hourText = "\(hours)" + l10n("Format.TimeoutShort.hour") + " "
+    let dayText = days > 0 ? "\(days)" + l10n("Format.TimeoutShort.day") + " " : ""
+    return left > 0 ? dayText + (days > 0 || hours > 0 ? hourText : "") + minuteText : ""
+}
+
+func units(seconds) {
+    let left = max(0, seconds)
+    let days = floor(left / 86400)
+    let hours = floor((left % 86400) / 3600)
+    let rest = floor((left % 3600) / 60)
+    let minutes = days == 0 && hours == 0 && rest == 0 && left > 0 ? 1 : rest
+    return (days > 0 ? [l10nPlural("Timer.Days", days)] : []) + (hours > 0 || days > 0 ? [l10nPlural("Timer.Hours", hours)] : []) + [l10nPlural("Timer.Minutes", minutes)]
+}
+
+func setting(seconds) {
+    let weeks = floor(seconds / 604800)
+    return seconds < 604800 ? timerPeriod(seconds)
+        : weeks < 4 ? l10nPlural("Timer.Weeks", weeks)
+        : seconds < 31104000 ? l10nPlural("Timer.Months", floor(weeks / 4))
+        : l10nPlural("Timer.Years", max(1, floor(seconds / 31536000)))
+}
+
+func wholeMinutes(seconds) = floor(seconds / 60)
+
+func secondsOfMinute(seconds) = twoDigits(seconds % 60)

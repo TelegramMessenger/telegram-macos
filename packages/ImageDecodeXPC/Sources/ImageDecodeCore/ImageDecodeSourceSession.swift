@@ -28,6 +28,14 @@ public protocol ImageDecodeSessionSource: AnyObject {
     func shape(isWebP: Bool, inputBytes: Int) -> ImageDecodeSessionShape?
 }
 
+public extension ImageDecodeSessionSource {
+    func withTimedLock<T>(timeout: TimeInterval = 0.25, _ body: () throws -> T) throws -> T {
+        guard lock.try() || lock.lock(before: Date(timeIntervalSinceNow: timeout)) else { throw ImageDecodeWorkingSet.Failure.busy }
+        defer { lock.unlock() }
+        return try body()
+    }
+}
+
 public final class ImageDecodeSessionPool {
     fileprivate final class Entry {
         weak var session: ImageDecodeEvictableSession?
@@ -195,6 +203,14 @@ public final class ImageDecodeSourceSession<Source: ImageDecodeSessionSource, Op
         cached = made
         touch(made)
         return .ready(made)
+    }
+
+    public func requireSource(data: Data, options: Options) throws -> Source? {
+        switch source(data: data, options: options) {
+        case let .ready(value): return value
+        case .busy: throw ImageDecodeWorkingSet.Failure.busy
+        case .invalid: return nil
+        }
     }
 }
 

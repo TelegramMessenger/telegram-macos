@@ -113,7 +113,7 @@ final class LoomPasskeyButtonTests: XCTestCase {
         #endif
         let hooks = LoomAppDataAuthHooks(apiId: 1, apiHash: "", appName: "Telegram", languageCode: .single("en"), currentLanguage: { "en" }, formatPhone: { $0 }, openProxy: { _, _ in }, pickPhoto: { _, _ in },
                                          removePhoto: {}, presentationAnchor: anchorWindow, bindSecret: { _, _, _, _ in nil }, countries: { _ in .list([]) })
-        backend = LoomAppDataAuthBackend(account: account, accountManager: manager, activeAccounts: .single((nil, [])), otherAccountPhoneNumbers: (nil, []), switchToAccount: { _ in }, hooks: hooks)
+        backend = LoomAppDataAuthBackend(account: account, accountManager: manager, activeAccounts: .single((nil, [])), otherAccounts: [], switchToAccount: { _ in }, hooks: hooks)
         for step in ["qr", "phone"] {
             stops.append(backend.startScoped(try XCTUnwrap(LoomReadRequest(.authStep, [.string(step)])), LoomCall { _, _ in }) { [unowned self] in
                 if case let .record(fields) = $0 { steps[step] = fields }
@@ -167,8 +167,16 @@ final class LoomPasskeyButtonTests: XCTestCase {
         try XCTUnwrap(isDone() ? true : nil, "nothing happened", line: line)
     }
 
-    private func perform(_ action: LoomAppDataAction) throws {
-        backend.perform(try XCTUnwrap(LoomActionRequest(action, [])), LoomCall { _, _ in })
+    private func perform(_ action: LoomAppDataAction, _ arguments: [Value] = []) throws {
+        backend.perform(try XCTUnwrap(LoomActionRequest(action, arguments)), LoomCall { _, _ in })
+    }
+
+    func testTheErrorOfARefusedNumberGoesWithTheNextEdit() throws {
+        try perform(.authCancelQr)
+        backend.receiveSendCodeError(.invalidPhoneNumber, phoneNumber: "+12025550123")
+        try wait { self.steps["phone"]?["error"] == "invalidPhoneNumber" }
+        try perform(.authClearError, [.string("phone")])
+        try wait { self.steps["phone"]?["error"] == "" }
     }
 
     func testAnUnreachableServerIsAQuestionAndNotAnError() throws {

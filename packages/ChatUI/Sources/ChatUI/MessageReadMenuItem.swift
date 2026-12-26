@@ -453,7 +453,7 @@ public final class ChatPeerMenuItem: LoomMenuHostLiveItem {
         avatars.update(members)
         facts.forward?.topics = items.compactMap { item in
             guard let data = item.threadData else { return nil }
-            let allowed = peer.canSendMessage(true, media: message?.media.first, threadData: data)
+            let allowed = message.map { peer.accepts($0, isThreadMode: true, threadData: data) } ?? peer.canSendMessage(true, threadData: data)
             let thread: Int64? = if case let .forum(id) = item.id { id } else { nil }
             return .init(id: thread, name: data.info.title, icon: ChatTopicImages.name(data.info, general: thread == 1), allowed: allowed, general: thread == 1, hidden: data.isHidden,
                          peer: threadPeer(item).map { .init(id: $0.id.toInt64(), name: $0.displayTitle) })

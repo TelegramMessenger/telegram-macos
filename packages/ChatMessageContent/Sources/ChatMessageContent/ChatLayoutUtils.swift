@@ -54,7 +54,7 @@ public enum ChatLayoutUtils {
                 return dimensions("sticker", size, emoji: file.fileName == "telegram-animoji.tgs")
             }
             if round { return dimensions("round") }
-            if video || (file.isAnimated && !isGifMimeType(file.mimeType)) {
+            if video || (file.isAnimated && !file.hasGifMimeType) {
                 return dimensions("video", size, video: video)
             }
             return dimensions("file", preview: size.height > 0 || !file.previewRepresentations.isEmpty)
@@ -90,18 +90,6 @@ public enum ChatLayoutUtils {
         return .unsupported
     }
 
-    @inline(__always)
-    private static func isGifMimeType(_ mimeType: String) -> Bool {
-        let bytes = mimeType.utf8
-        guard bytes.count >= 3 else {
-            return false
-        }
-        let i2 = bytes.index(before: bytes.endIndex)
-        let i1 = bytes.index(before: i2)
-        let i0 = bytes.index(before: i1)
-        return (bytes[i0] | 0x20) == 0x67 && (bytes[i1] | 0x20) == 0x69 && (bytes[i2] | 0x20) == 0x66
-    }
-
     private static func fileContentKind(for file: TelegramMediaFile) -> ChatMediaContentKind {
         if file.probablySticker {
             return .sticker
@@ -109,7 +97,7 @@ public enum ChatLayoutUtils {
             return .instantVideo
         } else if file.isVideo && !file.isAnimated {
             return .interactive
-        } else if file.isAnimated && !isGifMimeType(file.mimeType) {
+        } else if file.isAnimated && !file.hasGifMimeType {
             return .interactive
         } else if file.isVoice {
             return .voice

@@ -32,10 +32,9 @@ public enum MediaDecodeAudioBatch {
         var result = Data(capacity: totalBytes)
         var header = [UInt8](repeating: 0, count: headerSize)
         for record in records {
-            MediaDecodeWire.writeLittleEndian(record.ptsValue, to: &header, at: 0)
-            MediaDecodeWire.writeLittleEndian(Int64(record.ptsTimescale), to: &header, at: 8)
-            MediaDecodeWire.writeLittleEndian(Int64(record.sampleCount), to: &header, at: 16)
-            MediaDecodeWire.writeLittleEndian(Int64(record.data.count), to: &header, at: 24)
+            for (index, word) in [record.ptsValue, Int64(record.ptsTimescale), Int64(record.sampleCount), Int64(record.data.count)].enumerated() {
+                MediaDecodeWire.writeLittleEndian(word, to: &header, at: index * 8)
+            }
             result.append(contentsOf: header)
             result.append(record.data)
         }
@@ -80,10 +79,11 @@ final class MediaDecodeAudioReadBuffer<Frame, Position> {
     private var enabled = false
     private var closed = false
     private var ended = false
-    var isAtEnd: Bool { lock.lock(); defer { lock.unlock() }; return enabled && !closed && ended && frames.isEmpty }
-    func markEnded() { lock.lock(); ended = true; lock.unlock() }
     private var position: Position
     private let endTime: (Frame) -> Position
+
+    var isAtEnd: Bool { lock.withLock { enabled && !closed && ended && frames.isEmpty } }
+    func markEnded() { lock.withLock { ended = true } }
 
     init(position: Position, endTime: @escaping (Frame) -> Position) {
         self.position = position
@@ -91,33 +91,30 @@ final class MediaDecodeAudioReadBuffer<Frame, Position> {
     }
 
     var resumeTime: Position {
-        get { lock.lock(); defer { lock.unlock() }; return position }
-        set { lock.lock(); position = newValue; lock.unlock() }
+        get { lock.withLock { position } }
+        set { lock.withLock { position = newValue } }
     }
 
     func append(_ frames: [Frame]) {
-        lock.lock(); defer { lock.unlock() }
-        guard !closed, offset == self.frames.count, frames.count <= MediaDecodeAudioBatch.maximumCount else { return }
-        self.frames = frames
-        offset = 0
-        enabled = false
+        lock.withLock {
+            guard !closed, offset == self.frames.count, frames.count <= MediaDecodeAudioBatch.maximumCount else { return }
+            self.frames = frames
+            offset = 0
+            enabled = false
+        }
     }
 
-    func enableCachedReads() {
-        lock.lock(); enabled = !closed; lock.unlock()
-    }
+    func enableCachedReads() { lock.withLock { enabled = !closed } }
 
     func takeCached() -> Frame? {
-        lock.lock(); defer { lock.unlock() }
-        guard enabled, !closed, let frame = takeLocked() else { return nil }
-        position = endTime(frame)
-        return frame
+        lock.withLock {
+            guard enabled, !closed, let frame = takeLocked() else { return nil }
+            position = endTime(frame)
+            return frame
+        }
     }
 
-    func take() -> Frame? {
-        lock.lock(); defer { lock.unlock() }
-        return takeLocked()
-    }
+    func take() -> Frame? { lock.withLock { takeLocked() } }
 
     private func takeLocked() -> Frame? {
         guard offset < frames.count else { return nil }
@@ -127,13 +124,13 @@ final class MediaDecodeAudioReadBuffer<Frame, Position> {
         return frame
     }
 
-    func reset() {
-        lock.lock(); defer { lock.unlock() }
-        frames.removeAll(keepingCapacity: true); offset = 0; enabled = false; ended = false
+    private func clear(closing: Bool) {
+        lock.withLock {
+            frames.removeAll(keepingCapacity: true); offset = 0; enabled = false; ended = false
+            if closing { closed = true }
+        }
     }
 
-    func close() {
-        lock.lock(); defer { lock.unlock() }
-        frames.removeAll(keepingCapacity: true); offset = 0; enabled = false; ended = false; closed = true
-    }
+    func reset() { clear(closing: false) }
+    func close() { clear(closing: true) }
 }

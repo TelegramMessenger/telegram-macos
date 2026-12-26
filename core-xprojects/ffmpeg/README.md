@@ -21,7 +21,7 @@ swift test --manifest-cache none --package-path packages/MediaDecodeXPC -Xcxx -D
 
 On ARM64 the folder is `build/arm64`. `--msvc-version` chooses an older Visual Studio toolset there, as for [the call library](../calls/README.md#windows).
 
-The folder must not exist. The logs and the sources are in its `build`, which you can delete.
+The logs and the sources are in the `build` of the folder, which you can delete. [When it is built again](../calls/README.md#built-once).
 
 On Windows the graphics card decodes H.264, HEVC and AV1 from 1280 × 720 on through Direct3D 11. Without a card that can do it, or when it fails, the processor goes on.
 

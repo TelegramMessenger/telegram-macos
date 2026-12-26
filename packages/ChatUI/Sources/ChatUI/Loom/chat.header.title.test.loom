@@ -15,6 +15,16 @@ test "missing-peer anchor stays 32 points during layout changes and avoids topic
     expect(!element("avatar").exists)
 }
 
+test "the place of the animated topic icon is there only while a topic shows one" {
+    expect(!element("topic-0").exists)
+    set(panel: mergeRecord(state("panel"), ["topic": true, "topicIcon": ["on": true, "image": "", "emoji": "", "fades": 0]]))
+    expect(!element("topic-0").exists)
+    set(panel: mergeRecord(state("panel"), ["topicIcon": ["on": false, "image": "", "emoji": "5", "fades": 0]]))
+    expect(element("topic-0").frame.width == 30)
+    set(panel: mergeRecord(state("panel"), ["topic": false]))
+    expect(!element("topic-0").exists)
+}
+
 test "one dot reserves three dots and one companion keeps its position" {
     set(panel: mergeRecord(state("panel"), ["title": "online", "titleX": 85, "baseX": 85, "titleY": 5,
         "status": "online", "statusColor": "#808080FF", "statusShown": true, "statusY": 22,
@@ -164,4 +174,3 @@ test "a live story, a forum and fifty stories have a whole ring" {
     expect(storyRingModel(49, 2, 120, nil, false, false, false, nil, 2, 1, 1, false, nil).pair)
     expect(!storyRingModel(50, 2, 120, nil, false, false, false, nil, 2, 1, 1, false, nil).pair)
 }
-

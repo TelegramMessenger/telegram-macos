@@ -90,6 +90,33 @@ package struct SearchScope: Equatable {
     }
 }
 
+package enum SearchPage: String {
+    case results = "active"
+    case recent
+    case bots = "directoryBots"
+    case channels = "directoryChannels"
+    case posts = "globalPosts"
+    case topics = "forumTopicsByIcon"
+    case target = "emptyTarget"
+    case nothing = "empty"
+
+    package init(_ scope: SearchScope, target: SearchControllerTarget, options: AppSearchOptions, forumIcon: Int64? = nil) {
+        let tags = scope.tags ?? SearchTags(messageTags: nil, peerTag: nil)
+        switch (tags.listType, target) {
+        case (_, .forum) where forumIcon != nil: self = .topics
+        case (.globalPosts, _): self = .posts
+        case _ where !scope.query.isEmpty || !tags.isEmpty: self = .results
+        case (.channels, _): self = .channels
+        case (.bots, _): self = .bots
+        case (nil, .common(.root)) where options.contains(.chats): self = .recent
+        case (nil, .forum), (nil, .community): self = .target
+        case (nil, _): self = .nothing
+        }
+    }
+
+    package func keepsRows(of shown: SearchPage?) -> Bool { self == .results && shown == .results }
+}
+
 package struct ApprovedGlobalPostQueryState: Equatable {
     package var query: String
     package var price: StarsAmount?

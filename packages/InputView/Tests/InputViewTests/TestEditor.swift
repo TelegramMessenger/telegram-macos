@@ -32,6 +32,8 @@ extension PlatformTextEditor {
     func redo() { undoManager?.redo() }
 }
 
+func focus(_ input: ChatInputTextView, in window: AnyObject) { (window as? NSWindow)?.makeFirstResponder(input.editorResponder as? NSResponder) }
+
 func detachedEditor(_ size: NSSize = NSMakeSize(300, 80)) -> MacTextEditor {
     MacTextEditor(NSTextContainer(size: size), attributes: [:])
 }
@@ -143,6 +145,8 @@ func hosted(_ input: ChatInputTextView, size: CGSize = CGSize(width: 300, height
     window.root.addSubview(input.scrollView)
     return window
 }
+
+func focus(_ input: ChatInputTextView, in window: AnyObject) { (window as? PortableWindow)?.makeFirstResponder(input.editorResponder) }
 
 private final class PlainLines: PlatformTextLineRules {
     func adjustLine(_ rect: inout CGRect, at index: Int, in text: NSAttributedString) {}

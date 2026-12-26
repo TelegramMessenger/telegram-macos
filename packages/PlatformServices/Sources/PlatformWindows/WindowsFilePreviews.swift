@@ -15,14 +15,14 @@ public final class WindowsFilePreviews: PlatformFilePreviews {
 
     public init(bus: WindowsFilePreviewBus, workspace: PlatformWorkspace, deliver: @escaping Deliver = { DispatchQueue.main.async(execute: $0) }) {
         previews = DesktopFilePreviews(workspace: workspace, deliver: deliver, observe: bus.observePreviewer,
-            dismiss: { bus.hidePreview(); return true }, location: Self.localFilePath,
+            dismiss: { bus.hidePreview(); return true }, location: Self.location,
             present: { bus.showPreview(path: $0, title: WindowsText.sanitize($1), reply: $2) })
     }
 
     public func show(_ preview: @escaping () -> PlatformFilePreview?) { previews.show(preview) }
     public func hide() { previews.hide() }
 
-    static func localFilePath(for url: URL) -> String? {
+    static func location(of url: URL) -> DesktopFilePreviews.Location? {
         guard !url.hasDirectoryPath,
               !url.absoluteString.contains("%00"),
               let raw = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -32,8 +32,8 @@ public final class WindowsFilePreviews: PlatformFilePreviews {
               }),
               let path = WindowsFilePath.windowsPath(from: url),
               path.utf8.count > 3,
-              !path.utf8.contains(127),
-              WindowsFilePath.isLocalItem(path) else { return nil }
-        return path
+              !path.utf8.contains(127) else { return nil }
+        if WindowsFilePath.isShareItem(path) { return .folder }
+        return WindowsFilePath.isLocalItem(path) ? .previewer(path) : nil
     }
 }

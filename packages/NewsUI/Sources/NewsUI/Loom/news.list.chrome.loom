@@ -1,6 +1,8 @@
 import "./news.refresh.config.loom"
 import newsList
 import "./news.list.skeleton.loom"
+import "./news.motion.loom"
+import "./news.post.loom"
 
 func newsEdgeOpacity(e) = e.distance / e.extent
 func newsEdgeAnimated(e) = e.canAnimate && abs(newsEdgeOpacity(e) - e.previous / e.extent) > 0.5
@@ -103,7 +105,7 @@ component NewsJumpSkeleton(tab, j, top) {
             NewsSkeleton(s: j.skeleton).id("news_jump_skeleton\(tab)")
         }.fillWidth().fillHeight().margin(top: top)
             .offset(y: j.active ? 0 : -newsJumpDistance(j))
-            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: j.active ? 0.5 : 0)
+            .animation(newsJumpAnimation(j.active))
             .hitThrough()
     }
 }
@@ -119,7 +121,7 @@ component NewsSkeletonFade(tab, f, offset) {
 
 component NewsListChrome(tab, chrome, edge, refresh, pill, hidden, gone, fade, pinch, pinchAnimation, anchorY) {
     ZStack(alignment: .topLeading) {
-        ZStack(alignment: .topLeading) {
+        NewsPinchLayer(pinch: pinch, pinchAnimation: pinchAnimation, anchorY: anchorY, pinchId: "news_chrome_pinch\(tab)") {
             NewsJumpSkeleton(tab: tab, j: chrome.jump, top: chrome.top)
             for f in chrome.fades key f.id {
                 NewsSkeletonFade(tab: tab, f: f, offset: chrome.offset)
@@ -127,6 +129,6 @@ component NewsListChrome(tab, chrome, edge, refresh, pill, hidden, gone, fade, p
             NewsEdge(tab: tab, top: chrome.top, blur: chrome.blur, e: edge)
             NewsPill(tab: tab, p: pill, top: chrome.top)
             NewsRefreshDrop(tab: tab, r: refresh, top: chrome.top)
-        }.fillWidth().fillHeight().scale(pinch).anchor(x: 0.5, y: anchorY).animation(duration: pinchAnimation, curve: "easeOut").id("news_chrome_pinch\(tab)")
+        }
     }.fillWidth().fillHeight().opacity(hidden ? 0 : 1).animation(fade).hidden(gone).aboveNatives().id("news_chrome\(tab)")
 }

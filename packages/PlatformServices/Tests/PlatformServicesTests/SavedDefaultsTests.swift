@@ -148,9 +148,205 @@ extension SavedDefaultsTests {
         settings.save()
         settings.save()
         try Data(contentsOf: copy.file).prefix(60).write(to: copy.file)
-        UserDefaults.standard.synchronize()
+        if copy.usesFoundation { UserDefaults.standard.synchronize() } else { UserDefaults.standard.removeObject(forKey: key) }
         XCTAssertNil(UserDefaults.standard.string(forKey: key))
         XCTAssertEqual(try XCTUnwrap(SavedDefaults(suiteName: nil)).string(forKey: key), "kept")
+    }
+
+    private func withoutFileOfFoundation(_ names: [String], _ body: (_ copy: SettingsCopy, _ start: () throws -> SavedDefaults) throws -> Void) throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func forget() { names.forEach { UserDefaults.standard.removeObject(forKey: key + $0) } }
+        defer { forget() }
+        let copy = SettingsCopy(of: folder.appendingPathComponent("telegram.plist"))
+        XCTAssertTrue(copy.save { true })
+        try body(copy) {
+            forget()
+            return try XCTUnwrap(SavedDefaults(suiteName: nil, copy: copy))
+        }
+    }
+
+    func testEverySettingIsKeptWhenFoundationCannotWriteItsFile() throws {
+        let values: [String: Any] = [".flag": true, ".number": 7, ".size": 1.5, ".text": "text", ".data": Data([1]), ".list": ["a", "b"], ".table": ["a": 1]]
+        try withoutFileOfFoundation(Array(values.keys)) { _, start in
+            let first = try start()
+            for (name, value) in values { UserDefaults.standard.set(value, forKey: key + name) }
+            first.save()
+            for _ in 0 ..< 2 {
+                let next = try start()
+                XCTAssertTrue(next.bool(forKey: key + ".flag"))
+                XCTAssertEqual(next.integer(forKey: key + ".number"), 7)
+                XCTAssertEqual(next.double(forKey: key + ".size"), 1.5)
+                XCTAssertEqual(next.string(forKey: key + ".text"), "text")
+                XCTAssertEqual(next.data(forKey: key + ".data"), Data([1]))
+                XCTAssertEqual(next.stringArray(forKey: key + ".list"), ["a", "b"])
+                XCTAssertEqual(UserDefaults.standard.dictionary(forKey: key + ".table") as? [String: Int], ["a": 1])
+                next.save()
+            }
+        }
+    }
+
+    func testAChangedAndARemovedSettingStayThatWayWithoutTheFileOfFoundation() throws {
+        try withoutFileOfFoundation(["", ".removed"]) { copy, start in
+            let settings = try start()
+            for name in ["", ".removed"] { UserDefaults.standard.set("old", forKey: key + name) }
+            settings.save()
+            UserDefaults.standard.set("new", forKey: key)
+            UserDefaults.standard.removeObject(forKey: key + ".removed")
+            settings.save()
+            XCTAssertNil(try copy.values()[key + ".removed"])
+            let next = try start()
+            XCTAssertEqual(next.string(forKey: key), "new")
+            XCTAssertNil(next.string(forKey: key + ".removed"))
+        }
+    }
+
+    func testAValueThatFoundationKnowsIsNewerThanTheFile() throws {
+        try withoutFileOfFoundation(["", ".second"]) { copy, _ in
+            XCTAssertTrue(copy.write([key: "file", key + ".second": "file"]))
+            UserDefaults.standard.set("known", forKey: key)
+            let settings = try XCTUnwrap(SavedDefaults(suiteName: nil, copy: copy))
+            XCTAssertEqual(["", ".second"].map { settings.string(forKey: key + $0) }, ["known", "file"])
+            settings.save()
+            XCTAssertEqual(try copy.values()[key] as? String, "known")
+        }
+    }
+
+    func testASaveKeepsAnotherWritersChangesAndDeletions() throws {
+        try withoutFileOfFoundation(["", ".gone", ".new", ".mine"]) { copy, start in
+            XCTAssertTrue(copy.write([key: "old", key + ".gone": 1]))
+            let settings = try start()
+            XCTAssertTrue(copy.write([key: "updated", key + ".new": 2]))
+            UserDefaults.standard.set(3, forKey: key + ".mine")
+            settings.save()
+            settings.save()
+            let next = try start()
+            XCTAssertEqual(next.string(forKey: key), "updated")
+            XCTAssertNil(next.object(forKey: key + ".gone"))
+            XCTAssertEqual(next.integer(forKey: key + ".new"), 2)
+            XCTAssertEqual(next.integer(forKey: key + ".mine"), 3)
+        }
+    }
+
+    func testAnExistingDomainMovesOnceAndNeverIncludesOtherSuites() throws {
+        let name = key + ".suite", suite = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { UserDefaults.standard.removeSuite(named: name); suite.removePersistentDomain(forName: name) }
+        suite.set(7, forKey: key + ".outside")
+        UserDefaults.standard.addSuite(named: name)
+        try withoutFileOfFoundation([""]) { copy, start in
+            UserDefaults.standard.set(["one"], forKey: key)
+            let settings = try XCTUnwrap(SavedDefaults(suiteName: nil, copy: copy))
+            settings.save()
+            XCTAssertNil(try copy.values()[key + ".outside"])
+            XCTAssertEqual(try start().stringArray(forKey: key), ["one"])
+        }
+    }
+
+    func testARemovalBeforeMigrationWinsOverTheOlderProfile() throws {
+        try withoutFileOfFoundation(["", ".gone"]) { copy, start in
+            let old = copy.file.deletingLastPathComponent().appendingPathComponent("prior.plist")
+            XCTAssertTrue(copy.write([key: "before", key + ".gone": 1]))
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: copy.file.path)
+            try PropertyListSerialization.data(fromPropertyList: [key: "after"], format: .xml, options: 0).write(to: old)
+            UserDefaults.standard.set("after", forKey: key)
+            let moved = SettingsCopy(of: copy.file, foundationFile: old)
+            let settings = try XCTUnwrap(SavedDefaults(suiteName: nil, copy: moved))
+            XCTAssertNil(settings.object(forKey: key + ".gone"))
+            settings.save()
+            let next = try start()
+            XCTAssertEqual(next.string(forKey: key), "after")
+            XCTAssertNil(next.object(forKey: key + ".gone"))
+
+            UserDefaults.standard.removeObject(forKey: key)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: copy.file.path)
+            try Data().write(to: old)
+            XCTAssertFalse(moved.prefersLegacyFile(for: [:]))
+            try PropertyListSerialization.data(fromPropertyList: [String: Any](), format: .xml, options: 0).write(to: old)
+            XCTAssertTrue(moved.prefersLegacyFile(for: [:]))
+            let cleared = try XCTUnwrap(SavedDefaults(suiteName: nil, copy: moved))
+            XCTAssertNil(cleared.object(forKey: key))
+            cleared.save()
+            XCTAssertNil(try moved.values()[key])
+        }
+    }
+
+    func testAnOldFileCannotBringBackTheLastRemovedSetting() throws {
+        try withoutFileOfFoundation([""]) { copy, _ in
+            let old = copy.file.deletingLastPathComponent().appendingPathComponent("préférences.plist")
+            let moved = SettingsCopy(of: copy.file, foundationFile: old)
+            try PropertyListSerialization.data(fromPropertyList: [key: "old"], format: .xml, options: 0).write(to: old)
+            func start() throws -> SavedDefaults {
+                UserDefaults.standard.set("old", forKey: key)
+                return try XCTUnwrap(SavedDefaults(suiteName: nil, copy: moved))
+            }
+            let first = try start()
+            first.save()
+            XCTAssertEqual(try moved.values()[key] as? String, "old")
+            UserDefaults.standard.set("new", forKey: key)
+            first.save()
+            let next = try start()
+            XCTAssertEqual(next.string(forKey: key), "new")
+            UserDefaults.standard.removeObject(forKey: key)
+            next.save()
+            XCTAssertNil(try start().object(forKey: key))
+        }
+    }
+
+    func testSettingsThatCannotBeReadAtTheStartAreNotLost() throws {
+        try withoutFileOfFoundation(["", ".second", ".removed"]) { copy, start in
+            XCTAssertTrue(copy.write([key: "kept", key + ".removed": 1]))
+            let aside = copy.file.appendingPathExtension("aside")
+            try FileManager.default.moveItem(at: copy.file, to: aside)
+            try FileManager.default.createDirectory(at: copy.file, withIntermediateDirectories: false)
+            let settings = try start()
+            XCTAssertNil(settings.string(forKey: key))
+            settings.removeObject(forKey: key + ".removed")
+            UserDefaults.standard.set("new", forKey: key + ".second")
+            settings.save()
+            try FileManager.default.removeItem(at: copy.file)
+            try FileManager.default.moveItem(at: aside, to: copy.file)
+            settings.save()
+            XCTAssertNil(try copy.values()[key + ".removed"])
+            XCTAssertEqual(["", ".second"].map { settings.string(forKey: key + $0) }, ["kept", "new"])
+            XCTAssertEqual(["", ".second"].map { try? copy.values()[key + $0] as? String }, ["kept", "new"])
+        }
+    }
+
+    func testArgumentsAndRegisteredDefaultsNeverReachTheFileAndHideNoSavedValue() throws {
+        let standard = UserDefaults.standard, domain = UserDefaults.argumentDomain, names = ["", ".registered"]
+        let arguments = standard.volatileDomain(forName: domain)
+        defer {
+            standard.removeVolatileDomain(forName: domain)
+            standard.setVolatileDomain(arguments, forName: domain)
+        }
+        standard.setVolatileDomain([key: "argument"], forName: domain)
+        standard.register(defaults: [key + ".registered": "registered"])
+        try withoutFileOfFoundation(names) { copy, start in
+            try start().save()
+            XCTAssertTrue(try names.allSatisfy { try copy.values()[key + $0] == nil })
+            XCTAssertTrue(copy.write([key: "file", key + ".registered": "file"]))
+            let settings = try start()
+            settings.save()
+            XCTAssertEqual(names.map { try? copy.values()[key + $0] as? String }, ["file", "file"])
+            XCTAssertEqual(names.map { settings.string(forKey: key + $0) }, ["argument", "file"])
+        }
+    }
+
+    func testAFileOfFoundationWithTheSameValuesIsNotWrittenAgain() throws {
+        try withoutFileOfFoundation([]) { copy, _ in
+            let name = copy.file.deletingPathExtension().displayPath, time = Date(timeIntervalSince1970: 1_000_000)
+            let foundation = try XCTUnwrap(UserDefaults(suiteName: name))
+            foundation.set([Float(0.1), 1.5, true, 7, Date(timeIntervalSince1970: 5), Data([1]), ["b": 1, "a": 2]] as [Any], forKey: key)
+            let values = try XCTUnwrap(foundation.persistentDomain(forName: name))
+            foundation.synchronize()
+            for values in try [values, copy.values()] {
+                try FileManager.default.setAttributes([.modificationDate: time], ofItemAtPath: copy.file.path)
+                XCTAssertTrue(copy.write(values))
+                XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: copy.file.path)[.modificationDate] as? Date, time)
+            }
+            XCTAssertEqual(try copy.values().count, 1)
+        }
     }
     #endif
 
@@ -183,7 +379,7 @@ extension SavedDefaultsTests {
         settings.save()
         Thread.sleep(forTimeInterval: SavedDefaults.delay * 2)
         try release(hold(copy.file), after: 0.5)
-        UserDefaults.standard.synchronize()
+        if copy.usesFoundation { UserDefaults.standard.synchronize() } else { UserDefaults.standard.removeObject(forKey: key) }
         XCTAssertNil(UserDefaults.standard.string(forKey: key))
         XCTAssertEqual(try XCTUnwrap(SavedDefaults(suiteName: nil)).string(forKey: key), "kept")
     }

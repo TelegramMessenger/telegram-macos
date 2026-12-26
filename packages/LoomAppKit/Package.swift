@@ -29,7 +29,7 @@ let package = Package(
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "SharedCore", package: "SharedCore")
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-        .testTarget(name: "WindowChromeTests", dependencies: ["WindowChrome", .product(name: "LoomUI", package: "Loom")]),
+        .testTarget(name: "WindowChromeTests", dependencies: ["WindowChrome", .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom")]),
         .testTarget(name: "LoomAppKitTests", dependencies: ["LoomAppKit", .product(name: "SharedCore", package: "SharedCore")])
     ]
 )

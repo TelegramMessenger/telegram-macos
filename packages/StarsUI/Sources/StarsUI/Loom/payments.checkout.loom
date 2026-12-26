@@ -67,6 +67,8 @@ func tipRows(labels, width) {
     return count(layout.chips) == 0 ? [] : layout.rows + [finishTipRow(layout, width)]
 }
 
+func tipFieldWidth(amount) = amount == "" ? 113 : min(113, ceil(text.measure(amount, ["size": 13, "weight": "light"])[0]) + 24)
+
 func paymentErrorText(code) = l10n([
     "alreadyPaid": "Checkout.ErrorInvoiceAlreadyPaid", "generic": "UnknownError",
     "paymentFailed": "Checkout.ErrorPaymentFailed", "precheckoutFailed": "Checkout.ErrorPrecheckoutFailed",
@@ -218,7 +220,7 @@ component TipLine(top) {
     ZStack(alignment: .topTrailing) {
         PaymentPriceLine(label: l10n("Payments.TipLabel"), value: tipText == "" ? money(0) : "", top: top)
         TipAmountInput(text: $tipText)
-            .frame(width: 108, height: 16).margin(top: top, trailing: 7).disabled(phase != "").id("tip")
+            .frame(width: tipFieldWidth(tipText), height: 16).margin(top: top, trailing: 2).disabled(phase != "").id("tip")
             .onChange { emit("editTip", tipText) }.onTap { emit("primary") }
     }
 }

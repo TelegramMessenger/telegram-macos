@@ -1,0 +1,6 @@
+test "A person's picture asks for its letters once, and other pictures stay as they are" {
+    expect(avatarLetters("peer:7", 18) == "peer:7:letters:18")
+    expect(avatarLetters("peer:7:letters:12", 18) == "peer:7:letters:12")
+    expect(avatarLetters("", 18) == "")
+    expect(avatarLetters("theme:x", 18) == "theme:x")
+}

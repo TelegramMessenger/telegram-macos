@@ -1,3 +1,0 @@
-component ChatListEmptyPrompt() {
-    slot body(false) {}
-}

@@ -76,7 +76,6 @@ func fetchArchiveMediaResource(resource: LocalFileArchiveMediaResource) -> Signa
                 }
                 subscriber.putNext(.moveLocalFile(path: url.path))
                 subscriber.putCompletion()
-                archiver.remove(source)
             case .fail:
                 subscriber.putError(.generic)
                 archiver.remove(source)

@@ -6,7 +6,7 @@ func profileUsername(d) {
     let primary = publicLink ? replace(d.prefix, "https://", "") + first(d.usernames) : first(links)
     let multiple = count(links) > 1
     return [
-        "primary": primary,
+        "link": d.share ? d.prefix + first(d.usernames) : primary,
         "text": multiple ? l10n("PeerInfo.Usernames.List", primary, join(slice(links, 1), ", ")) : primary,
         "label": publicLink ? l10n("RichTextEditor.Link") : d.share ? l10n("PeerInfo.sharelink") : l10n("PeerInfo.username"),
         "copyTitle": d.share ? l10n("Text.CopyLabel_ShareLink") : l10n("Text.CopyLabel_Username"),

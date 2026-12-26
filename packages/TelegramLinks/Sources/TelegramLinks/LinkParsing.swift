@@ -26,7 +26,7 @@ private func schemeMediaAction(post: Int32?, vars: [String: String]) -> ParsedCh
     return parsePollOption(vars["option"]).map(ParsedChatLinkAction.pollOption) ?? vars["t"].flatMap(parseDuration).map(ParsedChatLinkAction.openMedia)
 }
 
-public let telegram_me: [String] = ["telegram.me/", "telegram.dog/", "t.me/"]
+public let telegram_me: [String] = telegramWebHosts.map { $0 + "/" }
 let telegram_scheme: String = "tg://"
 
 let keyURLUsername = "domain"
@@ -212,7 +212,7 @@ public func passportUnavailableRoute(_ link: String) -> (link: String, cancellat
         if host == "\(legacyPassportUsername).t.me" {
             guard path.isEmpty || path == "/" else { return nil }
         } else {
-            guard ["t.me", "telegram.me", "telegram.dog"].contains(host),
+            guard isTelegramWebHost(host),
                   ["/passport", "/passport/", "/\(legacyPassportUsername)", "/\(legacyPassportUsername)/"].contains(path.lowercased()) else { return nil }
         }
     default:
@@ -256,7 +256,7 @@ private func lowercaseTelegramHost(_ url: NSString) -> NSString {
     }
     let host = string[start...].prefix { $0 != "/" && $0 != "?" && $0 != "#" }
     let lowered = host.lowercased()
-    let isDomain = ["t.me", "telegram.me", "telegram.dog"].contains(lowered)
+    let isDomain = isTelegramWebHost(lowered)
     guard isDomain || lowered.hasSuffix(".t.me") else { return url }
     let domain = isDomain ? host : host.suffix(".t.me".count)
     return string.replacingCharacters(in: domain.startIndex..<domain.endIndex, with: domain.lowercased()) as NSString

@@ -1,5 +1,5 @@
 import LoomCore; import LoomGeometry; import Colors; import CanvasMetrics; import PhotoEditing
-import Foundation
+import Foundation; import PlatformServices
 import TelegramCore
 import TelegramTheme
 
@@ -25,13 +25,13 @@ extension CanvasToolSettings {
     private static let selectedKey = "editImageCanvasSelectedTool"
 
     static func load() -> CanvasToolSettings {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.settings
         return CanvasToolSettings(savedStates: defaults.dictionary(forKey: toolsKey) ?? [:], savedTool: defaults.integer(forKey: selectedKey))
     }
 
     func save() {
-        UserDefaults.standard.set(savedStates, forKey: Self.toolsKey)
-        UserDefaults.standard.set(tool.rawValue, forKey: Self.selectedKey)
+        UserDefaults.settings.set(savedStates, forKey: Self.toolsKey)
+        UserDefaults.settings.set(tool.rawValue, forKey: Self.selectedKey)
     }
 }
 

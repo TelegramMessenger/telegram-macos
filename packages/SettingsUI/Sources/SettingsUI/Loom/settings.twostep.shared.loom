@@ -1,0 +1,1 @@
+func notSet() = ["ready": true, "set": false, "hint": "", "hasRecoveryEmail": false, "hasSecureValues": false, "resetAt": 0, "pending": false, "pendingPattern": "", "pendingCodeLength": 0]

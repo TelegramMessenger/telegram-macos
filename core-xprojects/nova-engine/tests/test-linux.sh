@@ -2,6 +2,7 @@
 # Usage: test-linux.sh SOURCE_DIR PACKAGE_DIR
 # Runs the C test of Nova and the tests of its limits against the bundle that build-linux.sh wrote, beside a second Rust library, and then from Swift.
 set -euo pipefail
+unset CDPATH
 
 TESTS="$(cd "$(dirname "$0")" && pwd)" SOURCE_DIR="$(cd "$1" && pwd)" PACKAGE_DIR="$(cd "$2" && pwd)"
 BUNDLE="$PACKAGE_DIR/NovaEngineFFI.artifactbundle"

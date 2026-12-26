@@ -445,6 +445,12 @@ test "empty embedded history and pending and exhausted searches have distinct st
     expect(element("searchEmpty").exists && !element("empty").exists)
 }
 
+test "a photo search names what was not found" {
+    scenario("embeddedEmpty")
+    set(data: [...data, "query": "harbour", "loading": false])
+    expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
+}
+
 test "the profile bar obscures old rows and leaves a pixel after a smaller reflow" {
     scenario("wide")
     set(viewport: ["height": 800, "top": 128, "y": 197, "items": [

@@ -10,21 +10,6 @@ extension ChatServiceContent {
     mutating func callText(_ action: TelegramMediaActionType) {
         let font = LoomFont.normal(theme.fontSize)
         switch action {
-        case let .phoneCall(callId: _, discardReason: reason, duration: duration, _):
-            let kind: String
-            switch reason {
-            case .busy?: kind = "busy"
-            case .disconnect?: kind = "disconnect"
-            case .missed?: kind = "missed"
-            case .hangup?, nil: kind = "duration"
-            }
-            let callAuthor = reason == nil ? authorId : message.author?.id
-            if let text = ChatServicePresentation.text("phoneCall", [
-                "reason": .string(kind), "seconds": duration.map { .int(Int($0)) } ?? .null,
-                "outgoing": .bool(callAuthor == context.peerId)
-            ]) {
-                composer.append(string: text, color: grayTextColor, font: font)
-            }
         case let .groupPhoneCall(callId, accessHash, scheduleDate, duration):
             let values = LoomMarkdownTemplate()
             let plan = ChatServicePresentation.record("groupCall", [

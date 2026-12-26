@@ -1,8 +1,8 @@
 import AppAnalytics
 import InputDataUI
-@testable import LoomAppKit
 import LoomCore
 import LoomUI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -80,7 +80,7 @@ final class WebappBrowserTests: WebPageTestCase {
         let account = WebappBrowserAccount(stateContext: { [unowned self] in state }, origin: { BrowserAnalyticsOrigin($1 ?? Analytics.shared.unresolvedContext(), data: $0) },
                                            store: { [unowned self] in stores.append($0); return .ephemeral }, avatars: { _ in NoAvatars() })
         browser = try XCTUnwrap(WebappBrowserController(context: context, account: account, initialTab: site(name)))
-        (browser.window as? Window)?.alphaValue = 0
+        (browser.window as? TestWindow)?.makeInvisible()
         updates.set(browser.publicState.start(next: { [unowned self] in tabs = $0 }))
         state.show(browser)
         wait { !tabs.isEmpty }
@@ -98,8 +98,8 @@ final class WebappBrowserTests: WebPageTestCase {
     }
 
     private func press(_ key: String) throws {
-        let content = try XCTUnwrap((browser.window as? Window)?.contentView)
-        let screen = try XCTUnwrap(([content] + content.subviews).lazy.compactMap { LoomScreenController.owner(of: $0) }.first)
+        func hosts(_ host: PlatformHost) -> [PlatformHost] { [host] + host.subhosts.flatMap(hosts) }
+        let screen = try XCTUnwrap(hosts(XCTUnwrap(browser.window?.contentHost)).lazy.compactMap { LoomScreenController.owner(of: $0) }.first)
         _ = screen.handle("key", [.string(key)])
     }
 
@@ -201,12 +201,12 @@ final class WebappBrowserTests: WebPageTestCase {
             answer?.putNext((RequestWebViewResult(flags: [], queryId: nil, url: "https://shop.example/app", keepAliveSignal: nil), nil, nil))
             wait { webViews.views.count == 2 }
             XCTAssertEqual(tabs[1].loadingState, .none)
+            XCTAssertEqual(view.actions, [.load(PlatformWebRequest(URL(string: "https://shop.example/app")!))])
             browser.closeTab()
             return view
         }
         XCTAssertEqual(stores.last, app)
         XCTAssertEqual(page.setup.store, .ephemeral)
-        XCTAssertEqual(page.actions, [.load(PlatformWebRequest(URL(string: "https://shop.example/app")!))])
         wait { page.isClosed }
         browser.addConfirmed(app, analyticsContext: nil)
         answer?.putError(.generic)

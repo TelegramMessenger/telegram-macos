@@ -81,3 +81,10 @@ test "picks of stories that left the list are dropped unless more pages may brin
     expect(count(selection) == 1)
     expectCall("stories.loadAlbumItems", count: 1)
 }
+
+test "a story is spoken with its length and its views, and with whichever of the two it has" {
+    expect(spokenValue(["seenCount": nil], nil) == "")
+    expect(spokenValue(["seenCount": nil], "1 minute") == "1 minute")
+    expect(spokenValue(["seenCount": 3], nil) == "3 views")
+    expect(spokenValue(["seenCount": 3], "1 minute") == "1 minute, " + "3 views")
+}

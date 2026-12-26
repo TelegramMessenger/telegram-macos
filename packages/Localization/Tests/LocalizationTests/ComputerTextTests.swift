@@ -49,10 +49,21 @@ final class ComputerTextTests: XCTestCase {
         XCTAssertNil(text("Test.Missing", [:]))
     }
 
-    func testEveryOwnTextBelongsToATextOfTheMac() throws {
+    private func english() throws -> [String: String] {
         let root = (0 ..< 5).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() }
         let data = try Data(contentsOf: root.appendingPathComponent("Telegram-Mac/en.lproj/Localizable.strings"))
-        let catalog = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: String])
+        return try XCTUnwrap(PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: String])
+    }
+
+    func testATextWithTheKeysOfTheMacHasItsOwn() throws {
+        let catalog = try english(), keys = "\\bOption click\\b|⌘.*⌃|⌃.*⌘"
+        let named = catalog.filter { $0.value.range(of: keys, options: .regularExpression) != nil }.keys
+        XCTAssertEqual(named.filter { catalog[$0 + "_computer"] == nil }, [])
+        XCTAssertEqual(named.filter { $0.hasSuffix("_computer") }, [])
+    }
+
+    func testEveryOwnTextBelongsToATextOfTheMac() throws {
+        let catalog = try english()
         let own = catalog.filter { $0.key.hasSuffix("_computer") }
         XCTAssertFalse(own.isEmpty)
         for (key, value) in catalog where value.range(of: "show in finder", options: .caseInsensitive) != nil {

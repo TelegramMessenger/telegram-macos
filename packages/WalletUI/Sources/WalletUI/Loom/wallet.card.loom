@@ -15,6 +15,7 @@ import "./wallet.card.sway.loom"
 import "./wallet.card.diamond.loom"
 import "./wallet.card.placement.loom"
 import "./wallet.sticker.rules.loom"
+import "./wallet.address.loom"
 
 state ready = true
 state transfer = false
@@ -186,9 +187,7 @@ func infoButtonHeight() = max(38, infoHeight())
 func infoX() = px(size[0] - 32 * s() - infoButtonWidth())
 func infoY() = px(82 * s())
 
-func groups(text) = map(range(ceil(count(text) / 4)), i => substring(text, i * 4, min(count(text), i * 4 + 4)))
-func lineOf(list) = join(list, " ")
-func addressLines() = filter([upper(lineOf(slice(groups(address), 0, 6))), upper(lineOf(slice(groups(address), 6, 1000)))], line => line != "")
+func addressLines() = map(walletAddressPairLines(address), line => upper(line))
 func addressFont() = 11 * s()
 func addressLineHeight() = ceil(addressFont() * monoAscender)
 func addressSpacing() = -0.05 * s()

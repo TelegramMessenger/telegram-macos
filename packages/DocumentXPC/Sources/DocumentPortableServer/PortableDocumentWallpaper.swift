@@ -1,5 +1,4 @@
 import BoundedInflateNative
-import DocumentImportCore
 import DocumentMessages
 import DocumentRecords
 import Foundation
@@ -12,7 +11,7 @@ enum PortableDocumentWallpaper {
     static func answer(_ data: Data) -> Result<Data, IsolatedFailureCode> {
         guard let input = DocumentWallpaperWire.decodeInput(data),
               let xml = input.decompressedData(using: { NativeBoundedInflate.decompress($0, format: .gzip, maximumOutputSize: $1) }) else { return .failure(.malformedInput) }
-        guard DocumentSVGPreflight.isAcceptable(xml) else { return .failure(.unsupportedInput) }
+        guard SvgPreflight.isAcceptable(xml) else { return .failure(.unsupportedInput) }
         let output: Result<DocumentWallpaperResult, IsolatedFailureCode>
         if input.render {
             let width = Int(ceil(input.size.width * input.scale)), height = Int(ceil(input.size.height * input.scale))

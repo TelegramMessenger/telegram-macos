@@ -240,16 +240,11 @@ final class PeerMediaHistorySupportTests: XCTestCase {
 
     func testChromeCacheRetainsIconsAcrossSteadyPublishesAndRebuildsOnThemeOrScaleChange() throws {
         let pixel = LoomImage(size: CGSize(width: 2, height: 2))
-        var installedTheme: TelegramPresentationTheme?
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { _ in pixel },
-            icons: { palette, bubbled in generateIcons(from: palette, bubbled: bubbled) },
-            setDefaultTheme: { _ in },
-            liteMode: { .standart },
-            darkAppearance: { installedTheme ?? theme }
+            liteMode: { .standart }
         ))
         let testTheme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init())
-        installedTheme = testTheme
 
         var cache = PeerMediaListChromeCache()
         var artwork = PeerMediaListPresentation.ArtworkChanges<LoomMediaImages.Item>()

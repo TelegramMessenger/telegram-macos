@@ -105,6 +105,9 @@ final class ChatLayoutUtilsTests: XCTestCase {
 
     func testContentKindAndLoomMediaViewKindSelection() {
         let video = file("video/mp4", attrs: [videoAttr(640, 360)])
+        let animated = [TelegramMediaFileAttribute.Animated, videoAttr(320, 240)]
+        XCTAssertFalse(ChatLoomVisualBubble.supports(file("image/GIF", attrs: animated)))
+        XCTAssertTrue(ChatLoomVisualBubble.supports(file("video/mp4", attrs: animated)))
         let cases: [(Media, ChatMediaContentKind, ChatLoomMediaView.Kind)] = [
             (photo(400, 300), .interactive, .visual),
             (file("image/webp", size: 50_000, attrs: [stickerAttr]), .sticker, .sticker),

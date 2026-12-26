@@ -122,8 +122,8 @@ final class MonochromePaletteTests: XCTestCase {
         XCTAssertFalse(periwinkle.parent.isMonochrome)
         XCTAssertEqual(periwinkle.underSelectedColor.argb, 0xff000000)
         XCTAssertEqual(nightAccentPalette.withAccentColor(PaletteAccentColor(PlatformColor(0x3e88f7))).underSelectedColor.argb, 0xffffffff)
-        XCTAssertEqual(dayClassicPalette.onFillColor(PlatformColor(0xffd54f)).argb, 0xff000000)
-        XCTAssertEqual(dayClassicPalette.onFillColor(PlatformColor(0x0088ff)).argb, 0xffffffff)
+        XCTAssertEqual(PlatformColor(0xffd54f).readableInk.argb, 0xff000000)
+        XCTAssertEqual(PlatformColor(0x0088ff).readableInk.argb, 0xffffffff)
     }
 
     func testNoPureBlackOrWhiteSurfacesOrText() {

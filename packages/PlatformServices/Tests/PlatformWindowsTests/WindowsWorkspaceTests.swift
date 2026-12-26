@@ -6,20 +6,23 @@ import XCTest
 final class WindowsWorkspaceTests: XCTestCase {
     private let shell = FakeShellBus()
 
-    func testSettingsPagesUseTheirWindowsAddress() {
+    func testEachPageOfTheSettingsHasItsWindowsAddress() {
         let service: PlatformWorkspace = workspace
-        for page in PlatformSettingsPage.allCases { XCTAssertTrue(service.openSettingsPage(page)) }
-        XCTAssertEqual(shell.links, ["ms-settings:notifications", "ms-settings:privacy-microphone", "ms-settings:privacy-webcam"])
+        let opened = PlatformSettingsPage.allCases.filter { service.openSettings($0) }
+        XCTAssertEqual(opened, [.notifications, .microphone, .camera, .speechRecognition, .storage])
+        XCTAssertEqual(shell.links, ["notifications", "privacy-microphone", "privacy-webcam", "privacy-speech", "storagesense"].map { "ms-settings:" + $0 })
         XCTAssertTrue(shell.files.isEmpty)
     }
 
-    func testSettingsPagesReportShellFailureWithoutChangingOrdinaryLinkHandling() throws {
+    func testSettingsReportShellFailureWithoutChangingOrdinaryLinkHandling() throws {
         shell.accept = false
-        XCTAssertFalse(workspace.openSettingsPage(.microphone))
+        XCTAssertFalse(workspace.openSettings(.microphone))
         shell.accept = true
-        XCTAssertFalse(workspace.open(try XCTUnwrap(URL(string: "ms-settings:privacy-microphone"))))
+        for address in ["ms-settings:notifications", "x-apple.systempreferences:com.apple.preference.notifications"] {
+            XCTAssertFalse(workspace.open(try XCTUnwrap(URL(string: address))))
+        }
         XCTAssertEqual(shell.links, ["ms-settings:privacy-microphone"])
-        XCTAssertFalse(base.openSettingsPage(.camera))
+        XCTAssertFalse(base.openSettings(.camera))
     }
 
     func testRevealKeepsDistinctUnicodeSpellingsOfFilesAndFolders() throws {
@@ -103,6 +106,15 @@ final class WindowsWorkspaceTests: XCTestCase {
             shell.progID = id
             XCTAssertNil(workspace.urlForApplication(toOpen: probe))
         }
+    }
+
+    func testOnlyTheShellDropsTheTrailingSeparatorBeyondADriveRoot() {
+        let share = #"\\?\uNc\server\share\"#
+        XCTAssertTrue(workspace.openFile(#"\\?\C:\"#))
+        XCTAssertTrue(workspace.openFile(share))
+        XCTAssertEqual(shell.files, [#"C:\"#, #"\\server\share"#])
+        let request = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(), host: .modal)
+        XCTAssertEqual(WindowsFileDialogResponse.chosen([share]).files(for: request).value?.first?.absoluteString, "file:////server/share/")
     }
 
     func testOpenRoutesAllowedLinksLocalAndExtendedWindowsPaths() throws {

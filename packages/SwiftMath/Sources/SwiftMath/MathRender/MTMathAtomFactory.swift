@@ -546,13 +546,10 @@ class MTMathAtomFactory {
     static func table(withEnvironment env: String?, alignment: MTColumnAlignment? = nil, rows: [[MTMathList]], error:inout NSError?) -> MTMathAtom? {
         let table = MTMathTable(environment: env)
 
-        for i in 0..<rows.count {
-            let row = rows[i]
-            for j in 0..<row.count {
-                table.set(cell: row[j], forRow: i, column: j)
-            }
+        table.cells = rows
+        while table.cells.last?.isEmpty == true {
+            table.cells.removeLast()
         }
-        
         if env == nil {
             table.interColumnSpacing = 0
             table.interRowAdditionalSpacing = 1

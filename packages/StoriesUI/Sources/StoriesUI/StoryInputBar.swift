@@ -9,6 +9,7 @@ import SwiftSignalKit
 import InputTextView
 import InputView
 import FeatureNavigation
+import HiddenChats
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -37,6 +38,7 @@ final class StoryInputBar {
         recordings.last.flatMap { $0.removing ? nil : $0 }
     }
     var activeRect: CGRect?
+    var onAttached: () -> Void = {}
     var stageX: CGFloat = 0
 
     var view: LoomView { screen.view }
@@ -49,17 +51,13 @@ final class StoryInputBar {
 
     init?(kind: StoryInputKind, frame frameRect: NSRect) {
         self.kind = kind
-        guard let environment = InputDataUIHooks.shared.loomEnvironment(darkAppearance) else {
-            return nil
-        }
+        guard let environment = InputDataUIHooks.shared.loomEnvironment(darkAppearance) else { return nil }
         let source = LoomChainedImageSource(
             .matching { [weak self] name in self?.seenAvatars?.handles(name) == true },
             fallback: nil,
             localTransforms: { [weak self] name in self?.seenAvatars?.appliesTransforms(name) == true },
             load: { [weak self] name, size, scale, options, update in
-                guard let avatars = self?.seenAvatars else {
-                    return nil
-                }
+                guard let avatars = self?.seenAvatars else { return nil }
                 if let options, avatars.appliesTransforms(name) {
                     return avatars.loadImage(name, size: size, scale: scale, options: options, update: update)
                 }
@@ -91,6 +89,7 @@ final class StoryInputBar {
         screen.view.onWindowChange = { [weak self] change in
             guard case let .attachment(window) = change, let self else { return }
             for controller in self.recordings { controller.setAttached(window is HandlerWindow) }
+            if window != nil { self.onAttached() }
         }
         if kind == .reply || kind == .liveStream {
             composer = StoryInputComposer(bar: self, isLive: kind == .liveStream)
@@ -248,7 +247,7 @@ final class StoryInputBar {
             updateReaction(story, state: state, animated: animated)
         }
         if kind == .mine, let arguments {
-            let hiddenChats = FeatureHiddenChatsHooks.context(for: arguments.context.account).current
+            let hiddenChats = HiddenChatsContext.context(for: arguments.context.account).current
             let visible = story?.storyItem.views?.seenPeers.filter { hiddenChats.allowsActivity(from: $0.id) } ?? []
             let ids = visible.map { $0.id }
             if ids != seenPeerIds {

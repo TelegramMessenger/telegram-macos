@@ -18,7 +18,7 @@ enum MediaDecodeThumbnail {
         guard let sourceSize = MediaDecodeFirstFrame.validatedSourceSize(bounds.size),
               let image = MediaDecodeImages.firstFrameImage(pixels, transform: transform, aspect: info.sampleAspectRatio, maximumSize: maximumSize),
               let (surface, colorSpace) = MacVideoImages.thumbnailSurface(image) else { return nil }
-        return MediaDecodeAnswer(MediaDecodeReply(.picture, values: [colorSpace, MediaDecodeWire.word(Double(sourceSize.width)), MediaDecodeWire.word(Double(sourceSize.height))]), surface: surface)
+        return .picture(surface, colorSpace: colorSpace, sourceSize: sourceSize)
     }
 }
 

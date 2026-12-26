@@ -10,10 +10,9 @@ extension ModelPreviewTrust {
     public init?(_ operation: IsolatedOperationID) { self.init(rawValue: operation.rawValue) }
 
     var operation: IsolatedOperationID { IsolatedOperationID(rawValue: rawValue) }
-    var formats: Set<String> { self == .plugin ? ModelPreviewLimits.pluginExtensions : ModelPreviewFormat.importExtensions }
 
     public func format(of request: IsolatedMessage) -> String? {
-        guard request.attachments.files.count == 1, let format = String(data: request.data, encoding: .utf8), formats.contains(format),
+        guard request.attachments.files.count == 1, let format = String(data: request.data, encoding: .utf8), allows(format),
               ModelPreviewFileDescriptor.acceptable(request.attachments.files[0], maximumSize: limits.maxFileSize) else { return nil }
         return format
     }

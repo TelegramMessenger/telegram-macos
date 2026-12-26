@@ -183,8 +183,17 @@ public struct ChatLoomDrawnRowTarget {
     }
 }
 
-public protocol ChatLoomDrawnRowHost: AnyObject {
+public protocol ChatDrawnSelectManager: AnyObject {
+    var isEmpty: Bool { get }
+    var focus: LoomFocusTarget { get }
+    func removeAll()
+    func contains(_ range: NSRange, stableId: AnyHashable) -> Bool
+    func add(range: NSRange, layout: ChatDrawnSelectableText, header: String?, stableId: AnyHashable, index: Int)
+}
+
+public protocol ChatLoomDrawnRowHost: ChatLoomDrawnCardList {
     var drawnRoot: LoomView? { get }
+    var drawnSelectManager: any ChatDrawnSelectManager { get }
     var drawnKeys: [Int] { get }
     var drawnRealizedKeys: Set<Int> { get }
     func drawnTarget(atRoot point: CGPoint) -> ChatLoomDrawnRowTarget?
@@ -197,6 +206,7 @@ public protocol ChatLoomDrawnRowHost: AnyObject {
     func drawnText(key: Int, layout: ChatDrawnSelectableText) -> ChatLoomDrawnRowInteraction.HoverText?
     func drawnReleaseImage(_ name: String)
     var drawnOwner: ChatLoomDrawnRows? { get }
+    func performDrawnService(_ region: ChatLoomDrawnService.Region, item: HostedRowItem) -> Bool
     func drawnServiceHit(atRoot point: CGPoint) -> (key: Int, item: HostedRowItem, region: ChatLoomDrawnService.Region)?
     func drawnServiceRow(atRoot point: CGPoint) -> (key: Int, item: HostedRowItem, local: CGPoint)?
     func drawnVisualRegion(key: Int, local: CGPoint) -> ChatLoomVisualBubble.Region?
@@ -205,6 +215,12 @@ public protocol ChatLoomDrawnRowHost: AnyObject {
     func previewDrawnMedia(_ preview: ChatLoomDrawnPreview, target: ChatLoomDrawnRowTarget) -> Bool
     func drawnPressable(key: Int, id: String) -> Element?
     func drawnPressable(key: Int, atRoot point: CGPoint) -> Element?
+}
+
+public func chatTextSelectionDidDrag(from start: NSPoint, to location: NSPoint) -> Bool {
+    let dx = location.x - start.x
+    let dy = location.y - start.y
+    return dx * dx + dy * dy > 4 * 4
 }
 
 enum ChatLoomDrawnRowMotion {
@@ -238,7 +254,7 @@ enum ChatLoomDrawnRowMotion {
     }
 
     static func isService(_ item: any ChatHistoryMessageRow) -> Bool {
-        ChatDrawnRowsHooks.shared.isSelectableServiceItem(item)
+        item is ChatHistoryServiceRow || item is ChatLoomDrawnCardStickerRow
     }
 }
 
@@ -492,8 +508,10 @@ public final class ChatLoomDrawnRowNative {
     private var menuSelection: (stableId: AnyHashable, range: NSRange)?
     private var linkTapNonce = 0
 
+    public static let selectionDidChange = Notification.Name("SelectManagerDidChange")
+
     public init() {
-        clearObserver = NotificationCenter.default.addObserver(forName: ChatDrawnRowsHooks.shared.selectManagerNotificationName(), object: nil, queue: nil, using: { [weak self] _ in
+        clearObserver = NotificationCenter.default.addObserver(forName: Self.selectionDidChange, object: nil, queue: nil, using: { [weak self] _ in
             self?.scheduleRefresh()
         })
     }
@@ -563,12 +581,12 @@ public final class ChatLoomDrawnRowNative {
                 return true
             }
             if dragMedia(event) { return true }
-            if var press, ChatDrawnRowsHooks.shared.textSelectionDidDrag(press.window, event.locationInWindow) {
+            if var press, chatTextSelectionDidDrag(from: press.window, to: event.locationInWindow) {
                 press.dragged = true
                 self.press = press
                 cancelForcePress()
             }
-            if var servicePress, ChatDrawnRowsHooks.shared.textSelectionDidDrag(servicePress.window, event.locationInWindow) {
+            if var servicePress, chatTextSelectionDidDrag(from: servicePress.window, to: event.locationInWindow) {
                 servicePress.dragged = true
                 self.servicePress = servicePress
             }
@@ -718,9 +736,9 @@ public final class ChatLoomDrawnRowNative {
         serviceSelectPress = nil
         if !event.modifiers.contains(.control), let host, let root = host.drawnRoot, exposedView(event, root: root) === root,
            let row = host.drawnServiceRow(atRoot: root.convert(event.locationInWindow, from: nil)),
-           let service = ChatDrawnRowsHooks.shared.serviceSelectionTarget(row.item), service.isSelecting,
-           service.isSelectable, let message = service.message {
-            serviceSelectPress = (row.key, service.interaction.presentation.isSelectedMessageId(message.id))
+           let service = row.item as? ChatHistoryServiceRow, service.chatInteraction.presentation.state == .selecting,
+           service.isSelectable, service.message != nil {
+            serviceSelectPress = (row.key, service.isSelectedMessage)
         }
         forceDelay.set(nil)
         lastPressureStage = 0
@@ -758,7 +776,7 @@ public final class ChatLoomDrawnRowNative {
             date = text.layout.formattedDate(at: point)?.0
             if date == nil { linkRange = text.link(at: point)?.2 }
             if text.selectable, target.isSelectable(text), !event.modifiers.contains(.shift),
-               ChatDrawnRowsHooks.shared.isSelectManagerFirstResponder(root) {
+               root.handlerWindow?.focusTarget === host?.drawnSelectManager.focus {
                 _ = root.window?.makeFirstResponder(nil)
             }
         }
@@ -767,7 +785,7 @@ public final class ChatLoomDrawnRowNative {
                       hadSelection: text?.layout.hasSelectText ?? false,
                       visual: host?.drawnVisualRegion(key: target.key, local: local))
         if item.chatInteraction.presentation.state != .selecting {
-            press?.scrub = ChatDrawnRowsHooks.shared.scrubAnchor(target, local)
+            press?.scrub = target.anchors.last(where: { ChatLoomDrawnScrub.isScrubbable($0.id) && $0.frame.contains(local) })
             if press?.region == .comments {
                 highlightComments(target)
             }
@@ -776,7 +794,7 @@ public final class ChatLoomDrawnRowNative {
                 if let element = host?.drawnPressable(key: target.key, id: id) { scalePress(element, root: root) }
             }
             if let index = ChatLoomDrawnRichText.buttonAnchor(at: local, in: target.anchors) {
-                richButtonRelease = ChatDrawnRowsHooks.shared.pressRichButton(item, index)
+                richButtonRelease = (item as? any ChatDrawnRichTextRow)?.pressRichButton(index)
             }
             if let id = ChatLoomDrawnRowChrome.pressId(press?.region, key: target.key),
                let element = host?.drawnPressable(key: target.key, id: id) {
@@ -788,21 +806,21 @@ public final class ChatLoomDrawnRowNative {
 
     private func dropTextSelection(_ event: PlatformInputEvent) {
         guard !event.modifiers.contains(.control), !event.modifiers.contains(.shift), observedInteraction?.presentation.state != .selecting,
-              !ChatDrawnRowsHooks.shared.selectManagerIsEmpty(), let root = host?.drawnRoot,
+              let host, !host.drawnSelectManager.isEmpty, let root = host.drawnRoot,
               let hit = exposedView(event, root: root), hit.isWithin(root) else { return }
-        if ChatDrawnRowsHooks.shared.isSelectManagerFirstResponder(root) { _ = root.window?.makeFirstResponder(nil) }
+        if root.handlerWindow?.focusTarget === host.drawnSelectManager.focus { _ = root.window?.makeFirstResponder(nil) }
         clearTextSelection()
     }
 
     private func clearTextSelection() {
         menuSelection = nil
-        ChatDrawnRowsHooks.shared.selectManagerRemoveAll()
+        host?.drawnSelectManager.removeAll()
         scheduleRefresh()
     }
 
     private func scrubDragged(_ event: PlatformInputEvent) {
         guard var press, let scrub = press.scrub, let host, let root = host.drawnRoot, let target = host.drawnTarget(key: press.key) else { return }
-        if ChatDrawnRowsHooks.shared.textSelectionDidDrag(press.window, event.locationInWindow) {
+        if chatTextSelectionDidDrag(from: press.window, to: event.locationInWindow) {
             press.dragged = true
         }
         let local = target.local(root.convert(event.locationInWindow, from: nil))
@@ -827,11 +845,7 @@ public final class ChatLoomDrawnRowNative {
               let hit = host.drawnServiceHit(atRoot: root.convert(event.locationInWindow, from: nil)),
               hit.key == servicePress.key, hit.region == servicePress.region else { return false }
         if let item = hit.item as? ChatHistoryMessageRow, item.chatInteraction.presentation.state == .selecting { return false }
-        if hit.region == .datePill, let owner = host.drawnOwner {
-            ChatDrawnRowsHooks.shared.cancelRowActionDates(owner)
-        }
-        let local = host.drawnServiceRow(atRoot: root.convert(event.locationInWindow, from: nil))?.local
-        return ChatDrawnRowsHooks.shared.performServiceRegion(hit.region, hit.item, local)
+        return host.performDrawnService(hit.region, item: hit.item)
     }
 
     private func leftMouseUp(_ event: PlatformInputEvent) {
@@ -842,8 +856,7 @@ public final class ChatLoomDrawnRowNative {
             serviceSelectPress = nil
             if event.clickCount <= 1, let host, let root = host.drawnRoot,
                let row = host.drawnServiceRow(atRoot: root.convert(event.locationInWindow, from: nil)), row.key == pending.key,
-               let service = ChatDrawnRowsHooks.shared.serviceSelectionTarget(row.item), let message = service.message,
-               service.interaction.presentation.isSelectedMessageId(message.id) == pending.selected {
+               let service = row.item as? ChatHistoryServiceRow, service.message != nil, service.isSelectedMessage == pending.selected {
                 service.toggleSelect()
                 press = nil
                 servicePress = nil
@@ -924,11 +937,18 @@ public final class ChatLoomDrawnRowNative {
         }
     }
 
+    private func select(_ range: NSRange, in layout: ChatDrawnSelectableText, target: ChatLoomDrawnRowTarget, manager: any ChatDrawnSelectManager) {
+        manager.removeAll()
+        layout.selectedRange.range = range
+        manager.add(range: range, layout: layout, header: nil, stableId: target.item.stableId, index: target.selectableIndex(layout))
+    }
+
     private func registerSelection(_ layout: ChatDrawnSelectableText, target: ChatLoomDrawnRowTarget, root: LoomView) {
-        guard root.window != nil else { return }
+        guard root.window != nil, let manager = host?.drawnSelectManager else { return }
         let range = layout.selectedRange.range
         guard range.location != NSNotFound, range.length > 0 else { return }
-        ChatDrawnRowsHooks.shared.selectManagerClearAndSelect(range, layout, target.item.stableId, target.selectableIndex(layout), root)
+        select(range, in: layout, target: target, manager: manager)
+        if let window = root.handlerWindow, window.focusTarget !== manager.focus { window.makeFirstResponder(manager.focus) }
         scheduleRefresh()
     }
 
@@ -1000,7 +1020,7 @@ public final class ChatLoomDrawnRowNative {
 
     private func showMenu(_ target: ChatLoomDrawnRowTarget, local: CGPoint, event: PlatformInputEvent, root: LoomView) {
         cancelPendingMenu()
-        if let (stableId, range) = menuSelection, ChatDrawnRowsHooks.shared.selectManagerMatchesRange(stableId, range) { clearTextSelection() }
+        if let (stableId, range) = menuSelection, host?.drawnSelectManager.contains(range, stableId: stableId) == true { clearTextSelection() }
         menuSelection = nil
         let item = target.item
         let presentation = item.chatInteraction.presentation
@@ -1042,8 +1062,8 @@ public final class ChatLoomDrawnRowNative {
         }
         if layout.hasSelectText {
             let range = layout.selectedRange.range
-            if !ChatDrawnRowsHooks.shared.selectManagerMatchesRange(target.item.stableId, range) {
-                ChatDrawnRowsHooks.shared.selectManagerClearAndSelect(range, layout, target.item.stableId, target.selectableIndex(layout), nil)
+            if let manager = host?.drawnSelectManager, !manager.contains(range, stableId: target.item.stableId) {
+                select(range, in: layout, target: target, manager: manager)
                 menuSelection = (target.item.stableId, range)
             }
         }
@@ -1426,7 +1446,7 @@ public final class ChatLoomDrawnRowNative {
         var reselected: Set<Int> = []
         for key in keys {
             guard let item = host.drawnRowItem(for: key), let size = host.drawnRowSize(for: key) else { continue }
-            if let selected = ChatDrawnRowsHooks.shared.serviceItemSelectedState(item) {
+            if let selected = (item as? ChatHistoryServiceRow)?.isSelectedMessage {
                 if let previous = serviceSelected[key], previous != selected { reselected.insert(key) }
                 serviceSelected[key] = selected
             }
@@ -1439,7 +1459,7 @@ public final class ChatLoomDrawnRowNative {
             serviceSelected = serviceSelected.filter { live.contains($0.key) }
         }
         if !reselected.isEmpty {
-            ChatDrawnRowsHooks.shared.reselectDrawnRows(host, reselected)
+            DispatchQueue.main.async { [weak host, reselected] in host?.republishDrawn(keys: reselected) }
         }
         for key in reveals.keys where host.drawnRowItem(for: key) == nil { reveals[key] = nil }
         checkSlides = checkSlides.filter { $0.value > now }
@@ -1506,7 +1526,7 @@ public final class ChatLoomDrawnRowNative {
         if menuKey == key || selectedInList, !item.isBubbled {
             fields["mh"] = ChatLoomDrawnRecord.color(item.presentation.colors.selectMessage)
         }
-        if ChatDrawnRowsHooks.shared.isServiceCardRow(item), ChatLoomDrawnRowMotion.selects(item), let selection = serviceSelection(item, key: key) {
+        if item is ChatLoomDrawnCardStickerRow, ChatLoomDrawnRowMotion.selects(item), let selection = serviceSelection(item, key: key) {
             fields["sv"] = selection
         }
         if ChatLoomDrawnRowMotion.showsCheck(item), let checkValue = check(item, size: size, key: key) {
@@ -1549,21 +1569,15 @@ public final class ChatLoomDrawnRowNative {
         }
         if voiceOver {
             var actions = (item.accessibilityCustomActions ?? []) + linkActions(item)
-            let warning = ChatDrawnRowsHooks.shared.unsupportedWarningAccessibility(item)
-            if let warning {
-                actions.append(PlatformAccessibilityAction(warning.action, perform: {
-                    warning.update()
-                    return true
-                }))
-            }
+            if let warning = item as? any ChatDrawnUnsupportedWarningArtwork { actions.append(warning.drawnUpdateAction) }
             if item.chatInteraction.presentation.selectionState != nil, item.isSelectable {
                 actions.append(PlatformAccessibilityAction(L.voiceOver.commonSelect, perform: { [weak item] in
                     item?.accessibilityPerformPress() ?? false
                 }))
             }
             handlers[key] = actions
-            fields["al"] = .string(warning?.title ?? item.accessibilityLabel ?? "")
-            fields["av"] = .string(warning?.subtitle ?? item.accessibilityValue ?? "")
+            fields["al"] = .string(item.accessibilityLabel ?? "")
+            fields["av"] = .string(item.accessibilityValue ?? "")
             fields["ah"] = .string(item.accessibilityHelp ?? "")
             fields["aa"] = .list(actions.map { .string($0.name) })
         }
@@ -1574,7 +1588,7 @@ public final class ChatLoomDrawnRowNative {
     }
 
     private func linkActions(_ item: any ChatHistoryMessageRow) -> [PlatformAccessibilityAction] {
-        guard let layout = ChatDrawnRowsHooks.shared.rowLinkLayout(item) else { return [] }
+        guard let layout = (item as? ChatHistoryServiceRow)?.serviceText as ChatDrawnSelectableText? ?? (item as? any ChatDrawnRichTextRow)?.linkText else { return [] }
         var result: [PlatformAccessibilityAction] = []
         var seen: Set<String> = []
         let label = item.accessibilityLabel

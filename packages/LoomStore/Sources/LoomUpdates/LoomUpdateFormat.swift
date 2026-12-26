@@ -119,8 +119,23 @@ public enum LoomUpdateFormat {
         return value
     }
 
+    static func readDownload(_ url: URL, size expected: Int, limit: Int, what: String) throws -> Data {
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        guard let size = (attributes[.size] as? NSNumber)?.intValue, size == expected, size <= limit else {
+            throw LoomUpdateError("the downloaded \(what) is not \(expected) bytes")
+        }
+        return try Data(contentsOf: url)
+    }
+
+    static func writeJSON(_ object: Any, to url: URL, options: JSONSerialization.WritingOptions = [.sortedKeys], atomic: Bool = true, createDirectory: Bool = false) throws {
+        let data = try JSONSerialization.data(withJSONObject: object, options: options)
+        if createDirectory { try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true) }
+        try data.write(to: url, options: atomic ? .atomic : [])
+    }
+
     static func integer(_ object: [String: Any], _ key: String) throws -> Int64 {
-        guard let number = object[key] as? NSNumber, String(cString: number.objCType) != "c",
+        guard let raw = object[key], type(of: raw) != Bool.self, let number = raw as? NSNumber,
+              let code = Optional(String(cString: number.objCType)), code != "c", code != "B",
               let value = Int64(exactly: number.doubleValue), value >= 0 else {
             throw LoomUpdateError("\(key) is not a whole number")
         }
@@ -239,6 +254,13 @@ public struct LoomUpdateIndex {
     public func build(flavour: String, appBuild: String) -> Build? {
         builds.first { $0.flavour == flavour && $0.appBuild == appBuild }
     }
+
+    func matchingBuild(for configuration: LoomUpdateStore.Configuration) -> Build? {
+        guard let build = build(flavour: configuration.flavour, appBuild: configuration.appBuild), build.abi == configuration.abi else {
+            return nil
+        }
+        return build
+    }
 }
 
 public struct LoomUpdateManifest {
@@ -247,6 +269,20 @@ public struct LoomUpdateManifest {
         public let sha256: String
         public let size: Int
         public var added = false
+
+        static func parseList(_ entries: [[String: Any]], maxSize: Int, allowAdded: Bool = false, manifest: String = "the manifest", noun: String = "screen") throws -> [File] {
+            let parsed = try entries.map { entry -> File in
+                let id = try LoomUpdateFormat.string(entry, "id")
+                let sha = try LoomUpdateFormat.string(entry, "sha256")
+                let size = try LoomUpdateFormat.integer(entry, "size")
+                guard LoomUpdateFormat.isValidScreenId(id), sha.count == 64, size > 0, size <= Int64(maxSize) else {
+                    throw LoomUpdateError("\(manifest) lists an invalid \(noun)")
+                }
+                return File(id: id, sha256: sha.lowercased(), size: Int(size), added: allowAdded && (entry["added"] as? Bool ?? false))
+            }
+            guard Set(parsed.map(\.id)).count == parsed.count else { throw LoomUpdateError("\(manifest) lists a \(noun) twice") }
+            return parsed
+        }
     }
 
     public let flavour: String
@@ -262,16 +298,7 @@ public struct LoomUpdateManifest {
         guard object["format"] as? String == LoomUpdateFormat.update, let files = object["files"] as? [[String: Any]], files.count <= LoomUpdateFormat.maxFiles else {
             throw LoomUpdateError("not a Loom update manifest")
         }
-        let parsed = try files.map { file -> File in
-            let id = try LoomUpdateFormat.string(file, "id")
-            let sha = try LoomUpdateFormat.string(file, "sha256")
-            let size = try LoomUpdateFormat.integer(file, "size")
-            guard LoomUpdateFormat.isValidScreenId(id), sha.count == 64, size > 0, size <= Int64(LoomUpdateFormat.maxFile) else {
-                throw LoomUpdateError("the manifest lists an invalid screen")
-            }
-            return File(id: id, sha256: sha.lowercased(), size: Int(size), added: file["added"] as? Bool ?? false)
-        }
-        guard Set(parsed.map(\.id)).count == parsed.count else { throw LoomUpdateError("the manifest lists a screen twice") }
+        let parsed = try File.parseList(files, maxSize: LoomUpdateFormat.maxFile, allowAdded: true)
         return LoomUpdateManifest(flavour: try LoomUpdateFormat.string(object, "flavour"), appBuild: try LoomUpdateFormat.string(object, "appBuild"),
                                   abi: try LoomUpdateFormat.string(object, "abi"), revision: try LoomUpdateFormat.integer(object, "revision"),
                                   files: parsed, strings: try strings(object["strings"]), skins: try skins(object["skins"]))
@@ -282,17 +309,7 @@ public struct LoomUpdateManifest {
         guard let entries = value as? [[String: Any]], entries.count <= LoomUpdateFormat.maxSkins else {
             throw LoomUpdateError("the manifest's skins are not a list of at most \(LoomUpdateFormat.maxSkins)")
         }
-        let parsed = try entries.map { entry -> File in
-            let id = try LoomUpdateFormat.string(entry, "id")
-            let sha = try LoomUpdateFormat.string(entry, "sha256")
-            let size = try LoomUpdateFormat.integer(entry, "size")
-            guard LoomUpdateFormat.isValidScreenId(id), sha.count == 64, size > 0, size <= Int64(LoomUpdateFormat.maxSkin) else {
-                throw LoomUpdateError("the manifest lists an invalid skin")
-            }
-            return File(id: id, sha256: sha.lowercased(), size: Int(size))
-        }
-        guard Set(parsed.map(\.id)).count == parsed.count else { throw LoomUpdateError("the manifest lists a skin twice") }
-        return parsed
+        return try File.parseList(entries, maxSize: LoomUpdateFormat.maxSkin, noun: "skin")
     }
 
     static func strings(_ value: Any?) throws -> [String: String] {
@@ -330,16 +347,7 @@ public struct LoomSourcesManifest {
               let files = object["files"] as? [[String: Any]], files.count <= LoomUpdateFormat.maxSourceFiles else {
             throw LoomUpdateError("not a Loom sources manifest")
         }
-        let parsed = try files.map { file -> LoomUpdateManifest.File in
-            let id = try LoomUpdateFormat.string(file, "id")
-            let sha = try LoomUpdateFormat.string(file, "sha256")
-            let size = try LoomUpdateFormat.integer(file, "size")
-            guard LoomUpdateFormat.isValidScreenId(id), sha.count == 64, size > 0, size <= Int64(LoomUpdateFormat.maxFile) else {
-                throw LoomUpdateError("the sources manifest lists an invalid screen")
-            }
-            return LoomUpdateManifest.File(id: id, sha256: sha.lowercased(), size: Int(size))
-        }
-        guard Set(parsed.map(\.id)).count == parsed.count else { throw LoomUpdateError("the sources manifest lists a screen twice") }
+        let parsed = try LoomUpdateManifest.File.parseList(files, maxSize: LoomUpdateFormat.maxFile, manifest: "the sources manifest")
         let revision = kind == .revision ? try LoomUpdateFormat.integer(object, "revision") : 0
         let commit = String(((object["commit"] as? String) ?? "").prefix(40))
         return LoomSourcesManifest(kind: kind, flavour: try LoomUpdateFormat.string(object, "flavour"), appBuild: try LoomUpdateFormat.string(object, "appBuild"),

@@ -10,6 +10,7 @@ meta ready = "data"
 meta host = "ChatListUI.FolderLinkBinding"
 requires account
 
+import "./chatlist.shared.loom"
 import folders
 import ui
 
@@ -23,7 +24,9 @@ state modalTitle = ""
 state button = ["enabled": false]
 state pending = false
 state seenEligible = []
+state unsaved = false from ui.unsaved(hasDraft())
 
+func hasDraft() = !pending && link != nil && (draftTitle != (link.title ?? "") || count(selectionOverrides) > 0)
 func eligiblePeers() = filterEq(data.peers, "eligible", true)
 func eligibleIds() = map(eligiblePeers(), "id")
 func initiallySelected(id) = link == nil || contains(link.peers, id)
@@ -108,10 +111,10 @@ on share() {
 on linkMenu() {
     if !pending {
         ui.menu("linkAction", [
-            ["id": "copy", "title": l10n("Context.Copy"), "icon": "menu_copy"],
-            ["id": "rename", "title": l10n("ShareFolder.Context.NameLink"), "icon": "menu_edit"],
-            ["separator": true],
-            ["id": "delete", "title": l10n("ShareFolder.Context.Delete"), "icon": "menu_delete", "destructive": true]
+            chatMenuEntry(l10n("Context.Copy"), "copy", "menu_copy"),
+            chatMenuEntry(l10n("ShareFolder.Context.NameLink"), "rename", "menu_edit"),
+            chatMenuSep(),
+            chatMenuDanger(l10n("ShareFolder.Context.Delete"), "delete", "menu_delete")
         ])
     }
 }
@@ -153,21 +156,7 @@ on primary() {
     }
 }
 
-on close() {
-    if pending {
-        ui.done()
-    } else {
-        if link != nil && (draftTitle != link.title || count(selectionOverrides) > 0) {
-            ui.confirm("discarded", nil, l10n("ShareFolder.Discard.Text"), l10n("ShareFolder.Discard.Ok"))
-        } else {
-            ui.done()
-        }
-    }
-}
-
-on discarded() {
-    if !pending { ui.done() }
-}
+on close() { ui.done() }
 
 on confirmDelete() {
     if link != nil && !pending {
@@ -196,6 +185,10 @@ on requestFailed(error) {
     }
 }
 
+component InvitationActionButton(title, id) {
+    TextButton(title: title, weight: "medium", color: "accentText", background: "accent", radius: 10, width: 131, height: 40).id(id)
+}
+
 component InvitationLink(url) {
     Card(trailing: 0) {
         VStack(spacing: 12) {
@@ -210,10 +203,8 @@ component InvitationLink(url) {
                 .accessibility(l10n("VoiceOver.Common.Link"), value: linkLabel(url))
                 .id("link").onTap { emit("copy") }
             HStack(spacing: 10) {
-                TextButton(title: l10n("ManageLinks.Context.Copy"), weight: "medium", color: "accentText", background: "accent", radius: 10, width: 131, height: 40)
-                    .id("copy").onTap { emit("copy") }
-                TextButton(title: l10n("ManageLinks.Context.Share"), weight: "medium", color: "accentText", background: "accent", radius: 10, width: 131, height: 40)
-                    .id("share").onTap { emit("share") }
+                InvitationActionButton(title: l10n("ManageLinks.Context.Copy"), id: "copy").onTap { emit("copy") }
+                InvitationActionButton(title: l10n("ManageLinks.Context.Share"), id: "share").onTap { emit("share") }
             }.fillWidth()
         }.padding(h: rowInset, v: 12)
     }.onMenu { emit("linkMenu") }.id("linkMenu")
@@ -243,15 +234,9 @@ InfoColumn(ready: data.ready, bottom: 20, blocks: [
             let editable = editableIds(selected)
             let peerCount = count(data.peers)
             let caption = l10n("ShareFolder.Header.Title_other", count(selected))
-            if count(editable) > 0 && peerCount > 1 {
-                HStack(spacing: 20, alignment: .bottom) {
-                    Label(text: caption, role: .footnote).fillWidth()
-                    TextButton(title: l10n(allSelected(editable, selected) ? "ShareFolder.DeselectAll" : "ShareFolder.SelectAll"), size: 12, height: 14, scale: 1.03)
-                        .onTap { emit("toggleAll") }.id("selectAll").offsetY(1)
-                }.padding(h: 34, top: 4, bottom: 7).fillWidth()
-            } else {
-                Header(text: count(eligible) > 0 ? caption : l10n("ShareFolder.Header.Empty.Title"))
-            }
+            let showToggle = count(editable) > 0 && peerCount > 1
+            FolderSelectHeader(title: showToggle || count(eligible) > 0 ? caption : l10n("ShareFolder.Header.Empty.Title"), showToggle: showToggle,
+                toggleTitle: l10n(allSelected(editable, selected) ? "ShareFolder.DeselectAll" : "ShareFolder.SelectAll"))
             if peerCount > 0 {
                 LazySection(items: eligible + filterEq(data.peers, "eligible", false), height: 50, inset: 80) {
                     slot row(peer, index) {

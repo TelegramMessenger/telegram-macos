@@ -1,19 +1,13 @@
-import AppKit
+import CoreGraphics
 import CoreText
 import PlatformServices
 
 extension PlatformFormulaDrawing {
-    public func image(color: NSColor) -> NSImage {
-        let ink = color.cgColor
-        return NSImage(size: size, flipped: false) { _ in
-            guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            draw(in: context, color: ink)
-            return true
-        }
+    public func bitmap(scale: CGFloat, color: CGColor) -> CGImage? {
+        bitmap(width: Int(ceil(size.width * scale)), height: Int(ceil(size.height * scale)), scale: scale, color: color)
     }
 
-    public func bitmap(scale: CGFloat, color: CGColor) -> CGImage? {
-        let width = Int(ceil(size.width * scale)), height = Int(ceil(size.height * scale))
+    func bitmap(width: Int, height: Int, scale: CGFloat, color: CGColor) -> CGImage? {
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         context.scaleBy(x: scale, y: scale)
         draw(in: context, color: color)

@@ -10,6 +10,7 @@ requires account
 import account
 import navigate
 import ui
+import "telegram:avatar"
 
 state data = nil from account.privacyRule()
 state barTitle = ""
@@ -23,7 +24,6 @@ state saved = false
 state measureFooter = accountInfoLayout == 1
 state busy = ""
 
-func avatarLetters(name, points) = contains(name, "peer:") && !contains(name, ":letters:") ? name + ":letters:" + str(points) : name
 func ruleTitle(kind) = [
     "presence": "PrivacySettings.LastSeen",
     "groupInvitations": "PrivacySettings.Groups",

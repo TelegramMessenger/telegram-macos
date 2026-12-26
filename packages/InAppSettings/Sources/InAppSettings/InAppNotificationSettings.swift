@@ -213,18 +213,7 @@ public struct InAppNotificationSettings: Codable, Equatable {
 }
 
 public func updateInAppNotificationSettingsInteractively(accountManager: AccountManager<TelegramAccountManagerTypes>, _ f: @escaping (InAppNotificationSettings) -> InAppNotificationSettings) -> Signal<Void, NoError> {
-    
-    return accountManager.transaction { transaction in
-        transaction.updateSharedData(ApplicationSharedPreferencesKeys.inAppNotificationSettings, { entry in
-            let currentSettings: InAppNotificationSettings
-            if let entry = entry?.get(InAppNotificationSettings.self) {
-                currentSettings = entry
-            } else {
-                currentSettings = InAppNotificationSettings.defaultSettings
-            }
-            return PreferencesEntry(f(currentSettings))
-        })
-    }
+    return accountManager.updateSetting(ApplicationSharedPreferencesKeys.inAppNotificationSettings, default: .defaultSettings, f)
 }
 
 public func appNotificationSettings(accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<InAppNotificationSettings, NoError> {

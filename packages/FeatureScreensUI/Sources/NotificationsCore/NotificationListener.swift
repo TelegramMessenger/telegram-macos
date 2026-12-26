@@ -24,17 +24,19 @@ public final class NotificationListener {
 
     public func updateAccounts(_ accounts: (primary: Account?, accounts: [(AccountRecordId, Account)])) {
         subscriptions.update(accounts.accounts, primary: accounts.primary?.id) { account, primary in
-            let listeners = MetaDisposable()
+            let listeners = MetaDisposable(), observer = DisposableSet()
+            observer.add(DeliveredNotifications.clearRead(of: account))
             let restricted = TelegramEngine(account: account).accountData.simBindState() |> map { $0?.restricted == true } |> distinctUntilChanged
-            let observer = (restricted |> deliverOnMainQueue).start(next: { [weak self] blocked in
+            observer.add((restricted |> deliverOnMainQueue).start(next: { [weak self] blocked in
                 guard let self, !blocked else { listeners.set(nil); return }
                 let pair = DisposableSet()
                 pair.add(self.startNotifyListener(with: account, primary: primary))
                 pair.add(self.startStoryNotifyListener(with: account, primary: primary))
                 listeners.set(pair)
-            })
+            }))
             return (observer, listeners)
         }
+        for (id, _) in activeAccounts.accounts where !accounts.accounts.contains(where: { $0.0 == id }) { DeliveredNotifications.clear(accountId: id) }
         self.activeAccounts = accounts
     }
 
@@ -125,7 +127,9 @@ public final class NotificationListener {
                         var result: [String: NotificationPresentation] = [:]
                         for source in sources {
                             for message in source.messages {
-                                let peerSettings = transaction.getPeerNotificationSettings(id: message.id.peerId) as? TelegramPeerNotificationSettings
+                                let peerSettings = messageNotificationSettings(message, topic: source.threadData?.notificationSettings) {
+                                    transaction.getPeerNotificationSettings(id: $0) as? TelegramPeerNotificationSettings
+                                }
                                 let presentation: NotificationPresentation
                                 switch source {
                                 case .reaction: presentation = reactionNotificationPresentation(settings: globalSettings.reactionSettings)

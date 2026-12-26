@@ -145,7 +145,7 @@ public struct WindowsFileDialogRequest: Equatable {
         let mapping: [String: (String, [String])] = [
             "public.image": ("Images", mediaFileExtensions(for: "public.image")),
             "public.movie": ("Videos", mediaFileExtensions(for: "public.movie")),
-            "public.audio": ("Audio", ["mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav"]),
+            "public.audio": ("Audio", mediaFileExtensions(for: "public.audio")),
         ]
         var names: [String] = []
         var combined: [String] = []
@@ -230,7 +230,7 @@ enum WindowsFilePath {
         return parts.url
     }
 
-    static func normalizeReturnedPath(_ raw: String) -> String? {
+    static func normalizeReturnedPath(_ raw: String, trimmingTrailingSeparator: Bool = false) -> String? {
         guard !raw.isEmpty, raw.utf16.count < 32_768,
               !raw.utf8.contains(where: { $0 < 32 }) else { return nil }
         var path = raw
@@ -241,6 +241,9 @@ enum WindowsFilePath {
             } else {
                 path = remainder
             }
+        }
+        if trimmingTrailingSeparator, path.count > 3, path.hasSuffix("\\") {
+            path.removeLast()
         }
         return validWindowsPath(path) ? path : nil
     }

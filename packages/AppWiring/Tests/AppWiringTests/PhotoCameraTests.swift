@@ -28,7 +28,7 @@ final class PhotoCameraTests: WiringTestCase {
     override func setUp() {
         super.setUp()
         Platform.install(Platform.headless(filePanels: panels, capturePermissions: permissions))
-        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, menu: { [environment] _ in (environment.context, nil) }))
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
         let pages = LoomUIEnvironment { [libraries] in
             var context = LoomUIContext(theme: .light, localize: { $0 })
             context.libraries = libraries

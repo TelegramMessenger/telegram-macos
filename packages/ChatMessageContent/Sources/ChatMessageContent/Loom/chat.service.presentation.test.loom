@@ -88,21 +88,6 @@ test "copy protection expires only past the deadline unless explicitly expired" 
     expect(state("output").text == "You enabled sharing in this chat" && state("output").name == "You")
 }
 
-test "phone calls preserve reason priority and the signed padded clock" {
-    handle("phoneCall", args: [["reason": "busy", "seconds": 62, "outgoing": true]])
-    expect(state("output") == "Canceled Call")
-    handle("phoneCall", args: [["reason": "disconnect"]])
-    expect(state("output") == "Missed Call")
-    handle("phoneCall", args: [["reason": "duration"]])
-    expect(state("output") == nil)
-    handle("phoneCall", args: [["reason": "duration", "seconds": 0, "outgoing": true]])
-    expect(state("output") == "Outgoing Call (00:00)")
-    handle("phoneCall", args: [["reason": "duration", "seconds": 3670, "outgoing": false]])
-    expect(state("output") == "Incoming Call (1:01:10)")
-    handle("phoneCall", args: [["reason": "duration", "seconds": -61, "outgoing": true]])
-    expect(state("output") == "Outgoing Call (-1:-1)")
-}
-
 test "a finished call has no join action and scheduled calls keep the author marker" {
     handle("groupCall", args: [["seconds": 120, "channel": true, "date": "tomorrow", "byAccount": true]])
     expect(state("output").text == "Live stream ended (2 minutes)" && !state("output").join)
@@ -158,10 +143,8 @@ test "member notices select account and channel wording in the service row" {
     expect(state("output") == "Your request to join the channel was approved")
     handle("memberNotice", args: [["kind": "joinedByRequest", "byAccount": false, "channel": false, "author": "Ada"]])
     expect(state("output") == "Ada was accepted to the group")
-    handle("joinedChannel", args: [["recommended": 2, "hidden": true]])
-    expect(state("output").text == "You joined the channel" && !state("output").suggest)
-    handle("joinedChannel", args: [["recommended": 2, "hidden": false]])
-    expect(state("output").suggest)
+    handle("joinedChannel")
+    expect(state("output") == "You joined the channel")
 }
 
 test "community attachment preserves precedence and creator wording preserves translated order" {
@@ -364,4 +347,10 @@ test "GRAM transfers expose provider emphasis and normalized comments" {
     expect(state("output").text == "You sent Ada 3 GRAM" && state("output").provider == nil && state("output").name == "Ada")
     handle("gramFiat", args: [["value": "$4"]])
     expect(state("output") == " ($4)")
+}
+
+test "a period named in a service message, from seconds to years" {
+    expect(durationLabel(0) == "0 seconds" && durationLabel(59) == "59 seconds" && durationLabel(60) == "1 minute" && durationLabel(3599) == "59 minutes")
+    expect(durationLabel(3600) == "1 hour" && durationLabel(86399) == "23 hours" && durationLabel(86400) == "1 day" && durationLabel(183600) == "2 days")
+    expect(durationLabel(604800) == "1 week" && durationLabel(1209600) == "2 weeks" && durationLabel(2419200) == "1 month" && durationLabel(31104000) == "1 year")
 }

@@ -119,6 +119,11 @@ func tabHasIcon(tab) = folderSettingsLayout == 1 && tab.icon != nil && (appearan
 func tabTextWidth(tab) = tabHasIcon(tab) && appearance == "icons" ? 0 : (tab.titleWidth ?? 0)
 func tabContentWidth(tab) = tabTextWidth(tab) + (tabHasIcon(tab) ? (tabTextWidth(tab) > 0 ? 29 : 24) : 0)
 
+component FolderTabTitle(spans, tab, ink) {
+    MeasuredText(spans: spans, smooth: smoothText, ink: ink).frame(width: tab.titleWidth, height: tab.titleHeight)
+        .offsetY(round((40 - tab.titleHeight) / 2)).accessibility(role: "none")
+}
+
 component FolderTab(tab, index, isSelected) {
     let pending = pendingFolder == tab.id
     let selection = max(0, 1 - abs(index - (pagingPosition ?? selected)))
@@ -131,13 +136,10 @@ component FolderTab(tab, index, isSelected) {
                 }
                 if tabTextWidth(tab) > 0 {
                     ZStack(alignment: .topLeading) {
-                        MeasuredText(spans: tab.spans, smooth: smoothText, ink: tab.activeSpans == nil && isSelected ? "text" : "secondary").frame(width: tab.titleWidth, height: tab.titleHeight)
-                            .offsetY(round((40 - tab.titleHeight) / 2)).accessibility(role: "none").id("folder.title." + tab.id)
+                        FolderTabTitle(spans: tab.spans, tab: tab, ink: tab.activeSpans == nil && isSelected ? "text" : "secondary").id("folder.title." + tab.id)
                         if tab.activeSpans != nil {
-                            MeasuredText(spans: tab.activeSpans, smooth: smoothText, ink: "text").frame(width: tab.titleWidth, height: tab.titleHeight)
-                                .offsetY(round((40 - tab.titleHeight) / 2)).opacity(selection * selection)
+                            FolderTabTitle(spans: tab.activeSpans, tab: tab, ink: "text").opacity(selection * selection)
                                 .animation(duration: indicatorDuration, curve: "spring")
-                                .accessibility(role: "none")
                         }
                     }.frame(width: tab.titleWidth, height: 40)
                 }

@@ -414,7 +414,7 @@ enum ModalAlertHostBackend {
             var rec: [String: Value] = [
                 "ready": .bool(true), "revision": .int(revision), "monochrome": .bool(colors.parent.isMonochrome), "dark": .bool(colors.isDark),
                 "backgroundColor": data.backgroundColor.map { .string($0.loomSRGBHex(uppercase: false)) } ?? .null,
-                "destructive": .bool(data.isDestructive), "alignment": .int(Int(data.alignment.rawValue)), "usesFullHeaderInset": .bool(data.fullHeader),
+                "destructive": .bool(data.isDestructive), "needsPress": .bool(data.needsPress), "alignment": .int(Int(data.alignment.rawValue)), "usesFullHeaderInset": .bool(data.fullHeader),
                 "richInfo": data.richInfo?.record ?? .null, "info": .string(data.info),
                 "darkGrayText": .string(colors.darkGrayText.loomSRGBHex(uppercase: false)),
                 "textColor": .string(colors.text.loomSRGBHex(uppercase: false)),

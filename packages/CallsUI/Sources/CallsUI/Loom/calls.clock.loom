@@ -1,15 +1,5 @@
+import "telegram:timer"
+
 func twoDigits(n) = padStart(str(n), 2, "0")
 
-func countdown(seconds) {
-    let duration = abs(seconds)
-    let days = floor(duration / 86400)
-    let hours = floor(duration / 3600)
-    let minutes = floor(duration / 60) % 60
-    let clock = (hours == 0 ? "" : twoDigits(hours) + ":") + twoDigits(minutes) + ":" + twoDigits(duration % 60)
-    let text = days < 1 ? clock
-        : days < 7 ? l10nPlural("Timer.Days_other", days)
-        : days < 30 ? l10nPlural("Timer.Weeks_other", floor(days / 7))
-        : days < 360 ? l10nPlural("Timer.Months_other", floor(days / 30))
-        : l10nPlural("Timer.Years_other", max(1, floor(days / 365)))
-    return (seconds < 0 ? "-" : "") + text
-}
+func countdown(seconds) = timerText(seconds)

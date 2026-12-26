@@ -53,7 +53,6 @@ let testProducts: [Target.Dependency] = [
     .product(name: "LoomUI", package: "Loom"),
     .product(name: "SharedCore", package: "SharedCore"),
     .product(name: "TelegramCallsCore", package: "TelegramCallsCore"),
-    .product(name: "TelegramContext", package: "TelegramContext"),
     .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "PlatformServices", package: "PlatformServices"),
 ]
 let tests: Target = .testTarget(name: "CallsUITests", dependencies: testProducts + windowProducts)

@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+unset CDPATH
 
 if [ $# -ne 2 ]; then
     echo "Usage: $0 SOURCE_DIR PACKAGE_DIR" >&2

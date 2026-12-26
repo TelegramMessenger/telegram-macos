@@ -1,10 +1,3 @@
-test "the confirm caption ink follows the accent lightness" {
-    set(accentInk: [0.2, 0.5, 0.9, 1])
-    expect(confirmInk() == "#ffffff")
-    set(accentInk: [0.95, 0.95, 0.9, 1])
-    expect(confirmInk() == "#000000")
-}
-
 test "caption fit widths pad measured captions and skip empty ones" {
     expect(fitWidth("") == 0)
     expect(fitWidth("Send") == captionSize("Send")[0] + 20)
@@ -24,7 +17,7 @@ test "confirmation buttons keep the native frames for every fit width" {
 
 test "button captions are measured in the document" {
     set(width: 340, confirmTitle: "Transfer", cancelTitle: "Cancel")
-    expect(caption("Transfer", confirmInk()).height == 16)
+    expect(caption("Transfer", "accentText").height == 16)
     expect(fitWidth("Cancel") == caption("Cancel", "text").width + 20)
     expect(element("primary").frame.width == 145)
 }

@@ -78,17 +78,7 @@ struct NewsCompactText: Equatable {
     }
 }
 
-private func newsShift(_ range: Range<Int>, replacing replaced: Range<Int>, delta: Int) -> Range<Int>? {
-    if range.lowerBound >= replaced.upperBound { return (range.lowerBound + delta) ..< (range.upperBound + delta) }
-    if range.upperBound <= replaced.lowerBound { return range }
-    if range.lowerBound <= replaced.lowerBound, range.upperBound >= replaced.upperBound {
-        let upper = range.upperBound + delta
-        return upper > range.lowerBound ? range.lowerBound ..< upper : nil
-    }
-    return nil
-}
-
-private func newsPostText(_ post: NewsPost) -> NewsCompactText {
+func newsPostText(_ post: NewsPost) -> NewsCompactText {
     let message = NewsPostContentCache.translated(post.message, to: post.translateTo)
     guard !message.text.isEmpty else {
         if !NewsPostFile.items(post).isEmpty {
@@ -98,53 +88,35 @@ private func newsPostText(_ post: NewsPost) -> NewsCompactText {
         return NewsCompactText(text: text.replacingOccurrences(of: "\n", with: " "), entities: [], matches: [])
     }
     let query = post.searchQuery?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    let fullText = message.text.replacingOccurrences(of: "\n", with: " ")
+    let shown = message.shownText
+    let fullText = shown.text.replacingOccurrences(of: "\n", with: " ")
     let snippetStart = query.isEmpty ? 0 : newsSearchSnippetStart(fullText, query: query)
     let ellipsis = "…"
     let shift = snippetStart > 0 ? (ellipsis as NSString).length - snippetStart : 0
     let cut = newsCompactCut(snippetStart > 0 ? ellipsis + (fullText as NSString).substring(from: snippetStart) : fullText)
     let firstKept = snippetStart > 0 ? (ellipsis as NSString).length : 0
 
-    var entities: [MessageTextEntity] = []
-    for attribute in message.attributes {
-        if let attribute = attribute as? TextEntitiesMessageAttribute {
-            entities = attribute.entities.compactMap { entity -> MessageTextEntity? in
-                switch entity.type {
-                case .Spoiler, .CustomEmoji, .FormattedDate, .Strikethrough, .Underline:
-                    break
-                default:
-                    return nil
-                }
-                var lower = entity.range.lowerBound + shift
-                let upper = entity.range.upperBound + shift
-                guard upper > firstKept, upper <= cut.length else { return nil }
-                if lower < firstKept {
-                    switch entity.type {
-                    case .CustomEmoji, .FormattedDate:
-                        return nil
-                    default:
-                        lower = firstKept
-                    }
-                }
-                return MessageTextEntity(range: lower ..< upper, type: entity.type)
+    let entities = shown.entities.compactMap { entity -> MessageTextEntity? in
+        switch entity.type {
+        case .Spoiler, .CustomEmoji, .FormattedDate, .Strikethrough, .Underline:
+            break
+        default:
+            return nil
+        }
+        var lower = entity.range.lowerBound + shift
+        let upper = entity.range.upperBound + shift
+        guard upper > firstKept, upper <= cut.length else { return nil }
+        if lower < firstKept {
+            switch entity.type {
+            case .CustomEmoji, .FormattedDate:
+                return nil
+            default:
+                lower = firstKept
             }
         }
+        return MessageTextEntity(range: lower ..< upper, type: entity.type)
     }
-
-    let text = NSMutableString(string: cut.text)
-    let relativeDates = entities.compactMap { entity -> (range: Range<Int>, text: String)? in
-        guard case let .FormattedDate(format, date) = entity.type, case .relative = format else { return nil }
-        return (entity.range, formatDateTimeEntity(format: format ?? .full(timeFormat: .long, dateFormat: .long, dayOfWeek: false), date: date))
-    }
-    for date in relativeDates.sorted(by: { $0.range.lowerBound > $1.range.lowerBound }) where date.range.upperBound <= text.length {
-        text.replaceExactly(in: NSRange(location: date.range.lowerBound, length: date.range.count), with: date.text)
-        let delta = (date.text as NSString).length - date.range.count
-        entities = entities.compactMap { entity in
-            newsShift(entity.range, replacing: date.range, delta: delta).map { MessageTextEntity(range: $0, type: entity.type) }
-        }
-    }
-    let final = text as String
-    return NewsCompactText(text: final, entities: entities, matches: query.isEmpty ? [] : newsSearchMatches(final, query: query))
+    return NewsCompactText(text: cut.text, entities: entities, matches: query.isEmpty ? [] : newsSearchMatches(cut.text, query: query))
 }
 
 enum NewsPostSwipeAction {
@@ -548,7 +520,7 @@ final class NewsPostRowItem: NewsRow {
             "key": .int(key), "reader": .bool(isReader), "expanded": .bool(isExpanded),
             "locked": .bool(post.locksDisplayMode), "protected": .bool(post.message.isCopyProtected()),
             "swipes": .bool(swipes), "forYou": .bool(post.presentationScope == 0),
-            "hasLink": .bool(link != nil), "shareableLink": .bool(link.flatMap(URL.init(string:)) != nil),
+            "hasLink": .bool(link != nil), "shareableLink": .bool(Platform.current.sharing.isAvailable && link.flatMap(URL.init(string:)) != nil),
             "joined": .bool(post.isJoined), "inNews": .bool(post.isInNews),
         ])
     }

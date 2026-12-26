@@ -15,12 +15,7 @@ public enum WindowsCursorResource: UInt32, DesktopCursor {
     public init(_ shape: PlatformCursorShape) {
         switch shape {
         case let .frameResize(position):
-            switch position {
-            case .topLeft, .bottomRight: self = .sizeNWSE
-            case .topRight, .bottomLeft: self = .sizeNESW
-            case .left, .right: self = .sizeWE
-            case .top, .bottom: self = .sizeNS
-            }
+            self = position.desktopCursor(nwse: .sizeNWSE, nesw: .sizeNESW, horizontal: .sizeWE, vertical: .sizeNS)
         case .arrow, .contextualMenu: self = .arrow
         case .pointingHand, .openHand, .closedHand, .dragCopy: self = .hand
         case .iBeam: self = .iBeam

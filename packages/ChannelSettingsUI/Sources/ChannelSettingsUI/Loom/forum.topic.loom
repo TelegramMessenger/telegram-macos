@@ -38,6 +38,7 @@ state editor = ["ready": false]
 state bar = ["title": "ForumTopic.Done.New", "enabled": false]
 state canSave = false
 state saving = false
+state unsaved = false from ui.unsaved(hasDraft())
 state iconAppearRun = 0
 state previousIcon = nil
 state flight = nil
@@ -59,11 +60,14 @@ func flightPath(from, box) {
 }
 
 func emojiId() = icon.kind == "emoji" ? icon.fileId : ""
+func hasDraft() = !saving && titleKey != "" && (purpose == "create" ? name != originalName || emojiId() != originalIcon : edited())
 func infoEdited() = purpose == "create" || name != originalName || (!general && emojiId() != originalIcon)
 func hiddenEdited() = purpose != "create" && hidden != originalHidden
 func edited() = infoEdited() || hiddenEdited()
 func savable() = typedName.title(name) != "" && edited()
 func doneBar() = ["title": purpose == "create" ? "ForumTopic.Done.New" : "ForumTopic.Done.Edit", "enabled": savable(), "loading": saving]
+func syncBar() { bar = doneBar(); canSave = savable() }
+func setSaving(active) { saving = active; bar = doneBar() }
 func iconSpec() = icon.kind == "emoji" ? "emoji:" + icon.fileId : icon.kind == "general" ? "general" : "letter:" + str(icon.color) + ":" + icon.title
 func originalIconRecord() = general ? ["kind": "general", "fileId": "", "color": 0, "title": ""]
     : originalIcon != "" ? ["kind": "emoji", "fileId": originalIcon, "color": 0, "title": ""]
@@ -95,8 +99,7 @@ on appear() {
         if purpose != "create" { icon = originalIconRecord() }
         else { icon = [...icon, "color": letterColors[random(floor(app.now() * 1000), count(letterColors))]] }
     }
-    bar = doneBar()
-    canSave = savable()
+    syncBar()
     emit("syncPicker")
 }
 
@@ -111,8 +114,7 @@ on input(id, text) {
         }
         icon = ["kind": "letter", "fileId": "", "color": icon.color, "title": text]
     }
-    bar = doneBar()
-    canSave = savable()
+    syncBar()
     emit("syncPicker")
 }
 
@@ -138,8 +140,7 @@ on pick(p) {
                 previousIcon = nil
             }
         }
-        bar = doneBar()
-        canSave = savable()
+        syncBar()
         emit("syncPicker")
     }
 }
@@ -148,34 +149,29 @@ on premiumLink(url) { navigate.premium("premiumEmoji") }
 
 on toggle(id) {
     hidden = !hidden
-    bar = doneBar()
-    canSave = savable()
+    syncBar()
 }
 
 on done() {
     if !saving {
         if savable() {
-            saving = true
-            bar = doneBar()
+            setSaving(true)
             try {
                 if purpose == "create" {
                     let thread = await peers.createForumTopic(peer, typedName.title(name), emojiId(), icon.kind == "letter" ? icon.color : nil)
-                    saving = false
-                    bar = doneBar()
+                    setSaving(false)
                     navigate.openTopic(peer, thread)
                 } else {
                     await peers.editForumTopic(peer, threadId, infoEdited() ? typedName.title(name) : nil, general ? "" : emojiId(), hiddenEdited() ? hidden : nil)
-                    saving = false
-                    bar = doneBar()
+                    setSaving(false)
                     navigate.back()
                 }
             } catch err {
-                saving = false
-                bar = doneBar()
+                setSaving(false)
                 if err != "cancelled" { ui.info(l10n(purpose == "create" ? "ForumTopic.Error.Create" : "ForumTopic.Error.Edit", err)) }
             }
-        } else {
-            if edited() { ui.shake("name") }
+        } else if edited() {
+            ui.shake("name")
         }
     }
 }

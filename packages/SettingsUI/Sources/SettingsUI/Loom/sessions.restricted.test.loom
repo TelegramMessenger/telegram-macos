@@ -8,4 +8,6 @@ test "restricted account directs verification to the phone and names only the ma
     expect(element("title").text == "Confirm on your main device")
     expect(element("mainDevice").exists)
     expect(element("77").exists)
+    tap("77")
+    expectCall("navigate.switchAccount", args: ["77"])
 }

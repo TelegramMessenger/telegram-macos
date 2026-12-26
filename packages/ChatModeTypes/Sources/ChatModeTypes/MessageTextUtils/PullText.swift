@@ -32,7 +32,8 @@ func listPreview(_ media: Media?, innerSubject: EngineMessageReplyInnerSubject?)
 }
 
 func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaViewType = .emoji, messagesCount: Int = 1, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil, showsSpoilers: Bool = false) -> (text: String, justSpoiled: String) {
-    var messageText = message.text
+    let shown = message.shownText
+    var messageText = shown.text
     if messageText.isEmpty {
         if message.textEntities?.entities.isEmpty == false {
             return (text: "", justSpoiled: "")
@@ -42,17 +43,8 @@ func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaVi
         }
     }
 
-    for attr in message.attributes where !showsSpoilers {
-        if let attr = attr as? TextEntitiesMessageAttribute {
-            for entity in attr.entities {
-                switch entity.type {
-                case .Spoiler:
-                    messageText = messageText.spoiler(NSMakeRange(entity.range.lowerBound, entity.range.upperBound - entity.range.lowerBound))
-                default:
-                    break
-                }
-            }
-        }
+    for entity in shown.entities where !showsSpoilers && entity.type == .Spoiler {
+        messageText = messageText.spoiler(NSRange(entity.range))
     }
     
     
@@ -62,24 +54,21 @@ func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaVi
         }
     }
     
-    let justSpoiled = messageText
-    
-    for media in message.media {
+    let vanishing = message.vanishingMediaText
+    let justSpoiled = vanishing == nil ? messageText : ""
+    if let vanishing { messageText = vanishing }
+
+    for media in message.media where vanishing == nil {
         switch media {
         case let image as TelegramMediaImage:
-            
-            if message.id.peerId.namespace == Namespaces.Peer.CloudUser, let timer = message.autoremoveAttribute, timer.timeout < 60 {
-                messageText = L.chatList.serviceDestructingPhoto
-            } else {
-                if !message.text.isEmpty {
-                    if mediaViewType == .emoji {
-                        messageText = ("🖼 " + messageText)
-                    }
-                } else if messagesCount == 1, image.video != nil {
-                    messageText = L.chatList.livePhoto
-                } else {
-                    messageText = L.chat.listPhoto1(messagesCount)
+            if !message.text.isEmpty {
+                if mediaViewType == .emoji {
+                    messageText = ("🖼 " + messageText)
                 }
+            } else if messagesCount == 1, image.video != nil {
+                messageText = L.chatList.livePhoto
+            } else {
+                messageText = L.chat.listPhoto1(messagesCount)
             }
         case let dice as TelegramMediaDice:
             messageText = dice.emoji
@@ -119,24 +108,19 @@ func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaVi
             } else if fileMedia.isInstantVideo {
                 messageText = L.chat.listInstantVideo
             } else if fileMedia.isVideo {
-                
-                if message.id.peerId.namespace == Namespaces.Peer.CloudUser, let timer = message.autoremoveAttribute, timer.timeout < 60 {
-                    messageText = L.chatList.serviceDestructingVideo
+                if fileMedia.isAnimated {
+                    if !messageText.isEmpty {
+                        messageText = (L.chat.listGIF + ", " + messageText)
+                    } else {
+                        messageText = L.chat.listGIF
+                    }
                 } else {
-                    if fileMedia.isAnimated {
-                        if !messageText.isEmpty {
-                             messageText = (L.chat.listGIF + ", " + messageText)
-                        } else {
-                            messageText = L.chat.listGIF
+                    if !message.text.isEmpty {
+                        if mediaViewType == .emoji {
+                            messageText = ("📹 " + messageText)
                         }
                     } else {
-                        if !message.text.isEmpty {
-                            if mediaViewType == .emoji {
-                                messageText = ("📹 " + messageText)
-                            }
-                        } else {
-                            messageText = L.chat.listVideo1(messagesCount)
-                        }
+                        messageText = L.chat.listVideo1(messagesCount)
                     }
                 }
             } else if fileMedia.isMusic {

@@ -258,7 +258,7 @@ public struct ChatLoomDrawnService {
                                                                return (.reactions, rect)
                                                            }, families: families)
             registered.texts = texts
-            ChatDrawnRowsHooks.shared.setServiceRegions(owner, key, regions)
+            owner.serviceRegions[key] = regions
             return .registered(registered)
         }
     }

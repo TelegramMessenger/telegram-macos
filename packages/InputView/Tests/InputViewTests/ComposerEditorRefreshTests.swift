@@ -411,7 +411,7 @@ class ComposerEditorRefreshTests: XCTestCase {
         let emojiPoint = CGPoint(x: viewport.frame.minX + attachment.attachmentLayer.frame.midX,
                                  y: viewport.frame.minY + attachment.attachmentLayer.frame.midY)
         let point = document.convert(emojiPoint, to: input.scrollView.superview)
-        XCTAssertTrue(input.scrollView.hitTest(point) === input.scrollView.contentView)
+        XCTAssertIdentical(input.scrollView.hitTest(point), mounted)
 
         storage.setAttributedString(NSAttributedString(string: ""))
         input.updateTextElements()

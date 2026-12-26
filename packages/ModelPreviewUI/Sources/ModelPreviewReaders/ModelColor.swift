@@ -12,9 +12,12 @@ enum ModelColor {
         SIMD3(encoded(pow(max(0, color.x), 2.4)), encoded(pow(max(0, color.y), 2.4)), encoded(pow(max(0, color.z), 2.4)))
     }
 
+    static func clamped(_ value: Float, fallback: Float = 1) -> Float {
+        value.isFinite ? min(max(value, 0), 1) : fallback
+    }
+
     static func encoded(_ linear: Float) -> Float {
-        guard linear.isFinite else { return 1 }
-        let value = min(max(linear, 0), 1)
+        let value = clamped(linear)
         return value <= 0.0031308 ? 12.92 * value : min(1, 1.055 * pow(value, 1 / 2.4) - 0.055)
     }
 }

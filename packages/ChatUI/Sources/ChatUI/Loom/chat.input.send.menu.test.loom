@@ -35,8 +35,8 @@ test "Live dictation adds dictate and the shortcut submenu after a separator" {
         ["title": "Set a Reminder", "icon": "menu_schedule_message", "id": "schedule"],
         ["separator": true],
         ["title": "Dictate", "icon": "menu_voice", "id": "dictate", "key": "⌘R"],
-        ["title": "⌘R: Record Message", "items": [
-            ["title": "What ⌘R does in the message field. Automatic dictates when the field has text and records a message when it is empty.", "wrap": 240, "tail": false, "enabled": false],
+        ["title": keyLabel("⌘R: Record Message"), "items": [
+            ["title": keyLabel("What ⌘R does in the message field. Automatic dictates when the field has text and records a message when it is empty."), "wrap": 240, "tail": false, "enabled": false],
             ["separator": true],
             ["title": "Automatic", "id": "shortcut.automatic", "checked": false],
             ["title": "Record Message", "id": "shortcut.record", "checked": true],
@@ -51,8 +51,8 @@ test "The effect badge offers Remove in a chat and nothing in the scheduled list
     handle("rows", args: [["effect": true, "isSelf": false, "mode": "scheduled", "secret": false, "paid": false, "whenOnline": true, "live": true, "transcriber": true, "recording": false, "shortcut": "dictate"]])
     expect(state("items") == [
         ["title": "Dictate", "icon": "menu_voice", "id": "dictate", "key": "⌘R"],
-        ["title": "⌘R: Dictate", "items": [
-            ["title": "What ⌘R does in the message field. Automatic dictates when the field has text and records a message when it is empty.", "wrap": 240, "tail": false, "enabled": false],
+        ["title": keyLabel("⌘R: Dictate"), "items": [
+            ["title": keyLabel("What ⌘R does in the message field. Automatic dictates when the field has text and records a message when it is empty."), "wrap": 240, "tail": false, "enabled": false],
             ["separator": true],
             ["title": "Automatic", "id": "shortcut.automatic", "checked": false],
             ["title": "Record Message", "id": "shortcut.record", "checked": false],
@@ -69,6 +69,19 @@ test "Dictation needs a transcriber and no recording, and nothing is offered wit
     handle("rows", args: [["effect": false, "send": false, "live": true, "transcriber": true, "recording": false, "shortcut": "automatic"]])
     expect(count(state("items")) == 2)
     expect(state("items")[0] == ["title": "Dictate", "icon": "menu_voice", "id": "dictate", "key": "⌘R"])
+}
+
+test "A click with Option can schedule wherever the menu offers it" {
+    handle("schedules", args: [["send": true, "isSelf": false, "mode": "history", "secret": false, "paid": false, "whenOnline": false]])
+    expect(state("result") == true)
+    handle("schedules", args: [["send": true, "isSelf": true, "mode": "thread", "secret": false, "paid": false, "whenOnline": false]])
+    expect(state("result") == true)
+    handle("schedules", args: [["send": true, "isSelf": false, "mode": "other", "secret": false, "paid": false, "whenOnline": false]])
+    expect(state("result") == false)
+    handle("schedules", args: [["send": true, "isSelf": false, "mode": "history", "secret": true, "paid": false, "whenOnline": false]])
+    expect(state("result") == false)
+    handle("schedules", args: [["send": true, "isSelf": false, "mode": "history", "secret": false, "paid": true, "whenOnline": false]])
+    expect(state("result") == false)
 }
 
 test "The send menu keeps the silent shortcut and returns the choice" {

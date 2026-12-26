@@ -1,3 +1,4 @@
+import AuthUI
 import FeatureScreensUI
 import Foundation
 import FoundationUtils
@@ -47,6 +48,17 @@ public enum AppData {
                                 accent: LoomColorHex.clampedSRGB(theme.colors.accent, omittingOpaqueAlpha: true), bubbles: theme.bubbled, fontSize: Double(theme.fontSize), fontFamily: theme.fonts.id,
                                 liquidGlassEnabled: System.liquidGlass, saturation: theme.contentFilter.saturation, tint: theme.contentFilter.tint.map { Int($0) })
         } |> distinctUntilChanged
+    }
+
+    public static func backend(_ app: @escaping () -> LoomAppDataAppBackend?) -> (LoomCall, LoomAppDataScope) -> (any LoomAppDataBackend)? {
+        { call, scope in
+            switch scope {
+            case .app: app()
+            case .auth: SignIn.data(for: call)
+            case .account: AppCall.account(call)?.loomAppData
+            case .mediaHistory: call.ownerScreen?.hostObject("mediaHistory") as LoomMediaHistoryBackend?
+            }
+        }
     }
 
     public static func install(_ libraries: LoomLibraries, transferAddress: @escaping (String) -> String? = { _ in nil }, appendShortcut: @escaping (String, String) -> Value = { _, _ in .null },

@@ -11,6 +11,7 @@ meta analytics = "peer_info.recent_actions.event_types"
 import account
 import peers
 import ui
+import people from "telegram:people"
 
 state model = ["ready": false, "channel": false, "admins": []]
 state botId = nil from account.config("telegram_antispam_user_id")
@@ -22,14 +23,7 @@ state expanded = []
 
 func filterName(key) = l10n("ChannelEventFilter." + key)
 func toggle(values, id) = contains(values, id) ? filter(values, value => value != id) : values + [id]
-func adminTitle(peer) {
-    let user = peer.user
-    let name = (user?.firstName ?? "") + (user?.firstName != nil && user?.lastName != nil ? " " : "") + (user?.lastName ?? "")
-    return user == nil ? (peer.deleted ? l10n("Peer.DeletedUser") : (peer.title ? peer.title : (peer.phone ? peer.phone : " ")))
-        : user.anonymous ? l10n("ChatList.AuthorHidden")
-        : user.firstName == nil && user.lastName == nil ? l10n("Peer.DeletedUser")
-        : name ? name : (user.phone ? user.phone : " ")
-}
+func adminTitle(peer) = peer.user == nil ? people.readyTitle(peer) : people.longName(peer.user)
 
 func administrators() {
     let bot = antiSpamBot

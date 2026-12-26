@@ -3,6 +3,13 @@ test "picks one language or several exceptions" {
     expect(element("search").exists)
 }
 
+test "a language search that matches nothing says so" {
+    set(selected: ["en"], multiple: false, excluded: [], query: "harbour")
+    expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
+    set(query: "ger")
+    expect(element("lang_de").exists && !element("searchEmpty").exists)
+}
+
 test "excluded languages cannot be picked or returned with a visible selection" {
     scenario("excludedSelection")
     expect(count(rows()) == 3 && rows()[0].code == "de" && rows()[0].check)

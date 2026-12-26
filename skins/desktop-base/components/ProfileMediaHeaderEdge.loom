@@ -1,5 +1,0 @@
-component ProfileMediaHeaderEdge(width, height) {
-    ZStack {}.frame(width: width, height: height)
-        .backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: 60)
-        .hitThrough().accessibility(role: "none")
-}

@@ -155,8 +155,4 @@ enum ChatLoomDrawnRegionActions {
         if let card = target.item as? ChatCompactCardItem, card.message?.adAttribute?.canReport == true { return card }
         return nil
     }
-
-    static func scrubAnchor(target: ChatLoomDrawnRowTarget, local: CGPoint) -> (id: String, frame: CGRect)? {
-        target.anchors.last(where: { ChatLoomDrawnScrub.isScrubbable($0.id) && $0.frame.contains(local) })
-    }
 }

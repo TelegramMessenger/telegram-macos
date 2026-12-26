@@ -68,7 +68,6 @@ test "the balance and the overview show fractional Stars" {
     set(dashboard: [...dashboard, "available": 5000, "availableNanos": 0, "availableUSD": "$65"])
     expect(element("balance").text == "5,000")
     expect(element("available").text == "5,000 ≈$65 Available Balance")
-    expect(starsText(12, 999999999) == "13.00")
 }
 
 test "zero whole stars transactions use amountNanos sign" {

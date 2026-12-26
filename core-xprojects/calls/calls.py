@@ -12,11 +12,16 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import stamp
+
 REPO = HERE.parent.parent
 PROJECTS = REPO / "core-xprojects"
 IOS = REPO / "submodules/telegram-ios"
 PATCH = HERE / "calls.patch"
 SUBMODULES = ("submodules/tg_owt", "submodules/tgcalls")
+ENGINE = tuple(REPO / "packages" / name for name in ("TelegramCallsCore/Sources/CCallEngine", "TelegramCallsCore/Tests/CCallEngineTests", "CallsMediaIsolation/Sources/CCallParts"))
+WINDOWS_ONLY = {"calls_windows.py", "opus.py", "windows", "windows.cmake"}
 MACHINES = {"x64": "x86_64", "arm64": "aarch64"}
 TOOLS = {"clang-18": "clang-18", "ld.lld-18": "lld-18", "llvm-ar-18": "llvm-18", "ninja": "ninja-build", **{name: name for name in ("cmake", "git", "gperf", "make", "meson", "nasm", "perl", "pkg-config")}}
 
@@ -60,7 +65,7 @@ RECIPES = {
         "ninja -C build -j{jobs} jpeg-static",
     ],
     "ffmpeg": [
-        "cp {pkgconfig} codecs-pkg-config",
+        "cp '{pkgconfig}' codecs-pkg-config",
         "./configure --enable-cross-compile --target-os=linux --arch={machine} '--cc={c}' --host-cc=clang-18 --ar=llvm-ar-18 --nm=llvm-nm-18 --ranlib=llvm-ranlib-18 --strip=llvm-strip-18"
         " --pkg-config=./codecs-pkg-config --enable-pic --enable-pthreads --enable-safe-bitstream-reader {formats}",
         "make -j{jobs}",
@@ -172,6 +177,17 @@ def commands(name, known):
     return [shlex.split(line.format(**known)) for line in RECIPES[name]]
 
 
+def digests(names, own, *options):
+    trees = [Path(str(TREES[name]).format(version=pinned(name)[0] if name in PINS else "")) for name in names if name in TREES]
+    whole = [*(REPO / name for name in SUBMODULES), IOS / "third-party/rnnoise"] if "tde2e" in names else []
+    libraries = stamp.digest([*own, *trees, *whole], names, [pinned(name) for name in names if name in PINS], *options)
+    return (libraries, stamp.digest(ENGINE)) if whole else (libraries,)
+
+
+def own_files(others):
+    return sorted(path for path in HERE.iterdir() if path.name not in others)
+
+
 def clean_environment(output, known):
     kept = {name: os.environ[name] for name in ("HOME", "PATH", "TMPDIR") if name in os.environ}
     return kept | {
@@ -250,6 +266,13 @@ def build_calls(output, known, environment):
     run("ninja", "-C", folder, "check", env=environment)
 
 
+def finish(output, arch, started, built):
+    sums = "".join(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in sorted((output / "lib").iterdir()))
+    (output / "SHA256SUMS").write_text(sums)
+    stamp.finish(output, *built)
+    print(f"{sums}{arch} is ready after {time.monotonic() - started:.0f} s")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build WebRTC and tgcalls for Linux")
     parser.add_argument("output", type=Path)
@@ -260,16 +283,24 @@ def main():
     if sys.platform != "linux":
         sys.exit("run this on Linux")
     names = FFMPEG if options.ffmpeg else tuple(RECIPES)
-    check(options.arch, names)
     output = options.output.resolve() / options.arch
+    if not options.ffmpeg and " " in str(output):
+        sys.exit("choose a folder without spaces, the compiler flags of the call libraries can't hold them")
+    built = digests(names, [HERE / "calls.py", HERE / "pkg-config"] if options.ffmpeg else own_files(WINDOWS_ONLY), options.arch, ffmpeg_formats())
+    if stamp.is_current(output, output / "SHA256SUMS", *built):
+        return
+    check(options.arch, names)
     known = values(options.arch, options.jobs, output)
-    if output.exists():
-        sys.exit(f"{output} is there already: remove it or choose another folder")
-    for name in ("build", "lib"):
-        (output / name).mkdir(parents=True)
-    (output / "build/machine.ini").write_text(MACHINE_FILE.format(**known))
     environment = clean_environment(output, known)
     started = time.monotonic()
+    if not options.ffmpeg and stamp.only_last_changed(output, output / "build/calls", *built):
+        build_calls(output, known, environment)
+        return finish(output, options.arch, started, built)
+    stamp.clear(output)
+    stamp.begin(output)
+    for name in ("build", "lib"):
+        (output / name).mkdir()
+    (output / "build/machine.ini").write_text(MACHINE_FILE.format(**known))
     for name in names:
         build(name, output, known, environment)
         print(f"{name} is ready after {time.monotonic() - started:.0f} s", flush=True)
@@ -277,9 +308,7 @@ def main():
     if not options.ffmpeg:
         prepare(output / "sources", environment)
         build_calls(output, known, environment)
-    sums = "".join(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in sorted((output / "lib").iterdir()))
-    (output / "SHA256SUMS").write_text(sums)
-    print(f"{sums}{options.arch} is ready after {time.monotonic() - started:.0f} s")
+    finish(output, options.arch, started, built)
 
 
 if __name__ == "__main__":

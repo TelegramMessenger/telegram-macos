@@ -2,7 +2,7 @@ import Foundation
 import LoomCore
 
 public enum LoomTelegramModules {
-    public static let names = ["amounts", "bubble", "colors", "dates", "entities", "giftcard", "markdown", "names", "peerStatus", "perks", "presence", "preview", "rights", "table", "timer", "typedName", "usernames"]
+    public static let names = ["amounts", "avatar", "boosts", "bubble", "colors", "countdown", "counts", "dates", "entities", "giftcard", "giftrarity", "markdown", "names", "peerStatus", "people", "perks", "preview", "refusals", "removals", "rights", "searchfield", "sizes", "starbadge", "table", "timer", "typedName", "usernames"]
 
     public static func register() {
         for name in names {

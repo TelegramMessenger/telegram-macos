@@ -79,3 +79,16 @@ test "community edit renders avatars and titles from raw peer ids" {
     expect(!element("photo_stack").exists)
     expect(!element("delete").exists)
 }
+
+test "a new name or permission counts as unsaved until it is saved" {
+    set(title: "Makers", savedTitle: "Makers")
+    expect(!hasDraft())
+    set(title: "Another name")
+    expect(hasDraft())
+    set(title: savedTitle)
+    expect(!hasDraft())
+    set(adminsOnly: !savedAdminsOnly)
+    expect(hasDraft())
+    set(saving: true)
+    expect(!hasDraft())
+}

@@ -9,12 +9,12 @@ state side = nil
 state dissolveRun = 0
 state fade = nil
 
-on pagePush(width, morph) {
-    page = ["kind": morph ? "morphPush" : "push", "w": width, "n": page == nil ? 1 : page.n + 1]
+on pagePush(width, morph, dx, dy, resize, radius) {
+    page = ["kind": morph ? "morphPush" : "push", "w": width, "shift": [dx ?? 0, dy ?? 0, resize ?? 0, radius ?? 0], "n": page == nil ? 1 : page.n + 1]
 }
 
-on pagePop(width, morph) {
-    page = ["kind": morph ? "morphPop" : "pop", "w": width, "n": page == nil ? 1 : page.n + 1]
+on pagePop(width, morph, dx, dy, resize, radius) {
+    page = ["kind": morph ? "morphPop" : "pop", "w": width, "shift": [dx ?? 0, dy ?? 0, resize ?? 0, radius ?? 0], "n": page == nil ? 1 : page.n + 1]
 }
 
 on menuSideShow(width, height, leading) {
@@ -43,23 +43,29 @@ func bounceProgress(t, duration) = 1 - motion.springRemaining(0.8560375970676437
 
 func fadeProgress(t, duration) = motion.ease(min(1, t / duration), "easeOut")
 
-func pageTrack(duration, x, opacity, scale) = ["duration": duration, "x": x, "opacity": opacity, "scale": scale]
+func pageTrack(duration, x, opacity, scale) = ["duration": duration, "x": x, "y": [], "radius": [], "opacity": opacity, "scale": scale]
+
+func boxProgress(t, resize) = resize > 0 ? motion.ease(min(1, t / resize), "easeOut") : 1
+
+func arriving(track, shift) = [...track, "radius": [shift[3], shift[3]], "x": map(clock(track.duration), t => shift[0] * (1 - boxProgress(t, shift[2]))), "y": map(clock(track.duration), t => shift[1] * (1 - boxProgress(t, shift[2])))]
+
+func leaving(track, shift) = [...track, "radius": [shift[3], shift[3]], "x": map(clock(track.duration), t => -shift[0] * boxProgress(t, shift[2])), "y": map(clock(track.duration), t => -shift[1] * boxProgress(t, shift[2]))]
 
 func pageIncoming(p) = p.kind == "push"
     ? pageTrack(0.35, map(clock(0.35), t => p.w * 2 / 3 * (1 - springProgress(t, 0.35))), [], [])
     : (p.kind == "pop"
         ? pageTrack(0.35, map(clock(0.35), t => -p.w / 3 * (1 - springProgress(t, 0.35))), [], [])
         : (p.kind == "morphPush"
-            ? pageTrack(0.45, [], map(clock(0.45), t => fadeProgress(t, 0.3)), map(clock(0.45), t => 0.94 + 0.06 * springProgress(t, 0.45)))
-            : pageTrack(0.3, [], map(clock(0.3), t => fadeProgress(t, 0.3)), [])))
+            ? arriving(pageTrack(0.45, [], map(clock(0.45), t => fadeProgress(t, 0.3)), map(clock(0.45), t => 0.94 + 0.06 * springProgress(t, 0.45))), p.shift)
+            : arriving(pageTrack(0.3, [], map(clock(0.3), t => fadeProgress(t, 0.3)), []), p.shift)))
 
 func pageOutgoing(p) = p.kind == "push"
     ? pageTrack(0.35, map(clock(0.35), t => -p.w / 3 * springProgress(t, 0.35)), [], [])
     : (p.kind == "pop"
         ? pageTrack(0.35, map(clock(0.35), t => p.w * (springProgress(t, 0.35) - 1)), [], [])
         : (p.kind == "morphPush"
-            ? pageTrack(0.2, [], map(clock(0.2), t => 1 - fadeProgress(t, 0.2)), [])
-            : pageTrack(0.2, [], map(clock(0.2), t => 1 - fadeProgress(t, 0.2)), map(clock(0.2), t => 1 - 0.06 * springProgress(t, 0.3)))))
+            ? leaving(pageTrack(0.2, [], map(clock(0.2), t => 1 - fadeProgress(t, 0.2)), []), p.shift)
+            : leaving(pageTrack(0.2, [], map(clock(0.2), t => 1 - fadeProgress(t, 0.2)), map(clock(0.2), t => 1 - 0.06 * springProgress(t, 0.3))), p.shift)))
 
 func sideScales() = map(clock(0.28), t => 0.3 + 0.7 * bounceProgress(t, 0.28))
 
@@ -76,10 +82,10 @@ ZStack(alignment: .topLeading) {
         let incoming = pageIncoming(page)
         let outgoing = pageOutgoing(page)
         Spacer().frame(width: 0, height: 0)
-            .keyframes(x: incoming.x, opacity: incoming.opacity, scale: incoming.scale, duration: incoming.duration, curve: "linear", restart: page.n)
+            .keyframes(x: incoming.x, y: incoming.y, cornerRadius: incoming.radius, opacity: incoming.opacity, scale: incoming.scale, duration: incoming.duration, curve: "linear", restart: page.n)
             .id("page.incoming")
         Spacer().frame(width: 0, height: 0)
-            .keyframes(x: outgoing.x, opacity: outgoing.opacity, scale: outgoing.scale, duration: outgoing.duration, curve: "linear", restart: page.n)
+            .keyframes(x: outgoing.x, y: outgoing.y, cornerRadius: outgoing.radius, opacity: outgoing.opacity, scale: outgoing.scale, duration: outgoing.duration, curve: "linear", restart: page.n)
             .id("page.outgoing")
     }
     if dissolveRun > 0 {

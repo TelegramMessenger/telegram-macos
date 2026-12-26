@@ -20,7 +20,7 @@ func categoryTabs(groups) = map(groups, group => [
     "id": group.id, "title": group.title, "icon": categoryIcon(group.title),
     "media": categoryIcon(group.title) == "" ? "emojiesCat:" + group.id : ""
 ])
-func segmentTabs(segments) = map(segments, segment => [
+func segmentTabs(segments) = map(sortBy(segments, "id"), segment => [
     "id": segment.id, "icon": "theme:" + segmentAssets[segment.id] + ":grayIcon:0.8",
     "activeIcon": "theme:" + segmentAssets[segment.id] + ":grayIcon"
 ])

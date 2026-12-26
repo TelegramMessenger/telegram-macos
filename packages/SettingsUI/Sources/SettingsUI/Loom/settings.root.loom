@@ -18,12 +18,16 @@ import ui
 import navigate
 import settingsRoot
 import account
+import amounts from "telegram:amounts"
 import "./settings.peer-title.shared.loom"
 import "./settings.root.icons.loom"
 import "./settings.search.text.loom"
 import haptic
 import app
 import theme
+import "telegram:avatar"
+import people from "telegram:people"
+import nameMark from "telegram:peerStatus"
 
 state data = ["ready": false] from settingsRoot.state()
 state expandedPreferences = false
@@ -72,28 +76,6 @@ func accountProfileRow() = accountInfoLayout == 1 ? "myAccount" : "stories"
 func selectedSection() = destination.ownProfile ? accountProfileRow() : destination.businessChat ? "business"
     : (sections[destination.screen] ?? (startsWith(destination.screen, "business.") ? "business" : ""))
 
-func trustLabel(account) = account.scam ? l10n("VoiceOver.Common.Scam") : account.fake ? l10n("VoiceOver.Common.Fake")
-    : account.verified || account.verificationIcon ? l10n("VoiceOver.Common.Verified") : ""
-
-func unreadBadge(count) {
-    let scale = count >= 1000000000 ? 1000000000 : count >= 1000000 ? 1000000 : 1000
-    let suffix = scale == 1000 ? "K" : scale == 1000000 ? "M" : "B"
-    let tenths = floor(count / (scale / 10))
-    let digit = tenths % 10
-    return count < 1000 ? str(count) : str(floor(tenths / 10)) + (digit == 0 ? "" : data.decimalSeparator + str(digit)) + suffix
-}
-
-func accountTitle(account) {
-    let user = account.user
-    let first = user.firstName ?? ""
-    let last = user.lastName ?? ""
-    let phone = user.phone ?? ""
-    return user == nil ? account.title : user.anonymous ? l10n("ChatList.AuthorHidden")
-        : first != "" ? first : last != "" ? last : phone != "" ? phone
-        : user.firstName == nil && user.lastName == nil ? l10n("Peer.DeletedUser") : " "
-}
-
-func tonAmount(nanotons) = formatUnits(nanotons, 9, 2, 0, ".", ",")
 
 func statusImage(peer, big) {
     let flags = "\(peer.premium == true ? 1 : 0)-\(peer.verified == true ? 1 : 0)-\(peer.scam == true ? 1 : 0)-\(peer.fake == true ? 1 : 0)"
@@ -101,8 +83,6 @@ func statusImage(peer, big) {
     let gift = peer.emojiStatusGiftId == nil ? "" : "-gift-\(peer.emojiStatusGiftId)-\(peer.emojiStatusGiftColor ?? "")"
     return peer.statusKey == nil ? peer.mark : "settingsRootStatus:\(peer.statusKey):\(big ? 1 : 0):\(data.g):\(flags):\(emoji)\(gift)"
 }
-
-func avatarLetters(name, points) = contains(name, "peer:") && !contains(name, ":letters:") ? name + ":letters:" + str(points) : name
 
 func shownPhone(phone) {
     let formatted = phone == "" ? "" : app.formatPhone(phone) ?? ""
@@ -140,9 +120,8 @@ func roundedCards() = fills == nil || fills[0] != fills[1]
 func showsProxy() = (data.proxy?.servers ?? 0) > 0
 
 func starsText(stars) {
-    let units = parseDouble(stars.units)
-    let total = stars.nanos == 0 ? units : (units * 1000000000 + stars.nanos) / 1000000000
-    return stars.units > 0 ? fixed(total, total % 1 == 0 ? 0 : 2) : ""
+    let units = parseInt(stars.units)
+    return units > 0 ? amounts.stars(units, stars.nanos) : ""
 }
 
 func currentAccountId() = data.accountPicker?.currentId ?? data.currentAccount.id
@@ -530,8 +509,8 @@ component SectionRow(id, title, image, active = "", value = "", trailing = "", a
 }
 
 component AccountRow(a, isCurrent = false) {
-    let trust = trustLabel(a)
-    let name = accountTitle(a)
+    let trust = nameMark.trust(a)
+    let name = a.user == nil ? a.title : people.shortName(a.user)
     let title = a.testing ? name + " [🤖]" : name
     RowSurface(variant: .account) {
         Avatar(image: a.avatar, size: 28)
@@ -543,7 +522,7 @@ component AccountRow(a, isCurrent = false) {
             }
         }.margin(leading: 10)
         Spacer()
-        if a.unread > 0 { Counter(text: unreadBadge(a.unread)) }
+        if a.unread > 0 { Counter(text: formatCompactNumber(a.unread)) }
     }.pressOpacity(1).onTap { emit("open", "account:\(a.id)") }.onMenu {
         if !isCurrent {
             ui.menu("accountMenu", [
@@ -560,7 +539,7 @@ component AccountHeader(header) {
     let headerId = "info"
     let active = selected == headerId
     let details = contactDetails(header)
-    let title = fullUserTitle(header.user)
+    let title = people.longName(header.user)
     let mark = header.markWidth > 0
     AccountCover(active: active, rounded: roundedCards(), story: hasStory, next: "icon.headerNext") {
         slot title(role, aligned) {
@@ -727,11 +706,10 @@ component SettingsSections(showExtras, preferencesFirst) {
     if !data.premiumBlocked {
         SectionRow(id: "premium", title: l10n("AccountSettings.Premium"), image: "settingsPremium", active: "settingsPremium", selectable: false)
         if data.stars != nil && !data.starsBlocked {
-            SectionRow(id: "stars", title: l10n("AccountSettings.Stars"), image: "settingsStars", active: "settingsStars", value: preferencesFirst ? replace(starsText(data.stars), ".", data.decimalSeparator ?? ".") : starsText(data.stars), selectable: false)
+            SectionRow(id: "stars", title: l10n("AccountSettings.Stars"), image: "settingsStars", active: "settingsStars", value: starsText(data.stars), selectable: false)
         }
         if data.nanotons != nil && (data.nanotons > 0 || data.hasTonTransactions != false) {
-            let amount = preferencesFirst ? formatUnits(data.nanotons, 9, 2, 0, data.decimalSeparator ?? ".", data.groupingSeparator ?? ",") : tonAmount(data.nanotons)
-            SectionRow(id: "ton", title: preferencesFirst ? l10n("StarGift.Marketplace.MyGrams") : l10n("Account.ViewController.GramEarnings"), image: preferencesFirst ? "grams" : "settingsWallet", active: "settingsWalletActive", value: data.nanotons > 0 ? amount : "", selectable: false)
+            SectionRow(id: "ton", title: preferencesFirst ? l10n("StarGift.Marketplace.MyGrams") : l10n("Account.ViewController.GramEarnings"), image: preferencesFirst ? "grams" : "settingsWallet", active: "settingsWalletActive", value: data.nanotons > 0 ? amounts.ton(data.nanotons, 2) : "", selectable: false)
         }
         SectionRow(id: "business", title: l10n("AccountSettings.TelegramBusiness"), image: "settingsBusiness", active: "settingsBusinessActive")
         SectionRow(id: "gift", title: l10n("AccountSettings.SendGift"), image: preferencesFirst ? "gift" : "settingsSendGift", active: "settingsSendGift", selectable: false)
@@ -846,7 +824,7 @@ component SearchDirectory() {
             List(spacing: 0, alignment: .leading) {
                 if recent > 0 { Header(text: l10n("SettingsSearch.Recent")) }
                 if count(items) == 0 && trim(query) != "" && results != nil {
-                    Label(text: l10n("PageFind.NoResults"), role: .rowValue).textAlign(.center).padding(h: 22, v: 32).fillWidth()
+                    SearchEmpty(query: query).id("search_empty")
                 }
                 for item, i in items key item.id {
                     let title = searchText(item.title)
@@ -855,7 +833,7 @@ component SearchDirectory() {
                     VStack(spacing: 0, alignment: .leading) {
                         if recent > 0 && i == recent { Header(text: l10n("AccountSettings.FAQ")) }
                         SettingsSectionRowFrame {
-                            if icon != nil { SettingsSectionIcon(image: icon, name: thumbs[item.icon] ?? "").frame(width: 38) }
+                            if icon != nil { ZStack { SettingsSectionIcon(image: icon, name: thumbs[item.icon] ?? "") }.frame(width: 38) }
                             VStack(spacing: 0, alignment: .leading) {
                                 Label(text: title, role: .row).lineLimit(1)
                                 if desc != "" { Label(text: desc, role: .secondary).lineLimit(1) }

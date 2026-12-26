@@ -8,6 +8,7 @@ meta height = 300
 meta returnKey = "primary"
 meta analytics = "app.too_many_chats"
 
+import shared from "./channel.shared.loom"
 import account
 import navigate
 import peers
@@ -111,56 +112,44 @@ func selectedTitles() {
         : map(selected, id => byId[id][0].compactTitle)
 }
 
+func setPhase(nextSubmitted, nextLeaving) { submitted = nextSubmitted; leaving = nextLeaving; button = primaryButton() }
+
 on primary() {
     if canLeave() {
-        submitted = true
-        button = primaryButton()
+        setPhase(true, false)
         let ids = selected
         try {
             let confirmed = await ui.confirmDestructive(l10n("InactiveChannels.Title"), join(selectedTitles(), "\n"), l10n("InactiveChannels.OK"))
             if confirmed {
-                leaving = true
-                button = primaryButton()
+                setPhase(true, true)
                 await peers.leaveChannels(ids)
                 ui.done()
             } else {
-                submitted = false
-                button = primaryButton()
+                setPhase(false, false)
             }
         } catch err {
             if err != "cancelled" {
-                leaving = false
-                submitted = false
-                button = primaryButton()
+                setPhase(false, false)
                 ui.alert(l10n("UnknownError"))
             }
         }
     } else if empty() && !submitted {
-        submitted = true
-        button = primaryButton()
+        setPhase(true, false)
         ui.done()
     }
 }
 
 component PremiumLimit(free, maximum) {
-    let increaseTitle = l10n("Premium.Limit.Increase")
-    let gradient = ["#6B93FF", "#976FFF", "#E46ACE"]
-    let ratio = maximum > 0 ? min(1, max(0, free / maximum)) : 0.5
-    VStack(spacing: 0) {
-        HStack {
-            Label(text: l10n("Premium.Limit.Reached"), role: .title).lineLimit(1).textAlign(.center)
-        }.frame(height: 50).fillWidth().pixelCenter("round")
-        Spacer().frame(height: 7)
-        PremiumLimitPointer(text: free, ratio: ratio, colors: gradient)
-        Spacer().frame(height: 10)
-        PremiumLimitScale(freeTitle: l10n("Premium.Limit.Free"), free: free, premiumTitle: l10n("Premium.Limit.Premium"), premium: maximum, colors: gradient).fillWidth()
-        Spacer().frame(height: 20)
-        Label(text: l10n("Premium.Limit.Channels.Info", "\(free)", "\(maximum)")).markdown("medium").textAlign(.center).fillWidth()
-        Spacer().frame(height: 20)
-        PremiumShimmerButton(title: increaseTitle, colors: gradient)
-            .pressScale(0.98).pressOpacity(1).onTap { if !submitted && !leaving && !data.isPremium && !data.premiumIsBlocked { navigate.premium("doubleLimits:channels") } }.id("_id_premium")
-        Spacer().frame(height: 30)
-    }.padding(h: pageInset).fillWidth().pixelCenter("round")
+    let gradient = shared.premiumLimitGradient()
+    shared.PremiumLimitBody(free: free, maximum: maximum, info: l10n("Premium.Limit.Channels.Info", "\(free)", "\(maximum)"), fillScale: true) {
+        slot pointer {
+            PremiumLimitPointer(text: free, ratio: shared.premiumLimitRatio(free, maximum), colors: gradient)
+        }
+        slot action {
+            PremiumShimmerButton(title: l10n("Premium.Limit.Increase"), colors: gradient)
+                .pressScale(0.98).pressOpacity(1).onTap { if !submitted && !leaving && !data.isPremium && !data.premiumIsBlocked { navigate.premium("doubleLimits:channels") } }.id("_id_premium")
+        }
+    }
 }
 
 FillScreen(bottom: 0) {

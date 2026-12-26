@@ -542,27 +542,15 @@ public final class MediaPlayerAudioRenderer {
     }
     
     public func stop() {
-        audioPlayerRendererQueue.async {
-            if let context = self.context {
-                context.stop()
-            }
-        }
+        self.withContext { $0.stop() }
     }
     
     public func setVolume(_ volume: Float) {
-        audioPlayerRendererQueue.async {
-            if let context = self.context {
-                context.setVolume(volume)
-            }
-        }
+        self.withContext { $0.setVolume(volume) }
     }
     
     public func setRate(_ rate: Double) {
-        audioPlayerRendererQueue.async {
-            if let context = self.context {
-                context.setRate(rate)
-            }
-        }
+        self.withContext { $0.setRate(rate) }
     }
     
     public func isOutputRunning(_ completion: @escaping (Bool) -> Void) {
@@ -576,11 +564,7 @@ public final class MediaPlayerAudioRenderer {
     }
     
     public func setBaseRate(_ baseRate: Double) {
-        audioPlayerRendererQueue.async {
-            if let context = self.context {
-                context.setBaseRate(baseRate)
-            }
-        }
+        self.withContext { $0.setBaseRate(baseRate) }
     }
     
     public func primeAudioFeatures() {
@@ -590,27 +574,15 @@ public final class MediaPlayerAudioRenderer {
     }
 
     public func beginRequestingFrames(queue: DispatchQueue, takeFrame: @escaping () -> PCMAudioResult) {
-        audioPlayerRendererQueue.async {
-            if let context = self.context {
-                context.beginRequestingFrames(queue: queue, takeFrame: takeFrame)
-            }
-        }
+        self.withContext { $0.beginRequestingFrames(queue: queue, takeFrame: takeFrame) }
     }
 
     public func endRequestingFrames() {
-        audioPlayerRendererQueue.async {
-            if let context = self.context {
-                context.endRequestingFrames()
-            }
-        }
+        self.withContext { $0.endRequestingFrames() }
     }
 
 
     public func flushBuffers(at timestamp: Double, completion: @escaping () -> Void) {
-        audioPlayerRendererQueue.async {
-            if let context = self.context {
-                context.flushBuffers(at: timestamp, completion: completion)
-            }
-        }
+        self.withContext { $0.flushBuffers(at: timestamp, completion: completion) }
     }
 }

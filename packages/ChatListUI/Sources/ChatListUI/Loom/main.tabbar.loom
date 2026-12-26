@@ -1,4 +1,6 @@
+import "./chatlist.shared.loom"
 import ui
+import previews from "telegram:preview"
 
 meta background = "clear"
 meta acceptsFocus = false
@@ -35,15 +37,12 @@ func iconLeft(i, w) = round((itemWidth(i) - w) / 2)
 func iconTop(h) = round((40 - h) / 2)
 func shown() = preview >= 0 ? preview : group.selected
 func movedIndex(i, from, to) = i == from ? to : (from < i && i <= to ? i - 1 : (to <= i && i < from ? i + 1 : i))
-func without(list, index) = slice(list, 0, index) + slice(list, index + 1)
-func moved(list, from, to) = slice(without(list, from), 0, to) + [list[from]] + slice(without(list, from), to)
 func withSelected(index) = ["selected": index, "reorder": group.reorder, "hidden": group.hidden]
 func lottieOf(index) = index >= 0 && index < count(tabs) ? (tabs[index].lottie ?? "") : ""
 func shownTabs(items) = items
 func keyAt(index) = index >= 0 && index < count(tabs) ? tabs[index].key : ""
 func positionIn(list, key) = indexOf(map(list, tab => tab.key), key)
 func compactBadge(count, separator) = count <= 0 ? "" : replace(formatCompactNumber(count, "en_US") ?? str(count), ".", separator ?? ".")
-func cappedBadge(count) = count <= 0 ? "" : (count > 99 ? "99+" : str(count))
 func presentTab(tab, separator, monochrome) {
     let avatar = tab.multipleAccounts && tab.sticker == "tab_settings"
     let globalBadge = tab.globalCount != nil
@@ -57,7 +56,7 @@ func presentTab(tab, separator, monochrome) {
         "icon": avatar ? "avatar" : (tab.lottie != nil ? "lottie" : (tab.symbol != nil ? "symbol" : "image")),
         "globalBadge": globalBadge,
         "unreadCount": unreadCount,
-        "badge": globalBadge ? compactBadge(unreadCount, separator) : cappedBadge(unreadCount),
+        "badge": globalBadge ? compactBadge(unreadCount, separator) : previews.cappedCount(unreadCount),
         "badgeFill": neutral ? "chatBadge" : "red",
         "badgeInk": neutral ? "accentText" : "white"
     ]
@@ -144,45 +143,38 @@ on tabPreview(index, animated) {
     }
 }
 
-on tabSelect(index, dragged) {
+func selectTabAt(index, key) {
     preview = -1
     group = withSelected(index)
-    if dragged {
-        emit("play", lottieOf(index))
-    }
-    emit("selectTabKey", keyAt(index))
+    emit("selectTabKey", key)
+}
+
+on tabSelect(index, dragged) {
+    if dragged { emit("play", lottieOf(index)) }
+    selectTabAt(index, keyAt(index))
 }
 
 on backdropTab(key) {
     let index = positionIn(tabs, key)
-    if index >= 0 && index != group.selected && !group.hidden {
-        preview = -1
-        group = withSelected(index)
-        emit("selectTabKey", key)
-    }
+    if index >= 0 && index != group.selected && !group.hidden { selectTabAt(index, key) }
 }
 
 on tabRepeat(index) {
-    if index == group.selected {
-        emit("repeatTab", index)
-    } else {
-        preview = -1
-        group = withSelected(index)
-        emit("selectTabKey", keyAt(index))
-    }
+    if index == group.selected { emit("repeatTab", index) }
+    else { selectTabAt(index, keyAt(index)) }
 }
 
 on tabReorder(from, to) {
     let fromKey = keyAt(from)
     let toKey = keyAt(to)
     group = withSelected(movedIndex(group.selected, from, to))
-    tabs = moved(tabs, from, to)
+    tabs = chatListMoved(tabs, from, to)
     emit("moveTab", fromKey, toKey)
 }
 
 func shortTitle(title, limit) = substring(title, limit) != "" ? substring(title, 0, limit - 3) + "..." : title
 
-func readAllMenu(m) = m.unread > (m.excluded ?? 0) ? [["title": l10n("ChatList.Popover.ReadAll"), "icon": "menu_folder_read", "id": "readAll"]] : []
+func readAllMenu(m) = m.unread > (m.excluded ?? 0) ? [chatMenuEntry(l10n("ChatList.Popover.ReadAll"), "readAll", "menu_folder_read")] : []
 
 func accountRow(account, id) = ["title": shortTitle(account.title, 20), "image": "mainMenuAccount:13:" + account.id, "badge": account.unread, "badgeSpace": true, "id": id]
 
@@ -194,14 +186,14 @@ func accountRows(m) {
 }
 
 func settingsActions(m) = [
-    m.passcode ? ["title": l10n("FastSettings.LockTelegram"), "icon": "menu_lock", "id": "lock"] : ["title": l10n("FastSettings.SetPasscode"), "icon": "menu_lock", "id": "setPasscode"],
-    m.dark ? ["title": l10n("FastSettings.DisableDarkMode"), "icon": "menu_sun", "id": "toggleDark"] : ["title": l10n("FastSettings.EnableDarkMode"), "icon": "menu_moon", "id": "toggleDark"],
-    m.muted ? ["title": l10n("FastSettings.Unmute"), "icon": "menu_unmuted", "id": "toggleMute"] : ["title": l10n("FastSettings.Mute2Hours"), "icon": "menu_mute", "id": "toggleMute"]
+    m.passcode ? chatMenuEntry(l10n("FastSettings.LockTelegram"), "lock", "menu_lock") : chatMenuEntry(l10n("FastSettings.SetPasscode"), "setPasscode", "menu_lock"),
+    m.dark ? chatMenuEntry(l10n("FastSettings.DisableDarkMode"), "toggleDark", "menu_sun") : chatMenuEntry(l10n("FastSettings.EnableDarkMode"), "toggleDark", "menu_moon"),
+    m.muted ? chatMenuEntry(l10n("FastSettings.Unmute"), "toggleMute", "menu_unmuted") : chatMenuEntry(l10n("FastSettings.Mute2Hours"), "toggleMute", "menu_mute")
 ]
 
 func settingsMenu(m) {
     let accounts = m.support ? [] : accountRows(m)
-    return accounts + (count(accounts) > 0 ? [["separator": true]] : []) + settingsActions(m)
+    return accounts + (count(accounts) > 0 ? [chatMenuSep()] : []) + settingsActions(m)
 }
 
 export func tabMenu(kind, m) = kind == "settings" ? settingsMenu(m) : readAllMenu(m)

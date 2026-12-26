@@ -13,3 +13,21 @@ test "Plain previews keep styles and icons without inks" {
     expect(plain(["text": "Ann: x🤡", "marks": [["offset": 0, "length": 4, "kind": "peer"], ["offset": 5, "length": 1, "kind": "italic"], ["offset": 6, "length": 2, "kind": "icon"]]]) == [["text": "Ann: "], ["text": "x", "italic": true], ["text": "🤡", "image": "theme:Icon_Peer_Premium:secondary"]])
     expect(plain(nil) == [])
 }
+
+test "The unread badge has a number, only its color, or is left out" {
+    expect(unreadText(nil, true, false) == "" && unreadText(0, false, false) == "")
+    expect(unreadText(1, false, false) == "1" && unreadText(1234, true, false) == "1234")
+    expect(unreadText(0, true, false) == " " && unreadText(1, true, false) == "1")
+    expect(unreadText(1, false, true) == "" && unreadText(0, true, true) == "" && unreadText(2, false, true) == "2")
+}
+
+test "The unread badge is gray for a muted chat and light in the selected row" {
+    expect(unreadState(false, false) == "unread" && unreadState(nil, nil) == "unread")
+    expect(unreadState(true, false) == "muted")
+    expect(unreadState(true, true) == "selected" && unreadState(false, true) == "selected")
+}
+
+test "A narrow badge stops at 99" {
+    expect(cappedCount(nil) == "" && cappedCount(-1) == "" && cappedCount(0) == "")
+    expect(cappedCount(1) == "1" && cappedCount(99) == "99" && cappedCount(100) == "99+")
+}

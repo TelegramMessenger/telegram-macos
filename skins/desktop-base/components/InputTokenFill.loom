@@ -1,3 +1,0 @@
-component InputTokenFill() {
-    Rect().fill(color(.tokenAccent, 0.2)).cornerRadius(5)
-}

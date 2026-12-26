@@ -36,9 +36,13 @@ state username = nil
 state hasPassword = false
 state secretLength = 0
 state edits = 0
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
 state preview = ["qr": ""] from proxy.preview(kind, host, port, username, hasPassword, edits)
 
 func validPort(value) = value >= 1 && value <= 65535
+func fields() = [kind, host, port, username ?? "", secretLength]
+func hasDraft() = opened != nil && (opened != fields() || (edits > 0 && secretLength > 0))
 func proxyFields() = kind == "socks5" ? ["host", "port", "username", "password"] : (kind == "mtp" ? ["host", "port", "secret"] : ["host", "secret"])
 
 func typeTitle(kind) = ["socks5": "ProxySettings.Socks5", "mtp": "ProxySettings.MTP", "web": "ProxySettings.WEB"][kind] ?? ""
@@ -49,6 +53,7 @@ on appear() {
         if !imported && port == "" && kind == "socks5" { kind = "mtp" }
     }
     barTitle = measureButtons ? "ProxySettings.EditTitle" : typeTitle(kind)
+    if opened == nil { opened = fields() }
 }
 on key(name) {
     if name == "tab" { ui.focus("host") } else { ui.pass() }
@@ -160,7 +165,7 @@ func showsLink() = preview.qr != "" && (kind == "web" || validPort(parseInt(port
 component ProxyLinkCode() {
     VStack(spacing: 0, alignment: .center) {
         Label(text: l10n("ProxySettings.QR.Text"), role: .secondary).textAlign(.center).frame(width: 256)
-        Picture(name: preview.qr).frame(width: 256, height: 266).padding(top: 10).accessibility(l10n("VoiceOver.Common.QRCode"), role: "image")
+        Picture(name: preview.qr).padding(top: 10).frame(width: 256, height: 266).accessibility(l10n("VoiceOver.Common.QRCode"), role: "image")
     }.padding(top: 10, bottom: 20).fillWidth()
 }
 

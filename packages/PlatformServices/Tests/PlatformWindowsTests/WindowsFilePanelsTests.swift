@@ -30,7 +30,7 @@ final class WindowsFilePanelsTests: XCTestCase {
         let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? files.removeItem(at: folder) }
-        var sources = ["first.jpg", "second.mov", "a.m4v", "b.MKV", "c.webm", "d.Avi", "e.3GP", "f.HEIF", "g.ico", "h.svg", "i.QT", "j.PsD"].map { folder.appendingPathComponent($0) }
+        var sources = ["first.jpg", "second.mov", "a.m4v", "b.MKV", "c.webm", "d.Avi", "e.3GP", "f.HEIF", "g.ico", "h.svg", "i.QT", "j.PsD", "k.JFIF"].map { folder.appendingPathComponent($0) }
         let image = sources[0]
         var expected: [Data?] = []
         for (index, source) in sources.enumerated() {
@@ -104,7 +104,7 @@ final class WindowsFilePanelsTests: XCTestCase {
     func testMIMEQueriesUseWindowsRegistry() {
         let service: PlatformFilePanels = panels
         XCTAssertEqual(service.mimeType(forExtension: ".JPG"), "image/jpeg")
-        XCTAssertEqual(service.filenameExtension(forMIMEType: "IMAGE/JPEG"), "jpg")
+        XCTAssertEqual(service.filenameExtension(forMIMEType: "IMAGE/JPEG").flatMap(Platform.current.application.typeIdentifier(forFileExtension:)), "public.jpeg")
     }
     #endif
 

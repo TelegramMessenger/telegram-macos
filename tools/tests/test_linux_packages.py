@@ -77,6 +77,13 @@ class ScriptTests(unittest.TestCase):
     def record(self, *names, engine=(), only={}):
         (self.root / tool.LIST).write_text(json.dumps({"packages": names, "engine": engine, "only": only, "blocked": {"Camera": "needs a camera"}}))
 
+    def test_a_missing_toolchain_is_named_without_a_traceback(self):
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors), self.assertRaises(SystemExit) as raised:
+            tool.main(["--prefix", "no-such-toolchain-runner"])
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn("cannot run no-such-toolchain-runner swift --version", errors.getvalue())
+
     def run_tool(self, *arguments):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):

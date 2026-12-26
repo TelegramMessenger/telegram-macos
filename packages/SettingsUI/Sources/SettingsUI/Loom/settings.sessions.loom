@@ -4,6 +4,7 @@ meta commandBackKeyPassThrough = true
 
 import shared from "./sessions.shared.loom"
 import dates from "telegram:dates"
+import removals from "telegram:removals"
 import app
 import sessions
 import session
@@ -13,7 +14,6 @@ import ui
 state focus = ""
 state now = 0 from time.now(60000)
 state busy = ""
-state revokeId = ""
 let groupedDevices = accountInfoLayout == 1
 state data = ["loading": true, "sessions": [], "deviceModel": nil, "ttlDays": 0, "monochrome": false] from sessions.list()
 state titleState = shared.emptyTitleScramble
@@ -65,14 +65,12 @@ on preview(id) {
 
 on revoke(id) {
     if groupedDevices && busy == "" && any(data.sessions, s => !s.current && s.id == id) {
-        revokeId = id
-        ui.confirm("revokeConfirmed", nil, l10n("RecentSessions.Confirm.Revoke"), l10n("SessionPreview.TerminateSession"), false, l10n("Alert.Cancel"))
+        let answer = await ui.ask(removals.session())
+        if answer.ok { emit("terminate", id) }
     }
 }
-on revokeConfirmed() {
-    let id = revokeId
-    revokeId = ""
-    if busy == "" && id != "" && any(data.sessions, s => !s.current && s.id == id) {
+on terminate(id) {
+    if busy == "" && any(data.sessions, s => !s.current && s.id == id) {
         busy = "revoke." + id
         try {
             await session.terminate(id)

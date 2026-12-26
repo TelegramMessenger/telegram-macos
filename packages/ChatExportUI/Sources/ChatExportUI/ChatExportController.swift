@@ -157,7 +157,7 @@ private func presentExportHeader(on navigation: LoomNavigationHost, session: Exp
         guard let session else { return }
         screen?.view.runtime.set("data", session.state.value())
     }))
-    let height = screen.view.rect(of: banner).height
+    let height = screen.view.layoutEngine.size(banner, CGSize(width: navigation.view.bounds.width, height: .infinity)).height
     navigation.headerOwners[.additional] = screen
     navigation.showHeader(.additional, view: screen.view, height: height)
 }

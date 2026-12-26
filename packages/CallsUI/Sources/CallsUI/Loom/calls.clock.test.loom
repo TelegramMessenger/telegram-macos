@@ -1,0 +1,5 @@
+test "a call's countdown is the shared clock with its sign" {
+    expect(countdown(0) == "00:00" && countdown(59) == "00:59" && countdown(60) == "01:00" && countdown(3599) == "59:59")
+    expect(countdown(3600) == "1:00:00" && countdown(86399) == "23:59:59" && countdown(86400) == "1 day" && countdown(183600) == "2 days")
+    expect(countdown(604800) == "1 week" && countdown(1209600) == "2 weeks" && countdown(-5) == "-00:05" && countdown(-65) == "-01:05")
+}

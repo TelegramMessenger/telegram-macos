@@ -26,8 +26,7 @@ state sticker = nil
 state stake = ""
 state sent = false
 
-func tonLabel(nanotons) = nanotons == nil ? "" : formatUnits(nanotons, 9, 2, 0, ".", ",")
-func stakeText(label) = replace(label, ",", "")
+func tonLabel(nanotons) = nanotons == nil ? "" : amounts.ton(nanotons, 2)
 func loaded() = game != nil && funds != nil
 func balance() = loaded() && funds.available ? funds.balance : nil
 func minStake() = loaded() && configuredMin != nil ? truncated(configuredMin) : nil
@@ -85,7 +84,7 @@ on facesLoaded() { if faces > 1 { sticker = nextSticker(floor(clock / 6), sticke
 
 on change(name) {
     if name == "game" && game.previousStake != nil {
-        stake = stakeText(tonLabel(game.previousStake))
+        stake = amounts.plain(tonLabel(game.previousStake))
     }
     if name == "clock" && faces > 1 {
         sticker = nextSticker(floor(clock / 6), sticker)
@@ -98,15 +97,15 @@ on input(id, text) {
     if belowMin(a) {
         ui.shake("stake")
         ui.toast(l10n("DiceRoll.MinStake", minLabel()))
-        stake = stakeText(minLabel())
+        stake = amounts.plain(minLabel())
     } else if aboveMax(a) {
         ui.shake("stake")
         ui.toast(l10n("DiceRoll.MaxStake", maxLabel()))
-        stake = stakeText(maxLabel())
+        stake = amounts.plain(maxLabel())
     }
 }
 
-on preset(label) { stake = stakeText(label) }
+on preset(label) { stake = amounts.plain(label) }
 
 on primary() {
     let a = amount()

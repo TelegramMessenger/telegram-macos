@@ -1,5 +1,0 @@
-func starsBalanceText(value, nanos) {
-    let nanosPerStar = 1000000000.0
-    let total = nanos == 0 ? value : (value * nanosPerStar + nanos) / nanosPerStar
-    return fixed(total, total % 1 == 0 ? 0 : 2)
-}

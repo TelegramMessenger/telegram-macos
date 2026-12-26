@@ -135,12 +135,6 @@ final class MediaDecodeEditingTests: MediaDecodeHelperTestCase {
     }
 
     func testTheInstalledPlatformTrimsAFilm() throws {
-        final class Screen: PlatformVideoSurface {
-            private let shown: (PlatformVideoFrame) -> Void
-            init(_ shown: @escaping (PlatformVideoFrame) -> Void) { self.shown = shown }
-            func show(_ frame: PlatformVideoFrame) { shown(frame) }
-            func clear() {}
-        }
         let previous = Platform.current, helper = platform.isolatedService(.mediaDecode), url = try film()
         let isShown = expectation(description: "a frame on the screen")
         isShown.assertForOverFulfill = false

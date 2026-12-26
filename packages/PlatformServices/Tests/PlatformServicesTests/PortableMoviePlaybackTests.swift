@@ -17,17 +17,17 @@ private final class FakeMovie: PlatformMediaDecoding {
     var transform = AffineTransform()
     var isDamaged = false
     var failsAfter: Int?
-    let readers = Box(0)
+    let readers = Box(0), reads = Box(0)
 
     private final class Pictures: PlatformMediaPictureReader {
         let frames: Int
         let rate: Int
         let failsAfter: Int?
-        let readers: Box<Int>
+        let readers: Box<Int>, reads: Box<Int>
         var index = 0
 
         init(_ movie: FakeMovie) {
-            (frames, rate, failsAfter, readers) = (movie.frames, movie.rate, movie.failsAfter, movie.readers)
+            (frames, rate, failsAfter, readers, reads) = (movie.frames, movie.rate, movie.failsAfter, movie.readers, movie.reads)
             readers.change { $0 += 1 }
         }
 
@@ -43,6 +43,7 @@ private final class FakeMovie: PlatformMediaDecoding {
             guard index < frames, let frame = PlatformVideoFrame(width: 2, height: 2, planes: [UInt8(index), 0, 0, 0, 128, 128]),
                   let time = PlatformVideoTime(ticks: Int64(index), timescale: Int32(rate)) else { return .ended }
             index += 1
+            reads.change { $0 += 1 }
             return .next(PlatformMediaPicture(frame: frame, time: time))
         }
     }
@@ -88,6 +89,8 @@ private final class Screen: PlatformVideoSurface {
     let shown = Box<[Int]>([])
     let times = Box<[TimeInterval]>([])
     let turn = Box(PlatformVideoFrame.Turn.none)
+    let isSeen = Box(true), clears = Box(0)
+    var isShown: Bool { isSeen.value }
 
     func show(_ frame: PlatformVideoFrame) {
         times.change { $0.append(PlatformClock.now) }
@@ -95,7 +98,7 @@ private final class Screen: PlatformVideoSurface {
         turn.change { $0 = frame.look.turn }
     }
 
-    func clear() {}
+    func clear() { clears.change { $0 += 1 } }
 }
 
 private final class Speaker {
@@ -133,6 +136,60 @@ private func until(_ seconds: Double = 5, _ condition: () -> Bool) {
 }
 
 final class PortableMoviePlaybackTests: XCTestCase {
+    func testOutOfSightTheTimeGoesOnWithoutAPictureAndTheNextOneIsRight() throws {
+        let movie = FakeMovie()
+        (movie.frames, movie.soundSeconds) = (60, 2)
+        let run = Run(movie)
+        until { !run.events.value.isEmpty }
+        run.playback.play()
+        until { run.playback.time > 0.1 }
+        run.screen.isSeen.change { $0 = false }
+        until { run.screen.clears.value == 1 }
+        let (reads, shown) = (movie.reads.value, run.screen.shown.value.count)
+        until(0.5) { false }
+        XCTAssertEqual([movie.reads.value, run.screen.shown.value.count, run.screen.clears.value], [reads, shown, 1])
+        let time = run.playback.time
+        XCTAssertGreaterThan(time, 0.5)
+        run.screen.isSeen.change { $0 = true }
+        until { run.screen.shown.value.count > shown }
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(run.screen.shown.value.dropFirst(shown).first), Int(time * 30))
+        until { run.events.value.count > 1 }
+        XCTAssertEqual(run.screen.shown.value.last, 59)
+        XCTAssertEqual(run.events.value.last, .ended)
+    }
+
+    func testAPauseOutOfSightAndTheEndShowTheirPicture() {
+        for ends in [false, true] {
+            let run = Run(FakeMovie())
+            until { !run.events.value.isEmpty }
+            run.playback.play()
+            run.screen.isSeen.change { $0 = false }
+            until { run.playback.time > 0.2 }
+            if ends { until { run.events.value.last == .ended } } else { run.playback.pause() }
+            let count = run.screen.shown.value.count
+            until { run.screen.shown.value.count > count }
+            XCTAssertEqual(run.screen.shown.value.last, min(14, Int(run.playback.time * 30 + 0.03)))
+        }
+    }
+
+    func testALoopOutOfSightDecodesNothing() {
+        let movie = FakeMovie(), screen = Screen()
+        let player = PortableLoopingVideoPlayer(url: URL(fileURLWithPath: "/film"), range: PlatformMediaRange(start: 0.1, duration: 0.2), surface: screen, decoder: movie)
+        player.play()
+        until { screen.shown.value.count > 3 }
+        screen.isSeen.change { $0 = false }
+        until { screen.clears.value > 0 }
+        until(0.15) { false }
+        let reads = movie.reads.value
+        until(1) { false }
+        XCTAssertEqual(movie.reads.value, reads)
+        screen.isSeen.change { $0 = true }
+        let count = screen.shown.value.count
+        until { screen.shown.value.count > count + 3 }
+        XCTAssertGreaterThan(screen.shown.value.count, count + 3)
+        player.invalidate()
+    }
+
     func testShowsTheFirstPictureThenEveryPictureOnce() {
         let run = Run(FakeMovie())
         until { run.events.value.count == 1 }

@@ -59,7 +59,7 @@ final class ChatLoomDrawnLocalStickerLayer: LoomHostedArtwork {
     let player: LottieLayerPlayer
     private let sticker: LocalAnimatedSticker
     private let data: () -> Data?
-    private let policy: LottiePlayPolicy
+    let policy: LottiePlayPolicy
     private let colors: [LottieColor]
     private let onFinish: (() -> Void)?
     private var size: CGSize = .zero
@@ -117,6 +117,6 @@ final class ChatLoomDrawnLocalStickerLayer: LoomHostedArtwork {
 public enum ChatLoomDrawnGiveaway {
     static func hostedLayer(argument: String) -> LoomHostedLayer? {
         guard let sticker = LocalAnimatedSticker(rawValue: argument) else { return nil }
-        return ChatLoomDrawnLocalStickerLayer(sticker: sticker, policy: ChatDrawnRowsHooks.shared.localStickerPolicy(sticker))
+        return ChatLoomDrawnLocalStickerLayer(sticker: sticker, policy: sticker.playPolicy)
     }
 }

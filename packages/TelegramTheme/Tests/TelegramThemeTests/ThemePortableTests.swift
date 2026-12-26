@@ -19,8 +19,7 @@ final class ThemePortableTests: XCTestCase {
 
     override func setUp() {
         let artwork = LoomImage(picture(18), size: CGSize(width: 18, height: 18))
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in artwork }, icons: generateIcons(from:bubbled:),
-            setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in artwork }, liteMode: { .standart }))
         #if !os(macOS)
         LoomPictureBackends.current = ThemeInkBackend()
         #endif
@@ -70,6 +69,17 @@ final class ThemePortableTests: XCTestCase {
             guard case let .color(color) = theme.backgroundMode else { return XCTFail("Expected a color") }
             XCTAssertEqual(PlatformColor(color).argb, 0xff456789)
         }
+    }
+
+    func testTheDarkLookIsDarkWithADayThemeToo() {
+        let day = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper())
+        let night = generateTheme(palette: darkPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper())
+        defer { setDefaultTheme() }
+        telegramUpdateTheme(day, animated: false)
+        XCTAssertFalse(theme.colors.isDark)
+        XCTAssertEqual(darkAppearance.colors, nightAccentPalette)
+        telegramUpdateTheme(night, animated: false)
+        XCTAssertTrue(darkAppearance === night)
     }
 
     func testAvatarsAreKeptByTheirSizeAndPicture() {

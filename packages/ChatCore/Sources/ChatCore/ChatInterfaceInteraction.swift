@@ -751,7 +751,7 @@ public final class ChatInteraction {
 
     public var voiceSendFlight: ChatVoiceSendFlight?
     public var voiceTranscriptionStorage: (any ChatVoiceDictation)?
-    public var mediaSendFlightStorage: AnyObject?
+    public var sendFlight: (any ChatSendFlight)?
     public var walletTransferAnimationStorage: AnyObject?
     
     public var freezeAccountAlert:()->Void = { }

@@ -32,6 +32,11 @@ final class SteppedVideoFrameReaderTests: XCTestCase {
         XCTAssertEqual(rewinds, 1)
     }
 
+    func testARateThatIsAHairTooLowRepeatsNoFrame() {
+        let reader = reader(frames: 30, rate: Double(Float(30).nextDown), fps: 30)
+        XCTAssertEqual(shown(reader, Array(0 ..< 30)), Array(0 ..< 30))
+    }
+
     func testAnUnknownRateIsTakenForTheRateOfTheCaller() {
         let reader = reader(frames: 10, rate: 0, fps: 5)
         XCTAssertEqual(reader.frameCount, 5)

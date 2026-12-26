@@ -9,6 +9,6 @@ component ChatSelectionActions(key, actions, cancel, width, height, label) {
     }
         .padding(h: 10)
         .frame(width: width, height: height)
-        .accessibility(label, role: "group")
+        .accessibility(label, role: "groupWithChildren")
         .id(idp + "flat")
 }

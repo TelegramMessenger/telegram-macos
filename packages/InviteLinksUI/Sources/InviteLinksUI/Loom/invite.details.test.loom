@@ -448,3 +448,17 @@ test "a link that reached its usage limit can only be copied, edited or revoked"
     set(details: [...details, "usageLimit": 4])
     expect(canShare())
 }
+
+test "one link waits for the answer" {
+    set(peerId: "10", link: "https://t.me/+A", details: [...details, "revoked": false, "admin": [...details.admin, "bot": false]], revoking: false)
+    handle("linkAction", args: ["revoke"])
+    expectCall("ui.ask", count: 1)
+    expectCall("peers.revokeInviteLink", count: 0)
+}
+
+test "one link goes after a yes" {
+    scenario("confirmed")
+    set(peerId: "10", link: "https://t.me/+A", details: [...details, "revoked": false, "admin": [...details.admin, "bot": false]], revoking: false)
+    handle("linkAction", args: ["revoke"])
+    expectCall("peers.revokeInviteLink", args: ["10", "https://t.me/+A"], count: 1)
+}

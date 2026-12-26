@@ -41,14 +41,18 @@ final class FakeToasts: WindowsToastBus {
     }
 
     var setting = WindowsToastSetting.enabled
+    var unrestricted = true
     var refuses = false
     var hidesList = false
     private(set) var posted: [WindowsToast] = []
     private(set) var shown: [WindowsToast] = []
+    private(set) var questions = 0
     private var handlers: [UUID: (String, String?) -> Void] = [:]
 
+    var isUnrestricted: Bool { questions += 1; return unrestricted }
     var observers: Int { handlers.count }
     var titles: [String] { shown.map { ToastDocument($0.xml)?.texts.first ?? "" } }
+    var silent: [Bool] { shown.map { ToastDocument($0.xml)?.attributes("audio") == [["silent": "true"]] } }
 
     func observe(_ activated: @escaping (String, String?) -> Void) -> PlatformObservation {
         let id = UUID()
@@ -90,4 +94,29 @@ final class FakeToasts: WindowsToastBus {
     }
 
     func emit(_ arguments: String, _ input: String? = nil) { Array(handlers.values).forEach { $0(arguments, input) } }
+}
+
+final class PlainToasts: WindowsToastBus {
+    private let toasts: FakeToasts
+
+    init(_ toasts: FakeToasts) { self.toasts = toasts }
+
+    var setting: WindowsToastSetting { toasts.setting }
+
+    func observe(_ activated: @escaping (String, String?) -> Void) -> PlatformObservation { toasts.observe(activated) }
+    func show(_ toast: WindowsToast) throws { try toasts.show(toast) }
+    func shownTags(in group: String) throws -> Set<String> { try toasts.shownTags(in: group) }
+    func remove(tag: String, group: String) { toasts.remove(tag: tag, group: group) }
+    func removeAll() { toasts.removeAll() }
+}
+
+final class PlayedSounds: PlatformSounds {
+    private(set) var played: [String] = []
+
+    func isAudible(_ output: PlatformSoundOutput) -> Bool { true }
+    func beep() {}
+    func playSystemSound(contentsOf url: URL) -> Bool { played.append(url.path); return true }
+    func sound(named name: String) -> PlatformSound? { played.append(name); return nil }
+    func sound(contentsOf url: URL, byReference: Bool) -> PlatformSound? { nil }
+    func sound(data: Data) -> PlatformSound? { nil }
 }

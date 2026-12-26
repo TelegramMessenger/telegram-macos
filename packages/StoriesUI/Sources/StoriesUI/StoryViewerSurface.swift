@@ -56,12 +56,6 @@ struct StoryReactionAction {
     }
 }
 
-private let storedTheme = generateTheme(palette: nightAccentPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init())
-
-public var darkAppearance: TelegramPresentationTheme {
-    theme.colors.isDark ? theme : storedTheme
-}
-
 final class StoryRecordingHandle: ValueEquatable {
     let session: any StoryRecordingSession
     init(_ session: any StoryRecordingSession) { self.session = session }
@@ -1025,8 +1019,8 @@ enum StoryViewerLoomLibrary {
                     currentPanel = view
                     isNew = false
                 } else {
-                    currentPanel = InputSwapSuggestionsPanel(inputView: textView, anchorView: textView.scrollView, relativeView: current.overlaySurface() ?? current.container, context: context, presentation: darkAppearance, highlightRect: { [weak textView] range, whole in
-                        return textView?.highlight(for: range, whole: whole) ?? .zero
+                    currentPanel = InputSwapSuggestionsPanel(inputView: textView, anchorView: textView.scrollView, relativeView: current.overlaySurface() ?? current.container, context: context, presentation: darkAppearance, highlightRect: { [weak textView] range in
+                        return textView?.highlight(for: range) ?? .zero
                     })
                     textInputSuggestionsView = currentPanel
                     isNew = true
@@ -1324,7 +1318,7 @@ enum StoryViewerLoomLibrary {
         private func beginRecording(autohold: Bool, via: AnalyticsValues.Via?) {
             if !interactions.presentation.canRecordVoice {
                 current?.showVoiceError()
-            } else {
+            } else if checkSendRateAndPermission(slice: stories.stateValue?.slice, rights: [interactions.presentation.recordType == .voice ? .banSendVoice : .banSendInstantVideos]) {
                 let analyticsContext = chatSession.peer.map { chatSession.captureAnalyticsContext(inherited: nil, sourcePeerId: $0.id) } ?? Analytics.shared.unresolvedContext()
                 interactions.startRecording(context: context, analyticsContext: analyticsContext, autohold: autohold, via: via, sendMedia: { [weak chatSession = self.chatSession] medias in
                     chatSession?.sendMediaObserved(medias, analyticsContext: analyticsContext)
@@ -1972,7 +1966,7 @@ enum StoryViewerLoomLibrary {
 
         private func checkSendRateAndPermission(
             slice: StoryContentContextState.FocusedSlice?,
-            permission: TelegramChatBannedRightsFlags,
+            rights: [TelegramChatBannedRightsFlags],
             onSlowMode: () -> Void = {},
             onRestricted: () -> Void = {}
         ) -> Bool {
@@ -1981,7 +1975,7 @@ enum StoryViewerLoomLibrary {
                 showTooltip(.countdown("slowMode", Int(timeout)))
                 return false
             }
-            if let restrictionText = permissionText(from: slice?.peer._asPeer(), for: permission), !canAvoidGroupRestrictions {
+            if let restrictionText = permissionText(from: slice?.peer._asPeer(), forAll: rights), !canAvoidGroupRestrictions {
                 onRestricted()
                 showTooltip(.restricted(restrictionText))
                 return false
@@ -2149,7 +2143,7 @@ enum StoryViewerLoomLibrary {
                 return
             }
             guard slice?.peer.id == peerId else { stickerRequest?.end(); return }
-            if let restrictionText = permissionText(from: slice?.peer._asPeer(), for: .banSendFiles), !canAvoidGroupRestrictions {
+            if let restrictionText = checkMediaPermission(file, for: slice?.peer._asPeer()), !canAvoidGroupRestrictions {
                 stickerRequest?.fail(.chatPermission)
                 showTooltip(.restricted(restrictionText))
                 return
@@ -2227,7 +2221,7 @@ enum StoryViewerLoomLibrary {
             defer { presentation.end() }
             let slice = stories.stateValue?.slice
             guard !medias.isEmpty else { submission?.discard(); return }
-            guard checkSendRateAndPermission(slice: slice, permission: .banSendMedia, onSlowMode: { submission?.discard() }, onRestricted: { submission?.discard() }) else { return }
+            guard checkSendRateAndPermission(slice: slice, rights: medias.flatMap { sendingRights(for: $0) }, onSlowMode: { submission?.discard() }, onRestricted: { submission?.discard() }) else { return }
             guard slice?.peer.id == peerId else { submission?.discard(); return }
             setLocked(true)
             let resultGroup = submission?.group(part: part, count: 1)
@@ -2255,7 +2249,7 @@ enum StoryViewerLoomLibrary {
             defer { sendPresentation.end() }
             guard !container.isEmpty else { recordingRequest?.fail(.preparation); return }
             let slice = stories.stateValue?.slice
-            guard checkSendRateAndPermission(slice: slice, permission: .banSendMedia, onSlowMode: { recordingRequest?.fail(.slowMode) }, onRestricted: { recordingRequest?.fail(.chatPermission) }) else { return }
+            guard checkSendRateAndPermission(slice: slice, rights: container.map(\.sendingRight), onSlowMode: { recordingRequest?.fail(.slowMode) }, onRestricted: { recordingRequest?.fail(.chatPermission) }) else { return }
             guard !closed, let peerId = interactions.presentation.entryId, let id = interactions.presentation.storyId, slice?.peer.id == peerId else {
                 recordingRequest?.end()
                 return

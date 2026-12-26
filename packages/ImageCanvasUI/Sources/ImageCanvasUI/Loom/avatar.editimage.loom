@@ -270,6 +270,7 @@ VStack(spacing: 0, alignment: .center) {
         .frame(height: 80)
         .fillWidth()
         .id("reset-backdrop")
+        .accessibility(role: "groupWithChildren")
         .onTap { emit("backdropCancel") }
 
     ZStack {
@@ -303,6 +304,7 @@ VStack(spacing: 0, alignment: .center) {
             }
                 .frame(height: 40)
                 .id("controls")
+                .accessibility(role: "groupWithChildren")
                 .onTap { }
         }
     }
@@ -310,6 +312,7 @@ VStack(spacing: 0, alignment: .center) {
         .frame(height: 40)
         .fillWidth()
         .id("controls-backdrop")
+        .accessibility(role: "groupWithChildren")
         .onTap { emit("backdropCancel") }
 }
     .fillWidth()

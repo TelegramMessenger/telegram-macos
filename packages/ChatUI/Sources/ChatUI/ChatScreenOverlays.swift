@@ -29,7 +29,7 @@ extension ChatControllerView {
 
     func updateStars(context: any AccountContextProtocol, count: Int32, messageId: MessageId) {
         noticeActions["undoStars"] = { context.engine.messages.cancelPendingSendStarsReaction(id: messageId) }
-        screenHost.send("star", .string("\(messageId)"), .int(Int(count)), .string(TelegramThemeHooks.shared.darkAppearance().colors.accent.loomSRGBHex))
+        screenHost.send("star", .string("\(messageId)"), .int(Int(count)), .string(darkAppearance.colors.accent.loomSRGBHex))
     }
 
     func showVideoProccessingTooltip(context: any AccountContextProtocol, message: Message, published: Bool) {

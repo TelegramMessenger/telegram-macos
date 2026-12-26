@@ -404,8 +404,8 @@ final class HeightTree {
         return (top, index)
     }
 
-    func outermostNode(along children: ContiguousArray<Int32>) -> Int32? {
-        var node = root
+    func outermostNode(along children: ContiguousArray<Int32>, from start: Int32? = nil) -> Int32? {
+        var node = start ?? root
         guard node >= 0 else { return nil }
         while children[Int(node)] >= 0 {
             node = children[Int(node)]
@@ -458,36 +458,19 @@ final class HeightTree {
     }
 
     func successor(_ n: Int32) -> Int32 {
-        let i = Int(n)
-        if right[i] >= 0 {
-            var x = right[i]
-            while left[Int(x)] >= 0 {
-                x = left[Int(x)]
-            }
-            return x
-        }
-        var x = n
-        while parent[Int(x)] >= 0 {
-            let p = parent[Int(x)]
-            if left[Int(p)] == x { return p }
-            x = p
-        }
-        return -1
+        neighbor(of: n, toward: right, opposite: left)
     }
 
     func predecessor(_ n: Int32) -> Int32 {
-        let i = Int(n)
-        if left[i] >= 0 {
-            var x = left[i]
-            while right[Int(x)] >= 0 {
-                x = right[Int(x)]
-            }
-            return x
-        }
+        neighbor(of: n, toward: left, opposite: right)
+    }
+
+    private func neighbor(of n: Int32, toward: ContiguousArray<Int32>, opposite: ContiguousArray<Int32>) -> Int32 {
+        if let node = outermostNode(along: opposite, from: toward[Int(n)]) { return node }
         var x = n
         while parent[Int(x)] >= 0 {
             let p = parent[Int(x)]
-            if right[Int(p)] == x { return p }
+            if opposite[Int(p)] == x { return p }
             x = p
         }
         return -1

@@ -12,7 +12,8 @@ public final class WindowColumns: LoomSplitDelegate {
         }
     }
 
-    private static let narrowWidth: CGFloat = 90, listMinimum: CGFloat = 300, contentMinimum: CGFloat = 380
+    private static let narrowWidth: CGFloat = 90, listMinimum: CGFloat = 300
+    public static let minimumSize = CGSize(width: 380, height: 550)
 
     public let split: LoomSplit
     public var willChange: ((LoomSplitState) -> Void)?
@@ -58,7 +59,7 @@ public final class WindowColumns: LoomSplitDelegate {
             return
         }
         if !split.contains(pane: content) {
-            split.insert(pane: content, proportion: LoomSplitProportion(min: Self.contentMinimum, max: .greatestFiniteMagnitude), at: split.fixedPaneCount + (state == .single ? 0 : 1))
+            split.insert(pane: content, proportion: LoomSplitProportion(min: Self.minimumSize.width, max: .greatestFiniteMagnitude), at: split.fixedPaneCount + (state == .single ? 0 : 1))
         }
         if state == .single, content.empty !== list { content.empty = list }
         didChange?(state)
@@ -68,14 +69,14 @@ public final class WindowColumns: LoomSplitDelegate {
 
     public func splitViewShouldResize(at point: CGPoint) {
         guard !settings.isNarrow() else { return }
-        let leading = split.fixedLeadingWidth, widest = split.bounds.width - Self.contentMinimum - leading
+        let leading = split.fixedLeadingWidth, widest = split.bounds.width - Self.minimumSize.width - leading
         let width = min(max(point.x - leading, Self.listMinimum), widest).rounded()
         settings.setWidth(width)
         split.updateStartSize(size: CGSize(width: width, height: width), pane: list())
     }
 
     public func splitResizeCursor(at point: CGPoint) -> LoomSplitCursor? {
-        let atEnd = split.bounds.width - point.x <= Self.contentMinimum
+        let atEnd = split.bounds.width - point.x <= Self.minimumSize.width
         return settings.isNarrow() || atEnd ? nil : cursor(.resizeLeftRight)
     }
 }

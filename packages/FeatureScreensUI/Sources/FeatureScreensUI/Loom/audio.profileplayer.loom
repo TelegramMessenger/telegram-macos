@@ -16,6 +16,7 @@ meta border = false
 meta analytics = "media_player.playlist"
 meta overlayContext = "profilePlayback.title profilePlayback.artist profilePlayback.playing"
 
+import "./feature.shared.loom"
 import audioPlayer
 import audioPlaylist
 import playlist from "./audio.playlist.presentation.loom"
@@ -68,7 +69,6 @@ func cover(data, queue) = data.cover ?? first(queue.items).artwork ?? ""
 func heading(data) = data.mode == "chat" ? l10n("Audio.Playlist.Separator.Chat") : data.mode == "own" ? l10n("Audio.ProfilePlayer.YourPlaylist") : (data == nil ? "" : l10n("Audio.ProfilePlayer.Playlist", data.title))
 func orderLabel(order) = order == "random" ? l10n("VoiceOver.Common.Shuffle") : (order == "reversed" ? l10n("VoiceOver.Common.Reversed") : "")
 func repeatLabel(mode) = mode == "circle" ? l10n("VoiceOver.Common.RepeatAll") : (mode == "one" ? l10n("VoiceOver.Common.RepeatOne") : l10n("DateSelector.Schedule.Repeat.Never"))
-func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
 
 func band(value, from, to) = clamp((value - from) / (to - from), 0, 1)
 func lerp(from, to, t) = from + (to - from) * t
@@ -215,7 +215,7 @@ on reordered(from, to) {
     let items = reorderedItems ?? tracks.items
     if tracks.movable && from >= 0 && to >= 0 && from < count(items) && to < count(items) && from != to {
         let after = to == 0 ? nil : items[from < to ? to : to - 1].id
-        reorderedItems = moved(items, from, to)
+        reorderedItems = featureMoved(items, from, to)
         audioPlaylist.move(items[from].id, after)
     }
 }

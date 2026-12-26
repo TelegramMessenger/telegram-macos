@@ -652,22 +652,6 @@ class MTMathTable: MTMathAtom {
         self.type = .table
     }
     
-    /// Set the value of a given cell. The table is automatically resized to contain this cell.
-    func set(cell list: MTMathList, forRow row:Int, column:Int) {
-        if self.cells.count <= row {
-            for _ in self.cells.count...row {
-                self.cells.append([])
-            }
-        }
-        let rows = self.cells[row].count
-        if rows <= column {
-            for _ in rows...column {
-                self.cells[row].append(MTMathList())
-            }
-        }
-        self.cells[row][column] = list
-    }
-    
     /// Set the alignment of a particular column. The table is automatically resized to
     /// contain this column and any new columns added have their alignment set to center.
     func set(alignment: MTColumnAlignment, forColumn col: Int) {

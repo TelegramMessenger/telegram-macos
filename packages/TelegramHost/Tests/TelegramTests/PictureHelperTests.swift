@@ -2,13 +2,16 @@ import Foundation
 import Glibc
 import ImageDecodeXPC
 import IsolatedProcess
+import OnDeviceSpeech
 import PlatformServices
+import SwiftSignalKit
 import XCTest
 
 final class PictureHelperTests: XCTestCase {
     private static let programs = Bundle.main.bundleURL
     private static let jpeg = Data(base64Encoded: "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAAgAEADASIAAhEBAxEB/8QAFwABAQEBAAAAAAAAAAAAAAAAAAgJCv/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAZAQEAAwEBAAAAAAAAAAAAAAAABwkKBgj/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCdAEGLUwAFjAISZjwAGXgDRm9ygAOlsBVY7gAB/9k=")!
     private static let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAAQUlEQVR42u3XwQ0AMAgDsdD9d6ZToFLJtwDyL1Rntho+cPJ5AAAAAAAAAAAAAO+qZHawt38AAAAAAAAAAAAAYGsXIJIFOy+PE98AAAAASUVORK5CYII=")!
+    private static let sign = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAQQAAACwAQAAAADBXy1wAAACKklEQVR42u3XPW7bQBAF4CfIgJoAzwcQtBcJJORWKYysARcseSUBLHiNJXiBYTfFgi8FJXudxHIaaV2IFQl+IHbnhxxCnxyGu7iLLyEcXK5ylILGf4n1p2J1FjkuwiVJ/avQUAr9S9inwv9DvCjFvI3GLUenUkjigELM0HOwh2h83IxprRSeDxxLkRHBhGh8XI/HlVJAaLpCTP5zz2ZIMcd1N/aDfN6xb8rdTvP+0HcWc+QwtibPse3avojpNO8Pfe8xR05j6/Ic24GF2IwK6psccwzT2Eru6qdQiNWooKY9iZdF2KFcR0JIm7M4HuSOjZfCEgJeRdosIpYxTdihPwtf/f0MHzWHV6FnuUsW3ot8eBMmd2n4U8S+8ZNwuUsjSzFpG5v+JJaI9V3zTszb2HS2iMblOTbNO+FP3/ebIcXMMI3dIN8Ftt2xFPiFH+khzgzTeFwp7xA4pEI8QRjs2yLSWjngEN6EJK31MuSlRuWUdLy/g+6iggBA0bCc1BOUaBJEqaoASZOJYG1hIr+IMNYWEgUaL+b2+gIASZIXa/36QpJoZrzY+9cXIEDBwCJgFQQBmUG40Nm3EKBAQEaipqBhITrPzXUEJBIiUFbR7YWMAiTQVFOQJGiCCTWFLXdl4geZu40gBIoCoJri3N0UjBUFAMIIsq6gxOVrjI8ydxsBEiYCH670ZsJMpIGqLEgzipcm2OsLiTDZ5dxeX5wmJQNkrCju/5VfSPwGhxnMGiAL0esAAAAASUVORK5CYII=")!
 
     private var previousPlatform: PlatformServicing?
     private var earlier: Set<pid_t> = []
@@ -16,7 +19,7 @@ final class PictureHelperTests: XCTestCase {
     override func setUp() {
         super.setUp()
         previousPlatform = Platform.current
-        earlier = Set(helpers())
+        earlier = Set(helpers() + helpers("DocumentRecogni"))
         use(Self.programs)
     }
 
@@ -27,10 +30,10 @@ final class PictureHelperTests: XCTestCase {
 
     private func use(_ directory: URL) { Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: directory))) }
 
-    private func helpers() -> [pid_t] {
+    private func helpers(_ name: String = "ImageDecodeServ") -> [pid_t] {
         let tasks = (try? FileManager.default.contentsOfDirectory(atPath: "/proc/self/task")) ?? []
         let children = tasks.flatMap { ((try? String(contentsOfFile: "/proc/self/task/\($0)/children", encoding: .utf8)) ?? "").split(separator: " ").compactMap { pid_t($0) } }
-        return children.filter { !earlier.contains($0) && (try? String(contentsOfFile: "/proc/\($0)/comm", encoding: .utf8)) == "ImageDecodeServ\n" }
+        return children.filter { !earlier.contains($0) && (try? String(contentsOfFile: "/proc/\($0)/comm", encoding: .utf8)) == name + "\n" }
     }
 
     private func decode(_ data: Data) -> ImageDecodeResult? {
@@ -44,6 +47,17 @@ final class PictureHelperTests: XCTestCase {
         return result
     }
 
+    private func read(_ photo: PlatformImage, failsWhenUnavailable: Bool = false) -> (text: [String], codes: [String])? {
+        var found: (text: [String], codes: [String])?
+        let done = expectation(description: "read")
+        let reading = TextRecognizing.recognize(photo, postbox: nil, stableId: nil, failsWhenUnavailable: failsWhenUnavailable).start(next: { result in
+            if case let .finish(_, text, codes) = result { found = (text.map(\.text), codes.map(\.payload)) }
+        }, error: { _ in done.fulfill() }, completed: { done.fulfill() })
+        wait(for: [done], timeout: 60)
+        reading.dispose()
+        return found
+    }
+
     func testPhotosAreDecodedByTheHelperNextToTheProgram() throws {
         for (name, data, type) in [("jpeg", Self.jpeg, "public.jpeg"), ("png", Self.png, "public.png")] {
             let result = try XCTUnwrap(decode(data), name)
@@ -51,6 +65,26 @@ final class PictureHelperTests: XCTestCase {
             XCTAssertEqual(result.typeIdentifier, type, name)
         }
         XCTAssertEqual(helpers().count, 1)
+    }
+
+    func testTheTextAndTheCodeOfAPhotoAreReadByTheHelperNextToTheProgram() throws {
+        let photo = try XCTUnwrap(decode(Self.sign)?.raster)
+        let result = try XCTUnwrap(read(photo))
+        XCTAssertEqual(result.codes, ["https://telegram.org"])
+        let reader = helpers("DocumentRecogni")
+        XCTAssertEqual(reader.count, 1)
+        let found = read(photo, failsWhenUnavailable: true)
+        XCTAssertEqual(helpers("DocumentRecogni"), reader)
+        guard let found else {
+            XCTAssertTrue(result.text.isEmpty)
+            throw XCTSkip("Tesseract 5 or its language data isn't installed")
+        }
+        XCTAssertEqual(found.codes, result.codes)
+        XCTAssertEqual(result.text, found.text)
+        let directories = ["/usr/share/tessdata", "/usr/share/tesseract-ocr/5/tessdata", "/usr/share/tesseract/tessdata"]
+        try XCTSkipUnless(directories.contains { FileManager.default.fileExists(atPath: $0 + "/eng.traineddata") },
+                          "The text fixture needs English language data")
+        XCTAssertTrue(found.text.contains("Read this text"), "\(found.text)")
     }
 
     func testWithoutTheHelperNothingIsDecodedInTheProgram() throws {

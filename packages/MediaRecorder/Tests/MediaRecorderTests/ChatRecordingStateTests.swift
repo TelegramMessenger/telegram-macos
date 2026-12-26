@@ -76,6 +76,14 @@ final class ChatRecordingStateTests: XCTestCase {
         XCTAssertNil(unknown.pendingTrimRange)
     }
 
+    func testALostMicrophoneOffersOnlyWhatIsLongEnoughToBeSent() {
+        for (recorded, offered) in [(0.0, 0.0), (0.5, 0.0), (0.6, 0.6)] {
+            XCTAssertEqual(ChatRecordingStatus(.interrupted(.microphone, duration: recorded)), .interrupted(.microphone, duration: offered))
+        }
+        XCTAssertEqual(ChatRecordingStatus(.paused(duration: 0.3)), .paused(duration: 0.3))
+        XCTAssertEqual(ChatRecordingStatus(.recording(duration: 0.3, durationMediaTimestamp: 7)), .recording(duration: 0.3))
+    }
+
     func testSendingHandsTheRecordingOverOnceAndStopsIt() {
         let recording = RecordingProbe(autohold: false)
         recording.send(from: chat, via: .unknown)

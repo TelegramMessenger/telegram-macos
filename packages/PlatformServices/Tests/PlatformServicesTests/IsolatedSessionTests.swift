@@ -364,6 +364,29 @@ final class IsolatedSessionTests: XCTestCase {
         XCTAssertEqual(harness.launched.last, 8)
     }
 
+    func testAHelperThatNeverStartsIsTriedOnceAMinuteAndRequestsFailAtOnce() {
+        var harness = Harness()
+        for (generation, delay) in [(UInt64(1), 0), (2, 0.25), (3, 0.5), (4, 1), (5, 60), (6, 60)] {
+            let id = harness.submit()
+            XCTAssertEqual(harness.launched.last, generation)
+            harness.disconnect(generation)
+            XCTAssertEqual(harness.error(id), .unavailable)
+            guard delay > 0 else { continue }
+            harness.now += delay / 2
+            let paused = harness.submit()
+            XCTAssertEqual(harness.error(paused), delay == 60 ? .unavailable : nil)
+            harness.cancel(paused)
+            XCTAssertEqual(harness.launched.last, generation)
+            harness.now += delay / 2
+        }
+        _ = harness.submit()
+        harness.ready()
+        harness.disconnect(7)
+        harness.now += 2
+        _ = harness.submit()
+        XCTAssertEqual(harness.launched.last, 8)
+    }
+
     private func shared(_ count: Int, concurrency: Int = 4, _ change: (inout IsolatedLimits) -> Void = { _ in }) -> Harness {
         var harness = Harness(concurrency: concurrency, change)
         for index in 0..<count { _ = harness.submit(Data([UInt8(index + 1)])) }

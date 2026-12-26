@@ -50,7 +50,7 @@ public final class LoomDeveloperTools {
         }
     }
 
-    init(defaults: UserDefaults = .standard, settingKey: String = LoomDeveloperTools.defaultSettingKey,
+    init(defaults: UserDefaults = .settings, settingKey: String = LoomDeveloperTools.defaultSettingKey,
          factory: BridgeFactory = BridgeFactory(), available: @escaping () -> Bool = { LoomDeveloperHooks.externalToolsEnabled }) {
         self.defaults = defaults
         self.settingKey = settingKey

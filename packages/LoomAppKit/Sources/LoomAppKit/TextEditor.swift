@@ -276,7 +276,6 @@ public final class MacTextEditor: HostedTextEditor, PlatformTextEditor {
     public var isSettled: Bool { editor.textStorage.delegate === editor && editor.layoutManager.delegate === textLayout && editor.textStorage.editedMask.isEmpty }
     public func copySelection() { _ = editor.performCommand(#selector(NSText.copy(_:)), sender: nil) }
     public func deleteSelection() { _ = editor.performCommand(#selector(NSText.delete(_:)), sender: nil) }
-    public func scrollRangeToVisible(_ range: NSRange) { editor.rect(for: range).map { _ = view.scrollToVisible($0.rect) } }
     public func redraw() { view.needsDisplay = true }
     public var caretColor: PlatformColor { didSet { if editor.caretColor != caretColor.nsColor { editor.caretColor = caretColor.nsColor } } }
     public var selectionColor: PlatformColor { didSet { if editor.selectionColor != selectionColor.nsColor { editor.selectionColor = selectionColor.nsColor } } }

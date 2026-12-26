@@ -16,7 +16,7 @@ package final class HTMLFeedHistoryIndex {
     }
 
     package func history<Host, History>(of host: Host, parent: (Host) -> Host?, owner: (Host) -> History?,
-                                        isScrollBoundary: (Host) -> Bool, fallback: (Host) -> History?) -> History? {
+                                        fallback: (Host) -> History?) -> History? {
         func anchored(at host: Host) -> History? {
             let object = host as AnyObject
             guard let anchor = anchors[ObjectIdentifier(object)], anchor.host === object else { return nil }
@@ -26,7 +26,6 @@ package final class HTMLFeedHistoryIndex {
         var ancestor = parent(host)
         while let current = ancestor {
             if let history = owner(current) ?? anchored(at: current) { return history }
-            if isScrollBoundary(current) { break }
             ancestor = parent(current)
         }
         return fallback(host)

@@ -199,13 +199,12 @@ final class PortableDeliveryTests: XCTestCase {
         }
         let files = ["a.txt", "b.txt"].map { FileManager.default.temporaryDirectory.appendingPathComponent($0) }
         XCTAssertTrue(board.writeFileURLs(files))
-        let paste = pasteCommand()
-        XCTAssertNotNil(paste)
-        paste?.perform()
+        try XCTUnwrap(pasteCommand()).perform()
         let input = try XCTUnwrap(window.focusedTextInput?.documentTextInput)
         XCTAssertTrue(input.performCommand("paste:"))
+        input.paste("picked")
         XCTAssertEqual(host.files, [files, files])
-        XCTAssertEqual(editor.string, "")
+        XCTAssertEqual(editor.string, "picked")
         host.acceptsPastedImages = false
         XCTAssertNil(pasteCommand())
         board.clearContents()
@@ -216,11 +215,12 @@ final class PortableDeliveryTests: XCTestCase {
         host.acceptsPastedImages = false
         board.setString("plain", forType: .string)
         try XCTUnwrap(pasteCommand()).perform()
-        XCTAssertEqual(editor.string, "plain")
+        XCTAssertEqual(editor.string, "pickedplain")
         editor.isEditable = false
         XCTAssertNil(pasteCommand())
         _ = input.performCommand("paste:")
-        XCTAssertEqual(editor.string, "plain")
+        input.paste("blocked")
+        XCTAssertEqual(editor.string, "pickedplain")
     }
 
     func testCopyTakesTheSelectionThatHasTheFocus() throws {

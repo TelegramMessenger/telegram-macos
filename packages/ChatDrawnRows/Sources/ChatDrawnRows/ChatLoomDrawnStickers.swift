@@ -49,10 +49,6 @@ public struct ChatLoomDrawnSticker {
 
     public var hostsMedia: Bool
 
-    public static func candidate(_ row: HostedRowItem) -> Bool {
-        ChatDrawnRowsHooks.shared.isStaticStickerRow(row)
-    }
-
     public static func family(_ kind: Kind) -> ChatLoomBubbleFamilies {
         switch kind {
         case .sticker: return .stickers

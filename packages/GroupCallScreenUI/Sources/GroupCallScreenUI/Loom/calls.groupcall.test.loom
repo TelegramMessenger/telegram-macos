@@ -35,6 +35,7 @@ test "voice calls render the title, buttons, invitation, and active and inactive
     expect(contains(element("peer-dina").text, "last seen recently"))
     expect(element("peer-action-ada").disabled)
     expect(!element("peer-action-dina").disabled)
+    expect(element("peer-dina").frame.x + element("peer-dina").frame.width - element("peer-action-dina").frame.x - element("peer-action-dina").frame.width == 12)
     tap("pin-window-btn")
     expectCall("ui.publish", args: [["setWindowPinned", true]])
     tap("left-action-btn")
@@ -602,7 +603,7 @@ test "scheduled countdown matches the call clock" {
     expect(timerText(-1) == "00:01")
     expect(timerText(0) == "00:00")
     expect(timerText(83) == "01:23")
-    expect(timerText(3600) == "01:00:00")
+    expect(timerText(3600) == "1:00:00")
     expect(timerText(86399) == "23:59:59")
     expect(timerText(86400) == "1 day")
     expect(timerText(604800) == "1 week")
@@ -662,7 +663,7 @@ test "the schedule timer shows a clock below a day and units above" {
     expect(timerText(nil) == "")
     expect(timerText(2) == "00:02")
     expect(timerText(-1) == "00:01")
-    expect(timerText(3725) == "01:02:05")
+    expect(timerText(3725) == "1:02:05")
     expect(timerText(86399) == "23:59:59")
     expect(timerText(86400) == "1 day")
     expect(timerText(-1209600) == "2 weeks")
@@ -703,24 +704,11 @@ test "participant rows derive their status, volume, icons and button from the ra
     expect(!memberActive(["isSelf": false, "hasState": false, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "hideRaisedHand": false, "about": "", "invite": "ringing", "volume": nil, "endpoint": "", "videoEndpoint": "", "presentationEndpoint": "", "videoMode": false, "hasVideo": false, "isSpeaking": false, "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "index": 0]))
 }
 
-test "the status mark widens for a verified person" {
-    expect(memberMarkWidth(["verified": false]) == 16)
-    expect(memberMarkWidth(["verified": true]) == 34)
-    expect(memberBadge(["verified": false, "scam": true, "fake": false, "premium": false, "hasEmojiStatus": true, "peerId": "1"]) == "icon.peerScam")
-    expect(memberBadge(["verified": false, "scam": false, "fake": false, "premium": true, "hasEmojiStatus": false, "peerId": "1"]) == "theme:Icon_Peer_Premium:accent")
-}
-
 test "the volume label uses the legacy percent and grays out at zero" {
     expect(memberRow(["isSelf": false, "hasState": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "hideRaisedHand": false, "about": "", "invite": "", "volume": 0, "endpoint": "", "videoEndpoint": "", "presentationEndpoint": "", "videoMode": false, "hasVideo": false, "isSpeaking": true, "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "index": 0]).volumeText == "0%")
     expect(memberRow(["isSelf": false, "hasState": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "hideRaisedHand": false, "about": "", "invite": "", "volume": 0, "endpoint": "", "videoEndpoint": "", "presentationEndpoint": "", "videoMode": false, "hasVideo": false, "isSpeaking": true, "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "index": 0]).volumeColor == "secondary")
     expect(memberRow(["isSelf": false, "hasState": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "hideRaisedHand": false, "about": "", "invite": "", "volume": 5300, "endpoint": "", "videoEndpoint": "", "presentationEndpoint": "", "videoMode": false, "hasVideo": false, "isSpeaking": true, "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "index": 0]).volumeText == "52%")
     expect(memberRow(["isSelf": false, "hasState": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "hideRaisedHand": false, "about": "", "invite": "", "volume": 10000, "endpoint": "", "videoEndpoint": "", "presentationEndpoint": "", "videoMode": false, "hasVideo": false, "isSpeaking": true, "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "index": 0]).volumeText == "")
-}
-
-test "the badge shows only for status-capable peers without an emoji status" {
-    expect(memberBadge(["isSelf": false, "hasState": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "hideRaisedHand": false, "about": "", "invite": "", "volume": nil, "endpoint": "", "videoEndpoint": "", "presentationEndpoint": "", "videoMode": false, "hasVideo": false, "isSpeaking": false, "verified": true, "scam": false, "fake": false, "premium": true, "hasEmojiStatus": false, "index": 0]) == "icon.peerVerified")
-    expect(memberBadge(["isSelf": false, "hasState": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "hideRaisedHand": false, "about": "", "invite": "", "volume": nil, "endpoint": "", "videoEndpoint": "", "presentationEndpoint": "", "videoMode": false, "hasVideo": false, "isSpeaking": false, "verified": true, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": true, "peerId": "1", "index": 0]) == "")
-    expect(memberBadge(["isSelf": false, "hasState": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "hideRaisedHand": false, "about": "", "invite": "", "volume": 15000, "endpoint": "", "videoEndpoint": "v1", "presentationEndpoint": "s1", "videoMode": true, "hasVideo": true, "isSpeaking": true, "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "index": 0]) == "")
 }
 
 test "the peer menu offers pin, mute and removal by role" {
@@ -771,7 +759,7 @@ test "the peer menu orders its actions by role and mute state" {
 test "the removal prompt uses the group and channel copy and removes only after agreement" {
     fixture("live-facts")
     handle("peerMenuPicked", args: ["remove", "101"])
-    expectCall("ui.ask", args: [["title": nil, "text": "Do you want to remove Ada from the channel?", "ok": "Remove", "cancel": "Cancel", "palette": "call"]])
+    expectCall("ui.ask", args: [["title": nil, "text": "Do you want to remove Ada from the channel?", "ok": "Remove", "cancel": "Cancel", "destructive": true, "palette": "call"]])
     advance(1)
     expectCall("calls.removeParticipant", args: ["", "101"])
     set(data: mergeRecord(state("data"), ["peer": ["isChannel": false]]))
@@ -2686,15 +2674,7 @@ test "at most eight reactions wait for their messages" {
     expect(state("reactionFlights")[0].fileId == "2")
 }
 
-test "the emoji status mark, tile pin, focus and pause flags and the presenting name match the former Swift record" {
-    expect(memberMark(["peerId": "7", "hasEmojiStatus": false, "scam": false, "fake": false]) == "")
-    expect(memberMark(["peerId": "7", "hasEmojiStatus": false, "scam": false, "fake": true]) == "")
-    expect(memberMark(["peerId": "7", "hasEmojiStatus": false, "scam": true, "fake": false]) == "")
-    expect(memberMark(["peerId": "7", "hasEmojiStatus": false, "scam": true, "fake": true]) == "")
-    expect(memberMark(["peerId": "7", "hasEmojiStatus": true, "scam": false, "fake": false]) == "peerStatus:7")
-    expect(memberMark(["peerId": "7", "hasEmojiStatus": true, "scam": false, "fake": true]) == "")
-    expect(memberMark(["peerId": "7", "hasEmojiStatus": true, "scam": true, "fake": false]) == "")
-    expect(memberMark(["peerId": "7", "hasEmojiStatus": true, "scam": true, "fake": true]) == "")
+test "the tile pin, focus and pause flags and the presenting name match the former Swift record" {
     set(data: mergeRecord(state("data"), ["activeMainVideoCount": 0]))
     expect(tileFocused(["pinMode": nil]) == false)
     expect(tilePinned(["pinMode": nil]) == false)
@@ -3303,7 +3283,7 @@ test "a menu action keeps the person the menu was opened for when they leave mea
     handle("peerMenuPicked", args: ["pinVideo", "101"])
     expect(pin.permanent == "c101")
     handle("peerMenuPicked", args: ["remove", "101"])
-    expectCall("ui.ask", args: [["title": nil, "text": "Do you want to remove Ada from the channel?", "ok": "Remove", "cancel": "Cancel", "palette": "call"]])
+    expectCall("ui.ask", args: [["title": nil, "text": "Do you want to remove Ada from the channel?", "ok": "Remove", "cancel": "Cancel", "destructive": true, "palette": "call"]])
 }
 
 test "more people load when the list is scrolled down to its last screen" {

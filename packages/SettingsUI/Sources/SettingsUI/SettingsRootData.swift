@@ -11,6 +11,7 @@ import TelegramTheme
 import TelegramContext
 import TelegramMedia
 import FeatureNavigation
+import HiddenChats
 import LoomCore
 import SettingsRules
 import SettingsState
@@ -215,7 +216,7 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
         } else {
             walletBalance = .single(nil)
         }
-        let apply = combineLatest(queue: prepareQueue, context.account.viewTracker.peerView(context.account.peerId), context.sharedContext.activeAccountsWithInfo, appearanceSignal, settings.get(), appUpdateState, sessionsCount, AppActions.perform(.notificationAuthorizationStatus, context) ?? .single(.authorized), twoStepConfiguration.get(), storyStats, attachBots.get(), starsState, tonState, combineLatest(walletBalance, AppActions.perform(.settingsDictatorStatus, context) ?? .single(nil), lockdownState.get(), FeatureHiddenChatsHooks.context(for: context.account).visibility |> map(\.isPrivate) |> distinctUntilChanged)) |> map { peerView, accounts, appearance, settings, appUpdateState, sessionsCount, unAuthStatus, twoStepConfiguration, storyStats, attachMenuBots, stars, ton, walletAndAssistant -> SettingsRootSource in
+        let apply = combineLatest(queue: prepareQueue, context.account.viewTracker.peerView(context.account.peerId), context.sharedContext.activeAccountsWithInfo, appearanceSignal, settings.get(), appUpdateState, sessionsCount, AppActions.perform(.notificationAuthorizationStatus, context) ?? .single(.authorized), twoStepConfiguration.get(), storyStats, attachBots.get(), starsState, tonState, combineLatest(walletBalance, AppActions.perform(.settingsDictatorStatus, context) ?? .single(nil), lockdownState.get(), HiddenChatsContext.context(for: context.account).visibility |> map(\.isPrivate) |> distinctUntilChanged)) |> map { peerView, accounts, appearance, settings, appUpdateState, sessionsCount, unAuthStatus, twoStepConfiguration, storyStats, attachMenuBots, stars, ton, walletAndAssistant -> SettingsRootSource in
             let (walletBalance, dictator, _, hiddenChatsPrivate) = walletAndAssistant
             return settingsRootSource(peerView: peerView, context: context, accounts: accounts.accounts, language: appearance.language, privacySettings: settings.0, proxySettings: settings.1, passportVisible: settings.2, appUpdateState: appUpdateState, sessionsCount: sessionsCount, unAuthStatus: unAuthStatus, twoStepConfiguration: twoStepConfiguration, storyStats: storyStats, attachMenuBots: attachMenuBots, stars: stars, ton: ton, walletBalance: walletBalance, dictator: dictator, hiddenChatsPrivate: hiddenChatsPrivate)
         } |> deliverOnMainQueue
@@ -248,7 +249,7 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
 
     private func startBots() {
         let context = self.context
-        let bots = combineLatest(context.engine.messages.attachMenuBotsUpdates(), FeatureHiddenChatsHooks.context(for: context.account).visibility) |> map { bots, visibility -> [AttachMenuBot] in
+        let bots = combineLatest(context.engine.messages.attachMenuBotsUpdates(), HiddenChatsContext.context(for: context.account).visibility) |> map { bots, visibility -> [AttachMenuBot] in
             return bots.filter { visibility.allowsActivity(from: $0.peer.id) }
         } |> deliverOn(prepareQueue)
 

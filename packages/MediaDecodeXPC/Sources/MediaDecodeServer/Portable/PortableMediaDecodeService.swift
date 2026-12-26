@@ -108,7 +108,7 @@ final class PortableMediaDecoder {
         stream.budget.materializeWorking(owner: stream.owner)
         let status = read(stream)
         defer { endFrame() }
-        guard status == .frame, let info = MediaDecodeInfo(wire: MediaDecodeWire.encode(self.info.words)) else { return MediaDecodeAnswer(status == .busy ? .busy : .rejected) }
+        guard status == .frame, let info = MediaDecodeInfo(values: self.info.words) else { return MediaDecodeAnswer(status == .busy ? .busy : .rejected) }
         return picture?.surface.thumbnail(info, maximum: maximum) ?? MediaDecodeAnswer(.rejected)
     }
 

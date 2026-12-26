@@ -1,4 +1,4 @@
-import AppWiring
+@testable import AppWiring
 import ChatModeTypes
 import ColorPalette
 import FeatureScreensUI
@@ -123,7 +123,7 @@ final class DataWiringTests: WiringTestCase {
         watch("share.modal")
         let context = try account()
         var hooks = context.hooks, picked: [[PeerId]] = []
-        hooks.connectSettings(context)
+        hooks.connectSettingsPages(context)
         hooks.pickAutoremoveChats(86400) { picked.append($0); return .complete() }
         waitUntil("The window for choosing chats opens") { !OpenedScreen.opened.isEmpty }
         let share: ShareObject = try XCTUnwrap(OpenedScreen.opened.first?.native("share"))

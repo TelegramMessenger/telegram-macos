@@ -6,6 +6,7 @@ import ui
 import aiProfile
 import "./ai.conversation.profile.header.loom"
 import "./ai.error.loom"
+import "./ai.shared.loom"
 meta priority = "medium"
 
 on close() { ui.done() }
@@ -14,23 +15,14 @@ state id = 0
 state group = ["ready": false, "name": "", "avatar": "", "members": [], "ids": [], "custom": [], "maximum": 8, "discuss": false, "summary": false, "saving": false, "chat": false, "chatList": false] from aiProfile.group(id)
 state picked = ["id": 0, "asLead": [], "without": []]
 
-component MemberRow(member, lead) {
-    Row(id: "member." + str(member.id), height: lead || member.known ? 48 : 40) {
-        if member.avatar != "" { HStack(spacing: 0) { Avatar(image: member.avatar, size: 30) }.frame(width: 40, height: lead || member.known ? 32 : 33).padding(top: lead || member.known ? 2 : 3, trailing: 10) }
-        if lead || member.known {
-            RowTitleDesc(title: member.known ? member.name : l10n("AIConversation.ProfileController.AgentWithId", str(member.id)), desc: lead ? l10n("AIConversation.ProfileController.Lead") : member.role)
-        } else {
-            RowTitle(text: member.known ? member.name : l10n("AIConversation.ProfileController.AgentWithId", str(member.id)))
-        }
-        Spacer()
-        if member.known { RowNext() }
-    }
+func confirmDeleteGroup() {
+    ui.confirm("deleteGroup", l10n("AIConversation.ProfileController.DeleteGroup"), l10n("AIConversation.ProfileController.DeleteGroupConfirm", group.name), l10n("AIConversation.ProfileController.Delete"))
 }
 
 on reappear() { aiProfile.reloadGroup(id) }
 on more(choice) {
     if choice == "rename" { aiProfile.renameGroup(id) }
-    if choice == "delete" { ui.confirm("deleteGroup", l10n("AIConversation.ProfileController.DeleteGroup"), l10n("AIConversation.ProfileController.DeleteGroupConfirm", group.name), l10n("AIConversation.ProfileController.Delete")) }
+    if choice == "delete" { confirmDeleteGroup() }
 }
 on deleteGroup() { aiProfile.deleteGroup(id) }
 on groupError(error) { ui.info(assistantErrorText(error)) }
@@ -40,12 +32,12 @@ on memberMenu(choice) {
     if choice == "remove" { aiProfile.setMembers(id, picked.without) }
 }
 
-func candidates() = map(filter(group.custom, a => !contains(group.ids, a.id)), a => ["title": a.name, "id": a.id])
+func candidates() = profileCandidates(group.custom, group.ids)
 func canAdd() = count(group.ids) < group.maximum && count(candidates()) > 0
 
 on open(row) {
     if row == "name" { aiProfile.renameGroup(id) }
-    if row == "delete" { ui.confirm("deleteGroup", l10n("AIConversation.ProfileController.DeleteGroup"), l10n("AIConversation.ProfileController.DeleteGroupConfirm", group.name), l10n("AIConversation.ProfileController.Delete")) }
+    if row == "delete" { confirmDeleteGroup() }
 }
 on toggle(row) {
     if row == "discuss" && !group.saving { aiProfile.setDiscuss(id, !group.discuss) }
@@ -74,7 +66,7 @@ InfoColumn(bottom: 20, blocks: [
             }
             ProfileAction(title: l10n("AIConversation.ProfileController.Rename"), symbol: "pencil").onTap { aiProfile.renameGroup(id) }
             ProfileAction(title: l10n("AIConversation.ProfileController.More"), symbol: "ellipsis").tapOnPress().onTap {
-                ui.menu("more", [["title": l10n("AIConversation.ProfileController.Rename"), "id": "rename", "icon": "menu_edit"], ["separator": true], ["title": l10n("AIConversation.ProfileController.DeleteGroup"), "id": "delete", "destructive": true, "icon": "menu_delete"]])
+                ui.menu("more", [aiMenuEntry(l10n("AIConversation.ProfileController.Rename"), "rename", "menu_edit"), aiMenuSep(), aiMenuDanger(l10n("AIConversation.ProfileController.DeleteGroup"), "delete", "menu_delete")])
             }
         }
     }
@@ -82,18 +74,17 @@ InfoColumn(bottom: 20, blocks: [
         let memberIds = group.ids
         Card {
             for member, i in group.members key member.id {
-                MemberRow(member: member, lead: i == 0).onTap { if member.known { aiProfile.openMember(id, member.id) } }.onMenu {
-                    let remaining = filter(memberIds, candidate => candidate != member.id)
-                    picked = ["id": member.id, "asLead": [member.id] + remaining, "without": remaining]
-                    ui.menu("memberMenu", (i > 0 ? [["title": l10n("AIConversation.ProfileController.MakeLead"), "id": "lead", "icon": "menu_edit"]] : []) + (count(group.ids) > 1 ? (i > 0 ? [["separator": true]] : []) + [["title": l10n("AIConversation.ProfileController.RemoveFromGroup"), "id": "remove", "destructive": true, "icon": "menu_delete"]] : []))
-                }
+                let lead = i == 0
+                ProfileMemberRow(id: "member." + str(member.id), avatar: member.avatar, title: member.known ? member.name : l10n("AIConversation.ProfileController.AgentWithId", str(member.id)), detail: lead ? l10n("AIConversation.ProfileController.Lead") : member.role, showsDetail: lead || member.known, showsNext: member.known)
+                    .onTap { if member.known { aiProfile.openMember(id, member.id) } }.onMenu {
+                        let remaining = filter(memberIds, candidate => candidate != member.id)
+                        picked = ["id": member.id, "asLead": [member.id] + remaining, "without": remaining]
+                        ui.menu("memberMenu", (i > 0 ? [aiMenuEntry(l10n("AIConversation.ProfileController.MakeLead"), "lead", "menu_edit")] : []) + (count(group.ids) > 1 ? (i > 0 ? [aiMenuSep()] : []) + [aiMenuDanger(l10n("AIConversation.ProfileController.RemoveFromGroup"), "remove", "menu_delete")] : []))
+                    }
                 RowSeparator(inset: member.avatar != "" ? 40 : 0)
             }
-            Row(id: "addMember", enabled: canAdd()) {
-                Icon(name: "symbol:plus:15:" + (canAdd() ? "accent" : "gray") + ":row").offset(y: 1).padding(trailing: 10)
-                RowTitle(text: l10n("AIConversation.ProfileController.AddMember"), color: canAdd() ? "accent" : "secondary")
-                Spacer()
-            }.tapOnPress().onTap { if canAdd() { ui.menu("addMember", candidates()) } }
+            ProfileAddRow(id: "addMember", title: l10n("AIConversation.ProfileController.AddMember"), enabled: canAdd())
+                .tapOnPress().onTap { if canAdd() { ui.menu("addMember", candidates()) } }
         }
     }
 }

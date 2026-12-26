@@ -32,3 +32,7 @@ test "an expired subscription without an invite hides the footer and a cancelled
     expectCall("navigate.chat", args: ["77"])
     expect(heroImage(subscription) == "peer:77:letters:20")
 }
+
+test "A subscription sold by a number only is not a deleted account" {
+    expect(peerName(["peer": ["deleted": true, "title": "", "phone": "+1555"]]) == "+1555")
+}

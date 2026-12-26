@@ -4,6 +4,11 @@ import PlatformServices
 public enum AudioRecordingState: Equatable {
     case paused(duration: Double)
     case recording(duration: Double, durationMediaTimestamp: Double)
+    case interrupted(VoiceRecordingProblem, duration: Double)
+}
+
+public enum VoiceRecordingProblem: String {
+    case microphone, microphoneDenied, failure
 }
 
 public struct VoiceWaveform: Equatable {
@@ -61,16 +66,25 @@ public final class VoiceRecorder {
     }
 
     public func start() {
-        guard let microphone = try? self.devices.startMicrophone(uniqueID: nil, on: self.queue, { [weak self] in self?.receive($0) }) else {
-            self.paused = true
-            self.reportPaused()
-            return
+        guard self.encoder != nil else { return self.interrupt(.failure) }
+        let microphone: PlatformMicrophone
+        do {
+            microphone = try self.devices.startMicrophone(uniqueID: nil, on: self.queue) { [weak self] in self?.receive($0) }
+        } catch {
+            if self.duration > 0 { _ = self.encoder?.pause() }
+            return self.interrupt(error as? PlatformMicrophoneError == .denied ? .microphoneDenied : .microphone)
         }
         self.microphone = microphone
         self.upsampler = RecorderPCM16Upsampler(sampleRate: Int32(clamping: microphone.sampleRate))
         self.resampler = microphone.sampleRate == voiceSampleRate || self.upsampler != nil ? nil : LinearPCM16Resampler(inputRate: microphone.sampleRate, outputRate: voiceSampleRate)
         self.paused = false
         self.reportState(.recording(duration: self.duration, durationMediaTimestamp: ProcessInfo.processInfo.systemUptime))
+    }
+
+    private func interrupt(_ problem: VoiceRecordingProblem) {
+        self.paused = true
+        self.stateTimestamp = nil
+        self.reportState(.interrupted(problem, duration: self.duration))
     }
 
     private func reportPaused() {
@@ -161,8 +175,12 @@ public final class VoiceRecorder {
     }
 
     func receive(_ event: PlatformMicrophoneEvent) {
-        if event == .lost { self.pause() }
-        guard !self.paused, case let .sound(received) = event else { return }
+        guard !self.paused else { return }
+        if event == .lost {
+            self.pause()
+            return self.interrupt(.microphone)
+        }
+        guard case let .sound(received) = event else { return }
         let pcm: [UInt8]
         if var resampler = self.resampler {
             pcm = resampler.resample(pcm16Bytes: received)

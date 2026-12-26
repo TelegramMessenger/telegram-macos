@@ -106,7 +106,7 @@ final class SharedAccountContext: SharedAccountContextBase {
             #endif
         }, closed: { [weak self] id in
             #if !SHARE
-            if let self, self.getAudioPlayer()?.account.id == id { self.endInlinePlayer(animated: false) }
+            self?.accountClosed(id)
             #endif
         }, upgrading: { progress, _ in displayUpgradeProgress(progress) }, cleanup: {
             managedCleanupAccounts(networkArguments: networkArguments, accountManager: accountManager, rootPath: rootPath, auxiliaryMethods: telegramAccountAuxiliaryMethods, encryptionParameters: encryptionParameters)
@@ -134,20 +134,14 @@ final class SharedAccountContext: SharedAccountContextBase {
         } |> deliverOnMainQueue
         
         #if !SHARE
-        var spotlights:[AccountRecordId : SpotlightContext] = [:]
+        let spotlights = SpotlightAccounts()
         
         _ = signal.start(next: { (primary, accounts, photos) in
             self.activeAccountsInfoValue = (primary, accounts)
             self.accountPhotos = photos
             BrowserStateContext.checkActive(accounts.map { $0.account.id })
             
-            let activeAccountIds = Set(accounts.map { $0.account.id })
-            for accountId in Array(spotlights.keys) where !activeAccountIds.contains(accountId) {
-                spotlights.removeValue(forKey: accountId)
-            }
-            for info in accounts where spotlights[info.account.id]?.engine.account !== info.account {
-                spotlights[info.account.id] = SpotlightContext(engine: TelegramEngine(account: info.account), thumbnail: PlatformImage(theme.icons[.appUpdate]))
-            }
+            spotlights.show(accounts.map(\.account), thumbnail: PlatformImage(theme.icons[.appUpdate]))
         })
         #endif
     }

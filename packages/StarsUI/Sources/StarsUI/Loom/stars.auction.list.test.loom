@@ -24,7 +24,7 @@ test "an auction that no longer exists says so and keeps the list open" {
 
 test "the countdown pads minutes and seconds, adds hours and switches to periods from a day" {
     expect(timerText(45) == "00:45")
-    expect(timerText(3700) == "01:01:40")
+    expect(timerText(3700) == "1:01:40")
     expect(timerText(-5) == "-00:05")
     expect(startsWith(timerText(86400), "1 ") && contains(timerText(86400), "day"))
     expect(startsWith(timerText(14 * 86400), "2 ") && contains(timerText(14 * 86400), "week"))
