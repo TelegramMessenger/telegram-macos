@@ -78,6 +78,30 @@ final class PortableActionWiringTests: WiringTestCase {
         XCTAssertEqual(fallback, .authorized)
     }
 
+    func testRecurrentNotificationStatusStopsPollingWhenWindowIsNotKey() {
+        let keyWindow = ValuePromise<Bool>(false)
+        let reads = Atomic<Int>(value: 0)
+        var emitted: [NotificationAuthorizationStatus] = []
+        let signal = AppHooks.recurrentNotificationAuthorizationStatus(keyWindow: keyWindow.get(), status: { done in
+            let count = reads.modify { $0 + 1 }
+            done(count == 1 ? .denied : .authorized)
+        }, interval: 0.03)
+        let token = (signal |> deliverOnMainQueue).start(next: { emitted.append($0) })
+        defer { token.dispose() }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.09))
+        XCTAssertEqual(reads.with { $0 }, 1)
+        XCTAssertEqual(emitted, [.denied])
+        keyWindow.set(true)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.11))
+        XCTAssertGreaterThanOrEqual(reads.with { $0 }, 3)
+        XCTAssertEqual(emitted, [.denied, .authorized])
+        keyWindow.set(false)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        let paused = reads.with { $0 }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.09))
+        XCTAssertEqual(reads.with { $0 }, paused)
+    }
+
     func testBrowserOpenInvoicePresentsStarsAndPaymentsModals() throws {
         AppHooks.install { nil }
         XCTAssertTrue(AppActions.isRegistered(.browserOpenInvoice))

@@ -35,15 +35,21 @@ public extension AppHooks {
     }
 
     static func recurrentNotificationAuthorizationStatus(_ context: any AccountContextProtocol) -> Signal<NotificationAuthorizationStatus, NoError> {
+        recurrentNotificationAuthorizationStatus(keyWindow: context.window.keyWindowUpdater, status: { done in
+            Platform.current.notifications.authorizationStatus { done(notificationStatus($0) ?? .authorized) }
+        })
+    }
+
+    static func recurrentNotificationAuthorizationStatus(keyWindow: Signal<Bool, NoError>, status: @escaping (@escaping (NotificationAuthorizationStatus) -> Void) -> Void, interval: Double = 60.0) -> Signal<NotificationAuthorizationStatus, NoError> {
         let current: Signal<NotificationAuthorizationStatus, NoError> = Signal { subscriber in
-            Platform.current.notifications.authorizationStatus {
-                subscriber.putNext(notificationStatus($0) ?? .authorized)
+            status {
+                subscriber.putNext($0)
                 subscriber.putCompletion()
             }
             return EmptyDisposable
         }
-        return context.window.keyWindowUpdater |> mapToSignal { _ in
-            (current |> then(.complete() |> suspendAwareDelay(1 * 60.0, queue: Queue.concurrentDefaultQueue()))) |> restart
+        return keyWindow |> distinctUntilChanged |> mapToSignal { isKey in
+            isKey ? ((current |> then(.complete() |> suspendAwareDelay(interval, queue: Queue.concurrentDefaultQueue()))) |> restart) : current
         } |> distinctUntilChanged
     }
 

@@ -105,5 +105,27 @@ final class AccountPresenceTests: XCTestCase {
         XCTAssertTrue(observers.isEmpty)
     }
 
+    func testDeviceChangesStopsTimerWhileInactiveHiddenOrOccluded() {
+        let center = NotificationCenter(), changed = Notification.Name("test.presence.changed")
+        var active = false, ticks = 0
+        let token = AccountPresence.Device.changes(center: center, interval: 0.02, isActive: { active }, names: [changed]).start(next: { ticks += 1 })
+        RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+        XCTAssertEqual(ticks, 0)
+        active = true
+        center.post(name: changed, object: nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+        XCTAssertGreaterThanOrEqual(ticks, 3)
+        active = false
+        center.post(name: changed, object: nil)
+        let afterPause = ticks
+        RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+        XCTAssertEqual(ticks, afterPause)
+        token.dispose()
+        active = true
+        center.post(name: changed, object: nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(ticks, afterPause)
+    }
+
     private func tick() { clock.putNext(()) }
 }

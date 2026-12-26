@@ -60,18 +60,13 @@ public final class LoomStorePostbox: LoomStoreBackend {
         }.start(completed: done)
     }
 
-    private static var observers: [NSObjectProtocol] = []
+    private static var observers: [PlatformObservation] = []
 
     public static func makeStore(postbox: Postbox) -> LoomStore {
         let store = LoomStore(backend: LoomStorePostbox(postbox: postbox), isolatesPersistence: true)
-        observers.append(NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.willTerminate), object: nil, queue: nil) { [weak store] _ in
-            store?.flushAndWait(timeout: 1)
-        })
-        for name in [Platform.current.application.notification(.willResignActive), Platform.current.application.notification(.didHide)] {
-            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak store] _ in
-                store?.flushNow {}
-            })
-        }
+        let note = Platform.current.application.notification
+        observers.append(NotificationCenter.default.observe([note(.willTerminate)]) { [weak store] in store?.flushAndWait(timeout: 1) })
+        observers.append(NotificationCenter.default.observe([note(.willResignActive), note(.didHide)]) { [weak store] in store?.flushNow {} })
         return store
     }
 }

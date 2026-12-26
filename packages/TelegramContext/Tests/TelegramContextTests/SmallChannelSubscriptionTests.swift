@@ -88,13 +88,7 @@ final class SmallChannelSubscriptionTests: XCTestCase {
     }
 
     private func singleMemberState() -> ChannelMemberListState {
-        let id = PeerId(1)
-        let user = TelegramUser(id: id, accessHash: nil, firstName: "Test", lastName: nil, username: nil,
-                                phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil,
-                                usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil,
-                                profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        let member = RenderedChannelParticipant(participant: .member(id: id, invitedAt: 0, adminInfo: nil, banInfo: nil, rank: nil, subscriptionUntilDate: nil), peer: .user(user))
-        return ChannelMemberListState(list: [member], peerStoryStats: [:], loadingState: .ready(hasMore: false))
+        ChannelMemberListState(list: [makeTestMember(1)], peerStoryStats: [:], loadingState: .ready(hasMore: false))
     }
 
     func testMemberChangeInsideFirstCountKeepsTheNewView() {

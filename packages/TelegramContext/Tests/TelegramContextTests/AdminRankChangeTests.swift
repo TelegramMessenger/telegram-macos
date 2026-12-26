@@ -5,17 +5,10 @@ import XCTest
 @testable import TelegramContext
 
 final class AdminRankChangeTests: XCTestCase {
-    private func rendered(_ participant: ChannelParticipant) -> RenderedChannelParticipant {
-        let user = TelegramUser(id: participant.peerId, accessHash: nil, firstName: "Test", lastName: nil, username: nil,
-                                phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil,
-                                usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil,
-                                profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        return RenderedChannelParticipant(participant: participant, peer: .user(user))
-    }
+    private func rendered(_ participant: ChannelParticipant) -> RenderedChannelParticipant { makeTestParticipant(participant) }
 
     private func member(_ id: Int64, title: String? = nil, admin: Bool = false, invitedAt: Int32 = 0) -> RenderedChannelParticipant {
-        let info = admin ? ChannelParticipantAdminInfo(rights: TelegramChatAdminRights(rights: [.canDeleteMessages]), promotedBy: PeerId(1), canBeEditedByAccountPeer: true) : nil
-        return rendered(.member(id: PeerId(id), invitedAt: invitedAt, adminInfo: info, banInfo: nil, rank: title, subscriptionUntilDate: nil))
+        makeTestMember(id, title: title, admin: admin, invitedAt: invitedAt)
     }
 
     func testOnlyRankChangesRequireAWrite() {

@@ -59,7 +59,8 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
     public let subscriptions = DisposableSet()
     public var bindings = AccountContextBindings()
 
-    public private(set) var timeDifference: TimeInterval = 0
+    private let timeDifferenceCache = ServerTimeDifferenceCache()
+    public var timeDifference: TimeInterval { timeDifferenceCache.value(read: { account.network.globalTime }) }
     public private(set) var isPremium = false
     public private(set) var myPeer: Peer?
     public private(set) var autologinToken: String?
@@ -92,7 +93,7 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
 
     private let isKeyWindowValue: ValuePromise<Bool> = ValuePromise(ignoreRepeated: true)
     public var isKeyWindow: Signal<Bool, NoError> { isKeyWindowValue.get() |> deliverOnMainQueue }
-    private var keyWindowObservers: [NSObjectProtocol] = []
+    private var keyWindowObservation: PlatformObservation?
 
     public private(set) var recentlyPeerUsed: [PeerId] = [] {
         didSet { recentPeers.set(recentlyPeerUsed) }
@@ -185,7 +186,6 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
         observeConfiguration(initialData?.appConfiguration, walletAvailability, configurationChanged)
         observePeer()
         observePreferences()
-        observeTime()
         observeWindow()
 
         globalPeerHandler.set(.single(nil))
@@ -203,8 +203,8 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
 
     private func cleanupCore() {
         subscriptions.dispose()
-        keyWindowObservers.forEach(NotificationCenter.default.removeObserver)
-        keyWindowObservers = []
+        keyWindowObservation?.cancel()
+        keyWindowObservation = nil
         #if !SHARE
         cloudThemes.clear()
         #endif
@@ -260,20 +260,10 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
         }))
     }
 
-    private func observeTime() {
-        let ticks = Signal<Void, NoError>.single(()) |> delay(5, queue: .mainQueue()) |> restart
-        subscriptions.add((Signal<Void, NoError>.single(()) |> then(ticks)).start(next: { [weak self, weak account] in
-            guard let time = account?.network.globalTime, time > 0 else { return }
-            self?.timeDifference = floor(time - Date().timeIntervalSince1970)
-        }))
-    }
-
     private func observeWindow() {
-        keyWindowObservers = [PlatformApplicationEvent.windowDidBecomeKey, .windowDidResignKey].map { event in
-            NotificationCenter.default.addObserver(forName: Platform.current.application.notification(event), object: hostWindow, queue: nil) { [weak self] _ in
-                guard let self else { return }
-                isKeyWindowValue.set(hostWindow.isKeyWindow)
-            }
+        let names = [PlatformApplicationEvent.windowDidBecomeKey, .windowDidResignKey].map(Platform.current.application.notification)
+        keyWindowObservation = NotificationCenter.default.observe(names, object: hostWindow) { [weak self] in
+            if let self { isKeyWindowValue.set(hostWindow.isKeyWindow) }
         }
     }
 
@@ -351,3 +341,20 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
 }
 
 extension ReplyThreadHistoryContext: ChatLocationContextHolder {}
+
+final class ServerTimeDifferenceCache {
+    private let lock = NSLock(), ttl: TimeInterval
+    private var cached: (value: TimeInterval, updatedAt: TimeInterval) = (0, -.infinity)
+
+    init(ttl: TimeInterval = 5) { self.ttl = ttl }
+
+    func value(now: TimeInterval = PlatformClock.now, read: () -> TimeInterval, local: () -> TimeInterval = { Date().timeIntervalSince1970 }) -> TimeInterval {
+        if let value = lock.withLock({ now - cached.updatedAt < ttl ? cached.value : nil }) { return value }
+        let time = read()
+        let next = time > 0 ? floor(time - local()) : nil
+        return lock.withLock {
+            cached = (next ?? cached.value, now)
+            return cached.value
+        }
+    }
+}

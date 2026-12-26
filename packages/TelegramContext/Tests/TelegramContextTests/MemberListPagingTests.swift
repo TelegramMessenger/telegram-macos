@@ -49,15 +49,7 @@ final class MemberListPagingTests: XCTestCase {
         }
     }
 
-    private func member(_ number: Int64) -> RenderedChannelParticipant {
-        let id = PeerId(number)
-        let user = TelegramUser(id: id, accessHash: nil, firstName: "Test", lastName: nil, username: nil,
-                                phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil,
-                                usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil,
-                                profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        let participant = ChannelParticipant.member(id: id, invitedAt: 0, adminInfo: nil, banInfo: nil, rank: nil, subscriptionUntilDate: nil)
-        return RenderedChannelParticipant(participant: participant, peer: .user(user))
-    }
+    private func member(_ number: Int64) -> RenderedChannelParticipant { makeTestMember(number) }
 
     func testMemberIdsTrackTheCurrentPageIncludingOverlaps() {
         var state = ChannelMemberListState(list: [], peerStoryStats: [:], loadingState: .loading(initial: true))

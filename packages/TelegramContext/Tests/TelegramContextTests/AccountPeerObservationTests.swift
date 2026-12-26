@@ -8,10 +8,7 @@ final class AccountPeerObservationTests: XCTestCase {
     private typealias Trial = AudioTranscription.TrialState
 
     private func user(_ name: String, premium: Bool) -> TelegramUser {
-        TelegramUser(id: PeerId(1), accessHash: nil, firstName: name, lastName: nil, username: nil,
-                     phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: premium ? [.isPremium] : [],
-                     emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil,
-                     profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        makeTestUser(firstName: name, flags: premium ? [.isPremium] : [])
     }
 
     func testPremiumObserverAllocationBudget() {

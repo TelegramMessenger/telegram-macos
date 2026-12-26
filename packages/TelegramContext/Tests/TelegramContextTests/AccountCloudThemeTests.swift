@@ -8,11 +8,15 @@ final class AccountCloudThemeTests: XCTestCase {
         TelegramTheme(id: id, accessHash: 0, slug: "theme\(id)", emoticon: nil, title: title, file: nil, settings: nil, isCreator: true, isDefault: false, installCount: nil)
     }
 
+    private func observedCache() -> (AccountCloudThemes, ValuePipe<[TelegramTheme]>) {
+        let cache = AccountCloudThemes(), updates = ValuePipe<[TelegramTheme]>()
+        cache.observe(updates.signal())
+        return (cache, updates)
+    }
+
     func testRenameAndReplacementReachLaterReaders() {
         Queue.mainQueue().sync {
-            let cache = AccountCloudThemes()
-            let updates = ValuePipe<[TelegramTheme]>()
-            cache.observe(updates.signal())
+            let (cache, updates) = observedCache()
             func current() -> [TelegramTheme]? {
                 var result: [TelegramTheme]?
                 let token = (cache.get() |> take(1)).start(next: { result = $0 })
@@ -33,9 +37,7 @@ final class AccountCloudThemeTests: XCTestCase {
 
     func testReorderingIsVisibleAndEqualReplaysAreSuppressed() {
         Queue.mainQueue().sync {
-            let cache = AccountCloudThemes()
-            let updates = ValuePipe<[TelegramTheme]>()
-            cache.observe(updates.signal())
+            let (cache, updates) = observedCache()
             var received: [[Int64]] = []
             let token = cache.get().start(next: { received.append($0.map(\.id)) })
             defer { token.dispose() }
@@ -166,9 +168,7 @@ final class AccountCloudThemeTests: XCTestCase {
 
     func testReadersShareTheCachedThemesAndDetachIndependently() {
         Queue.mainQueue().sync {
-            let cache = AccountCloudThemes()
-            let updates = ValuePipe<[TelegramTheme]>()
-            cache.observe(updates.signal())
+            let (cache, updates) = observedCache()
             updates.putNext([theme(1, "Moon")])
             let count = 128
             var calls = 0
@@ -192,9 +192,7 @@ final class AccountCloudThemeTests: XCTestCase {
     }
 
     func testBackgroundReaderReplaysOnMainAndCanCancelBeforeRegistration() {
-        let cache = AccountCloudThemes()
-        let updates = ValuePipe<[TelegramTheme]>()
-        cache.observe(updates.signal())
+        let (cache, updates) = observedCache()
         let replayed = expectation(description: "replayed on main")
         let reader = MetaDisposable()
         defer { reader.dispose() }
@@ -219,9 +217,7 @@ final class AccountCloudThemeTests: XCTestCase {
 
     func testNestedRenameCannotRestoreAnOlderTitleForTheNextReader() {
         Queue.mainQueue().sync {
-            let cache = AccountCloudThemes()
-            let updates = ValuePipe<[TelegramTheme]>()
-            cache.observe(updates.signal())
+            let (cache, updates) = observedCache()
             let renamed = theme(1, "Night")
             let first = cache.get().start(next: { values in
                 if values.first?.title == "Moon" {
@@ -239,9 +235,7 @@ final class AccountCloudThemeTests: XCTestCase {
 
     func testQueuedUpdatesStayOrderedWhenMainOvertakesAnEarlierDelivery() {
         let drained = expectation(description: "queued deliveries drained")
-        let cache = AccountCloudThemes()
-        let updates = ValuePipe<[TelegramTheme]>()
-        cache.observe(updates.signal())
+        let (cache, updates) = observedCache()
         let earlier = theme(1, "Moon")
         let current = theme(1, "Day")
         let renamed = theme(1, "Night")
@@ -269,9 +263,7 @@ final class AccountCloudThemeTests: XCTestCase {
 
     func testCleanupFromFirstCallbackCannotRestoreThemesForAnotherReader() {
         Queue.mainQueue().sync {
-            let cache = AccountCloudThemes()
-            let updates = ValuePipe<[TelegramTheme]>()
-            cache.observe(updates.signal())
+            let (cache, updates) = observedCache()
             let first = cache.get().start(next: { values in
                 if !values.isEmpty {
                     cache.clear()

@@ -76,14 +76,7 @@ final class SmallChannelPresenceTests: XCTestCase {
     }
 
     func testLimitAppliesBeforeRemovingDuplicateIds() {
-        let members = (1...200).map { index -> RenderedChannelParticipant in
-            let id = PeerId(Int64(index))
-            let user = TelegramUser(id: id, accessHash: nil, firstName: "Test", lastName: nil, username: nil,
-                                    phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil,
-                                    usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil,
-                                    profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-            return RenderedChannelParticipant(participant: .member(id: id, invitedAt: 0, adminInfo: nil, banInfo: nil, rank: nil, subscriptionUntilDate: nil), peer: .user(user))
-        }
+        let members = (1...200).map { makeTestMember(Int64($0)) }
         XCTAssertEqual(SmallChannelPresence.peerIds([]), [])
         XCTAssertEqual(SmallChannelPresence.peerIds(members), Set(members.map { $0.peer.id }))
         XCTAssertEqual(SmallChannelPresence.peerIds([members[0]] + members), Set(members.dropLast().map { $0.peer.id }))

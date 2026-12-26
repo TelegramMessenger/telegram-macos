@@ -165,20 +165,16 @@ public final class PeerChannelMemberCategoriesContextsManager {
 
     }
     
-    public func transferOwnership(peerId: PeerId, memberId: PeerId, password: String) -> Signal<Void, ChatOwnershipTransferError> {
-        return engine.peers.updateChatOwnership(peerId: peerId, memberId: memberId, password: password)
-            |> map(Optional.init)
-            |> deliverOnMainQueue
-            |> beforeNext { [weak self] results in
-                if let strongSelf = self, let results = results {
-                    strongSelf.impl.with { impl in
-                        impl.replayUpdates(peerId: peerId, results.map { ($0.0, $0.1, nil) })
-                    }
-                }
-            }
-            |> mapToSignal { _ -> Signal<Void, ChatOwnershipTransferError> in
-                return .complete()
+    private func replay<Value, E>(_ signal: Signal<Value, E>, peerId: PeerId, _ updates: @escaping (Value) -> [(ChannelParticipant?, RenderedChannelParticipant?, Bool?)]) -> Signal<Value, E> {
+        signal |> deliverOnMainQueue |> beforeNext { [weak self] value in
+            self?.impl.with { $0.replayUpdates(peerId: peerId, updates(value)) }
         }
+    }
+
+    public func transferOwnership(peerId: PeerId, memberId: PeerId, password: String) -> Signal<Void, ChatOwnershipTransferError> {
+        replay(engine.peers.updateChatOwnership(peerId: peerId, memberId: memberId, password: password), peerId: peerId) {
+            $0.map { ($0.0, $0.1, nil) }
+        } |> mapToSignal { _ in .complete() }
     }
 
     
@@ -277,44 +273,27 @@ public final class PeerChannelMemberCategoriesContextsManager {
     }
     
     public func updateMemberBannedRights(peerId: PeerId, memberId: PeerId, bannedRights: TelegramChatBannedRights?) -> Signal<Void, NoError> {
-        return engine.peers.updateChannelMemberBannedRights(peerId: peerId, memberId: memberId, rights: bannedRights)
-            |> deliverOnMainQueue
-            |> beforeNext { [weak self] (previous, updated, isMember) in
-                if let strongSelf = self {
-                    strongSelf.impl.with { impl in
-                        impl.replayUpdates(peerId: peerId, [(previous, updated, isMember)])
-                    }
-                }
-            }
-            |> mapToSignal { _ -> Signal<Void, NoError> in
-                return .complete()
-        }
+        replay(engine.peers.updateChannelMemberBannedRights(peerId: peerId, memberId: memberId, rights: bannedRights), peerId: peerId) {
+            [($0.0, $0.1, $0.2)]
+        } |> mapToSignal { _ in .complete() }
     }
-    
+
     public func updateMemberAdminRights(peerId: PeerId, memberId: PeerId, adminRights: TelegramChatAdminRights?, rank: String?, guardBotId: PeerId? = nil) -> Signal<PeerId, UpdateChannelAdminRightsError> {
         let engine = self.engine
-        return engine.peers.updateChannelAdminRights(peerId: peerId, adminId: memberId, rights: adminRights, rank: rank)
-            |> deliverOnMainQueue
-            |> beforeNext { [weak self] result in
-                if let strongSelf = self {
-                    let (previous, updated) = result
-                    strongSelf.impl.with { impl in
-                        impl.replayUpdates(peerId: peerId, [(previous, updated, nil)])
-                    }
-                }
+        return replay(engine.peers.updateChannelAdminRights(peerId: peerId, adminId: memberId, rights: adminRights, rank: rank), peerId: peerId) {
+            [($0.0, $0.1, nil)]
+        } |> mapToSignal { _ -> Signal<PeerId, UpdateChannelAdminRightsError> in
+            if let guardBotId {
+                return engine.peers.toggleChannelJoinRequest(peerId: peerId, enabled: true, guardBotId: guardBotId)
+                    |> `catch` { _ -> Signal<Never, NoError> in .complete() }
+                    |> castError(UpdateChannelAdminRightsError.self)
+                    |> map { _ in memberId }
+                    |> then(.single(memberId))
             }
-            |> mapToSignal { _ -> Signal<PeerId, UpdateChannelAdminRightsError> in
-                if let guardBotId {
-                    return engine.peers.toggleChannelJoinRequest(peerId: peerId, enabled: true, guardBotId: guardBotId)
-                        |> `catch` { _ -> Signal<Never, NoError> in .complete() }
-                        |> castError(UpdateChannelAdminRightsError.self)
-                        |> map { _ -> PeerId in return memberId }
-                        |> then(.single(memberId))
-                }
-                return .single(memberId)
+            return .single(memberId)
         }
     }
-    
+
     public func updateChatRank(peerId: PeerId, memberId: PeerId, rank: String?, participant: RenderedChannelParticipant) -> Signal<Void, UpdateChatRankError> {
         let account = self.account
         return Signal { [weak self] subscriber in
@@ -334,42 +313,20 @@ public final class PeerChannelMemberCategoriesContextsManager {
                         updatedParticipant = .member(id: id, invitedAt: invitedAt, adminInfo: adminInfo, banInfo: banInfo, rank: rank, subscriptionUntilDate: subscriptionUntilDate)
                     }
                     let updated = RenderedChannelParticipant(participant: updatedParticipant, peer: participant.peer, peers: participant.peers, presences: participant.presences)
-                    if let strongSelf = self {
-                        strongSelf.impl.with { impl in
-                            impl.replayRank(peerId: peerId, memberId: memberId, previous: participant.participant, updated: updated)
-                        }
-                    }
-                    let _ = (account.postbox.transaction { transaction in
+                    self?.impl.with { $0.replayRank(peerId: peerId, memberId: memberId, previous: participant.participant, updated: updated) }
+                    let _ = account.postbox.transaction { transaction in
                         let entryId = cachedChannelAdminRanksEntryId(peerId: peerId)
-                        var ranks: [PeerId: CachedChannelAdminRank] = [:]
-                        if let data = transaction.retrieveItemCacheEntry(id: entryId)?.get(CachedChannelAdminRanks.self) {
-                            ranks = data.ranks
-                        }
-                        if let existingRank = ranks[memberId] {
-                            switch existingRank {
-                            case .owner:
-                                ranks[memberId] = .owner(rank)
-                            case .admin:
-                                ranks[memberId] = .admin(rank)
-                            case .member:
-                                ranks[memberId] = .member(rank)
-                            }
-                        } else {
-                            switch updatedParticipant {
-                            case .creator:
-                                ranks[memberId] = .owner(rank)
-                            case let .member(_, _, adminInfo, _, _, _):
-                                if adminInfo != nil {
-                                    ranks[memberId] = .admin(rank)
-                                } else {
-                                    ranks[memberId] = .member(rank)
-                                }
-                            }
+                        var ranks = transaction.retrieveItemCacheEntry(id: entryId)?.get(CachedChannelAdminRanks.self)?.ranks ?? [:]
+                        switch ranks[memberId] {
+                        case .owner: ranks[memberId] = .owner(rank)
+                        case .admin: ranks[memberId] = .admin(rank)
+                        case .member: ranks[memberId] = .member(rank)
+                        case nil: ranks[memberId] = CachedChannelAdminRank(participant: updatedParticipant)
                         }
                         if let entry = CodableEntry(CachedChannelAdminRanks(ranks: ranks)) {
                             transaction.putItemCacheEntry(id: entryId, entry: entry)
                         }
-                    }).start()
+                    }.start()
                     subscriber.putCompletion()
                 }
             })
@@ -377,81 +334,37 @@ public final class PeerChannelMemberCategoriesContextsManager {
     }
 
     public func addMember(peerId: PeerId, memberId: PeerId) -> Signal<Void, NoError> {
-        return engine.peers.addChannelMember(peerId: peerId, memberId: memberId)
+        let added = engine.peers.addChannelMember(peerId: peerId, memberId: memberId)
             |> map(Optional.init)
-            |> `catch` { _ -> Signal<(ChannelParticipant?, RenderedChannelParticipant)?, NoError> in
-                return .single(nil)
-            }
-            |> deliverOnMainQueue
-            |> beforeNext { [weak self] result in
-                if let strongSelf = self, let (previous, updated) = result {
-                    strongSelf.impl.with { impl in
-                        impl.replayUpdates(peerId: peerId, [(previous, updated, nil)])
-                    }
-                }
-            }
-            |> mapToSignal { _ -> Signal<Void, NoError> in
-                return .complete()
-        }
+            |> `catch` { _ -> Signal<(ChannelParticipant?, RenderedChannelParticipant)?, NoError> in .single(nil) }
+        return replay(added, peerId: peerId) { $0.map { [($0.0, $0.1, nil)] } ?? [] }
+            |> mapToSignal { _ in .complete() }
     }
-    
+
     public func addMembersAllowPartial(peerId: PeerId, memberIds: [PeerId]) -> Signal<[(PeerId, AddChannelMemberError)], NoError> {
-        let signals: [Signal<((ChannelParticipant?, RenderedChannelParticipant)?, PeerId, AddChannelMemberError?), NoError>] = memberIds.map({ memberId in
-            return engine.peers.addChannelMember(peerId: peerId, memberId: memberId)
-            |> map { result -> ((ChannelParticipant?, RenderedChannelParticipant)?, PeerId, AddChannelMemberError?) in
-                return (result, memberId, nil)
-            }
-            |> `catch` { error -> Signal<((ChannelParticipant?, RenderedChannelParticipant)?, PeerId, AddChannelMemberError?), NoError> in
-                return .single((nil, memberId, error))
-            }
-        })
-        return combineLatest(signals)
-        |> deliverOnMainQueue
-        |> beforeNext { [weak self] results in
-            if let strongSelf = self {
-                strongSelf.impl.with { impl in
-                    impl.replayAdded(peerId: peerId, results.map { $0.0 })
-                }
-            }
+        let signals: [Signal<((ChannelParticipant?, RenderedChannelParticipant)?, PeerId, AddChannelMemberError?), NoError>] = memberIds.map { memberId in
+            engine.peers.addChannelMember(peerId: peerId, memberId: memberId)
+                |> map { ($0, memberId, nil) }
+                |> `catch` { .single((nil, memberId, $0)) }
         }
-        |> map { results -> [(PeerId, AddChannelMemberError)] in
-            var failedIds: [(PeerId, AddChannelMemberError)] = []
-            
-            for (_, memberId, error) in results {
-                if let error = error {
-                    failedIds.append((memberId, error))
-                }
-            }
-            
-            return failedIds
+        return replay(combineLatest(signals), peerId: peerId) { results in
+            results.compactMap { $0.0.map { ($0.0, $0.1, nil) } }
+        } |> map { results in
+            results.compactMap { _, memberId, error in error.map { (memberId, $0) } }
         }
     }
 
-    
     public func addMembers(peerId: PeerId, memberIds: [PeerId]) -> Signal<[PeerId], AddChannelMemberError> {
-        let signals: [Signal<(ChannelParticipant?, RenderedChannelParticipant)?, AddChannelMemberError>] = memberIds.map({ memberId in
-            return engine.peers.addChannelMember(peerId: peerId, memberId: memberId)
+        let signals: [Signal<(ChannelParticipant?, RenderedChannelParticipant)?, AddChannelMemberError>] = memberIds.map { memberId in
+            engine.peers.addChannelMember(peerId: peerId, memberId: memberId)
                 |> map(Optional.init)
-                |> `catch` { error -> Signal<(ChannelParticipant?, RenderedChannelParticipant)?, AddChannelMemberError> in
-                    if memberIds.count == 1 {
-                        return .fail(error)
-                    } else {
-                        return .single(nil)
-                    }
-            }
-        })
-        return combineLatest(signals)
-            |> deliverOnMainQueue
-            |> beforeNext { [weak self] results in
-                if let strongSelf = self {
-                    strongSelf.impl.with { impl in
-                        impl.replayAdded(peerId: peerId, results)
-                    }
-                }
-            }
-            |> mapToSignal { values -> Signal<[PeerId], AddChannelMemberError> in
-                return .single(values.compactMap { $0?.1.peer.id })
-            }
+                |> `catch` { memberIds.count == 1 ? .fail($0) : .single(nil) }
+        }
+        return replay(combineLatest(signals), peerId: peerId) { results in
+            results.compactMap { $0.map { ($0.0, $0.1, nil) } }
+        } |> map { values in
+            values.compactMap { $0?.1.peer.id }
+        }
     }
 }
 

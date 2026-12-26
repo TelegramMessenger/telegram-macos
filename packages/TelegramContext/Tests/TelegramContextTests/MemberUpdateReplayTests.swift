@@ -25,16 +25,11 @@ final class MemberUpdateReplayTests: XCTestCase {
 
     private func member(_ number: Int64, title: String? = nil, admin: Bool = false, banned: Bool? = nil, creator: Bool = false) -> RenderedChannelParticipant {
         let id = PeerId(number)
-        let user = TelegramUser(id: id, accessHash: nil, firstName: "Test", lastName: nil, username: nil,
-                                phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil,
-                                usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil,
-                                profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         let info = admin ? ChannelParticipantAdminInfo(rights: TelegramChatAdminRights(rights: [.canDeleteMessages]), promotedBy: PeerId(1), canBeEditedByAccountPeer: true) : nil
         let ban = banned.map { value in
             ChannelParticipantBannedInfo(rights: TelegramChatBannedRights(flags: value ? [.banReadMessages] : [.banChangeInfo], untilDate: 100), restrictedBy: PeerId(1), timestamp: 1, isMember: true)
         }
-        let participant: ChannelParticipant = creator ? .creator(id: id, adminInfo: nil, rank: title) : .member(id: id, invitedAt: 0, adminInfo: info, banInfo: ban, rank: title, subscriptionUntilDate: nil)
-        return RenderedChannelParticipant(participant: participant, peer: .user(user))
+        return makeTestParticipant(creator ? .creator(id: id, adminInfo: nil, rank: title) : .member(id: id, invitedAt: 0, adminInfo: info, banInfo: ban, rank: title, subscriptionUntilDate: nil))
     }
 
     func testBatchReplaysInOrderAndOnlyReplacesFirstOccurrence() {

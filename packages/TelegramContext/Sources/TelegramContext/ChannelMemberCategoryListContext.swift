@@ -36,7 +36,7 @@ extension ChannelParticipant {
 }
 
 extension CachedChannelAdminRank {
-    private init(participant: ChannelParticipant) {
+    init(participant: ChannelParticipant) {
         switch participant {
         case let .creator(_, _, rank):
             self = .owner(rank)
@@ -549,14 +549,12 @@ func nextMemberUpdateRevision() -> Int {
     memberUpdateRevision.modify { $0 + 1 }
 }
 
-private final class PeerChannelMemberContextWithSubscribers {
+final class MemberSubscribers<Value> {
     private final class Subscription: Disposable {
-        private weak var owner: PeerChannelMemberContextWithSubscribers?
+        private weak var owner: MemberSubscribers<Value>?
         private(set) var isDisposed = false
 
-        init(_ owner: PeerChannelMemberContextWithSubscribers) {
-            self.owner = owner
-        }
+        init(_ owner: MemberSubscribers<Value>) { self.owner = owner }
 
         func dispose() {
             Queue.mainQueue().async { [self] in
@@ -567,88 +565,87 @@ private final class PeerChannelMemberContextWithSubscribers {
         }
     }
 
-    let context: ChannelMemberCategoryListContext
-    private let emptyTimeout: Double
-    private var subscribers: [(token: Subscription, updated: (ChannelMemberListState) -> Void)] = []
+    private var subscribers: [(token: Subscription, updated: (Value) -> Void)] = []
     private var revision = 0
-    private var disposable: Disposable?
-    private let becameEmpty: () -> Void
-    
+    private var currentValue: Value?
     private var emptyTimer: SwiftSignalKit.Timer?
-    private var currentValue: ChannelMemberListState?
+    private let onEmpty: (MemberSubscribers<Value>) -> Void
+    var disposable: Disposable?
 
-    
-    init(context: ChannelMemberCategoryListContext, emptyTimeout: Double, becameEmpty: @escaping () -> Void) {
-        self.context = context
-        self.emptyTimeout = emptyTimeout
-        self.becameEmpty = becameEmpty
-        self.disposable = context.listState.start(next: { [weak self] value in
-            let revision = nextMemberUpdateRevision()
-            if Queue.mainQueue().isCurrent() {
-                self?.deliver(value, revision: revision)
-            } else {
-                DispatchQueue.main.async {
-                    self?.deliver(value, revision: revision)
-                }
-            }
-        })
+    init(onEmpty: @escaping (MemberSubscribers<Value>) -> Void) {
+        self.onEmpty = onEmpty
     }
-    
+
     deinit {
-        self.disposable?.dispose()
-        self.emptyTimer?.invalidate()
+        disposable?.dispose()
+        emptyTimer?.invalidate()
     }
 
-    private func deliver(_ value: ChannelMemberListState, revision currentRevision: Int) {
+    func receive(_ value: Value) {
+        let revision = nextMemberUpdateRevision()
+        if Queue.mainQueue().isCurrent() {
+            deliver(value, revision: revision)
+        } else {
+            DispatchQueue.main.async { [weak self] in self?.deliver(value, revision: revision) }
+        }
+    }
+
+    private func deliver(_ value: Value, revision currentRevision: Int) {
         guard currentRevision > revision else { return }
         revision = currentRevision
         currentValue = value
         let readers = subscribers
         for index in readers.indices {
             guard revision == currentRevision else { break }
-            if !readers[index].token.isDisposed {
-                readers[index].updated(value)
-            }
+            if !readers[index].token.isDisposed { readers[index].updated(value) }
         }
     }
-    
-    private func resetAndBeginEmptyTimer() {
-        self.context.reset(false)
-        self.emptyTimer?.invalidate()
-        let emptyTimer = SwiftSignalKit.Timer(timeout: self.emptyTimeout, repeat: false, completion: { [weak self] in
-            if let strongSelf = self {
-                if strongSelf.subscribers.isEmpty {
-                    strongSelf.becameEmpty()
-                }
-            }
-            }, queue: Queue.mainQueue())
-        self.emptyTimer = emptyTimer
-        emptyTimer.start()
-    }
-    
-    func subscribe(requestUpdate: Bool, updated: @escaping (ChannelMemberListState) -> Void) -> Disposable {
-        let wasEmpty = self.subscribers.isEmpty
-        let subscription = Subscription(self)
-        self.subscribers.append((subscription, updated))
-        if let currentValue = self.currentValue {
-            updated(currentValue)
-        }
 
+    func subscribe(defaultValue: Value? = nil, onFirst: (() -> Void)? = nil, updated: @escaping (Value) -> Void) -> Disposable {
+        let wasEmpty = subscribers.isEmpty
+        let subscription = Subscription(self)
+        subscribers.append((subscription, updated))
+        if let value = currentValue ?? defaultValue { updated(value) }
         if wasEmpty {
-            self.emptyTimer?.invalidate()
-            if requestUpdate {
-                self.context.forceUpdateHead()
-            }
+            emptyTimer?.invalidate()
+            emptyTimer = nil
+            onFirst?()
         }
         return subscription
+    }
+
+    func scheduleEmpty(timeout: Double, action: @escaping () -> Void) {
+        emptyTimer?.invalidate()
+        let timer = SwiftSignalKit.Timer(timeout: timeout, repeat: false, completion: { [weak self] in
+            guard let self, self.subscribers.isEmpty else { return }
+            action()
+        }, queue: Queue.mainQueue())
+        emptyTimer = timer
+        timer.start()
     }
 
     private func remove(_ subscription: Subscription) {
         guard let index = subscribers.firstIndex(where: { $0.token === subscription }) else { return }
         subscribers.remove(at: index)
-        if subscribers.isEmpty {
-            resetAndBeginEmptyTimer()
+        if subscribers.isEmpty { onEmpty(self) }
+    }
+}
+
+private final class PeerChannelMemberContextWithSubscribers {
+    let context: ChannelMemberCategoryListContext
+    private let subscribers: MemberSubscribers<ChannelMemberListState>
+
+    init(context: ChannelMemberCategoryListContext, emptyTimeout: Double, becameEmpty: @escaping () -> Void) {
+        self.context = context
+        self.subscribers = MemberSubscribers { group in
+            context.reset(false)
+            group.scheduleEmpty(timeout: emptyTimeout, action: becameEmpty)
         }
+        subscribers.disposable = context.listState.start(next: { [weak subscribers] in subscribers?.receive($0) })
+    }
+
+    func subscribe(requestUpdate: Bool, updated: @escaping (ChannelMemberListState) -> Void) -> Disposable {
+        subscribers.subscribe(onFirst: requestUpdate ? { [context] in context.forceUpdateHead() } : nil, updated: updated)
     }
 }
 
@@ -685,33 +682,22 @@ final class PeerChannelMemberCategoriesContext {
     }
 
     static func makeContext(engine: TelegramEngine, account: Account, peerId: PeerId, key: PeerChannelMemberContextKey) -> ChannelMemberCategoryListContext {
-        switch key {
-        case .recent, .recentSearch, .admins, .contacts, .bots, .mentions:
-            let mappedCategory: ChannelMemberListCategory
-            switch key {
-            case .recent:
-                mappedCategory = .recent
-            case let .recentSearch(query):
-                mappedCategory = .recentSearch(query)
-            case .admins:
-                mappedCategory = .admins
-            case let .contacts(query):
-                mappedCategory = .contacts(query)
-            case let .bots(query):
-                mappedCategory = .bots(query)
-            case let .mentions(threadId, query):
-                mappedCategory = .mentions(threadId, query)
-            default:
-                mappedCategory = .recent
-            }
-            return ChannelMemberSingleCategoryListContext(engine: engine, account: account, peerId: peerId, category: mappedCategory)
-        case let .restrictedAndBanned(query):
+        if case let .restrictedAndBanned(query) = key {
             return ChannelMemberMultiCategoryListContext(engine: engine, account: account, peerId: peerId, categories: [.restricted(query), .banned(query)])
-        case let .restricted(query):
-            return ChannelMemberSingleCategoryListContext(engine: engine, account: account, peerId: peerId, category: .restricted(query))
-        case let .banned(query):
-            return ChannelMemberSingleCategoryListContext(engine: engine, account: account, peerId: peerId, category: .banned(query))
         }
+        let category: ChannelMemberListCategory
+        switch key {
+        case .recent: category = .recent
+        case let .recentSearch(query): category = .recentSearch(query)
+        case .admins: category = .admins
+        case let .contacts(query): category = .contacts(query)
+        case let .bots(query): category = .bots(query)
+        case let .mentions(threadId, query): category = .mentions(threadId, query)
+        case let .restricted(query): category = .restricted(query)
+        case let .banned(query): category = .banned(query)
+        case .restrictedAndBanned: category = .recent
+        }
+        return ChannelMemberSingleCategoryListContext(engine: engine, account: account, peerId: peerId, category: category)
     }
 
     func loadMore(_ control: PeerChannelMemberCategoryControl) {

@@ -1,4 +1,22 @@
 import Foundation
+import Postbox
+import TelegramCore
+
+func makeTestUser(id: PeerId = PeerId(1), firstName: String = "Test", flags: UserInfoFlags = []) -> TelegramUser {
+    TelegramUser(id: id, accessHash: nil, firstName: firstName, lastName: nil, username: nil,
+                 phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: flags, emojiStatus: nil,
+                 usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil,
+                 profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+}
+
+func makeTestParticipant(_ participant: ChannelParticipant) -> RenderedChannelParticipant {
+    RenderedChannelParticipant(participant: participant, peer: .user(makeTestUser(id: participant.peerId)))
+}
+
+func makeTestMember(_ number: Int64, title: String? = nil, admin: Bool = false, invitedAt: Int32 = 0) -> RenderedChannelParticipant {
+    let info = admin ? ChannelParticipantAdminInfo(rights: TelegramChatAdminRights(rights: [.canDeleteMessages]), promotedBy: PeerId(1), canBeEditedByAccountPeer: true) : nil
+    return makeTestParticipant(.member(id: PeerId(number), invitedAt: invitedAt, adminInfo: info, banInfo: nil, rank: title, subscriptionUntilDate: nil))
+}
 
 func liveBlocks() -> Int {
     #if os(macOS)

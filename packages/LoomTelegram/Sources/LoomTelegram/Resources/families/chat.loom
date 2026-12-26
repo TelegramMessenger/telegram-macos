@@ -2140,7 +2140,7 @@ component ChatInputSendSparkles(s, idp) {
                 .frame(width: q[2] * 2, height: q[2] * 2)
                 .margin(leading: s.w / 2 + q[0] - q[2], top: s.h / 2 + q[1] - q[2])
                 .opacity(0.72)
-                .keyframes(opacity: s.twinkle ? [0.22, 1, 0.22] : [0.72, 0.72], duration: 1.4, repeat: true, curve: "linear")
+                .keyframes(opacity: s.twinkle ? [0.22, 1, 0.22] : [], duration: 1.4, repeat: true, curve: "linear")
                 .timeOffset(q[3] * 0.27)
                 .id(idp + "spark." + str(q[3]))
         }
@@ -2151,7 +2151,7 @@ component ChatInputTranscriptionAuraGradient(a, name) {
         .frame(width: a.side, height: a.side)
         .margin(leading: a.sx, top: a.sy)
         .gradient(type: "conic", colors: a.colors, locations: a.locs, center: [0.5, 0.5], startAngle: 0)
-        .keyframes(gradientColors: a.flow ? a.cflow : [a.colors, a.colors], duration: 9, repeat: true, curve: "linear")
+        .keyframes(gradientColors: a.flow ? a.cflow : [], duration: 9, repeat: true, curve: "linear")
         .accessibility(role: "none")
         .id(name + ".conic")
 }
@@ -2620,7 +2620,7 @@ component ChatInputRecordingBar(key, st, recordingTimerText) {
             .background(s.dot)
             .cornerRadius(7)
             .margin(leading: 20, top: 13)
-            .keyframes(opacity: blink > 0 ? [1, 0.3] : [1, 1], duration: 1.5, repeat: true, curve: "linear", restart: blink)
+            .keyframes(opacity: blink > 0 ? [1, 0.3] : [], duration: 1.5, repeat: true, curve: "linear", restart: blink)
             .id(idp + "dot")
         Text(recordingTimerText).font(size: 13).monospaced("digits").color(s.fg).lineLimit(1).margin(leading: timerX, top: timerY).id(idp + "timer")
         TintedLabel(text: s.desc, font: 13, ink: s.fg)
@@ -3663,7 +3663,7 @@ component ChatInputEnhanceBar(key, st, e, enhanceFlow) {
                     Picture(name: e.icon)
                         .frame(width: 16, height: 16)
                         .margin(leading: 12, top: e.iy)
-                        .keyframes(opacity: e.working ? [1, 0.45] : [1, 1], duration: 0.55, repeat: true, autoreverse: true, curve: "easeInOut")
+                        .keyframes(opacity: e.working ? [1, 0.45] : [], duration: 0.55, repeat: true, autoreverse: true, curve: "easeInOut")
                         .accessibility(role: "none")
                         .id(idp + "enhance.icon")
                     TintedLabel(text: e.label, font: 12.5, ink: e.fg, weight: "medium")
@@ -3827,7 +3827,7 @@ component ComposerActionChip(key, c, chip) {
             }
         }
             .frame(width: chip.w, height: chip.h)
-            .keyframes(opacity: chip.running ? [1, 0.45] : [1, 1], duration: 0.7, repeat: true, autoreverse: true, curve: "linear")
+            .keyframes(opacity: chip.running ? [1, 0.45] : [], duration: 0.7, repeat: true, autoreverse: true, curve: "linear")
             .id(idp + "chip.pulse." + chip.id)
     }
         .frame(width: chip.w, height: chip.h)
