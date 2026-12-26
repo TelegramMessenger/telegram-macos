@@ -1206,28 +1206,22 @@ public class ChatListRowItem: ChatListRow {
     }
     
     public func previewChat() {
-        guard let peerId = peerId else {
-            return
-        }
-        if let peer = self.peer, !peer.hasSensitiveContent(platform: "ios", contentSettings: context.contentSettings) {
-            if case let .topic(threadId, _) = mode {
-                ChatListRowItem.previewTopic(peerId: peerId, threadId: threadId, context: context)
-            } else if case let .savedMessages(threadId) = mode {
-                ChatListRowItem.previewSavedChat(peerId: peerId, threadId: threadId, context: context)
-            } else {
-                ChatListRowItem.previewChat(peerId: peerId, peer: peer, context: context)
-            }
+        guard let peerId, let peer, !peer.hasSensitiveContent(platform: "ios", contentSettings: context.contentSettings) else { return }
+        switch mode {
+        case let .topic(threadId, _): Self.previewTopic(peerId: peerId, threadId: threadId, context: context)
+        case let .savedMessages(threadId): Self.previewSavedChat(peerId: peerId, threadId: threadId, context: context)
+        case .chat: Self.previewChat(peerId: peerId, peer: peer, context: context, markUnread: markAsUnread && peerId != context.peerId)
         }
     }
     
-    public static func previewChat(peerId: PeerId, peer: Peer?, context: any AccountContextProtocol) {
+    public static func previewChat(peerId: PeerId, peer: Peer?, context: any AccountContextProtocol, markUnread: Bool = false) {
         if peer?.isCommunity == true {
             AppActions.perform(.featureShowCommunityView, context, peerId)
             return
         }
 
         confirmLockdownChat(context: context, peerId: peerId) {
-            showPreview(context: context, chatLocation: .peer(peerId), holder: nil)
+            showPreview(context: context, chatLocation: .peer(peerId), holder: nil, markUnread: markUnread ? { markAsUnread(context: context, peerId: peerId) } : nil)
         }
     }
 
@@ -1248,10 +1242,15 @@ public class ChatListRowItem: ChatListRow {
         CGRect(x: 0, y: 0, width: min(400, size.width), height: min(500, size.height))
     }
 
-    private static func showPreview(context: any AccountContextProtocol, chatLocation: ChatLocation, holder: Atomic<ChatLocationContextHolder?>?) {
+    private static func showPreview(context: any AccountContextProtocol, chatLocation: ChatLocation, holder: Atomic<ChatLocationContextHolder?>?, markUnread: (() -> Void)? = nil) {
         guard let controller = LoomScreens.controller("chat.screen", context: context, native: ["location": chatLocation, "mode": ChatMode.preview, "holder": holder as Any]) as? LoomScreenController else { return }
         let navigation:LoomNavigationHost = LoomNavigationHost(controller, context.window)
         navigation._frameRect = previewFrame(in: context.window.contentHost?.bounds.size ?? context.window.frame.size)
+        if let markUnread {
+            let footer = ModalInteractions(acceptTitle: localizedString("ChatList.Context.MaskAsUnread"), accept: { [weak navigation] in markUnread(); navigation?.close(animationType: .common) }, drawBorder: true, singleButton: true)
+            footer.contentFlowsBehind = false
+            navigation.modalOptions.chromeFooter = footer
+        }
         LoomScreens.present(navigation, for: context.window, replacesSameClass: true, ordersFront: true)
     }
     

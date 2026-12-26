@@ -189,20 +189,36 @@ test "first fill skips spacers and loading, includes archive and pins, and freez
 test "community and story avatars keep separate targets from unread previews" {
     set(rows: ["head": [], "pinned": [], "rest": [
         ["kind": "chat", "id": "club", "title": "Club", "topicIcon": "", "avatar": "peer:1", "community": true, "badge": "12", "canPreview": true],
-        ["kind": "chat", "id": "friend", "title": "Friend", "topicIcon": "", "avatar": "peer:2", "story": ["total": 2, "unseen": 1], "badge": ""]
+        ["kind": "chat", "id": "friend", "title": "Friend", "topicIcon": "", "avatar": "peer:2", "story": ["total": 2, "unseen": 1], "badge": "", "canPreview": true]
     ]])
     expect(element("avatar-club").frame.width == 50)
     expect(element("avatar-club").frame.height == 50)
     expect(element("avatar-friend").frame.width == 50)
     expect(element("avatar-friend").frame.y == element("avatar-club").frame.y + 70)
     expect(element("preview-club").frame.height < 30)
+    expect(!element("peek-avatar-club").exists)
+    expect(element("peek-avatar-friend").frame == element("avatar-friend").frame)
     tap("avatar-club")
     expectCall("app.activateRow", args: ["club", "community"])
-    tap("avatar-friend")
+    tap("peek-avatar-friend")
     expectCall("app.activateRow", args: ["friend", "story"])
     tap("preview-club")
     expectCall("app.activateRow", args: ["club", "preview"])
     expectCall("app.activateRow", args: ["club", "open"], count: 0)
+}
+
+test "a click on a previewable avatar still opens the chat" {
+    set(rows: ["head": [], "pinned": [], "rest": [
+        ["kind": "chat", "id": "room", "title": "Room", "avatar": "peer:1", "topicIcon": "", "canPreview": true],
+        ["kind": "chat", "id": "quiet", "title": "Quiet", "avatar": "peer:2", "topicIcon": "", "canPreview": false]
+    ]])
+    expect(element("peek-avatar-room").visible)
+    expect(!element("peek-avatar-quiet").exists)
+    tap("peek-avatar-room")
+    expectCall("app.activateRow", args: ["room", "open"])
+    expectCall("app.activateRow", args: ["room", "preview"], count: 0)
+    handle("preview", args: ["room"])
+    expectCall("app.activateRow", args: ["room", "preview"])
 }
 
 test "a reused chat row adds and clears its sender, live mark and unread preview" {
