@@ -56,6 +56,22 @@ final class GalleryPlayerTests: GalleryPlayerTestCase {
         XCTAssertFalse(params.appliesContentFilter)
     }
 
+    func testTheSameButtonPausesAndResumesAChunkedVideo() throws {
+        let video = try XCTUnwrap(player(file(2, codec: "av1")) as? NativeMediaPlayer)
+        XCTAssertTrue(video.isChunked)
+        var isPlaying: Bool?
+        let statuses = (video.status |> deliverOnMainQueue).start(next: { status in
+            if case let .buffering(_, whilePlaying) = status.status { isPlaying = whilePlaying }
+        })
+        defer { statuses.dispose() }
+        video.seek(7, play: true)
+        wait("the video starts") { isPlaying == true }
+        video.togglePlayPause()
+        wait("the video pauses") { isPlaying == false }
+        video.togglePlayPause()
+        wait("the video goes on") { isPlaying == true }
+    }
+
     func testNativeMediaPlayerForwardsPlaybackControlsToBackend() {
         let backend = FakeGalleryMediaBackend()
         let player = NativeMediaPlayer(postbox: engine.account.postbox, reference: .standalone(media: file(3)), backend: backend)
