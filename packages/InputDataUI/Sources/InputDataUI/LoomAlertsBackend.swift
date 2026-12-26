@@ -226,8 +226,7 @@ public enum LoomTooltipCall {
 }
 
 enum ModalAlertHostBackend {
-    enum Slot: String { case header, footer, footer1 }
-    static var supportsField: Bool { (try? LoomScreenSource.bundled(id: "alerts.modal", bundle: .module).bundledDocument())?.meta["richField"]?.isTruthy == true }
+    enum Slot: String { case header, footer }
 
     final class OwnershipTransferImages: LoomImageSource {
         private var account: ObjectIdentifier?, avatars: (any LoomPeerAvatarSource)?
@@ -298,21 +297,19 @@ enum ModalAlertHostBackend {
 
     final class Session: LoomScreenLibrary {
         let request: ModalAlertRequest
-        var data: ModalAlertData, revision = 1, headerRevision = 0, footerRevision = 0, footer1Revision = 0, fieldRevision = 0
+        var data: ModalAlertData, revision = 1, headerRevision = 0, footerRevision = 0, fieldRevision = 0
         let fixedPresentation: TelegramPresentationTheme?, ownershipTransfer = OwnershipTransferImages()
-        lazy var supportsField: Bool = ModalAlertHostBackend.supportsField
-        weak var loomView: LoomView?, controller: LoomScreenController?
+        weak var controller: LoomScreenController?
         var regions = Regions()
         private let appearanceDisposable = MetaDisposable()
         private var isClosed = false
         var currentPresentation: TelegramPresentationTheme { fixedPresentation ?? theme }
-        var chromePresentation: TelegramPresentationTheme? { data.fullHeader ? fixedPresentation : nil }
-        var showsField: Bool { data.footer != nil && data.footer1Field != nil && supportsField }
+        var showsField: Bool { data.footer != nil && data.footer1Field != nil }
         var shownField: ModalAlertData.Field? { data.footerField ?? (showsField ? data.footer1Field : nil) }
 
         init(_ request: ModalAlertRequest) {
             self.request = request; data = request.data
-            fixedPresentation = data.fullHeader || request.presentation !== theme ? request.presentation : nil
+            fixedPresentation = request.presentation !== theme ? request.presentation : nil
         }
         deinit { close() }
         func bind(_ screen: inout LoomScreenConfiguration) {
@@ -331,19 +328,16 @@ enum ModalAlertHostBackend {
                 guard let self, let slot = parseSlot(el.style.image) else { return nil }
                 return regions.measure(self, slot: slot, width: width)
             }
-            screen.presentation = chromePresentation
+            screen.presentation = fixedPresentation
             screen.state["data"] = makeRecord()
             if data.fullHeader { screen.meta["horizontalInset"] = 0 }
-            screen.configureView = { [weak self] in self?.attach($0) }
         }
-        func attach(_ view: LoomView) { loomView = view; startAppearance() }
-        func attach(_ controller: LoomScreenController) { self.controller = controller; startAppearance() }
-        private func startAppearance() {
+        func attach(_ controller: LoomScreenController) {
+            self.controller = controller
             guard fixedPresentation == nil else { return }
             var applied = appAppearance
             appearanceDisposable.set((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] a in guard a != applied else { return }; applied = a; self?.refreshTheme() }))
         }
-        private func push(_ record: Value) { if let controller { controller.set("data", record) } else { loomView?.runtime.set("data", record) } }
         func close() {
             guard !isClosed else { return }; isClosed = true; appearanceDisposable.dispose(); regions = Regions()
             request.onDeinit?()
@@ -365,35 +359,31 @@ enum ModalAlertHostBackend {
             switch slot {
             case .header: if case let .loom(r)? = data.header?.content { return r }; return nil
             case .footer: if case let .loom(r)? = data.footer?.content { return r }; return nil
-            case .footer1: if !rowKey(for: .footer1).isEmpty, case let .loom(r)? = data.footer1?.content { return r }; return nil
             }
         }
         func apply(_ updated: ModalAlertData) {
             guard !isClosed else { return }
             var prev: [Slot: String] = [:]
-            for slot in [Slot.header, .footer, .footer1] where region(for: slot) != nil { prev[slot] = rowKey(for: slot) }
+            for slot in [Slot.header, .footer] where region(for: slot) != nil { prev[slot] = rowKey(for: slot) }
             if updated.header != data.header { headerRevision += 1 }
             if updated.footer != data.footer { footerRevision += 1 }
-            if updated.footer1 != data.footer1 || (updated.footer == nil) != (data.footer == nil) { footer1Revision += 1 }
             if updated.footerField != data.footerField || updated.footer1Field != data.footer1Field { fieldRevision += 1 }
             data = updated; revision += 1
             var keys: Set<String> = []
-            for slot in [Slot.header, .footer, .footer1] {
+            for slot in [Slot.header, .footer] {
                 let k = rowKey(for: slot), cur = prev[slot] == k ? region(for: slot) : nil
                 regions.update(slot, region: cur); if cur != nil { keys.insert(k) }
             }
-            push(makeRecord())
-            if !keys.isEmpty { (controller?.loomView ?? loomView)?.invalidateMedia { keys.contains($0) } }
+            controller?.set("data", makeRecord())
+            if !keys.isEmpty { controller?.loomView?.invalidateMedia { keys.contains($0) } }
         }
-        func refreshTheme() { guard !isClosed else { return }; push(makeRecord()) }
+        func refreshTheme() { guard !isClosed else { return }; controller?.set("data", makeRecord()) }
         func rowKey(for slot: Slot) -> String {
             switch slot {
             case .header: if case .loom? = data.header?.content { return "modalAlert:header:\(headerRevision)" }; return ""
             case .footer: return data.footer == nil ? "" : "modalAlert:footer:\(footerRevision)"
-            case .footer1: return data.footer == nil || showsField ? "" : footer1MediaKey
             }
         }
-        private var footer1MediaKey: String { data.footer1 == nil ? "" : "modalAlert:footer1:\(footer1Revision)" }
         func parseSlot(_ name: String) -> Slot? {
             guard name.hasPrefix("modalAlert:") else { return nil }
             let parts = name.split(separator: ":")
@@ -404,7 +394,6 @@ enum ModalAlertHostBackend {
             if target.hasPrefix("md:") { return LinkHooks.makeLink(String(target.dropFirst(3)), true) }
             if target.hasPrefix("ext:") { return LinkHooks.makeLink(String(target.dropFirst(4)), false) }
             if target.hasPrefix("rich:") { return Self.richLink(data.richInfo, String(target.dropFirst(5))) }
-            if target.hasPrefix("note:") { return Self.richLink(data.footerNote?.text, String(target.dropFirst(5))) }
             return nil
         }
         private static func richLink(_ rich: ModalAlertData.RichText?, _ key: String) -> Any? { rich.flatMap { $0.link?(key) ?? ($0.markdown ? LinkHooks.makeLink(key, true) : nil) } }
@@ -417,25 +406,21 @@ enum ModalAlertHostBackend {
                 "backgroundColor": data.backgroundColor.map { .string($0.loomSRGBHex(uppercase: false)) } ?? .null,
                 "destructive": .bool(data.isDestructive), "needsPress": .bool(data.needsPress), "alignment": .int(Int(data.alignment.rawValue)), "usesFullHeaderInset": .bool(data.fullHeader),
                 "richInfo": data.richInfo?.record ?? .null, "info": .string(data.info),
-                "darkGrayText": .string(colors.darkGrayText.loomSRGBHex(uppercase: false)),
-                "textColor": .string(colors.text.loomSRGBHex(uppercase: false)),
-                "accentColor": .string(colors.accent.loomSRGBHex(uppercase: false)),
                 "options": .list(opts), "description": desc, "disclaimer": data.disclaimer.map(Value.string) ?? .null,
                 "headerKey": .string(rowKey(for: .header)), "headerId": .string(data.header?.id.base as? String ?? ""), "ownershipTransfer": ownershipTransfer.record(data.header?.content),
-                "footerKey": .string(rowKey(for: .footer)), "footer1Key": .string(footer1MediaKey),
+                "footerKey": .string(rowKey(for: .footer)),
                 "footerBottomInset": .double(Double(data.footerBottomInset)), "ok": .string(data.ok), "title": data.title.map(Value.string) ?? .null,
                 "hasClose": .bool(data.hasClose), "fixedWidth": data.width.map { .double(Double($0)) } ?? .null, "fieldRevision": .int(fieldRevision),
                 "stacksButtons": .bool(data.stacksButtons), "exactWidePrimaryActionWidth": .bool(data.usesExactWidePrimaryActionWidth)
             ]
-            if data.richInfo != nil || data.footerNote != nil {
+            if data.richInfo != nil {
                 rec["monospacedCode"] = .string(colors.monospacedCode.loomSRGBHex(uppercase: false))
                 rec["monospacedPre"] = .string(colors.monospacedPre.loomSRGBHex(uppercase: false))
             }
             if data.isDestructive { let red = colors.redUI; rec["destructiveTint"] = .string((red.blended(withFraction: 0.25, of: .black)).loomSRGBHex(uppercase: false)) }
             if case let .confirm(text, third) = data.mode { rec["confirm"] = .record(["text": .string(text), "isThird": .bool(third)]) }
-            if let note = data.footerNote { rec["footerNote"] = .record(["rich": note.text.record, "top": .double(note.top), "bottom": .double(note.bottom), "alignment": .int(Int(note.alignment.rawValue))]) }
             rec["plainField"] = data.footerField.map(fieldRecord)
-            if let rf = data.footer1Field { rec["supportsRichField"] = .bool(supportsField); rec["richField"] = fieldRecord(rf) }
+            rec["richField"] = data.footer1Field.map(fieldRecord)
             return .record(rec)
         }
         private func fieldRecord(_ f: ModalAlertData.Field) -> Value {

@@ -12,11 +12,9 @@
       "alignment": 1,
       "usesFullHeaderInset": false,
       "info": "Delete this chat for everyone? This can't be undone.",
-      "accentColor": "#168acd",
       "options": [],
       "headerKey": "",
       "footerKey": "",
-      "footer1Key": "",
       "footerBottomInset": 0,
       "ok": "OK",
       "title": "Delete Chat",
@@ -38,11 +36,9 @@
           "alignment": 1,
           "usesFullHeaderInset": false,
           "info": "Delete this chat for everyone? This can't be undone.",
-          "accentColor": "#168acd",
           "options": [],
           "headerKey": "",
           "footerKey": "",
-          "footer1Key": "",
           "footerBottomInset": 0,
           "ok": "Delete",
           "title": "Delete Chat",
@@ -72,7 +68,6 @@
           "alignment": 1,
           "usesFullHeaderInset": false,
           "info": "Leave the group?",
-          "accentColor": "#168acd",
           "options": [
             {
               "text": "Delete the chat history",
@@ -87,7 +82,6 @@
           ],
           "headerKey": "",
           "footerKey": "",
-          "footer1Key": "",
           "footerBottomInset": 0,
           "ok": "Leave",
           "title": null,
@@ -112,11 +106,9 @@
           "alignment": 0,
           "usesFullHeaderInset": false,
           "info": "Save the changes to this folder?",
-          "accentColor": "#168acd",
           "options": [],
           "headerKey": "",
           "footerKey": "",
-          "footer1Key": "",
           "footerBottomInset": 0,
           "ok": "Save",
           "title": "Unsaved Changes",
@@ -142,11 +134,9 @@
           "alignment": 1,
           "usesFullHeaderInset": false,
           "info": "Open this link in the browser?",
-          "accentColor": "#168acd",
           "options": [],
           "headerKey": "",
           "footerKey": "",
-          "footer1Key": "",
           "footerBottomInset": 0,
           "ok": "Open the Link in the Browser",
           "title": null,
@@ -172,11 +162,9 @@
           "alignment": 1,
           "usesFullHeaderInset": false,
           "info": "Delete this chat for everyone? This can't be undone.",
-          "accentColor": "#168acd",
           "options": [],
           "headerKey": "",
           "footerKey": "",
-          "footer1Key": "",
           "footerBottomInset": 0,
           "ok": "OK",
           "title": "Delete Chat",
@@ -187,20 +175,7 @@
             "text": "This also deletes the chat for the other member.",
             "onlyWhenEnabled": false
           },
-          "disclaimer": "You can't undo this.",
-          "footerNote": {
-            "rich": {
-              "text": "Note: see the help center.",
-              "marks": [
-                {"offset": 0, "length": 6, "weight": "bold"},
-                {"offset": 6, "length": 20, "color": "#8e8e93"}
-              ],
-              "size": 13
-            },
-            "alignment": 1,
-            "top": 6,
-            "bottom": 10
-          }
+          "disclaimer": "You can't undo this."
         }
       }
     }
