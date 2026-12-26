@@ -154,6 +154,16 @@ extension ChatServiceContent {
             ]) {
                 appendLinkingAuthor(text, color: grayTextColor, font: font)
             }
+        case .suggestedBirthday:
+            let text: String
+            if authorId != context.peerId {
+                text = L.chat.serviceBirthdaySuggestedToYou(authorName)
+            } else if let peer = message.peers[message.id.peerId] {
+                text = L.chat.serviceBirthdaySuggestedToOther(peer.compactDisplayTitle)
+            } else {
+                return
+            }
+            appendLinkingAuthor(text, color: grayTextColor, font: font)
         case let .copyProtectionToggle(_, newValue):
             let plan = ChatServicePresentation.record("copyProtection", ["author": author, "byAccount": byAccount, "disabled": .bool(newValue)])
             guard let text = plan?["text"]?.asString, let name = plan?["name"]?.asString else { return }
