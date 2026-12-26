@@ -89,9 +89,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 40 | [@Asofwar](https://github.com/Asofwar) | 1141 | Legend | 30 | 6 | 227 |
 | 41 | [@yakushevhk](https://github.com/yakushevhk) | 1108 | Legend | 70 | 5 | 243 |
 | 42 | [@Zebatuq](https://github.com/Zebatuq) | 1079 | Legend | 33 | 3 | 30 |
-| 43 | [@lickovan2](https://github.com/lickovan2) | 1051 | Legend | 24 | 10 | – |
-| 44 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
-| 45 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 1031 | Legend | 24 | 11 | 9 |
+| 43 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 1069 | Legend | 25 | 11 | 9 |
+| 44 | [@lickovan2](https://github.com/lickovan2) | 1051 | Legend | 24 | 10 | – |
+| 45 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 46 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
 | 47 | [@TheStalin1](https://github.com/TheStalin1) | 992 | Legend | 80 | 3 | 58 |
 | 48 | [@ludislav](https://github.com/ludislav) | 990 | Legend | 29 | 7 | 30 |
