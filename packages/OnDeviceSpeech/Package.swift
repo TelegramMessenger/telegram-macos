@@ -3,7 +3,7 @@ import PackageDescription
 import Foundation
 
 #if os(macOS)
-let portableOnly = Context.environment["LOOM_PORTABLE"] == "1" && (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1" && ((Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty || Context.environment["LOOM_ANDROID_HOST"] != nil)
 let hasDocuments = !portableOnly
 #else
 let portableOnly = true
@@ -71,7 +71,7 @@ let package = Package(
         routing,
         routingTests,
         .target(name: "SpeechNative", cSettings: hasLibrary ? nil : [.define("TELEGRAM_SPEECH_MISSING")],
-                linkerSettings: (hasLibrary ? [.unsafeFlags(["-L" + speechLibrary]), .linkedLibrary("telegram_speech")] : []) + [.linkedLibrary("z", .when(platforms: [.macOS, .linux]))]),
+                linkerSettings: (hasLibrary ? [.unsafeFlags(["-L" + speechLibrary]), .linkedLibrary("telegram_speech")] : []) + [.linkedLibrary("z", .when(platforms: [.macOS, .linux, .android]))]),
         .target(
             name: "OnDeviceSpeech",
             dependencies: [

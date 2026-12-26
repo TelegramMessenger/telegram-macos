@@ -350,6 +350,6 @@ func groupInfoEntries<Context: AccountContextProtocol>(
         "stars": .bool(cachedChannel?.flags.contains(.canViewStarsRevenue) == true && stars != nil),
         "loaded": .bool(mediaTabsData.loaded && arguments.mediaController() != nil), "collections": .int(mediaTabsData.collections.count)
     ], environment: LoomStrings.shared)
-    return ManagedInfoEntry.rows(plan, view: view, peer: group, arguments: arguments, media: mediaTabsData, availableReactions: availableReactions,
+    return managedInfoEntries(plan, view: view, peer: group, arguments: arguments, media: mediaTabsData, availableReactions: availableReactions,
                                  stars: stars?.fullyFormatted, mutedByDefault: mutedByDefault)
 }

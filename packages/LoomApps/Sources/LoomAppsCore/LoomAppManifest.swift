@@ -67,7 +67,7 @@ public struct LoomAppManifest: Equatable {
         let signature: [UInt8] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
         let header: [UInt8] = [0x49, 0x48, 0x44, 0x52]
         let bytes = [UInt8](data.prefix(24))
-        guard data.count <= maximumIconBytes, bytes.count == 24, Array(bytes[0..<8]) == signature, Array(bytes[12..<16]) == header else { return nil }
+        guard data.count <= maximumIconBytes, bytes.count == 24, bytes.starts(with: signature), bytes[12..<16].elementsEqual(header) else { return nil }
         let width = bytes[16..<20].reduce(0) { $0 << 8 | Int($1) }
         let height = bytes[20..<24].reduce(0) { $0 << 8 | Int($1) }
         guard iconPixels.contains(width), iconPixels.contains(height) else { return nil }
@@ -92,7 +92,7 @@ public struct LoomAppManifest: Equatable {
         }
         func dimension(_ key: String, _ fallback: Int) throws -> Int {
             guard let value = object[key] else { return fallback }
-            guard let number = value as? NSNumber, String(cString: number.objCType) != "c",
+            guard let number = value as? NSNumber, !["c", "B"].contains(String(cString: number.objCType)),
                   number.doubleValue == number.doubleValue.rounded(), abs(number.doubleValue) < 100_000 else { throw Failure.invalidManifest }
             return number.intValue
         }

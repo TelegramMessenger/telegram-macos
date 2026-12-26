@@ -36,6 +36,7 @@ final class WebGameSession: BrowserPage {
     private let webViews: PlatformWebViews
 
     private let statePromise = ValuePromise<WebpageModalState>(ignoreRepeated: true)
+    private var state = WebpageModalState() { didSet { statePromise.set(state) } }
     var releaseSource: (() -> Void)?
     private var pendingLoad = false
 
@@ -88,7 +89,7 @@ final class WebGameSession: BrowserPage {
     }
 
     func start(with game: TelegramMediaGame, peer: Peer?) {
-        statePromise.set(WebpageModalState(title: peer?.displayTitle ?? game.title, subtitle: game.name, peer: peer.map { EnginePeer($0) }))
+        state = WebpageModalState(title: peer?.displayTitle ?? game.title, subtitle: game.name, peer: peer.map { EnginePeer($0) })
         pendingLoad = true
         loadIfReady()
     }
@@ -112,6 +113,7 @@ final class WebGameSession: BrowserPage {
         switch event {
         case let .decide(request, reply): decide(request, reply)
         case let .message(message): receive(message)
+        case .failed where view?.host == nil: state.error = .generic
         case let .window(window): windowChanged(window as? HandlerWindow)
         default: break
         }
@@ -135,18 +137,9 @@ final class WebGameSession: BrowserPage {
     }
 
     private func decide(_ request: PlatformWebNavigationRequest, _ reply: PlatformReply<Bool>) {
-        if LockdownMode.effectiveRule(for: .miniApps, scope: .extended) == .never {
-            reply(false)
-            if request.target != .subframe {
-                _ = (controller as? LoomScreenController)?.handle("blockedMiniApps")
-            }
-        } else if LockdownMode.effectiveRule(for: .links, scope: .extended) != .allow, request.isLink, let url = request.url {
-            guard let window else { return reply(false) }
-            confirmLockdownCategory(for: window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { confirmed in
-                reply(confirmed && LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never)
-            }
-        } else {
-            reply(true)
+        confirmPageNavigation(of: .miniApps, to: PlatformWebNavigation(url: request.url, isLink: request.isLink, window: window)) { reply($0) }
+        if LockdownMode.effectiveRule(for: .miniApps, scope: .extended) == .never, request.target != .subframe {
+            _ = (controller as? LoomScreenController)?.handle("blockedMiniApps")
         }
     }
 

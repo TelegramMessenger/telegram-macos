@@ -32,7 +32,7 @@ public final class LiveMediaPartsPlayer: MediaPartsPlayer {
     }
 
     public init(view: MediaPlayerView) {
-        self.player = ChunkMediaPlayerV2(params: .init(appliesContentFilter: false), source: .custom(self.source), video: true, enableSound: true, minimumPlayableDuration: 0.2, playerNode: view)
+        self.player = ChunkMediaPlayerV2(params: .init(appliesContentFilter: false), source: .custom(self.source), video: true, enableSound: true, minimumPlayableDuration: 0.2, playerSurface: view.surface)
     }
 
     public func setParts(_ parts: [MediaPart]) { self.source.show(parts) }

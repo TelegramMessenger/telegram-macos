@@ -20,11 +20,10 @@ state captions = nil
 state inputLevel = 0 from calls.inputLevel(visible && devices != nil ? activeInputDevice() : "")
 
 func deviceAvailable(device) = device.isConnected && !device.isSuspended
-func firstAvailable(list) = find(list, device => deviceAvailable(device))
-func activeDevice(selected, fallback, match, alt) = match != nil ? (deviceAvailable(match) ? match.id : "") : (selected == "" ? (fallback ?? "") : (alt != nil ? alt.id : ""))
+func activeDevice(fallback, match) = match != nil && deviceAvailable(match) ? match.id : (fallback ?? "")
 func activeInputDevice() {
     let selected = devices.selected.input ?? ""
-    return activeDevice(selected, devices.defaultInput, first(filterEq(devices.input, "id", selected)), firstAvailable(devices.input))
+    return activeDevice(devices.defaultInput, first(filterEq(devices.input, "id", selected)))
 }
 func deviceMenu(kind) {
     let capture = kind == "camera" || kind == "input"
@@ -33,14 +32,13 @@ func deviceMenu(kind) {
 }
 
 component Device(kind, list, selected, fallback) {
-    DeviceResolved(kind: kind, selected: selected, fallback: fallback, match: first(filterEq(list, "id", selected)), alt: firstAvailable(list))
-}
-
-component DeviceResolved(kind, selected, fallback, match, alt) {
+    let match = first(filterEq(list, "id", selected))
+    let active = activeDevice(fallback, match)
+    let activeMatch = first(filterEq(list, "id", active))
     DeviceCard(kind: kind,
-               value: match != nil ? match.title : (selected != "" && alt != nil ? alt.title : l10n("CallSettings.Device.Default")),
-               active: activeDevice(selected, fallback, match, alt),
-               activeTitle: match != nil ? match.title : (alt != nil ? alt.title : ""))
+               value: match != nil ? match.title : (selected != "" && activeMatch != nil ? activeMatch.title : l10n("CallSettings.Device.Default")),
+               active: active,
+               activeTitle: activeMatch.title ?? "")
 }
 
 component DeviceCard(kind, value, active, activeTitle) {

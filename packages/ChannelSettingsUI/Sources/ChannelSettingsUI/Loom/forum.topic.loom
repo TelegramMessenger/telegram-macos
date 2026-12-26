@@ -171,7 +171,7 @@ on done() {
 
 ZStack(alignment: .topLeading) {
     FillScreen(bottom: 0) {
-        SectionGap()
+        Spacer().frame(height: sectionGap)
         Header(text: l10n(purpose == "create" ? "ForumTopic.New.TopicName" : "ForumTopic.Edit.TopicName"))
         Card {
             ZStack(alignment: .topLeading) {

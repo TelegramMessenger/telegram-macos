@@ -7,13 +7,15 @@ import sys
 
 PYTHON = (3, 10)
 SWIFT = (6, 2)
-RUST = (1, 88)
+RUST = (1, 96, 1)
 NOTHING = (0, 0)
 SSH_FREE = "git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --"
 TELEGRAM_IOS = "git clone --filter=blob:none --single-branch --branch loom-macos-pin https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios"
 FFMPEG_TOOLS = ("clang-18", "ld.lld-18", "llvm-ar-18", "make", "meson", "nasm", "ninja", "perl")
 CALL_TOOLS = (*FFMPEG_TOOLS, "cmake", "gperf", "pkg-config")
 APP_TOOLS = ("cc",)
+WINDOWS_CALL_TOOLS = ("cmake", "make", "meson", "ninja")
+WINDOWS_FFMPEG_TOOLS = ("make", "meson", "ninja")
 TOOL_PACKAGES = {
     "cc": ("gcc", "gcc"),
     "clang-18": ("clang-18", "clang18"),
@@ -33,6 +35,7 @@ APP_LIBRARIES = {
     "alsa": ("libasound2-dev", "alsa-lib-devel"),
     "fontconfig": ("libfontconfig-dev", "fontconfig-devel"),
     "freetype2": ("libfreetype-dev", "freetype-devel"),
+    "webkit2gtk-4.1 >= 2.40": ("libwebkit2gtk-4.1-dev", "webkit2gtk4.1-devel"),
     "xkbcommon": ("libxkbcommon-dev", "libxkbcommon-devel"),
     "xkbcommon-x11": ("libxkbcommon-x11-dev", "libxkbcommon-x11-devel"),
     "xcb": ("libxcb1-dev", "libxcb-devel"),
@@ -118,8 +121,9 @@ def linux_problems(tools, libraries):
 
 def checkout_problems(root, system, engine_staged, calls_needed, ffmpeg_needed):
     needed = {"packages/Loom": "packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox": "third-party/widget-sandbox/Package.swift"}
-    if system == "Linux":
+    if system in ("Linux", "Windows"):
         needed["submodules/tlottie"] = "submodules/tlottie/Cargo.toml"
+        needed["submodules/tinyasr"] = "submodules/tinyasr/Cargo.toml"
     if calls_needed:
         needed |= {"submodules/tg_owt": "submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls": "submodules/tgcalls/tgcalls"}
     missing = [name for name, path in needed.items() if not (root / path).exists()]
@@ -133,9 +137,15 @@ def checkout_problems(root, system, engine_staged, calls_needed, ffmpeg_needed):
     return problems
 
 
-def interrupted_builds(folders):
-    arch = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
-    return [f"{folder / arch} is left from a build that stopped before its end, remove it: {'rmdir /s /q' if sys.platform == 'win32' else 'rm -r'} {shlex.quote(str(folder / arch))}" for folder in folders if (folder / arch).exists()]
+def windows_arch():
+    return "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
+
+
+def interrupted_builds(folders, system):
+    arch = windows_arch()
+    def remove(path):
+        return f'rmdir /s /q "{path}"' if system == "Windows" else f"rm -r {shlex.quote(path)}"
+    return [f"{folder / arch} is left from a build that stopped before its end, remove it: {remove(str(folder / arch))}" for folder in folders if (folder / arch).exists()]
 
 
 def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
@@ -148,20 +158,21 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
     check_version("swift", r"Swift version (\d+)\.(\d+)", SWIFT, "from https://swift.org/install", problems, hints)
     if shutil.which("plutil") is None:
         problems.append("plutil is not on PATH: add the binary property list converter from the Swift toolchain (on macOS, the system plutil)")
-    check_version("cargo", r"cargo (\d+)\.(\d+)", RUST, "from https://rustup.rs", problems, hints)
+    check_version("cargo", r"cargo (\d+)\.(\d+)\.(\d+)", RUST, "from https://rustup.rs", problems, hints)
     if system == "Linux":
         tools = dict.fromkeys([*APP_TOOLS, *(FFMPEG_TOOLS if unbuilt_ffmpeg else ()), *(CALL_TOOLS if unbuilt_calls else ())])
         libraries = APP_LIBRARIES | (CALL_LIBRARIES if unbuilt_calls else {})
         problems += linux_problems(tools, libraries)
-    if system == "Windows" and unbuilt_calls:
-        tools = ["cmake", "make", "meson", "ninja", *(["nasm"] if platform.machine().lower() == "amd64" else [])]
-        missing = [tool for tool in tools if shutil.which(tool) is None]
+    if system == "Windows" and (unbuilt_calls or unbuilt_ffmpeg):
+        wanted = [*(WINDOWS_CALL_TOOLS if unbuilt_calls else ()), *(WINDOWS_FFMPEG_TOOLS if unbuilt_ffmpeg else ()), *(("nasm",) if windows_arch() == "x64" else ())]
+        missing = [tool for tool in dict.fromkeys(wanted) if shutil.which(tool) is None]
         if missing:
-            problems.append(f"put {', '.join(missing)} on PATH, see core-xprojects/calls/README.md")
+            guides = " and ".join([*(["core-xprojects/calls/README.md"] if unbuilt_calls else ()), *(["core-xprojects/ffmpeg/README.md"] if unbuilt_ffmpeg else ())])
+            problems.append(f"put {', '.join(missing)} on PATH, see {guides}")
     problems += checkout_problems(root, system, engine_staged, bool(unbuilt_calls), bool(unbuilt_ffmpeg))
-    if system == "Linux":
+    if system in ("Linux", "Windows"):
         problems += [f"{folder} has a space in it, where FFmpeg and the call library don't build: move the checkout to a path without spaces" for folder in [*unbuilt_ffmpeg, *unbuilt_calls][:1] if " " in str(folder)]
-    problems += interrupted_builds([*unbuilt_calls, *unbuilt_ffmpeg])
+    problems += interrupted_builds([*unbuilt_calls, *(unbuilt_ffmpeg if system != "Windows" else ())], system)
     if not engine_staged:
         problems.append("the engine is not staged: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
     for hint in hints:

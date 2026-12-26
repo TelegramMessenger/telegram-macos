@@ -31,8 +31,10 @@ final class BuildLedger {
     }
 
     static func read(_ root: URL) throws -> Index {
-        let url = root.appendingPathComponent("index.json")
-        guard let data = try? Data(contentsOf: url), data.count <= 4 * 1024 * 1024 else { return Index() }
+        guard (try? StudioSnapshot.checkFolder(root)) != nil,
+              let data = (try? StudioSnapshot.readRegularBytes(root.appendingPathComponent("index.json"), minimum: 1, maximum: 4 * 1024 * 1024)) ?? nil else {
+            return Index()
+        }
         var index: Index
         do {
             index = try LoomPluginMetadata.decode(Index.self, from: data)
@@ -64,8 +66,7 @@ final class BuildLedger {
         let id = package.manifest.id
         let version = package.manifest.version.description
         let url = snapshotURL(id: id, version: version)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try PropertyListEncoder().encode(files).write(to: url, options: .atomic)
+        try StudioSnapshot.write(files, to: url)
         var next = index
         next.pending = PendingInstall(id: id, name: package.manifest.name, version: version, summary: summary, digest: package.digest)
         do {
@@ -102,6 +103,8 @@ final class BuildLedger {
 
     func snapshot(_ id: String, version: String) -> [String: Data]? {
         guard DraftStore.validPluginID(id), (try? LoomPluginVersion(version)) != nil,
+              (try? StudioSnapshot.checkFolder(root)) != nil,
+              (try? StudioSnapshot.checkFolder(root.appendingPathComponent(id, isDirectory: true))) != nil,
               let files = StudioSnapshot.read(snapshotURL(id: id, version: version)) else { return nil }
         if let digest = index.items[id]?.version(named: version)?.digest,
            LoomPluginPackage.hash(DraftStore.packageFiles(files)) != digest { return nil }
@@ -113,10 +116,7 @@ final class BuildLedger {
     }
 
     private func save(_ next: Index) throws {
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        try encoder.encode(next).write(to: root.appendingPathComponent("index.json"), options: .atomic)
+        try StudioSnapshot.writeJSON(next, to: root.appendingPathComponent("index.json"))
         index = next
     }
 }

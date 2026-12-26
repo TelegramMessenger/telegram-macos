@@ -11,9 +11,15 @@ enum L {
         static var delete: String { Localization.translate(key: "Confirm.Delete", hash: 0xd9604f619aeb5782) }
     }
 
+    enum inApp {
+        static var linksOpenLink: String { Localization.translate(key: "InApp.Links.OpenLink", hash: 0x78e2a747e716508c) }
+        static var linksOpenLinkTitle: String { Localization.translate(key: "InApp.Links.OpenLinkTitle", hash: 0xeb10e8cc5797b9c2) }
+    }
+
     enum lockdown {
         static var blockedBots: String { Localization.translate(key: "Lockdown.Blocked.Bots", hash: 0xf851775695ed014c) }
         static var blockedDestructiveActions: String { Localization.translate(key: "Lockdown.Blocked.DestructiveActions", hash: 0x1b0a53df01adf11b) }
+        static var blockedLinks: String { Localization.translate(key: "Lockdown.Blocked.Links", hash: 0xeb51c22cd5b85241) }
         static var blockedNonContactChats: String { Localization.translate(key: "Lockdown.Blocked.NonContactChats", hash: 0x41a95ef43604d8ea) }
         static func chatConfirmationNonContactInfo(_ p1: String) -> String { Localization.translate(key: "Lockdown.ChatConfirmation.NonContactInfo", hash: 0xf1e4a4eb6f98fd39, [p1]) }
         static var chatConfirmationOpenChat: String { Localization.translate(key: "Lockdown.ChatConfirmation.OpenChat", hash: 0x53f1070c5b503068) }

@@ -16,16 +16,14 @@ enum StartMapPictures {
     static func install() {
         #if DEBUG
         if let path = ProcessInfo.processInfo.environment["TG_OFFLINE_MAP_PICTURE"], let picture = FileManager.default.contents(atPath: path) {
-            MapPictureHooks.install(MapPictureHooks(serverPoint: { _ in MapSnapshotServerPoint(accessHash: 1, accuracyRadius: nil) }, serverPicture: { _, _, _ in .single(picture) }))
+            MapSnapshotMediaResource.server = ({ _ in MapSnapshotServerPoint(accessHash: 1, accuracyRadius: nil) }, { _, _, _ in .single(picture) })
             return
         }
         #endif
-        MapPictureHooks.install(hooks())
+        MapSnapshotMediaResource.server = server
     }
 
-    static func hooks(fetch: @escaping (Account, TelegramMediaResource) -> Signal<Data?, NoError> = StartMapPictures.fetchedData) -> MapPictureHooks {
-        MapPictureHooks(serverPoint: serverPoint, serverPicture: { account, resource, point in picture(resource, point) { fetch(account, $0) } })
-    }
+    static let server: MapSnapshotMediaResource.Server = (serverPoint, { account, resource, point in picture(resource, point) { fetchedData(account, $0) } })
 
     static func serverPoint(_ map: TelegramMediaMap) -> MapSnapshotServerPoint? {
         guard let accessHash = map.accessHash else { return nil }

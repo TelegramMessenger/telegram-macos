@@ -100,7 +100,7 @@ Separate reads arrive one at a time, in no fixed order. Logic that compares seve
 | `app.theme()` | `{dark, monochrome, name, accent, bubbles, plainBackground, fontSize, fontFamily, liquidGlassEnabled}` with the parent palette’s monochrome flag and accent as `#rrggbb` |
 | `app.locale()` | `{language, baseLanguage, rtl, region, uses24h, decimalSeparator, groupingSeparator}`; the separators are the Mac's number format, so a document formats amounts without a library sending them |
 | `app.info()` | `{name, version, build, channel, liquidGlass, arch}` including the running architecture. Use `info.liquidGlass` for platform support and `theme.liquidGlassEnabled` for the current setting. Works without an account |
-| `app.features()` | `{assistantTab, plugins, loomDeveloper, forceTouch}`: the AI assistant tab replaces Contacts (live), the plugin manager and the Loom Developer window are in this build, and a trackpad can report a Force Touch click (a Mac). Works without an account |
+| `app.features()` | `{assistantTab, plugins, loomDeveloper, forceTouch, grammarCheck}`: the AI assistant tab replaces Contacts (live), the plugin manager and the Loom Developer window are in this build, a trackpad can report a Force Touch click and text fields can check grammar (both on a Mac). Works without an account |
 | `app.shortcuts()` | `{overrides: [{id, key}], custom: [{command, key}], commands: [{id, title, section, scope}]}`: the user's changed actions and command shortcuts, sorted by id, and the commands that can take one (catalog and runtime). Keys are written `opt+cmd+J`. Live; works without an account |
 | `transcription.settings()` | `{ready, available, autoDetect, enabledLanguages, picked, liveText, localTranscriptionPremium, localTranscriptionFree, hasDownloads, languages: [{language, bytes, state, progress, modelDownloading, downloadGivenUp, variants}]}`: the on-device speech models of this Mac. Works without an account; the Premium state comes from `account.me()` (`settings.transcription` merges both) |
 | `app.update()` | The app updater: `{status, error, downloadedBytes, totalBytes, version, text}`, status `checking`, `failed`, `downloading`, `uptodate`, `unarchiving`, `ready` or `installing`; never delivers in App Store builds |
@@ -298,7 +298,7 @@ A document reads and writes only these keys. Every other key reads as nil and re
 | `app.calls_tab`, `app.contacts_tab`, `app.menu_bar_icon`, `app.sidebar`, `app.translate_bar`, `app.preview_chats` | bool | Base and additional app settings |
 | `app.interface_scale` | `0` (Auto) or `50` through `200` in steps of `5`, as a string | `FastSettings.interfaceScale` |
 | `app.copy_formatting`, `app.empty_tips`, `app.show_ids`, `app.in_app_sounds` | bool | `FastSettings` |
-| `input.spell_check`, `input.grammar_check`, `input.auto_correct` | bool | Text input spelling |
+| `input.spell_check`, `input.grammar_check`, `input.auto_correct`, `input.smart_quotes` | bool | Text input spelling and quotes. Grammar is checked only on a Mac (`app.features().grammarCheck`) |
 | `input.send_with` | `enter` or `cmd_enter` | |
 | `app.folder_tabs` | `default`, `text`, `both` or `icons` | Folder tab appearance |
 | `app.force_touch` | `react`, `reply`, `edit`, `forward` or `preview_media` | |

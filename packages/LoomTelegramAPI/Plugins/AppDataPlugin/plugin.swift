@@ -4,11 +4,11 @@ import PackagePlugin
 @main
 struct AppDataPlugin: BuildToolPlugin {
     private func pythonExecutable(context: PluginContext) throws -> Path {
-        #if os(Windows)
         let environment = ProcessInfo.processInfo.environment
         if let configured = environment["PYTHON"], !configured.isEmpty, FileManager.default.isExecutableFile(atPath: configured) {
             return Path(configured)
         }
+        #if os(Windows)
         let pathValue = environment["PATH"] ?? environment["Path"] ?? ""
         for entry in pathValue.split(separator: ";") {
             let folder = String(entry).trimmingCharacters(in: CharacterSet(charactersIn: "\" "))

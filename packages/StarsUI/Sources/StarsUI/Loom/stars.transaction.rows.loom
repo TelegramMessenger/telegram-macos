@@ -5,7 +5,7 @@ import markdown from "telegram:markdown"
 import giftrarity from "telegram:giftrarity"
 import amounts from "telegram:amounts"
 
-let tableWidth = 340 - 2 * pageInset
+let tableWidth = 340 - 2 * infoInset
 let tableLabelLimit = 340 / 1.5 - 40
 let tableTextFont = ["style": "body", "rendered": true]
 let tableBadgeSize = 11

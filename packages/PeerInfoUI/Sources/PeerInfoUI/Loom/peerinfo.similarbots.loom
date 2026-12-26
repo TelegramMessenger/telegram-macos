@@ -87,7 +87,7 @@ ScrollPage(role: inProfile || profilePalette != nil ? "plain" : "page") {
                     }
                 }.frame(maxWidth: 600)
                 }.frame(maxWidth: 600).clip()
-                SectionGap()
+                Spacer().frame(height: sectionGap)
             }
         }
     }.fillWidth()

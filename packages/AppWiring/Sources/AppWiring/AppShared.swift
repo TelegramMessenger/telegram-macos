@@ -13,7 +13,7 @@ import TelegramCallsCore
 import TelegramContext
 import TelegramCore
 import TelegramMedia
-import TelegramUtils
+import TelegramTheme
 import WebAppUI
 
 open class AppShared: SharedAccountCore, SharedAudioPlayer {
@@ -28,6 +28,7 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     private let playing = ValuePromise<APController?>(nil)
 
     open var openWindows: [any AppAccountContext] { [] }
+    let mainWindowOpened = ValuePipe<any AppAccountContext>()
     public private(set) lazy var lock = AppLock(self)
     public var lockState: AppLockState { lock.state }
     public var lockStates: Signal<AppLockState, NoError> { lock.states }
@@ -42,7 +43,14 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
 
     open override func baseSettingsChanged() { applyEffects() }
     open override func batteryChanged() { applyEffects() }
-    public func applyEffects() { LoomSkinHost.applyWindowEffects(allowGlass: !isLite(.liquidGlass), allowBlur: !isLite(.blur)) }
+    private func applyEffects() { LoomSkinHost.applyWindowEffects(allowGlass: !isLite(.liquidGlass), allowBlur: !isLite(.blur)) }
+    public func followSkin() {
+        LoomSkinHost.chromeChanged = { [weak self] in
+            let wasGlass = System.liquidGlass
+            self?.applyEffects()
+            if System.liquidGlass != wasGlass { telegramUpdateTheme(theme.new(), animated: false) }
+        }
+    }
 
     public var hasActiveCall: Bool { getCrossAccountCallSession() != nil || getCrossAccountGroupCall() != nil }
     public var groupCallContext: Signal<GroupCallContext?, NoError> { groupCalls.get() }

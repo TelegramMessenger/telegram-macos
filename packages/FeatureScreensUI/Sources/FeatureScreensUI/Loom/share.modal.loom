@@ -6,6 +6,7 @@ meta presentation = "modal"
 meta header = false
 meta width = 360
 meta height = 400
+meta heightState = "viewportHeight"
 meta size = "fixed"
 meta fitHeight = 600
 meta structuralAnimation = 0
@@ -27,6 +28,8 @@ import actions from "./sidebar.folder.actions.loom"
 import timer from "telegram:timer"
 import nameMark from "telegram:peerStatus"
 
+let recipientHeight = 49
+state viewportHeight = 400
 state collectible = nil
 state autoremove = nil
 state buttonState = [:]
@@ -371,13 +374,14 @@ on primary() {
     emit("doSubmit", "normal", 0, "sendButton")
 }
 
-on key(name) {
-    if name == "down" {
-        emit("moveHighlight", 1)
-    } else if name == "up" {
-        emit("moveHighlight", -1)
-    } else {
+on key(name, modifiers) {
+    let height = viewportHeight - headerHeight() - (showCaption() ? 50 : 0) - (preview ? 104 : 0)
+    let step = pickerStep(name, query != "" || searchText != "" || tokenText != "", height, recipientHeight)
+    if step == 0 || count(modifiers ?? []) > 0 || (focusedField == "comment" && name != "down" && name != "up") {
         ui.pass()
+    } else {
+        if name == "home" || name == "end" { highlighted = "" }
+        emit("moveHighlight", step)
     }
 }
 
@@ -388,8 +392,8 @@ on moveHighlight(delta) {
         let i = highlighted == "" ? -1
             : rows[highlightIndex].id == highlighted && rows[highlightIndex].kind != "separator" ? highlightIndex
             : findIndex(rows, r => r.id == highlighted && r.kind != "separator")
-        let next = i < 0 ? (delta > 0 ? 0 : n - 1) : clamp(i + delta, 0, n - 1)
-        let target = rows[next].kind == "separator" ? pastSeparator(rows, next, delta, i) : next
+        let next = pickerIndex(i, delta, n)
+        let target = rows[next].kind == "separator" ? pastSeparator(rows, next, delta > 0 ? 1 : -1, i) : next
         if target >= 0 {
             highlightIndex = target
             highlighted = rows[target].id
@@ -501,7 +505,7 @@ component TopicRow(row) {
             }
             Label(text: row.title, role: .headline).lineLimit(1).padding(leading: 10)
             Spacer()
-        }.pixelCenter().padding(h: 10).frame(height: 49).fillWidth() }.fillWidth()
+        }.pixelCenter().padding(h: 10).frame(height: recipientHeight).fillWidth() }.fillWidth()
             .onTap { emit("open", row.id) }.id(row.id)
         Separator().padding(leading: 50)
     }.fillWidth()
@@ -527,7 +531,7 @@ component ShareListRow(row) {
     } else if row.kind == "ai" {
         VStack(spacing: 0) {
             ZStack(alignment: .leading) {
-                PeerRow(id: row.id, avatar: row.avatar, title: row.title, status: row.status, statusColor: "secondary", height: 48, photo: 36, inset: 10)
+                PeerRow(id: row.id, avatar: row.avatar, title: row.title, status: row.status, statusColor: "secondary", height: recipientHeight - 1, photo: 36, inset: 10)
                 if row.photoBadge != "" {
                     AvatarBadge(kind: .ai, ring: row.photoBadge).offset(x: 32, y: 9).hitThrough().accessibility(role: "none").id("aiBadge." + row.id)
                 }
@@ -537,7 +541,7 @@ component ShareListRow(row) {
     } else {
         VStack(spacing: 0) {
             let mark = rowMarks(row)
-            PeerRow(id: row.id, avatar: recipientAvatar(row), title: recipientTitle(row, row.title), status: rowStatus(row), statusColor: rowStatusColor(row), badge: mark.badge ?? "", mark: mark.mark ?? "", markWidth: mark.markWidth ?? 16, leftMark: mark.leftMark ?? "", trust: mark.trust ?? "", height: 48, photo: 36, inset: 10, select: row.selectable && multipleSelection ? "right" : "", picked: isPicked(row), photoBadge: row.premiumRequired ? "icon.premiumRequiredForward" : row.photoBadge, paidStars: row.isSelf || messagesCount == 0 ? 0 : row.paidStars, monoforum: row.isMonoforum, pending: opening(row))
+            PeerRow(id: row.id, avatar: recipientAvatar(row), title: recipientTitle(row, row.title), status: rowStatus(row), statusColor: rowStatusColor(row), badge: mark.badge ?? "", mark: mark.mark ?? "", markWidth: mark.markWidth ?? 16, leftMark: mark.leftMark ?? "", trust: mark.trust ?? "", height: recipientHeight - 1, photo: 36, inset: 10, select: row.selectable && multipleSelection ? "right" : "", picked: isPicked(row), photoBadge: row.premiumRequired ? "icon.premiumRequiredForward" : row.photoBadge, paidStars: row.isSelf || messagesCount == 0 ? 0 : row.paidStars, monoforum: row.isMonoforum, pending: opening(row))
             if row.separator { Separator().padding(leading: 56) } else { Spacer().frame(height: 1) }
         }.fillWidth()
     }

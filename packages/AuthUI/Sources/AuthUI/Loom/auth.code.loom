@@ -89,6 +89,6 @@ VStack(spacing: 0) {
                         .transition("|fade").animation(duration: 0.2, curve: "easeOut")
                 }
             }
-        }.pixelCenter("round").padding(h: pageInset, top: 20).frame(height: 80).margin(bottom: -80).fillWidth()
+        }.pixelCenter("round").padding(h: infoInset, top: 20).frame(height: 80).margin(bottom: -80).fillWidth()
     }
 }.pixelCenter("round").fillWidth().fillHeight()

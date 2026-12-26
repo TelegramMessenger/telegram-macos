@@ -14,3 +14,20 @@ test "dismissing the page invalidates pending verification" {
     handle("willDisappear")
     expectCall("ui.publish", args: ["closing"], count: 1)
 }
+
+test "a page that did not open gives its reason" {
+    expect(element("page").exists && !element("reason").exists)
+    handle("pageAnswered", args: ["failed"])
+    expect(contains(element("reason").text, "Something went wrong") && !element("page").exists)
+    expectCall("ui.done", count: 0)
+}
+
+test "a page that lockdown keeps closed says so" {
+    scenario("blocked")
+    expect(element("reason").text == "Payment pages are blocked by your Lockdown Mode settings." && !element("page").exists)
+}
+
+test "a page that is done closes the form" {
+    handle("pageAnswered", args: ["done"])
+    expectCall("ui.done", args: [true], count: 1)
+}

@@ -8,6 +8,7 @@ import FeatureScreensUI
 import Foundation
 import GroupCallScreenUI
 import InputDataUI
+import InviteLinksUI
 import LoomUI
 import PeerInfoUI
 import PeerMediaUI
@@ -24,7 +25,6 @@ import TelegramEngineBackend
 import TelegramHelpers
 import TelegramLinks
 import TelegramUtils
-import WebAppUI
 
 extension PeerMediaPhotosPage: @retroactive PeerInfoMediaPhotosSearchable {}
 extension GiftAlbumAssets: @retroactive PeerInfoGiftAlbums {}
@@ -43,12 +43,6 @@ public extension AppHooks {
             let request = addBotAsMember(context: context, peer: bot, to: group)
             _ = pendingToast(request, for: context.window).start(error: failed, completed: { added(group.id) })
         }
-        PeerInfoUIHooks.webAppLocationPermission = { webAppPermissionsState(context: $0, peerId: $1) |> map { $0?.location?.isAllowed } }
-        PeerInfoUIHooks.toggleWebAppLocationPermission = { context, peerId in
-            _ = updateWebAppPermissionsStateInteractively(context: context, peerId: peerId) { current in
-                WebAppPermissionsState(location: WebAppPermissionsState.Location(isRequested: true, isAllowed: !(current?.location?.isAllowed ?? false)), emojiStatus: current?.emojiStatus)
-            }.start()
-        }
         PeerInfoUIHooks.makeMediaPhotosPage = { PeerMediaPhotosPage() }
         PeerInfoUIHooks.openForum = { ForumUI.open($0, addition: $1, context: $2) }
         PeerInfoUIHooks.selectReportReason = reportReasonSelector(context:)
@@ -60,7 +54,7 @@ public extension AppHooks {
         }
         PeerInfoUIHooks.install()
         register(.peerInfoMakeInviteLinksManager, or: nil) { context, peerId in
-            let store = context.loomAppData.inviteLinkStore(peerId, adminId: nil)
+            let store = InviteLinkStore.shared(context, peerId)
             return (store, store.state |> map { LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") == 1 ? $0.totalCount : $0.effectiveCount })
         }
         installFragments()

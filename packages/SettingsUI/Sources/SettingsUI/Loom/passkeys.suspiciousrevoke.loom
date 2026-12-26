@@ -32,7 +32,7 @@ InfoSheet(blocks: [
             let remaining = secondsLeft(elapsed)
             let label = remaining > 0 ? l10n("NewSessionReview.Modal.Button.Timeout", str(remaining)) : l10n("NewSessionReview.Modal.Button")
             TextButton(title: label, size: 14, weight: .medium, color: .accentText, background: .accent, radius: 10, height: 40, scale: 1.03, enabled: remaining == 0)
-                .fillWidth().padding(bottom: 2).pixelCenter("round").margin(h: pageInset).opacity(remaining > 0 ? 0.6 : 1).id("acknowledge")
+                .fillWidth().padding(bottom: 2).pixelCenter("round").margin(h: infoInset).opacity(remaining > 0 ? 0.6 : 1).id("acknowledge")
                 .onTap { if secondsLeft(elapsed) == 0 { ui.done() } }
         }
     }

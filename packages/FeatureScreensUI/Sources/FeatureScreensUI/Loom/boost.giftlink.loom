@@ -188,7 +188,7 @@ Screen {
             }
             let dateHeight = titleHeightAt(metrics, base + 3)
             TableRow(l10n("GiftLink.Row.Date"), dateHeight, width, column, last: true) { PlainValue(dateText(data.date), dateHeight, width, column) }
-        }.margin(h: pageInset).id("rows")
+        }.margin(h: infoInset).id("rows")
         if data.usedDate != nil {
             BoostGiftLinkUsedInfo(data: ["usedDate": dateText(data.usedDate)])
         } else {

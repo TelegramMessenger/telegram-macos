@@ -10,7 +10,7 @@ final class MediaDecodeValidationTests: XCTestCase {
             let originalDigest = try XCTUnwrap(MediaDecodeInput.contentKey(file: file, size: 16384))
             XCTAssertEqual(originalFingerprint, "5e3f61252e345a791ac947efd4a426dae789eabb17afc6681ae30c012de5a1fc")
             XCTAssertEqual(originalDigest, "111ce3c2a38d83a2e4706bde4abddd509d7f8248116c6832b06745bdc349e09f")
-            var policy = MediaDecodeFailurePolicy()
+            let policy = MediaDecodeFailurePolicy()
             policy.record(fingerprint: originalFingerprint, digest: originalDigest)
             XCTAssertTrue(policy.contains(fingerprint: originalFingerprint))
             var byte: UInt8 = 2

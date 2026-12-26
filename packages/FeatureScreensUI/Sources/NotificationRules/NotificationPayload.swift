@@ -34,9 +34,16 @@ public func notificationPeerId(_ userInfo: [AnyHashable: Any]) -> PeerId? {
     return PeerId(namespace: PeerId.Namespace._internalFromInt32Value(namespace), id: PeerId.Id._internalFromInt64Value(id))
 }
 
-public func notificationReadTarget(_ userInfo: [AnyHashable: Any]) -> (accountId: AccountRecordId, index: MessageIndex)? {
-    guard let accountId = userInfo["accountId"] as? Int64, let timestamp = userInfo["timestamp"] as? Int32, let id = getNotificationMessageId(userInfo: userInfo, for: "reply") else { return nil }
-    return (AccountRecordId(rawValue: accountId), MessageIndex(id: id, timestamp: timestamp))
+public enum NotificationRead: Equatable { case chat, topic(Int64), wholeTopic(Int64), mention, reaction }
+
+public func notificationReads(_ message: Message, isNewestInTopic: Bool) -> [NotificationRead] {
+    if message.id.peerId.namespace == Namespaces.Peer.SecretChat { return [] }
+    var reads: [NotificationRead] = message.reactionsAttribute?.hasUnseen == true ? [.reaction] : []
+    let isUnheard = message.attributes.contains { ($0 as? ConsumableContentMessageAttribute)?.consumed == false }
+    if !isUnheard, message.attributes.contains(where: { $0 is ConsumablePersonalMentionMessageAttribute }) { reads.append(.mention) }
+    if message.flags.isDisjoint(with: .IsIncomingMask) { return reads }
+    guard let threadId = message.threadId, message.associatedThreadInfo != nil, message.peers[message.id.peerId]?.isForumOrMonoForum == true else { return reads + [.chat] }
+    return reads + (isNewestInTopic ? [.wholeTopic(threadId)] : []) + [.topic(threadId)]
 }
 
 public func notificationBelongs(_ userInfo: [AnyHashable: Any], to peerIds: Set<PeerId>, accountId: AccountRecordId) -> Bool {

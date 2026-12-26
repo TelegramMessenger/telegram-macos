@@ -102,26 +102,31 @@ final class StudioSandbox {
             pump(0.02)
             throw StudioError.budget(notice() ?? "the extension stopped while opening")
         }
-        var notes: [String] = []
-        for action in actions {
-            if let target = action["tap"] as? String {
-                guard let element = view.findTappable(target) ?? Self.element(view, target) else { notes.append("nothing tappable matches \"\(target)\""); continue }
-                view.tap(element)
-            } else if let values = action["set"] as? [String: Any] {
-                for (key, value) in values { view.runtime.set(key, StudioJSON.value(value)) }
-            } else if let typing = action["type"] as? [Any], typing.count == 2, let id = typing[0] as? String, let text = typing[1] as? String {
-                guard let element = Self.element(view, id) ?? view.findTappable(id), view.automationType(text, into: element) else { notes.append("cannot type into \"\(id)\""); continue }
-            } else if let dy = (action["scroll"] as? NSNumber)?.doubleValue, let scroll = view.elements(where: { $0.kind.isScroll }, limit: 1).first {
-                view.scroll(scroll, by: CGFloat(dy))
-            } else if let handler = action["handle"] as? String {
-                _ = view.runtime.handle(handler, ((action["args"] as? [Any]) ?? []).map { StudioJSON.value($0) })
-            }
-            view.updateNow()
-        }
+        let notes = Self.applyActions(actions, to: view, allowsInput: true)
         pump(0.01)
         view.updateNow()
         if !session.active { throw StudioError.budget(notice() ?? "the extension stopped") }
         return Rendering(view: view, session: session, entry: entry, notes: notes)
+    }
+
+    static func applyActions(_ actions: [[String: Any]], to view: LoomView, allowsInput: Bool) -> [String] {
+        var notes: [String] = []
+        for action in actions {
+            if let target = action["tap"] as? String {
+                guard let element = view.findTappable(target) ?? element(view, target) else { notes.append("nothing tappable matches \"\(target)\""); continue }
+                view.tap(element)
+            } else if let values = action["set"] as? [String: Any] {
+                for (key, value) in values { view.runtime.set(key, StudioJSON.value(value)) }
+            } else if allowsInput, let typing = action["type"] as? [Any], typing.count == 2, let id = typing[0] as? String, let text = typing[1] as? String {
+                guard let element = element(view, id) ?? view.findTappable(id), view.automationType(text, into: element) else { notes.append("cannot type into \"\(id)\""); continue }
+            } else if allowsInput, let dy = (action["scroll"] as? NSNumber)?.doubleValue, let scroll = view.elements(where: { $0.kind.isScroll }, limit: 1).first {
+                view.scroll(scroll, by: CGFloat(dy))
+            } else if allowsInput, let handler = action["handle"] as? String {
+                _ = view.runtime.handle(handler, ((action["args"] as? [Any]) ?? []).map { StudioJSON.value($0) })
+            }
+            view.updateNow()
+        }
+        return notes
     }
 
     static func element(_ view: LoomView, _ id: String) -> Element? {
@@ -179,11 +184,10 @@ final class StudioSandbox {
 
 enum StudioCapture {
     static func describe(_ view: LoomView, directory: URL, name: String, events: [[String: Any]] = []) throws -> [String: Any] {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let png = LoomView.withSoftwareSnapshot { view.snapshotPNG(scale: 2) }
         guard let png else { throw StudioError("capture failed") }
         let url = directory.appendingPathComponent(name + "-" + String(UUID().uuidString.prefix(8)) + ".png")
-        try png.write(to: url, options: .atomic)
+        try DraftStore.writeAtomically(png, to: url)
         return [
             "png": url.path, "width": Int(view.bounds.width), "height": Int(view.bounds.height), "bytes": png.count,
             "tree": view.agentTree(limit: 300), "state": state(view), "perf": perf(view), "texts": texts(view), "events": events

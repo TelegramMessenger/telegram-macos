@@ -5,34 +5,36 @@ import XCTest
 @testable import ChatListUI
 
 final class MainConnectionPillTests: XCTestCase {
+    private final class Account: TestAccountContext, LoomUIContextProviding {
+        let loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+    }
+
+    func testTheConnectionPillPausesWhileAnotherWindowHasFocus() throws {
+        TestTheme.scaledOnce
+        let overlay = try XCTUnwrap(MainShellOverlay(context: Account(), id: "main.connecting", hitTarget: "connecting"))
+        let view = try XCTUnwrap(overlay.view.subviews.compactMap { $0 as? LoomView }.first)
+        XCTAssertTrue(view.pausesWhenInactive)
+    }
+
     func testTheProgressStaysMountedWhileTheConnectionChanges() throws {
         TestTheme.scaledOnce
-        let environment = LoomUIEnvironment {
-            LoomUIContext(theme: .light, localize: { $0 })
-        }
         let frame = CGRect(x: 0, y: 0, width: 340, height: 80)
-        let chrome = try XCTUnwrap(LoomEmbeddedScreen(.bundled(id: "main.connecting", bundle: Bundle.module), environment: environment, account: nil, frame: frame))
+        let chrome = try XCTUnwrap(LoomEmbeddedScreen(.bundled(id: "main.connecting", bundle: Bundle.module), environment: Account().loomUI, account: nil, frame: frame))
         let view = chrome.view, window = TestWindow.hosting(view)
         defer { window.close() }
+        func progress(_ state: String?) -> Element? {
+            view.publish("status", state.map { .record(["state": .string($0)]) } ?? .null)
+            view.updateNow()
+            return view.element(id: "progress")
+        }
         XCTAssertNil(view.element(id: "progress"))
         XCTAssertNil(view.element(id: "connecting"))
-
-        view.publish("status", .record(["state": .string("connecting")]))
-        view.updateNow()
+        let first = try XCTUnwrap(progress("connecting"))
         let pill = try XCTUnwrap(view.element(id: "connecting"))
-        let progress = try XCTUnwrap(view.element(id: "progress", within: pill))
-        XCTAssertEqual(progress.style.opacity, 1)
-
-        view.publish("status", .record(["state": .string("updating")]))
-        view.updateNow()
-        XCTAssertTrue(view.element(id: "progress") === progress)
-
-        view.publish("status", .null)
-        view.updateNow()
-        XCTAssertNil(view.element(id: "progress"))
-
-        view.publish("status", .record(["state": .string("connecting")]))
-        view.updateNow()
-        XCTAssertNotNil(view.element(id: "progress"))
+        XCTAssertTrue(view.element(id: "progress", within: pill) === first)
+        XCTAssertEqual(first.style.opacity, 1)
+        XCTAssertTrue(progress("updating") === first)
+        XCTAssertNil(progress(nil))
+        XCTAssertNotNil(progress("connecting"))
     }
 }

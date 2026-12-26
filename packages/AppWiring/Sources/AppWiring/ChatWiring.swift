@@ -2,26 +2,20 @@ import AppAnalytics
 import AvatarEditorUI
 import ChatCore
 import ChatHistoryModel
-import ChatListUI
 import ChatModeTypes
 import ChatUI
-import EntertainmentUI
 import FeatureNavigation
 import FeatureScreensUI
 import Foundation
-import GalleryUI
 import ImageCanvasUI
 import ImageDecodeXPC
 import InAppSettings
 import InputDataUI
-import InputView
 import LoomCore
 import LoomUI
 import PeerModerationUI
 import PlatformServices
-import PollResultsUI
 import Postbox
-import StarsUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -237,12 +231,7 @@ private func editImage(
                 subscriber.putCompletion()
                 return EmptyDisposable
             }
-            let onDeinit = controller.onDeinit
-            controller.onDeinit = {
-                onDeinit?()
-                dismissed()
-                presentation.end()
-            }
+            controller.adoptAnalyticsPresentation(analyticsContext, presentation: presentation, onDeinit: dismissed)
             return ActionDisposable { _ = active.swap(false) }
         }
     }

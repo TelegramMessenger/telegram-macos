@@ -26,7 +26,7 @@ final class WindowsFilePanelsTests: XCTestCase {
         XCTAssertEqual(driver.cancelledSessions, 1)
     }
 
-    func testPhotoSelectionCopiesOrderedMediaUpToLimit() throws {
+    func testPhotoSelectionCopiesOrderedMediaAndKeepsTheOnesPastTheLimit() throws {
         let files = FileManager.default
         let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -58,7 +58,7 @@ final class WindowsFilePanelsTests: XCTestCase {
         _ = panels.choosePhotos(limit: sources.count + 1, in: window) { photos = $0 }
         XCTAssertEqual(driver.requests.last?.options.contains(.allowMultiSelect), true)
         driver.respond(.chosen(paths))
-        XCTAssertEqual(photos.count, sources.count + 1)
+        XCTAssertEqual(photos.count, selection.count)
         XCTAssertNil(photos.removeFirst().copy(into: folder) { XCTAssertNil($0) })
         for (index, (photo, data)) in zip(photos, expected).enumerated() {
             let source = sources[index]
@@ -110,6 +110,7 @@ final class WindowsFilePanelsTests: XCTestCase {
     #endif
 
     func testOpenFolderAndSaveDialogs() {
+        XCTAssertFalse((panels as PlatformFilePanels).choosesFoldersWithFiles)
         open(PlatformOpenPanelRequest(allowsMultipleSelection: true))
         XCTAssertEqual(driver.requests.map(\.mode), [.open])
         driver.respond(.chosen(["C:\\b.txt", "C:\\а.txt", "C:\\b.txt"]))

@@ -10,3 +10,8 @@ test "manual info closes with Understood" {
     tap("craft.infoOk")
     expectCall("ui.done", count: 1)
 }
+
+test "the info button stays in sight in a short modal" {
+    expect(element("craft.infoOk").frame.y >= 0)
+    expect(element("craft.infoOk").frame.y + element("craft.infoOk").frame.height <= 440)
+}

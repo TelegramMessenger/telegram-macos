@@ -1,5 +1,6 @@
 import Foundation
 import LoomAssetCore
+import LoomAudioPayload
 import XCTest
 @_spi(LoomPluginTools) import LoomPluginsCore
 
@@ -20,6 +21,13 @@ extension XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         return directory
     }
+}
+
+public func pluginSoundPayload(seconds: Double, rate: Int, channels: Int, seed: Int) -> Data {
+    let frames = Int(seconds * Double(rate))
+    var samples = [Float](repeating: 0, count: frames * channels)
+    for i in 0..<samples.count { samples[i] = Float(sin(Double(i + seed) * 0.01)) * 0.3 }
+    return LoomAudioPayload(sampleRate: rate, channels: channels, frames: frames, samples: samples).encoded()
 }
 
 public typealias PluginFixtureJSON = [String: Any]
@@ -101,5 +109,14 @@ open class PluginOverlayTestCase: XCTestCase {
         try pluginFixtureFiles(id: pluginID, name: "Overlay", source: source, version: version,
                                permissions: pluginFixturePermissions(grants, required: true),
                                entries: entries ?? [["id": "snow", "point": "overlay", "document": "main", "title": "Snow", "target": "screen:audio.profileplayer"]])
+    }
+
+    public func refusal(_ source: String) -> String? {
+        do {
+            _ = try LoomPluginPackage(files: files(source))
+            return nil
+        } catch {
+            return (error as? LocalizedError)?.errorDescription ?? "\(error)"
+        }
     }
 }

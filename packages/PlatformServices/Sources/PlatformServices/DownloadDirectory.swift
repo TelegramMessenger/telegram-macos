@@ -6,7 +6,7 @@ public extension PlatformWorkspace {
 }
 
 enum DownloadDirectory {
-    #if os(Linux)
+    #if os(Linux) || os(Android)
     static let current = resolve(home: FileManager.default.homeDirectoryForCurrentUser.path, environment: ProcessInfo.processInfo.environment)
     #elseif os(Windows)
     static let current = resolve(downloads: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first)

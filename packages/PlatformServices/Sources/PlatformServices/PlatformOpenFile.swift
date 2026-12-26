@@ -1,6 +1,8 @@
 import Foundation
 #if os(Windows)
 import WinSDK
+#elseif canImport(Android)
+import Android
 #elseif canImport(Glibc)
 import Glibc
 #elseif canImport(Darwin)

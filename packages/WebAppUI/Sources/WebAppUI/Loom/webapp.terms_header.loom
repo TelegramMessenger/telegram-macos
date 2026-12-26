@@ -11,7 +11,7 @@ state markHeight = 0
 state measuredHeight = 0
 
 on measure(content, width) {
-    let inner = width - 2 * pageInset
+    let inner = width - 2 * infoInset
     let reserve = content.markWidth == nil ? 0 : 4 + content.markWidth
     let titleHeight = text.measure(content.title, ["size": 15, "weight": "medium"], inner - reserve)[1]
     let info = map(content.info, run => [...run, "weight": run.link != nil ? "medium" : (run.weight == "bold" ? "semibold" : run.weight)])
@@ -27,12 +27,12 @@ VStack(spacing: 0, alignment: .center) {
         if mark != "" {
             Media(mark).frame(width: markWidth, height: markHeight).margin(leading: 4).accessibility(role: "none").id("mark")
         }
-    }.padding(h: pageInset)
+    }.padding(h: infoInset)
     Spacer().frame(height: 5)
     Label(text: l10n("Bot.MoreAbout"), role: .text, tone: .secondary)
         .markdown(["link": "medium"])
         .textAlign(.center)
         .onLink { emit("info") }
-        .padding(h: pageInset)
+        .padding(h: infoInset)
         .id("info")
 }.fillWidth()

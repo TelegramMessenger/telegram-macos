@@ -2,15 +2,9 @@ import Foundation
 import XCTest
 @testable import PlatformServices
 
-final class PortablePDFTests: XCTestCase {
-    private let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("portable-pdf-\(UUID().uuidString)")
-
-    override func setUpWithError() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
-
-    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: folder) }
-
+final class PortablePDFTests: FolderTestCase {
     private func file(_ font: PDFTestFont, _ name: String = "font.ttf") throws -> String {
-        let url = folder.appendingPathComponent(name)
+        let url = root.appendingPathComponent(name)
         try Data(font.bytes()).write(to: url)
         return url.path
     }
@@ -151,7 +145,7 @@ final class PortablePDFTests: XCTestCase {
     }
 
     func testAFontReachedThroughALinkIsRead() throws {
-        let link = folder.appendingPathComponent("link.ttf").path
+        let link = root.appendingPathComponent("link.ttf").path
         try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: try file(PDFTestFont(characters: "a")))
         XCTAssertNotNil(make(NSAttributedString(string: "a"), PDFTestFonts(regular: link)))
     }
@@ -200,7 +194,7 @@ final class PortablePDFTests: XCTestCase {
     }
 
     private func survives(_ bytes: [UInt8], _ text: String = "abяab") throws {
-        let url = folder.appendingPathComponent("damaged.ttf")
+        let url = root.appendingPathComponent("damaged.ttf")
         try Data(bytes).write(to: url)
         _ = make(NSAttributedString(string: text), PDFTestFonts(regular: url.path), pages: 10, bytes: 1 << 20)
     }

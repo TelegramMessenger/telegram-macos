@@ -16,7 +16,7 @@ let portableOnly = true
 #endif
 
 let onMac = TargetDependencyCondition.when(platforms: [.macOS])
-let offMac = TargetDependencyCondition.when(platforms: [.linux, .windows])
+let offMac = TargetDependencyCondition.when(platforms: [.linux, .windows, .android])
 
 let package = Package(
     name: "CallVideoLayer",

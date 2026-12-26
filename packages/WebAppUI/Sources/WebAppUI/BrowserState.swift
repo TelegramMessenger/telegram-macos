@@ -79,6 +79,7 @@ public final class BrowserStateContext {
 
     init(context: any AccountContextProtocol) {
         self.context = context
+        keys = Platform.current.input.monitorLocal([.keyDown]) { [weak self] in self?.takes($0) == true ? nil : $0 }
     }
 
     public static func get(_ context: any AccountContextProtocol) -> BrowserStateContext {
@@ -129,25 +130,22 @@ public final class BrowserStateContext {
         }
     }
 
-    public static func checkKey(_ event: PlatformInputEvent) -> PlatformInputEvent? {
-        guard let shortcut = BrowserShortcut(event) else { return event }
-        var invoked = false
-        for value in accountHolder.with({ $0.values }) where value.browser?.window === event.hostWindow {
-            switch shortcut {
-            case .closeTab:
-                value.browser?.closeTab()
-            case .forwardToWindow:
-                if let event = event as? LoomInputEvent { (event.eventWindow as? PageWindow)?.deliver(event) }
-            }
-            invoked = true
+    private func takes(_ event: PlatformInputEvent) -> Bool {
+        guard let browser, let window = browser.window, window === event.hostWindow, let shortcut = BrowserShortcut(event) else { return false }
+        switch shortcut {
+        case .closeTab: browser.closeTab()
+        case .forwardToWindow:
+            guard let event = event as? LoomInputEvent else { return false }
+            window.deliver(event)
         }
-        return invoked ? nil : event
+        return true
     }
 
     public private(set) var browser: WebappBrowserController? = nil
     private let context: any AccountContextProtocol
     private let browserState: Promise<[BrowserTabData]> = Promise([])
     private var joinChatOperations: [BrowserTabData.Unique: JoinChatWebViewOperation] = [:]
+    private var keys: PlatformObservation?
 
     public func show(_ browser: WebappBrowserController) {
         guard !browser.markAsDeinit else { return }
@@ -218,11 +216,7 @@ public final class BrowserStateContext {
 
     func closeJoinChatTab(uniqueId: BrowserTabData.Unique) { browser?.removeTab(uniqueId) }
 
-    public func open(tab: BrowserTabData.Data, uniqueId: BrowserTabData.Unique? = nil, scope: LockdownMode.Scope? = nil) {
-        open(tab: tab, uniqueId: uniqueId, analyticsContext: nil, scope: scope)
-    }
-
-    public func open(tab: BrowserTabData.Data, uniqueId: BrowserTabData.Unique? = nil, analyticsContext: AnalyticsContext?, scope: LockdownMode.Scope? = nil) {
+    public func open(tab: BrowserTabData.Data, uniqueId: BrowserTabData.Unique? = nil, analyticsContext: AnalyticsContext? = nil, scope: LockdownMode.Scope? = nil) {
         _ = openCancellable(tab: tab, uniqueId: uniqueId, analyticsContext: analyticsContext, scope: scope)
     }
 
@@ -239,7 +233,7 @@ public final class BrowserStateContext {
         }
         let context = self.context
         let origin = BrowserAnalyticsOrigin(account: context, data: tab, inherited: analyticsContext)
-        let request = BrowserDecision(origin: origin)
+        let request = AnalyticsDecision(context: origin.context, onEnd: origin.end)
         let invoke: (Bool) -> Void = { [weak self] confirmed in
             request.resolve {
                 guard !cancelled.with({ $0 }), let self else { complete(false); return }

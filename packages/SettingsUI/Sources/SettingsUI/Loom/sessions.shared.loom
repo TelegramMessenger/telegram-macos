@@ -30,8 +30,8 @@ func sessionDevice(apiId, platform, device, system) {
     let model = lower(device ?? "")
     let browser = contains(model, "edg/") || contains(model, "edgios/") || contains(model, "edga/") ? "Edge" :
         contains(model, "chrome") ? "Chrome" : contains(model, "safari") ? "Safari" : contains(model, "firefox") ? "Firefox" : nil
-    let desktop = contains(os, "windows") ? "Windows" : contains(os, "macos") ? "Mac" :
-        contains(os, "ubuntu") || contains(os, "unity") ? "Ubuntu" : contains(os, "linux") ? "Linux" : nil
+    let desktop = contains(os, "windows") ? "Windows" : contains(os, "ubuntu") || contains(os, "unity") ? "Ubuntu" :
+        contains(os, "linux") ? "Linux" : contains(os, "macos") ? "Mac" : nil
     return contains([5, 6, 24, 1026, 1083, 2458, 2521, 21724], apiId) ? "Android" :
         contains([2040, 17349, 611335], apiId) ? (desktop ?? "Linux") :
         apiId == 2834 ? "Mac" :
@@ -42,7 +42,7 @@ func sessionDevice(apiId, platform, device, system) {
         contains(os, "android") ? "Android" : contains(os, "ios") ? "Phone" : "Other"
 }
 
-func deviceIcon(current, platform, device, system, monochrome) {
+func deviceIcon(platform, device, system, monochrome) {
     let p = lower(platform ?? "")
     let d = lower(device ?? "")
     let s = lower(system ?? "")
@@ -50,10 +50,8 @@ func deviceIcon(current, platform, device, system, monochrome) {
     let sysUbuntu = contains(p, "ubuntu") || contains(s, "ubuntu")
     let sysLinux = contains(p, "linux") || contains(s, "linux")
     let sysWin = contains(p, "windows") || contains(s, "windows")
-    let mac = makeIcon("Icon_Device_Apple", "device_mac", 31231, 6842472, [], monochrome)
     let ipad = makeIcon("Icon_Device_Ipad2", "device_ipad", 31231, 6842472, ["apple.apple.Заливка 1"], monochrome)
-    return current ? mac :
-        contains(d, "xbox") ? makeIcon("Icon_Device_Xbox", nil, 3524441, 10526880, [], monochrome) :
+    return contains(d, "xbox") ? makeIcon("Icon_Device_Xbox", nil, 3524441, 10526880, [], monochrome) :
         contains(d, "chrome") && !contains(d, "chromebook") ? makeIcon("Icon_Device_Chrome", "device_chrome", 3524441, 10526880, ["Vector 20.Vector 20.Обводка 1", "Ellipse 18.Ellipse 18.Обводка 1"], monochrome) :
         contains(d, "brave") ? makeIcon("Icon_Device_Brave", nil, 16749824, 10526880, [], monochrome) :
         contains(d, "vivaldi") ? makeIcon("Icon_Device_Vivaldi", nil, 16727088, 6579300, [], monochrome) :
@@ -61,12 +59,12 @@ func deviceIcon(current, platform, device, system, monochrome) {
         contains(d, "firefox") ? makeIcon("Icon_Device_Firefox", "device_firefox", 16749824, 10526880, [], monochrome) :
         contains(d, "opera") ? makeIcon("Icon_Device_Opera", nil, 16727088, 6579300, [], monochrome) :
         contains(p, "android") ? makeIcon("Icon_Device_Android", "device_android", 3524441, 10526880, ["Eye L.Eye L.Заливка 1", "Eye R.Eye R.Заливка 1"], monochrome) :
-        sysMac && !contains(d, "iphone") && !contains(d, "ipad") ? mac :
         contains(d, "ipad") ? ipad :
         contains(d, "iphone") || contains(p, "ios") ? makeIcon("Icon_Device_Iphone2", "device_iphone", 31231, 6842472, ["apple.apple.Заливка 1"], monochrome) :
         sysUbuntu ? makeIcon("Icon_Device_Ubuntu", "device_ubuntu", 31231, 6842472, ["Ellipse 25.Ellipse 24.Обводка 1", "Ellipse 24.Ellipse 24.Обводка 1", "Union.Union.Заливка 1"], monochrome) :
         sysLinux ? makeIcon("Icon_Device_Linux", "device_linux", 9342611, 9342606, [], monochrome) :
         sysWin ? makeIcon("Icon_Device_Windows", "device_windows", 31231, 6842472, ["Union.Union.Заливка 1"], monochrome) :
+        sysMac ? makeIcon("Icon_Device_Apple", "device_mac", 31231, 6842472, [], monochrome) :
         ipad
 }
 

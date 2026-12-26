@@ -48,7 +48,7 @@ let package = Package(
                 "WidgetRenderContract",
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "BoundedInflateNative", package: "BoundedInflate", condition: .when(platforms: [.macOS])),
-                .product(name: "BoundedInflate", package: "BoundedInflate", condition: .when(platforms: [.linux, .windows])),
+                .product(name: "BoundedInflate", package: "BoundedInflate", condition: .when(platforms: [.linux, .windows, .android])),
             ],
             path: "Sources/WidgetRenderCore"),
         .target(

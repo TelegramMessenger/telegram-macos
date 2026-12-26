@@ -42,7 +42,7 @@ private func webAppOrigin(url: URL) -> String? {
     WebAppBridgeSecurity.origin(url: url)
 }
 
-private func webAppOrigin(_ origin: PlatformWebOrigin?) -> String? {
+func webAppOrigin(_ origin: PlatformWebOrigin?) -> String? {
     WebAppBridgeSecurity.origin(scheme: origin?.scheme, host: origin?.host, port: origin?.port)
 }
 

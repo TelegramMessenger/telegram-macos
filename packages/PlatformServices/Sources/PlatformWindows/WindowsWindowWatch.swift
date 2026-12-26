@@ -24,33 +24,28 @@ public extension WindowsWindowWatchHost {
     }
 }
 
-public final class WindowsWindowWatch: DesktopWindowWatch<UInt32> {
-    struct Snapshot: Equatable {
-        let raw: DesktopWindowStateSnapshot<UInt32>
+extension DesktopWindowStateSnapshot where Scale == UInt32 {
+    var dpi: UInt32 { scale }
 
-        var state: PlatformWindowState { raw.state }
-        var dpi: UInt32 { raw.scale }
-
-        init(foreground: Bool, shown: Bool, minimized: Bool = false, occluded: Bool = false, dpi: UInt32 = 96) {
-            raw = DesktopWindowStateSnapshot(focused: foreground, shown: shown, minimized: minimized, occluded: occluded, scale: dpi)
-        }
+    init(foreground: Bool, shown: Bool, minimized: Bool = false, occluded: Bool = false, dpi: UInt32 = 96) {
+        self.init(focused: foreground, shown: shown, minimized: minimized, occluded: occluded, scale: dpi)
     }
+}
 
+public final class WindowsWindowWatch: DesktopWindowWatch<UInt32> {
     var controls: (setEnabled: (Bool) -> Bool, focus: () -> Void)?
 
-    init(_ initial: Snapshot) { super.init(initial: initial.raw) }
+    init(_ initial: Snapshot) { super.init(initial: initial) }
 
     public func setEnabled(_ enabled: Bool) -> Bool { controls?.setEnabled(enabled) ?? false }
     public func focus() { controls?.focus() }
-
-    func update(_ snapshot: Snapshot) { commit(snapshot.raw) }
 
     public override func willClose() { controls = nil }
 }
 
 #if os(Windows)
 extension WindowsWindowWatch {
-    private struct Registration {
+    fileprivate struct Registration {
         let window: HWND
         let owner: DWORD
         weak var watch: WindowsWindowWatch?
@@ -60,7 +55,7 @@ extension WindowsWindowWatch {
     private static var nextWatchID: UINT_PTR = 0
     private static var watches: [UINT_PTR: Registration] = [:]
 
-    private static var peers: [Registration] {
+    fileprivate static var peers: [Registration] {
         let owner = GetCurrentThreadId()
         return lock.withLock { watches.values.filter { $0.owner == owner } }
     }
@@ -133,7 +128,7 @@ extension WindowsWindowWatch {
     }
 }
 
-private extension WindowsWindowWatch.Snapshot {
+private extension DesktopWindowStateSnapshot where Scale == UInt32 {
     init(_ window: HWND, deactivated: Bool = false, checkCover: Bool = true) {
         let shown = IsWindowVisible(window)
         let minimized = IsIconic(window)

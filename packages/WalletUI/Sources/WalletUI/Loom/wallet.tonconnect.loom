@@ -74,14 +74,14 @@ component SigningCard(content) {
 Screen {
     if data.ready {
         if data.signing != nil {
-            SectionGap().frame(height: 10)
+            Spacer().frame(height: 10)
             SigningCard(content: data.signing)
             let footer = footerText(shown(), explanation(data.signing.kind))
             if footer != "" {
                 Footer(text: footer, bold: false)
             }
         } else {
-            SectionGap().frame(height: 4)
+            Spacer().frame(height: 4)
             VStack(spacing: 0, alignment: .center) {
                 if data.iconLoaded == false {
                     TonConnectAppInitial(data: data)
@@ -92,32 +92,32 @@ Screen {
                 Label(text: data.domain, role: .textBold, tone: .accent).textAlign(.center).padding(top: 5).fillWidth()
             }.padding(h: 36, top: 5, bottom: 10).fillWidth()
             if data.kind == "connection" {
-                SectionGap().frame(height: 9)
+                Spacer().frame(height: 9)
                 let permissions = [l10n("Wallet.Controller.PermissionViewWallet")] + map(filter(data.permissions, p => p.kind == "proof"), p => l10n("Wallet.Controller.PermissionProof", p.domain))
                 Label(text: join(permissions, "\n\n"), role: .text).textAlign(.center).lineBreak(.balance).padding(h: 44).fillWidth().id("permission")
-                SectionGap().frame(height: 18)
+                Spacer().frame(height: 18)
                 let size = connectWalletCard(viewportWidth)
                 HStack {
                     Media("wallet.card", state: ["size": [size.width, size.height]]).frame(width: size.width, height: size.height).zIndex(10).id("card")
-                }.padding(h: pageInset)
-                SectionGap().frame(height: 20)
+                }.padding(h: 20)
+                Spacer().frame(height: 20)
                 Label(text: l10n("Wallet.Controller.NoFundsWithoutPermission", data.applicationName), role: .note, tone: .secondary).textAlign(.center).lineBreak(.balance).padding(h: 44).fillWidth().id("notice")
             } else {
-                SectionGap().frame(height: 15)
+                Spacer().frame(height: 15)
                 let size = connectTransferLayout(viewportWidth)
                 HStack {
                     Media("wallet.card", state: ["size": [size.width, size.height]]).frame(width: size.width, height: size.height).zIndex(10)
                         .accessibility(role: "none").id("transferCard")
-                }.fillWidth().pixelCenter().padding(h: pageInset)
+                }.fillWidth().pixelCenter().padding(h: 20)
                     .accessibility(transfer.spoken, role: "staticText", value: transfer.details == "" ? nil : transfer.details)
                     .accessibilityAction(l10n("VoiceOver.Common.Info")) { app.walletTransferDetails() }
                 let fee = feeText(shown())
                 if fee != "" {
-                    SectionGap().frame(height: 18)
+                    Spacer().frame(height: 18)
                     Label(text: fee, role: .note, tone: .secondary).textAlign(.center).lineBreak(.balance).padding(h: 44).fillWidth().id("fee")
                 }
             }
         }
-        SectionGap().frame(height: 16)
+        Spacer().frame(height: 16)
     }
 }

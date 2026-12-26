@@ -179,11 +179,11 @@ FillScreen(bottom: facts.onlyFeatures || (admin() && status.next != nil) ? 20 : 
         VStack(spacing: 0) {
             if !samePeer() {
                 BoostPeerChip(avatar: avatar(), peerTitle: facts.peer.title)
-                SectionGap().frame(height: 20)
+                Spacer().frame(height: 20)
             }
             BoostMeter(width: 340, fraction: progress())
             Label(text: description(), role: .text).markdown("medium").textAlign(.center).padding(top: 10).fillWidth()
-        }.pixelCenter("round").padding(h: pageInset, top: 10).fillWidth()
+        }.pixelCenter("round").padding(h: infoInset, top: 10).fillWidth()
         if admin() && status.next != nil {
             SectionGap()
             Card(trailing: 0) {
@@ -194,7 +194,7 @@ FillScreen(bottom: facts.onlyFeatures || (admin() && status.next != nil) ? 20 : 
                         .onTap { ui.copy(boostLink(), l10n("Share.Link.Copied")) }
                 }.pixelCenter("round")
             }
-            SectionGap().frame(height: 10)
+            Spacer().frame(height: 10)
             Label(text: l10n("Boost.GetBoosts"), role: .text).accessibility(role: "").markdown("medium").textAlign(.center)
                 .padding(h: 27, top: 6, bottom: 5).fillWidth().id("giveaway").onLink { navigate.giveaway(peerId(), nil, group()) }
         } else {
@@ -210,7 +210,7 @@ FillScreen(bottom: facts.onlyFeatures || (admin() && status.next != nil) ? 20 : 
                         Picture(name: "icon.boostPerk." + entry.kind)
                         Label(text: entry.title, role: .textMedium).lineLimit(1)
                         Spacer()
-                    }.pixelCenter("round").padding(h: pageInset).frame(height: 40).fillWidth().id("perk-\(level)-\(entry.kind)")
+                    }.pixelCenter("round").padding(h: infoInset).frame(height: 40).fillWidth().id("perk-\(level)-\(entry.kind)")
                 }
             }.fillWidth()
         }

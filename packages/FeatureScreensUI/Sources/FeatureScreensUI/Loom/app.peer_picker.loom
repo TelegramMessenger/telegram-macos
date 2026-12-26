@@ -12,6 +12,7 @@ meta closeButton = true
 meta headerActive = true
 meta width = 360
 meta height = 380
+meta heightState = "viewportHeight"
 meta minHeight = 400
 meta windowHeightInset = 120
 meta modalBackground = "card"
@@ -23,18 +24,22 @@ meta structuralAnimation = 0
 import ui
 import peers
 import usernames from "telegram:usernames"
+import "./feature.shared.loom"
 import "./select.peers.row.loom"
 import "./select.peers.call.loom"
 
 state purpose = ""
+state bot = nil
 state titleKey = ""
 state tokens = [:]
-state initData = ["ready": false, "selected": [], "limit": 1, "okTitle": "", "preventsConcurrent": false, "isNewGroup": false, "maxGroupMembers": 0, "maxSupergroupMembers": 0]
+state initData = ["ready": false, "selected": [], "limit": 1]
 state initialPeerIds = []
 state initialPeers = nil from peers.list(initialPeerIds)
 state list = ["ready": false, "revision": 0, "items": []]
 state subtitle = ""
 state query = ""
+state viewportHeight = 400
+state highlighted = ""
 state selected = []
 state selectedMap = [:]
 state initialized = false
@@ -49,15 +54,29 @@ func tokenItems() = pickerTokens(selected)
 func purposeTitle(p) = p == "groupCall.conference" ? "VoiceChat.Invite.Conference.Title"
     : p == "groupCall.channel" ? "VoiceChat.Invite.Channels.Title"
     : p == "groupCall.add" ? "VoiceChat.Invite.Title"
-    : p == "newCall" ? "Call.GroupCall" : ""
-func purposeButton(p) = p == "groupCall.conference" || p == "groupCall.channel" ? "VoiceChat.Invite.Invite" : p == "newCall" ? "RecentCalls.NewCall.OK" : ""
+    : p == "newCall" ? "Call.GroupCall"
+    : p == "gift.premium" ? "Premium.Gift.Title"
+    : p == "gift.stars" ? "Stars.Gift.Title"
+    : p == "gift.any" ? "Gifting.Title"
+    : p == "bot.invite" ? "Bot.InvitePicker.Title"
+    : p == "request.group" ? "ChoosePeer.Title.Group"
+    : p == "request.channel" ? "ChoosePeer.Title.Channel"
+    : p == "request.bot" ? (isSingle() ? "ChoosePeer.Title.Bot" : "ChoosePeer.Title.Bot.Multiple")
+    : p == "request.user" ? (isSingle() ? "ChoosePeer.Title.User" : "ChoosePeer.Title.User.Multiple") : ""
+func purposeButton(p) = p == "groupCall.conference" || p == "groupCall.channel" ? "VoiceChat.Invite.Invite" : p == "newCall" ? "RecentCalls.NewCall.OK" : invitesToBot() ? "Bot.InvitePicker.Invite" : "Modal.OK"
 func purposeTokens(p) = startsWith(p, "groupCall.")
     ? ["surface": "background", "highlight": "background@0.25", "text": "white", "accentText": "white", "accentSelect": "accent*0.85"]
     : [:]
-func okTitle() = purposeButton(purpose) != "" ? l10n(purposeButton(purpose)) : (initData.behaviorTitle ?? initData.okTitle)
+func invitesToBot() = purpose == "bot.invite"
+func inviteRefusal(code) = code == "invalidUsers" ? l10n("Bot.InvitePicker.ChooseDifferentPeople")
+    : code == "tooManyUsers" ? l10nPlural("Bot.InvitePicker.TooManyUsers", initData.limit)
+    : code == "notOwner" ? l10n("Bot.InvitePicker.OnlyOwner")
+    : code == "alreadyStarted" ? l10n("Bot.InvitePicker.AlreadyStarted")
+    : code == "privacyRestricted" ? l10n("Bot.InvitePicker.PrivacyRestricted")
+    : code == "rateLimited" ? l10n("Bot.InvitePicker.RateLimited") : l10n("Bot.InvitePicker.SendFailed")
 func buttonFor() = [
-    "title": confirming ? l10n("SelectPeersController.Inviting") : okTitle(),
-    "enabled": !confirming && interacted && (!initData.preventsConcurrent || count(selected) > 0)
+    "title": confirming ? l10n("SelectPeersController.Inviting") : l10n(purposeButton(purpose)),
+    "enabled": !confirming && interacted && (!invitesToBot() || count(selected) > 0)
 ]
 
 on request(args) { try { await ui.request(args) } catch _ {} }
@@ -81,6 +100,7 @@ on appear() {
 on change(name) {
     if name == "purpose" {
         titleKey = purposeTitle(purpose)
+        if invitesToBot() { subtitle = l10nPlural("Bot.InvitePicker.RecipientLimit", initData.limit, bot.title) }
         tokens = purposeTokens(purpose)
         button = buttonFor()
     }
@@ -104,11 +124,13 @@ on change(name) {
 }
 
 on searchChanged(text) {
+    highlighted = ""
     query = text
     emit("request", ["search", usernames.searched(text)])
 }
 
 on togglePeer(peerId) {
+    highlighted = ""
     if !initData.ready {
     } else if isSingle() {
         let item = find(list.items, x => x.kind == "peer" && x.peerId == peerId)
@@ -116,7 +138,7 @@ on togglePeer(peerId) {
     } else {
         let change = togglePeerResult(list.items, selected, selectedMap, peerId, initData.limit)
         if change.status == "limit" {
-            emit("request", ["limitReached"])
+            if startsWith(purpose, "request.") { ui.info(l10n("SelectPeers.LimitReached", initData.limit)) } else { ui.beep() }
         } else if change.status != "noop" {
             selectedMap[change.peerId] = change.status == "added"
             selected = change.selected
@@ -146,14 +168,23 @@ on tapActionButton(entryId, closes) {
 }
 
 on submit(ids) {
-    if initData.preventsConcurrent && (confirming || count(ids) == 0) {
-    } else {
-        if initData.preventsConcurrent {
+    if !confirming && (count(ids) > 0 || !invitesToBot()) {
+        if invitesToBot() {
             confirming = true
             button = buttonFor()
         }
         try { await peers.cache(ids) } catch _ {}
-        emit("request", ["confirm", "confirmDone", ids])
+        emit("request", invitesToBot() ? ["inviteToBot", "invited", bot.id, ids] : ["confirm", "confirmDone", ids])
+    }
+}
+
+on invited(refusal, ids) {
+    ui.toast(refusal == "" ? l10n("Bot.InvitePicker.InvitationSent") : inviteRefusal(refusal))
+    if refusal == "" {
+        ui.done(ids)
+    } else {
+        confirming = false
+        button = buttonFor()
     }
 }
 
@@ -161,21 +192,33 @@ on primary() {
     if !isSingle() { emit("submit", selectedIds()) }
 }
 
-on key(name) {
-    if name == "return" {
-        if !isSingle() && count(selected) > 0 { emit("submit", selectedIds()) }
-    } else {
+on key(name, modifiers, repeated) {
+    let step = pickerStep(name, query != "", viewportHeight, pickerRowHeight)
+    if count(modifiers ?? []) > 0 || (name != "return" && step == 0) {
         ui.pass()
+        return
+    }
+    if !initialized || confirming || (name == "return" && repeated) { return }
+    if name == "return" && highlighted == "" && query == "" {
+        if button.enabled { emit("primary") }
+        return
+    }
+    if !list.ready || (list.facts.request ?? list.query ?? "") != usernames.searched(query) { return }
+    let ids = unique(map(filter(list.items, item => item.kind == "peer" && item.enabled), "peerId"))
+    let i = indexOf(ids, highlighted)
+    if count(ids) == 0 { return }
+    if name == "return" {
+        if i >= 0 { emit("togglePeer", highlighted) }
+        else if highlighted == "" { emit("togglePeer", ids[0]) }
+    } else {
+        let start = name == "home" || name == "end" ? -1 : i
+        highlighted = ids[pickerIndex(start, step, count(ids))]
+        ui.revealMinimal(highlighted, step > 0 ? "top" : "bottom")
     }
 }
 
 on confirmDone(accepted, ids) {
-    if accepted {
-        ui.done(ids)
-    } else if initData.preventsConcurrent {
-        confirming = false
-        button = buttonFor()
-    }
+    if accepted { ui.done(ids) }
 }
 
 PickerSurface(fill: "card") { ScrollView {
@@ -185,7 +228,7 @@ PickerSurface(fill: "card") { ScrollView {
                 .fillWidth()
         }
         if list.ready && (count(initialPeerIds) == 0 || initialized) {
-            PickerEntryList(items: list.items, selectedMap: selectedMap, single: isSingle(), query: list.facts.request ?? list.query)
+            PickerEntryList(items: list.items, clock: list, selectedMap: selectedMap, single: isSingle(), query: list.facts.request ?? list.query, highlighted: highlighted)
         }
     }.justify(.start).frame(minHeight: 400).fillWidth()
 }.fillHeight() }.fillHeight()

@@ -352,13 +352,7 @@ final class HLSPlaybackControllerControlTests: XCTestCase {
     // A manual switch while a part is being probed flushes that part once it lands.
     func testManualSwitchDuringAppendFlushesAfterItLands() {
         let h = ControllerHarness()
-        h.environment.appendDelay = 0.5
-        h.start(cache: (level: 2, seconds: 20.0))
-        XCTAssertEqual(h.environment.appends.count, 1)
-        h.controller.setManualLevel(3)
-        h.environment.advance(by: 0.6)
-        
-        XCTAssertTrue(h.environment.removedKeys.contains(HLSSegmentKey(level: 2, index: 0)))
+        h.switchLevelDuringAppend()
         XCTAssertFalse(h.buffered.contains(where: { $0.key.level == 2 }))
         XCTAssertEqual(h.segmentLoads.last?.level, 3)
         XCTAssertEqual(h.segmentLoads.last?.range.lowerBound, 0)

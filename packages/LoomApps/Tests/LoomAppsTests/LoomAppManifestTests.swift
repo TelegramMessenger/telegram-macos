@@ -53,7 +53,12 @@ final class LoomAppManifestTests: XCTestCase {
             "not json",
         ]
         for text in bad {
-            XCTAssertThrowsError(try LoomAppManifest(json: Data(text.utf8)), text)
+            XCTAssertThrowsError(try LoomAppManifest(json: Data(text.utf8)), text) {
+                XCTAssertEqual($0 as? LoomAppManifest.Failure, .invalidManifest)
+            }
+        }
+        XCTAssertThrowsError(try LoomAppManifest(json: Data(#"{"id": "chats-glance", "title": "T", "height": false}"#.utf8))) {
+            XCTAssertEqual($0 as? LoomAppManifest.Failure, .invalidManifest)
         }
         XCTAssertThrowsError(try LoomAppManifest(json: Data(repeating: 32, count: LoomAppManifest.maximumManifestBytes + 1)))
     }

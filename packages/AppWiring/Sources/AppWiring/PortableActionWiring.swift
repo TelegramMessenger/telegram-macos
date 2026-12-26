@@ -61,21 +61,16 @@ public extension AppHooks {
 
 private func presentBrowserInvoice(context: any AccountContextProtocol, invoice: TelegramMediaInvoice, slug: String, window: PlatformWindow, analyticsContext: AnalyticsContext, completion: @escaping (String) -> Void) {
     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
-    let lifetime = origin.beginPresentation()
-    let deliverResult: (String) -> Void = { status in
-        let delivery = origin.beginPresentation()
-        defer { delivery.end() }
-        completion(status)
+    let deliverResult: (String) -> Void = { status in origin.withPresentation { completion(status) } }
+    origin.withPresentation {
+        let purchase: ModalPresentable? = invoice.currency == XTR
+            ? LoomScreens.modal("stars.purchase", context: context, native: ["invoice": invoice, "source": BotPaymentInvoiceSource.slug(slug), "type": invoice.subscriptionPeriod != nil ? StarPurchaseType.botSubscription(invoice) : StarPurchaseType.bot, "analyticsContext": origin, "completion": { (status: StarPurchaseCompletionStatus) in deliverResult(status.rawValue) }])
+            : LoomScreens.modal("payments.checkout", context: context, state: ["slug": .string(slug)], native: ["invoice": invoice, "analyticsContext": origin], onResult: { deliverResult($0.text) })
+        guard let controller = purchase else {
+            deliverResult(StarPurchaseCompletionStatus.failed.rawValue)
+            return
+        }
+        controller.adoptAnalyticsPresentation(origin)
+        LoomScreens.present(controller, for: window)
     }
-    let purchase: ModalPresentable? = invoice.currency == XTR
-        ? LoomScreens.modal("stars.purchase", context: context, native: ["invoice": invoice, "source": BotPaymentInvoiceSource.slug(slug), "type": invoice.subscriptionPeriod != nil ? StarPurchaseType.botSubscription(invoice) : StarPurchaseType.bot, "analyticsContext": origin, "completion": { (status: StarPurchaseCompletionStatus) in deliverResult(status.rawValue) }])
-        : LoomScreens.modal("payments.checkout", context: context, state: ["slug": .string(slug)], native: ["invoice": invoice, "analyticsContext": origin], onResult: { deliverResult($0.text) })
-    guard let controller = purchase else {
-        deliverResult(StarPurchaseCompletionStatus.failed.rawValue)
-        lifetime.end()
-        return
-    }
-    let onDeinit = controller.onDeinit
-    controller.onDeinit = { onDeinit?(); lifetime.end() }
-    LoomScreens.present(controller, for: window)
 }

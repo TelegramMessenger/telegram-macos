@@ -279,7 +279,7 @@ FillFormPage(sections: [
     slot section(s) {
         let level = boostLevel()
         if level != nil && customCount() > level {
-            Label(text: l10n("ChannelReactions.LevelRequired", customCount()), role: .caption, tone: .destructive).padding(leading: headerInset, top: 4, bottom: 7, trailing: pageInset)
+            Label(text: l10n("ChannelReactions.LevelRequired", customCount()), role: .caption, tone: .destructive).padding(leading: headerInset, top: 4, bottom: 7, trailing: infoInset)
         }
         Card {
             ReactionInputRow(text: $text, id: "emojies", entities: entities, placeholder: l10n("ChannelReactions.Placeholder"), level: level, builtin: builtinIds + [paidId])

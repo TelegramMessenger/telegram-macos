@@ -185,6 +185,6 @@ func channelInfoEntries<Context: AccountContextProtocol>(
         "tonAllowed": .bool(canSeeTon), "starsAllowed": .bool(canSeeStars), "hasRevenue": .bool(stars != nil || ton != nil),
         "loaded": .bool(mediaTabsData.loaded && arguments.mediaController() != nil), "collections": .int(mediaTabsData.collections.count)
     ], environment: LoomStrings.shared)
-    return ManagedInfoEntry.rows(plan, view: view, peer: channel, arguments: arguments, media: mediaTabsData, availableReactions: availableReactions, stories: stories,
+    return managedInfoEntries(plan, view: view, peer: channel, arguments: arguments, media: mediaTabsData, availableReactions: availableReactions, stories: stories,
                                  ton: ton?.fullyFormatted, stars: stars?.fullyFormatted, mutedByDefault: mutedByDefault)
 }

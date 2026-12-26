@@ -65,7 +65,7 @@ private extension ModelPreviewRemoteError {
 }
 
 public enum ModelPreviewLoaders {
-    #if os(Linux) || os(Windows)
+    #if os(Linux) || os(Android) || os(Windows)
     public static let system: ModelPreviewLoader = ModelPreviewHelperLoader(client: .shared)
     #else
     public static let system: ModelPreviewLoader = ModelPreviewRemote.shared

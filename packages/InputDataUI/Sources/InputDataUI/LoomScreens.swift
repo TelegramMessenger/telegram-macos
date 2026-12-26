@@ -102,8 +102,8 @@ public enum LoomScreens {
         }
     }
 
-    public static func makePage(_ source: LoomScreenSource, environment: LoomUIEnvironment, account: AnyObject?, libraries: LoomLibraries? = nil, images: LoomImageSource? = nil, sounds: LoomAudioAssetSource? = nil, onClose: (() -> Void)? = nil) -> LoomScreenController? {
-        guard let page = try? LoomScreenController(source, environment: environment) else { return nil }
+    public static func makePage(_ source: LoomScreenSource, environment: LoomUIEnvironment, account: AnyObject?, state: [String: Value] = [:], libraries: LoomLibraries? = nil, images: LoomImageSource? = nil, sounds: LoomAudioAssetSource? = nil, onClose: (() -> Void)? = nil) -> LoomScreenController? {
+        guard let page = try? LoomScreenController(source, environment: environment, state: state) else { return nil }
         page.account = account
         page.media = (account as? LoomUIContextProviding)?.loomMedia
         if let libraries { page.libraries = libraries }
@@ -119,15 +119,16 @@ public enum LoomScreens {
         if found.downloaded, LoomDownloadedScreens.refusal(id, source: found.0, libraries: {
             root.libraries.map { root.environment.context.libraries.merged(with: $0) } ?? root.environment.context.libraries
         }) != nil { return nil }
-        guard let page = try? LoomScreenController(found.0, environment: root.environment, state: state) else { return nil }
-        page.account = root.account
-        page.media = root.media
-        if let mediaMeasure = root.mediaMeasure { page.mediaMeasure = mediaMeasure }
-        if let layers = root.layers { page.layers = layers }
-        if let images = root.images { page.images = images }
-        if let sounds = root.sounds { page.sounds = sounds }
-        if let libraries = root.libraries { page.libraries = libraries }
-        page.analyticsScreen = AnalyticsScreen(rawValue: page.meta["analytics"]?.asString ?? id)
+        guard let page = makePage(found.0, environment: root.environment, account: root.account, state: state, sounds: root.sounds) else { return nil }
+        var opening = LoomScreenConfiguration(libraries: root.libraries, media: root.media, mediaMeasure: root.mediaMeasure, layers: root.layers, images: root.images)
+        let host = (page.meta["host"]?.asString.flatMap(NSClassFromString) as? LoomBoundLibrary.Type)?.init(LoomScreenArguments(environment: root.environment, account: root.account, state: state))
+        host?.bind(&opening)
+        page.media = opening.media
+        if let mediaMeasure = opening.mediaMeasure { page.mediaMeasure = mediaMeasure }
+        if let layers = opening.layers { page.layers = layers }
+        if let images = opening.images { page.images = images }
+        if let libraries = opening.libraries { page.libraries = libraries }
+        if let host { (page.hosts, page.onClose) = ([host], host.close); host.attach(page) }
         return page
     }
 

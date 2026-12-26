@@ -160,9 +160,8 @@ public final class LoomDeveloperResolverScreens: LoomDeveloperScreenHost {
         let data = Data(text.utf8)
         let signature = resolver.signer?.signature(fileName: name, data: data)
         if signature == nil && resolver.requireSignatures { throw LoomOverrideError("no signing key") }
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appendingPathComponent(name)
-        try data.write(to: url, options: .atomic)
+        try DraftStore.writeAtomically(data, to: url)
         let signatureURL = LoomScreenResolver.signatureURL(url)
         if let signature {
             try LoomOverrideSigner.encode(signature).write(to: signatureURL, options: .atomic)
@@ -212,8 +211,7 @@ public final class LoomDeveloperScreenRunner: LoomDeveloperKindRunner {
         let id = LoomDeveloperKind.id(key)
         guard let url = draftURL(id) else { throw StudioError("\(id) is not a bundled screen") }
         if let text {
-            try FileManager.default.createDirectory(at: drafts, withIntermediateDirectories: true)
-            try Data(text.utf8).write(to: url, options: .atomic)
+            try DraftStore.writeAtomically(Data(text.utf8), to: url)
         } else if FileManager.default.fileExists(atPath: url.path) {
             try FileManager.default.removeItem(at: url)
         }
@@ -230,8 +228,7 @@ public final class LoomDeveloperScreenRunner: LoomDeveloperKindRunner {
         if let refusal = host.screen(id)?.refusal { throw StudioError.denied(refusal) }
         let data = Data(text.utf8)
         guard data.count <= LoomRuntimeLimits.sourceBytes else { throw StudioError.budget("\(id).loom is over \(LoomRuntimeLimits.sourceBytes / 1024) KB") }
-        try FileManager.default.createDirectory(at: drafts, withIntermediateDirectories: true)
-        try data.write(to: url, options: .atomic)
+        try DraftStore.writeAtomically(data, to: url)
         if byAssistant {
             journal.append("The assistant changed \(id); the change is not applied yet")
         }
@@ -263,10 +260,8 @@ public final class LoomDeveloperScreenRunner: LoomDeveloperKindRunner {
     private static let historyLimit = 20
 
     private func remember(_ id: String, source: String) {
-        let folder = historyFolder(id)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let stamp = String(format: "%013.0f", Date().timeIntervalSince1970 * 1000)
-        try? Data(source.utf8).write(to: folder.appendingPathComponent(stamp + ".loom"), options: .atomic)
+        try? DraftStore.writeAtomically(Data(source.utf8), to: historyFolder(id).appendingPathComponent(stamp + ".loom"))
         for old in history(LoomDeveloperKind.screen.key(id)).dropFirst(Self.historyLimit) {
             try? FileManager.default.removeItem(at: old)
         }

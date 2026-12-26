@@ -45,7 +45,7 @@ Screen {
         HStack(spacing: 0) {
             SearchInput(text: $query, placeholder: l10n("Plugins.SearchPlaceholder")).id("query").fillWidth()
                 .onChange { emit("search", newValue) }.onTap { emit("search", query) }
-        }.padding(h: pageInset, top: 4, bottom: 4).fillWidth()
+        }.padding(h: infoInset, top: 4, bottom: 4).fillWidth()
     }
     if offline {
         InlineState(title: l10n("Plugins.CatalogSoon"), text: l10n("Plugins.SignedFileHelp"))
@@ -56,11 +56,13 @@ Screen {
     } else {
         SectionGap()
         Card(trailing: 0) {
-            for entry, i in results key entry.id {
-                if i > 0 { RowSeparator(inset: 46) }
-                ResultRow(entry: entry)
+            List(spacing: 0) {
+                for entry, i in results key entry.id {
+                    if i > 0 { RowSeparator(inset: 46) }
+                    ResultRow(entry: entry)
+                }
             }
         }.id("results")
-        SectionGap()
+        Spacer().frame(height: sectionGap)
     }
 }

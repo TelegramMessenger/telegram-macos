@@ -269,8 +269,11 @@ on change(name) {
     if name == "staking" && stakingAll && !stakingBusy && stakingMaximum(staking) > 0 && stakingMaximum(staking) != data.amount {
         stakeAll(stakingMaximum(staking))
     }
-    if name == "locale" && data.ready { appliedRevision = -1 }
     if name == "data" || (name == "locale" && data.ready) { syncForm() }
+    if name == "locale" && data.ready {
+        amountText = amountMarked(amountText, locale.decimalSeparator)
+        amountRestart()
+    }
     if name == "recipientSince" {
         syncRecipientPlan()
     }
@@ -1006,7 +1009,7 @@ component RatePill(d, pill, plan, clock, frame, prevText, seconds, reduce, times
 ZStack(alignment: .bottom) {
     ScrollPage(role: "card") {
         VStack(spacing: 0, alignment: .leading) {
-            SectionGap().frame(height: 14)
+            Spacer().frame(height: 14)
             if isStaking() {
                 let banner = stakingBanner(currentStaking())
                 HStack(spacing: 0) {
@@ -1028,7 +1031,7 @@ ZStack(alignment: .bottom) {
                 let insufficient = insufficientFunds(data)
                 let balanceVisible = showsBalance(data)
                 let fee = feeKind(data)
-                SectionGap().frame(height: 36)
+                Spacer().frame(height: 36)
                 AmountField(d: amountForm(), text: amountText, selection: amountSel, focused: amountFocused, layout: amountLayout(amountText, locale.decimalSeparator, locale.groupingSeparator, metrics),
                     revision: amountRevision, refusals: amountRefusals, clamps: amountClamps, pulses: amountPulses, intro: amountIntroDone ? -1 : amountIntro, locked: stakingBusy, reduce: reduce,
                     plan: amountPlan, clock: amountMoving ? amountClock : 1000000000, frame: amountMoving ? amountFrame : 1 / 120, introClock: amountIntroClock, pulseFrom: amountPulseFrom, symbol: amountSymbol, switching: amountSymbolActive, waiting: opening == "waiting" && !reduce, diamond: diamondOpening, stillDiamond: platform?.arch == "x86_64")
@@ -1059,13 +1062,13 @@ ZStack(alignment: .bottom) {
                     Label(text: l10n(isUnstaking() ? "Wallet.Staking.StakedBalance" : "Wallet.SendController.Balance", total == nil ? "–" : stakingGrams(total)), role: .primary, tone: .secondary).textAlign(.center).fillWidth().id("stakingBalance")
                 } else {
                     if comment == "" || insufficient {
-                        SectionGap().frame(height: 10)
+                        Spacer().frame(height: 10)
                         FundsStatusRow(isInsufficient: insufficient, showsDeposit: insufficient && balanceVisible, height: 22, id: "insufficient", buttonId: "insufficientDeposit")
                     }
                     if comment != "" {
-                        SectionGap().frame(height: insufficient ? 8 : 15)
+                        Spacer().frame(height: insufficient ? 8 : 15)
                         CommentBubbleRow(comment: comment)
-                        SectionGap().frame(height: 12)
+                        Spacer().frame(height: 12)
                     }
                     if balanceVisible {
                         HStack(spacing: 0) {
@@ -1077,7 +1080,7 @@ ZStack(alignment: .bottom) {
                     FeesRow(kind: fee, text: fee == "value" ? grams(gramAmount(data.feeEstimate.fee, locale.decimalSeparator, locale.groupingSeparator, 5)) : "")
                 }
             }
-            SectionGap().frame(height: 18)
+            Spacer().frame(height: 18)
             if drawsFooter {
                 Spacer().frame(height: 60)
             }

@@ -333,7 +333,7 @@ public class ShareMessageObject: ShareObject, ShareDeliveryProviding {
     }
 }
 
-public final class ShareImageObject: ShareObject, ShareObjectPrefill, ShareDeliveryProviding {
+public final class ShareImageObject: ShareObject, ShareDeliveryProviding {
     private let image: Data?
     private let link: String?
     public let initialComment: String

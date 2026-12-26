@@ -1,0 +1,11 @@
+test "a comment to a rejected post counts as unsaved until it is sent" {
+    expect(!hasDraft())
+    type("comment", "The price is too high")
+    expect(hasDraft())
+    set(comment: "")
+    expect(!hasDraft())
+    type("comment", "The price is too high")
+    handle("primary")
+    expectCall("ui.done", args: ["The price is too high"], count: 1)
+    expect(!hasDraft())
+}

@@ -110,7 +110,7 @@ on primary() {
 ScrollPage {
     VStack(spacing: 0, alignment: .leading) {
         let limits = priceLimits()
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         Card(trailing: 0) {
             HStack(spacing: 0) {
                 ZStack {
@@ -120,6 +120,6 @@ ScrollPage {
             }.pixelCenter("round").padding(leading: 14, top: 11, bottom: 11, trailing: 14).fillWidth()
         }
         Footer(text: l10n("FragmentGift.Price.AllowedPrice", priceLabel(limits.min), priceLabel(limits.max)), bold: false).id("range")
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
     }
 }

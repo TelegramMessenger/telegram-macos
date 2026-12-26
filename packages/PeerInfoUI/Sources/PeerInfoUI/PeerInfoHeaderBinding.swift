@@ -122,11 +122,6 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
 
     static func colorful(_ peer: Peer?) -> Bool { PeerInfoStructure.record("palette", PeerInfoHeaderInk.facts(peer, nameColors: nil, dark: theme.colors.isDark))["colorful"]?.isTruthy == true }
     static func usesContactEditor(for view: PeerView) -> Bool { PeerInfoStructure.resolve("contactEditor", .record(["contact": .bool(view.peerIsContact), "mainUserBot": (peerViewMainPeer(view) as? TelegramUser).map { .bool($0.isBot) } ?? .null])).isTruthy }
-    static func contactEditTheme(for peer: Peer?, context: Context, presentation: TelegramPresentationTheme = theme) -> PeerInfoRowTheme {
-        var facts = PeerInfoHeaderInk.facts(peer, nameColors: context.peerNameColors, dark: presentation.colors.isDark); facts["cover"] = true
-        let edge = PeerInfoStructure.resolve("edge", .record(facts))
-        return PeerInfoCardAppearance.contactEditTheme(edge: edge == .null ? nil : PeerInfoHeaderInk.color(edge), presentation: presentation)
-    }
 
     var layout: LoomRecord {
         let outer = inset, expanded = isAvatarExpanded

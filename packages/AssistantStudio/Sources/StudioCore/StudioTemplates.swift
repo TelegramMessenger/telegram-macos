@@ -30,9 +30,9 @@ package struct StudioTemplate {
         "## \(kind)\n\n\(summary)\n\n```loom\n\(document("Example").trimmingCharacters(in: .whitespacesAndNewlines))\n```"
     }
 
-    package func files(id: String, name: String, title: String) -> [String: String] {
+    package func files(id: String, name: String, title: String, author: String = StudioTemplates.author) -> [String: String] {
         let manifest: [String: Any] = [
-            "format": 1, "id": id, "name": name, "version": "1.0.0", "author": StudioTemplates.author,
+            "format": 1, "id": id, "name": name, "version": "1.0.0", "author": author,
             "minimumEngineVersion": "1.0.0", "documents": ["main": "documents/main.loom"],
             "permissions": permissions.map { ["id": $0.0, "required": !["notifications", "drafts.write"].contains($0.0), "reason": $0.1] },
             "extensions": entries.map { entry in

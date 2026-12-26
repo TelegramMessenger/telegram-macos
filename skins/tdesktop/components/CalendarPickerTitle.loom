@@ -1,6 +1,6 @@
 component CalendarPickerTitle(title) {
     HStack(spacing: 6, alignment: .center) {
         Svg("""<svg viewBox="0 0 6 6" width="6" height="6"><path fill="currentColor" d="M0 0L6 3L0 6Z"/></svg>""").color("#999999|#737E87").frame(width: 6, height: 6).flipsForRightToLeft()
-        Text(title).font(size: 18, weight: "bold").color(.text).lineLimit(1)
-    }.frame(height: 53).hoverColor("#00000000").ripple("#00000000").pressScale(1).pressOpacity(1).accessibility(title, role: "button")
+        Text(title).font(size: 16, weight: "semibold").color(.text).lineLimit(1)
+    }.frame(height: 48).hoverColor("#00000000").ripple("#00000000").pressScale(1).pressOpacity(1).accessibility(title, role: "button")
 }

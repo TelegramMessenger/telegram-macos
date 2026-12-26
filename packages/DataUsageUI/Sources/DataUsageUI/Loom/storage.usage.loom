@@ -24,7 +24,7 @@ state width = 0
 state menuCategory = ""
 state unselected = []
 state otherRevealed = false
-state bar = ["title": "Navigation.Edit", "enabled": true]
+state bar = ["hidden": true]
 state pending = ["size": 0, "ids": [], "all": false]
 state tab = ""
 state tabStep = 1
@@ -54,7 +54,7 @@ func pieItems(keys, sizes, used, rows) = map(optimized(sizes + [used != 0 ? 0 : 
 func pieText(used) = data.peer != "" ? "" : used != 0 ? sizeText(used) : l10n("StorageUsage.SelectedMedia.Empty")
 
 func usage() = data.peer != "" ? (data.allTotal > 0 ? data.total / data.allTotal * 100 : nil) : (data.device > 0 && data.total >= 0 ? min(1, data.total / data.device) * 100 : nil)
-func usageText(u) = u == nil ? "" : u < 0.01 ? (data.title != "" ? l10n("StorageUsage.TelegramUsage.Empty.Peer", "1%") : l10n("StorageUsage.Controller.UsageLessThan", "0.01%")) : (data.title != "" ? l10n("StorageUsage.TelegramUsage.Text.Peer", format.percent(u / 100, 2)) : l10n("StorageUsage.Controller.UsageText", format.percent(u / 100, 2)))
+func usageText(u) = u == nil ? "" : u < 0.01 ? (data.title != "" ? l10n("StorageUsage.TelegramUsage.Empty.Peer", "1%") : l10n("StorageUsage.Controller.UsageLessThan", "0.01%")) : (data.title != "" ? l10n("StorageUsage.TelegramUsage.Text.Peer", data.title, format.percent(u / 100, 2)) : l10n("StorageUsage.Controller.UsageText", format.percent(u / 100, 2)))
 func usageProgress(u) = u == nil ? 0 : min(1, max(0.03, u / 100))
 
 func selectedBytes() = sum(filter(data.categories, c => !contains(unselected, c.id)), "bytes")
@@ -72,29 +72,27 @@ func flipped(u, k) = contains(u, k) ? filter(u, x => x != k) : u + [k]
 func withGroup(u, o) = u + filter(o, x => !contains(u, x))
 func sameSet(a, b) = count(a) == count(b) && all(a, x => contains(b, x))
 func everyId(o) = map(data.categories, "id") + (count(o) > 0 ? ["other"] : [])
-func canEdit() = data.peer != "" ? data.hasMessages : data.hasMessages && data.hasPeers
 func panelText(b) = b > 0 ? l10n("StorageUsage.Selected.ClearPart", sizeText(b)) : b == 0 ? l10n("StorageUsage.Selected.ClearDisabled") : ""
 func clearedText(b) = l10n("StorageUsage.ClearedText", sizeText(b))
 
 func tabTitle(id) = id == "media" ? l10n("StorageUsage.Segment.Media") : id == "files" ? l10n("StorageUsage.Segment.Files") : id == "music" ? l10n("StorageUsage.Segment.Music") : id == "voice" ? l10n("StorageUsage.Segment.Voice") : l10n("StorageUsage.Segment.Chats")
+func hasTabs() = count(data.tabs ?? []) > 0
 func shownTab(tabs) = contains(tabs, tab) ? tab : count(tabs) > 0 ? tabs[0] : ""
 func pageMotion(step) = step > 0 ? "slideRight/0.35/spring|slideLeft/0.35/spring" : "slideLeft/0.35/spring|slideRight/0.35/spring"
 
 on change(name) {
     if name == "data" {
-        bar = ["title": data.editing ? "Navigation.Done" : "Navigation.Edit", "enabled": true]
+        bar = ["title": data.editing ? "Navigation.Done" : "Navigation.Edit", "hidden": !data.editing && !hasTabs()]
         if count(unselected) > 0 {
             let missing = any(others(), id => contains(unselected, id))
             if missing != contains(unselected, "other") { unselected = flipped(unselected, "other") }
         }
     }
 }
-on done() { storageUsageScreen.setEditing(!data.editing) }
+on done() { if !bar.hidden { storageUsageScreen.setEditing(!data.editing) } }
 on key(name) {
-    if name == "return" {
-        if canEdit() { storageUsageScreen.setEditing(!data.editing) }
-    } else if name == "escape" && data.editing {
-        storageUsageScreen.setEditing(false)
+    if name == "return" || (name == "escape" && data.editing) {
+        emit("done")
     } else {
         ui.pass()
     }
@@ -363,12 +361,12 @@ ZStack(alignment: .bottom) {
                         Footer(text: l10n("StorageUsage.KeepMedia.Description1"))
                     }
                 }
-                if count(data.tabs ?? []) > 0 {
+                if hasTabs() {
                     VStack(spacing: 0, alignment: .center) {
                         ChatsAndMediaPane(tabs: data.tabs ?? [], height: max(1, viewport - 64), width: width)
                     }.frame(height: max(1, viewport - 64)).fillWidth().accessibility(l10n("VoiceOver.StorageUsage.ChatsAndMedia"), role: "groupWithChildren").id("segments")
                 } else {
-                    SectionGap()
+                    Spacer().frame(height: sectionGap)
                 }
             }
         }.fillWidth()
@@ -380,7 +378,7 @@ ZStack(alignment: .bottom) {
             }.justify(.center).pixelCenter().frame(height: 40).fillWidth()
         }.fillWidth().pressScale(1.03).disabled(data.selectedBytes <= 0)
             .onTap { emit("clearSelected") }
-            .margin(h: pageInset, v: 10).transition(.fade).animation(duration: 0.2, curve: "easeOut")
+            .margin(h: infoInset, v: 10).transition(.fade).animation(duration: 0.2, curve: "easeOut")
             .accessibility(panelText(data.selectedBytes), role: "button").id("selectPanel").aboveNatives()
     }
 }.fillWidth().fillHeight()

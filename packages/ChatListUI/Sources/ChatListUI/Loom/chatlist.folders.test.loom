@@ -162,6 +162,9 @@ test "folder badges are the compact unread count measured in medium 12" {
     expect(state("tabs")[2].badgeWidth == nil)
     expect(element("folder.badge.11").exists)
     expect(!element("folder.badge.13").exists)
+    expect(folderLabel(tabs[0]) == "Work, Unread chats: " + formatNumber(1234))
+    expect(folderLabel(tabs[1]) == "Home, Unread chats: 1")
+    expect(folderLabel(tabs[2]) == "Read")
 }
 
 test "folder title entities keep the same emoji and size through selection" {

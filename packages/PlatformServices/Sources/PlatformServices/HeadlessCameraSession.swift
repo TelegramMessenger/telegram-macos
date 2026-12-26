@@ -11,7 +11,7 @@ public final class HeadlessCameraSession: PlatformCameraSession {
     private let stream: PlatformCameraStream
     private let width: Int
     private let height: Int
-    private let look: PlatformVideoFrame.Look
+    public var look: PlatformVideoFrame.Look
 
     public init?(width: Int, height: Int, look: PlatformVideoFrame.Look = .init(), permissions: PlatformCapturePermissions = HeadlessCapturePermissions(statuses: [.video: .granted])) {
         guard PlatformVideoFrame.bytes(width: width, height: height) > 0 else { return nil }
@@ -49,5 +49,5 @@ public final class HeadlessCameraSession: PlatformCameraSession {
         }
     }
 
-    public func removeDevice() { source.lock.withLock { source.send }?(.failed(.deviceRemoved)) }
+    public func removeDevice(_ failure: PlatformCameraFailure = .deviceRemoved) { source.lock.withLock { source.send }?(.failed(failure)) }
 }

@@ -8,5 +8,5 @@ component CalendarDialogFooter(select, selecting, clear, action, cancel) {
         Spacer()
         TextButton(title: cancel, size: 14, weight: "semibold", color: "accent", hover: "buttonHover", highlight: "buttonHover", radius: 4, height: 34, padH: 30)
             .ripple("buttonRipple").onTap { emit("calendarCancel") }.id("cancel")
-    }.padding(h: 10).frame(height: 59).fillWidth().background(.card)
+    }.padding(h: 10).frame(height: 54).fillWidth().background(.card)
 }

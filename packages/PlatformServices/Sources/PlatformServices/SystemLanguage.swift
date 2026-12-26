@@ -4,18 +4,33 @@ import WinSDK
 #endif
 
 public struct SystemLanguage: Equatable {
-    public static let current: SystemLanguage = {
+    private static let lock = NSLock()
+    private static var known = system()
+
+    public static var current: SystemLanguage { lock.withLock { known } }
+
+    public static func refresh(_ language: SystemLanguage? = nil) {
+        let language = language ?? system()
+        let previous = lock.withLock { () -> SystemLanguage in
+            defer { known = language }
+            return known
+        }
+        guard previous != language else { return }
+        NotificationCenter.default.post(name: NSLocale.currentLocaleDidChangeNotification, object: nil)
+    }
+
+    private static func system() -> SystemLanguage {
         #if os(Windows)
         SystemLanguage(preferred: preferredNames(), formats: formatsName(), hours: hoursName())
-        #elseif os(Linux)
+        #elseif os(Linux) || os(Android)
         SystemLanguage(environment: ProcessInfo.processInfo.environment)
         #else
         SystemLanguage(preferred: Locale.preferredLanguages, formats: Locale.current.identifier)
         #endif
-    }()
+    }
 
     public static var formats: Locale {
-        #if os(Windows) || os(Linux)
+        #if os(Windows) || os(Linux) || os(Android)
         current.locale
         #else
         Locale.current
@@ -23,7 +38,7 @@ public struct SystemLanguage: Equatable {
     }
 
     public static var preferredLanguages: [String] {
-        #if os(Windows) || os(Linux)
+        #if os(Windows) || os(Linux) || os(Android)
         current.languages
         #else
         Locale.preferredLanguages
@@ -68,7 +83,7 @@ public struct SystemLanguage: Equatable {
     }
 
     public static func compare(_ first: String, _ second: String) -> ComparisonResult {
-        #if os(Windows) || os(Linux)
+        #if os(Windows) || os(Linux) || os(Android)
         current.compare(first, second)
         #else
         first.localizedStandardCompare(second)

@@ -154,7 +154,7 @@ component PremiumLimit(free, maximum) {
 
 FillScreen(bottom: 0) {
     VStack(spacing: 0, alignment: .leading) {
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
         if !data.premiumIsBlocked {
             Card(trailing: 0) {
                 if data.isPremium {
@@ -188,7 +188,7 @@ FillScreen(bottom: 0) {
                     }.frame(height: count(data.channels) * 50)
                 }
             }
-            SectionGap()
+            Spacer().frame(height: sectionGap)
         }
     }
 }

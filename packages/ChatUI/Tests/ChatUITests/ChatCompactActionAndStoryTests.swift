@@ -2,7 +2,7 @@ import Foundation
 import ChatHistoryModel
 import HostedRows
 import Postbox
-import TelegramCore
+import ChatModeTypes; import TelegramContext; import TelegramCore
 import TelegramTheme
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
 import XCTest
@@ -16,12 +16,12 @@ extension ChatHistoryMediaModeTests {
                            immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
-    private func makeActionItem(_ action: TelegramMediaActionType, incoming: Bool, bubble: Bool = true, in context: MediaModeTestContext) -> ChatCompactActionCardItem? {
-        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Alice")
+    private func makeActionItem(_ action: TelegramMediaActionType, incoming: Bool, bubble: Bool = true, from id: Int64 = 2, attributes: [MessageAttribute] = [], in context: MediaModeTestContext) -> ChatCompactActionCardItem? {
+        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), name: "Alice")
         let author: Peer = incoming ? peer : user(context.peerId, name: "Me")
         var peers: [PeerId: Peer] = [peer.id: peer]; peers[author.id] = author
         let msg = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,
-                                      flags: incoming ? [.Incoming] : [], author: author, media: [TelegramMediaAction(action: action)],
+                                      flags: incoming ? [.Incoming] : [], author: author, attributes: attributes, media: [TelegramMediaAction(action: action)],
                                       peers: SimpleDictionary(peers))
         let entry = ChatHistoryEntry.MessageEntry(msg, msg.index, true, bubble ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
         let item = ChatCompactActionCardItem.makeAction(CGSize(width: 460, height: 0), entry: entry, interaction: ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history), presentation: theme)
@@ -39,13 +39,13 @@ extension ChatHistoryMediaModeTests {
                 let photoCard = try XCTUnwrap(photoItem.drawnCard(width: 460))
                 XCTAssertEqual(photoCard.kind, .suggestPhoto)
                 XCTAssertEqual(photoItem.cardFrame(rowWidth: 460).size, CGSize(width: 200, height: photoItem.cardHeight))
-                XCTAssertEqual(photoItem.buttonText.attributedString.string, "View Photo")
+                XCTAssertEqual(photoItem.buttonTitles["open"], "View Photo")
                 XCTAssertNotNil(photoCard.regions.first { $0.name == ChatCompactActionCardItem.openRegion })
 
                 let wpItem = try XCTUnwrap(makeActionItem(.setChatWallpaper(wallpaper: .color(0x336699), forBoth: false), incoming: incoming, bubble: bubble, in: context))
                 let wpDrawn = try XCTUnwrap(wpItem.drawnCard(width: 460))
             XCTAssertTrue(wpItem.pill != nil && wpItem.cardHeight == 160 && wpDrawn.kind == .wallpaper)
-                XCTAssertEqual(wpItem.buttonText.attributedString.string, incoming ? "View Wallpaper" : "Update Wallpaper")
+                XCTAssertEqual(wpItem.buttonTitles["open"], incoming ? "View Wallpaper" : "Update Wallpaper")
             }
 
             let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Alice")
@@ -68,7 +68,7 @@ extension ChatHistoryMediaModeTests {
             let gift = makeChatTestUniqueGift(file)
             let themeItem = try XCTUnwrap(makeActionItem(.setChatTheme(chatTheme: .gift(.unique(gift), [])), incoming: true, in: context))
             let themeCard = try XCTUnwrap(themeItem.drawnCard(width: 460))
-            XCTAssertTrue(themeItem.pill == nil && themeCard.kind == .setTheme && themeItem.buttonText.attributedString.string == "View")
+            XCTAssertTrue(themeItem.pill == nil && themeCard.kind == .setTheme && themeItem.buttonTitles["open"] == "View")
             XCTAssertEqual(themeCard.media.first?.frame.size, CGSize(width: 50, height: 50))
             XCTAssertTrue(themeCard.groups.flatMap(\.layers).contains { if case let .imageSource(n, f) = $0 { return n.contains("gift:") && f.size == CGSize(width: 80, height: 80) }; return false })
 
@@ -111,11 +111,59 @@ extension ChatHistoryMediaModeTests {
             let addedItem = try XCTUnwrap(ChatCompactActionCardItem.makeAction(CGSize(width: 460, height: 0), entry: bubbleTestEntry(added), interaction: cInt, presentation: theme))
             _ = addedItem.makeSize(460, oldWidth: 0)
             let addedCard = try XCTUnwrap(addedItem.drawnCard(width: 460))
-            XCTAssertTrue(addedCard.kind == .community && addedItem.buttonText.attributedString.string == "View")
+            XCTAssertTrue(addedCard.kind == .community && addedItem.buttonTitles["open"] == "View")
             XCTAssertTrue(addedCard.groups.flatMap(\.layers).contains { if case let .imageSource(n, f) = $0 { return n.contains("community_\(community.id.toInt64())") && f.size == CGSize(width: 80, height: 80) }; return false })
             let removed = makeChatTestMessage(stableId: 11, id: MessageId(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: 11), timestamp: 1_800_000_001, flags: [.Incoming], author: channel, media: [TelegramMediaAction(action: .communityChanged(communityId: nil))], peers: cPeers)
             XCTAssertNil(ChatCompactActionCardItem.makeAction(CGSize(width: 460, height: 0), entry: bubbleTestEntry(removed), interaction: cInt, presentation: theme))
             XCTAssertNotNil(ChatLoomHistoryServiceItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(removed), interaction: cInt, presentation: theme, anyAction: true))
+        }
+    }
+
+    func testGiftOffersAskTheSellerAndTheBuyerOnlyWhileTheyAreOpen() throws {
+        applyMacEnglishStrings()
+        try withContext { context in
+            let file = makeChatTestMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 9_830_011), resource: LocalFileMediaResource(fileId: 9_830_011), mimeType: "application/x-tgsticker", size: 100, attributes: [.Sticker(displayText: "\u{1F381}", packReference: nil, maskData: nil)])
+            let gift = StarGift.unique(makeChatTestUniqueGift(file)), now = context.timestamp
+            func sale(incoming: Bool = true, expires: Int32 = 3600, accepted: Bool = false, declined: Bool = false) throws -> ChatCompactActionCardItem {
+                try XCTUnwrap(makeActionItem(.starGiftPurchaseOffer(gift: gift, amount: .init(amount: .init(value: 1500, nanos: 0), currency: .stars), expireDate: now + expires, isAccepted: accepted, isDeclined: declined), incoming: incoming, in: context))
+            }
+            let open = try sale(), card = try XCTUnwrap(open.drawnCard(width: 460))
+            XCTAssertTrue(card.kind == .offer && open.cardWidth == 240 && open.pill == nil && card.media.first?.frame.size == CGSize(width: 50, height: 50))
+            XCTAssertEqual(open.buttonTitles, ["reject": "Reject", "accept": "Accept"])
+            XCTAssertEqual(card.regions.map(\.name), ["open", "reject", "accept"])
+            XCTAssertEqual(open.accessibilityCustomActions?.map(\.name), ["Reject", "Accept"])
+            XCTAssertTrue(open.accessibilityLabel?.contains("Alice offered you 1,500 Stars for your gift Plush Pepe #1234.") == true)
+            for closed in [try sale(incoming: false), try sale(expires: -1), try sale(accepted: true), try sale(declined: true)] {
+                XCTAssertTrue(closed.buttonTitles.isEmpty && closed.height == open.height - 40 && !closed.perform("accept") && !closed.perform("reject"))
+            }
+            let ending = try sale(expires: 1)
+            XCTAssertEqual(ending.buttonTitles.count, 2)
+            wait(for: [expectation(for: NSPredicate { _, _ in ending.buttonTitles.isEmpty }, evaluatedWith: nil)], timeout: 10)
+            XCTAssertTrue(ending.accessibilityLabel?.contains("This offer has expired.") == true)
+
+            struct Offer: Encodable {
+                let flags: StarGiftOnchainOffer.Flags, gift: StarGift, expiresAt: Int32
+                let offerId: Int64 = 5, amount: Int64 = 2_500_000_000, feeBps: Int32 = 200, offerAddress = "escrow"
+            }
+            func chain(_ flags: StarGiftOnchainOffer.Flags, from: Int64 = 777000, reply: Bool = false) throws -> ChatCompactActionCardItem? {
+                let offer = try JSONDecoder().decode(StarGiftOnchainOffer.self, from: JSONEncoder().encode(Offer(flags: flags, gift: gift, expiresAt: now + 3600)))
+                let original = ReplyMessageAttribute(messageId: MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(777000)), namespace: Namespaces.Message.Cloud, id: 9), threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)
+                return makeActionItem(.starGiftOnchainOffer(offer), incoming: true, from: from, attributes: reply ? [original] : [], in: context)
+            }
+            AppActions.unregister(.starsResolveOnchainGiftOffer)
+            XCTAssertEqual(try XCTUnwrap(try chain([])).buttonTitles, [:])
+            var answers: [(MessageId, StarGiftOnchainOfferDecision)] = []
+            AppActions.register(.starsResolveOnchainGiftOffer) { answers.append($1) }
+            defer { AppActions.unregister(.starsResolveOnchainGiftOffer) }
+            let seller = try XCTUnwrap(try chain([])), buyer = try XCTUnwrap(try chain(.buyer))
+            XCTAssertEqual(seller.buttonTitles, ["decline": "Reject", "review": "Review"])
+            XCTAssertEqual(buyer.buttonTitles, ["withdraw": "Withdraw"])
+            XCTAssertTrue(seller.perform("review") && seller.perform("decline") && buyer.perform("withdraw") && !buyer.perform("review") && !seller.perform("withdraw"))
+            XCTAssertEqual(answers.map(\.1), [.accept, .decline, .cancel])
+            XCTAssertEqual(Set(answers.map(\.0)), [seller.message?.id])
+            XCTAssertEqual(try XCTUnwrap(try chain(.accepting)).buttonTitles, [:])
+            XCTAssertNil(try chain([], from: 2))
+            XCTAssertNil(try chain([.buyer, .accepted], reply: true))
         }
     }
 

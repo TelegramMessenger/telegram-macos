@@ -5,10 +5,8 @@ import NetworkPrimitives
 import Strings
 
 public func escape(with link:String, addPercent: Bool = true) -> String {
-    var escaped = addPercent ? link.addingPercentEncoding(withAllowedCharacters: .urlHostAllowed) ?? link : link
-
-    escaped = escaped.removingPercentEncoding ?? escaped
-    return escaped
+    let escaped = addPercent ? link.addingPercentEncoding(withAllowedCharacters: .urlHostAllowed) ?? link : link
+    return escaped.removingPercentEncoding ?? escaped
 }
 
 public func urlVars(with url: String, formEncoded: Bool = false) -> ([String: String], Set<String>) {
@@ -32,9 +30,6 @@ public func urlVars(with url: String, formEncoded: Bool = false) -> ([String: St
     return (vars, emptyVars)
 }
 
-/// Telegram links reach us with the query introduced by "&" as often as by "?",
-/// and a strict URL parser reads the whole tail as the host. Give the query the
-/// separator it needs so such a link can be understood.
 public func normalizedTelegramLinkQuery(_ url: String) -> String {
     guard !url.contains("?"), let separator = url.range(of: "&") else {
         return url
@@ -58,35 +53,18 @@ public func isAddressedTelegramLink(_ link: String) -> Bool {
     URLComponents(string: link)?.scheme != nil || link.hasPrefix("@") || telegram_me.contains { link.lowercased().hasPrefix($0) }
 }
 
-public func proxySettings(from url:String) -> (ProxyServerSettings?, Bool) {
-    if let settings = webProxySettings(from: url) {
+public func proxySettings(from url: String) -> (ProxyServerSettings?, Bool) {
+    if let settings = parseWebProxySettingsLink(url) { return (settings, true) }
+    guard URL(string: url) != nil else { return (nil, false) }
+    let link = url.nsstring
+    guard link.hasPrefix(telegram_scheme) else {
+        guard case let .socks(_, settings) = parseInAppLink(link, options: InAppLinkParsingOptions(hasApplyProxy: true)) else { return (nil, false) }
         return (settings, true)
     }
-    let url = url.nsstring
-    if url.hasPrefix(telegram_scheme), let _ = URL(string: url as String) {
-        let action = url.substring(from: telegram_scheme.length)
-
-        let (vars, _) = urlVars(with: url as String)
-        if action.hasPrefix("socks") {
-            return (parseProxySettings(vars, mtp: false), true)
-        } else if action.hasPrefix("proxy"), let settings = parseProxySettings(vars, mtp: true) {
-            return (settings, true)
-        }
-
-    } else if let _ = URL(string: url as String) {
-        let link = parseInAppLink(url, options: InAppLinkParsingOptions(hasApplyProxy: true))
-        switch link {
-        case let .socks(_, settings):
-            return (settings, true)
-        default:
-            break
-        }
-    }
-    return (nil, false)
-}
-
-func webProxySettings(from value: String) -> ProxyServerSettings? {
-    return parseWebProxySettingsLink(value)
+    let action = link.substring(from: telegram_scheme.length), vars = urlVars(with: url).0
+    if action.hasPrefix("socks") { return (parseProxySettings(vars, mtp: false), true) }
+    guard action.hasPrefix("proxy"), let settings = parseProxySettings(vars, mtp: true) else { return (nil, false) }
+    return (settings, true)
 }
 
 public struct ParsedWalletUrl {
@@ -225,28 +203,12 @@ func parseSendGramsLink(_ vars: [String: String]) -> ParsedSendGramsLink {
 }
 
 public func explicitUrl(_ url: String) -> String {
-    var url = url
-    if !url.hasPrefix("http:") && !url.hasPrefix("https:") && url.range(of: "://") == nil {
-        url = "https://\(url)"
-    }
-    return url
+    url.hasPrefix("http:") || url.hasPrefix("https:") || url.range(of: "://") != nil ? url : "https://\(url)"
 }
 
 public func urlWithoutScheme(from url: URL) -> (url: String, host: String)? {
-    guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-        return nil
-    }
-
-    guard let host = components.host else {
-        return nil
-    }
-
-    var urlString = host
-
-    if !components.path.isEmpty {
-        urlString += components.path
-    }
-
+    guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false), let host = components.host else { return nil }
+    var urlString = host + components.path
     if let query = components.query, !query.isEmpty {
         urlString += "?" + query
     }

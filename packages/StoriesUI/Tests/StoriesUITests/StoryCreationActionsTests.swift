@@ -2,6 +2,7 @@ import LoomCompiler
 import LoomCore
 import LoomTelegram
 import LoomUI
+import PlatformServices
 import StoryRules
 import UITestSupport
 import LoomSignalBridge
@@ -94,5 +95,29 @@ final class StoryCreationActionsTests: XCTestCase {
             XCTAssertEqual(note.convert(note.bounds, to: screen), StoryNotePlacement().frame(in: size), rows)
             XCTAssertEqual(hosted["storyCreation:stage"]?.layer.convert(CGPoint.zero, to: screen), .zero, rows)
         }
+    }
+
+    func testThePageHearsHowManyPhotosWereChosenAndHowManyFit() throws {
+        final class ElevenPhotos: OpenPanelPhotoPicker, PlatformPanel {
+            func cancel() {}
+            func open(_: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
+                completion(.chosen((1...11).map { URL(fileURLWithPath: "/\($0).jpg") }))
+                return self
+            }
+            func save(_: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel { self }
+        }
+        Hosts.prepare(); TestTheme.once
+        let usual = Platform.current
+        Platform.install(Platform.headless(filePanels: ElevenPhotos()))
+        defer { Platform.install(usual) }
+        let page = "state heard = []\non photosChosen(limit, count) { heard = [limit, count] }\nText(\"\")"
+        let view = LoomView(document: try Document(data: LoomCompiler.compile(page).encoded()), frame: CGRect(x: 0, y: 0, width: 420, height: 700))
+        let window = Hosts.current.dialogWindow(view, title: "", background: .black, isDark: true)
+        let bundle = StoryCreationSurface.make(context: nil), end = Date(timeIntervalSinceNow: 10)
+        withExtendedLifetime((bundle, window)) {
+            bundle.publish(.list([.string("choosePhotos")]), view)
+            while view.runtime.value(of: "heard") == .list([]), Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        }
+        XCTAssertEqual(view.runtime.value(of: "heard"), .list([.int(10), .int(11)]))
     }
 }

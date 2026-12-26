@@ -306,7 +306,7 @@ package struct InstantPageSource {
             var fields: [String: Value] = ["embed": .record(["key": .string(key), "stretch": .bool(stretch)]), "size": Self.size(dimensions?.size)]
             if let url, let coverId, let image = media[coverId] as? TelegramMediaImage {
                 fields["tile"] = tile(key, "cover", InstantPageDrawnMedia(role: .cover, image: image, webpage: webPage), ["url": .string(url)])
-            } else if LockdownMode.effectiveRule(for: .webEmbeds, scope: .extended) == .never {
+            } else if LockdownMode.blocksWebPages || LockdownMode.effectiveRule(for: .webEmbeds, scope: .extended) == .never {
                 fields["blocked"] = .bool(true)
             } else {
                 embeds[key] = InstantPageHostedEmbed(url: url, html: html, enableScrolling: scrolling)

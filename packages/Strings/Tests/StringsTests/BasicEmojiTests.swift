@@ -16,6 +16,15 @@ final class BasicEmojiTests: XCTestCase {
         }
     }
 
+    func testEverySkinToneStandsWhereUnicodePutsIt() throws {
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/skin-tones.txt")
+        for tone in ["🏻", "🏼", "🏽", "🏾", "🏿"] {
+            let emojis = try String(contentsOf: fixture, encoding: .utf8).replacingOccurrences(of: "🏻", with: tone, options: .literal).split(whereSeparator: \.isWhitespace).map(String.init)
+            XCTAssertEqual(emojis.count, 330)
+            XCTAssertEqual(emojis.filter { $0.emojiUnmodified.emojiWithSkinModifier(tone).normalizedEmoji != $0 }, [])
+        }
+    }
+
     func testCountryFlags() {
         XCTAssertEqual(["TG", "GB", "XG", "XV", "FT", "GBR"].map(emojiFlagForISOCountryCode), ["🇹🇬", "🇬🇧", "🛰️", "🌍", "💎", ""])
     }

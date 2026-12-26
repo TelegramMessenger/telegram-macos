@@ -268,8 +268,22 @@ final class LockdownModeTests: XCTestCase {
         }
     }
 
+    func testPagesAreBlockedOnlyWhereTheEngineCannotRestrictThem() {
+        let previous = Platform.current, webViews = HeadlessWebViews()
+        defer { Platform.install(previous) }
+        withDefaults { _ in
+            for (engine, isEnabled, rule, opens, expected) in [(webViews, true, LockdownMode.Rule.never, false, true), (webViews, false, .never, false, false), (webViews, true, .allow, false, false),
+                                                               (webViews, true, .never, true, false), (nil, true, .never, false, false)] as [(HeadlessWebViews?, Bool, LockdownMode.Rule, Bool, Bool)] {
+                Platform.install(Platform.headless(webViews: engine))
+                (LockdownMode.isEnabled, webViews.opensLockedDownPages) = (isEnabled, opens)
+                LockdownMode.setRule(rule, for: .advancedWebFeatures)
+                XCTAssertEqual(LockdownMode.blocksWebPages, expected)
+            }
+        }
+    }
+
     #if !LOOM_PORTABLE
-    func testWebLockdownAppliesOnlyWhenEnabled() {
+    @available(macOS 13.0, *) func testWebLockdownAppliesOnlyWhenEnabled() {
         withDefaults { _ in
             let off = WKWebViewConfiguration()
             LockdownMode.applyWebLockdown(to: off)

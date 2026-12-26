@@ -17,6 +17,6 @@ FormPage(sections: [
         ["kind": "action", "id": "changes", "title": l10n("Plugins.ShowChanges")],
         ["kind": "action", "id": "keep", "title": l10n("Plugins.KeepEditing")]]]
 ]) {
-    slot section(s) { Label(text: detail, role: .primary).textAlign(.center).padding(h: pageInset, top: 4).fillWidth().id("detail") }
-    SectionGap()
+    slot section(s) { Label(text: detail, role: .primary).textAlign(.center).padding(h: infoInset, top: 4).fillWidth().id("detail") }
+    Spacer().frame(height: sectionGap)
 }

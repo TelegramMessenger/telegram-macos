@@ -3,110 +3,35 @@
 #include "CrashSignalMarker.h"
 #include "CrashReportWindows.h"
 #include "CrashFileWindows.h"
-#include "CrashMarkerText.h"
-#include <string.h>
+
+typedef wchar_t CrashCharacter;
+typedef CONTEXT CrashContext;
+typedef HANDLE CrashThread, CrashReportFile;
+typedef struct { DWORD timestamp, age; } CrashImageDetails;
+
+#include "CrashReportText.h"
 
 #pragma comment(lib, "ntdll")
 
 NTSYSAPI NTSTATUS NTAPI NtGetNextThread(HANDLE process, HANDLE thread, ACCESS_MASK access, ULONG attributes, ULONG flags, HANDLE *next);
 
-enum {
-    imageCapacity = 512,
-    threadCapacity = 512,
-    crashedThreadFrames = 256,
-    otherThreadFrames = 64,
-    threadTextLimit = 24 << 10,
-    reportCapacity = 1 << 20,
-    otherThreadsMilliseconds = 1500,
-    reportMilliseconds = 3000,
-    stuckMilliseconds = 100,
-    threadNameInformation = 38,
-};
-
-typedef struct {
-    DWORD64 base;
-    DWORD size, timestamp, age;
-    GUID identifier;
-    wchar_t name[64];
-} CrashImage;
+enum { stuckMilliseconds = 100, threadNameInformation = 38 };
 
 #if defined(_M_ARM64)
 #define contextProgramCounter Pc
 #define contextStackPointer Sp
-#define crashArchitecture "arm64"
 #else
 #define contextProgramCounter Rip
 #define contextStackPointer Rsp
-#define crashArchitecture "x86_64"
 #endif
 
 static CrashFile reportFile;
-static char reportBeginning[8 << 10];
-static char reportText[reportCapacity];
-static size_t reportLength;
-static CrashImage images[imageCapacity];
-static size_t imageCount;
 static CONTEXT threadContext;
 static __declspec(align(8)) unsigned char threadName[sizeof(UNICODE_STRING) + 1024];
 static HANDLE reportRequested, reportFinished;
 static DWORD reportThread;
 static void *volatile suspendedThread;
 static volatile LONG readThreads, isReportLate;
-
-static struct {
-    DWORD thread, code;
-    DWORD64 information[2];
-    DWORD informationCount;
-    CONTEXT context;
-    char signalName[16], queue[512];
-} request;
-
-static void addText(const char *text) {
-    size_t length = strlen(text);
-    if (length <= sizeof(reportText) - reportLength) {
-        memcpy(reportText + reportLength, text, length);
-        reportLength += length;
-    }
-}
-
-static void addNumber(const char *key, long long value) {
-    char digits[32];
-    digits[appendCrashNumber(digits, 0, value)] = 0;
-    addText(key);
-    addText(digits);
-}
-
-static void addHexadecimal(DWORD64 value, int digits) {
-    char text[17];
-    for (int i = 0; i < digits; i++) {
-        text[i] = "0123456789abcdef"[value >> 4 * (digits - 1 - i) & 15];
-    }
-    text[digits] = 0;
-    addText(text);
-}
-
-static void addCharacter(wchar_t character) {
-    char text[2] = { (char)character, 0 };
-    if (character < 0x20 || (character >= 0xd800 && character < 0xe000)) {
-        addText("?");
-    } else if (character > 0x7e || character == '"' || character == '\\') {
-        addText("\\u");
-        addHexadecimal(character, 4);
-    } else {
-        addText(text);
-    }
-}
-
-static void addPadded(int value, int digits, const char *after) {
-    char text[5];
-    for (int i = digits - 1; i >= 0; i--) {
-        text[i] = (char)('0' + value % 10);
-        value /= 10;
-    }
-    text[digits] = 0;
-    addText(text);
-    addText(after);
-}
 
 static int readMemory(void *result, const void *address, size_t size) {
     SIZE_T count = 0;
@@ -121,7 +46,7 @@ static void readImageHeaders(CrashImage *image) {
         return;
     }
     image->size = headers.OptionalHeader.SizeOfImage;
-    image->timestamp = headers.FileHeader.TimeDateStamp;
+    image->details.timestamp = headers.FileHeader.TimeDateStamp;
     IMAGE_DATA_DIRECTORY directory = headers.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_DEBUG];
     for (DWORD i = 0; directory.VirtualAddress != 0 && i < directory.Size / sizeof(IMAGE_DEBUG_DIRECTORY) && i < 16; i++) {
         IMAGE_DEBUG_DIRECTORY entry;
@@ -132,8 +57,11 @@ static void readImageHeaders(CrashImage *image) {
         } symbols;
         if (readMemory(&entry, base + directory.VirtualAddress + i * sizeof(entry), sizeof(entry)) && entry.Type == IMAGE_DEBUG_TYPE_CODEVIEW && entry.AddressOfRawData != 0
             && readMemory(&symbols, base + entry.AddressOfRawData, sizeof(symbols)) && memcmp(symbols.mark, "RSDS", 4) == 0) {
-            image->identifier = symbols.identifier;
-            image->age = symbols.age;
+            static const unsigned char order[] = { 3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15 };
+            for (int byte = 0; byte < 16; byte++) {
+                image->identifier[byte] = ((const unsigned char *)&symbols.identifier)[order[byte]];
+            }
+            image->details.age = symbols.age;
             return;
         }
     }
@@ -160,33 +88,14 @@ static void collectImages(void) {
     }
 }
 
-static void addImages(void) {
-    addText(",\"usedImages\":[");
-    for (size_t i = 0; i < imageCount; i++) {
-        const CrashImage *image = &images[i];
-        const GUID *identifier = &image->identifier;
-        addNumber("{\"source\":\"P\",\"arch\":\"" crashArchitecture "\",\"base\":", (long long)image->base);
-        addNumber(",\"size\":", image->size);
-        addNumber(",\"timestamp\":", image->timestamp);
-        addNumber(",\"age\":", image->age);
-        addText(",\"uuid\":\"");
-        addHexadecimal(identifier->Data1, 8);
-        addText("-");
-        addHexadecimal(identifier->Data2, 4);
-        addText("-");
-        addHexadecimal(identifier->Data3, 4);
-        for (int byte = 0; byte < 8; byte++) {
-            addText(byte == 0 || byte == 2 ? "-" : "");
-            addHexadecimal(identifier->Data4[byte], 2);
-        }
-        addText("\",\"name\":\"");
-        for (size_t character = 0; image->name[character] != 0; character++) {
-            addCharacter(image->name[character]);
-        }
-        addText("\"},");
-    }
-    addText("{\"source\":\"A\",\"base\":0,\"size\":0,\"uuid\":\"00000000-0000-0000-0000-000000000000\"}]");
+static int holdsCode(const CrashImage *image, unsigned long long address) { return address - image->base < image->size; }
+
+static void addImageDetails(const CrashImage *image) {
+    addNumber(",\"timestamp\":", image->details.timestamp);
+    addNumber(",\"age\":", image->details.age);
 }
+
+static unsigned long long programCounter(const CONTEXT *context) { return context->contextProgramCounter; }
 
 static int unwindFrame(CONTEXT *context, int isFirst) {
     DWORD64 base = 0, frame = 0, stack = context->contextStackPointer, address = context->contextProgramCounter;
@@ -216,74 +125,26 @@ static int unwindFrame(CONTEXT *context, int isFirst) {
     return context->contextProgramCounter != 0 && context->contextStackPointer >= stack;
 }
 
-static void addFrame(DWORD64 address) {
-    size_t index = 0;
-    while (index < imageCount && address - images[index].base >= images[index].size) {
-        index++;
+static size_t readThreadName(HANDLE thread, const wchar_t **name) {
+    const UNICODE_STRING *text = (const UNICODE_STRING *)threadName;
+    if (NtQueryInformationThread(thread, (THREADINFOCLASS)threadNameInformation, threadName, sizeof(threadName), NULL) < 0) {
+        return 0;
     }
-    addNumber("{\"imageIndex\":", (long long)index);
-    addNumber(",\"imageOffset\":", (long long)(address - (index < imageCount ? images[index].base : 0)));
-    addText("}");
+    *name = text->Buffer;
+    return text->Length / sizeof(wchar_t);
 }
 
-static void addThread(DWORD identifier, HANDLE thread, CONTEXT *context, int frames) {
-    const UNICODE_STRING *name = (const UNICODE_STRING *)threadName;
-    addNumber("{\"id\":", identifier);
-    if (NtQueryInformationThread(thread, (THREADINFOCLASS)threadNameInformation, threadName, sizeof(threadName), NULL) >= 0 && name->Length > 0) {
-        addText(",\"name\":\"");
-        for (size_t i = 0; i < name->Length / sizeof(wchar_t) && i < 64; i++) {
-            addCharacter(name->Buffer[i]);
-        }
-        addText("\"");
-    }
-    if (identifier == request.thread) {
-        addText(",\"triggered\":true,\"queue\":\"");
-        for (size_t i = 0; request.queue[i] != 0; i++) {
-            addCharacter((unsigned char)request.queue[i]);
-        }
-        addText("\"");
-    }
-    addText(",\"frames\":[");
-    for (int i = 0; i < frames; i++) {
-        addText(i > 0 ? "," : "");
-        addFrame(context->contextProgramCounter);
-        if (i + 1 == frames || !unwindFrame(context, i == 0)) {
-            break;
-        }
-    }
-    addText("]}");
-}
-
-static void addException(void) {
+static void addCurrentTime(void) {
     SYSTEMTIME now;
     GetSystemTime(&now);
-    addText(",\"captureTime\":\"");
-    addPadded(now.wYear, 4, "-");
-    addPadded(now.wMonth, 2, "-");
-    addPadded(now.wDay, 2, " ");
-    addPadded(now.wHour, 2, ":");
-    addPadded(now.wMinute, 2, ":");
-    addPadded(now.wSecond, 2, ".");
-    addPadded(now.wMilliseconds, 3, " +0000\",\"exception\":{\"signal\":\"");
-    addText(request.signalName);
-    addText("\",\"type\":\"0x");
-    addHexadecimal(request.code, 8);
-    addText("\",\"codes\":\"");
-    for (DWORD i = 0; i < request.informationCount; i++) {
-        addText(i > 0 ? ", 0x" : "0x");
-        addHexadecimal(request.information[i], 16);
-    }
-    addText("\"}");
+    addTime(now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond, now.wMilliseconds);
 }
 
-static int saveReport(HANDLE file) {
+static int writeReportText(HANDLE file) {
     DWORD written = 0;
-    size_t length = reportLength;
-    addText("]}");
     SetFilePointer(file, 0, NULL, FILE_BEGIN);
     int isWhole = WriteFile(file, reportText, (DWORD)reportLength, &written, NULL) && written == reportLength;
     SetEndOfFile(file);
-    reportLength = length;
     return isWhole;
 }
 
@@ -323,34 +184,12 @@ static void addOtherThreads(void) {
     }
 }
 
-static void writeReport(HANDLE file) {
-    HANDLE thread = OpenThread(THREAD_QUERY_INFORMATION, FALSE, request.thread);
-    collectImages();
-    addText(reportBeginning);
-    addException();
-    addImages();
-    addText(",\"faultingThread\":0,\"threads\":[");
-    size_t start = reportLength;
-    addThread(request.thread, thread, &request.context, 1);
-    saveReport(file);
-    reportLength = start;
-    addThread(request.thread, thread, &request.context, crashedThreadFrames);
-    size_t length = reportLength;
-    if (saveReport(file)) {
-        addOtherThreads();
-        if (!saveReport(file)) {
-            reportLength = length;
-            saveReport(file);
-        }
-    }
-}
-
 static DWORD WINAPI reportMain(void *argument) {
     WaitForSingleObject(reportRequested, INFINITE);
     HANDLE file = openCrashFile(&reportFile);
     if (file != NULL) {
         __try {
-            writeReport(file);
+            writeReport(file, OpenThread(THREAD_QUERY_INFORMATION, FALSE, request.thread));
         } __except (EXCEPTION_EXECUTE_HANDLER) {
             resumeSuspendedThread();
         }

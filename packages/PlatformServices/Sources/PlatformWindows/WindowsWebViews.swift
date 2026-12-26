@@ -3,6 +3,7 @@ import PlatformServices
 
 public final class WindowsWebViews: PlatformWebViews {
     private let host: WindowsWebHost
+    public let opensLockedDownPages = false
 
     public init(host: WindowsWebHost) { self.host = host }
 

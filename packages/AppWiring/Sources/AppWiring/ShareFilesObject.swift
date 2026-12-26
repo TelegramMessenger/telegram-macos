@@ -4,6 +4,7 @@ import FeatureScreensUI
 import Foundation
 import InputDataUI
 import InputView
+import Localization
 import LoomCore
 import LoomUI
 import PlatformServices
@@ -22,29 +23,27 @@ public final class ShareFilesObject: ShareObject {
     }
 
     public override var multipleSelection: Bool { false }
+    public override var mutableSelection: Bool { false }
+    public override var hasInteraction: Bool { false }
     public override var hasFolders: Bool { false }
     public override var hasCaptionView: Bool { false }
     public override var blockCaptionView: Bool { true }
     public override var selectTopics: Bool { false }
     public override var messagesCount: Int { urls.count }
 
-    public override func possibilityPerformTo(_ peer: Peer) -> Bool {
-        guard !excludePeerIds.contains(peer.id), !peerIsChannelForum(peer) else { return false }
-        return peer.canSendMessage(false)
-    }
-
-    static func size(of url: URL) -> Int64? {
-        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
-    }
+    public override func possibilityPerformTo(_ peer: Peer) -> Bool { !peerIsChannelForum(peer) && super.possibilityPerformTo(peer) }
 
     public override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
         guard let peerId = peerIds.first else { return .complete() }
         let context = self.context
-        let sizes = urls.map { ($0, Self.size(of: $0)) }
+        let sizes = urls.compactMap { url in (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber).map { (url.path, $0.int64Value) } }
+        guard let largest = sizes.map(\.1).max() else {
+            return .fail(translate(key: "AIAssistant.ChatContents.CouldNotReadFile", [urls.map(\.lastPathComponent).joined(separator: ", ")]))
+        }
         return Signal { subscriber in
-            let fits = sizes.filter { url, size in size.map { AppActions.perform(.featureFileSizeLimitExceed, context, $0) ?? true } ?? false }.map(\.0.path)
+            let fits = sizes.filter { AppActions.perform(.featureFileSizeLimitExceed, context, $0.1) ?? true }.map(\.0)
             if fits.isEmpty {
-                if let largest = sizes.compactMap(\.1).max() { AppActions.perform(.featureShowPremiumLimit, context, (.uploadFile(Int(largest)), nil)) }
+                AppActions.perform(.featureShowPremiumLimit, context, (.uploadFile(Int(largest)), nil))
             } else {
                 context.openChat(.peer(peerId), action: .files(list: fits, behavior: .automatic))
             }

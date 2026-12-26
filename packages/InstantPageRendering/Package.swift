@@ -3,7 +3,7 @@
 import PackageDescription
 
 #if os(macOS)
-let isMac = true
+let isMac = Context.environment["LOOM_ANDROID_HOST"] == nil
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let isMac = false

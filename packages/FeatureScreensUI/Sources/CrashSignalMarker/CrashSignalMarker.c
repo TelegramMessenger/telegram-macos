@@ -4,6 +4,10 @@
 #endif
 #include "CrashSignalMarker.h"
 #include "CrashMarkerText.h"
+#if defined(__linux__)
+#include "CrashReportLinux.h"
+#include <poll.h>
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -35,15 +39,37 @@ static volatile sig_atomic_t crashMarkerReadsThreadName = 0;
 static pthread_t volatile crashMarkerWriter = 0;
 static int crashSignalHandlerInstalled = 0;
 
+static void waitForCrashMarker(void) {
+#if defined(__linux__)
+    for (int waits = 0; !crashMarkerDone && waits < 400; waits++) {
+        poll(NULL, 0, 10);
+    }
+#else
+    for (unsigned long spins = 0; !crashMarkerDone && spins < 200000000UL; spins++) {
+    }
+#endif
+}
+
 static void handleCrashSignal(int signalNumber, siginfo_t *info, void *context) {
-    int savedErrno = errno;
+    int savedErrno = errno, endingSignal = signalNumber, returnsToTheFault = signalNumber != SIGSYS;
+#if defined(__linux__)
+    returnsToTheFault = returnsToTheFault && info->si_code > 0;
+    endFailedCrashReport();
+#endif
     if (crashMarkerArmed && __sync_lock_test_and_set(&crashMarkerWritten, 1) != 0) {
         if (crashMarkerWriter != pthread_self()) {
-            for (unsigned long spins = 0; !crashMarkerDone && spins < 200000000UL; spins++) {
-            }
+            waitForCrashMarker();
+#if defined(__linux__)
+        } else if (!crashMarkerDone) {
+            endingSignal = writeCrashReport("");
+            crashMarkerDone = 1;
+#endif
         }
     } else if (crashMarkerArmed) {
         crashMarkerWriter = pthread_self();
+#if defined(__linux__)
+        beginCrashReport(signalNumber, info, context);
+#endif
         struct timespec now;
         clock_gettime(CLOCK_MONOTONIC, &now);
         char text[512];
@@ -52,6 +78,7 @@ static void handleCrashSignal(int signalNumber, siginfo_t *info, void *context) 
         length = appendCrashNumber(text, length, (long long)(now.tv_sec - crashClockStart));
         text[length++] = '\n';
         length = appendCrashLine(text, length, sizeof(text), "bundle ", crashMarkerBundleVersion);
+        const char *queueLabel = NULL;
         int fd = open(crashMarkerPath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (fd >= 0) {
             ssize_t written = write(fd, text, length);
@@ -60,7 +87,7 @@ static void handleCrashSignal(int signalNumber, siginfo_t *info, void *context) 
             sigaddset(&faults, SIGSEGV);
             sigaddset(&faults, SIGBUS);
             pthread_sigmask(SIG_UNBLOCK, &faults, NULL);
-            const char *queueLabel = dispatch_queue_get_label(DISPATCH_CURRENT_QUEUE_LABEL);
+            queueLabel = dispatch_queue_get_label(DISPATCH_CURRENT_QUEUE_LABEL);
             length = appendCrashLine(text, 0, sizeof(text), "queue ", queueLabel != NULL ? queueLabel : "");
             written = write(fd, text, length);
             if (crashMarkerReadsThreadName) {
@@ -75,17 +102,24 @@ static void handleCrashSignal(int signalNumber, siginfo_t *info, void *context) 
             (void)written;
             close(fd);
         }
+#if defined(__linux__)
+        writeCrashReport(queueLabel != NULL ? queueLabel : "");
+#endif
         crashMarkerDone = 1;
     }
     for (size_t i = 0; i < CRASH_SIGNAL_COUNT; i++) {
         sigaction(crashSignals[i], &previousCrashActions[i], NULL);
     }
-    if (signalNumber == SIGSYS) {
+    if (!returnsToTheFault || endingSignal != signalNumber) {
         sigset_t unblocked;
         sigemptyset(&unblocked);
-        sigaddset(&unblocked, signalNumber);
+        sigaddset(&unblocked, endingSignal);
         pthread_sigmask(SIG_UNBLOCK, &unblocked, NULL);
-        raise(signalNumber);
+        raise(endingSignal);
+#if defined(__linux__)
+        signal(endingSignal, SIG_DFL);
+        raise(endingSignal);
+#endif
     }
     errno = savedErrno;
 }
@@ -109,7 +143,7 @@ void armCrashSignalMarker(const char * _Nonnull markerPath, const char * _Nonnul
     stack_t currentStack;
     if (sigaltstack(NULL, &currentStack) == 0 && (currentStack.ss_flags & SS_DISABLE) != 0) {
         stack_t alternateStack;
-        alternateStack.ss_size = SIGSTKSZ;
+        alternateStack.ss_size = SIGSTKSZ < 65536 ? 65536 : SIGSTKSZ;
         alternateStack.ss_sp = malloc(alternateStack.ss_size);
         alternateStack.ss_flags = 0;
         if (alternateStack.ss_sp != NULL) {

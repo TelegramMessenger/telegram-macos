@@ -1,10 +1,11 @@
+import DesktopTestFixtures
 import Foundation
 import PlatformServices
 @testable import PlatformWindows
 import PlatformTestSupport
 import XCTest
 
-final class WindowsScreenSharingTests: XCTestCase {
+final class WindowsScreenSharingTests: XCTestCase, ScreenSharingChecks {
     private final class Host: WindowsShareHost {
         let currentProcessIdentifier: Int32 = 1
         var monitors: [WindowsMonitor?] = []
@@ -43,44 +44,26 @@ final class WindowsScreenSharingTests: XCTestCase {
     private let surface = StandInScreen()
     private let content = NSObject()
     private let settings = PlatformSharePreviewSettings(maximumWidth: 270, maximumHeight: 180, framesPerSecond: 0.5, showsCursor: false)
-    private var read: (() -> Void)?
-    private var reading = 0
-    private lazy var sharing = WindowsScreenSharing(host: host, makeSurface: { [content, surface] in (content, surface) }, schedule: { [weak self] action in
-        self?.read = action
-        self?.reading += 1
-        return PlatformBlockObservation { self?.reading -= 1 }
-    })
-
-    private func monitor(_ path: String, x: Int, width: Int = 1920, height: Int = 1080, isPrimary: Bool = false) -> WindowsMonitor {
-        let bounds = WindowsRect(left: x, top: 0, right: x + width, bottom: height)
-        return WindowsMonitor(devicePath: path, bounds: bounds, workArea: bounds, dpi: 96, refreshRate: 60, isPrimary: isPrimary)
-    }
+    private let readers = Listeners<() -> Void>()
+    private lazy var sharing = WindowsScreenSharing(host: host, makeSurface: { [content, surface] in (content, surface) }, schedule: readers.add)
 
     private func window(_ handle: UInt, process: Int32 = 2, width: Int = 800, height: Int = 600) -> WindowsShareWindow {
         WindowsShareWindow(window: WindowsWindowRecord(handle: handle, processIdentifier: process), className: "Notepad",
                            bounds: WindowsRect(left: -100, top: 50, right: width - 100, bottom: height + 50))
     }
 
-    private func screen(_ device: Int, _ title: String, width: Int = 1920, height: Int = 1080) -> PlatformShareSource {
-        PlatformShareSource(id: "desktop_capturer_screen_\(device)", kind: .screen, title: title, pixelWidth: width, pixelHeight: height)
-    }
-
-    private func source(_ handle: UInt, title: String? = nil, width: Int = 800, height: Int = 600) -> PlatformShareSource {
-        PlatformShareSource(id: "desktop_capturer_window_\(handle)", kind: .window, title: title ?? "Window \(handle)", pixelWidth: width, pixelHeight: height)
-    }
-
     func testScreensKeepTheNumberOfTheirDisplayDeviceWhenOthersAreOff() {
-        let devices = [monitor("b", x: 1920), nil, monitor("a", x: 0, width: 2560, height: 1440, isPrimary: true), nil, nil, monitor("c", x: -1920)]
+        let devices = [monitor("b", 1920, 0, 1920, 1080), nil, monitor("a", 0, 0, 2560, 1440, primary: true), nil, nil, monitor("c", -1920, 0, 1920, 1080)]
         XCTAssertEqual(WindowsScreenSharing.screens(devices), [
             screen(2, "Screen 1", width: 2560, height: 1440), screen(5, "Screen 2"), screen(0, "Screen 3"),
         ])
-        XCTAssertEqual(WindowsScreenSharing.screens([nil, monitor("a", x: 0)]), [screen(1, "Screen")])
-        XCTAssertEqual(WindowsScreenSharing.screens([monitor("empty", x: 0, width: 0), monitor("a", x: 0)]), [screen(1, "Screen")])
+        XCTAssertEqual(WindowsScreenSharing.screens([nil, monitor("a", 0, 0, 1920, 1080)]), [screen(1, "Screen")])
+        XCTAssertEqual(WindowsScreenSharing.screens([monitor("empty", 0, 0, 0, 1080), monitor("a", 0, 0, 1920, 1080)]), [screen(1, "Screen")])
         XCTAssertEqual(WindowsScreenSharing.screens([nil, nil]), [])
     }
 
     func testScreensComeInTheOrderOfPlatformScreens() {
-        let monitors = [monitor("d", x: 3840), monitor("c", x: 1920), monitor("a", x: 0, width: 1000, isPrimary: true), monitor("b", x: -1280, width: 1280)]
+        let monitors = [monitor("d", 3840, 0, 1920, 1080), monitor("c", 1920, 0, 1920, 1080), monitor("a", 0, 0, 1000, 1080, primary: true), monitor("b", -1280, 0, 1280, 1080)]
         let layout = WindowsDisplayLayout(monitors)
         XCTAssertEqual(WindowsScreenSharing.screens(monitors).map(\.pixelWidth), layout.screens.map { Int($0.frame.width) })
         XCTAssertEqual(WindowsScreenSharing.screens(monitors).map(\.id), [2, 3, 1, 0].map { "desktop_capturer_screen_\($0)" })
@@ -133,7 +116,7 @@ final class WindowsScreenSharingTests: XCTestCase {
     }
 
     func testTheListHasScreensFirstThenWindowsFromFrontToBack() {
-        host.monitors = [monitor("a", x: 0, isPrimary: true)]
+        host.monitors = [monitor("a", 0, 0, 1920, 1080, primary: true)]
         host.windows = [window(30), window(10, width: 400, height: 300), window(20), window(40, process: 1)]
         host.titles = [30: "Editor"]
         host.silent = [20]
@@ -150,49 +133,24 @@ final class WindowsScreenSharingTests: XCTestCase {
         XCTAssertEqual(WindowsScreenSharing.keepingPlaces(of: known, in: []), [])
     }
 
+    func show(_ windows: [Window], monitor isShown: Bool) {
+        host.windows = windows.map { window(UInt($0.number), width: $0.width) }
+        for item in windows { host.titles[UInt(item.number)] = item.title }
+        host.monitors = isShown ? [nil, monitor("a", 0, 0, 1920, 1080)] : []
+    }
+
+    func onRead(_ check: @escaping () -> Void) { host.willList = check }
+
     func testObserversHearOnlyAboutChangesUntilTheyCancel() throws {
-        var lists: [[PlatformShareSource]] = []
-        let observation = sharing.observeSources {
-            XCTAssertTrue(Thread.isMainThread)
-            lists.append($0)
-        }
-        XCTAssertEqual(reading, 1)
-        let read = try XCTUnwrap(read)
-        func update(_ windows: [WindowsShareWindow], monitors: [WindowsMonitor?] = []) {
-            (host.windows, host.monitors) = (windows, monitors)
-            read()
-            let delivered = expectation(description: "The main queue is empty")
-            DispatchQueue.main.async { delivered.fulfill() }
-            wait(for: [delivered], timeout: 10)
-        }
-        update([window(1), window(2)])
-        update([window(2), window(1)])
-        XCTAssertEqual(lists, [[source(1), source(2)]])
-        update([window(2, width: 1024), window(1)])
-        XCTAssertEqual(lists.last, [source(1), source(2, width: 1024)])
-        update([window(3), window(2, width: 1024)])
-        XCTAssertEqual(lists.last, [source(2, width: 1024), source(3)])
-        update([window(3), window(2, width: 1024)], monitors: [nil, monitor("a", x: 0)])
-        XCTAssertEqual(lists.last, [screen(1, "Screen"), source(2, width: 1024), source(3)])
-        XCTAssertEqual(lists.count, 4)
-        observation.cancel()
-        XCTAssertEqual(reading, 0)
-        host.willList = { XCTFail("Read sources after cancellation") }
-        withExtendedLifetime(observation) { update([]) }
-        XCTAssertEqual(lists.count, 4)
+        try checkSourceChanges(sharing, readers: readers.all)
+    }
+
+    func testNothingIsReadForAReleasedObserver() throws {
+        try checkSourceChanges(sharing, readers: readers.all, release: true)
     }
 
     func testTheListIsReadOffTheMainThread() {
-        host.windows = [window(1)]
-        host.willList = { XCTAssertFalse(Thread.isMainThread) }
-        let delivered = expectation(description: "The list is delivered")
-        let observation = WindowsScreenSharing(host: host, makeSurface: { nil }).observeSources { [expected = source(1)] in
-            XCTAssertTrue(Thread.isMainThread)
-            XCTAssertEqual($0, [expected])
-            delivered.fulfill()
-        }
-        wait(for: [delivered], timeout: 10)
-        observation.cancel()
+        checkBackgroundRead(WindowsScreenSharing(host: host, makeSurface: { nil }))
     }
 
     func testTheHostCanWakeItsMainLoopAfterAReading() {
@@ -212,17 +170,6 @@ final class WindowsScreenSharingTests: XCTestCase {
         wait(for: [woken], timeout: 10)
         XCTAssertEqual(events, ["list", "wake"])
         observation.cancel()
-    }
-
-    func testNothingIsReadForAReleasedObserver() throws {
-        var observation: PlatformObservation? = sharing.observeSources { _ in }
-        let read = try XCTUnwrap(read)
-        XCTAssertNotNil(observation)
-        XCTAssertEqual(reading, 1)
-        observation = nil
-        XCTAssertEqual(reading, 0)
-        host.willList = { XCTFail("read") }
-        read()
     }
 
     func testAPreviewCapturesOnlyWhileItRuns() throws {

@@ -77,11 +77,7 @@ enum LoomAppWire {
         guard let value = LoomStoreCodec.decode(header), case let .record(record) = value, record.count == 2,
               let name = record["m"]?.asString, let message = LoomAppMessage(rawValue: name),
               case let .record(fields)? = record["f"], fields.count <= maximumFieldCount else { throw LoomAppWireError.malformed }
-        var dictionary: [String: Value] = [:]
-        for key in fields.keys {
-            dictionary[key] = fields[key]
-        }
-        return LoomAppFrame(message, dictionary, blob: blob)
+        return LoomAppFrame(message, fields.dictionary, blob: blob)
     }
 
     static func word(_ data: Data, at index: Int) -> Int {
@@ -98,25 +94,31 @@ enum LoomAppWire {
 struct LoomAppFrameReader {
     private var buffer = Data()
 
-    init() {}
-
     mutating func append(_ data: Data) throws -> [LoomAppFrame] {
         buffer.append(data)
         var frames: [LoomAppFrame] = []
-        while buffer.count >= 8 {
-            let start = buffer.startIndex
-            let headerLength = LoomAppWire.word(buffer, at: start)
-            let blobLength = LoomAppWire.word(buffer, at: start + 4)
-            guard headerLength > 0, headerLength <= LoomAppWire.maximumHeaderBytes, blobLength <= LoomAppWire.maximumBlobBytes else {
+        var cursor = buffer.startIndex
+        while buffer.endIndex - cursor >= 8 {
+            let headerLength = LoomAppWire.word(buffer, at: cursor)
+            let blobLength = LoomAppWire.word(buffer, at: cursor + 4)
+            guard headerLength > 0, headerLength <= LoomAppWire.maximumHeaderBytes,
+                  blobLength >= 0, blobLength <= LoomAppWire.maximumBlobBytes else {
                 buffer = Data()
                 throw LoomAppWireError.tooLarge
             }
             let total = 8 + headerLength + blobLength
-            guard buffer.count >= total else { break }
-            let header = buffer.subdata(in: (start + 8)..<(start + 8 + headerLength))
-            let blob = buffer.subdata(in: (start + 8 + headerLength)..<(start + total))
-            buffer = buffer.subdata(in: (start + total)..<buffer.endIndex)
-            frames.append(try LoomAppWire.decode(header: header, blob: blob))
+            guard buffer.endIndex - cursor >= total else { break }
+            let headerEnd = cursor + 8 + headerLength
+            let blob = blobLength == 0 ? Data() : buffer.subdata(in: headerEnd..<(cursor + total))
+            guard let frame = try? LoomAppWire.decode(header: buffer[(cursor + 8)..<headerEnd], blob: blob) else {
+                buffer = Data()
+                throw LoomAppWireError.malformed
+            }
+            frames.append(frame)
+            cursor += total
+        }
+        if cursor > buffer.startIndex {
+            buffer = cursor < buffer.endIndex ? Data(buffer[cursor...]) : Data()
         }
         return frames
     }

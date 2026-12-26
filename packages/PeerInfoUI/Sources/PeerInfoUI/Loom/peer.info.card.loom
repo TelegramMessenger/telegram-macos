@@ -3,12 +3,28 @@ import "./peer.info.row-geometry.loom"
 import "./peer.info.agent-icon.loom"
 import text
 import previews from "telegram:preview"
+import counts from "telegram:counts"
 import "./secretkey.identicon.loom"
 
 let communityStackScale = 120 / 79
 
 func plainTitle(r) = join(map(r.title, s => s.text), "")
-func icon(data, kind) = "peerRows:" + kind + "." + (data.icon == "" ? "accent" : data.icon)
+func cardLook(data) = ["icon": "", "fill": "card", "separator": "separator", "label": "secondary", ...data]
+let rowGlyphs = ["copy": "Icon_FastCopyLink", "gift": "Icon_Gift_Birthday", "qr": "Icon_WalletQR"]
+let actionGlyphs = [
+    "members": "Icon_ChatMembers", "admins": "Icon_ChatAdmins", "recent": "Icon_Profile_RecentLog", "removed": "Icon_Profile_Removed",
+    "stats": "Icon_Profile_Channel_Stats", "balance": "Icon_PeerInfo_Balance", "stars": "Icon_PeerInfo_StarsBalance", "ton": "Icon_PeerInfo_TonBalance",
+    "provider": "Icon_FilterAdd:accentIcon", "addTo": "Icon_Community_AddTo:accent", "affiliate": "Icon_BotAffiliate",
+    "emojiStatus": "Icon_PeerInfo_BotStatus", "geo": "Icon_PeerInfo_BotLocation"
+]
+let currencyGlyphs = ["stars": "Icon_Star_Currency", "ton": "Icon_Ton_Currency", "filledTon": "Icon_Ton_Balance_Filled"]
+let nextArrow = ["image": "next", "width": 7, "height": 12]
+func icon(data, kind) = "theme:" + rowGlyphs[kind] + (data.icon == "" ? ":accent" : ":white")
+func actionIcon(role) = role.connection != nil ? ["image": "peerRows:agentIcon:" + (role.icon ?? "0"), "width": 30, "height": 30]
+    : actionGlyphs[role.icon ?? ""] == nil ? nil : ["image": "theme:" + actionGlyphs[role.icon], "width": 24, "height": 24]
+func balanceParts(parts) = parts == nil ? nil : map(parts, part => ["image": "theme:" + currencyGlyphs[part.currency], "text": part.text,
+    "width": 18, "height": 18, "spacing": part.currency == "filledTon" ? 2 : 1])
+func rowLabelInk(r, data) = data.icon != "" ? data.label : r.tone == "destructive" ? "red" : r.profileStyle == false ? "accent" : "secondary"
 func cardRow(r) = !contains(["footer", "header", "personalChannel"], r.kind)
 func profileRowCardKey(r, data) = r.card ?? data.key
 func rowTextSelectable(r) = r.selectable ?? (r.isTextSelectable && r.canCopy)
@@ -17,10 +33,10 @@ func stackedField(r) = profileFieldLayout == 1 && r.profileStyle == true
 func fieldTitle(r) = r.field == "phone" && r.label == l10n("PeerInfo.Phone") ? l10n("ContactInfo.PhoneLabelMobile") : (r.label ?? "")
 func fieldCapitalized(title) = title == "" ? "" : upper(substring(title, 0, 1)) + substring(title, 1)
 func rowLabel(r) = stackedField(r) ? fieldCapitalized(fieldTitle(r)) : r.profileStyle == true ? lower(r.label ?? "") : (r.label ?? "")
-func copyOnPress(r) = stackedField(r) && r.field == "phone" && r.copyButton.kind == "copy"
+func copyOnPress(r) = stackedField(r) && r.field == "phone" && r.copies == true
 func rowFieldName(r) = trim(rowLabel(r))
-func rowButton(r) = r.kind == "ownPhone" ? ["kind": "togglePhone", "w": 28, "h": 28] : copyOnPress(r) ? ["kind": "", "w": 0, "h": 0] : r.button == nil ? (r.giftButton ?? r.copyButton ?? ["kind": "", "w": 0, "h": 0])
-    : ["kind": r.button, "w": r.buttonW, "h": r.buttonH]
+func rowButton(r) = r.kind == "ownPhone" ? ["kind": "togglePhone", "w": 28, "h": 28] : r.button != nil ? ["kind": r.button, "w": r.buttonW, "h": r.buttonH]
+    : copyOnPress(r) || !(r.gift || r.copies) ? ["kind": "", "w": 0, "h": 0] : ["kind": r.gift ? "gift" : "copy", "w": 24, "h": 24]
 
 func infoValueSize(r) = r.kind == "notes" ? r.fontSize : (r.kind == "birthday" || r.kind == "peerId" ? 0 : profileValueSize)
 func infoValueFont(r) = infoValueSize(r) > 0 ? ["size": infoValueSize(r), "rendered": true] : ["style": "row", "rendered": true]
@@ -39,37 +55,42 @@ func personalChannelLeading(data) = infoLeading(data)
 func personalChannelTrailing(data) = profileFieldLayout == 1 ? 19 : 14
 
 func channelMeasured(r, data) {
-    let width = r.layoutWidth
+    let width = data.width
     let colored = data.icon != ""
     let lead = personalChannelLeading(data)
     let trail = personalChannelTrailing(data)
     let reserve = lead > 14 ? lead + 60 + trail : 80
-    let subscribers = r.countLabel == nil ? nil : profileField(r.countLabel, 11, r.headerColor, width / 2 - 16, "regular", 1)
-    let header = profileField(r.heading, 11.5, r.headerColor, max(1, width - (lead > 14 ? lead + trail + 12 : 40) - (subscribers.width ?? 0)), "regular", 1)
-    let date = r.timestamp == nil ? nil : profileField(r.timestamp, 12, r.dateColor, colored ? width / 2 : width, "regular", 1)
+    let headerInk = colored ? data.label : "listGray"
+    let subscribers = r.count == nil ? nil : profileField(counts.grouped(l10n("Peer.Status.Subscribers_other", r.count), r.count), 11, headerInk, width / 2 - 16, "regular", 1)
+    let header = profileField(upper(l10n("PeerInfo.PersonalChannel.Title")), 11.5, headerInk, max(1, width - (lead > 14 ? lead + trail + 12 : 40) - (subscribers.width ?? 0)), "regular", 1)
+    let date = r.timestamp == nil ? nil : profileField(r.timestamp, 12, data.label, colored ? width / 2 : width, "regular", 1)
     let dateInset = colored || date != nil ? (date.width ?? 0) + 5 : 0
     let title = profileField(r.name, 13, colored ? "white" : "text", max(1, width - reserve - dateInset), "medium", 1)
-    let preview = r.message == nil ? nil : ["model": r.message, "plain": colored, "width": max(1, width - reserve), "tint": r.previewColor]
-    return [...r, "header": header, "subscribers": subscribers, "title": title, "date": date, "preview": preview]
+    let preview = r.message == nil ? nil : ["model": r.message, "plain": colored, "width": max(1, width - reserve), "tint": data.label]
+    return ["cardY": 29, ...r, "header": header, "subscribers": subscribers, "title": title, "date": date, "preview": preview]
 }
 
-func communityMeasured(r) {
+func communityMeasured(row, data) {
+    let r = [...profileRowMetrics, "layoutWidth": data.width, "next": nextArrow, ...row]
     let wide = profileFieldLayout == 1
     let width = wide ? max(1, r.layoutWidth - 99) : r.layoutWidth - r.leftInset - r.rightInset - 76
     let note = wide && r.hiddenLink ? profileField(l10n("Communities.HiddenInfo"), 13, "secondary", r.layoutWidth - 44, "regular", nil) : nil
     let layout = wide ? [...r, "height": 78 + (note == nil ? 0 : note.height + 12), "note": note, "avatarY": 16, "avatarSize": 46, "leftInset": 18, "textX": 81, "titleY": 18, "subtitleY": 41, "hideArrow": true] : r
-    let detail = wide && r.chatCount == 0 ? l10n("CommunityInfo.Community") : r.detail
-    return [...layout, "title": profileField(r.name, wide ? 14 : 13, wide ? "rowText" : "text", width, "medium", 1), "subtitle": profileField(detail, wide ? 14 : 13, "secondary", width, "regular", 1)]
+    let detail = r.name == "" || (wide && r.chatCount == 0) ? l10n("CommunityInfo.Community") : l10n("CommunityInfo.CommunityWithChats_other", r.chatCount)
+    return [...layout, "title": profileField(r.name == "" ? l10n("CommunityInfo.Community") : r.name, wide ? 14 : 13, wide ? "rowText" : "text", width, "medium", 1), "subtitle": profileField(detail, wide ? 14 : 13, "secondary", width, "regular", 1)]
 }
 
-func locationMeasured(r, data) {
+func locationMeasured(row, data) {
+    let side = row.map == "" ? 0 : 50
+    let r = [...profileRowMetrics, "topInset": 10, "layoutWidth": data.width, "mapW": side, "mapH": side, ...row]
     let width = r.layoutWidth - r.leftInset - r.rightInset - (r.mapW > 0 ? r.mapW + 10 : 0)
-    let title = profileField(r.name, 13, r.labelColor, width, "regular", nil)
+    let title = profileField(r.name, 13, data.label, width, "regular", nil)
     let address = profileField(r.detail, 14, data.icon != "" ? "white" : "text", width, "regular", nil)
     return [...r, "title": title, "address": address, "height": r.topInset * 2 + max(50, title.height + 4 + address.height)]
 }
 
-func warningMeasured(r, data) {
+func warningMeasured(row, data) {
+    let r = ["left": 14, "right": 14, "top": 12, "bottom": 12, ...row]
     let spans = [["text": " ", "size": 16],
         ["text": " " + r.text, "size": 13, "color": data.icon == "" ? "text" : "white"]]
     let width = max(1, data.width - r.left - r.right)
@@ -111,39 +132,46 @@ func hoursMeasured(r, data) {
     return !valid ? r : [...r, "title": title, "status": status, "today": today, "zone": zone, "zones": zones, "daysY": daysY, "height": height]
 }
 
+func indented(r, extra) = extra <= 0 || r.contactMode != nil ? r : r.kind == "unofficialWarning" ? [...r, "left": (r.left ?? 14) + extra, "right": (r.right ?? 14) + extra]
+    : (r.kind == "location" || r.kind == "action" && r.role != nil) && (r.leftInset ?? 14) > 0 ? [...r, "leftInset": (r.leftInset ?? 14) + extra] : r
+
+func hoursArrow(r, data) = ["arrow": "theme:Icon_HorizontalChevron:" + (data.icon == "" ? "grayIcon" : data.label), "arrowW": 16, "arrowH": 16, "arrowUp": r.revealed == true]
+
 func infoLayout(row, data) {
     let round = !data.plainList || row.hasCard
-    let r = row.position == nil ? row : [...row, "border": profileSeparator(row.position, data.plainList),
+    let r = indented(row.position == nil ? row : [...row, "border": profileSeparator(row.position, data.plainList),
         "roundTop": row.hasCard == nil ? nil : round && profileRoundTop(row.position),
-        "roundBottom": row.hasCard == nil ? nil : round && profileRoundBottom(row.position)]
+        "roundBottom": row.hasCard == nil ? nil : round && profileRoundBottom(row.position)], infoLeading(data) - 14)
     if r.kind == "footer" && profileFieldLayout == 1 { return [...r, "textY": 10, "height": r.textHeight + 22] }
     if r.kind == "unofficialWarning" { return warningMeasured(r, data) }
     if r.info == true { return infoMeasured(r, data) }
-    if r.kind == "hours" { return hoursMeasured(r, data) }
+    if r.kind == "hours" { return hoursMeasured([...hoursArrow(r, data), ...r], data) }
     if r.name == nil { return r }
     if r.contactMode != nil { return [...r, "height": r.contactMode == 27 ? 58 : 42] }
     if r.kind == "action" { return actionMeasured(actionFacts(r, data), data) }
     if r.kind == "personalChannel" { return channelMeasured(r, data) }
-    if r.kind == "community" { return communityMeasured(r) }
+    if r.kind == "community" { return communityMeasured(r, data) }
     if r.kind == "location" { return locationMeasured(r, data) }
     return r
 }
 
-func actionFacts(r, data) {
-    let role = r.role
+func actionFacts(row, data) {
+    let role = row.role
+    let r = role == nil ? row : [...profileRowMetrics, "layoutWidth": data.width, ...row]
     let accessory = profileAccessory(r)
     let modern = r.position != "legacy"
     let carded = r.hasCard != nil
     let agent = carded && role.connection != nil
     return role == nil ? r : [...r, "isActionRow": true, "rightEdge": r.layoutWidth - r.rightInset, "titleInset": r.leftInset, "leadingInset": carded ? r.leftInset : nil,
         "titleTopInset": modern ? r.topInset : nil, "titleBottomInset": modern ? r.bottomInset : nil,
+        "nameColor": profileRowInk(role.tone, false), "leadingIcon": carded ? actionIcon(role) : nil, "iconWidth": actionIcon(role).width,
         "agentName": agent ? role.title : nil, "vendor": agent ? role.vendor : nil,
-        "next": contains(["next", "detail", "count", "balance"], accessory) ? data.arrow : nil,
+        "next": contains(["next", "detail", "count", "balance"], accessory) ? nextArrow : nil,
         "context": accessory == "detail" ? role.detail : nil, "contextCount": accessory == "count" ? role.count : nil,
-        "contextColor": r.quietInk, "contextFill": r.fill, "contextOnly": accessory == "context",
-        "balance": accessory == "balance" ? r.balance : nil, "balanceColor": r.quietInk,
-        "check": accessory == "check" ? [...r.check, "on": role.selected] : nil,
-        "loading": accessory == "loading" ? ["color": r.spinnerInk] : nil, "permissionSwitch": accessory == "switch" ? ["on": role.on] : nil]
+        "contextColor": "secondary", "contextFill": "card", "contextOnly": accessory == "context",
+        "balance": accessory == "balance" ? balanceParts(r.balance) : nil, "balanceColor": "secondary",
+        "check": accessory == "check" ? ["width": 20, "height": 20, "on": role.selected] : nil,
+        "loading": accessory == "loading" ? ["color": role.id == nil ? "grayIcon" : "secondary"] : nil, "permissionSwitch": accessory == "switch" ? ["on": role.on] : nil]
 }
 
 func actionContext(r) {
@@ -190,13 +218,16 @@ func infoMeasured(r, data) {
     let height = r.launchOnly == true ? 60 : labels + (stackedField(r) ? 17 : 20) + (launch ? 50 : 0)
     let labelY = launch ? 8 : (height - labels) / 2
     let moreSize = more ? text.measure(infoMoreText(), ["style": "row", "markdown": "links"]) : [0, 0, 0]
-    let desc = (r.desc ?? "") == "" ? [0, 0, 0] : text.measure(r.desc, r.descSize ?? 12, nil, 1)
+    let desc = (r.desc ?? "") == "" ? [0, 0, 0] : text.measure(r.desc, 12, nil, 1)
     return [...r, "spans": spans, "textWidth": value[0], "textHeight": textHeight, "labelHeight": labelHeight, "labelWidth": width,
         "height": height, "labelY": labelY, "textY": labelY + labelHeight + 4, "more": more,
         "moreH": moreSize[1], "moreCaptionWidth": moreSize[0], "descW": desc[0], "descH": desc[1]]
 }
 
-func infoRows(data) = map(data.rows, r => infoLayout(r, data))
+func infoRows(data) {
+    let look = cardLook(data)
+    return map(data.rows, r => infoLayout(r, look))
+}
 func infoCardHeight(card) = reduce(infoRows(card), 0, (sum, r) => sum + r.height)
 func infoMoreLink(r, data) = (profileRowCardKey(r, data) ?? "") + "more:" + r.index
 
@@ -392,7 +423,7 @@ component HoursRow(r, data) {
         HoursText(field: r.title, lines: 1, alignment: .leading, id: "title:" + r.id)
         HoursText(field: r.status, lines: 1, alignment: .leading, id: "status:" + r.id)
         HoursText(field: r.today, lines: 0, alignment: .trailing, id: "today:" + r.id)
-        Picture(name: r.arrow).frame(width: r.arrowW, height: r.arrowH).margin(leading: r.arrowX ?? (r.rightEdge - r.arrowW), top: floor(arrowY))
+        Picture(name: r.arrow).frame(width: r.arrowW, height: r.arrowH).rotation(r.arrowUp ? 180 : 0).margin(leading: r.arrowX ?? (r.rightEdge - r.arrowW), top: floor(arrowY))
             .offset(y: arrowY - floor(arrowY)).id("arrow:" + r.id)
         for zone in r.zones ?? (r.zone == null ? [] : [r.zone]) key zone.id {
             ContentPill(variant: .tinted, fill: hoursZoneBackground(zone, data)) {
@@ -456,7 +487,7 @@ component LocationRow(r, data) {
         }
         ZStack(alignment: .topLeading) {
             RoundedPicture(name: r.map, radius: 4).frame(width: r.mapW, height: r.mapH).id("snapshot:" + r.id)
-            Picture(name: r.pin).frame(width: pinSize, height: pinSize)
+            Picture(name: r.pin ?? "icon.locationPin").frame(width: pinSize, height: pinSize)
                 .margin(leading: r.pinX ?? round((r.mapW - pinSize) / 2), top: r.pinY ?? round((r.mapH - pinSize) / 2)).id("pin:" + r.id)
         }.frame(width: r.mapW, height: r.mapH).margin(leading: mapX, top: mapY).id("map:" + r.id)
         if r.border {
@@ -469,8 +500,8 @@ component LocationRow(r, data) {
 }
 
 component InfoFieldLabel(r, data) {
-    ProfileLabeledValue(part: "label", labelY: r.labelY, textY: r.textY, textHeight: r.textHeight, leading: infoLeading(data), field: r.field ?? r.kind ?? "", ink: r.labelColor ?? "grayText") {
-        TintedLabel(text: rowLabel(r), font: stackedField(r) ? 14 : "body", ink: r.labelColor).lineLimit(1).frame(maxWidth: r.labelWidth).id("field-label:" + r.id)
+    ProfileLabeledValue(part: "label", labelY: r.labelY, textY: r.textY, textHeight: r.textHeight, leading: infoLeading(data), field: r.field ?? r.kind ?? "", ink: rowLabelInk(r, data)) {
+        TintedLabel(text: rowLabel(r), font: stackedField(r) ? 14 : "body", ink: rowLabelInk(r, data)).lineLimit(1).frame(maxWidth: r.labelWidth).id("field-label:" + r.id)
     }
 }
 
@@ -497,7 +528,7 @@ component InfoTextValue(r, data) {
             TintedLabel(text: "••• ••• ••••", font: profileValueSize > 0 ? profileValueSize : "row", ink: r.valueTint ?? "text")
                 .frame(width: r.textWidth, height: r.textHeight).accessibility(rowLabel(r)).id("concealed:" + r.id)
         } else if r.kind == "notes" {
-            TintedRichLabel(spans: r.spans, font: r.fontSize, ink: r.textColor, strike: "legacy").selectable(selectable ? "all" : "")
+            TintedRichLabel(spans: r.spans, font: r.fontSize, ink: r.valueTint, strike: "legacy").selectable(selectable ? "all" : "")
                 .lineLimit(r.more ? 3 : 0).lineBreak(r.more ? "clip" : "tail")
                 .frame(width: r.textWidth, height: r.textHeight)
                 .accessibility(rowLabel(r), value: r.plain).id("value:" + r.id)
@@ -545,7 +576,7 @@ component InfoTextRow(r, data) {
         if r.codeHeaders != nil || r.more || r.desc != "" || r.qr || button.kind != "" {
             let right = data.width - (stackedField(r) ? 19 : 14)
             let buttonX = r.buttonX ?? (right - button.w)
-            let qrX = r.qrX ?? ((button.kind == "" ? right : buttonX) - r.qrW - 4)
+            let qrX = r.qrX ?? ((button.kind == "" ? right : buttonX) - 28)
             CaptionCodeHeaders(r: r, x: infoLeading(data), data: data)
             if r.more {
                 ProfileLabeledValue(part: "value", labelY: r.labelY, textY: r.textY, textHeight: r.textHeight, leading: 0) {
@@ -576,12 +607,12 @@ component InfoTextRow(r, data) {
                 if r.descSpans != nil {
                     RichLabel(spans: r.descSpans).frame(width: r.descW, height: r.descH).margin(leading: r.descX ?? (right - r.descW), top: r.descY ?? 12)
                 } else {
-                    TintedLabel(text: r.desc, font: r.descSize, ink: r.descColor).lineLimit(1).frame(width: r.descW, height: r.descH).margin(leading: r.descX ?? (right - r.descW), top: r.descY ?? 12)
+                    TintedLabel(text: r.desc, font: 12, ink: data.label).lineLimit(1).frame(width: r.descW, height: r.descH).margin(leading: r.descX ?? (right - r.descW), top: r.descY ?? 12)
                 }
             }
             if r.qr {
-                InfoRowButton(image: icon(data, "qr"), width: r.qrW, height: r.qrH, scale: 0.95)
-                    .margin(leading: qrX, top: r.qrY ?? round((r.height - r.qrH) / 2)).id("qr:" + r.id)
+                InfoRowButton(image: icon(data, "qr"), width: 24, height: 24, scale: 0.95)
+                    .margin(leading: qrX, top: r.qrY ?? round((r.height - 24) / 2)).id("qr:" + r.id)
                     .accessibility(l10n("VoiceOver.Common.QRCode"))
                     .onTap { emit("rowPress", r.index, "qr", profileRowCardKey(r, data)) }
             }
@@ -828,9 +859,10 @@ component RowGroup(pressedValue, rows, card, data, agentIcons, pending = nil) {
 }
 
 component InfoCardRows(pressedValue, data, rows, agentIcons, pending = nil) {
+    let look = cardLook(data)
     let starts = filter(range(count(rows)), i => i == 0 || !cardRow(rows[i]) || !cardRow(rows[i - 1]))
     for i, index in starts key rows[i].id {
         let end = starts[index + 1] ?? count(rows)
-        RowGroup(pressedValue: pressedValue, rows: slice(rows, i, end), card: cardRow(rows[i]), data: data, agentIcons: agentIcons, pending: pending)
+        RowGroup(pressedValue: pressedValue, rows: slice(rows, i, end), card: cardRow(rows[i]), data: look, agentIcons: agentIcons, pending: pending)
     }
 }

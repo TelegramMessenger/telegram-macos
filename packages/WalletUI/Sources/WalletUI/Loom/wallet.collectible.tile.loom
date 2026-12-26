@@ -15,21 +15,10 @@ func wiggleScale() = map(range(41), i => 1 + 0.08 * sin(i / 40 * 3.1415926535897
 func returnScale() = map(tileUnit(25), f => 1 - 0.022 * sin(3.141592653589793 * f))
 func tileSerial(t) = t.gift == nil ? "" : t.gift.number != nil ? "#" + t.gift.number : (collectibleSerial(t.gift.name ?? "").suffix ?? "")
 
-func silhouetteHue(r, g, b, top, span) = span == 0 ? 0 : (top == r ? ((g - b) / span + (g < b ? 6 : 0)) : (top == g ? (b - r) / span + 2 : (r - g) / span + 4)) / 6
-func silhouetteFromHsb(h, s, v) {
-    let i = floor(h * 6) % 6
-    let f = h * 6 - floor(h * 6)
-    let p = v * (1 - s)
-    let q = v * (1 - f * s)
-    let u = v * (1 - (1 - f) * s)
-    return i == 0 ? [v, u, p] : i == 1 ? [q, v, p] : i == 2 ? [p, v, u] : i == 3 ? [p, q, v] : i == 4 ? [u, p, v] : [v, p, q]
-}
 func silhouetteByte(x) = lower(padStart(hex(floor(max(0, min(1, x)) * 255)), 2, "0"))
 func multipliedHsb(components, factors) {
-    let top = max(components[0], max(components[1], components[2]))
-    let span = top - min(components[0], min(components[1], components[2]))
-    let hue = silhouetteHue(components[0], components[1], components[2], top, span)
-    return silhouetteFromHsb(min(1, hue * factors[0]), min(1, (top == 0 ? 0 : span / top) * factors[1]), min(1, top * factors[2]))
+    let list = hues.hsbList(components)
+    return hues.rgbFromHSB(min(1, list[0] * factors[0]), min(1, list[1] * factors[1]), min(1, list[2] * factors[2]))
 }
 
 func silhouetteColor(outer) {

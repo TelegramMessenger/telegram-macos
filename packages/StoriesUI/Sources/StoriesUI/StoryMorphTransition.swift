@@ -220,9 +220,9 @@ final class StoryMorphTransition {
                 let velocity = landingPlan.velocity(at: t)
                 let current = landing.fades.values(openness: state.openness)
                 landing.finish()
-                return (MorphPlan(from: state, to: targetState, velocity: velocity, expanding: true), .opening(hasSnapshot: hasSnapshot, startOpenness: state.openness, start: current))
+                return (MorphPlan(from: state, to: targetState, velocity: velocity, expanding: true), .opening(hasSnapshot: hasSnapshot, source: sourceState.size, startOpenness: state.openness, start: current))
             }
-            return (MorphPlan(from: sourceState, to: targetState, expanding: true), .opening(hasSnapshot: hasSnapshot))
+            return (MorphPlan(from: sourceState, to: targetState, expanding: true), .opening(hasSnapshot: hasSnapshot, source: sourceState.size))
         })
         return transition
     }
@@ -312,7 +312,7 @@ final class StoryMorphTransition {
                 let shrunk = CGRect(x: rect.midX - rect.width * 0.45, y: rect.midY - rect.height * 0.45, width: rect.width * 0.9, height: rect.height * 0.9)
                 targetState = MorphState(center: CGPoint(x: shrunk.midX, y: shrunk.midY), size: shrunk.size, roundness: state.roundness, openness: 0)
             }
-            let fades = StoryMorphFades.closing(hasSnapshot: hasSnapshot, hasDestination: hasDestination, startOpenness: state.openness, start: current)
+            let fades = StoryMorphFades.closing(hasSnapshot: hasSnapshot, hasDestination: hasDestination, source: destinationState?.size ?? self.contentSize, startOpenness: state.openness, start: current)
             return (MorphPlan(from: state, to: targetState, velocity: velocity, expanding: false), fades)
         })
     }

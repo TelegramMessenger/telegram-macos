@@ -10,7 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && apt-get install -y --no-install-recommends git python3 python3-pip clang-18 lld-18 llvm-18 ninja-build nasm gperf make perl pkg-config gcc \
         libasound2-dev libpulse-dev libpipewire-0.3-dev libglib2.0-dev libgbm-dev libdrm-dev libegl-dev libgl-dev zlib1g-dev \
         libx11-dev libxcomposite-dev libxdamage-dev libxext-dev libxfixes-dev libxrandr-dev libxtst-dev \
-        libfontconfig-dev libfreetype-dev libxkbcommon-dev libxkbcommon-x11-dev \
+        libfontconfig-dev libfreetype-dev libxkbcommon-dev libxkbcommon-x11-dev libwebkit2gtk-4.1-dev \
     && printf '%s\n' \
         "cmake==3.28.3 --hash=sha256:35b14086257dc7ce8e83c19d2d20f7953d584fa3c9d1904211d8498fe1134ecc --hash=sha256:795c4c7f0ad16cc6553085502a76aa7fcf36fd2f4c8420542d1c7f3be6f9de1e --hash=sha256:d3bc42bf54ea3d64e5d81eb31275076817507cf4a6aa07a49ffc01985cae1f09" \
         "meson==1.3.2 --hash=sha256:0ba4a71fbc060c44721c7b674807598c5af9ea51335073cae7a3e9a95b375c89" > /tmp/tools.txt \

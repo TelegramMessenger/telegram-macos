@@ -35,7 +35,7 @@ public enum FeatureFilePanelsHooks {
                                   _ analyticsContext: AnalyticsContext?, _ cancelled: (() -> Void)?, _ completion: @escaping ([String]?) -> Void) {
         let completion = FilePanelCompletion(completion)
         present(.systemFilePicker, analyticsContext, show: { show, finish in
-            let request = PlatformOpenPanelRequest(canChooseFiles: true, canChooseDirectories: canChooseDirectories, canCreateDirectories: true,
+            let request = PlatformOpenPanelRequest(canChooseFiles: !canChooseDirectories || exts?.isEmpty != true, canChooseDirectories: canChooseDirectories, canCreateDirectories: true,
                                                    allowsMultipleSelection: allowMultiple, allowedFileExtensions: exts, appearance: appearance ?? theme.colors.appearance)
             Platform.current.filePanels.open(request, host: .sheet(window: window), willPresent: show, completion: finish)
         }) { response in

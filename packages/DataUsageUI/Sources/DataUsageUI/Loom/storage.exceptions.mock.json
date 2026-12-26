@@ -10,6 +10,20 @@
   },
   "scenarios": {
     "editing": {"state": {"editing": true}},
-    "groups": {"state": {"category": "groups"}}
+    "groups": {"state": {"category": "groups"}},
+    "lastPrivateChat": {
+      "libraries": {
+        "storage.exceptions": {
+          "value": {"ready": true, "items": [
+            {"id": "7", "kind": "user", "title": "Bob", "timeout": 86400},
+            {"id": "20", "kind": "group", "title": "Club", "timeout": 604800}
+          ]},
+          "publish": [
+            {"delayMs": 25, "value": {"ready": true, "items": [{"id": "20", "kind": "group", "title": "Club", "timeout": 604800}]}},
+            {"delayMs": 50, "value": {"ready": true, "items": [{"id": "8", "kind": "user", "title": "Carol", "timeout": 86400}]}}
+          ]
+        }
+      }
+    }
   }
 }

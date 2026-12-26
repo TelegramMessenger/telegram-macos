@@ -1,259 +1,74 @@
+import DesktopTestFixtures
 import Foundation
 import PlatformLinux
 import PlatformServices
 import XCTest
 
-final class LinuxStatusItemTests: XCTestCase {
-    private let bus = Bus()
-    private final class Bus: StatusNotifierBus {
-        var registrations: [StatusNotifierItemDescriptor] = []
-        var replies: [(Bool) -> Void] = []
-        var updates: [StatusNotifierItemDescriptor] = []
-        var removes = 0
-        var repliesImmediately = false
-        var observers: [(StatusNotifierEvent) -> Void] = []
-        var accept = true
+final class LinuxStatusItemTests: XCTestCase, StatusItemChecks {
+    let replacesOnShellAvailable = false
 
-        func register(_ item: StatusNotifierItemDescriptor, reply: @escaping (Bool) -> Void) {
-            registrations.append(item)
-            if repliesImmediately { return reply(accept) }
-            replies.append(reply)
-        }
-
-        func update(_ item: StatusNotifierItemDescriptor) {
-            updates.append(item)
-        }
-
-        func remove() {
-            removes += 1
-        }
-
-        func observe(_ handler: @escaping (StatusNotifierEvent) -> Void) -> PlatformObservation {
-            observers.append(handler)
-            return PlatformBlockObservation({})
-        }
-
-        func acceptLast() {
-            replies.removeFirst()(accept)
-        }
-
-        func send(_ event: StatusNotifierEvent) {
-            observers.forEach { $0(event) }
-        }
+    final class Bus: StatusNotifierBus, StatusItemTransportSpy {
+        let log = StatusItemLog<StatusNotifierItemDescriptor, StatusNotifierEvent>()
+        var addedRecords: [StatusItemRecord] { log.additions.map { StatusItemRecord(iconName: $0.iconName, tooltip: $0.tooltip, menu: $0.menu) } }
+        var modifiedRecords: [StatusItemRecord] { log.modifications.map { StatusItemRecord(iconName: $0.iconName, tooltip: $0.tooltip, menu: $0.menu) } }
+        var removeCount: Int { log.removes }
+        var cancelledObservations: Int { log.cancelledObservations }
+        func register(_ item: StatusNotifierItemDescriptor, reply: @escaping (Bool) -> Void) { log.add(item, reply: reply) }
+        func update(_ item: StatusNotifierItemDescriptor) { log.modify(item) }
+        func remove() { log.remove() }
+        func observe(_ handler: @escaping (StatusNotifierEvent) -> Void) -> PlatformObservation { log.observe(handler) }
+        func reply(at index: Int, accepted: Bool) { log.reply(at: index, accepted: accepted) }
+        func sendActivated() { log.send(.activated) }
+        func sendSecondaryActivated() { log.send(.secondaryActivated) }
+        func sendMenuItem(_ id: String) { log.send(.menuItem(id)) }
+        func sendShellAvailable() { log.send(.watcherAvailable) }
+        func sendShellLost() { log.send(.watcherLost) }
     }
 
-    private func menu() -> [PlatformStatusMenuItem] {
-        [
-            PlatformStatusMenuItem(id: "open", title: "Open"),
-            .separator(id: "sep"),
-            PlatformStatusMenuItem(id: "mute", title: "Mute", isChecked: true, children: [PlatformStatusMenuItem(id: "children", title: "Child")]),
-            PlatformStatusMenuItem(id: "disabled", title: "Disabled", isEnabled: false),
-        ]
+    func makeTransport() -> Bus { Bus() }
+
+    func makeItem(transport: Bus, icon: PlatformStatusIcon?, tooltip: String?, menu: [PlatformStatusMenuItem]) -> DesktopStatusItem<StatusNotifierItemDescriptor> {
+        LinuxStatusItem(bus: transport, id: "tg", title: "Telegram", icon: icon, tooltip: tooltip, menu: menu)
     }
 
-    func testDisabledSubmenuIgnoresChildActions() {
-        let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", menu: menu())
-        bus.acceptLast()
-        var actions: [String] = []
-        item.onMenuAction = { actions.append($0) }
-        let child = PlatformStatusMenuItem(id: "children", title: "1 hour")
-        item.setMenu([PlatformStatusMenuItem(id: "mute", title: "Mute", isEnabled: false, children: [child])])
-        bus.send(.menuItem("children"))
-        XCTAssertEqual(actions, [])
-        item.setMenu([PlatformStatusMenuItem(id: "mute", title: "Mute", children: [child])])
-        bus.send(.menuItem("children"))
-        XCTAssertEqual(actions, ["children"])
-    }
+    func testDisabledSubmenuIgnoresChildActions() throws { try checkDisabledSubmenu(childID: "children", childTitle: "1 hour") }
 
     func testRegistersAndHandlesActivationAndMenuClicks() {
-        let item = LinuxStatusItem(bus: bus, id: "org.telegram.desktop", title: "Telegram", icon: PlatformStatusIcon(name: "tg"), tooltip: "Telegram", menu: menu())
-        XCTAssertEqual(bus.registrations.count, 1)
-        XCTAssertEqual(bus.registrations[0].iconName, "tg")
-        XCTAssertEqual(bus.registrations[0].tooltip, "Telegram")
-        XCTAssertFalse(item.isAvailable)
-        bus.acceptLast()
-        XCTAssertTrue(item.isAvailable)
-
-        var activated = 0, secondary = 0, actions: [String] = []
-        item.onActivate = { activated += 1 }
-        item.onSecondaryActivate = { secondary += 1 }
-        item.onMenuAction = { actions.append($0) }
-        bus.send(.activated)
-        bus.send(.secondaryActivated)
-        bus.send(.menuItem("open"))
-        bus.send(.menuItem("children"))
-        bus.send(.menuItem("disabled"))
-        bus.send(.menuItem("missing"))
-        XCTAssertEqual(activated, 1)
-        XCTAssertEqual(secondary, 1)
-        XCTAssertEqual(actions, ["open", "children"])
+        checkActivationAndMenu(icon: PlatformStatusIcon(name: "tg"), tooltip: "Telegram", childID: "children", childTitle: "Child",
+                               expected: ["open", "children"])
     }
 
     func testUpdatesIconTooltipMenuOnlyWhenAvailableAndChanged() {
-        bus.repliesImmediately = true
-        let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", icon: PlatformStatusIcon(name: "old"))
-        XCTAssertTrue(item.isAvailable)
-        item.setIcon(PlatformStatusIcon(name: "new"))
-        XCTAssertEqual(bus.updates.count, 1)
-        XCTAssertEqual(bus.updates.last?.iconName, "new")
-        item.setIcon(PlatformStatusIcon(name: "new"))
-        XCTAssertEqual(bus.updates.count, 1)
-        item.setTooltip("status")
-        XCTAssertEqual(bus.updates.last?.tooltip, "status")
-        item.setMenu(menu())
-        XCTAssertEqual(bus.updates.last?.menu, menu())
-        XCTAssertEqual(bus.updates.count, 3)
+        checkUpdatesOnlyWhenAvailableAndChanged(initialTooltip: nil, newTooltip: "status", expectedTooltip: "status",
+                                                initialMenu: [], newMenu: statusItemMenu())
     }
 
-    func testNoTrayKeepsItemSilentAndPanelRestartRegistersAgain() {
-        bus.accept = false
-        let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", icon: PlatformStatusIcon(name: "old"))
-        bus.acceptLast()
-        XCTAssertFalse(item.isAvailable)
-        item.setIcon(PlatformStatusIcon(name: "new"))
-        XCTAssertTrue(bus.updates.isEmpty)
-        XCTAssertEqual(bus.registrations.count, 1)
-
-        bus.accept = true
-        bus.send(.watcherAvailable)
-        XCTAssertEqual(bus.registrations.count, 2)
-        XCTAssertEqual(bus.registrations.last?.iconName, "new")
-        bus.acceptLast()
-        XCTAssertTrue(item.isAvailable)
-        bus.send(.watcherAvailable)
-        XCTAssertEqual(bus.registrations.count, 2)
-
-        bus.send(.watcherLost)
-        XCTAssertFalse(item.isAvailable)
-        item.setTooltip("later")
-        XCTAssertEqual(bus.updates.count, 0)
-        bus.send(.watcherAvailable)
-        XCTAssertEqual(bus.registrations.count, 3)
-        XCTAssertEqual(bus.registrations.last?.tooltip, "later")
-    }
-
-    func testLateAcceptanceCannotRestoreALostWatcher() throws {
-        let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram")
-        bus.send(.watcherLost)
-        item.setTooltip("offline")
-        try XCTUnwrap(bus.replies.popLast())(true)
-        XCTAssertFalse(item.isAvailable)
-        XCTAssertTrue(bus.updates.isEmpty)
-
-        bus.send(.watcherAvailable)
-        XCTAssertEqual(bus.registrations.count, 2)
-        XCTAssertEqual(bus.registrations.last?.tooltip, "offline")
-    }
-
-    func testOldReplyCannotResolvePendingRegistration() throws {
-        let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram")
-        let oldReply = try XCTUnwrap(bus.replies.popLast())
-        bus.send(.watcherAvailable)
-        item.setTooltip("latest")
-        oldReply(true)
-        XCTAssertFalse(item.isAvailable)
-        XCTAssertTrue(bus.updates.isEmpty)
-        try XCTUnwrap(bus.replies.popLast())(true)
-        XCTAssertTrue(item.isAvailable)
-        XCTAssertEqual(bus.updates.map(\.tooltip), ["latest"])
-    }
-
-    func testOldRejectionCannotUndoNewRegistration() throws {
-        let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram")
-        let oldReply = try XCTUnwrap(bus.replies.popLast())
-        bus.send(.watcherLost)
-        bus.send(.watcherAvailable)
-        try XCTUnwrap(bus.replies.popLast())(true)
-        oldReply(false)
-        XCTAssertTrue(item.isAvailable)
-        item.setTooltip("online")
-        XCTAssertEqual(bus.updates.last?.tooltip, "online")
-    }
-
-    func testRemovalInvalidatesPendingRegistration() throws {
-        let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram")
-        item.setTooltip("pending")
-        item.remove()
-        try XCTUnwrap(bus.replies.popLast())(true)
-        bus.send(.watcherAvailable)
-        XCTAssertFalse(item.isAvailable)
-        XCTAssertTrue(bus.updates.isEmpty)
-        XCTAssertEqual(bus.registrations.count, 1)
-    }
-
-    func testChangeWhileRegistrationPendingUpdatesAfterAccept() {
-        let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", icon: PlatformStatusIcon(name: "old"))
-        item.setIcon(PlatformStatusIcon(name: "new"))
-        bus.acceptLast()
-        XCTAssertEqual(bus.updates.count, 1)
-        XCTAssertEqual(bus.updates.last?.iconName, "new")
-        XCTAssertTrue(item.isAvailable)
-    }
-
-    func testInputRequiresAnActiveRegistration() {
-        let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", menu: menu())
-        var actions: [String] = []
-        item.onActivate = { actions.append("primary") }
-        item.onSecondaryActivate = { actions.append("secondary") }
-        item.onMenuAction = { actions.append($0) }
-
-        func sendInput() {
-            bus.send(.activated)
-            bus.send(.secondaryActivated)
-            bus.send(.menuItem("open"))
-        }
-
-        sendInput()
-        bus.acceptLast()
-        bus.send(.watcherLost)
-        sendInput()
-        bus.send(.watcherAvailable)
-        sendInput()
-        XCTAssertTrue(actions.isEmpty)
-        bus.acceptLast()
-        withExtendedLifetime(item) { sendInput() }
-        XCTAssertEqual(actions, ["primary", "secondary", "open"])
-    }
-
-    func testDeinitRemovesRegistrationOnce() {
-        var item: LinuxStatusItem? = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", menu: menu())
-        bus.acceptLast()
-        XCTAssertEqual(item?.isAvailable, true)
-        item = nil
-        XCTAssertEqual(bus.removes, 1)
-    }
-
-    func testRepeatedRemovalUnregistersOnceAndIgnoresEvents() {
-        let item = LinuxStatusItem(bus: bus, id: "tg", title: "Telegram", menu: menu())
-        bus.acceptLast()
-        var actions = 0
-        item.onMenuAction = { _ in actions += 1 }
-        item.remove()
-        item.remove()
-        XCTAssertEqual(bus.removes, 1)
-        bus.send(.menuItem("open"))
-        bus.send(.watcherAvailable)
-        item.setIcon(PlatformStatusIcon(name: "after"))
-        XCTAssertEqual(actions, 0)
-        XCTAssertEqual(bus.registrations.count, 1)
-        XCTAssertTrue(bus.updates.isEmpty)
-    }
+    func testNoTrayKeepsItemSilentAndPanelRestartRegistersAgain() { checkRestartReRegistersWithLatestPendingState() }
+    func testLateAcceptanceAndOldRejectionAcrossRestarts() { checkStaleRegistrationRepliesAcrossRestarts() }
+    func testOldReplyCannotResolvePendingRegistration() { checkOldReplyCannotResolveNewPendingRegistration() }
+    func testOnlyTheFirstReplyResolvesEachRegistration() { checkOnlyFirstReplyResolvesEachRegistration() }
+    func testRemovalInvalidatesPendingRegistration() { checkRepeatedRemovalIsIdempotentAndIgnoresEvents(acceptFirst: false) }
+    func testChangeWhileRegistrationPendingUpdatesOnlyWhenAccepted() { checkPendingMutationsFlushOnlyWhenAccepted() }
+    func testInputRequiresAnActiveRegistration() throws { try checkInputRequiresActiveRegistration(expected: ["primary", "secondary", "open"]) }
+    func testDeinitRemovesRegistrationOnce() { checkDeinitRemovesRegistrationOnce() }
+    func testRepeatedRemovalUnregistersOnceAndIgnoresEvents() { checkRepeatedRemovalIsIdempotentAndIgnoresEvents(acceptFirst: true) }
 
     func testClicksArePartOfThePlatformItem() {
-        let item: PlatformStatusItem = LinuxStatusItem(bus: bus, id: "telegram", title: "Telegram")
+        let bus = makeTransport()
+        let item: PlatformStatusItem = makeItem(transport: bus, icon: nil, tooltip: nil, menu: [])
         var ran: [String] = []
         item.onActivate = { ran.append("activate") }
         item.onMenuAction = { ran.append($0) }
-        item.setMenu(menu())
-        bus.acceptLast()
-        XCTAssertEqual(bus.updates.map(\.menu), [menu()])
-        bus.send(.activated)
-        bus.send(.menuItem("open"))
-        bus.send(.menuItem("disabled"))
+        item.setMenu(statusItemMenu())
+        bus.reply(at: 0, accepted: true)
+        XCTAssertEqual(bus.log.modifications.map(\.menu), [statusItemMenu()])
+        bus.sendActivated()
+        bus.sendMenuItem("open")
+        bus.sendMenuItem("disabled")
         XCTAssertEqual(ran, ["activate", "open"])
         item.remove()
-        bus.send(.activated)
+        bus.sendActivated()
         XCTAssertEqual(ran, ["activate", "open"])
-        XCTAssertEqual(bus.removes, 1)
+        XCTAssertEqual(bus.removeCount, 1)
     }
 }

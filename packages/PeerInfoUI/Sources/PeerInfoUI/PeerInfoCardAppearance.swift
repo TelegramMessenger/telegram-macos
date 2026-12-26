@@ -28,28 +28,16 @@ struct PeerInfoCardAppearance: Equatable {
         mediaAccent = color("accent")
     }
 
+    var record: LoomRecord {
+        ["icon": "white", "fill": .string(PeerInfoLoomRowsItem.hex(fill)), "label": .string(PeerInfoLoomRowsItem.hex(label)), "separator": .string(PeerInfoLoomRowsItem.hex(separator))]
+    }
+
     var mediaInk: (text: PlatformColor, accent: PlatformColor) { (mediaText, mediaAccent) }
 
     var mediaRowTheme: PeerInfoRowTheme {
-        let ink = mediaInk
-        return rowTheme(
-            text: ink.text, accent: ink.accent,
-            unselected: generateChatGroupToggleUnselected(foregroundColor: ink.accent, backgroundColor: fill),
-            selected: generateChatGroupToggleSelected(foregroundColor: fill, backgroundColor: ink.accent)
-        )
-    }
-
-    private func rowTheme(text: PlatformColor = .white, accent: PlatformColor? = nil, unselected: LoomPixelImage = theme.icons[.chatToggleUnselected], selected: LoomPixelImage = theme.icons[.chatToggleSelected]) -> PeerInfoRowTheme {
-        PeerInfoRowTheme(
-            backgroundColor: fill,
-            grayForeground: highlight,
-            borderColor: separator,
-            accentColor: accent ?? label,
-            textColor: text,
-            grayTextColor: accent ?? label,
-            unselectedImage: unselected,
-            selectedImage: selected
-        )
+        PeerInfoRowTheme(backgroundColor: fill, grayForeground: highlight, borderColor: separator, accentColor: mediaAccent, textColor: mediaText, grayTextColor: mediaAccent,
+                         unselectedImage: generateChatGroupToggleUnselected(foregroundColor: mediaAccent, backgroundColor: fill),
+                         selectedImage: generateChatGroupToggleSelected(foregroundColor: fill, backgroundColor: mediaAccent))
     }
 
     static var cardLayout: PeerInfoCardLayout {
@@ -69,22 +57,5 @@ struct PeerInfoCardAppearance: Equatable {
             return
         }
         item.setCardLayout(cardLayout)
-    }
-
-    static func contactEditTheme(edge: PlatformColor?, presentation: TelegramPresentationTheme = theme) -> PeerInfoRowTheme {
-        let appearance = edge.map(PeerInfoCardAppearance.init(edge:))
-        let colors = presentation.colors
-        return PeerInfoRowTheme(
-            backgroundColor: appearance == nil ? colors.background : .clear,
-            highlightColor: appearance == nil ? colors.grayHighlight : .clear,
-            borderColor: appearance?.separator ?? colors.border,
-            accentColor: appearance == nil ? colors.accent : .white,
-            secondaryColor: appearance?.label ?? colors.grayText,
-            textColor: appearance == nil ? colors.text : .white,
-            grayTextColor: appearance?.label ?? colors.grayText,
-            redColor: appearance == nil ? colors.redUI : .white,
-            indicatorColor: appearance == nil ? colors.indicatorColor : .white,
-            cardLayout: cardLayout
-        )
     }
 }

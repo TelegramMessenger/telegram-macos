@@ -21,7 +21,7 @@ component PremiumLimitBody(free, maximum, info, fillScale = false) {
         Spacer().frame(height: 20)
         slot action
         Spacer().frame(height: 30)
-    }.padding(h: pageInset).fillWidth().pixelCenter("round")
+    }.padding(h: infoInset).fillWidth().pixelCenter("round")
 }
 
 component ReactionAddRow(enabled) {

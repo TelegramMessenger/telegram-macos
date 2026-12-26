@@ -73,7 +73,11 @@ def links(repository, folder):
 
 
 def resolved(path, linked):
+    seen = set()
     while path in linked and path.is_file() and not path.is_symlink():
+        if path in seen:
+            raise ValueError(f"the text links form a cycle at {path}")
+        seen.add(path)
         path = Path(os.path.normpath(path.parent / path.read_text("utf-8")))
     return path
 
@@ -97,8 +101,14 @@ def remove(path):
         path.unlink()
 
 
+def check_mirror_target(target):
+    if extended(target).is_symlink():
+        raise ValueError(f"cannot mirror into symbolic link {target}")
+
+
 def mirror(source, target, kept=()):
     source, target = extended(source), extended(target)
+    check_mirror_target(target)
     target.mkdir(parents=True, exist_ok=True)
     names = set(os.listdir(source))
     for entry in os.listdir(target):

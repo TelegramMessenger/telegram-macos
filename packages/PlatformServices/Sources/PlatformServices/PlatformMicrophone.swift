@@ -85,8 +85,6 @@ public final class HeadlessCaptureDevices: PlatformCaptureDevices {
     public init(microphones: [PlatformCaptureInput] = []) { self.microphones = microphones }
 
     public func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] { cameras }
-    public var defaultCamera: PlatformCaptureInput? { cameras.first }
-    public var defaultMicrophone: PlatformCaptureInput? { microphones.first }
     public var audioOutputs: [PlatformAudioOutput] { [] }
     public var defaultAudioOutputID: String { "" }
     public func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }

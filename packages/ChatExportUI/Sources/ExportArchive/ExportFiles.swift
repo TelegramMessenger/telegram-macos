@@ -2,6 +2,11 @@ import Foundation
 #if os(Windows)
 import WinSDK
 #endif
+#if !os(Windows)
+private let readBytes: (Int32, UnsafeMutableRawPointer?, Int) -> Int = read
+private let writeBytes: (Int32, UnsafeRawPointer?, Int) -> Int = write
+private let closeFile: (Int32) -> Int32 = close
+#endif
 
 struct ExportFileInfo {
     enum Kind {
@@ -319,7 +324,7 @@ extension ExportFiles {
     package static func writeUTF8(_ string: String, to handle: FileHandle) throws {
         var pending = Array(string.utf8)
         while !pending.isEmpty {
-            let result = ExportFile.retryEINTR { Foundation.write(handle.fileDescriptor, pending, pending.count) }
+            let result = ExportFile.retryEINTR { writeBytes(handle.fileDescriptor, pending, pending.count) }
             guard result.code == 0, result.count > 0 else {
                 throw NSError(domain: NSPOSIXErrorDomain, code: Int(result.code == 0 ? EIO : result.code))
             }
@@ -367,7 +372,7 @@ extension ExportFiles {
         (try? FileManager.default.removeItem(at: url)) != nil
     }
 
-    #if os(Linux)
+    #if os(Linux) || os(Android)
     private static func modifiedTime(_ info: stat) -> Int { info.st_mtim.tv_sec }
 
     static func exclusiveRename(_ source: String, _ destination: String) -> Int32 { ENOTSUP }
@@ -457,11 +462,11 @@ extension ExportFile {
     }
 
     func read(into buffer: inout [UInt8], count: Int) -> (count: Int, code: Int32) {
-        Self.retryEINTR { Foundation.read(handle, &buffer, count) }
+        Self.retryEINTR { readBytes(handle, &buffer, count) }
     }
 
     func write(_ bytes: [UInt8]) -> (count: Int, code: Int32) {
-        Self.retryEINTR { Foundation.write(handle, bytes, bytes.count) }
+        Self.retryEINTR { writeBytes(handle, bytes, bytes.count) }
     }
 
     func sync() -> Int32 { fsync(handle) == 0 ? 0 : errno }
@@ -470,7 +475,7 @@ extension ExportFile {
         guard handle >= 0 else { return 0 }
         let open = handle
         handle = -1
-        return Foundation.close(open) == 0 ? 0 : errno
+        return closeFile(open) == 0 ? 0 : errno
     }
 }
 

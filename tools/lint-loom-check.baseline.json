@@ -1,0 +1,28 @@
+{
+  "total": 14,
+  "kinds": {
+    "loop": 14,
+    "search": 0,
+    "clock": 0,
+    "keyframes": 0,
+    "picture": 0,
+    "row-height": 0,
+    "cost": 0,
+    "other": 0
+  },
+  "files": {
+    "packages/AIAssistantUI/Sources/AIAssistantUI/Loom/ai.access.agent.loom": {"loop": 1},
+    "packages/AIAssistantUI/Sources/AIAssistantUI/Loom/ai.group.profile.loom": {"loop": 1},
+    "packages/AIAssistantUI/Sources/AIAssistantUI/Loom/ai.routine.loom": {"loop": 1},
+    "packages/ChatListUI/Sources/ChatListUI/Loom/compose.username_status.loom": {"loop": 1},
+    "packages/ChatUI/Sources/ChatUI/Loom/chat.header.part.panels.loom": {"loop": 1},
+    "packages/ChatUI/Sources/ChatUI/Loom/chat.screen.loom": {"loop": 1},
+    "packages/EntertainmentUI/Sources/EntertainmentUI/Loom/stickers.set.loom": {"loop": 1},
+    "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom/boost.giveaway.loom": {"loop": 1},
+    "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom/widget.stickers.loom": {"loop": 1},
+    "packages/GroupCallScreenUI/Sources/GroupCallScreenUI/Loom/calls.groupcall.loom": {"loop": 1},
+    "packages/SettingsUI/Sources/SettingsUI/Loom/settings.root.loom": {"loop": 1},
+    "packages/StoriesUI/Sources/StoriesUI/Loom/stories.media.albums.loom": {"loop": 1},
+    "packages/WalletUI/Sources/WalletUI/Loom/wallet.tonconnect.preview.loom": {"loop": 2}
+  }
+}

@@ -1,13 +1,10 @@
 import Foundation
-import InAppSettings
-import Localization
 import LoomCore
 import LoomTelegramAPI
 import PeerDisplayName
 import Postbox
 import TelegramContext
 import TelegramCore
-import TranslationLanguages
 
 extension LoomAppDataAccountBackend {
     static func topicId(_ item: EngineChatList.Item) -> Int64 {
@@ -48,14 +45,6 @@ struct LoomAppDataRecords {
     static func peerId(_ value: String) -> PeerId? {
         guard let packed = Int64(value), (0..<(1 << 59)).contains(packed) else { return nil }
         return PeerId(packed)
-    }
-    static func languages(_ list: LocalizationListState, _ settings: BaseApplicationSettings, _ language: TelegramLocalization, premium: Bool, rtl: Bool) -> Value {
-        let current = language.primaryLanguage.languageCode, base = language.baseLanguageCode
-        let packs: ([LocalizationInfo]) -> [Value] = { $0.map { LoomAppData.languagePack(code: $0.languageCode, title: $0.title, localized: $0.localizedTitle) } }
-        return LoomAppData.languagesList(current: current, baseLanguage: base, saved: packs(list.availableSavedLocalizations),
-            official: packs(list.availableOfficialLocalizations), translateChats: settings.translateChats, premium: premium,
-            rightToLeftLanguage: FastSettings.isRightToLeftLanguage([current, base, language.pluralizationCode]), rightToLeftInterface: rtl, ignoredCodes: settings.doNotTranslate.sorted(),
-            translationLanguages: Translate.codes.map { LoomAppData.translationLanguage(language: $0.language, codes: $0.code, localizationKey: $0.localizationKey) })
     }
     func namedPeer(_ peer: EnginePeer, id: Int64, fields: [String: Value] = [:]) -> Value { LoomAppDataInviteRecords.peerName(peer, id: id, avatar: peer.id.avatarName, fields: fields) }
     static func name(_ peer: EnginePeer?) -> Value { peer.map { LoomAppDataInviteRecords.peerName($0, id: $0.id.toInt64(), avatar: nil, fields: [:]) } ?? .null }

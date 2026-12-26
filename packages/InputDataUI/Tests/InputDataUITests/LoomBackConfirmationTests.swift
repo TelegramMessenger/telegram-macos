@@ -17,10 +17,11 @@ final class LoomBackConfirmationTests: XCTestCase {
         screen.onEvent = { name, _ in events(name) }; return screen
     }
     private func setupChrome(height: Int) throws -> Document {
-        let original = theme
-        addTeardownBlock { telegramUpdateTheme(original, animated: false) }
-        let saved = (LoomSkinHost.presentations, LoomSkinHost.motionDuration, LoomModals.skinned, LoomCompilation.compile)
-        addTeardownBlock { (LoomSkinHost.presentations, LoomSkinHost.motionDuration, LoomModals.skinned, LoomCompilation.compile) = saved }
+        let original = theme, saved = (LoomSkinHost.presentations, LoomSkinHost.motionDuration, LoomModals.skinned, LoomCompilation.compile, LoomSkinHost.split, LoomSkinHost.official)
+        addTeardownBlock {
+            (LoomSkinHost.presentations, LoomSkinHost.motionDuration, LoomModals.skinned, LoomCompilation.compile, LoomSkinHost.split, LoomSkinHost.official) = saved
+            telegramUpdateTheme(original, animated: false)
+        }
         LoomCompilation.compile = { (try LoomCompiler.compile($0, prelude: $1, libraries: $2, trust: $3), [:]) }
         LoomSkinHost.motionDuration = 0
         LoomSkinHost.presentations["*"] = ["kind": "modal"]
@@ -165,10 +166,10 @@ final class LoomBackConfirmationTests: XCTestCase {
     }
     func testEveryWindowWithAFieldSaysWhatHappensToUnsavedText() throws {
         let silent = [
-            "one short line": "ai.name ai.shortcut.input alerts.modal appearance.edittheme avatar.constructor business.linkname business.quickreplyname calls.groupsettings channel.addbot channel.admin channel.groupemojipack channel.groupstickerset channel.participant channel.visibility chat.rich_editor.code_language chat.rich_editor.formula chat.rich_editor.inline_button chat.savedtagname community.create input.number input.urlformatter invite.edit media.story_link sessions.renamedevice settings.editAccountName settings.newtheme settings.privacy.messages.price settings.username stars.auctionbid stars.fragment_price stars.onchain_offer stickers.packtitle stories.media.albumname",
+            "one short line": "ai.name ai.shortcut.input alerts.modal appearance.edittheme avatar.constructor business.linkname business.quickreplyname calls.groupsettings channel.addbot channel.admin channel.groupemojipack channel.groupstickerset channel.participant channel.visibility chat.rich_editor.code_language chat.rich_editor.formula chat.rich_editor.inline_button chat.savedtagname community.create input.number input.urlformatter media.story_link sessions.renamedevice settings.editAccountName settings.newtheme settings.privacy.messages.price settings.username stars.auctionbid stars.fragment_price stars.onchain_offer stickers.packtitle stories.media.albumname",
             "a search, a code or a secret": "passkeys.setup_email payments.card peerinfo.agentpicker peerinfo.agentprovider.key settings.twostep settings.twostep.entry settings.twostep.reset stars.marketplace",
             "a line beside the main choice": "boost.giveaway calls.groupcall developer.workspace peermedia.sendaudio share.modal translate.modal",
-            "not covered yet": "ai.agent.basic ai.agent.edit ai.agent.instructions ai.agent.profile ai.group.create ai.routine ai.shortcut.edit calls.feedback channel.create chat.declinesuggestpost chat.rich_editor.ai_compose group.create report.complicated stars.gift.preview wallet.sendComment wallet.transaction",
+            "not covered yet": "ai.agent.basic ai.agent.edit ai.agent.instructions ai.agent.profile ai.group.create ai.routine ai.shortcut.edit stars.gift.preview wallet.sendComment wallet.transaction",
         ]
         let field = #"\b(Plain|Rich)?TextInput\(|\b(Rich)?InputRow\(|\bSocketInput\(|"kind": "(input|rich|note|instructions)""#
         var found: Set<String> = []
@@ -214,13 +215,10 @@ final class LoomBackConfirmationTests: XCTestCase {
     }
     private func desktopPresentations() throws -> [String: Value] {
         let file = LoomTestFixtures.packages.deletingLastPathComponent().appendingPathComponent("skins/tdesktop/style.json")
-        let style = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
-        func value(_ item: Any) -> Value {
-            if let s = item as? String { return .string(s) }; if let n = item as? NSNumber { return .int(n.intValue) }
-            if let a = item as? [Any] { return .list(a.map(value)) }; if let d = item as? [String: Any] { return .record(LoomRecord(d.mapValues(value))) }
-            return .null
-        }
-        return try XCTUnwrap(style["presentations"] as? [String: Any]).mapValues(value)
+        let data = try Data(contentsOf: file)
+        guard case let .record(style)? = LoomJSON.decodeUTF8(data, maxBytes: data.count, maxNodes: data.count),
+              case let .record(presentations)? = style["presentations"] else { throw CocoaError(.coderReadCorrupt) }
+        return presentations.dictionary
     }
     private func compiledPage(_ id: String, _ source: String) throws -> LoomScreenController {
         let page = try LoomScreenController(.screen(id: id, bundled: source), environment: environment)
@@ -229,8 +227,7 @@ final class LoomBackConfirmationTests: XCTestCase {
     }
     func testSwitchDesktopToBuiltinAndBackFromAppearanceModal() throws {
         let window = UITestBootstrap.window(800, 600); defer { LoomModals.closeAll(in: window); window.close() }
-        let chrome = try setupChrome(height: 62), saved = (LoomSkinHost.split, LoomSkinHost.official)
-        defer { (LoomSkinHost.split, LoomSkinHost.official) = saved }; LoomSkinHost.official = true
+        let chrome = try setupChrome(height: 62); LoomSkinHost.official = true
         let desktop = try desktopPresentations(), empty = LoomScreenHost(), frame = try XCTUnwrap(window.contentView).bounds
         let navigation = LoomNavigationHost(empty, window); navigation._frameRect = frame; window.contentView?.addSubview(navigation.view); navigation.loadViewIfNeeded(frame)
         let settings = "settings.root", root = #"title "Settings""# + "\nVStack { Text(\"Settings\") }"
@@ -261,6 +258,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         apply(true)
         XCTAssertTrue(try LoomSkinHost.present(settings, controller: compiledPage(settings, root), in: window))
         let box = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomNavigationHost); box.push(appearance, false); checkBox(box)
+        XCTAssertEqual(try LoomScreenModal(compiledPage("alerts.modal", root)).background, box.background)
         try XCTUnwrap(appearance.loomView?.element(id: "scroll")).scrollOffset = CGPoint(x: 0, y: 140)
         appearance.loomView?.runtime.set("selected", .string("violet"))
         try switchSkin(false); XCTAssertTrue(LoomModals.controllers(in: window).isEmpty)
@@ -269,11 +267,19 @@ final class LoomBackConfirmationTests: XCTestCase {
         restored.back(animated: false); XCTAssertEqual(restored.stack.count, 1)
         XCTAssertEqual((restored.controller as? LoomScreenController)?.screenId, settings)
     }
+    func testAPageFitsItsSheetAndShowsWhatLiesAboveItsList() throws {
+        let window = UITestBootstrap.window(800, 700); defer { LoomModals.closeAll(in: window); window.close() }
+        let chrome = try setupChrome(height: 56); LoomSkinHost.official = true
+        LoomSkinHost.presentations = try desktopPresentations(); LoomModals.skinned = { _, _ in chrome }
+        let document = try LoomScreenBuild.binary(at: LoomTestFixtures.packages.appendingPathComponent("FeatureScreensUI/Sources/FeatureScreensUI/Loom/create.group.members.loomb"), profile: .telegram)
+        let page = try LoomScreenController(.binary(document), environment: environment); page.readyOnce()
+        XCTAssertTrue(LoomSkinHost.present("group.create", controller: page, in: window))
+        XCTAssertEqual([page.view.frame.size, page.navigationController?.view.frame.size], [CGSize](repeating: CGSize(width: 430, height: 540), count: 2))
+    }
     #if os(macOS)
     func testDesktopProfileModalChannelTapClosesModalAndOpensInMainPane() throws {
         let window = UITestBootstrap.window(800, 600); defer { LoomModals.closeAll(in: window); window.close() }
-        let chrome = try setupChrome(height: 62), saved = (LoomSkinHost.split, LoomSkinHost.official)
-        defer { (LoomSkinHost.split, LoomSkinHost.official) = saved }; LoomSkinHost.official = true
+        let chrome = try setupChrome(height: 62); LoomSkinHost.official = true
         LoomSkinHost.presentations = try desktopPresentations(); LoomModals.skinned = { _, _ in chrome }
         let main = LoomNavigationHost(LoomScreenHost(), window), frame = try XCTUnwrap(window.contentView).bounds
         main._frameRect = frame; main.pushInterceptor = { LoomSkinHost.routePush($0, in: window) }
@@ -296,13 +302,10 @@ final class LoomBackConfirmationTests: XCTestCase {
     func testNoSurfaceKeepsLightMaterialUnderDarkThemeAcrossTransitions() throws {
         let original = theme, savedGlass = (System.liquidGlass, System.blurEnabled, LoomSkinHost.windowMaterial, LoomModals.makeContext, LoomWindowScale.shared.percent)
         defer {
-            telegramUpdateTheme(original, animated: false)
             (System.liquidGlass, System.blurEnabled, LoomSkinHost.windowMaterial, LoomModals.makeContext) = (savedGlass.0, savedGlass.1, savedGlass.2, savedGlass.3)
             LoomWindowScale.shared.setPercent(savedGlass.4)
         }
-        let chrome = try setupChrome(height: 52), saved = (LoomSkinHost.split, LoomSkinHost.official)
-        defer { (LoomSkinHost.split, LoomSkinHost.official) = saved }
-        LoomSkinHost.official = true
+        let chrome = try setupChrome(height: 52); LoomSkinHost.official = true
         let light = original.withUpdatedColors(dayClassicPalette), dark = original.withUpdatedColors(darkPalette)
         func loomTheme(_ p: ColorPalette) -> LoomTheme {
             var t: LoomTheme = p.isDark ? .dark : .light
@@ -318,8 +321,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         telegramUpdateTheme(light, animated: false)
         let tracking = LoomUIEnvironment(themeKey: { ObjectIdentifier(theme) }, retheme: { $0.theme = loomTheme(theme.colors) }, makeContext)
         LoomModals.makeContext = makeContext
-        let window = UITestBootstrap.window(760, 520)
-        defer { LoomModals.closeAll(in: window); window.close() }
+        let window = UITestBootstrap.window(760, 520); defer { LoomModals.closeAll(in: window); window.close() }
         LoomWindowScale.shared.install(on: window, percent: 100) { _ in NSRect(x: 0, y: 0, width: 1920, height: 1080) }
         telegramUpdateTheme(dark, window: window, animated: false)
         let source = "import ui\nmeta background = \"background\"\nHStack(spacing: 0) { SidebarFolderSurface { VStack(spacing: 8) { Text(\"All Chats\").color(.text); Text(\"Unread\").color(.secondary); Text(\"macOS\").color(.secondary) }.padding(top: 16, h: 6) }.frame(width: 80).fillHeight().id(\"sidebar\"); VStack(spacing: 12) { HStack(spacing: 8) { ZStack { Text(\"Vibrancy\").color(.text) }.frame(width: 240, height: 42).backdrop(material: \"window\").cornerRadius(12).id(\"vibrancy\"); GlassButton(image: \"icon.glassClose\").id(\"close\") }; ContentCard(variant: .widget) { VStack(spacing: 10) { Label(text: \"Appearance\", role: .headline); Label(text: \"System  Dark  Light\", role: .note, tone: .secondary) }.padding(16) }.id(\"tips\"); Spacer(); TabBarCapsule(width: 220) { Text(\"Chats   Settings\").color(.text).padding(h: 18, v: 12) }.id(\"tabbar\") }.padding(16).grow().fillHeight() }.fillWidth().fillHeight()"
@@ -330,11 +332,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         modalScreen.isModalScreen = true
         let modalController = LoomScreenModal(modalScreen); modalController.installCloseButton()
         LoomScreens.present(modalController, for: window, style: LoomModalStyle(.alpha, animated: false))
-        func collect<T: NSView>(_ root: NSView, _ type: T.Type) -> [T] {
-            var found: [T] = (root as? T).map { [$0] } ?? []
-            for child in root.subviews { found.append(contentsOf: collect(child, type)) }
-            return found
-        }
+        func collect<T: NSView>(_ root: NSView, _ type: T.Type) -> [T] { ((root as? T).map { [$0] } ?? []) + root.subviews.flatMap { collect($0, type) } }
         func luminance(_ color: CGColor) -> CGFloat {
             guard let rgb = color.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil)?.components, rgb.count >= 3 else { return 1 }
             return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]

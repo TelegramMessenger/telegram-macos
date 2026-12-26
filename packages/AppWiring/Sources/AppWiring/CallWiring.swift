@@ -12,6 +12,7 @@ import TelegramCore
 import TelegramMedia
 
 public func installCalls() {
+    CallsCoreHooks.shared.presentScreenCapturePicker = presentDesktopCapturerWindow
     CallsCoreHooks.shared.makeVideoSource = { CallVideoPictures(frames: $0) }
     CallsCoreHooks.shared.notice = { showCallNotice($1, $2, for: $0, onResult: $3) }
     CallsCoreHooks.shared.streamPlayer = LiveMediaPartsPlayer.self

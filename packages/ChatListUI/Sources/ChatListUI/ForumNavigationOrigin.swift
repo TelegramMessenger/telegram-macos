@@ -29,9 +29,7 @@ final class ForumNavigationOrigin {
     }
 
     func perform<T>(_ action: () -> T) -> T {
-        let presentation = context?.beginPresentation()
-        defer { presentation?.end() }
-        return action()
+        context?.withPresentation(action) ?? action()
     }
 
     func preserving<Value, Failure>(_ signal: Signal<Value, Failure>) -> Signal<Value, Failure> {

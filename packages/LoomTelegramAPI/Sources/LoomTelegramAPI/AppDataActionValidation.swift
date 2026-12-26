@@ -38,27 +38,13 @@ extension LoomAppDataAction: AppDataOperation {
             let months = rawMonths == .null ? nil : LoomAppData.integer(rawMonths)
             guard rawMonths == .null || months.map({ (1...1200).contains($0) }) == true else { return nil }
             return [.string(peer), .int(commission), months.map(Value.int) ?? .null]
-        case .updateChecklist(_, _, let rawAppend, let rawDraft):
-            guard let key = LoomAppDataRead.message.normalized(Array(args.prefix(2))), case .bool = rawAppend,
-                  case let .record(draft) = rawDraft, case let .string(title)? = draft["title"], !title.isEmpty,
-                  case .bool? = draft["othersCanComplete"], case .bool? = draft["othersCanAdd"],
-                  let tasks = draft["tasks"]?.asList, !tasks.isEmpty,
-                  draft["collection"] == nil || draft["collection"] == .null || ["history", "scheduled", "quickReply"].contains(draft["collection"]?.text ?? ""),
-                  tasks.allSatisfy({ task in
-                      guard case let .record(item) = task, case let .string(text)? = item["text"], !text.isEmpty else { return false }
-                      return item["taskId"] == nil || item["taskId"] == .null || item["taskId"]?.asInt.flatMap(Int32.init(exactly:)) != nil
-                  }) else { return nil }
-            return key + [rawAppend, rawDraft]
-        case .rewritePoll(let rawSession, let rawEvent, let rawDraft):
-            guard LoomAppDataRead.pollPreset.normalized([rawSession]) != nil,
-                  rawEvent.asString == (self == .sendPoll ? "sent" : "rewriteFinished"),
-                  case let .record(draft) = rawDraft, case .string? = draft["question"],
+        case .rewritePoll(let rawDraft):
+            guard case let .record(draft) = rawDraft, case .string? = draft["question"],
                   case let .list(options)? = draft["options"], !options.isEmpty,
-                  options.allSatisfy({ LoomAppDataAction.addPollOption.normalized([rawSession, $0]) != nil }) else { return nil }
+                  options.allSatisfy({ LoomAppDataAction.addPollOption.normalized([$0]) != nil }) else { return nil }
             return args
-        case .addPollOption(let rawSession, let rawOption):
-            guard LoomAppDataRead.pollPreset.normalized([rawSession]) != nil,
-                  case let .record(option) = rawOption, let id = option["id"]?.asString, !id.isEmpty,
+        case .addPollOption(let rawOption):
+            guard case let .record(option) = rawOption, let id = option["id"]?.asString, !id.isEmpty,
                   case .string? = option["text"] else { return nil }
             return args
         case .savePostPreferences(let rawPrivacy, let rawCaption, let rawEntities, let rawPeriod, let rawAlbums):

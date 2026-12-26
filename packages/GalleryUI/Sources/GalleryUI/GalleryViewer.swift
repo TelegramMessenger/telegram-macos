@@ -31,9 +31,7 @@ import LoomCore
 public final class GalleryInteractions {
     public var dismiss: (PlatformInputEvent) -> KeyHandlerResult = { _ in .rejected }
     public var close: () -> Void = {}
-    public var next: (PlatformInputEvent) -> KeyHandlerResult = { _ in .rejected }
     public var select: (MGalleryItem) -> Void = { _ in }
-    public var previous: (PlatformInputEvent) -> KeyHandlerResult = { _ in .rejected }
     public var showActions: (LoomPresentationHost) -> KeyHandlerResult = { _ in .rejected }
     public var share: (LoomPresentationHost) -> Void = { _ in }
     public var showContextMenu: (PlatformInputEvent, PlatformHost) -> Void = { _, _ in }
@@ -49,8 +47,6 @@ public final class GalleryInteractions {
     public var openLink: (String) -> Void = { _ in }
 }
 public private(set) var viewer: GalleryViewer?
-
-func getGalleryViewer() -> GalleryViewer? { viewer }
 
 private extension TelegramMediaFile {
     var galleryFacts: GalleryFileFacts {
@@ -91,7 +87,7 @@ private func gallerySource(_ media: Media) -> GallerySource<Media> {
         return .file(file, file.galleryFacts, isAllowed: lockdownFileRule(file, scope: .extended) == .allow)
     case let webpage as TelegramMediaWebpage:
         guard case let .Loaded(content) = webpage.content else { return .other }
-        return .webpage(isPlayable: ExternalVideoLoader.isPlayable(content), file: content.file,
+        return .webpage(isPlayable: ExternalVideo.isPlayable(content), file: content.file,
                         isFileAllowed: content.file.map { lockdownFileRule($0, scope: .extended) == .allow } ?? true, image: content.image)
     default:
         return .other
@@ -167,8 +163,6 @@ private enum GalleryMediaRoute {
             }
             if displaysVideo { return MGalleryVideoItem(context, entry, size, cachedData: cachedData) }
             if self == .attachment, file.isGraphicFile { return MGalleryPhotoItem(context, entry, size) }
-        } else if (self == .instantPage || self == .instantPageContinuation), media is TelegramMediaWebpage {
-            return MGalleryExternalVideoItem(context, entry, size)
         }
         return nil
     }
@@ -286,8 +280,6 @@ public class GalleryViewer {
             self?.close(true)
         }
         interactions.dismiss = { [weak self] _ in self?.interactions.close(); return .invoked }
-        interactions.next = { [weak self] _ in self?.pager.next(); return .invoked }
-        interactions.previous = { [weak self] _ in self?.pager.prev(); return .invoked }
         interactions.select = { [weak self] in self?.pager.select(by: $0) }
         interactions.showActions = { [weak self] in self?.showControlsPopover($0); return .invoked }
         interactions.share = { [weak self] in self?.share($0) }
@@ -317,20 +309,20 @@ public class GalleryViewer {
 
         window.setGalleryKeyHandler({ [weak self] event in
             guard let self else { return .rejected }
-            if self.pager.selectedItem is MGalleryVideoItem || self.pager.selectedItem is MGalleryExternalVideoItem {
+            if self.pager.selectedItem is MGalleryVideoItem {
                 self.pager.selectedItem?.togglePlayerOrPause()
                 return .invoked
             }
             return self.interactions.dismiss(event)
         }, with: self, for: .Space)
         window.setGalleryKeyHandler(interactions.dismiss, with: self, for: .Escape)
-        window.setGalleryKeyHandler(interactions.next, with: self, for: .RightArrow)
-        window.setGalleryKeyHandler(interactions.previous, with: self, for: .LeftArrow)
         window.closeInterceptor = { [weak self] in
             self?.interactions.close()
             return true
         }
         let pagerKeys: [(KeyboardKey, PlatformModifierFlags?, (GalleryPageController) -> () -> Void)] = [
+            (.RightArrow, nil, GalleryPageController.next),
+            (.LeftArrow, nil, GalleryPageController.prev),
             (.F, nil, GalleryPageController.toggleFullScreen),
             (.Minus, nil, GalleryPageController.zoomOut),
             (.Equal, nil, GalleryPageController.zoomIn),
@@ -355,6 +347,9 @@ public class GalleryViewer {
             LoomScreens.make(.bundled(id: "gallery.controls", bundle: .module), environment: $0.loomUI, account: context, images: controls.avatars) as? LoomScreenController
         }
         self.controlsController = controller
+        controller?.onEvent = { [weak pager] name, args in
+            if name == "captionBar" { _ = pager?.captionPanel?.view.handle("controlsChanged", args) }
+        }
         controller?.loadViewIfNeeded(NSMakeRect(0, 0, window.frame.width, chrome.height))
         if let controller { controls.attach(controller) }
         pager.controlsDocument = controller?.loomView
@@ -373,7 +368,7 @@ public class GalleryViewer {
     private var keyObservers: [NSObjectProtocol] = []
 
     public func windowDidResignKey() {
-        if Self.keyOwner(for: window) === window { window.makeKeyAndOrderFront(self) }
+        if Platform.current.application.isActive, Self.keyOwner(for: window) === window { window.makeKeyAndOrderFront(self) }
     }
 
     private func observeKeyWindow() {
@@ -388,13 +383,9 @@ public class GalleryViewer {
         Platform.current.application.competingWindow(excluding: window) as? LoomHostWindow ?? window
     }
 
-    public var pagerSize: NSSize {
-        pager.contentFrame.size
-    }
-
     fileprivate convenience init(context: any AccountContextProtocol, peerId: PeerId, firstStableId: AnyHashable, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
         self.init(context: context, delegate, contentInteractions, type: .profile(peerId), chatMode: nil, chatLocation: nil)
-        let pagerSize = self.pagerSize
+        let pagerSize = pager.contentFrame.size
         let previous = Atomic<[GalleryEntry]>(value: [])
         let transaction: Signal<(EntryChanges<MGalleryItem>, Int), NoError> = peerPhotosGalleryEntries(context: context, peerId: peerId, firstStableId: firstStableId) |> map { entries, selected, _ in
             let changes = entryChanges(previous.swap(entries), right: entries, id: \.stableId) { entry -> MGalleryItem in
@@ -415,7 +406,7 @@ public class GalleryViewer {
     fileprivate convenience init(context: any AccountContextProtocol, instantMedias: [GalleryInstantMedia], firstIndex: Int, firstStableId: AnyHashable? = nil, parent: Message? = nil, cachedPeerData: CachedPeerData?, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
         self.init(context: context, delegate, contentInteractions, type: .history, chatMode: nil, chatLocation: nil, cachedPeerData: cachedPeerData)
         self.firstStableId = firstStableId
-        let size = pagerSize
+        let size = pager.contentFrame.size
         loadInitialMedia(at: firstIndex, of: instantMedias) { media in
             GalleryMediaRoute.instantPage.item(for: media.media, entry: .instantMedia(media, parent), context: context, size: size, cachedData: cachedPeerData)
         }
@@ -424,7 +415,7 @@ public class GalleryViewer {
 
     fileprivate convenience init(context: any AccountContextProtocol, media: [Media], firstIndex: Int, parent: Message, cachedPeerData: CachedPeerData?, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
         self.init(context: context, delegate, contentInteractions, type: .history, chatMode: nil, chatLocation: nil, cachedPeerData: cachedPeerData)
-        let size = pagerSize
+        let size = pager.contentFrame.size
         loadInitialMedia(at: firstIndex, of: Array(media.enumerated())) { index, media in
             GalleryMediaRoute.attachment.item(for: media, entry: .media(media, index, parent), context: context, size: size, cachedData: cachedPeerData)
         }
@@ -460,7 +451,7 @@ public class GalleryViewer {
         let chatLocation = self.chatLocation
         let state = GalleryHistoryState()
         let request = Promise<MessageIndex>()
-        let pagerSize = self.pagerSize
+        let pagerSize = pager.contentFrame.size
         let opensWithoutHistory = HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(message.id.peerId)
         self.liveTranslate = .init(peerId: message.id.peerId, context: context, visibleHistory: opensWithoutHistory ? .single([]) : nil)
 
@@ -859,7 +850,7 @@ public class GalleryViewer {
             let window = self.window
             let protected = isItemProtected(item)
             let selectedText = pager.selectedText
-            if !(item is MGalleryExternalVideoItem), !protected {
+            if !protected {
                 actions["save"] = { [weak self] in self?.saveAs() }
             }
             if let text = selectedText, !protected {
@@ -919,7 +910,7 @@ public class GalleryViewer {
     private func saveAuthorizedMedia(_ fast: Bool) {
         guard let item = pager.selectedItem, item.entry.message?.adAttribute == nil else { return }
         if let file = item.entry.file, lockdownFileRule(file, scope: .extended) == .never { return }
-        guard !(item is MGalleryExternalVideoItem), !isItemProtected(item) else { return }
+        guard !isItemProtected(item) else { return }
         let isPhoto = item is MGalleryPhotoItem || item is MGalleryPeerPhotoItem
         let path = item.realStatus |> take(1) |> deliverOnMainQueue |> mapToSignal { [weak self] status -> Signal<String, NoError> in
             guard let self else { return .complete() }
@@ -1019,7 +1010,7 @@ public class GalleryViewer {
         if let file = item.entry.file, lockdownFileRule(file, scope: .extended) == .never { return }
         if let message = item.entry.message, isItemProtected(item) {
             showProtectedCopyAlert(message, for: window)
-        } else if !(item is MGalleryExternalVideoItem), item.entry.message?.containsSecretMedia != true {
+        } else if item.entry.message?.containsSecretMedia != true {
             let isPhoto = item is MGalleryPhotoItem || item is MGalleryPeerPhotoItem
             let prepared = item.path.get() |> take(1) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { path -> (URL?, LoomPixelImage?) in
                 let source = (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) ?? path
@@ -1034,10 +1025,6 @@ public class GalleryViewer {
                 if let file = item.entry.file, lockdownFileRule(file, scope: .extended) == .never { return }
                 Platform.current.pasteboard.write(fileURLs: url.map { [$0] } ?? [], images: image.map { [PlatformImage($0)] } ?? [])
             }))
-        } else if let item = item as? MGalleryExternalVideoItem {
-            let pb = Platform.current.pasteboard
-            pb.clearContents()
-            pb.setString(item.content.url, forType: .string)
         }
     }
 
@@ -1120,9 +1107,7 @@ public class GalleryViewer {
         }
     }
 
-    deinit { clean() }
-
-    public func clean() {
+    deinit {
         Analytics.shared.screens.hideStandalone(owner: self)
         analyticsOrigin.end()
         removeCaptureExclusion()

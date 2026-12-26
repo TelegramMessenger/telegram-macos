@@ -35,6 +35,17 @@ final class LoomAppWireTests: XCTestCase {
         XCTAssertNil(LoomAppWire.encode(LoomAppFrame(.log, fields)))
     }
 
+    func testReaderClearsBufferAfterMalformedFrameAndKeepsTrailingPartialFrame() throws {
+        var reader = LoomAppFrameReader()
+        let first = LoomAppFrame(.hello, ["app": "a"], blob: Data([7, 8])), second = LoomAppFrame(.quit)
+        let combined = try XCTUnwrap(LoomAppWire.encode(first)) + XCTUnwrap(LoomAppWire.encode(second))
+        XCTAssertThrowsError(try reader.append(Data([4, 0, 0, 0, 0, 0, 0, 0, 9, 9, 9, 9]) + combined)) {
+            XCTAssertEqual($0 as? LoomAppWireError, .malformed)
+        }
+        XCTAssertEqual(try reader.append(combined.dropLast(2)), [first])
+        XCTAssertEqual(try reader.append(combined.suffix(2)), [second])
+    }
+
     func testDirectionOfMessages() {
         XCTAssertTrue(LoomAppMessage.hello.fromTelegram)
         XCTAssertTrue(LoomAppMessage.reply.fromTelegram)

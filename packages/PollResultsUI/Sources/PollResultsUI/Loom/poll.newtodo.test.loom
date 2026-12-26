@@ -122,22 +122,21 @@ test "creation returns a validated draft to the chat" {
     handle("primary")
     handle("rewriteFinished", args: [nil])
     expectCall("ui.done", count: 1)
-    expectCall("messages.updateChecklist", count: 0)
 }
 
 test "append ignores the length of the read-only checklist title" {
-    set(data: ["ready": false], original: ["mode": "append", "peerId": "123", "id": 42, "collection": "history", "title": "Packing list for winter break 🎒!", "titleEntities": [], "tasks": [["text": "Passport", "entities": [], "taskId": 7]]])
+    set(data: ["ready": false], original: ["mode": "append", "title": "Packing list for winter break 🎒!", "titleEntities": [], "tasks": [["text": "Passport", "entities": [], "taskId": 7]]])
     handle("change", args: ["premium"])
     expect(element("title").disabled)
     expect(utf16(state("checklistTitle")) > state("data").titleLimit)
     handle("input", args: ["task.2", "Tickets", []])
     expect(state("button").enabled)
     handle("primary")
-    expectCall("messages.updateChecklist", args: ["123", 42, true, ["title": "Packing list for winter break 🎒!", "titleEntities": [], "tasks": [["text": "Tickets", "entities": [], "taskId": nil]], "othersCanComplete": true, "othersCanAdd": true, "collection": "history"]], count: 1)
+    expectCall("ui.done", args: [["title": "Packing list for winter break 🎒!", "titleEntities": [], "tasks": [["text": "Tickets", "entities": [], "taskId": nil]], "othersCanComplete": true, "othersCanAdd": true]], count: 1)
 }
 
 test "append validates only new tasks when a read-only item exceeds the local limit" {
-    set(data: ["ready": false], original: ["mode": "append", "peerId": "123", "id": 42, "collection": "history", "title": "Packing", "titleEntities": [], "tasks": [["text": "Pack 1 sleeping bag, 2 camp chairs and the waterproof backpack 🎒", "entities": [], "taskId": 23]]])
+    set(data: ["ready": false], original: ["mode": "append", "title": "Packing", "titleEntities": [], "tasks": [["text": "Pack 1 sleeping bag, 2 camp chairs and the waterproof backpack 🎒", "entities": [], "taskId": 23]]])
     handle("change", args: ["premium"])
     expect(element("task.1").disabled)
     expect(utf16(state("tasks")[0].text) > state("data").taskTextLimit)
@@ -146,7 +145,7 @@ test "append validates only new tasks when a read-only item exceeds the local li
     handle("input", args: ["task.2", "Water", []])
     expect(state("button").enabled)
     handle("returnPressed")
-    expectCall("messages.updateChecklist", args: ["123", 42, true, ["title": "Packing", "titleEntities": [], "tasks": [["text": "Water", "entities": [], "taskId": nil]], "othersCanComplete": true, "othersCanAdd": true, "collection": "history"]], count: 1)
+    expectCall("ui.done", args: [["title": "Packing", "titleEntities": [], "tasks": [["text": "Water", "entities": [], "taskId": nil]], "othersCanComplete": true, "othersCanAdd": true]], count: 1)
 }
 
 test "an empty new checklist has nothing unsaved" {
@@ -163,7 +162,7 @@ test "a started checklist counts as unsaved" {
 }
 
 test "an edited checklist is unsaved only while its text differs from the original" {
-    set(data: ["ready": false], original: ["mode": "edit", "peerId": "123", "id": 42, "collection": "history", "title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1], ["text": "Tickets", "entities": [], "taskId": 2]]])
+    set(data: ["ready": false], original: ["mode": "edit", "title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1], ["text": "Tickets", "entities": [], "taskId": 2]]])
     handle("change", args: ["premium"])
     handle("addTask")
     expect(!hasDraft())
@@ -176,14 +175,14 @@ test "an edited checklist is unsaved only while its text differs from the origin
 }
 
 test "a changed checklist title alone counts as unsaved" {
-    set(data: ["ready": false], original: ["mode": "edit", "peerId": "123", "id": 42, "collection": "history", "title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1]]])
+    set(data: ["ready": false], original: ["mode": "edit", "title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1]]])
     handle("change", args: ["premium"])
     handle("input", args: ["title", "Journey", []])
     expect(hasDraft())
 }
 
 test "an added task counts as unsaved only when it has text" {
-    set(data: ["ready": false], original: ["mode": "append", "peerId": "123", "id": 42, "collection": "history", "title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1]]])
+    set(data: ["ready": false], original: ["mode": "append", "title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1]]])
     handle("change", args: ["premium"])
     expect(!hasDraft())
     handle("input", args: ["task.2", "Tickets", []])
@@ -193,4 +192,45 @@ test "an added task counts as unsaved only when it has text" {
 test "a field that reports plain text keeps the task" {
     type("task.1", "Milk")
     expect(state("tasks")[0].text == "Milk")
+}
+
+test "changing only a checklist switch counts as unsaved until restored" {
+    set(data: ["ready": false], original: ["mode": "edit", "title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1]], "othersCanComplete": true, "othersCanAdd": false])
+    handle("change", args: ["premium"])
+    expect(!hasDraft())
+    tap("othersCanAdd")
+    expect(hasDraft())
+    tap("othersCanAdd")
+    expect(!hasDraft())
+    tap("othersCanComplete")
+    expect(hasDraft())
+    tap("othersCanComplete")
+    expect(!hasDraft())
+}
+
+test "replacing a custom emoji without changing its text is an edit" {
+    set(data: ["ready": false], original: ["mode": "edit", "title": "Trip", "titleEntities": [], "tasks": [["text": "🎒", "entities": [["type": "customEmoji", "offset": 0, "length": 2, "fileId": "7", "text": "🎒"]], "taskId": 1]]])
+    handle("change", args: ["premium"])
+    expect(!hasDraft())
+    handle("input", args: ["task.1", "🎒", []])
+    expect(hasDraft())
+    handle("input", args: ["task.1", "🎒", state("original").tasks[0].entities])
+    expect(!hasDraft())
+    handle("input", args: ["title", "Trip", [["type": "bold", "offset": 0, "length": 4]]])
+    expect(hasDraft())
+    handle("input", args: ["title", "Trip", []])
+    expect(!hasDraft())
+}
+
+test "a pending rewrite cannot send a checklist with changed switches" {
+    handle("input", args: ["title", "Trip", []])
+    handle("input", args: ["task.1", "Pack", []])
+    handle("primary")
+    tap("othersCanComplete")
+    handle("rewriteFinished", args: [nil])
+    expectCall("ui.done", count: 0)
+    expect(!state("othersCanComplete"))
+    handle("primary")
+    handle("rewriteFinished", args: [nil])
+    expectCall("ui.done", count: 1)
 }

@@ -1,5 +1,4 @@
 import Foundation
-import LoomAudioPayload
 import LoomCompiler
 import LoomCompilerXPC
 import LoomStore
@@ -9,13 +8,6 @@ import XCTest
 final class PluginSoundCacheTests: XCTestCase {
     private var compile: LoomPluginPackage.Compile {
         { source, id, modules in try LoomCompiler.compile(source, libraries: LoomPluginLibraries.declarations(), trust: .user, modules: modules, sourceID: id) }
-    }
-
-    private func payload(seconds: Double, rate: Int, channels: Int, seed: Int) -> Data {
-        let frames = Int(seconds * Double(rate))
-        var samples = [Float](repeating: 0, count: frames * channels)
-        for i in 0..<samples.count { samples[i] = Float(sin(Double(i + seed) * 0.01)) * 0.3 }
-        return LoomAudioPayload(sampleRate: rate, channels: channels, frames: frames, samples: samples).encoded()
     }
 
     private func farm() -> (sounds: [String: Data], payloads: [String: Data]) {
@@ -29,7 +21,7 @@ final class PluginSoundCacheTests: XCTestCase {
             var file = PluginAudioAssetsTests.m4aLike()
             file.append(contentsOf: Array("\(shape.0)".utf8))
             sounds["assets/" + shape.0] = file
-            payloads[LoomPluginPackage.sha256Hex(file)] = payload(seconds: shape.1, rate: shape.2, channels: shape.3, seed: index)
+            payloads[LoomPluginPackage.sha256Hex(file)] = pluginSoundPayload(seconds: shape.1, rate: shape.2, channels: shape.3, seed: index)
         }
         return (sounds, payloads)
     }

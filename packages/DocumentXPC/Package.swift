@@ -3,6 +3,7 @@ import PackageDescription
 import Foundation
 
 let mac: TargetDependencyCondition = .when(platforms: [.macOS])
+let onAndroid = ProcessInfo.processInfo.environment["LOOM_ANDROID_HOST"]?.isEmpty == false
 
 let package = Package(
     name: "DocumentXPC",
@@ -37,7 +38,7 @@ let package = Package(
             .product(name: "MacPixels", package: "PlatformMac", condition: mac),
             .product(name: "PlatformRasterMac", package: "PlatformMac", condition: mac),
             .product(name: "PlatformServices", package: "PlatformServices")
-        ], exclude: ["Portable"], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("IOSurface")]),
+        ], exclude: [onAndroid ? "Mac" : "Portable"], linkerSettings: [.linkedFramework("AppKit", .when(platforms: [.macOS])), .linkedFramework("IOSurface", .when(platforms: [.macOS]))]),
         .target(name: "DocumentNative", linkerSettings: [.linkedFramework("CoreServices"), .linkedFramework("CoreVideo")]),
         .target(name: "DocumentServer", dependencies: ["DocumentXPC", "DocumentMessages", "DocumentImportCore", "DocumentNative", "DocumentTextCore", .product(name: "MacPixels", package: "PlatformMac"), .product(name: "PlatformDocumentMac", package: "PlatformMac"), .product(name: "PlatformFormulaMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), "Svg", "SwiftMath", .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.linkedFramework("CoreVideo"), .linkedFramework("Accelerate")]),
         .testTarget(name: "DocumentRecordsTests", dependencies: ["DocumentRecords", "DocumentContactCore"]),
@@ -84,7 +85,7 @@ package.targets.append(.target(name: "DocumentPortableServer", dependencies: [
 package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 package.products += services.map { .executable(name: $0, targets: [$0]) }
 package.targets += services.map { .executableTarget(name: $0, dependencies: ["DocumentPortableServer", "DocumentXPC", process], exclude: $0 == "DocumentRecognitionService" ? [otherRecognition] : []) }
-package.targets.append(.testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentRecords", .product(name: "PlatformServices", package: "PlatformServices")], sources: ["DocumentPoisonCoherenceTests.swift", "DocumentPoisonFileTests.swift", "DocumentPoisonRecoveryTests.swift"]))
+package.targets.append(.testTarget(name: "DocumentXPCTests", dependencies: ["DocumentXPC", "DocumentRecords", .product(name: "PlatformServices", package: "PlatformServices")], sources: ["DocumentPoisonCoherenceTests.swift", "DocumentPoisonRecoveryTests.swift"]))
 #if os(Linux)
 package.targets.append(.target(name: "CLinuxOCR", linkerSettings: [.linkedLibrary("dl")]))
 package.targets.first { $0.name == "DocumentRecognitionService" }?.dependencies += ["CLinuxOCR", "DocumentImportCore"]

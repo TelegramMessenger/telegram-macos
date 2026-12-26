@@ -45,10 +45,10 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
         feed.addSound()
         feed.start()
         guard feed.soundRate != nil else { return fail(.unavailable) }
-        session.start(preview: mirror) { [weak self, feed] event in
+        session.start(preview: mirror) { [feed] event in
             switch event {
             case let .frame(frame, _): feed.show(frame)
-            case let .failed(reason): self?.fail(reason)
+            case .failed: feed.stop()
             }
         }
     }
@@ -127,8 +127,7 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
             guard state.isWriting, let take else { return getReady() }
             if !take.append(sound: bytes, at: time, limit: .max) { return lose(take) }
             notify(.level(Self.level(bytes), seconds: take.soundSeconds))
-        case .silent: notify(.failed(.deviceRemoved))
-        case .ended: break
+        case .silent, .ended: notify(.failed(.deviceRemoved))
         }
     }
 
@@ -140,7 +139,10 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
 
     private func render(_ frame: PlatformVideoFrame, at time: Int64) -> PlatformVideoFrame? {
         let first = firstFrame ?? time
-        guard let picture = renderer?.render(frame, decorationFrame: Int(max(0, time - first) / 33_333_333)) else { return nil }
+        guard let picture = renderer?.render(frame, decorationFrame: Int(max(0, time - first) / 33_333_333)) else {
+            feed.stop()
+            return nil
+        }
         firstFrame = first
         if !state.hasThumbnail, let image = picture.image {
             state.hasThumbnail = true

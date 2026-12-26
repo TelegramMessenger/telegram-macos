@@ -167,15 +167,15 @@ func previewCaptions(gift) {
 }
 
 component SplitProgressBar(percent, leftText, rightText, width, trackColor, label, value = "") {
-    let barW = max(0, width - 40)
+    let barW = max(0, width - 2 * infoInset)
     let clamped = max(0, min(1, percent))
     HStack(spacing: 0) {
         AvailabilityBar(leftText: leftText, rightText: rightText, width: barW, fill: floor(barW * clamped), track: trackColor)
-    }.padding(h: pageInset).fillWidth().accessibility(label, role: "staticText", value: value)
+    }.padding(h: infoInset).fillWidth().accessibility(label, role: "staticText", value: value)
 }
 
 component LimitedProgressRow(remains, total, labels, badge, width, availabilityValue) {
-    let barW = max(0, width - 40)
+    let barW = max(0, width - 2 * infoInset)
     let pct = total > 0 ? max(0, min(1, remains * 1.0 / total)) : 0
     let fillW = barW * pct
     ZStack(alignment: .topLeading) {
@@ -373,7 +373,7 @@ Screen {
             let bidders = l10n("Star.Auction.Preview.TopBidders_other", live.auctionDropSize)
             let dropped = l10n("Star.Auction.Preview.GiftsDroppedInfo_other", live.auction.giftsLeft, bidders)
             TintedRichLabel(spans: auctionInfoSpans(dropped, l10n("Star.Auction.PreviewSend.LearnMore")), font: 11.5, ink: "listGray")
-                .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
+                .padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset)
                 .onLink { emit("link", url) }
                 .id("auctionDroppedInfo")
         }
@@ -390,7 +390,7 @@ Screen {
             }
             if starFunds.available {
                 TintedRichLabel(spans: balanceSpans(l10n("Gift.Premium.YourBalance", "🤡 " + amounts.stars(starFunds.balance, starFunds.nanos))))
-                    .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
+                    .padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset)
                     .onLink { emit("link", url) }
                     .id("balanceInfo")
             }

@@ -28,7 +28,7 @@ func previewSenderChatHooks() -> PreviewSenderChatHooks {
     var hooks = PreviewSenderChatHooks()
     hooks.makeMediaContentView = { ChatLoomAttachmentPreview.forSender(context: $1, kind: ChatLoomMediaView.kind(for: $0)) }
     hooks.mediaContentIdentifier = { ChatLoomMediaView.kind(for: $0).rawValue }
-    hooks.makeMessageEffectsPanel = { context, peerId, reactions, selectedItems, current, resolvedTheme, aboveText, openPremium, updateEffect in
+    hooks.makeMessageEffectsPanel = { context, peerId, reactions, current, resolvedTheme, aboveText, openPremium, updateEffect in
         let width = ContextAddReactionsListView.width(for: reactions.count, maxCount: 7, allowToAll: true)
         let w_width = width + 20
         let aboveText = ContextAddReactionsListView.premiumHint(aboveText, width: w_width, presentation: resolvedTheme, openPremium: openPremium)
@@ -36,8 +36,9 @@ func previewSenderChatHooks() -> PreviewSenderChatHooks {
         let rect = CGRect(x: 0, y: 0, width: w_width, height: 40 + 20 + aboveText.frame.height + 4)
         let panel = Hosts.current.popupPanel(rect, holding: nil)
 
+        let selected = current.map { [EmojiesSectionRowItem.SelectedItem(source: .custom($0.effect.effectSticker.fileId.id), style: .transparent)] } ?? []
         let reveal: (StickerFrameSource) -> Void = { view in
-            ReactionsWindowController(context, peerId: peerId, selectedItems: selectedItems.map { .init(source: $0.source, style: $0.type) }, react: { sticker, fromRect in
+            ReactionsWindowController(context, peerId: peerId, selectedItems: selected, react: { sticker, fromRect in
                 updateEffect(sticker.file.fileId.id, fromRect)
             }, moveTop: true, mode: .messageEffects).show(view)
         }

@@ -174,7 +174,7 @@ static inline int32_t OSAtomicIncrement32(int32_t *_Nonnull value) {
     return __atomic_add_fetch(value, 1, __ATOMIC_SEQ_CST);
 }
 
-#if !defined(__GLIBC__) || __GLIBC__ * 100 + __GLIBC_MINOR__ < 236
+#if !defined(__ANDROID__) && (!defined(__GLIBC__) || __GLIBC__ * 100 + __GLIBC_MINOR__ < 236)
 uint32_t arc4random(void);
 uint32_t arc4random_uniform(uint32_t bound);
 void arc4random_buf(void *_Nonnull data, intptr_t count);

@@ -72,8 +72,5 @@ final class KeyAgreementTests: XCTestCase {
         return SHA256Digest.hexadecimal(result.words.flatMap { word in (0..<8).map { UInt8(truncatingIfNeeded: word >> ($0 * 8)) } })
     }
 
-    private func data(_ hexadecimal: String) -> Data {
-        let digits = hexadecimal.compactMap(\.hexDigitValue)
-        return Data(stride(from: 0, to: digits.count, by: 2).map { UInt8(digits[$0] << 4 | digits[$0 + 1]) })
-    }
+    private func data(_ hexadecimal: String) -> Data { Data(bytes(hexadecimal)) }
 }

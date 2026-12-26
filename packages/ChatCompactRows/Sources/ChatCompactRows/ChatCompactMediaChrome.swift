@@ -143,9 +143,7 @@ extension ChatCompactMediaChromeRow {
         var origin = chatInteraction.captureAnalyticsContext(sourcePeerId: message.id.peerId)
         let group = messages.count > 1 ? messages : []
         for message in group { origin = origin.restricting(peerId: message.id.peerId) }
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        ChatHistoryUIHooks.showShareMessagesObserved(context, message, groupedMessages: group, analyticsContext: origin)
+        origin.withPresentation { ChatHistoryUIHooks.showShareMessagesObserved(context, message, groupedMessages: group, analyticsContext: origin) }
         return true
     }
 

@@ -177,7 +177,7 @@ if profileMediaList == 1 && data.channel {
 } else {
     SettingsScreen {
         if data.channel {
-            SectionGap().frame(height: 20)
+            Spacer().frame(height: 20)
             if data.canBan && !searching {
                 Card { ActionRow(title: l10n("Channel.Blacklist.RemoveUser"), id: "add", color: "accent", pending: waiting("add")) }
                 Footer(text: l10n(data.isGroup ? "Channel.Blacklist.DescGroup" : "Channel.Blacklist.DescChannel"))

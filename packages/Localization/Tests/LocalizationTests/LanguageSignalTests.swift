@@ -168,6 +168,22 @@ final class LanguageSignalTests: XCTestCase {
         XCTAssertEqual(replay, ["Deux", "Trois"])
     }
 
+    func testAChangeOfTheFormatsPublishesTheSameTextsAgain() {
+        defer { resetLanguage() }
+        apply("Un")
+        let drained = expectation(description: "language published")
+        var seen: [TelegramLocalization] = []
+        let subscription = languageSignal.start(next: { seen.append($0) })
+        defer { subscription.dispose() }
+        NotificationCenter.default.post(name: NSLocale.currentLocaleDidChangeNotification, object: nil)
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 5)
+        XCTAssertEqual(seen.map(\.localizedName), ["French", "French"])
+        XCTAssertFalse(seen.first === seen.last)
+        XCTAssertTrue(seen.first?.primaryLanguage === seen.last?.primaryLanguage)
+        XCTAssertTrue(seen.last === appCurrentLanguage)
+    }
+
     func testNestedLanguageChangeDoesNotRestoreAnEarlierTranslation() {
         defer { resetLanguage() }
         apply("Un")

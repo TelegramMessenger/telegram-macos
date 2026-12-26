@@ -25,9 +25,24 @@ Measure on the same machine, with the same Debug build command and the same Deri
 | Targets relinked | `Ld` steps: the packages' prelinked `<Name>.o`, the `SharedCore` framework, the app and its services. |
 | Where the time goes | The `-showBuildTimingSummary` table at the end of the log (`SwiftCompile`, `SwiftDriver`, `SwiftEmitModule`, `Ld`, `PhaseScriptExecution`, ...). |
 
-On Linux and Windows the same tool measures `packages/TelegramHost/build.py --only-app`, the way from a change to an app that can be started: `python3 -B tools/build-speed/measure.py <scenario> [<module>] --engine <folder> --out <folder> --runs 3`. Build once without `--only-app` before it, so that the helper programs are there. The files, modules and links come from the steps that SwiftPM prints; it prints no table of times. `--runs` works on the Mac too and prints the median and the range.
+On Linux and Windows the same tool measures `packages/TelegramHost/build.py --only-app`, the way from a change to an app that can be started: `python3 -B tools/build-speed/measure.py <scenario> [<module>] --engine <folder> --out <folder> --runs 3`. Build once without `--only-app` before it, so that the helper programs are there. The files, modules and links come from the steps that SwiftPM prints; it prints no table of times. `--runs` works on the Mac too and prints the median and the range. Scenario f ends there before SwiftPM starts ([how](../packages/TelegramHost/README.md#build-and-run)); remove `last-build.json` from the build folder before each run to see what a build with work to do pays for planning.
 
 Run a no-op build until it compiles nothing before the first measurement. After a change to compiler flags, the SDK or the project files, Xcode rebuilds the precompiled Clang modules and the C files that use them over several builds (157, 56, 32, 6, then 0 modules in one run); measurements taken during that ripple are wrong.
+
+To measure a package without building the app, `--xcode-package NAME` runs the Debug scheme `NAME` in `packages/NAME`. Use a probe in its dependency graph and a separate DerivedData folder. For example, to compare two edits to the same file in `LoomCore`:
+
+```sh
+measure() {
+    SWIFT_DETERMINISTIC_HASHING=1 python3 -I tools/build-speed/measure.py "$@" --xcode-package LoomWidgets --dd "$dd" --out "$out"
+}
+dd=$(mktemp -d)
+out=$(mktemp -d)
+measure noop --label warm
+measure noop
+for edit in body public; do
+    measure "$edit" core --runs 3 --site packages/Loom/Sources/LoomCore/ShaderProgram/ShaderProgramCPU.swift '    private func start(_ active: UInt32) {'
+done
+```
 
 The scenarios:
 
@@ -154,6 +169,15 @@ Baseline numbers and the result of each change, newest last.
 | 2026-12-26 | e75631654 | c: trailing newline in `ChatEmptyPeerOverlay.swift`, target `TelegramStart`, Linux | 70.3 → 66.0 s | | | | ranges 70.0–71.2 and 65.3–66.1 s; type-checking `facts(width:view:)` 2.3 → 0.14 s. GitHub runner, EPYC 7763, 4 cores, 15 GB, Swift 6.4.3 Debug, four warm builds of each version, nothing else running; all the builds before the change ran first. No-op 60.5 → 60.8 s, one run each |
 | 2026-12-26 | e75631654 | c: trailing newline in `MessageReadMenuItem.swift`, target `TelegramStart`, Linux | 76.4 → 73.9 s | | | | the same runner; ranges 75.9–77.2 and 72.9–74.6 s; type-checking `load()` 1.9 → 0.06 s |
 | 2026-12-26 | e75631654 | c: trailing newline in `StartPages.swift`, target `TelegramStart`, Linux | 68.5 → 66.3 s | | | | the same runner; ranges 68.3–68.7 and 66.0–67.5 s; type-checking `snapshot` 1.9 → 0.31 s |
+| 2026-12-26 | 996b4efc56 | `LoomWidgets` Debug: private body in `LoomCore` | 17.0 s (16.8 to 17.4) | 1 | 1 | 2 | M1 Max (10 cores, 64 GB), macOS 26.4.1, Xcode 26.6. Median of three warm edits with background VM and indexing activity. Xcode relinked `LoomCore.o` and `loom-plans` and ran the plans generator. |
+| 2026-12-26 | 996b4efc56 | `LoomWidgets` Debug: new `public let` in `LoomCore` | 85.1 s (83.7 to 92.5) | 1,159 | 15 | 2 | Same setup. Swift recompiled 777 of 887 `LoomUI` files. A new `internal let` reached the same files in one run. |
+| 2026-12-26 | 89cebe14c | f: no-op, Linux, `build.py` ends when nothing changed | 36.3 → 1.05 s | 0 | 0 | 0 | five runs each, ranges 36.2–36.5 and 1.05–1.12 s; with `--only-app` 36.1 → 1.1 s (36.1–36.6 and 1.0–1.2). Ubuntu 24.04.5, Swift 6.4.4 Debug, Ryzen 9 7950X, 8 of its 16 cores and 20 GiB, `--manifest-cache none` |
+| 2026-12-26 | 89cebe14c | c: private body in `SettingsUI`, Linux, with the same change | 39.0 → 39.7 s | | | | the same machine, three runs each, ranges 38.5–39.2 and 39.3–40.2 s, undone 38.8 → 40.0 s: a build with work to do also reads the dates, about 1 s |
+| 2026-12-26 | 47e1dad533 | f: no edit, full Mac app | 22.9 s (22.4–23.4) | 0 | 0 | 0 | [Three warm rounds](https://github.com/TelegramMessenger/telegram-macos/issues/4163#issuecomment-8100873238), M4 Pro (12 cores, 24 GB), macOS 27.2.1, Xcode 27.3 Debug, signing off, public iOS d97259c9d0. |
+| 2026-12-26 | 47e1dad533 | c: private body in `ChatUI` | 27.4 s (26.9–28.1) | 1 | 1 | 3 | Same rounds. Each edit linked the package object, `Telegram.debug.dylib` and `Telegram`. |
+| 2026-12-26 | 47e1dad533 | c: private body in `ChatListUI` | 27.2 s (26.7–28.0) | 1 | 1 | 3 | Same rounds. |
+| 2026-12-26 | 47e1dad533 | c: private body in `SettingsUI` | 27.3 s (25.2–28.5) | 1 | 1 | 3 | Same rounds. |
+| 2026-12-26 | 47e1dad533 | Check SharedCore Libraries after a relink, `nm -Uj` → `nm -Ujp` | 1.717 → 0.763 s | | | | Full check on the same 335 MiB arm64 `Telegram.debug.dylib`, six warm runs each (1.702–1.775 and 0.754–0.774 s). Same Mac. A matching stamp skips this check. |
 
 ## 5. Next ideas
 

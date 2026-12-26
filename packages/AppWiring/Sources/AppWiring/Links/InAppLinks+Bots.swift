@@ -217,7 +217,7 @@ extension LinkResolver {
                     request(botApp, false)
                     return
                 }
-                let decision = InAppLinkDecision(origin: origin)
+                let decision = AnalyticsDecision(context: origin.context)
                 var options: [ModalAlertData.Option] = []
                 if botApp.flags.contains(.requiresWriteAccess) {
                     options.append(.init(string: L.bot.allowSendMessages(bot.displayTitle), isSelected: true, mandatory: true))

@@ -23,6 +23,11 @@ public struct PlatformPasteboardItem {
     public let types: [PlatformPasteboardType]
     public let fileURL: URL?
 
+    package static func items(types: [PlatformPasteboardType], files: [URL]) -> [Self] {
+        if !files.isEmpty { return files.map { Self(types: types, fileURL: $0) } }
+        return types.isEmpty ? [] : [Self(types: types, fileURL: nil)]
+    }
+
     public init(types: [PlatformPasteboardType], fileURL: URL?) {
         self.types = types
         self.fileURL = fileURL
@@ -81,6 +86,7 @@ public extension PlatformPasteboard {
         setData(Data(string.utf8), forType: type)
     }
 
+    @discardableResult func writeFileURLs(_ urls: [URL]) -> Bool { write(fileURLs: urls, images: []) }
     @discardableResult func copyImage(_ image: PlatformImage) -> Bool { false }
 
     @discardableResult func copy(_ string: String) -> Bool {

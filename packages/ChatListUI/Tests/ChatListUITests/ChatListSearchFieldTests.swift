@@ -5,12 +5,14 @@ import LoomCore
 import TelegramTheme
 @testable import LoomUI
 @testable import ChatListUI
+import InputDataUI
 
 final class ChatListSearchFieldTests: XCTestCase {
+    private lazy var field = ChatListSearchField(frame: CGRect(x: 10, y: 0, width: 280, height: 30))
+
     override func setUp() { super.setUp(); TestTheme.scaledOnce }
 
     func testTheHeaderSlotIsTheLoomDrawnFieldAroundTheNativeEditor() {
-        let field = ChatListSearchField(frame: CGRect(x: 10, y: 0, width: 280, height: 30))
         XCTAssertTrue(field.searchView is LoomView)
         #if canImport(AppKit)
         XCTAssertNil(field.loom.host)
@@ -21,7 +23,6 @@ final class ChatListSearchFieldTests: XCTestCase {
     }
 
     func testEmbeddingTheFieldPreservesTheQueryAndRestoresTheStyle() throws {
-        let field = ChatListSearchField(frame: CGRect(x: 0, y: 0, width: 280, height: 30))
         let view = field.loom
         let background = view.style.background
         field.setString("hello")
@@ -35,7 +36,6 @@ final class ChatListSearchFieldTests: XCTestCase {
     }
 
     func testTheFieldReportsQueryAndFocusThroughLoom() {
-        let field = ChatListSearchField(frame: CGRect(x: 0, y: 0, width: 280, height: 30))
         field.setString("hello")
         XCTAssertEqual(field.query, "hello")
         XCTAssertFalse(field.isEmpty)
@@ -48,11 +48,25 @@ final class ChatListSearchFieldTests: XCTestCase {
     }
 
     func testTheBoxPlacementReachesTheChromeDocument() throws {
-        let field = ChatListSearchField(frame: CGRect(x: 0, y: 0, width: 280, height: 30))
         let chrome = try XCTUnwrap(field.searchView as? LoomView)
-        field.place(3)
-        XCTAssertEqual(chrome.runtime.value(of: "placement"), .double(3))
-        field.place(1)
-        XCTAssertEqual(chrome.runtime.value(of: "placement"), .double(1))
+        for placement in [3.0, 1] {
+            field.place(placement)
+            XCTAssertEqual(chrome.runtime.value(of: "placement"), .double(placement))
+        }
+    }
+
+    func testAChangedDocumentReachesTheFieldWithoutAChangeOfTheChatList() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), compile = LoomCompilation.compile
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { LoomCompilation.compile = compile; try? FileManager.default.removeItem(at: directory) }
+        var changed = try XCTUnwrap(field.searchView.runtime.document)
+        changed.title = "changed"
+        LoomCompilation.compile = { [changed] _, _, _, _ in (changed, [:]) }
+        field.attach(LoomUIEnvironment(overrides: directory, overrideTrust: .app) { LoomUIContext(theme: .light, localize: { $0 }) })
+        XCTAssertNotEqual(field.searchView.runtime.document.title, "changed")
+        try Data("changed".utf8).write(to: directory.appendingPathComponent("chatlist.search-field.loom"))
+        LoomOverrideWatcher.shared(directory).notify(["chatlist.search-field"])
+        let shown = XCTNSPredicateExpectation(predicate: NSPredicate { [field] _, _ in field.searchView.runtime.document.title == "changed" }, object: nil)
+        wait(for: [shown], timeout: 5)
     }
 }

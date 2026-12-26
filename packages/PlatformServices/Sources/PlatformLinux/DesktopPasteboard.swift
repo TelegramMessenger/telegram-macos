@@ -104,8 +104,7 @@ public final class DesktopPasteboard: PlatformPasteboard {
 
     public var pasteboardItems: [PlatformPasteboardItem] {
         let (types, files) = itemContents
-        if !files.isEmpty { return files.map { PlatformPasteboardItem(types: types, fileURL: $0) } }
-        return types.isEmpty ? [] : [PlatformPasteboardItem(types: types, fileURL: nil)]
+        return PlatformPasteboardItem.items(types: types, files: files)
     }
 
     public var hasString: Bool { availableType(from: [.string]) != nil }
@@ -164,8 +163,6 @@ public final class DesktopPasteboard: PlatformPasteboard {
         if isOwner { scheduleOffer() }
         return isOwner
     }
-
-    public func writeFileURLs(_ urls: [URL]) -> Bool { write(fileURLs: urls, images: []) }
 
     public func copyImage(_ image: PlatformImage) -> Bool { write(fileURLs: [], images: [image]) }
 

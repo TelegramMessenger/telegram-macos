@@ -3,7 +3,6 @@ import Foundation
 public struct ExternalLinkTarget {
     public let url: URL
     public let unescapedHost: String?
-    private let escaped: String
     private static let longestDisplay = 4_096
 
     public init?(_ link: String, isEmail: (String) -> Bool) {
@@ -23,13 +22,11 @@ public struct ExternalLinkTarget {
             }
         }
 
-        let escaped = escape(with: normalized)
         let unescapedURL = URL(string: normalized)
-        guard let url = URL(string: escaped) ?? unescapedURL else {
+        guard let url = URL(string: escape(with: normalized)) ?? unescapedURL else {
             return nil
         }
         self.url = url
-        self.escaped = escaped
         self.unescapedHost = unescapedURL?.host
     }
 
@@ -44,10 +41,28 @@ public struct ExternalLinkTarget {
     }
 
     public var displayURL: String {
-        let address = url.host == unescapedHost ? url.absoluteString.removingPercentEncoding ?? url.absoluteString : escaped
-        guard address.utf16.count > Self.longestDisplay else { return address }
-        let site = url.host.map { "\(url.scheme ?? "")://\($0)/" } ?? address
-        return String(site.unicodeScalars.prefix(Self.longestDisplay)) + "…"
+        let opened = url.absoluteString.replacingOccurrences(of: "^(https?|ftp):/*", with: "$1://", options: [.regularExpression, .caseInsensitive])
+        guard var parts = URLComponents(string: opened) else { return url.absoluteString }
+        (parts.user, parts.password) = (nil, nil)
+        let address = parts.string ?? opened
+        let hostEnd = parts.rangeOfHost.flatMap { $0.isEmpty ? nil : $0.upperBound } ?? address.startIndex
+        let host = address[..<hostEnd]
+        let site = host.range(of: "%[0-7]", options: .regularExpression) == nil ? Self.readable(host) : String(host)
+        let shown = site + Self.readable(address[hostEnd...])
+        guard shown.utf16.count > Self.longestDisplay else { return shown }
+        return String((site.isEmpty ? shown : site + "/").unicodeScalars.prefix(Self.longestDisplay)) + "…"
+    }
+
+    private static func readable(_ text: Substring) -> String {
+        guard let decoded = text.removingPercentEncoding else { return String(text) }
+        return decoded.unicodeScalars.reduce(into: "") { shown, scalar in
+            let properties = scalar.properties
+            if properties.isBidiControl || [.control, .lineSeparator, .paragraphSeparator].contains(properties.generalCategory) {
+                shown += String(scalar).addingPercentEncoding(withAllowedCharacters: CharacterSet()) ?? ""
+            } else {
+                shown.unicodeScalars.append(scalar)
+            }
+        }
     }
 
     public var openURL: URL {

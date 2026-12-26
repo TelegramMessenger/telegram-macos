@@ -139,7 +139,7 @@ public enum ChatNavigationHooks {
 
 public func showDateSelector(context: any AccountContextProtocol, defaultDate: Date? = nil, repeatPeriod: Int32? = nil, mode: DateSelectorRequest, analyticsContext: AnalyticsContext? = nil, selectedAt: @escaping (Date, Int32?) -> Void) {
     let origin = analyticsContext ?? Analytics.shared.unresolvedContext()
-    AppActions.perform(.featureSelectDate, context, (context.window, defaultDate, repeatPeriod, mode, origin, { date, period in
+    presentDateSelector(context: context, window: context.window, defaultDate: defaultDate, repeatPeriod: repeatPeriod, request: mode, analyticsContext: origin, selectedAt: { date, period in
         origin.withChatPresentation { selectedAt(date, period) }
-    }, nil, nil))
+    })
 }

@@ -9,38 +9,6 @@ import TelegramCore
 import TelegramUtils
 import LoomCore; import LoomUI; import PlatformServices
 
-private final class ChatBotConfirmation {
-    private let context: AnalyticsContext
-    private let presentation: AnalyticsPresentation
-    private var resolved = false
-    private var dismissalScheduled = false
-
-    init(context: AnalyticsContext) {
-        self.context = context
-        self.presentation = context.beginPresentation()
-    }
-
-    func resolve(_ action: () -> Void) {
-        guard !resolved else { return }
-        resolved = true
-        let delivery = context.beginPresentation()
-        defer {
-            delivery.end()
-            presentation.end()
-        }
-        action()
-    }
-
-    func dismissed() {
-        guard !dismissalScheduled else { return }
-        dismissalScheduled = true
-        DispatchQueue.main.async {
-            self.resolved = true
-            self.presentation.end()
-        }
-    }
-}
-
 private func chatAttachBotDisclaimer(_ bot: AttachMenuBot) -> (data: ModalAlertData, installBot: Bool) {
     let installBot = !bot.flags.contains(.notActivated) && bot.peer._asPeer().botInfo?.flags.contains(.canBeAddedToAttachMenu) == true
         && !bot.flags.contains(.showInAttachMenu)
@@ -97,7 +65,7 @@ func chatOpenAttachBot(context: any AccountContextProtocol, peerId: PeerId, thre
         guard let attach else { open(); return }
         if attach.flags.contains(.showInSettingsDisclaimer) || attach.flags.contains(.notActivated) {
             let data = chatAttachBotDisclaimer(attach).data
-            let confirmation = ChatBotConfirmation(context: botOrigin)
+            let confirmation = AnalyticsDecision(context: botOrigin)
             showModalAlert(for: context.window, data: data, completion: { _ in
                 confirmation.resolve {
                     _ = botOrigin.preservingPresentation(context.engine.messages.acceptAttachMenuBotDisclaimer(botId: peer.id)).start()
@@ -133,7 +101,7 @@ public func chatOpenAttachMenuBot(_ bot: AttachMenuBot, context: any AccountCont
     }
     if bot.flags.contains(.showInSettingsDisclaimer) || bot.flags.contains(.notActivated) {
         let (data, installBot) = chatAttachBotDisclaimer(bot)
-        let confirmation = ChatBotConfirmation(context: origin)
+        let confirmation = AnalyticsDecision(context: origin)
         showModalAlert(for: context.window, data: data, completion: { _ in
             confirmation.resolve {
                 _ = origin.preservingPresentation(context.engine.messages.acceptAttachMenuBotDisclaimer(botId: bot.peer.id)).start()

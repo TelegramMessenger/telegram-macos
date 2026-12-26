@@ -191,7 +191,7 @@ func details(data) = [
 func tableLayout(width, rows) {
     let labels = map(rows, row => text.measure(row.label ?? "", 13, width / 1.5 - 40))
     let left = reduce(labels, 0, (widest, label) => max(widest, label[0])) + 20
-    let heights = map(range(count(rows)), i => labels[i][1] + 8 + text.measure(rows[i].value ?? "", 13, max(1, width - 60 - left - (rows[i].star ? 25 : 0)))[1])
+    let heights = map(range(count(rows)), i => labels[i][1] + 8 + text.measure(rows[i].value ?? "", 13, max(1, width - 2 * infoInset - 20 - left - (rows[i].star ? 25 : 0)))[1])
     return ["left": left, "heights": heights, "hairline": 1]
 }
 
@@ -217,7 +217,7 @@ component AuctionTable(rows, layout) {
             }
         }.fillWidth()
     }.fillWidth()
-        .margin(h: pageInset).id("details")
+        .margin(h: infoInset).id("details")
 }
 
 FillScreen(bottom: 0) {
@@ -237,7 +237,7 @@ FillScreen(bottom: 0) {
                     AuctionGiftLink(spans: giftLink(), pending: opening && sweepTick > 0).busy(opening)
                         .id("gift-link").onLink { emit("link", url) }
                 } else {
-                    SectionGap()
+                    Spacer().frame(height: sectionGap)
                 }
             }
         }

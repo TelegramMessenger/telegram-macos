@@ -5,10 +5,7 @@ import PlatformTestSupport
 import XCTest
 
 final class LinuxScreensTests: XCTestCase {
-    private final class DisplaySource: StandInSource<[LinuxMonitor]>, LinuxDisplaySource {
-        func currentMonitors() -> [LinuxMonitor] { read() }
-        func observeDisplayChanges(_ handler: @escaping () -> Void) -> PlatformObservation { observe(handler) }
-    }
+    private final class DisplaySource: StandInDisplaySource<LinuxMonitor>, LinuxDisplaySource {}
 
     func testOrdersPrimaryFirstFlipsCoordinatesAndClipsWorkArea() {
         let primary = LinuxMonitor(

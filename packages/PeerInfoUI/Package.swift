@@ -63,7 +63,7 @@ let screens: [Target] = [
         ] + bridge + shared,
         path: "Sources/PeerInfoUI",
         exclude: ["Loom"],
-        swiftSettings: [.unsafeFlags(["-module-alias", "CoreGraphics=LoomGeometry"], .when(platforms: [.linux, .windows]))],
+        swiftSettings: [.unsafeFlags(["-module-alias", "CoreGraphics=LoomGeometry"], .when(platforms: [.linux, .windows, .android]))],
         plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
     .testTarget(
         name: "PeerInfoUITests",

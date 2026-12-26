@@ -49,6 +49,18 @@ final class ChatPeerSafetyTests: XCTestCase {
         XCTAssertEqual(requests, ["report person", "remove person as spam", "block person"])
     }
 
+    func testTheAnswerThatClosesTheChatIsKeptWhenItArrivesBeforeTheReportEnds() {
+        let removal = Signal<Void, NoError> { subscriber in
+            let answered = DispatchSemaphore(value: 0)
+            DispatchQueue.global().async { subscriber.putNext(Void()); subscriber.putCompletion(); answered.signal() }
+            answered.wait()
+            return EmptyDisposable
+        }
+        let closes = expectation(description: "closes the chat")
+        XCTAssertTrue(finishes(ChatPeerSafety(blocks: { _ in .never() }, reports: { _ in .single(Void()) }, removes: { _, _ in removal }).reportSpam(group) |> beforeNext { closes.fulfill() }))
+        wait(for: [closes], timeout: 0)
+    }
+
     func testAnUnarchivedChatKeepsTheDetailsOfPeopleOnly() {
         let status = PeerStatusSettings(flags: [.autoArchived, .canBlock, .canReport, .canAddContact], requestChatTitle: "Chat", registrationDate: "1.2020")
         let user = unarchived(CachedUserData().withUpdatedPeerStatusSettings(status)) as? CachedUserData

@@ -270,7 +270,7 @@ component CenterNote(title) {
 }
 
 component CustomBid() {
-    SectionGap().frame(height: 10)
+    Spacer().frame(height: 10)
     Card(trailing: 0) {
         HStack(spacing: 0) {
             Icon(name: "auctionBidInputStar", size: 24).margin(trailing: 8).offset(y: -1)
@@ -337,7 +337,7 @@ component AuctionContent() {
         AuctionAcquiredLink(title: l10n("Star.Auction.ItemsBought_other", data.acquired), pending: sweeping("acquired")).busy(opening == "acquired")
             .id("acquired").onTap { emit("openAcquired", "acquired") }.onLink { emit("openAcquired", "acquired") }
     } else {
-        SectionGap().frame(height: myRow() == nil && count(rankedBidders) == 0 ? 10 : 20)
+        Spacer().frame(height: myRow() == nil && count(rankedBidders) == 0 ? 10 : 20)
     }
     let mine = myRow()
     if mine != nil {
@@ -352,7 +352,7 @@ component AuctionContent() {
             }
         }.frame(height: 22).margin(leading: 20.5, trailing: 20, bottom: 3).pixelCenter("round")
         Bidder(peer: mine, rank: winning ? "winning" : mine.outbid ? "outbid" : "neutral", bordered: false).id("myBid")
-        SectionGap().frame(height: 10)
+        Spacer().frame(height: 10)
     }
     let top = estimate == nil || estimate.place > 3 ? rankedBidders :
         ranked(rankedBidders, estimate, filter(rankedBidders, peer => peer.id != (estimate.id ?? "")), (estimate.place ?? 1) - 1)
@@ -365,7 +365,7 @@ component AuctionContent() {
         if data.mine.outbid && data.winningMinimum != nil {
             CenterNote(title: l10n("Star.Auction.Acquired.BidAtLeast", amounts.starsLabel(data.winningMinimum)))
         } else {
-            SectionGap().frame(height: 10)
+            Spacer().frame(height: 10)
         }
     }
 }

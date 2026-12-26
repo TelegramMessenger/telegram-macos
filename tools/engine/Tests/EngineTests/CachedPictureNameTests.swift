@@ -36,6 +36,16 @@ final class CachedPictureNameTests: XCTestCase {
         }
     }
 
+    func testAPictureThatIsBeingReadStaysWholeWhenAnotherTakesItsPlace() throws {
+        try withStoredPicture { box, path in
+            guard case let .reader(reader) = box.contentReader(path: path) else { return XCTFail("no picture") }
+            box.storeCachedResourceRepresentation(id.stringRepresentation, representationId: kind, keepDuration: .general, data: Data([8]))
+            box.dataQueue.sync {}
+            XCTAssertEqual(reader.readAll(), picture)
+            XCTAssertEqual(MediaBoxContent.read(path: path), Data([8]))
+        }
+    }
+
     func testTheSizeOfTheCacheCountsItAndClearingRemovesIt() throws {
         try withStoredPicture { box, _ in
             let kept = try XCTUnwrap(awaited(box.collectOtherResourceUsage(excludeIds: [id], combinedExcludeIds: [id])))

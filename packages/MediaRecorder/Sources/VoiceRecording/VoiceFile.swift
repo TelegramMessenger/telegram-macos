@@ -1,6 +1,8 @@
 import Foundation
 #if canImport(Glibc)
 import Glibc
+#elseif canImport(Android)
+import Android
 #elseif canImport(Musl)
 import Musl
 #endif
@@ -70,6 +72,8 @@ public final class VoiceFile {
     private func writeBytes(_ descriptor: Int32, _ bytes: [UInt8]) -> Int {
         #if canImport(Glibc)
         return Glibc.write(descriptor, bytes, bytes.count)
+        #elseif canImport(Android)
+        return Android.write(descriptor, bytes, bytes.count)
         #elseif canImport(Musl)
         return Musl.write(descriptor, bytes, bytes.count)
         #else

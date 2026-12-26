@@ -64,19 +64,19 @@ public struct MainTabOrder {
 }
 
 public final class MainTabSlots {
-    private let container: MainTabContainer
+    private let container: MainTabContainerHost
     public private(set) var order: MainTabOrder
     private let controller: (MainTab) -> LoomScreenHost?
     private let makeTab: (MainTab) -> TabAnimatedItem?
     private var pending: [MainTab: Bool] = [:]
     public private(set) var isInstalled = false
 
-    public init(container: MainTabContainer, order: MainTabOrder, controller: @escaping (MainTab) -> LoomScreenHost?, makeTab: @escaping (MainTab) -> TabAnimatedItem?) {
+    public init(container: MainTabContainerHost, order: MainTabOrder, controller: @escaping (MainTab) -> LoomScreenHost?, makeTab: @escaping (MainTab) -> TabAnimatedItem?) {
         self.container = container
         self.order = order
         self.controller = controller
         self.makeTab = makeTab
-        (container as? MainTabContainerHost)?.identifyTab = { [weak self] page in
+        container.identifyTab = { [weak self] page in
             guard let self else { return nil }
             return MainTab.allCases.first { self.controller($0) === page }?.rawValue
         }

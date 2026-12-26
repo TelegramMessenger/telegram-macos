@@ -52,7 +52,7 @@ struct PrivacyExceptions {
                 updated(result)
             } else if value.asString == "add" {
                 let selected = LoomPeerPicker.present(window: context.window, context: context, title: title, source: .chats(settings: [.groups, .contacts, .remote, .bots], premiumBlock: premiumUsers != nil, miniappsBlock: enableForBots != nil), limit: 0, selectedPeerIds: Set(current.map { $0.peer.id }))
-                let peers = selected |> deliverOnMainQueue |> mapToSignal { context.engine.mergePrivacyExceptionPeers(current, picked: $0) } |> deliverOnMainQueue
+                let peers = selected |> deliverOnMainQueue |> mapToSignal { context.engine.mergePrivacyExceptionPeers(current, picked: $0) |> deliverOnMainQueue }
                 picker.set(peers.start(next: { [weak screen] peers in
                     current = peers
                     screen?.handle("picked", [data(peers)])

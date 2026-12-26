@@ -282,10 +282,7 @@ private let themeIconRecipes: [IconRecipe] = {
             (.chat_search_premium_lock, .iconPremiumLock),
         ]),
         (.none, true, [
-            (.errorImage, .iconMessageSentFailed), (.errorImageSelected, .iconDialogSendingError), (.chatFileThumb, .iconMessageFile), (.peerInfoAdmins, .iconChatAdmins),
-            (.peerInfoRecentActions, .iconProfileRecentLog), (.peerInfoMembers, .iconChatMembers),
-            (.peerInfoStarsBalance, .iconPeerInfoStarsBalance), (.peerInfoBalance, .iconPeerInfoBalance), (.peerInfoTonBalance, .iconPeerInfoTonBalance),
-            (.profile_channel_stats, .iconProfileChannelStats),
+            (.errorImage, .iconMessageSentFailed), (.errorImageSelected, .iconDialogSendingError), (.chatFileThumb, .iconMessageFile),
             (.profile_removed, .iconProfileRemoved), (.installed_stickers_archive, .iconInstalledStickersArchive), (.installed_stickers_custom_emoji, .iconInstalledStickersCustomEmoji),
             (.installed_stickers_dynamic_order, .iconInstalledStickersDynamicOrder), (.installed_stickers_loop, .iconInstalledStickersLoop), (.installed_stickers_suggest, .iconInstalledStickersSuggest), (.installed_stickers_trending, .iconInstalledStickersTrending),
         ]),

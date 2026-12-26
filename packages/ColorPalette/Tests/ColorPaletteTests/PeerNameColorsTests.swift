@@ -3,6 +3,13 @@ import XCTest
 @testable import ColorPalette
 
 final class PeerNameColorsTests: XCTestCase {
+    func testOnlyTheSevenStandardGroupNamesUsePaletteRoles() {
+        XCTAssertEqual(PeerNameColors.groupNameRoles, [
+            0: .groupPeerNameRed, 1: .groupPeerNameOrange, 2: .groupPeerNameViolet, 3: .groupPeerNameGreen,
+            4: .groupPeerNameCyan, 5: .groupPeerNameLightBlue, 6: .groupPeerNameBlue
+        ])
+    }
+
     private func makeColors(channelBoosts: [Int32: Int32] = [:], groupBoosts: [Int32: Int32] = [:]) -> PeerNameColors {
         PeerNameColors(
             colors: PeerNameColors.defaultSingleColors,

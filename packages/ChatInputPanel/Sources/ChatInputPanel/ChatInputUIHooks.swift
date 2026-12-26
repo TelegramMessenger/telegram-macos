@@ -10,9 +10,7 @@ import InputDataUI
 public enum ChatInputAppActions {
     private static func withPresentation<T>(_ context: any AccountContextProtocol, _ inherited: AnalyticsContext, _ body: (AnalyticsContext) -> T) -> T {
         let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: inherited)
-        let presentation = current.beginPresentation()
-        defer { presentation.end() }
-        return body(current)
+        return current.withPresentation { body(current) }
     }
 
     public static func presentTranslation(_ context: any AccountContextProtocol, _ from: String?, _ toLang: String, _ draft: ChatTextInputState, alwaysUsePeerId: PeerId?, analyticsContext: AnalyticsContext, onUse: @escaping (ChatTextInputState) -> Void, onSend: @escaping (ChatTextInputState) -> Void, source: LoomModalSource) {

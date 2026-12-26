@@ -376,7 +376,7 @@ ZStack(alignment: .top) {
                 } else if count(tracks.items) > 0 {
                     VStack(spacing: compact ? 0 : 2) {
                         if tracks.movable {
-                            VStack(spacing: compact ? 0 : 2) {
+                            List(spacing: compact ? 0 : 2) {
                                 for item in reorderedItems ?? tracks.items key item.id {
                                     Track(item: item)
                                 }.onMove { emit("reordered", from, to) }

@@ -170,7 +170,7 @@ final class MediaPlayerContext {
     private var lastStatusUpdateTimestamp: Double?
     private let playerStatus: ValuePromise<MediaPlayerStatus>
     
-    fileprivate var actionAtEnd: MediaPlayerActionAtEnd = .stop
+    var actionAtEnd: MediaPlayerActionAtEnd = .stop
     
     fileprivate var timebasePromise: Promise<MediaPlayerClock?> = Promise()
     
@@ -633,23 +633,14 @@ final class MediaPlayerContext {
     }
 
     private func tick() {
-        var maybeLoadedState: MediaPlayerLoadedState?
-        
+        let loadedState: MediaPlayerLoadedState
         switch self.state {
-        case .empty:
+        case .empty, .seeking:
             return
-        case let .paused(state):
-            maybeLoadedState = state
-        case let .playing(state):
-            maybeLoadedState = state
-        case .seeking:
-            return
+        case let .paused(state), let .playing(state):
+            loadedState = state
         }
-        
-        guard let loadedState = maybeLoadedState else {
-            return
-        }
-        
+
         let timestamp = loadedState.controlTimebase.seconds
         if loadedState.mediaBuffers.audioBuffer?.hasFailed == true || loadedState.mediaBuffers.videoBuffer?.hasFailed == true {
             self.failPlayback(loadedState, timestamp: timestamp)
@@ -660,16 +651,8 @@ final class MediaPlayerContext {
         }
         
         let duration = loadedState.mediaBuffers.duration
-        var videoStatus: MediaTrackFrameBufferStatus?
-        if let videoTrackFrameBuffer = loadedState.mediaBuffers.videoBuffer {
-            videoStatus = videoTrackFrameBuffer.status(at: timestamp)
-        }
-        
-        var audioStatus: MediaTrackFrameBufferStatus?
-        if let audioTrackFrameBuffer = loadedState.mediaBuffers.audioBuffer {
-            audioStatus = audioTrackFrameBuffer.status(at: timestamp)
-        }
-        
+        let videoStatus = loadedState.mediaBuffers.videoBuffer?.status(at: timestamp)
+        let audioStatus = loadedState.mediaBuffers.audioBuffer?.status(at: timestamp)
         var performActionAtEndNow = false
         
         let worstStatus = mediaPlayerLimitingStatus(video: videoStatus, audio: audioStatus)
@@ -748,32 +731,24 @@ final class MediaPlayerContext {
             }
             playbackStatus = .buffering(initial: false, whilePlaying: whilePlaying)
         } else if !rate.isZero {
-            if reportRate.isZero {
-                //playbackStatus = .buffering(initial: false, whilePlaying: true)
-                playbackStatus = .playing
-                statusTimestamp = 0.0
-            } else {
-                playbackStatus = .playing
-            }
+            playbackStatus = .playing
+            if reportRate.isZero { statusTimestamp = 0.0 }
+        } else if performActionAtEndNow && !self.stoppedAtEnd, case .loop = self.actionAtEnd, case .playing = self.state {
+            playbackStatus = .playing
         } else {
-            if performActionAtEndNow && !self.stoppedAtEnd, case .loop = self.actionAtEnd, case .playing = self.state {
-                playbackStatus = .playing
-            } else {
-                playbackStatus = .paused
-            }
+            playbackStatus = .paused
         }
         if self.lastStatusUpdateTimestamp == nil || self.lastStatusUpdateTimestamp! < statusTimestamp + 500 {
             lastStatusUpdateTimestamp = statusTimestamp
             let status = MediaPlayerStatus(generationTimestamp: statusTimestamp, duration: duration, dimensions: CGSize(), timestamp: min(max(timestamp, 0.0), duration), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: playbackStatus)
             self.playerStatus.set(status)
         }
-        
-        
+
         if performActionAtEndNow {
             if !self.stoppedAtEnd {
                 switch self.actionAtEnd {
                 case let .loop(f):
-                    self.stoppedAtEnd = false
+                    guard case .playing = self.state else { return }
                     self.seek(timestamp: 0.0, action: .play)
                     f?()
                 case .stop:
@@ -784,7 +759,7 @@ final class MediaPlayerContext {
                     self.pause(lostAudioSession: false)
                     f()
                 case let .loopDisablingSound(f):
-                    self.stoppedAtEnd = false
+                    guard case .playing = self.state else { return }
                     self.enableSound = false
                     self.seek(timestamp: 0.0, action: .play)
                     f()

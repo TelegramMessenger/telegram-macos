@@ -38,6 +38,15 @@ final class SkinWiringTests: WiringTestCase {
         XCTAssertNil(TelegramSkins.shared.persistTheme)
     }
 
+    func testAChangeOfTheSkinGivesTheWindowsTheirBlurAgain() throws {
+        let shared = try account().sharedContext
+        defer { LoomSkinHost.chromeChanged = nil }
+        shared.followSkin(); shared.baseSettingsChanged()
+        let blur = System.blurEnabled; System.blurEnabled.toggle()
+        LoomSkinHost.chromeChanged?()
+        XCTAssertEqual(System.blurEnabled, blur)
+    }
+
     func testEveryAppStartsWithTheNormalLookAndOffersItsSkins() {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("skins-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

@@ -214,6 +214,19 @@ class Parser:
                 return
             self.i += 1
 
+    def skip_block(self, first):
+        depth = 0
+        while self.peek().kind != "eof":
+            t = self.peek()
+            self.i += 1
+            if t.kind == "punct" and t.text == "{":
+                depth += 1
+            elif t.kind == "punct" and t.text == "}":
+                depth -= 1
+                if depth == 0:
+                    return
+        raise ManifestError(f"`{first.text}` at {first.start} has no closing brace")
+
     def statement(self):
         t = self.peek()
         if t.kind == "ident" and t.text == "import":
@@ -253,7 +266,11 @@ class Parser:
                     self.take("}")
             return Node("if", t.start, self.tokens[self.i - 1].end, condition, body, other)
         if t.kind == "ident" and t.text in UNSUPPORTED_STATEMENTS:
-            raise ManifestError(f"`{t.text}` at {t.start} isn't supported in a manifest; use literal arrays and `deps.map`")
+            reason = f"`{t.text}` at {t.start} isn't supported in a manifest; use literal arrays and `deps.map`"
+            if t.text not in ("for", "while"):
+                raise ManifestError(reason)
+            self.skip_block(t)
+            return Node("unsupported", t.start, self.tokens[self.i - 1].end, reason)
         expr = self.expression()
         if self.peek().kind == "punct" and self.peek().text in ("=", "+=", "-="):
             op = self.take().text

@@ -8,7 +8,7 @@ import SwiftSignalKit
 import TelegramCore
 import XCTest
 
-final class SpotlightContextTests: XCTestCase {
+final class SpotlightContextTests: WiringTestCase {
     private final class Index: PlatformSearchIndex {
         var onRequest: ((PlatformSearchRequest) -> Void)?
         private let lock = NSLock()
@@ -29,19 +29,13 @@ final class SpotlightContextTests: XCTestCase {
         var ids: [String] { lock.withLock { kept.keys.sorted() } }
     }
 
-    private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("spotlight-" + UUID().uuidString)
-    private let root = SpotlightContextTests.folder.appendingPathComponent(UUID().uuidString).path
-
-    override class func tearDown() {
-        try? FileManager.default.removeItem(at: folder)
-        super.tearDown()
-    }
+    private var root: String!
     private let index = Index()
     private var manager: AccountManager<TelegramAccountManagerTypes>!
     private var accounts: [Account] = []
 
     override func setUpWithError() throws {
-        try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+        root = try folder().path
         manager = OfflineAccount.manager(at: root, folder: "accounts-metadata")
         HiddenChatsStorage.accountManager = manager
     }
@@ -53,21 +47,7 @@ final class SpotlightContextTests: XCTestCase {
     }
 
     private func user(_ id: Int64, _ name: String) -> TelegramUser {
-        TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: name, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil,
-                     restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil,
-                     subscriberCount: nil, verificationIconFileId: nil)
-    }
-
-    private func value<T>(_ signal: Signal<T, NoError>) throws -> T {
-        let ready = expectation(description: "value")
-        var result: T?
-        let disposable = (signal |> take(1) |> deliverOnMainQueue).start(next: {
-            result = $0
-            ready.fulfill()
-        })
-        defer { disposable.dispose() }
-        wait(for: [ready], timeout: 30)
-        return try XCTUnwrap(result)
+        wiringUser(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), name)
     }
 
     private func finish(_ signal: Signal<Never, NoError>) {
@@ -81,7 +61,7 @@ final class SpotlightContextTests: XCTestCase {
         let me = user(own, name)
         let account = try OfflineAccount.open(at: root, manager: manager, ownId: me.id) { $0.updatePeersInternal([me] + recent, update: { $1 }) }.account
         accounts.append(account)
-        for peer in recent { _ = try value(TelegramEngine(account: account).peers.addRecentlySearchedPeer(peerId: peer.id)) }
+        for peer in recent { finish(TelegramEngine(account: account).peers.addRecentlySearchedPeer(peerId: peer.id) |> ignoreValues) }
         return account
     }
 
@@ -90,9 +70,7 @@ final class SpotlightContextTests: XCTestCase {
     }
 
     private func waitForTitles(_ expected: [String], line: UInt = #line) {
-        let end = Date().addingTimeInterval(20)
-        while index.titles != expected, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-        XCTAssertEqual(index.titles, expected, line: line)
+        waitUntil("The expected chats are indexed", timeout: 20, line: line) { index.titles == expected }
     }
 
     func testTheRecentChatsOfEveryAccountAreFoundUntilItLogsOut() throws {

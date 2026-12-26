@@ -1,3 +1,4 @@
+#if !os(macOS)
 import Foundation
 import LoomCore
 import PlatformServices
@@ -57,3 +58,4 @@ public extension PlatformImage {
         return LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: bytes)
     }
 }
+#endif

@@ -33,9 +33,9 @@ final class PeerPickerRulesTests: XCTestCase {
     }
 
     func testBlocksThenSelectedThenFrequentThenTheRestWithoutRepeats() {
-        let blocks = [PeerPickerBlock(separator: "Managers", peerIds: [me.id, groupBot.id]), PeerPickerBlock(separator: "Nobody", peerIds: [deleted.id])]
-        XCTAssertEqual(contacts(recent: [anna, me, groupBot], blocks: blocks, selected: [boris.id]), ["block(\"Managers\")", "1", "5", "3", "frequent", "2", "contacts"])
-        XCTAssertEqual(contacts([anna, groupBot, boris], blocks: blocks), ["block(\"Managers\")", "5", "1", "3", "2"])
+        let blocks: [PeerPickerBlock] = [(section: .you, peerIds: [me.id, groupBot.id]), (section: .birthdayToday, peerIds: [deleted.id])]
+        XCTAssertEqual(contacts(recent: [anna, me, groupBot], blocks: blocks, selected: [boris.id]), ["you", "1", "5", "3", "frequent", "2", "contacts"])
+        XCTAssertEqual(contacts([anna, groupBot, boris], blocks: blocks), ["you", "5", "1", "3", "2"])
     }
 
     func testSearchKeepsLocalResultsOutOfTheGlobalOnes() {

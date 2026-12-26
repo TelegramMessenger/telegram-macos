@@ -7,7 +7,7 @@ struct SystemDeviceModel: Equatable {
     static let current: SystemDeviceModel? = {
         #if os(Windows)
         SystemDeviceModel(registryValue: firmwareValue)
-        #elseif os(Linux)
+        #elseif os(Linux) || os(Android)
         SystemDeviceModel(linuxRoot: URL(fileURLWithPath: "/"), userNames: [NSUserName(), NSFullUserName()] + ["USER", "LOGNAME"].compactMap { ProcessInfo.processInfo.environment[$0] })
         #else
         nil

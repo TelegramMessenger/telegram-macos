@@ -1,6 +1,8 @@
 import Foundation
 #if canImport(Glibc)
 import Glibc
+#elseif canImport(Android)
+import Android
 #elseif canImport(Musl)
 import Musl
 #endif
@@ -67,7 +69,7 @@ public final class UnsignedCode: PlatformCodeSigning {
         verifySignature?(signature, message, algorithm, certificate) ?? false
     }
 
-    #if os(Linux)
+    #if os(Linux) || os(Android)
     public func peer(ofSocket descriptor: Int32) -> PlatformSocketPeer? {
         var credentials: [pid_t] = [0, 0, 0]
         var length = socklen_t(MemoryLayout<pid_t>.size * credentials.count)

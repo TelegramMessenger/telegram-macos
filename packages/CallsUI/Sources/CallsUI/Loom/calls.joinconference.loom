@@ -35,16 +35,16 @@ FillScreen(bottom: 0) {
                         Icon(name: "theme:Icon_JoinGroupCall:accentText")
                     }
                 }.padding(top: 15, bottom: 15)
-                Label(text: l10n("Call.GroupCall"), role: .heading).textAlign(.center).padding(h: pageInset, bottom: 10).fillWidth()
-                Label(text: l10n("GroupCall.InviteLinks.Invited")).markdown("medium").textAlign(.center).padding(h: pageInset, bottom: 10).fillWidth()
-                VStack(spacing: 0) { Separator().frame(height: 1).fillWidth() }.padding(h: pageInset, bottom: 19).fillWidth()
+                Label(text: l10n("Call.GroupCall"), role: .heading).textAlign(.center).padding(h: infoInset, bottom: 10).fillWidth()
+                Label(text: l10n("GroupCall.InviteLinks.Invited")).markdown("medium").textAlign(.center).padding(h: infoInset, bottom: 10).fillWidth()
+                VStack(spacing: 0) { Separator().frame(height: 1).fillWidth() }.padding(h: infoInset, bottom: 19).fillWidth()
                 let avatars = participantAvatars()
                 if count(avatars) > 0 {
                     VStack(spacing: 0) {
                         AvatarStack(images: avatars, size: 35, step: 15, cut: 15).id("avatars")
                     }.padding(bottom: 20)
                 }
-                Label(text: joinedText(participantNames())).markdown("medium").padding(h: pageInset, bottom: 20)
+                Label(text: joinedText(participantNames())).markdown("medium").padding(h: infoInset, bottom: 20)
             }.fillWidth().pixelCenter("round")
             CallPanel(kind: "glassButton") {
                 ImageButton(image: "icon.joinGroupCallClose", width: 36, height: 36, scale: 1.03, hardImage: true)

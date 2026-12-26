@@ -110,7 +110,7 @@ InfoSheet(bottom: 19, ready: installer != nil, blocks: [
                             .textAlign(.center).padding(top: 3)
                     }
                 }.pixelCenter()
-            }.pixelCenter("round").padding(h: pageInset, bottom: app == nil ? 7.5 : 9).fillWidth()
+            }.pixelCenter("round").padding(h: infoInset, bottom: app == nil ? 7.5 : 9).fillWidth()
             SheetIconButton(image: "theme:Icon_Pip_Close:text")
                 .accessibility(label("Close"), role: "button").onTap { ui.done() }.id("close").margin(top: 11, leading: 10)
         }.fillWidth()

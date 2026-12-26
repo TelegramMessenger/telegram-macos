@@ -79,5 +79,5 @@ SettingsPage(sections: [
         ["kind": "check", "id": "visible", "title": l10n("PeerInfo.PreHistory.Visible"), "on": shown()],
         ["kind": "check", "id": "hidden", "title": l10n("PeerInfo.PreHistory.Hidden"), "on": !shown()]]]
 ]) {
-    SectionGap()
+    Spacer().frame(height: sectionGap)
 }

@@ -2,6 +2,8 @@ import Dispatch
 import Foundation
 #if os(Windows)
 import WinSDK
+#elseif canImport(Android)
+import Android
 #elseif canImport(Glibc)
 import Glibc
 #elseif canImport(Darwin)
@@ -17,7 +19,7 @@ public extension PlatformRegularFiles {
         guard descriptor >= 0 else { return nil }
         let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: includingItself ? [.write, .delete, .rename, .revoke] : .write, queue: queue)
         source.setEventHandler { changed(!source.data.isDisjoint(with: [.delete, .revoke])) }
-        #elseif os(Linux)
+        #elseif os(Linux) || os(Android)
         let descriptor = inotify_init1(Int32(IN_NONBLOCK | IN_CLOEXEC))
         guard descriptor >= 0 else { return nil }
         let entries = IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO, itself = IN_DELETE_SELF | IN_MOVE_SELF
@@ -52,7 +54,7 @@ public extension PlatformRegularFiles {
         #else
         return nil
         #endif
-        #if canImport(Darwin) || os(Linux)
+        #if canImport(Darwin) || os(Linux) || os(Android)
         source.setCancelHandler { close(descriptor) }
         source.resume()
         return PlatformBlockObservation { source.cancel() }

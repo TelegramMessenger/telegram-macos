@@ -4,19 +4,19 @@ component CalendarMonthBar(title, weekdays, previous, next, selecting = false) {
             CalendarPickerTitle(title: title)
                 .onTap { if !selecting { emit("chooseMonth") } }.hitThrough(selecting).id("year")
             Spacer()
-            ImageButton(image: "icon.calendarBack", width: 49, height: 49, hover: "#00000000", radius: 24.5, enabled: previous)
+            ImageButton(image: "icon.calendarBack", width: 48, height: 48, hover: "#00000000", radius: 24, enabled: previous)
                 .onTap { if previous { emit("step", false) } }.onMenu { if previous { emit("edge", false) } }
                 .onLongPress { if previous { emit("edge", false) } }.disabled(!previous)
-                .accessibility(l10n("VoiceOver.Common.Back"), role: "button").id("previous").margin(h: 2)
-            ImageButton(image: "icon.calendarNext", width: 49, height: 49, hover: "#00000000", radius: 24.5, enabled: next)
+                .accessibility(l10n("VoiceOver.Common.Back"), role: "button").id("previous")
+            ImageButton(image: "icon.calendarNext", width: 48, height: 48, hover: "#00000000", radius: 24, enabled: next)
                 .onTap { if next { emit("step", true) } }.onMenu { if next { emit("edge", true) } }
                 .onLongPress { if next { emit("edge", true) } }.disabled(!next)
-                .accessibility(l10n("VoiceOver.Common.Next"), role: "button").id("next").margin(h: 2)
-        }.padding(leading: 26, trailing: 10.5).frame(height: 53).fillWidth()
+                .accessibility(l10n("VoiceOver.Common.Next"), role: "button").id("next")
+        }.padding(leading: 24, trailing: 10).frame(height: 48).fillWidth()
         HStack(spacing: 0, alignment: .top) {
             for name, i in weekdays key i {
-                Text(name).font(size: 14).color("#999999|#737E87").textAlign(.center).frame(width: 53).lineLimit(1)
+                Text(name).font(size: 13).color("#999999|#737E87").textAlign(.center).frame(width: 48).lineLimit(1)
             }
-        }.frame(height: 44)
-    }.padding(top: 9).frame(height: 106).fillWidth().background(.card)
+        }.frame(height: 40)
+    }.fillWidth().background(.card)
 }

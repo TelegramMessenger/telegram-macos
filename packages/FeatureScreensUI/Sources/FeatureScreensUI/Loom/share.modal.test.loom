@@ -1,3 +1,34 @@
+test "editing the recipient query keeps Home and End and respects modifiers" {
+    set(query: "Al")
+    handle("key", args: ["end"])
+    handle("key", args: ["home"])
+    handle("key", args: ["pageDown", ["shift"]])
+    expectCall("ui.pass", count: 3)
+    expect(highlighted == "")
+}
+
+test "a short recipient list moves by its visible height" {
+    set(viewportHeight: 198, multipleSelection: true, hasFolders: false)
+    key("down")
+    key("pageDown")
+    expect(highlighted == "peer:300")
+    key("pageUp")
+    expect(highlighted == "peer:100")
+}
+
+test "page and boundary keys move between recipients" {
+    key("down")
+    key("down")
+    key("pageDown")
+    expect(highlighted == "peer:400")
+    key("pageUp")
+    expect(highlighted == "peer:100")
+    key("end")
+    expect(highlighted == "peer:400")
+    key("home")
+    expect(highlighted == "peer:100")
+}
+
 test "Select asks for a fresh topic after removing a forum recipient" {
     handle("togglePeer", args: ["200", "Lab Forum", true, "2"])
     handle("removeToken", args: ["200"])

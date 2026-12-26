@@ -384,7 +384,7 @@ component AIToolsSheet(tools) {
                 Separator().padding(leading: 58)
                 ToolClientRow(icon: "puzzlepiece.extension", tint: "#8E8E93", title: l10n("LoomDeveloper.ToolSetup.Other"), detail: l10n("LoomDeveloper.ToolSetup.Other.Detail"), button: l10n("LoomDeveloper.ToolSetup.CopyJSON"), client: "json", doneText: l10n("LoomDeveloper.ToolSetup.Copied"), done: copiedClient == "json")
             }.fillWidth() }.fillWidth().id("aiToolsClients")
-            }.padding(h: pageInset).fillWidth()
+            }.padding(h: infoInset).fillWidth()
             TintedLabel(text: l10n("LoomDeveloper.ToolSetup.Connected"), font: 11, ink: "secondary", weight: "semibold").lineLimit(1).padding(h: 34, top: 18, bottom: 6)
             VStack(spacing: 0) {
             Surface(role: .page, shape: .panel) { VStack(spacing: 0) {
@@ -408,7 +408,7 @@ component AIToolsSheet(tools) {
                     }.frame(height: min(144, 48 * count(tools))).fillWidth()
                 }
             }.fillWidth() }.fillWidth().id("aiToolsConnected")
-            }.padding(h: pageInset).fillWidth()
+            }.padding(h: infoInset).fillWidth()
             Label(text: l10n("LoomDeveloper.ToolSetup.Footer"), role: .small, tone: .secondary).padding(h: 34, top: 10, bottom: 20).fillWidth()
         }.frame(width: 500) }.pressOpacity(1).onTap { }.accessibility(role: "groupWithChildren").id("aiToolsSheet")
     }.fillWidth().fillHeight().aboveNatives().transition(.fade).id("aiTools")
@@ -783,7 +783,7 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
                     Spacer().frame(height: 24)
                     Label(text: l10n("LoomDeveloper.AssistantHint"), role: .callout, tone: .secondary).id("assistantHint")
                     Spacer()
-                }.padding(h: pageInset, v: 32).frame(minHeight: welcomeBox.height ?? 0).fillWidth()
+                }.padding(h: infoInset, v: 32).frame(minHeight: welcomeBox.height ?? 0).fillWidth()
             }.geometry($welcomeBox).contentInsets(top: 0, bottom: 0).grow(1).fillHeight().fillWidth() }.grow(1).fillHeight().clip().id("welcomeScroll")
             Surface(role: .card, shape: .panel) { VStack(spacing: 2, alignment: .leading) {
                 Section(text: l10n("LoomDeveloper.Recent"))

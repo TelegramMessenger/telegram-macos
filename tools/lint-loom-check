@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from lint_common import CountBaseline, git_paths, lowered_counts, plural
+
+TOOL = "tools/lint-loom-check"
+KINDS = (("loop", r"^This for loop builds every row at once"), ("search", r" goes through the whole list "), ("clock", r" keeps waking the app "),
+         ("keyframes", r"^these keyframes end at "), ("picture", r"^a picture without "), ("row-height", r"^This list row changes height "),
+         ("cost", r"^screen cost budget: "), ("other", r""))
+NEEDED = "packages/Loom/Sources/LoomCompiler/GrowingLists.swift"
+BASELINE = CountBaseline("tools/lint-loom-check.baseline.json", "kind", [name for name, _ in KINDS])
+HINT = "Repair them: tools/loom/loom check <file> --fix writes the certain repairs (--dry-run shows them); the message names the better way for the rest. loom docs troubleshooting explains every finding."
+
+
+def kind(message):
+    return next(name for name, pattern in KINDS if re.search(pattern, message))
+
+
+def loom(root, *arguments):
+    command = [os.path.join(root, "tools", "loom", "loom"), "check", *arguments, "--repo", root, "--json"]
+    result = subprocess.run(command if os.name != "nt" else ["bash", *command], stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=root)
+    try:
+        report = json.loads(result.stdout.decode("utf-8", "replace"))
+    except ValueError:
+        raise RuntimeError("tools/loom/loom check gave no report: " + result.stderr.decode("utf-8", "replace").strip()[-1500:]) from None
+    if "issues" not in report:
+        raise RuntimeError("tools/loom/loom check: " + str(report.get("error", "no findings in the report")))
+    return report
+
+
+def findings(root):
+    folder, found = os.path.realpath(root) + os.sep, {}
+    for issue in loom(root)["issues"]:
+        path = os.path.realpath(issue["file"])
+        path = (path[len(folder):] if path.startswith(folder) else issue["file"]).replace(os.sep, "/")
+        use = {"path": path, "line": issue.get("line", 0), "column": issue.get("column", 0), "severity": issue["severity"],
+               "message": issue["message"], "kind": kind(issue["message"]), "repairable": issue.get("repairable", False)}
+        found[(path, use["line"], use["column"], use["message"])] = use
+    return [found[key] for key in sorted(found)]
+
+
+def shown(use):
+    return f"  {use['path']}:{use['line']}:{use['column']} {use['message']}" + (" [--fix repairs this]" if use["repairable"] else "")
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog=TOOL, description="What `loom check` finds in the app's documents. An error fails, and so does a finding that isn't in the baseline, which only shrinks.")
+    parser.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), help="repository root (default: this checkout)")
+    parser.add_argument("--ci", action="store_true", help="terse output")
+    parser.add_argument("--update-baseline", action="store_true", help="lower the recorded counts to today's, never raise one (creates the file on the first run)")
+    args = parser.parse_args(argv)
+    root = os.path.abspath(args.root)
+    if not os.path.isfile(os.path.join(root, NEEDED)):
+        print("loom check: skipped, the pinned Loom doesn't know which lists grow yet")
+        return 0
+    try:
+        if not git_paths(root, "packages/*.loom"):
+            raise RuntimeError("no Loom documents in " + root)
+        uses, recorded = findings(root), BASELINE.load(root)
+        errors = [use for use in uses if use["severity"] != "warning"]
+        warnings = [use for use in uses if use["severity"] == "warning"]
+        current = BASELINE.counts(warnings)
+        if args.update_baseline:
+            BASELINE.write(root, current if recorded is None else lowered_counts(current, recorded))
+            recorded = BASELINE.load(root)
+        if recorded is None:
+            raise RuntimeError(f"{BASELINE.path} is missing; run python3 -B {TOOL} --update-baseline to create it")
+    except (RuntimeError, ValueError, OSError) as error:
+        print(f"error: {error}")
+        return 1
+    _, new, fixed = BASELINE.evaluate(warnings, recorded)
+    if not args.ci:
+        print("\n".join(map(shown, warnings)))
+    print(f"loom check: {plural(len(errors), 'error')}, {plural(len(warnings), 'finding')} (recorded {sum(BASELINE.totals(recorded).values())})")
+    if errors:
+        print("\n".join(["", "Errors:", *map(shown, errors)]))
+    if new:
+        print("\nNew findings:")
+        for item in new:
+            print("\n".join(shown(use) for use in warnings if use["path"] == item["path"] and use["kind"] == item["kind"]))
+        print(HINT)
+    if fixed and not errors and not new:
+        print(f"{plural(fixed, 'recorded finding')} gone; run python3 -B {TOOL} --update-baseline and commit the file")
+    return 1 if errors or new else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

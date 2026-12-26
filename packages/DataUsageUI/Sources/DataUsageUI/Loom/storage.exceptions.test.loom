@@ -9,6 +9,22 @@ test "exceptions are filtered by the screen's category" {
     expect(!inCategory(["kind": ""]))
 }
 
+test "removing the last exception in a category lets the next chat open its timer" {
+    scenario("lastPrivateChat")
+    handle("done")
+    expect(editing && bar.title == "Navigation.Done")
+    handle("remove", args: ["7"])
+    expectCall("storage.removeExceptions", args: [["7"]])
+    advance(25)
+    expect(!editing && bar.hidden)
+    handle("done")
+    expect(!editing)
+    advance(50)
+    expect(!bar.hidden && bar.title == "Navigation.Edit")
+    tap("8")
+    expectCall("ui.menu", args: ["keepPicked", keepMenu()], count: 1)
+}
+
 test "names are worded in the document" {
     expect(peerTitle(["id": "1", "user": ["firstName": "Bob", "lastName": "Stone"]]) == "Bob Stone")
     expect(peerTitle(["id": "2", "user": ["firstName": nil, "lastName": nil]]) == "Deleted Account")
