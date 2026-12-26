@@ -52,7 +52,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     public func makePage() -> LoomScreenHost {
         if let page { return page }
         let options = commands.decide("navigationOptions", .string(mode.shellMode), .bool(mode.isFullForum), .bool(isContacts), LoomSkinHost.chatTokens)
-        guard let page = LoomScreens.controller("chatlist.pane", context: context, state: ["contacts": .bool(isContacts), "navigation": options], native: ["pane": pane]) as? LoomScreenController else { return LoomScreenHost() }
+        guard let page = LoomScreens.controller("chatlist.pane", context: context, state: ["contacts": .bool(isContacts), "title": .string(isContacts ? "PeerList.Title.Contacts" : ""), "boxed": .bool(isContacts && LoomSkinHost.presents("contacts.list")), "navigation": options], native: ["pane": pane]) as? LoomScreenController else { return LoomScreenHost() }
         retainsForumRail = ChatListSlots(options)["retainRail"]
         if retainsForumRail, case let .forum(id, _, _) = mode { forumPeerData.set(context.engine.chatListForum(id)) }
         self.page = page
@@ -90,7 +90,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
             case "focus": self.focusSearch(animated: true, text: args.first?.asString)
             case "scroll": self.scrollup()
             case "insets": self.updateContainerContentInsets(page.containerContentInsets)
-            case "title": page.barTitle = args.first?.asString ?? ""
             case "siblingSearch": self.searchSiblingController()?.handle("searchCover", args)
             case "leaveSearch":
                 if let key = args.first?.asString, let tabs = self.searchTabs, let section = self.searchSection { self.retiringSearch = (key, tabs, section) }

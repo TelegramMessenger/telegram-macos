@@ -115,7 +115,7 @@ final class ChatListShell {
         let proxy = state.proxySettings
         let input = Value.record([
             "mode": .string(state.mode.shellMode), "full": .bool(state.mode.isFullForum), "short": .bool(state.appear == .short),
-            "mini": .bool(state.splitState == .minimisize), "single": .bool(state.splitState == .single), "contacts": .bool(state.isContacts),
+            "mini": .bool(state.splitState == .minimisize), "single": .bool(state.splitState == .single), "contacts": .bool(state.isContacts), "boxed": .bool(state.isContacts && LoomSkinHost.presents("contacts.list")),
             "folders": .bool(!state.filterData.isEmpty), "sidebar": .bool(state.filterData.sidebar), "search": .bool(state.searchState == .Focus),
             "atTop": .bool(state.filterData.isTop), "away": .bool(scrolledAway), "swipe": .bool(swiping),
             "servers": .bool(!proxy.servers.isEmpty || proxy.effectiveActiveServer != nil), "apps": .bool(state.hasOpenMiniApps),

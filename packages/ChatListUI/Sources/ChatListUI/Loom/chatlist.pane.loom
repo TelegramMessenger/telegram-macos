@@ -10,8 +10,11 @@ meta ready = "ready"
 meta readyWithoutTimeout = true
 meta navigationOptionsState = "navigation"
 meta appearanceAnimatedState = "appearanceAnimated"
+meta navigationTitleState = "title"
+meta boxHeaderHeight = 48
 
 import time
+import ui
 
 state width = 0
 state height = 0
@@ -23,6 +26,8 @@ state overlayStarted = nil
 state overlayFrom = 0
 state overlayTrack = []
 state contacts = false
+state boxed = false
+state title = ""
 state header = false
 state dock = false
 state list = ""
@@ -41,10 +46,7 @@ state visible = true
 state covered = false
 state coverDuration = 0
 
-on appear() {
-    emit("attach")
-    if contacts { emit("title", l10n("PeerList.Title.Contacts")) }
-}
+on appear() { emit("attach") }
 on willAppear() {
     visible = true
     emit("prepare")
@@ -56,6 +58,8 @@ on willDisappear() {
     emit("hide")
 }
 on disappear() { emit("suspend") }
+on primary() { if contacts { ui.done() } }
+on cancel() { if contacts { ui.open("contacts.add") } }
 on scrollToTop() { emit("scroll") }
 on focusSearch(text) { emit("focus", text) }
 on hostResized() { emit("resize") }
@@ -137,7 +141,7 @@ on closeSearch(requested) {
     }
 }
 
-func start() = contacts ? 90 : 0
+func start() = contacts ? (boxed ? 92 : 90) : 0
 func extent() = contacts ? max(0, height - start()) : (listHeight ?? height)
 func clipTop() = contacts ? 0 : max(0, listTop)
 
