@@ -327,6 +327,11 @@ def main():
     check_tools()
     check_paths(REPO, output, tempfile.gettempdir())
     check_folder(output)
+    try:
+        for target in (cache, cache / "base", *(output / name for name in PARTS)):
+            files.check_mirror_target(target)
+    except ValueError as error:
+        sys.exit(f"{error}: choose another folder")
     cache.mkdir(parents=True, exist_ok=True)
     stage(output, cache)
     print(output)
