@@ -25,7 +25,6 @@ public extension IsolatedHelper {
         var limits = IsolatedLimits()
         limits.maximumRequests = ModelPreviewAdmission.maximumRequests
         limits.requestLifetime = 240
-        limits.startupTime = 30
         limits.cancellationGrace = executionTime
         limits.idleTime = 60
         return IsolatedHelper(name: "ModelPreviewService", operations: ModelPreviewTrust.allCases.map { trust in
