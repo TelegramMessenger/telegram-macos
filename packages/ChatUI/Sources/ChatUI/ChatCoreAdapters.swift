@@ -14,14 +14,12 @@ import TelegramTheme
 
 private let installChatCoreHooksOnce: Void = {
     ChatCoreBundle.overrideBundle = Bundle.module
-    ChatCoreHooks.reactionMenu = { ChatHistoryRowActions.makeReactionMenu(for: $0, entry: $1, interaction: $2) }
-    ChatCoreHooks.makeShortcutsPanel = { ChatActionChipsLoom.popup(chips: $0, context: $1) }
+    Hosts.current.routeFocusedEvents(ChatCompactLoomWidgetItem.focusedEventRoute)
 }()
 
 func installChatCoreHooksIfNeeded() {
     _ = installChatCoreHooksOnce
     installChatMessageContentHooksIfNeeded()
-    installChatDrawnRowsHooksIfNeeded()
 }
 
 extension ChatInteraction {
@@ -70,12 +68,6 @@ extension ChatInteraction {
         }
     }
 }
-
-extension ChatCompactMediaItem: ChatDrawnVisualRow {}
-extension ChatCompactGroupedAudioItem: ChatDrawnAudioRow, ChatDrawnMediaGroup {}
-
-extension ChatLoomHistorySeparatorItem: ChatHistorySeparatorEntryRow {}
-extension ChatLoomHistoryServiceItem: ChatHistoryServiceEntryRow {}
 
 extension ChatLoomHistoryListHost {
     public func surfaceScrollsHorizontally(atWindowPoint windowPoint: NSPoint) -> Bool {

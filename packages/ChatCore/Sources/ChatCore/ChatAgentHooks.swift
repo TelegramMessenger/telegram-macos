@@ -17,8 +17,8 @@ public enum ChatAgentEvent {
     case linkOpened(url: String)
 }
 
-public extension AppAction where Input == Void, Output == Signal<Peer?, NoError> {
-    static var chatAgentPairedInlineBot: Self { .init("chatAgent.pairedInlineBot") }
+public extension AppAction {
+    static var chatAgentPairedInlineBot: AppAction<Void, Signal<Peer?, NoError>> { .init("chatAgent.pairedInlineBot") }
 }
 
 public enum ChatAgentHooks {

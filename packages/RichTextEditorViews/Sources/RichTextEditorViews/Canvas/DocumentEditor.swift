@@ -20,14 +20,14 @@ func makeBox(for block: Block, mapper: AttributedStringMapper, width: CGFloat) -
 }
 
 @available(macOS 12, *)
-class DocumentEditor {
+public class DocumentEditor {
     let root = BlockStack()
     var boxes: [CanvasBlock] { get { root.boxes } set { root.boxes = newValue } }
     var mapper: AttributedStringMapper
 
     var explicitAccessibilityLabel: String?
 
-    var editorAppearance: EditorAppearance = .default {
+    public var editorAppearance: EditorAppearance = .default {
         didSet {
             let paletteToken = richTextSyntaxPaletteToken(editorAppearance)
             guard editorAppearance != oldValue || syntaxHighlightPaletteToken != paletteToken else { return }
@@ -46,7 +46,7 @@ class DocumentEditor {
 
     var onContentSizeChange: (() -> Void)?
 
-    var onReturnKey: (() -> Bool)?
+    public var onReturnKey: (() -> Bool)?
 
     var anchor = 0
     var head = 0
@@ -59,13 +59,15 @@ class DocumentEditor {
     var isUpdatingTextInput = false
 
     var documentHasSpoilers = false
-    var mediaGroupMosaic: ((_ mediaIDs: [String], _ width: CGFloat) -> [CGRect])?
+    public var mediaGroupMosaic: ((_ mediaIDs: [String], _ width: CGFloat) -> [CGRect])?
     var selectedCollageTile: (group: BlockID, index: Int)?
 
     var lastLayoutWidth: CGFloat = 0
     var effectiveWidth: CGFloat { lastLayoutWidth > 0 ? lastLayoutWidth : (hostWidth > 0 ? hostWidth : 320) }
 
     private(set) var documentSize = 0
+    public var hasSelection: Bool { anchor != head }
+    public var hasStructuralTableSelection: Bool { tableSelection != nil }
     var selFrom: Int { min(anchor, head) }
     var selTo: Int { max(anchor, head) }
 
@@ -77,7 +79,7 @@ class DocumentEditor {
     var undoManagerOverride: UndoManager?
     private let ownUndoManager = UndoManager()
     var effectiveUndoManager: UndoManager? { undoManagerOverride ?? ownUndoManager }
-    var undoManager: UndoManager? { effectiveUndoManager }
+    public var undoManager: UndoManager? { effectiveUndoManager }
 
     enum UndoCoalescing { case typing, deleting, none }
     var openUndoRun: (kind: UndoCoalescing, caret: Int)?
@@ -87,12 +89,12 @@ class DocumentEditor {
         didSet { guard oldValue != contentMargin else { return }; needsLayout = true }
     }
 
-    var hostPasteFragmentProvider: (() -> [Block]?)?
-    var withPasteContext: ((() -> Void) -> Void)?
+    public var hostPasteFragmentProvider: (() -> [Block]?)?
+    public var withPasteContext: ((() -> Void) -> Void)?
 
     var pendingFormatToggles: Set<PendingFormatToggle> = []
     var isCollapsedTextCaret: Bool { tableSelection == nil && selFrom == selTo }
-    var onSelectionOrFormatChange: (() -> Void)?
+    public var onSelectionOrFormatChange: (() -> Void)?
     var onCaretMoved: (() -> Void)?
 
     var syntaxHighlighter: ((String, String, @escaping ([RichTextSyntaxToken]?) -> Void) -> Void)?
@@ -102,7 +104,7 @@ class DocumentEditor {
     var syntaxHighlightDebounceInterval: TimeInterval = 0.3
     var pendingSyntaxHighlightWork: DispatchWorkItem?
     var codeHighlightRepaintCount: Int = 0
-    var buttonEditRequested: ((_ button: ButtonRef, _ isBlockPill: Bool, _ completion: @escaping (ButtonRef?) -> Void) -> Void)? {
+    public var buttonEditRequested: ((_ button: ButtonRef, _ isBlockPill: Bool, _ completion: @escaping (ButtonRef?) -> Void) -> Void)? {
         didSet { stampButtonRowAffordances() }
     }
 
@@ -223,7 +225,7 @@ class DocumentEditor {
         currentModelBlocks().compactMap { if case .core(let b) = $0 { return b } else { return nil } }
     }
 
-    func outgoingBlocks() -> [RichTextOutgoingBlock] {
+    public func outgoingBlocks() -> [RichTextOutgoingBlock] {
         currentModelBlocks().compactMap { block in
             switch block {
             case .core(let core):

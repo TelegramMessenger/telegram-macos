@@ -1,5 +1,4 @@
 import ChatModeTypes
-@testable import ChatCompactRows
 import Colors
 import Foundation
 import InlineStickerLayer

@@ -115,6 +115,6 @@ public struct PreviewSenderChatHooks {
     }
 }
 
-public extension AppAction where Input == TelegramPresentationTheme, Output == PreviewSenderEmojies? {
-    static var previewSenderMakeEmojies: Self { .init("previewSender.makeEmojies") }
+public extension AppAction {
+    static var previewSenderMakeEmojies: AppAction<TelegramPresentationTheme, PreviewSenderEmojies?> { .init("previewSender.makeEmojies") }
 }

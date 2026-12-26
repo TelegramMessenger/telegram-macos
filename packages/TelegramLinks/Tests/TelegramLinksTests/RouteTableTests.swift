@@ -43,7 +43,7 @@ final class RouteTableTests: XCTestCase {
     }
 
     func testSchemeBoundaries() {
-        for command in ["companion", "agent", "dictator", "user", "openmessage"] {
+        for command in ["companion", "agent", "dictator", "user", "openmessage", "socks", "proxy", "webproxy", "confirmphone"] {
             for suffix in ["name", "_", "42"] {
                 let path = command + suffix
                 let url = "tg://\(path)?id=1"

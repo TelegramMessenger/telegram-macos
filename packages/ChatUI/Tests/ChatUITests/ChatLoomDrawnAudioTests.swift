@@ -4,7 +4,6 @@ import InlineStickerLayer
 import LoomCore; import LoomUI
 import TelegramMedia; import OnDeviceSpeech
 import XCTest
-@testable import ChatCompactRows
 @testable import ChatUI
 
 final class ChatLoomDrawnAudioTests: ChatUITestCase {

@@ -12,7 +12,6 @@ import InputView
 import TelegramMedia
 import ChatHistoryModel
 import ChatModeTypes
-import ChatCompactRows
 import InputDataUI
 import InputTextView
 import LocalAnimations

@@ -1,5 +1,4 @@
 import AppKit
-import ChatCompactRows
 import ChatCore
 import ChatHistoryModel
 import HostedRows

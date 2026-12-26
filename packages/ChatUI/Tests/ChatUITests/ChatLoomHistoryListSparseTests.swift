@@ -1,4 +1,3 @@
-import ChatCompactRows
 import ChatCore
 import ColorPalette
 import Foundation

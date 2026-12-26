@@ -91,7 +91,7 @@ struct RadiancePicture {
         }
     }
 
-    private func pixels(isCancelled: () -> Bool) -> PlatformPixels? {
+    private func pixels(isCancelled: () -> Bool) -> [UInt8]? {
         let bytes = [UInt8](data)
         var rgba = [UInt8](repeating: 255, count: width * height * 4)
         var scanline = [UInt8](repeating: 0, count: width * 4)
@@ -117,7 +117,7 @@ struct RadiancePicture {
                 }
             }
         }
-        return PlatformPixels(premultipliedRGBA: Data(rgba))
+        return rgba
     }
 
     private static func readScanline(_ bytes: [UInt8], cursor: inout Int, width: Int, into scanline: inout [UInt8]) -> Bool {

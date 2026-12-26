@@ -73,7 +73,7 @@ final class AnimatedPicture: ImageDecodeSessionSource {
         }
         var pixels = [UInt8](repeating: 0, count: header.width * header.height * 4)
         guard loom_animation_read(media, UInt32(index), &pixels, pixels.count) else { return nil }
-        return PictureDecoder.picture(Data(pixels), width: header.width, height: header.height, maximumSide: maximumSide)
+        return PictureDecoder.picture(pixels, width: header.width, height: header.height, maximumSide: maximumSide)
     }
 
     private func open(_ source: [UInt8]) -> Int {

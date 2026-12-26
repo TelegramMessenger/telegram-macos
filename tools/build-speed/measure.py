@@ -134,9 +134,13 @@ def count_swiftpm(text):
     }
 
 
+def read_log(log):
+    with open(log, encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+
 def count(log):
-    with open(log, errors="replace") as f:
-        text = f.read()
+    text = read_log(log)
     return count_xcode(text) if MAC else count_swiftpm(text)
 
 
@@ -152,7 +156,7 @@ def count_xcode(text):
         "swift_files": len(set(path for path, _ in compiled)),
         "modules_rebuilt": len(set(re.findall(r"^SwiftEmitModule normal \S+ .*?\(in target '([^']+)'", text, re.M))),
         "targets_relinked": len(links),
-        "relinked": [os.path.basename(link).replace(r"\ ", " ") for link in links],
+        "relinked": [link.rsplit("/", 1)[-1].replace(r"\ ", " ") for link in links],
         "compiled_per_target": dict(sorted(per_target.items(), key=lambda item: -item[1])),
         "timing": {name: [int(tasks), float(seconds)] for name, tasks, seconds in timing},
     }
@@ -183,7 +187,10 @@ def run(label, folder, out, extra, package, saved=None):
     brief = {key: result[key] for key in ("label", "status", "wall_seconds", "swift_files", "modules_rebuilt", "targets_relinked")}
     print(json.dumps(brief), flush=True)
     if status != 0:
-        print(open(log, errors="replace").read()[-3000:])
+        excerpt = read_log(log)[-3000:]
+        if sys.stdout.encoding:
+            excerpt = excerpt.encode(sys.stdout.encoding, errors="backslashreplace").decode(sys.stdout.encoding)
+        print(excerpt)
     return result
 
 
@@ -195,7 +202,8 @@ def main():
     parser.add_argument("--xcode-package", metavar="NAME", help="on the Mac, build scheme NAME in packages/NAME instead of the app")
     parser.add_argument("--engine", default=os.environ.get("TELEGRAM_ENGINE"), help="on Linux and Windows, the staged engine that packages/TelegramHost/build.py needs (default: TELEGRAM_ENGINE)")
     parser.add_argument("--runs", type=int, default=1, help="repeat the scenario and print the median and the range")
-    parser.add_argument("--out", default=".", help="folder for logs and results.jsonl")
+    output = "." if MAC else os.path.join(REPO, "packages", "TelegramHost", ".build", "measurements")
+    parser.add_argument("--out", default=output, help="folder for logs and results.jsonl (default: %(default)s)")
     parser.add_argument("--site", nargs=2, metavar=("FILE", "ANCHOR"), help="edit this repo-relative file after the first occurrence of ANCHOR instead of the module's probe site")
     parser.add_argument("--label", default="")
     parser.add_argument("--build-arg", "--xcodebuild-arg", action="append", default=[], help="extra argument of xcodebuild or build.py, repeatable")

@@ -126,7 +126,6 @@ final class AppNotificationsTests: XCTestCase {
         change { $0.updateCurrentPeerNotificationSettings([ann: muted]) }
         server.send("Muted", from: ann, id: 1)
         server.send("Quiet", from: bob.id, id: 2, silent: true)
-        _ = self.shown()
         server.send("Loud", from: bob.id, id: 3)
         let shown = shown(2)
         XCTAssertEqual(shown.map(\.body), ["Quiet", "Loud"])
@@ -177,12 +176,19 @@ final class AppNotificationsTests: XCTestCase {
         XCTAssertEqual(shown(2).map(\.body), ["Before", "Again"])
     }
 
-    func testSwitchedOffPreviewsHideTheText() {
+    func testNothingIsLostWhileAPictureLoadsAndWhatIsReadDeletedOrSwitchedOffStaysHidden() {
+        let photo = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 1, height: 1), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)
+        change { [ann] in $0.updatePeersInternal([ann.withUpdatedPhoto([photo])]) { $1 } }
+        for (index, chat) in [ann, bob, bob, guide].enumerated() {
+            server.send("Private", from: chat.id, id: Int32(index + 1))
+            wait("the message") { unread(chat) > 0 }
+        }
+        change { [bob] in $0.applyIncomingReadMaxId(MessageId(peerId: bob.id, namespace: Namespaces.Message.Cloud, id: 2)) }
+        server.delete([4])
         var isSaved = false
         _ = (updateInAppNotificationSettingsInteractively(accountManager: offline.manager) { $0.withUpdatedDisplayPreviews(false) } |> deliverOnMainQueue).start(completed: { isSaved = true })
         wait("the setting") { isSaved }
-        server.send("Private", from: ann.id, id: 1)
-        XCTAssertEqual(shown().map { [$0.title, $0.body] }, [["Ann", "New message"]])
+        XCTAssertEqual(shown(2).map { [$0.title, $0.body] }, [["Ann", "New message"], ["Bob", "New message"]])
     }
 
     func testPermissionIsAskedOnceAndRespected() {

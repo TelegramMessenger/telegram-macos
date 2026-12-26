@@ -1,3 +1,4 @@
+import ApiCredentials
 import CallsUI
 import FeatureScreensUI
 import GalleryUI
@@ -95,8 +96,12 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     }
 
     open override func accountClosed(_ id: AccountRecordId) {
-        FastSettings.clear_uuid(id.int64)
         BrowserStateContext.cleanup(id)
+        if let views = Platform.current.webViews {
+            FastSettings.clear_uuid(id.int64, lastAccount: openAccounts.state?.accounts.isEmpty == true) { store, finish in
+                if store != .shared || ApiEnvironment.isolatedTestProfile == nil { views.removeData(from: store, completion: finish) }
+            }
+        }
         closePipVideo(accountId: id)
         if viewer?.accountId == id { closeGalleryViewer(false) }
         if let call = getCrossAccountCallSession(), call.account.id == id {

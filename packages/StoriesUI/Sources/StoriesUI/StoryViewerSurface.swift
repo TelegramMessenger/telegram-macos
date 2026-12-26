@@ -8,7 +8,7 @@ import TelegramCore
 import SwiftSignalKit
 import InAppSettings
 import FoundationUtils
-import ChatCompactRows
+import ChatMessageContent
 import ChatHistoryModel
 import ChatInputPanel
 import FeatureNavigation

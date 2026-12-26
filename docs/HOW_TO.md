@@ -117,7 +117,7 @@ Read: [AGENTS.md](../AGENTS.md) "Dependencies". Prove: `python3 -B tools/lint-de
 ## Reach app-only code from a package (hooks and app actions)
 
 - **Hooks:** declare `public struct <Name>Hooks` with closures in the package and a static `install`/`shared`; install it in `packages/AppWiring`, so that it works on Linux and Windows too. When it names a package that does not compile for Linux yet, install it from `Telegram-Mac/packages-integration/hooks/<Name>HooksInstall.swift`, called at launch, and move it when that package does. `tgdocs where <Name>Hooks` shows the struct and its installer.
-- **App actions:** for one call, declare a key in the package (`static var featureVerb: Self { .init("feature.verb") }` in an `AppAction` extension) and register the handler in `Telegram-Mac/packages-integration/hooks/AppActionsInstall.swift` with `AppActions.register(.featureVerb)`. Call sites use `AppActions.perform(.featureVerb, context)` with a fallback.
+- **App actions:** for one call, declare a key in the package (`static var featureVerb: AppAction<Void, Void> { .init("feature.verb") }` in an `AppAction` extension) and register the handler in `Telegram-Mac/packages-integration/hooks/AppActionsInstall.swift` with `AppActions.register(.featureVerb)`. Call sites use `AppActions.perform(.featureVerb, context)` with a fallback.
 - Never import another screen package, `AccountContext` or app singletons from a package.
 
 Read: [screens/registry.md](loom/screens/registry.md) "App actions", [AGENTS.md](../AGENTS.md) "Adding a feature".

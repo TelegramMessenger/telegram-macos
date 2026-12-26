@@ -12,7 +12,7 @@ The limits are the ones of Swift: 64 levels of nesting and 100,000 cells in a ta
 
 `python3 compare.py OUT` builds the Swift reader of this repository and the crate into the folder `OUT` and compares them on the same formulas and on 100,000 random ones. `--seed` and `--count` choose others, `--time` measures both, `--revision` takes the Swift reader from an older commit.
 
-The letters follow the tables of Unicode 17, as in Swift 6.4. An older Swift may split newer letters differently.
+The characters follow the tables of `../characters`, the ones of Unicode 17, as in Swift 6.4. An older Swift may split newer letters differently.
 
 ## Origin
 

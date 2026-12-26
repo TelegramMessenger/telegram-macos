@@ -16,13 +16,13 @@ func datePatternIsMonthFirst(pattern) {
     return month >= 0 && month < indexOf(fields, "d")
 }
 
-func dateTitlePattern(language, withYear) {
-    let localized = language == "en" ? nil : datePattern(withYear ? "dMMMMyyyy" : "dMMMM", language)
-    return localized != nil && datePatternIsMonthFirst(localized) ? localized : withYear ? "dd MMMM yyyy" : "dd MMMM"
+func dateTitlePattern(language, withYear, fullDate) {
+    let localized = !fullDate && language == "en" ? nil : datePattern(withYear ? "dMMMMyyyy" : "dMMMM", language)
+    return localized != nil && (fullDate || datePatternIsMonthFirst(localized)) ? localized : withYear ? "dd MMMM yyyy" : "dd MMMM"
 }
 
-func datedTitle(facts, withYear) {
-    let pattern = dateTitlePattern(replace(facts.language, "-raw", ""), withYear)
+func datedTitle(facts, withYear, fullDate) {
+    let pattern = dateTitlePattern(replace(facts.language, "-raw", ""), withYear, fullDate)
     let date = formatDatePattern(facts.timestamp, pattern, facts.language, nil, "current") ?? formatDatePattern(facts.timestamp, pattern, "en", nil, "current")
     return facts.scheduled ? l10n("Chat.Date.ScheduledFor", date) : date
 }
@@ -30,9 +30,11 @@ func datedTitle(facts, withYear) {
 func dateTitle(facts) {
     let day = dateParts(facts.timestamp)
     let today = dateParts(facts.now)
-    return dates.sameDay(day, today) ? l10n(facts.scheduled ? "Chat.Date.ScheduledForToday" : "Date.Today")
+    let fullDate = facts.fullDate == true
+    let withYear = day.year != today.year && (!fullDate || abs((day.year - today.year) * 12 + day.month - today.month) > 3)
+    return !fullDate && dates.sameDay(day, today) ? l10n(facts.scheduled ? "Chat.Date.ScheduledForToday" : "Date.Today")
         : facts.scheduled && facts.timestamp > 2147460000 ? l10n("Chat.Date.ScheduledUntilOnline")
-        : datedTitle(facts, day.year != today.year)
+        : datedTitle(facts, withYear, fullDate)
 }
 
 on title(facts) { output = dateTitle(facts) }

@@ -7,7 +7,7 @@ import TelegramCore
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
-import ChatCompactRows; import InlineStickerLayer; import LoomCore; import LoomUI
+import InlineStickerLayer; import LoomCore; import LoomUI
 import PlatformServices; import LoomSignalBridge; import Colors
 import XCTest
 @testable import ChatUI

@@ -11,8 +11,8 @@ import TelegramContext
 import LoomUI; import PlatformServices; import TelegramTheme
 import WalletContext
 
-public extension AppAction where Input == (StarGift.UniqueGift, PlatformWindow), Output == Void {
-    static var walletOpenGiftCraft: Self { .init("wallet.openGiftCraft") }
+public extension AppAction {
+    static var walletOpenGiftCraft: AppAction<(StarGift.UniqueGift, PlatformWindow), Void> { .init("wallet.openGiftCraft") }
 }
 
 public enum WalletLoomScreens {

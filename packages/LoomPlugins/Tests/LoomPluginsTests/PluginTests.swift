@@ -17,12 +17,7 @@ final class PluginTests: PluginExampleTestCase {
     private typealias JSON = [String: Any]
     private let peer = LoomPluginPeer(namespace: 0, id: 42)
     private var message: LoomPluginMessage { LoomPluginMessage(peer: peer, namespace: 0, id: 7) }
-    private func scratch() throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("loom-plugins-test-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try FileManager.default.removeItem(at: directory) }
-        return directory
-    }
+    private func scratch() throws -> URL { try pluginTestDirectory(prefix: "loom-plugins-test-") }
 
     private func install(_ package: LoomPluginPackage, into registry: LoomPluginRegistry, grants: Set<String>? = nil) throws {
         let plan = try registry.prepare(package)
@@ -31,12 +26,6 @@ final class PluginTests: PluginExampleTestCase {
 
     private func pump(_ time: TimeInterval = 0.05) {
         RunLoop.current.run(until: Date(timeIntervalSinceNow: time))
-    }
-
-    private func waitFor(_ condition: () -> Bool) -> Bool {
-        let deadline = Date(timeIntervalSinceNow: 5)
-        while !condition(), Date() < deadline { pump() }
-        return condition()
     }
 
     private func multiDocPackage(id: String, name: String, docs: [String: String], grants: [String],
@@ -1016,6 +1005,35 @@ final class PluginTests: PluginExampleTestCase {
         try registry.revoke("notifications", plugin: "org.example.batch")
         XCTAssertTrue(registry.scheduledNotifications(plugin: "org.example.batch").isEmpty)
         uiSession.cancel()
+    }
+
+    func testRemindersAskForTheTimeOnlyWhenOneCanBeShown() throws {
+        let registry = try LoomPluginRegistry(pluginTestRoot: scratch()), ids = ["org.example.one", "org.example.two"]
+        for id in ids { try install(LoomPluginPackage(files: files(id: id, grants: ["notifications"])), into: registry) }
+        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        var asked = 0, shown: [String] = []
+        func remind(_ id: String, _ title: String, in seconds: Double) throws {
+            let item = LoomPluginScheduledNotification(id: title, fireAt: Int(Date().timeIntervalSince1970 + seconds), title: title)
+            XCTAssertTrue(try registry.scheduleNotification(item, plugin: id, digest: XCTUnwrap(registry.record(id)).digest))
+        }
+        try remind(ids[0], "far", in: 10_000_000_000)
+        runtime.nowProvider = { asked += 1; return Date() }
+        runtime.showNotification = { shown.append($1) }
+        XCTAssertEqual(asked, 1)
+        pump(2.5)
+        XCTAssertEqual(asked, 1)
+        for (id, title) in zip(ids + ids, ["a1", "b1", "a2", "b2"]) { try remind(id, title, in: 1) }
+        XCTAssertTrue(waitFor { shown.count == 1 })
+        XCTAssertEqual(shown, ["a1"])
+        XCTAssertTrue(waitFor { shown.count == 2 })
+        XCTAssertEqual(shown, ["a1", "b1"])
+        asked = 0
+        pump(2.5)
+        XCTAssertEqual(asked, 0)
+        XCTAssertEqual(registry.scheduledNotifications(plugin: ids[1]).map(\.id), ["b2"])
+        runtime.setAvailable(false)
+        runtime.setAvailable(true)
+        XCTAssertEqual(asked, 1)
     }
 
     func testLocalStoreMutationsRequireAnExactBatchConfirmationAndCloudIsUnavailable() throws {

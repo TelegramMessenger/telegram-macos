@@ -170,18 +170,18 @@ final class CanvasRichClipboardTests: AppKitTestCase {
         XCTAssertEqual(paras(v).flatMap(\.runs).map(\.text).joined(), "keep")
     }
 
-    func testEditorFacadeForwardsPasteContextAndCanClearIt() {
+    func testEditorPasteContextCanBeCleared() {
         let editor = RichTextEditorView(frame: .zero)
         let pb = FakePasteboard()
         editor.canvas.pasteboard = pb
         var contexts = 0
-        editor.withPasteContext = { paste in contexts += 1; paste() }
-        XCTAssertNotNil(editor.withPasteContext)
-        editor.paste()
+        editor.canvas.withPasteContext = { paste in contexts += 1; paste() }
+        XCTAssertNotNil(editor.canvas.withPasteContext)
+        editor.canvas.pasteFromPasteboard()
         XCTAssertEqual(contexts, 1)
-        editor.withPasteContext = nil
+        editor.canvas.withPasteContext = nil
         XCTAssertNil(editor.canvas.withPasteContext)
-        editor.paste()
+        editor.canvas.pasteFromPasteboard()
         XCTAssertEqual(contexts, 1)
     }
 }

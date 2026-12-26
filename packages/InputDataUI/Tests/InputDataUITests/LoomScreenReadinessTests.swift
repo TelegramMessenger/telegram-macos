@@ -31,6 +31,11 @@ final class LoomScreenReadinessTests: XCTestCase {
             XCTAssertTrue((screen.view.window == nil) == closes && !takes(place))
             modal.modal?.dismiss(.noneDelayed(duration: 0))
         }
+        let waiting = LoomScreenModal(try makeScreen()), place = window.pointerLocation
+        LoomScreens.present(waiting, for: window, style: .sheet.animated(false))
+        RunLoop.main.run(until: Date().addingTimeInterval(2.2))
+        XCTAssertTrue(waiting.view.window == nil && !takes(place))
+        waiting.modal?.dismiss(.noneDelayed(duration: 0))
     }
 
     func testScreenCanWaitForDataBeyondTheDefaultTimeout() throws {
@@ -40,9 +45,7 @@ final class LoomScreenReadinessTests: XCTestCase {
         defer { disposable.dispose() }
         screen.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 300, height: 400))
         XCTAssertFalse(ready)
-        let timeoutPassed = expectation(description: "Default readiness timeout passed")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { timeoutPassed.fulfill() }
-        wait(for: [timeoutPassed], timeout: 2.0)
+        RunLoop.main.run(until: Date().addingTimeInterval(1.1))
         XCTAssertFalse(ready)
         screen.set("prefs", .bool(true))
         screen.loomView?.updateNow()

@@ -30,6 +30,7 @@ swift_program = out / "swift-reference"
 reference = out / "main.swift"
 reference.write_bytes(args.reference.read_bytes())
 swift_sources = [reference, out / "validation.o"]
+swift_sources.insert(0, sources / "ImageDecodeHEIF" / "HEIFBitstream.swift")
 subprocess.run([swiftc, *flags, "-I", out, *swift_sources, "-o", swift_program], check=True, cwd=out)
 env = dict(os.environ, CARGO_TARGET_DIR=str(out / "target"), RUSTFLAGS="-C overflow-checks=on")
 subprocess.run(["cargo", "build", "--release", "--offline", "--manifest-path", crate / "Cargo.toml", "--example", "compare"], env=env, check=True)
@@ -73,6 +74,44 @@ def damage(mode, prefix, data, budget):
 budget = max(20, int(110 * args.scale))
 for data in seeds.pdf_seeds(rng):
     damage("scan", "", data, budget)
+for data in seeds.icns_seeds(rng):
+    for pixels in (0, 16, 100, 512, 1024, 5000):
+        if pixels in (0, 100, 512):
+            seed_lines.add(len(lines))
+        lines.append(f"icns {pixels} {hexed(data)}")
+    damage("icns", "64 ", data, budget // 2)
+for round_ in range(int(3000 * args.scale)):
+    av1 = rng.random() < 0.4
+    configuration = seeds.hevc_configuration(rng)
+    width = (configuration[21] & 3) + 1
+    data = seeds.av1_data(rng) if av1 else seeds.hevc_data(rng, width)
+    for changed in (data, data[: len(data) // 2], data + bytes([0, 0, 1])):
+        if round_ < 90:
+            seed_lines.add(len(lines))
+        lines.append(f"bit {'a' if av1 else 'h'} {hexed(configuration)} {hexed(changed)}")
+    index = rng.randrange(len(configuration))
+    lines.append(f"bit h {hexed(configuration[:index] + bytes([rng.randrange(256)]) + configuration[index + 1:])} {hexed(data)}")
+    lines.append(f"bit h {hexed(configuration[:index])} {hexed(data)}")
+
+for kind, configuration, data in seeds.bit_boundaries():
+    if data:
+        for changed in (data, data[:-1], data + bytes([0])):
+            seed_lines.add(len(lines))
+            lines.append(f"bit {kind} {hexed(configuration)} {hexed(changed)}")
+    else:
+        lines.append(f"bit {kind} {hexed(configuration)} ")
+for _ in range(int(120 * args.scale)):
+    kind, configuration, data = seeds.bit_valid(rng)
+    seed_lines.add(len(lines))
+    lines.append(f"bit {kind} {hexed(configuration)} {hexed(data)}")
+    for end in range(len(data)):
+        lines.append(f"bit {kind} {hexed(configuration)} {hexed(data[:end])}")
+    for place in range(len(data)):
+        for value in (0, 1, 2, 3, 0x80, 255):
+            lines.append(f"bit {kind} {hexed(configuration)} {hexed(data[:place] + bytes([value]) + data[place + 1:])}")
+    for place in range(len(configuration)):
+        for value in (0, 1, 2, 0x7f, 255):
+            lines.append(f"bit {kind} {hexed(configuration[:place] + bytes([value]) + configuration[place + 1:])} {hexed(data)}")
 for number_, dictionary in enumerate(seeds.PDF_DICTIONARIES + [b"/Filter /Flate#80", b"/Filter /Flate#81", b"/Filter /Flate#7f", b"/Filter [ ] /Filter /FlateDecode",
                                                               b"/Filter /FlateDecode /Filter [ ]", b"/Filter /Fl /Filter /Fl", b"/Filter [ /Fl /Fl ]", b"/Filter [ /Fl /Fl /Fl ]"]):
     for suffix in (b" /W 1", b" /Type /ObjStm", b" /First 3", b" /XRef", b""):

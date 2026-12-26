@@ -9,7 +9,6 @@ import TelegramUtils
 import PlatformServices
 import Colors
 import XCTest
-@testable import ChatCompactRows
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
@@ -135,10 +134,10 @@ final class ChatCompactContactCardTests: XCTestCase {
             XCTAssertTrue(ChatCompactContactCard.handles(pending) && ChatCompactContactCard.cardPeer(shared, name: "Ada Lovelace", message: pending).id == contactId)
         }
         let own = try XCTUnwrap(build(.init(firstName: "Me", lastName: "Myself", phoneNumber: "+15550001", peerId: chatId, vCardData: nil)))
-        XCTAssertTrue(own.actionText == ChatCompactRows.L.chat.contactSendMessage && own.peer.id == chatId)
+        XCTAssertTrue(own.actionText == ChatUI.L.chat.contactSendMessage && own.peer.id == chatId)
         let vcard = TelegramMediaContact(firstName: "Card", lastName: "Only", phoneNumber: "+15550122", peerId: nil, vCardData: "BEGIN:VCARD\nEND:VCARD")
         let vcardCard = try XCTUnwrap(build(vcard))
         XCTAssertTrue(ChatCompactContactCard.handles(message(vcard)) && ChatCompactContactCard.cardPeer(vcard, name: "Card Only", message: message(vcard)).id.id._internalGetInt64Value() == 0)
-        XCTAssertTrue(vcardCard.actionText == ChatCompactRows.L.chat.viewContact && vcardCard.name.value.linkRuns.isEmpty)
+        XCTAssertTrue(vcardCard.actionText == ChatUI.L.chat.viewContact && vcardCard.name.value.linkRuns.isEmpty)
     }
 }

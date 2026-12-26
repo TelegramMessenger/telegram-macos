@@ -4,7 +4,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import XCTest
-@testable import ChatCompactRows
 @testable import ChatUI
 
 enum ChatLiveRowsScene {

@@ -242,8 +242,24 @@ test "return in the comment sends to the recipient picked with the keyboard" {
     expectCall("share.submit", count: 1)
 }
 
+test "return in the comment sends to the picked chats and adds none of the found ones" {
+    handle("togglePeer", args: ["300", "Lab Group", false, ""])
+    set(query: "Design", items: ["ready": true, "rows": [["kind": "peer", "id": "peer:400", "peerId": "400", "title": "Design", "selectable": true]]])
+    type("comment", "For the group only")
+    focus("comment")
+    key("return")
+    expect(count(tokens) == 1 && tokens[0].id == "300")
+    expectCall("share.submit", count: 1)
+}
+
 test "a pasted link searches for the person in it" {
     handle("searchChanged", args: ["https://t.me/ada"])
     expect(query == "https://t.me/ada")
     expectCall("share.items", args: ["@ada", false, 0, "", "", false, true], count: 1)
+}
+
+test "the smiley puts an emoji into the comment at the caret" {
+    handle("togglePeer", args: ["300", "Lab Group", false, ""])
+    tap("emojiButton")
+    expectCall("share.showEmoji", args: ["comment", "emojiButton"])
 }

@@ -16,6 +16,20 @@ test "close requests discard confirmation only when caption is dirty" {
     expectCall("ui.done", count: 1)
 }
 
+test "removing the last file asks before discarding caption edits" {
+    set(session: ["ready": true, "mode": "file", "totalCount": 1, "captionDirty": true, "rows": []])
+    handle("delete", args: ["a"])
+    expectCall("app.confirmDraftDiscard", count: 1)
+    expectCall("app.deleteAttachment", count: 0)
+}
+
+test "removing one of two files leaves the caption in place" {
+    set(session: ["ready": true, "mode": "file", "totalCount": 2, "captionDirty": true, "rows": []])
+    handle("delete", args: ["a"])
+    expectCall("app.deleteAttachment", args: ["a"])
+    expectCall("app.confirmDraftDiscard", count: 0)
+}
+
 test "state decisions fixtures 1" {
     expect(paidStarsTotal(0, 0) == 0)
     expect(paidStarsTotal(25, 0) == 0)

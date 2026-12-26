@@ -2,12 +2,62 @@ def number(value, width):
     return (value & ((1 << (8 * width)) - 1)).to_bytes(width, "big")
 
 
+def hevc_configuration(rng):
+    arrays = []
+    for _ in range(rng.choice([0, 1, 2, 3])):
+        units = []
+        for _ in range(rng.choice([0, 1, 2])):
+            length = rng.choice([2, 3, 5, 9])
+            unit = bytes([rng.choice([0x42, 0x40, 0x44, 0x26]), 1]) + bytes(rng.choice([1, 5, 7, 9, 0x80]) for _ in range(length - 2))
+            units.append(unit)
+        arrays.append(bytes([rng.choice([32, 33, 34])]) + number(len(units), 2) + b"".join(number(len(u), 2) + u for u in units))
+    return bytes([1]) + bytes(20) + bytes([rng.choice([0, 1, 2, 3]) | 0xfc, len(arrays)]) + b"".join(arrays)
 
 
+def hevc_data(rng, width):
+    units = []
+    for _ in range(rng.choice([1, 1, 1, 2, 3, 0])):
+        kind = rng.choice([1, 19, 20, 32, 34, 35, 39, 33, 21])
+        body = bytes([kind << 1, 1]) + bytes(rng.choice([0x80, 0x00, 0x7f, 1, 2, 3, 9]) for _ in range(rng.choice([0, 1, 2, 4, 8])))
+        units.append(number(len(body) if rng.random() > 0.05 else len(body) + 3, width) + body)
+    return b"".join(units)
 
 
+def av1_data(rng):
+    out = b""
+    for _ in range(rng.choice([0, 1, 1, 2, 3])):
+        kind = rng.choice([1, 2, 3, 3, 4, 5, 6, 6, 7, 15, 0])
+        extension = rng.random() < 0.2
+        sized = rng.random() < 0.9
+        header = kind << 3 | (4 if extension else 0) | (2 if sized else 0)
+        payload = bytes(rng.randrange(256) for _ in range(rng.choice([0, 1, 5, 130])))
+        out += bytes([header]) + (b"\0" if extension else b"")
+        if sized:
+            length = len(payload)
+            out += bytes([length & 0x7f | (0x80 if length > 0x7f else 0)]) + (bytes([length >> 7]) if length > 0x7f else b"")
+        out += payload
+    return out
 
 
+def icns_seeds(rng):
+    def element(kind, body):
+        return kind + number(len(body) + 8, 4) + body
+
+    out = []
+    names = [b"icp4", b"icp5", b"icp6", b"ic07", b"ic08", b"ic09", b"ic10", b"ic11", b"ic12", b"ic13", b"ic14", b"TOC ", b"info", b"ic09"]
+    out.append(b"icns" + number(8, 4))
+    out.append(b"icns" + number(8, 4) + b"x")
+    for count in (1, 2, 5, 14):
+        for _ in range(4):
+            body = b"".join(element(rng.choice(names), bytes(rng.choice([0, 1, 7, 100]))) for _ in range(count))
+            out.append(b"icns" + number(len(body) + 8, 4) + body)
+    body = element(b"ic07", b"abc") + element(b"icp5", b"def") + element(b"ic11", b"ghi") + element(b"ic08", b"jkl")
+    out.append(b"icns" + number(len(body) + 8, 4) + body)
+    out.append(b"icns" + number(0, 4) + element(b"ic07", b"") + element(b"ic08", b"x"))
+    out.append(b"icnX" + number(16, 4) + element(b"ic07", b"a"))
+    out.append(b"icns" + number(8, 4) + b"ic07" + number(0xffffffff, 4))
+    out.append(b"icns" + number(8, 4) + b"\xff\xfe\xfd\xfc" + number(8, 4))
+    return out
 
 
 PDF_DICTIONARIES = [b"", b"/Length 3", b"/Length 3 /Filter /FlateDecode", b"/Length 3 /Filter /Fl", b"/Filter /DCTDecode", b"/Filter [/FlateDecode]",
@@ -68,3 +118,71 @@ def pdf_seeds(rng):
     return out
 
 
+def bit_boundaries():
+    out = []
+    plain = bytes([1]) + bytes(20) + bytes([3, 0])
+
+    def unit(kind, length, first=False, inside=b""):
+        body = (bytes([kind << 1, 1, 0x80 if first else 0]) + inside).ljust(length, bytes([9]))
+        return number(len(body), 4) + body
+
+    for count in (1022, 1023, 1024, 1025):
+        out.append(("h", plain, unit(1, 3, True) + unit(1, 3) * (count - 1)))
+    for total in (65535, 65536, 65537):
+        out.append(("h", plain, unit(1, 3, True) + unit(40, total - 100) + unit(40, 100)))
+        out.append(("h", plain, unit(1, 3, True) + unit(40, total - 1) + unit(40, 1) if total > 2 else b""))
+    for kind in (31, 32, 34, 40, 63):
+        out.append(("h", plain, unit(1, 3, True) + unit(kind, 33000) * 2))
+        out.append(("h", plain, unit(1, 3, True) + unit(kind, 32768) * 2))
+        out.append(("h", plain, unit(1, 3, True) + unit(kind, 32767) * 2 + unit(kind, 2)))
+    for count in (1022, 1023, 1024, 1025):
+        listed = plain[:22] + bytes([1]) + bytes([34]) + number(count, 2) + (number(2, 2) + bytes([0x44, 1])) * count
+        out.append(("h", listed, unit(1, 3, True)))
+        out.append(("h", plain[:22] + bytes([2]) + bytes([34]) + number(count // 2, 2) + (number(2, 2) + bytes([0x44, 1])) * (count // 2)
+                    + bytes([35]) + number(count - count // 2, 2) + (number(2, 2) + bytes([0x44, 1])) * (count - count // 2), unit(1, 3, True)))
+    for sequence in ([0, 0, 0], [0, 0, 1], [0, 0, 2], [0, 0, 3], [0, 1, 0], [0, 0, 0, 0, 4], [0, 0, 4, 0, 0, 2], [0, 0], [1, 0, 0], [0, 0, 0, 3]):
+        for place in (0, 1, 5):
+            out.append(("h", plain, unit(1, 4 + place + len(sequence), True, bytes(place) .replace(b"\0", b"\7") + bytes(sequence))))
+        out.append(("h", plain[:21] + bytes([0xfc | 0]) + plain[22:], number(1 + 2, 1) + bytes([2, 1, 0x80]) + bytes(sequence)))
+    for width in range(4):
+        out.append(("h", plain[:21] + bytes([0xfc | width]) + plain[22:], (number(3, width + 1) + bytes([2, 1, 0x80])) * 2))
+    for sets in (1, 2):
+        arrays = b"".join(bytes([33]) + number(1, 2) + number(2, 2) + bytes([0x42, 1]) for _ in range(sets))
+        out.append(("h", plain[:22] + bytes([sets]) + arrays, unit(1, 3, True)))
+    frame = bytes([3 << 3 | 2, 0])
+    for count in (1022, 1023, 1024, 1025):
+        out.append(("a", b"", frame + bytes([2 << 3 | 2, 0]) * (count - 1)))
+    for header in (bytes([3 << 3 | 2]), bytes([3 << 3 | 6, 0]), bytes([3 << 3 | 0]), bytes([3 << 3 | 4]), bytes([3 << 3 | 4, 0])):
+        for length in (b"", b"\0", b"\x80\0", b"\x80\x80\x80\x80\0", b"\x80\x80\x80\x80\x80\0", b"\xff\xff\xff\xff\x0f", b"\x80\x80\x80\x80\x80"):
+            out.append(("a", b"", header + length))
+            out.append(("a", b"", header + length + bytes(3)))
+    return out
+
+
+def bit_valid(rng):
+    def filler(count):
+        return bytes(rng.randrange(3, 256) for _ in range(count))
+
+    if rng.random() < 0.3:
+        data = b""
+        kinds = [rng.choice([1, 2, 4, 5, 7, 15]) for _ in range(rng.choice([0, 1, 2]))] + [rng.choice([3, 6])]
+        rng.shuffle(kinds)
+        for kind in kinds:
+            payload = filler(rng.choice([0, 1, 5, 130]))
+            length = len(payload)
+            data += bytes([kind << 3 | 2]) + bytes([length & 0x7f | (0x80 if length > 0x7f else 0)]) + (bytes([length >> 7]) if length > 0x7f else b"") + payload
+        return "a", b"", data
+    width = rng.choice([1, 2, 3, 4])
+    arrays = b""
+    kinds = rng.sample([32, 33, 34], rng.choice([0, 1, 2, 3]))
+    for kind in kinds:
+        units = [bytes([kind << 1, 1]) + filler(rng.choice([0, 1, 4, 7])) for _ in range(rng.choice([0, 1, 1, 2]) if kind != 33 else 1)]
+        arrays += bytes([kind]) + number(len(units), 2) + b"".join(number(len(unit), 2) + unit for unit in units)
+    configuration = bytes([1]) + bytes(20) + bytes([0xfc | (width - 1), len(kinds)]) + arrays
+    data = b""
+    first = True
+    for kind in [rng.choice([1, 19, 20, 21, 0]) for _ in range(rng.choice([1, 1, 2, 3]))] + [rng.choice([32, 34, 39, 40]) for _ in range(rng.choice([0, 1, 2]))]:
+        body = bytes([kind << 1, 1, 0x80 if first and kind < 32 else 0]) + filler(rng.choice([0, 1, 5, 20]))
+        first = first and kind >= 32
+        data += number(len(body), width) + body
+    return "h", configuration, data

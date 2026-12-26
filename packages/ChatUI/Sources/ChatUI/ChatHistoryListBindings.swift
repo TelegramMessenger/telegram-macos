@@ -10,7 +10,7 @@ import TelegramCore
 import TelegramTheme
 import InputDataUI
 
-final class ChatLoomHistoryList: ChatLoomDrawnCardList {
+final class ChatLoomHistoryList {
     typealias RowPositions = LoomReversedListIndex
     let root: LoomView
     let isAttached: Bool

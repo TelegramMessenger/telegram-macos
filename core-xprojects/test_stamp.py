@@ -68,6 +68,18 @@ class StampTests(unittest.TestCase):
         (self.outer / "own folder/a b.c").write_text("three")
         self.assertFalse(self.changes(lambda: (git(self.outer, "add", "."), git(self.outer, "commit", "-qm", "second"))))
 
+    def test_one_listing_keeps_edits_even_to_tracked_files_matching_gitignore(self):
+        repo = repository(self.folder / "sources", keep_c="old", remove_c="old", clean_c="same")
+        (repo / ".gitignore").write_text("keep.c\nignored.c\n")
+        (repo / "keep.c").write_text("new")
+        (repo / "remove.c").unlink()
+        (repo / "new file.c").write_text("added")
+        (repo / "ignored.c").write_text("ignored")
+        before = stamp.contents(repo)
+        self.assertEqual(set(before), {".gitignore", "keep.c", "clean.c", "new file.c"})
+        git(repo, "add", "-A")
+        self.assertEqual(stamp.contents(repo), before)
+
     def test_symlink_hash_follows_the_link_not_the_target(self):
         repo = repository(self.folder / "links", first_c="same", second_c="same", third_c="same")
         git(repo, "config", "core.symlinks", "true")

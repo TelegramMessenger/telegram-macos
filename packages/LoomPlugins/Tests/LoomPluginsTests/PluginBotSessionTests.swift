@@ -6,11 +6,6 @@ import XCTest
 
 final class PluginBotSessionTests: PluginBotTestCase {
     private typealias JSON = [String: Any]
-    private func pump(until condition: () -> Bool) {
-        let deadline = Date(timeIntervalSinceNow: 5)
-        while !condition(), Date() < deadline { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02)) }
-    }
-
     private func session(grants: Set<String>, transport: LoomPluginBotTransport?) throws -> (LoomPluginRegistry, LoomView) {
         let runtime = try pluginTestRuntime(directoryPrefix: "loom-plugin-bot-", files: files(bot: bot), consent: grants)
         runtime.botTransport = transport
@@ -31,14 +26,14 @@ final class PluginBotSessionTests: PluginBotTestCase {
         XCTAssertThrowsError(try LoomPluginPackage(files: files(bot: nil, grants: [])), "bot.call without a bot is refused")
         let (registry, view) = try session(grants: [], transport: nil)
         XCTAssertTrue(view.handle("hello"))
-        pump { view.runtime.value(of: "failure") != .null }
+        waitFor { view.runtime.value(of: "failure") != .null }
         XCTAssertEqual(failureType(view), "DENIED")
         XCTAssertEqual(view.runtime.value(of: "answer"), .null)
         XCTAssertTrue(registry.journal("org.example.farm").contains { !$0.allowed && $0.operation == "bot.call" })
 
         let (_, grantedView) = try session(grants: ["bot.call"], transport: nil)
         XCTAssertTrue(grantedView.handle("hello"))
-        pump { grantedView.runtime.value(of: "failure") != .null }
+        waitFor { grantedView.runtime.value(of: "failure") != .null }
         XCTAssertEqual(failureType(grantedView), "NETWORK")
     }
 }

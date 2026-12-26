@@ -24,7 +24,6 @@ public struct AssistantStudioEnvironment {
     public var localize: (String) -> String = { $0 }
     public var isDraftAvailable: () -> Bool = { true }
     public var screenChangesAvailable: () -> Bool = { false }
-    public var compileReportingWarnings: ((String, String, @escaping LoomModuleResolver) throws -> (Document, [String]))?
     public var allowsDraftInstallation = true
     public var editInstalled: ((String, @escaping (Result<LoomDeveloperProject, Error>) -> Void) -> Void)?
 
@@ -371,23 +370,12 @@ public final class AssistantStudio {
         }
     }
 
-    private var collectedWarnings: [String]?
-
-    private func compileCollectingWarnings(_ source: String, _ sourceID: String, _ modules: @escaping LoomModuleResolver) throws -> Document {
-        guard collectedWarnings != nil, let reporting = environment.compileReportingWarnings else {
-            return try environment.compile(source, sourceID, modules)
-        }
-        let (document, warnings) = try reporting(source, sourceID, modules)
-        collectedWarnings?.append(contentsOf: warnings)
-        return document
-    }
-
     func package(_ id: String, files: [String: Data], version: String? = nil) throws -> (LoomPluginPackage, [String: Data]) {
         let files = try stamped(id, files: files, version: version)
         try LoomPluginMetadata.require(LoomPluginPackage.metadataInputs(DraftStore.packageFiles(files)))
         try compileDocuments(files)
         do {
-            let package = try LoomPluginPackage(files: DraftStore.packageFiles(files), compile: compileCollectingWarnings)
+            let package = try LoomPluginPackage(files: DraftStore.packageFiles(files), compile: environment.compile)
             for entry in package.manifest.extensions where entry.point.background {
                 guard let doc = package.document(entry.document) else { continue }
                 for name in doc.functions {
@@ -433,10 +421,8 @@ public final class AssistantStudio {
 
     private func check(_ params: [String: Any]) throws -> Reply {
         let id = try pluginID(params)
-        collectedWarnings = []
-        defer { collectedWarnings = nil }
         let (package, stamped) = try self.package(id, files: try seededFiles(id))
-        let warnings = Array((collectedWarnings ?? []).prefix(20))
+        let warnings = LoomProjectCheck(stamped, compile: environment.compile).warnings
         let manifest = package.manifest
         if manifest.messageEntry != nil { _ = try bubbleDocument(stamped, manifest: manifest) }
         var reply: Reply = ["id": id, "compiles": true, "name": manifest.name, "permissions": manifest.requestedGrants.sorted(),

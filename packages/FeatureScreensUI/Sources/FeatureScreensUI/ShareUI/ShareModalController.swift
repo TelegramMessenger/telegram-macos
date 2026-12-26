@@ -55,7 +55,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
     var topicIcons: [String: TopicIcon] = [:], filtersById: [Int32: ChatListFilter] = [0: .allChats], communityChildPeerIds: [PeerId: Set<PeerId>] = [:]
     private let pendingAction = MetaDisposable()
     private weak var mentionAnchor: LoomPresentationHost?
-    private var emojiCallback: ((String, String?) -> Void)?, mentionCallback: ((String, Value) -> Void)?
+    private var mentionCallback: ((String, Value) -> Void)?
     var activeTheme: TelegramPresentationTheme { presentation ?? theme }
 
     private static let navigations: [String: AnalyticsForwardPickerJourney.Navigation] = ["forum": .forum, "community": .community, "back": .back]
@@ -75,7 +75,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         origin.withPresentation {
             if let forwardJourney { if share is ForwardMessagesObject { forwardJourney.restrict(to: origin); analyticsForwardJourney = forwardJourney; forwardJourney.pickerOpened() } else { forwardJourney.discard() } }
             if let shareJourney { if share is ShareDeliveryProviding { analyticsShareJourney = shareJourney; shareJourney.pickerOpened() } else { shareJourney.discard() } }
-            commentAssistant = ShareUIHooks.makeCommentAssistant(share.context, presentation, origin, { [weak self] t, f in self?.emojiCallback?(t, f) }, { [weak self] t, a in self?.mentionCallback?(t, ChatTextRecords.records(a)) })
+            commentAssistant = ShareUIHooks.makeCommentAssistant(share.context, presentation, origin, { [weak self] t, a in self?.mentionCallback?(t, ChatTextRecords.records(a)) })
         }
     }
 
@@ -149,11 +149,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
             send(event)("done")
         case let .sharePickScheduleDate(event):
             presentDateSelector(context: context, window: context.window, request: .schedule(context.peerId), selectedAt: { [weak self] date, period in self?.scheduleRepeatPeriod = period; call.send(event, [.int(Int(date.timeIntervalSince1970))]) })
-        case let .shareShowEmoji(event, anchor):
-            guard let view = call.origin as? LoomView, let element = view.element(id: anchor), let emoji = commentAssistant?.emojiController else { break }
-            emojiCallback = { call.send(event, [.string($0), .string($1 ?? "")]) }
-            let rect = view.rect(of: element)
-            LoomPopovers.show(emoji, in: view, rect: { rect })
+        case let .shareShowEmoji(field, anchor): if let view = call.origin as? LoomView { commentAssistant?.showEmoji(in: view, field: field, anchor: anchor) }
         case let .shareTooltip(anchor, text, token): showTooltip(anchor, text, token, call)
         case let .shareUpdateMentions(event, comment, entities, selected, anchorId):
             guard let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: anchorId) else { break }
@@ -266,7 +262,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
                     let singleThread = ids.count == 1 ? self.share.threadIds[ids[0]] : nil
                     return self.performShare(to: ids, threadId: singleThread, comment: state, sendPaidMessageStars: paid, analyticsContext: submitOrigin, activation: act) |> map { [weak self] result in
                         guard let self else { return .record(["status": .string("cancelled")]) }
-                        if result == .done { self.commentAssistant?.emojiController?.closePopover(); self.success = true } else if result == .incomplete { self.success = false }
+                        if result == .done { self.commentAssistant?.close(); self.success = true } else if result == .incomplete { self.success = false }
                         let toast = result == .done && !ids.isEmpty ? self.share.successText : ""
                         return .record(["status": .string(result.rawValue), "toast": .string(toast)])
                     }

@@ -61,19 +61,13 @@ extension DocumentEditor {
 
     func copy(_: Any?) { copySelectionToPasteboard() }
 
-    func cut(_: Any?) {
+    public func cut() {
         copySelectionToPasteboard()
         guard selFrom < selTo else { return }
         replace(globalRange: (selFrom, selTo), withText: "")
     }
 
     func paste(_: Any?) { pasteFromPasteboard() }
-
-    func selectAll(_: Any?) { selectAllText() }
-
-    func toggleBoldface(_: Any?) { toggleBold() }
-    func toggleItalics(_: Any?) { toggleItalic() }
-    func toggleUnderline(_: Any?) { toggleUnderline() }
 
     private func selectedCellPlainText(_ stack: BlockStack, from lo: Int, to hi: Int) -> String? {
         let parts = stack.leafRegions().compactMap { region -> String? in
@@ -129,7 +123,7 @@ extension DocumentEditor {
         return result
     }
 
-    func copySelectionToPasteboard() {
+    public func copySelectionToPasteboard() {
         let fragment = selectedFragment()
         guard !fragment.isEmpty || selFrom < selTo else { return }
         let structural = fragment.isEmpty ? nil : structuralTablePlainText()
@@ -142,7 +136,7 @@ extension DocumentEditor {
         }
     }
 
-    func pasteFromPasteboard() {
+    public func pasteFromPasteboard() {
         if let withPasteContext {
             withPasteContext { insertContentFromPasteboard() }
         } else {

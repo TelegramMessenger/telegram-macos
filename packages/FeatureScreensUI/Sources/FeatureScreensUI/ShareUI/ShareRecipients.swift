@@ -183,7 +183,7 @@ extension ShareHost {
             return origin.preservingPresentation(engine.account.postbox.combinedView(keys: [key]) |> map { $0.views[key] as? MessageHistorySavedMessagesIndexView } |> filter { $0?.isLoading == false } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] view in
                 guard let self, let view else { return }
                 var peerUpdates: [Peer] = []
-                let rows: [Value] = view.items.reversed().compactMap { item in
+                let rows: [Value] = view.items.compactMap { item in
                     guard let peer = item.peer, peer.canSendMessage(true) else { return nil }
                     peerUpdates.append(peer)
                     let title = self.display(peer).title
@@ -196,7 +196,7 @@ extension ShareHost {
         let key: PostboxViewKey = .messageHistoryThreadIndex(id: peerId, summaryComponents: ChatListEntrySummaryComponents(counterKinds: [.mention, .reaction, .pollVote]))
         return origin.preservingPresentation(engine.account.postbox.combinedView(keys: [key]) |> map { $0.views[key] as? MessageHistoryThreadIndexView } |> filter { $0?.isLoading == false } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] view in
             guard let self, let view, let peer = view.peer else { return }
-            let rows: [Value] = view.items.reversed().compactMap { item in
+            let rows: [Value] = view.items.compactMap { item in
                 guard let data = item.info.get(MessageHistoryThreadData.self), peer.canSendMessage(true, threadData: data) else { return nil }
                 let info = data.info, iconKey = "\(peerId.toInt64())_\(item.id)_\(info.icon ?? 0)_\(info.iconColor)"
                 self.topicIcons[iconKey] = TopicIcon(fileId: info.icon, title: info.title, iconColor: info.iconColor, isGeneral: item.id == 1)

@@ -9,8 +9,11 @@ let package = Package(
         .library(name: "UniqueGiftRenderer", targets: ["UniqueGiftRenderer"]),
         .library(name: "GiftBackgroundTestSupport", targets: ["GiftBackgroundTestSupport"]),
     ],
+    dependencies: [
+        .package(name: "PlatformServices", path: "../PlatformServices"),
+    ],
     targets: [
-        .target(name: "UniqueGiftRenderer"),
+        .target(name: "UniqueGiftRenderer", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "GiftBackgroundTestSupport", dependencies: ["UniqueGiftRenderer"]),
         .testTarget(name: "UniqueGiftRendererTests", dependencies: ["GiftBackgroundTestSupport", "UniqueGiftRenderer"]),
     ]

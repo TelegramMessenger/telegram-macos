@@ -1,5 +1,4 @@
 import Foundation
-import ChatCompactRows
 import ChatHistoryModel
 import InlineStickerLayer
 import LoomUI

@@ -350,6 +350,13 @@ static int leaveSignalHandler(CrashRegisters *registers) {
     return 1;
 }
 
+#if defined(__aarch64__)
+static uint64_t withoutSignature(uint64_t address) {
+    __asm__("mov x30, %0\n hint #7\n mov %0, x30" : "+r"(address) : : "x30");
+    return address;
+}
+#endif
+
 int unwindCrashFrame(CrashRegisters *registers, uint64_t unwindTable) {
     static Row row, first;
     Entry entry;
@@ -383,7 +390,7 @@ int unwindCrashFrame(CrashRegisters *registers, uint64_t unwindTable) {
         }
     }
 #if defined(__aarch64__)
-    registers->values[programCounterRegister] = registers->values[returnAddress] & 0xffffffffffff;
+    registers->values[programCounterRegister] = withoutSignature(registers->values[returnAddress]);
 #endif
     registers->isExact = 0;
     return registers->values[programCounterRegister] != 0;

@@ -266,11 +266,8 @@ test "sticker and emoji pickers retain the correct field anchors" {
     tap("attach.opt_2")
     handle("attachPicked", args: ["sticker"])
     expectCall("ui.publish", args: [["slot": "opt_2", "kind": "sticker", "anchor": "attach.opt_2"]], count: 1)
-    handle("openEmoji", args: ["question", "emoji.question"])
-    expectCall("ui.publish", args: [["emoji": "question", "anchor": "emoji.question"]], count: 1)
-    handle("emojiPicked", args: ["question", "🎨", nil])
-    expect(state("question") == "🎨")
-    expect(state("options")[1].text == "")
+    tap("emoji.question")
+    expectCall("ui.insertEmoji", args: ["question", "emoji.question"], count: 1)
     expectCall("messages.uploadPollMedia", count: 0)
 }
 
@@ -415,4 +412,36 @@ test "poll attachment labels distinguish a location from a photo before and afte
     expect(previewLabel(previewType(["type": "other", "isLocation": true, "hasThumbnail": false])) == "Location")
     expect(previewLabel(previewType(["type": "other", "isLocation": true, "hasThumbnail": true])) == "Location")
     expect(previewLabel(previewType(["type": "other", "isLocation": false, "hasThumbnail": true])) == "Photo")
+}
+
+test "Return walks the fields of a new poll and sends nothing" {
+    type("question", "When?")
+    handle("submit", args: ["question"])
+    expectCall("ui.focus", args: ["description"], count: 1)
+    handle("submit", args: ["description"])
+    expectCall("ui.focus", args: ["opt_1"], count: 1)
+    type("opt_1", "Monday")
+    handle("submit", args: ["opt_1"])
+    expectCall("ui.focus", args: ["opt_2"], count: 1)
+    type("opt_2", "Tuesday")
+    handle("submit", args: ["opt_2"])
+    expect(count(options) == 3)
+    handle("submit", args: ["opt_3"])
+    expect(count(options) == 3)
+    type("opt_3", "Friday")
+    handle("submit", args: ["opt_3"])
+    expect(count(options) == 4)
+    expectCall("messages.rewritePoll", count: 0)
+    expectCall("messages.sendPoll", count: 0)
+    handle("primary")
+    expectCall("messages.rewritePoll", count: 1)
+}
+
+test "Return that reaches the window while a field has the focus walks on too" {
+    type("question", "When?")
+    type("opt_1", "Monday")
+    focus("opt_1")
+    handle("returnPressed")
+    expectCall("ui.focus", args: ["opt_2"], count: 1)
+    expectCall("messages.rewritePoll", count: 0)
 }

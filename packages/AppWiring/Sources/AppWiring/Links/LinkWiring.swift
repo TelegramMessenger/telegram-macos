@@ -210,11 +210,7 @@ public extension AppLinks {
 
     static func openSignedOut(_ url: String, accountManager: AccountManager<TelegramAccountManagerTypes>) -> Bool {
         let (proxy, isProxy) = proxySettings(from: url)
-        if let proxy {
-            applyExternalProxy(proxy, accountManager: accountManager)
-        } else if isProxy {
-            _ = updateProxySettingsInteractively(accountManager: accountManager) { ProxySettings(enabled: $0.enabled, servers: $0.servers, activeServer: nil, useForCalls: $0.useForCalls) }.start()
-        }
+        if let proxy { applyExternalProxy(proxy, accountManager: accountManager) }
         guard let route = passportUnavailableRoute(url) else { return isProxy }
         showPassportUnavailable(for: shared.window(), cancellationURL: route.cancellationURL)
         return true

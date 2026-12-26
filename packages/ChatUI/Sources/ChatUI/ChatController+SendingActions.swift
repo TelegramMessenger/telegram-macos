@@ -778,28 +778,15 @@ extension ChatController {
             } |> deliverOnMainQueue |> take(1)
                         
             return origin.preservingPresentation(reactions) |> map { [weak self] reactions in
-                
-                let width = ContextAddReactionsListView.width(for: reactions.count, maxCount: 7, allowToAll: true)
-                let aboveText: String = L.chat.contextMessageEffectAdd
-                
-                let w_width = width + 20
-                let aboveHint = ContextAddReactionsListView.premiumHint(aboveText, width: w_width, openPremium: {
+                let openPremium = {
                     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: chatInteraction.peerId, inherited: origin)
                     let presentation = origin.beginPresentation()
                     defer { presentation.end() }
                     context.showPremium(.message_effects, features: true, analyticsContext: origin)
-                })
-
-                let rect = NSMakeRect(0, 0, w_width, 40 + 20 + aboveHint.frame.height + 4)
-                
-                let panel = Hosts.current.popupPanel(rect, holding: nil)
-
-                var selectedItems: [ChatHistoryEmojiSelectedItem] = []
-                
-                if let effect = presentation.interfaceState.messageEffect {
-                    selectedItems.append(.init(source: .custom(effect.effect.effectSticker.fileId.id), type: .transparent))
                 }
-                
+                let selected = presentation.interfaceState.messageEffect?.effect.effectSticker.fileId.id
+                let selectedItems = selected.map { [ChatHistoryEmojiSelectedItem(source: .custom($0), type: .transparent)] } ?? []
+
                 let update:(Int64, NSRect?)->Void = { fileId, fromRect in
                     let effect = reactions.first(where: {
                         $0.effectSticker.fileId.id == fileId
@@ -823,19 +810,8 @@ extension ChatController {
                     ChatReactionSlot.reveal(source, using: show)
                 }
                 
-                let available: [ContextReaction] = Array(reactions.map { value in
-                    return .custom(value: .custom(value.effectSticker.fileId.id), fileId: value.effectSticker.fileId.id, value.effectSticker._parse(), isSelected: presentation.interfaceState.messageEffect?.effect.effectSticker.fileId.id == value.effectSticker.fileId.id)
-                }.prefix(7))
-                
-                let view = ContextAddReactionsListView.make(frame: rect, context: context, list: available, add: { value, checkPrem, fromRect in
-                    if case let .custom(fileId) = value {
-                        update(fileId, fromRect)
-                    }
-                }, revealReactions: reveal, aboveText: aboveHint)
-
-                panel.contentHost?.attachSlot(view, below: nil)
-                view.autoresizingMask = [.width, .height]
-                
+                let panel = ContextAddReactionsListView.messageEffectsPanel(context: context, effects: reactions, selected: selected,
+                    title: L.chat.contextMessageEffectAdd, openPremium: openPremium, reveal: reveal, update: update)
                 return ChatSendMenuFacts(facts: facts, actions: actions, topWindow: peer.isUser && peer.id != context.peerId ? panel : nil)
             }
         }

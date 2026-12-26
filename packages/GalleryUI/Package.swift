@@ -85,7 +85,7 @@ let screens: [Target] = [
             "GalleryPlayer",
             "GalleryRules",
             "GalleryRecognition",
-            .product(name: "ChatPermissions", package: "ChatModeTypes"),
+            .product(name: "CaptureExclusion", package: "ChatHeaderPanels"), .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "LockdownDialogs", package: "LockdownMode"),
             .product(name: "LockdownMode", package: "LockdownMode"),
             .product(name: "LoomCore", package: "Loom"),
@@ -124,7 +124,7 @@ package = Package(
         .library(name: "GalleryRules", targets: ["GalleryRules"]),
     ],
     dependencies: [
-        .package(name: "LockdownMode", path: "../LockdownMode"), .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "ChatHeaderPanels", path: "../ChatHeaderPanels"), .package(name: "LockdownMode", path: "../LockdownMode"), .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"),

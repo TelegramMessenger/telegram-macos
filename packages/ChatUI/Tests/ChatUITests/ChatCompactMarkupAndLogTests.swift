@@ -12,7 +12,6 @@ import Colors
 import XCTest
 @testable import TelegramCore
 @testable import ChatUI
-@testable import ChatCompactRows
 
 final class ChatCompactMarkupSupportTests: ChatUITestCase {
     private let botId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_857_803_525))
@@ -35,7 +34,6 @@ final class ChatCompactMarkupSupportTests: ChatUITestCase {
 
 extension ChatHistoryMediaModeTests {
     func testBlankMarkupTitlesKeepTheMessageDrawable() throws {
-        installChatDrawnRowsHooksIfNeeded()
         try cardContext { _, peer, interaction in
             let undrawn = ["", " ", "        ", "\u{00A0}", "\u{200B}", "\u{2060}", "\u{3164}"].filter { blank in
                 let buttons = [blank, "1/2", "Next"].map { ReplyMarkupButton(title: $0, titleWhenForwarded: nil, action: .url("https://example.com"), style: nil) }
@@ -51,7 +49,6 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testChannelSignatureRichMediaCallbackCursorProtectedRichLinkAndReceiptButtons() throws {
-        installChatDrawnRowsHooksIfNeeded()
         try cardContext { context, peer, interaction in
             func makeEntry(_ msg: Message, _ render: ChatItemRenderType) -> ChatHistoryEntry {
                 .MessageEntry(msg, msg.index, false, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
@@ -165,7 +162,6 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testMusicAndRoundVideosShowTheirInlineKeyboard() throws {
-        installChatDrawnRowsHooksIfNeeded()
         try cardContext { context, peer, interaction in
             context.reactions.installAvailable(AvailableReactions(hash: 0, reactions: []))
             let music = localTestFile(1, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "A long enough track title", performer: "Band", waveform: nil), .FileName(fileName: "track.mp3")])

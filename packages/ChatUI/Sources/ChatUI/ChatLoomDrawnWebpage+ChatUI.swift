@@ -1,5 +1,4 @@
 import ChatCore
-import ChatCompactRows
 import LoomCore
 import LoomUI
 import Postbox

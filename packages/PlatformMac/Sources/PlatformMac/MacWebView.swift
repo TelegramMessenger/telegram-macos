@@ -8,8 +8,46 @@ final class MacWebViews: PlatformWebViews {
 
     func canLoad(scheme: String) -> Bool { WKWebView.handlesURLScheme(scheme) }
 
+    func removeData(from store: PlatformWebStore, completion: @escaping (Bool) -> Void) {
+        func clear(_ store: WKWebsiteDataStore, then: @escaping () -> Void) {
+            store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast, completionHandler: then)
+        }
+        switch store {
+        case .ephemeral: completion(true)
+        case .shared: clear(.default()) { completion(true) }
+        case let .profile(id):
+            guard #available(macOS 14.0, *) else { return completion(false) }
+            _ = WKWebsiteDataStore.nonPersistent()
+            func remove(retries: Int) {
+                WKWebsiteDataStore.remove(forIdentifier: id) { error in
+                    guard error != nil else { return completion(true) }
+                    WKWebsiteDataStore.fetchAllDataStoreIdentifiers { ids in
+                        guard ids.contains(id) else { return completion(true) }
+                        guard retries > 0 else { return completion(false) }
+                        clear(WKWebsiteDataStore(forIdentifier: id)) {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { remove(retries: retries - 1) }
+                        }
+                    }
+                }
+            }
+            remove(retries: 5)
+        }
+    }
+
     func clearCache() {
         WKWebsiteDataStore.default().removeData(ofTypes: [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache], modifiedSince: Date(timeIntervalSince1970: 0), completionHandler: {})
+    }
+}
+
+public extension PlatformWebViews {
+    func eraseWebsiteData() {
+        guard let views = self as? MacWebViews else { return }
+        views.removeData(from: .shared) { _ in }
+        if #available(macOS 14.0, *) {
+            WKWebsiteDataStore.fetchAllDataStoreIdentifiers { ids in
+                for id in ids { views.removeData(from: .profile(id)) { _ in } }
+            }
+        }
     }
 }
 

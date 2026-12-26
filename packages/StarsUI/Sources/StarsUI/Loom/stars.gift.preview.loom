@@ -134,8 +134,6 @@ func filteredMessage(text, entities) {
         : ["text": scan.text, "entities": filter(map(entities ?? [], e => shiftedEntity(e, scan.removed, utf16(text))), e => e != nil)]
 }
 
-func isMediaId(fileId) = length(str(fileId)) <= 20 && regexMatches(str(fileId), "^[+-]?[0-9]+$") == true
-
 func giftCost(s) = s.preview ? 0 : s.giftStars
 func unitStars(s, upg) = giftCost(s) + (upg && canUpgrade(s) ? s.upgradeStars : 0)
 
@@ -319,7 +317,7 @@ Screen {
                     .padding(top: 9, trailing: 14)
                     .accessibility(l10n("VoiceOver.Common.Emoji"))
                     .id("emojiButton")
-                    .onTap { emit("pickEmoji") }
+                    .onTap { ui.insertEmoji("message", "emojiButton") }
             }.fillWidth()
         }
     }
@@ -418,10 +416,6 @@ on openAuthor() {
     navigate.giftAuthor("author")
 }
 
-on pickEmoji() {
-    ui.insertEmoji("message", "emojiButton", "emojiPicked")
-}
-
 on link(url) {
     if url == "previewUpgrade" {
         if !previewing {
@@ -456,19 +450,6 @@ on input(id, raw, list) {
         let filtered = filteredMessage(raw, list)
         messageText = filtered.text
         messageEntities = filtered.entities
-    }
-}
-
-on emojiPicked(emoji, fileId) {
-    let text = str(emoji)
-    let offset = utf16(messageText)
-    let length = utf16(text)
-    let limit = messageLimit(live)
-    if length > 0 && (limit <= 0 || offset + length <= limit) {
-        let entities = slice(messageEntities, 0) ?? []
-        let custom = ["type": "customEmoji", "offset": offset, "length": length, "text": text, "fileId": fileId]
-        messageEntities = isMediaId(fileId) ? entities + [custom] : entities
-        messageText = messageText + text
     }
 }
 

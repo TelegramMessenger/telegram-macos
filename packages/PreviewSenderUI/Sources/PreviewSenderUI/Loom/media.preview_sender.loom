@@ -470,7 +470,10 @@ on discardConfirmed() {
 on albumMove(from, to) { app.moveAttachment(from, to) }
 on edit(key) { app.editAttachment(key) }
 on paint(key) { app.paintAttachment(key) }
-on delete(key) { app.deleteAttachment(key) }
+on delete(key) {
+    if session.totalCount == 1 && session.captionDirty { emit("close") }
+    else { app.deleteAttachment(key) }
+}
 
 func attachmentHeight(facts, width, natural) = facts.sticker ? width :
     facts.maxHeight > 0 && natural > facts.maxHeight ? facts.maxHeight - 12 : natural

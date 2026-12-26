@@ -1,0 +1,76 @@
+import Foundation
+import LoomCore; import PlatformServices
+import LoomUI
+import InputView
+import ChatModeTypes
+
+enum ChatLoomDrawnNewsBody {
+    struct Prepared {
+        let text: LoomHostTextLayout
+        let links: [String: ChatLoomTextBubble.Link]
+    }
+
+    static let linkPrefix = "news"
+
+    static func prepare(_ layout: ChatDrawnSelectableText) -> Prepared? {
+        guard let families = ChatLoomTextBubble.textFamilies(layout) else { return nil }
+        var links: [String: ChatLoomTextBubble.Link] = [:]
+        let body = ChatLoomTextBubble.Text(layout, drawingSize: layout.layoutSize, origin: .zero)
+        guard let text = ChatLoomTextBubble.hostLayout(for: body, id: linkPrefix, palette: 0, families: families,
+                                                       links: &links) else { return nil }
+        return Prepared(text: text.withFixedColors(), links: links)
+    }
+
+    static func host(_ spans: ChatTextSpans, width: CGFloat, interactions: TextViewInteractions, strokeLinks: Bool) -> (host: LoomHostTextLayout, spans: ChatTextSpans)? {
+        guard let layout = spans.layout(width: width) else { return nil }
+        let strokes = strokeLinks && !spans.links.isEmpty
+        return (spans.decorated(layout.host, strokesLink: strokes ? { interactions.isDomainLink($0, $1) } : nil), spans)
+    }
+
+    static func prepare(_ host: LoomHostTextLayout, value: ChatTextValue, interactions: TextViewInteractions, mayItems: Bool) -> Prepared? {
+        let selectable = ChatHostSelectableText(host: host, value: value, interactions: interactions, mayItems: mayItems, alwaysStaticItems: true)
+        let table = ChatLoomTextBubble.links(selectable, prefix: linkPrefix)
+        guard let text = selectable.hostLayout(paletteIdentity: 0, links: table.ranges) else { return nil }
+        return Prepared(text: text.withFixedColors(), links: table.values)
+    }
+
+    static func lineBottoms(_ host: LoomHostTextLayout, textOnly: Bool) -> [CGFloat] {
+        var result: [CGFloat] = []
+        for (line, origin) in zip(host.lines, host.origins) {
+            if textOnly, !hasText(line.stringRange, in: host.string) { continue }
+            let bottom = ceil(origin.y + line.descent)
+            if bottom <= host.size.height + 1 {
+                result.append(bottom)
+            }
+        }
+        return result
+    }
+
+    static func textLineEnd(_ host: LoomHostTextLayout, index: Int) -> CGPoint? {
+        let lines = zip(host.lines, host.origins).filter { hasText($0.0.stringRange, in: host.string) }
+        guard lines.indices.contains(index) else { return nil }
+        let (line, origin) = lines[index]
+        let width = line.width - line.trailingWhitespace
+        return CGPoint(x: origin.x + max(0, width), y: origin.y)
+    }
+
+    private static func hasText(_ range: NSRange, in string: NSString) -> Bool {
+        guard range.location >= 0, range.length >= 0, range.location + range.length <= string.length else { return false }
+        return !string.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    struct LinkTarget {
+        let value: Any
+        let interactions: TextViewInteractions
+    }
+
+    static func targets(_ links: [String: ChatLoomTextBubble.Link]) -> [String: LinkTarget] {
+        links.mapValues { LinkTarget(value: $0.value, interactions: $0.layout.interactions) }
+    }
+
+    static func open(_ target: String, in links: [String: LinkTarget]) -> Bool {
+        guard let link = links[target] else { return false }
+        link.interactions.processURL(link.value)
+        return true
+    }
+}

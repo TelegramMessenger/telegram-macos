@@ -10,7 +10,6 @@ import LoomCore
 import LoomUI
 import TelegramTheme
 import XCTest
-@testable import ChatCompactRows
 @testable import ChatUI
 
 extension ChatLoomDrawnHostTextTests {

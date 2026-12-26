@@ -22,6 +22,7 @@ final class VideoCaptionTiming {
     private var words: [CaptionWord] = []
     private var phrases: [CaptionsPhrase] = []
     private var width: CGFloat = 0
+    private var time = 0.0
     private var fontSize: CGFloat = 0
     private var generation = 0
     private var active: Int?
@@ -44,6 +45,7 @@ final class VideoCaptionTiming {
     }
 
     func render(at time: Double, width: CGFloat) {
+        self.time = time
         guard width > 32, !words.isEmpty else { return }
         if self.width != width {
             self.width = width
@@ -58,6 +60,7 @@ final class VideoCaptionTiming {
                     self.phrases = lines
                     self.active = nil
                     if lines.isEmpty { self.lastCue = nil }
+                    self.render(at: self.time, width: width)
                 }
             }
             return

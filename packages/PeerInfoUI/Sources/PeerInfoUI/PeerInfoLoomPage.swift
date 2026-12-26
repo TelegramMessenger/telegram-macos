@@ -8,6 +8,7 @@ import InputDataUI
 import TelegramContext
 import Postbox
 import LoomTelegram
+import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramTheme
 import TelegramUtils
@@ -128,7 +129,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         }
     }
 
-    var sidebarMembers: (key: String, bind: (any LoomPeerAvatarSource) -> Void, present: (Value, LoomScreenController?) -> Void)?
+    var sidebarMembers: (host: any LoomAppDataHost, bind: (any LoomPeerAvatarSource) -> Void, present: (Value, LoomScreenController?) -> Void)?
     private var directoryImages: PeerMediaTabsImages?
     func attach(environment: LoomUIEnvironment, account: AnyObject) {
         guard screen == nil else { return }
@@ -162,7 +163,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
             if let layer = self.headerBinding?.hostedLayer(element) { return layer }
             return self.giftOrbitPlanes.layer(element)
         }
-        guard let screen = LoomScreens.make(Self.source, environment: cardsEnvironment(environment), account: account, state: ["memberKey": .string(sidebarMembers?.key ?? ""),
+        guard let screen = LoomScreens.make(Self.source, environment: cardsEnvironment(environment), account: account, state: ["memberKey": .string(sidebarMembers == nil ? "" : "members"),
                                                    "inlineHeaderIdentity": inlineHeaderIdentityRow,
                                                    "pinnedHeaderVisible": .bool(pinnedHeaderIdentityVisible),
                                                    "giftOrbit": giftOrbitShown, "avatarLight": avatarLight, "cardRadius": cardRadius, "profileBackdrop": headerCover, "navigationBackdrop": headerNavigationCover,
@@ -171,6 +172,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
             NSLog("PeerInfoLoomPage: failed to make peer.info.page")
             return
         }
+        if let host = sidebarMembers?.host { _ = screen.hostObject("memberList") { host as AnyObject } }
         screen.onPublish = { [weak self] in self?.publish($0) }
         cardImages.agentIcons.screen = screen
         screen.isEmbeddedPage = true

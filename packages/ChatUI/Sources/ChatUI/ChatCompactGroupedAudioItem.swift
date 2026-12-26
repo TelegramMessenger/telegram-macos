@@ -13,7 +13,7 @@ import LoomCore; import FoundationUtils; import Colors
 import InputView
 import ChatModeTypes
 
-final class ChatCompactGroupedAudioItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, ChatReactionsRow {
+final class ChatCompactGroupedAudioItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, ChatReactionsRow, ChatDrawnAudioRow, ChatDrawnMediaGroup {
     let date: ChatHostSelectableText
     let parent: Message
     let messages: [Message]

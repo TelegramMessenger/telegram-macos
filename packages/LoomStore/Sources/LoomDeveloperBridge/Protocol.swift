@@ -15,7 +15,7 @@ public struct DeveloperBridgeError: LocalizedError {
 
 public enum DeveloperMethod: String, CaseIterable {
     case hello, pair, list_projects, create_project, open_folder, list_files, read_file, write_file, delete_file
-    case run, stop, diagnostics, logs, screenshot, tree, docs
+    case run, stop, check, diagnostics, logs, screenshot, tree, docs
     case list_screens, current_screen, read_screen, edit_screen, write_screen, revert_screen
     case read_components, write_components, history, undo, redo, goto
     case list_apps, create_app, read_app, write_app, run_app, stop_app, inspect_app
@@ -81,7 +81,7 @@ public enum DeveloperMethod: String, CaseIterable {
                   case "seconds": return Int(value).map { (1...60).contains($0) } == true
                   case "direction": return ["forward", "back"].contains(value)
                   case "mode": return ["live", "mock"].contains(value)
-                  case "discard", "anonymize", "dry_run": return value == "true" || value == "false"
+                  case "discard", "anonymize", "dry_run", "fix": return value == "true" || value == "false"
                   case "step", "offset", "to", "points", "color", "steps", "version": return (1...7).contains(value.utf8.count) && value.utf8.allSatisfy { (48...57).contains($0) }
                   case "tokens": return Int(value).map { (256...64000).contains($0) } == true
                   case "width": return Int(value).map { (1...4096).contains($0) } == true
@@ -89,6 +89,7 @@ public enum DeveloperMethod: String, CaseIterable {
                   default: return !value.isEmpty && value.utf8.count <= 4096 && !value.utf8.contains(0)
                   }
               }), self != .tree || (params["project"] == nil) != (params["screen"] == nil),
+              self != .check || ["project", "screen", "app", "skin"].filter({ params[$0] != nil }).count == 1,
               self != .write_file || (params["text"] == nil) != (params["base64"] == nil),
               self != .skin_set_tokens || params["style"] != nil || params["theme"] != nil,
               self != .skin_create || params["brief"] != nil || params["template"] != nil,

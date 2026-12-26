@@ -69,8 +69,8 @@ public typealias UniqueGiftGlyphCache = UniqueGiftGlyphStore<UniqueGiftGlyph>
 public typealias UniqueGiftBackgroundKey = UniqueGiftBackgroundRequest<LoomColorSpace>
 public typealias UniqueGiftBackgroundCache = UniqueGiftImageCache<UniqueGiftBackgroundKey, LoomPixelImage>
 
-extension UniqueGiftImageCache where Key == UniqueGiftBackgroundKey, Image == LoomPixelImage {
-    public static let shared = UniqueGiftBackgroundCache(costLimit: 16 * 1024 * 1024, idleTimeout: 5.0 * 60.0, unusedIdleTimeout: 60.0, sweepInterval: 30.0, queue: DispatchQueue(label: "org.telegram.uniqueGiftBackgroundCache.sweep", qos: .utility))
+extension MemoryCache where Key == UniqueGiftBackgroundKey, Value == LoomPixelImage {
+    public static let shared = UniqueGiftBackgroundCache(costLimit: 16 * 1024 * 1024, idleTimeout: 5.0 * 60.0, unusedIdleTimeout: 60.0, isHeld: isHeldElsewhere, sweepInterval: 30.0, queue: DispatchQueue(label: "org.telegram.uniqueGiftBackgroundCache.sweep", qos: .utility))
 
     func image(for key: UniqueGiftBackgroundKey, glyph: UniqueGiftGlyph?) -> LoomPixelImage? {
         background(for: key, byteCost: { $0.bytesPerRow * $0.height }) { key.render(glyph: glyph) }

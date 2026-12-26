@@ -60,14 +60,21 @@ final class SpotlightContext {
 }
 
 public final class SpotlightAccounts {
-    private let index: PlatformSearchIndex
+    private let index: PlatformSearchIndex, isLocked: () -> Bool
     private var contexts: [AccountRecordId: SpotlightContext] = [:]
+    private var accounts: [Account] = [], thumbnail: () -> PlatformImage? = { nil }
 
-    public init(index: PlatformSearchIndex = Platform.current.searchIndex) {
-        self.index = index
+    public init(index: PlatformSearchIndex = Platform.current.searchIndex, isLocked: @escaping () -> Bool = { false }) {
+        (self.index, self.isLocked) = (index, isLocked)
     }
 
-    public func show(_ accounts: [Account], thumbnail: @autoclosure () -> PlatformImage?) {
+    public func show(_ accounts: [Account], thumbnail: @autoclosure @escaping () -> PlatformImage?) {
+        (self.accounts, self.thumbnail) = (accounts, thumbnail)
+        update()
+    }
+
+    public func update() {
+        let accounts = isLocked() ? [] : accounts
         contexts = contexts.filter { _, context in accounts.contains { $0 === context.engine.account } }
         for account in accounts where contexts[account.id] == nil {
             contexts[account.id] = SpotlightContext(engine: TelegramEngine(account: account), thumbnail: thumbnail(), index: index)

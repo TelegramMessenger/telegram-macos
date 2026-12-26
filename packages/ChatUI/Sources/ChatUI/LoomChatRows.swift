@@ -24,9 +24,7 @@ public final class LoomChatRows {
                 guard let view = self?.view else { return .zero }
                 return CGRect(origin: CGPoint(x: 0, y: view.firstScroll()?.scrollOffset.y ?? 0), size: view.bounds.size)
             }
-            let selection = ChatSelectText(source: self), window = interaction.interactionContext.window
-            selection.initializeHandlers(for: window, chatInteraction: interaction)
-            return { selection.removeHandlers(for: window) }
+            return selectText(in: interaction.interactionContext.window)
         }, update: { [self] entries in
             if referencePresentation !== theme { referencePresentation = theme; drawnCache.removeAll() }
             update(entries)
@@ -140,6 +138,12 @@ public final class LoomChatRows {
         view = active ? screen?.loomView : nil
     }
 
+    public func selectText(in window: HandlerWindow) -> () -> Void {
+        let selection = ChatSelectText(source: self)
+        selection.initializeHandlers(for: window, chatInteraction: interaction)
+        return { selection.removeHandlers(for: window) }
+    }
+
     private final class ScrollListenerToken {}
 
     private func attachScrollObserver() {
@@ -152,17 +156,17 @@ public final class LoomChatRows {
 }
 
 extension LoomChatRows: ChatSelectTextSource {
-    public var selectionCoordinates: ChatSelectionCoordinates? {
+    var selectionCoordinates: ChatSelectionCoordinates? {
         view.map { ChatSelectionCoordinates(container: $0) }
     }
 
-    public var selectionRowCount: Int { drawnItems.count }
+    var selectionRowCount: Int { drawnItems.count }
 
-    public func selectionPrepare(for event: PlatformInputEvent) {
+    func selectionPrepare(for event: PlatformInputEvent) {
         drawnList?.prepareInteraction(for: event)
     }
 
-    public func selectionRow(at documentPoint: NSPoint) -> Int {
+    func selectionRow(at documentPoint: NSPoint) -> Int {
         guard let document = view, let drawnList else { return -1 }
         guard let root = drawnList.loomView, let hit = drawnList.realizedRow(at: root.convert(documentPoint, from: document)),
               let item = drawnList.item(for: hit.key) else { return -1 }
@@ -172,58 +176,56 @@ extension LoomChatRows: ChatSelectTextSource {
         return drawnItems.firstIndex(where: { $0 === item }) ?? -1
     }
 
-    public func selectionStableId(at row: Int) -> AnyHashable {
+    func selectionStableId(at row: Int) -> AnyHashable {
         drawnItems.indices.contains(row) ? drawnItems[row].stableId : AnyHashable(row)
     }
 
-    public func selectionCanMultiselect(at row: Int, location: NSPoint) -> Bool {
+    func selectionCanMultiselect(at row: Int, location: NSPoint) -> Bool {
         guard let drawnList, drawnItems.indices.contains(row) else { return false }
         return drawnList.drawnCanMultiselect(drawnItems[row], location: location) == true
     }
 
-    public func selectionContains(windowPoint: NSPoint) -> Bool {
+    func selectionContains(windowPoint: NSPoint) -> Bool {
         guard let view else { return false }
         return NSPointInRect(view.convert(windowPoint, from: nil), view.bounds)
     }
 
-    public func selectionOwns(_ hitView: PlatformHost?) -> Bool {
+    func selectionOwns(_ hitView: PlatformHost?) -> Bool {
         guard let view else { return false }
         return hitView?.isWithin(view) == true
     }
 
-    public func selectionMouseInside() -> Bool {
+    func selectionMouseInside() -> Bool {
         guard let window = view?.hostWindow else { return false }
         return selectionContains(windowPoint: window.pointerLocation)
     }
 
-    public func selectionAutoscroll(with event: PlatformInputEvent) {
+    func selectionAutoscroll(with event: PlatformInputEvent) {
         guard let view, let scroll = view.firstScroll() else { return }
         view.autoscroll(scroll, with: event)
     }
 
-    public func selectionAddScrollListener(_ listener: @escaping () -> Void) -> AnyObject {
+    func selectionAddScrollListener(_ listener: @escaping () -> Void) -> AnyObject {
         let token = ScrollListenerToken()
         scrollListeners.append((token, listener))
         attachScrollObserver()
         return token
     }
 
-    public func selectionRemoveScrollListener(_ token: AnyObject) {
+    func selectionRemoveScrollListener(_ token: AnyObject) {
         scrollListeners.removeAll { $0.token === token }
         if scrollListeners.isEmpty, let id = scrollObserver {
             view?.removeScrollObserver(id)
             scrollObserver = nil
         }
     }
-}
 
-extension LoomChatRows: ChatSelectTextDrawnSource {
     func selectionMessageIds(at row: Int) -> [MessageId] {
         guard drawnItems.indices.contains(row) else { return [] }
         return (drawnItems[row] as? ChatHistoryMessageRow)?.messages.map(\.id) ?? []
     }
 
-    func selectionChatRow(at row: Int) -> ChatSelectTextRow? {
+    func selectionChatRow(at row: Int) -> ChatLoomDrawnSelectRow? {
         guard let drawnList, drawnItems.indices.contains(row) else { return nil }
         let item = drawnItems[row]
         guard drawnList.interaction.native != nil, let root = drawnList.loomView, let target = drawnList.drawnTarget(for: item) else { return nil }

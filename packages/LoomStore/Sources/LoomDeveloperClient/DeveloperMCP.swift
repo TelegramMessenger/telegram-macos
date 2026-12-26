@@ -11,7 +11,7 @@ public final class DeveloperMCP {
     private static let descriptions: [String: String] = resource("Tools")
     private static let fields: [String: [String: Any]] = resource("Fields")
 
-    static let instructions = "To edit the open skin in Loom Developer, use the project id from loom_skin_list. For a new design or a restyle of the whole app (bubble shapes, accents, a platform look) make a skin: loom_skin_create (template desktop-base or empty), loom_skin_contracts to find the component, loom_skin_set_tokens and loom_skin_override, loom_skin_validate, loom_skin_preview to apply it live (later edits re-render at once), loom_skin_screenshot, then loom_skin_reset to return to the user's choice. See loom_docs skins and loom_examples skins. Telegram for macOS draws its interface from Loom documents. To change how Telegram itself looks or works (hide or reorder tabs, restyle a settings page, tighten spacing), call loom_current_screen or loom_list_screens, read the screen with loom_read_screen, then change it with loom_edit_screen and pass the user's words as request. A change installs at once; loom_undo, loom_redo, loom_goto, loom_history and loom_revert_screen step through its versions. For spacing across the whole app, redefine a shared constant with loom_write_components. loom_docs explains the language and searches the design guide, components and APIs; loom_component, loom_api and loom_examples answer which component or function fits and show real screens that use it; loom_design_review checks a screen against the design rules after a change. The loom_*_project and file tools build separate add-ons. The loom_*_app tools build Loom apps: one Loom document that runs as its own app next to Telegram and reloads live on every loom_write_app."
+    static let instructions = "To edit the open skin in Loom Developer, use the project id from loom_skin_list. For a new design or a restyle of the whole app (bubble shapes, accents, a platform look) make a skin: loom_skin_create (template desktop-base or empty), loom_skin_contracts to find the component, loom_skin_set_tokens and loom_skin_override, loom_skin_validate, loom_skin_preview to apply it live (later edits re-render at once), loom_skin_screenshot, then loom_skin_reset to return to the user's choice. See loom_docs skins and loom_examples skins. Telegram for macOS draws its interface from Loom documents. To change how Telegram itself looks or works (hide or reorder tabs, restyle a settings page, tighten spacing), call loom_current_screen or loom_list_screens, read the screen with loom_read_screen, then change it with loom_edit_screen and pass the user's words as request. A change installs at once; loom_undo, loom_redo, loom_goto, loom_history and loom_revert_screen step through its versions. For spacing across the whole app, redefine a shared constant with loom_write_components. Every edit answers with the findings of the changed file, things the user would notice such as a slow list or a view that flashes; loom_check looks at a whole project, add-on, app, screen or skin before you show, install or publish it, and its fix: true writes the certain repairs. loom_docs explains the language and searches the design guide, components and APIs; loom_component, loom_api and loom_examples answer which component or function fits and show real screens that use it; loom_design_review checks a screen against the design rules after a change. The loom_*_project and file tools build separate add-ons. The loom_*_app tools build Loom apps: one Loom document that runs as its own app next to Telegram and reloads live on every loom_write_app."
 
     private let client: DeveloperClient
     private var initialized = false
@@ -71,22 +71,15 @@ public final class DeveloperMCP {
                 fields[key] = field
             }
             do {
-                let value = try client.call(op, params: fields, autoPair: true)
-                if op == .screenshot, let image = value as? [String: String], let bytes = image["base64"] {
-                    result = ["content": [["type": "image", "data": bytes, "mimeType": "image/png"]]]
-                } else if op == .previews || op == .design_review || op == .skin_screenshot, var review = value as? [String: Any] {
-                    let images = review.removeValue(forKey: "images") as? [[String: Any]] ?? []
-                    let data = try JSONSerialization.data(withJSONObject: review, options: [.sortedKeys])
-                    var content: [[String: Any]] = [["type": "text", "text": String(decoding: data, as: UTF8.self)]]
-                    for image in images {
-                        guard let bytes = image["base64"] as? String else { continue }
-                        content.append(["type": "image", "data": bytes, "mimeType": "image/png"])
-                    }
-                    result = ["content": content]
-                } else {
-                    let data = try JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .sortedKeys])
-                    result = ["content": [["type": "text", "text": String(decoding: data, as: UTF8.self)]]]
+                var value = try client.call(op, params: fields, autoPair: true), images: [[String: Any]] = []
+                if op == .previews || op == .design_review || op == .skin_screenshot, var review = value as? [String: Any] {
+                    images = review.removeValue(forKey: "images") as? [[String: Any]] ?? []
+                    value = review
                 }
+                let shot = op == .screenshot ? value as? [String: String] : nil
+                let text = try JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .sortedKeys])
+                result = ["content": (shot?["base64"] == nil ? [["type": "text", "text": String(decoding: text, as: UTF8.self)]] : [])
+                    + (shot.map { [$0] } ?? images).compactMap { $0["base64"] as? String }.map { ["type": "image", "data": $0, "mimeType": "image/png"] }]
             } catch {
                 result = ["isError": true, "content": [["type": "text", "text": error.localizedDescription]]]
             }
@@ -97,30 +90,18 @@ public final class DeveloperMCP {
 
     private static func isJSONBool(_ value: Any) -> Bool {
         #if canImport(Darwin)
-        if let number = value as? NSNumber {
-            return CFGetTypeID(number) == CFBooleanGetTypeID()
-        }
+        if let number = value as? NSNumber { return CFGetTypeID(number) == CFBooleanGetTypeID() }
         #endif
-        if type(of: value) == Bool.self { return true }
-        if let number = value as? NSNumber {
-            let code = String(cString: number.objCType)
-            return code == "B" || code == "c"
-        }
-        return false
+        return type(of: value) == Bool.self || (value as? NSNumber).map { ["B", "c"].contains(String(cString: $0.objCType)) } ?? false
     }
 
     private static func jsonNumber(_ value: Any) -> NSNumber? {
         guard !isJSONBool(value) else { return nil }
-        if let number = value as? NSNumber { return number }
-        if let integer = value as? Int { return NSNumber(value: integer) }
-        if let double = value as? Double { return NSNumber(value: double) }
-        return nil
+        return value as? NSNumber ?? (value as? Int).map { NSNumber(value: $0) } ?? (value as? Double).map { NSNumber(value: $0) }
     }
 
     private static func jsonBool(_ value: Any) -> Bool? {
-        guard isJSONBool(value) else { return nil }
-        if let flag = value as? Bool { return flag }
-        return (value as? NSNumber)?.boolValue
+        isJSONBool(value) ? value as? Bool ?? (value as? NSNumber)?.boolValue : nil
     }
 
     static func wireValue(_ key: String, _ value: Any) -> String? {
@@ -136,7 +117,7 @@ public final class DeveloperMCP {
         case "budget", "seconds", "step", "offset", "to", "points", "color", "steps", "version", "limit", "tokens", "width":
             guard let number = jsonNumber(value), number.doubleValue == number.doubleValue.rounded(), number.doubleValue >= 0, number.doubleValue <= 1_000_000 else { return nil }
             return String(number.intValue)
-        case "anonymize", "discard", "dry_run":
+        case "anonymize", "discard", "dry_run", "fix":
             guard let flag = jsonBool(value) else { return nil }
             return flag ? "true" : "false"
         case "variants": guard let items = value as? [[String: Any]], (1...12).contains(items.count) else { return nil }

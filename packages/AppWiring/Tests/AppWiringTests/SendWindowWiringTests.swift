@@ -26,6 +26,16 @@ final class SendWindowWiringTests: WiringTestCase {
         XCTAssertNotNil(AppActions.perform(.previewSenderMakeEmojies, context, theme) ?? nil)
     }
 
+    func testTheEffectHintFitsWithoutRecentEffects() throws {
+        let context = try start()
+        func size(_ title: String) throws -> CGSize {
+            try XCTUnwrap(PreviewSenderChatHooks.shared.makeMessageEffectsPanel(context, context.peerId, [], nil, theme, title, {}, { _, _ in })).frame.size
+        }
+        let short = try size("Add"), full = try size("Add an animation effect")
+        XCTAssertGreaterThan(full.width, short.width)
+        XCTAssertEqual(full.height, short.height)
+    }
+
     func testTheSendWindowTakesTheTextOfTheChatAndGivesItBack() throws {
         let context = try start(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
         _ = chat.appendText("caption")

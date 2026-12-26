@@ -59,7 +59,12 @@ public class SVideoView: LoomHostView {
     public private(set) var mediaPlayer: UniversalVideoContentView
     private var overlayPreview: LoomPresentationHost?
     private var frameStepOverlay: LoomPresentationHost?
-    weak var messageCaption: GalleryCaptionPanel?
+    weak var messageCaption: GalleryCaptionPanel? {
+        didSet {
+            messageCaption?.view.onFrameSizeChange = { [weak self] _, _ in self?.refreshCaptions() }
+            refreshCaptions()
+        }
+    }
     private let videoPlayback: GalleryVideoPlayback?
     private var overlayController: LoomScreenHost?
     private var controlsMouseTracking = false
@@ -201,6 +206,7 @@ public class SVideoView: LoomHostView {
 
     func set(adMessage: Message?, arguments: SVideoAdsArguments?) { videoPlayback?.setAd(message: adMessage, arguments: arguments) }
     func setCaptionSource(_ file: FileMediaReference?) { videoPlayback?.setCaptionSource(file) }
+    func refreshCaptions() { videoPlayback?.refreshCaptions() }
     public func refreshOptions() { videoPlayback?.refreshOptions() }
 
     private func makeMediaOverlay(background: PlatformColor? = nil) -> LoomPresentationHost {

@@ -1,0 +1,400 @@
+0, exported out/Backup (1) polls 106, space 1 progress 74 bd5ef81f7e08c630 left 0, files 103 9a75cffbf47f4ddd
+1, open 2 missing, space 0 progress 0 cbf29ce484222325 left 17, files 0 cbf29ce484222325
+2, exported out/Telegram Export polls 5, space 4 progress 3 7f22903e70267865 left 0, files 3 13dcca92f246fc1a
+3, size changed source/a/b/c/4 ?.html, space 1 progress 1 a8c7f832281a39c5 left 6, files 0 cbf29ce484222325
+4, exported out/Чат polls 54, space 37 progress 29 63cc6c8900c09fe6 left 0, files 36 27f94292dc015dc
+5, exported out/Чат polls 24, space 2 progress 22 17db4cd7dc259d9f left 1, files 22 1ef6746039e3a046
+6, exported out/Чат polls 80, space 11 progress 42 d63ccf688efa51b2 left 0, files 62 d0d21bdbc442b4eb
+7, exported out/Чат polls 711, space 1 progress 134 e071a75f77a6f5f7 left 0, files 669 93ab766e583e16db
+8, exported out/Telegram Export 2026-11-14 03.50 polls 28, space 1 progress 23 5b15b2f57c33cc63 left 0, files 24 5ae3f57f6865a122
+9, exported out/Backup (1) polls 86, space 1 progress 15 efa70f53b0c426e3 left 0, files 44 3678cd3870def705
+10, exported out/Backup (1) polls 56, space 29 progress 36 71652da0780e406c left 17, files 38 ca84df89f053e99f
+11, exported out/Telegram Export 2026-11-14 03.50 polls 37, space 20 progress 16 8f55eb808d61564b left 0, files 19 71ebf5e66e79f79e
+12, exported out/Telegram Export 3 polls 13, space 1 progress 7 2f1dc48c6724d4ed left 5, files 7 ad548377394a8ff5
+13, cancelled, files 0 cbf29ce484222325
+14, exported out/Backup (1) polls 5, space 2 progress 3 7f22903e70267865 left 1, files 3 e87e20a77b05ae39
+15, exported out/Чат polls 10, space 2 progress 6 9028953005cbc0cf left 0, files 6 64e45413f94fed2c
+16, exported out/Telegram Export 2026-11-14 03.50 polls 39, space 1 progress 15 bca84fffa079b5a0 left 0, files 20 803efeb2701d1b68
+17, size changed source/a/b/c/a'b&c0, space 1 progress 1 a8c7f832281a39c5 left 1, files 0 cbf29ce484222325
+18, exported out/Telegram Export polls 7, space 1 progress 4 fd30eab84dae3ffd left 2, files 4 e4214219fe65379e
+19, invalidPassword, space 0 progress 0 cbf29ce484222325 left 5, files 0 cbf29ce484222325
+20, exported out/Telegram Export 2026-11-14 03.50 polls 13, space 8 progress 7 7c2922b423d03e0e left 0, files 7 601811d97fbce803
+21, exported out/Чат polls 39, space 21 progress 15 fdcc270f218cc336 left 18, files 20 b12780ae7885d3d
+22, size changed source/чат 1/media/8 données.jpg, space 1 progress 39 9e1af6c0f2ae8374 left 17, files 0 cbf29ce484222325
+23, exported out/Telegram Export polls 72, space 2 progress 42 474b83a6be0fb32f left 0, files 69 d7978621bda16011
+24, exported out/Backup (1) polls 3, space 2 progress 2 85c9d0b95f02e858 left 0, files 2 6010f0abb8d6883b
+25, cancelled, files 0 cbf29ce484222325
+26, exported out/Telegram Export polls 10, space 1 progress 4 2cc6c71beaa542f5 left 0, files 6 91d1bf7fd3e76a81
+27, exported out/Чат polls 56, space 1 progress 29 36267dd38083162c left 0, files 38 f613e136c2a1f582
+28, exported out/Telegram Export polls 83, space 9 progress 28 40a3885709c9214a left 5, files 77 bee2d076975f3aaf
+29, exported out/Backup (1) polls 5, space 4 progress 3 7f22903e70267865 left 0, files 3 e095a837796cb893
+30, exported out/Telegram Export polls 39, space 21 progress 6 e792f122f4fd34fb left 18, files 20 c2d27e745b80b91d
+31, exported out/Telegram Export 2026-11-14 03.50 3 polls 24, space 1 progress 22 17db4cd7dc259d9f left 0, files 22 e50a0c8130635c39
+32, open 2 missing, space 0 progress 0 cbf29ce484222325 left 1, files 0 cbf29ce484222325
+33, exported out/Telegram Export polls 13, space 8 progress 6 da1f7ffa301c013e left 5, files 7 7d7842d93e136cbf
+34, exported out/Telegram Export polls 15, space 3 progress 5 f244b4a2ab6a1006 left 0, files 8 86991d85dc09e7a9
+35, exported out/Backup (1) polls 39, space 5 progress 22 17db4cd7dc259d9f left 0, files 37 1f5b1250a01133e8
+36, open 2 source/photos/0 😀 party.js, space 1 progress 1 a8c7f832281a39c5 left 1, files 0 cbf29ce484222325
+37, size changed source/9 a'b&c.HTML, space 9 progress 86 24dd0f783cd118ae left 9, files 0 cbf29ce484222325
+38, exported out/Telegram Export 2026-11-14 03.50 polls 33, space 2 progress 26 27b30dea8037cdd9 left 0, files 29 36aacb58f98d0c3
+39, exported out/Telegram Export polls 8, space 3 progress 5 4ff34d44231cb183 left 2, files 5 cec0415fc051a864
+40, exported out/Telegram Export polls 25, space 1 progress 14 9d46051557a1ba8 left 5, files 19 aac0cddd4d5ebf2d
+41, exported out/Telegram Export polls 15, space 10 progress 8 d6e63509f6c75686 left 0, files 9 f89b7099ae93d630
+42, exported out/Чат polls 33, space 1 progress 20 1430e81415af3bc7 left 6, files 26 2505ff9909af38e3
+43, exported out/Telegram Export polls 39, space 1 progress 16 f6aeae9f90dfbed left 0, files 20 89a16fe35ec34b3d
+44, size changed source/photos/messages2, space 1 progress 2 79df42cf395ec09 left 5, files 0 cbf29ce484222325
+45, exported out/Telegram Export 2026-11-14 03.50 polls 3, space 2 progress 2 85c9d0b95f02e858 left 0, files 2 c7c343d760583186
+46, exported out/Чат 3 polls 7, space 3 progress 4 31c3c3d84d9dec2 left 2, files 4 7902eb13388b91d3
+47, exported out/Telegram Export 2026-11-14 03.50 polls 5, space 4 progress 3 7f22903e70267865 left 1, files 3 936535cd4a908507
+48, insufficient 269514156 269514155, space 1 progress 0 cbf29ce484222325 left 5, files 0 cbf29ce484222325
+49, exported out/Telegram Export 3 polls 107, space 2 progress 46 d5cbd83f4a7618f3 left 0, files 101 c78d63202028d8e2
+50, exported out/Telegram Export 3 polls 28, space 22 progress 23 ed6408c14c578506 left 3, files 24 535c41f2ed9280a3
+51, exported out/Telegram Export polls 10, space 7 progress 3 3c38eded41fabdfb left 3, files 6 7d79a885e8e96cb0
+52, cancelled, files 0 cbf29ce484222325
+53, exported out/Чат polls 13, space 8 progress 6 f32f926e943e27ac left 5, files 7 ed3e0fa9f655052b
+54, exported out/Чат polls 78, space 77 progress 60 3bad85258c0c62f0 left 1, files 76 f06900194de97fe9
+55, exported out/Backup (1) 3 polls 3, space 2 progress 2 85c9d0b95f02e858 left 0, files 2 a72718b155c8b0f6
+56, exported out/Telegram Export polls 28, space 1 progress 23 4e75518c5ddf9dea left 2, files 25 369597c446094e91
+57, size changed source/messages0.jpg, space 1 progress 1 a8c7f832281a39c5 left 1, files 0 cbf29ce484222325
+58, exported out/Telegram Export polls 157, space 16 progress 79 e8d8014f27336c94 left 6, files 150 6e9793e3fbab9048
+59, exported out/Telegram Export polls 24, space 1 progress 22 17db4cd7dc259d9f left 1, files 22 da02e7dddce476c0
+60, insufficient 269680200 269680199, space 1 progress 0 cbf29ce484222325 left 5, files 0 cbf29ce484222325
+61, exported out/Telegram Export 2026-11-14 03.50 polls 3, space 2 progress 2 85c9d0b95f02e858 left 0, files 2 eeced4957005a4d7
+62, exported out/Telegram Export polls 36, space 2 progress 26 c74df4332ceea5a6 left 6, files 29 b6053f35d1c7841d
+63, exported out/Telegram Export polls 37, space 1 progress 15 5dba0a801f8d69c3 left 0, files 19 fe483bf7522551b7
+64, exported out/Чат polls 704, space 5 progress 128 673897cbeac044f0 left 40, files 663 a948a8c3a335e3b7
+65, exported out/Telegram Export polls 5, space 2 progress 3 7f22903e70267865 left 0, files 3 1241cf00f20e75c
+66, exported out/Backup (1) polls 5, space 1 progress 3 7f22903e70267865 left 1, files 3 ad0b57502884149
+67, exported out/Чат polls 13, space 2 progress 6 537198f15fb380f4 left 3, files 9 533743bdb2eb4c51
+68, exported out/Backup (1) polls 5, space 2 progress 3 7f22903e70267865 left 0, files 3 668965df1a63ac44
+69, exported out/Telegram Export polls 3, space 2 progress 2 85c9d0b95f02e858 left 0, files 2 10d47c44b0336651
+70, exported out/Telegram Export polls 11, space 2 progress 7 8c5234699a4aa9d8 left 2, files 8 6d352743f73382cb
+71, exported out/Чат polls 83, space 1 progress 29 8fbef7496665d3d5 left 40, files 42 61459af8eb471a8a
+72, exported out/Telegram Export 2026-11-14 03.50 polls 12, space 3 progress 5 509a662b5acce111 left 3, files 8 dbcfbfbc814dfee8
+73, size changed source/messages.html, space 79 progress 57 5c728b9ba13915f5 left 4, files 0 cbf29ce484222325
+74, exported out/Telegram Export polls 9, space 7 progress 5 25c6d45ca5a80541 left 0, files 6 2d266abae72ca6e
+75, exported out/Чат 3 polls 14, space 1 progress 6 ddcbda1e8b316223 left 0, files 10 f55d33273254034a
+76, exported out/Чат polls 37, space 20 progress 15 e451bc1dc2690909 left 0, files 19 38c5c2f5491fac7d
+77, exported out/Telegram Export polls 26, space 7 progress 22 79f94e6b932337cf left 2, files 23 701947c7189a476e
+78, exported out/Telegram Export 3 polls 14, space 5 progress 6 2bf5764695d16046 left 5, files 8 d918287f48af9609
+79, exported out/Telegram Export polls 15, space 9 progress 6 6bac24307d3b506 left 0, files 8 5f555cf15cad6adb
+80, exported out/Telegram Export polls 5, space 2 progress 3 7f22903e70267865 left 0, files 3 44b894970baaa50e
+81, exported out/Telegram Export 2026-11-14 03.50 polls 5, space 1 progress 3 7f22903e70267865 left 0, files 3 e6872c8c2257a83d
+82, open 2 missing, space 0 progress 0 cbf29ce484222325 left 2, files 0 cbf29ce484222325
+83, exported out/Telegram Export polls 83, space 3 progress 28 486e849e1440e398 left 0, files 42 c92b6f89de892d6d
+84, not a folder file, space 0 progress 0 cbf29ce484222325 left 42, files 0 cbf29ce484222325
+85, open 2 missing, space 0 progress 0 cbf29ce484222325 left 5, files 0 cbf29ce484222325
+86, exported out/Backup (1) polls 3, space 1 progress 2 85c9d0b95f02e858 left 0, files 2 ed988b1846b2f5e9
+87, exported out/Telegram Export 2026-11-14 03.50 polls 3, space 3 progress 2 85c9d0b95f02e858 left 0, files 2 397e4f3f3541ac07
+88, exported out/Telegram Export polls 25, space 24 progress 22 17db4cd7dc259d9f left 0, files 23 2bcf3d07f355551f
+89, exported out/Telegram Export 2026-11-14 03.50 polls 5, space 1 progress 3 7f22903e70267865 left 0, files 3 2e4e74cfa9f86b67
+90, exported out/Чат polls 102, space 38 progress 44 90b45b74ca2298ac left 0, files 61 efe91c9fd7e773c7
+91, low 268435455, space 4 progress 6 2c8fb618bc55d3ca left 35, files 0 cbf29ce484222325
+92, exported out/Telegram Export polls 15, space 4 progress 6 e32f9fa4cd9c7d95 left 6, files 8 4393ee3b6f678c9a
+93, exported out/Чат polls 7, space 2 progress 4 21a40c0dc53c2494 left 2, files 4 84e362ed40797ccc
+94, exported out/Telegram Export polls 9, space 2 progress 5 3a7cbfd4751e7fa6 left 3, files 5 6504d7817f6b6c4d
+95, exported out/Telegram Export 2026-11-14 03.50 polls 9, space 3 progress 5 2d748e60547c3d51 left 3, files 5 8fa450ca91d0f0fb
+96, exported out/Telegram Export polls 15, space 9 progress 8 21bf68aed4b85441 left 0, files 8 b916fefaebf22b35
+97, exported out/Telegram Export polls 140, space 2 progress 67 77e6a500c77c0900 left 0, files 133 7b948a283e0b024e
+98, size changed source/export_results.html, space 1 progress 1 a8c7f832281a39c5 left 1, files 0 cbf29ce484222325
+99, exported out/Telegram Export polls 83, space 19 progress 37 e66467adc4bef68 left 0, files 42 9e7149c0ca979d7d
+100, not a folder missing, space 0 progress 0 cbf29ce484222325 left 40, files 0 cbf29ce484222325
+101, exported out/Telegram Export polls 766, space 726 progress 165 a5b387f36606e2af left 40, files 725 6751330b956cecf
+102, exported out/Telegram Export 2026-11-14 03.50 polls 111, space 3 progress 38 b8be13e8b1a82156 left 0, files 70 6a098ca79e46a849
+103, exported out/Backup (1) polls 8, space 1 progress 5 6d8b17b4a49a44e1 left 0, files 5 7c3d1e1e9387cc
+104, exported out/Telegram Export polls 7, space 5 progress 4 8cffe176ff624959 left 2, files 4 dc1beab822f8882d
+105, exported out/Backup (1) polls 5, space 4 progress 3 7f22903e70267865 left 1, files 3 862f2f92d7e05b38
+106, insufficient 269639208 269639207, space 1 progress 0 cbf29ce484222325 left 17, files 0 cbf29ce484222325
+107, exported out/Telegram Export polls 7, space 1 progress 3 7f22903e70267865 left 0, files 4 6ea45aa09d4a8e50
+108, exported out/Telegram Export 2026-11-14 03.50 polls 5, space 2 progress 3 7f22903e70267865 left 0, files 3 1212b566921d9dd3
+109, exported out/Чат polls 8, space 4 progress 4 6571015c52dc414c left 2, files 5 9802c7d69ea8b7e5
+110, exported out/Backup (1) polls 5, space 1 progress 3 7f22903e70267865 left 0, files 3 8ecec20c35580d54
+111, exported out/Telegram Export polls 10, space 2 progress 5 684c8770da819571 left 0, files 6 d05c2a67180f90c8
+112, open 2 source/a/b/c/photo6.HTML, space 1 progress 15 b6741dbb8d11a1c0 left 1, files 0 cbf29ce484222325
+113, exported out/Telegram Export polls 5, space 4 progress 3 7f22903e70267865 left 0, files 3 199b3efa56c379dd
+114, invalidPassword, space 0 progress 0 cbf29ce484222325 left 5, files 0 cbf29ce484222325
+115, exported out/Чат polls 13, space 2 progress 6 fb79358b8bbb04f5 left 5, files 7 2ca608e9817a97c2
+116, exported out/Telegram Export polls 26, space 1 progress 22 13aa8f2eb78c13f2 left 2, files 23 5fd76e0a0dbcb9d4
+117, exported out/Telegram Export polls 9, space 3 progress 4 99f87affa69aea3d left 0, files 5 81871ac1f079df03
+118, exported out/Telegram Export 2026-11-14 03.50 polls 37, space 10 progress 17 9b32a83520b7648d left 17, files 19 7c2e19f29ac7a59b
+119, exported out/Telegram Export polls 15, space 3 progress 6 17a356ccae31c194 left 0, files 8 19e5769d885b546c
+120, cancelled, files 0 cbf29ce484222325
+121, invalidPassword, space 0 progress 0 cbf29ce484222325 left 42, files 0 cbf29ce484222325
+122, exported out/Чат 3 polls 5, space 2 progress 3 7f22903e70267865 left 0, files 3 686cdfc70fd4d55b
+123, exported out/Telegram Export polls 28, space 6 progress 23 a5f0462e2a4721a left 0, files 25 2e15b8db85a1ec11
+124, not a folder file, space 0 progress 0 cbf29ce484222325 left 18, files 0 cbf29ce484222325
+125, exported out/Чат polls 37, space 20 progress 12 14c72ad1852bc83d left 17, files 19 ec038f5df326e331
+126, exported out/Backup (1) polls 3, space 2 progress 2 85c9d0b95f02e858 left 0, files 2 4397a14578863d0b
+127, exported out/Telegram Export polls 5, space 2 progress 3 7f22903e70267865 left 1, files 3 b44ca5a018c6f85c
+128, open 2 missing, space 0 progress 0 cbf29ce484222325 left 1, files 0 cbf29ce484222325
+129, exported out/Telegram Export polls 111, space 3 progress 41 7e42f21b3090bfaa left 40, files 70 93dc6a9251d62dc6
+130, exported out/Telegram Export polls 8, space 2 progress 3 af6bf164ea87f3f5 left 2, files 5 9b3023893eb63dd5
+131, size changed source/?15.HTML, space 1 progress 8 683c6c256c7ffdcf left 5, files 0 cbf29ce484222325
+132, open 2 missing, space 0 progress 0 cbf29ce484222325 left 41, files 0 cbf29ce484222325
+133, exported out/Telegram Export 2026-11-14 03.50 3 polls 3, space 1 progress 2 85c9d0b95f02e858 left 0, files 2 e8f5f487c6f82503
+134, exported out/Чат polls 83, space 16 progress 30 5b6a88a6e2b30b8b left 40, files 42 166fd341a05bc0db
+135, open 2 source/чат 1/media/??7.HTML, space 1 progress 19 5203a44fe898cb5b left 14, files 0 cbf29ce484222325
+136, exported out/Чат polls 263, space 3 progress 78 5a29e3dfeb5c0e0a left 0, files 245 d6d8026d07486e63
+137, exported out/Telegram Export polls 83, space 43 progress 33 ae47ac8bda33ff94 left 0, files 42 ec3f817c40920e78
+138, exported out/Telegram Export 2026-11-14 03.50 polls 84, space 44 progress 37 a6fc531ca54ee74c left 0, files 43 4f77faeb0ed1305c
+139, exported out/Telegram Export polls 8, space 3 progress 5 f929c627fd173a16 left 0, files 5 43996baa04e72549
+140, exported out/Telegram Export polls 3, space 2 progress 2 85c9d0b95f02e858 left 0, files 2 ae51df3ed56df9a6
+141, exported out/Telegram Export polls 10, space 9 progress 7 fa84cf5a47bc4faf left 1, files 8 fbf85da1aa99635
+142, cancelled, files 0 cbf29ce484222325
+143, exported out/Чат polls 24, space 7 progress 22 17db4cd7dc259d9f left 1, files 22 ab6f31bee659d682
+144, size changed source/0 A.html, space 1 progress 1 a8c7f832281a39c5 left 2, files 0 cbf29ce484222325
+145, exported out/Telegram Export polls 216, space 3 progress 128 1551a5182da71a89 left 7, files 208 b6e611f471a68a0c
+146, open 2 source/photos/😀 party0.html, space 1 progress 2 ce58a1c3379a1724 left 3, files 0 cbf29ce484222325
+147, cancelled, files 0 cbf29ce484222325
+148, exported out/Telegram Export 2026-11-14 03.50 3 polls 7, space 2 progress 3 7f22903e70267865 left 0, files 4 190d3ec75ad5f9ac
+149, exported out/Telegram Export polls 11, space 1 progress 6 3f1f13ebe09cec85 left 0, files 7 db284a857d2f1da4
+150, exported out/Telegram Export 2026-11-14 03.50 polls 38, space 4 progress 11 2e3e533c40933d00 left 17, files 20 a544e9583697f9ab
+151, size changed source/star*?0.htm, space 2 progress 1 a8c7f832281a39c5 left 2, files 0 cbf29ce484222325
+152, exported out/Telegram Export polls 7, space 1 progress 4 8cc8ea373dead49b left 2, files 4 1bf290e613a37cd9
+153, exported out/Backup (1) polls 102, space 8 progress 44 e57d9f200b5ac23f left 0, files 61 abaabf50e24b6013
+154, exported out/Backup (1) polls 7, space 1 progress 4 532279fd05060a6f left 2, files 4 ffdec701f843f7a2
+155, cancelled, files 0 cbf29ce484222325
+156, size changed source/a/b/c/1 Чат.js, space 1 progress 1 a8c7f832281a39c5 left 5, files 0 cbf29ce484222325
+157, exported out/Чат polls 7, space 1 progress 4 56776f661a1f9630 left 2, files 4 3bb5abf9168cd164
+158, exported out/Telegram Export polls 49, space 6 progress 25 fc6f53508cd546fe left 0, files 46 1cba2fac275fb044
+159, exported out/Telegram Export 2026-11-14 03.50 polls 54, space 47 progress 39 cc9c6de92ef2eebe left 0, files 46 eccfcb4ac1e7f89c
+160, exported out/Чат 3 polls 39, space 12 progress 16 d80ae62c795e9a6c left 17, files 21 cc644173fc9955
+161, exported out/Telegram Export 2026-11-14 03.50 3 polls 56, space 38 progress 26 5232602a6b18abb2 left 18, files 37 4acf9f8689b34173
+162, open 2 missing, space 0 progress 0 cbf29ce484222325 left 2, files 0 cbf29ce484222325
+163, exported out/Telegram Export 2026-11-14 03.50 polls 7, space 5 progress 4 7b56ee515085f774 left 2, files 4 4bce53049d9e4523
+164, exported out/Backup (1) polls 3, space 2 progress 2 85c9d0b95f02e858 left 0, files 2 f856302b34c0106e
+165, exported out/Backup (1) polls 37, space 2 progress 26 d73d017146252ac7 left 0, files 30 f3c1c1c36263bc6d
+166, exported out/Telegram Export polls 9, space 7 progress 4 89186fb425ca9278 left 0, files 6 2269546cc40d7550
+167, exported out/Telegram Export 3 polls 7, space 4 progress 4 53d273930f5aaaa8 left 1, files 5 7b978af063060674
+168, low 268435455, space 3 progress 4 178e261307a7f0a3 left 14, files 0 cbf29ce484222325
+169, exported out/Telegram Export 3 polls 52, space 2 progress 41 dfb894bb4f55e23 left 0, files 45 6477a71c1be126d6
+170, exported out/Чат polls 83, space 3 progress 35 44180ab8e561c374 left 40, files 42 339d210eab573534
+171, exported out/Telegram Export 2026-11-14 03.50 polls 185, space 145 progress 96 7dfff5f2f652f4e8 left 0, files 144 e42cda23092b422d
+172, exported out/Telegram Export polls 3, space 2 progress 2 85c9d0b95f02e858 left 0, files 2 ee71986623168441
+173, cancelled, files 0 cbf29ce484222325
+174, exported out/Чат polls 96, space 2 progress 68 6743e4bf8052fcd0 left 0, files 93 2371306bace6ae30
+175, exported out/Telegram Export polls 39, space 9 progress 14 14f6f15c2cb8cb50 left 18, files 20 38adf294df5e98a
+176, open 2 missing, space 0 progress 0 cbf29ce484222325 left 1, files 0 cbf29ce484222325
+177, exported out/Чат polls 11, space 1 progress 6 a3da0db72679dbe2 left 0, files 7 9c0523f8d42dbe75
+178, exported out/Чат polls 85, space 19 progress 34 4d8739b15fa5c05e left 41, files 43 80ce164e31f877e4
+179, exported out/Backup (1) polls 19, space 4 progress 12 b98f8d7cd89680d8 left 3, files 15 afa8e6f083301d3
+180, size changed source/messages.html, space 1 progress 1 a8c7f832281a39c5 left 1, files 0 cbf29ce484222325
+181, open 2 source/чат 1/media/3 a'b&c.HTML, space 1 progress 3 b59f8354b6ad900e left 3, files 0 cbf29ce484222325
+182, exported out/Telegram Export polls 5, space 2 progress 3 7f22903e70267865 left 1, files 3 be06d3e6c12d668f
+183, exported out/Telegram Export polls 718, space 1 progress 129 85e90e569d6dab52 left 41, files 676 f1496489fd032a77
+184, size changed source/a/b/c/日本30.jpg, space 1 progress 26 a98728b672270224 left 6, files 0 cbf29ce484222325
+185, exported out/Чат polls 7, space 2 progress 4 46060a20cbdb75dd left 0, files 4 8714b89d5e28b979
+186, exported out/Telegram Export 3 polls 3, space 3 progress 2 85c9d0b95f02e858 left 0, files 2 45c04e16418de351
+187, insufficient 269829496 269829495, space 1 progress 0 cbf29ce484222325 left 41, files 0 cbf29ce484222325
+188, exported out/Telegram Export polls 94, space 6 progress 35 cc8069ebbdf72e05 left 0, files 53 3f57583000daabaf
+189, not a folder missing, space 0 progress 0 cbf29ce484222325 left 2, files 0 cbf29ce484222325
+190, exported out/Telegram Export 2026-11-14 03.50 polls 13, space 8 progress 6 d7ff2865485b6128 left 0, files 7 93c065c1683b9b59
+191, exported out/Чат polls 112, space 1 progress 39 161237628d6a918d left 0, files 71 661ec69af09cfb98
+192, exported out/Telegram Export polls 15, space 1 progress 6 594f448af18bd939 left 5, files 9 8fcc6008e03e97ec
+193, insufficient 269701948 269701947, space 1 progress 0 cbf29ce484222325 left 17, files 0 cbf29ce484222325
+194, exported out/Telegram Export 2026-11-14 03.50 polls 86, space 45 progress 28 df2160793bc24e7 left 41, files 44 ba0102d1cacf82dd
+195, exported out/Telegram Export polls 178, space 1 progress 87 d3d841cabb0fd62d left 0, files 137 8d022d36357b8793
+196, exported out/Telegram Export 2026-11-14 03.50 3 polls 714, space 5 progress 128 6138f9a39769c358 left 0, files 673 91f3d8f92ad33b2f
+197, exported out/Telegram Export 3 polls 5, space 4 progress 3 7f22903e70267865 left 0, files 3 e0fa81fe863f77f2
+198, exported out/Backup (1) polls 250, space 1 progress 58 bf492ab6eaa5fd25 left 17, files 232 ad5e92fcbbec5fd0
+199, exported out/Telegram Export 2026-11-14 03.50 3 polls 8, space 3 progress 4 999275aed7cb7ef0 left 0, files 5 8b2fa873a42352e3
+200, exported out/Backup (1) 3 polls 109, space 1 progress 75 ec2a404d16570349 left 2, files 106 4a6b9049e0605bc5
+201, exported out/Backup (1) polls 39, space 21 progress 17 9610409f9d501a7c left 0, files 20 4370a9c56ea0a6d2
+202, exported out/Backup (1) polls 5, space 4 progress 3 7f22903e70267865 left 1, files 3 761f716dcc1b24e5
+203, not a folder file, space 0 progress 0 cbf29ce484222325 left 0, files 0 cbf29ce484222325
+204, exported out/Backup (1) polls 3, space 1 progress 2 85c9d0b95f02e858 left 0, files 2 87458be0b0f5ee84
+205, not a folder missing, space 0 progress 0 cbf29ce484222325 left 41, files 0 cbf29ce484222325
+206, exported out/Чат 3 polls 17, space 7 progress 9 c92e010994edaf27 left 0, files 10 ba7fd6e1d70a2b3f
+207, exported out/Telegram Export polls 5, space 2 progress 3 7f22903e70267865 left 0, files 3 c279c0ab289ae46
+208, exported out/Telegram Export polls 12, space 3 progress 7 ad4e431762928047 left 0, files 9 aa47bc0619260297
+209, exported out/Telegram Export polls 3, space 2 progress 2 85c9d0b95f02e858 left 0, files 2 f2b3eed9bbf4507e
+210, exported out/Telegram Export polls 118, space 1 progress 39 7363d7dff0178d22 left 40, files 77 831f716cbdf943c8
+211, exported out/Чат polls 34, space 32 progress 5 753d84a0e78a2cc0 left 0, files 31 50afcc3e982c8aad
+212, not a folder file, space 0 progress 0 cbf29ce484222325 left 1, files 0 cbf29ce484222325
+213, exported out/Telegram Export 2026-11-14 03.50 3 polls 52, space 1 progress 22 17db4cd7dc259d9f left 2, files 49 ad9cbaca38f07036
+214, open 2 missing, space 0 progress 0 cbf29ce484222325 left 1, files 0 cbf29ce484222325
+215, exported out/Telegram Export polls 37, space 20 progress 7 352f439c79158b26 left 0, files 19 94a8077d0b87c7af
+216, open 2 source/a/b/c/фото й4, space 2 progress 5 f437d6d8ee6055d1 left 1, files 0 cbf29ce484222325
+217, exported out/Backup (1) polls 14, space 12 progress 8 568f86c9b9415772 left 2, files 11 ec7fbf8178c6ca17
+218, size changed source/export_results.html, space 1 progress 1 a8c7f832281a39c5 left 1, files 0 cbf29ce484222325
+219, invalidPassword, space 0 progress 0 cbf29ce484222325 left 6, files 0 cbf29ce484222325
+220, insufficient 269497816 269497815, space 1 progress 0 cbf29ce484222325 left 2, files 0 cbf29ce484222325
+221, exported out/Чат polls 15, space 2 progress 8 cf1b4fd7cf8609b4 left 0, files 8 d34acc03736f6e47
+222, exported out/Backup (1) polls 86, space 20 progress 33 e9d630365431cfca left 0, files 44 b8e9fb6359bd23d8
+223, exported out/Telegram Export 2026-11-14 03.50 polls 91, space 2 progress 26 333f8c78a840cba9 left 0, files 85 41a4721dc2bb36bf
+224, exported out/Telegram Export polls 26, space 24 progress 23 b1486b5ecfe9b629 left 0, files 23 5c30721f54ada21d
+225, exported out/Telegram Export polls 5, space 2 progress 3 7f22903e70267865 left 1, files 3 23b2c652d4182ac
+226, exported out/Telegram Export polls 7, space 2 progress 3 7f22903e70267865 left 2, files 4 a94b655fc701ecb3
+227, low 268435455, space 6 progress 2 1b7ab7299d52ace0 left 6, files 0 cbf29ce484222325
+228, exported out/Telegram Export polls 3, space 3 progress 2 85c9d0b95f02e858 left 0, files 2 575194105fb979c8
+229, low 268435455, space 3 progress 4 2962e4a5884e0ff8 left 3, files 0 cbf29ce484222325
+230, exported out/Чат polls 3, space 1 progress 2 85c9d0b95f02e858 left 0, files 2 a6f88f2ae6a91e98
+231, size changed source/a/b/c/?2.jpg, space 1 progress 3 d5b61a15e7665d9d left 3, files 0 cbf29ce484222325
+232, not a folder missing, space 0 progress 0 cbf29ce484222325 left 5, files 0 cbf29ce484222325
+233, exported out/Чат polls 38, space 21 progress 15 6622230d6843d4db left 17, files 20 22849e9193e5fd70
+234, exported out/Telegram Export 2026-11-14 03.50 polls 7, space 1 progress 4 e805bed64641a127 left 2, files 4 e7e113b6a219298f
+235, size changed source/a/b/c/quote"d10.js, space 1 progress 22 6bfd875b4be0fe44 left 41, files 0 cbf29ce484222325
+236, cancelled, files 0 cbf29ce484222325
+237, not a folder file, space 0 progress 0 cbf29ce484222325 left 17, files 0 cbf29ce484222325
+238, exported out/Чат polls 83, space 3 progress 39 97d614eee824dbb5 left 0, files 42 fd984cbe2547944
+239, size changed source/чат 1/media/tab?here0.html, space 1 progress 1 a8c7f832281a39c5 left 2, files 0 cbf29ce484222325
+240, not a folder file, space 0 progress 0 cbf29ce484222325 left 5, files 0 cbf29ce484222325
+241, exported out/Telegram Export polls 83, space 1 progress 27 43b43520bd3276c7 left 40, files 42 697ae0c4037ec456
+242, exported out/Чат 3 polls 8, space 6 progress 5 dd41cc907c8fba88 left 2, files 5 c5a2a268943f014e
+243, exported out/Telegram Export 2026-11-14 03.50 polls 26, space 1 progress 22 4ed84e47ac669dab left 0, files 23 24f324ced8fdbec9
+244, exported out/Telegram Export 3 polls 37, space 1 progress 16 eb50610aec3873f8 left 0, files 19 fc2b3b7ecc06d3c8
+245, exported out/Telegram Export polls 9, space 3 progress 4 e2e89942c5dbb35a left 3, files 5 bcfdab5c940bc329
+246, low 268435455, space 5 progress 4 9d76598fdb3ec2fc left 3, files 0 cbf29ce484222325
+247, open 2 source/чат 1/media/???7.html, space 1 progress 42 49e46453f75c8e51 left 39, files 0 cbf29ce484222325
+248, exported out/Telegram Export 2026-11-14 03.50 3 polls 50, space 33 progress 21 9d14f877448526ec left 0, files 32 ec325c73056ddb49
+249, exported out/Backup (1) polls 30, space 22 progress 24 f1f69cf3afe2050a left 4, files 25 35509f743aa2fe0d
+250, exported out/Чат polls 9, space 2 progress 2 85c9d0b95f02e858 left 0, files 8 b351c41a2dc48ea5
+251, exported out/Чат polls 7, space 1 progress 4 22d28477098a927d left 0, files 4 91d449e5804f92e2
+252, exported out/Telegram Export polls 5, space 3 progress 3 7f22903e70267865 left 0, files 3 f70a35e5cb2e16ed
+253, exported out/Telegram Export polls 38, space 1 progress 9 77a5301da0bfdc6b left 17, files 20 929a6a4f77d21f91
+254, insufficient 269502028 269502027, space 1 progress 0 cbf29ce484222325 left 2, files 0 cbf29ce484222325
+255, low 268435455, space 4 progress 3 2ea4cfcf30686fd8 left 40, files 0 cbf29ce484222325
+256, exported out/Чат polls 87, space 3 progress 36 16bb4441ae001f8 left 41, files 45 530c092f06bbb881
+257, exported out/Чат polls 8, space 2 progress 3 7f22903e70267865 left 2, files 5 d7a72741451e89b1
+258, open 2 missing, space 0 progress 0 cbf29ce484222325 left 5, files 0 cbf29ce484222325
+259, insufficient 269501740 269501739, space 1 progress 0 cbf29ce484222325 left 2, files 0 cbf29ce484222325
+260, exported out/Чат polls 86, space 1 progress 33 61a57a62c13fe503 left 41, files 44 e6460cb9c0ec489e
+261, exported out/Telegram Export 2026-11-14 03.50 polls 38, space 11 progress 15 70302d88cb16e38e left 17, files 20 1d82375fc5ccc6a
+262, exported out/Чат polls 9, space 1 progress 2 85c9d0b95f02e858 left 0, files 8 cd2c2cabedc3a26f
+263, insufficient 269488128 269488127, space 1 progress 0 cbf29ce484222325 left 0, files 0 cbf29ce484222325
+264, insufficient 269762032 269762031, space 1 progress 0 cbf29ce484222325 left 17, files 0 cbf29ce484222325
+265, exported out/Telegram Export polls 172, space 132 progress 84 3b0e73f9109dded9 left 40, files 131 f7b0aed9a7c5400f
+266, exported out/Telegram Export polls 9, space 1 progress 5 99905a48a6343655 left 0, files 6 38bdcd67b5c55c7a
+267, exported out/Telegram Export 3 polls 16, space 13 progress 10 6d2d43b3eb754e2a left 3, files 12 b399edbc66d592f8
+268, exported out/Telegram Export polls 37, space 9 progress 8 86aa7e15af749227 left 17, files 19 4eb349eb8e22e6
+269, exported out/Telegram Export polls 18, space 13 progress 7 b435509633d3fde5 left 0, files 12 209ab2b22f6e7d99
+270, exported out/Чат polls 17, space 1 progress 7 343b385c67a41110 left 0, files 10 4733ca3d29b4ab80
+271, insufficient 269572140 269572139, space 1 progress 0 cbf29ce484222325 left 17, files 0 cbf29ce484222325
+272, exported out/Backup (1) 3 polls 116, space 113 progress 74 4bd3cc6954c5417d left 0, files 112 3885b0bd907cb7ee
+273, exported out/Backup (1) polls 5, space 1 progress 3 7f22903e70267865 left 0, files 3 c294e1bb1f569604
+274, exported out/Telegram Export 2026-11-14 03.50 polls 5, space 2 progress 3 7f22903e70267865 left 0, files 3 d3faac62bd7fac41
+275, exported out/Telegram Export polls 13, space 4 progress 5 261f80123775126b left 0, files 7 2f06d7e50c6a51a3
+276, exported out/Telegram Export polls 7, space 1 progress 4 6e02ce299fa77b02 left 0, files 4 13c5779c88198df
+277, open 2 source/photos/0 😀 party, space 1 progress 1 a8c7f832281a39c5 left 4, files 0 cbf29ce484222325
+278, size changed source/11 Z_z.html, space 2 progress 7 880b2892b2db3b30 left 10, files 0 cbf29ce484222325
+279, exported out/Backup (1) polls 85, space 4 progress 26 447a0fc6d04c85da left 0, files 44 24a41adb75300f70
+280, exported out/Telegram Export polls 3, space 3 progress 2 85c9d0b95f02e858 left 0, files 2 4c723f7e28608cc3
+281, exported out/Telegram Export 2026-11-14 03.50 polls 8, space 6 progress 4 2e4fa9961d983736 left 2, files 5 4e0e3588f577938b
+282, insufficient 269640812 269640811, space 1 progress 0 cbf29ce484222325 left 17, files 0 cbf29ce484222325
+283, invalidPassword, space 0 progress 0 cbf29ce484222325 left 18, files 0 cbf29ce484222325
+284, not a folder file, space 0 progress 0 cbf29ce484222325 left 1, files 0 cbf29ce484222325
+285, exported out/Backup (1) polls 31, space 25 progress 16 d43727f352c73e08 left 6, files 24 e0bbb4c832314564
+286, exported out/Telegram Export 2026-11-14 03.50 polls 3, space 2 progress 2 85c9d0b95f02e858 left 0, files 2 d79dc4fda3d3bdec
+287, exported out/Чат polls 3, space 3 progress 2 85c9d0b95f02e858 left 0, files 2 bddc825ae4cdc912
+288, not a folder missing, space 0 progress 0 cbf29ce484222325 left 2, files 0 cbf29ce484222325
+289, exported out/Telegram Export 2026-11-14 03.50 polls 7, space 3 progress 3 7f22903e70267865 left 2, files 4 faf988c039ce6cb1
+290, exported out/Backup (1) polls 7, space 5 progress 3 7f22903e70267865 left 0, files 4 a0f28d273c27e635
+291, exported out/Telegram Export polls 116, space 3 progress 44 952ea4873e9ca876 left 40, files 75 485ff51b05789837
+292, size changed source/export_results.html, space 1 progress 1 a8c7f832281a39c5 left 1, files 0 cbf29ce484222325
+293, exported out/Telegram Export polls 13, space 3 progress 7 9acbd7b92f64d389 left 3, files 9 1d178182610886ad
+294, exported out/Telegram Export 2026-11-14 03.50 polls 5, space 3 progress 3 7f22903e70267865 left 1, files 3 1d2001c4fa0d17ba
+295, exported out/Backup (1) 3 polls 7, space 3 progress 4 239f1987d0d9cc24 left 2, files 4 da1d61869077e95e
+296, exported out/Telegram Export polls 3, space 3 progress 2 85c9d0b95f02e858 left 0, files 2 a02612057ca56709
+297, exported out/Backup (1) polls 103, space 4 progress 51 e5b817b947b2fb81 left 40, files 62 cb6fca9b3f2e0c59
+298, exported out/Чат 3 polls 13, space 2 progress 4 3c7322333029d765 left 0, files 7 5ed78391a84016cd
+299, open 2 source/4 <|>.html, space 1 progress 1 a8c7f832281a39c5 left 6, files 0 cbf29ce484222325
+300, insufficient 269488128 269488127, space 1 progress 0 cbf29ce484222325 left 0, files 0 cbf29ce484222325
+301, low 268435455, space 4 progress 5 9a40d97dbde6b476 left 35, files 0 cbf29ce484222325
+302, exported out/Backup (1) polls 87, space 46 progress 26 bd158de7a4ff3231 left 0, files 45 8e3930886e46251f
+303, not a folder missing, space 0 progress 0 cbf29ce484222325 left 17, files 0 cbf29ce484222325
+304, exported out/Backup (1) polls 37, space 1 progress 14 612aa6d99e7cd45c left 0, files 19 42d6a01ee4d784ad
+305, exported out/Telegram Export 2026-11-14 03.50 polls 3, space 2 progress 2 85c9d0b95f02e858 left 0, files 2 7264497b2aa55038
+306, exported out/Telegram Export polls 7, space 3 progress 3 7f22903e70267865 left 0, files 4 5eb44799d9a52cea
+307, invalidPassword, space 0 progress 0 cbf29ce484222325 left 40, files 0 cbf29ce484222325
+308, open 2 missing, space 0 progress 0 cbf29ce484222325 left 17, files 0 cbf29ce484222325
+309, not a folder missing, space 0 progress 0 cbf29ce484222325 left 1, files 0 cbf29ce484222325
+310, cancelled, files 0 cbf29ce484222325
+311, exported out/Telegram Export polls 37, space 3 progress 9 651ad7be156bd8d8 left 17, files 19 9ec16d7307276424
+312, exported out/Backup (1) 3 polls 77, space 18 progress 42 4daa6e8cd40175fd left 0, files 57 dd10b173fe7b147
+313, low 268435455, space 2 progress 4 4f29ff0dee315345 left 0, files 0 cbf29ce484222325
+314, low 268435455, space 6 progress 7 e4bcea9f740156c2 left 40, files 0 cbf29ce484222325
+315, exported out/Telegram Export polls 87, space 69 progress 48 9e3adf46d29a4d7 left 18, files 68 d9a9283043014bd4
+316, exported out/Telegram Export polls 8, space 1 progress 4 36ab2d3eac1095fd left 2, files 5 beee46981117ce12
+317, exported out/Telegram Export polls 5, space 1 progress 3 7f22903e70267865 left 1, files 3 bb186c868621932c
+318, exported out/Чат polls 8, space 6 progress 5 35c17535b42c7ae3 left 0, files 5 e212ddeb3215d658
+319, exported out/Telegram Export polls 15, space 9 progress 7 b828cfb52ea31efc left 6, files 8 54bf8d91d03494bb
+320, exported out/Чат polls 3, space 2 progress 2 85c9d0b95f02e858 left 0, files 2 2148143828999c68
+321, invalidPassword, space 0 progress 0 cbf29ce484222325 left 5, files 0 cbf29ce484222325
+322, exported out/Telegram Export polls 5, space 4 progress 3 7f22903e70267865 left 0, files 3 9afebb7e536b0d0
+323, exported out/Backup (1) polls 9, space 3 progress 4 74d0982284ba273a left 0, files 5 325e91a7d43ce678
+324, exported out/Telegram Export polls 7, space 2 progress 4 22d28477098a927d left 2, files 4 ba8f79c07060c0d3
+325, exported out/Telegram Export polls 13, space 1 progress 6 342f9aeb295f6b1a left 0, files 7 5459c1aa190f957e
+326, exported out/Telegram Export 2026-11-14 03.50 polls 17, space 1 progress 5 2825fac60fa407e8 left 0, files 9 4518b79f4547d7fb
+327, exported out/Backup (1) polls 58, space 30 progress 36 8bd8849998d95de5 left 18, files 39 96b7c9997931259
+328, exported out/Telegram Export polls 13, space 3 progress 5 932504d5dc480f7e left 0, files 7 8e0c6967593b8b4a
+329, exported out/Telegram Export polls 28, space 1 progress 22 17db4cd7dc259d9f left 2, files 25 4dec30355ab9d96c
+330, exported out/Telegram Export 3 polls 7, space 2 progress 3 7f22903e70267865 left 0, files 4 599ec543624f6642
+331, exported out/Telegram Export 2026-11-14 03.50 polls 19, space 5 progress 9 6927383578840c33 left 5, files 13 2ef938b82a687c51
+332, exported out/Telegram Export polls 7, space 5 progress 4 bff059660b6d1b68 left 2, files 4 693bf6c835140d78
+333, insufficient 269620280 269620279, space 1 progress 0 cbf29ce484222325 left 5, files 0 cbf29ce484222325
+334, exported out/Backup (1) polls 6, space 1 progress 4 b7e0fa9f5bd187df left 1, files 4 b1974e86e5945512
+335, exported out/Чат polls 83, space 1 progress 30 8da9c3843c3d1f3b left 40, files 42 c77e68ed76cc632a
+336, exported out/Telegram Export polls 36, space 11 progress 28 e672bb5c0dc620e3 left 5, files 30 1e391e7826ab6983
+337, exported out/Telegram Export 2026-11-14 03.50 polls 8, space 3 progress 5 da1bf9c6dcfb951 left 2, files 5 35105fb01315b50b
+338, exported out/Telegram Export polls 11, space 2 progress 6 df8e40aeae9d2c82 left 3, files 7 74348e71a04c6014
+339, exported out/Чат polls 11, space 2 progress 6 69a05f475002760b left 0, files 7 b39458962ee319e0
+340, exported out/Backup (1) polls 57, space 1 progress 26 14ecc06b195c5792 left 18, files 38 44b85473b370f57
+341, low 268435455, space 6 progress 45 3b46e4beaab97787 left 5, files 0 cbf29ce484222325
+342, exported out/Telegram Export 2026-11-14 03.50 polls 7, space 2 progress 4 98a548c3d1e4a562 left 0, files 4 61f05335bb36711f
+343, exported out/Чат polls 3, space 2 progress 2 85c9d0b95f02e858 left 0, files 2 f91a1ed601e87e97
+344, open 2 source/données0, space 1 progress 1 a8c7f832281a39c5 left 0, files 0 cbf29ce484222325
+345, exported out/Backup (1) polls 5, space 1 progress 3 7f22903e70267865 left 1, files 3 4528b3700212a11a
+346, exported out/Telegram Export polls 9, space 6 progress 4 c4d800a3c073298 left 0, files 5 725dc39d2da3a8ee
+347, exported out/Telegram Export polls 37, space 2 progress 13 ce0df484b20e882e left 17, files 19 f495afb8133beafb
+348, exported out/Telegram Export polls 6, space 4 progress 4 d14136a133f78f8c left 0, files 4 14c4f38378042f02
+349, open 2 source/photos/x.y14.HTML, space 12 progress 11 a5bd54bee5f858fa left 17, files 0 cbf29ce484222325
+350, insufficient 269590084 269590083, space 1 progress 0 cbf29ce484222325 left 17, files 0 cbf29ce484222325
+351, exported out/Telegram Export 2026-11-14 03.50 polls 5, space 4 progress 3 7f22903e70267865 left 0, files 3 935846951fb50787
+352, open 2 source/a/b/c/données19.jpg, space 14 progress 29 7a50dc264fdfe270 left 5, files 0 cbf29ce484222325
+353, not a folder file, space 0 progress 0 cbf29ce484222325 left 17, files 0 cbf29ce484222325
+354, exported out/Backup (1) 3 polls 29, space 6 progress 24 608213b080a23026 left 0, files 26 8d110aa480fd2ff
+355, exported out/Telegram Export polls 80, space 11 progress 44 36a01c4bc81b47ce left 0, files 62 24a120a9cd51963c
+356, exported out/Backup (1) 3 polls 85, space 44 progress 33 644356595735f702 left 41, files 43 523f96983d4286ff
+357, open 2 source/файл%200, space 1 progress 1 a8c7f832281a39c5 left 0, files 0 cbf29ce484222325
+358, exported out/Telegram Export polls 28, space 23 progress 24 49f140469250cb8d left 0, files 24 2480a1d97ec1c79f
+359, exported out/Telegram Export polls 9, space 3 progress 4 29b34043d2e02f5d left 0, files 5 b943688058c69777
+360, exported out/Telegram Export polls 37, space 11 progress 27 3c41db2fdd1295c1 left 0, files 30 68906b5c351365ea
+361, insufficient 269696320 269696319, space 1 progress 0 cbf29ce484222325 left 41, files 0 cbf29ce484222325
+362, exported out/Telegram Export 2026-11-14 03.50 polls 86, space 45 progress 15 b6d70eb136832ca2 left 41, files 44 f16800137ac0817e
+363, exported out/Telegram Export polls 9, space 2 progress 2 85c9d0b95f02e858 left 0, files 8 f1b933e98960c820
+364, exported out/Telegram Export 2026-11-14 03.50 polls 150, space 1 progress 75 3a1c21bfaa813d1f left 0, files 143 8288d25011c7162a
+365, exported out/Backup (1) polls 5, space 2 progress 3 7f22903e70267865 left 0, files 3 f9ba6211d353204e
+366, exported out/Backup (1) polls 3, space 2 progress 2 85c9d0b95f02e858 left 0, files 2 e7aa8c7c0f2df073
+367, invalidPassword, space 0 progress 0 cbf29ce484222325 left 6, files 0 cbf29ce484222325
+368, exported out/Чат polls 38, space 2 progress 18 350034c9d1210d3e left 0, files 20 cb0dae6d5973c1c7
+369, exported out/Telegram Export polls 9, space 1 progress 2 85c9d0b95f02e858 left 0, files 8 c46144017ca57698
+370, exported out/Backup (1) polls 7, space 1 progress 4 bff059660b6d1b68 left 2, files 4 9e75a71786e25c3a
+371, exported out/Чат polls 86, space 1 progress 47 98c59b8676a8c252 left 18, files 67 f2cf2e334490abf8
+372, insufficient 269492736 269492735, space 1 progress 0 cbf29ce484222325 left 1, files 0 cbf29ce484222325
+373, exported out/Telegram Export polls 3, space 2 progress 2 85c9d0b95f02e858 left 0, files 2 f949bcc17763161
+374, exported out/Telegram Export 2026-11-14 03.50 polls 34, space 1 progress 25 4fa4daac32471d9c left 6, files 27 f6e5983ce5af9dcd
+375, exported out/Backup (1) polls 13, space 5 progress 6 76dcbd9dc3b86086 left 0, files 7 d63ebc4d1f526135
+376, size changed source/photos/0 фото й, space 1 progress 1 a8c7f832281a39c5 left 1, files 0 cbf29ce484222325
+377, exported out/Telegram Export polls 37, space 20 progress 14 23b8524a8b58133a left 0, files 19 76f218c399885367
+378, cancelled, files 0 cbf29ce484222325
+379, exported out/Telegram Export polls 16, space 1 progress 5 400cb691652930b7 left 6, files 9 e5181f44dfaeb0cd
+380, not a folder file, space 0 progress 0 cbf29ce484222325 left 17, files 0 cbf29ce484222325
+381, exported out/Telegram Export polls 3, space 2 progress 2 85c9d0b95f02e858 left 0, files 2 2b98af9c0541efdc
+382, low 268435455, space 3 progress 2 5dcbff0c41e45c0f left 19, files 0 cbf29ce484222325
+383, size changed source/photos/del?1.js, space 1 progress 3 c1214554f5eb13d0 left 2, files 0 cbf29ce484222325
+384, exported out/Чат polls 41, space 1 progress 15 84f08ee5eacc712e left 19, files 21 dc02f8c5349f37e
+385, exported out/Telegram Export 2026-11-14 03.50 polls 7, space 3 progress 4 dd9753a066cf703e left 2, files 4 4dee63b77ffa9d79
+386, exported out/Telegram Export polls 5, space 4 progress 3 7f22903e70267865 left 0, files 3 95ac52c6ae3ae356
+387, exported out/Telegram Export polls 132, space 26 progress 54 a9ba5263d922aed8 left 0, files 89 7a3d79af0e90a376
+388, exported out/Telegram Export polls 9, space 4 progress 4 f41b2e2713d8b50f left 0, files 6 42b1f56c3db5d747
+389, exported out/Telegram Export polls 24, space 16 progress 18 c68877fe79d4e3b0 left 5, files 18 507a4862c8b25068
+390, exported out/Чат polls 52, space 11 progress 27 48b8e06fd7ac3a1a left 17, files 34 48a25d31a0b952d3
+391, exported out/Backup (1) polls 24, space 16 progress 17 3e7c4cb2618f5432 left 0, files 18 257cef05519d604d
+392, not a folder missing, space 0 progress 0 cbf29ce484222325 left 18, files 0 cbf29ce484222325
+393, insufficient 269697540 269697539, space 1 progress 0 cbf29ce484222325 left 2, files 0 cbf29ce484222325
+394, exported out/Backup (1) polls 85, space 3 progress 31 896d214353b2e60c left 0, files 43 8424e806fdc56eaa
+395, exported out/Telegram Export polls 5, space 2 progress 3 7f22903e70267865 left 0, files 3 e9eb1d69a1c4bcb3
+396, exported out/Чат 3 polls 38, space 21 progress 16 b4c3f878e1903244 left 17, files 20 6fb2411337144be9
+397, exported out/Backup (1) polls 85, space 44 progress 34 9f2ccad3f957be72 left 41, files 43 85f7a1bc02b2721a
+398, exported out/Backup (1) polls 3, space 2 progress 2 85c9d0b95f02e858 left 0, files 2 64a2f5b8c5de153b
+399, not a folder missing, space 0 progress 0 cbf29ce484222325 left 5, files 0 cbf29ce484222325

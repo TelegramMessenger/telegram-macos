@@ -38,7 +38,7 @@ public final class LoomPluginRuntime {
     public var shareAction: ((LoomPluginRecord, LoomPluginShareRequest, @escaping (Bool) -> Void) -> Void)?
     public var paymentBackend: LoomPluginPaymentBackend?
     public var authorizeMuteScheduleAction: ((LoomPluginRecord, [LoomPluginPeer], Int, Int, @escaping (Bool) -> Void) -> Void)?
-    public var showNotification: ((String, String) -> Void)?
+    public var showNotification: ((String, String) -> Void)? { didSet { refreshReminder() } }
     public var showPanel: ((LoomPluginContribution, LoomPluginContext) -> Void)?
     public var showSurface: ((LoomPluginContribution, LoomPluginContext, LoomPluginGesture) -> Void)?
     public var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
@@ -62,7 +62,7 @@ public final class LoomPluginRuntime {
     let allowsNetwork: Bool
     private var sessions: [WeakSession] = []
     private var timers: [String: Timer] = [:]
-    private var scheduledNotificationTimer: Timer?
+    private var reminder: (date: Date, timer: DispatchSourceTimer)?
     private var background: [String: LoomPluginSession] = [:]
     private var lastMessageDispatch: [String: TimeInterval] = [:]
     private var pendingNewMessages: [String: (item: LoomPluginContribution, events: [TelegramEvent])] = [:]
@@ -113,7 +113,7 @@ public final class LoomPluginRuntime {
 
     deinit {
         for timer in timers.values { timer.invalidate() }
-        scheduledNotificationTimer?.invalidate()
+        reminder?.timer.cancel()
         for work in pendingNewMessageTimers.values { work.cancel() }
         for session in sessions { session.value?.cancel() }
     }
@@ -895,13 +895,12 @@ public final class LoomPluginRuntime {
         return presentNotification(pluginID: session.id, name: session.manifest.name, text: text, now: nowProvider())
     }
 
-    private func canDeliverNotification(pluginID: String, now: Date) -> Bool {
-        (lastPluginNotification.map { now.timeIntervalSince($0) >= 1 } ?? true) &&
-            (lastNotification[pluginID].map { now.timeIntervalSince($0) >= 30 } ?? true)
+    private func nextDelivery(pluginID: String) -> Date {
+        max(lastPluginNotification?.addingTimeInterval(1) ?? .distantPast, lastNotification[pluginID]?.addingTimeInterval(30) ?? .distantPast)
     }
 
     private func presentNotification(pluginID: String, name: String, text: String, now: Date) -> Bool {
-        guard available, canDeliverNotification(pluginID: pluginID, now: now), let showNotification else { return false }
+        guard available, nextDelivery(pluginID: pluginID) <= now, let showNotification else { return false }
         lastPluginNotification = now
         lastNotification = lastNotification.filter { now.timeIntervalSince($0.value) < 30 }
         lastNotification[pluginID] = now
@@ -987,16 +986,31 @@ public final class LoomPluginRuntime {
     }
 
     public func checkDueScheduledNotifications() {
+        reminder?.timer.cancel()
+        reminder = nil
+        defer { refreshReminder() }
         let now = nowProvider()
         guard available, showNotification != nil,
-              let due = registry.popDueNotification(now: Int(now.timeIntervalSince1970), canDeliver: {
-                  canDeliverNotification(pluginID: $0, now: now)
-              }) else { return }
+              let due = registry.popDueNotification(now: Int(now.timeIntervalSince1970), canDeliver: { nextDelivery(pluginID: $0) <= now }) else { return }
         let notification = due.notification
         let text = notification.body.map { "\(notification.title) — \($0)" } ?? notification.title
         _ = presentNotification(pluginID: due.pluginID, name: due.pluginName, text: text, now: now)
         notifyScheduledNotificationsChanged(plugin: due.pluginID)
-        refreshTimers()
+    }
+
+    private func refreshReminder() {
+        let date = !available || showNotification == nil ? nil : registry.firstNotifications.map { record, item in
+            max(Date(timeIntervalSince1970: TimeInterval(item.fireAt)), nextDelivery(pluginID: record.manifest.id))
+        }.min()
+        guard date != reminder?.date else { return }
+        reminder?.timer.cancel()
+        reminder = date.map { date in
+            let timer = DispatchSource.makeTimerSource(queue: .main)
+            timer.schedule(wallDeadline: .now() + min(1_000_000_000, max(1, date.timeIntervalSince(nowProvider()))), leeway: .milliseconds(250))
+            timer.setEventHandler { [weak self] in self?.checkDueScheduledNotifications() }
+            timer.resume()
+            return (date, timer)
+        }
     }
 
     private func notifyScheduledNotificationsChanged(plugin id: String) {
@@ -1038,22 +1052,7 @@ public final class LoomPluginRuntime {
             }
         }
         for key in timers.keys where !active.contains(key) { timers.removeValue(forKey: key)?.invalidate() }
-        let hasScheduled = available && registry.records.contains {
-            $0.enabled && $0.grants.contains("notifications") && !($0.scheduledNotifications ?? []).isEmpty
-        }
-        if hasScheduled {
-            if scheduledNotificationTimer == nil {
-                let timer = PlatformTimer.runLoop(after: 1.0, repeats: true) { [weak self] _ in
-                    self?.checkDueScheduledNotifications()
-                }
-                timer.tolerance = 0.25
-                RunLoop.main.add(timer, forMode: .default)
-                scheduledNotificationTimer = timer
-            }
-        } else {
-            scheduledNotificationTimer?.invalidate()
-            scheduledNotificationTimer = nil
-        }
+        refreshReminder()
     }
 
     func runBackground(_ item: LoomPluginContribution, context: LoomPluginContext) {

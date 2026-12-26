@@ -1,0 +1,207 @@
+import LoomCore
+import TelegramMedia; import PlatformServices
+import ChatCore
+import Postbox
+import SwiftSignalKit
+import LoomUI; import TelegramTheme; import FoundationUtils
+import TelegramContext
+import TelegramCore
+
+extension ChatLoomDrawnCard {
+    static func assistantWidget(_ item: ChatCompactAssistantWidgetItem, width: CGFloat, height: CGFloat, env: Env) -> Self? {
+        guard item.cardSize.width > 0, item.cardSize.height > 0 else { return nil }
+        let colors = item.presentation.colors
+        var card = Self(kind: .assistantWidget, families: .activityRows)
+        card.open("row", frame: CGRect(x: 0, y: 0, width: width, height: height))
+        if let caption = item.caption {
+            card.add(.text(caption, CGPoint(x: ChatCompactAssistantWidgetItem.inset, y: ChatCompactAssistantWidgetItem.verticalInset)))
+            card.role(caption, .body, selectable: true)
+        }
+        let frame = CGRect(origin: CGPoint(x: ChatCompactAssistantWidgetItem.inset, y: item.cardTop), size: item.cardSize)
+        let bounds = CGRect(origin: .zero, size: item.cardSize)
+        card.open("widget", frame: frame, radius: 10, clips: true)
+        switch item.content {
+        case let .html(image, _):
+            card.add(.picture(image, bounds, flipped: false))
+        case let .card(model):
+            if model.clock?.isRunning == true, let state = env.state {
+                let list = state.list, key = env.key
+                state.observe(key, "assistantWidget.clock", signal: {
+                    ChatLoomDrawnActivityClock.ticks(while: { [weak list] in
+                        (list?.item(for: key) as? ChatCompactAssistantWidgetItem)?.hasRunningClock == true
+                    })
+                })
+            }
+            card.add(.fill(bounds, colors.grayBackground, radius: 10))
+            if let preview = item.photoPreview {
+                let size = preview.frame.size
+                let arguments = TransformImageArguments(corners: LoomImageOptions(radius: 6), imageSize: size, boundingSize: size)
+                let account = item.chatInteraction.interactionContext.account
+                let reference = ImageMediaReference.message(message: MessageReference(item.message), media: preview.image)
+                let name = ChatLoomDrawnWebpage.store("\(ChatLoomDrawnWebpage.imagePrefix)draft:\(preview.image.imageId.id):\(ChatLoomDrawnWebpage.argumentsToken(arguments))", .transform(signal: { scale in
+                    chatMessagePhoto(account: account, imageReference: reference, scale: scale, autoFetchFullSize: true)
+                }, arguments: arguments))
+                card.add(.imageSource(name, preview.frame))
+            }
+            let dot = CGRect(x: 10, y: 10, width: 18, height: 18)
+            card.add(.fill(dot, colors.text, radius: 9))
+            if let badge = item.badge {
+                card.add(.text(badge, ActivityGeometry.centered(badge.layoutSize, in: dot)))
+            }
+            if let clock = model.clock, let layout = item.clockText(clock) {
+                card.add(.text(layout, CGPoint(x: bounds.width - layout.layoutSize.width - 10, y: 10)))
+            }
+            for (text, origin) in item.texts {
+                card.add(.text(text, origin))
+                card.role(text, .body, selectable: true)
+            }
+            for (index, button) in item.buttons.enumerated() {
+                card.add(.fill(button.frame, colors.grayForeground, radius: 7))
+                card.add(.text(button.title, ActivityGeometry.centered(button.title.layoutSize, in: button.frame)))
+                if button.enabled {
+                    let region = "button.\(index)"
+                    card.add(.hover(button.frame, color: colors.accent.withAlphaComponent(0.10), radius: 7, tooltip: nil))
+                    card.add(.tap(button.frame, region))
+                    card.region(region, button.frame)
+                }
+            }
+        }
+        return card
+    }
+
+    static func performAssistantWidget(_ region: String, item: ChatCompactAssistantWidgetItem) -> Bool {
+        guard region.hasPrefix("button."), let index = Int(region.dropFirst(7)),
+              item.buttons.indices.contains(index), item.buttons[index].enabled else { return false }
+        item.buttons[index].invoke()
+        return true
+    }
+}
+
+extension ChatLoomDrawnAudio {
+    static func compact(_ row: any ChatCompactMediaChromeRow & ChatCompactListRow,
+                                 kind: Kind, live: ChatLoomDrawnAudioLive?, content: CGRect, backdrop: ChatLoomBubbleBackdrop?, stamp: CGRect,
+                                 header: ChatCompactChrome.List.Header?, grouped: Bool = false, appendBubbleChrome: (inout ChatLoomDrawnRowChrome) -> Void = { _ in }) -> Self? {
+        guard let fill = ChatLoomOutgoingFill.resolve(outgoing: backdrop != nil && !row.isIncoming, interaction: row.chatInteraction, presentation: row.presentation) else { return nil }
+        var result = Self(kind: kind, item: row, live: live,
+                          backdrop: backdrop, fillMode: fill.mode, content: content)
+        var chrome: ChatLoomDrawnRowChrome
+        if let list = row.listChrome {
+            chrome = list.drawing(row: row, header: header, stamp: stamp)
+        } else {
+            chrome = row.drawnMediaChrome
+            appendBubbleChrome(&chrome)
+        }
+        result.chrome = chrome
+        result.stampFrame = stamp
+        result.families = grouped ? chrome.families : kind.family.union(chrome.families)
+        if !grouped, kind == .file { result.families.insert(.links) }
+        if fill.isGradient { result.families.insert(.gradient) }
+        return result
+    }
+
+    mutating func addReactions(_ frame: CGRect?) -> Bool {
+        guard let frame else { return true }
+        guard ChatLoomTextBubble.valid(frame) else { return false }
+        families.insert(.reactions)
+        regions.append((.reactions, frame))
+        return true
+    }
+
+    internal mutating func addSingleTrack(_ item: ChatHistoryMessageRow, message: Message, file: TelegramMediaFile, parameters: ChatMediaLayoutParameters) {
+        tracks = [(slot: "", kind: kind, message: message, file: file, parameters: parameters)]
+        if let live {
+            body["l"] = .record(live.initial(kind: kind, parameters: parameters, item: item, message: message, file: file))
+        }
+    }
+
+    mutating func addCaption(_ suffix: String, host: ChatHostSelectableText?, layout: ChatCompactCaption.Layout, frame: CGRect) -> Bool {
+        guard ChatLoomDrawnRecord.validRect(frame) else { return false }
+        if let host {
+            guard add(suffix, host, at: frame.origin) != nil else { return false }
+        } else {
+            entries += layout.parts(origin: frame.origin, prefix: suffix + "-").map {
+                .init(suffix: $0.suffix, text: $0.text, placed: true)
+            }
+        }
+        mediaRegions.append((.caption, frame))
+        if !layout.families.isEmpty {
+            let runs = layout.runs(origin: frame.origin, prefix: suffix + "-", unfoldedPart: suffix)
+            textRuns += runs
+            regions += runs.map { (region: $0.region, frame: $0.frame) }
+            families.formUnion(layout.families)
+        }
+        return true
+    }
+
+    mutating func addMarkup(_ markup: ChatCompactChrome.Markup?, bubble: CGRect?, content: CGRect, above: [CGRect?], leading: Bool) {
+        guard let markup else { return }
+        var extras = ChatLoomTextBubble.Extras()
+        var families = self.families
+        let added = bubble.map { ChatCompactChrome.addMarkup(markup, bubble: $0, above: above, leading: leading, families: &families, extras: &extras, pressable: true) }
+            ?? ChatCompactChrome.addMarkup(markup, content: content, above: above, families: &families, extras: &extras, pressable: true)
+        guard added else { return }
+        self.families = families
+        inlineKeyboard = (buttons: extras.rich, textSuffixes: extras.parts.map(\.suffix), anchors: extras.anchors)
+        entries += extras.parts.map { Entry(suffix: $0.suffix, text: $0.text, placed: false) }
+    }
+}
+
+extension ChatLoomDrawnChrome {
+    static func compact(row: ChatHistoryMessageRow, textOffset: CGFloat, mask: (LoomPixelImage, PlatformEdgeInsets)?, geometry: ChatCompactCardGeometry,
+                        date: ChatHostSelectableText?, state stateIcon: LoomPixelImage?, read readIcon: LoomPixelImage?, family: ChatLoomBubbleFamilies,
+                        share: ChatLoomDrawnRowChrome.Button?, comments: ChatLoomDrawnRowChrome.Comments?,
+                        header: ChatCompactChrome.List.Header?, avatar: ChatCompactChrome.FilledAvatar?, delivery: ChatCompactChrome.Delivery?) -> Self? {
+        let interaction = row.chatInteraction
+        let width = geometry.rowWidth
+        guard width.isFinite, width > 0, !interaction.isMemberTagPreview else { return nil }
+        let right = geometry.rightFrames
+        guard date == nil || right?.date != nil else { return nil }
+        let presentation = row.presentation
+        var families = family
+        let list = row as? any ChatCompactListRow
+        let backdrop: ChatLoomBubbleBackdrop?
+        if let mask {
+            backdrop = ChatLoomBubbleBackdrop.make(mask: mask.0, insets: mask.1, frame: geometry.bubbleFrame,
+                                                    incoming: row.isIncoming, presentation: presentation)
+        } else {
+            backdrop = ChatLoomBubbleBackdrop.list(width: width, height: geometry.height)
+        }
+        guard let backdrop, let outgoingFill = ChatLoomOutgoingFill.resolve(outgoing: row.isBubbled && !row.isIncoming, interaction: interaction, presentation: presentation) else { return nil }
+        if outgoingFill.isGradient { families.insert(.gradient) }
+        let frame = backdrop.frame
+        let stamp = geometry.stampFrame.offsetBy(dx: list?.listStampShift ?? 0, dy: 0)
+        let timeFrame = right?.date?.offsetBy(dx: stamp.minX, dy: stamp.minY)
+        guard valid(frame), timeFrame.map(valid) ?? true else { return nil }
+        var rowChrome = list.flatMap { $0.listChrome?.drawing(row: $0, header: header, stamp: stamp) }
+            ?? ChatLoomDrawnRowChrome(families: interaction.peerId.namespace == Namespaces.Peer.SecretChat ? [.secret] : [], account: row.context.account, stamp: stamp)
+        delivery?.append(to: &rowChrome)
+        share.map { rowChrome.addShare($0) }
+        if let comments = comments {
+            if mask == nil {
+                guard rowChrome.addComments(comments, content: geometry.contentFrame, rowHeight: geometry.height) else { return nil }
+            } else {
+                guard rowChrome.addComments(comments, bubble: frame, leading: geometry.leading) else { return nil }
+            }
+        }
+        if let avatar = avatar {
+            guard ChatCompactChrome.addFilledAvatar(avatar, to: &rowChrome) else { return nil }
+        }
+        families.formUnion(rowChrome.families)
+        var time: ChatLoomTextBubble.Text?
+        if let date = date, let timeFrame {
+            time = ChatLoomTextBubble.Text(date, drawingSize: date.layoutSize, origin: timeFrame.origin)
+        }
+        func check(_ image: LoomPixelImage?, at rect: CGRect?) -> ChatLoomTextBubble.Check? {
+            guard let image, let rect else { return nil }
+            return ChatLoomTextBubble.Check(image: image, frame: rect.offsetBy(dx: stamp.minX, dy: stamp.minY))
+        }
+        let state = check(stateIcon, at: right?.state)
+        let read = check(readIcon, at: right?.read)
+        guard [state, read].compactMap({ $0 }).allSatisfy({ valid($0.frame) }) else { return nil }
+        var chrome = Self(rowItem: row, rowContext: row.context, width: width, textOffset: textOffset, backdrop: backdrop, content: geometry.contentFrame, stamp: stamp,
+                          time: time, state: state, read: read, fillMode: outgoingFill.mode, families: families)
+        chrome.rowChrome = rowChrome.isEmpty ? nil : rowChrome
+        chrome.extras.regions += rowChrome.regions
+        return chrome
+    }
+}

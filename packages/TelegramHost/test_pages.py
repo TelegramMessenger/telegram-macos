@@ -39,6 +39,12 @@ def shown(name, count=2, silent=(), missing=()):
 
 
 class PagesTests(unittest.TestCase):
+    def test_typed_action_keys(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {"Actions.swift": 'static var open: Self { .init("old.open") }\nstatic var get: AppAction<(Bool) -> Void, Signal<Int64?, NoError>> { .init("new.get") }'}
+        code.mac = {}
+        self.assertEqual(code.unset()[3], {"old.open", "new.get"})
+
     def test_clicks_on_the_same_page_are_separate_and_ignore_errors_before_the_press(self):
         requests = [{"id": "a", "click": path} for path in (["More"], ["More", "Copy"])]
         program = pages.Program("Telegram", "day", requests, 1)

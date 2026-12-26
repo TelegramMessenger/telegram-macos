@@ -1,9 +1,9 @@
+@testable import ChatUI
 import Foundation
 import InlineStickerLayer
 import InputTextView
 import LoomCore; import LoomUI
 import XCTest
-@testable import ChatCompactRows
 
 final class ChatLoomTextAdmissionTests: ChatUITestCase {
     private let imageSize = CGSize(width: 8, height: 8)

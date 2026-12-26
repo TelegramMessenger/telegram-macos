@@ -143,14 +143,14 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         let mediaCache = self.mediaFileCache
         let mediaDisposable = self.mediaDisposable
 
-        editor.withPasteContext = { [analyticsContext = captured] paste in
+        editor.canvas.withPasteContext = { [analyticsContext = captured] paste in
             analyticsContext.scope?.exclude()
             let analyticsPresentation = Analytics.shared.unresolvedContext().beginPresentation()
             defer { analyticsPresentation.end() }
             paste()
         }
 
-        editor.registerEmojiLayerProvider { [weak context] id, size in
+        editor.canvas.emojiLayerProvider = { [weak context] id, size in
             guard let context, let fileId = Int64(id) else { return nil }
             let emoji = TextInputTextCustomEmojiAttribute(fileId: fileId, file: emojiCache.files[id], emoji: "")
             let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: emoji, size: size)
@@ -195,7 +195,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
             }
         }
 
-        editor.registerContextMenuHandler { [weak editor, weak context] _, media, hasSelection, event in
+        editor.canvas.contextMenuRequested = { [weak editor, weak context] _, media, hasSelection, event in
             guard let editor, let context else { return false }
             RichTextEditorCoordinator.presentEditorContextMenu(editor, media: media, hasSelection: hasSelection,
                                                                event: event, context: context, cache: mediaCache,
@@ -203,12 +203,12 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
             return true
         }
 
-        editor.menuPresenter = { [weak editor] request in
+        editor.canvas.menuPresenter = { [weak editor] request in
             guard let editor else { return }
             RichTextEditorCoordinator.presentEditorMenu(editor, request: request)
         }
 
-        editor.onEditButtonRequested = { [weak editor, weak context] button, isBlockPill, completion in
+        editor.canvas.buttonEditRequested = { [weak editor, weak context] button, isBlockPill, completion in
             guard let editor, let context else { return }
             RichTextEditorCoordinator.presentButtonEditor(editor, button: button, isBlockPill: isBlockPill,
                                                           context: context, completion: completion)
@@ -221,14 +221,14 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         editor.onScrollToVisible = { [weak self] rect in
             self?.revealEditorCaret(rect) ?? false
         }
-        editor.spoilerEffectProvider = { _ in RichEditorSpoilerEffect() }
-        editor.pasteFragmentProvider = { richTextBlocksFromInAppPasteboard() }
-        editor.onCodeCopied = { [weak editor, weak context] in
-            if let window = editor?.window as? PlatformWindow ?? context?.window {
+        editor.canvas.spoilerEffectProvider = { _ in RichEditorSpoilerEffect() }
+        editor.canvas.hostPasteFragmentProvider = { richTextBlocksFromInAppPasteboard() }
+        editor.canvas.onCodeCopied = { [weak editor, weak context] in
+            if let window = editor?.view.window as? PlatformWindow ?? context?.window {
                 LoomAppUI.toast(localizedString("Share.Link.Copied"), for: window)
             }
         }
-        editor.onCodeHeaderClicked = { [weak editor, weak context] in
+        editor.canvas.onCodeHeaderClicked = { [weak editor, weak context] in
             guard let editor, let context else { return }
             RichTextEditorCoordinator.presentCodeLanguagePrompt(editor, context: context)
         }
@@ -241,20 +241,20 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
 
         if initialDraft == nil, let initialDocument {
             editor.document = initialDocument
-            editor.frame = NSRect(x: 0, y: 0, width: 380, height: 300)
-            editor.layoutSubtreeIfNeeded()
+            editor.view.frame = NSRect(x: 0, y: 0, width: 380, height: 300)
+            editor.view.layoutSubtreeIfNeeded()
             contentHeight = Int(ceil(editor.contentHeight))
         }
 
         editor.onContentHeightChange = { [weak self] in
-            guard let self, self.editor.frame.width > 0 else { return }
+            guard let self, self.editor.view.frame.width > 0 else { return }
             let next = Int(ceil(self.editor.contentHeight))
             guard next != self.contentHeight else { return }
             self.contentHeight = next
             self.publishStatus()
         }
 
-        editor.onFormatStateChange = { [weak self] in
+        editor.canvas.onSelectionOrFormatChange = { [weak self] in
             guard let self else { return }
             self.publishStatus()
             if !self.isEditing, self.chat != nil {
@@ -281,12 +281,12 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         setShortcutWindow(nil)
         editor.onWindowChange = nil
         editor.onScrollToVisible = nil
-        editor.onFormatStateChange = nil
+        editor.canvas.onSelectionOrFormatChange = nil
         editor.onContentHeightChange = nil
-        editor.onEditButtonRequested = nil
-        editor.onCodeCopied = nil
-        editor.onCodeHeaderClicked = nil
-        editor.withPasteContext = nil
+        editor.canvas.buttonEditRequested = nil
+        editor.canvas.onCodeCopied = nil
+        editor.canvas.onCodeHeaderClicked = nil
+        editor.canvas.withPasteContext = nil
     }
 
     private func revealEditorCaret(_ rect: CGRect) -> Bool {
@@ -300,8 +300,8 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         guard let scroll = ancestor else { return false }
 
         let viewport = view.rect(of: scroll)
-        let caret = editor.convert(rect, to: view)
-        let canvas = editor.convert(editor.bounds, to: view)
+        let caret = editor.view.convert(rect, to: view.appKitView)
+        let canvas = editor.view.convert(editor.view.bounds, to: view.appKitView)
         let clipTop = RichTextEditorCanvasControl.clipTop(element.style.image)
         guard let caretRuntime else { return false }
         let geometry: Value = .record([
@@ -326,11 +326,11 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         shortcutWindow = window
         guard let window else { return }
         let editor = self.editor
-        func register(_ key: KeyboardKey, _ flags: PlatformModifierFlags, _ action: @escaping (RichTextEditorView) -> Void) {
+        func register(_ key: KeyboardKey, _ flags: PlatformModifierFlags, _ action: @escaping (DocumentEditor) -> Void) {
             window.set(key, flags, with: editor.view, priority: .modal) { [weak editor] _ -> KeyHandlerResult in
                 guard let editor else { return .rejected }
                 editor.makeEditorFirstResponder()
-                action(editor)
+                action(editor.canvas)
                 return .invoked
             }
         }
@@ -340,17 +340,17 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         register(.M, [.command, .shift]) { $0.toggleInlineCode() }
         register(.X, [.command, .shift]) { $0.toggleStrikethrough() }
         register(.P, [.command, .shift]) { $0.toggleSpoiler() }
-        register(.Z, [.command]) { $0.undo() }
-        register(.Z, [.command, .shift]) { $0.redo() }
+        register(.Z, [.command]) { $0.undoManager?.undo() }
+        register(.Z, [.command, .shift]) { $0.undoManager?.redo() }
     }
 
     func applyTheme() {
-        editor.editorAppearance = presentation.colors.richTextEditorAppearance
+        editor.canvas.editorAppearance = presentation.colors.richTextEditorAppearance
     }
 
     func contentNeedsPremium() -> Bool {
         guard !isSecretChat, let context, !context.isPremium else { return false }
-        let outgoing = editor.outgoingBlocks()
+        let outgoing = editor.canvas.outgoingBlocks()
         guard richTextOutgoingHasContent(outgoing) else { return false }
         if case .rich = composeRichMessage(from: outgoing, media: mediaFileCache.media) {
             return true
@@ -382,7 +382,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         screen.analyticsContext = analyticsContext
         modal.analyticsContext = analyticsContext
         modal.onAppear = { [weak self] _ in self?.handleAppear() }
-        screen.hostedTextInputResponder = { [weak editor] in editor?.window == nil ? nil : editor?.inputResponder }
+        screen.hostedTextInputResponder = { [weak editor] in editor?.view.window == nil ? nil : editor?.inputResponder }
         screen.onPublish = { [weak self, weak screen] command in
             guard let self, let screen, let view = screen.loomView else { return }
             let selected: (Int, String) -> Void = { [weak screen] id, kind in screen?.handle("sendReady", [.int(id), .string(kind)]) }
@@ -390,7 +390,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
             case "return": self.handleReturnKey(onSelected: selected)
             case "close":
                 if !self.handleCloseComposition() {
-                    screen.handle("closeRequested", [.bool(self.pastedBlocks.map { $0 == self.editor.outgoingBlocks() } ?? false)])
+                    screen.handle("closeRequested", [.bool(self.pastedBlocks.map { $0 == self.editor.canvas.outgoingBlocks() } ?? false)])
                 }
             case "discard", "cancel": self.cancel(discard: command == "discard")
             case "sendMenu": self.showSendMenu(elementId: "send", in: view, onSelected: selected)
@@ -413,11 +413,11 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
             publishStatus()
         }
         if !didPositionInitialCaret {
-            if priorInput?.inputText.isEmpty == false { pastedBlocks = editor.outgoingBlocks() }
+            if priorInput?.inputText.isEmpty == false { pastedBlocks = editor.canvas.outgoingBlocks() }
             didPositionInitialCaret = true
-            editor.moveCaretToEnd()
+            editor.canvas.moveCaretToEnd()
         }
-        if !didFocusInitial, editor.window != nil {
+        if !didFocusInitial, editor.view.window != nil {
             didFocusInitial = true
             editor.makeEditorFirstResponder()
         }
@@ -428,7 +428,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         guard let chat, !isEditing, !isClosed, initialDraft == nil, !contentNeedsPremium() else {
             return
         }
-        let outgoing = editor.outgoingBlocks()
+        let outgoing = editor.canvas.outgoingBlocks()
         let page = richTextOutgoingHasContent(outgoing) ? richTextInstantPage(from: outgoing, media: mediaFileCache.media) : nil
         guard page != lastAutosavedPage else {
             return
@@ -445,7 +445,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
     func handleReturnKey(onSelected: @escaping (Int, String) -> Void) {
         guard let event = Platform.current.input.currentEvent, event.kind == .keyDown else { return }
         if ChatSilentSendShortcut.matches(event) {
-            guard let window = editor.window as? PlatformWindow, let host = editor.view as? PlatformHost, window.hasFocus(in: host) else {
+            guard let window = editor.view.window as? PlatformWindow, let host = editor.view as? PlatformHost, window.hasFocus(in: host) else {
                 screen?.passKey()
                 return
             }
@@ -480,7 +480,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         chat.storePendingRichTextEditorDraft = nil
         let origin = chat.captureAnalyticsContext(inherited: analyticsContext)
         origin.withChatPresentation {
-            let blocks = editor.outgoingBlocks()
+            let blocks = editor.canvas.outgoingBlocks()
             let content: ComposedRichMessage = discard || !richTextOutgoingHasContent(blocks) ? .empty : composeRichMessage(from: blocks, media: mediaFileCache.media)
             switch content {
             case let .rich(page): chat.setRichTextDraft(page, analyticsContext: origin)
@@ -505,8 +505,8 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
-        if editor.hasSelection {
-            let selection = editor.selectedBlocks()
+        if editor.canvas.hasSelection {
+            let selection = editor.canvas.selectedFragment()
             let page = richTextInstantPage(from: outgoingBlocks(fromSelection: selection), media: [:])
             if let page {
                 let (text, entities) = richTextPlainPreview(from: page)
@@ -518,7 +518,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
                     }
                     let analyticsPresentation = current.beginPresentation()
                     defer { analyticsPresentation.end() }
-                    self.editor.replaceSelection(with: blocks)
+                    self.editor.canvas.insertFragment(blocks)
                     self.editor.makeEditorFirstResponder()
                 })
                 return
@@ -531,7 +531,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
                 let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: self.analyticsContext)
                 current.withChatPresentation {
                     let (blocks, _) = richTextOutgoing(from: page)
-                    self.editor.replaceSelection(with: extractingAIFormulas(coreBlocks(fromOutgoing: blocks)))
+                    self.editor.canvas.insertFragment(extractingAIFormulas(coreBlocks(fromOutgoing: blocks)))
                     self.editor.makeEditorFirstResponder()
                 }
             }
@@ -558,7 +558,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
-        let outgoing = editor.outgoingBlocks()
+        let outgoing = editor.canvas.outgoingBlocks()
         let content = richTextOutgoingHasContent(outgoing)
         let composed: ComposedRichMessage = content ? composeRichMessage(from: outgoing, media: mediaFileCache.media) : .empty
         let rich: Bool
@@ -585,10 +585,10 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
-        let outgoing = editor.outgoingBlocks()
+        let outgoing = editor.canvas.outgoingBlocks()
         let media = mediaFileCache.media
         let action = ChatDeferredSendAction { [weak self] in
-            guard let self, !self.isClosed, self.editor.outgoingBlocks() == outgoing else { return false }
+            guard let self, !self.isClosed, self.editor.canvas.outgoingBlocks() == outgoing else { return false }
             let currentMedia = self.mediaFileCache.media
             return currentMedia.count == media.count && media.allSatisfy { key, value in
                 currentMedia[key]?.isEqual(to: value) == true
@@ -608,7 +608,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         guard !isClosed, let snapshot = snapshots.removeValue(forKey: snapshotId), snapshot.mode == mode else { return }
         switch mode {
         case "secretFallback":
-            guard editor.outgoingBlocks() == snapshot.outgoing,
+            guard editor.canvas.outgoingBlocks() == snapshot.outgoing,
                   let fallback = secretChatRichTextFallback(from: snapshot.outgoing) else { return }
             let attributes = fallback.entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: fallback.entities)]
             deliver(text: fallback.text, attributes: attributes, silent: snapshot.silent, schedule: nil)
@@ -640,14 +640,14 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
     private func deliver(text: String, attributes: [MessageAttribute], silent: Bool, schedule: ChatInteraction.Schedule?) {
         guard let chat, let context, !isClosed, !isConfirmingSend else { return }
         let origin = chat.captureAnalyticsContext(inherited: analyticsContext)
-        let outgoing = editor.outgoingBlocks()
+        let outgoing = editor.canvas.outgoingBlocks()
         let commit: (ChatInteraction.Schedule?) -> Void = { [weak self] selected in
             guard let self, !self.isClosed, !self.isConfirmingSend else { return }
             let current = chat.captureAnalyticsContext(inherited: origin)
             let finish = { [weak self] in
                 guard let self else { return }
                 self.isConfirmingSend = false
-                guard !self.isClosed, self.editor.outgoingBlocks() == outgoing else { return }
+                guard !self.isClosed, self.editor.canvas.outgoingBlocks() == outgoing else { return }
                 self.isClosed = true
                 let source = chat.captureAnalyticsContext(inherited: current)
                 source.withChatPresentation {
@@ -728,9 +728,9 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
         let editor = self.editor
         return { [weak editor] in
             guard let editor else { return }
-            let selection = editor.selectedRange
+            let selection = editor.canvas.selectedGlobalRange
             editor.makeEditorFirstResponder()
-            if editor.selectedRange != selection { editor.selectedRange = selection }
+            if editor.canvas.selectedGlobalRange != selection { editor.canvas.selectedGlobalRange = selection }
             apply()
         }
     }

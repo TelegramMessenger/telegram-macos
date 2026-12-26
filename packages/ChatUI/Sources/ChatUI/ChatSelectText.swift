@@ -9,7 +9,6 @@ import Postbox
 import SwiftSignalKit
 import LoomCore
 import InputTextView
-import ChatCompactRows
 import InputView
 import TelegramTheme
 import TelegramUtils
@@ -24,7 +23,7 @@ struct SelectContainer {
     fileprivate let copyHeader: ChatSelectionCopyHeader?
 }
 
-final class SelectManager: ChatDrawnSelectManager {
+final class SelectManager {
     fileprivate weak var chatInteraction: ChatInteraction?
     private(set) lazy var focus = Hosts.current.focusAnchor(copied: { [weak self] in self?.copy() }, resigned: { [weak self] in self?.removeAll() })
     
@@ -80,7 +79,7 @@ final class SelectManager: ChatDrawnSelectManager {
         return inserted
     }
 
-    public func add(range: NSRange, layout: ChatDrawnSelectableText, header: String?, stableId: AnyHashable, index: Int) {
+    func add(range: NSRange, layout: ChatDrawnSelectableText, header: String?, stableId: AnyHashable, index: Int) {
         add(range: range, selection: layout.selectionHolder, value: layout.value, header: header, stableId: stableId, index: index)
     }
 
@@ -129,7 +128,7 @@ final class SelectManager: ChatDrawnSelectManager {
         NotificationCenter.default.post(name: ChatLoomDrawnRowNative.selectionDidChange, object: self)
     }
 
-    public var isEmpty:Bool {
+    var isEmpty:Bool {
         return ranges.with { $0.isEmpty }
     }
 
@@ -138,7 +137,7 @@ final class SelectManager: ChatDrawnSelectManager {
     }
     
     
-    public var selectedText: String {
+    var selectedText: String {
         renderSelectedText()?.text ?? ""
     }
 
@@ -289,9 +288,9 @@ public func initializeSelectManager() {
     _ = selectManager.isEmpty
 }
 
-public typealias ChatSelectionCoordinates = ChatHistoryDocumentCoordinates
+typealias ChatSelectionCoordinates = ChatHistoryDocumentCoordinates
 
-public protocol ChatSelectTextSource: AnyObject {
+protocol ChatSelectTextSource: AnyObject {
     var selectionCoordinates: ChatSelectionCoordinates? { get }
     var selectionRowCount: Int { get }
     func selectionRow(at documentPoint: NSPoint) -> Int
@@ -304,27 +303,7 @@ public protocol ChatSelectTextSource: AnyObject {
     func selectionAddScrollListener(_ listener: @escaping () -> Void) -> AnyObject
     func selectionRemoveScrollListener(_ token: AnyObject)
     func selectionPrepare(for event: PlatformInputEvent)
-    func selectionPrepareRows(_ rows: ClosedRange<Int>)
-}
-
-public extension ChatSelectTextSource {
-    func selectionPrepare(for event: PlatformInputEvent) {}
-    func selectionPrepareRows(_ rows: ClosedRange<Int>) {}
-}
-
-protocol ChatSelectTextRow: AnyObject {
-    var selectTextMessageId: MessageId? { get }
-    func selectTextBubbleContains(windowPoint: NSPoint) -> Bool?
-    func isSelectInGroup(_ location: NSPoint) -> Bool
-    func toggleSelected(_ select: Bool, in point: NSPoint)
-    func canStartTextSelecting() -> Bool
-    func selectTextAllowsDoubleAction(windowPoint: NSPoint) -> Bool
-    func selectTextRestoreFocus(in window: HandlerWindow)
-    func canDropSelection() -> Bool
-}
-
-protocol ChatSelectTextDrawnSource: AnyObject {
-    func selectionChatRow(at row: Int) -> ChatSelectTextRow?
+    func selectionChatRow(at row: Int) -> ChatLoomDrawnSelectRow?
     func selectionMessageIds(at row: Int) -> [MessageId]
     func selectionDrawnText(at row: Int) -> (sources: ChatTextSelectionSources, header: ChatSelectionCopyHeader?)?
     func selectionHandle(_ event: PlatformInputEvent) -> Bool
@@ -349,7 +328,7 @@ struct ChatMessageDragSelection {
     }
 }
 
-public final class ChatSelectText {
+final class ChatSelectText {
 
     private var beginInnerLocation:NSPoint = NSMakePoint(-1, -1)
     private var endInnerLocation:NSPoint = NSMakePoint(-1, -1)
@@ -366,18 +345,11 @@ public final class ChatSelectText {
     private var isDragConfirmed: Bool = false
     private var granularity: ChatTextSelectionGranularity = .character
 
-    public init(source: ChatSelectTextSource) {
+    init(source: ChatSelectTextSource) {
         self.table = source
     }
 
-    private func chatRow(at row: Int) -> ChatSelectTextRow? {
-        if let drawn = table as? ChatSelectTextDrawnSource {
-            return drawn.selectionChatRow(at: row)
-        }
-        return nil
-    }
-    
-    public func initializeHandlers(for window: HandlerWindow, chatInteraction:ChatInteraction) {
+    func initializeHandlers(for window: HandlerWindow, chatInteraction:ChatInteraction) {
         
         self.reversible = chatInteraction.mode.isSavedMode
         
@@ -422,7 +394,7 @@ public final class ChatSelectText {
                     return .invoked
                 }
                 guard canSelect else { return .rejected }
-                if let drawn = self.table as? ChatSelectTextDrawnSource, drawn.selectionHandle(event) {
+                if self.table.selectionHandle(event) {
                     return .invoked
                 }
                 self.table.selectionPrepare(for: event)
@@ -453,7 +425,7 @@ public final class ChatSelectText {
                 }
                 
                 
-                if row != -1, let view = self?.chatRow(at: row), let inBubble = view.selectTextBubbleContains(windowPoint: event.locationInWindow) {
+                if row != -1, let view = self?.table.selectionChatRow(at: row), let inBubble = view.selectTextBubbleContains(windowPoint: event.locationInWindow) {
                     if ChatHistoryTextSelectionLoom.beginsMessageSelection(inBubble: inBubble, selecting: chatInteraction.presentation.isSelecting, bubbled: theme.bubbled) {
                         let selecting = !view.isSelectInGroup(event.locationInWindow)
                         self?.messageDragSelection = ChatMessageDragSelection(selecting: selecting)
@@ -463,7 +435,7 @@ public final class ChatSelectText {
                 self?.started = self?.beginInnerLocation != NSZeroPoint
                 if self?.started == true, row != -1 {
                     if chatInteraction.presentation.isSelecting, let selecting = self?.messageDragSelection?.selecting {
-                        if let view = self?.chatRow(at: row) {
+                        if let view = self?.table.selectionChatRow(at: row) {
                             let before = chatInteraction.presentation.selectionState?.selectedIds ?? []
                             view.toggleSelected(selecting, in: window.pointerLocation)
                             let after = chatInteraction.presentation.selectionState?.selectedIds ?? []
@@ -492,11 +464,11 @@ public final class ChatSelectText {
                 
                 let documentPoint = coordinates.point(fromWindow: event.locationInWindow)
                 let row = table.selectionRow(at: documentPoint)
-                if !chatInteraction.presentation.isSelecting, let view = self?.chatRow(at: row), !view.canStartTextSelecting() {
+                if !chatInteraction.presentation.isSelecting, let view = self?.table.selectionChatRow(at: row), !view.canStartTextSelecting() {
                     self?.beginInnerLocation = .zero
                 }
 
-                if row > 0, let view = self?.chatRow(at: row) {
+                if row > 0, let view = self?.table.selectionChatRow(at: row) {
                     
                     if event.clickCount > 1, selectManager.isEmpty {
                         if !view.selectTextAllowsDoubleAction(windowPoint: event.locationInWindow),
@@ -505,19 +477,9 @@ public final class ChatSelectText {
                         }
                     }
 
-                    if pressedOnHistory, chatInteraction.presentation.reportMode == nil {
-                        if view.canDropSelection() {
-                            if let result = chatInteraction.presentation.selectionState?.selectedIds.isEmpty, result {
-                                chatInteraction.update({$0.withoutSelectionState()})
-                            }
-                        }
-                    }
-                } else {
-                    if pressedOnHistory, chatInteraction.presentation.reportMode == nil {
-                        if let result = chatInteraction.presentation.selectionState?.selectedIds.isEmpty, result {
-                            chatInteraction.update({$0.withoutSelectionState()})
-                        }
-                    }
+                }
+                if pressedOnHistory, chatInteraction.presentation.reportMode == nil, chatInteraction.presentation.selectionState?.selectedIds.isEmpty == true {
+                    chatInteraction.update({$0.withoutSelectionState()})
                 }
             }
             return .invokeNext
@@ -583,7 +545,7 @@ public final class ChatSelectText {
         let target = table.selectionRow(at: endInnerLocation)
         guard let coordinates = table.selectionCoordinates else { return }
         let inBubble = selectingText && anchor >= 0 && target >= 0
-            ? chatRow(at: anchor)?.selectTextBubbleContains(windowPoint: coordinates.point(inWindow: beginInnerLocation)) : nil
+            ? table.selectionChatRow(at: anchor)?.selectTextBubbleContains(windowPoint: coordinates.point(inWindow: beginInnerLocation)) : nil
         guard let span = ChatHistoryTextSelectionLoom.span(anchor: anchor, target: target, count: table.selectionRowCount,
                                                            text: selectingText, selecting: chatInteraction.presentation.isSelecting,
                                                            inBubble: inBubble, bubbled: theme.bubbled, inside: inBubble != nil && table.selectionMouseInside(),
@@ -598,10 +560,8 @@ public final class ChatSelectText {
 
         selectManager.removeAll()
 
-        table.selectionPrepareRows(span.rows)
-
         for i in span.rows {
-            let drawn = (table as? ChatSelectTextDrawnSource)?.selectionDrawnText(at: i)
+            let drawn = table.selectionDrawnText(at: i)
             if drawn == nil {
                 let stableId = table.selectionStableId(at: i)
                 for entry in preserved[stableId] ?? [] {
@@ -648,30 +608,22 @@ public final class ChatSelectText {
         guard let selecting = messageDragSelection?.selecting else { return }
         let before = chatInteraction.presentation.selectionState?.selectedIds ?? []
         for row in rows {
-            chatRow(at: row)?.toggleSelected(selecting, in: windowPoint)
+            table.selectionChatRow(at: row)?.toggleSelected(selecting, in: windowPoint)
         }
         guard let selected = chatInteraction.presentation.selectionState?.selectedIds else { return }
         messageDragSelection?.record(from: before, to: selected)
         guard messageDragSelection?.changedIds.isEmpty == false else { return }
 
         var idsInRange: Set<MessageId> = []
-        if let drawn = table as? ChatSelectTextDrawnSource {
-            for row in rows {
-                idsInRange.formUnion(drawn.selectionMessageIds(at: row))
-            }
-        } else {
-            for row in rows {
-                if let id = chatRow(at: row)?.selectTextMessageId {
-                    idsInRange.insert(id)
-                }
-            }
+        for row in rows {
+            idsInRange.formUnion(table.selectionMessageIds(at: row))
         }
         if let restored = messageDragSelection?.restoreOutside(idsInRange, selected: selected), restored != selected {
             chatInteraction.update { $0.withUpdatedSelectedMessages(restored) }
         }
     }
     
-    public func removeHandlers(for window: HandlerWindow) {
+    func removeHandlers(for window: HandlerWindow) {
         window.removeAllHandlers(for: self)
         removeScrollListeners()
     }

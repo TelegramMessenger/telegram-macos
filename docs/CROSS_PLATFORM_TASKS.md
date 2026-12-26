@@ -1114,7 +1114,7 @@ Header bubbles and panels construct left-button events for actions.
 
 Three context menu paths synthesize right clicks in row code.
 
-**Files** [`packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnRowNative.swift`](../packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnRowNative.swift), [`packages/HostedRows/Sources/HostedRows/HostedRowView.swift`](../packages/HostedRows/Sources/HostedRows/HostedRowView.swift), [`packages/ChatUI/Sources/ChatUI/ChatMessagePreview.swift`](../packages/ChatUI/Sources/ChatUI/ChatMessagePreview.swift), [`packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift), [`packages/PlatformMac/Sources/PlatformMac/MacInput.swift`](../packages/PlatformMac/Sources/PlatformMac/MacInput.swift), [`packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift`](../packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift)
+**Files** [`packages/ChatUI/Sources/ChatUI/Compact/ChatLoomDrawnRowNative.swift`](../packages/ChatUI/Sources/ChatUI/Compact/ChatLoomDrawnRowNative.swift), [`packages/HostedRows/Sources/HostedRows/HostedRowView.swift`](../packages/HostedRows/Sources/HostedRows/HostedRowView.swift), [`packages/ChatUI/Sources/ChatUI/ChatMessagePreview.swift`](../packages/ChatUI/Sources/ChatUI/ChatMessagePreview.swift), [`packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift), [`packages/PlatformMac/Sources/PlatformMac/MacInput.swift`](../packages/PlatformMac/Sources/PlatformMac/MacInput.swift), [`packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift`](../packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift)
 
 **Acceptance criteria**
 
@@ -1500,7 +1500,7 @@ The avatar preview and the composite image path use separate background drawing 
 
 The pattern loader allocates a second bitmap to multiply a prepared image by a color.
 
-**Files** [`packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnWebpageMedia.swift`](../packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnWebpageMedia.swift), [`packages/ChatUI/Sources/ChatUI/Loom/chat.history.drawn.webpage.loom`](../packages/ChatUI/Sources/ChatUI/Loom/chat.history.drawn.webpage.loom)
+**Files** [`packages/ChatUI/Sources/ChatUI/Compact/ChatLoomDrawnWebpageMedia.swift`](../packages/ChatUI/Sources/ChatUI/Compact/ChatLoomDrawnWebpageMedia.swift), [`packages/ChatUI/Sources/ChatUI/Loom/chat.history.drawn.webpage.loom`](../packages/ChatUI/Sources/ChatUI/Loom/chat.history.drawn.webpage.loom)
 
 **Acceptance criteria**
 
@@ -1514,7 +1514,7 @@ The pattern loader allocates a second bitmap to multiply a prepared image by a c
 
 The host text painter constructs a separate arrow for folded block quotes.
 
-**Files** [`packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnHostText.swift`](../packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnHostText.swift), [`packages/ChatUI/Sources/ChatUI/Loom/chat.history.drawn.hosttext.loom`](../packages/ChatUI/Sources/ChatUI/Loom/chat.history.drawn.hosttext.loom)
+**Files** [`packages/ChatUI/Sources/ChatUI/Compact/ChatLoomDrawnHostText.swift`](../packages/ChatUI/Sources/ChatUI/Compact/ChatLoomDrawnHostText.swift), [`packages/ChatUI/Sources/ChatUI/Loom/chat.history.drawn.hosttext.loom`](../packages/ChatUI/Sources/ChatUI/Loom/chat.history.drawn.hosttext.loom)
 
 **Acceptance criteria**
 
@@ -1698,7 +1698,7 @@ The quick preview walks media elements and checks visibility while resolving a n
 
 The link indicator decides which anchor owns both the press and current point while also reading theme colors.
 
-**Files** [`packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnLinkProgress.swift`](../packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnLinkProgress.swift), [`packages/ChatCompactRows/Package.swift`](../packages/ChatCompactRows/Package.swift). Create `packages/ChatCompactRows/Sources/LinkProgressHit/LinkProgressHit.swift`. Create `packages/ChatCompactRows/Tests/LinkProgressHitTests/LinkProgressHitTests.swift`
+**Files** [`packages/ChatUI/Sources/ChatUI/Compact/ChatLoomDrawnLinkProgress.swift`](../packages/ChatUI/Sources/ChatUI/Compact/ChatLoomDrawnLinkProgress.swift), [`packages/ChatCompactRows/Package.swift`](../packages/ChatCompactRows/Package.swift). Create `packages/ChatCompactRows/Sources/LinkProgressHit/LinkProgressHit.swift`. Create `packages/ChatCompactRows/Tests/LinkProgressHitTests/LinkProgressHitTests.swift`
 
 **Acceptance criteria**
 
@@ -2392,7 +2392,7 @@ A focused Periphery scan flagged `BroadcastPlayhead`. Its comment refers to a te
 
 `ChatCompactVisibilityBadge.allowsReply` repeats the seven lines of `ChatMessageEligibility.allowsPrivateReply` used by history actions. This is a good first issue.
 
-**Files** [`packages/ChatCompactRows/Sources/ChatCompactRows/ChatCompactVisibilityBadge.swift`](../packages/ChatCompactRows/Sources/ChatCompactRows/ChatCompactVisibilityBadge.swift), [`packages/ChatCompactRows/Sources/ChatCompactRows/ChatCompactStickerRow.swift`](../packages/ChatCompactRows/Sources/ChatCompactRows/ChatCompactStickerRow.swift), [`packages/ChatUI/Sources/ChatUI/ChatCompactMediaItem.swift`](../packages/ChatUI/Sources/ChatUI/ChatCompactMediaItem.swift), [`packages/ChatUI/Sources/ChatUI/ChatCompactTextItem.swift`](../packages/ChatUI/Sources/ChatUI/ChatCompactTextItem.swift), [`packages/ChatUI/Sources/ChatUI/ChatMessageMenuItems.swift`](../packages/ChatUI/Sources/ChatUI/ChatMessageMenuItems.swift), [`packages/ChatCore/Sources/ChatCore/ChatMessageEligibility.swift`](../packages/ChatCore/Sources/ChatCore/ChatMessageEligibility.swift), [`packages/ChatUI/Tests/ChatUITests/ChatEphemeralMessageRenderingTests.swift`](../packages/ChatUI/Tests/ChatUITests/ChatEphemeralMessageRenderingTests.swift)
+**Files** [`packages/ChatUI/Sources/ChatUI/Compact/ChatCompactVisibilityBadge.swift`](../packages/ChatUI/Sources/ChatUI/Compact/ChatCompactVisibilityBadge.swift), [`packages/ChatUI/Sources/ChatUI/Compact/ChatCompactStickerRow.swift`](../packages/ChatUI/Sources/ChatUI/Compact/ChatCompactStickerRow.swift), [`packages/ChatUI/Sources/ChatUI/ChatCompactMediaItem.swift`](../packages/ChatUI/Sources/ChatUI/ChatCompactMediaItem.swift), [`packages/ChatUI/Sources/ChatUI/ChatCompactTextItem.swift`](../packages/ChatUI/Sources/ChatUI/ChatCompactTextItem.swift), [`packages/ChatUI/Sources/ChatUI/ChatMessageMenuItems.swift`](../packages/ChatUI/Sources/ChatUI/ChatMessageMenuItems.swift), [`packages/ChatCore/Sources/ChatCore/ChatMessageEligibility.swift`](../packages/ChatCore/Sources/ChatCore/ChatMessageEligibility.swift), [`packages/ChatUI/Tests/ChatUITests/ChatEphemeralMessageRenderingTests.swift`](../packages/ChatUI/Tests/ChatUITests/ChatEphemeralMessageRenderingTests.swift)
 
 **Expected reduction** About 8 Swift lines.
 
@@ -2887,7 +2887,7 @@ Keyboard and pointer menus should land on the same item on every host. Replace s
 
 **Expert · 100 points · 4 days**. The [leaderboard](https://github.com/TelegramMessenger/telegram-macos/blob/loom/LEADERBOARD.md) awards collectible Telegram gifts. Final scores depend on PR quality.
 
-**Files** [`packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift), [`packages/PlatformMac/Sources/PlatformMac/MacInput.swift`](../packages/PlatformMac/Sources/PlatformMac/MacInput.swift), [`packages/InputDataUI/Sources/InputDataUI/LoomScreenController+Menu.swift`](../packages/InputDataUI/Sources/InputDataUI/LoomScreenController+Menu.swift), [`packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputSendModel.swift`](../packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputSendModel.swift), [`packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnRowNative.swift`](../packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnRowNative.swift), [`packages/ChatListUI/Sources/ChatListUI/SearchController.swift`](../packages/ChatListUI/Sources/ChatListUI/SearchController.swift)
+**Files** [`packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift), [`packages/PlatformMac/Sources/PlatformMac/MacInput.swift`](../packages/PlatformMac/Sources/PlatformMac/MacInput.swift), [`packages/InputDataUI/Sources/InputDataUI/LoomScreenController+Menu.swift`](../packages/InputDataUI/Sources/InputDataUI/LoomScreenController+Menu.swift), [`packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputSendModel.swift`](../packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputSendModel.swift), [`packages/ChatUI/Sources/ChatUI/Compact/ChatLoomDrawnRowNative.swift`](../packages/ChatUI/Sources/ChatUI/Compact/ChatLoomDrawnRowNative.swift), [`packages/ChatListUI/Sources/ChatListUI/SearchController.swift`](../packages/ChatListUI/Sources/ChatListUI/SearchController.swift)
 
 **Read** [AGENTS.md](../AGENTS.md) and [the contributor guide](https://github.com/TelegramMessenger/telegram-macos/blob/loom/CONTRIBUTING.md). See [`docs/ARCHITECTURE.md`](ARCHITECTURE.md). Include the cases and file lists from [#683](https://github.com/TelegramMessenger/telegram-macos/issues/683), [#684](https://github.com/TelegramMessenger/telegram-macos/issues/684), [#685](https://github.com/TelegramMessenger/telegram-macos/issues/685), [#686](https://github.com/TelegramMessenger/telegram-macos/issues/686), [#687](https://github.com/TelegramMessenger/telegram-macos/issues/687), [#688](https://github.com/TelegramMessenger/telegram-macos/issues/688).
 
@@ -2961,7 +2961,7 @@ Run the complete hit decision for history indicators, picker previews and link p
 
 **Hard · 50 points · 3 days**. The [leaderboard](https://github.com/TelegramMessenger/telegram-macos/blob/loom/LEADERBOARD.md) awards collectible Telegram gifts. Final scores depend on PR quality.
 
-**Files** [`packages/ChatCore/Sources/ChatCore/ChatHistoryScrollerGesture.swift`](../packages/ChatCore/Sources/ChatCore/ChatHistoryScrollerGesture.swift), [`packages/EntertainmentUI/Sources/EntertainmentUI/PickerPressPreview.swift`](../packages/EntertainmentUI/Sources/EntertainmentUI/PickerPressPreview.swift), [`packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnLinkProgress.swift`](../packages/ChatCompactRows/Sources/ChatCompactRows/Drawn/ChatLoomDrawnLinkProgress.swift), [`packages/ChatCore/Package.swift`](../packages/ChatCore/Package.swift), [`packages/EntertainmentUI/Package.swift`](../packages/EntertainmentUI/Package.swift), [`packages/ChatCompactRows/Package.swift`](../packages/ChatCompactRows/Package.swift)
+**Files** [`packages/ChatCore/Sources/ChatCore/ChatHistoryScrollerGesture.swift`](../packages/ChatCore/Sources/ChatCore/ChatHistoryScrollerGesture.swift), [`packages/EntertainmentUI/Sources/EntertainmentUI/PickerPressPreview.swift`](../packages/EntertainmentUI/Sources/EntertainmentUI/PickerPressPreview.swift), [`packages/ChatUI/Sources/ChatUI/Compact/ChatLoomDrawnLinkProgress.swift`](../packages/ChatUI/Sources/ChatUI/Compact/ChatLoomDrawnLinkProgress.swift), [`packages/ChatCore/Package.swift`](../packages/ChatCore/Package.swift), [`packages/EntertainmentUI/Package.swift`](../packages/EntertainmentUI/Package.swift), [`packages/ChatCompactRows/Package.swift`](../packages/ChatCompactRows/Package.swift)
 
 **Read** [AGENTS.md](../AGENTS.md) and [the contributor guide](https://github.com/TelegramMessenger/telegram-macos/blob/loom/CONTRIBUTING.md). See [`docs/ARCHITECTURE.md`](ARCHITECTURE.md). Include the cases and file lists from [#723](https://github.com/TelegramMessenger/telegram-macos/issues/723), [#726](https://github.com/TelegramMessenger/telegram-macos/issues/726), [#727](https://github.com/TelegramMessenger/telegram-macos/issues/727).
 

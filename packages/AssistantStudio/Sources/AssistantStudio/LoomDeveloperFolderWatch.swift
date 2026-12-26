@@ -96,8 +96,10 @@ public final class LoomDeveloperFolderWatch {
         installing = true
         generation += 1
         let ticket = generation
-        LoomDeveloperRunner.build(latest.files, trust: access.trust, compile: compile) { [weak self] result, diagnostics in
+        LoomDeveloperRunner.build(latest.files, trust: access.trust, compile: compile) { [weak self] result, check in
             guard let self, self.generation == ticket else { return }
+            let diagnostics = check.errors
+            check.warnings.forEach { self.log($0) }
             switch result {
             case let .failure(error):
                 let lines = diagnostics.isEmpty ? [LoomDeveloperRunner.describe(error)] : diagnostics.prefix(12).map { "\($0.location): \($0.message)" }

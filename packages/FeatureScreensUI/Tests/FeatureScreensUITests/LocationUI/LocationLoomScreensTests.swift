@@ -1,3 +1,4 @@
+import TelegramUtils
 import InputDataUI
 import LoomSignalBridge
 import LoomCore
@@ -46,9 +47,9 @@ final class LocationLoomScreensTests: XCTestCase {
             XCTAssertNil(PlatformCoordinate(loomValue: invalid))
         }
         XCTAssertEqual([SelectLocationDestination.chat, .business(nil), .select, .story(nil)].map(\.loomName), ["chat", "business", "select", "story"])
-        let full = ReverseGeocodedPlacemark(street: "1 Main St", city: "Town", country: "Land", countryCode: "LD", state: "ST")
+        let full = PlatformPlace(street: "1 Main St", city: "Town", country: "Land", countryCode: "LD", state: "ST")
         XCTAssertEqual(full.fullAddress, "1 Main St, Town, Land")
-        XCTAssertEqual(ReverseGeocodedPlacemark(street: nil, city: "Town", country: nil, countryCode: nil, state: nil).fullAddress, "Town")
-        XCTAssertEqual(ReverseGeocodedPlacemark(street: nil, city: nil, country: nil, countryCode: nil, state: nil).fullAddress, "")
+        XCTAssertEqual(PlatformPlace(street: nil, city: "Town", country: nil, countryCode: nil, state: nil).fullAddress, "Town")
+        XCTAssertEqual(PlatformPlace(street: nil, city: nil, country: nil, countryCode: nil, state: nil).fullAddress, "")
     }
 }

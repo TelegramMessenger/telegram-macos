@@ -16,10 +16,7 @@ package struct VideoCaptionsChunks: Equatable {
     }
 
     package func index(at time: Double) -> Int {
-        guard time.isFinite else {
-            return 0
-        }
-        return min(self.count - 1, max(0, Int(time / VideoCaptionsChunks.length)))
+        time.isFinite ? min(count - 1, max(0, Int(time / VideoCaptionsChunks.length))) : 0
     }
 
     package func boundary(_ index: Int) -> Double {

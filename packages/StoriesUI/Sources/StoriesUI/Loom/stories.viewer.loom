@@ -53,6 +53,7 @@ state turnProgress = 0.0
 state turnSettled = false
 state turnTimer = nil
 state overlayTimer = nil
+state overlaysActive = false
 state paused = true
 state pauseScope = nil
 state spacePaused = false
@@ -286,8 +287,11 @@ on notice(kind) {
 }
 
 func pollOverlays() {
+    let active = !closing && data.windowIsKey == true
+    if active == overlaysActive { return }
+    overlaysActive = active
     overlayTimer.cancel()
-    if !closing { overlayTimer = every(0.03) { ui.publish(["overlays"]) } }
+    if active { overlayTimer = every(0.03) { ui.publish(["overlays"]) } }
 }
 
 on appear() { pollOverlays() }
@@ -298,7 +302,7 @@ func beginClose() {
     closing = true
     turnTimer.cancel()
     spaceTimer.cancel()
-    overlayTimer.cancel()
+    pollOverlays()
     dismissTooltip(true)
     dropReactions()
     ui.publish(["prepareClose"])
@@ -329,6 +333,9 @@ on backdropTap() {
 on change(name) {
     if name == "stealth" && stealth != nil { ui.publish(["stealth", stealth.activeUntil, stealth.cooldownUntil]) }
     if name == "data" {
+        let wasActive = overlaysActive
+        pollOverlays()
+        if overlaysActive && !wasActive { ui.publish(["overlays"]) }
         let scope = [data.story, data.highQuality, data.isInputFocused]
         let sameStory = pauseScope != nil && pauseScope[0] == scope[0]
         if pauseScope != scope {

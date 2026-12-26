@@ -61,7 +61,7 @@ final class FacadeFocusTests: AppKitTestCase {
         let editor = RichTextEditorView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
 
         editor.isScrollEnabled = false
-        editor.layoutSubtreeIfNeeded()
+        editor.view.layoutSubtreeIfNeeded()
 
         XCTAssertTrue(editor.canvas.view.superview === editor.view)
         XCTAssertTrue(editor.inputResponder === editor.canvas.view,
@@ -73,14 +73,14 @@ final class FacadeFocusTests: AppKitTestCase {
         editor.isScrollEnabled = false
         editor.view.layer?.masksToBounds = false
         editor.setHostedTopClip(21.25)
-        editor.layoutSubtreeIfNeeded()
+        editor.view.layoutSubtreeIfNeeded()
 
         XCTAssertEqual(editor.canvas.frame, CGRect(x: 0, y: -21.25, width: 381.5, height: 141.25))
         XCTAssertTrue(editor.view.layer?.masksToBounds == true)
 
         editor.setHostedTopClip(0)
-        editor.setFrameSize(CGSize(width: 247.25, height: 88))
-        editor.layoutSubtreeIfNeeded()
+        editor.view.setFrameSize(CGSize(width: 247.25, height: 88))
+        editor.view.layoutSubtreeIfNeeded()
         XCTAssertEqual(editor.canvas.frame, CGRect(x: 0, y: 0, width: 247.25, height: 88))
         XCTAssertTrue(editor.view.layer?.masksToBounds == false)
     }
@@ -91,7 +91,7 @@ final class FacadeFocusTests: AppKitTestCase {
         editor.isScrollEnabled = false
 
         editor.isScrollEnabled = true
-        editor.layoutSubtreeIfNeeded()
+        editor.view.layoutSubtreeIfNeeded()
 
         XCTAssertTrue(editor.canvas === canvas)
         XCTAssertTrue(editor.inputResponder === canvas.view)

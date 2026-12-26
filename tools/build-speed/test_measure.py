@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import shlex
@@ -6,11 +7,15 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import measure
+
+sys.path.insert(0, os.path.join(measure.REPO, "packages", "TelegramHost"))
+import unchanged
 
 LOG = """[0/2] Write swift-version.txt
 [1/9] Emitting module SettingsUI
@@ -22,6 +27,11 @@ LOG = """[0/2] Write swift-version.txt
 [6/9] Wrapping AST for Telegram for debugging
 [9/9] Linking Telegram
 """
+
+
+def open_in_cp1251(path, mode="r", **kwargs):
+    kwargs.setdefault("encoding", "cp1251")
+    return open(path, mode, **kwargs)
 
 
 class MeasureTests(unittest.TestCase):
@@ -135,6 +145,37 @@ Ld /Derived\ Data/My\ App normal (in target 'My App')
         counted = measure.count_swiftpm(log)
         self.assertEqual((counted["targets_relinked"], counted["relinked"]), (2, ["loom-plans", "LoomTelegram"]))
 
+    @patch.object(measure, "MAC", False)
+    def test_utf8_log_is_counted_in_a_non_utf8_locale(self):
+        log_text = "[1\u2009/\u20092] SettingsUI\r\n[2\u2009/\u20092] Telegram-product\r\n"
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "swift.log"
+            log.write_bytes(log_text.encode("utf-8"))
+            with patch.object(measure, "open", side_effect=open_in_cp1251, create=True):
+                counted = measure.count(log)
+            self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]),
+                             (None, 1, ["Telegram"]))
+
+    @patch.object(measure, "MAC", False)
+    def test_failure_excerpt_preserves_utf8_log_and_handles_locale_stdout(self):
+        log_text = "[1\u2009/\u20091] Telegram-product\nerror: \u2603\n"
+
+        def failed_build(folder, output, extra, package):
+            output.buffer.write(log_text.encode("utf-8"))
+            return 5, 1.0
+
+        with tempfile.TemporaryDirectory() as folder:
+            terminal = io.BytesIO()
+            with io.TextIOWrapper(terminal, encoding="cp1251") as stdout:
+                with patch.object(measure, "open", side_effect=open_in_cp1251, create=True), \
+                        patch.object(measure, "build", side_effect=failed_build), redirect_stdout(stdout):
+                    result = measure.run("failure", folder, folder, [], None)
+                stdout.flush()
+                rendered = terminal.getvalue().decode("cp1251")
+            self.assertEqual(Path(result["log"]).read_bytes(), log_text.encode("utf-8"))
+            self.assertEqual(result["relinked"], ["Telegram"])
+            self.assertIn(r"error: \u2603", rendered)
+
     def test_a_build_that_did_nothing_counts_nothing(self):
         counted = measure.count_swiftpm("Build complete! (0.52s)\n")
         self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]), (0, 0, []))
@@ -173,16 +214,26 @@ sys.exit(int(os.environ["MEASURE_TEST_STATUS"]))
                                shlex.quote(str(driver)) + ' "$@"\n')
             wrapper.chmod(0o755)
 
-    def measure_cli(self, target, *args, status=0):
+    def measure_cli(self, target, *args, status=0, default_output=False):
         folder_arg = "--dd" if sys.platform == "darwin" else "--engine"
+        output = [] if default_output else ["--out", str(self.out)]
         process = subprocess.run(
-            [sys.executable, "-B", str(self.script), *args, folder_arg, str(self.root),
-             "--out", str(self.out)],
+            [sys.executable, "-B", str(self.script), *args, folder_arg, str(self.root), *output], cwd=self.root,
             env=dict(os.environ, MEASURE_TEST_TARGET=target, MEASURE_TEST_STATUS=str(status)),
             capture_output=True, text=True,
         )
         if status == 0:
             self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+
+    def test_default_logs_do_not_change_the_inputs_of_the_next_host_build(self):
+        scratch = self.root / "packages/TelegramHost/.build"
+        scratch.mkdir()
+        before = unchanged.footprint([self.root])
+        self.measure_cli("Telegram", "noop", "--runs", "3", default_output=True)
+        self.out = self.root if sys.platform == "darwin" else scratch / "measurements"
+        if sys.platform != "darwin":
+            self.assertEqual(unchanged.footprint([self.root]), before)
+        self.assert_history([f"noop edit {i}" for i in range(1, 4)], ["Telegram"] * 3)
 
     def rows(self):
         return [json.loads(line) for line in (self.out / "results.jsonl").read_text().splitlines()]
@@ -195,7 +246,7 @@ sys.exit(int(os.environ["MEASURE_TEST_STATUS"]))
         for row, target in zip(rows, targets):
             expected = (f"Ld /tmp/{target}.o normal (in target '{target}')\n"
                         if sys.platform == "darwin" else f"[1/1] Linking {target}\n")
-            self.assertEqual(Path(row["log"]).read_text(), expected)
+            self.assertEqual((self.root / row["log"]).read_text(), expected)
             self.assertEqual(row["relinked"], [target + ".o" if sys.platform == "darwin" else target])
 
     def test_repeated_runs_keep_original_log(self):

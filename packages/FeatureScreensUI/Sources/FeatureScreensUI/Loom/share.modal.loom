@@ -326,16 +326,6 @@ on commentChanged(text, entities) {
     }
 }
 
-on emojiPicked(text, fileId) {
-    let offset = utf16(comment)
-    comment = comment + text
-    if fileId != nil && fileId != "" {
-        commentEntities.append(["type": "customEmoji", "offset": offset, "length": utf16(text), "text": text, "fileId": fileId])
-    }
-    emit("cancelPending")
-    ui.focus("comment")
-}
-
 on mentionPicked(newComment, newEntities) {
     comment = newComment
     commentEntities = newEntities
@@ -405,9 +395,9 @@ on moveHighlight(delta) {
 }
 
 on returnPressed() {
-    if highlightedRow() != nil && !(focusedField == "comment" && query == "" && count(tokens) > 0) {
+    if highlightedRow() != nil && !(focusedField == "comment" && count(tokens) > 0) {
         emit("activateRow", highlighted, "returnKey")
-    } else if query != "" || (count(tokens) == 0 && !alwaysEnableDone && isForward) {
+    } else if focusedField != "comment" && (query != "" || (count(tokens) == 0 && !alwaysEnableDone && isForward)) {
         let first = firstActionableRow()
         if first != nil { emit("activateRow", first.id, "returnKey") }
     } else if count(tokens) > 0 || alwaysEnableDone {
@@ -657,8 +647,8 @@ Surface(role: .card) { VStack(spacing: 0) {
                     ImageButton(image: "icon.chatEntertainment")
                         .id("emojiButton")
                         .accessibility(l10n("VoiceOver.Common.Emoji"))
-                        .onHover { if hovering { share.showEmoji("emojiPicked", "emojiButton") } }
-                        .onTap { share.showEmoji("emojiPicked", "emojiButton") }
+                        .onHover { if hovering { share.showEmoji("comment", "emojiButton") } }
+                        .onTap { share.showEmoji("comment", "emojiButton") }
                     if !layout.footer {
                         ImageButton(image: "icon.chatSendMessage", enabled: canConfirm)
                             .id("sendButton")

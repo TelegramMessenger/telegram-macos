@@ -1,3 +1,4 @@
+import FeatureNavigation
 import AvatarEditorUI
 import ChatCore
 import ChatHistoryModel
@@ -26,28 +27,10 @@ import ThemeSettings
 
 extension PeerInfoSession: @retroactive SettingsPeerInfoController {}
 
-extension ChatLoomAppearancePreview: @retroactive AppearanceDrawnPreview {
-    public func update(messages: [Message], bubbled: Bool, presentation: TelegramPresentationTheme) {
-        update(entries: messages.map { previewEntry($0, bubbled: bubbled) }, presentation: presentation)
-    }
-}
-
-func previewEntry(_ message: Message, bubbled: Bool) -> ChatHistoryEntry {
-    .MessageEntry(message, MessageIndex(message), true, bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), .defaultSettings))
-}
-
 func installSettings(appUpdateState: @escaping () -> Signal<Value?, NoError>?) {
     SettingsHooks.themePreviewPNG = { Platform.current.pngData(AppTheme.preview($0, wallpaper: $1, backgroundMode: $2)) }
     SettingsHooks.appUpdateState = appUpdateState
-    SettingsHooks.makeDrawnChatPreview = { context, accent in
-        let interaction = ChatInteraction(chatLocation: .peer(accent ? PeerId(0) : context.peerId), context: context, isLogInteraction: !accent, disableSelectAbility: true)
-        return ChatLoomAppearancePreview(interaction: interaction, layout: accent ? .accent : .settings)
-    }
-    SettingsHooks.makeThemeChatPreview = { context, editing in
-        ChatLoomAppearancePreview(interaction: ChatInteraction(chatLocation: .peer(PeerId(0)), context: context, isLogInteraction: false, disableSelectAbility: true), layout: editing ? .editor : .theme)
-    }
-    SettingsHooks.makeAvatarVideoLayer = SettingsRootAvatarVideoLayer.init
-    SettingsHooks.importWallpaperImage = { importWallpaperImage(postbox: $0.postbox, data: $1) }
+    AppActions.register(.chatPreview) { ChatLoomAppearancePreview(context: $0, layout: $1) }
     SettingsHooks.install()
     registerAvatarAppActions()
 }
@@ -103,57 +86,9 @@ private final class SettingsAutoremoveCallbackObject: ShareObject, ShareAutoDele
     override func possibilityPerformTo(_ peer: Peer) -> Bool { !peer.isSecretChat && !peer.isBot && (peer.isUser || peer.groupAccess.canEditGroupInfo) }
 }
 
-private final class SettingsRootAvatarVideoLayer: SettingsAvatarVideoLayer, LoomLayerProvider {
-    private let player: MediaPlayer
-    private let surface = MediaPlayerSurface()
-    private weak var host: PlatformHost?
-    private var isPlaying = false
-    let playsMedia = true
-    let playbackVisibleAncestorID: String?
-    var nativeContent: LoomHostLayer { surface.layer }
-
-    init(context: any AccountContextProtocol, video: TelegramMediaImage.VideoRepresentation, visibleAncestorID: String) {
-        playbackVisibleAncestorID = visibleAncestorID
-        player = MediaPlayer(postbox: context.account.postbox, userLocation: .peer(context.peerId), userContentType: .avatar, reference: MediaResourceReference.standalone(resource: video.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
-        player.actionAtEnd = .loop(nil)
-        player.attachPlayerSurface(surface)
-        if let timestamp = video.startTimestamp { player.seek(timestamp: timestamp) }
-    }
-
-    func attached(to host: LoomHost?) { self.host = host as? PlatformHost }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) { surface.bounds = CGRect(origin: .zero, size: size) }
-
-    func seekToStart() { player.seek(timestamp: 0) }
-
-    func setPlayable(_ playable: Bool) {
-        let shouldPlay = playable && host?.hostWindow?.isKeyWindow == true
-        guard shouldPlay != isPlaying else { return }
-        isPlaying = shouldPlay
-        if shouldPlay { player.play() } else { player.pause() }
-    }
-}
-
-public func settingsAvatarVideoImages(_ signal: Signal<VideoAvatarGeneratorState, NoError>) -> Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError> {
-    prepareAvatarVideoImages(signal, includeCompleted: true) |> map { state, image in
-        switch state {
-        case let .start(thumb): return (.start(thumb: thumb), image)
-        case let .progress(value): return (.progress(value), image)
-        case let .complete(thumb, video, keyFrame): return (.complete(thumb: thumb, video: video, keyFrame: keyFrame), image)
-        case .error: return (.error, image)
-        }
-    }
-}
-
 func registerAvatarAppActions() {
-    AppActions.register(.settingsSelectVideoAvatar) { context, input in
-        selectVideoAvatar(context: context, path: input.0, localize: input.1, signal: { input.2(settingsAvatarVideoImages($0)) })
-    }
-    AppActions.register(.settingsShowAvatarConstructor) { context, input in
-        presentAvatarConstructor(context: context, for: input.0) { object in
-            input.1(SettingsAvatarConstructorSelection { updatePhoto, updateVideo in
-                makeAvatarVideo(object, updatePhoto: updatePhoto, updateVideo: { updateVideo(settingsAvatarVideoImages($0)) })
-            })
-        }
+    AppActions.register(.featureSelectVideoAvatar) { selectVideoAvatar(context: $0, path: $1.path, localize: $1.caption, signal: $1.signal, confirm: $1.confirm) }
+    AppActions.register(.featureShowAvatarConstructor) { context, input in
+        presentAvatarConstructor(context: context, for: input.window) { makeAvatarVideo($0, updatePhoto: input.photo, updateVideo: input.video) }
     }
 }

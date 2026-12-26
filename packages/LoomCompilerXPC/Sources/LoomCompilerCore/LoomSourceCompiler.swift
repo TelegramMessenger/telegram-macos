@@ -6,6 +6,10 @@ import LoomTelegram
 import LoomTelegramAddons
 import LoomTelegramAPI
 
+public struct LoomCompileOutput {
+    public var bytes: Data?, map: Data?, warnings: [LoomCompileDiagnostic] = [], failure: LoomCompileDiagnostic?
+}
+
 public enum LoomSourceCompiler {
     private static let preludeCache = LoomCompiler.PreludeCache(capacity: 2)
     private static let addonPreludeCache = LoomCompiler.PreludeCache()
@@ -30,16 +34,21 @@ public enum LoomSourceCompiler {
         }
     }
 
-    public static func compile(_ source: Data, profile: LoomCompileProfile, prelude: Data? = nil, trust: Int32, modules: LoomModuleResolver? = nil, sourceID: String? = nil, includeTelegramReads: Bool = false, shaderError: ((Document) -> (message: String, line: Int, column: Int)?)? = nil, report: ((String, String?, Int, Int, String) -> Void)? = nil) -> (bytes: Data?, map: Data?, warnings: Data?, message: String?, line: Int32, column: Int32) {
+    public static func compile(_ source: Data, profile: LoomCompileProfile, prelude: Data? = nil, trust: Int32, modules: LoomModuleResolver? = nil, sourceID: String? = nil, includeTelegramReads: Bool = false, shaderError: ((Document) -> (message: String, line: Int, column: Int)?)? = nil, checks: Bool = false) -> LoomCompileOutput {
+        func diagnostic(_ message: String, line: Int = 0, column: Int = 0, file: String? = nil, fix: LoomSourceFix? = nil, isError: Bool = true) -> LoomCompileDiagnostic {
+            let file = file.flatMap { $0.utf8.count <= LoomCompileRequest.maximumPathBytes ? $0 : nil }
+            return LoomCompileDiagnostic(isError: isError, file: file ?? sourceID ?? "", line: line, column: column, message: message, fix: file == nil ? fix : nil)
+        }
+        func refused(_ message: String) -> LoomCompileOutput { LoomCompileOutput(failure: diagnostic(message)) }
         guard source.count <= LoomCompilerXPCInterface.maximumSourceBytes, (prelude?.count ?? 0) <= LoomCompilerXPCInterface.maximumPreludeBytes else {
-            return (nil, nil, nil, "input too large", 0, 0)
+            return refused("input too large")
         }
         guard let text = String(data: source, encoding: .utf8), let rawTrust = UInt8(exactly: trust), let level = LoomTrust(rawValue: rawTrust), level <= profile.trustCeiling else {
-            return (nil, nil, nil, "bad request", 0, 0)
+            return refused("bad request")
         }
-        guard LoomPlatform.allows(level) else { return (nil, nil, nil, LoomPlatform.untrustedContentUnavailable, 0, 0) }
+        guard LoomPlatform.allows(level) else { return refused(LoomPlatform.untrustedContentUnavailable) }
         if profile == .widget, source.count > LoomWidgetProfile.maximumSourceBytes || source.starts(with: Document.magic) || source.contains(0) {
-            return (nil, nil, nil, "widgets require at most 64 KiB of Loom source", 0, 0)
+            return refused("widgets require at most 64 KiB of Loom source")
         }
         let preludeText = prelude.flatMap { String(data: $0, encoding: .utf8) }
         do {
@@ -53,25 +62,23 @@ public enum LoomSourceCompiler {
                 if level == .app && libraries.libraries["finder"] == nil && text.contains("import finder") { libraries.declare(LoomTelegramLibraries.messageFinder) }
                 if libraries.libraries["mock"] == nil && text.contains("import mock") { libraries.declare(LoomTelegramLibraries.mockups) }
             }
-            var warnings: [(message: String, line: Int, column: Int)] = []
+            var warnings: [LoomCompileDiagnostic] = []
             let addon = profile != .screen
-            let (document, map) = try LoomCompiler.compileWithSourceMap(text, prelude: addon ? LoomAddonPrelude.source : preludeText, preludeCache: addon ? addonPreludeCache : preludeCache, libraries: libraries, trust: level, modules: modules, sourceID: sourceID, warnings: {
+            let (document, map) = try LoomCompiler.compileWithSourceMap(text, prelude: addon ? LoomAddonPrelude.source : preludeText, preludeCache: addon ? addonPreludeCache : preludeCache, libraries: libraries, trust: level, modules: modules, sourceID: sourceID, performanceChecks: checks, warnings: {
                 if warnings.count < LoomCompilerXPCInterface.maximumWarnings {
-                    warnings.append(($0.message, $0.line, $0.column))
-                    report?("warning", $0.file, $0.line, $0.column, $0.message)
+                    warnings.append(diagnostic($0.message, line: $0.line, column: $0.column, file: $0.file, fix: $0.fix, isError: false))
                 }
             })
-            if level == .app, let failure = shaderError?(document) { return (nil, nil, nil, LoomCompilerXPCInterface.boundedDiagnostic(failure.message), Int32(clamping: failure.line), Int32(clamping: failure.column)) }
-            if profile == .widget, let violation = LoomWidgetProfile.violation(document) { return (nil, nil, nil, LoomCompilerXPCInterface.boundedDiagnostic(violation), 0, 0) }
+            if level == .app, let failure = shaderError?(document) { return LoomCompileOutput(failure: diagnostic(failure.message, line: failure.line, column: failure.column)) }
+            if profile == .widget, let violation = LoomWidgetProfile.violation(document) { return refused(violation) }
             let bytes = document.encoded()
-            guard bytes.count <= LoomCompilerXPCInterface.maximumDocumentBytes else { return (nil, nil, nil, "the compiled screen is too large", 0, 0) }
+            guard bytes.count <= LoomCompilerXPCInterface.maximumDocumentBytes else { return refused("the compiled screen is too large") }
             let ranges = LoomCompilerXPCInterface.encodeSourceMap(map)
-            return (bytes, document.symbols?.attaching(to: ranges) ?? ranges, LoomCompilerXPCInterface.encodeWarnings(warnings), nil, 0, 0)
+            return LoomCompileOutput(bytes: bytes, map: document.symbols?.attaching(to: ranges) ?? ranges, warnings: warnings)
         } catch let e as CompileError {
-            report?("error", e.file, e.line, e.column, e.message)
-            return (nil, nil, nil, LoomCompilerXPCInterface.boundedDiagnostic(e.message), Int32(clamping: e.line), Int32(clamping: e.column))
+            return LoomCompileOutput(failure: diagnostic(e.message, line: e.line, column: e.column, file: e.file))
         } catch {
-            return (nil, nil, nil, LoomCompilerXPCInterface.boundedDiagnostic(String(describing: error)), 0, 0)
+            return refused(String(describing: error))
         }
     }
 }

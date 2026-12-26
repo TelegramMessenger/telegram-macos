@@ -1,3 +1,4 @@
+import PlatformServices
 import XCTest
 @testable import ImageDecodeXPC
 
@@ -16,7 +17,7 @@ final class ImageDecodeCacheTests: XCTestCase {
     }
 
     func testEvictionCountBoundReplacementExpiryDeinitAndRemovals() {
-        let lru = ImageDecodeCache<String, Int>(maximumCost: 10, maximumCount: 10, maximumAge: 120)
+        let lru = MemoryCache<String, Int>(maximumCost: 10, maximumCount: 10, maximumAge: 120)
         XCTAssertTrue(lru.insert(1, forKey: "a", cost: 4))
         XCTAssertTrue(lru.insert(2, forKey: "b", cost: 4))
         XCTAssertEqual(lru.value(forKey: "a"), 1)
@@ -28,11 +29,11 @@ final class ImageDecodeCacheTests: XCTestCase {
         XCTAssertFalse(lru.insert(5, forKey: "negative", cost: -1))
         XCTAssertEqual(lru.totalCost, 10); XCTAssertEqual(lru.count, 2)
 
-        let zeroCost = ImageDecodeCache<Int, Int>(maximumCost: 10, maximumCount: 2, maximumAge: 120)
+        let zeroCost = MemoryCache<Int, Int>(maximumCost: 10, maximumCount: 2, maximumAge: 120)
         for v in 0 ..< 100 { XCTAssertTrue(zeroCost.insert(v, forKey: v, cost: 0)); XCTAssertLessThanOrEqual(zeroCost.count, 2); XCTAssertEqual(zeroCost.totalCost, 0) }
         XCTAssertNil(zeroCost.value(forKey: 97)); XCTAssertEqual(zeroCost.value(forKey: 98), 98); XCTAssertEqual(zeroCost.value(forKey: 99), 99)
 
-        let replacing = ImageDecodeCache<Int, Value>(maximumCost: 10, maximumCount: 2, maximumAge: 120)
+        let replacing = MemoryCache<Int, Value>(maximumCost: 10, maximumCount: 2, maximumAge: 120)
         weak var old: Value?
         do { let v = Value(); old = v; XCTAssertTrue(replacing.insert(v, forKey: 1, cost: 9)) }
         XCTAssertNotNil(old)
@@ -40,16 +41,16 @@ final class ImageDecodeCacheTests: XCTestCase {
         XCTAssertNil(old); XCTAssertEqual(replacing.totalCost, 2); XCTAssertEqual(replacing.count, 1)
 
         var now: TimeInterval = 0
-        let aging = ImageDecodeCache<Int, Value>(maximumCost: 20, maximumCount: 4, maximumAge: 10, clock: { now })
+        let aging = MemoryCache<Int, Value>(maximumCost: 20, maximumCount: 4, maximumAge: 10, clock: { now })
         weak var first: Value?
         do { let v = Value(); first = v; aging.insert(v, forKey: 1, cost: 10) }
         now = 5; aging.insert(Value(), forKey: 2, cost: 10); XCTAssertNotNil(aging.value(forKey: 1))
         now = 10; XCTAssertNil(aging.value(forKey: 1)); XCTAssertNil(first); XCTAssertEqual(aging.count, 1); XCTAssertEqual(aging.totalCost, 10)
         now = 15; aging.removeExpired(); XCTAssertEqual(aging.count, 0); XCTAssertEqual(aging.totalCost, 0)
 
-        weak var cached: Value?, weakCache: ImageDecodeCache<Int, Value>?
+        weak var cached: Value?, weakCache: MemoryCache<Int, Value>?
         do {
-            let c = ImageDecodeCache<Int, Value>(maximumCost: 10, maximumCount: 4, maximumAge: 120)
+            let c = MemoryCache<Int, Value>(maximumCost: 10, maximumCount: 4, maximumAge: 120)
             weakCache = c; let v = Value(); cached = v
             c.insert(v, forKey: 1, cost: 2); c.insert(Value(), forKey: 2, cost: 2); c.insert(Value(), forKey: 3, cost: 2)
         }
@@ -57,8 +58,8 @@ final class ImageDecodeCacheTests: XCTestCase {
 
         now = 0
         var removed: [Int] = []
-        var tracked: ImageDecodeCache<Int, Int>!
-        tracked = ImageDecodeCache<Int, Int>(maximumCost: 10, maximumCount: 2, maximumAge: 10, clock: { now }, onRemove: { XCTAssertEqual(tracked.count, tracked.count); removed.append($0) })
+        var tracked: MemoryCache<Int, Int>!
+        tracked = MemoryCache<Int, Int>(maximumCost: 10, maximumCount: 2, maximumAge: 10, clock: { now }, onRemove: { XCTAssertEqual(tracked.count, tracked.count); removed.append($0) })
         XCTAssertTrue(tracked.insert(1, forKey: 1, cost: 1)); XCTAssertTrue(tracked.insert(2, forKey: 2, cost: 1)); XCTAssertTrue(tracked.insert(3, forKey: 3, cost: 1))
         XCTAssertEqual(removed, [1])
         XCTAssertTrue(tracked.insert(4, forKey: 3, cost: 1)); XCTAssertEqual(removed, [1, 3])
@@ -69,7 +70,7 @@ final class ImageDecodeCacheTests: XCTestCase {
         XCTAssertEqual(tracked.value(forKey: 5, whileHeld: { key, _ in held = key }), 5); XCTAssertEqual(held, 5)
 
         var removedAll: [Int] = [], releasedAll = 0
-        let purgeable = ImageDecodeCache<Int, Value>(maximumCost: 100, maximumCount: 10, maximumAge: 120, onRemove: { removedAll.append($0) })
+        let purgeable = MemoryCache<Int, Value>(maximumCost: 100, maximumCount: 10, maximumAge: 120, onRemove: { removedAll.append($0) })
         for k in 0 ..< 5 { purgeable.insert(Value { releasedAll += 1 }, forKey: k, cost: 10) }
         XCTAssertNotNil(purgeable.value(forKey: 2))
         purgeable.removeAll()
@@ -81,20 +82,20 @@ final class ImageDecodeCacheTests: XCTestCase {
 
     func testTimersHitLifetimeContentionAndConcurrentAdmission() {
         let idleExpired = expectation(description: "idle cache entry released")
-        let idle = ImageDecodeCache<Int, Value>(maximumCost: 10, maximumCount: 1, maximumAge: 0.03)
+        let idle = MemoryCache<Int, Value>(maximumCost: 10, maximumCount: 1, maximumAge: 0.03)
         idle.insert(Value { idleExpired.fulfill() }, forKey: 1, cost: 10)
         wait(for: [idleExpired], timeout: 2)
         XCTAssertEqual(idle.count, 0); XCTAssertEqual(idle.totalCost, 0)
 
         let hitExpired = expectation(description: "read entry released by timer")
-        let hitTimer = ImageDecodeCache<Int, Value>(maximumCost: 100, maximumCount: 10, maximumAge: 120, hitLifetime: 0.05)
+        let hitTimer = MemoryCache<Int, Value>(maximumCost: 100, maximumCount: 10, maximumAge: 120, hitLifetime: 0.05)
         hitTimer.insert(Value { hitExpired.fulfill() }, forKey: 1, cost: 10)
         XCTAssertNotNil(hitTimer.value(forKey: 1))
         wait(for: [hitExpired], timeout: 2)
         XCTAssertEqual(hitTimer.count, 0)
 
         var now: TimeInterval = 0
-        let hit = ImageDecodeCache<Int, Value>(maximumCost: 100, maximumCount: 10, maximumAge: 120, hitLifetime: 5, clock: { now })
+        let hit = MemoryCache<Int, Value>(maximumCost: 100, maximumCount: 10, maximumAge: 120, hitLifetime: 5, clock: { now })
         weak var read: Value?, unread: Value?
         do { let a = Value(), b = Value(); read = a; unread = b; hit.insert(a, forKey: 1, cost: 10); hit.insert(b, forKey: 2, cost: 10) }
         for step in [1.0, 5.9, 10.8] { now = step; XCTAssertNotNil(hit.value(forKey: 1)) }
@@ -103,18 +104,18 @@ final class ImageDecodeCacheTests: XCTestCase {
         now = 120; hit.removeExpired(); XCTAssertNil(unread); XCTAssertEqual(hit.totalCost, 0)
 
         now = 0
-        let bounded = ImageDecodeCache<Int, Value>(maximumCost: 100, maximumCount: 10, maximumAge: 8, hitLifetime: 5, clock: { now })
+        let bounded = MemoryCache<Int, Value>(maximumCost: 100, maximumCount: 10, maximumAge: 8, hitLifetime: 5, clock: { now })
         bounded.insert(Value(), forKey: 1, cost: 10)
         for step in 1 ... 7 { now = TimeInterval(step); XCTAssertNotNil(bounded.value(forKey: 1)) }
         now = 8; XCTAssertNil(bounded.value(forKey: 1)); XCTAssertEqual(bounded.totalCost, 0)
 
         now = 0
-        let fullAge = ImageDecodeCache<Int, Value>(maximumCost: 100, maximumCount: 10, maximumAge: 120, clock: { now })
+        let fullAge = MemoryCache<Int, Value>(maximumCost: 100, maximumCount: 10, maximumAge: 120, clock: { now })
         fullAge.insert(Value(), forKey: 1, cost: 10)
         now = 1; XCTAssertNotNil(fullAge.value(forKey: 1)); now = 100; fullAge.removeExpired(); XCTAssertNotNil(fullAge.value(forKey: 1))
 
         XCTAssertTrue(Thread.isMainThread)
-        let contended = ImageDecodeCache<ComparisonKey, Int>(maximumCost: 64 * 1024 * 1024, maximumCount: 4, maximumAge: 120)
+        let contended = MemoryCache<ComparisonKey, Int>(maximumCost: 64 * 1024 * 1024, maximumCount: 4, maximumAge: 120, waitsOnMainThread: false)
         let small = ComparisonKey(id: 1), large = ComparisonKey(id: 2)
         contended.insert(1, forKey: small, cost: 1024); contended.insert(2, forKey: large, cost: 31 * 1024 * 1024)
         let started = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
@@ -129,7 +130,7 @@ final class ImageDecodeCacheTests: XCTestCase {
         wait(for: [completed], timeout: 2)
         XCTAssertEqual(contended.value(forKey: small), 1); XCTAssertEqual(contended.count, 2); XCTAssertEqual(contended.totalCost, 31 * 1024 * 1024 + 1024)
 
-        let concurrent = ImageDecodeCache<Int, Int>(maximumCost: 100, maximumCount: 8, maximumAge: 120)
+        let concurrent = MemoryCache<Int, Int>(maximumCost: 100, maximumCount: 8, maximumAge: 120)
         DispatchQueue.concurrentPerform(iterations: 1000) { i in
             concurrent.insert(i, forKey: i % 100, cost: i % 31)
             _ = concurrent.value(forKey: (i + 1) % 100)

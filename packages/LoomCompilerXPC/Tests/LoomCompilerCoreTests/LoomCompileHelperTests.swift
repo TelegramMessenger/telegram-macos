@@ -102,11 +102,11 @@ final class LoomCompileHelperTests: XCTestCase {
 
     func testDiagnosticsNameTheModule() throws {
         let parts = LoomCompileRequest.Import(path: "./parts.loom", importer: main)
-        var input = request("import \"./parts.loom\"\nstate items = []\nVStack { Tile(items: items) }", modules: [
+        var input = request("import \"./parts.loom\"\nstate members = []\nVStack { Tile(items: members) }", modules: [
             parts: .source(LoomModuleSource(id: "documents/parts.loom", text: "component Tile(items) {\n\n\nfor row in items { Text(row) }\n}")),
         ])
-        input.diagnoses = true
-        guard case let .diagnosed(rows) = try compile(input), let row = rows.first else { return XCTFail("no diagnostics") }
+        input.checks = true
+        guard case let .compiled(_, _, rows) = try compile(input), let row = rows.first else { return XCTFail("no diagnostics") }
         XCTAssertFalse(row.isError)
         XCTAssertEqual(row.file, "documents/parts.loom")
         XCTAssertEqual(row.line, 4)
@@ -132,17 +132,17 @@ final class LoomCompileHelperTests: XCTestCase {
         let known = LoomCompileRequest.Import(path: "./parts.loom", importer: main)
         let input = request("Text(\"a\")", .widget, modules: [known: .source(LoomModuleSource(id: "documents/parts.loom", text: "let a = 1"))])
         let row = LoomCompileDiagnostic(isError: true, file: main, line: 1, column: 1, message: "x")
-        let compiled = LoomCompileReply.compiled(document: Data([1]), sourceMap: Data(), warnings: nil).encode()
+        let compiled = LoomCompileReply.compiled(document: Data([1]), sourceMap: Data(), warnings: []).encode()
         let hostile = [
             Data(), Data([9]), compiled.dropLast(), compiled + Data([0]),
-            LoomCompileReply.compiled(document: Data(count: LoomWidgetProfile.maximumDocumentBytes + 1), sourceMap: Data(), warnings: nil).encode(),
-            LoomCompileReply.compiled(document: Data([1]), sourceMap: Data(), warnings: Data(count: 1 << 20)).encode(),
+            LoomCompileReply.compiled(document: Data(count: LoomWidgetProfile.maximumDocumentBytes + 1), sourceMap: Data(), warnings: []).encode(),
+            LoomCompileReply.compiled(document: Data([1]), sourceMap: Data(), warnings: Array(repeating: row, count: LoomCompilerXPCInterface.maximumWarnings + 1)).encode(),
             LoomCompileReply.imports([]).encode(), LoomCompileReply.imports([known]).encode(),
             LoomCompileReply.imports([.init(path: "./other.loom", importer: "/etc/passwd")]).encode(),
             LoomCompileReply.imports([.init(path: "./a.loom", importer: main), .init(path: "./a.loom", importer: main)]).encode(),
             LoomCompileReply.imports([.init(path: String(repeating: "a", count: 5000), importer: main)]).encode(),
             LoomCompileReply.imports((0 ..< 256).map { .init(path: "./\($0).loom", importer: main) }).encode(),
-            LoomCompileReply.diagnosed([row]).encode(),
+            LoomCompileReply.failed(row).encode().dropLast(),
         ].map { Data($0) }
         for (index, reply) in hostile.enumerated() {
             override = .unchecked(reply)

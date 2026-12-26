@@ -47,8 +47,8 @@ final class RichTextEditorCoordinator {
             editor.makeEditorFirstResponder()
             if case let .record(record) = result, let file = emojis?.stickerFiles.file(record["file"]?.text ?? "") {
                 cache.files["\(file.fileId.id)"] = file
-                editor.insertEmoji(id: "\(file.fileId.id)", altText: file.customEmojiText ?? file.stickerText)
-            } else if let text = result.asString { editor.insertText(text) }
+                editor.canvas.insertEmoji(id: "\(file.fileId.id)", altText: file.customEmojiText ?? file.stickerText)
+            } else if let text = result.asString { editor.canvas.commitText(text) }
         }
         return LoomPopovers.show(emojis, in: view, element: id)
     }
@@ -99,7 +99,7 @@ final class RichTextEditorCoordinator {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
-        guard let window = editor.window else { return }
+        guard let window = editor.view.window else { return }
         presentOpenPanel(for: window, context: context, origin: origin, allowsMultipleSelection: true) { urls, current in
             let urls = Array(urls.prefix(10))
             guard !urls.isEmpty else { return }
@@ -131,7 +131,7 @@ final class RichTextEditorCoordinator {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
-        guard let window = editor.window else { return }
+        guard let window = editor.view.window else { return }
         presentOpenPanel(for: window, context: context, origin: origin, contentTypes: nil, allowsMultipleSelection: false) { urls, current in
             guard let url = urls.first else { return }
             let media = generateMedia(path: url.path, isFile: true, context: context)
@@ -239,7 +239,7 @@ final class RichTextEditorCoordinator {
                 teardownOtherMedia?(view)
             }
         }
-        editor.registerMediaGroupMosaic { ids, width in
+        editor.canvas.mediaGroupMosaic = { ids, width in
             let messages = ids.enumerated().compactMap { index, id -> Message? in
                 guard let media = media(id) else { return nil }
                 return Message(media, stableId: UInt32(truncatingIfNeeded: index + 1),
@@ -304,17 +304,17 @@ final class RichTextEditorCoordinator {
         defer { analyticsPresentation.end() }
         let focused: (@escaping () -> Void) -> () -> Void = { apply in { editor.makeEditorFirstResponder(); apply() } }
         var actions: [String: () -> Void] = [
-            "cut": focused { editor.cut() },
-            "copy": focused { editor.copySelection() },
-            "paste": focused { editor.paste() },
+            "cut": focused { editor.canvas.cut() },
+            "copy": focused { editor.canvas.copySelectionToPasteboard() },
+            "paste": focused { editor.canvas.pasteFromPasteboard() },
             "selectAll": focused { editor.selectAll() },
-            "bold": focused { editor.toggleBold() },
-            "italic": focused { editor.toggleItalic() },
-            "underline": focused { editor.toggleUnderline() },
-            "strikethrough": focused { editor.toggleStrikethrough() },
+            "bold": focused { editor.canvas.toggleBold() },
+            "italic": focused { editor.canvas.toggleItalic() },
+            "underline": focused { editor.canvas.toggleUnderline() },
+            "strikethrough": focused { editor.canvas.toggleStrikethrough() },
             "link": { presentLinkPrompt(editor, context: context) },
-            "spoiler": focused { editor.toggleSpoiler() },
-            "body": focused { editor.setParagraphStyle(.body) },
+            "spoiler": focused { editor.canvas.toggleSpoiler() },
+            "body": focused { editor.canvas.setParagraphStyle(.body) },
             "editFormula": { presentLatexPrompt(editor, context: context) },
             "setLanguage": { presentCodeLanguagePrompt(editor, context: context) },
             "inlineButton": { presentNewButtonSheet(editor, isBlockPill: false, context: context) },
@@ -331,9 +331,9 @@ final class RichTextEditorCoordinator {
         }
         var facts: [String: Value] = [
             "selection": .bool(hasSelection),
-            "formula": .bool(editor.currentFormula() != nil),
-            "codeBlock": .bool(editor.isCaretInCodeBlock),
-            "inlineButton": .bool(editor.canInsertInlineButton),
+            "formula": .bool(editor.canvas.currentFormula() != nil),
+            "codeBlock": .bool(editor.canvas.isCaretInCodeBlock()),
+            "inlineButton": .bool(editor.canvas.canInsertInlineButton),
             "media": media.map { .record(["kind": .string($0.kind)]) } ?? .null,
             "table": tableFacts(editor),
         ]
@@ -342,9 +342,7 @@ final class RichTextEditorCoordinator {
                 actions[id] = focused(apply)
             }
         }
-        let items = documentMenuItems("editorMenu", facts: facts, actions: actions)
-        applyEditorGlyphs(items)
-        LoomMenuHost.present(items, event: event, for: editor.view)
+        LoomMenuHost.present(toolbarItems("editorMenu", facts: facts, actions: actions), event: event, for: editor.view)
     }
 
     static func presentEditorMenu(_ editor: RichTextEditorView, request: RichTextEditorMenuRequest) {
@@ -358,38 +356,38 @@ final class RichTextEditorCoordinator {
 
     static func formatMenuItems(_ editor: RichTextEditorView, premium: Bool,
                                 action: (@escaping () -> Void) -> () -> Void, prompts: [String: () -> Void]) -> [ContextMenuItem] {
-        let state = editor.currentFormatState()
+        let state = editor.canvas.currentCharacterFormatState()
         var actions: [String: () -> Void] = [
-            "bold": { editor.toggleBold() },
-            "italic": { editor.toggleItalic() },
-            "underline": { editor.toggleUnderline() },
-            "strikethrough": { editor.toggleStrikethrough() },
-            "code": { editor.toggleInlineCode() },
-            "spoiler": { editor.toggleSpoiler() },
+            "bold": { editor.canvas.toggleBold() },
+            "italic": { editor.canvas.toggleItalic() },
+            "underline": { editor.canvas.toggleUnderline() },
+            "strikethrough": { editor.canvas.toggleStrikethrough() },
+            "code": { editor.canvas.toggleInlineCode() },
+            "spoiler": { editor.canvas.toggleSpoiler() },
         ]
-        for style in ParagraphStyleName.allCases { actions[style.rawValue] = { editor.setParagraphStyle(style) } }
+        for style in ParagraphStyleName.allCases { actions[style.rawValue] = { editor.canvas.setParagraphStyle(style) } }
         return toolbarItems("formatMenu", facts: [
             "premium": .bool(premium),
-            "style": editor.currentParagraphFormatState().style.map { .string($0.rawValue) } ?? .null,
+            "style": editor.canvas.currentParagraphFormatState().style.map { .string($0.rawValue) } ?? .null,
             "bold": .bool(state.bold), "italic": .bool(state.italic), "underline": .bool(state.underline),
             "strikethrough": .bool(state.strikethrough), "code": .bool(state.inlineCode), "spoiler": .bool(state.spoiler),
-            "inlineButton": .bool(editor.canInsertInlineButton && !editor.hasStructuralTableSelection), "buttonRow": .bool(editor.canInsertButtonRow),
+            "inlineButton": .bool(editor.canvas.canInsertInlineButton && !editor.canvas.hasStructuralTableSelection), "buttonRow": .bool(editor.canvas.canInsertButtonRow),
         ], actions: actions.mapValues(action).merging(prompts) { $1 })
     }
 
     static func quoteMenuItems(_ editor: RichTextEditorView, action: (@escaping () -> Void) -> () -> Void) -> [ContextMenuItem] {
         let transforms = [
-            "codeBlock": { editor.makeCodeBlock() },
-            "pullQuote": { editor.makePullQuote() },
-            "blockQuote": { editor.wrapInBlockQuote() },
+            "codeBlock": { editor.canvas.makeCodeBlock() },
+            "pullQuote": { editor.canvas.makePullQuote() },
+            "blockQuote": { editor.canvas.wrapInBlockQuote() },
         ]
         let commands = Dictionary(uniqueKeysWithValues: transforms.keys.map { id in
             (id, action {
                 for phase in ["before", "after"] {
                     let step = menus.value("quoteTransform", [[
                         "command": .string(id), "phase": .string(phase),
-                        "inCodeBlock": .bool(editor.isCaretInCodeBlock),
-                        "inPullQuote": .bool(editor.currentParagraphFormatState().isPullQuote),
+                        "inCodeBlock": .bool(editor.canvas.isCaretInCodeBlock()),
+                        "inPullQuote": .bool(editor.canvas.currentParagraphFormatState().isPullQuote),
                     ]], slot: "items")?.asString
                     if let step { transforms[step]?() }
                 }
@@ -404,18 +402,18 @@ final class RichTextEditorCoordinator {
 
     static func listMenuItems(_ editor: RichTextEditorView, premium: Bool, action: (@escaping () -> Void) -> () -> Void) -> [ContextMenuItem] {
         let list: String
-        switch editor.currentParagraphFormatState().list {
+        switch editor.canvas.currentParagraphFormatState().list {
         case .none: list = "none"
         case let .marker(marker): list = marker.rawValue
         case .mixed: list = "mixed"
         }
         let actions: [String: () -> Void] = [
-            "list:none": { editor.setList(nil) },
-            "list:bullet": { editor.setList(.bullet) },
-            "list:ordered": { editor.setList(.ordered) },
-            "list:checklist": { editor.setList(.checklist) },
-            "indent": { editor.indent() },
-            "outdent": { editor.outdent() },
+            "list:none": { editor.canvas.setList(nil) },
+            "list:bullet": { editor.canvas.setList(.bullet) },
+            "list:ordered": { editor.canvas.setList(.ordered) },
+            "list:checklist": { editor.canvas.setList(.checklist) },
+            "indent": { editor.canvas.indent() },
+            "outdent": { editor.canvas.outdent() },
         ]
         return toolbarItems("listMenu", facts: ["premium": .bool(premium), "list": .string(list), "inTable": .bool(editor.isCaretInTable)],
                             actions: actions.mapValues(action))
@@ -423,7 +421,7 @@ final class RichTextEditorCoordinator {
 
     static func tableMenuItems(_ editor: RichTextEditorView, premium: Bool, action: (@escaping () -> Void) -> () -> Void) -> [ContextMenuItem] {
         var actions = tableActions(editor)
-        actions["insertTable"] = { editor.insertTable(rows: 2, cols: 2) }
+        actions["insertTable"] = { editor.canvas.insertTable(rows: 2, columns: 2) }
         return toolbarItems("tableMenu", facts: ["premium": .bool(premium), "table": tableFacts(editor)], actions: actions.mapValues(action))
     }
 
@@ -441,19 +439,19 @@ final class RichTextEditorCoordinator {
     private static func tableActions(_ editor: RichTextEditorView) -> [String: () -> Void] {
         let hl = cellHighlightColor
         return [
-            "insertAbove": { editor.insertTableRowAbove() },
-            "insertBelow": { editor.insertTableRowBelow() },
-            "insertLeft": { editor.insertTableColumnLeft() },
-            "insertRight": { editor.insertTableColumnRight() },
+            "insertAbove": { editor.canvas.insertTableRowAbove() },
+            "insertBelow": { editor.canvas.insertTableRowBelow() },
+            "insertLeft": { editor.canvas.insertTableColumnLeft() },
+            "insertRight": { editor.canvas.insertTableColumnRight() },
             "highlight": { editor.setTableCellHighlight(hl) },
             "removeHighlight": { editor.removeTableCellHighlight() },
-            "alignLeft": { editor.setTableColumnAlignment(.left) },
-            "alignCenter": { editor.setTableColumnAlignment(.center) },
-            "alignRight": { editor.setTableColumnAlignment(.right) },
-            "borders": { editor.toggleTableBordered() },
-            "compact": { editor.toggleTableCompact() },
-            "deleteRow": { editor.deleteTableRow() },
-            "deleteColumn": { editor.deleteTableColumn() },
+            "alignLeft": { editor.canvas.setTableColumnAlignment(.left) },
+            "alignCenter": { editor.canvas.setTableColumnAlignment(.center) },
+            "alignRight": { editor.canvas.setTableColumnAlignment(.right) },
+            "borders": { editor.canvas.toggleTableBordered() },
+            "compact": { editor.canvas.toggleTableCompact() },
+            "deleteRow": { editor.canvas.deleteTableRow() },
+            "deleteColumn": { editor.canvas.deleteTableColumn() },
         ]
     }
 
@@ -479,7 +477,7 @@ final class RichTextEditorCoordinator {
         defer { analyticsPresentation.end() }
         let targetBlockID = groupID ?? convertBlockID
         let targetTileIndex: Int? = groupID == nil ? nil : 0
-        guard let window = editor.window, let targetBlockID,
+        guard let window = editor.view.window, let targetBlockID,
               let originalMediaID = editor.mediaID(forBlock: targetBlockID, tileIndex: targetTileIndex) else { return }
         presentOpenPanel(for: window, context: context, origin: origin, allowsMultipleSelection: true) { urls, current in
             let urls = Array(urls.prefix(10))
@@ -500,35 +498,35 @@ final class RichTextEditorCoordinator {
     }
 
     static func presentLinkPrompt(_ editor: RichTextEditorView, context: any AccountContextProtocol) {
-        guard !editor.hasStructuralTableSelection else { return }
+        guard !editor.canvas.hasStructuralTableSelection else { return }
         LoomScreens.open(
             "input.urlformatter",
             context: context,
             state: [
-                "text": .string(editor.selectedText()),
-                "defaultURL": editor.currentLink().map(Value.string) ?? .null,
+                "text": .string(editor.canvas.selectedText()),
+                "defaultURL": editor.canvas.currentLink().map(Value.string) ?? .null,
                 "hosts": .list([]),
             ],
             presentation: .modal,
             onResult: { [weak editor] result in
                 guard let editor, case let .record(fields) = result, let text = fields["text"]?.asString else { return }
                 editor.makeEditorFirstResponder()
-                editor.applyLink(text: text, url: fields["url"]?.asString)
+                editor.canvas.applyLink(text: text, url: fields["url"]?.asString)
             }
         )
     }
 
     static func presentLatexPrompt(_ editor: RichTextEditorView, context: any AccountContextProtocol) {
-        guard !editor.hasStructuralTableSelection else { return }
+        guard !editor.canvas.hasStructuralTableSelection else { return }
         guard let base = InputDataUIHooks.loomEnvironment(theme),
               let controller = LoomScreens.modal(
                   "chat.rich_editor.formula",
                   environment: base,
-                  state: ["latex": .string(editor.currentFormula() ?? "")],
+                  state: ["latex": .string(editor.canvas.currentFormula() ?? "")],
                   onResult: { [weak editor] result in
                       guard let editor, let latex = result.asString else { return }
                       editor.makeEditorFirstResponder()
-                      editor.insertFormula(latex: latex)
+                      editor.canvas.insertFormula(latex: latex)
                   }
               ) else { return }
         LoomScreens.present(controller, for: context.window)
@@ -538,10 +536,10 @@ final class RichTextEditorCoordinator {
         LoomScreens.open(
             "chat.rich_editor.code_language",
             context: context,
-            state: ["language": .string(editor.caretCodeBlockLanguage ?? "")],
+            state: ["language": .string(editor.canvas.caretCodeBlockLanguage() ?? "")],
             presentation: .modal,
             onResult: { [weak editor] result in
-                editor?.setCodeBlockLanguage(result.asString)
+                editor?.canvas.setCodeBlockLanguage(result.asString)
                 editor?.makeEditorFirstResponder()
             }
         )
@@ -552,7 +550,7 @@ final class RichTextEditorCoordinator {
         if isBlockPill {
             seed = ButtonRef(label: [], action: .url(""))
         } else {
-            let label = editor.selectedText()
+            let label = editor.canvas.selectedText()
             seed = ButtonRef(label: label.isEmpty ? [] : [.init(text: label)], action: .url(""))
         }
         presentButtonEditor(editor, button: seed, isBlockPill: isBlockPill, showsDelete: false,
@@ -560,9 +558,9 @@ final class RichTextEditorCoordinator {
             guard let editor, let updated else { return }
             editor.makeEditorFirstResponder()
             if isBlockPill {
-                editor.insertButtonRow(with: updated)
+                editor.canvas.insertButtonRow(with: updated)
             } else {
-                editor.insertInlineButton(with: updated)
+                editor.canvas.insertInlineButton(with: updated)
             }
         }
     }
@@ -629,7 +627,7 @@ final class RichTextEditorCoordinator {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
-        guard let window = editor.window,
+        guard let window = editor.view.window,
               editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == originalMediaID else { return }
         presentOpenPanel(for: window, context: context, origin: origin, allowsMultipleSelection: false) { urls, current in
             guard let url = urls.first,
@@ -647,8 +645,8 @@ final class RichTextEditorCoordinator {
         guard editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == mediaID else { return }
         let newID = cache.store(media)
         editor.makeEditorFirstResponder()
-        if isGroup { editor.replaceGroupMedia(groupID: ctx.blockID, index: tileIndex, newMediaID: newID) }
-        else { editor.replaceMedia(blockID: ctx.blockID, newMediaID: newID) }
+        if isGroup { editor.canvas.replaceGroupMedia(groupID: ctx.blockID, index: tileIndex, newMediaID: newID) }
+        else { editor.canvas.replaceMedia(blockID: ctx.blockID, newMediaID: newID) }
     }
 
     private static func presentMediaEditor(_ editor: RichTextEditorView, ctx: MediaControlsContext,

@@ -1,3 +1,4 @@
+import FeatureNavigation
 import LoomUI
 import Foundation
 import PlatformServices
@@ -10,13 +11,13 @@ private final class EditedAvatarVideoExport {
     static let queue = Queue(name: "org.telegram.edited-avatar-export")
     private let cancelled = Atomic(value: false)
     private let files = AvatarVideoFiles()
-    private let subscriber: Subscriber<VideoAvatarGeneratorState, NoError>
+    private let subscriber: Subscriber<VideoAvatarState, NoError>
     private var exportSession: PlatformVideoFileExport?
     private var timer: SwiftSignalKit.Timer?
     private var started = false
     private var finished = false
 
-    init(subscriber: Subscriber<VideoAvatarGeneratorState, NoError>) {
+    init(subscriber: Subscriber<VideoAvatarState, NoError>) {
         self.subscriber = subscriber
     }
 
@@ -107,7 +108,7 @@ private final class EditedAvatarVideoExport {
     }
 }
 
-func generateEditedAvatarVideo(_ session: PlatformVideoEditSession, composition: AnyObject, leftTrim: Double, rightTrim: Double, keyFrame: Double?) -> Signal<VideoAvatarGeneratorState, NoError> {
+func generateEditedAvatarVideo(_ session: PlatformVideoEditSession, composition: AnyObject, leftTrim: Double, rightTrim: Double, keyFrame: Double?) -> Signal<VideoAvatarState, NoError> {
     return Signal { subscriber in
         let operation = EditedAvatarVideoExport(subscriber: subscriber)
         EditedAvatarVideoExport.queue.justDispatch {
@@ -175,7 +176,7 @@ final class EditedAvatarVideo {
         return generatePlatformVideoAvatarPreview(asset: session.nativeAsset, composition: composition, highSize: crop.rect.size, lowSize: CGSize(width: small, height: small), seconds: range.thumbnailTime)
     }
 
-    func export(crop: VideoAvatarCrop, trim: VideoAvatarTrim, frame: Double?) -> Signal<VideoAvatarGeneratorState, NoError>? {
+    func export(crop: VideoAvatarCrop, trim: VideoAvatarTrim, frame: Double?) -> Signal<VideoAvatarState, NoError>? {
         guard let composition = composition(crop), range(trim, keyFrame: frame) != nil else { return nil }
         return generateEditedAvatarVideo(session, composition: composition, leftTrim: trim.start, rightTrim: trim.end, keyFrame: frame)
     }

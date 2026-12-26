@@ -46,11 +46,6 @@ final class PluginSocketTests: XCTestCase {
                                permissions: pluginFixturePermissions(grants, reason: "Chat with the people in the room"), bot: bot)
     }
 
-    private func pump(seconds: TimeInterval = 5, until condition: () -> Bool) {
-        let deadline = Date(timeIntervalSinceNow: seconds)
-        while !condition(), Date() < deadline { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
-    }
-
     private static func parse(_ data: Data) throws -> LoomAssetValue {
         try LoomAssetJSONParser.parse(data, limits: .json, requiresRecord: false, uniqueKeys: true)
     }
@@ -119,21 +114,21 @@ final class PluginSocketTests: XCTestCase {
         }
         let h = try harness()
         h.view.handle("move", [.string("wss://evil.example.org/x")])
-        pump { h.reason() == "undeclared" }
+        waitFor { h.reason() == "undeclared" }
         XCTAssertEqual(h.state(), "closed")
         h.view.handle("move", [.string("ws://chat.example.com/x")])
-        pump { h.reason() == "invalidURL" }
+        waitFor { h.reason() == "invalidURL" }
         XCTAssertEqual(h.transport.connections.count, 1)
         h.view.handle("move", [.string("")])
-        pump { h.state() == "idle" }
+        waitFor { h.state() == "idle" }
 
         let denied = try harness(grants: [])
-        pump { denied.reason() == "denied" }
+        waitFor { denied.reason() == "denied" }
         XCTAssertEqual(denied.state(), "closed")
         XCTAssertTrue(denied.transport.connections.isEmpty)
         XCTAssertTrue(denied.registry.journal("org.example.chat").contains { !$0.allowed && $0.operation == "socket.connect" && $0.permission == "socket:chat.example.com" })
         try denied.runtime.grantFromSettings("socket:chat.example.com", record: XCTUnwrap(denied.registry.record("org.example.chat")))
-        pump { denied.state() == "connecting" }
+        waitFor { denied.state() == "connecting" }
         XCTAssertEqual(denied.transport.connections.count, 1)
         XCTAssertTrue(denied.registry.journal("org.example.chat").contains { $0.allowed && $0.operation == "socket.connect" })
     }
@@ -148,7 +143,7 @@ final class PluginSocketTests: XCTestCase {
         connection.events(.received(.text(#"{"from": "ann", "text": "hi", "n": [1, 2.5]}"#)))
         connection.events(.received(.binary(Data([0, 1, 2, 255]))))
         connection.events(.received(.text("not json")))
-        pump { h.room()["received"]?.asInt == 3 }
+        waitFor { h.room()["received"]?.asInt == 3 }
         guard case let .list(messages)? = h.room()["messages"] else { return XCTFail("messages") }
         XCTAssertEqual(messages.count, 3)
         func field(_ index: Int, _ key: String) -> Value? {
@@ -165,7 +160,7 @@ final class PluginSocketTests: XCTestCase {
         XCTAssertEqual(h.room()["last"], messages[2])
 
         for index in 3..<40 { connection.events(.received(.text("{\"i\": \(index)}"))) }
-        pump { h.room()["received"]?.asInt == 40 }
+        waitFor { h.room()["received"]?.asInt == 40 }
         guard case let .list(capped)? = h.room()["messages"], case let .record(first)? = capped.first else { return XCTFail("messages") }
         XCTAssertEqual(capped.count, LoomPluginSocketLimits.keptMessages)
         XCTAssertEqual(first["seq"], .int(9))
@@ -185,17 +180,17 @@ final class PluginSocketTests: XCTestCase {
         for i in 0...LoomPluginSocketLimits.receivesPerSecond { connection.events(.received(.text("\(i)"))) }
         XCTAssertTrue(flood.reason() == "flood" && connection.closedWith == 1008)
         connection.events(.received(.text("late")))
-        pump(seconds: 0.3) { false }
+        waitFor(seconds: 0.3) { false }
         XCTAssertLessThanOrEqual(flood.room()["received"]?.asInt ?? 0, LoomPluginSocketLimits.receivesPerSecond)
 
         let out = try harness()
         let outConn = try XCTUnwrap(out.transport.connections.first)
         out.view.handle("say", [.string("before open")])
-        pump { out.view.runtime.value(of: "sent") != .null }
+        waitFor { out.view.runtime.value(of: "sent") != .null }
         XCTAssertEqual(out.view.runtime.value(of: "sent"), .bool(false))
         outConn.events(.opened)
         out.view.handle("say", [.string("hi")])
-        pump { out.view.runtime.value(of: "sent") == .bool(true) }
+        waitFor { out.view.runtime.value(of: "sent") == .bool(true) }
         XCTAssertEqual(outConn.sent, [.text(#"{"text":"hi"}"#)])
         out.view.handle("post", [.string("plain")])
         XCTAssertEqual(outConn.sent.last, .text("plain"))
@@ -218,12 +213,12 @@ final class PluginSocketTests: XCTestCase {
         XCTAssertEqual(h.state(), "connecting")
         XCTAssertEqual(h.reason(), "network")
         XCTAssertEqual(h.room()["attempt"]?.asInt, 1)
-        pump { h.transport.connections.count == 2 }
+        waitFor { h.transport.connections.count == 2 }
         XCTAssertEqual(h.transport.connections.count, 2, "reconnects after the backoff")
         let second = h.transport.connections[1]
         second.events(.closed(code: 1006, reason: "network"))
         XCTAssertEqual(h.room()["attempt"]?.asInt, 2, "consecutive failures raise the attempt")
-        pump { h.transport.connections.count == 3 }
+        waitFor { h.transport.connections.count == 3 }
         let third = h.transport.connections[2]
         third.events(.opened)
         XCTAssertEqual(h.state(), "open")
@@ -231,7 +226,7 @@ final class PluginSocketTests: XCTestCase {
         XCTAssertEqual(h.state(), "closed")
         XCTAssertEqual(h.reason(), "server")
         XCTAssertEqual(h.room()["code"]?.asInt, 4001)
-        pump(seconds: 0.3) { h.transport.connections.count > 3 }
+        waitFor(seconds: 0.3) { h.transport.connections.count > 3 }
         XCTAssertEqual(h.transport.connections.count, 3, "a 4000-4999 close ends the socket")
         XCTAssertEqual(h.runtime.sockets.count(plugin: "org.example.chat"), 0)
     }
@@ -266,7 +261,7 @@ final class PluginSocketTests: XCTestCase {
         XCTAssertEqual(bg.transport.connections.count, 2)
 
         let unsupported = try harness(transport: nil)
-        pump { unsupported.reason() == "unsupported" }
+        waitFor { unsupported.reason() == "unsupported" }
         XCTAssertEqual(unsupported.state(), "closed")
         XCTAssertEqual(unsupported.runtime.sockets.count(plugin: "org.example.chat"), 0)
     }
@@ -286,7 +281,7 @@ final class PluginSocketTests: XCTestCase {
             guard case let .record(fields)? = h.view.runtime.value(of: slot) else { return nil }
             return fields["reason"]?.asString
         }
-        pump { reason("d") != nil }
+        waitFor { reason("d") != nil }
         XCTAssertEqual(h.transport.connections.count, LoomPluginSocketLimits.perPlugin)
         XCTAssertEqual(Set([reason("c"), reason("d")]), Set(["limit", "duplicateName"]))
     }
@@ -297,7 +292,7 @@ final class PluginSocketTests: XCTestCase {
         let package = try LoomPluginPackage(files: files(grants: ["socket:chat.example.com", "messages.read"]))
         var review: LoomPluginReview?
         LoomPluginReview.analyze(package) { review = $0 }
-        pump { review != nil }
+        waitFor { review != nil }
         let assessment = try XCTUnwrap(review).assessment(for: ["socket:chat.example.com", "messages.read"])
         XCTAssertTrue(assessment.findings.contains(.init(.critical, "MessagesNetwork", ["chat.example.com"])), "\(assessment.findings)")
         XCTAssertFalse(try XCTUnwrap(review).unused.contains("socket:chat.example.com"))

@@ -326,9 +326,7 @@ final class ModalChromeRecord {
     var appliedBadge: ModalHeaderBadge?
     var appliedFooterColors: [PlatformColor?]
     init(interactions: ModalInteractions?, badge: ModalHeaderBadge?) {
-        self.interactions = interactions
-        self.appliedBadge = badge
-        self.appliedFooterColors = ModalChromeState.footerColors(interactions)
+        (self.interactions, appliedBadge, appliedFooterColors) = (interactions, badge, ModalChromeState.footerColors(interactions))
     }
 }
 
@@ -585,6 +583,7 @@ extension LoomDocumentModal {
         let interactions = controller.modalInteractions
         let record = ModalChromeRecord(interactions: interactions, badge: controller.modalHeader?.center?.badge)
         record.press = Platform.current.input.pressEvent(in: window, at: window.pointerLocation)?.locationInWindow
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak record] in record?.press = nil }
         interactions?.changed = { [weak controller] in controller?.modal?.updateChrome() }
         self.init(content: controller, window: window.native(), animated: animated, isOverlay: isOverlay, appear: animationType, parentView: LoomModalView.parentViewRedirect?(window.native()),
                   morphSource: morphSource, morphSnapshot: snapshot.map { ($0.image, $0.screenRect) }, morphRegion: region, hostState: record)
@@ -604,8 +603,7 @@ extension LoomDocumentModal {
         let footerColors = ModalChromeState.footerColors(record.interactions)
         rootView.images = ModalChromeState.images(controller: controller, interactions: record.interactions)
         if refreshTheme || badge != record.appliedBadge || footerColors != record.appliedFooterColors {
-            record.appliedBadge = badge
-            record.appliedFooterColors = footerColors
+            (record.appliedBadge, record.appliedFooterColors) = (badge, footerColors)
             var context = ModalChromeState.context(controller: controller, interactions: record.interactions)
             let lookup = context.theme.images
             context.theme.images = { [weak rootView] name in rootView?.images[name] ?? lookup?(name) }
@@ -617,8 +615,7 @@ extension LoomDocumentModal {
     public func updateHeader(animated: Bool) {
         updateChrome()
         guard animated, presentable != nil else { return }
-        let depth = (presentable as? LoomNavigationHost)?.stack.count ?? 1
-        rootView.play("retitle", [.int(depth), .bool(Platform.current.accessibility.reduceMotion)], onto: ["title": ["modal.title", "modal.subtitle"]])
+        rootView.play("retitle", [.int((presentable as? LoomNavigationHost)?.stack.count ?? 1), .bool(Platform.current.accessibility.reduceMotion)], onto: ["title": ["modal.title", "modal.subtitle"]])
     }
     public func setInteractionHeight(height: CGFloat) {
         interactions?.height = height

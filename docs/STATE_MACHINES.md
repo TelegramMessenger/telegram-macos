@@ -3214,7 +3214,7 @@ The chat context menu owns the displayed selection until it hands the reply to t
 | Quote offered | Select Quote | Mapping fails or the mapped selection trims to empty | Plain reply | Keep the reply target and omit quote data. |
 | Quote offered | Select Quote | Mapped selection exceeds the limit | Quote offered | Show the existing length error. |
 
-[Message display and summary substitutions](../packages/ChatCompactRows/Sources/ChatCompactRows/ChatCompactTextEntry.swift) · [Quote menu and handler](../packages/ChatUI/Sources/ChatUI/ChatMessageMenuItems.swift)
+[Message display and summary substitutions](../packages/ChatUI/Sources/ChatUI/Compact/ChatCompactTextEntry.swift) · [Quote menu and handler](../packages/ChatUI/Sources/ChatUI/ChatMessageMenuItems.swift)
 
 ### Attachment preview caption
 

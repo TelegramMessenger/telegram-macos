@@ -309,12 +309,7 @@ public class ChatListRowItem: ChatListRow {
     
     public let isMuted:Bool
     
-    public var isOutMessage:Bool {
-        if let message = message {
-            return !message.flags.contains(.Incoming) && message.id.peerId != context.peerId
-        }
-        return false
-    }
+    public var isOutMessage: Bool { message.map { !$0.flags.contains(.Incoming) && $0.id.peerId != context.peerId } ?? false }
     public var isRead:Bool {
         switch mode {
         case let .topic(_, data):
@@ -357,12 +352,7 @@ public class ChatListRowItem: ChatListRow {
     }
     
     
-    public var isUnreadMarked: Bool {
-        if let readState = readState {
-            return readState.markedUnread
-        }
-        return false
-    }
+    public var isUnreadMarked: Bool { readState?.markedUnread == true }
     
     public var isSecret:Bool {
         if let renderedPeer = renderedPeer {
@@ -372,14 +362,10 @@ public class ChatListRowItem: ChatListRow {
         }
     }
     
-    public var isSending:Bool {
-        if let message = message {
-            return message.flags.contains(.Unsent)
-        }
-        return false
-    }
+    public var isSending: Bool { message?.flags.contains(.Unsent) == true }
     
     public let isFailed: Bool
+    static func isFailed(_ messages: [Message], inFailedChat: Bool) -> Bool { inFailedChat || messages.contains { $0.flags.contains(.Failed) } }
     public let hideContent: Bool
     public let pinnedType:ChatListPinnedType
     
@@ -530,7 +516,7 @@ public class ChatListRowItem: ChatListRow {
         self.storyState = storyState
         self.peer = renderedPeer.chatMainPeer?._asPeer()
         self.groupId = .root
-        self.isFailed = hasFailed
+        self.isFailed = Self.isFailed(messages, inFailedChat: hasFailed)
         self.filter = filter
         self.displayAsTopics = displayAsTopics
         self.hideContent = hideContent

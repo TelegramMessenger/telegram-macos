@@ -95,20 +95,14 @@ extension ChatController {
         var reply = state.replyMessage
         self.genericView.history.enumerateItems(reversed: choice == .replyNext, with: { item in
             guard let item = item as? ChatHistoryMessageRow, let message = item.message,
-                  canReplyMessage(message, peerId: self.chatInteraction.peerId, chatLocation: self.chatLocation, mode: self.chatInteraction.mode) else { return true }
-            let older = reply.map { message.id < $0.id } ?? false
-            let newer = reply.map { message.id > $0.id } ?? false
-            guard ChatWindowInputPresentation.choose(.replyCandidate, choice == .replyPrevious, reply != nil, older, newer) == .invoke else { return true }
-
+                  canReplyMessage(message, peerId: self.chatInteraction.peerId, chatLocation: self.chatLocation, mode: self.chatInteraction.mode),
+                  ChatWindowInputPresentation.choose(.replyCandidate, choice == .replyPrevious, reply != nil, reply.map { message.id < $0.id } ?? false, reply.map { message.id > $0.id } ?? false) == .invoke else { return true }
             reply = message
+            self.chatInteraction.setupReplyMessage(message, EngineMessageReplySubject(messageId: message.id, quote: nil, innerSubject: nil))
             self.genericView.history.scroll(to: .center(id: item.stableId, innerId: nil, animated: true, focus: .init(focus: true), inset: 0))
             return false
         })
-
-        let result = ChatWindowInputPresentation.choose(.replyResult, reply != nil).keyResult
-        let subject = reply.map { EngineMessageReplySubject(messageId: $0.id, quote: nil, innerSubject: nil) }
-        self.chatInteraction.setupReplyMessage(reply, subject)
-        return result
+        return ChatWindowInputPresentation.choose(.replyResult, reply != nil).keyResult
     }
 
     private func deleteSelectionKeyAction(forward: Bool) -> KeyHandlerResult {
@@ -205,7 +199,7 @@ extension ChatController {
                 let horizontal = window.host(at: mouseInWindow).map { sequence(first: $0, next: \.parentHost).contains { ($0 as? LoomHorizontalScrollConsumer)?.consumesHorizontalScroll(atWindowPoint: mouseInWindow) == true } } == true
                 guard ChatWindowInputPresentation.choose(.swipeProbe, horizontal) == .invoke else { return false }
                 let row = self.genericView.loomHistoryList.list.item(atWindowPoint: mouseInWindow) as? ChatHistoryMessageRow
-                let service = row is ChatHistoryServiceRow
+                let service = row is ChatLoomHistoryServiceItem
                 let sharable = !service && row?.isSharable == true
                 let message = sharable || service ? nil : row?.message
                 let choice = ChatWindowInputPresentation.choose(.swipeRow, row != nil, service, sharable, message != nil)
@@ -213,7 +207,7 @@ extension ChatController {
                 if choice == .validateReply {
                     guard let message, canReplyMessage(message, peerId: self.chatInteraction.peerId, chatLocation: self.chatInteraction.chatLocation, mode: self.chatInteraction.mode) else { return false }
                 }
-                (self.genericView.loomHistoryList.list.revealView(for: row) ?? row.view as? ChatSwipeReveal)?.initRevealState()
+                self.genericView.loomHistoryList.list.revealView(for: row)?.initRevealState()
                 self.swipeRevealItem = row
                 return true
 

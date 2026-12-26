@@ -4,7 +4,6 @@ import Postbox
 import TelegramCore
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import XCTest
-@testable import ChatCompactRows
 @testable import ChatUI
 
 final class ChatEphemeralMessageRenderingTests: ChatUITestCase {
