@@ -80,7 +80,7 @@ public enum ImageImportFile {
 }
 
 private let photoImportTypes: Set<String> = ["public.jpeg", "public.png", "public.heic", "public.heif"]
-private let fileImportTypes: Set<String> = photoImportTypes.union(["com.compuserve.gif", "org.webmproject.webp"])
+private let fileImportTypes: Set<String> = photoImportTypes.union(["com.compuserve.gif", "org.webmproject.webp", "public.tiff"])
 
 public func isolatedImportFile(data: Data, compress: Bool, fallbackTypeIdentifier: String? = nil, client: ImageDecodeClient = .shared) -> ImageImportFile? {
     guard !isPDFImport(data) else { return nil }

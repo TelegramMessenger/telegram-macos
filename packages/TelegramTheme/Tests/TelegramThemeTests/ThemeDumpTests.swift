@@ -25,7 +25,7 @@ final class ThemeDumpTests: XCTestCase {
         TelegramThemeHooks.install(TelegramThemeHooks(image: { name in
             spared.insert(name.rawValue)
             return spare
-        }, icons: { generateIcons(from: $0, bubbled: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
+        }, liteMode: { .standart }))
         #if canImport(CoreGraphics)
         let drawsIcons = true
         #else

@@ -3,6 +3,7 @@ meta confirmLayout = "fullHeader"
 requires account
 
 import account
+import navigate
 import sessions
 import ui
 
@@ -35,7 +36,7 @@ SettingsPage(sections: [
             Card {
                 for item, i in alternatives key item.id {
                     if i > 0 { RowSeparator() }
-                    ActionRow(title: item.title, id: item.id).onTap { ui.done(item.id) }
+                    ActionRow(title: item.title, id: item.id).onTap { navigate.switchAccount(item.id) }
                 }
             }
         } else {

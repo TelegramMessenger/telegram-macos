@@ -3,3 +3,51 @@ test "the code goes to the formatted number" {
     set(phone: "+12025550123")
     expect(shownPhone() == "+1 (202) 555-0123")
 }
+
+test "the wait for an SMS counts minutes and padded seconds" {
+    set(info: ["hash": "", "length": nil, "type": "other", "next": 0, "timeout": 59, "receivedAt": 0])
+    expect(option() == "Sending you an SMS in 0:59")
+    set(info: ["hash": "", "length": nil, "type": "other", "next": 0, "timeout": 60, "receivedAt": 0])
+    expect(option() == "Sending you an SMS in 1:00")
+    set(info: ["hash": "", "length": nil, "type": "other", "next": 1, "timeout": 3599, "receivedAt": 0])
+    expect(option() == "Telegram will call you in 59:59")
+    set(info: ["hash": "", "length": nil, "type": "other", "next": 1, "timeout": 3600, "receivedAt": 0])
+    expect(option() == "Telegram will call you in 60:00")
+    set(info: ["hash": "", "length": nil, "type": "other", "next": 0, "timeout": 86399, "receivedAt": 0])
+    expect(option() == "Sending you an SMS in 1439:59")
+}
+
+test "a wrong code is named" {
+    scenario("wrong")
+    handle("input", args: ["code", 5])
+    advance(10)
+    expect(state("error") == "Invalid code. Please try again.")
+}
+
+test "an old code is named" {
+    scenario("old")
+    handle("input", args: ["code", 5])
+    advance(10)
+    expect(state("error") == "Code expired, please start over.")
+}
+
+test "too many codes are named" {
+    scenario("tooMany")
+    handle("input", args: ["code", 5])
+    advance(10)
+    expect(state("error") == "Attempts exceeded, please try again later.")
+}
+
+test "a lost connection is named" {
+    scenario("offline")
+    handle("input", args: ["code", 5])
+    advance(10)
+    expect(state("error") == "Please check your internet connection and try again.")
+}
+
+test "an unknown fault is not blamed on the code" {
+    scenario("failed")
+    handle("input", args: ["code", 5])
+    advance(10)
+    expect(state("error") == "An error occurred, please try again later.")
+}

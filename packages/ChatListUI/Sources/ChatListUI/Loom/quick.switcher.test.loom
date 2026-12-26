@@ -54,11 +54,32 @@ test "status marks follow the peer's badges" {
             ["id": "6", "peerId": "6", "title": "Plain", "avatar": "", "savedAvatar": "", "isSelf": false, "secret": false, "premium": false, "isVerified": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": false]]])
     expect(listItems()[0].mark == "peerStatus:5" && listItems()[0].markWidth == 36 && listItems()[0].leftMark == "peerStatus:5:left")
     expect(listItems()[1].mark == "" && listItems()[1].leftMark == "" && listItems()[1].markWidth == 16)
+    expect(itemLabel(listItems()[0]) == "Scam, Scam" && itemLabel(listItems()[1]) == "Plain")
 }
 
 test "no results show the empty item" {
     set(list: ["ready": true, "accountsLimit": 3, "premiumBlocked": false, "recent": [], "me": nil, "peers": []])
     expect(count(listItems()) == 1 && listItems()[0].kind == "empty")
+}
+
+test "the switcher waits for the server before it says nothing was found" {
+    set(query: "harbour", list: ["ready": true, "query": "harbour", "complete": false, "accountsLimit": 3, "premiumBlocked": false, "recent": [], "me": nil, "peers": []])
+    expect(element("row_empty").exists && !contains(element("row_empty").text, "No Results"))
+    set(list: mergeRecord(state("list"), ["query": "harbou", "complete": true]))
+    expect(!contains(element("row_empty").text, "No Results"))
+    set(list: mergeRecord(state("list"), ["query": "harbour", "complete": true]))
+    expect(contains(element("row_empty").text, "No Results Found") && contains(element("row_empty").text, "\"harbour\""))
+    set(query: "", list: mergeRecord(state("list"), ["query": "", "complete": true]))
+    expect(element("row_empty").exists && element("row_empty").text == "")
+}
+
+test "a topic search that matches nothing says so" {
+    set(forum: "40", forumGeneration: 1, topicReply: ["ready": true, "generation": 1, "peer": "40", "items": [["id": "1", "title": "General", "icon": "", "avatar": "t1"]]])
+    handle("change", args: ["topicReply"])
+    handle("queryChanged", args: ["harbour"])
+    expect(contains(element("topics_empty").text, "No Results Found") && contains(element("topics_empty").text, "\"harbour\""))
+    handle("queryChanged", args: ["gen"])
+    expect(!element("topics_empty").exists && element("topic_1").exists)
 }
 
 test "the account switcher lists the active account first and offers another while there is room" {

@@ -11,3 +11,11 @@ func leaveGroupsText(groupCount, singleGroupName, emptied) =
     groupCount == 0 ? ""
         : (groupCount == 1 ? l10n("AIAgent.ProfileController.LeaveGroup", singleGroupName) : l10n("AIAgent.ProfileController.LeaveGroups_other", groupCount))
             + (emptied > 0 ? l10n("AIAgent.ProfileController.EmptyGroupsDeleted_other", emptied) : "")
+
+func agentRemovalConfirmation(name, automations, hooks, groups) {
+    let removed = removedItemsText(automations, hooks)
+    let groupCount = count(groups)
+    return l10n("AIAgent.ProfileController.RemovalConfirmation", name)
+        + (removed != "" ? " " + removed : "")
+        + (groupCount > 0 ? " " + leaveGroupsText(groupCount, first(groups).name, count(filter(groups, group => count(group.members) <= 1))) : "")
+}

@@ -78,7 +78,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         ownAudio = audio
         ownSystemProxy = systemProxy
         self.callSound = callSound ?? UnavailableCallSound()
-        self.videoMedia = videoMedia
+        self.videoMedia = videoMedia ?? films?.makeVideoMedia(isolatedHelpers)
         self.films = films
         ownModelPreview = modelPreview
         self.webViews = webViews
@@ -287,6 +287,8 @@ private final class HeadlessPanel: PlatformPanel {
 }
 
 private final class HeadlessFilePanels: PlatformFilePanels, PlatformSharing {
+    let isAvailable = false
+
     func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
               completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
         completion(.failed)

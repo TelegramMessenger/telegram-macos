@@ -3,6 +3,7 @@ meta host = "PeerModerationUI.PeerMembersSession"
 meta analytics = "peer_info.members"
 meta ready = "data"
 meta titleState = "heading"
+meta navigationTitleState = "heading"
 meta barButtons = "bar"
 
 import navigate
@@ -12,6 +13,7 @@ import ui
 import dates from "telegram:dates"
 import "./peer.moderation.shared.loom"
 import names from "telegram:names"
+import removals from "telegram:removals"
 
 state peerId = ""
 state data = ["ready": false, "isChannel": true, "canAdd": false, "contacts": [], "recent": []] from peers.channelMembers(peerId)
@@ -82,7 +84,7 @@ on memberMenu(id, section, index) {
 on button(id) {
     let r = row(id)
     if r != nil && isRemovable(r) && !isRemoving(r) {
-        let answer = await ui.ask(["title": nil, "text": l10n(data.isChannel ? "VoiceChat.RemovePeer.Confirm.Channel" : "VoiceChat.RemovePeer.Confirm", r.title), "ok": l10n("VoiceOver.Common.Remove"), "cancel": l10n("Navigation.Cancel"), "destructive": true])
+        let answer = await ui.ask(removals.member(r.title, data.isChannel))
         if answer.ok { emit("remove", id) }
     }
 }

@@ -5,8 +5,6 @@ import Postbox
 @testable import ChatHistoryModel
 
 final class MessageEntryAdditionalDataTests: XCTestCase {
-    override class func setUp() { ChatHistoryModelHooks.install(.placeholder) }
-
     func testDownloadSettingsSurviveHistoryProjectionAndOverlayCopies() {
         let defaults = MessageEntryAdditionalData().automaticDownload
         let disabled = defaults.settings.withUpdatedAutomaticDownload(false)

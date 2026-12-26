@@ -42,13 +42,11 @@ test "a denied microphone can open the system settings" {
     expectCall("ui.done", args: ["settings"], count: 1)
 }
 
-test "a failed new call shows a toast and a failed join an alert" {
+test "a failed new call shows a toast" {
     handle("createFailed")
     expectCall("ui.toast", count: 1)
     expectCall("ui.ask", count: 0)
-    handle("joinFailed")
-    expectCall("ui.ask", count: 1)
-    expectCall("ui.done", count: 2)
+    expectCall("ui.done", count: 1)
 }
 
 test "a call action under a passcode lock only shows a toast" {

@@ -13,14 +13,15 @@ meta analytics = "chat.media_composer"
 meta host = "PreviewSenderUI.AttachmentComposer"
 requires account
 
+import amounts from "telegram:amounts"
 import messages
 import app
-import format
 import account
 import settings
 import ui
 import "./media.preview_presentation.rules.loom"
 import "./media.preview_toolbar.loom"
+import sizes from "telegram:sizes"
 
 state limits = nil from account.limits()
 state largePhotos = false from settings.get("media.send_large_photos")
@@ -82,23 +83,8 @@ state session = [
     "empty": false
 ] from messages.attachmentDraft()
 
-func localeDecimalSep() {
-    let s = formatNumber(1.5, 1) ?? "1.5"
-    return substring(s, 1, count(s) - 1)
-}
-
-func prettyUnit(n, idx) {
-    let keys = ["K", "M", "B", "T"]
-    let tenths = floor(n / 100)
-    let whole = floor(tenths / 10)
-    let frac = tenths - whole * 10
-    return tenths < 10000 || idx >= 3
-        ? (frac == 0 ? str(whole) + keys[idx] : str(whole) + localeDecimalSep() + str(frac) + keys[idx])
-        : prettyUnit(whole, idx + 1)
-}
-
 func paidStarsTotal(perItem, totalCount) = totalCount > 0 ? perItem * totalCount : 0
-func paidStarsText(n) = n <= 0 ? "" : (n < 1000 ? str(n) : prettyUnit(n, 0))
+func paidStarsText(n) = n <= 0 ? "" : formatCompactNumber(n)
 func canSpoilerState(isAppFile, canMedia, mode, isSecretChat, hasPayAmount, eligible) = !isAppFile && canMedia && mode == "media" && !isSecretChat && !hasPayAmount && eligible > 0
 func isSpoilerState(eligible, hidden) = eligible > 0 && hidden == eligible
 func canHaveCaptionState(isAppFile, mediaCount, firstCanHaveCaption, isCollage) = isAppFile || (mediaCount == 1 ? firstCanHaveCaption : (isCollage && mediaCount > 0))
@@ -132,7 +118,7 @@ func sessionMessageCount() = session.mediaCount + (sessionSendsSeparateComment()
 func sessionPaidMessageStars() = paidStarsTotal(session.paidMessageStarsPerItem, sessionMessageCount())
 func sessionCaptionLimit() = limits != nil ? limits.current.captionLength : 1024
 func paymentConfirmationText(messages, stars) {
-    let amount = l10n("Star.List.Item.Count_other", stars)
+    let amount = amounts.starsLabel(stars)
     return l10n("Chat.PayStars.Confirm.Text", session.peerTitle, amount, amount, l10n("Chat.PayStars.Confirm.Medias_other", messages))
 }
 func sessionSinglePhoto() = isSinglePhotoState(session.chatComposer, session.mode, session.totalCount, count(session.rows), session.firstIsImage)
@@ -531,7 +517,7 @@ component AttachmentRow(row, source) {
             ZStack(alignment: .leading) {
                 if thumb {
                     MediaPreviewFile(m: ["thumbSource": "previewSender.thumb:" + row.key, "name": facts.fileName, "w": contentWidth],
-                        fileSubtitle: format.bytes(facts.documentBytes), musicTitle: "", audioSubtitle: "")
+                        fileSubtitle: sizes.text(facts.documentBytes), musicTitle: "", audioSubtitle: "")
                 } else {
                     Media(source).frame(width: contentWidth, height: height).accessibility(attachmentLabel(facts), role: "image")
                 }
@@ -696,8 +682,7 @@ ScreenFill(fill: .card) {
                                 }.padding(h: 8).pixelCenter()
                             }
                             .pressScale(1.03)
-                            .disabled(session.isPreparing)
-                            .opacity((session.isPreparing || session.pendingRenderSend) ? 0.5 : 1)
+                            .opacity(session.pendingRenderSend ? 0.5 : 1)
                             .margin(bottom: 4, trailing: 4)
                             .accessibility(l10n("VoiceOver.MessageContextSend"), role: "button")
                             .onTap { emit("send", false, "", nil, "sendControl") }
@@ -715,8 +700,7 @@ ScreenFill(fill: .card) {
                             }
                                 .pressScale(1.03)
                                 .pressOpacity(1)
-                                .disabled(session.isPreparing)
-                                .opacity((session.isPreparing || session.pendingRenderSend) ? 0.5 : 1)
+                                .opacity(session.pendingRenderSend ? 0.5 : 1)
                                 .margin(bottom: 4, trailing: 4)
                                 .accessibility(l10n("VoiceOver.MessageContextSend"), role: "button")
                                 .onTap { emit("send", false, "", nil, "sendControl") }
@@ -739,8 +723,7 @@ ScreenFill(fill: .card) {
                     ActionButton(title: l10n("Modal.Cancel"), variant: .dialog)
                         .onTap { emit("close") }.id("closeButton")
                     let stars = sessionPaidMessageStars()
-                    ActionButton(title: l10n("Modal.Send") + (stars > 0 ? " ★ " + paidStarsText(stars) : ""), enabled: !session.isPreparing, variant: .dialog)
-                        .disabled(session.isPreparing)
+                    ActionButton(title: l10n("Modal.Send") + (stars > 0 ? " ★ " + paidStarsText(stars) : ""), enabled: !session.pendingRenderSend, variant: .dialog)
                         .onTap { emit("send", false, "", nil, "sendControl") }
                         .onMenu { emit("openSendMenu") }
                         .onLongPress { emit("openSendMenu") }

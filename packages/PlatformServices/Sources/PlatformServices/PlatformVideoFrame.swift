@@ -74,10 +74,12 @@ public protocol PlatformVideoSurface: AnyObject {
     func show(_ frame: PlatformVideoFrame)
     func clear()
     func setAspectFill(_ fill: Bool)
+    var isShown: Bool { get }
 }
 
 public extension PlatformVideoSurface {
     func setAspectFill(_ fill: Bool) {}
+    var isShown: Bool { true }
 }
 
 public struct PlatformVideoFrameDisplay<Sample> {

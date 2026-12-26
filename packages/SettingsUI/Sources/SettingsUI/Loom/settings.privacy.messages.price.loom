@@ -9,6 +9,7 @@ meta buttonEnabled = "canSubmit"
 meta returnKey = "primary"
 requires account
 
+import amounts from "telegram:amounts"
 import text
 import ui
 
@@ -28,10 +29,11 @@ func priceInput(raw, maximum) = raw == "" || maximum <= 0 || maximum > 214748364
     ? nil : boundedPrice(raw, maximum)
 
 on input(id, raw) {
-    if text.digits(raw) != raw {
+    let typed = amounts.latinDigits(raw)
+    if text.digits(typed) != typed {
         price = validInput
     } else {
-        let amount = priceInput(raw, maximum)
+        let amount = priceInput(typed, maximum)
         if amount > maximum {
             price = str(maximum)
             ui.shake("price")

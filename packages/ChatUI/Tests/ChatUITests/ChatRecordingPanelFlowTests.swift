@@ -130,7 +130,7 @@ extension ChatHistoryMediaModeTests {
             func lock(_ locked: Bool) {
                 var state = AppLockState()
                 state.isPasscodeLocked = locked
-                stage.context.locks.set(state)
+                stage.context.lockState = state
                 stage.settle()
             }
             try stage.point(at: 0)
@@ -145,6 +145,48 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(stage.panel.isPaused)
             XCTAssertEqual(counts().cleared, 0, "the recording is kept")
         }
+    }
+
+    private func notices(_ run: () throws -> Void) rethrows -> [String] {
+        let provider = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = provider }
+        var texts: [String] = []
+        LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in
+            if case let .record(prompt) = spec { texts.append(prompt["text"]?.asString ?? "") }
+        }
+        try run()
+        return texts
+    }
+
+    func testWithoutAMicrophoneTheRecorderClosesAndSaysWhy() throws {
+        let texts = try notices {
+            try recording { stage, counts in
+                stage.recorder.statuses.set(.interrupted(.microphone, duration: 0))
+                stage.settle()
+                XCTAssertTrue(stage.recorder.isCancelled)
+                XCTAssertEqual(counts().cleared, 1)
+                XCTAssertEqual(counts().sent, 0)
+            }
+        }
+        XCTAssertEqual(texts.count, 1)
+        XCTAssertTrue(texts.first?.contains("microphone") == true || texts.first == "Chat.Input.Dictation.Error.NoInput", "\(texts)")
+    }
+
+    func testAMicrophoneThatGoesAwayPausesAndKeepsTheRecordingUntilItIsSent() throws {
+        let texts = try notices {
+            try recording { stage, counts in
+                try stage.point(at: 160)
+                stage.recorder.statuses.set(.interrupted(.microphone, duration: 10))
+                stage.settle()
+                XCTAssertTrue(stage.panel.isPaused)
+                try stage.release()
+                XCTAssertFalse(stage.recorder.isCancelled, "letting go of the button doesn't throw away what was said")
+                XCTAssertEqual(stage.panel.trimRange, 0 ..< 10)
+                stage.recorder.send(from: stage.panel, via: .release)
+                XCTAssertEqual(counts().sent, 1)
+            }
+        }
+        XCTAssertEqual(texts.count, 1)
     }
 
     func testTheClockRunsInTheDocumentAndFollowsTheRecorderAfterAJump() throws {

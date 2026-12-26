@@ -29,7 +29,7 @@ final class ChatInputAccessoryThumbs {
             guard largestRepresentationForPhoto(image) != nil else { return nil }
         } else { return nil }
         let id = media.id.map { "\($0.namespace):\($0.id)" } ?? "\(UInt(bitPattern: ObjectIdentifier(media).hashValue))"
-        let spoiler = reply != nil && message.isMediaSpoilered ? "s" : "p"
+        let spoiler = reply?.context.coversMedia(of: message) == true ? "s" : "p"
         return "chatAccessory:thumb:\(reply != nil ? "r" : "e"):\(message.id.peerId.toInt64()):\(message.id.namespace):\(message.id.id):\(id):\(spoiler)"
     }
 

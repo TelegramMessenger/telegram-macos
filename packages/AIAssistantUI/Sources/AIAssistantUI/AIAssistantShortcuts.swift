@@ -49,10 +49,10 @@ final class AIAssistantShortcuts {
 
     private var chipsHidden: Bool {
         get {
-            return UserDefaults.standard.bool(forKey: AIAssistantShortcuts.hiddenKey)
+            return UserDefaults.settings.bool(forKey: AIAssistantShortcuts.hiddenKey)
         }
         set {
-            UserDefaults.standard.set(newValue, forKey: AIAssistantShortcuts.hiddenKey)
+            UserDefaults.settings.set(newValue, forKey: AIAssistantShortcuts.hiddenKey)
             changed()
         }
     }

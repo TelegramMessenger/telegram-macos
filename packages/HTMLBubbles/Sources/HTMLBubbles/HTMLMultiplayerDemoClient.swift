@@ -36,10 +36,10 @@ final class HTMLMultiplayerDemoClient: HTMLMultiplayerDemoSession {
         self.name = HTMLMultiplayerConnection.playerName(name)
         self.storageKey = "voxelClash.v2." + accountKey
         let identityKey = "voxelClash.client." + accountKey
-        let identity = UserDefaults.standard.string(forKey: identityKey) ?? UUID().uuidString
-        UserDefaults.standard.set(identity, forKey: identityKey)
+        let identity = UserDefaults.settings.string(forKey: identityKey) ?? UUID().uuidString
+        UserDefaults.settings.set(identity, forKey: identityKey)
         self.clientId = identity
-        self.credential = UserDefaults.standard.dictionary(forKey: storageKey) as? [String: String]
+        self.credential = UserDefaults.settings.dictionary(forKey: storageKey) as? [String: String]
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 15
         self.session = URLSession(configuration: configuration)
@@ -155,7 +155,7 @@ final class HTMLMultiplayerDemoClient: HTMLMultiplayerDemoSession {
         if let token = result["token"] as? String { credential["token"] = token }
         if let watchKey = watchKey { credential["watch"] = watchKey }
         self.credential = credential
-        UserDefaults.standard.set(credential, forKey: storageKey)
+        UserDefaults.settings.set(credential, forKey: storageKey)
         latest = result
         latest?.removeValue(forKey: "token")
         connect()

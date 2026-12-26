@@ -104,3 +104,64 @@ test "A foreground position survives a round trip between preview sizes" {
     expect(foregroundOffset(currentFile(), 600) == ["x": 90.0, "y": -90.0])
     expect(still().scale == 0.5 && still().x == 0.5 && still().y == -0.5 * 2 * 0.5 / 3)
 }
+
+test "A short modal keeps the footer below the picker and its action sets the avatar" {
+    handle("windowSize", args: [640, 360])
+    expect(modalSize == [540, 360])
+    expect(element("set").frame.y + element("set").frame.height == 360)
+    expect(element("stickers").frame.y + element("stickers").frame.height <= element("set").frame.y)
+    expect(element("zoom").frame.y + element("zoom").frame.height <= element("set").frame.y)
+    tap("item.m")
+    set(seeded: true, monogram: "AB")
+    tap("set")
+    expectCall("ui.request", args: [["set", still()]])
+}
+
+test "A narrow modal gives both pickers the full width and leaves Close clear of the options" {
+    handle("windowSize", args: [380, 360])
+    expect(modalSize == [380, 360])
+    expect(element("stickers").frame.x == 0 && element("stickers").frame.width == 380)
+    expect(element("stickers").frame.height >= 126)
+    expect(element("options").frame.x + element("options").frame.width <= element("close").frame.x)
+    expect(element("close").frame.x + element("close").frame.width <= 380)
+    tap("item.e")
+    expect(element("emojis").frame.x == 0 && element("emojis").frame.width == 380)
+    tap("close")
+    expectCall("ui.done")
+}
+
+test "Resizing with a chosen foreground preserves its export and restores the regular preview" {
+    handle("windowSize", args: [380, 360])
+    handle("picker", args: [["file": ["key": "wide", "width": 512, "height": 256]]])
+    handle("setZoom", args: [0.5])
+    handle("dragPreview", args: [foregroundInset(currentFile(), element("preview").frame.width).x, 0, true])
+    expect(ox == 1 && oy == 0)
+    expect(element("preview").frame.width < 150)
+    handle("windowSize", args: [1000, 800])
+    expect(modalSize == [540, 540] && element("preview").frame.width == 150)
+    expect(element("stickers").frame.width == 360)
+    expect(still().file == "wide" && still().x == 2 * exportScale() / 3 && still().scale == 0.65)
+}
+
+test "The premium preview and its actions fit the short narrow modal" {
+    handle("windowSize", args: [380, 360])
+    handle("picker", args: [["event": "premium", "file": "p", "preview": ["width": 540, "dark": false, "sticker": "avatarConstructor:preview", "effect": "test-effect", "stickerDimensions": ["width": 512, "height": 512], "effectDimensions": ["width": 512, "height": 512]]]])
+    advance(250)
+    expect(element("premium").frame.width == 380 && element("premium").frame.height == 360)
+    expect(element("premiumEffect").frame.y + element("premiumEffect").frame.height < element("unlockPremium").frame.y)
+    expect(element("unlockPremium").frame.y + element("unlockPremium").frame.height <= 360)
+    tap("dismissPremium")
+    advance(250)
+    expect(!element("premium").exists && element("stickers").exists)
+}
+
+test "Backgrounds scroll independently of the pinned action in the compact layout" {
+    scenario("pattern")
+    handle("windowSize", args: [380, 360])
+    scroll(to: 10000)
+    expect(element("pattern.p2-b-n").visible)
+    tap("pattern.p2-b-n")
+    expect(color == "p2-b-n")
+    expect(element("set").frame.y + element("set").frame.height == 360)
+    expect(element("preview.pattern").exists)
+}

@@ -57,7 +57,7 @@ let loading = LoomScreens.controller("auth.loading", environment: environment)
 - A controller that the caller places itself, such as a native slot in another document, loads its view on first access to `view`: call `loadViewIfNeeded()` before reading `loomView` or calling `handle`, or the first events are lost.
 - `presentation`: `.automatic` (the default) shows a modal-meta screen as a modal and pushes anything else onto `navigation ?? context.bindings.rootNavigation()`. `.push` and `.modal` refuse the other kind and return nil.
 - `trust:` defaults to `.app` for Swift callers. A plugin or Dictator screen calls with its own trust, and app screens don't open from there.
-- From Loom: `ui.open("settings.privacy", ["focus": "lockdown"], "push")`, with the calling screen's trust. `ui.push` pushes a page of the same bundle that shares the caller's libraries.
+- From Loom: `ui.open("settings.privacy", ["focus": "lockdown"], "push")`, with the calling screen's trust. `ui.push` pushes a page of the same or of another package; it shares the caller's libraries.
 
 ## App actions
 

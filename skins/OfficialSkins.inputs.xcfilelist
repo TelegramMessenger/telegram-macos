@@ -10,8 +10,10 @@ $(SRCROOT)/skins/desktop-base/components/Button.loom
 $(SRCROOT)/skins/desktop-base/components/ChatInputNewsContent.loom
 $(SRCROOT)/skins/desktop-base/components/CollectibleCanvas.loom
 $(SRCROOT)/skins/desktop-base/components/CollectibleTitle.loom
+$(SRCROOT)/skins/desktop-base/components/EmojiSearchStatus.loom
 $(SRCROOT)/skins/desktop-base/components/FileExtensionTile.loom
 $(SRCROOT)/skins/desktop-base/components/FlatSettingsIcon.loom
+$(SRCROOT)/skins/desktop-base/components/GifSearchStatus.loom
 $(SRCROOT)/skins/desktop-base/components/GiftDetailAction.loom
 $(SRCROOT)/skins/desktop-base/components/GiftMessageBubble.loom
 $(SRCROOT)/skins/desktop-base/components/GiftNftChrome.loom
@@ -37,6 +39,7 @@ $(SRCROOT)/skins/desktop-base/components/ProfilePhotoBackdrop.loom
 $(SRCROOT)/skins/desktop-base/components/ProgressMeter.loom
 $(SRCROOT)/skins/desktop-base/components/PromptFieldFrame.loom
 $(SRCROOT)/skins/desktop-base/components/SheetIconButton.loom
+$(SRCROOT)/skins/desktop-base/components/StickerSearchStatus.loom
 $(SRCROOT)/skins/desktop-base/components/StoryCollageStill.loom
 $(SRCROOT)/skins/desktop-base/components/StoryLinkChip.loom
 $(SRCROOT)/skins/desktop-base/components/ThemeChatPreview.loom
@@ -84,11 +87,8 @@ $(SRCROOT)/skins/tdesktop/components/ChannelPhotoPlaceholder.loom
 $(SRCROOT)/skins/tdesktop/components/ChatEdgeBlur.loom
 $(SRCROOT)/skins/tdesktop/components/ChatInputBotMenuPartBody.loom
 $(SRCROOT)/skins/tdesktop/components/ChatInputDocumentGlassMember.loom
-$(SRCROOT)/skins/tdesktop/components/ChatInputGlassMember.loom
 $(SRCROOT)/skins/tdesktop/components/ChatInputNewsContent.loom
 $(SRCROOT)/skins/tdesktop/components/ChatInputSelectionGlassButton.loom
-$(SRCROOT)/skins/tdesktop/components/ChatInputSendBody.loom
-$(SRCROOT)/skins/tdesktop/components/ChatInputSendClusterSlowBody.loom
 $(SRCROOT)/skins/tdesktop/components/ChatInputSendClusterVoiceGlyph.loom
 $(SRCROOT)/skins/tdesktop/components/ChatInputSendFace.loom
 $(SRCROOT)/skins/tdesktop/components/ChatInputSendIconFace.loom
@@ -103,11 +103,9 @@ $(SRCROOT)/skins/tdesktop/components/ChatListCommunityGlass.loom
 $(SRCROOT)/skins/tdesktop/components/ChatListDelivery.loom
 $(SRCROOT)/skins/tdesktop/components/ChatListDenseOnlineDot.loom
 $(SRCROOT)/skins/tdesktop/components/ChatListDenseTitle.loom
-$(SRCROOT)/skins/tdesktop/components/ChatListEmptyPrompt.loom
 $(SRCROOT)/skins/tdesktop/components/ChatListForumOpenMark.loom
 $(SRCROOT)/skins/tdesktop/components/ChatListGlyphButton.loom
 $(SRCROOT)/skins/tdesktop/components/ChatListHeaderButtonControl.loom
-$(SRCROOT)/skins/tdesktop/components/ChatListHeaderStatus.loom
 $(SRCROOT)/skins/tdesktop/components/ChatListOnlineDot.loom
 $(SRCROOT)/skins/tdesktop/components/ChatListRichText.loom
 $(SRCROOT)/skins/tdesktop/components/ChatListRowPlate.loom
@@ -194,7 +192,6 @@ $(SRCROOT)/skins/tdesktop/components/GlassPill.loom
 $(SRCROOT)/skins/tdesktop/components/GlassSegments.loom
 $(SRCROOT)/skins/tdesktop/components/GlassStatusCard.loom
 $(SRCROOT)/skins/tdesktop/components/GlassTextButton.loom
-$(SRCROOT)/skins/tdesktop/components/GlassToast.loom
 $(SRCROOT)/skins/tdesktop/components/GlassWideButton.loom
 $(SRCROOT)/skins/tdesktop/components/GlobalPostSearchButton.loom
 $(SRCROOT)/skins/tdesktop/components/HeaderGlyph.loom
@@ -255,9 +252,7 @@ $(SRCROOT)/skins/tdesktop/components/NewsFeedClip.loom
 $(SRCROOT)/skins/tdesktop/components/NewsInterestLabel.loom
 $(SRCROOT)/skins/tdesktop/components/NewsInterestSection.loom
 $(SRCROOT)/skins/tdesktop/components/NewsInterestTag.loom
-$(SRCROOT)/skins/tdesktop/components/NewsMediaBadge.loom
 $(SRCROOT)/skins/tdesktop/components/NewsMediaFrame.loom
-$(SRCROOT)/skins/tdesktop/components/NewsRowPlate.loom
 $(SRCROOT)/skins/tdesktop/components/NewsSidebarTabs.loom
 $(SRCROOT)/skins/tdesktop/components/NftValueSaleRow.loom
 $(SRCROOT)/skins/tdesktop/components/NftValueValuationHeader.loom
@@ -324,7 +319,6 @@ $(SRCROOT)/skins/tdesktop/components/ProfileIdentityAlignment.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileInfoColumn.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileLabeledValue.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileLinkTile.loom
-$(SRCROOT)/skins/tdesktop/components/ProfileMediaHeaderEdge.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileMediaListRow.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileNameDialog.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileNavigationSurface.loom
@@ -353,7 +347,6 @@ $(SRCROOT)/skins/tdesktop/components/RowSeparator.loom
 $(SRCROOT)/skins/tdesktop/components/RowSurface.loom
 $(SRCROOT)/skins/tdesktop/components/RowTile.loom
 $(SRCROOT)/skins/tdesktop/components/SavedMessagesAvatar.loom
-$(SRCROOT)/skins/tdesktop/components/ScreenGlassMember.loom
 $(SRCROOT)/skins/tdesktop/components/ScreenToastFrame.loom
 $(SRCROOT)/skins/tdesktop/components/ScrollToBottom.loom
 $(SRCROOT)/skins/tdesktop/components/SearchFieldClear.loom
@@ -367,7 +360,6 @@ $(SRCROOT)/skins/tdesktop/components/SearchTabSurface.loom
 $(SRCROOT)/skins/tdesktop/components/SearchTabsReveal.loom
 $(SRCROOT)/skins/tdesktop/components/SectionTitle.loom
 $(SRCROOT)/skins/tdesktop/components/SegmentPicker.loom
-$(SRCROOT)/skins/tdesktop/components/ServiceBubble.loom
 $(SRCROOT)/skins/tdesktop/components/ServiceMessage.loom
 $(SRCROOT)/skins/tdesktop/components/ServiceMessageRow.loom
 $(SRCROOT)/skins/tdesktop/components/ServiceTextBackdrop.loom
@@ -413,8 +405,6 @@ $(SRCROOT)/skins/tdesktop/components/Toast.loom
 $(SRCROOT)/skins/tdesktop/components/ToastBadge.loom
 $(SRCROOT)/skins/tdesktop/components/TokenFieldFrame.loom
 $(SRCROOT)/skins/tdesktop/components/TokenFieldTokens.loom
-$(SRCROOT)/skins/tdesktop/components/ToolbarGlassGroup.loom
-$(SRCROOT)/skins/tdesktop/components/ToolbarGlassSquare.loom
 $(SRCROOT)/skins/tdesktop/components/TooltipBubble.loom
 $(SRCROOT)/skins/tdesktop/components/TooltipText.loom
 $(SRCROOT)/skins/tdesktop/components/TopicIconMedia.loom

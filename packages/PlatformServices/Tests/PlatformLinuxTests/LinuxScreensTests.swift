@@ -92,6 +92,24 @@ final class LinuxScreensTests: XCTestCase {
         XCTAssertEqual(screens.screen(containing: CGPoint(x: -1800, y: 600))?.frame, CGRect(x: -1920, y: 560, width: 1920, height: 1080))
     }
 
+    func testAWindowBelongsToTheScreenWithMostOfItsArea() {
+        let primary = LinuxMonitor(name: "DP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080), isPrimary: true)
+        let side = LinuxMonitor(name: "HDMI-1", geometry: LinuxRect(x: 1920, y: 0, width: 3840, height: 2160), scale: 2)
+        let source = DisplaySource([primary, side])
+        let screens = LinuxScreens(source: source)
+        let onSide = LinuxRect(x: 2120, y: 200, width: 1600, height: 1200)
+        let spanning = LinuxRect(x: 1800, y: 0, width: 1000, height: 1000)
+        XCTAssertEqual(screens.frame(of: onSide), CGRect(x: 2120, y: -320, width: 1600, height: 1200))
+        XCTAssertEqual(screens.screen(for: onSide)?.backingScaleFactor, 2)
+        XCTAssertEqual(screens.screen(for: spanning)?.backingScaleFactor, 2)
+        XCTAssertNil(screens.windowInfo(number: 40))
+
+        source.monitors = [primary]
+        source.emitChange()
+        XCTAssertNil(screens.frame(of: onSide))
+        XCTAssertEqual(screens.screen(for: spanning)?.backingScaleFactor, 1)
+    }
+
     func testAnOlderReadCannotRestoreAnUnpluggedMonitor() {
         let laptop = LinuxMonitor(name: "eDP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080))
         let external = LinuxMonitor(name: "HDMI-1", geometry: LinuxRect(x: 1920, y: 0, width: 1920, height: 1080))

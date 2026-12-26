@@ -2,6 +2,7 @@
   "width": 350,
   "height": 520,
   "scenarios": {
+    "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
     "emoji": {
       "state": {
         "ready": true,

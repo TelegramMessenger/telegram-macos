@@ -14,7 +14,7 @@ import XCTest
 final class SendWindowWiringTests: WiringTestCase {
     private func start() throws -> WiredAccount {
         AppHooks.install { nil }
-        installEntertainment { _, _, _, _, _ in }
+        installEntertainment()
         return try account()
     }
 

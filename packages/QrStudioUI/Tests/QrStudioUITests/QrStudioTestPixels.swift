@@ -4,7 +4,11 @@ import XCTest
 
 extension LoomPixelImage {
     var qrStudioTestBytes: Data? {
+        #if canImport(CoreGraphics)
         dataProvider?.data as Data?
+        #else
+        Data(pixels)
+        #endif
     }
 }
 

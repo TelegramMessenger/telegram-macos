@@ -123,6 +123,10 @@ extension HEIFPlanes {
     }
 }
 
+extension HEIFPicture: RowPicture {
+    public var bufferBytes: Int { decodingBytes }
+}
+
 extension HEIFPicture {
     static let decoderBytesPerPixel = 12
     static let decoderBytes = 8 * 1024 * 1024

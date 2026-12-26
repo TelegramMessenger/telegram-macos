@@ -9,7 +9,7 @@ let deps: [(String, String)] = [
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("InputDataUI", "../InputDataUI"),
-    ("FeatureNavigation", "../FeatureNavigation"),
+    ("HiddenChats", "../HiddenChats"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("TelegramMedia", "../TelegramMedia"),

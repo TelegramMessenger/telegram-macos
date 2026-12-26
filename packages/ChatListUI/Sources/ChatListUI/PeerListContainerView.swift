@@ -521,7 +521,7 @@ public final class PeerListPane: LoomScreenLibrary {
         if toast != visibleRemovalUndo {
             visibleRemovalUndo = toast
             if let toast {
-                let accent = TelegramThemeHooks.shared.darkAppearance().colors.accent.loomSRGBHex(uppercase: false)
+                let accent = darkAppearance.colors.accent.loomSRGBHex(uppercase: false)
                 runtime.handle("toast", [
                     .string(toast.text), .string(accent), .double(toast.deadline), .double(toast.duration), .double(PlatformClock.now)
                 ])

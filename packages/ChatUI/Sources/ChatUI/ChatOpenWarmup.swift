@@ -68,8 +68,6 @@ public enum ChatOpenWarmup {
     private static func steps(sources: [LoomScreenSource], environment: LoomUIEnvironment?) -> [() -> Void] {
         var steps: [() -> Void] = [
             { _ = LoomTypesetter.Text(" ").layoutSize },
-            { retained = ScrollView(frame: NSMakeRect(0, 0, 100, 40)) },
-            { retained = nil },
             { retained = ChatInputTextView(frame: NSMakeRect(0, 0, 100, 40)) },
             { retained = nil },
             { retained = InputEditingSession(size: NSMakeSize(100, 40)) },

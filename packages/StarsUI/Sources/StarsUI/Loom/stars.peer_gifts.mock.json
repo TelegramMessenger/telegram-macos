@@ -2,6 +2,6 @@
   "width": 400,
   "height": 300,
   "scenarios": {
-    "collections": {"state": {"width": 400, "data": {"ready": true, "loading": false, "ownProfile": true, "creator": false, "addressName": null, "linkPrefix": "https://t.me/", "selectedCollection": 7, "count": 0, "collectionsLimit": 5, "allGiftCount": 3, "inProfile": false, "liquidGlass": false, "profileCardColor": null, "profileLabelColor": null, "accentColor": null, "themeTextColor": {"red": 0, "green": 0, "blue": 0, "alpha": 1}, "collections": [{"id": 7, "title": "Favourites", "hasIcon": false, "giftCount": 2}, {"id": 9, "title": "Rare", "hasIcon": false, "giftCount": 1}], "wornGiftId": null, "gifts": []}}}
+    "collections": {"state": {"width": 400, "data": {"ready": true, "loading": false, "ownProfile": true, "creator": false, "addressName": null, "linkPrefix": "https://t.me/", "selectedCollection": 7, "count": 0, "collectionsLimit": 5, "allGiftCount": 3, "inProfile": false, "liquidGlass": false, "profileCardColor": null, "profileLabelColor": null, "cardInk": null, "themeTextColor": {"red": 0, "green": 0, "blue": 0, "alpha": 1}, "collections": [{"id": 7, "title": "Favourites", "hasIcon": false, "giftCount": 2}, {"id": 9, "title": "Rare", "hasIcon": false, "giftCount": 1}], "wornGiftId": null, "gifts": []}}}
   }
 }

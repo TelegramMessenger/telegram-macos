@@ -8,6 +8,7 @@ import "./chat.header.part.common.loom"
 import "./chat.header.part.panelcontent.loom"
 import "./chat.header.part.paneldata.loom"
 import "./chat.header.part.groupcall.loom"
+import timers from "telegram:timer"
 
 func panelHeights(m) = [
     "monoforum": 40, "search": 40, "removepaid": 40, "botmanager": 40,
@@ -330,25 +331,13 @@ component HeaderBotAd(p, status, width, ns) {
         .onMenu { emit("botAdMenu", ns) }
 }
 
-func groupCallDuration(seconds) {
-    let duration = abs(seconds)
-    let hours = floor(duration / 3600)
-    let clock = padStart(str(floor(duration / 60) % 60), 2, "0") + ":" + padStart(str(duration % 60), 2, "0")
-    let text = duration < 86400 ? (hours == 0 ? clock : padStart(str(hours), 2, "0") + ":" + clock) :
-        duration < 604800 ? l10nPlural("Timer.Days", floor(duration / 86400)) :
-        duration < 2592000 ? l10nPlural("Timer.Weeks", floor(duration / 604800)) :
-        duration < 31104000 ? l10nPlural("Timer.Months", floor(duration / 2592000)) :
-        l10nPlural("Timer.Years", max(1, floor(duration / 31536000)))
-    return (seconds < 0 ? "-" : "") + text
-}
-
 func groupCallCountdownMagnitude(text) {
     let characters = map(range(count(text)), i => substring(text, i, i + 1))
     return parseInt(join(filter(characters, c => parseInt(c) != nil), "")) ?? 0
 }
 
 func groupCallGlyphTransition(timer, previousSeconds) {
-    let previous = previousSeconds == nil ? timer : groupCallDuration(previousSeconds)
+    let previous = previousSeconds == nil ? timer : timers.timerText(previousSeconds)
     return previous == timer ? "" : groupCallCountdownMagnitude(timer) < groupCallCountdownMagnitude(previous) ? "pushUp" : "push"
 }
 
@@ -436,7 +425,7 @@ func groupCallPanel(p, motion) {
     let members = countdown ? l10n("Chat.GroupCall.Scheduled.Status", date) :
         count == 0 ? replace(l10n("Chat.GroupCall.Members_ZeroValueHolder", count), str(count), number) :
         replace(l10nPlural("Chat.GroupCall.Members", count), str(count), number)
-    let timer = countdown ? groupCallDuration(remaining) : ""
+    let timer = countdown ? timers.timerText(remaining) : ""
     let metrics = groupCallTextMetrics(title, join, groupCallSegments(members, number), groupCallSegments(timer, timer),
         max(0, p.layoutWidth - 100), max(0, p.membersMeasurementWidth / 2))
     let joinHeight = metrics.joinHeight + 8

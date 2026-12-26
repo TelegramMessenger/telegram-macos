@@ -219,10 +219,7 @@ struct USDCReader {
         if entry.isProperty {
             return parent.text + "." + entry.element
         }
-        if entry.element.hasPrefix("{") {
-            return parent.text
-        }
-        return parent.text == "/" ? "/" + entry.element : parent.text + "/" + entry.element
+        return entry.element.hasPrefix("{") ? parent.text : USDLayer.joinPath(parent.text, entry.element)
     }
 
     private mutating func prim(for path: Int, depth: Int = 0) throws -> Int? {
@@ -248,12 +245,7 @@ struct USDCReader {
             if paths[entry.parent].element.hasPrefix("{"), paths[entry.parent].element.hasSuffix("=}"), let above = primIndices[paths[entry.parent].parent] {
                 owner = above
             }
-            if let existing = layer.prims[owner].variants[set]?[variant] {
-                index = existing
-            } else {
-                index = try layer.add(name: layer.prims[owner].name, path: layer.prims[owner].path, limit: USDLayer.maxPrims)
-                layer.prims[owner].variants[set, default: [:]][variant] = index
-            }
+            index = try layer.variant(of: owner, set: set, name: variant, limit: USDLayer.maxPrims)
         } else {
             index = try layer.child(of: parent, named: entry.element, limit: USDLayer.maxPrims)
         }
@@ -350,14 +342,8 @@ struct USDCReader {
                 property.samples = try samples(representation)
             case "typeName":
                 property.typeName = try decode(representation).text ?? ""
-            case "interpolation":
-                property.interpolation = try decode(representation).text
-            case "elementSize":
-                if let size = try decode(representation).double, size >= 1, size <= 4096 {
-                    property.elementSize = Int(size)
-                }
-            case "bindMaterialAs":
-                property.overridesDescendants = try decode(representation).text == "strongerThanDescendants"
+            case "interpolation", "elementSize", "bindMaterialAs":
+                property.applyMetadata(name, try decode(representation))
             case "connectionPaths", "targetPaths":
                 property.targets = try decode(representation).names
             default:
@@ -492,11 +478,7 @@ struct USDCReader {
 
     private static func realFirst(_ values: inout [Double]) {
         for start in stride(from: 0, to: values.count - 3, by: 4) {
-            let real = values[start + 3]
-            values[start + 3] = values[start + 2]
-            values[start + 2] = values[start + 1]
-            values[start + 1] = values[start]
-            values[start] = real
+            (values[start], values[start + 1], values[start + 2], values[start + 3]) = (values[start + 3], values[start], values[start + 1], values[start + 2])
         }
     }
 
@@ -513,15 +495,7 @@ struct USDCReader {
         }
         let count = minor < 7 ? Int(try cursor.u32()) : try cursor.count(atMost: budget.values)
         if isText {
-            guard count <= cursor.remaining / 4 else { throw ModelReaderError.malformed }
-            try budget.take(count)
-            var result: [String] = []
-            result.reserveCapacity(count)
-            for _ in 0 ..< count {
-                let index = UInt64(try cursor.u32())
-                result.append(kind == .string ? try string(index) : try token(index))
-            }
-            return .strings(result)
+            return .strings(try items(&cursor, count: count, kind: kind))
         }
         guard let (components, width) = shape else { return .none }
         let (total, overflow) = count.multipliedReportingOverflow(by: components)
@@ -556,11 +530,7 @@ struct USDCReader {
             case UInt8(ascii: "t"):
                 let size = Int(try cursor.u32())
                 guard size <= cursor.remaining / width, size <= count else { throw ModelReaderError.malformed }
-                var table: [Double] = []
-                table.reserveCapacity(size)
-                for _ in 0 ..< size {
-                    table.append(try number(&cursor, kind: kind, width: width))
-                }
+                let table = try numbers(&cursor, kind: kind, width: width, count: size)
                 return try integers(&cursor, count: count).map {
                     guard $0 >= 0, $0 < Int64(table.count) else { throw ModelReaderError.malformed }
                     return table[Int($0)]
@@ -608,10 +578,7 @@ struct USDCReader {
     private mutating func stored(_ representation: Representation, kind: Kind, depth: Int) throws -> USDValue {
         var cursor = try cursor(at: representation.payload)
         if let (components, width) = USDCReader.shape(kind) {
-            var values: [Double] = []
-            for _ in 0 ..< components {
-                values.append(try number(&cursor, kind: kind, width: width))
-            }
+            var values = try numbers(&cursor, kind: kind, width: width, count: components)
             if USDCReader.isQuaternion(kind) {
                 USDCReader.realFirst(&values)
             }
@@ -624,48 +591,40 @@ struct USDCReader {
             let count = try cursor.count(atMost: USDCReader.maxEntries)
             guard count <= cursor.remaining / 8 else { throw ModelReaderError.malformed }
             try budget.take(count)
-            var values: [Double] = []
-            for _ in 0 ..< count {
-                values.append(try cursor.double())
-            }
-            return .numbers(values, width: 1)
-        case .tokenListOp:
-            return .strings(try listOperation(&cursor) { try $0.items(&$1, kind: .tokenVector) })
-        case .stringListOp:
-            return .strings(try listOperation(&cursor) { try $0.items(&$1, kind: .stringVector) })
-        case .pathListOp:
-            return .strings(try listOperation(&cursor) { try $0.items(&$1, kind: .pathVector) })
-        case .referenceListOp:
-            return .references(try listOperation(&cursor) { try $0.references(&$1, isPayload: false) })
-        case .payloadListOp:
-            return .references(try listOperation(&cursor) { try $0.references(&$1, isPayload: true) })
+            return .numbers(try numbers(&cursor, kind: .double, width: 8, count: count), width: 1)
+        case .tokenListOp, .stringListOp, .pathListOp:
+            let element: Kind = kind == .stringListOp ? .stringVector : kind == .pathListOp ? .pathVector : .tokenVector
+            return .strings(try listOperation(&cursor) { try $0.items(&$1, kind: element) })
+        case .referenceListOp, .payloadListOp:
+            let isPayload = kind == .payloadListOp
+            return .references(try listOperation(&cursor) { try $0.references(&$1, isPayload: isPayload) })
         case .payload:
             return .references([try reference(&cursor, isPayload: true)])
         case .variantSelectionMap:
-            let count = try cursor.count(atMost: 1024)
-            try budget.take(count)
-            var result: [String: USDValue] = [:]
-            for _ in 0 ..< count {
-                let key = try string(UInt64(try cursor.u32()))
-                result[key] = .string(try string(UInt64(try cursor.u32())))
-            }
-            return .dictionary(result)
+            return try readDictionary(&cursor, limit: 1024) { .string(try $0.string(UInt64(try $1.u32()))) }
         case .dictionary:
-            let count = try cursor.count(atMost: 4096)
-            try budget.take(count)
-            var result: [String: USDValue] = [:]
-            for _ in 0 ..< count {
-                let key = try string(UInt64(try cursor.u32()))
-                result[key] = try decode(try recursive(&cursor), depth: depth + 1)
-            }
-            return .dictionary(result)
+            return try readDictionary(&cursor, limit: 4096) { try $0.decode(try $0.recursive(&$1), depth: depth + 1) }
         default:
             return .none
         }
     }
 
+    private mutating func readDictionary(_ cursor: inout ByteCursor, limit: Int, value: (inout USDCReader, inout ByteCursor) throws -> USDValue) throws -> USDValue {
+        let count = try cursor.count(atMost: limit)
+        try budget.take(count)
+        var result: [String: USDValue] = [:]
+        for _ in 0 ..< count {
+            let key = try string(UInt64(try cursor.u32()))
+            result[key] = try value(&self, &cursor)
+        }
+        return .dictionary(result)
+    }
+
     private mutating func items(_ cursor: inout ByteCursor, kind: Kind) throws -> [String] {
-        let count = try cursor.count(atMost: USDCReader.maxEntries)
+        try items(&cursor, count: try cursor.count(atMost: USDCReader.maxEntries), kind: kind)
+    }
+
+    private mutating func items(_ cursor: inout ByteCursor, count: Int, kind: Kind) throws -> [String] {
         guard count <= cursor.remaining / 4 else { throw ModelReaderError.malformed }
         try budget.take(count)
         var result: [String] = []
@@ -674,7 +633,7 @@ struct USDCReader {
             let index = UInt64(try cursor.u32())
             switch kind {
             case .pathVector: result.append(try path(index))
-            case .stringVector: result.append(try string(index))
+            case .string, .stringVector: result.append(try string(index))
             default: result.append(try token(index))
             }
         }

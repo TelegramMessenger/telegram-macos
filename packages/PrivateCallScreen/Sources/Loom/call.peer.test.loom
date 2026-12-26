@@ -81,10 +81,6 @@ test "only active retained calls display a timer and measure the sampled duratio
     expect(callTimerStart(["phase": "active", "startedAt": nil]) == nil)
     expect(observedCallElapsed(["startedAt": 100.25, "observedAt": 100.125]) == 0)
     expect(observedCallElapsed(["startedAt": 100.25, "observedAt": 101.25]) == 1)
-    expect(durationText(0) == "00:00")
-    expect(durationText(3599) == "59:59")
-    expect(durationText(3600) == "1:00:00")
-    expect(durationText(3610) == "1:00:10")
 }
 
 test "the private scene switches between the status label and elapsed timer" {

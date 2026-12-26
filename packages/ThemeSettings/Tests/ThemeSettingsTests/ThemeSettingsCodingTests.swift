@@ -1,4 +1,5 @@
 import XCTest
+import InAppSettings
 import Postbox
 import ColorPalette
 import PlatformServices
@@ -53,6 +54,19 @@ final class ThemeSettingsCodingTests: XCTestCase {
         let withBoth = withCloud.withUpdatedCloudTheme(nil).updateWallpaper { $0.withUpdatedWallpaper(.color(2)) }.saveDefaultWallpaper()
         XCTAssertEqual(withBoth.installDefaultWallpaper().wallpaper.wallpaper, .color(2))
         XCTAssertEqual(withBoth.withUpdatedCloudTheme(cloud).installDefaultWallpaper().wallpaper.wallpaper, .color(1))
+    }
+
+    func testColorsAndStyleChangeTheLookButASizeOrABackgroundDoesNot() {
+        let cloud = TelegramTheme(id: 7, accessHash: 1, slug: "cloud", emoticon: nil, title: "Cloud", file: nil, settings: nil, isCreator: false, isDefault: false, installCount: nil)
+        let day = ThemePaletteSettings.defaultTheme.withUpdatedPalette(dayClassicPalette), accent = dayClassicPalette.withAccentColor(PaletteAccentColor(PlatformColor(0xff5500)))
+        for next in [day.withUpdatedPalette(nightAccentPalette), day.withUpdatedPalette(accent), day.withUpdatedBubbled(!day.bubbled), day.withUpdatedCloudTheme(cloud),
+                     day.withUpdatedContentFilter(.monochrome), day.withUpdatedFontFamily(.rounded), day.withUpdatedFontSize(20).withUpdatedPalette(nightAccentPalette)] {
+            XCTAssertTrue(next.changesLook(from: day))
+            XCTAssertTrue(day.changesLook(from: next))
+        }
+        for next in [day, day.withUpdatedFontSize(20), day.withUpdatedFontSize(20).withUpdatedPalette(accent), day.updateWallpaper { $0.withUpdatedWallpaper(.color(1)) }] {
+            XCTAssertFalse(next.changesLook(from: day))
+        }
     }
 
     private func roundTrip(_ settings: ThemePaletteSettings) -> ThemePaletteSettings? {
@@ -132,5 +146,26 @@ final class ThemeSettingsCodingTests: XCTestCase {
         XCTAssertEqual(try legacy(true).contentFilter, .monochrome)
         XCTAssertEqual(try legacy(false).contentFilter, ContentFilter.none)
         XCTAssertEqual(try legacy(true).fontFamily, .system)
+    }
+
+    func testANightModeUpdateStartsWithTheDefaultAndKeepsTheOtherParts() {
+        initializeAccountManagement()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: folder) } }
+        let accounts = AccountManager<TelegramAccountManagerTypes>(basePath: folder.path, isTemporary: true, isReadOnly: false, useCaches: true, removeDatabaseOnError: true, accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { value, _ in value }, finishInitialization: {}))
+        let initial = AutoNightThemePreferences.defaultSettings
+        let night = initial.withUpdatedSchedule(.timeSensitive(from: 21, to: 8))
+        let steps: [((AutoNightThemePreferences) -> AutoNightThemePreferences, AutoNightThemePreferences)] = [
+            ({ $0 }, initial), ({ $0.withUpdatedSchedule(night.schedule) }, night), ({ $0.withUpdatedSystemBased(false) }, night.withUpdatedSystemBased(false)),
+        ]
+        for (change, expected) in steps {
+            _ = updateAutoNightSettingsInteractively(accountManager: accounts, change).start()
+            let read = expectation(description: "read")
+            var stored: PreferencesEntry?
+            let request = accounts.transaction { $0.getSharedData(ApplicationSharedPreferencesKeys.autoNight) }.start(next: { stored = $0 }, completed: { read.fulfill() })
+            wait(for: [read], timeout: 10)
+            request.dispose()
+            XCTAssertEqual(stored, PreferencesEntry(expected))
+        }
     }
 }

@@ -305,7 +305,7 @@ public final class ChatInputDocumentHost {
                 if layer.cornerRadius != field.length("radius") { layer.cornerRadius = field.length("radius") }
                 if !layer.masksToBounds { layer.masksToBounds = true }
             }
-            let target = physical(field.inputFrame("frame").offsetBy(dx: 0, dy: composerFrame.minY))
+            let target = field.inputFrame("frame").offsetBy(dx: 0, dy: composerFrame.minY)
             if fieldView.frame != target {
                 LoomViewSlot(fieldView).move(to: target, curve: fieldView.frame == .zero ? nil : LoomCurve.parse(motion).1)
                 Hosts.current.dropStaleMoves(fieldView)
@@ -486,11 +486,6 @@ public final class ChatInputDocumentHost {
         let overhang = ChatInputRootPlanner.shared.resolve("overhang", [], document: self, cache: false).length("height")
         let reach = NSRect(x: composerFrame.minX, y: composerFrame.minY - overhang, width: composerFrame.width, height: overhang)
         return reach.contains(point)
-    }
-
-    private func physical(_ rect: NSRect) -> NSRect {
-        guard view.userInterfaceLayoutDirection == .rightToLeft else { return rect }
-        return NSRect(x: view.bounds.width - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
     }
 
     public func fieldContains(_ local: NSPoint) -> Bool {

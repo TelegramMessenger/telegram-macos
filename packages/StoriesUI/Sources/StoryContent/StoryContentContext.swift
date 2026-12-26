@@ -1,3 +1,4 @@
+import ChatPermissions
 import Foundation
 import LoomCore
 import Postbox
@@ -475,7 +476,6 @@ public final class StoryContentContextImpl: StoryContentContext {
             let cachedPeerData = (views.views[PostboxViewKey.cachedPeerData(peerId: peerId)] as? CachedPeerDataView)?.cachedPeerData
             let user = cachedPeerData as? CachedUserData
             let channel = cachedPeerData as? CachedChannelData
-            let canAvoidRestrictions = channel.map { ch in ch.boostsToUnrestrict.map { $0 <= (ch.appliedBoosts ?? 0) } ?? false } ?? true
             let additionalPeerData = StoryContentContextState.AdditionalPeerData(
                 areVoiceMessagesAvailable: user?.voiceMessagesAvailable ?? true,
                 canViewStats: channel?.flags.contains(.canViewStats) ?? false,
@@ -483,7 +483,7 @@ public final class StoryContentContextImpl: StoryContentContext {
                 preferHighQualityStories: update.preferHighQualityStories,
                 slowModeTimeout: channel?.slowModeTimeout,
                 slowModeValidUntilTimestamp: channel?.slowModeValidUntilTimestamp,
-                canAvoidRestrictions: canAvoidRestrictions,
+                canAvoidRestrictions: canBypassChatRestrictions(channel),
                 paidMessage: channel == nil ? user?.sendPaidMessageStars : (peer._asPeer() as? TelegramChannel)?.sendPaidMessageStars
             )
             let state = stateView.value?.get(Stories.PeerState.self)

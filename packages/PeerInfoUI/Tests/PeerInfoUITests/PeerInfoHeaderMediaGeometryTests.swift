@@ -28,7 +28,6 @@ final class PeerInfoHeaderMediaGeometryTests: XCTestCase {
         XCTAssertEqual(appearance.mediaRowTheme.grayForeground, appearance.fill.blended(withFraction: 0.1, of: .white))
         let backdrop = PeerInfoBackdrop(frame: .zero)
         backdrop.gradient = [edge]
-        XCTAssertEqual(backdrop.profileGradientColor(at: 437, sample: "sampleLight"), edge.blended(withFraction: 0.3, of: .white))
         XCTAssertEqual(backdrop.profileGradientColor(at: 437, sample: "sampleCard"), appearance.fill)
     }
 

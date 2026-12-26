@@ -1,5 +1,6 @@
 import ApiCredentials
-import AppWiring
+import AppAnalytics
+@testable import AppWiring
 import AvatarEditorUI
 import ChatCore
 import ChatListUI
@@ -8,18 +9,28 @@ import ChatUI
 @testable import FeatureNavigation
 @testable import FeatureScreensUI
 import Foundation
+import HiddenChats
 import ImageDecodeXPC
 import InAppSettings
 import InputDataUI
 import IsolatedProcess
+import Localization
+import LockdownMode
+import LoomAssetHelperServer
+import LoomCompilerServer
+import LoomCompilerXPC
 import LoomCore
 import LoomNavigation
+import LoomPlugins
+import LoomSignalBridge
+import LoomTelegramAPI
 import LoomUI
 @testable import LottiePlayer
 import MediaRecorder
 import ModelPreviewGLTF
 import PlatformServices
 import Postbox
+import PreviewSenderUI
 import SettingsUI
 import SwiftSignalKit
 import TelegramContext
@@ -64,7 +75,24 @@ private final class ChosenPlace: PlatformFilePanels, PlatformPanel {
     }
 }
 
+private final class HiddenSpace: HiddenChatsSpaceSlot {
+    let index = 0, directory = FileManager.default.temporaryDirectory
+    private var files: [String: Data] = [:]
+
+    func readPaddedSealedFile(name: String, label: String) -> Data? { files[name] }
+    func writePaddedSealedFile(_ data: Data, name: String, label: String) { files[name] = data }
+    func scrubFile(name: String) { files[name] = nil }
+}
+
 final class AccountMediaTests: XCTestCase {
+    private final class OpenedChat: LoomPageContent, ChatPane {
+        let openChat: any ChatInteractionProtocol, chatLocation: ChatLocation, mode = ChatMode.history
+
+        init(_ chat: ChatInteraction) { (openChat, chatLocation) = (chat, chat.chatLocation) }
+        func pageLoaded() {}
+        func inheritAnalyticsContext(_ context: AnalyticsContext) {}
+    }
+
     enum Outcome<Value> {
         case value(Value), ended, waiting
 
@@ -93,12 +121,15 @@ final class AccountMediaTests: XCTestCase {
     static var account: Account!, shared: StartShared!
     private static var usual: PlatformServicing!, logger: Logger!, settingsWereReady = false, usualDelay = MediaBox.migrationDelay, problem = "the account is not open"
 
+    private var contexts: [StartContext] = []
     private var box: MediaBox { Self.account.postbox.mediaBox }
 
     override class func setUp() {
         usual = Platform.current
-        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs), capturePermissions: HeadlessCapturePermissions(statuses: [.audio: .granted])))
+        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs), capturePermissions: HeadlessCapturePermissions(statuses: [.audio: .granted]), films: StartFilms.make()))
         MediaBox.migrationDelay = 0
+        setenv("TG_OFFLINE_SEED_MESSAGES", "1", 1)
+        defer { unsetenv("TG_OFFLINE_SEED_MESSAGES") }
         do {
             let left = [leftFilm, note, copiesOfACrash.appendingPathComponent("1/opened.txt"), copiesOfARunningProcess.appendingPathComponent("1/opened.txt")]
             for (file, bytes) in left.map({ ($0, Data("left".utf8)) }) + [(earlierPicture, photo), (folder.appendingPathComponent("photo.jpg"), photo)] {
@@ -233,6 +264,24 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(peers.contains { $0.id == Self.friend })
         XCTAssertTrue(peers.contains { $0 is TelegramChannel })
         for peer in peers { XCTAssertNotNil(PeerReference(peer), peer.debugDisplayTitle) }
+    }
+
+    func testTheMessageGroupOfTheSampleHasEveryKindOfMessage() throws {
+        let group = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(7_770_300))
+        let lab = try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { transaction in
+            (1 ... 22).compactMap { transaction.getMessage(MessageId(peerId: group, namespace: Namespaces.Message.Cloud, id: $0)) }
+        }).value)
+        XCTAssertEqual(lab.count, 21)
+        let marked = lab.flatMap { message in (message.textEntitiesAttribute?.entities ?? []).map { (message.text as NSString).substring(with: NSRange(location: $0.range.lowerBound, length: $0.range.count)) } }
+        XCTAssertEqual(marked, ["Bold", "italic", "struck", "under", "mono", "secret word", "https://example.org", "our page", "lab@example.org", "+1 555 0100", "@alice_lab", "#samples", lab[2].text,
+                                (1 ... 6).map { "Line \($0) of a long quote" }.joined(separator: "\n"), "tomorrow at noon", "Bob", "https://example.org/rig"])
+        XCTAssertEqual(lab.filter { $0.groupingKey != nil }.count, 3)
+        XCTAssertEqual(lab.filter { $0.tags.contains(.pinned) }.map(\.text), ["The first pinned note about the samples", "The second pinned note about the rig"])
+        XCTAssertEqual(lab.filter { message in message.attributes.contains { $0 is ReactionsMessageAttribute } }.count, 2)
+        XCTAssertEqual(lab.compactMap { message in message.attributes.compactMap { ($0 as? ReplyMessageAttribute)?.messageId }.first.flatMap { message.associatedMessages[$0]?.text } },
+                       [lab[1].text, "The second pinned note about the rig", "The first pinned note about the samples"])
+        let media = lab.flatMap(\.media)
+        XCTAssertEqual([media.filter { $0 is TelegramMediaPoll }.count, media.filter { $0 is TelegramMediaMap }.count, media.filter { $0 is TelegramMediaWebpage }.count, media.filter { $0 is TelegramMediaTodo }.count], [2, 1, 1, 1])
     }
 
     func testMediaThatWaitsToBeSentIsKnownAgainAfterItWasStored() throws {
@@ -469,6 +518,18 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertFalse(Self.files.fileExists(atPath: outside.path))
     }
 
+    func testAPlaceWithAHashIsDrawnFromThePictureThatTheServerGave() throws {
+        let place = MapSnapshotMediaResource(latitude: 52.52, longitude: 13.405, width: 640, height: 240, zoom: 15, serverPoint: MapSnapshotServerPoint(accessHash: 77, accuracyRadius: nil))
+        let request = try XCTUnwrap(StartMapPictures.request(place, try XCTUnwrap(place.serverPoint)))
+        box.storeResourceData(request.id, data: Self.photo, synchronous: true)
+        StartMapPictures.install()
+        defer { MapPictureHooks.install(nil) }
+        let drawn = Self.outcome(fetchMapSnapshotResource(account: Self.account, resource: place))
+        guard case let .value(.tempFile(file)) = drawn else { return XCTFail("the picture of the place was not drawn") }
+        defer { TempBox.shared.dispose(file) }
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: file.path)), Self.photo)
+    }
+
     func testAReceivedPDFEndsTheWaitForItsPicture() throws {
         let report = HttpReferenceMediaResource(url: "https://example.org/report.pdf", size: nil), answer = try XCTUnwrap(box.fetchCachedResourceRepresentation)
         box.storeResourceData(report.id, data: Data("%PDF-1.4".utf8), synchronous: true)
@@ -531,17 +592,29 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.files.fileExists(atPath: Self.note.path))
     }
 
+    private func offered(_ resource: MediaResource) throws -> String {
+        let fetch = try XCTUnwrap(telegramAccountAuxiliaryMethods.fetchResource(Self.account.postbox, resource, .single([]), nil))
+        return try XCTUnwrap(Self.outcome(fetch |> mapToSignal { result -> Signal<String, MediaResourceDataFetchError> in
+            guard case let .moveLocalFile(path) = result else { return .complete() }
+            return .single(path)
+        }).value)
+    }
+
+    func testAnArchiveThatWasNotTakenIsGivenAgain() throws {
+        let folder = Self.folder.appendingPathComponent("tg_temp_archive_20"), resource = LocalFileArchiveMediaResource(randomId: 20, path: folder.path)
+        try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("text".utf8).write(to: folder.appendingPathComponent("file"))
+        XCTAssertEqual(try offered(resource), try offered(resource))
+        archiver.remove(.resource(resource))
+        XCTAssertTrue(Self.wait { temporary("tarchive-20-").isEmpty })
+    }
+
     func testWhatHasToBeReadableForAMomentLiesInTheTemporaryFolder() throws {
         let folder = Self.folder.appendingPathComponent("Readable"), closed = Self.temporaryFolder.path + "/temp-"
         try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("text".utf8).write(to: folder.appendingPathComponent("file"))
         for resource in [LocalFileVideoMediaResource(randomId: 17, path: Self.film.path), LocalFileArchiveMediaResource(randomId: 18, path: folder.path)] as [MediaResource] {
-            let fetch = try XCTUnwrap(telegramAccountAuxiliaryMethods.fetchResource(Self.account.postbox, resource, .single([]), nil))
-            let path = Self.outcome(fetch |> mapToSignal { result -> Signal<String, MediaResourceDataFetchError> in
-                guard case let .moveLocalFile(path) = result else { return .complete() }
-                return .single(path)
-            }).value
-            XCTAssertTrue(try XCTUnwrap(path).hasPrefix(closed))
+            XCTAssertTrue(try offered(resource).hasPrefix(closed))
         }
         try needs("ImageDecodeService")
         let answer = try XCTUnwrap(box.fetchCachedResourceRepresentation)
@@ -594,10 +667,115 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait { (try? Data(contentsOf: downloads.appendingPathComponent("setup.sh"))) == text })
     }
 
+    func testAPageKeepsItsValuesForTheNextStartAndASensitivePageHasNoStore() throws {
+        let recent = Value.record(["kind": "query", "id": "query:plush", "name": "Plush"])
+        let open = { (id: String) throws -> (context: StartContext, page: LoomScreenController) in
+            let environment = LoomUIEnvironment {
+                var context = LoomUIContext(theme: .light, localize: { $0 })
+                context.libraries = StartLibraries.registry { _, _ in nil }
+                return context
+            }
+            let context = StartContext(Self.account, shared: Self.shared, window: PortableWindow(size: CGSize(width: 800, height: 600)), environment: environment)
+            let page = try XCTUnwrap(LoomScreens.modal(id, context: context)).screen
+            _ = page.view
+            return (context, page)
+        }
+        StartTheme.install { .standart }
+        StartStore.install()
+        let first = try open("stars.marketplace")
+        XCTAssertEqual(first.page.loomView?.runtime.value(of: "recents"), .list([]))
+        first.page.set("data", .record(["ready": true, "market": true, "query": "Plush", "listingCount": 1]))
+        first.page.set("query", "Plush")
+        first.page.handle("rememberQuery")
+        XCTAssertTrue(Self.wait { first.page.loomView?.runtime.value(of: "recents") == .list([recent]) })
+        XCTAssertNil(LoomScreenController.storeLibraries?(try open("payments.card").page))
+
+        try needs("LoomAssetService")
+        NotificationCenter.default.post(name: Platform.current.application.notification(.willTerminate), object: nil)
+
+        let next = try open("stars.marketplace")
+        XCTAssertTrue(Self.wait { next.page.loomView?.runtime.value(of: "recents") == .list([recent]) })
+    }
+
+    private struct StoredIcon: PostboxCoding {
+        let file: TelegramMediaFile, reference: MessageReference
+
+        init(_ file: TelegramMediaFile, _ reference: MessageReference) { (self.file, self.reference) = (file, reference) }
+
+        init(decoder: PostboxDecoder) { fatalError() }
+
+        func encode(_ encoder: PostboxEncoder) {
+            encoder.encodeObject(file, forKey: "f")
+            encoder.encodeObject(reference, forKey: "r")
+        }
+    }
+
+    private func icns(_ type: String, side: Int) -> Data {
+        let element = { (type: String, bytes: Data) in Data(type.utf8) + (0 ..< 4).map { UInt8(truncatingIfNeeded: (bytes.count + 8) >> (24 - 8 * $0)) } + bytes }
+        return element("icns", element(type, Data(repeating: 255, count: side * side * 4)))
+    }
+
+    func testTheApplicationShowsTheChosenIconAlsoAfterARestart() throws {
+        try needs("ImageDecodeService")
+        let small = LocalFileMediaResource(fileId: 9_101), large = LocalFileMediaResource(fileId: 9_102)
+        box.storeResourceData(small.id, data: icns("is32", side: 16), synchronous: true)
+        box.storeResourceData(large.id, data: icns("il32", side: 32), synchronous: true)
+        let peer = try XCTUnwrap(Self.outcome(Self.account.postbox.loadedPeerWithId(Self.friend)).value)
+        let reference = MessageReference(peer: peer, author: nil, id: MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 0, incoming: false, secret: false, threadId: nil)
+        let encoder = PostboxEncoder(), key = ValueBoxKey(length: 1)
+        encoder.encodeObjectArray([("Small.icns", small), ("Large.icns", large)].map { StoredIcon(Self.file($0, $1, "image/icns"), reference) }, forKey: "i")
+        key.setInt8(0, value: 0)
+        let icons = CodableEntry(legacyValue: TelegramApplicationIcons(decoder: PostboxDecoder(buffer: encoder.makeReadBufferAndReset())))
+        _ = Self.outcome(Self.account.postbox.transaction { $0.putItemCacheEntry(id: ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.applicationIcons, key: key), entry: icons) })
+
+        let choose = { (name: String) in _ = Self.outcome(updateDockSettings(accountManager: Self.shared.accountManager) { $0.withUpdatedIcon(name) }) }
+        let shows = { (side: CGFloat?) in Self.wait { Platform.current.application.icon?.size.width == side } }
+
+        choose("Small.icns")
+        let first = showAccount()
+        XCTAssertTrue(shows(16))
+        XCTAssertEqual(Platform.current.application.icon?.bitmap(pixelSize: CGSize(width: 8, height: 8))?.pixels?.premultipliedRGBA, Data(repeating: 255, count: 8 * 8 * 4))
+        first.cleanup()
+
+        choose("Large.icns")
+        let second = showAccount()
+        XCTAssertTrue(shows(32))
+        choose("Missing.icns")
+        _ = Self.outcome(dockSettings(accountManager: Self.shared.accountManager) |> filter { $0.iconSelected == "Missing.icns" })
+        XCTAssertEqual(Platform.current.application.icon?.size.width, 32)
+        choose("Large.icns")
+        choose("Small.icns")
+        XCTAssertTrue(shows(16))
+        choose("Default.icns")
+        XCTAssertTrue(shows(nil))
+        second.cleanup()
+    }
+
     func showAccount() -> StartContext {
         StartTheme.install { .standart }
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         return StartContext(Self.account, shared: Self.shared, window: PortableWindow(size: CGSize(width: 800, height: 600)), environment: environment)
+    }
+
+    func testTheSendWindowRowOfAFolderShowsTheSizeOfItsZip() throws {
+        let folder = Self.folder.appendingPathComponent("Shown")
+        try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("text".utf8).write(to: folder.appendingPathComponent("file"))
+        let resource = LocalFileArchiveMediaResource(randomId: 17, path: folder.path)
+        StartTheme.install { .standart }
+        let window = PortableWindow(size: CGSize(width: 1000, height: 900)), libraries = StartLibraries(Self.shared, window: window), environment = LoomUIEnvironment { libraries.context() }
+        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { window }, loomEnvironment: { _ in environment }))
+        let context = StartContext(Self.account, shared: Self.shared, window: window, environment: environment)
+        let preview = try XCTUnwrap(ChatLoomAttachmentPreview.forSender(context: context, kind: .file))
+        preview.update(media: Self.file("Shown.zip", resource, "application/zip"), size: CGSize(width: 280, height: 40), parameters: nil)
+        func size() -> Int? {
+            guard case let .record(record)? = preview.view.runtime.value(of: "media") else { return nil }
+            return record["size"]?.asInt
+        }
+        XCTAssertEqual(size(), 0)
+        let zip = archiver.archive(.resource(resource), startIfNeeded: true) |> filter { if case .done = $0 { return true } else { return false } }
+        XCTAssertNotNil(Self.outcome(zip).value)
+        XCTAssertTrue(Self.wait(5) { (size() ?? 0) > 0 })
     }
 
     func testTheShownAccountAsksForItsContacts() {
@@ -609,16 +787,18 @@ final class AccountMediaTests: XCTestCase {
         let context = showAccount(), environment = context.loomUI
         let state = ChatRecordingVideoState(context: context, liveUpload: false, autohold: false)
         var opened: [LoomScreenModal] = [], values: [String: Any] = [:], finish: ((Value) -> Void)?, resets = 0
-        let hooks = videoRecorderPresentationHooks { _, native, onResult in
+        let usual = VideoRecorderModal.open
+        defer { VideoRecorderModal.open = usual }
+        VideoRecorderModal.open = { _, native, onResult in
             (values, finish) = (native, onResult)
             opened.append(LoomScreens.controller("sessions.renamedevice", environment: environment, account: self) as! LoomScreenModal)
             return opened.last
         }
-        XCTAssertNil(hooks.currentModal())
+        XCTAssertNil(VideoRecorderModal.current)
 
-        let first = hooks.present(context, state, { _ in }, { _, _ in }, { resets += 1 })
+        let first = VideoRecorderModal.present(context, state, { _ in }, { _, _ in }, { resets += 1 })
         XCTAssertNotNil(first)
-        XCTAssertTrue(hooks.currentModal() === first)
+        XCTAssertTrue(VideoRecorderModal.current === first)
         XCTAssertTrue(values["recording"] as? ChatRecordingVideoState === state)
         XCTAssertNotNil(values["send"])
         XCTAssertNotNil(values["sendRecorded"])
@@ -628,8 +808,8 @@ final class AccountMediaTests: XCTestCase {
         finish?("cancelled")
         XCTAssertEqual(resets, 1)
 
-        let second = hooks.present(context, state, { _ in }, nil, {})
-        XCTAssertTrue(hooks.currentModal() === second)
+        let second = VideoRecorderModal.present(context, state, { _ in }, nil, {})
+        XCTAssertTrue(VideoRecorderModal.current === second)
         XCTAssertFalse(first === second)
         XCTAssertNil(values["sendRecorded"])
     }
@@ -715,16 +895,7 @@ final class AccountMediaTests: XCTestCase {
         #endif
     }
 
-    func testTheStartInstallsTheRecorder() throws {
-        let usual = VideoRecorderPresentationHooks.shared
-        defer { VideoRecorderPresentationHooks.shared = usual }
-        VideoRecorderPresentationHooks.shared = VideoRecorderPresentationHooks(present: { _, _, _, _, _ in nil }, closeModal: { XCTFail("the default is still there") }, currentModal: { nil })
-
-        AppHooks.install { nil }
-        VideoRecorderPresentationHooks.shared.closeModal()
-    }
-
-    private func useModelHelper() -> HeadlessIsolatedHelpers {
+    private func useHelpers() -> HeadlessIsolatedHelpers {
         let usual = Platform.current, helpers = HeadlessIsolatedHelpers()
         addTeardownBlock { Platform.install(usual) }
         Platform.install(Platform.headless(isolatedHelpers: helpers, input: WindowInput.start()))
@@ -745,7 +916,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testAModelStaysAFileWithoutTheHelperThatReadsIt() {
-        let helpers = useModelHelper()
+        let helpers = useHelpers()
         AppHooks.install { nil }
         func isShown(_ name: String) -> Bool { ChatModelPreviewHooks.canPreview(Self.file(name, LocalFileMediaResource(fileId: 9_400), "")) }
         XCTAssertFalse(isShown("ring.stl"))
@@ -760,15 +931,17 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testAModelInAChatShowsItsPictureAndOpens() throws {
-        useModelHelper().handleChannels("ModelPreviewService", ModelPreviewGLTF.host)
+        useHelpers().handleChannels("ModelPreviewService", ModelPreviewGLTF.host)
         let pictures = LoomPictureBackends.current, missing = LoomScreenConfiguration.missingLibrary
         defer { (LoomPictureBackends.current, LoomScreenConfiguration.missingLibrary) = (pictures, missing) }
         LoomPictureBackends.current = BlankInkBackend()
         LoomScreenConfiguration.missingLibrary = { _ in }
         StartTheme.install { .standart }
         AppHooks.install { nil }
+        TelegramUtilsHooks.install(TelegramUtilsHooks(isLite: { _ in false }))
         let window = PortableWindow(size: CGSize(width: 1000, height: 900)), libraries = StartLibraries(Self.shared, window: window), environment = LoomUIEnvironment { libraries.context() }
         InputDataUIHooks.install(InputDataUIHooks(mainWindow: { window }, loomEnvironment: { _ in environment }))
+        installLinks(AppLinks(window: { window }))
         installChatListActions()
         installLinks(AppLinks(window: { window }))
         StartChat.install(StartChatWindows.make())
@@ -798,5 +971,338 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait { LoomModals.controllers(in: window).count == 1 })
         LoomPopovers.closeAll(in: window)
         for modal in LoomModals.controllers(in: window) { modal.modal?.close() }
+    }
+
+    func testTheOfflineAccountHoldsStickersEmojiAndGifs() throws {
+        struct Held { var packs: [String], stickers: Int, premium: Int, emojiSets: [String], emoji: Int, recent: Int, favourites: Int, gifs: Int }
+        let held = try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { transaction -> Held in
+            let packs = transaction.getItemCollectionsInfos(namespace: Namespaces.ItemCollection.CloudStickerPacks).compactMap { $0.1 as? StickerPackCollectionInfo }
+            let sets = transaction.getItemCollectionsInfos(namespace: Namespaces.ItemCollection.CloudEmojiPacks).compactMap { $0.1 as? StickerPackCollectionInfo }
+            let stickers = packs.flatMap { transaction.getItemCollectionItems(collectionId: $0.id).compactMap { $0 as? StickerPackItem } }
+            let emoji = sets.flatMap { transaction.getItemCollectionItems(collectionId: $0.id).compactMap { $0 as? StickerPackItem } }
+            return Held(packs: packs.map(\.title), stickers: stickers.count, premium: stickers.filter { $0.file.isPremiumSticker }.count, emojiSets: sets.map(\.title), emoji: emoji.filter { $0.file.isCustomEmoji }.count,
+                        recent: transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudRecentStickers).count, favourites: transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudSavedStickers).count,
+                        gifs: transaction.getOrderedListItems(collectionId: Namespaces.OrderedItemList.CloudRecentGifs).count)
+        }, 120).value)
+        XCTAssertEqual(held.packs, ["Lab Stickers"])
+        XCTAssertEqual(held.stickers, 6)
+        XCTAssertEqual(held.premium, 1)
+        XCTAssertEqual(held.emojiSets, ["Lab Emoji"])
+        XCTAssertEqual(held.emoji, 4)
+        XCTAssertEqual(held.recent, 3)
+        XCTAssertEqual(held.favourites, 2)
+        XCTAssertEqual(held.gifs, 2)
+    }
+
+    private func pluginContext() -> (context: StartContext, pages: LoomNavigationHost) {
+        StartTheme.install { .standart }
+        StartStore.install()
+        let window = PortableWindow(size: CGSize(width: 800, height: 600)), pages = LoomNavigationHost(LoomScreenHost(), window)
+        let context = StartContext(Self.account, shared: Self.shared, window: window, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
+        context.bindings = AccountContextBindings(rootNavigation: { pages })
+        contexts.append(context)
+        return (context, pages)
+    }
+
+    private func plugins(_ context: StartContext) throws -> TelegramLoomPluginAccount {
+        StartPlugins.activate(context, Self.shared)
+        return try plugins(of: context)
+    }
+
+    private func plugins(of context: StartContext) throws -> TelegramLoomPluginAccount {
+        addTeardownBlock { TelegramLoomPlugins.shutdown() }
+        TelegramLoomPlugins.load(for: context) { _ in }
+        XCTAssertTrue(Self.wait { TelegramLoomPlugins.existing(context) != nil })
+        return try XCTUnwrap(TelegramLoomPlugins.existing(context))
+    }
+
+    private func installPlugin() throws {
+        let helpers = useHelpers()
+        helpers.handle(IsolatedHelper.loomCompile.name) { request, answer in
+            switch LoomCompileService.answer(request) {
+            case let .success(data): answer(.reply(data))
+            case let .failure(code): answer(.failure(code))
+            }
+        }
+        helpers.handle("LoomAssetService") { request, answer in
+            switch LoomAssetHelperService.answer(request, isCancelled: { false }) {
+            case let .success(data): answer(.reply(data))
+            case let .failure(code): answer(.failure(code))
+            }
+        }
+        StartStore.install()
+        LoomPluginArchive.installAssetService()
+        let manifest = #"{"format":1,"id":"test.clock","name":"Clock","version":"1.0.0","author":"Tests","minimumEngineVersion":"1.0.0","documents":{"main":"documents/main.loom"},"permissions":[{"id":"messages.read","required":true,"reason":"Counts them"}],"extensions":[{"id":"settings","point":"settings","document":"main","title":"Clock"}]}"#
+        let files = ["plugin.json": Data(manifest.utf8), "documents/main.loom": Data("import telegram\nstate messages = [] from telegram.chats.lastMessages(\"\(TelegramLoomPlugins.pluginPeer(Self.friend).id)\", 5)\nText(\"Clock\")".utf8)]
+        let folder = Self.folder.appendingPathComponent("clock"), root = URL(fileURLWithPath: Self.account.basePath).appendingPathComponent("loom-plugins"), postbox = Self.account.postbox
+        try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
+        var installed: Result<Set<String>, Error>?
+        DispatchQueue.global().async {
+            let result = Result {
+                let registry = try LoomPluginRegistry(root: root, store: { LoomStorePostbox.makeStore(postbox: postbox) })
+                return try registry.installDevelopment(registry.prepare(LoomPluginPackage(files: files, development: true, compile: LoomPluginPackage.compileInProcess), developmentFolder: folder))
+            }
+            DispatchQueue.main.async { installed = result }
+        }
+        XCTAssertTrue(Self.wait { installed != nil })
+        XCTAssertEqual(try installed?.get(), ["messages.read"])
+    }
+
+    private func photoMessage() throws -> Message {
+        let id = MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 2)
+        return try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { $0.getMessage(id) }).value ?? nil)
+    }
+
+    private func setFlags(_ flags: MessageFlags, of message: Message) {
+        _ = Self.outcome(Self.account.postbox.transaction { transaction in
+            transaction.updateMessage(message.id) {
+                .update(StoreMessage(id: $0.id, customStableId: nil, globallyUniqueId: $0.globallyUniqueId, groupingKey: $0.groupingKey, threadId: $0.threadId, timestamp: $0.timestamp, flags: StoreMessageFlags(flags), tags: $0.tags, globalTags: $0.globalTags, localTags: $0.localTags,
+                                     forwardInfo: nil, authorId: $0.author?.id, text: $0.text, attributes: $0.attributes, media: $0.media))
+            }
+        })
+    }
+
+    func testAPluginSeesNoSecretChatNoHiddenChatAndNothingInTheHiddenSpace() throws {
+        let context = pluginContext().context, runtime = try plugins(context).runtime, friend = TelegramLoomPlugins.pluginPeer(Self.friend), chats = HiddenChatsContext.context(for: Self.account), space = HiddenSpace()
+        let backend = context.loomTelegramReadBackend(visibility: chats.visibility), arguments = try XCTUnwrap(TelegramReadArguments(validating: .chatsLastMessages, values: [.string(friend.id), 2]))
+        func messages() -> Int? {
+            Self.outcome(Signal<Int, NoError> { subscriber in
+                ActionDisposable(action: backend.start(.chatsLastMessages, arguments: arguments, emit: { subscriber.putNext($0.asList?.count ?? 0) }, complete: { subscriber.putCompletion() }))
+            }).value
+        }
+        XCTAssertTrue(Self.wait { runtime.isPeerVisible(friend) })
+        XCTAssertTrue(Self.wait { messages() == 2 })
+        XCTAssertFalse(runtime.isPeerVisible(LoomPluginPeer(namespace: Namespaces.Peer.SecretChat._internalGetInt32Value(), id: 7)))
+
+        chats.enterPrivate(slot: space)
+        _ = Self.outcome(chats.hide([Self.friend]))
+        XCTAssertTrue(chats.current.isVisible(Self.friend))
+        XCTAssertFalse(runtime.isPeerVisible(friend))
+
+        chats.leavePrivate()
+        XCTAssertTrue(Self.wait { !chats.current.isVisible(Self.friend) })
+        XCTAssertFalse(runtime.isPeerVisible(friend))
+        XCTAssertNotEqual(messages(), 2)
+
+        chats.enterPrivate(slot: space)
+        _ = Self.outcome(chats.unhide([Self.friend]))
+        chats.leavePrivate()
+        XCTAssertTrue(Self.wait { runtime.isPeerVisible(friend) })
+    }
+
+    func testPluginsPauseBehindAPasscodeInLockdownModeAndInTheHiddenSpace() throws {
+        let context = pluginContext().context, chats = HiddenChatsContext.context(for: Self.account), isLocked = Promise<Bool>()
+        TelegramLoomPlugins.activate(context, passcode: isLocked.get(), host: TelegramLoomPluginHost(publisherKey: nil, repositoryURL: nil))
+        let runtime = try plugins(of: context).runtime
+        XCTAssertTrue(Self.wait { chats.isLoaded })
+        NotificationCenter.default.post(name: LockdownMode.changed, object: nil)
+        XCTAssertFalse(runtime.available)
+        isLocked.set(.single(false))
+        XCTAssertTrue(Self.wait { runtime.available })
+
+        let changes: [(pause: () -> Void, resume: () -> Void)] = [
+            ({ isLocked.set(.single(true)) }, { isLocked.set(.single(false)) }),
+            ({ LockdownMode.isEnabled = true }, { LockdownMode.isEnabled = false }),
+            ({ chats.enterPrivate(slot: HiddenSpace()) }, { chats.leavePrivate() }),
+        ]
+        for (index, change) in changes.enumerated() {
+            change.pause()
+            XCTAssertTrue(Self.wait { !runtime.available }, "\(index)")
+            change.resume()
+            XCTAssertTrue(Self.wait { runtime.available }, "\(index)")
+        }
+    }
+
+    func testAPluginHearsNothingOfProtectedMessages() throws {
+        let account = try plugins(pluginContext().context), message = try photoMessage()
+        XCTAssertTrue(Self.wait { account.runtime.isPeerVisible(TelegramLoomPlugins.pluginPeer(Self.friend)) })
+        let group = TelegramGroup(id: Self.friend, title: "", photo: [], participantCount: 1, role: .member, membership: .Member, flags: [.copyProtectionEnabled], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
+        XCTAssertTrue(account.canDispatch(message))
+        XCTAssertFalse(account.canDispatch(message.withUpdatedFlags([.Incoming, .CopyProtected])))
+        XCTAssertFalse(account.canDispatch(message.withUpdatedPeers(SimpleDictionary([Self.friend: group]))))
+        XCTAssertFalse(account.canDispatch(message.withUpdatedAttributes([AutoremoveTimeoutMessageAttribute(timeout: 5, countdownBeginTime: nil)])))
+        XCTAssertFalse(account.canDispatch(message.withUpdatedId(id: MessageId(peerId: Self.friend, namespace: Namespaces.Message.Local, id: 1))))
+        XCTAssertFalse(account.canDispatch(message.withUpdatedId(id: MessageId(peerId: PeerId(namespace: Namespaces.Peer.SecretChat, id: ._internalFromInt64Value(7)), namespace: Namespaces.Message.Cloud, id: 1))))
+    }
+
+    func testAPluginGetsThePhotoOfAMessageOnlyWhileItIsNotProtected() throws {
+        try needs("ImageDecodeService")
+        let account = try plugins(pluginContext().context), message = try photoMessage(), id = try XCTUnwrap(TelegramReadMessageID(TelegramLoomPlugins.pluginMessage(message.id).id))
+        XCTAssertTrue(Self.wait { account.runtime.isPeerVisible(TelegramLoomPlugins.pluginPeer(Self.friend)) })
+        func hasPhoto() -> Bool? {
+            Self.outcome(Signal<Bool, NoError> { subscriber in
+                let request = account.loadHostImage(.photo(id), maxPixelSize: 32) { subscriber.putNext($0 != nil) }
+                return ActionDisposable { request?.cancel() }
+            }).value
+        }
+        XCTAssertEqual(hasPhoto(), true)
+        setFlags([.Incoming, .CopyProtected], of: message)
+        XCTAssertEqual(hasPhoto(), false)
+        setFlags(message.flags, of: message)
+        XCTAssertEqual(hasPhoto(), true)
+    }
+
+    func testPluginsOfTheLastAccountEndWithIt() throws {
+        let first = pluginContext().context, second = pluginContext().context, last = try plugins(first)
+        XCTAssertTrue(Self.wait { last.runtime.available })
+
+        StartPlugins.activate(second, Self.shared)
+        XCTAssertFalse(last.runtime.available)
+        XCTAssertNil(TelegramLoomPlugins.existing(first))
+        var answers: [Bool] = [], hasSettled = false
+        TelegramLoomPlugins.load(for: first) { answers.append($0 == nil) }
+        for _ in 0 ..< 2 { TelegramLoomPlugins.load(for: second) { answers.append($0 == nil) } }
+        StartPlugins.activate(nil, Self.shared)
+        XCTAssertEqual(answers, [true, true, true])
+        TelegramLoomPlugins.metadataQueue.async { DispatchQueue.main.async { hasSettled = true } }
+        XCTAssertTrue(Self.wait { hasSettled })
+        XCTAssertNil(TelegramLoomPlugins.service)
+    }
+
+    func testThePageShowsAnInstalledPluginAndAClickRemovesIt() throws {
+        try installPlugin()
+        let (context, pages) = pluginContext(), account = try plugins(context)
+        TelegramLoomPlugins.openSettings(context)
+        XCTAssertTrue(Self.wait { (pages.controller as? LoomScreenController)?.screenId == "plugin.settings" })
+        let page = try XCTUnwrap(pages.controller as? LoomScreenController)
+        let names = { page.loomView?.runtime.value(of: "plugins")?.asList?.map { plugin -> String? in if case let .record(plugin) = plugin { plugin["name"]?.asString } else { nil } } }
+        let sheet = { (id: String) in LoomModals.controllers(in: context.window).compactMap { $0 as? LoomScreenModal }.first { $0.screen.screenId == id } }
+        _ = page.view
+        XCTAssertEqual(names(), ["Clock"])
+
+        page.onEvent?("details", ["test.clock"])
+        let details = try XCTUnwrap(sheet("plugin.details"))
+        XCTAssertEqual(details.screen.loomView?.runtime.value(of: "selectedID"), "test.clock")
+        details.screen.onEvent?("remove", ["test.clock"])
+        let question = try XCTUnwrap(sheet("plugin.consent"))
+        question.handlePrimary(directInput: true)
+        XCTAssertEqual(names(), ["Clock"])
+
+        let click = Click(.primaryUp, in: try XCTUnwrap(context.window as? PortableWindow), at: .zero)
+        LoomView.input.handling(click) { question.handlePrimary(directInput: true) }
+        XCTAssertTrue(Self.wait { names() == [] && sheet("plugin.details") == nil })
+        XCTAssertNil(account.runtime.registry.record("test.clock"))
+    }
+
+    func testAnInstalledPluginReadsAChatAndNothingOfItWhenItIsHidden() throws {
+        try needs("LoomCompileService")
+        try installPlugin()
+        let runtime = try plugins(pluginContext().context).runtime, chats = HiddenChatsContext.context(for: Self.account), space = HiddenSpace()
+        XCTAssertTrue(Self.wait { !runtime.contributions(LoomPluginPoint.settings).isEmpty }, "\(runtime.registry.records.map(\.notice)) \(runtime.available)")
+        func messages(_ isRead: (Value?) -> Bool) throws -> Bool {
+            let session = try runtime.open(XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first), context: .settings)
+            defer { session.cancel() }
+            let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 300, height: 300)))
+            view.updateNow()
+            return Self.wait { isRead(view.runtime.value(of: "messages")) }
+        }
+        XCTAssertTrue(try messages { $0?.asList?.isEmpty == false })
+
+        chats.enterPrivate(slot: space)
+        _ = Self.outcome(chats.hide([Self.friend]))
+        chats.leavePrivate()
+        XCTAssertTrue(Self.wait { !chats.current.isVisible(Self.friend) && runtime.available })
+        XCTAssertTrue(try messages { $0 == .null })
+
+        chats.enterPrivate(slot: space)
+        _ = Self.outcome(chats.unhide([Self.friend]))
+        chats.leavePrivate()
+        XCTAssertTrue(Self.wait { runtime.available })
+        try runtime.registry.remove("test.clock")
+    }
+
+    func testTheAppTrustsThePublisherOfTheMacApp() throws {
+        let settings = try String(contentsOf: URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../Telegram-Mac/common.xcconfig").standardizedFileURL, encoding: .utf8).replacingOccurrences(of: "$(SIMPLE_SLASH)", with: "/")
+        XCTAssertTrue(settings.contains("LOOM_PLUGIN_REPOSITORY_URL = " + StartPlugins.repositoryURL + "\n"))
+        XCTAssertTrue(settings.contains("LOOM_PLUGIN_PUBLISHER_KEY = " + StartPlugins.publisherKey + "\n"))
+    }
+
+    private func started() -> StartContext {
+        StartTheme.install { .standart }
+        let window = PortableWindow(size: CGSize(width: 800, height: 600)), libraries = StartLibraries(Self.shared, window: window), navigation = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
+        let context = StartContext(Self.account, shared: Self.shared, window: window, environment: LoomUIEnvironment { libraries.context() })
+        context.bindings = AccountContextBindings(rootNavigation: { navigation })
+        return context
+    }
+
+    private func crash(_ context: StartContext) throws -> CrashReportStore {
+        XCTAssertNotNil(AppActions.perform(.chatListCrashReportCard, context, ()))
+        let folder = Self.folder.appendingPathComponent(UUID().uuidString)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: folder.lastPathComponent))
+        let store = CrashReportStore(handledKey: "handled", directory: folder, executablePath: "/Telegram", defaults: defaults, now: .distantPast)
+        try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock {
+            UserDefaults.standard.removePersistentDomain(forName: folder.lastPathComponent)
+            AppHooks.installCrashReportCard(channel: "portable")
+        }
+        let report = #"{"bug_type":"309","incident_id":"last"}"# + "\n" + #"{"procPath":"/Telegram"}"#
+        try Data(report.utf8).write(to: folder.appendingPathComponent("Telegram-last.ips"))
+        AppHooks.installCrashReportCard(channel: "portable", others: [CrashedProgram(reports: store, title: { _ in "Test" }, caption: { _ in "Report" })])
+        return store
+    }
+
+    private func offeredCard(_ context: StartContext) throws -> ChatListCrashReportCard {
+        let cards = try XCTUnwrap(AppActions.perform(.chatListCrashReportCard, context, ()))
+        return try XCTUnwrap(Self.outcome(cards |> mapToSignal { card -> Signal<ChatListCrashReportCard, NoError> in card.map { .single($0) } ?? .complete() }).value)
+    }
+
+    private func nameTheCrashBot(_ peer: PeerId?) throws {
+        let entry = try XCTUnwrap(CodableEntry(CachedResolvedByNamePeer(peerId: peer, timestamp: Int32(Date().timeIntervalSince1970))))
+        _ = Self.outcome(Self.account.postbox.transaction {
+            $0.putItemCacheEntry(id: ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.resolvedByNamePeers, key: CachedResolvedByNamePeer.key(name: crashReportsBotUsername)), entry: entry)
+        })
+    }
+
+    func testTheHostOffersTheReportUntilItIsDismissed() throws {
+        let context = started(), store = try crash(context)
+        let card = try offeredCard(context)
+        XCTAssertEqual(card.id, "last")
+        XCTAssertEqual(card.title, "Test")
+        XCTAssertEqual(card.info, _NSLocalizedString("CrashReport.CardInfo"))
+        XCTAssertEqual(store.scan().map(\.incidentId), ["last"])
+        card.dismiss()
+        XCTAssertTrue(Self.wait { store.scan().isEmpty })
+    }
+
+    func testAClickOpensTheBotAndRequestsTheSendWindow() throws {
+        let context = started(), usual = PreviewSenderChatHooks.shared
+        var opening: ChatOpening?, asked: AnyObject?, hooks = usual
+        AppActions.register(.chatOpen) { _, chat in opening = chat }
+        hooks.makeChatSession = { chat in
+            asked = chat
+            return nil
+        }
+        PreviewSenderChatHooks.install(hooks)
+        defer { PreviewSenderChatHooks.install(usual); ChatLoomScreens.register() }
+        try nameTheCrashBot(Self.friend)
+        _ = try crash(context)
+
+        try offeredCard(context).action()
+        XCTAssertTrue(Self.wait { opening != nil })
+        XCTAssertEqual(opening?.location, .peer(Self.friend))
+        XCTAssertNil(asked)
+
+        let page = try XCTUnwrap(LoomScreens.controller("sessions.renamedevice", environment: context.loomUI, account: self) as? LoomScreenModal).screen, chat = ChatInteraction(chatLocation: .peer(Self.friend), context: context)
+        opening?.opened(page)
+        XCTAssertNil(asked)
+        page.pageSession = OpenedChat(chat)
+        opening?.opened(page)
+        XCTAssertTrue(asked === chat)
+    }
+
+    func testAClickSaysThatTheBotIsNotThere() throws {
+        let context = started(), usual = LoomToast.presentProvider
+        var toasts: [String] = []
+        LoomToast.presentProvider = { toast, _ in
+            toasts.append(toast.text)
+            return {}
+        }
+        defer { LoomToast.presentProvider = usual }
+        try nameTheCrashBot(nil)
+        _ = try crash(context)
+
+        try offeredCard(context).action()
+        XCTAssertTrue(Self.wait { !toasts.isEmpty })
+        XCTAssertEqual(toasts, [translate(key: "CrashReport.CouldNotOpenBot", [crashReportsBotUsername])])
     }
 }

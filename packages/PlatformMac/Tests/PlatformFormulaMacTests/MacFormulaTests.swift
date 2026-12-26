@@ -118,26 +118,23 @@ final class MacFormulaTests: XCTestCase {
         }
     }
 
-    func testAnImageDrawsTheSamePixelsOnEveryThread() throws {
+    func testAPictureHasTheSamePixelsOnEveryThread() throws {
         let font = try font()
         let marks: [PlatformFormulaMark] = [.glyphs([font.glyph(named: "radical")], offsets: [.zero], size: 24, stretch: 1, at: CGPoint(x: 5, y: 12)),
                                             .text("x+1", size: 13, at: .zero, origin: CGPoint(x: 26, y: 12)), .line(from: CGPoint(x: 26, y: 30), to: CGPoint(x: 55, y: 30), thickness: 0.8, round: true)]
         let drawing = PlatformFormulaDrawing(font: font, size: canvas, marks: marks)
-        let expected = try bitmap { drawing.draw(in: $0, color: color.cgColor) }
-        XCTAssertEqual(drawing.image(color: color).size, canvas)
+        func picture() -> Data? {
+            drawing.raster(scale: 2, color: PlatformColor(red: 0, green: 0, blue: 1, alpha: 0.5))?.pixels(width: 120, height: 80, colorSpace: .sRGB)?.premultipliedRGBA
+        }
+        let expected = try XCTUnwrap(picture())
+        XCTAssertTrue(expected.contains { $0 != 0 })
         let lock = NSLock()
-        var results: [[UInt8]] = []
+        var results: [Data?] = []
         DispatchQueue.concurrentPerform(iterations: 24) { index in
             _ = font.metrics(of: "x", size: CGFloat(index + 1))
-            let pixels = try? bitmap { context in
-                NSGraphicsContext.saveGraphicsState()
-                NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-                drawing.image(color: color).draw(in: CGRect(origin: .zero, size: canvas))
-                NSGraphicsContext.restoreGraphicsState()
-            }
-            lock.withLock { results.append(pixels ?? []) }
+            let pixels = picture()
+            lock.withLock { results.append(pixels) }
         }
-        XCTAssertEqual(results.count, 24)
-        XCTAssertTrue(results.allSatisfy { $0 == expected })
+        XCTAssertEqual(results, Array(repeating: expected, count: 24))
     }
 }

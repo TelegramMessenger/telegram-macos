@@ -1,8 +1,9 @@
 import "./peer.info.member-rows.loom"
 import peers
 import ui
-import presence from "telegram:presence"
+import dates from "telegram:dates"
 import peerStatus from "telegram:peerStatus"
+import removals from "telegram:removals"
 
 requires account
 meta analytics = "peer_info.media.members"
@@ -44,7 +45,7 @@ func trustLabel(title, trust) = trust == "" ? "" : title + ", " + trust
 func leftMark(row) = peerStatus.markWidth(row, true)
 func rightMark(row) = peerStatus.markWidth(row, false)
 func lastSeen(row) = row.botAccess == nil && row.presence != nil
-    ? presence.status(["kind": row.presence, "until": row.until ?? 0, "lastActivity": row.lastActivity ?? 0], data.now ?? 0, data.timeDifference ?? 0) : nil
+    ? dates.userStatus(["status": row.presence, "timestamp": row.until ?? 0, "lastActivity": row.lastActivity ?? 0], data.now ?? 0, data.timeDifference ?? 0) : nil
 func menuItem(peer, action, title, icon, destructive) = ["id": ["peer": peer, "action": action], "title": l10n(title), "icon": icon, "destructive": destructive]
 func editItem(peer) = menuItem(peer, "editTag", "Channel.Member.EditTag", "menu_tag_rename", false)
 func canEditTag(row) = row.channelParticipant && (data.channelRights.manageRanks || (row.id == data.accountId && data.channelRights.editRank))
@@ -85,7 +86,7 @@ component MemberRow(row) {
     let enabled = !data.removing[row.id]
     let style = memberStyles[enabled ? 0 : 1]
     let rank = data.highlightAdmins ? rankText(row.role, row.rank) : ""
-    let trust = row.scam ? "VoiceOver.Common.Scam" : (row.fake ? "VoiceOver.Common.Fake" : (row.verified || leftMark(row) ? "VoiceOver.Common.Verified" : ""))
+    let trust = peerStatus.trust(row)
     let hasAccess = row.botAccess || (data.highlightAdmins && row.role != "member")
     let seen = lastSeen(row)
     let status = row.botAccess == nil ? "Peer.Status.recently" : (hasAccess ? "PeerInfo.BotStatus.HasAccess" : "PeerInfo.BotStatus.HasNoAccess")
@@ -95,7 +96,7 @@ component MemberRow(row) {
             ZStack(alignment: .leading) {
                 if row.deletable {
                     ImageButton(image: enabled ? "icon.deleteItem" : "icon.deleteItemDisabled", enabled: enabled)
-                        .onTap { peers.removeMember(source, row.id, "removeFailed") }
+                        .onTap { emit("remove", row.id) }
                         .accessibility(l10n("VoiceOver.Common.Remove")).id("remove:" + row.id).transition("slideLeading")
                 }
             }.frame(width: 42)
@@ -111,7 +112,7 @@ component MemberRow(row) {
                     HStack(spacing: 2, alignment: .center) {
                         if leftMark(row) { Media("peerStatus:" + row.id + ":left").frame(width: leftMark(row), height: 16) }
                         TintedLabel(text: row.title, font: 12.5, ink: style.titleColor, weight: "medium").lineLimit(1)
-                            .accessibility(trust == "" ? "" : trustLabel(row.title, l10n(trust)))
+                            .accessibility(trust == "" ? "" : trustLabel(row.title, trust))
                         if rightMark(row) { Media("peerStatus:" + row.id).frame(width: rightMark(row), height: 16) }
                     }.pixelCenter()
                 }.frame(height: 15)
@@ -141,7 +142,7 @@ component MemberRow(row) {
         .onTap { if enabled && !(data.editing && row.deletable) { ui.publish([row.id, "profile"]) } }
         .onMenu { if enabled { let items = memberMenu(row); if count(items) > 0 { ui.menu("picked", items) } } }
         .accessibilityAction(data.editing && row.deletable && enabled ? l10n("VoiceOver.Common.Remove") : "") {
-            if data.editing && row.deletable && enabled { peers.removeMember(source, row.id, "removeFailed") }
+            if data.editing && row.deletable && enabled { emit("remove", row.id) }
         }
 }
 
@@ -178,6 +179,11 @@ ScrollView {
     }.fillWidth()
 }.fillHeight()
 
+on remove(id) {
+    let answer = await ui.ask(removals.member(member(id).title, false))
+    if answer.ok && member(id) != nil && !data.removing[id] { peers.removeMember(source, id, "removeFailed") }
+}
+
 on removeFailed() { ui.info(l10n("UnknownError")) }
 
 on storyLoading(id, on) {
@@ -196,7 +202,7 @@ on picked(choice) {
     let action = choice.action
     let row = member(peer)
     if row != nil && !data.removing[peer] && canPerform(row, action) {
-        if action == "remove" { peers.removeMember(source, peer, "removeFailed") }
+        if action == "remove" { emit("remove", peer) }
         else { ui.publish([peer, action]) }
     }
 }

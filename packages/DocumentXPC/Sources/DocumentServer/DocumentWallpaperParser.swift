@@ -3,13 +3,12 @@ import Svg
 import DocumentXPC
 import MacPixels
 import PlatformServices
-import DocumentImportCore
 import BoundedInflateNative
 
 extension DocumentParser {
     static func wallpaperSVG(_ input: DocumentWallpaperInput) -> DocumentWallpaperResult? {
         guard input.isValid, let data = input.decompressedData(using: { NativeBoundedInflate.decompress($0, format: .gzip, maximumOutputSize: $1) }) else { return nil }
-        guard DocumentSVGPreflight.isAcceptable(data) else {
+        guard SvgPreflight.isAcceptable(data) else {
             guard input.render else { return nil }
             let bitmap = DocumentFaviconInput(data: data, size: input.size, scale: input.scale, allowSVG: false)
             return renderFavicon(bitmap, bitmapOnly: true).map { DocumentWallpaperResult(image: $0, metadata: nil) }

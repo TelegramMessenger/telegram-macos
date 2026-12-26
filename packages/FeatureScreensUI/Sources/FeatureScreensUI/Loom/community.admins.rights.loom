@@ -10,6 +10,7 @@ meta analytics = "community.admins.rights"
 
 import peers
 import ui
+import removals from "telegram:removals"
 
 state communityId = ""
 state editor = nil
@@ -31,13 +32,8 @@ on toggle(id) {
 
 on open(id) {
     if id == "dismiss" && canDismiss() {
-        ui.confirm("dismissConfirmed", nil, l10n("CommunityAdmin.DismissConfirm"))
-    }
-}
-
-on dismissConfirmed() {
-    if canDismiss() {
-        save(nil)
+        let answer = await ui.ask(removals.admin())
+        if answer.ok && canDismiss() { save(nil) }
     }
 }
 

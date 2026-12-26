@@ -83,17 +83,11 @@ public struct PeerMediaUIHooks {
 
     public init() {}
 
-    private static var _shared: PeerMediaUIHooks?
-
-    public static var shared: PeerMediaUIHooks {
-        if let value = _shared { return value }
-        assertionFailure("PeerMediaUIHooks.install must be called before shared media screens are used")
-        return .placeholder
-    }
+    public private(set) static var shared = placeholder
 
     public static func install(_ hooks: PeerMediaUIHooks) {
         assert(Thread.isMainThread, "PeerMediaUIHooks.install must be called on the main thread")
-        _shared = hooks
+        shared = hooks
     }
 
     public static let placeholder = PeerMediaUIHooks()

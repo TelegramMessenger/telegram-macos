@@ -97,6 +97,13 @@ test "Unicode catalog sorts groups and keeps one stable key per glyph" {
     expect(unicodeSections([], [], nil, true) == [])
 }
 
+test "the tabs of the emoji groups stand in the order of the rows" {
+    expect(segmentTabs([["id": 6], ["id": 1], ["id": 4]])[0].id == 1)
+    expect(segmentTabs([["id": 6], ["id": 1], ["id": 4]])[1].id == 4)
+    expect(segmentTabs([["id": 6], ["id": 1], ["id": 4]])[2].id == 6)
+    expect(segmentTabs([["id": 6], ["id": 1]])[0].icon == "theme:Icon_EmojiTabSmiles:grayIcon:0.8")
+}
+
 test "Unicode cell IDs keep the segment index across blocks and partial rows" {
     expect(unicodeCells(unicodeSections([["id": 1, "glyphs": split(padStart("👍", 2 * 72 + 1, "😀 "), " ")]], [], nil, false)[2], 8, 16) == [
         ["id": "s1_72_👍", "emoji": "👍", "unmodified": "👍", "source": "👍"]
@@ -185,7 +192,7 @@ test "category tabs keep provider order, known artwork and animated fallbacks" {
     expect(categoryTabs([["id": "9007199254740993", "title": "Love"], ["id": "-8", "title": "Animé"], ["id": "9", "title": "Work / On Call"]])[1] == ["id": "-8", "title": "Animé", "icon": "", "media": "emojiesCat:-8"])
     expect(categoryTabs([["id": "9007199254740993", "title": "Love"], ["id": "-8", "title": "Animé"], ["id": "9", "title": "Work / On Call"]])[2].icon == "theme:msg_emoji_work:grayIcon")
     expect(categoryTabs([]) == [])
-    expect(segmentTabs([["id": 8], ["id": 2]]) == [ ["id": 8, "icon": "theme:Icon_EmojiTabFlag:grayIcon:0.8", "activeIcon": "theme:Icon_EmojiTabFlag:grayIcon"], ["id": 2, "icon": "theme:Icon_EmojiTabNature:grayIcon:0.8", "activeIcon": "theme:Icon_EmojiTabNature:grayIcon"] ])
+    expect(segmentTabs([["id": 8], ["id": 2]]) == [ ["id": 2, "icon": "theme:Icon_EmojiTabNature:grayIcon:0.8", "activeIcon": "theme:Icon_EmojiTabNature:grayIcon"], ["id": 8, "icon": "theme:Icon_EmojiTabFlag:grayIcon:0.8", "activeIcon": "theme:Icon_EmojiTabFlag:grayIcon"] ])
     expect(recentTabIcon() == "theme:Icon_EmojiTabRecent")
 }
 

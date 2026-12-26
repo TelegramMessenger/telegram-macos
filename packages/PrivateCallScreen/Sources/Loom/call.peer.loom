@@ -8,6 +8,7 @@ import time
 import ui
 import peerCall
 import motion
+import timers from "telegram:timer"
 
 state reduced = false from motion.reduced()
 
@@ -186,12 +187,6 @@ func callStatusText(call, conference) = call.canBeRemoved ? l10n("Call.StatusEnd
     call.phase == "ringing" ? ringingCallText(call.account, conference) :
     call.phase == "terminating" || call.phase == "terminated" ? terminatedCallText(call.termination) : ""
 
-func durationText(seconds) {
-    let hours = floor(seconds / 3600)
-    let minutes = padStart(str(floor(seconds / 60) % 60), 2, "0")
-    let remainder = padStart(str(floor(seconds) % 60), 2, "0")
-    return hours > 0 ? "\(hours):\(minutes):\(remainder)" : "\(minutes):\(remainder)"
-}
 func actionLabel(a) = a.id == "mute" ? l10n(a.active ? "VoiceOver.Common.Unmute" : "VoiceOver.Common.Mute")
     : a.id == "video" ? l10n("VoiceOver.Common.Camera")
     : a.id == "screencast" ? l10n("VoiceOver.Common.ShareScreen")
@@ -521,13 +516,13 @@ CallWallpaper(index: sceneIndex(), width: data.width, height: data.height, metal
         VStack(spacing: 0) {
             let timer = callShowsTimer(data.callStatus)
             let statusText = callStatusText(data.callStatus, data.isConference)
-            let statusSize = roundedTextSize(timer ? durationText(elapsed) : statusText, timer ? 13 : 15)
+            let statusSize = roundedTextSize(timer ? timers.clock(elapsed) : statusText, timer ? 13 : 15)
             CallIdentityLabel(text: peerTitle(data.peer), role: .name)
                 .frame(width: 300, height: callTitleHeight()).id("callTitle")
             if timer {
                 HStack(spacing: 4, alignment: .center) {
                     CallSignalBars(reception: data.callStatus.reception ?? 4)
-                    CallIdentityLabel(text: durationText(elapsed), role: .timer)
+                    CallIdentityLabel(text: timers.clock(elapsed), role: .timer)
                         .frame(height: statusSize.height).id("callDuration")
                 }.frame(height: 20).pixelCenter("round").alignSelf(.leading)
                     .margin(leading: round((300 - 24 - 4 - statusSize.width) / 2), top: 5).transition(chromeTransition()).id("callTimer")

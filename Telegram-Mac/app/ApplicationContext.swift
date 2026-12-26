@@ -29,7 +29,7 @@ import TelegramCallsCore
 import WebAppUI
 
 func isEmptyChatPane(_ controller: LoomScreenHost) -> Bool {
-    return (controller as? LoomScreenController)?.screenId == "widget.emptychat" || PluginMount.emptyPane(controller) != nil
+    return HiddenChatsCoordinator.isEmptyPage(controller) || PluginMount.emptyPane(controller) != nil
 }
 
 final class UnauthorizedApplicationContext {
@@ -99,7 +99,7 @@ final class AuthorizedApplicationContext: NSObject {
         appearance.applyTheme()
     }
 
-    init(window: Window, context: AccountContext, launchSettings: LaunchSettings, callSession: PCallSession?, groupCallContext: GroupCallContext?, inlinePlayerContext: InlineAudioPlayer?, folders: ChatListFolders?) {
+    init(window: Window, context: AccountContext, launchSettings: LaunchSettings, folders: ChatListFolders?) {
         self.context = context
         RemoteAnimations.shared.attach(account: context.account)
         EmojiPanelStore.shared.warm()
@@ -114,7 +114,7 @@ final class AuthorizedApplicationContext: NSObject {
             window.center()
         }
         window.maxSize = NSMakeSize(.greatestFiniteMagnitude, .greatestFiniteMagnitude)
-        LoomWindowScale.shared.setMinimum(NSMakeSize(380, 550), for: window)
+        LoomWindowScale.shared.setMinimum(WindowColumns.minimumSize, for: window)
         rightController = MainPanes<AccountContext>.pages(emptyController, in: window)
         _ = HiddenChatsContext.context(for: context.account)
         HiddenChatsCoordinator.shared.reconcilePins(context: context)
@@ -125,7 +125,12 @@ final class AuthorizedApplicationContext: NSObject {
         super.init()
         panes.placesBar = window is AppWindow
         panes.isFullScreen = { [weak window] in window?.isFullScreen == true }
-        panes.foldersMoved = { [weak self] in self?.foldersMoved(by: $0, onRight: $1) }
+        panes.foldersMoved = { [weak window, weak panes] delta, right in
+            guard let window, let panes else { return }
+            let change = folderWindow(window.frame, screen: window.screen?.visibleFrame, fixed: window.isFullScreen || window.isZoomed, width: panes.foldersWidth, delta: delta, onRight: right)
+            LoomWindowScale.shared.setMinimum(change.minimum, for: window)
+            if let frame = change.frame { window.setFrame(frame, display: true, animate: false) }
+        }
         panes.changed = { [weak self] in self?.scheduleWindowChrome() }
         panes.hasDock = { [weak self] in self?.loomPluginDock != nil }
         panes.showsDock = { [weak self] in self?.showLoomPluginDock(animated: $0, replacementIsPop: $1) == true }
@@ -142,9 +147,7 @@ final class AuthorizedApplicationContext: NSObject {
         if let folders { panes.show(folders, layout: context.layout) }
         split.layout()
         panes.prepare(launchSettings.navigation)
-        if let callSession { showNavigationCall(callSession, in: context) }
-        if let groupCallContext { showNavigationCall(groupCallContext, in: context) }
-        inlinePlayerContext?.show(in: rightController)
+        context.sharedContext.showRunning(in: context)
         panes.follow()
     }
 
@@ -259,22 +262,6 @@ final class AuthorizedApplicationContext: NSObject {
         } else if let info = PeerInfoSession.binding(controller) {
             TelegramLoomPlugins.setCurrentScreen(context, peer: info.peerId, screen: "profile", view: controller.view)
         } else { TelegramLoomPlugins.setCurrentScreen(context, peer: nil, screen: "") }
-    }
-
-    private func foldersMoved(by delta: CGFloat, onRight: Bool) {
-        if delta != 0, !window.isFullScreen, let screen = window.screen {
-            var frame = window.frame
-            frame.size.width = min(frame.width + delta, screen.frame.width)
-            let origin = frame.minX - (onRight ? 0 : delta)
-            frame.origin.x = min(max(screen.frame.minX, origin), screen.frame.maxX - frame.width)
-            window.setFrame(frame, display: true, animate: false)
-        }
-        updateWindowMinimum()
-    }
-
-    private func updateWindowMinimum() {
-        let width: CGFloat = 380 + panes.foldersWidth
-        LoomWindowScale.shared.setMinimum(NSMakeSize(width, 550), for: window)
     }
 
     func runLaunchAction() {

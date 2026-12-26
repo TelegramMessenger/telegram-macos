@@ -2,10 +2,6 @@ import Foundation
 import Localization
 
 enum L {
-    enum account {
-        static var viewControllerWalletUnavailable: String { Localization.translate(key: "Account.ViewController.WalletUnavailable", hash: 0x45c123103df6c110) }
-    }
-
     enum birthday {
         static var addYourBirthday: String { Localization.translate(key: "Birthday.AddYourBirthday", hash: 0xf318b871684e3e11) }
         static var separatorToday: String { Localization.translate(key: "Birthday.Separator.Today", hash: 0xcd46374e753bc944) }
@@ -76,16 +72,9 @@ enum L {
 
     enum star {
         static func listItemCount(_ p1: Int) -> String { Localization.translate(key: "Star.List.Item.Count_other", pluralHashes: .init(zeroHolder: 0x563f1baa1ff6ca0b, zero: 0x356a81d55e161954, one: 0x9a33c4f8a275f873, two: 0x2a77301738cc54ea, few: 0xc4b02c38c2d142c5, many: 0xe168436bcde7cda7, other: 0x421702dcfa8bf6fe), [p1]) }
-        static var listScreenAboveWithdrawalLimit: String { Localization.translate(key: "Star.ListScreen.AboveWithdrawalLimit", hash: 0xef01db6432db90b4) }
-        static var listScreenAuthorizationExpired: String { Localization.translate(key: "Star.ListScreen.AuthorizationExpired", hash: 0x7f0e234b187fe1bd) }
-        static var listScreenBelowWithdrawalMinimum: String { Localization.translate(key: "Star.ListScreen.BelowWithdrawalMinimum", hash: 0xcd1c7e53f16fe738) }
         static var listScreenCheckTransactionHistory: String { Localization.translate(key: "Star.ListScreen.CheckTransactionHistory", hash: 0x20e22adbe7be1a09) }
         static var listScreenDirectWithdrawalUnavailable: String { Localization.translate(key: "Star.ListScreen.DirectWithdrawalUnavailable", hash: 0xa5a1ae89a02b4a38) }
         static var listScreenFragmentWithdrawalAvailable: String { Localization.translate(key: "Star.ListScreen.FragmentWithdrawalAvailable", hash: 0x8080588521d3c19c) }
-        static func listScreenPasswordChangedRecently(_ p1: String) -> String { Localization.translate(key: "Star.ListScreen.PasswordChangedRecently", hash: 0x537a2042e0d9cf6c, [p1]) }
-        static func listScreenSignedInRecently(_ p1: String) -> String { Localization.translate(key: "Star.ListScreen.SignedInRecently", hash: 0x7cb59fe6876a7a31, [p1]) }
-        static var listScreenTwoStepVerificationRequired: String { Localization.translate(key: "Star.ListScreen.TwoStepVerificationRequired", hash: 0x46a891b94f796594) }
-        static var listScreenWalletCreating: String { Localization.translate(key: "Star.ListScreen.WalletCreating", hash: 0x2c68fa390de41654) }
         static var listScreenWithdrawMinimumGrams: String { Localization.translate(key: "Star.ListScreen.WithdrawMinimumGrams", hash: 0x4251e5ffb1079871) }
         static var listScreenWithdrawToGramWallet: String { Localization.translate(key: "Star.ListScreen.WithdrawToGramWallet", hash: 0xc89807386edf283b) }
         static var listScreenWithdrawalConfirmationInfo: String { Localization.translate(key: "Star.ListScreen.WithdrawalConfirmationInfo", hash: 0x424425b7c4f1e5ff) }

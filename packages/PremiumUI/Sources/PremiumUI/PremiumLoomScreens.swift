@@ -17,7 +17,7 @@ public enum PremiumLoomScreens {
             guard let context = account(call), let window = window(call) else { return }
             let anchor: LoomModalSource? = args.count > 3 ? (call.origin as? LoomView).map { .element(args[3].text, in: $0) } : nil
             context.showPremium(PremiumLogEventsSource(loomName: args.first?.text ?? ""), features: args.count > 1 && args[1].isTruthy, in: window,
-                                theme: args.count > 2 && args[2].text == "dark" ? TelegramThemeHooks.shared.darkAppearance() : theme, analyticsContext: call.ownerScreen?.analyticsContext, from: anchor ?? .automatic)
+                                theme: args.count > 2 && args[2].text == "dark" ? darkAppearance : theme, analyticsContext: call.ownerScreen?.analyticsContext, from: anchor ?? .automatic)
         }
     }
 }

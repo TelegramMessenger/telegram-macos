@@ -3,6 +3,7 @@ import BuildConfig
 import ColorPalette
 import FeatureNavigation
 import Foundation
+import Localization
 import LoomCompiler
 import LoomCore
 import LoomTelegram
@@ -46,6 +47,7 @@ final class WiredAccount: AppContext<WiredShared>, AppAccountContext, LoomBacken
     convenience init(_ offline: OfflineAccount, window: PlatformWindow, environment: LoomUIEnvironment, navigation: LoomNavigationHost) {
         self.init(offline.account, shared: WiredShared(accountManager: offline.manager), window: window, environment: environment)
         bindings = AccountContextBindings(rootNavigation: { navigation })
+        sharedContext.openAccounts(with: OpenAccounts.Host(open: { _ in .never() }, openSignIn: { _ in .never() }, setup: { _ in }, cleanup: { .complete() }, signsInToTest: false))
     }
 
     override func deferredStartup() {}
@@ -123,6 +125,14 @@ final class WiredPasteboard: PlatformPasteboard {
     }
 }
 
+private let englishTexts: Void = {
+    let root = (0..<5).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("wiring-english-" + UUID().uuidString)
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try? FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("en-catalog.lproj"), withDestinationURL: root.appendingPathComponent("Telegram-Mac/en.lproj"))
+    setEnglishCatalogCopyDirectory(folder)
+}()
+
 class WiringTestCase: XCTestCase {
     let window = PortableWindow(size: CGSize(width: 900, height: 640)), panels = WiredPanels(), pasteboard = WiredPasteboard()
     private(set) lazy var navigation = LoomNavigationHost(LoomScreenHost(frame: CGRect(x: 0, y: 0, width: 520, height: 640)), window)
@@ -142,15 +152,17 @@ class WiringTestCase: XCTestCase {
     override class func setUp() {
         super.setUp()
         setenv("XDG_CACHE_HOME", FileManager.default.temporaryDirectory.appendingPathComponent("wiring-" + UUID().uuidString).path, 1)
+        _ = englishTexts
     }
 
     override func setUp() {
         super.setUp()
         platform = Platform.current
         Platform.install(Platform.headless(pasteboard: pasteboard, filePanels: panels))
+        TelegramUtilsHooks.install(.init(isLite: { _ in false }))
         LoomCompilation.compile = { (try LoomCompiler.compile($0, prelude: $1, libraries: $2, trust: $3), [:]) }
         navigation.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 520, height: 640))
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(size: CGSize(width: 1, height: 1)) }, icons: generateIcons(from:bubbled:), setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(size: CGSize(width: 1, height: 1)) }, liteMode: { .standart }))
         show(dayClassicPalette)
         InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { [environment] _ in environment }))
         LoomAsk.presentProvider = { [unowned self] _, _, _, _, _, _, _, _ in notices += 1 }
@@ -187,6 +199,8 @@ class WiringTestCase: XCTestCase {
         if let context { return context }
         let opened = WiredAccount(try OfflineAccount.open(at: folder().path, in: self), window: window, environment: environment, navigation: navigation)
         context = opened
+        let person = { [account = opened.account] (_: AccountEntry) -> Signal<AccountResult, NoError> in .single(.authorized(account)) }
+        opened.sharedContext.openAccounts(with: OpenAccounts.Host(open: person, openSignIn: person, setup: { _ in }, cleanup: { .complete() }, signsInToTest: true))
         return opened
     }
 
@@ -198,9 +212,9 @@ class WiringTestCase: XCTestCase {
         return LoomCall(origin: try XCTUnwrap(screen.loomView), trust: .app, token: token) { [weak self] in self?.sent.append(($0, $1)) }
     }
 
-    func watch(_ ids: String...) {
+    func watch(_ ids: String..., asModal: Bool = false) {
         for id in ids {
-            LoomScreenIndex.added[id] = LoomScreenEntry(source: .source("meta host = \"AppWiringTests.OpenedScreen\"\nRect()"), header: LoomScreenHeader(id: id))
+            LoomScreenIndex.added[id] = LoomScreenEntry(source: .source((asModal ? "meta presentation = \"modal\"\n" : "") + "meta host = \"AppWiringTests.OpenedScreen\"\nRect()"), header: LoomScreenHeader(id: id))
             addTeardownBlock { LoomScreenIndex.added[id] = nil }
         }
     }

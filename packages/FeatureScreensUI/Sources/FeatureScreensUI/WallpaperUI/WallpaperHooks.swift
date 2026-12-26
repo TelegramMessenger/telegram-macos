@@ -20,16 +20,11 @@ public struct WallpaperHooks {
         (self.makeChatPreview, self.animatedEmojies) = (makeChatPreview, animatedEmojies)
     }
 
-    private static var _shared: WallpaperHooks?
-    public static var shared: WallpaperHooks {
-        if let value = _shared { return value }
-        assertionFailure("WallpaperHooks.install must be called before wallpaper screens are used")
-        return .placeholder
-    }
+    public private(set) static var shared = placeholder
 
     public static func install(_ hooks: WallpaperHooks) {
         assert(Thread.isMainThread, "WallpaperHooks.install must be called on the main thread")
-        _shared = hooks
+        shared = hooks
     }
 
     public static let placeholder = WallpaperHooks(makeChatPreview: { _ in nil })

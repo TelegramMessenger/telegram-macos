@@ -247,9 +247,10 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
             "invalidPhoneNumber": "PHONE_NUMBER_INVALID",
             "limitExceeded": "Login.FloodWait",
             "phoneBanned": "Login.New.PhoneBannedError",
-            "generic": "Login.Error.Undefined",
-            "phoneLimitExceeded": "Login.Error.Undefined",
-            "timeout": "Login.Error.Timeout",
+            "generic": "UnknownError",
+            "phoneLimitExceeded": "Login.FloodWait",
+            "codeExpired": "PHONE_CODE_EXPIRED",
+            "timeout": "Email.NetworkError",
             "appOutdated": "Login.Error.AppOutdated",
         ]
         for (kind, text) in expected {

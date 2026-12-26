@@ -1,6 +1,7 @@
 import AvatarEditorUI
 import CallsUI
 import ChannelSettingsUI
+import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 import ChatUI
@@ -22,11 +23,13 @@ import LoomUI
 import LottiePlayer
 import PeerModerationUI
 import PlatformServices
+import PollResultsUI
 import Postbox
 import PremiumUI
 import PreviewSenderUI
 import QrStudioUI
 import SceneEffects
+import StoriesUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -62,9 +65,13 @@ public extension AppHooks {
         InactiveChannelsAppActions.install()
         ReportAppActions.install()
         BoostHooks.installFeatureInfoAction()
+        CommunityLoomScreens.register()
         PreviewSenderChatHooks.install(previewSenderChatHooks())
         PreviewSenderImageEditorHooks.install(previewSenderEditorHooks())
         installPreviewSenderAppActions()
+        PollResultsHooks.install(pollResultsHooks())
+        StoriesHooks.install(storiesHooks())
+        StoriesLoomScreens.register()
         installImageCanvasActions()
         register(.qrStudioMakeEmojiPicker, or: nil) { context, input in
             guard let picker = AppEmojiPicker(context, mode: .emoji, presentation: input.0, glass: true, staticEmojiFilter: input.1, sendEmoji: { emoji, _ in input.2(nil, emoji) }, sendAnimatedEmoji: { sticker, _, _, _, _ in input.2(sticker.file._parse(), nil) }) else {
@@ -158,4 +165,14 @@ extension ChatLoomAppearancePreview: @retroactive WallpaperChatPreview {
         }
         self.update(entries: entries, presentation: presentation)
     }
+}
+
+func pollResultsHooks() -> PollResultsHooks {
+    var hooks = PollResultsHooks()
+    hooks.agentRewrite = { ChatAgentHooks.shared.transformInAccount?($0, $1, .poll, $2) }
+    hooks.agentGlow = { host, rect, radius in
+        let glow = InputDataUIHooks.shared.loomEnvironment(theme).flatMap { ChatAgentGlow(host: host, rect: rect, cornerRadius: radius, environment: $0) }
+        return { glow?.finish() }
+    }
+    return hooks
 }

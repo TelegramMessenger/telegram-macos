@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import QrStudioUI
 
-final class QrStudioExportRendererPictureTests: XCTestCase {
+final class QrStudioExportRendererPictureTests: QrStudioPictureTestCase {
     func testExportRendererFillsTheCanvas() throws {
         let size = CGSize(width: 400, height: 740)
         let cardSize = CGSize(width: 300, height: 300)

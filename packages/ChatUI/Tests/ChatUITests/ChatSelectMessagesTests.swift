@@ -52,6 +52,10 @@ final class ChatSelectMessagesTests: XCTestCase {
         manager.add(range: NSRange(location: 0, length: 5), layout: TelegramTextLayout(NSAttributedString(string: "newer"), width: 200), header: "Newer:", stableId: 1, index: 0)
         manager.add(range: NSRange(location: 6, length: 5), layout: TelegramTextLayout(NSAttributedString(string: "prefixolder tail", attributes: [.underlineStyle: 1, TextInputAttributes.underline: true as NSNumber]), width: 200), header: "Older:", stableId: 2, index: 0)
         XCTAssertEqual(manager.selectedText, "Older:\n...older...\n\n\nNewer:\nnewer")
+        XCTAssertTrue(manager.contains(NSRange(location: 6, length: 5), stableId: 2))
+        XCTAssertFalse(manager.contains(NSRange(location: 6, length: 5), stableId: 1) || manager.contains(NSRange(location: 6, length: 4), stableId: 2))
+        XCTAssertFalse(chatTextSelectionDidDrag(from: NSPoint(x: 10, y: 10), to: NSPoint(x: 6, y: 10)))
+        XCTAssertTrue(chatTextSelectionDidDrag(from: NSPoint(x: 10, y: 10), to: NSPoint(x: 6, y: 9)))
         let copy = manager.renderSelectedText(copying: true)?.copy
         XCTAssertTrue(copy?.text == "Older:\n...older...\n\n\nNewer:\nnewer" && copy?.attributes.map(\.range) == [10 ..< 15])
 

@@ -10,9 +10,9 @@ public extension ColorPalette {
         return [
             "text": colors.text, "secondary": colors.grayText, "listGray": colors.listGrayText, "muted": colors.listGrayText, "darkGrayText": colors.darkGrayText, "accent": colors.accent,
             "linkBubble_incoming": colors.linkBubble_incoming, "linkBubble_outgoing": colors.linkBubble_outgoing, "selectMessageBubble": colors.selectMessageBubble,
-            "accentText": colors.underSelectedColor, "premiumAccent": Self.premiumGradient[1], "background": colors.listBackground, "groupedBackground": colors.listBackground, "card": colors.background,
+            "accentText": colors.underSelectedColor, "greenText": colors.greenUI.readableInk, "redText": colors.redUI.readableInk, "premiumAccent": Self.premiumGradient[1], "background": colors.listBackground, "groupedBackground": colors.listBackground, "card": colors.background,
             "elevatedBackground": colors.elevatedBackground,
-            "chatBadge": colors.badge, "chatBadgeMuted": colors.badgeMuted, "badgeOnAccent": colors.accent.sRGB.lightness > 0.8 ? .black : .white,
+            "chatBadge": colors.badge, "chatBadgeMuted": colors.badgeMuted,
             "chatListBannerPress": colors.grayForeground.withAlphaComponent(0.1), "pickerSearch": colors.vibrant.blended(withFraction: 0.1, of: PlatformColor(0x000000)),
             "surface": colors.grayBackground, "grayBackground": colors.grayBackground, "separator": colors.border, "track": colors.grayForeground, "progressTrack": colors.grayUI,
             "disabledTrack": colors.grayTransparent, "highlight": colors.grayHighlight, "red": colors.redUI, "redUI": colors.redUI, "green": colors.greenUI, "link": colors.link, "selection": colors.selectText, "focus": colors.focusAnimationColor,

@@ -8,10 +8,10 @@ enum AIAssistantFinishSound {
 
     static var isEnabled: Bool {
         get {
-            return UserDefaults.standard.object(forKey: key) as? Bool ?? true
+            return UserDefaults.settings.object(forKey: key) as? Bool ?? true
         }
         set {
-            UserDefaults.standard.set(newValue, forKey: key)
+            UserDefaults.settings.set(newValue, forKey: key)
         }
     }
 

@@ -23,11 +23,5 @@ public struct SomeAccountSettings: Codable, Equatable {
 }
 
 public func updateSomeSettingsInteractively(postbox: Postbox, _ f: @escaping (SomeAccountSettings) -> SomeAccountSettings) -> Signal<Void, NoError> {
-    return postbox.transaction { transaction -> Void in
-        transaction.updatePreferencesEntry(key: ApplicationSpecificPreferencesKeys.someSettings, { entry in
-            let settings = entry?.get(SomeAccountSettings.self) ?? SomeAccountSettings.defaultSettings
-            return PreferencesEntry(f(settings))
-            
-        })
-    }
+    return postbox.updateSetting(ApplicationSpecificPreferencesKeys.someSettings, default: .defaultSettings, f)
 }

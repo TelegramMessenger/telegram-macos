@@ -35,8 +35,8 @@ let package = Package(
     targets: [
         .target(name: "PeerMediaPaging", dependencies: pagingModules),
         .testTarget(name: "PeerMediaPagingTests", dependencies: ["PeerMediaPaging"] + pagingModules),
-        .target(name: "SharedMediaRows", dependencies: ["SharedCore", .product(name: "LoomCore", package: "Loom")]),
-        .testTarget(name: "SharedMediaRowsTests", dependencies: ["SharedMediaRows", "SharedCore", .product(name: "LoomCore", package: "Loom")]),
+        .target(name: "SharedMediaRows", dependencies: ["SharedCore", .product(name: "MessageTypes", package: "ChatModeTypes"), .product(name: "LoomCore", package: "Loom")]),
+        .testTarget(name: "SharedMediaRowsTests", dependencies: ["SharedMediaRows", "SharedCore", .product(name: "MessageTypes", package: "ChatModeTypes"), .product(name: "LoomCore", package: "Loom")]),
         .target(
             name: "PeerMediaUI",
             dependencies: [

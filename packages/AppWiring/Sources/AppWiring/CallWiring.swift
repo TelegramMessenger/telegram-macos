@@ -1,7 +1,9 @@
 import CallsUI
 import CallVideoLayer
+import ChatCore
 import Foundation
 import GroupCallScreenUI
+import InputDataUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramCallsCore
@@ -21,9 +23,19 @@ public func installCalls(shared: @escaping () -> AppShared?, accountContext: @es
         return shared.devicesContext
     }, notice: { showCallNotice($1, $2, for: $0, onResult: $3) }, makeVideoSource: makeVideoSource, streamPlayer: LiveMediaPartsPlayer.self))
     PhoneCallUIHooks.install(PhoneCallUIHooks(getCrossAccountCallSession: { ($0 as? AppShared)?.getCrossAccountCallSession() }, getCrossAccountGroupCall: { ($0 as? AppShared)?.getCrossAccountGroupCall() },
-                                              applyGroupCallResult: { shared, call in
-        if let call = call as? GroupCallContext { applyGroupCallResult(shared, call) }
-    }, isPasscodeLocked: { shared()?.lock.state.isPasscodeLocked ?? false }))
+                                              joinConference: { requestOrJoinConferenceCall(context: $0, initialInfo: $1, reference: $2) |> map { $0 } }, isPasscodeLocked: { shared()?.lock.state.isPasscodeLocked ?? false }))
+    AppActions.register(.callsCorePresentUpgradedConferenceCall) { context, input in
+        guard let shared = input.0 as? AppShared, let window = input.2 as? CallWindow else { return }
+        let call = GroupCallContext(call: input.1, peerMemberContextsManager: context.peerChannelMemberCategoriesContextsManager, window: window)
+        shared.dropCrossCall()
+        shared.peerCall?.contextObject = nil
+        shared.peerCall?.onCompletion?()
+        applyGroupCallResult(call)
+    }
+    AppActions.register(.chatInterfaceMakeGroupCallPanelData) { context, input in
+        let (peerId, isChannel, data) = input
+        return .single(GroupCallPanelData(peerId: peerId, isChannel: isChannel, info: data.info, topParticipants: data.topParticipants, participantCount: data.info.participantCount, activeSpeakers: [], groupCall: (context.sharedContext as? AppShared)?.getCrossAccountGroupCall()))
+    }
     CallsLoomScreens.register()
 }
 

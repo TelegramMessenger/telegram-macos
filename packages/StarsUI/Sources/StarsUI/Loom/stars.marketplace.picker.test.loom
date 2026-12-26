@@ -80,3 +80,12 @@ test "selecting and clearing crafted models preserves independent selections" {
     tap("selectCrafted")
     expect(checked == ["model:3"])
 }
+
+test "a rarity is named or given as a percentage" {
+    expect(rarityText(["rarity": 0]) == "<0.1%")
+    expect(rarityText(["rarity": 3]) == "0.3%")
+    expect(rarityText(["rarity": 15]) == "1.5%")
+    expect(rarityText(["rarity": 1000]) == "100%")
+    expect(rarityText(["rarity": "epic"]) == "epic")
+    expect(rarityText(["rarity": nil]) == "")
+}

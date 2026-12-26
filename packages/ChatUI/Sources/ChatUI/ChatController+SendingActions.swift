@@ -497,15 +497,7 @@ extension ChatController {
                                             if messages.count != fwdIds.count {
                                                 resultGroup?.complete(index: hasText ? 1 : 0, result: nil)
                                             }
-                                            let errors: [String] = messages.compactMap { message in
-                                                if peer.hasBannedRights(.banSendInline), message.attributes.contains(where: { $0 is InlineBotMessageAttribute }) {
-                                                    return permissionText(from: peer, for: .banSendInline, cachedData: cachedData)
-                                                }
-                                                if let media = message.anyMedia, !(media is TelegramMediaWebpage) {
-                                                    return checkMediaPermission(media, for: peer, cachedData: cachedData)
-                                                }
-                                                return permissionText(from: peer, for: .banSendText, cachedData: cachedData)
-                                            }
+                                            let errors = messages.compactMap { checkForwardPermission($0, for: peer, cachedData: cachedData) }
                                             if !errors.isEmpty {
                                                 resultGroup?.complete(index: hasText ? 1 : 0, result: .rejected)
                                                 let alertPresentation = forwardingContext.beginPresentation()

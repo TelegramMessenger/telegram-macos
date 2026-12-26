@@ -46,11 +46,6 @@ on groupJoinFailed(code) {
     ui.done()
 }
 
-on joinFailed() {
-    await ui.ask(inform(l10n("Error.AnError")))
-    ui.done()
-}
-
 on createFailed() {
     ui.toast(l10n("UnknownError"))
     ui.done()

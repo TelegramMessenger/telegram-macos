@@ -2,7 +2,7 @@ import TelegramUtils
 import TelegramCore
 import Postbox
 import WalletContext
-import FeatureNavigation
+import HiddenChats
 import LoomCore
 @available(macOS 10.15, *)
 struct WalletHomeState: Equatable {
@@ -10,11 +10,11 @@ struct WalletHomeState: Equatable {
     var accountName: String = ""
     var isResolvingSigningAccess: Bool = false
     var pendingControl: String = ""
-    var hiddenChats: FeatureHiddenChatsVisibility = .unfiltered
+    var hiddenChats: HiddenChatsVisibility = .unfiltered
 }
 
 @available(macOS 10.15, *)
-func walletTransactionHidingPeer(_ transaction: WalletContext.Transaction, visibility: FeatureHiddenChatsVisibility) -> WalletContext.Transaction {
+func walletTransactionHidingPeer(_ transaction: WalletContext.Transaction, visibility: HiddenChatsVisibility) -> WalletContext.Transaction {
     guard let peer = transaction.peer.peer, !visibility.allowsActivity(from: peer.id) else {
         return transaction
     }

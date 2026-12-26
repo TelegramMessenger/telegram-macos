@@ -23,7 +23,6 @@ state list = ["ready": false, "revision": 0, "items": []]
 state query = ""
 state selected = []
 state selectedMap = [:]
-state trustText = []
 state initialized = false
 state bar = ["title": "Compose.Next", "enabled": false]
 state headerTitle = ""
@@ -72,7 +71,6 @@ on appear() { emit("syncInit") }
 
 on change(name) {
     if name == "list" {
-        trustText = trustLabels()
         list.items = orderedEntries(list.items)
     }
     if name == "initData" || name == "initialPeers" || name == "limits" { emit("syncInit") }
@@ -126,7 +124,7 @@ Surface(role: .page) {
     MemberPickerCard(placeholder: l10n("Compose.SelectGroupUsers.Placeholder"), text: $query, tokens: pickerTokens(selected)) {
         ZStack(alignment: .top) {
             ScrollView {
-                PickerEntryList(items: list.ready ? list.items : [], labels: trustText, selectedMap: selectedMap)
+                PickerEntryList(items: list.ready ? list.items : [], selectedMap: selectedMap, query: list.query)
             }.fillWidth().fillHeight()
             VStack(spacing: 0) {
                 Separator()

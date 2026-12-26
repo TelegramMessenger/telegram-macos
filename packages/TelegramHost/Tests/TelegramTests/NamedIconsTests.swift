@@ -1,3 +1,4 @@
+import LocalAnimations
 import LoomUI
 @testable import TelegramStart
 import XCTest
@@ -13,5 +14,14 @@ final class NamedIconsTests: XCTestCase {
             XCTAssertNotNil(LoomImageNames.named(name), name)
         }
         XCTAssertNil(LoomImageNames.named("Icon_Not_In_The_App"))
+    }
+
+    func testBundledAnimations() throws {
+        guard FileManager.default.fileExists(atPath: Bundle.main.bundleURL.appendingPathComponent("Info.plist").path) else {
+            throw XCTSkip("build.py stages Info.plist and the app resources beside the program")
+        }
+        XCTAssertNotNil(Bundle.main.url(forResource: "archiveAvatar", withExtension: "json"))
+        XCTAssertNotNil(LoomAssets.data("PlaneLogoPlain"))
+        XCTAssertEqual(LocalAnimatedSticker.allCases.filter { $0 != .sad && $0 != .success && $0.data == nil }, [])
     }
 }

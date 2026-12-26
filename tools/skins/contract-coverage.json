@@ -15,9 +15,6 @@
     "BusinessMessageRow": [
       "event did not fire disabled"
     ],
-    "CollectiblePlainHero": [
-      "event did not fire link"
-    ],
     "ConfirmSlider": [
       "event did not fire link"
     ],
@@ -112,9 +109,6 @@
     "BusinessMessageRow": [
       "event did not fire disabled"
     ],
-    "CollectiblePlainHero": [
-      "event did not fire link"
-    ],
     "ConfirmSlider": [
       "event did not fire link"
     ],
@@ -205,9 +199,6 @@
     ],
     "BusinessMessageRow": [
       "event did not fire disabled"
-    ],
-    "CollectiblePlainHero": [
-      "event did not fire link"
     ],
     "ConfirmSlider": [
       "event did not fire link"

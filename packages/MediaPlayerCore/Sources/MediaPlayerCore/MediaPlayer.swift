@@ -176,6 +176,7 @@ final class MediaPlayerContext {
     
     private var stoppedAtEnd = false
     private var pausedForVisibility = false
+    private var sleepObservation: PlatformObservation?
     
     init(queue: Queue, playerStatus: ValuePromise<MediaPlayerStatus>, postbox: Postbox, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, resourceReference: MediaResourceReference, streamable: Bool, video: Bool, preferSoftwareDecoding: Bool, playAutomatically: Bool, enableSound: Bool, baseRate: Double, volume: Float, fetchAutomatically: Bool, playAndRecord: Bool, audioFeatureTap: (any MediaPlayerAudioTap)?, resourceSize: Int64?, appliesContentFilter: Bool) {
         self.appliesContentFilter = appliesContentFilter
@@ -239,10 +240,18 @@ final class MediaPlayerContext {
                 }
             }
         })
+
+        self.sleepObservation = Platform.current.workspace.observe(.willSleep) { [weak self] in
+            queue.async { [weak self] in
+                guard let self, self.enableSound else { return }
+                self.pause(lostAudioSession: false)
+            }
+        }
     }
     
     deinit {
         assert(self.queue.isCurrent())
+        self.sleepObservation?.cancel()
         
         if case let .seeking(_, _, _, disposable, _, _) = self.state {
             disposable.dispose()

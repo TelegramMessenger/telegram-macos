@@ -697,15 +697,15 @@ public final class ChatHistoryPositionBridge {
             return displayed.hold
         }
         let lines = engine.lines
-        let scale = lines.scale
+        let scale = lines.scale, lag = model.surface?.surfaceScrollLag ?? 0
         if case let .point(anchor) = decision.anchor, let item = item(anchor.key) {
-            return (item, CGFloat(scale.points(anchor.screenYPx - anchor.pointPx)))
+            return (item, CGFloat(scale.points(anchor.screenYPx - anchor.pointPx)) + lag)
         }
         let offset = decision.offsetPx
         let candidates = [engine.key(atScreenY: lines.topPx), engine.key(atScreenY: lines.bottomPx - 1), known.last, known.first]
         for case let key? in candidates {
             if let top = engine.topPx(of: key), let item = item(key) {
-                return (item, CGFloat(scale.points(top - offset)))
+                return (item, CGFloat(scale.points(top - offset)) + lag)
             }
         }
         return nil

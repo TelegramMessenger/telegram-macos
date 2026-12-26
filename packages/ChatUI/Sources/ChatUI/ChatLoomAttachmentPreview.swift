@@ -5,9 +5,12 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import Postbox
+import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramHelpers
 import TelegramMedia
+import TelegramMediaResources
 import TelegramTheme
 
 public final class ChatLoomAttachmentPreview {
@@ -37,6 +40,8 @@ public final class ChatLoomAttachmentPreview {
     private var lease: DrawnRowLease?
     public private(set) var media: Media?
     private var kind: ChatLoomMediaView.Kind = .none
+    private let archive = MetaDisposable()
+    private var archived: (id: MediaResourceId, bytes: Int64?)?
 
     convenience init?(context: any AccountContextProtocol, allowsBlank: Bool = false) {
         self.init(context: context, document: Self.document, allowsBlank: allowsBlank)
@@ -78,6 +83,7 @@ public final class ChatLoomAttachmentPreview {
     }
 
     deinit {
+        archive.dispose()
         if let lease { owner.end(lease) }
     }
 
@@ -103,14 +109,32 @@ public final class ChatLoomAttachmentPreview {
         kind = ChatLoomMediaView.kind(for: media)
         self.size = size
         self.parameters = parameters
+        followArchive(media)
         view.performPresentationUpdate {
             view.setFrameSize(size)
             render()
         }
     }
 
+    private func followArchive(_ media: Media) {
+        guard let resource = (media as? TelegramMediaFile)?.resource as? LocalFileArchiveMediaResource else {
+            archive.set(nil)
+            archived = nil
+            return
+        }
+        guard resource.id != archived?.id else { return }
+        archived = (resource.id, nil)
+        archive.set((archiver.archive(.resource(resource)) |> deliverOnMainQueue).start(next: { [weak self] status in
+            guard case let .done(url) = status, let self else { return }
+            self.archived?.bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
+            self.render()
+        }))
+    }
+
     func clear() {
         media = nil
+        archive.set(nil)
+        archived = nil
         kind = .none
         if let lease {
             owner.end(lease)
@@ -156,7 +180,7 @@ public final class ChatLoomAttachmentPreview {
         case .file, .music, .voice:
             value = (media as? TelegramMediaFile).map {
                 artwork.audio($0, kind: kind, context: context, parent: nil, size: size,
-                              presentation: .make(theme: theme), runtime: view.runtime)
+                              presentation: .make(theme: theme), runtime: view.runtime, packedBytes: archived?.bytes)
             } ?? .null
         case .none:
             value = .null

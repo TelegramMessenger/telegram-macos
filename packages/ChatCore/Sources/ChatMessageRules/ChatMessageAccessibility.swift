@@ -2,6 +2,7 @@ import Foundation
 import Postbox
 import TelegramCore
 import LoomCore
+import MessageTypes
 import FoundationUtils
 import Strings
 
@@ -211,10 +212,10 @@ public extension ChatMessageAccessibility {
                 return .poll(question: poll.text, anonymous: poll.publicity == .anonymous, options: options, votes: total, closed: poll.isClosed)
             }
             if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
-                return .linkPreview(text: message.text, title: content.title ?? content.websiteName, description: content.text)
+                return .linkPreview(text: message.shownText.text, title: content.title ?? content.websiteName, description: content.text)
             }
         }
-        return .text(message.text)
+        return .text(message.shownText.text)
     }
 
     static func caption(for message: Message, kind: Kind) -> String? {
@@ -222,7 +223,7 @@ public extension ChatMessageAccessibility {
         case .text, .linkPreview, .poll, .contact:
             return nil
         default:
-            return message.text.isEmpty ? nil : message.text
+            return message.text.isEmpty ? nil : message.shownText.text
         }
     }
 

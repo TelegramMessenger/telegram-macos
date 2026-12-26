@@ -13,6 +13,11 @@ public protocol DesktopNotificationBus: AnyObject {
     func capabilities(_ reply: @escaping ([String]?) -> Void)
     func notify(_ call: DesktopNotificationCall, replaces: UInt32, reply: @escaping (UInt32?) -> Void)
     func close(id: UInt32)
+    func isInhibited(_ reply: @escaping (Bool?) -> Void)
+}
+
+public extension DesktopNotificationBus {
+    func isInhibited(_ reply: @escaping (Bool?) -> Void) { reply(nil) }
 }
 
 public enum DesktopNotificationError: Error {
@@ -40,16 +45,19 @@ public final class DesktopNotificationCenter: DesktopNotifications {
     private var queued: [Post] = []
     private var sent: [UInt64: Post] = [:]
     private var waiting: [(DesktopNotificationCapabilities?) -> Void] = []
+    private var quitting: NSObjectProtocol?
 
     public init(bus: DesktopNotificationBus, isolate: ((@escaping () -> Void) -> Void)? = nil,
-                deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
+                deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) },
+                sounds: @escaping () -> PlatformSounds = { Platform.current.sounds }, soundPause: TimeInterval = 0.5) {
         self.bus = bus
-        super.init(label: "org.telegram.desktop-notifications", isolate: isolate, deliver: deliver)
+        super.init(label: "org.telegram.desktop-notifications", isolate: isolate, deliver: deliver, sounds: sounds, soundPause: soundPause)
         keep(bus.observe { [weak self] signal in self?.onQueue { $0.receive(signal) } })
         onQueue { $0.connect() }
     }
 
     deinit {
+        quitting.map(NotificationCenter.default.removeObserver)
         waiting.forEach { body in dispatch { body(nil) } }
         queued.forEach { finish($0, .cancelled) }
         sent.sorted { $0.key < $1.key }.forEach { finish($0.value, .cancelled) }
@@ -57,10 +65,6 @@ public final class DesktopNotificationCenter: DesktopNotifications {
 
     public override func authorizationStatus(_ completion: @escaping (PlatformNotificationAuthorization) -> Void) {
         whenConnected { completion($0 == nil ? .unsupported : .authorized) }
-    }
-
-    public override func soundsEnabled(_ completion: @escaping (Bool) -> Void) {
-        whenConnected { completion($0?.sound == true) }
     }
 
     public override func post(_ request: PlatformNotificationRequest, completion: ((Error?) -> Void)?) {
@@ -132,11 +136,23 @@ public final class DesktopNotificationCenter: DesktopNotifications {
         case .unavailable:
             finish(post, .unavailable)
         case let .ready(capabilities):
+            if quitting == nil {
+                quitting = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.willTerminate), object: nil, queue: nil) { [weak self] _ in self?.removeAllBeforeQuitting() }
+            }
             let call = DesktopNotificationCall(post.request, reply: replyAction(for: post.request.categoryIdentifier), capabilities: capabilities)
             let update = store.post(post.request, call: call)
             for case let .notify(ticket, _, _) in update.commands { sent[ticket] = post }
             apply(update)
         }
+    }
+
+    private func removeAllBeforeQuitting() {
+        let removed = DispatchSemaphore(value: 0)
+        onQueue(ifReleased: { removed.signal() }) { center in
+            center.apply(center.store.removeDelivered(identifiers: center.store.delivered.map(\.identifier)))
+            removed.signal()
+        }
+        _ = removed.wait(timeout: .now() + 1)
     }
 
     private func receive(_ signal: DesktopNotificationSignal) {
@@ -160,7 +176,17 @@ public final class DesktopNotificationCenter: DesktopNotifications {
     private func acknowledge(_ ticket: UInt64, id: UInt32?) {
         let id = id ?? 0
         apply(store.acknowledge(ticket: ticket, id: id))
-        if let post = sent.removeValue(forKey: ticket) { finish(post, id == 0 ? .rejected : nil) }
+        guard let post = sent.removeValue(forKey: ticket) else { return }
+        if id != 0 { playSoundIfServerCannot(of: post.request) }
+        finish(post, id == 0 ? .rejected : nil)
+    }
+
+    private func playSoundIfServerCannot(of request: PlatformNotificationRequest) {
+        guard case let .ready(capabilities) = server, !capabilities.sound, request.soundName != nil else { return }
+        bus.isInhibited { [weak self] isInhibited in
+            guard !(isInhibited ?? capabilities.inhibitions) else { return }
+            self?.onQueue { $0.playSound(of: request, defaultSound: DesktopNotificationCall.soundName) }
+        }
     }
 
     private func apply(_ update: DesktopNotificationStore.Update) {

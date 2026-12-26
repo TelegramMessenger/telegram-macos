@@ -156,6 +156,44 @@ final class WindowsNotificationCenterTests: XCTestCase {
         XCTAssertFalse(makeCenter().isSupported)
     }
 
+    func testTheAppPlaysAToneThatIsAFileAndWindowsPlaysTheDefault() {
+        let files = [tone, "C:\\Sounds\\two.mp3", "/Sounds/three.ogg"]
+        post([files[0], PlatformNotificationRequest.defaultSoundName, nil, files[1], "note", files[2]], to: toneCenter())
+        XCTAssertEqual(sounds.played, files.map(file))
+        XCTAssertEqual(toasts.silent, [true, false, true, true, false, true])
+        XCTAssertEqual(toasts.questions, files.count)
+    }
+
+    func testTenQuickNotificationsPlayTheToneOnce() {
+        post(Array(repeating: tone, count: 10), to: WindowsNotificationCenter(bus: toasts, isolate: { $0() }, deliver: { $0() }, sounds: { [sounds] in sounds }))
+        XCTAssertEqual(sounds.played, [file(tone)])
+        XCTAssertEqual(toasts.shown.count, 10)
+    }
+
+    func testWindowsPlaysItsOwnSoundUnlessItAllowsEveryNotification() {
+        let center = toneCenter()
+        toasts.unrestricted = false
+        post([tone, nil], to: center)
+        XCTAssertEqual(sounds.played, [])
+        toasts.unrestricted = true
+        post([tone], to: center)
+        XCTAssertEqual(sounds.played, [file(tone)])
+        XCTAssertEqual(toasts.silent, [false, true, true])
+    }
+
+    func testABusThatCannotTellWhatWindowsAllowsLeavesTheSoundToWindows() {
+        post([tone], to: WindowsNotificationCenter(bus: PlainToasts(toasts), isolate: { $0() }, deliver: { $0() }, sounds: { [sounds] in sounds }))
+        XCTAssertEqual(sounds.played, [])
+        XCTAssertEqual(toasts.silent, [false])
+    }
+
+    func testAToastThatIsNotShownPlaysNothing() {
+        toasts.refuses = true
+        post([tone], to: toneCenter())
+        XCTAssertEqual(sounds.played, [])
+        XCTAssertEqual(toasts.posted, [])
+    }
+
     func testReleasingTheCenterStopsObserving() {
         var owner: WindowsNotificationCenter? = makeCenter()
         XCTAssertNotNil(owner)
@@ -205,6 +243,19 @@ final class WindowsNotificationCenterTests: XCTestCase {
         wait(for: [listed], timeout: 10)
         XCTAssertEqual(toasts.shown.count, 20)
     }
+
+    private let tone = "C:/Users/Someone/AppData/Roaming/Telegram/media/tone"
+    private let sounds = PlayedSounds()
+
+    private func toneCenter() -> WindowsNotificationCenter {
+        WindowsNotificationCenter(bus: toasts, isolate: { $0() }, deliver: { $0() }, sounds: { [sounds] in sounds }, soundPause: 0)
+    }
+
+    private func post(_ tones: [String?], to center: WindowsNotificationCenter) {
+        for tone in tones { center.post(PlatformNotificationRequest(identifier: UUID().uuidString, title: "", body: "", soundName: tone), completion: nil) }
+    }
+
+    private func file(_ path: String) -> String { URL(fileURLWithPath: path).path }
 
     private func makeCenter() -> WindowsNotificationCenter {
         let center = WindowsNotificationCenter(bus: toasts, isolate: { $0() }, deliver: { $0() })

@@ -57,3 +57,7 @@ test "the title names the linked owner or an unlinked wallet" {
     handle("appear")
     expect(headerTitle == "Unlinked wallet")
 }
+
+test "A wallet owner with only a number is named by the number" {
+    expect(fullTitle(["kind": "user", "deleted": true, "title": "", "firstName": "", "lastName": "", "phone": "+1555"]) == "+1555")
+}

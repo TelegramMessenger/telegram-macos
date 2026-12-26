@@ -1,3 +1,4 @@
+import amounts from "telegram:amounts"
 state output = nil
 
 func alert(text) = ["title": nil, "text": text, "ok": l10n("Modal.OK"), "single": true]
@@ -13,7 +14,7 @@ func paymentSpec(input) {
     let count = input.count ?? 1
     return [
         "title": l10n("Chat.PayStars.Confirm.Title"),
-        "text": l10n("Chat.PayStars.Confirm.Text", input.peer, l10nPlural("Star.List.Item.Count", input.price), l10nPlural("Star.List.Item.Count", input.price * count), l10nPlural("Chat.PayStars.Confirm.Messages", count)),
+        "text": l10n("Chat.PayStars.Confirm.Text", input.peer, amounts.starsLabel(input.price), amounts.starsLabel(input.price * count), l10nPlural("Chat.PayStars.Confirm.Messages", count)),
         "ok": l10nPlural("Chat.PayStars.Confirm.Pay", count),
         "option": input.alwaysAsk ? nil : l10n("Chat.PayStars.Confirm.Checkbox"),
         "checked": false

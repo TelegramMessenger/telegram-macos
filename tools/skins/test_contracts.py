@@ -25,12 +25,12 @@ class ContractCoverageTests(unittest.TestCase):
         self.assertTrue(self.run_probe({}, -6))
 
     def test_catalog(self):
-        covered = json.loads((root / "tools/skins/contract-coverage.json").read_text())
+        covered = json.loads((root / "tools/skins/contract-coverage.json").read_text(encoding="utf-8"))
         for skin, issues in covered.items():
             self.assertLessEqual(issues.keys(), pack["contract_versions"]().keys(), skin)
 
     def test_no_rectangular_hover_on_rounded_or_icon_elements(self):
-        style = json.loads((root / "skins/tdesktop/style.json").read_text())
+        style = json.loads((root / "skins/tdesktop/style.json").read_text(encoding="utf-8"))
         tokens = style.get("tokens", {})
         self.assertEqual(tokens.get("buttonHoverFallback"), 0)
         self.assertEqual(tokens.get("buttonFeedback"), 0)
@@ -38,7 +38,7 @@ class ContractCoverageTests(unittest.TestCase):
         violations = []
         for folder in (root / "skins/tdesktop/components", root / "skins/desktop-base/components"):
             for path in sorted(folder.glob("*.loom")):
-                text = path.read_text()
+                text = path.read_text(encoding="utf-8")
                 if "hoverColor(" not in text and "pressColor(" not in text:
                     continue
                 if not any(token in text for token in ("Circle(", "Avatar(", "cornerRadius(", "capsule", "Image(", "Icon(", "Svg(", "Path(")):

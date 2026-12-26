@@ -16,7 +16,7 @@ import WindowChrome
 final class StartLock {
     private var modal: ModalPresentable?
 
-    init(_ folder: StartFolder, window: PortableWindow, isDark: Bool?, warn: @escaping (String) -> Void, opened: @escaping (ValueBoxEncryptionParameters) -> Void) {
+    @discardableResult static func connect(_ window: PortableWindow, isDark: Bool?) -> LoomUIEnvironment {
         StartTheme.install { .standart }
         let dark = isDark ?? (Platform.current.application.effectiveAppearance == .dark)
         telegramUpdateTheme(updateTheme(with: .defaultTheme.withUpdatedToDefault(dark: dark)), animated: false)
@@ -27,6 +27,12 @@ final class StartLock {
         NavigationBarStyle.makeContext = { StartLibraries.context(libraries) }
         LoomModals.makeContext = NavigationBarStyle.makeContext
         InputDataUIHooks.install(InputDataUIHooks(mainWindow: { [window] in window }, loomEnvironment: { _ in environment }, globalLinkExecutor: { nil }))
+        window.root.backgroundColor = theme.colors.background.cgColor
+        return environment
+    }
+
+    init(_ folder: StartFolder, window: PortableWindow, isDark: Bool?, warn: @escaping (String) -> Void, opened: @escaping (ValueBoxEncryptionParameters) -> Void) {
+        let environment = Self.connect(window, isDark: isDark)
         let flow = ColdStartLaunchFlow(encryption: folder.key, openAccountsMetadata: { .ok }, launch: { unlocked in
             guard let encryption = DatabaseKey.encryption(unlocked) else { return .damaged }
             DispatchQueue.main.async { opened(encryption) }
@@ -37,7 +43,6 @@ final class StartLock {
             return EmptyDisposable
         } |> runOn(.concurrentDefaultQueue()) })
         window.rootController = LoomScreenHost(frame: window.root.bounds)
-        window.root.backgroundColor = theme.colors.background.cgColor
         window.makeKeyAndOrderFront(nil)
         modal = LoomScreens.modal("passcode.coldstart", environment: environment, native: ["lock": session])
         if let modal { LoomScreens.present(modal, for: window) } else { warn("The lock screen can't be loaded") }

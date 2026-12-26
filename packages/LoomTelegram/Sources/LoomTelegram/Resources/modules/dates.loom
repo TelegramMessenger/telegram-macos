@@ -72,13 +72,18 @@ func presenceSeen(p, q, elapsed) = elapsed < 59 ? l10n("Peer.Status.justNow")
     : dayDiff(p, q) == -1 ? l10n("Peer.Status.LastSeenAt", l10n("Peer.Status.Yesterday"), str(p.hour) + ":" + pad2(p.minute))
     : l10n("Time.last_seen") + " " + str(p.day) + "." + pad2(p.month) + "." + pad2(p.year - 2000)
 
-func userOnline(presence, now, timeDifference) = presence != nil && (presence.status == "present" ? presence.timestamp - timeDifference > now
-    : presence.status == "recently" && (presence.lastActivity ?? 0) - timeDifference + 30 >= now)
+func presenceDifference(timeDifference) = timeDifference < 0 ? -floor(-timeDifference) : floor(timeDifference)
+
+func userOnline(presence, now, timeDifference) = presence != nil && (presence.status == "present" ? presence.timestamp - presenceDifference(timeDifference) > now
+    : presence.status == "recently" && (presence.lastActivity ?? 0) - presenceDifference(timeDifference) + 30 >= now)
 
 func userPresence(presence, now, timeDifference) = presence == nil ? nil
     : userOnline(presence, now, timeDifference) ? l10n("Peer.Status.online")
-    : presence.status == "present" ? presenceSeen(dateParts(presence.timestamp - timeDifference), dateParts(now), now - presence.timestamp + timeDifference)
+    : presence.status == "present" ? presenceSeen(dateParts(presence.timestamp - presenceDifference(timeDifference)), dateParts(now), now - presence.timestamp + presenceDifference(timeDifference))
     : presence.status == "recently" ? l10n("Peer.Status.recently")
     : presence.status == "lastWeek" ? l10n("Peer.Status.lastWeek")
     : presence.status == "lastMonth" ? l10n("Peer.Status.lastMonth")
     : l10n("Peer.Status.longTimeAgo")
+
+func userStatus(presence, now, timeDifference) = ["text": presence == nil ? l10n("Peer.Status.recently") : userPresence(presence, now, timeDifference),
+    "online": userOnline(presence, now, timeDifference)]

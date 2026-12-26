@@ -207,12 +207,6 @@ component MiniAppButton(button, id = "") {
 component MiniAppBottomBar(fill, border) {
     ZStack { content }.background(fill).border(border, top: 1)
 }
-component MessagePreviewCard(flat = false) {
-    ZStack {
-        Wallpaper()
-        content
-    }.frame(maxWidth: 600).cornerRadius(flat ? 0 : 20).clip()
-}
 component MiniAppPlaceholder(kind, sticker = "") {
     VStack(spacing: 0) {
         if kind == "placeholder" {

@@ -312,6 +312,15 @@ final class WalletBackendTests: XCTestCase {
         }
     }
 
+    func testARecipientHasEveryFactOfTheMarkBesideTheName() throws {
+        for (index, flags) in [UserInfoFlags.isScam, .isFake, .isVerified, .isPremium, [], []].enumerated() {
+            let user = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5)), accessHash: nil, firstName: "Erin", lastName: nil, username: "erin", phone: nil, photo: [], botInfo: nil, restrictionInfo: nil,
+                                    flags: flags, emojiStatus: index == 4 ? PeerEmojiStatus(content: .emoji(fileId: 9), expirationDate: nil) : nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: index == 5 ? 3 : nil)
+            guard case let .record(record) = WalletLookup.record(EnginePeer(user), title: "Erin", address: "EQ", avatar: "peer:5") else { return XCTFail("no record") }
+            XCTAssertEqual(["scam", "fake", "verified", "premium", "emojiStatus", "verificationIcon"].map { record[$0] }, (0 ..< 6).map { .bool($0 == index) })
+        }
+    }
+
     func testOnlyAWalletReceivesFunds() throws {
         let host = TestDestination(wallet, "")
         try search(host)

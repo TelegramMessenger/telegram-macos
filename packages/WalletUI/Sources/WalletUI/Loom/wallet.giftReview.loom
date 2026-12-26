@@ -71,10 +71,6 @@ on primary() { ui.done(true) }
 on secondary() { ui.done(false) }
 on cancel() { ui.done(false) }
 
-component AlertButton(title, color, tint = "") {
-    WalletAlertButton(title: title, color: color, tint: tint, glassAppearance: appearance.dark ? "dark" : "light")
-}
-
 component ReviewTable(table) {
     WalletReviewTable(table: [...table, "spoken": tableSpoken(table.rows)])
 }
@@ -111,8 +107,8 @@ ScrollView {
         }
         if compact {
             VStack(spacing: 10) {
-                AlertButton(title: words.confirm, color: "accentText", tint: "accent").onTap { emit("primary") }.id("primary")
-                AlertButton(title: l10n("Modal.Cancel"), color: "darkGrayText").onTap { emit("secondary") }.id("secondary")
+                WalletSheetAlertButton(title: words.confirm, color: "accentText", tint: "accent", dark: appearance.dark).onTap { emit("primary") }.id("primary")
+                WalletSheetAlertButton(title: l10n("Modal.Cancel"), color: "darkGrayText", dark: appearance.dark).onTap { emit("secondary") }.id("secondary")
             }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
         }
     }

@@ -160,7 +160,7 @@ enum PeerInfoEditActionRecords {
             values["swatches"] = colors
         case let .badge(text, color):
             values["countText"] = .string(text)
-            values["lightness"] = .double(Double(color.lightness))
+            values["countInk"] = .string(PeerInfoLoomRowsItem.hex(color.readableInk))
             values["countFill"] = .string(PeerInfoLoomRowsItem.hex(color))
         case let .switchable(on):
             values["toggle"] = .record(["on": .bool(on), "enabled": .bool(row.enabled)])

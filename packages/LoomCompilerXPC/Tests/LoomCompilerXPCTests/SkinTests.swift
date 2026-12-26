@@ -305,7 +305,7 @@ extension LoomCompilerXPCTests {
         XCTAssertEqual(package.style?.chatHeader?.layout, "bar")
         XCTAssertEqual(package.style?.composer?.layout, "bar")
         XCTAssertEqual(package.style?.composer?.panels, "bar")
-        XCTAssertEqual(package.style?.menu?.radius, 9)
+        XCTAssertEqual(package.style?.menu?.radius, 8)
         XCTAssertEqual(package.style?.scrollbar?.width, 4)
         XCTAssertEqual(package.style?.wallpaper?.night?.colors, ["#0E1621"])
         XCTAssertEqual(package.style?.toast, LoomSkinStyle.Toast(fadeIn: 200, fadeOut: 1000, duration: 1500))
@@ -845,6 +845,16 @@ extension LoomCompilerXPCTests {
             XCTAssertEqual(try element("label").style.font.weight, "medium")
             XCTAssertEqual(try element("label").style.foreground, .token("text"))
         }
+    }
+
+    func testSkinKeepingARemovedComponentLoadsAndDrawsTheRest() throws {
+        let components = ["ServiceBubble": "component ServiceBubble(p) { Text(\"old\") }",
+                          "Separator": "component Separator(role = \"standard\") { Text(\"kept\").accessibility(role: \"none\") }"]
+        let package = try client.compileSkin(layer(manifest("sample", ["contracts": ["ServiceBubble": 1, "Separator": 1]]), components: components), build: 12)
+        XCTAssertEqual(package.failures, ["component.ServiceBubble": "This app has no contract ServiceBubble; the component is skipped."])
+        let prelude = try XCTUnwrap(package.prelude)
+        XCTAssertTrue(prelude.contains("Text(\"kept\")"))
+        XCTAssertFalse(prelude.contains("component ServiceBubble("))
     }
 
     func testSkinRolePrimitiveChoicesAreDistinctAndUnknownValuesUseDefaults() throws {

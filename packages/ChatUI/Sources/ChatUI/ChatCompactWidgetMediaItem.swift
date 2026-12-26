@@ -11,6 +11,7 @@ import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramLinks
 import TelegramTheme
 import TelegramUtils
 import PlatformServices
@@ -161,7 +162,7 @@ final class ChatCompactWidgetMediaItem: ChatCompactMediaItem, HTMLTwidgetRow {
         case let .openLink(url):
             ChatHistoryLink.execute(inapp: ChatHistoryLink.external(link: url.absoluteString, true))
         case let .openTelegramLink(url):
-            if url.host == "t.me", url.path.hasPrefix("/@id"), let rawId = Int64(url.path.dropFirst("/@id".count)), rawId > 0 {
+            if let rawId = telegramPeerIdLink(url) {
                 let peerId = PeerId(rawId)
                 confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle,
                                         information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks,

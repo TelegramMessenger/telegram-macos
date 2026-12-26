@@ -7,7 +7,7 @@ import XCTest
 private final class ScriptedPanels: PlatformFilePanels {
     final class Panel: PlatformPanel { func cancel() {} }
     var answer: URL?
-    var silent = false, fails = false
+    var silent = false, fails = false, types: [String: String] = [:]
     private(set) var opened: PlatformOpenPanelRequest?, suggestedName: String?
 
     func open(_ request: PlatformOpenPanelRequest, host _: PlatformPanelHost, willPresent _: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
@@ -16,6 +16,8 @@ private final class ScriptedPanels: PlatformFilePanels {
         completion(answer.map { .chosen([$0, $0.deletingPathExtension().appendingPathExtension("exe")]) } ?? (fails ? .failed : .cancelled))
         return Panel()
     }
+
+    func mimeType(forExtension ext: String) -> String? { types[ext] }
 
     func save(_ request: PlatformSavePanelRequest, host _: PlatformPanelHost, willPresent _: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
         suggestedName = request.nameFieldStringValue
@@ -73,6 +75,20 @@ final class FilePanelsTests: XCTestCase {
         var cancelled = 0
         XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(for: window, appearance: .light, cancelled: { cancelled += 1 }, completion: $0) }, [nil])
         XCTAssertEqual(cancelled, 1)
+    }
+
+    func testAJFIFPictureIsOfferedWhereItGoesOutAsAPhoto() {
+        let window = Window(), known = ["png", "jpg", "jpeg", "tiff", "heic"], films = ["mp4", "mov", "avi", "gif", "m4v"]
+        panels.answer = folder.appendingPathComponent("photo.JFIF")
+        for (types, chosen) in [([:], []), (["jfif": "image/jpeg"], [folder.appendingPathComponent("photo.JFIF").path])] {
+            panels.types = types
+            XCTAssertEqual(FeatureFilePanelsHooks.photoExts, known + types.keys)
+            XCTAssertEqual(FeatureFilePanelsHooks.mediaExts, known + types.keys + films)
+            for exts in [FeatureFilePanelsHooks.photoExts, FeatureFilePanelsHooks.mediaExts] {
+                XCTAssertEqual(result { FeatureFilePanelsHooks.filePanel(with: exts, for: window, appearance: .light, completion: $0) }, [chosen])
+                XCTAssertEqual(panels.opened?.allowedFileExtensions, exts)
+            }
+        }
     }
 
     func testSavingReplacesTheChosenFileAndAFailedCopyKeepsIt() throws {

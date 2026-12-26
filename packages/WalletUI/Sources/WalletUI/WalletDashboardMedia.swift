@@ -6,6 +6,7 @@ import TelegramContext
 import SceneEffects
 import TelegramTheme
 import FeatureNavigation
+import HiddenChats
 import InputDataUI
 import WalletContext
 import AppAnalytics
@@ -92,7 +93,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
             }
             actionsDisposable.add(ActionDisposable { NotificationCenter.default.removeObserver(observer) })
         }
-        actionsDisposable.add((FeatureHiddenChatsHooks.context(for: context.account).visibility |> deliverOnMainQueue).start(next: { [weak self] visibility in
+        actionsDisposable.add((HiddenChatsContext.context(for: context.account).visibility |> deliverOnMainQueue).start(next: { [weak self] visibility in
             self?.update { $0.hiddenChats = visibility }
         }))
 

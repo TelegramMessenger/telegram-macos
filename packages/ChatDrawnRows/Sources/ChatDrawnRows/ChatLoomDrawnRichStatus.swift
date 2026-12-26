@@ -586,8 +586,7 @@ public enum ChatLoomDrawnRichMediaStatus {
                          id: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         guard let item = chrome.rowItem, let context = chrome.rowContext else { return false }
         let snapshot = ChatLoomDrawnRichStatus.snapshot("music:\(ChatLoomDrawnWebpage.messageToken(message)):\(slot)", item: item) {
-            guard let fetchManager = accountFetchManager(for: context) else { return .single(ChatLoomDrawnRichSnapshot(.Local)) }
-            return ChatDrawnRowsHooks.shared.musicFetchStatus(fetchManager, message, file) |> map { ChatLoomDrawnRichSnapshot($0) }
+            chatMusicFetchStatus(context: context, message: message, file: file) |> map { ChatLoomDrawnRichSnapshot($0) }
         }
         let playback = ChatLoomDrawnRichPlayback.shared
         let state = playback.state(message, file: file, slot: slot, item: item, context: context, progress: false)

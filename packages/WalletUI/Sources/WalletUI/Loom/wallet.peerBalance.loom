@@ -199,14 +199,14 @@ ZStack {
         Media("wallet.card", state: ["size": [cardWidth, ceil(cardWidth * 220 / 370)], "enabled": cardEnabled && !faded, "stake": cardStake(data, locale)]).frame(width: cardWidth, height: ceil(cardWidth * 220 / 370))
             .opacity(cardShown ? 1 : 0)
             .keyframes(opacity: cardTrack.opacity, matrix: cardTrack.matrix, maskRect: cardTrack.mask, times: cardTrack.times, duration: cardTrack.duration, curve: "linear", since: cardTrack.since)
-            .id("card").onTap { emit("receive") }
+            .id("card").onTap { emit("receive") }.accessibility(l10n("Wallet.ImportController.Title"), role: "button")
 
         VStack(spacing: 0) {
-            TextButton(title: actionTitle, size: 13, weight: "medium", color: "#ffffff", background: "accent", radius: 20, width: slotFlight() ? 0 : cardWidth, height: slotFlight() ? 44 : 40, padH: slotFlight() ? 24 : 0, scale: slotFlight() ? 1 : 1.03)
+            TextButton(title: actionTitle, size: 13, weight: "medium", color: "accentText", background: "accent", radius: 20, width: slotFlight() ? 0 : cardWidth, height: slotFlight() ? 44 : 40, padH: slotFlight() ? 24 : 0, scale: slotFlight() ? 1 : 1.03)
                 .onTap { emit("action") }
         }.padding(top: slotFlight() ? 26 : 12)
             .opacity(buttonShown ? 1 : 0)
             .keyframes(y: buttonTrack.y, scale: buttonTrack.scale ?? [], opacity: buttonTrack.opacity, times: buttonTrack.times, duration: buttonTrack.duration, curve: "linear", since: buttonTrack.since)
             .aboveNatives().hitThrough(!buttonShown).id("action")
-    }.fillWidth().fillHeight().justify(.center).onTap { emit("close") }
+    }.fillWidth().fillHeight().justify(.center).onTap { emit("close") }.accessibility(role: "groupWithChildren")
 }.fillWidth().fillHeight().opacity(faded ? 0 : 1).animation(duration: faded ? 0.15 : 0, curve: "easeOut")

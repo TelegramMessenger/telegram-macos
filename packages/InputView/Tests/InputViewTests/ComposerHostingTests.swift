@@ -35,7 +35,7 @@ final class ComposerHostingTests: XCTestCase {
 
             XCTAssertIdentical(ChatInputTextView.owner(of: editor), input)
             XCTAssertIdentical(ChatInputTextView.owner(of: view), input)
-            let document = try XCTUnwrap(input.scrollView.documentView)
+            let document = input.containerView
             XCTAssertTrue(view.isDescendant(of: document))
             XCTAssertNotNil((view as? LoomView)?.documentTextInput)
             XCTAssertTrue(window.focus(input.editorResponder))
@@ -48,7 +48,6 @@ final class ComposerHostingTests: XCTestCase {
             XCTAssertTrue(window.focus(nil))
             XCTAssertFalse(window.takesTyping)
             input.scrollView.removeFromSuperview()
-            input.scrollView.documentView = nil
             view.removeFromSuperview()
             XCTAssertNil(view.window)
             retainedEditor = editor

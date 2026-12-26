@@ -9,6 +9,7 @@ requires account
 
 import theme
 import ui
+import people from "telegram:people"
 
 state preview = nil
 state surfaces = [] from theme.components([.card, .background])
@@ -18,16 +19,7 @@ state result = nil
 
 func nonemptyTitle(title) = title == nil || title == "" ? " " : title
 
-func userTitle(user) {
-    let first = user.firstName
-    let last = user.lastName
-    let name = (first ?? "") + (first != nil && last != nil ? " " : "") + (last ?? "")
-    return user.anonymous ? l10n("ChatList.AuthorHidden")
-        : first == nil && last == nil ? l10n("Peer.DeletedUser")
-        : name == "" ? nonemptyTitle(user.phone) : name
-}
-
-func botTitle(bot) = bot.user == nil ? nonemptyTitle(bot.title) : userTitle(bot.user)
+func botTitle(bot) = bot.user == nil ? nonemptyTitle(bot.title) : people.longName(bot.user)
 
 on primary() {
     if preview != nil && !sharing && result == nil {

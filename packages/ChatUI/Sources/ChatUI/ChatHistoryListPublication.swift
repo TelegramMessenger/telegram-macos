@@ -172,7 +172,7 @@ extension ChatLoomHistoryList {
             let rowContextChanged = liveKeys.map { $0.contains(key) } ?? contextChanged
             let dirtyPresentation = modelChanged || eligibilityChanged || cached.flatMap(LoomTableRow.height) != height
                 || (rowContextChanged && (owner.showsHostedBackdrops && item is ChatHistoryMessageRow || item is ChatCompactMediaHostedRow))
-                || ((rowContextChanged || selectionChanged) && (eligible || item is ChatLoomHistoryServiceItem || item is ChatHistoryContentFallbackItem || item is ChatSurfaceRow) && (item is ChatCompactTextItem || item is ChatCompactAttachmentItem || item is ChatCompactMediaHostedRow || item is ChatCompactServiceCardItem || item is ChatHistoryContentFallbackItem || ChatLoomDrawnService.handles(item) || ChatLoomVisualBubble.isCandidate(item) || ChatLoomDrawnSticker.candidate(item) || item is ChatCompactCardItem || ChatLoomDrawnCard.handles(item)))
+                || ((rowContextChanged || selectionChanged) && (eligible || item is ChatLoomHistoryServiceItem || item is ChatHistoryContentFallbackItem || item is ChatSurfaceRow) && (item is ChatCompactTextItem || item is ChatCompactAttachmentItem || item is ChatCompactMediaHostedRow || item is ChatCompactServiceCardItem || item is ChatHistoryContentFallbackItem || ChatLoomDrawnService.handles(item) || item is ChatCompactStickerLocationRow || item is ChatCompactCardItem || ChatLoomDrawnCard.handles(item)))
                 || (rowContextChanged && Self.isUnsupportedWarning(item) && owner.token(for: key) != nil)
                 || (stale.contains(key) && item.oldWidth == width.points) || retry.contains(key) || forced.contains(key)
             let signal = hasNewSignals

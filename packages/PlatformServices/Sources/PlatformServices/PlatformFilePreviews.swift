@@ -20,9 +20,11 @@ public protocol PlatformFilePreviews: AnyObject {
 }
 
 package final class DesktopFilePreviews {
+    package enum Location { case previewer(String), folder }
+
     private let workspace: PlatformWorkspace
     private let deliver: (@escaping () -> Void) -> Void
-    private let location: (URL) -> String?
+    private let location: (URL) -> Location?
     private let present: (String, String, @escaping (Bool) -> Void) -> Void
     private let dismiss: () -> Bool
     private var observation: PlatformObservation?
@@ -32,7 +34,7 @@ package final class DesktopFilePreviews {
 
     package init(workspace: PlatformWorkspace, deliver: @escaping (@escaping () -> Void) -> Void,
                  observe: (@escaping (Bool) -> Void) -> PlatformObservation, dismiss: @escaping () -> Bool,
-                 location: @escaping (URL) -> String?, present: @escaping (String, String, @escaping (Bool) -> Void) -> Void) {
+                 location: @escaping (URL) -> Location?, present: @escaping (String, String, @escaping (Bool) -> Void) -> Void) {
         (self.workspace, self.deliver, self.location, self.present, self.dismiss) = (workspace, deliver, location, present, dismiss)
         observation = observe { [weak self] visible in
             deliver { self?.visibilityChanged(visible) }
@@ -53,9 +55,10 @@ package final class DesktopFilePreviews {
     }
 
     private func open(_ preview: PlatformFilePreview) {
-        guard let path = location(preview.file) else {
+        let place = location(preview.file)
+        guard case let .previewer(path) = place else {
             finish(hideWindow: true)
-            return preview.closed()
+            return place == nil ? preview.closed() : workspace.activateFileViewerSelecting([preview.file])
         }
         finish()
         shown = preview

@@ -1,3 +1,4 @@
+import FoundationUtils
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -52,8 +53,8 @@ public struct LaunchAppConfiguration {
             walletAvailability?.set(configuration.isWalletAvailable)
             guard revision == current else { return }
             let settings = ContentSettings(
-                ignoreContentRestrictionReasons: Set(configuration.stringValues("ignore_restriction_reasons")),
-                addContentRestrictionReasons: configuration.stringValues("restriction_add_platforms")
+                ignoreContentRestrictionReasons: Set(configuration.stringValues("ignore_restriction_reasons") ?? []),
+                addContentRestrictionReasons: configuration.stringValues("restriction_add_platforms") ?? []
             )
             if settings != previous {
                 previous = settings
@@ -85,19 +86,23 @@ public extension AppConfiguration {
         return values[key]
     }
 
-    fileprivate func stringValues(_ key: String) -> [String] {
-        guard case let .array(values)? = configurationValue(key) else { return [] }
+    fileprivate func stringValues(_ key: String) -> [String]? {
+        guard case let .array(values)? = configurationValue(key) else { return nil }
         var result: [String] = []
         result.reserveCapacity(values.count)
         for value in values {
-            guard case let .string(string) = value else { return [] }
+            guard case let .string(string) = value else { return nil }
             result.append(string)
         }
         return result
     }
 
+    var diceEmojis: [String]? {
+        stringValues("emojies_send_dice")?.map(\.withoutColorizer)
+    }
+
     var affiliateStartPrefixes: [String] {
-        let prefixes = stringValues("starref_start_param_prefixes")
+        let prefixes = stringValues("starref_start_param_prefixes") ?? []
         return prefixes.isEmpty ? ["_tgr_"] : prefixes
     }
 

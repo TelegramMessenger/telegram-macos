@@ -1,7 +1,8 @@
 import text
 import "./wallet.gram-format.loom"
 import "./wallet.fiat-format.loom"
-import "./wallet.rarity.loom"
+import "./wallet.address.loom"
+import giftrarity from "telegram:giftrarity"
 
 func reviewTon(r, value) = gramAmount(value, r.decimal, r.grouping, 9)
 func reviewPercent(r) = " (" + (r.locale == nil ? formatPercent(min(10000, max(0, r.feeBps)) / 10000, 2) : formatPercent(min(10000, max(0, r.feeBps)) / 10000, 2, r.locale)) + ")"
@@ -40,7 +41,7 @@ func onchainRows(r) = r.action == "cancel" ? onchainCancelRows(r)
         + (r.gasless == nil ? [] : [reviewGramRow(r, l10n("WalletUI.Integration.GaslessAlternative"), r.gasless, "")]) + [onchainAddressRow(r)]
 
 func attributeLabel(type) = l10n(type == "model" ? "Gift.Unique.Model" : type == "pattern" ? "Gift.Unique.Symbol" : "Gift.Unique.Backdrop")
-func attributeRows(r, type) = map(filter(r.attributes ?? [], a => a.type == type), a => reviewRow(attributeLabel(type), a.name, "", false, false, rarityText(a.rarity), rarityColor(a.rarity)))
+func attributeRows(r, type) = map(filter(r.attributes ?? [], a => a.type == type), a => reviewRow(attributeLabel(type), a.name, "", false, false, giftrarity.giftRarityText(a.rarity), giftrarity.giftRarityColor(a.rarity) ?? "accent"))
 
 func offerFiat(r) = (r.usdRate ?? 0) <= 0 || r.amount * r.usdRate * 0 != 0 ? "" : " (" + walletTonFiat(r.amount, r.usdRate, "$", r.decimal, r.grouping, 0) + ")"
 
@@ -66,20 +67,7 @@ func offerRows(r) = r.decision == "accept" ? [
 
 func reviewRows(r) = r == nil ? [] : r.flow == "offer" ? offerRows(r) : onchainRows(r)
 
-func addressGroups(address) = map(range(ceil(count(address) / 4)), index => substring(address, index * 4, index * 4 + 4))
-func addressSeparator(index) = index == 0 ? "" : index % 3 == 0 ? "\n" : " "
-func addressGridText(address) {
-    let groups = addressGroups(address)
-    return join(map(range(count(groups)), index => addressSeparator(index) + groups[index]), "")
-}
-func addressSpans(address) {
-    let groups = addressGroups(address)
-    return reduce(range(count(groups)), [], (spans, index) => spans
-        + (index == 0 ? [] : [["text": addressSeparator(index), "size": 13, "color": "text", "mono": true, "weight": "medium"]])
-        + [["text": groups[index], "size": 13, "color": (floor(index / 3) + index % 3) % 2 == 0 ? "text" : "secondary", "mono": true, "weight": "medium"]])
-}
-
-func reviewValueSize(row, maxWidth) = row.isAddress ? text.measure(addressGridText(row.value), ["size": 13, "monospaced": true, "weight": "medium"], maxWidth)
+func reviewValueSize(row, maxWidth) = row.isAddress ? text.measure(walletAddressLines(row.value, 3), ["size": 13, "monospaced": true, "weight": "medium"], maxWidth)
     : text.measure(row.value + row.detail, 13, maxWidth)
 
 func reviewTableMetrics(rows, width) {
@@ -107,6 +95,6 @@ func reviewTableRow(row, metrics, index) = [
         ...metrics,
         "id": str(index),
         "icon": row.gram ? "theme:Wallet_TransactionGram" : "",
-        "spans": row.isAddress ? addressSpans(row.value)
+        "spans": row.isAddress ? walletAddressSpans(row.value, 3, "text", "secondary", ["size": 13, "mono": true, "weight": "medium"])
             : [["text": row.value, "color": "text"]] + (row.detail == "" ? [] : [["text": row.detail, "color": "secondary"]])
     ]

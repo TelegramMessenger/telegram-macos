@@ -205,11 +205,7 @@ public final class ChatLoomDrawnAudioLive: APDelegate {
         let signal: Signal<MediaResourceStatus, NoError>
         switch kind {
         case .music:
-            if let fetchManager = accountFetchManager(for: context) {
-                signal = ChatDrawnRowsHooks.shared.musicFetchStatus(fetchManager, message, file)
-            } else {
-                signal = .single(.Local)
-            }
+            signal = chatMusicFetchStatus(context: context, message: message, file: file)
         case .round:
             signal = chatMessageFileStatus(context: context, message: message, file: file)
         case .voice, .file:

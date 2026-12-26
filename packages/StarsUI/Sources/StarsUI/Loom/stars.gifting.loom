@@ -20,6 +20,8 @@ import navigate
 import ui
 import markdown from "telegram:markdown"
 import "telegram:giftcard"
+import "./stars.shared.loom"
+import amounts from "telegram:amounts"
 
 state width = 400
 state selfGift = false
@@ -63,7 +65,6 @@ func catalogGifts(tab) {
 func tabs() = ["all"] + (count(catalog.collectibles) > 0 && !catalog.noUnique ? ["mine"] : []) + (any(catalog.gifts ?? [], g => g.resale) ? ["resale"] : [])
 func gift(id) = find(catalog.gifts, g => g.key == id && allowed(g))
 func collectible(id) = find(catalog.collectibles, g => g.key == id)
-func stars(n) = l10n("Star.List.Item.Count_other", n)
 func tabTitle(id) = id == "mine" ? l10n("Gifting.MyGifts") : id == "resale" ? l10n("Gifting.StarGift.Label.Collectibles") : l10n("Gifting.StarGift.All")
 
 on appear() {
@@ -103,8 +104,8 @@ on gift(id) {
                 pendingTransfer = id
                 let giftName = literalName(owned.title) + " #" + str(owned.number)
                 let recipient = literalName(catalog.peerName)
-                let info = owned.cost > 0 ? l10n("Gift.Transfer.Confirmation.Text", giftName, recipient, stars(owned.cost)) : l10n("Gift.Transfer.Confirmation.TextFree", giftName, recipient)
-                let button = owned.cost > 0 ? l10n("Gift.Transfer.Confirmation.Transfer") + " " + stars(owned.cost) : l10n("Gift.Transfer.Confirmation.TransferFree")
+                let info = owned.cost > 0 ? l10n("Gift.Transfer.Confirmation.Text", giftName, recipient, amounts.starsLabel(owned.cost)) : l10n("Gift.Transfer.Confirmation.TextFree", giftName, recipient)
+                let button = owned.cost > 0 ? l10n("Gift.Transfer.Confirmation.Transfer") + " " + amounts.starsLabel(owned.cost) : l10n("Gift.Transfer.Confirmation.TransferFree")
                 let transfer = ["gift": owned.unique, "peerId": catalog.peerId, "stars": owned.cost]
                 ui.modal("stars.gifting.confirm", ["transfer": transfer, "info": info, "confirmTitle": button], "transferConfirmed", ["style": "alert", "stickers": [owned.unique.sticker]])
             }

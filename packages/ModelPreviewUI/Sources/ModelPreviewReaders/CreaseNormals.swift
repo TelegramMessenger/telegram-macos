@@ -13,7 +13,7 @@ enum CreaseNormals {
         for face in faces.indices {
             let a = Int(corners[face * 3].position), b = Int(corners[face * 3 + 1].position), c = Int(corners[face * 3 + 2].position)
             guard a < vertexCount, b < vertexCount, c < vertexCount else { continue }
-            let normal = PolygonTriangulation.cross(source.point(b) - source.point(a), source.point(c) - source.point(a))
+            let normal = ModelMath.cross(source.point(b) - source.point(a), source.point(c) - source.point(a))
             let length = simd_length(normal)
             faces[face] = length > 0 && length.isFinite ? normal / length : .zero
             counts[a] += 1
@@ -44,7 +44,7 @@ enum CreaseNormals {
             let start = Int(starts[vertex]), end = min(Int(starts[vertex + 1]), start + maxFacesPerVertex)
             for place in start ..< end {
                 let other = faces[Int(adjacent[place])]
-                if PolygonTriangulation.dot(other, face) >= threshold { sum += other }
+                if ModelMath.dot(other, face) >= threshold { sum += other }
             }
             let normal = ModelMath.direction(sum)
             let bits = normal + 0
@@ -52,9 +52,7 @@ enum CreaseNormals {
             let next = found.count, existing = table.index(hash, next: next) { found[$0] == normal }
             if existing == next {
                 found.append(normal)
-                source.normals.append(normal.x)
-                source.normals.append(normal.y)
-                source.normals.append(normal.z)
+                source.normals.append(normal)
             }
             corners[index].normal = UInt32(existing)
         }

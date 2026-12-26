@@ -111,9 +111,9 @@ public final class AIFloatingAssistant {
     private static let screenKey = "ai_floating_assistant_screen"
 
     public static var isShown: Bool {
-        get { UserDefaults.standard.object(forKey: shownKey) as? Bool ?? true }
+        get { UserDefaults.settings.object(forKey: shownKey) as? Bool ?? true }
         set {
-            UserDefaults.standard.set(newValue, forKey: shownKey)
+            UserDefaults.settings.set(newValue, forKey: shownKey)
             instances.allObjects.forEach { $0.updateVisibility() }
             NotificationCenter.default.post(name: visibilityChanged, object: nil)
         }
@@ -531,7 +531,7 @@ public final class AIFloatingAssistant {
     }
 
     private func restoredScreen() -> PlatformScreen? {
-        let stored = UserDefaults.standard.object(forKey: AIFloatingAssistant.screenKey) as? NSNumber
+        let stored = UserDefaults.settings.object(forKey: AIFloatingAssistant.screenKey) as? NSNumber
         return AIFloatingPlacement.screen(in: Platform.current.screens, saved: stored?.uint32Value, near: window?.frame)
     }
 
@@ -560,7 +560,7 @@ public final class AIFloatingAssistant {
             guard let host, let content = bubble.content else { return }
             host.attachSlot(content, below: nil)
             bubble.attached()
-            let stored = UserDefaults.standard.array(forKey: AIFloatingAssistant.positionKey) as? [Double]
+            let stored = UserDefaults.settings.array(forKey: AIFloatingAssistant.positionKey) as? [Double]
             physics = AIFloatingPhysics(position: AIFloatingPlacement.restored(stored, in: fullSpace, size: AIFloatingBubbleView.size, flipped: bubble.content?.superview?.isFlipped == true))
             apply()
             overlay.orderFrontRegardless()
@@ -711,7 +711,7 @@ public final class AIFloatingAssistant {
         pressPoint = press.flatMap { fromScreen($0) }
         dragPoint = drag.flatMap { fromScreen($0) }
         if let id = screen.displayID {
-            UserDefaults.standard.set(NSNumber(value: id), forKey: AIFloatingAssistant.screenKey)
+            UserDefaults.settings.set(NSNumber(value: id), forKey: AIFloatingAssistant.screenKey)
         }
         apply()
     }
@@ -974,9 +974,9 @@ public final class AIFloatingAssistant {
 
     private func savePosition() {
         guard host != nil else { return }
-        UserDefaults.standard.set(AIFloatingPlacement.saved(physics.target ?? physics.position, in: fullSpace, flipped: bubble.content?.superview?.isFlipped == true), forKey: AIFloatingAssistant.positionKey)
+        UserDefaults.settings.set(AIFloatingPlacement.saved(physics.target ?? physics.position, in: fullSpace, flipped: bubble.content?.superview?.isFlipped == true), forKey: AIFloatingAssistant.positionKey)
         if let overlay, let id = Platform.current.screens.screen(for: overlay.frame)?.displayID {
-            UserDefaults.standard.set(NSNumber(value: id), forKey: AIFloatingAssistant.screenKey)
+            UserDefaults.settings.set(NSNumber(value: id), forKey: AIFloatingAssistant.screenKey)
         }
     }
 

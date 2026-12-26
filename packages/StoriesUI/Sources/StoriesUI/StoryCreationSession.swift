@@ -799,7 +799,7 @@ private final class StoryCreationSession {
     private var secondaryCapture: StoryCreationCamera?
     private var dualReady = false
     private var dualSwapped = false
-    private var dualCorner = StoryDualCameraCorner(rawValue: UserDefaults.standard.integer(forKey: "StoryDualCameraCorner")) ?? .topRight
+    private var dualCorner = StoryDualCameraCorner(rawValue: UserDefaults.settings.integer(forKey: "StoryDualCameraCorner")) ?? .topRight
     private var dualTake: StoryDualCameraTake?
     private var dualDeadline: DispatchWorkItem?
 
@@ -2586,7 +2586,7 @@ private final class StoryCreationSession {
         }
         let caption = clips.first?.adjustments.captionState.textInputState()
         let state: [String: Value] = ["initialSender": .string(initialSender), "period": .int(storyPeriod), "caption": .string(caption?.inputText ?? ""), "entities": ChatTextRecords.records(caption?.attributes ?? [])]
-        let post = StoryPostMedia(context: context, presentation: TelegramThemeHooks.shared.darkAppearance(), reason: .create(submission))
+        let post = StoryPostMedia(context: context, presentation: darkAppearance, reason: .create(submission))
         if LoomScreens.present("stories.privacy", context: context, state: state, native: ["post": post], window: window, onResult: { [weak self] result in
             guard result == .bool(true) else { return }
             self?.removeOpenedDraft()
@@ -3006,7 +3006,7 @@ private final class StoryCreationSession {
     func setDualCorner(_ corner: StoryDualCameraCorner) {
         dualCorner = corner
         dualTake?.corner = corner
-        UserDefaults.standard.set(corner.rawValue, forKey: "StoryDualCameraCorner")
+        UserDefaults.settings.set(corner.rawValue, forKey: "StoryDualCameraCorner")
     }
 
     private func updateDualPreview() {

@@ -158,7 +158,7 @@ component ForumBadges(chat, active, unread) {
         if chat.gram { marks.GramBadge(active: active, muted: rowFields.badgeMuted(chat)) }
         else if chat.mention { Icon(name: active ? "icon.chatListMentionActive" : "icon.chatListMention").offset(x: chat.badge != "" && !chat.reaction ? -5 : 0) }
         if chat.badge != "" {
-            UnreadCount(variant: .row, text: chat.badge, state: active ? "selected" : (rowFields.badgeMuted(chat) ? "muted" : "unread"), smooth: smoothText)
+            UnreadCount(variant: .row, text: chat.badge, state: rowFields.badgeState(chat, active), smooth: smoothText)
         }
         if chat.pinned && !unread { Icon(name: active ? "icon.chatListPinnedActive" : "icon.chatListPinned") }
     }

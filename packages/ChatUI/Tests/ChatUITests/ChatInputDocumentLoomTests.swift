@@ -328,9 +328,9 @@ final class ChatInputDocumentLoomTests: XCTestCase {
             let sibling = NSView(frame: NSRect(x: 0, y: 0, width: 15, height: 15)); host.fieldView.addSubview(sibling)
             XCTAssertTrue(host.fieldView.hitTest(host.fieldView.convert(CGPoint(x: 5, y: 5), to: host.view)) === sibling && host.fieldView.hitTest(host.fieldView.convert(CGPoint(x: 2, y: 20), to: host.view)) == nil)
             host.view.userInterfaceLayoutDirection = .rightToLeft
-            let resized = NSRect(x: field.minX, y: field.minY, width: field.width + 20, height: field.height), mirrored = NSRect(x: resized.width - scroll.maxX, y: scroll.minY, width: scroll.width, height: scroll.height)
-            host.place(["field": .slot(resized, ["radius": 20])], motion: .null); host.updateTextEditor(frame: mirrored, textHeight: 18, motion: .null)
-            XCTAssertTrue(host.fieldView.frame.minX == root.bounds.width - resized.maxX && sibling.superview === host.fieldView && sibling.frame == NSRect(x: 0, y: 0, width: 15, height: 15) && editor.scrollView.frame == mirrored)
+            let resized = NSRect(x: field.minX, y: field.minY, width: field.width + 20, height: field.height)
+            host.place(["field": .slot(resized, ["radius": 20])], motion: .null); host.updateTextEditor(frame: scroll, textHeight: 18, motion: .null)
+            XCTAssertTrue(host.fieldView.frame.minX == resized.minX && sibling.superview === host.fieldView && sibling.frame == NSRect(x: 0, y: 0, width: 15, height: 15) && editor.scrollView.frame == scroll)
         }
         do {
             let (window, parent) = makeWindow(NSSize(width: 480, height: 300)); defer { window.close() }

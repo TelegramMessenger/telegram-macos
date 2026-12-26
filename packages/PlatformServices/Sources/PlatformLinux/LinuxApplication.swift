@@ -20,7 +20,11 @@ public final class LinuxApplication: DesktopApplication, PlatformApplication {
         badgeDidChange()
     }
 
-    public override func runLoop() { host.run(self) }
+    public override func runLoop() {
+        LinuxEndSignals.follow { [weak self] in self?.terminate() }
+        host.run(self)
+    }
+
     public override func didRun() { launcher?.update(nil) }
     public override func badgeDidChange() { launcher?.update(host.badge) }
 

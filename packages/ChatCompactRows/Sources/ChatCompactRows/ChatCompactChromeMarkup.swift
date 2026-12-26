@@ -87,7 +87,7 @@ extension ChatCompactChrome {
                 }
                 let textColor: PlatformColor
                 if let styleColor {
-                    textColor = styleColor.sRGB.lightness > 0.8 ? PlatformColor(0x000000) : PlatformColor(0xffffff)
+                    textColor = styleColor.readableInk
                 } else {
                     textColor = presentation.controllerBackgroundMode.hasWallpaper ? presentation.chatServiceItemTextColor : presentation.colors.text
                 }

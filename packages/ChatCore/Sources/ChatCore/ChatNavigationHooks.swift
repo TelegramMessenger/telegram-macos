@@ -66,12 +66,6 @@ public enum ChatPollSource {
     case addOption(messageId: MessageId, existingOptions: [String])
 }
 
-public enum ChatGroupCallJoinResult {
-    case success(any GroupCallHandle)
-    case fail
-    case samePeer(any GroupCallHandle)
-}
-
 public struct ChatNavigationHooks {
     public var showGiftTransaction: (any AccountContextProtocol, EnginePeer?, StarsContext.State.Transaction, ChatGiftTransactionPurpose, StarGiftReference?) -> Void = { _, _, _, _, _ in }
     public var showCollectibleGift: (any AccountContextProtocol, StarGift.UniqueGift, StarsContext.State.Transaction?, ChatGiftTransactionPurpose?, Bool, (() -> ModalMorphRegion?)?) -> Void = { _, _, _, _, _, _ in }
@@ -142,9 +136,8 @@ public struct ChatNavigationHooks {
 
     public var reportSponsoredAd: (any AccountContextProtocol, Data, @escaping () -> Void) -> Void = { _, _, _ in }
     public var startPhoneCall: (any AccountContextProtocol, PeerId, Bool) -> Disposable = { _, _, _ in EmptyDisposable }
-    public var requestConferenceCall: (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Signal<ChatGroupCallJoinResult, NoError> = { _, _, _ in .single(.fail) }
+    public var requestConferenceCall: (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Signal<Void, NoError> = { _, _, _ in .complete() }
     public var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void) -> Void = { _, _, _ in }
-    public var applyGroupCallResult: (any SharedAccountContextProtocol, any GroupCallHandle) -> Void = { _, _ in }
     public var showNewTodo: (ChatInteraction, ChatTodoSource, (() -> ModalMorphRegion?)?) -> Void = { _, _, _ in }
     public var showNewPoll: (ChatInteraction, ChatPollSource, (() -> ModalMorphRegion?)?) -> Void = { _, _, _ in }
 

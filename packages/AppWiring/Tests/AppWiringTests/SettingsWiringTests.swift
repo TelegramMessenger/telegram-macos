@@ -21,7 +21,8 @@ final class SettingsWiringTests: WiringTestCase {
         XCTAssertNotNil(SettingsHooks.shared.makeDrawnChatPreview(context, false))
         XCTAssertNotNil(SettingsHooks.shared.makeThemeChatPreview(context, true))
         XCTAssertTrue(AppActions.isRegistered(.settingsDownloadAndApplyCloudTheme))
-        XCTAssertNotNil(context.hooks.solarTimes(52.5, 13.4).asRecord?["sunset"])
+        guard case let .record(times) = context.hooks.solarTimes(52.5, 13.4) else { return XCTFail("There is no record") }
+        XCTAssertNotNil(times["sunset"])
     }
 
     func testAnAvatarFindsItsPersonWithoutThePageHandingItOver() throws {

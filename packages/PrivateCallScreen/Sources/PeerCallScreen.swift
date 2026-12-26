@@ -27,7 +27,7 @@ public final class PeerCallScreen {
     private var resizeObservation: PlatformObservation?
 
     private let isConference: Bool
-    private lazy var occlusionWatch = PlatformWindowWatch([.occlusion]) { [weak self] _ in self?.updateWindowVisibility() }
+    private var isExposed = false
 
     private var transitionSource: WindowSource?
     private var presentTransition: CallWindowTransition?
@@ -155,17 +155,20 @@ public final class PeerCallScreen {
             }
         }
         for kind in [PlatformEventKind.mouseMoved, .mouseExited, .mouseEntered] {
-            screen.set(kind, with: self, priority: .low) { [weak self] in self?.mouse(at: $0.locationInWindow) ?? .rejected }
+            screen.set(kind, with: self, priority: .low) { [weak self] in self?.mouse($0) ?? .rejected }
         }
-        occlusionWatch.watch(screen)
         resizeObservation = screen.observeResize { [weak self] in self?.layoutContent() }
         self.presenter.mountIfNeeded(arguments: arguments)
-        self.updateWindowVisibility()
+        actionsDisposable.add((screen.unoccluded |> deliverOnMainQueue).start(next: { [weak self] in
+            self?.isExposed = $0
+            self?.updateWindowVisibility()
+        }))
     }
 
-    private func mouse(at location: CGPoint) -> KeyHandlerResult {
-        let point = screen.convertToScreen(CGRect(origin: location, size: .zero)).origin
-        let inside = Platform.current.application.windowHit(at: point)?.window === screen
+    private func mouse(_ event: PlatformInputEvent) -> KeyHandlerResult {
+        let application = Platform.current.application
+        let point = screen.convertToScreen(CGRect(origin: event.locationInWindow, size: .zero)).origin
+        let inside = application.windowState(screen).isOrderedIn ? application.windowHit(at: point)?.window === screen : event.kind != .mouseExited
         if inside != stateValue.with({ $0.mouseInside }) {
             updateState { current in
                 var next = current
@@ -177,7 +180,7 @@ public final class PeerCallScreen {
     }
 
     private func updateWindowVisibility() {
-        self.presenter.setWindowVisible(self.isHostedInTransition || occlusionWatch.state.isVisible)
+        self.presenter.setWindowVisible(self.isHostedInTransition || isExposed)
     }
 
     private func applyState(_ state: PeerCallState, arguments: Arguments, animated: Bool) {

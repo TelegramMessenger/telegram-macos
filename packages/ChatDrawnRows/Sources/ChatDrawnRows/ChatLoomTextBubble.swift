@@ -1206,6 +1206,7 @@ public final class ChatLoomDrawnRows: LoomRowDataSource {
     var serviceAssets: ChatLoomDrawnServiceAssets?
     public lazy var cardState = ChatLoomDrawnCardState()
     public var actionsStateStorage: AnyObject?
+    public internal(set) var serviceRegions: [Int: [(region: ChatLoomDrawnService.Region, frame: CGRect)]] = [:]
     public let stickerPlayers = NSMapTable<NSNumber, AnyObject>.strongToWeakObjects()
 
     public func stickerPlayer(for key: Int) -> (any ChatDrawnStickerPlayer)? {

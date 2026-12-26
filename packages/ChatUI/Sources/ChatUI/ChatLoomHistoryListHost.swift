@@ -104,6 +104,11 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         return scroll.maxScrollOffset - view.restingScrollOffset(of: scroll)
     }
 
+    var surfaceScrollLag: CGFloat {
+        guard let view = list.loomView, let scroll = list.scrollElement else { return 0 }
+        return view.restingScrollOffset(of: scroll) - scroll.scrollOffset.y
+    }
+
     private var isMerging: Bool {
         model.mergingTransition != nil
     }

@@ -468,8 +468,9 @@ def scan_app(root):
     installers = {}
     action_registrations = {}
     screen_enums = {}
-    for top in ("packages-integration", "app", "account"):
-        for full in walk_files(os.path.join(app_dir, top), (".swift",)):
+    wiring = os.path.join(root, "packages/AppWiring/Sources")
+    for top in [os.path.join(app_dir, name) for name in ("packages-integration", "app", "account")] + [wiring]:
+        for full in walk_files(top, (".swift",)):
             text = read(full) or ""
             path = repo_path(root, full)
             counter = LineCounter(text)
@@ -784,7 +785,7 @@ def card_notes(data, module):
     if module.get("loom"):
         notes.append("Screens: edit the .loom, see it live (docs/START_HERE.md §4); per-screen app code goes in a *LoomLibrary.swift.")
     if module.get("hooks"):
-        notes.append("App-only code is reached through the hooks above; their installers live in Telegram-Mac/packages-integration/hooks.")
+        notes.append("App-only code is reached through the hooks above; their installers live in Telegram-Mac/packages-integration/hooks or packages/AppWiring.")
     if name.endswith("XPC") or module["kind"] == "service":
         notes.append("Untrusted bytes are parsed only in the service; the app admits bounded, validated results (docs/START_HERE.md §10).")
     if name == "Loom":

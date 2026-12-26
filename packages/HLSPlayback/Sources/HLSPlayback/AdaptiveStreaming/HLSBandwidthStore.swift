@@ -67,10 +67,14 @@ public final class HLSBandwidthStore {
         self.configuration = configuration
     }
 
+    private func withLock<T>(_ body: () -> T) -> T {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return body()
+    }
+
     private func state(_ networkClass: HLSNetworkClass) -> ClassState {
-        if let state = self.classes[networkClass] {
-            return state
-        }
+        if let state = self.classes[networkClass] { return state }
         let state = ClassState()
         self.classes[networkClass] = state
         return state
@@ -78,28 +82,22 @@ public final class HLSBandwidthStore {
 
     // nil when nothing was sampled on this class.
     public func estimator(for networkClass: HLSNetworkClass) -> HLSBandwidthEstimator? {
-        self.lock.lock()
-        defer {
-            self.lock.unlock()
-        }
-        return self.classes[networkClass]?.estimator
+        self.withLock { self.classes[networkClass]?.estimator }
     }
 
     public func sample(durationMs: Double, bytes: Int64, networkClass: HLSNetworkClass, defaultEstimate: Double, now: Double) -> HLSBandwidthEstimator {
-        self.lock.lock()
-        defer {
-            self.lock.unlock()
+        self.withLock {
+            let state = self.state(networkClass)
+            var estimator = state.estimator ?? HLSBandwidthEstimator(defaultEstimate: defaultEstimate)
+            if state.estimator != nil, let lastSampleTime = state.lastSampleTime, now - lastSampleTime >= self.configuration.idleBeforePrior {
+                let decay = pow(0.5, (now - lastSampleTime) / self.configuration.priorWeightHalfLife)
+                estimator = estimator.withMaximumWeight(self.configuration.maximumPriorWeight, decay: decay)
+            }
+            estimator.sample(durationMs: durationMs, bytes: bytes)
+            state.estimator = estimator
+            state.lastSampleTime = now
+            return estimator
         }
-        let state = self.state(networkClass)
-        var estimator = state.estimator ?? HLSBandwidthEstimator(defaultEstimate: defaultEstimate)
-        if state.estimator != nil, let lastSampleTime = state.lastSampleTime, now - lastSampleTime >= self.configuration.idleBeforePrior {
-            let decay = pow(0.5, (now - lastSampleTime) / self.configuration.priorWeightHalfLife)
-            estimator = estimator.withMaximumWeight(self.configuration.maximumPriorWeight, decay: decay)
-        }
-        estimator.sample(durationMs: durationMs, bytes: bytes)
-        state.estimator = estimator
-        state.lastSampleTime = now
-        return estimator
     }
 
     // A starting estimate from outside the player (the account's other downloads) for a class with no sample of its own:
@@ -107,72 +105,51 @@ public final class HLSBandwidthStore {
     // the class has sampled.
     @discardableResult
     public func seedPrior(bitsPerSecond: Double, networkClass: HLSNetworkClass) -> Bool {
-        self.lock.lock()
-        defer {
-            self.lock.unlock()
+        self.withLock {
+            let state = self.state(networkClass)
+            if state.estimator != nil && state.lastSampleTime != nil { return false }
+            state.estimator = HLSBandwidthEstimator(defaultEstimate: bitsPerSecond)
+            return true
         }
-        let state = self.state(networkClass)
-        if state.estimator != nil && state.lastSampleTime != nil {
-            return false
-        }
-        state.estimator = HLSBandwidthEstimator(defaultEstimate: bitsPerSecond)
-        return true
     }
 
     // An abandon's sample and reset.
     public func replace(_ estimator: HLSBandwidthEstimator, networkClass: HLSNetworkClass, now: Double) {
-        self.lock.lock()
-        defer {
-            self.lock.unlock()
+        self.withLock {
+            let state = self.state(networkClass)
+            state.estimator = estimator
+            state.lastSampleTime = now
         }
-        let state = self.state(networkClass)
-        state.estimator = estimator
-        state.lastSampleTime = now
     }
 
     public func beginLoad(networkClass: HLSNetworkClass, now: Double) -> HLSLinkLoadToken {
-        self.lock.lock()
-        defer {
-            self.lock.unlock()
+        self.withLock {
+            let id = self.nextLoadId
+            self.nextLoadId += 1
+            let state = self.state(networkClass)
+            state.busyStart = min(state.busyStart ?? now, now)
+            state.latestStart = max(state.latestStart ?? now, now)
+            state.activeLoads[id] = now
+            return HLSLinkLoadToken(id: id, networkClass: networkClass)
         }
-        let id = self.nextLoadId
-        self.nextLoadId += 1
-        let state = self.state(networkClass)
-        state.busyStart = min(state.busyStart ?? now, now)
-        state.latestStart = max(state.latestStart ?? now, now)
-        state.activeLoads[id] = now
-        return HLSLinkLoadToken(id: id, networkClass: networkClass)
     }
 
     // The busy time the load is charged; 0 for a token already ended.
     public func endLoad(_ token: HLSLinkLoadToken, now: Double) -> Double {
-        self.lock.lock()
-        defer {
-            self.lock.unlock()
-        }
-        return self.finishLoad(token, now: now)
+        self.withLock { self.finishLoad(token, now: now) }
     }
 
     // Ends the load's share uncharged: its time goes to the loads still running, whose bytes moved during it too.
     public func cancelLoad(_ token: HLSLinkLoadToken, now: Double) {
-        self.lock.lock()
-        defer {
-            self.lock.unlock()
-        }
-        let _ = self.finishLoad(token, now: now, isCancelled: true)
+        self.withLock { _ = self.finishLoad(token, now: now, isCancelled: true) }
     }
 
     private func finishLoad(_ token: HLSLinkLoadToken, now: Double, isCancelled: Bool = false) -> Double {
-        guard let state = self.classes[token.networkClass], state.activeLoads.removeValue(forKey: token.id) != nil else {
-            return 0.0
-        }
+        guard let state = self.classes[token.networkClass], state.activeLoads.removeValue(forKey: token.id) != nil else { return 0.0 }
         let busyStart = state.busyStart ?? now
         let charged = max(0.0, now - max(busyStart, state.lastEnd ?? busyStart))
         if state.activeLoads.isEmpty {
-            state.busyStart = nil
-            state.lastEnd = nil
-            state.latestStart = nil
-            state.latestCancellation = nil
+            (state.busyStart, state.lastEnd, state.latestStart, state.latestCancellation) = (nil, nil, nil, nil)
         } else if isCancelled {
             state.latestCancellation = max(state.latestCancellation ?? now, now)
         } else {

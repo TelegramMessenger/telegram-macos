@@ -2,6 +2,7 @@ import motion
 import "./chatlist.downloads-capsule.loom"
 import "./chatlist.moves.loom"
 import "./chatlist.removal-undo.loom"
+import sizes from "telegram:sizes"
 
 meta background = "clear"
 meta acceptsFocus = false
@@ -32,23 +33,8 @@ state downloading = false
 state scale = 1
 state duration = 0
 
-func capsuleSize(bytes, forceDecimal) {
-    let size = bytes < 0 ? ceil(bytes) : floor(bytes)
-    let unit = size >= 1099511627776 ? 1099511627776 : (size >= 1073741824 ? 1073741824 :
-        (size >= 1048576 ? 1048576 : (size >= 1024 ? 1024 : 1)))
-    let suffix = unit == 1099511627776 ? "TB" : (unit == 1073741824 ? "GB" : (unit == 1048576 ? "MB" : (unit == 1024 ? "KB" : "B")))
-    let remainder = size % unit
-    let whole = (size - remainder) / unit
-    let tenths = floor(remainder * 10 / unit)
-    let afterTenth = (remainder * 10) % unit
-    let increase = 2 * afterTenth > unit || (2 * afterTenth == unit && tenths % 2 == 1)
-    let digit = tenths + (increase ? 1 : 0)
-    let number = str(whole + floor(digit / 10))
-    return (remainder != 0 || (forceDecimal && unit != 1) ? number + "." + str(digit % 10) : number) + " " + suffix
-}
-
-func capsuleStatus(summary) = summary.mode == "active" ? capsuleSize(summary.loaded, true) + " / " + capsuleSize(summary.total, false) :
-    summary.mode == "unseen" ? capsuleSize(reduce(summary.sizes, 0, (total, size) => total + size), false) : ""
+func capsuleStatus(summary) = summary.mode == "active" ? sizes.precise(summary.loaded) + " / " + sizes.text(summary.total) :
+    summary.mode == "unseen" ? sizes.text(reduce(summary.sizes, 0, (total, size) => total + size)) : ""
 
 on update(summary, backingScale, animated) {
     title = l10n("DownloadsManager.Control.Title_other", summary.count)

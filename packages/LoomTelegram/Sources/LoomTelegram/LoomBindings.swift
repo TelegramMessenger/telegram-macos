@@ -122,10 +122,6 @@ extension LoomCall {
     public func reply<T: LoomValueConvertible>(_ value: T) { reply(value.loomValue) }
 }
 
-enum LoomBindingFailure {
-    static var report: (String, [Value]) -> Void = { _, _ in }
-}
-
 private enum ArgumentError: Error { case invalid }
 
 private func invokeBinding<each T, R>(_ body: (repeat each T) -> R, _ arguments: repeat each T) -> R {
@@ -146,7 +142,7 @@ extension LoomLibraries {
         implementAction(name) { args, call in
             var arguments = args[...]
             do { try invokeBinding(body, repeat (each A).decodeArgument(arguments.popFirst()), call) }
-            catch { LoomBindingFailure.report(name, args) }
+            catch {}
         }
     }
 
@@ -154,10 +150,7 @@ extension LoomLibraries {
         implementAsync(name) { args, call in
             var arguments = args[...]
             do { try invokeBinding(body, repeat (each A).decodeArgument(arguments.popFirst()), call) }
-            catch {
-                LoomBindingFailure.report(name, args)
-                call.fail(.string("invalid arguments"))
-            }
+            catch { call.fail(.string("invalid arguments")) }
         }
     }
 
@@ -165,10 +158,7 @@ extension LoomLibraries {
         implementSource(name) { args, call, update in
             var arguments = args[...]
             do { return try invokeBinding(body, repeat (each A).decodeArgument(arguments.popFirst()), LoomEmit(call: call, update: update)) }
-            catch {
-                LoomBindingFailure.report(name, args)
-                return {}
-            }
+            catch { return {} }
         }
     }
 
@@ -176,10 +166,7 @@ extension LoomLibraries {
         implement(name) { args in
             var arguments = args[...]
             do { return try body(repeat (each A).decodeArgument(arguments.popFirst())).loomValue }
-            catch {
-                LoomBindingFailure.report(name, args)
-                return .null
-            }
+            catch { return .null }
         }
     }
 }

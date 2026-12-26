@@ -92,74 +92,42 @@ public enum Wallpaper : ValueEquatable, Codable {
     }
     
     public func isValueEqual(to rhs: Wallpaper) -> Bool {
-        let lhs = self
-        switch lhs {
+        matches(rhs, semantic: false)
+    }
+
+    public func isSemanticallyEqual(to other: Wallpaper) -> Bool {
+        matches(other, semantic: true)
+    }
+
+    private func matches(_ other: Wallpaper, semantic: Bool) -> Bool {
+        switch self {
         case .builtin:
-            if case .builtin = rhs {
-                return true
-            } else {
-                return false
-            }
-        case let .color(value):
-            if case .color(value) = rhs {
-                return true
-            } else {
-                return false
-            }
-        case let .gradient(id, colors, rotation):
-            if case .gradient(id, colors, rotation) = rhs {
-                return true
-            } else {
-                return false
-            }
-        case let .emoticon(emoticon):
-            if case .emoticon(emoticon) = rhs {
-                return true
-            } else {
-                return false
-            }
-        case let .image(reps, settings):
-            if case .image(reps, settings: settings) = rhs {
-                return true
-            } else {
-                return false
-            }
-        case let .file(lhsSlug, lhsFile, lhsSettings, lhsIsPattern, lhsGift):
-            if case let .file(rhsSlug, rhsFile, rhsSettings, rhsIsPattern, rhsGift) = rhs {
-                if lhsSlug != rhsSlug {
-                    return false
-                }
-                if lhsFile.fileId != rhsFile.fileId {
-                    return false
-                }
-                if lhsSettings != rhsSettings {
-                    return false
-                }
-                if lhsGift?.slug != rhsGift?.slug {
-                    return false
-                }
-                if lhsIsPattern != rhsIsPattern {
-                    return false
-                }
-                return true
-            } else {
-                return false
-            }
-        case let .custom(rep, blurred):
-            if case .custom(rep, blurred) = rhs {
-                return true
-            } else {
-                return false
-            }
+            if case .builtin = other { return true }
         case .none:
-            if case .none = rhs {
-                return true
-            } else {
-                return false
+            if case .none = other { return true }
+        case let .color(value):
+            if case .color(value) = other { return true }
+        case let .gradient(id, colors, rotation):
+            if case .gradient(id, colors, rotation) = other { return true }
+        case let .emoticon(value):
+            if case .emoticon(value) = other { return true }
+        case let .image(representations, settings):
+            if case .image(representations, let otherSettings) = other {
+                return semantic || settings == otherSettings
+            }
+        case let .custom(resource, blurred):
+            if case .custom(resource, let otherBlurred) = other {
+                return semantic || blurred == otherBlurred
+            }
+        case let .file(slug, file, settings, isPattern, gift):
+            if case .file(slug, let otherFile, let otherSettings, let otherPattern, let otherGift) = other {
+                return semantic || (file.fileId == otherFile.fileId && settings == otherSettings
+                    && gift?.slug == otherGift?.slug && isPattern == otherPattern)
             }
         }
+        return false
     }
-    
+
     public init(from decoder: Decoder) throws {
         
         let container = try decoder.container(keyedBy: StringCodingKey.self)
@@ -328,39 +296,6 @@ public enum Wallpaper : ValueEquatable, Codable {
             return WallpaperSettings(colors: colors, rotation: r)
         default:
             return WallpaperSettings()
-        }
-    }
-    
-    public func isSemanticallyEqual(to other: Wallpaper) -> Bool {
-        switch self {
-        case .none:
-            return other == self
-        case .builtin:
-            return other == self
-        case .color:
-            return other == self
-        case .gradient:
-            return other == self
-        case let .custom(resource, _):
-            if case .custom(resource, _) = other {
-                return true
-            } else {
-                return false
-            }
-        case let .image(representations, _):
-            if case .image(representations, _) = other {
-                return true
-            } else {
-                return false
-            }
-        case let .file(slug, _, _, _, _):
-            if case .file(slug: slug, _, _, _, _) = other {
-                return true
-            } else {
-                return false
-            }
-        case .emoticon:
-            return other == self
         }
     }
 }
@@ -932,6 +867,11 @@ public struct ThemePaletteSettings: Codable, ValueEquatable {
             $0.cloudTheme = nil
             $0.wallpaper = ThemeWallpaper(wallpaper: $0.palette.wallpaper.wallpaper, associated: nil)
         }
+    }
+
+    public func changesLook(from previous: Self) -> Bool {
+        bubbled != previous.bubbled || fontSize == previous.fontSize && palette != previous.palette || cloudTheme?.id != previous.cloudTheme?.id
+            || palette.isDark != previous.palette.isDark || contentFilter != previous.contentFilter || fontFamily != previous.fontFamily
     }
 
     public func withUpdatedPalette(_ palette: ColorPalette, selecting: Bool = true) -> Self {

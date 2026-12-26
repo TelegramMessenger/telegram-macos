@@ -12,7 +12,7 @@ final class AuthEmailSetupFlowTests: XCTestCase {
         "Next or Return with any other text shakes the field",
         "locked: Next and Return do nothing and Next is grey and inactive",
         "every edit calls takeError: authEmailSetup.edit()",
-        "error limitExceeded / invalidEmail / emailNotAllowed / codeExpired / generic or timeout: Login.FloodWait / AuthEmailSetup.ErrorInvalidEmail / AuthEmailSetup.ErrorEmailNotAllowed / PHONE_CODE_EXPIRED / UnknownError, and the field shakes",
+        "error limitExceeded / invalidEmail / emailNotAllowed / codeExpired / timeout / generic: Login.FloodWait / Email.InvalidEmailError / Email.EmailNotAllowedError / PHONE_CODE_EXPIRED / Email.NetworkError / UnknownError, and the field shakes",
         "no error: the error label fades out",
         "the placeholder AuthEmailSetup.Placeholder shows while the field is empty",
         "the server call (sendLoginEmailCode) stays in AuthController's unchanged closure",
@@ -102,10 +102,10 @@ final class AuthEmailSetupFlowTests: XCTestCase {
         update?(state(locked: true, error: "invalidEmail", errorRevision: 2))
         _ = runtime.flush()
         XCTAssertEqual(calls, ["shake:emailBox", "shake:emailBox"])
-        XCTAssertTrue(texts(runtime).contains("AuthEmailSetup.ErrorInvalidEmail"))
+        XCTAssertTrue(texts(runtime).contains("Email.InvalidEmailError"))
         update?(state())
         _ = runtime.flush()
-        XCTAssertTrue(texts(runtime).contains("AuthEmailSetup.ErrorInvalidEmail"))
+        XCTAssertTrue(texts(runtime).contains("Email.InvalidEmailError"))
         update?(state(error: "limitExceeded", errorRevision: 3))
         _ = runtime.flush()
         XCTAssertEqual(calls, ["shake:emailBox", "shake:emailBox", "shake:emailBox"])
@@ -115,11 +115,11 @@ final class AuthEmailSetupFlowTests: XCTestCase {
     func testEveryErrorKindHasItsText() throws {
         let expected = [
             "limitExceeded": "Login.FloodWait",
-            "invalidEmail": "AuthEmailSetup.ErrorInvalidEmail",
-            "emailNotAllowed": "AuthEmailSetup.ErrorEmailNotAllowed",
+            "invalidEmail": "Email.InvalidEmailError",
+            "emailNotAllowed": "Email.EmailNotAllowedError",
             "codeExpired": "PHONE_CODE_EXPIRED",
             "generic": "UnknownError",
-            "timeout": "UnknownError",
+            "timeout": "Email.NetworkError",
         ]
         for (kind, text) in expected {
             let runtime = try makeRuntime(state(error: kind))

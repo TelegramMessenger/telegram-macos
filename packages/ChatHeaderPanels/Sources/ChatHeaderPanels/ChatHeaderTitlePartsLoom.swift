@@ -101,28 +101,6 @@ enum ChatHeaderTitleParts {
     }
 }
 
-enum ChatHeaderTitleStatusMark {
-    static func image(_ peer: Peer) -> LoomPixelImage? {
-        if peer.isVerified {
-            return theme.icons[.verifyDialog]
-        } else if peer.isScam {
-            return theme.icons[.scam]
-        } else if peer.isFake {
-            return theme.icons[.fake]
-        } else if peer.isPremium && peer.emojiStatus == nil {
-            return theme.chat.premiumBadge(theme.colors.accent)
-        }
-        return nil
-    }
-
-    static func isStatic(_ peer: Peer) -> Bool {
-        if peer.isFake || peer.isScam {
-            return true
-        }
-        return peer.emojiStatus == nil
-    }
-}
-
 struct ChatHeaderTitleAvatarSpec {
     let peer: Peer
     let representation: TelegramMediaImageRepresentation?
@@ -320,7 +298,8 @@ extension ChatHeaderTitleLoomView {
 
     func fillParts(_ state: inout LoomRecord, _ input: ChatHeaderTitlePartsInput) {
         guard let parts = images as? ChatHeaderTitlePartsImages else { return }
-        if let peer = statusPeer, ChatHeaderTitleStatusMark.isStatic(peer), let image = ChatHeaderTitleStatusMark.image(peer) {
+        if let peer = statusPeer, peer.emojiStatus == nil || peer.isScam || peer.isFake,
+           let image = PremiumStatusControl.badge(peer)?.image(theme.colors.accent) {
             let size = image.backingSize
             state["mark"] = .record([
                 "on": .bool(true),

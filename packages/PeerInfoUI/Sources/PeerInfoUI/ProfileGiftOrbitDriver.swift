@@ -4,7 +4,6 @@ import InputDataUI
 import LoomCore
 import Colors
 import LoomUI
-import PeerInfoLayout
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -49,18 +48,17 @@ private final class ProfileGiftHostedLayer: LoomLayerProvider {
 
 final class ProfileGiftSprite {
     var gift: ProfileGiftsContext.State.StarGift
-    private let glass: ProfileGiftGlass?
+    let isGlass: Bool
     let plainSticker: Bool
     let sticker: InlineStickerItemLayer
     private var patternLayer: InlineStickerItemLayer?
-    var symbolDidLoad: (() -> Void)?
+    private(set) var symbol: LoomPixelImage?
     private let globe: ProfileGiftSparkles
     let lightColor: SIMD3<Float>
     let tint: String
-    private let layers: [String: LoomHostedLayer]
+    let layer: LoomHostedLayer
 
-    var isGlass: Bool { glass != nil }
-    init?(context: any AccountContextProtocol, gift: ProfileGiftsContext.State.StarGift, look: LoomRecord) {
+    init?(context: any AccountContextProtocol, gift: ProfileGiftsContext.State.StarGift, look: LoomRecord, symbolDidLoad: @escaping () -> Void) {
         guard let unique = gift.gift.unique else { return nil }
         var model: TelegramMediaFile?
         var pattern: TelegramMediaFile?
@@ -76,35 +74,30 @@ final class ProfileGiftSprite {
         }
         guard let model else { return nil }
         plainSticker = LoomSkinHost.token("profileGiftGlass", screen: "peerinfo.root") == 0
-        let glass = plainSticker ? nil : ProfileGiftGlass(tint: tint)
+        isGlass = !plainSticker && LoomShaders.isAvailable
         self.gift = gift
         let light = tint.sRGB
         self.lightColor = SIMD3(Float(light.redComponent), Float(light.greenComponent), Float(light.blueComponent))
         let channel = { (value: CGFloat) in Int((min(max(value, 0), 1) * 255).rounded()) }
         self.tint = String(format: "#%02x%02x%02x", channel(light.redComponent), channel(light.greenComponent), channel(light.blueComponent))
-        self.glass = glass
-        let kind = look.record(plainSticker ? "plain" : glass == nil ? "bubble" : "glass") ?? [:]
+        let kind = look.record(plainSticker ? "plain" : isGlass ? "glass" : "bubble") ?? [:]
         self.sticker = InlineStickerItemLayer(account: context.account, file: model, size: CGSize(width: kind.number("sticker"), height: kind.number("sticker")), playPolicy: .playCount(1))
         self.globe = ProfileGiftSparkles(count: Int(kind.number("sparkles")), seed: UInt64(bitPattern: unique.id))
-        let parts: [String: LoomHostLayer?] = ["sticker": sticker, "glass": glass?.back, "front": glass?.cover]
-        layers = parts.compactMapValues { $0.map(ProfileGiftHostedLayer.init) }
-        guard let glass else { return }
+        layer = ProfileGiftHostedLayer(sticker)
+        guard isGlass else { return }
         sticker.contentsGravity = .resizeAspect
         if let pattern {
             let patternSize = kind.number("pattern")
-            patternLayer = InlineStickerItemLayer(account: context.account, file: pattern, size: CGSize(width: patternSize, height: patternSize), playPolicy: .framesCount(1), contentDidUpdate: { [weak self, weak glass] image in
-                if glass?.setSymbol(image) == true {
-                    self?.symbolDidLoad?()
-                }
+            patternLayer = InlineStickerItemLayer(account: context.account, file: pattern, size: CGSize(width: patternSize, height: patternSize), playPolicy: .framesCount(1), contentDidUpdate: { [weak self] image in
+                guard let self, self.symbol == nil else { return }
+                self.symbol = image
+                symbolDidLoad()
             })
         }
     }
 
-    func layer(_ part: String) -> LoomHostedLayer? { layers[part] }
-
     func hideDrop() {
         if sticker.isPlayable == true { sticker.isPlayable = false }
-        glass?.release()
     }
 
     private func updateStickerPlayback(_ placement: LoomRecord) {
@@ -129,34 +122,13 @@ final class ProfileGiftSprite {
         }
         return globe.packed(radius: stars.number("radius"), time: Double(placement.number("time")), grow: grow, beat: beat)
     }
-
-    func updateGlass(_ moment: ProfileOrbitMoment, placement: LoomRecord, stars: [Float], scale: CGFloat, showsLens: Bool) {
-        guard let glass else { return }
-        var lit = moment
-        lit.glow = Double(placement.number("glow"))
-        glass.update(radius: placement.number("radius"), scale: scale, time: Double(placement.number("time")), moment: lit, stars: stars, showsLens: showsLens)
-    }
-}
-
-final class ProfileGiftRimMount: LoomLayerProvider {
-    private let host = SimpleLayer()
-    private(set) var rim: (any ProfileGiftDropSurface)?
-    var nativeContent: LoomHostLayer { host }
-
-    func show(_ next: (any ProfileGiftDropSurface)?) {
-        guard rim !== next else { return }
-        rim?.layer.removeFromSuperlayer()
-        rim = next
-        if let layer = next?.layer.appKitLayer { host.addSublayer(layer) }
-    }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
 }
 
 final class ProfileGiftOrbitPlanes {
     let sprites = LoomLayerHostSlot(plane: .content, name: "back")
     let back = LoomLayerHostSlot(plane: .pointer, name: "back")
     let front = LoomLayerHostSlot(plane: .foreground, name: "front")
+    let rim = LoomLayerHostSlot(plane: .content, name: "rim")
     var onAvatarLight: ((AvatarLight) -> Void)?
     var onAttach: ((Bool) -> Void)?
 
@@ -181,16 +153,8 @@ final class ProfileGiftOrbitPlanes {
         }
     }
 
-    private(set) var rimMount: ProfileGiftRimMount?
-
-    func showRim(_ rim: any ProfileGiftDropSurface) {
-        let mount = rimMount ?? ProfileGiftRimMount()
-        rimMount = mount
-        mount.show(rim)
-    }
-
     func endAvatarLight() {
-        rimMount?.show(nil)
+        rim.host = nil
         avatarLight = AvatarLight()
     }
 
@@ -199,7 +163,7 @@ final class ProfileGiftOrbitPlanes {
         case "peerHeader:giftOrbit:front": return front
         case "peerHeader:giftOrbit:back": return back
         case "peerHeader:giftOrbit:sprites": return sprites
-        case "peerHeader:giftOrbit:rim": return rimMount
+        case "peerHeader:giftOrbit:rim": return rim
         default: return nil
         }
     }
@@ -221,8 +185,9 @@ final class ProfileGiftOrbitDriver {
 
     private let orbit = ProfileOrbit(ids: [], keepsHeldGiftCentered: true)
     private weak var planes: ProfileGiftOrbitPlanes?
-    private let makeRim: () -> (any ProfileGiftDropSurface)?
-    private(set) var avatarRim: (any ProfileGiftDropSurface)?
+    private(set) lazy var avatarRim = (try? LoomScreenSource.bundled(id: "peer.info.gift.rim", bundle: .module).bundledDocument()).map {
+        LoomLayerHost(document: $0, trust: .app, startsSources: false)
+    }
     private var loom: LoomLayerHost?
     private var sprites: [String: ProfileGiftSprite] = [:]
     private var displayLink: LoomFrameLink?
@@ -245,13 +210,9 @@ final class ProfileGiftOrbitDriver {
         }
     }
     var hasColoredProfile = false
-    var musicLighting: ((CGFloat, CGRect, ProfileOrbitPulse, [Float]) -> Void)?
+    var musicLighting: ((Double, LoomRecord) -> Void)?
     var attachSticker: ((InlineStickerItemLayer) -> Void)?
     var openGift: ((any AccountContextProtocol, EnginePeer, StarGift.UniqueGift, ProfileGiftsContext.State.StarGift, ProfileGiftsContext?, ProfileGiftMorph) -> Void)?
-
-    init(makeRim: @escaping () -> (any ProfileGiftDropSurface)? = { PeerInfoUIHooks.shared.makeProfileGiftDropSurface(.rim) }) {
-        self.makeRim = makeRim
-    }
 
     deinit {
         stopDisplayLink()
@@ -266,6 +227,9 @@ final class ProfileGiftOrbitDriver {
         if loom == nil, let document = try? Self.source.bundledDocument() {
             let host = LoomLayerHost(document: document, layers: { [weak self] element in self?.hostedLayer(element) }, trust: .app, startsSources: false)
             _ = host.foreground
+            host.theme.images = { [weak self] name in
+                name.hasPrefix("giftSymbol:") ? self?.sprites[String(name.dropFirst(11))]?.symbol : nil
+            }
             host.onEmit = { [weak self] name, _ in self?.event(name) }
             loom = host
         }
@@ -307,19 +271,18 @@ final class ProfileGiftOrbitDriver {
     private func hostedLayer(_ element: Element) -> LoomHostedLayer? {
         let parts = element.style.image.split(separator: ":", maxSplits: 2).map(String.init)
         guard parts.count == 3, parts[0] == "giftOrbit" else { return nil }
-        return sprites[parts[2]]?.layer(parts[1])
+        return sprites[parts[2]]?.layer
     }
 
-    func lightAvatar(beat: CGFloat = 1, lights: [Float] = [], rim: LoomRecord? = nil, scale: CGFloat = 2) {
+    func lightAvatar(beat: CGFloat = 1, lights: Value = .list([]), rim: LoomRecord? = nil) {
         var light = ProfileGiftOrbitPlanes.AvatarLight(scale: beat)
-        if lights.isEmpty {
-            avatarRim?.clear()
-        } else if let rim, let layer = avatarRim ?? makeRim() {
-            avatarRim = layer
-            let frame = CGRect(x: rim.number("x"), y: rim.number("y"), width: rim.number("w"), height: rim.number("h"))
-            light.rim = frame
-            layer.updateRim(size: frame.size, radius: rim.number("radius"), opacity: rim.number("opacity"), scale: scale, lights: lights)
-            attached?.showRim(layer)
+        if lights != .list([]), let rim, let avatarRim {
+            light.rim = CGRect(x: rim.number("x"), y: rim.number("y"), width: rim.number("w"), height: rim.number("h"))
+            avatarRim.set("light", .record(["radius": .double(Double(rim.number("radius"))), "opacity": .double(Double(rim.number("opacity"))), "lights": lights]))
+            attached?.rim.host = avatarRim
+            avatarRim.updateNow()
+        } else {
+            attached?.rim.host?.set("light", .null)
         }
         attached?.avatarLight = light
     }
@@ -423,8 +386,7 @@ final class ProfileGiftOrbitDriver {
             if let existing = sprites[id] {
                 existing.gift = gift
             } else {
-                guard let look = record("look"), let sprite = ProfileGiftSprite(context: context, gift: gift, look: look) else { continue }
-                sprite.symbolDidLoad = { [weak self] in self?.refresh() }
+                guard let look = record("look"), let sprite = ProfileGiftSprite(context: context, gift: gift, look: look, symbolDidLoad: { [weak self] in self?.setNeedsRefresh() }) else { continue }
                 attachSticker?(sprite.sticker)
                 sprites[id] = sprite
             }
@@ -501,7 +463,7 @@ final class ProfileGiftOrbitDriver {
             "id": .string(moment.id), "x": .double(moment.position.x), "y": .double(moment.position.y), "z": .double(moment.z),
             "radius": .double(moment.radius), "pullX": .double(moment.pull.width), "pullY": .double(moment.pull.height),
             "squashX": .double(moment.squash.width), "squashY": .double(moment.squash.height),
-            "glow": .double(moment.glow), "grow": .double(moment.grow), "glass": .bool(sprite.isGlass), "plain": .bool(sprite.plainSticker), "playing": .bool(moment.isPlaying), "tint": .string(sprite.tint),
+            "glow": .double(moment.glow), "grow": .double(moment.grow), "liquid": .double(moment.liquid), "icon": .int(sprite.symbol?.width ?? 0), "glass": .bool(sprite.isGlass), "plain": .bool(sprite.plainSticker), "playing": .bool(moment.isPlaying), "tint": .string(sprite.tint),
             "r": .double(Double(light.x)), "g": .double(Double(light.y)), "b": .double(Double(light.z))
         ])
     }
@@ -513,10 +475,6 @@ final class ProfileGiftOrbitDriver {
         })
     }
 
-    private func floats(_ name: String) -> [Float] {
-        (loom?.value(of: name)?.asList ?? []).map { Float($0.asFiniteDouble ?? 0) }
-    }
-
     private func render(dt: Double, gate: LoomRecord) {
         guard gate.flag("shows"), let loom else {
             for sprite in sprites.values { sprite.hideDrop() }
@@ -525,14 +483,14 @@ final class ProfileGiftOrbitDriver {
                 loom.updateNow()
             }
             lightAvatar()
-            musicLighting?(0, .zero, .silence, [])
+            musicLighting?(0, [:])
             return
         }
         let area = motionBounds
         let now = PlatformClock.now
         let pulse = music.step(dt: dt, now: now)
         guard loom.handle("prepare", [.double(loom.size.width), avatarFrame.loomValue, area.loomValue, .double(transitionFraction),
-                                      .double(music.club), .double(pulse.ripple(delay: 0)), .bool(hasColoredProfile)]),
+                                      .double(music.club), .double(pulse.ripple(delay: 0)), .bool(hasColoredProfile), .double(Double(attached?.front.scale ?? 2))]),
               let prepared = record("prepared"), let bounds = prepared.record("bounds") else { return }
         orbit.bounds = CGRect(x: bounds.number("x"), y: bounds.number("y"), width: bounds.number("w"), height: bounds.number("h"))
         orbit.center = .zero
@@ -546,8 +504,7 @@ final class ProfileGiftOrbitDriver {
         for case let .record(fields) in loom.value(of: "placements")?.asList ?? [] {
             if let id = fields["id"]?.asString { placements[id] = fields }
         }
-        var glasses: [(ProfileGiftSprite, ProfileOrbitMoment, LoomRecord, [Float])] = []
-        var bubbles: [(String, [Float])] = []
+        var drops: [(id: String, stars: [Float])] = []
         for moment in moments {
             guard let sprite = sprites[moment.id], let placement = placements[moment.id] else { continue }
             guard placement.flag("drawn") else {
@@ -556,21 +513,14 @@ final class ProfileGiftOrbitDriver {
             }
             let point = placement.point("x", "y")
             let center = placement.flag("back") ? point : CGPoint(x: point.x - area.minX, y: point.y - area.minY)
-            let stars = sprite.step(placement: placement, center: center, dt: dt, beat: moment.beat)
-            if sprite.isGlass {
-                glasses.append((sprite, moment, placement, stars))
-            } else {
-                bubbles.append((moment.id, stars))
-            }
+            drops.append((moment.id, sprite.step(placement: placement, center: center, dt: dt, beat: moment.beat)))
         }
-        _ = loom.handle("sparkle", [.list(bubbles.map { .string($0.0) }), .list(bubbles.map { .list($0.1.map { .double(Double($0)) }) })])
+        _ = loom.handle("sparkle", [.list(drops.map { .string($0.id) }), .list(drops.map { .list($0.stars.map { .double(Double($0)) }) })])
         loom.updateNow()
-        let scale = attached?.front.scale ?? 2
-        for (sprite, moment, placement, stars) in glasses {
-            sprite.updateGlass(moment, placement: placement, stars: stars, scale: scale, showsLens: gate.flag("lens"))
-        }
-        lightAvatar(beat: prepared.number("beatScale"), lights: floats("lights"), rim: prepared.record("rim"), scale: scale)
-        musicLighting?(prepared.number("night"), avatarFrame, music.lightingPulse, floats("clubLights"))
+        lightAvatar(beat: prepared.number("beatScale"), lights: loom.value(of: "lights") ?? .list([]), rim: prepared.record("rim"))
+        let lighting = music.lightingPulse
+        musicLighting?(Double(prepared.number("night")), ["avatar": avatarFrame.loomValue, "beat": .double(lighting.on * lighting.beat),
+                                                          "bass": .double(lighting.on * lighting.bass), "lights": loom.value(of: "clubLights") ?? .list([])])
         for id in Set(sprites.keys).subtracting(moments.map(\.id)) {
             sprites.removeValue(forKey: id)
         }

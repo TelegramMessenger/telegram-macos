@@ -1,5 +1,6 @@
 import ChatMessageRules
 import LoomCore
+import MessageTypes
 import Postbox
 import TelegramCore
 import XCTest
@@ -30,6 +31,15 @@ final class ChatMessageFactsTests: XCTestCase {
     private func field(_ facts: Value, _ key: String) -> Value {
         guard case let .record(record) = facts else { return .null }
         return record[key] ?? .null
+    }
+
+    func testADateIsReadInTheTimeOfTheReader() {
+        let format = MessageTextEntityType.DateTimeFormat.full(timeFormat: .short, dateFormat: nil, dayOfWeek: false)
+        let marks = TextEntitiesMessageAttribute(entities: [.init(range: 8 ..< 12, type: .FormattedDate(format: format, date: 1_700_000_000))])
+        let text = Value.string("Call at \(formatDateTimeEntity(format: format, date: 1_700_000_000))")
+        let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        XCTAssertEqual(field(facts(message("Call at noon", attributes: [marks])), "kind"), ["type": "text", "text": text])
+        XCTAssertEqual(field(facts(message("Call at noon", media: [photo], attributes: [marks])), "caption"), text)
     }
 
     func testAMessageIsNamedAfterItsMedia() {

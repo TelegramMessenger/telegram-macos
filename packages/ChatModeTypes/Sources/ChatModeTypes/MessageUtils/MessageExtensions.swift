@@ -6,30 +6,19 @@ import TelegramMediaImages
 import TelegramUtils
 
 public extension Message {
+    private func firstAttribute<Attribute: MessageAttribute>() -> Attribute? {
+        for case let attribute as Attribute in attributes { return attribute }
+        return nil
+    }
+
     var isOnlyEmoji: Bool {
         media.isEmpty && replyMarkup == nil && adAttribute == nil
             && entities.allSatisfy { if case .CustomEmoji = $0.type { return true } else { return false } }
             && text.unicodeScalars.lazy.filter { $0 != " " && $0 != "\n" }.isOnlyEmoji
     }
 
-    var replyMarkup:ReplyMarkupMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? ReplyMarkupMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-    
-    var effectAttribute: EffectMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? EffectMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-    
+    var replyMarkup: ReplyMarkupMessageAttribute? { firstAttribute() }
+    var effectAttribute: EffectMessageAttribute? { firstAttribute() }
     var isExpiredStory: Bool {
         if let media = media.first as? TelegramMediaStory, let data = associatedStories[media.storyId] {
             return data.get(Stories.StoredItem.self) == nil
@@ -44,12 +33,7 @@ public extension Message {
     }
     
     var isMediaSpoilered: Bool {
-        for attr in attributes {
-            if attr is MediaSpoilerMessageAttribute {
-                return true
-            }
-        }
-        return false
+        attributes.contains { $0 is MediaSpoilerMessageAttribute }
     }
     
     var hasExtendedMedia: Bool {
@@ -59,7 +43,7 @@ public extension Message {
         return false
     }
     
-    var consumableContent: ConsumableContentMessageAttribute? { attributes.lazy.compactMap { $0 as? ConsumableContentMessageAttribute }.first }
+    var consumableContent: ConsumableContentMessageAttribute? { firstAttribute() }
 
     var entities:[MessageTextEntity] {
         return self.textEntities?.entities ?? []
@@ -117,24 +101,23 @@ public extension Message {
         return nil
     }
     
-    var textEntities: TextEntitiesMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? TextEntitiesMessageAttribute {
-                return attr
-            }
-        }
-        return nil
+    var textEntities: TextEntitiesMessageAttribute? { firstAttribute() }
+    var autoclearTimeout: AutoclearTimeoutMessageAttribute? { firstAttribute() }
+    var hasVanishingMedia: Bool {
+        guard id.peerId.namespace == Namespaces.Peer.CloudUser, autoclearTimeout != nil, let media = media.first else { return false }
+        return media is TelegramMediaImage || (media.isVideoFile && !media.isInstantVideo)
     }
-    
-    var autoclearTimeout: AutoclearTimeoutMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? AutoclearTimeoutMessageAttribute {
-                return attr
-            }
+
+    internal var vanishingMediaText: String? {
+        switch (media.first as? TelegramMediaExpiredContent)?.data {
+        case .image: return L.serviceMessage.expiredPhoto
+        case .file: return L.serviceMessage.expiredVideo
+        case .voiceMessage: return L.serviceMessage.expiredVoiceMessage
+        case .videoMessage: return L.serviceMessage.expiredVideoMessage
+        case nil: return hasVanishingMedia ? (media.first is TelegramMediaImage ? L.chatList.serviceDestructingPhoto : L.chatList.serviceDestructingVideo) : nil
         }
-        return nil
     }
-    
+
     var isAnonymousMessage: Bool {
         if let author = self.author as? TelegramChannel, sourceReference == nil, self.id.peerId == author.id {
             return true
@@ -143,15 +126,7 @@ public extension Message {
         }
     }
     
-    var threadAttr: ReplyThreadMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? ReplyThreadMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-    
+    var threadAttr: ReplyThreadMessageAttribute? { firstAttribute() }
     var extendedMedia: Media? {
         if let media = self.media.first as? TelegramMediaInvoice {
             if let extended = media.extendedMedia {
@@ -166,52 +141,26 @@ public extension Message {
         return media.first
     }
 
-    
-    
-    
-    
     func effectiveReactions(_: PeerId, isTags: Bool) -> ReactionsMessageAttribute? {
         return mergedMessageReactions(attributes: self.attributes, isTags: isTags)
     }
     
     func isCrosspostFromChannel(account: Account) -> Bool {
-        
-        var sourceReference: SourceReferenceMessageAttribute?
-        for attribute in self.attributes {
-            if let attribute = attribute as? SourceReferenceMessageAttribute {
-                sourceReference = attribute
-                break
-            }
-        }
-        
-        var isCrosspostFromChannel = false
-        if let _ = sourceReference {
-            if self.id.peerId != account.peerId {
-                isCrosspostFromChannel = true
-            }
-        }
-
-        return isCrosspostFromChannel
+        id.peerId != account.peerId && attributes.contains { $0 is SourceReferenceMessageAttribute }
     }
-    
+
     var isScheduledMessage: Bool {
         return self.id.namespace == Namespaces.Message.ScheduledCloud || self.id.namespace == Namespaces.Message.ScheduledLocal
     }
     
     var wasScheduled: Bool {
-        for attr in attributes {
-            if attr is OutgoingScheduleInfoMessageAttribute {
-                return true
-            }
-        }
-        return self.flags.contains(.WasScheduled)
+        attributes.contains { $0 is OutgoingScheduleInfoMessageAttribute } || flags.contains(.WasScheduled)
     }
     
     var isHasInlineKeyboard: Bool {
         return replyMarkup?.flags.contains(.inline) ?? false
     }
-    
-    
+
     func chatPeer(_ accountPeerId: PeerId) -> Peer? {
         var _peer: Peer?
         if let _ = adAttribute {
@@ -234,8 +183,7 @@ public extension Message {
                 break
             }
         }
-        
-        
+
         if let peer = coreMessageMainPeer(self) as? TelegramChannel, case .broadcast(_) = peer.info {
             _peer = author ?? peer
         } else if let author = effectiveAuthor, _peer == nil {
@@ -248,60 +196,11 @@ public extension Message {
         return _peer
     }
     
-    var replyAttribute: ReplyMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? ReplyMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-    
-    var suggestPostAttribute: SuggestedPostMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? SuggestedPostMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-    var publishedSuggestedPostMessageAttribute: PublishedSuggestedPostMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? PublishedSuggestedPostMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-    
-    
-    var quoteAttribute: QuotedReplyMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? QuotedReplyMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-    
-    var boostAttribute: BoostCountMessageAttribute? {
-        for attr in attributes {
-            if let attr = attr as? BoostCountMessageAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-    
-    var storyAttribute: ReplyStoryAttribute? {
-        for attr in attributes {
-            if let attr = attr as? ReplyStoryAttribute {
-                return attr
-            }
-        }
-        return nil
-    }
-    
+    var replyAttribute: ReplyMessageAttribute? { firstAttribute() }
+    var suggestPostAttribute: SuggestedPostMessageAttribute? { firstAttribute() }
+    var quoteAttribute: QuotedReplyMessageAttribute? { firstAttribute() }
+    var boostAttribute: BoostCountMessageAttribute? { firstAttribute() }
+    var storyAttribute: ReplyStoryAttribute? { firstAttribute() }
     var editedAttribute: EditedMessageAttribute? {
         for attr in attributes {
             if let attr = attr as? EditedMessageAttribute, !attr.isHidden {
@@ -310,15 +209,9 @@ public extension Message {
         }
         return nil
     }
-    
-    
+
     var hasInlineAttribute: Bool {
-        for attribute in attributes {
-            if let _ = attribute as? InlineBotMessageAttribute {
-                return true
-            }
-        }
-        return false
+        attributes.contains { $0 is InlineBotMessageAttribute }
     }
     
     var inlinePeer:Peer? {
@@ -336,11 +229,7 @@ public extension Message {
     func withUpdatedGroupingKey(_ groupingKey:Int64?) -> Message {
         return Message(stableId: stableId, stableVersion: stableVersion, id: id, globallyUniqueId: globallyUniqueId, groupingKey: groupingKey, groupInfo: groupInfo, threadId: threadId, timestamp: timestamp, flags: flags, tags: tags, globalTags: globalTags, localTags: localTags, customTags: [], forwardInfo: forwardInfo, author: author, text: text, attributes: attributes, media: media, peers: peers, associatedMessages: associatedMessages, associatedMessageIds: associatedMessageIds, associatedMedia: self.associatedMedia, associatedThreadInfo: self.associatedThreadInfo, associatedStories: self.associatedStories)
     }
-    
-    
-    
-    
-    
+
     convenience init(_ media: Media, stableId: UInt32, messageId: MessageId, timestamp: Int32 = 0) {
         self.init(stableId: stableId, stableVersion: 0, id: messageId, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: timestamp, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [media], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }

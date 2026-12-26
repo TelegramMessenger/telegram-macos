@@ -6,7 +6,7 @@ requires account
 
 import storageUsage
 import ui
-import byteSize from "./byte-size.loom"
+import sizes from "telegram:sizes"
 
 state chats = ["ready": false, "editing": false, "peers": []] from storageUsage.chats()
 state menuPeer = ""
@@ -19,7 +19,7 @@ func orderedPeers(peers) {
 }
 
 func peerTitle(peer) = peer.isSelf ? l10n("Peer.SavedMessages") : peer.title
-func sizeLabel(bytes) = byteSize.label(bytes, 1000)
+func sizeLabel(bytes) = sizes.decimal(bytes)
 
 on open(id) { storageUsage.open(id) }
 on pick(id) { storageUsage.toggle(id) }

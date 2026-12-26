@@ -1,0 +1,21 @@
+test "a refused recovery code says what the server said" {
+    handle("recovered", args: ["invalidCode"])
+    expect(state("error") == "Invalid code. Please try again.")
+    handle("recovered", args: ["expired"])
+    expect(state("error") == "Code expired, please start over.")
+    handle("recovered", args: ["limitExceeded"])
+    expect(state("error") == "Attempts exceeded, please try again later.")
+    handle("recovered", args: ["generic"])
+    expect(state("error") == "An error occurred, please try again later.")
+    expectCall("ui.shake", args: ["code"], count: 4)
+}
+
+test "too many resets are named with and without a date" {
+    handle("resetDone", args: [["result": "error", "at": 0]])
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+    handle("resetDone", args: [["result": "limit", "at": 0]])
+    expectCall("ui.toast", args: ["Attempts exceeded, please try again later."], count: 1)
+    handle("resetDone", args: [["result": "limit", "at": 1765803600]])
+    expectCall("ui.toast", count: 3)
+    expectCall("ui.toast", args: ["Attempts exceeded, please try again later."], count: 1)
+}

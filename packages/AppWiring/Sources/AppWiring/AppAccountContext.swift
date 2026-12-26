@@ -6,6 +6,7 @@ import FeatureScreensUI
 import Foundation
 import InputDataUI
 import LoomUI
+import LoomStore
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -14,7 +15,8 @@ import TelegramEngineBackend
 import TelegramUtils
 
 public protocol AppAccountContext: AccountContextProtocol, DiceCacheContextProviding, LoomUIContextProviding, SidebarUIEnvironment, FolderSharingUIEnvironment, LoomAppDataAccountProviding {
-    var meUrlHost: String { get }
+    var loomStore: LoomStore { get }
+    var storiesBlockedPeersContext: BlockedPeersContext { get }
     var layout: SplitViewState { get set }
     var visibleRecentlyPeerUsed: [PeerId] { get }
     var bindings: AccountContextBindings { get set }

@@ -37,28 +37,8 @@ public func isEqualMessages(_ lhsMessage: Message, _ rhsMessage: Message) -> Boo
         }
     }
 
-    // `associatedMessages` / `peers` are SimpleDictionary, whose subscript is
-    // a linear scan over `items`. Iterating one side and subscripting the
-    // other was O(n²); convert one side to a Swift `[K: V]` once for O(1)
-    // lookups inside the loop.
-    let lhsAssocCount = lhsMessage.associatedMessages.count
-    if lhsAssocCount != rhsMessage.associatedMessages.count {
+    guard equalEntries(lhsMessage.associatedMessages, rhsMessage.associatedMessages, by: isEqualMessages) else {
         return false
-    }
-    if lhsAssocCount > 0 {
-        var lhsAssoc: [MessageId: Message] = [:]
-        lhsAssoc.reserveCapacity(lhsAssocCount)
-        for (k, v) in lhsMessage.associatedMessages {
-            lhsAssoc[k] = v
-        }
-        for (messageId, rhsAssociatedMessage) in rhsMessage.associatedMessages {
-            guard let lhsAssociatedMessage = lhsAssoc[messageId] else {
-                return false
-            }
-            if !isEqualMessages(lhsAssociatedMessage, rhsAssociatedMessage) {
-                return false
-            }
-        }
     }
 
     // `associatedStories` is already a real `[StoryId: CodableEntry]`, so
@@ -85,25 +65,19 @@ public func isEqualMessages(_ lhsMessage: Message, _ rhsMessage: Message) -> Boo
         }
     }
 
-    let lhsPeersCount = lhsMessage.peers.count
-    if lhsPeersCount != rhsMessage.peers.count {
-        return false
-    }
-    if lhsPeersCount > 0 {
-        var lhsPeers: [PeerId: Peer] = [:]
-        lhsPeers.reserveCapacity(lhsPeersCount)
-        for (k, v) in lhsMessage.peers {
-            lhsPeers[k] = v
-        }
-        for (rhsPeerId, rhsPeer) in rhsMessage.peers {
-            guard let lhsPeer = lhsPeers[rhsPeerId] else {
-                return false
-            }
-            if lhsPeer.displayTitle != rhsPeer.displayTitle {
-                return false
-            }
-        }
-    }
+    return equalEntries(lhsMessage.peers, rhsMessage.peers) { $0.displayTitle == $1.displayTitle }
+}
 
+private func equalEntries<Key: Hashable, Item>(_ lhs: SimpleDictionary<Key, Item>, _ rhs: SimpleDictionary<Key, Item>, by equal: (Item, Item) -> Bool) -> Bool {
+    guard lhs.count == rhs.count else { return false }
+    if lhs.count == 0 { return true }
+    var index: [Key: Item] = [:]
+    index.reserveCapacity(lhs.count)
+    for (key, value) in lhs {
+        index[key] = value
+    }
+    for (key, value) in rhs {
+        guard let other = index[key], equal(other, value) else { return false }
+    }
     return true
 }

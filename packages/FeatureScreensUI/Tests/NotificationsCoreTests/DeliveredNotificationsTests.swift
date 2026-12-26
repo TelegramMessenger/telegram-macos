@@ -58,7 +58,7 @@ final class DeliveredNotificationsTests: XCTestCase {
                         item("old", other, 9, at: now - 90_000), item("undated", other, 9, at: 0), PlatformDeliveredNotification(identifier: "no message", userInfo: ["accountId": Int64(1)])]
         let steps: [(() -> Void, Set<String>, Set<String>)] = [
             ({ DeliveredNotifications.clear(self.chat, maxId: self.id(self.chat, 5), accountId: self.owner) }, ["read", "old", "undated"], []),
-            ({ DeliveredNotifications.clear([self.id(self.chat, 6), self.id(self.chat, 99)]) }, ["unread"], []),
+            ({ DeliveredNotifications.clear([self.id(self.chat, 4), self.id(self.chat, 99)], accountId: self.owner) }, ["read"], []),
             ({ DeliveredNotifications.clear(peerIds: [self.chat], accountId: self.owner) }, ["read", "unread"], ["read", "unread"]),
             ({ DeliveredNotifications.clear(peerIds: [], accountId: self.owner) }, [], []),
         ]

@@ -104,7 +104,7 @@ extension ChatLoomDrawnService {
     }
 
     @discardableResult
-    static func perform(_ region: Region, item: HostedRowItem, local: CGPoint? = nil) -> Bool {
+    static func perform(_ region: Region, item: HostedRowItem) -> Bool {
         switch (region, item) {
         case let (.commonGroups, item as ChatLoomHistoryUserInfoItem):
             item.openCommonGroups()

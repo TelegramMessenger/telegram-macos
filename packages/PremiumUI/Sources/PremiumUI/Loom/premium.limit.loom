@@ -11,6 +11,7 @@ import navigate
 import ui
 import text
 import perks from "telegram:perks"
+import sizes from "telegram:sizes"
 
 state limit = ["premium": false, "blocked": false, "locked": false, "kind": "", "freeLimit": 0, "premiumLimit": 0, "suppliedCount": nil, "group": 0]
 state usage = nil from account.limitUsage(usageKind(limit.kind), usageGroup(limit))
@@ -47,7 +48,7 @@ func limitPercent(kind, freeLimit, premiumLimit, currentCount) =
     max(0.0, min(1.0, (currentCount ?? freeLimit) * 1.0 / premiumLimit))
 
 func formatLimit(kind, value) =
-    kind == "upload_max_fileparts" ? perks.uploadSize(value, 0) : str(value)
+    kind == "upload_max_fileparts" ? sizes.whole(value) : str(value)
 
 func limitLottie(kind) =
     kind == "accounts" ? "lottie:premium_addone:tint" : "lottie:premium_double:tint"
@@ -66,12 +67,6 @@ func limitBadge(label, blocked) = [
     "height": blocked ? 40 : 50
 ]
 
-let sizeUnits = ["B", "KB", "MB", "GB", "TB"]
-
-func binarySize(bytes, unit) =
-    bytes >= 1024 && unit < 4 ? binarySize(bytes / 1024, unit + 1) :
-    fixed(bytes, bytes % 1 == 0 ? 0 : 1) + " " + sizeUnits[unit]
-
 func currentCount(d) =
     d.kind == "dialog_pinned" || d.kind == "dialogs_folder_pinned" || d.kind == "dialog_filters_pinned" ? d.pinnedCount :
     d.kind == "dialog_filters" ? d.foldersCount :
@@ -80,7 +75,7 @@ func currentCount(d) =
     d.kind == "channels_public" ? d.publicLinksCount : d.suppliedCount
 
 func badgeText(d) =
-    d.kind == "upload_max_fileparts" ? (d.suppliedCount == nil ? formatLimit(d.kind, d.freeLimit) : binarySize(d.suppliedCount, 0)) :
+    d.kind == "upload_max_fileparts" ? (d.suppliedCount == nil ? formatLimit(d.kind, d.freeLimit) : sizes.text(d.suppliedCount)) :
     str(d.kind == "accounts" || d.kind == "dialog_filters_pinned" ? d.freeLimit :
         d.kind == "dialog_filters_chats" ? (d.pinnedCount ?? d.freeLimit) : (currentCount(d) ?? d.freeLimit))
 

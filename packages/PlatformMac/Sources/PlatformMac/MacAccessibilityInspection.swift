@@ -7,7 +7,6 @@ extension MacWorkspace {
 
 protocol MacInspectedHost: PlatformHost {
     var window: NSWindow? { get }
-    var enclosingScrollView: NSScrollView? { get }
     var acceptsFirstResponder: Bool { get }
 }
 
@@ -69,7 +68,7 @@ private struct MacInspectedElement: PlatformInspectedElement {
             if host.isHidden || host.alphaValue < 0.01 {
                 return false
             }
-            if host.window != nil, host.exposedBounds.isEmpty, !(host is NSScrollView) {
+            if host.window != nil, host.exposedBounds.isEmpty {
                 return false
             }
             return true
@@ -114,15 +113,7 @@ private struct MacInspectedElement: PlatformInspectedElement {
     var isFocused: Bool { element.isAccessibilityFocused() }
 
     var rows: (total: Int, visible: Int)? {
-        let table: NSTableView?
-        if let found = object as? NSTableView {
-            table = found
-        } else if let scroll = object as? NSScrollView {
-            table = scroll.documentView as? NSTableView
-        } else {
-            table = nil
-        }
-        guard let table else {
+        guard let table = object as? NSTableView else {
             return nil
         }
         let total = table.numberOfRows
@@ -195,38 +186,7 @@ private struct MacInspectedElement: PlatformInspectedElement {
     }
 
     func scroll(_ direction: PlatformScrollDirection?) -> PlatformScrollOutcome {
-        guard let scrollView = (object as? NSScrollView) ?? (host?.enclosingScrollView) ?? (host?.subhosts.compactMap { $0 as? NSScrollView }.first) else {
-            if let area = pagedScrollArea() {
-                return MacInspectedElement.page(area, direction: direction)
-            }
-            return .unavailable
-        }
-        let clip = scrollView.contentView
-        guard let document = scrollView.documentView else {
-            return .empty
-        }
-        let page = max(40, clip.bounds.height * 0.85)
-        let maxY = max(0, document.frame.height - clip.bounds.height)
-        let flipped = document.isFlipped
-        var origin = clip.bounds.origin
-        switch direction {
-        case .down:
-            origin.y = flipped ? min(maxY, origin.y + page) : max(0, origin.y - page)
-        case .up:
-            origin.y = flipped ? max(0, origin.y - page) : min(maxY, origin.y + page)
-        case .top:
-            origin.y = flipped ? 0 : maxY
-        case .bottom:
-            origin.y = flipped ? maxY : 0
-        case nil:
-            return .unknownDirection
-        }
-        guard origin != clip.bounds.origin else {
-            return .unmoved
-        }
-        clip.scroll(to: origin)
-        scrollView.reflectScrolledClipView(clip)
-        return .moved
+        pagedScrollArea().map { MacInspectedElement.page($0, direction: direction) } ?? .unavailable
     }
 
     private static let pageUp = NSAccessibility.Action(rawValue: "AXScrollUpByPage")

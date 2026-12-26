@@ -44,7 +44,7 @@ extension ChatHistoryMediaModeTests {
 
             let replyToExpired = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: cardEntry(plainTextMessage(chat: peer, id: 2, text: "Replying", replyTo: story)), interaction: interaction, presentation: theme, channelCommentButton: nil))
             _ = replyToExpired.makeSize(460, oldWidth: 0)
-            XCTAssertTrue(replyToExpired.compactReply?.model is ExpiredStoryReplyModel && replyToExpired.body != nil)
+            XCTAssertTrue(replyToExpired.compactReply?.model is ExpiredStoryReplyModel && replyToExpired.body != nil && replyToExpired.linkText === replyToExpired.body)
         }
     }
 

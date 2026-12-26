@@ -35,36 +35,50 @@ public extension TelegramChannel {
     }
 }
 
-public func checkMediaPermission(_ media: Media, for peer: Peer?, cachedData: CachedPeerData? = nil) -> String? {
-    guard let peer = peer else {
-        return nil
-    }
+public func sendingRights(for media: Media?) -> [TelegramChatBannedRightsFlags] {
     switch media {
-    case _ as TelegramMediaPoll:
-        return permissionText(from: peer, for: .banSendPolls, cachedData: cachedData)
-    case _ as TelegramMediaImage:
-        return permissionText(from: peer, for: .banSendPhotos, cachedData: cachedData)
+    case nil, is TelegramMediaWebpage, is TelegramMediaContact, is TelegramMediaMap, is TelegramMediaInvoice, is TelegramMediaGiveaway, is TelegramMediaGiveawayResults:
+        return [.banSendText]
+    case is TelegramMediaPoll, is TelegramMediaTodo:
+        return [.banSendPolls]
+    case is TelegramMediaImage:
+        return [.banSendPhotos]
+    case is TelegramMediaStory, is TelegramMediaPaidContent:
+        return [.banSendPhotos, .banSendVideos]
+    case is TelegramMediaDice:
+        return [.banSendStickers]
+    case is TelegramMediaGame:
+        return [.banSendGames]
     case let file as TelegramMediaFile:
-        if file.isSticker || file.isAnimatedSticker || file.isVideoSticker {
-            return permissionText(from: peer, for: .banSendStickers, cachedData: cachedData)
-        } else if file.isAnimated && file.isVideo {
-            return permissionText(from: peer, for: .banSendGifs, cachedData: cachedData)
-        } else if file.isMusic {
-            return permissionText(from: peer, for: .banSendMusic, cachedData: cachedData)
-        } else if file.isVoice {
-            return permissionText(from: peer, for: .banSendVoice, cachedData: cachedData)
-        } else if file.isInstantVideo {
-            return permissionText(from: peer, for: .banSendInstantVideos, cachedData: cachedData)
-        } else if file.isVideo {
-            return permissionText(from: peer, for: .banSendVideos, cachedData: cachedData)
-        } else {
-            return permissionText(from: peer, for: .banSendFiles, cachedData: cachedData)
-        }
-    case _ as TelegramMediaGame:
-        return permissionText(from: peer, for: .banSendGames, cachedData: cachedData)
+        return [sendingRight(for: file)]
     default:
-        return nil
+        return []
     }
+}
+
+private func sendingRight(for file: TelegramMediaFile) -> TelegramChatBannedRightsFlags {
+    if file.isSticker || file.isAnimatedSticker || file.isVideoSticker { return .banSendStickers }
+    if file.isAnimated && file.isVideo { return .banSendGifs }
+    if file.isMusic { return .banSendMusic }
+    if file.isVoice { return .banSendVoice }
+    if file.isInstantVideo { return .banSendInstantVideos }
+    return file.isVideo ? .banSendVideos : .banSendFiles
+}
+
+public func sendingRights(for message: Message) -> [TelegramChatBannedRightsFlags] {
+    return (message.attributes.contains { $0 is InlineBotMessageAttribute } ? [.banSendInline] : []) + sendingRights(for: message.media.first)
+}
+
+public func checkMediaPermission(_ media: Media, for peer: Peer?, cachedData: CachedPeerData? = nil) -> String? {
+    return permissionText(from: peer, forAll: sendingRights(for: media), cachedData: cachedData)
+}
+
+public func checkForwardPermission(_ message: Message, for peer: Peer?, cachedData: CachedPeerData? = nil) -> String? {
+    return permissionText(from: peer, forAll: sendingRights(for: message), cachedData: cachedData)
+}
+
+public func permissionText(from peer: Peer?, forAll rights: [TelegramChatBannedRightsFlags], cachedData: CachedPeerData? = nil) -> String? {
+    return rights.lazy.compactMap { permissionText(from: peer, for: $0, cachedData: cachedData) }.first
 }
 
 public func permissionText(from peer: Peer?, for flags: TelegramChatBannedRightsFlags, cachedData: CachedPeerData? = nil) -> String? {
@@ -85,7 +99,7 @@ public func permissionText(from peer: Peer?, for flags: TelegramChatBannedRights
         return text(L.channel.persmissionDeniedSendMediaUntil, L.channel.persmissionDeniedSendMediaForever, L.channel.persmissionDeniedSendMediaDefaultRestrictedText)
     case .banSendPolls:
         return text(L.channel.persmissionDeniedSendPollUntil, L.channel.persmissionDeniedSendPollForever, L.channel.persmissionDeniedSendPollDefaultRestrictedText)
-    case .banSendInline:
+    case .banSendInline, .banSendGames:
         return text(L.channel.persmissionDeniedSendInlineUntil, L.channel.persmissionDeniedSendInlineForever, L.channel.persmissionDeniedSendInlineDefaultRestrictedText)
     case .banSendVoice:
         return text(L.channel.persmissionDeniedSendVoiceUntil, L.channel.persmissionDeniedSendVoiceForever, L.channel.persmissionDeniedSendVoiceDefaultRestrictedText)
@@ -106,42 +120,37 @@ public func permissionText(from peer: Peer?, for flags: TelegramChatBannedRights
 
 public extension Peer {
     func canSendMessage(_ isThreadMode: Bool = false, media: Media? = nil, threadData: MessageHistoryThreadData? = nil, cachedData: CachedPeerData? = nil) -> Bool {
-        if self.id == RepliesPeerIds.current || self.id == RepliesPeerIds.verificationCodes {
-            return false
-        }
+        return canSend(sendingRights(for: media), isThreadMode: isThreadMode, threadData: threadData, cachedData: cachedData)
+    }
+
+    func canSendAnyMessage() -> Bool {
+        return canSend([])
+    }
+
+    func accepts(_ message: Message, isThreadMode: Bool = false, threadData: MessageHistoryThreadData? = nil) -> Bool {
         if let channel = self as? TelegramChannel {
-            if case .broadcast(_) = channel.info {
-                if let media = media, channel.hasPermission(.sendSomething) {
-                    return checkMediaPermission(media, for: channel, cachedData: cachedData) == nil
-                } else {
-                    return channel.hasPermission(.sendText)
-                }
-            } else if case .group = channel.info {
-                
-                if let threadData, !channel.canWrite(in: threadData) {
-                    return false
-                }
-                
-                let ignoreDefault = canBypassChatRestrictions(cachedData)
-                let canSend: () -> Bool = {
-                    if let media = media {
-                        return channel.canSendSomething(ignoreDefault: ignoreDefault) && checkMediaPermission(media, for: channel, cachedData: cachedData) == nil
-                    }
-                    return channel.hasPermission(.sendText, ignoreDefault: ignoreDefault)
-                }
-                
-                let status = channel.participationStatus
-                return (status == .member || status == .left && isThreadMode) && canSend()
+            let media = message.media.first, isMonoforum = channel.flags.contains(.isMonoforum)
+            if case .broadcast = channel.info, media is TelegramMediaTodo { return false }
+            if isMonoforum, media is TelegramMediaTodo || media is TelegramMediaPoll { return false }
+        }
+        return canSend(sendingRights(for: message), isThreadMode: isThreadMode, threadData: threadData)
+    }
+
+    private func canSend(_ rights: [TelegramChatBannedRightsFlags], isThreadMode: Bool = false, threadData: MessageHistoryThreadData? = nil, cachedData: CachedPeerData? = nil) -> Bool {
+        guard self.id != RepliesPeerIds.current, self.id != RepliesPeerIds.verificationCodes else { return false }
+        let isAllowed = rights.allSatisfy { bannedPermission(from: self, for: $0, cachedData: cachedData) == nil }
+        if let channel = self as? TelegramChannel {
+            if case .broadcast = channel.info {
+                return channel.hasPermission(.sendSomething) && isAllowed
             }
+            if let threadData, !channel.canWrite(in: threadData) { return false }
+            let status = channel.participationStatus
+            return (status == .member || status == .left && isThreadMode) && isAllowed && channel.canSendSomething(ignoreDefault: canBypassChatRestrictions(cachedData))
         } else if let group = self as? TelegramGroup {
-            if let media = media {
-                return group.membership == .Member && group.hasPermission(.sendSomething) && checkMediaPermission(media, for: group) == nil
-            }
-            return group.membership == .Member && !group.hasBannedPermission(.banSendText)
+            return group.membership == .Member && group.hasPermission(.sendSomething) && isAllowed
         } else if let secret = self as? TelegramSecretChat {
             return secret.embeddedState == .active
         }
-        
         return true
     }
 

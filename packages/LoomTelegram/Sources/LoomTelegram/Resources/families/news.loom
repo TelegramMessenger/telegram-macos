@@ -16,17 +16,6 @@ component NewsInterestSection(key, title, icon, header, layout = nil) {
 component NewsCompactBody(spans, size, lines, active = false) {
     TintedRichLabel(spans: spans, font: size, ink: active ? "listSelectionGray" : "secondary").lineLimit(lines)
 }
-component NewsMediaBadge(text) {
-    HStack(spacing: 2, alignment: .center) {
-        Image("icon.newsThumbPlay")
-        Text(text).font(size: 10, weight: "medium").color("#ffffff").lineLimit(1)
-    }.padding(horizontal: 5).frame(height: 16).background("#00000066").cornerRadius(8)
-}
-component NewsRowPlate(active = false, filled = false) {
-    ZStack(alignment: .topLeading) { content }
-        .background(active ? "listSelection" : (filled ? "card" : "clear")).cornerRadius(14, curve: "continuous")
-        .hoverColor(active ? "listSelection" : "highlight@0.5").pressColor(active ? "listSelection" : "highlight")
-}
 component NewsSidebarTabs() {
     NewsPanel { content }.margin(leading: 10, trailing: 10, top: 6, bottom: 6).fillWidth()
 }

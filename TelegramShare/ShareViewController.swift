@@ -6,6 +6,7 @@ import TelegramCore
 import MTProtoRustEngine
 import ApiCredentials
 import SwiftSignalKit
+import TelegramContextShare
 import ThemeSettings
 import OpenSSLEncryption
 import BuildConfig

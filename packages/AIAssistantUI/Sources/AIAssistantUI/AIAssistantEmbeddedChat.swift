@@ -1,4 +1,4 @@
-import Foundation
+import Foundation; import PlatformServices
 import InputDataUI
 import LoomSignalBridge
 import TelegramContext
@@ -14,9 +14,9 @@ public enum AIAssistantEmbeddedChat {
 
     static func conversation(key: String, title: String, chats: AIAssistantChats, place: AssistantPlace?) -> Int32 {
         let storeKey = conversationStoreKey(key, account: chats.context.account.id.int64)
-        let stored = (UserDefaults.standard.object(forKey: storeKey) as? Int).flatMap(Int32.init(exactly:)).flatMap { chats.store.conversation($0)?.id }
+        let stored = (UserDefaults.settings.object(forKey: storeKey) as? Int).flatMap(Int32.init(exactly:)).flatMap { chats.store.conversation($0)?.id }
         guard let id = stored ?? chats.freshChat(project: nil, in: place, shared: false) else { return AIAssistantConversation.mainId }
-        UserDefaults.standard.set(Int(id), forKey: storeKey)
+        UserDefaults.settings.set(Int(id), forKey: storeKey)
         if chats.store.conversation(id)?.title == AIAssistantConversations.defaultTitle { chats.rename(id, title: title) }
         return id
     }
@@ -24,8 +24,8 @@ public enum AIAssistantEmbeddedChat {
     @discardableResult
     static func forget(_ id: Int32, account: Int64) -> Bool {
         let prefix = conversationStoreKey("", account: account)
-        let keys = UserDefaults.standard.dictionaryRepresentation().filter { $0.key.hasPrefix(prefix) && $0.value as? Int == Int(id) }.map(\.key)
-        keys.forEach(UserDefaults.standard.removeObject)
+        let keys = UserDefaults.settings.dictionaryRepresentation().filter { $0.key.hasPrefix(prefix) && $0.value as? Int == Int(id) }.map(\.key)
+        keys.forEach(UserDefaults.settings.removeObject)
         return !keys.isEmpty
     }
 
@@ -41,7 +41,7 @@ public enum AIAssistantEmbeddedChat {
         if let greeting { contents.greetIfEmpty(greeting) }
         contents.embeddedNewChat = {
             let fresh = chats.freshChat(project: nil, in: .editor(id), shared: false)
-            if let fresh { UserDefaults.standard.set(Int(fresh), forKey: conversationStoreKey(key, account: context.account.id.int64)) } else { chats.storeFull() }
+            if let fresh { UserDefaults.settings.set(Int(fresh), forKey: conversationStoreKey(key, account: context.account.id.int64)) } else { chats.storeFull() }
             newChat()
         }
         return contents

@@ -112,7 +112,67 @@ final class DocumentImporterTests: XCTestCase {
         XCTAssertTrue(try isRejected(.text(Data("text".utf8), .sanitizedRTF)))
     }
 
-    func testFormatsWithoutAPortableParserAreRejected() throws {
+    private func flatRTFD(_ entries: [(String, Data)]) -> Data {
+        var file = DocumentWireWriter(data: Data("rtfd".utf8))
+        file.integer(0)
+        file.integer(3)
+        file.integer(entries.count)
+        for (name, _) in entries { file.string(name) }
+        for (_, bytes) in entries { file.integer(bytes.count) }
+        for (_, bytes) in entries { file.data.append(bytes) }
+        return file.data
+    }
+
+    private func member(_ source: String, attributes: Data? = nil) -> Data {
+        let bytes = Data(source.utf8)
+        var file = DocumentWireWriter(data: Data())
+        file.integer(1)
+        if let attributes {
+            file.integer(0x8000_0000)
+            file.integer(bytes.count)
+            file.content(attributes)
+            file.data.append(bytes)
+        } else {
+            file.content(bytes)
+        }
+        return file.data
+    }
+
+    func testFlatRTFDImportsOnlyTheSanitizedTextMember() throws {
+        let source = #"{\rtf1 {\b bold} {{\NeXTGraphic photo.tif \width240 \height300}\'ac}{\field{\*\fldinst HYPERLINK "https://example.org"}{\fldrslt site}}}"#
+        let attachment = member(#"{\rtf1 not the document}"#)
+        for metadata in [nil, Data([0, 7, 42])] {
+            let main = member(source, attributes: metadata)
+            let data = flatRTFD([("photo.tif", attachment), ("TXT.rtf", main), (".", attachment)])
+            guard case let .text(value) = try send(.text(data, .sanitizedRTFD)) else { return XCTFail("No preview") }
+            XCTAssertEqual(value.text, "bold site")
+            XCTAssertEqual(value.runs.first?.bold, true)
+            XCTAssertEqual(value.runs.compactMap(\.link), ["https://example.org"])
+            XCTAssertTrue(value.isSanitized)
+            XCTAssertTrue(try isRejected(.text(data, .rtfd)))
+            for end in 1 ..< data.count {
+                XCTAssertTrue(try isRejected(.text(data.prefix(end), .sanitizedRTFD)), "prefix \(end)")
+            }
+        }
+    }
+
+    func testFlatRTFDRejectsInconsistentDirectoriesAndMembers() throws {
+        let body = member(#"{\rtf1 text}"#)
+        let main = ("TXT.rtf", body)
+        let file = flatRTFD([main])
+        for data in [flatRTFD([]), flatRTFD([main, main]), flatRTFD([("folder/TXT.rtf", body)]),
+                     flatRTFD([("TXT.rtf", member("plain"))]), flatRTFD([("TXT.rtf", file)]), file + Data([0])] {
+            XCTAssertTrue(try isRejected(.text(data, .sanitizedRTFD)))
+        }
+        let extended = flatRTFD([("TXT.rtf", member(#"{\rtf1 text}"#, attributes: Data([1])))])
+        for field in [0, 4, 8, 12, 16, 27, 31, 35, 39, 43] {
+            var broken = extended
+            broken.replaceSubrange(field ..< field + 4, with: [255, 255, 255, 255])
+            XCTAssertTrue(try isRejected(.text(broken, .sanitizedRTFD)), "field \(field)")
+        }
+    }
+
+    func testBareRTFIsNotAnRTFDDocument() throws {
         for format in [DocumentTextFormat.rtfd, .sanitizedRTFD] {
             XCTAssertTrue(try isRejected(.text(Data("{\\rtf1 text}".utf8), format)), "\(format)")
         }

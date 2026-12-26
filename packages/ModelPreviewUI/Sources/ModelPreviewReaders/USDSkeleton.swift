@@ -151,14 +151,13 @@ struct USDSkeleton {
                 if !translations.values.isEmpty {
                     let value = translations.sample(time, joint: local) ?? [0, 0, 0]
                     let point = root * SIMD4<Float>(value[0], value[1], value[2], 1)
-                    let finite = point.x.isFinite && point.y.isFinite && point.z.isFinite
-                    let safe = finite ? SIMD3(point.x, point.y, point.z) : joint.bindTranslation
-                    track.translations.append(contentsOf: [safe.x, safe.y, safe.z])
+                    let xyz = SIMD3(point.x, point.y, point.z)
+                    track.translations.append(xyz.isFinite ? xyz : joint.bindTranslation)
                 }
                 if !rotations.values.isEmpty {
                     var value = joint.bindRotation
                     if let sample = rotations.sample(time, joint: local) {
-                        value = ModelMath.quaternion(SIMD4(sample[1], sample[2], sample[3], sample[0]))
+                        value = ModelMath.realFirstQuaternion(sample[0], sample[1], sample[2], sample[3])
                         if joint.parentIndex < 0 {
                             value = ModelMath.quaternion((simd_quatf(vector: moved.rotation) * simd_quatf(vector: value)).vector)
                         }
@@ -167,11 +166,8 @@ struct USDSkeleton {
                 }
                 if !scales.values.isEmpty {
                     let value = scales.sample(time, joint: local) ?? [1, 1, 1]
-                    var safe = SIMD3(value[0], value[1], value[2]) * (joint.parentIndex < 0 ? moved.scale : SIMD3(1, 1, 1))
-                    if !(safe.x.isFinite && safe.y.isFinite && safe.z.isFinite) {
-                        safe = joint.bindScale
-                    }
-                    track.scales.append(contentsOf: [safe.x, safe.y, safe.z])
+                    let safe = SIMD3(value[0], value[1], value[2]) * (joint.parentIndex < 0 ? moved.scale : SIMD3(1, 1, 1))
+                    track.scales.append(safe.isFinite ? safe : joint.bindScale)
                 }
             }
             tracks.append(track)

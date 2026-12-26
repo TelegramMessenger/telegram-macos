@@ -57,22 +57,9 @@ public enum CallHistory {
         ])
     }
 
-    static func joinConference(context: any AccountContextProtocol, info: GroupCallInfo, reference: InternalGroupCallReference, onSuccess: @escaping (any GroupCallContextProtocol) -> Void = { _ in }, onFailure: @escaping () -> Void) -> Disposable {
-        (AppActions.perform(.callsRequestOrJoinConferenceCall, context, (info, reference)) ?? .single(.fail)).start(next: { result in
-            switch result {
-            case let .samePeer(callContext), let .success(callContext):
-                PhoneCallUIHooks.shared.applyGroupCallResult(context.sharedContext, callContext)
-                onSuccess(callContext)
-            default: onFailure()
-            }
-        })
-    }
-
     public static func redial(context: any AccountContextProtocol, peerId: PeerId, messageId: MessageId, conference: GroupCallInfo?) -> Signal<Void, String> {
         if let conference {
-            return Signal { subscriber in
-                joinConference(context: context, info: conference, reference: .message(id: messageId), onSuccess: { _ in subscriber.putCompletion() }, onFailure: { subscriber.putError("failed") })
-            }
+            return PhoneCallUIHooks.shared.joinConference(context, conference, .message(id: messageId)) |> take(1) |> map { _ in } |> castError(String.self)
         }
         return phoneCall(context: context, peerId: peerId) |> deliverOnMainQueue |> map { applyUIPCallResult(context, $0) } |> castError(String.self)
     }
@@ -101,9 +88,9 @@ public func showNewCallModal(context: any AccountContextProtocol, create: @escap
             create() |> map { ($0.callInfo, peerIds) } |> deliverOnMainQueue
         }
     _ = signal.startStandalone(next: { info, peerIds in
-        _ = CallHistory.joinConference(context: context, info: info, reference: .id(id: info.id, accessHash: info.accessHash), onSuccess: { callContext in
+        _ = PhoneCallUIHooks.shared.joinConference(context, info, .id(id: info.id, accessHash: info.accessHash)).startStandalone(next: { callContext in
             peerIds.forEach { _ = callContext.call.invitePeer($0, isVideo: false) }
-        }, onFailure: { CallNotices.show("joinFailed", for: context.window) })
+        })
     }, error: { [weak window] error in
         if let window, case .generic = error { CallNotices.show("createFailed", for: window) }
     })

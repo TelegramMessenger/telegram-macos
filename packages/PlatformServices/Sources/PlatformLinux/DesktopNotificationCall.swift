@@ -2,12 +2,13 @@ import Foundation
 import PlatformServices
 
 public struct DesktopNotificationCapabilities: Equatable {
-    public let actions, body, bodyMarkup, inlineReply, sound: Bool
+    public let actions, body, bodyMarkup, inhibitions, inlineReply, sound: Bool
 
     public init(_ names: [String]) {
         actions = names.contains("actions")
         body = names.contains("body")
         bodyMarkup = names.contains("body-markup")
+        inhibitions = names.contains("inhibitions")
         inlineReply = names.contains("inline-reply")
         sound = names.contains("sound")
     }
@@ -24,6 +25,8 @@ public struct DesktopNotificationCall: Equatable {
         case string(String)
         case flag(Bool)
     }
+
+    static let soundName = "message-new-instant"
 
     public let summary: String
     public let body: String
@@ -48,9 +51,10 @@ public struct DesktopNotificationCall: Equatable {
             }
         }
         if capabilities.sound {
-            if let sound = request.soundName {
-                let isFile = sound.unicodeScalars.first == "/" && !sound.utf8.contains(0)
-                hints[isFile ? "sound-file" : "sound-name"] = .string(isFile ? sound : "message-new-instant")
+            if let file = request.soundFile {
+                hints["sound-file"] = .string(file)
+            } else if request.soundName != nil {
+                hints["sound-name"] = .string(Self.soundName)
             } else {
                 hints["suppress-sound"] = .flag(true)
             }

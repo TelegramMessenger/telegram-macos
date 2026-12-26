@@ -12,7 +12,7 @@ final class AuthWordFlowTests: XCTestCase {
         "every edit calls takeError or makeError(.invalidCode) (authWord.edited reads the secret field in the host) when the hint's beginning is set and the non-empty text doesn't start with it",
         "locked: the editor is read-only and Next is grey and inactive",
         "title, explanation and placeholder per kind: Login.EnterWord… or Login.EnterPhrase…, with the hinted beginning (…BeginningText) when there is one",
-        "error limitExceeded / invalidCode / generic or codeExpired: Login.FloodWait / Login.WrongPhraseError / PHONE_CODE_EXPIRED; the field shakes and its underline turns red",
+        "error limitExceeded / invalidCode / codeExpired / generic: Login.FloodWait / Login.WrongPhraseError / PHONE_CODE_EXPIRED / UnknownError; the field shakes and its underline turns red",
         "Login.SendSmsIfNotReceivedAppCode under the step (link colour) calls takeResend: authWord.resend()",
         "takeReset and takeNextType are passed but never called by the legacy view",
         "server calls (authorizeWithCode, the resend alert) stay in AuthController's unchanged closures",
@@ -106,9 +106,9 @@ final class AuthWordFlowTests: XCTestCase {
             "limitExceeded": "Login.FloodWait",
             "invalidCode": "Login.WrongPhraseError",
             "codeExpired": "PHONE_CODE_EXPIRED",
-            "invalidEmailToken": "PHONE_CODE_EXPIRED",
-            "invalidEmailAddress": "PHONE_CODE_EXPIRED",
-            "generic": "PHONE_CODE_EXPIRED",
+            "invalidEmailToken": "UnknownError",
+            "invalidEmailAddress": "Email.EmailNotAllowedError",
+            "generic": "UnknownError",
         ]
         for (kind, text) in expected {
             calls = []

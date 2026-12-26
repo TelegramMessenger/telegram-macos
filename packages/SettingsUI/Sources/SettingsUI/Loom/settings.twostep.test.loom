@@ -12,3 +12,50 @@ test "a forgotten password still uses the recovery email" {
     expectCall("account.twoStepRecoveryCode", count: 1)
     expectCall("account.twoStepReset", count: 0)
 }
+
+test "no password set is a ready configuration with nothing pending" {
+    expect(notSet().ready == true && notSet().set == false && notSet().hint == "")
+    expect(notSet().hasRecoveryEmail == false && notSet().hasSecureValues == false && notSet().resetAt == 0)
+    expect(notSet().pending == false && notSet().pendingPattern == "" && notSet().pendingCodeLength == 0)
+}
+
+test "a refused password says what the server said" {
+    handle("checked", args: [["error": "invalidPassword"]])
+    expect(state("error") == "Invalid password. Please try again.")
+    handle("checked", args: [["error": "limitExceeded"]])
+    expect(state("error") == "Attempts exceeded, please try again later.")
+    handle("checked", args: [["error": "generic"]])
+    expect(state("error") == "An error occurred, please try again later.")
+    expectCall("ui.shake", args: ["password"], count: 3)
+}
+
+test "a refused email code says what the server said" {
+    handle("emailConfirmed", args: ["invalidCode"])
+    expect(state("error") == "Invalid code. Please try again.")
+    handle("emailConfirmed", args: ["expired"])
+    expect(state("error") == "Code expired, please start over.")
+    handle("emailConfirmed", args: ["flood"])
+    expect(state("error") == "Attempts exceeded, please try again later.")
+    handle("emailConfirmed", args: ["invalidEmail"])
+    expect(state("error") == "Please enter a valid email address.")
+    handle("emailConfirmed", args: ["generic"])
+    expect(state("error") == "An error occurred, please try again later.")
+    expectCall("ui.shake", args: ["code"], count: 5)
+}
+
+test "too many requests for a recovery code or a reset are named" {
+    handle("recoverySent", args: ["generic", ""])
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    handle("recoverySent", args: ["limitExceeded", ""])
+    expectCall("ui.info", args: ["Attempts exceeded, please try again later."], count: 1)
+    handle("resetDone", args: [["result": "error", "at": 0]])
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 2)
+    handle("resetDone", args: [["result": "limit", "at": 0]])
+    expectCall("ui.info", args: ["Attempts exceeded, please try again later."], count: 2)
+}
+
+test "a password that can't be removed says so" {
+    handle("aborted", args: ["generic"])
+    handle("disabled", args: ["generic"])
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 2)
+}

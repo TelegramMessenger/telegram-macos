@@ -26,27 +26,9 @@ private let installChatDrawnRowsHooksOnce: Void = {
         return ChatLoomDrawnReactions.presentation(layout, frame: frame, images: images)
     }
     hooks.makeAvatarControl = ChatLoomInlineAvatarControl.init(item:owner:key:size:)
-    hooks.localStickerPolicy = { $0.parameters.playPolicy ?? .loop }
     hooks.makeStickerPlayer = { owner, key in ChatLoomDrawnStickerPlayer(owner: owner, key: key) }
-    hooks.isLocationRow = { $0 is ChatCompactLocationItem }
-    hooks.isInteractiveVideoContent = { ChatLayoutUtils.contentKind(for: $0) == .interactive }
-    hooks.makeVideoAutoplayPlayer = { config, surface in
-        if config.mode == .autoplay, shouldUseChunkedVideoPlayer(file: config.reference.media) {
-            return ChatVideoChunkedAutoplayPlayer(postbox: config.postbox, fileReference: config.reference, volume: 0.0, surface: surface)
-        }
-        return MediaPlayer(postbox: config.postbox, userLocation: config.reference.userLocation, userContentType: config.reference.userContentType,
-                           reference: config.reference.resourceReference(config.reference.media.resource), streamable: config.file.isStreamable,
-                           video: true, preferSoftwareDecoding: false, enableSound: false, volume: 0.0, fetchAutomatically: false)
-    }
-    hooks.musicFetchStatus = chatMusicFetchStatus
     hooks.showSingleTimeMedia = showSingleTimeMedia
-    hooks.addPollWebpageMedia = { layout, frame, token, chrome in
-        guard let media = layout as? WPMediaLayout else { return false }
-        return ChatLoomDrawnWebpageMedia.add(media, rect: frame, token: token, to: &chrome)
-    }
-    hooks.addWebpage = ChatLoomDrawnWebpage.add(_:frame:message:host:scale:drawsPattern:to:)
     hooks.webpageStickerFile = ChatLoomDrawnWebpage.stickerFile(argument:host:)
-    hooks.isStaticStickerRow = { $0 is ChatCompactStickerItem }
     hooks.webpageLiveVideo = { layout, kind, index in
         switch kind {
         case "live":
@@ -77,32 +59,13 @@ private let installChatDrawnRowsHooksOnce: Void = {
     }
     hooks.cardMediaControl = ChatLoomDrawnActivityMedia.control(token:item:size:)
     hooks.cardMediaLayer = { ChatLoomDrawnActivityMedia.layer(token: $0, item: $1) ?? ChatLoomDrawnActionMedia.layer(token: $0, item: $1) }
-    hooks.republishCardKeys = { ($0 as? ChatLoomHistoryList)?.republishDrawn(keys: $1) }
     hooks.richDocumentMediaConfig = ChatLoomDrawnRichText.mediaConfig
-    hooks.isSelectableServiceItem = { $0 is ChatHistoryServiceRow || $0 is ChatCompactServiceCardItem }
     hooks.isStickerLocationRow = { item in
         guard let sticker = item as? ChatCompactStickerLocationRow else { return nil }
         return (sticker.stamp.maxX, sticker.contentTop)
     }
-    hooks.selectManagerIsEmpty = { selectManager.isEmpty }
-    hooks.selectManagerRemoveAll = { selectManager.removeAll() }
-    hooks.isSelectManagerFirstResponder = { $0.handlerWindow?.focusTarget === selectManager.focus }
-    hooks.selectManagerNotificationName = { SelectManager.didChangeNotification }
-    hooks.selectManagerClearAndSelect = { range, layout, stableId, index, root in
-        selectManager.removeAll()
-        layout.selectedRange.range = range
-        selectManager.add(range: range, layout: layout, header: nil, stableId: stableId, index: index)
-        if let window = root?.handlerWindow, window.focusTarget !== selectManager.focus {
-            window.makeFirstResponder(selectManager.focus)
-        }
-    }
-    hooks.selectManagerMatchesRange = { stableId, range in selectManager.findAll(stableId).contains { $0.0 == range } }
-    hooks.textSelectionDidDrag = chatTextSelectionDidDrag(from:to:)
     hooks.draggableVisual = ChatLoomDrawnRowActions.draggableVisual
     hooks.fragmentAdMenuItem = ChatLoomDrawnRegionActions.fragmentAdMenuItem
-    hooks.scrubAnchor = ChatLoomDrawnRegionActions.scrubAnchor
-    hooks.cancelRowActionDates = { ChatLoomDrawnRowActionsState.state(for: $0).dates.cancel() }
-    hooks.performServiceRegion = ChatLoomDrawnService.perform(_:item:local:)
     hooks.activateRegionAnchor = ChatLoomDrawnRegionActions.activateAnchor
     hooks.performRegion = ChatLoomDrawnRegionActions.perform
     hooks.performVisual = { ChatLoomDrawnRowActions.visual($0, item: $1, owner: $2) }
@@ -111,11 +74,6 @@ private let installChatDrawnRowsHooksOnce: Void = {
         guard let reaction = ChatLoomDrawnReactions.reaction(in: item, frame: frame, at: local) else { return false }
         return ChatLoomDrawnReactions.showMenu(reaction, event: event, root: root)
     }
-    hooks.serviceSelectionTarget = { item in
-        guard let service = item as? ChatLoomHistoryServiceItem else { return nil }
-        return (service.chatInteraction.presentation.state == .selecting, service.isSelectable, service.message, service.chatInteraction, { service.toggleSelect() })
-    }
-    hooks.pressRichButton = { ($0 as? ChatCompactTextItem)?.pressRichButton($1) }
     hooks.quoteLookupLayout = { item, messageId in
         if let media = item as? ChatCompactMediaItem { return media.captionQuoteLayout(for: messageId) }
         if let grouped = item as? ChatCompactGroupedAudioItem { return grouped.captionQuoteLayout(for: messageId) }
@@ -128,29 +86,6 @@ private let installChatDrawnRowsHooksOnce: Void = {
         }
         return text.body.map { .init($0) }
     }
-    hooks.isServiceCardRow = { $0 is ChatCompactServiceCardItem }
-    hooks.unsupportedWarningAccessibility = { item in
-        guard let warning = item as? ChatCompactUnsupportedItem else { return nil }
-        return (warning.layout.title, warning.layout.subtitle, warning.layout.action, { [weak warning] in warning?.updateApp() })
-    }
-    hooks.rowLinkLayout = { item in
-        if let service = item as? ChatHistoryServiceRow {
-            return service.serviceText
-        }
-        if let compact = item as? ChatCompactTextItem {
-            return compact.body ?? compact.foldedBody?.linkText
-        }
-        return nil
-    }
-    hooks.reselectDrawnRows = { host, keys in
-        guard let list = host as? ChatLoomHistoryList else { return }
-        DispatchQueue.main.async { [weak list] in list?.republishDrawn(keys: keys) }
-    }
-    hooks.serviceItemSelectedState = { item in
-        guard let service = item as? ChatLoomHistoryServiceItem else { return nil }
-        return service.message.map { service.chatInteraction.presentation.isSelectedMessageId($0.id) } ?? false
-    }
-    hooks.setServiceRegions = { ChatLoomDrawnRowActionsState.state(for: $0).serviceRegions[$1] = $2 }
     hooks.performCardRegion = ChatLoomDrawnCard.perform(_:item:)
     hooks.resourceIsLocal = { $0.actionsState.resourceIsLocal($1) }
     ChatDrawnRowsHooks.shared = hooks

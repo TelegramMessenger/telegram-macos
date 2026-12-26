@@ -19,7 +19,7 @@ func chatInputKbSpans(title, emojiFileId) = [
 ]
 
 func chatInputKbInk(ink) = ink.hex == nil || ink.hex == ink.global ? ink.token : ink.hex
-func chatInputKbStyleText(style) = (luma(style.hex) ?? 0) > 0.8 ? "black" : "white"
+func chatInputKbTextInk(content, style) = style == nil ? chatInputKbInk(content.text) : style.ink
 
 component ChatInputKeyboardPart(key, st) {
     let idp = key == "" ? "" : key + "."
@@ -41,7 +41,7 @@ component ChatInputKeyboardPart(key, st) {
                     let textWidth = max(0, width - 8)
                     let style = content.styles[b.style]
                     let bg = chatInputKbInk(style == nil ? content.track : style)
-                    let fg = style == nil ? chatInputKbInk(content.text) : chatInputKbStyleText(style)
+                    let fg = chatInputKbTextInk(content, style)
                     let icon = b.singleEmojiURL ? nil : chatInputKbIcons[b.action]
                     ReplyKeyboardKey(id: idp + "b\(r)_\(j)", width: width, height: replyKeyboardButtonHeight, motion: motion, fill: bg, topLeading: j == 0 ? topRadius : 0, topTrailing: last ? topRadius : 0, bottomLeading: j == 0 ? bottomRadius : 0, bottomTrailing: last ? bottomRadius : 0) {
                         HStack(spacing: 0) {

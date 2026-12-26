@@ -1,4 +1,4 @@
-import FeatureNavigation
+import HiddenChats
 import PlatformServices
 import Postbox
 import TelegramCore

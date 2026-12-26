@@ -63,13 +63,13 @@ private func mapTonUrl(_ url: String, proxyServerHost: String, context: any Acco
     return mapped.absoluteString
 }
 
-func tonSiteLoader(proxyServerHost: String) -> PlatformWebViewSetup.Loader {
+func tonSiteLoader(proxyServerHost: String, session: URLSession = .shared) -> PlatformWebViewSetup.Loader {
     { url, reply in
         guard let mapped = tonProxyUrl(url, proxyServerHost: proxyServerHost) else {
             reply(.failure(URLError(.badURL)))
             return nil
         }
-        let task = URLSession.shared.dataTask(with: URLRequest(url: mapped)) { data, response, error in
+        let task = session.dataTask(with: URLRequest(url: mapped)) { data, response, error in
             guard error == nil, let response = response as? HTTPURLResponse else { return reply(.failure(error ?? URLError(.badServerResponse))) }
             reply(.success(PlatformWebResponse(status: response.statusCode, headers: response.allHeaderFields as? [String: String] ?? [:], body: data ?? Data())))
         }

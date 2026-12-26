@@ -25,6 +25,11 @@ test "new group header formats member counts and enforces group limit" {
     expectCall("ui.request", args: [["proceed", ["10", "11"]]])
 }
 
+test "a member search names what was not found" {
+    set(query: "harbour", list: ["ready": true, "query": "harbour", "items": [["id": "searchEmpty", "kind": "searchEmpty", "icon": "icon.emptySearch", "iconWidth": 60, "iconHeight": 60]]])
+    expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
+}
+
 test "picker rows respect entry indices and preserve ties" {
     set(list: ["ready": true, "items": [
         ["id": "last", "kind": "separator", "index": 8, "title": "Last"],

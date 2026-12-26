@@ -173,6 +173,15 @@ let last = "kept"
         self.assertEqual(env["other"], "mac")
         self.assertEqual(env["last"], "kept")
 
+    def test_arch_conditions_keep_the_branch_of_an_arm_mac(self):
+        env = evaluate('''#if arch(arm64)
+let processor = "arm64"
+#else
+let processor = "x64"
+#endif
+''')
+        self.assertEqual(env["processor"], "arm64")
+
     def test_manifest_directives_inside_block_comments_are_ignored(self):
         env = evaluate('''/* example
 /* nested */

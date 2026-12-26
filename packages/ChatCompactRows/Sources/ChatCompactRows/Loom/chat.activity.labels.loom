@@ -1,9 +1,9 @@
 meta background = "clear"
 meta acceptsFocus = false
 
-state label = ""
+import timer from "telegram:timer"
 
-func duration(seconds) = seconds < 60 ? "\(seconds)s" : "\(floor(seconds / 60)):\(padStart(str(seconds % 60), 2, "0"))"
+state label = ""
 
 func elapsed(start, end) = start == 0 ? 0 : max(0, end - start)
 
@@ -11,7 +11,7 @@ func compactingSubtitle(a, now) {
     let action = a.compaction.count > 0
         ? l10n("Chat.ActivityRowItem.Summarizing", l10nPlural("Chat.ActivityRowItem.MessageCount", a.compaction.count))
         : l10n("Chat.ActivityRowItem.SummarizingEarlierMessages")
-    return action + " · " + duration(elapsed(a.start, now))
+    return action + " · " + timer.brief(elapsed(a.start, now))
 }
 
 func compactedSubtitle(a, expanded) {
@@ -21,7 +21,7 @@ func compactedSubtitle(a, expanded) {
 }
 
 func stepSubtitle(a, now) {
-    let time = duration(elapsed(a.start, a.end ?? now))
+    let time = timer.brief(elapsed(a.start, a.end ?? now))
     let steps = a.total > 0 ? l10nPlural("Chat.ActivityRowItem.StepSuffix", a.total) : ""
     return a.running ? "· " + time + steps : a.done ? l10n("Chat.ActivityRowItem.TookElapsed", time, steps)
         : a.start == 0 ? substring(steps, 1) : l10n("Chat.ActivityRowItem.AfterElapsed", time, steps)
@@ -71,7 +71,7 @@ on accessibility(a, now, expanded) { label = accessibility(a, now, expanded) }
 on stepTime(a, now, start, end, finished) {
     let finish = end ?? (a.running ? now : a.end ?? now)
     let seconds = max(0, finish - start)
-    label = finished && seconds < 1 ? "" : duration(seconds)
+    label = finished && seconds < 1 ? "" : timer.brief(seconds)
 }
 
 Spacer()

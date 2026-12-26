@@ -2287,7 +2287,7 @@ The account postbox rebuilds its unread counters on every open as a safety net (
 
 Invariants: the flag is cleared only by a finished rebuild, so a quit before the delayed one leaves it set and the next open rebuilds inline; the delayed rebuild goes through `Transaction.reindexUnreadCounters`, so open views get the corrected totals.
 
-Recent chats in the system search (`SpotlightContext`, `Telegram-Mac/utils/Spotlight.swift`) go through `PlatformSearchPublisher` to `Platform.current.searchIndex` on a serial utility queue. The publisher lives only on that queue: it sends nothing until the hidden chats are known, checks every list against the latest hidden chats when it applies the list, and removes a chat as soon as it is hidden. `deinit` removes the published entries there, after any update already queued. The keyboard-language cache (`LocalAgentLanguages.keyboardLanguages`, main thread only because of TIS) is filled 3 s after launch instead of before `NSApplicationMain`; until then only main-thread callers, which read it fresh, see keyboard languages.
+Recent chats in the system search (`SpotlightContext`, `packages/AppWiring/Sources/AppWiring/SpotlightContext.swift`, one per open account in `SpotlightAccounts`, used by the Mac app and `TelegramStart`) go through `PlatformSearchPublisher` to `Platform.current.searchIndex` on a serial utility queue. The publisher lives only on that queue: it sends nothing until the hidden chats are known, checks every list against the latest hidden chats when it applies the list, and removes a chat as soon as it is hidden. `deinit` removes the published entries there, after any update already queued. The keyboard-language cache (`LocalAgentLanguages.keyboardLanguages`, main thread only because of TIS) is filled 3 s after launch instead of before `NSApplicationMain`; until then only main-thread callers, which read it fresh, see keyboard languages.
 
 #### APP-M11. Dictator from Settings: install, update, uninstall. `DictatorInstaller` in `tools/agent-harness/Packages/LocalAgent/Sources/LocalAgent/DictatorInstaller.swift`, checks in `DictatorInstall.swift`, panel in `packages/AIAssistantUI/Sources/AIAssistantUI/DictatorController.swift`
 
@@ -3210,7 +3210,7 @@ The preview controller owns the active caption, the initial content snapshot and
 | Awaiting confirmation | Confirm or cancel | Token and originating chat remain current | Closed or editing | Close on confirm. Keep the caption on cancel. |
 | Awaiting confirmation | Late or duplicate completion | Token is stale, consumed, or preview already ended | Current state | Ignore the delivery. |
 
-[Preview seeding, close and draft restoration](../packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderController.swift) · [Confirmation tokens](../packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderPendingActions.swift)
+[Preview seeding, close and draft restoration](../packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderController.swift) · [Confirmation tokens](../packages/PreviewSenderUI/Sources/PreviewSenderRules/PreviewSenderPendingActions.swift)
 
 ### Attachment preview album
 
@@ -3352,7 +3352,7 @@ Encoded remote image bytes are decoded on worker queues through ImageDecodeXPC b
 
 | Owner | State/event | Transition and invariant |
 |---|---|---|
-| `SettingsUI/Dock.setCustomAppIcon` | Requested path changes | Increment the generation before checking the already-applied path; decode on `iconQueue`, leaving the current icon visible |
+| `AppWiring/Dock.setCustomAppIcon` | Requested path changes | Increment the generation before checking the already-applied path; decode on `iconQueue`, leaving the current icon visible |
 | Dock | Decode reply | Apply only when the captured generation still matches and decoding succeeded; an old request cannot replace a newer selection, including a selection of the already-applied icon |
 | Dock | Reset to default | Advance the generation and apply nil immediately; late decoded icons are ignored |
 | `AudioPlayerCore/APController` artwork | Resource completes | Decode on the worker queue and publish on main if the owner, artwork request and resource ID still match |

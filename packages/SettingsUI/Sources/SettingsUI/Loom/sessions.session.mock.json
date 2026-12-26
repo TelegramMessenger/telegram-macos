@@ -22,6 +22,7 @@
     }
   },
   "scenarios": {
+    "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
     "other": {
       "state": {
         "current": false,

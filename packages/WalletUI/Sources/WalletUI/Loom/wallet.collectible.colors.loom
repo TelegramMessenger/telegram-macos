@@ -1,35 +1,15 @@
-func collectibleRGBComponents(value) {
-    let unsigned = value < 0 ? value + 4294967296 : value
-    let rgb = unsigned % 16777216
-    return [floor(rgb / 65536) / 255, floor(rgb / 256) % 256 / 255, rgb % 256 / 255]
-}
+import shades from "telegram:colors"
 
 func collectibleRGBNumber(components) = reduce(slice(components, 0, 3), 0, (number, c) => number * 256 + max(0, min(255, round(c * 255))))
 
-func collectibleFilterRow(output, saturation, scale) {
-    let luma = [0.299, 0.587, 0.114]
-    return map([0, 1, 2], input => ((output == input ? saturation : 0) + (1 - saturation) * luma[input]) * scale)
-}
-
-func collectibleFiltered(components, filter) {
-    let saturation = filter == nil ? 1 : max(0, min(1, filter.saturation))
-    let tint = filter == nil ? nil : filter.tint
-    let scale = tint == nil ? [1, 1, 1] : collectibleRGBComponents(tint)
-    return saturation >= 1 && tint == nil ? components
-        : map([0, 1, 2], output => min(1, max(0, reduce(zip(collectibleFilterRow(output, saturation, scale[output]), components), 0, (sum, pair) => sum + pair[0] * pair[1]))))
-}
-
-func collectibleHexByte(component) = padStart(hex(max(0, min(255, round(component * 255)))), 2, "0")
-func collectibleHex(components) = "#" + join(map(components, c => collectibleHexByte(c)), "")
-
 func collectibleTints(style, filter, accent) {
-    let accentRGB = collectibleRGBComponents(accent)
-    let tint = style == nil ? accentRGB : collectibleFiltered(collectibleRGBComponents(style.outer), filter)
-    let action = style == nil ? accentRGB : collectibleFiltered(collectibleRGBComponents(style.inner), filter)
+    let accentRGB = shades.rgbComponents(accent)
+    let tint = style == nil ? accentRGB : shades.filtered(shades.rgbComponents(style.outer), filter)
+    let action = style == nil ? accentRGB : shades.filtered(shades.rgbComponents(style.inner), filter)
     return [
-        "headerTint": collectibleHex(tint),
-        "actionTint": collectibleHex(action),
-        "pill": collectibleHex(map(tint, c => c * 0.8)),
+        "headerTint": shades.hexColor(tint),
+        "actionTint": shades.hexColor(action),
+        "pill": shades.hexColor(map(tint, c => c * 0.8)),
         "actionRGB": action,
         "actionLightness": 0.2126 * action[0] + 0.7152 * action[1] + 0.0722 * action[2]
     ]

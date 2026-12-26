@@ -1,3 +1,4 @@
+import ChatModeTypes
 import Foundation
 import CurrencyFormat
 import LoomCore
@@ -27,7 +28,7 @@ private func onchainGiftReviewInput(_ gift: StarGift.UniqueGift, prepared: Walle
 func presentOnchainGiftConfirmation(
     context: any AccountContextProtocol, window: PlatformWindow, gift: StarGift.UniqueGift, action: StarGiftOnchainSaleAction,
     prepared: WalletContext.PreparedTransfer, saleAddress: String?, gaslessAvailable: Bool,
-    hooks: WalletOnchainGiftHooks, approved: @escaping () -> Void, dismissed: @escaping () -> Void
+    approved: @escaping () -> Void, dismissed: @escaping () -> Void
 ) {
     var input: [String: Value] = [
         "flow": "onchain", "hasSaleAddress": .bool(saleAddress != nil), "gaslessAvailable": .bool(gaslessAvailable),
@@ -37,7 +38,7 @@ func presentOnchainGiftConfirmation(
     ]
     func listing(_ amount: Int64) {
         input["listingAmount"] = .int(Int(amount))
-        input["platformFee"] = .int(Int(hooks.platformFee(amount, gift.feeBps ?? 200)))
+        input["platformFee"] = .int(Int(starGiftOnchainPlatformFee(amount, basisPoints: gift.feeBps ?? 200)))
     }
     switch action {
     case let .list(amount):
@@ -58,15 +59,15 @@ func presentOnchainGiftConfirmation(
     }
     presentGiftWalletReview(
         context: context, window: window, gift: gift, input: onchainGiftReviewInput(gift, prepared: prepared, input),
-        hooks: hooks, approved: approved, dismissed: dismissed
+        approved: approved, dismissed: dismissed
     )
 }
 
 @available(macOS 10.15, *)
 func presentGiftOfferWalletReview(
     context: any AccountContextProtocol, window: PlatformWindow, gift: StarGift.UniqueGift, amount: Int64,
-    decision: WalletGiftOfferDecision?, feeBasisPoints: Int32?, transaction: StarGiftOnchainOfferTransaction,
-    prepared: WalletContext.PreparedTransfer, hooks: WalletOnchainGiftHooks, approved: @escaping () -> Void, dismissed: @escaping () -> Void
+    decision: StarGiftOnchainOfferDecision?, feeBasisPoints: Int32?, transaction: StarGiftOnchainOfferTransaction,
+    prepared: WalletContext.PreparedTransfer, approved: @escaping () -> Void, dismissed: @escaping () -> Void
 ) {
     let decisionName: String
     switch decision {
@@ -85,7 +86,7 @@ func presentGiftOfferWalletReview(
         "flow": "offer", "decision": .string(decisionName), "amount": .int(Int(amount)),
         "fine": transaction.fine.map { .int(Int($0)) } ?? .null,
         "feeBps": .int(Int(basisPoints)),
-        "platformFee": .int(Int(hooks.platformFee(amount, basisPoints))),
+        "platformFee": .int(Int(starGiftOnchainPlatformFee(amount, basisPoints: basisPoints))),
         "usdRate": .double(context.appConfiguration.getGeneralValueDouble("ton_usd_rate", orElse: 0)),
         "attributes": .list(giftWalletReviewAttributes(gift)),
         "issued": .int(Int(gift.availability.issued)),
@@ -94,7 +95,7 @@ func presentGiftOfferWalletReview(
     ])
     presentGiftWalletReview(
         context: context, window: window, gift: gift, input: input,
-        hooks: hooks, approved: approved, dismissed: dismissed
+        approved: approved, dismissed: dismissed
     )
 }
 
@@ -120,10 +121,9 @@ private func giftWalletReviewAttributes(_ gift: StarGift.UniqueGift) -> [Value] 
 @available(macOS 10.15, *)
 private func presentGiftWalletReview(
     context: any AccountContextProtocol, window: PlatformWindow, gift: StarGift.UniqueGift, input: Value,
-    hooks: WalletOnchainGiftHooks,
     approved: @escaping () -> Void, dismissed: @escaping () -> Void
 ) {
-    let header = WalletGiftReviewHeader { hooks.reviewHeader(gift, context, $0) }
+    let header = WalletGiftReviewHeader { WalletUIHooks.shared?.giftReviewHeader(gift, context, $0) }
     let completion = WalletUICompletion<Bool> { $0 ? approved() : dismissed() }
     if LoomScreens.present("wallet.giftReview", context: context, state: ["review": input], native: ["header": header, "presentation": walletAlertPresentation], style: .alert, window: window,
                            onResult: { if $0.isTruthy { completion.finish(true) } }, onClose: { completion.finish(false) }) == nil {

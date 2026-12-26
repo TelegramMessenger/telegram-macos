@@ -19,6 +19,7 @@ import peers
 import text
 import time
 import ui
+import timer from "telegram:timer"
 
 state peerId = ""
 state invite = nil
@@ -61,16 +62,9 @@ func hasEdits(spec) = spec.title != nil || spec.expireDate != nil || spec.usageL
 func creation(appr, cnt) = ["title": name == "" ? nil : name, "expireDate": expiresAt(), "usageLimit": cnt == never() ? nil : cnt,
     "requestNeeded": appr, "stars": feeOn ? feeAmount() : nil]
 func feeAmount() = text.digits(fee) == "" ? 0 : text.digits(fee) - 0
-func place(sizes, v) = v == nil || contains(sizes, v) ? sizes : map(sizes, (s, i) => i == max(0, count(sizes, x => x < v) - 1) ? v : s)
-func periodSteps() = place(place([3600, 86400, 604800, never()], tempDate), expires)
-func countSteps() = place(place([1, 10, 50, 100, never()], tempCount), uses)
-func units(seconds, unit) = (seconds - seconds % unit) / unit
-func period(t) = t <= 59 ? l10n("Timer.Seconds_other", t) :
-    t <= 3599 ? l10n("Timer.Minutes_other", units(t, 60)) :
-    t <= 86399 ? l10n("Timer.Hours_other", units(t, 3600)) :
-    t <= 604799 ? l10n("Timer.Days_other", units(t, 86400)) :
-    t < 2592000 ? l10n("Timer.Weeks_other", units(t, 604800)) : l10n("Timer.Months_other", units(t, 2592000))
-func periodTitle(v) = v == never() ? "∞" : period(v)
+func periodSteps() = timer.offered(timer.offered([3600, 86400, week(), never()], tempDate), expires)
+func countSteps() = sort(unique([1, 10, 50, 100, never(), tempCount ?? uses, uses]))
+func periodTitle(v) = v == never() ? "∞" : timer.periodTitle(v)
 func countTitle(v) = v == never() ? "∞" : formatCompactNumber(v)
 func centsText(digits) = digits == "" || digits == "0" || digits == "00" ? "" : "." + (substring(digits, 1, 2) == "0" ? substring(digits, 0, 1) : digits)
 func usdText(amount) {

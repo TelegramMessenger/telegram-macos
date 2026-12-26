@@ -35,11 +35,11 @@ export func editItems(m) = [
         plain(l10n("RichTextEditor.Menu.Italic"), "italic"),
         plain(l10n("RichTextEditor.Menu.Underline"), "underline")
     ]]
-] + (m.selection ? [
+] + (m.selection ? present([
     separator(),
-    plain(l10n("RichTextEditor.Menu.LookUp"), "lookUp"),
-    plain(l10n("RichTextEditor.Menu.Share"), "share")
-] : [])
+    m.canLookUp ? plain(l10n("RichTextEditor.Menu.LookUp"), "lookUp") : nil,
+    m.canShare ? plain(l10n("RichTextEditor.Menu.Share"), "share") : nil
+]) : [])
 
 func columnItems(m) = present([
     entry(l10n("RichTextEditor.Table.AddColumnLeft"), "menu_add_left", "addColumnLeft"),

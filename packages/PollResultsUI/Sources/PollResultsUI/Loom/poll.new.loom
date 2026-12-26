@@ -53,6 +53,7 @@ state limitByCountry = false
 state countries = []
 state pendingAttachSlot = ""
 state pendingRewrite = nil
+state unsaved = false from ui.unsaved(hasDraft())
 
 func moved(list, from, to) = from < to
     ? slice(list, 0, from) + slice(list, from + 1, to + 1) + [list[from]] + slice(list, to + 1, count(list))
@@ -330,7 +331,7 @@ on openDeadlineMenu() {
 
 on deadlinePicked(choice) {
     if choice == "custom" {
-        ui.pickDate("customDeadlinePicked", 0, l10n("NewPoll.Deadline"), l10n("NewPoll.SetDeadline"), 86400)
+        ui.pickDate("customDeadlinePicked", deadlineDate, l10n("NewPoll.Deadline"), l10n("NewPoll.SetDeadline"), deadlineDate == nil ? 86400 : 0)
     } else {
         deadlineTimeout = choice
         deadlineDate = nil
@@ -452,14 +453,6 @@ on fieldKey(name, id) {
 on close() {
     pendingRewrite = nil
     messages.cancelPollRewrite(session)
-    if hasDraft() {
-        ui.confirm("discardConfirmed", l10n("NewPoll.DisacardConfirmHeader"), l10n("NewPoll.DisacardConfirm"), l10n("NewPoll.DisacardConfirm.Yes"), false, l10n("NewPoll.DisacardConfirm.No"))
-    } else {
-        ui.done()
-    }
-}
-
-on discardConfirmed() {
     ui.done()
 }
 

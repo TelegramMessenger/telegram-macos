@@ -54,6 +54,8 @@ extension CallVideoPictureMaker where Frame == CallPicture, Source == CallVideoS
     static func platform() -> CallPictureMaker {
         CallPictureMaker(source: { CallVideoSource($0).flatMap { $0.isComplete ? $0 : nil } }, frame: { $0.frame }, picture: { source, size in
             source.upright(size).flatMap { LoomPixelImage(width: $0.width, height: $0.height, bytesPerRow: $0.width * 4, pixels: $0.bytes) }
+        }, backdrop: { source in
+            CallVideoBackdrop.pixels(of: source).flatMap { LoomPixelImage(width: CallVideoBackdrop.side, height: CallVideoBackdrop.side, bytesPerRow: CallVideoBackdrop.side * 4, pixels: $0) }
         })
     }
 }

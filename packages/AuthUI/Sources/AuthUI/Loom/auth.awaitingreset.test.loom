@@ -8,3 +8,9 @@ test "the reset button waits while the account is reset and ignores taps" {
     tap("reset")
     expectCall("auth.requestReset", count: 0)
 }
+
+test "the wait for a reset names days, hours and minutes in the right number" {
+    expect(timer(0)[0].text == "0 minutes" && timer(59)[0].text == "1 minute" && timer(60)[0].text == "1 minute" && timer(3599)[0].text == "59 minutes")
+    expect(timer(3600)[0].text == "1 hour" && timer(3600)[2].text == "0 minutes" && timer(86400)[0].text == "1 day" && timer(86400)[2].text == "0 hours" && timer(86400)[4].text == "0 minutes")
+    expect(timer(183600)[0].text == "2 days" && timer(183600)[2].text == "3 hours" && timer(183600)[4].text == "0 minutes" && timer(604800)[0].text == "7 days")
+}

@@ -5,6 +5,7 @@
     {"id": "33", "title": "Flags", "count": 1, "stored": 1, "thumbnail": "", "shortName": "flags"}
   ]}, "suggest": true},
   "scenarios": {
+    "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
     "empty": {"state": {"packs": {"ready": true, "items": []}, "suggest": false}},
     "loading": {"state": {"packs": {"ready": false, "items": []}}}
   }

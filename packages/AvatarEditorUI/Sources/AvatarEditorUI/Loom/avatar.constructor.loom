@@ -1,6 +1,7 @@
 meta presentation = "modal"
 meta header = false
 meta size = "fixed"
+meta sizeToWindow = "modalSize"
 meta width = 540
 meta height = 540
 meta analytics = "media_editor.avatar_constructor"
@@ -13,6 +14,8 @@ import ui
 import motion
 import colors from "telegram:colors"
 
+state modalSize = [540, 540]
+state viewport = ["width": 0, "height": 0]
 state peerId = ""
 state gradients = []
 state data = ["ready": false, "names": [], "emojis": [:], "stickers": [:], "patterns": []] from stickers.avatarDefaults(peerId, "🤖")
@@ -37,7 +40,21 @@ state hovered = ""
 state resolved = false
 state dragFrom = nil
 
-let previewSide = 150
+on windowSize(width, height) { modalSize = [min(540, width), min(540, height)] }
+func cardWidth() = viewport.width > 0 ? min(modalSize[0], viewport.width) : modalSize[0]
+func cardHeight() = viewport.height > 0 ? min(modalSize[1], viewport.height) : modalSize[1]
+let sidebarWidth = 180
+let pickerMinimumWidth = 350
+func stacked() = cardWidth() < sidebarWidth + pickerMinimumWidth
+func editorWidth() = stacked() ? cardWidth() : cardWidth() - sidebarWidth
+func previewSide() = stacked()
+    ? max(1, min(150, min(floor(cardWidth() / 2) - 20, max(64, cardHeight() - 300))))
+    : min(150, max(64, cardHeight() - 230))
+func sidebarHeight() = max(cardHeight() - 50, previewSide() + 180)
+func controlsHeight() = max(110, previewSide() + 60)
+func patternSide() = max(1, min(100, floor((editorWidth() - 40) / 3)))
+func segmentWidth() = max(1, min(220, editorWidth() - 64))
+func segmentInset() = max(0, segmentWidth() + 104 - editorWidth())
 
 func items() = [
     ["key": "e", "title": "CustomAvatar.Title.Emoji", "lottie": "menu_smile"],
@@ -94,7 +111,7 @@ func fitted(size, width, height) {
 }
 
 func stickerSize(card) {
-    let side = min(200, card.width / 2.2)
+    let side = min(200, min(min(card.width, cardWidth()) / 2.2, max(1, (cardHeight() - 180) / 1.5)))
     return card.stickerDimensions == nil ? ["width": side, "height": side] : fitted(card.stickerDimensions, side, side)
 }
 
@@ -169,7 +186,7 @@ on dragPreview(dx, dy, began) {
     let file = currentFile()
     if currentText() == nil && file != nil {
         if began || dragFrom == nil { dragFrom = ["x": ox, "y": oy] }
-        emit("drag", foregroundMoved(dragFrom, file, previewSide, dx, dy))
+        emit("drag", foregroundMoved(dragFrom, file, previewSide(), dx, dy))
     }
 }
 
@@ -236,19 +253,19 @@ component PreviewForeground() {
     ZStack {
         for foreground in slice(previewForegrounds(), 0, 1) key foreground.id {
             if foreground.file == nil {
-                AvatarPreviewMonogram(text: foreground.text).offset(y: 4).scale(previewScale())
+                AvatarPreviewMonogram(text: foreground.text, size: 80 * previewSide() / 150).offset(y: 4 * previewSide() / 150).scale(previewScale())
                     .keyframes(opacity: [0, 1], scale: previewPop(), duration: 0.2, opacityCurve: "easeOut")
                     .transition(previewExit()).id(foreground.id)
             } else {
-                let size = foregroundFit(foreground.file, previewSide)
-                let offset = foregroundOffset(foreground.file, previewSide)
+                let size = foregroundFit(foreground.file, previewSide())
+                let offset = foregroundOffset(foreground.file, previewSide())
                 AvatarPreviewSticker(source: "avatarConstructor:sticker:" + foreground.file.key, width: size.width, height: size.height)
                     .offset(x: offset.x, y: offset.y).scale(previewScale())
                     .keyframes(opacity: [0, 1], scale: previewPop(), duration: 0.2, opacityCurve: "easeOut")
                     .transition(previewExit()).id(foreground.id)
             }
         }
-    }.frame(width: previewSide, height: previewSide).pixelCenter("round")
+    }.frame(width: previewSide(), height: previewSide()).pixelCenter("round")
 }
 
 component AvatarPattern(id, side) {
@@ -258,12 +275,12 @@ component AvatarPattern(id, side) {
 
 component PatternTile(id, selected) {
     ZStack(alignment: .topLeading) {
-        AvatarPattern(id: id, side: 100)
+        AvatarPattern(id: id, side: patternSide())
         if selected {
-            ChoiceRing(side: 96)
+            ChoiceRing(side: max(1, patternSide() - 4))
                 .transition(.fade).animation(duration: 0.2, curve: "easeOut").id("ring")
         }
-    }.frame(width: 100, height: 100)
+    }.frame(width: patternSide(), height: patternSide())
         .pressScale(1.03).pressOpacity(1)
         .onTap { emit("pickColor", id) }
         .accessibility(l10n("VoiceOver.Common.Wallpaper"), role: "button", value: selected ? l10n("VoiceOver.Common.Selected") : "")
@@ -310,39 +327,63 @@ component Monogram() {
     }.fillWidth()
 }
 
+component ModeChoices() {
+    VStack(spacing: 0) {
+        for entry in items() key entry.key {
+            ItemRow(entry: entry, selected: entry.key == item, hot: hovered == entry.key)
+        }
+    }.padding(10).fillWidth()
+}
+
+component PreviewPanel() {
+    VStack(spacing: 0, alignment: .center) {
+        Label(text: l10n("Avatar.Preview"), role: .secondary).accessibility(role: "none").id("previewTitle")
+        Spacer().frame(height: 10)
+        ZStack {
+            AvatarPreviewDisc().frame(width: previewSide(), height: previewSide())
+            for swatch in filter(gradientSwatches(), g => g.id == color) key swatch.id {
+                AvatarGradient(swatch: swatch, side: previewSide()).transition("fade/0.2|fade/0.2").id("preview.gradient." + swatch.id)
+            }
+            if patternFor(color) != nil {
+                AvatarPattern(id: color, side: previewSide()).transition("fade/0.2|fade/0.2").id("preview.pattern")
+            }
+            PreviewForeground().id("preview")
+                .onDrag { emit("dragPreview", dx, dy, began) }.dragThreshold(0)
+                .onDoubleTap { emit("drag", ["x": 0, "y": 0]) }
+        }.frame(width: previewSide(), height: previewSide())
+        Spacer().frame(height: 10)
+        AvatarZoom(value: zoom).frame(width: previewSide()).id("zoom")
+            .onChange { emit("setZoom", newValue) }
+            .accessibility(l10n("VoiceOver.Common.Zoom"))
+        Spacer()
+    }.frame(height: previewSide() + 60)
+}
+
+component SidebarControls() {
+    VStack(spacing: 0, alignment: .center) {
+        ModeChoices()
+        Spacer()
+        PreviewPanel().margin(bottom: 10)
+    }.frame(width: sidebarWidth, height: sidebarHeight())
+}
+
 component LeftPane() {
     ZStack(alignment: .topTrailing) {
-        VStack(spacing: 0, alignment: .center) {
-            VStack(spacing: 0) {
-                for entry in items() key entry.key {
-                    ItemRow(entry: entry, selected: entry.key == item, hot: hovered == entry.key)
-                }
-            }.padding(10).fillWidth()
-            Spacer()
-            VStack(spacing: 0, alignment: .center) {
-                Label(text: l10n("Avatar.Preview"), role: .secondary).accessibility(role: "none").id("previewTitle")
-                Spacer().frame(height: 10)
-                ZStack {
-                    AvatarPreviewDisc()
-                    for swatch in filter(gradientSwatches(), g => g.id == color) key swatch.id {
-                        AvatarGradient(swatch: swatch, side: previewSide).transition("fade/0.2|fade/0.2").id("preview.gradient." + swatch.id)
-                    }
-                    if patternFor(color) != nil {
-                        AvatarPattern(id: color, side: previewSide).transition("fade/0.2|fade/0.2").id("preview.pattern")
-                    }
-                    PreviewForeground().id("preview")
-                        .onDrag { emit("dragPreview", dx, dy, began) }.dragThreshold(0)
-                        .onDoubleTap { emit("drag", ["x": 0, "y": 0]) }
-                }.frame(width: previewSide, height: previewSide)
-                Spacer().frame(height: 10)
-                AvatarZoom(value: zoom).id("zoom")
-                    .onChange { emit("setZoom", newValue) }
-                    .accessibility(l10n("VoiceOver.Common.Zoom"))
-                Spacer()
-            }.frame(height: 210).margin(bottom: 10)
-        }.frame(width: 180).fillHeight()
+        if sidebarHeight() > cardHeight() - 50 {
+            ScrollView { SidebarControls() }.fillWidth().fillHeight()
+        } else {
+            SidebarControls()
+        }
         Separator().frame(width: 1).fillHeight()
-    }.frame(width: 180).fillHeight()
+    }.frame(width: sidebarWidth).fillHeight()
+}
+
+component CompactControls() {
+    let half = floor(cardWidth() / 2)
+    HStack(spacing: 0) {
+        ModeChoices().frame(width: half)
+        PreviewPanel().frame(width: cardWidth() - half)
+    }.frame(height: controlsHeight()).fillWidth()
 }
 
 component RightPane() {
@@ -350,10 +391,10 @@ component RightPane() {
         AvatarEditorBar {
             HStack(spacing: 0) {
                 Spacer()
-                SegmentBar(titles: [l10n(ownTitle(item)), l10n("CustomAvatar.Title.Background")], selected: option(item) == "b" ? 1 : 0, width: 220, height: 30, id: "options")
-                    .accessibility(l10n("VoiceOver.Segment.AvatarOptions"))
+                SegmentBar(titles: [l10n(ownTitle(item)), l10n("CustomAvatar.Title.Background")], selected: option(item) == "b" ? 1 : 0, width: segmentWidth(), height: 30, id: "options")
+                    .accessibility(l10n("VoiceOver.Segment.AvatarOptions")).id("options")
                 Spacer()
-            }.frame(height: 50).fillWidth()
+            }.padding(trailing: segmentInset()).frame(height: 50).fillWidth()
             HStack(spacing: 0) {
                 Spacer()
                 SheetIconButton(image: "icon.glassClose")
@@ -403,13 +444,14 @@ component PremiumPreview(card) {
                 .pressScale(1.03).accessibility(l10n("Stickers.Premium.Unlock"), role: "button")
                 .id("unlockPremium").onTap { emit("premiumEvent", "boarding") }
         }.padding(top: 50, bottom: 20).fillWidth().fillHeight()
-    }.frame(width: 540, height: 540).aboveNatives().swallowsScroll().transition("fade|").animation(duration: 0.2, curve: "easeOut").id("premium")
+    }.frame(width: cardWidth(), height: cardHeight()).aboveNatives().swallowsScroll().transition("fade|").animation(duration: 0.2, curve: "easeOut").id("premium")
 }
 
 ZStack(alignment: .topLeading) {
     PageColumn(role: "card") {
+        if stacked() { CompactControls() }
         HStack(spacing: 0, alignment: .top) {
-            LeftPane()
+            if !stacked() { LeftPane() }
             RightPane()
         }.fillWidth().fillHeight()
         ZStack(alignment: .topLeading) {
@@ -417,6 +459,6 @@ ZStack(alignment: .topLeading) {
                 .fillWidth().onTap { emit("primary") }.id("set")
             Separator().frame(height: 1).fillWidth()
         }.frame(height: 50).fillWidth()
-    }.frame(width: 540, height: 540)
+    }.frame(width: cardWidth(), height: cardHeight())
     if premium != nil && premiumCard != nil { PremiumPreview(card: premiumCard) }
-}
+}.fillWidth().fillHeight().geometry($viewport)

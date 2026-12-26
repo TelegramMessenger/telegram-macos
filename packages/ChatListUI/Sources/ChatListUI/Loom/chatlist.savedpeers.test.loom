@@ -9,6 +9,13 @@ test "search focus follows the parent media panel" {
     expect(search.query == "")
 }
 
+test "a search among saved chats names what was not found" {
+    set(search: ["query": "harbour", "active": true, "responder": true], matches: ["query": "", "items": []])
+    expect(!element("empty-search").exists)
+    set(matches: ["query": "harbour", "items": []])
+    expect(contains(element("empty-search").text, "No Results Found") && contains(element("empty-search").text, "\"harbour\""))
+}
+
 test "saved chat results use the raw peer names" {
     expect(searchTitle(["user": ["firstName": "Alice", "lastName": "Lee"]]) == "Alice Lee")
     expect(searchTitle(["user": ["firstName": "", "phone": "123"]]) == "123")

@@ -1,0 +1,14 @@
+import text
+
+func amountTier(amount) = amount >= 10000 ? "#7c8695" : amount >= 2000 ? "#e6514e" : amount >= 500 ? "#ee7e20" :
+    amount >= 250 ? "#e4a20a" : amount >= 100 ? "#5ab03d" : amount >= 50 ? "#3e9cdf" : "#985fdc"
+
+func badgeLayout(label) {
+    let size = text.measure(label, ["size": 25, "weight": "bold", "design": "rounded"])
+    let content = 32 + size[0]
+    let width = max(100, content + 30)
+    let contentHeight = max(30, size[1])
+    return ["width": width, "inset": round((width - content) / 2), "textWidth": size[0], "textHeight": size[1],
+        "textTop": 10 + round((contentHeight - size[1]) / 2), "starTop": 8 + round((contentHeight - 30) / 2),
+        "spans": [["text": label, "size": 25, "weight": "bold", "rounded": true, "color": "#ffffff"]]]
+}

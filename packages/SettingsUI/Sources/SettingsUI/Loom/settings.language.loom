@@ -234,6 +234,9 @@ FillScreen {
                     }.frame(height: count(official) * ((layout.height ?? 48) + separator)).margin(top: -separator)
                 }
             }
+            if trim(query) != "" && count(packs.official) > 0 && count(official) == 0 && count(matchingSaved) == 0 {
+                SearchEmptyWords(query: query).id("searchEmpty")
+            }
         }
     }
     if !ready {

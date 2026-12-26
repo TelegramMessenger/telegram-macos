@@ -40,26 +40,16 @@ public final class MediaDecodeStream {
     }
 
     public func read(completion: @escaping (Result<MediaDecodeOutput?, MediaDecodeError>) -> Void) {
+        func deliverCached(_ result: Result<MediaDecodeOutput?, MediaDecodeError>) {
+            if let explicitReplyQueue { explicitReplyQueue.async { completion(result) } } else { completion(result) }
+        }
         if let readAhead {
-            if let result = readAhead.takeCached() {
-                if let explicitReplyQueue { explicitReplyQueue.async { completion(result) } }
-                else { completion(result) }
-            } else {
-                let replyQueue = self.replyQueue
-                readAhead.read { result in replyQueue.async { completion(result) } }
-            }
-            return
+            if let result = readAhead.takeCached() { return deliverCached(result) }
+            let replyQueue = self.replyQueue
+            return readAhead.read { result in replyQueue.async { completion(result) } }
         }
-        if let frame = audioBuffer?.takeCached() {
-            if let explicitReplyQueue { explicitReplyQueue.async { completion(.success(.audio(frame))) } }
-            else { completion(.success(.audio(frame))) }
-            return
-        }
-        if audioBuffer?.isAtEnd == true {
-            if let explicitReplyQueue { explicitReplyQueue.async { completion(.success(nil)) } }
-            else { completion(.success(nil)) }
-            return
-        }
+        if let frame = audioBuffer?.takeCached() { return deliverCached(.success(.audio(frame))) }
+        if audioBuffer?.isAtEnd == true { return deliverCached(.success(nil)) }
         let replyQueue = self.replyQueue
         client.read(token) { result in replyQueue.async { completion(result) } }
     }
@@ -218,9 +208,7 @@ public final class MediaDecodeClient {
     private var pictures = 0
     private var waitingPictures: [Entry] = []
     private var fingerprintsBeingAttributed = Set<String>()
-    private let admissionLock = NSLock()
-    private var admissions = 0
-    private var audioAdmissions = 0
+    private let admissions = MediaDecodeStreamBudget(maximum: MediaDecodeLimits.maximumStreams, reservedForAudio: MediaDecodeLimits.audioReservedStreams)
     private let metadataCache = MediaDecodeMetadataCache()
     private var metadataWaiters: [String: [(Result<MediaDecodeMetadata, MediaDecodeError>) -> Void]] = [:]
     var localInputTimeout = MediaDecodeLimits.timeout
@@ -384,7 +372,7 @@ public final class MediaDecodeClient {
                     if self.entries[entry.token] === entry, entry.isRecovering, entry.attempt == attempt { self.reopen(entry) }
                 }
             }
-            guard let previous = entry.info, let info = MediaDecodeInfo(wire: MediaDecodeWire.encode(reply.info)),
+            guard let previous = entry.info, let info = MediaDecodeInfo(values: reply.info),
                   info.width == previous.width, info.height == previous.height, info.sampleRate == previous.sampleRate, info.channels == previous.channels,
                   info.frameRate == previous.frameRate else { return self.end(entry, .rejected) }
             guard self.receiveFirst(reply, surface, for: entry, info: info) else { return self.end(entry, .invalidReply) }
@@ -450,7 +438,7 @@ public final class MediaDecodeClient {
 
     private func remove(_ entry: Entry) {
         guard entries.removeValue(forKey: entry.token) != nil else { return }
-        releaseAdmission(audio: entry.audio)
+        admissions.release(audio: entry.audio)
         guard entry.pictureSize != nil else { return }
         pictures -= 1
         startPictures()
@@ -464,29 +452,13 @@ public final class MediaDecodeClient {
         }
     }
 
-    private func admit(audio: Bool = false) -> Bool {
-        admissionLock.withLock {
-            guard MediaDecodeLimits.admits(audio: audio, streams: admissions, audioStreams: audioAdmissions) else { return false }
-            admissions += 1
-            if audio { audioAdmissions += 1 }
-            return true
-        }
-    }
-
-    private func releaseAdmission(audio: Bool = false) {
-        admissionLock.withLock {
-            admissions -= 1
-            if audio { audioAdmissions -= 1 }
-        }
-    }
-
     private static func accepts(size: Int64, identity: String) -> Bool { MediaDecodeInput.accepts(size: size) && !identity.isEmpty && identity.utf8.count <= 8192 }
     private static func key(_ identity: String) -> String { MediaDecodeInput.digest(Data(("resource:" + identity).utf8)) }
 
     @discardableResult
     private func open(_ entry: Entry, replyQueue: DispatchQueue?, prefetchVideo: Bool, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) -> Bool {
         guard !policy.contains(entry.key) else {
-            releaseAdmission(audio: entry.audio)
+            admissions.release(audio: entry.audio)
             completion(.failure(.poisoned))
             return false
         }
@@ -504,7 +476,7 @@ public final class MediaDecodeClient {
                 entry.id = 0
                 return self.end(entry, reply.status == .busy ? .busy : reply.status == .missingTrack ? .missingTrack : .rejected)
             }
-            guard let info = MediaDecodeInfo(wire: MediaDecodeWire.encode(reply.info)), (info.channels > 0) == entry.audio else { return self.end(entry, .rejected) }
+            guard let info = MediaDecodeInfo(values: reply.info), (info.channels > 0) == entry.audio else { return self.end(entry, .rejected) }
             guard self.receiveFirst(reply, surface, for: entry, info: info) else { return self.end(entry, .invalidReply) }
             entry.info = info
             entry.bufferedAudio.enableCachedReads()
@@ -521,7 +493,7 @@ public final class MediaDecodeClient {
             if let replyQueue { replyQueue.async { completion(result) } } else { completion(result) }
         }
         guard Self.accepts(size: size, identity: identity) else { return queue.async { deliver(.failure(.rejected)) } }
-        guard admit(audio: audio) else { return queue.async { deliver(.failure(.busy)) } }
+        guard admissions.reserve(audio: audio) else { return queue.async { deliver(.failure(.busy)) } }
         queue.async {
             let entry = Entry(key: Self.key(identity), input: input, size: size, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList)
             self.open(entry, replyQueue: replyQueue, prefetchVideo: prefetchVideo && !audio, completion: deliver)
@@ -533,7 +505,7 @@ public final class MediaDecodeClient {
         queue.async {
             guard !cancellation.isCancelled else { return completion(.failure(.closed)) }
             guard Self.accepts(size: size, identity: identity) else { return completion(.failure(.rejected)) }
-            guard self.admit(audio: audio) else { return completion(.failure(.busy)) }
+            guard self.admissions.reserve(audio: audio) else { return completion(.failure(.busy)) }
             let entry = Entry(key: Self.key(identity), input: input, size: size, audio: audio, hardware: hardware, ignoreEditList: false)
             entry.inputTimeout = self.localInputTimeout
             guard self.open(entry, replyQueue: nil, prefetchVideo: false, completion: { result in
@@ -743,9 +715,9 @@ public final class MediaDecodeClient {
     }
 
     private func probe(_ command: MediaDecodeCommand, path: String, completion: @escaping (Result<MediaDecodeReply, MediaDecodeError>) -> Void) {
-        guard admit() else { return queue.async { completion(.failure(.busy)) } }
+        guard admissions.reserve() else { return queue.async { completion(.failure(.busy)) } }
         let finish: (Result<MediaDecodeReply, MediaDecodeError>) -> Void = { result in
-            self.releaseAdmission()
+            self.admissions.release()
             completion(result)
         }
         inputQueue.async {
@@ -832,9 +804,7 @@ public final class MediaDecodeClient {
 
     private func supply(_ need: MediaDecodeNeed, for probe: FileProbe) {
         inputQueue.async {
-            var buffer = [UInt8](repeating: 0, count: need.count)
-            let count = Platform.current.regularFiles.readChunk(probe.file.handle, at: need.offset, count: need.count, into: &buffer)
-            let bytes = count.flatMap { (1 ... need.count).contains($0) ? Data(buffer.prefix($0)) : nil }
+            let bytes = probe.file.readChunk(at: need.offset, count: need.count, allowEmpty: false)
             self.queue.async {
                 guard let bytes else { return probe.abort(.rejected) }
                 self.send(.session(.supply(stream: probe.stream, offset: need.offset, bytes: bytes)), for: probe)
@@ -870,9 +840,7 @@ public final class MediaDecodeClient {
     }
 
     public func metadata(path: String, completion: @escaping (Result<MediaDecodeMetadata, MediaDecodeError>) -> Void) {
-#if os(Linux) || os(Windows)
         guard !path.utf8.contains(0) else { return completion(.failure(.rejected)) }
-#endif
         let fileExtension = URL(fileURLWithPath: path).pathExtension.lowercased()
         guard fileExtension.utf8.count <= 16 else { return completion(.failure(.rejected)) }
         queue.async {
@@ -904,7 +872,7 @@ public final class MediaDecodeClient {
             queue.async { deliver(.failure(.rejected)) }
             return request
         }
-        guard admit() else {
+        guard admissions.reserve() else {
             queue.async { deliver(.failure(.busy)) }
             return request
         }
@@ -919,7 +887,7 @@ public final class MediaDecodeClient {
                 self.queue.async {
                     if let index = self.waitingPictures.firstIndex(where: { $0 === entry }) {
                         self.waitingPictures.remove(at: index)
-                        self.releaseAdmission()
+                        self.admissions.release()
                     } else if self.entries[entry.token] === entry {
                         self.close(entry)
                     }
@@ -937,7 +905,7 @@ public final class MediaDecodeClient {
             let keys = [entry.key] + (entry.resourceKey.map { [$0] } ?? [])
             guard !keys.contains(where: { policy.contains($0) }) else {
                 keys.forEach { policy.record(key: $0, marker: 2) }
-                releaseAdmission()
+                admissions.release()
                 completion(.failure(.poisoned))
                 continue
             }

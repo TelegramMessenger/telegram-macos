@@ -1,7 +1,7 @@
 import Foundation
 import Strings
+import TelegramContext
 import TelegramCore
-
 import SwiftSignalKit
 import Postbox
 import FoundationUtils
@@ -25,12 +25,12 @@ public struct InteractiveEmojiConfiguration : Equatable {
     private let confettiCompitable: [String: InteractiveEmojiConfetti]
         
     fileprivate init(emojis: [String], confettiCompitable: [String: InteractiveEmojiConfetti]) {
-        self.emojis = emojis.map { $0.withoutColorizer }
+        self.emojis = emojis
         self.confettiCompitable = confettiCompitable
     }
     
     public static func with(appConfiguration: AppConfiguration) -> InteractiveEmojiConfiguration {
-        guard let data = appConfiguration.data, let emojis = data["emojies_send_dice"] as? [String] else {
+        guard let data = appConfiguration.data, let emojis = appConfiguration.diceEmojis else {
             return .defaultValue
         }
         let values = data["emojies_send_dice_success"] as? [String: Any] ?? [:]

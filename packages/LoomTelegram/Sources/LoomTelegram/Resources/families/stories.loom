@@ -550,8 +550,8 @@ component StoryComposeBadge(scale = 1, pixel = 0.5) {
 }
 component StoryLoadingShimmer(width, height) {
     Rect().gradient(type: "shimmer", colors: ["#74839133", "#FFFFFF4D", "clear"], band: 320, duration: 1.5,
-                    within: [width, height], at: [0, 0], outside: "clear")
-        .cornerRadius(4)
+                    within: [width, height], at: [0, 0])
+        .cornerRadius(10)
         .frame(width: width, height: height)
 }
 component StoryAreaCount(text, size, dark) {

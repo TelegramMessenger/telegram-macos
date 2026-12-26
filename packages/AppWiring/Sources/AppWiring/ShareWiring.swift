@@ -56,9 +56,6 @@ public func shareHooks() -> ShareUIHooks {
     hooks.inheritChatAnalyticsContext = { controller, origin in
         openedChat(controller)?.inheritAnalyticsContext(origin)
     }
-    hooks.canForwardMessageToPeer = { message, peer in
-        message.possibilityForwardTo(peer)
-    }
     return hooks
 }
 

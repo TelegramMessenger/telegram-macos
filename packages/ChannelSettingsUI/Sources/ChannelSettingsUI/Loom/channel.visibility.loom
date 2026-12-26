@@ -7,10 +7,12 @@ meta host = "ChannelSettingsUI.ChannelVisibilitySession"
 meta analytics = isNew ? "create.channel.visibility" : "peer_info.visibility"
 meta ready = "data"
 
+import shared from "./channel.shared.loom"
 import navigate
 import peers
 import ui
 import usernames from "telegram:usernames"
+import removals from "telegram:removals"
 
 state peerId = ""
 state isChannel = true
@@ -46,7 +48,7 @@ func atPublicLimit() = data.admined != nil && !hasCollectible() && data.adminedC
 func revokeList() = revoked ? [] : (data.admined == nil ? nil : (atPublicLimit() ? sortBy(data.admined, p => -p.created) : []))
 func showLimitCard() = !data.isPremium && !data.premiumIsBlocked
 func limitFree() = revokeList() != nil ? count(revokeList()) : data.freeLimit
-func limitRatio() = data.premiumLimit > 0 ? min(1, max(0, limitFree() / data.premiumLimit)) : 0.5
+func limitRatio() = shared.premiumLimitRatio(limitFree(), data.premiumLimit)
 func showAvailability() = data.addressName == nil && (revokeList() == nil || count(revokeList()) > 0)
 
 func checkRecord() = validation != nil ? validation
@@ -163,27 +165,25 @@ on done() {
         if name == "" && current != nil && current != "" {
             confirmed = await ui.confirm(nil, l10n(isBroadcast() ? "ChannelVisibility.Confirm.MakePrivate.Channel" : "ChannelVisibility.Confirm.MakePrivate.Group", current))
         }
-        if confirmed {
-            if busy == "" {
-                busy = "save"
-                bar = barState()
-                try {
-                    let upgraded = await peers.setVisibility(peerId, ["address": name, "forwarding": forwarding, "joinToSend": joinToSend, "approve": approve])
-                    let resultType = name == nil ? (current != nil && current != "" ? "public" : "private") : (name == "" ? "private" : "public")
-                    try { await ui.request(["saved", upgraded ?? "", resultType]) } catch _ {}
-                } catch err {
-                    if err == "tooManyChannels" {
-                        try { await ui.request(["step", "save_failed_limit"]) } catch _ {}
-                        ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal")
-                    }
-                    if err == "generic" {
-                        try { await ui.request(["step", "save_failed"]) } catch _ {}
-                        ui.info(l10n("UnknownError"))
-                    }
+        if confirmed && busy == "" {
+            busy = "save"
+            bar = barState()
+            try {
+                let upgraded = await peers.setVisibility(peerId, ["address": name, "forwarding": forwarding, "joinToSend": joinToSend, "approve": approve])
+                let resultType = name == nil ? (current != nil && current != "" ? "public" : "private") : (name == "" ? "private" : "public")
+                try { await ui.request(["saved", upgraded ?? "", resultType]) } catch _ {}
+            } catch err {
+                if err == "tooManyChannels" {
+                    try { await ui.request(["step", "save_failed_limit"]) } catch _ {}
+                    ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal")
                 }
-                busy = ""
-                bar = barState()
+                if err == "generic" {
+                    try { await ui.request(["step", "save_failed"]) } catch _ {}
+                    ui.info(l10n("UnknownError"))
+                }
             }
+            busy = ""
+            bar = barState()
         }
     }
 }
@@ -230,11 +230,12 @@ on linkMenu() {
 on linkAction(action) {
     if action == "copy" { emit("copyLink", data.link.url) }
     if action == "revoke" && busy == "" {
-        ui.confirm("revokeLinkConfirmed", l10n("Channel.RevokeLink.Confirm.Header"), l10n("Channel.RevokeLink.Confirm.Text"), l10n("Channel.RevokeLink.Confirm.OK"), false, l10n("Modal.Cancel"))
+        let answer = await ui.ask(removals.inviteLink(false))
+        if answer.ok { emit("revokeLink") }
     }
 }
 
-on revokeLinkConfirmed() {
+on revokeLink() {
     if busy == "" {
         busy = "revokeLink"
         try { await ui.request(["step", "revoke_link"]) } catch _ {}
@@ -348,26 +349,17 @@ component LimitBadge(free, ratio, gradient) {
 }
 
 component PublicLinkLimit(free, premium, ratio) {
-    let gradient = ["#6B93FF", "#976FFF", "#E46ACE"]
+    let gradient = shared.premiumLimitGradient()
     let freeText = str(free)
     let premiumText = str(premium)
-    let increaseTitle = l10n("Premium.Limit.Increase")
     Card(trailing: 0) {
-        VStack(spacing: 0) {
-            HStack {
-                Label(text: l10n("Premium.Limit.Reached"), role: .title).lineLimit(1).textAlign(.center)
-            }.frame(height: 50).fillWidth().pixelCenter("round")
-            Spacer().frame(height: 7)
-            LimitBadge(free: freeText, ratio: ratio, gradient: gradient)
-            Spacer().frame(height: 10)
-            PremiumLimitScale(freeTitle: l10n("Premium.Limit.Free"), free: freeText, premiumTitle: l10n("Premium.Limit.Premium"), premium: premiumText, colors: gradient)
-            Spacer().frame(height: 20)
-            Label(text: l10n("Premium.Limit.PublicLink.Info", premiumText)).markdown("medium").textAlign(.center).fillWidth()
-            Spacer().frame(height: 20)
-            PublicLinkLimitButton(title: increaseTitle, colors: gradient)
-                .pressScale(0.98).pressOpacity(1).onTap { emit("increaseLimit") }.id("increaseLimit")
-            Spacer().frame(height: 30)
-        }.padding(h: pageInset).fillWidth().pixelCenter("round")
+        shared.PremiumLimitBody(free: freeText, maximum: premiumText, info: l10n("Premium.Limit.PublicLink.Info", premiumText)) {
+            slot pointer { LimitBadge(free: freeText, ratio: ratio, gradient: gradient) }
+            slot action {
+                PublicLinkLimitButton(title: l10n("Premium.Limit.Increase"), colors: gradient)
+                    .pressScale(0.98).pressOpacity(1).onTap { emit("increaseLimit") }.id("increaseLimit")
+            }
+        }
     }
 }
 

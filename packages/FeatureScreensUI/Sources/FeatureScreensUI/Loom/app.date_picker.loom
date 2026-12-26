@@ -63,7 +63,7 @@ func periodMenu() = map(periodTitles(), (title, i) => ["title": title, "id": i])
 on change(name) {
     if name == "peer" && !started {
         started = true
-        online = mode == "schedule" && peer != nil && !peer.isSelf && (peer.presence.status == "online" || peer.presence.status == "offline")
+        online = mode == "schedule" && peer != nil && !peer.isSelf && peer.presence != nil && peer.presence.status == "present"
         let suggested = app.now() + 3600
         suggestedDay = start == nil ? app.dateMoment(suggested).start : nil
         emit("applyDay", start ?? suggested)

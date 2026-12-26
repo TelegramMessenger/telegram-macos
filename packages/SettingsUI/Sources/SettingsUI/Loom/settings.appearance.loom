@@ -482,7 +482,7 @@ SettingsPage(sections: [
                             for a in map(availableAccents, (a, i) => swatch(a, i)) key a.id {
                                 AccentSwatch(color: a.color, inner: a.inner, selected: a.selected, ring: "card", busy: busy == a.id).padding(trailing: 20).pressOpacity(1).busy(busy == a.id).onTap { emit("pickAccent", a.id) }.onMenu { if a.cloud { ui.menu("themeMenu", cloudMenu(["cloud": a.cloudId], false)) } }.accessibility(a.label, role: "button", value: a.selected ? l10n("VoiceOver.Common.Selected") : "")
                             }
-                        }.padding(v: 12).fillWidth().accessibility(l10n("VoiceOver.Common.Color"), role: "group").id("theme_accent_list")
+                        }.padding(v: 12).fillWidth().accessibility(l10n("VoiceOver.Common.Color"), role: "groupWithChildren").id("theme_accent_list")
                     }
                 } else {
                     ZStack(alignment: .bottomLeading) {
@@ -568,7 +568,7 @@ SettingsPage(sections: [
                             AppIconTile(image: d.image, selected: d.selected, locked: d.locked, loading: d.loading).id("dock." + d.id).disabled(d.loading).onTap { if d.locked { navigate.premium("settings") } else if !d.selected { themes.dockIcon(d.id) } }.accessibility(d.label, role: "button", value: d.selected).margin(leading: d.x, top: d.y)
                         }
                     }
-                }.frame(height: dockHeight).fillWidth().accessibility(l10n("AppearanceSettings.DockIcon"), role: "group").id("dock_icon")
+                }.frame(height: dockHeight).fillWidth().accessibility(l10n("AppearanceSettings.DockIcon"), role: "groupWithChildren").id("dock_icon")
             }
         }
     }

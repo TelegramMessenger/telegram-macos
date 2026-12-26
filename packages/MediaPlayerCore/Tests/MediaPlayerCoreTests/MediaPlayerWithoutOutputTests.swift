@@ -111,4 +111,116 @@ final class MediaPlayerWithoutOutputTests: XCTestCase {
         try playToTheEnd(seconds: 3, picture: picture)
         XCTAssertGreaterThanOrEqual(picture.shownUntil, 3)
     }
+
+    private final class SleepWorkspace: DesktopWorkspace {
+        private let lock = NSLock()
+        private var handlers: [UUID: (PlatformWorkspaceEvent, () -> Void)] = [:]
+
+        init() { super.init(base: Platform.headless().workspace) }
+
+        func count(_ event: PlatformWorkspaceEvent) -> Int {
+            lock.withLock { handlers.values.filter { $0.0 == event }.count }
+        }
+
+        func fire(_ event: PlatformWorkspaceEvent) {
+            lock.withLock { handlers.values.filter { $0.0 == event }.map(\.1) }.forEach { $0() }
+        }
+
+        override func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
+            let id = UUID()
+            lock.withLock { handlers[id] = (event, handler) }
+            return PlatformBlockObservation { [weak self] in
+                _ = self?.lock.withLock { self?.handlers.removeValue(forKey: id) }
+            }
+        }
+    }
+
+    private func makePlayer(queue: Queue, status: ValuePromise<MediaPlayerStatus>, storage: Postbox, enableSound: Bool, video: Bool = true) -> MediaPlayerContext {
+        MediaPlayerContext(queue: queue, playerStatus: status, postbox: storage, userLocation: .other, userContentType: video ? .video : .audio,
+                           resourceReference: .standalone(resource: LocalFileMediaResource(fileId: 1)), streamable: false, video: video, preferSoftwareDecoding: true,
+                           playAutomatically: false, enableSound: enableSound, baseRate: 1, volume: 1, fetchAutomatically: false, playAndRecord: false, audioFeatureTap: nil,
+                           resourceSize: nil, appliesContentFilter: false)
+    }
+
+    func testSleepPausesOnlySoundingMediaPlayerAndCancelsOnDeinit() throws {
+        let previous = Platform.current
+        let workspace = SleepWorkspace()
+        Platform.install(Platform.headless(workspace: workspace, audio: UnavailableAudio()))
+        defer { Platform.install(previous) }
+        let storage = try openStorage()
+        let queue = Queue()
+
+        let soundStatus = ValuePromise<MediaPlayerStatus>(ignoreRepeated: true)
+        let soundPlaying = expectation(description: "Sounding player playing")
+        soundPlaying.assertForOverFulfill = false
+        let soundPaused = expectation(description: "Sounding player paused on sleep")
+        soundPaused.assertForOverFulfill = false
+        var soundStarted = false
+        let soundWatch = soundStatus.get().start(next: { value in
+            if value.status == .playing {
+                soundStarted = true
+                soundPlaying.fulfill()
+            } else if soundStarted, value.status == .paused {
+                soundPaused.fulfill()
+            }
+        })
+        defer { soundWatch.dispose() }
+        var sounding: MediaPlayerContext?
+        queue.sync {
+            sounding = makePlayer(queue: queue, status: soundStatus, storage: storage, enableSound: true)
+            sounding?.play()
+            let sound = DecodedMediaTrackFrameBuffer(decodedFrameSource: Sound(seconds: 5), type: .audio, duration: 5, rotationAngle: 0, aspect: 1, maximumDecodedFrames: 64, consumed: {})
+            sounding?.seekingCompleted(seekResult: DecodedMediaFrameSourceSeekResult(buffers: DecodedMediaPlaybackBuffers(audioBuffer: sound, videoBuffer: Picture()), timestamp: 0))
+        }
+        wait(for: [soundPlaying], timeout: 5)
+        XCTAssertEqual(workspace.count(.willSleep), 1)
+        workspace.fire(.willSleep)
+        wait(for: [soundPaused], timeout: 5)
+        queue.sync { sounding = nil }
+        XCTAssertEqual(workspace.count(.willSleep), 0)
+
+        let mutedStatus = ValuePromise<MediaPlayerStatus>(ignoreRepeated: true)
+        let mutedPlaying = expectation(description: "Muted player playing")
+        mutedPlaying.assertForOverFulfill = false
+        var latestMuted: MediaPlayerPlaybackStatus?
+        let mutedWatch = mutedStatus.get().start(next: { value in
+            latestMuted = value.status
+            if value.status == .playing { mutedPlaying.fulfill() }
+        })
+        defer { mutedWatch.dispose() }
+        var muted: MediaPlayerContext?
+        queue.sync {
+            muted = makePlayer(queue: queue, status: mutedStatus, storage: storage, enableSound: false)
+            muted?.play()
+            muted?.seekingCompleted(seekResult: DecodedMediaFrameSourceSeekResult(buffers: DecodedMediaPlaybackBuffers(audioBuffer: nil, videoBuffer: Picture()), timestamp: 0))
+        }
+        wait(for: [mutedPlaying], timeout: 5)
+        workspace.fire(.willSleep)
+        queue.sync {}
+        XCTAssertEqual(latestMuted, .playing)
+        queue.sync { muted = nil }
+        XCTAssertEqual(workspace.count(.willSleep), 0)
+
+        let enabledStatus = ValuePromise<MediaPlayerStatus>(ignoreRepeated: true)
+        let enabledSeekingPlay = expectation(description: "Enabled seeking play")
+        enabledSeekingPlay.assertForOverFulfill = false
+        let enabledSeekingPause = expectation(description: "Enabled seeking paused on sleep")
+        enabledSeekingPause.assertForOverFulfill = false
+        let enabledWatch = enabledStatus.get().start(next: { value in
+            if value.status == .buffering(initial: false, whilePlaying: true) { enabledSeekingPlay.fulfill() }
+            if value.status == .buffering(initial: false, whilePlaying: false) { enabledSeekingPause.fulfill() }
+        })
+        defer { enabledWatch.dispose() }
+        var switched: MediaPlayerContext?
+        queue.sync {
+            switched = makePlayer(queue: queue, status: enabledStatus, storage: storage, enableSound: false)
+            switched?.setSoundEnabled(true)
+            switched?.play()
+        }
+        wait(for: [enabledSeekingPlay], timeout: 5)
+        workspace.fire(.willSleep)
+        wait(for: [enabledSeekingPause], timeout: 5)
+        queue.sync { switched = nil }
+        XCTAssertEqual(workspace.count(.willSleep), 0)
+    }
 }

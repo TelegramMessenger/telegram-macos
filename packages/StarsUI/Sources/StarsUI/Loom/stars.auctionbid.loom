@@ -18,9 +18,13 @@ meta modalBackground = custom ? nil : "card"
 import gifts
 import navigate
 import format
+import "telegram:timer"
 import text
 import time
 import ui
+import "telegram:starbadge"
+import "./stars.shared.loom"
+import amounts from "telegram:amounts"
 
 state request = nil
 state custom = false
@@ -76,27 +80,8 @@ func early() = data.start != nil && data.start > timestamp()
 func beforeStart() = data.giftStart != nil && data.giftStart > timestamp()
 func remaining() = max(0, (isBeforeStart ? data.giftStart : data.nextDrop) - timestamp())
 func heading() = isEarly ? l10n("Star.Auction.Bid.PlaceEarlyBid") : l10n("Star.Auction.PlaceBid")
-func starsLabel(amount) = l10n("Star.List.Item.Count_other", amount)
-func currency(amount) = replace(starsLabel(amount), str(amount), format.number(amount))
-func amountTier(amount) = amount >= 10000 ? "#7c8695" : amount >= 2000 ? "#e6514e" : amount >= 500 ? "#ee7e20" :
-    amount >= 250 ? "#e4a20a" : amount >= 100 ? "#5ab03d" : amount >= 50 ? "#3e9cdf" : "#985fdc"
-func twoDigits(n) = n < 10 ? "0" + str(n) : str(n)
-func longInterval(seconds) = seconds < 604800 ? l10nPlural("Timer.Days", floor(seconds / 86400)) :
-    seconds < 2592000 ? l10nPlural("Timer.Weeks", floor(seconds / 604800)) :
-    seconds < 31104000 ? l10nPlural("Timer.Months", floor(seconds / 2592000)) :
-    l10nPlural("Timer.Years", max(1, floor(seconds / 31536000)))
-func countdownText(seconds) = seconds >= 86400 ? longInterval(seconds) :
-    (seconds >= 3600 ? twoDigits(floor(seconds / 3600)) + ":" : "") + twoDigits(floor(seconds / 60) % 60) + ":" + twoDigits(seconds % 60)
+func countdownText(seconds) = timerText(seconds)
 func rankWidth(place) = max(24, text.measure(str(place), ["size": 13, "weight": "bold", "design": "rounded"])[0] + 7)
-func badgeLayout(label) {
-    let size = text.measure(label, ["size": 25, "weight": "bold", "design": "rounded"])
-    let content = 32 + size[0]
-    let width = max(100, content + 30)
-    let contentHeight = max(30, size[1])
-    return ["width": width, "inset": round((width - content) / 2), "textWidth": size[0], "textHeight": size[1],
-        "textTop": 10 + round((contentHeight - size[1]) / 2), "starTop": 8 + round((contentHeight - 30) / 2),
-        "spans": [["text": label, "size": 25, "weight": "bold", "rounded": true, "color": "#ffffff"]]]
-}
 
 on appear() { if custom { ui.focus("customAmount") } }
 
@@ -130,9 +115,8 @@ on change(name) {
     }
 }
 
-func bidButton() = ["title": custom ? "Star.Auction.PlaceBid" : l10n("Star.Auction.Place", currency(amount)), "loading": submitting]
+func bidButton() = ["title": custom ? "Star.Auction.PlaceBid" : l10n("Star.Auction.Place", amounts.starsLabel(amount)), "loading": submitting]
 
-func isText(v) = v != nil && v == str(v)
 func sweeping(id) = opening == id && sweepTick > 0
 
 on updateButton() {
@@ -195,7 +179,7 @@ on primary() {
             error = l10n("UnknownError")
             ui.shake("customAmount")
         } else if bid < data.myMinimum {
-            let message = l10n("Star.Auction.Bid.AddStars", starsLabel(data.myMinimum - bid))
+            let message = l10n("Star.Auction.Bid.AddStars", amounts.starsLabel(data.myMinimum - bid))
             if custom { error = message; ui.shake("customAmount") } else { ui.toast(message) }
         } else if bid > available() {
             if custom { ui.done() }
@@ -278,7 +262,7 @@ component Bidder(peer, rank, bordered = true) {
             }.fillWidth().pixelCenter("round")
         }.frame(height: 46).padding(horizontal: 20).pixelCenter("round")
         if bordered { Separator().padding(leading: rankWidth(peer.place) + 86, trailing: 20) }
-    }.accessibility(peer.name, value: "#\(peer.place), \(currency(peer.amount))")
+    }.accessibility(peer.name, value: "#\(peer.place), \(amounts.starsLabel(peer.amount))")
 }
 
 component CenterNote(title) {
@@ -333,7 +317,7 @@ component AuctionContent() {
                 .onPress { emit("bidSliderPress", pressed, x, y, knobX) }
                 .onScroll { emit("sliderWheel", max(0, min(1, progress() + (dx - dy) * 0.01))) }
                 .onChange { emit("bidSliderMove", newValue) }
-                .accessibility(heading(), value: currency(amount)).id("slider")
+                .accessibility(heading(), value: amounts.starsLabel(amount)).id("slider")
             let plusImage = "theme:Icon_Premium_Plus:grayIcon"
             IconButtonFrame(image: plusImage) {
                 Icon(name: plusImage, size: 24)
@@ -379,7 +363,7 @@ component AuctionContent() {
             Bidder(peer: peer, rank: "top").id("bidder.\(peer.id)")
         }
         if data.mine.outbid && data.winningMinimum != nil {
-            CenterNote(title: l10n("Star.Auction.Acquired.BidAtLeast", currency(data.winningMinimum)))
+            CenterNote(title: l10n("Star.Auction.Acquired.BidAtLeast", amounts.starsLabel(data.winningMinimum)))
         } else {
             SectionGap().frame(height: 10)
         }

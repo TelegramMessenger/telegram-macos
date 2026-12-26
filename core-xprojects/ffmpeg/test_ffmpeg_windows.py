@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ffmpeg_windows as windows
@@ -63,6 +64,16 @@ class FFmpegWindowsTests(unittest.TestCase):
         self.assertIn("--enable-d3d11va", flags)
         chosen = next(flag for flag in flags if flag.startswith("--enable-hwaccel=")).split("=")[1].split(",")
         self.assertEqual(sorted(chosen), sorted(f"{codec}_{kind}" for codec in ("h264", "hevc", "av1") for kind in ("d3d11va", "d3d11va2")))
+
+    def test_a_folder_outside_the_windows_code_page_can_hold_the_build(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder).resolve() / "\u041d"
+            with patch.object(windows.sys, "platform", "win32"), patch.object(windows.sys, "argv", ["ffmpeg_windows.py", str(output), "--arch", "x64"]), \
+                    patch.object(windows, "visual_studio"), patch.object(windows, "clean_environment", return_value={"PATH": ""}), \
+                    patch.object(windows.shutil, "which", return_value="tool"), patch.object(windows, "build"), patch("builtins.print"), \
+                    patch("io.text_encoding", lambda encoding, stacklevel=2: encoding or "cp1252"):
+                windows.main()
+            self.assertIn(output.as_posix(), (output / "pkg-config").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
