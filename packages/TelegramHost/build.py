@@ -128,7 +128,8 @@ def ffmpeg_ready():
         folder = FFMPEG / architecture()
         return (folder / "include/libavutil/avutil.h").is_file() and not (folder / stamp.UNFINISHED).is_file()
     if SYSTEM == "Linux":
-        return any(FFMPEG.glob("*/include/libavformat/avformat.h"))
+        folder = FFMPEG / architecture()
+        return (folder / "include/libavformat/avformat.h").is_file() and not (folder / stamp.UNFINISHED).is_file()
     return True
 
 

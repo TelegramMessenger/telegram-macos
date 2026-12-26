@@ -915,9 +915,9 @@ class FfmpegPreflightTests(unittest.TestCase):
         for path in ("submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls/tgcalls", "submodules/telegram-ios/third-party/td/td/CMakeLists.txt"):
             self.write(path)
 
-    def start(self, *arguments):
+    def start(self, *arguments, system="Windows"):
         with patch.object(sys, "argv", ["build.py", "--engine", str(self.engine), "--jobs", str(self.jobs), *arguments]), \
-             patch.object(build, "SYSTEM", "Windows"), patch.object(platform, "machine", lambda: self.machine), \
+             patch.object(build, "SYSTEM", system), patch.object(platform, "machine", lambda: self.machine), \
              patch.object(shutil, "which", self.which), patch.object(requirements, "answer", self.answer), \
              contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as stopped:
             build.main()
@@ -972,6 +972,40 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.ffmpeg_header()
         self.ffmpeg_header(self.other())
         self.assertEqual(self.start(), "the call engine build began")
+        self.assertEqual(self.began, [self.jobs])
+
+    def test_linux_ffmpeg_header_of_another_architecture_needs_tools(self):
+        self.machine = "x86_64"
+        self.present.update(("rustup", "cc", "pkg-config"))
+        self.write("core-xprojects/calls/build/x64/lib/libcall_engine.so")
+        self.write("core-xprojects/ffmpeg/build/arm64/include/libavformat/avformat.h")
+        self.telegram_ios()
+        message = self.start(system="Linux")
+        self.assertIn("missing programs: clang-18, ld.lld-18", message)
+        self.assertEqual(self.began, [])
+        self.assertEqual(self.commands, [])
+        self.assertEqual(self.films, [])
+
+    def test_linux_interrupted_ffmpeg_arm64_header_needs_tools(self):
+        self.machine = "aarch64"
+        self.present.update(("rustup", "cc", "pkg-config"))
+        self.write("core-xprojects/calls/build/arm64/lib/libcall_engine.so")
+        self.write("core-xprojects/ffmpeg/build/arm64/include/libavformat/avformat.h")
+        self.write("core-xprojects/ffmpeg/build/arm64/unfinished")
+        self.telegram_ios()
+        message = self.start(system="Linux")
+        self.assertIn("missing programs: clang-18, ld.lld-18", message)
+        self.assertIn("is left from a build that stopped before its end", message)
+        self.assertEqual(self.began, [])
+        self.assertEqual(self.commands, [])
+
+    def test_linux_matching_ffmpeg_header_ignores_other_architecture_marker(self):
+        self.machine = "x86_64"
+        self.present.update(("rustup", "cc", "pkg-config"))
+        self.write("core-xprojects/calls/build/x64/lib/libcall_engine.so")
+        self.write("core-xprojects/ffmpeg/build/x64/include/libavformat/avformat.h")
+        self.write("core-xprojects/ffmpeg/build/arm64/unfinished")
+        self.assertEqual(self.start(system="Linux"), "the call engine build began")
         self.assertEqual(self.began, [self.jobs])
 
     def test_only_the_call_tools_are_asked_when_only_calls_are_missing(self):
