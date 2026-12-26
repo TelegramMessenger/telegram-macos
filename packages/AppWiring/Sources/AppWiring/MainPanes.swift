@@ -70,7 +70,8 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
     private var infoRequested = false
 
     public static func pages(_ empty: LoomScreenHost, in window: LoomPlatformWindow & HandlerWindow) -> LoomNavigationHost {
-        let pages = LoomNavigationHost(empty, window) { ChatController<Context>.binding($0)?.isPrimaryChat == true }
+        LoomScreenController.replacesPages = { ChatController<Context>.binding($0)?.isPrimaryChat == true }
+        let pages = LoomNavigationHost(empty, window, isPrimary: LoomScreenController.replacesPages)
         pages.pushInterceptor = { [weak window] page in window.map { LoomSkinHost.routePush(page, in: $0) } ?? false }
         return pages
     }
