@@ -269,7 +269,7 @@ def test_contracts(folder=None, *, environment=None):
     if folder:
         env["LOOM_SKIN_SOURCE"] = str(folder.resolve())
     skin = folder.name if folder else "builtin"
-    check = subprocess.run(loom_command("contract-test", "--json"), env=env, cwd=root.parent, capture_output=True, text=True)
+    check = subprocess.run(loom_command("contract-test", "--json"), env=env, cwd=root.parent, capture_output=True, encoding="utf-8", errors="replace")
     try:
         report = json.loads(check.stdout)
     except ValueError:
@@ -299,7 +299,7 @@ def validate(folders):
             command = loom_command("skin-check", str(directory / (folder.name + ".tgskin")), "--build", app_build())
             if folder.resolve() not in names:
                 command.append("--user")
-            result = subprocess.run(command, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            result = subprocess.run(command, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
             if result.returncode:
                 lines = [line for line in result.stdout.splitlines() if line.strip()] or [f"loom skin-check exited with {result.returncode}"]
                 problems += [f"{folder}: {line}" for line in lines]
@@ -377,7 +377,7 @@ def tool_environment():
 def compile_official(directory, cache):
     environment = tool_environment()
     try:
-        binary = subprocess.run(loom_command("--print-bin-path"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True,
+        binary = subprocess.run(loom_command("--print-bin-path"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace", check=True,
                                 env=environment).stdout.strip()
     except (OSError, subprocess.CalledProcessError) as error:
         reason = (getattr(error, "stderr", None) or str(error)).strip()
@@ -403,7 +403,7 @@ def compile_official(directory, cache):
             with tempfile.TemporaryDirectory(dir=cache) as staging:
                 emitted = Path(staging) / name
                 command = [binary, "skin-check", str(directory / (folder.name + ".tgskin")), "--build", build, "--emit", str(emitted)]
-                result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)
+                result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", env=environment)
                 refused = any(line.startswith(f"{folder.name}: refused:") for line in result.stdout.splitlines())
                 if not emitted.is_file() or result.returncode not in (0, 1) or (result.returncode and refused):
                     print(f"warning: {folder.name} is not precompiled: {result.stdout.strip()}", flush=True)
@@ -438,6 +438,7 @@ def watch(folder, output):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser()
     parser.add_argument("folder", type=Path, nargs="?")
     modes = parser.add_mutually_exclusive_group()

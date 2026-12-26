@@ -435,16 +435,16 @@ final class PeerMediaPhotosHistory {
         let image = message.media.first as? TelegramMediaImage
         let dimensions = image.flatMap { largestImageRepresentation($0.representations)?.dimensions }
         let isCopyProtected = message.isCopyProtected() || message.peers[message.id.peerId]?.isCopyProtected(cachedData: cachedData) == true
-        let sensitive = message.isSensitiveContent(platform: "ios", contentSettings: context.contentSettings)
+        let item = MediaGridItem(message: message, context: context)
         let hasSpoiler = message.isMediaSpoilered
-        let obscured = hasSpoiler || sensitive
+        let obscured = item.isSpoiler
         let gif = file?.isAnimated == true && file?.isVideo == true
         let hasPreview = file != nil || dimensions != nil
         let processing = message.pendingProcessingAttribute != nil
         let saved = message.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile
         let facts = Photo(id: key, messageId: message.id.id, timestamp: message.timestamp, month: month(message.timestamp), spoiler: hasSpoiler,
             secret: message.containsSecretMedia, image: dimensions != nil, missingPreview: file?.previewRepresentations.isEmpty == true,
-            sensitive: sensitive, forward: canForwardMessage(message, chatInteraction: chatInteraction),
+            sensitive: item.isSensitive, forward: canForwardMessage(message, chatInteraction: chatInteraction),
             delete: canDeleteMessage(message, account: context.account, chatLocation: chatInteraction.chatLocation, mode: .history) && !isRichSharedMediaItem(message),
             copyProtected: isCopyProtected, processing: processing, animated: file?.isAnimated, video: file?.isVideo,
             streamable: file?.isStreamable, imageVideo: image?.video != nil,

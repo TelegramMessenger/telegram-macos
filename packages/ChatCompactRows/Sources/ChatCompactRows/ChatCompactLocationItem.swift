@@ -46,7 +46,7 @@ public final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatR
         let live = Self.live(map, message: message, context: context, presentation: presentation, isIncoming: message.isIncoming(context.account, data.render == .bubble),
                              bubbled: data.render == .bubble)
         self.live = live
-        let resource = MapSnapshotMediaResource(latitude: map.latitude, longitude: map.longitude, width: 640, height: 240, zoom: 15)
+        let resource = MapSnapshotMediaResource(map: map, width: 640, height: 240, zoom: 15)
         parameters = ChatMediaMapLayoutParameters(map: map, resource: resource,
             presentation: .make(for: message, account: context.account, renderType: data.render, theme: presentation),
             automaticDownload: entry.additionalData.automaticDownload.settings.isDownloable(message), execute: {

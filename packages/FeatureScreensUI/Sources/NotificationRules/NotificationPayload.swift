@@ -50,7 +50,9 @@ public func notificationIsRead(_ userInfo: [AnyHashable: Any], in peerId: PeerId
 
 public func readNotificationIdentifiers(_ notifications: [PlatformDeliveredNotification], accountId: AccountRecordId, transaction: Transaction) -> [String] {
     notifications.filter { notification in
-        guard notification.userInfo["accountId"] as? Int64 == accountId.int64, let id = getNotificationMessageId(userInfo: notification.userInfo, for: "reply"), let message = transaction.getMessage(id), message.flags.contains(.Incoming) else { return false }
+        guard notification.userInfo["accountId"] as? Int64 == accountId.int64, let id = getNotificationMessageId(userInfo: notification.userInfo, for: "reply") else { return false }
+        guard let message = transaction.getMessage(id) else { return true }
+        guard message.flags.contains(.Incoming) else { return false }
         if let threadId = message.threadId, let thread = transaction.getMessageHistoryThreadInfo(peerId: id.peerId, threadId: threadId)?.data.get(MessageHistoryThreadData.self) {
             return id.namespace == Namespaces.Message.Cloud && id.id <= thread.maxIncomingReadId
         }

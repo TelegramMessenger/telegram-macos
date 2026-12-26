@@ -1,3 +1,0 @@
-component PlayheadDot(size = 6) {
-    Circle().fill("#ffffff").frame(width: size, height: size)
-}

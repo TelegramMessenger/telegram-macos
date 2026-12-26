@@ -71,7 +71,7 @@ final class EditableEmojiOverlay {
         return attachments.values.contains { $0.attachmentLayer.frame.contains(local) }
     }
 
-    func place(at frame: CGRect, transition: ContainedViewLayoutTransition) {
+    func place(at frame: CGRect, curve: LoomCurve? = nil) {
         let oldFrame = viewport.frame
         if oldFrame != frame {
             documentView.runtime.set("textViewport", .list([.double(frame.minX), .double(frame.minY),
@@ -82,10 +82,8 @@ final class EditableEmojiOverlay {
             viewport.frame = CGRect(origin: oldFrame.origin, size: frame.size)
         }
         guard oldFrame.origin != frame.origin else { return }
-        if !transition.isAnimated {
-            viewport.removeAnimation(forKey: "position")
-        }
-        transition.updateFrame(layer: viewport, frame: frame)
+        if let curve, curve.duration > 0 { viewport.apply(curve, keyPath: "position", to: frame.origin) } else { viewport.removeAnimation(forKey: "position") }
+        viewport.frame = frame
     }
 
     func update(emojiRects: [(CGRect, TextInputTextCustomEmojiAttribute)], theme: InputViewTheme) {

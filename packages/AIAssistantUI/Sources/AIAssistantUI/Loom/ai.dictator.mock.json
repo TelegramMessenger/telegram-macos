@@ -2,7 +2,7 @@
   "state": {
     "installer": {
       "app": {"build": 42, "path": "/Applications/Dictator.app", "running": true, "version": "1.2"},
-      "task": {"kind": "idle"}, "notice": {"build": 43, "kind": "available", "sizeText": "10 MB", "version": "1.3"},
+      "task": {"kind": "idle"}, "notice": {"build": 43, "kind": "available", "length": 10485760, "version": "1.3"},
       "enabled": true, "connection": {"hasKey": true, "kind": "connected", "paired": true, "phase": "ready", "ready": true, "signInEnded": false},
       "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test"
     }
@@ -13,7 +13,7 @@
     "install": {"state": {"installer": {"app": null, "task": {"kind": "idle"}, "notice": null, "enabled": true, "connection": {"kind": "notRunning"}, "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test"}}},
     "download": {"state": {"installer": {"app": null, "task": {"kind": "downloading", "progress": 30}, "notice": null, "enabled": false, "connection": {"kind": "notRunning"}, "managesApp": false, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test"}}},
     "removed": {"state": {"installer": {"app": null, "task": {"kind": "idle"}, "notice": {"kind": "failed", "title": "Could not move Dictator to the Trash."}, "enabled": true, "connection": {"kind": "notRunning"}, "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test"}}},
-    "busy": {"state": {"installer": {"app": {"build": 42, "path": "/Applications/Dictator.app", "running": false, "version": "1.2"}, "task": {"kind": "quitting"}, "notice": {"build": 43, "kind": "available", "sizeText": "10 MB", "version": "1.3"}, "enabled": true, "connection": {"kind": "notRunning"}, "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test"}}},
+    "busy": {"state": {"installer": {"app": {"build": 42, "path": "/Applications/Dictator.app", "running": false, "version": "1.2"}, "task": {"kind": "quitting"}, "notice": {"build": 43, "kind": "available", "length": 10485760, "version": "1.3"}, "enabled": true, "connection": {"kind": "notRunning"}, "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test"}}},
     "unmanaged": {"state": {"installer": {"app": {"build": 1, "path": "/Users/test/Applications/Dictator.app", "running": true, "version": "2.0"}, "task": {"kind": "idle"}, "notice": {"kind": "failed", "title": "Could not reach the update channel."}, "enabled": true, "connection": {"kind": "unreachable"}, "managesApp": false, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test"}}},
     "quiet": {"state": {"installer": {"app": {"build": 42, "path": "/Applications/Dictator.app", "running": true, "version": "1.2"}, "task": {"kind": "idle"}, "notice": null, "enabled": true, "connection": {"hasKey": true, "kind": "connected", "paired": true, "phase": "ready", "ready": false, "signInEnded": false}, "managesApp": false, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test"}}},
     "loading": {"state": {"installer": null}}

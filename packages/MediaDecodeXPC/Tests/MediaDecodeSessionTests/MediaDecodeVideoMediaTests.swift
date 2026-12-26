@@ -1,5 +1,6 @@
 #if os(Linux)
 import Foundation
+import IsolatedProcess
 import MediaDecodeValidation
 import PlatformServices
 import XCTest
@@ -23,7 +24,7 @@ final class MediaDecodeVideoMediaTests: MediaDecodeHelperTestCase {
     private func decoded(_ path: String) throws -> [[UInt8]] {
         let source = try XCTUnwrap(MediaDecodeFile(path: path))
         let stream = try XCTUnwrap(MediaDecodeWait.value {
-            self.decoder.open(input: MediaDecodeFileInput(source), size: source.size, identity: source.key, audio: false, hardware: false, completion: $0)
+            self.decoder.open(input: MediaDecodeChunkInput(source), size: source.size, identity: source.key, audio: false, hardware: false, completion: $0)
         })
         let cursor = MediaDecodeCursor(stream)
         var pictures: [[UInt8]] = []
@@ -100,10 +101,13 @@ final class MediaDecodeVideoMediaTests: MediaDecodeHelperTestCase {
     }
 
     func testAnMP4StickerHasFramesAndASize() throws {
-        let movie = try file(MediaDecodeProcessTests.movie, "mp4"), reader = try reader(movie, fps: 30)
-        let first = try XCTUnwrap(reader.image(at: 0))
-        XCTAssertEqual([first.width, first.height], [16, 8])
-        XCTAssertEqual(bytes(preview(movie)), bytes(first))
+        let plain = MediaDecodeProcessTests.movie([1, 0, 0, 1], pixels: [1, 1])
+        for (data, size) in [(MediaDecodeProcessTests.movie, [8, 32]), (plain, [16, 8])] {
+            let movie = try file(data, "mp4"), reader = try reader(movie, fps: 30)
+            let first = try XCTUnwrap(reader.image(at: 0))
+            XCTAssertEqual([first.width, first.height], size)
+            XCTAssertEqual(bytes(preview(movie)), bytes(first))
+        }
     }
 
     func testATurnedOrStretchedFilmIsShownAsItIsMeantToBeSeen() throws {
@@ -130,15 +134,19 @@ final class MediaDecodeVideoMediaTests: MediaDecodeHelperTestCase {
     }
 
     func testAPhotoWithAMovingStickerIsWrittenAndReadBack() throws {
-        let service = Self.service(), media = MediaDecodeVideoMedia(client: decoder, encoders: MediaEncoders.movies { service })
+        let helpers = ProcessIsolatedBackend(directory: Self.programs), service = Self.service()
+        let films = PortableFilms(client: decoder, encoders: MediaEncoders.movies { service }) { Screen { _ in } }
+        XCTAssertNil(Platform.headless(films: films).videoMedia)
+        XCTAssertTrue(Platform.headless(isolatedHelpers: helpers, videoMedia: media, films: films).videoMedia === media)
+        let installed = try XCTUnwrap(Platform.headless(isolatedHelpers: helpers, films: films).videoMedia)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4"), (width, height) = (128, 96)
         defer { try? FileManager.default.removeItem(at: url) }
-        let writer = try XCTUnwrap(media.makeFrameWriter(url: url, size: CGSize(width: width, height: height), fps: 30))
+        let writer = try XCTUnwrap(installed.makeFrameWriter(url: url, size: CGSize(width: width, height: height), fps: 30))
         for index in 0 ..< 45 {
             XCTAssertTrue(writer.append(try XCTUnwrap(PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(photo(index, width, height))))), atFrame: index))
         }
         XCTAssertTrue(writer.finish(frameCount: 45))
-        let reader = try XCTUnwrap(media.makeFrameReader(path: url.path, pathExtension: "mp4", targetFps: 30))
+        let reader = try XCTUnwrap(installed.makeFrameReader(path: url.path, pathExtension: "mp4", targetFps: 30))
         XCTAssertEqual(reader.frameCount, 45)
         XCTAssertEqual(reader.image(at: 0).map { [$0.width, $0.height] }, [128, 96])
         for index in 0 ..< 45 {
@@ -158,7 +166,7 @@ final class MediaDecodeVideoMediaTests: MediaDecodeHelperTestCase {
         writer.cancel()
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         XCTAssertFalse(writer.finish(frameCount: 20))
-        XCTAssertNil(media.makeFrameWriter(url: url, size: CGSize(width: 63, height: 48), fps: 30))
+        XCTAssertNil(media.makeFrameWriter(url: url, size: CGSize(width: 0, height: 48), fps: 30))
     }
 
     func testADecodedSampleGivesItsPicture() throws {

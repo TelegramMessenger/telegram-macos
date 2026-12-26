@@ -3,6 +3,7 @@ import motion
 import "./wallet.gram-format.loom"
 import "./wallet.chatCard.text.loom"
 import "./wallet.card.diamond.loom"
+import "./wallet.address.loom"
 
 state diamondWidth = 38
 state size = [216, 148]
@@ -72,8 +73,7 @@ func parts() = split(formatted, decimal)
 func integral() = sign() + parts()[0]
 func fractional() = count(parts()) > 1 ? decimal + join(slice(parts(), 1, count(parts())), decimal) : ""
 func unit() = formatted == "1" ? l10n("Wallet.CardView.GramUnit") : l10n("Wallet.CardView.GramsUnit")
-func groups(text) = map(range(ceil(count(text) / 4)), i => substring(text, i * 4, min(count(text), i * 4 + 4)))
-func recipient() = count(groups(address)) > 6 ? join(slice(groups(address), 0, 6), " ") + "\n" + join(slice(groups(address), 6, 1000), " ") : join(groups(address), " ")
+func recipient() = join(walletAddressPairLines(address), "\n")
 func textSizes() = cardTextSizes(integral(), fractional(), unit(), upper(name), recipient(), width())
 func textGlyphs() = cardText(integral(), fractional(), unit(), upper(name), recipient(), width())
 

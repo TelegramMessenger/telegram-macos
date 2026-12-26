@@ -337,8 +337,6 @@ public extension PlatformHost {
     func host(at point: CGPoint) -> PlatformHost? { nil }
 }
 
-public protocol PlatformScrollBoundary: PlatformHost {}
-
 public protocol PlatformHost: AnyObject {
     var frame: CGRect { get set }
     var bounds: CGRect { get }

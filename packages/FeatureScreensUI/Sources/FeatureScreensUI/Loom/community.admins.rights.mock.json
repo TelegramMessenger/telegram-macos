@@ -1,6 +1,7 @@
 {
   "state": {"communityId": "42", "editor": {"id": "7", "role": "admin", "rights": {"changeInfo": true, "manageLinkedPeers": false, "banUsers": true, "addAdmins": false}}, "admins": [{"id": "7", "title": "Alice Smith", "avatar": "peer:7"}]},
   "scenarios": {
+    "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
     "new": {"state": {"editor": {"id": "7", "role": "member", "rights": {"changeInfo": true, "manageLinkedPeers": true, "banUsers": false, "addAdmins": true}}, "admins": [{"id": "7", "title": "Alice Smith", "avatar": "peer:7"}]}},
     "creator": {"state": {"editor": {"id": "8", "role": "creator", "rights": {"changeInfo": true, "manageLinkedPeers": true, "banUsers": true, "addAdmins": false}}, "admins": [{"id": "8", "title": "Bob Owner", "avatar": "peer:8"}]}},
     "updating": {"state": {"phase": "updating", "editor": {"id": "7", "role": "admin", "rights": {"changeInfo": true, "manageLinkedPeers": false, "banUsers": true, "addAdmins": false}}, "admins": [{"id": "7", "title": "Alice Smith", "avatar": "peer:7"}]}},

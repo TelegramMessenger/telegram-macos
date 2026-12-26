@@ -1,6 +1,7 @@
 import text
 import format
 import dates from "telegram:dates"
+import previews from "telegram:preview"
 
 func headerTokens(m) = m.tokens ?? [:]
 func headerIconOpacity(m) = (headerTokens(m).headerIconOpacity ?? 40) * 0.01
@@ -39,7 +40,6 @@ func headerPeer(f) {
     return ["call": f.custom || (history && f.peer && call), "status": f.peer && !f.report && (f.saved || (f.history && !f.own))]
 }
 
-func headerBadge(count) = count > 99 ? "99+" : count > 0 ? str(count) : nil
 
 func headerButtons(f) {
     let search = ["id": "search", "on": headerSearch(f) && !f.done]
@@ -140,7 +140,7 @@ func headerPlan(facts) = headerArranged(headerMeasured(facts))
 func headerArranged(f) {
     let activity = f.scheduled || f.pinnedMode ? nil : f.typing
     let buttons = f.buttons
-    let badge = f.badgeCount == nil ? f.badge : headerBadge(f.badgeCount)
+    let badge = f.badgeCount == nil ? f.badge ?? "" : previews.cappedCount(f.badgeCount)
     let banded = (f.stripMetrics.headerBand ?? 0) > 0
     let g = banded ? headerBandLayout(f, count(buttons)) : headerGlass(f, count(buttons))
     let plugin = headerPluginReserve(f, count(buttons)) > 0
@@ -168,7 +168,7 @@ func headerArranged(f) {
             "cluster": banded ? ["shown": count(buttons) > 0, "x": g.clusterX, "y": 0, "w": g.cluster + 4, "h": g.band] :
                 headerBubble(count(buttons) > 0, g.clusterX, g.y, g.cluster),
             "plugin": headerBubble(plugin, g.edge - (f.plugin ?? 0), g.y, f.plugin ?? 0),
-            "badge": badge == nil ? nil : ["shown": true, "x": g.left, "y": g.y, "textWidth": f.badgeW, "text": badge, "color": f.badgeColor]
+            "badge": badge == "" ? nil : ["shown": true, "x": g.left, "y": g.y, "textWidth": f.badgeW, "text": badge, "color": f.badgeColor]
         ]
     ]
 }

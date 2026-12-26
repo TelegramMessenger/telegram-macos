@@ -1,3 +1,0 @@
-component ArticleInkMark(ink, width, height) {
-    ColorFill(color: ink).cornerRadius(3, curve: "circular").frame(width: width, height: height)
-}

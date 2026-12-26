@@ -1,6 +1,0 @@
-component GiftingGiftPortrait(name, size) {
-    ZStack {
-        Picture(name: name).frame(width: size, height: size)
-        Circle().border("background", 2).frame(width: size, height: size)
-    }.frame(width: size, height: size).accessibility(role: "none")
-}

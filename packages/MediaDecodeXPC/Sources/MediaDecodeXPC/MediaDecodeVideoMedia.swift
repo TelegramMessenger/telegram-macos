@@ -53,10 +53,10 @@ public final class MediaDecodeVideoMedia: PlatformVideoMedia {
         let input: MediaDecodeInputSource, size: Int64, identity: String
         if let openByteSource {
             guard let source = openByteSource() else { return nil }
-            (input, size, identity) = (MediaDecodeByteInput(source), source.size, "bytes:\(source.size):\(path)")
+            (input, size, identity) = (MediaDecodeChunkInput(size: source.size, label: "org.telegram.MediaDecode.byte-input") { source.read($0, $1) }, source.size, "bytes:\(source.size):\(path)")
         } else {
             guard let file = MediaDecodeFile(path: path) else { return nil }
-            (input, size, identity) = (MediaDecodeFileInput(file), file.size, file.key)
+            (input, size, identity) = (MediaDecodeChunkInput(file), file.size, file.key)
         }
         return MediaDecodeWait.value {
             self.client.open(input: input, size: size, identity: identity, audio: false, hardware: false, prefetchVideo: true, completion: $0)
@@ -64,19 +64,4 @@ public final class MediaDecodeVideoMedia: PlatformVideoMedia {
     }
 }
 
-private final class MediaDecodeByteInput: MediaDecodeInputSource {
-    private let source: PlatformVideoByteSource
-    private let queue = DispatchQueue(label: "org.telegram.MediaDecode.byte-input", qos: .userInitiated)
-
-    init(_ source: PlatformVideoByteSource) { self.source = source }
-
-    func read(_ offset: Int64, count: Int32, reply: @escaping (Data?) -> Void) {
-        queue.async { [source] in
-            guard offset >= 0, offset <= source.size, count > 0, count <= MediaDecodeNeed.maximumBytes else { return reply(nil) }
-            let length = Int(min(Int64(count), source.size - offset))
-            guard length > 0 else { return reply(Data()) }
-            reply(source.read(offset, length).flatMap { $0.count <= length ? $0 : nil })
-        }
-    }
-}
 #endif

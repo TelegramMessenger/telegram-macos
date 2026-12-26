@@ -31,9 +31,6 @@ import WebAppUI
 
 extension AppHooks {
     static func connectPages(_ hooks: inout ChatNavigationHooks) {
-        hooks.showGiftTransaction = { LoomScreens.present("stars.transaction", context: $0, state: ["fromPeerId": .string(String($0.peerId.toInt64()))], native: ["peer": $1 as Any, "transaction": $2, "purpose": starTransactionPurpose($3), "reference": $4 as Any], window: $0.window) }
-        hooks.showCollectibleGift = { LoomScreens.present(LoomScreens.modal("stars.gift.nft", context: $0, state: ["acceptsOnchainGift": .bool($4)], native: ["gift": StarGift.unique($1), "source": StarGiftNftSource.quickLook(nil, $1), "transaction": $2, "purpose": $3.map(starTransactionPurpose) as Any]), for: $0.window, morphRegion: $5) }
-        hooks.showDateSelector = showChatDateSelector
         hooks.applyExternalProxy = applyExternalProxy(_:accountManager:)
         var loadingPhotos = Set<MediaId>()
         hooks.openPhotoEditor = { context, image in
@@ -45,17 +42,13 @@ extension AppHooks {
             guard loadingReports.insert(opaqueId).inserted else { return }
             reportSponsoredAd(context: context, opaqueId: opaqueId, removeAd: removeAd, window: context.window) { loadingReports.remove(opaqueId) }
         }
-        hooks.showNewTodo = { showNewTodoModal(chatInteraction: $0, source: $1, window: $0.interactionContext.window, morphRegion: $2) }
-        hooks.showNewPoll = { chatInteraction, source, morphRegion in
-            let window = chatInteraction.interactionContext.window
-            switch source {
-            case .new: LoomScreens.present(NewPollSource.new.modal(chatInteraction), for: window, morphRegion: morphRegion)
-            case let .setup(quiz): LoomScreens.present(NewPollSource.new.modal(chatInteraction, isQuiz: quiz), for: window)
-            case let .addOption(id, options): LoomScreens.present(NewPollSource.addOption(messageId: id, existingOptions: options).modal(chatInteraction), for: window, morphRegion: morphRegion)
-            }
+        hooks.showNewTodo = { chatInteraction, source, morphRegion in
+            guard let modal = source.modal(chatInteraction) else { return }
+            if case .addOption = source { modal.screen.analyticsScreen = .chatChecklistAddTask }
+            LoomScreens.present(modal, for: chatInteraction.interactionContext.window, source: morphRegion.map(LoomModalSource.region) ?? .automatic)
         }
-        hooks.openBrowserTab = { BrowserStateContext.get($0).open(tab: browserTabData($1)) }
-        hooks.openBrowserTabWithContext = { BrowserStateContext.get($0).open(tab: browserTabData($1), analyticsContext: $2) }
+        hooks.showNewPoll = { LoomScreens.present($1.modal($0), for: $0.interactionContext.window, morphRegion: $2) }
+        hooks.openBrowserTab = { BrowserStateContext.get($0).open(tab: browserTabData($1), analyticsContext: $2) }
         hooks.setPeerPhoto = setPeerPhotoFromPanel
         hooks.editImage = editImage
     }
@@ -87,35 +80,6 @@ extension AppHooks {
         }
         return hooks
     }
-}
-
-private func starTransactionPurpose(_ purpose: ChatGiftTransactionPurpose) -> Star_TransactionPurpose {
-    switch purpose {
-    case .payment: return .payment
-    case .gift: return .gift
-    case .tonGift: return .tonGift
-    case let .starGift(details):
-        return .starGift(gift: details.gift, convertStars: details.convertStars, text: details.text, entities: details.entities, nameHidden: details.nameHidden, savedToProfile: details.savedToProfile,
-                         converted: details.converted, fromProfile: false, upgraded: details.upgraded, prepaidUpgradeHash: nil, transferStars: details.transferStars, canExportDate: details.canExportDate,
-                         reference: details.reference, sender: details.sender, saverId: details.saverId, canTransferDate: details.canTransferDate, canResaleDate: details.canResaleDate,
-                         dropOriginalDetailsStars: details.dropOriginalDetailsStars, canUpgrade: details.canUpgrade, number: details.number, isRefunded: details.isRefunded, canCraftAt: details.canCraftAt,
-                         craftChancePermille: details.craftChancePermille, upgradeStars: details.upgradeStars)
-    }
-}
-
-private func showChatDateSelector(context: any AccountContextProtocol, defaultDate: Date?, repeatPeriod: Int32?, mode: ChatDateSelectorMode, selectedAt: @escaping (Date, Int32?) -> Void, infoText: String?, analyticsContext: AnalyticsContext) {
-    let selectorMode: DateSelectorMode
-    switch mode {
-    case let .schedule(peerId):
-        selectorMode = .schedule(peerId)
-    case let .date(title, doneTitle):
-        selectorMode = .date(title: title, doneTitle: doneTitle)
-    case let .dateAction(title, doneTitleKey, action):
-        selectorMode = .dateAction(title: title, doneTitleKey: doneTitleKey, action: .init(string: action.string, callback: action.callback))
-    }
-    let controller = LoomScreens.modal("app.date_picker", context: context, state: ["start": defaultDate.map { .double($0.timeIntervalSince1970) } ?? .null, "period": repeatPeriod.map { .int(Int($0)) } ?? .null, "info": .string(infoText ?? "")], native: ["mode": selectorMode, "selected": selectedAt])
-    controller?.analyticsContext = analyticsContext
-    LoomScreens.present(controller, for: context.window)
 }
 
 public func avatarPhotoResource(_ path: String) -> EngineMediaResource {
@@ -242,23 +206,6 @@ private func reportSponsoredAd(context: any AccountContextProtocol, opaqueId: Da
             context.showPremium(.no_ads, features: true, in: window)
         }
     })
-}
-
-private func showNewTodoModal(chatInteraction: ChatInteraction, source: ChatTodoSource, window: PlatformWindow, morphRegion: (() -> ModalMorphRegion?)?) {
-    let todoSource: NewTodoSourceType
-    switch source {
-    case .create:
-        todoSource = .create
-    case let .edit(message, taskId):
-        todoSource = .edit(message, taskId: taskId)
-    case let .addOption(message):
-        todoSource = .addOption(message)
-    }
-    guard let modal = todoSource.modal(chatInteraction) else { return }
-    if case .addOption = todoSource {
-        modal.screen.analyticsScreen = .chatChecklistAddTask
-    }
-    LoomScreens.present(modal, for: window, source: morphRegion.map(LoomModalSource.region) ?? .automatic)
 }
 
 private func browserTabData(_ tab: ChatBrowserTab) -> BrowserTabData.Data {

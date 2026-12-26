@@ -2,6 +2,7 @@ import app
 import account
 import settings
 import media
+import nameMark from "telegram:peerStatus"
 import text
 import ui
 import dates from "telegram:dates"
@@ -400,11 +401,11 @@ func detailColor(on) = on ? "listSelectionGray" : "secondary"
 func selectionColor(on) = on ? "listSelection" : "clear"
 func hashtagText(hashtag, username) = "#" + hashtag + (username == nil ? "" : "@" + username)
 func mentionDetail(row) = row.username == nil ? "" : "@" + row.username
-func mentionTitleInset(row) = (row.scam ? 20 : 0) + (row.fake ? 20 : 0)
-func mentionLabel(row) {
-    let warning = row.scam ? l10n("VoiceOver.Common.Scam") : row.fake ? l10n("VoiceOver.Common.Fake") : row.verified ? l10n("VoiceOver.Common.Verified") : ""
-    return warning == "" ? row.title : row.title + ", " + warning
+func mentionMark(row, on) {
+    let badge = nameMark.badge(row)
+    return badge == "" ? "" : on ? badge + "Active" : badge
 }
+func mentionLabel(row) = nameMark.spokenName(row.title, row)
 func quickHashtagTitle(row) = l10n("InputContext.HashtashHelp.Use", hashtagText(row.hashtag, row.username))
 func quickHashtagDetail(row) = row.channel ? l10n("InputContext.HashtashHelp.Channel") : l10n("InputContext.HashtashHelp.Basic")
 func spoken(parts, separator) = join(filter(map(parts, part => trim(part ?? "")), part => part != ""), separator)
@@ -445,11 +446,15 @@ func centeredRow(row, background) = [...row, "textColor": centeredTextColor(row.
 
 component PeerSuggestion(row, on, hot) {
     let detail = mentionDetail(row)
-    let limit = width - 57 - mentionTitleInset(row)
+    let mark = mentionMark(row, on)
+    let limit = width - 57
     RowBackdrop(variant: .suggestion, height: row.height, fill: on ? "listSelection" : (hot ? "track" : "clear")) {
         Avatar(image: row.avatar, size: 30).margin(leading: 7)
         VStack(alignment: .leading, spacing: 1) {
-            InputContextLine(row.title, "regular", titleColor(on), limit)
+            HStack(spacing: 4, alignment: .center) {
+                InputContextLine(row.title, "regular", titleColor(on), mark == "" ? limit : limit - 4 - imageSize(mark)[0])
+                if mark != "" { Icon(name: mark) }
+            }
             if detail != "" {
                 InputContextLine(detail, "regular", detailColor(on), limit)
             }
@@ -504,7 +509,7 @@ component MessageSuggestion(row, on, hot, first, last) {
 
 component EmojiSuggestion(row, on) {
     HStack(spacing: 0) {
-        ScrollView(.horizontal, reveal: on && cell >= 0 ? row.id + ":" + "\(cell)" : "", wheel: "horizontal") {
+        ScrollView(.horizontal, reveal: on && cell >= 0 ? row.id + ":" + "\(cell)" : "", wheel: "pass") {
             for clue, i in row.cells key i {
                 EmojiSuggestionCell(clue: clue, selected: on && cell == i).id(row.id + ":" + "\(i)").accessibility(emojiClueLabel(clue, l10n("VoiceOver.Common.Emoji")), role: "button").onTap {
                     selected = row.id
@@ -638,7 +643,8 @@ func separatorInset(row) = row.kind == "peer" || row.kind == "shortcut" ? 47
 func drawsSeparator(row, on, hot, last) = !last && (row.kind == "switchPeer" || row.kind == "webView"
     || (!on && row.kind != "emoji" && row.kind != "command" && row.kind != "stickerRow" && row.kind != "mediaRow"
         && row.kind != "widget" && row.kind != "restricted" && !(row.kind == "message" && hot)))
-func rowRole(row) = row.kind == "peer" || row.kind == "shortcut" || row.kind == "quickReplySettings" || row.kind == "switchPeer" || row.kind == "webView" ? "button" : "group"
+func rowRole(row) = row.kind == "peer" || row.kind == "shortcut" || row.kind == "quickReplySettings" || row.kind == "switchPeer" || row.kind == "webView" ? "button"
+    : contains(["emoji", "stickerRow", "mediaRow", "inlineResult"], row.kind) ? "groupWithChildren" : "group"
 
 component SuggestionRows() {
     List(spacing: 0) {

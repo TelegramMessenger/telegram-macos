@@ -1,3 +1,4 @@
+import DesktopTestFixtures
 import Foundation
 @testable import PlatformLinux
 import PlatformServices
@@ -6,7 +7,7 @@ import XCTest
 final class DesktopNotificationCenterTests: XCTestCase {
     private let files = FileManager.default
     private let daemon = FakeDaemon()
-    private let delegate = Delegate()
+    private let delegate = NotificationDelegate()
     private var results: [String] = []
     private lazy var center: DesktopNotificationCenter = {
         let center = DesktopNotificationCenter(bus: daemon, isolate: { $0() }, deliver: { $0() })
@@ -41,6 +42,38 @@ final class DesktopNotificationCenterTests: XCTestCase {
         XCTAssertEqual(delivered(), ["m2/1"])
         XCTAssertEqual(delegate.log, ["delivered m1/1", "delivered m1/1", "delivered m2/1"])
         XCTAssertEqual(results, ["m1 ok", "m1 ok", "m2 ok"])
+    }
+
+    func testQuittingTakesTheNotificationsAway() {
+        post("m1")
+        post("m2", account: 2)
+        NotificationCenter.default.post(name: Platform.current.application.notification(.willTerminate), object: nil)
+        XCTAssertEqual(daemon.shown, [:])
+        XCTAssertEqual(delivered(), [])
+    }
+
+    func testTheAppPlaysTheSoundWhenTheServerCannot() {
+        XCTAssertEqual(sounds(of: ["default", nil, "/tone.ogg"], server: ["body"]), ["message-new-instant", "/tone.ogg"])
+        XCTAssertEqual(sounds(of: ["default"], server: ["body", "sound"]), [])
+        XCTAssertEqual(sounds(of: ["default"], server: ["body"], rejects: true), [])
+        XCTAssertEqual(sounds(of: ["default", "/tone.ogg"], server: ["body"], pause: 60), ["message-new-instant"])
+    }
+
+    func testDoNotDisturbKeepsTheAppSilent() {
+        for (isInhibited, played) in [(nil, []), (true, []), (false, ["message-new-instant"])] as [(Bool?, [String])] {
+            XCTAssertEqual(sounds(of: ["default"], server: ["body", "inhibitions"], isInhibited: isInhibited), played)
+        }
+        XCTAssertEqual(sounds(of: ["default"], server: ["body"], isInhibited: true), [])
+    }
+
+    func testSoundsAreEnabledWithEveryServer() {
+        for (names, expected) in [(["body"], true), (["sound"], true), (nil, false)] as [([String]?, Bool)] {
+            let daemon = FakeDaemon()
+            daemon.names = names
+            var isEnabled: Bool?
+            DesktopNotificationCenter(bus: daemon, isolate: { $0() }, deliver: { $0() }).soundsEnabled { isEnabled = $0 }
+            XCTAssertEqual(isEnabled, expected)
+        }
     }
 
     func testTheSameIdentifierInTwoAccountsStaysSeparate() {
@@ -365,7 +398,9 @@ final class DesktopNotificationCenterTests: XCTestCase {
         center.soundsEnabled { sounds.append($0) }
         XCTAssertEqual(sounds, [])
         daemon.answerCapabilities(["body"])
-        XCTAssertEqual(sounds, [false])
+        XCTAssertEqual(sounds, [true])
+        post("m2")
+        XCTAssertNil(daemon.calls.last?.hints["suppress-sound"])
     }
 
     func testNoServerIsReportedAndRecovers() {
@@ -533,23 +568,7 @@ final class DesktopNotificationCenterTests: XCTestCase {
             connected.fulfill()
         }
         wait(for: [connected], timeout: 10)
-        let completed = expectation(description: "completed")
-        completed.expectedFulfillmentCount = 200
-        completed.assertForOverFulfill = true
-        DispatchQueue.concurrentPerform(iterations: 200) { index in
-            center.post(PlatformNotificationRequest(identifier: "m\(index % 20)", title: "", body: "", userInfo: ["accountId": Int64(1)])) { error in
-                XCTAssertNil(error)
-                completed.fulfill()
-            }
-        }
-        wait(for: [completed], timeout: 10)
-        let listed = expectation(description: "listed")
-        center.delivered { delivered in
-            XCTAssertEqual(Set(delivered.map(\.identifier)).count, 20)
-            XCTAssertEqual(delivered.count, 20)
-            listed.fulfill()
-        }
-        wait(for: [listed], timeout: 10)
+        checkConcurrentPosts(center)
         XCTAssertEqual(daemon.shown.count, 20)
     }
 
@@ -579,6 +598,16 @@ final class DesktopNotificationCenterTests: XCTestCase {
         center.post(request) { [self] error in results.append("\(identifier) \(error.map { "\($0)" } ?? "ok")") }
     }
 
+    private func sounds(of names: [String?], server: [String], isInhibited: Bool? = nil, rejects: Bool = false, pause: TimeInterval = 0) -> [String] {
+        let daemon = FakeDaemon()
+        (daemon.names, daemon.isInhibited, daemon.rejects) = (server, isInhibited, rejects)
+        let sounds = PlayedSounds()
+        let center = DesktopNotificationCenter(bus: daemon, isolate: { $0() }, deliver: { $0() }, sounds: { sounds }, soundPause: pause)
+        for (index, name) in names.enumerated() { center.post(PlatformNotificationRequest(identifier: "m\(index)", title: "", body: "", soundName: name), completion: nil) }
+        XCTAssertEqual(daemon.calls.count, names.count)
+        return sounds.played
+    }
+
     private func delivered() -> [String] { labels(center.delivered) }
     private func pending() -> [String] { labels(center.pending) }
 
@@ -589,23 +618,23 @@ final class DesktopNotificationCenterTests: XCTestCase {
     }
 }
 
-private func label(_ notification: PlatformDeliveredNotification) -> String {
-    "\(notification.identifier)/\(notification.userInfo["accountId"] as? Int64 ?? 0)"
-}
+private final class PlayedSounds: PlatformSounds, PlatformSound {
+    private(set) var played: [String] = []
+    private var opened = ""
+    var volume: Float = 1
 
-private final class Delegate: PlatformNotificationsDelegate {
-    private(set) var log: [String] = []
-    private(set) var lastResponseRevision: String?
+    func isAudible(_ output: PlatformSoundOutput) -> Bool { true }
+    func beep() {}
+    func playSystemSound(contentsOf url: URL) -> Bool { false }
+    func sound(named name: String) -> PlatformSound? { open(name) }
+    func sound(contentsOf url: URL, byReference: Bool) -> PlatformSound? { open(url.path) }
+    func sound(data: Data) -> PlatformSound? { nil }
+    func play() -> Bool { played.append(opened); return true }
+    func stop() -> Bool { true }
 
-    func platformNotificationDelivered(_ notification: PlatformDeliveredNotification) { log.append("delivered " + label(notification)) }
-
-    func platformNotification(_ notification: PlatformDeliveredNotification, didReceive response: PlatformNotificationResponse) {
-        lastResponseRevision = notification.userInfo["revision"] as? String
-        switch response {
-        case .opened: log.append("opened " + label(notification))
-        case let .replied(text): log.append("replied \(text) " + label(notification))
-        case .dismissedWithButton: log.append("dismissed " + label(notification))
-        }
+    private func open(_ sound: String) -> PlatformSound {
+        opened = sound
+        return self
     }
 }
 
@@ -614,6 +643,7 @@ private final class FakeDaemon: DesktopNotificationBus {
     var holdsCapabilities = false
     var holdsReplies = false
     var rejects = false
+    var isInhibited: Bool?
     private(set) var calls: [DesktopNotificationCall] = []
     private(set) var shown: [UInt32: String] = [:]
     private var lastID: UInt32 = 0
@@ -649,6 +679,8 @@ private final class FakeDaemon: DesktopNotificationBus {
     func close(id: UInt32) {
         if shown.removeValue(forKey: id) != nil { emit(.closed(id)) }
     }
+
+    func isInhibited(_ reply: @escaping (Bool?) -> Void) { reply(isInhibited) }
 
     func emit(_ signal: DesktopNotificationSignal) { Array(handlers.values).forEach { $0(signal) } }
     func answer(_ index: Int) { answers.removeValue(forKey: index)?() }

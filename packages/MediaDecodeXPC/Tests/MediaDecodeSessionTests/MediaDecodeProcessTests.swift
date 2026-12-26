@@ -259,6 +259,11 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
         for index in 0 ..< 2 { try check(picture(stream)?.pixels.native?.bgra(), blueFirst: true, "frame \(index)") }
         stream.close()
         try check(firstFrame(film, 32, 32, in: client).image.pixels.map { Array($0.premultipliedRGBA) }, blueFirst: false, "first frame")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+        try film.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        guard case let .next(edited)? = MediaDecodeEditingSource(client: client).openPictures(of: url)?.read() else { return XCTFail("no picture to edit") }
+        try check(edited.frame.pixels(), blueFirst: false, "in the editor")
     }
 
     func testSoundKeepsEverySample() throws {

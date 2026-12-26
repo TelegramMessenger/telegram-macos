@@ -50,7 +50,7 @@ extension LoomAppDataAccountBackend {
                 record["authorUsername"] = author.map { .string($0.addressName ?? "") } ?? .null
                 record["isAuction"] = .bool(gift.availability != nil && gift.flags.contains(.isAuction))
                 record["auctionDropSize"] = .optionalInt(gift.auctionGiftsPerRound)
-                record["auctionSticker"] = .string(hooks.stickerName(gift.file))
+                record["auctionSticker"] = .string(gift.file.stickerName)
                 switch state?.auctionState {
                 case .finished: record["auction"] = ["phase": "finished"]
                 case let .ongoing(_, _, _, _, _, _, date, left, round, total, _, _):

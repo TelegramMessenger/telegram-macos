@@ -1,3 +1,0 @@
-component StarsAmountSlider(value, width) {
-    Slider(value, min: -13 / (width - 13), max: 1).frame(width: width, height: 30).opacity(0)
-}

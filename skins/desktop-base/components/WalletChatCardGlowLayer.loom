@@ -1,4 +1,0 @@
-component WalletChatCardGlowLayer(width, height) {
-    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height, alignment: .topLeading)
-        .mask { slot cutout { ColorFill(color: "#000000") {}.fillWidth().fillHeight() } }.blend("plusL")
-}

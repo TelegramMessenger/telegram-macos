@@ -11,23 +11,23 @@ test "usage hides at or below 1 MiB and formats prettySized rounded above it" {
     expect(contains(element("network").text, "1 TB"))
 }
 
-test "autodownload size labels match Swift fixtures across all boundaries" {
+test "autodownload limits are written like every other size, with the decimal mark of the region" {
     expect(contains(element("video").text, "Up to 10 MB for all chats"))
 
     set(data: ["ready": true, "storage": nil, "network": nil, "autoDownload": true, "photo": ["privateChats": true, "groups": true, "channels": true, "fileSize": 512], "video": ["privateChats": true, "groups": true, "channels": true, "fileSize": 1536], "file": ["privateChats": true, "groups": true, "channels": true, "fileSize": 1048575], "resetEnabled": false, "folder": "", "autoplayGifs": false, "autoplayVideos": false, "proxy": "disabled", "canSensitive": false, "sensitive": false])
     expect(contains(element("photo").text, "Up to 512 B for all chats"))
-    expect(contains(element("video").text, "Up to 1 KB for all chats"))
-    expect(contains(element("file").text, "Up to 1023 KB for all chats"))
+    expect(contains(element("video").text, "Up to 1" + substring(formatUnits(15, 1), 1, 2) + "5 KB for all chats"))
+    expect(contains(element("file").text, "Up to 1" + substring(formatUnits(15, 1), 1, 2) + "0 MB for all chats"))
 
     set(data: ["ready": true, "storage": nil, "network": nil, "autoDownload": true, "photo": ["privateChats": true, "groups": true, "channels": true, "fileSize": 1048576], "video": ["privateChats": true, "groups": true, "channels": true, "fileSize": 1572864], "file": ["privateChats": true, "groups": true, "channels": true, "fileSize": 10485759], "resetEnabled": false, "folder": "", "autoplayGifs": false, "autoplayVideos": false, "proxy": "disabled", "canSensitive": false, "sensitive": false])
-    expect(contains(element("photo").text, "Up to 1,0 MB for all chats"))
-    expect(contains(element("video").text, "Up to 1,5 MB for all chats"))
-    expect(contains(element("file").text, "Up to 9,10 MB for all chats"))
+    expect(contains(element("photo").text, "Up to 1 MB for all chats"))
+    expect(contains(element("video").text, "Up to 1" + substring(formatUnits(15, 1), 1, 2) + "5 MB for all chats"))
+    expect(contains(element("file").text, "Up to 10" + substring(formatUnits(15, 1), 1, 2) + "0 MB for all chats"))
 
     set(data: ["ready": true, "storage": nil, "network": nil, "autoDownload": true, "photo": ["privateChats": true, "groups": true, "channels": true, "fileSize": 1073741824], "video": ["privateChats": true, "groups": true, "channels": true, "fileSize": 2147483647], "file": ["privateChats": true, "groups": true, "channels": true, "fileSize": 2097152000], "resetEnabled": false, "folder": "", "autoplayGifs": false, "autoplayVideos": false, "proxy": "disabled", "canSensitive": false, "sensitive": false])
     expect(contains(element("photo").text, "Up to 1 GB for all chats"))
-    expect(contains(element("video").text, "Up to 1,5 GB for all chats"))
-    expect(contains(element("file").text, "Up to 1,9 GB for all chats"))
+    expect(contains(element("video").text, "Up to 1" + substring(formatUnits(15, 1), 1, 2) + "5 GB for all chats"))
+    expect(contains(element("file").text, "Up to 2" + substring(formatUnits(15, 1), 1, 2) + "0 GB for all chats"))
 }
 
 test "rows open their pages and write their settings" {

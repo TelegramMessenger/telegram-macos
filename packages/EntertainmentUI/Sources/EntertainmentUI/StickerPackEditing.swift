@@ -37,7 +37,7 @@ private enum StickerCreationPresentation {
     }
 
     static func feedback(_ result: String, title: String = "", context: any AccountContextProtocol, analyticsContext: AnalyticsContext, close: (() -> Void)? = nil) {
-        let limit = Int(context.premiumLimits.stickers_faved_limit_premium)
+        let limit = context.premiumLimits.value(.favoriteStickers, premium: true)
         guard case let .record(notice)? = resolve("feedback", [.string(result), .string(title), .int(limit)]),
               let text = notice["text"]?.asString else { return }
         if notice["close"]?.isTruthy == true { close?() }
@@ -140,23 +140,14 @@ private func startStickerWrite<T, E>(
 
 private func addStickerToFavorites(context: any AccountContextProtocol, image: EntertainmentStickerImage, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney?, gate: StickerWriteGate, done: @escaping () -> Void) {
     let upload = uploadedStickerFile(context: context, image: image)
-    |> mapToSignal { file -> Signal<SavedStickerUpdateResult?, NoError> in
+    |> mapToSignal { file -> Signal<Int?, NoError> in
         guard let file else { return .single(nil) }
-        return context.engine.stickers.saveStickerWithResult(file: file) |> map(Optional.init) |> `catch` { _ in .single(nil) }
+        return saveFavoriteSticker(file, engine: context.engine, limit: context.limit(.favoriteStickers))
     }
     guard let signal = gate.pass(upload) else { return }
-    _ = startStickerWrite(analyticsContext: analyticsContext, journey: journey, signal: signal, present: { pendingToast($0, for: context.window) }, next: { result, submission in
-        if let result { submission?.complete { result.locallyApplied ? .accepted : nil } }
-        let outcome: String
-        switch result?.result {
-        case .some(.generic):
-            outcome = "favoriteAdded"
-        case .some(.limitExceeded):
-            outcome = "favoriteLimit"
-        case .none:
-            submission?.complete { .retryableFailure(.requestFailed) }
-            outcome = "failed"
-        }
+    _ = startStickerWrite(analyticsContext: analyticsContext, journey: journey, signal: signal, present: { pendingToast($0, for: context.window) }, next: { count, submission in
+        submission?.complete { count == nil ? .retryableFailure(.requestFailed) : .accepted }
+        let outcome = count.map { context.premiumLimits.offersMore(.favoriteStickers, count: $0, isPremium: context.isPremium) ? "favoriteLimit" : "favoriteAdded" } ?? "failed"
         StickerCreationPresentation.feedback(outcome, context: context, analyticsContext: analyticsContext, close: done)
     })
 }
@@ -226,7 +217,7 @@ func presentCreateSticker(context: any AccountContextProtocol, chatInteraction: 
                 let presentation = analyticsContext.beginPresentation()
                 defer { withExtendedLifetime(presentation) {} }
                 close()
-                EntertainmentUIHooks.shared.sendCreatedStickerObserved(chatInteraction, file: stickerFile(tempStickerResource(image), image: image), analyticsContext: analyticsContext, request: request)
+                chatInteraction.sendCreatedSticker(stickerFile(tempStickerResource(image), image: image), analyticsContext: analyticsContext, request: request)
             case "favorites":
                 journey.chooseDestination(.favorites)
                 addStickerToFavorites(context: context, image: image, analyticsContext: analyticsContext, journey: journey, gate: gate, done: close)
@@ -343,16 +334,17 @@ public final class StickerSetMedia: LoomBoundLibrary {
 
     func commit(_ id: String, _ kind: String, _ silent: Bool, _ scheduled: Bool, _ call: LoomCall) -> Bool {
         guard kind == (emoji ? "emoji" : "sticker"), id.hasPrefix("packFile:"), let file = media[id], let chat else { return false }
-        let analytics = analytics(), presentation = analytics.beginPresentation()
+        let captured = Analytics.shared.captureContext(engine: chat.interactionContext.engine, peerId: chat.peerId, inherited: analytics())
+        let origin = chat.peer.map { captured.restricting(peerId: $0.id) } ?? captured, presentation = origin.beginPresentation()
         defer { presentation.end() }
         if emoji {
-            EntertainmentUIHooks.shared.appendPackEmojiObserved(chat, file: file, analyticsContext: analytics)
+            chat.appendTextObserved(.animated(file, text: file.customEmojiText ?? ""), selectedRange: nil, analyticsContext: origin)
             chat.showEmojiUseTooltip()
         } else if let slowMode = chat.presentationSlowMode, slowMode.hasLocked {
             if let view = call.origin as? LoomView { showSlowModeTimeoutTooltip(slowMode, at: .init(view: view, rect: view.bounds)) }
             return false
         } else {
-            EntertainmentUIHooks.shared.sendPackStickerObserved(chat, file: file, silent: silent, scheduled: scheduled, analyticsContext: analytics)
+            chat.sendFile(file, silent: silent, scheduled: scheduled, analyticsContext: origin)
         }
         return true
     }

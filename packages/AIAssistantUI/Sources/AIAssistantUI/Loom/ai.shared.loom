@@ -1,0 +1,8 @@
+func aiMenuEntry(title, id, icon) = ["title": title, "id": id, "icon": icon]
+func aiMenuDanger(title, id, icon) = ["title": title, "id": id, "icon": icon, "destructive": true]
+func aiMenuSep() = ["separator": true]
+
+func aiAccessSummary(level, folders) {
+    let scope = folders == 0 ? l10n("AIAssistant.SafetyController.AllChats") : l10n("AIAssistant.SafetyController.Folders_other", folders)
+    return level == "full" ? scope : l10n(level == "ask" ? "AIAssistant.SafetyController.AskBeforeEveryChange" : "AIAssistant.SafetyController.ReadOnly") + " · " + scope
+}

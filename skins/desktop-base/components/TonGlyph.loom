@@ -1,3 +1,0 @@
-component TonGlyph() {
-    Text { Span("🤡").emoji("lottie:ton_logo") }.color(.accent)
-}

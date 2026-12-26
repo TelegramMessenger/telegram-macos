@@ -19,7 +19,7 @@ import LoomUI
 final class PollMediaBindings: LoomScreenLibrary {
     let chatInteraction: any NewPollChatInteraction
     let context: any AccountContextProtocol
-    let source: NewPollSource
+    let source: ChatPollSource
     let images: LoomMediaImages
 
     private var mediaBySlot: [String: NewPollMedia] = [:]
@@ -37,7 +37,7 @@ final class PollMediaBindings: LoomScreenLibrary {
     private var agentPending: (token: Int, disposable: MetaDisposable, finish: (() -> Void)?)?
     private var agentToken = 0
 
-    init(chatInteraction: any NewPollChatInteraction, source: NewPollSource) {
+    init(chatInteraction: any NewPollChatInteraction, source: ChatPollSource) {
         self.chatInteraction = chatInteraction
         self.context = chatInteraction.pollContext
         self.source = source

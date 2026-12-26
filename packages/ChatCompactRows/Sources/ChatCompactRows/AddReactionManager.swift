@@ -186,7 +186,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         func mount(in panel: LoomView?) { preview.sticker.superview = panel }
 
         override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-            player?.updateBackingScale(Int(scale))
+            player?.updateBackingScale(scale.animationScale)
         }
 
         deinit {
@@ -631,7 +631,7 @@ final class HostedReactionStrip: LoomBoundLibrary {
         self.view = view
         cells.panel = view
         for ink in cells.values.values { ink.mount(in: view) }
-        let presentation = view.runtime.value(of: "dark")?.isTruthy == true ? TelegramThemeHooks.shared.darkAppearance() : theme
+        let presentation = view.runtime.value(of: "dark")?.isTruthy == true ? darkAppearance : theme
         for (key, value) in ContextAddReactionsListView.palette(presentation) { view.runtime.set(key, value) }
         cells.configure(view)
         view.runtime.set("behindWindow", view.runtime.value(of: "bubble") ?? .bool(false))

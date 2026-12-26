@@ -15,6 +15,8 @@ public struct RichTextEditorMenuRequest {
 private struct EditMenuFacts: LoomEncodableRecord {
     let kind = "edit"
     let selection: Bool
+    let canLookUp = Platform.current.application.canShowDefinition
+    let canShare = Platform.current.sharing.isAvailable
     let canPaste: Bool
     let hasText: Bool
 }

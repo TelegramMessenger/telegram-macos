@@ -8,7 +8,7 @@ import XCTest
 final class StickerImageTests: WiringTestCase {
     func testAPhotoBecomesAStickerInEveryApp() {
         AppHooks.install { nil }
-        installEntertainment { _, _, _, _, _ in }
+        installEntertainment()
         XCTAssertTrue(AppActions.isRegistered(.entertainmentMakeStickerImage))
     }
 }

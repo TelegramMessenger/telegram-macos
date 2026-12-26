@@ -129,7 +129,7 @@ extension LoomAppDataAccountBackend {
             slot.receive(state, transaction: updated, reset: reset || tx?.comment != updated?.comment || tx?.commentEncrypted != updated?.commentEncrypted)
         }))
         slot.begin()
-        let publish = { [weak slot, id = engine.account.peerId, avatar = hooks.avatarName] in
+        let publish = { [weak slot, id = engine.account.peerId] in
             guard let slot else { return }
             let review = slot.reviewState, comment = slot.commentState
             var fields: LoomRecord = [
@@ -143,7 +143,7 @@ extension LoomAppDataAccountBackend {
             var info: WalletContext.WalletInfo?
             if case let .wallet(current) = state.phase { info = current }
             let selfTransfer = tx?.isSelfTransfer(walletAddress: info?.address) ?? slot.counterparty.address.map { WalletContext.isSelfTransfer(recipient: $0, walletAddress: info?.address) } ?? false
-            let party = Self.walletParty(slot.counterparty, title: { slot.title($0) ?? "" }, avatar: avatar)
+            let party = Self.walletParty(slot.counterparty, title: { slot.title($0) ?? "" }, avatar: \.avatarName)
             let hero = slot.artworkItem
             var owner: String?
             if case let .address(address) = hero?.0.nft?.gift?.owner, !address.isEmpty, !WalletContext.isSelfTransfer(recipient: address, walletAddress: info?.address) {

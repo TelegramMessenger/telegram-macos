@@ -340,21 +340,14 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         }
         self.layoutWidth = size.width
         super.init(size, stableId: entry.stableId)
-        captionInteractions.menuItems = { [weak self] type in
-            guard let self, let message = self.captionMessage else { return .single([]) }
-            return chatMenuItems(for: message, entry: self.entry, textLayout: (self.captionMenuText, type), chatInteraction: self.chatInteraction)
-        }
+        captionInteractions.connect(self, menu: { row, type in
+            row.captionMessage.map { chatMenuItems(for: $0, entry: row.entry, textLayout: (row.captionMenuText, type), chatInteraction: row.chatInteraction) } ?? .single([])
+        }, open: { $0.chatInteraction.processMessageLink($1, messageId: ($0.captionMessage ?? $0.parent).id) })
         timecodeSink.handler = { [weak self] timecode in
             guard let self, !self.cellParameters.isEmpty else { return }
             self.cellParameters[0].set_timeCodeInitializer(timecode)
             self.openMedia(at: 0)
         }
-        captionInteractions.topWindow = { [weak self] in self?.menuAdditionView ?? .single(nil) }
-        captionInteractions.processURL = { [weak self] link in
-            guard let self else { return }
-            self.chatInteraction.processMessageLink(link, messageId: (self.captionMessage ?? self.parent).id)
-        }
-        captionInteractions.copyToClipboard = { Platform.current.pasteboard.copy($0) }
     }
 
     private static func albumLayout(block: CGFloat, count: Int, list: Bool, caption: Bool, forward: Bool, comments: Bool) -> LoomRecord {
@@ -627,8 +620,8 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
             parameters.chatLocationInput = interaction.chatLocationInput
             parameters.chatMode = interaction.mode
             if hasBubble {
-                parameters.bubbleCorners = { [neighbors, isIncoming] in
-                    messageBubbleCorners(incoming: self.leading, neighbors: neighbors, inset: ChatCompactMediaGeometry.cornerInset)
+                parameters.bubbleCorners = { [weak self, neighbors, isIncoming] in
+                    messageBubbleCorners(incoming: self?.leading ?? isIncoming, neighbors: neighbors, inset: ChatCompactMediaGeometry.cornerInset)
                 }
             }
             return parameters
@@ -671,8 +664,8 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         parameters.chatMode = chatInteraction.mode
         parameters.isProtected = message.containsSecretMedia || message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData)
         if hasBubble {
-            parameters.bubbleCorners = { [neighbors, isIncoming] in
-                messageBubbleCorners(incoming: self.leading, neighbors: neighbors, inset: ChatCompactMediaGeometry.cornerInset)
+            parameters.bubbleCorners = { [weak self, neighbors, isIncoming] in
+                messageBubbleCorners(incoming: self?.leading ?? isIncoming, neighbors: neighbors, inset: ChatCompactMediaGeometry.cornerInset)
             }
         }
         parameters.getUpdatingMediaProgress = { [weak self] _ in

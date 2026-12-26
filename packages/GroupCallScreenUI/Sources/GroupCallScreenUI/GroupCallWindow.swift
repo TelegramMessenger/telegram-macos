@@ -144,7 +144,7 @@ public final class GroupCallContext {
     }
 }
 
-public func applyGroupCallResult(_: any SharedAccountContextProtocol, _ result: GroupCallContext) {
+public func applyGroupCallResult(_ result: GroupCallContext) {
     assert(Thread.isMainThread)
     GroupCallScreenUIHooks.shared.showGroupCall(result.call.sharedContext, result)
     result.present(source: Hosts.current.sourceUnderCursor(fits: CallWindowTransition.fits))

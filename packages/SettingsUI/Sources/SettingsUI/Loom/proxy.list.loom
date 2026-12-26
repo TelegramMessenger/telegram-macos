@@ -99,7 +99,7 @@ component ProxyRow(server, last) {
         ProxyConnectionRow {
             ZStack(alignment: .leading) {
                 if server.active && (server.network == "connecting" || server.network == "waitingForNetwork") {
-                    BusyIndicator(variant: .standard, tone: .indicator).frame(width: 23, height: 22).padding(leading: 3, top: 2).accessibility("", role: "none")
+                    BusyIndicator(variant: .standard, tone: .indicator).padding(leading: 3, top: 2).frame(width: 23, height: 22).accessibility("", role: "none")
                 } else {
                     if server.selected && !server.active { Icon(name: "icon.proxyNextWaitingListItem").padding(top: 2) } else { if server.active { Icon(name: "icon.proxyConnectedListItem").padding(top: 2) } }
                 }

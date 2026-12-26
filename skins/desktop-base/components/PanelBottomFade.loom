@@ -1,3 +1,0 @@
-component PanelBottomFade(height) {
-    Rect().frame(height: height).fillWidth().gradient(colors: [color(.background, 0), color(.background, 0.6)], angle: 90)
-}

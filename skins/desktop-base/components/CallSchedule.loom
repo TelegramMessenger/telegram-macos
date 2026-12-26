@@ -1,8 +1,0 @@
-component CallSchedule(title, timer, date, width) {
-    VStack(spacing: 0, alignment: .center) {
-        Text(title).font(size: 26, weight: .bold, design: .rounded).color("white").textAlign(.center).frame(maxWidth: width - 60)
-        Text(timer).font(size: 50, weight: .bold, design: .rounded).monospaced().color("white").counter(count: timer, reversed: true)
-            .id("schedule-timer")
-        Text(date).font(size: 26, weight: .bold, design: .rounded).color("white").textAlign(.center).frame(maxWidth: width - 60)
-    }
-}

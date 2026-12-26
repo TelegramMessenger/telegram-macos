@@ -1,3 +1,0 @@
-component MediaPlayerBar() {
-    ZStack(alignment: .topLeading) { content }.backdrop(material: "dark").cornerRadius(15)
-}

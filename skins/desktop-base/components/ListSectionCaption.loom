@@ -1,1 +1,0 @@
-component ListSectionCaption(text) { Label(text: text, role: .footnote) }

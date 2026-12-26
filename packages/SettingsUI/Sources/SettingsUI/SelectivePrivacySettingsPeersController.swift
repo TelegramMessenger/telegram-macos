@@ -1,4 +1,4 @@
-import FeatureNavigation
+import HiddenChats
 import SwiftSignalKit
 import TelegramScreenBackend
 import TelegramUtils
@@ -20,7 +20,7 @@ struct PrivacyExceptions {
     let updated: ([PeerId: SelectivePrivacyPeer]) -> Void
 
     func open(_ context: any AccountContextProtocol, from call: LoomCall) {
-        let visibility = FeatureHiddenChatsHooks.context(for: context.account).current
+        let visibility = HiddenChatsContext.context(for: context.account).current
         let hidden = initialPeers.filter { !visibility.allowsActivity(from: $0.key) }
         var visible = initialPeers.filter { hidden[$0.key] == nil }
         for (category, enabled) in [(ChatListFilterPeerCategories.premiumUsers, premiumUsers), (.miniApps, enableForBots)] where enabled == true {

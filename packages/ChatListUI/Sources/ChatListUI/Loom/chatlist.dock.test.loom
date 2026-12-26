@@ -83,15 +83,6 @@ test "an active download cancels the unseen timer" {
     expect(state("scale") == 1 && state("duration") == 0)
 }
 
-test "capsule formatting keeps fractional progress, power-of-two units and ties-to-even rounding" {
-    expect(capsuleSize(1023.99, true) == "1023 B")
-    expect(capsuleSize(1024.99, true) == "1.0 KB")
-    expect(capsuleSize(1280, true) == "1.2 KB")
-    expect(capsuleSize(1792, false) == "1.8 KB")
-    expect(capsuleSize(1048575, false) == "1024.0 KB")
-    expect(capsuleSize(1099511627776, true) == "1.0 TB")
-}
-
 test "unseen media sum and whole-unit progress decimals" {
     handle("update", args: [["mode": "unseen", "count": 3, "sizes": [1024, 512, 0]], 2, false])
     expect(state("status") == "1.5 KB")

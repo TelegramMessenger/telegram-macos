@@ -1,3 +1,4 @@
+import sys
 import hashlib
 import os
 from pathlib import Path
@@ -173,6 +174,7 @@ class ArchiveLinkRecordTests(unittest.TestCase):
         for binary in linked:
             self.assertEqual(binary.read_bytes(), b"binary")
 
+    @unittest.skipUnless(sys.platform == "darwin", "archive-release.sh copies the products with ditto")
     def test_installed_products_and_their_symbols_form_the_archive(self):
         configured = self.root / "selected cache"
         self.stamp_archive(configured)

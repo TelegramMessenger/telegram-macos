@@ -703,6 +703,27 @@ final class PluginTests: PluginArchiveTestCase {
         panel.cancel()
     }
 
+    func testPluginTextsFollowTheLanguageOfTheUser() throws {
+        startPluginTestApplication()
+        var members = try files(source: "state n = 2\nText(l10nPlural(\"Files\", n)).id(\"files\")", entries: [entry(.floatingPanel)])
+        members["l10n/en.json"] = Data(#"{"Files_one":"%1$d file","Files_other":"%1$d files"}"#.utf8)
+        members["l10n/pl.json"] = Data(#"{"Files_one":"%1$d plik","Files_few":"%1$d pliki","Files_many":"%1$d plików"}"#.utf8)
+        let registry = try LoomPluginRegistry(pluginTestRoot: scratch())
+        try install(LoomPluginPackage(files: members), into: registry)
+        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let item = try XCTUnwrap(runtime.contributions(.floatingPanel(peer)).first)
+        for (language, two, twentyOne) in [("pl_PL", "2 pliki", "21 plików"), ("ru", "2 files", "21 files")] {
+            let session = try runtime.open(item, context: .floatingPanel(peer))
+            let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: language), frame: CGRect(x: 0, y: 0, width: 280, height: 140)))
+            XCTAssertEqual(view.element(id: "files")?.style.text, two)
+            view.publish("n", .int(21)); view.updateNow()
+            XCTAssertEqual(view.element(id: "files")?.style.text, twentyOne)
+            view.publish("n", .int(.min)); view.updateNow()
+            XCTAssertEqual(view.element(id: "files")?.style.text.hasPrefix("\(Int.min) "), true)
+            session.cancel()
+        }
+    }
+
     func testNavigationAndClipboardBrokersAndSecurity() throws {
         startPluginTestApplication()
         let program = """

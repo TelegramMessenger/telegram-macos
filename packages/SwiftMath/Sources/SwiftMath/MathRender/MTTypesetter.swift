@@ -274,7 +274,6 @@ func getBboxDetails(_ bbox:CGRect, ascent:inout CGFloat, descent:inout CGFloat) 
  - **Atom processing**: Converts mathematical atoms into display objects with proper positioning
  - **Inter-element spacing**: Applies TeX spacing rules between different atom types (operators, relations, etc.)
  - **Script positioning**: Places superscripts and subscripts at appropriate positions and sizes
- - **Line breaking**: Supports automatic line wrapping with intelligent breaking points
  - **Complex structures**: Handles fractions, radicals, matrices, delimiters, accents, and large operators
 
  ## Architecture
@@ -282,50 +281,6 @@ func getBboxDetails(_ bbox:CGRect, ascent:inout CGFloat, descent:inout CGFloat) 
  The typesetter uses a stateful approach where it maintains:
  - Current position (`currentPosition`) for placing elements
  - Font and style information for determining sizes and positioning
- - Line breaking state when width constraints are active
-
- ## Line Breaking
-
- SwiftMath implements sophisticated multiline support with two complementary mechanisms:
-
- ### 1. Interatom Line Breaking (Primary)
- Breaks equations **between atoms** when content exceeds width constraints. This preserves semantic
- structure and respects TeX spacing rules. Supported for:
- - Variables, operators, relations, punctuation
- - Fractions, radicals, large operators (inline when they fit)
- - Delimited expressions, colored sections, matrices
- - Atoms with scripts (superscripts/subscripts)
-
- ### 2. Universal Line Breaking (Fallback)
- Uses Core Text for Unicode-aware breaking within very long text atoms, with number protection
- to prevent splitting numerical values.
-
- ### Advanced Features
- - **Dynamic line height**: Adjusts spacing based on actual content height (tall fractions get more space)
- - **Break quality scoring**: Prefers breaking after operators rather than arbitrary positions
- - **Look-ahead optimization**: Considers upcoming atoms to find better break points
- - **Early exit optimization**: Skips expensive checks when remaining content clearly fits
-
- ## Usage
-
- The main entry point is the static `createLineForMathList` method:
-
- ```swift
- // Basic rendering (no line breaking)
- let display = MTTypesetter.createLineForMathList(mathList, font: font, style: .display)
-
- // With line breaking support
- let display = MTTypesetter.createLineForMathList(mathList, font: font, style: .display, maxWidth: 300)
- ```
-
- ## Implementation Notes
-
- - Total implementation: ~7,900 lines including helper functions and spacing rules
- - Tokenization infrastructure: Additional ~2,000 lines for advanced line breaking (see `Tokenization/` folder)
- - Threading: Uses locks for thread-safe access to spacing tables
- - Performance: Includes early-exit optimizations when content fits within constraints
-
- For detailed line breaking implementation notes, see `MULTILINE_IMPLEMENTATION_NOTES.md`.
  */
 class MTTypesetter {
     var font:MTFont!
@@ -339,49 +294,14 @@ class MTTypesetter {
         return _styleFont!
     }
     var cramped = false
-    var spaced = false
-    var maxWidth: CGFloat = 0  // Maximum width for line breaking, 0 means no constraint
 
-    static func createLineForMathList(_ mathList:MTMathList?, font:MTFont?, style:MTLineStyle) -> MTMathListDisplay? {
-        let finalizedList = mathList?.finalized
-        return self.createLineForMathList(finalizedList, font:font, style:style, cramped:false, maxWidth: 0)
+    static func createLineForMathList(_ mathList: MTMathList?, font: MTFont?, style: MTLineStyle) -> MTMathListDisplay? {
+        return createLineForMathList(mathList?.finalized, font: font, style: style, cramped: false)
     }
 
-    static func createLineForMathList(_ mathList:MTMathList?, font:MTFont?, style:MTLineStyle, cramped:Bool) -> MTMathListDisplay? {
-        return self.createLineForMathList(mathList, font:font, style:style, cramped:cramped, spaced:false, maxWidth: 0)
-    }
-
-    // Internal
-    static func createLineForMathList(_ mathList:MTMathList?, font:MTFont?, style:MTLineStyle, cramped:Bool, maxWidth:CGFloat) -> MTMathListDisplay? {
-        return self.createLineForMathList(mathList, font:font, style:style, cramped:cramped, spaced:false, maxWidth: maxWidth)
-    }
-
-    // Internal
-    static func createLineForMathList(_ mathList:MTMathList?, font:MTFont?, style:MTLineStyle, cramped:Bool, spaced:Bool) -> MTMathListDisplay? {
-        return self.createLineForMathList(mathList, font:font, style:style, cramped:cramped, spaced:spaced, maxWidth: 0)
-    }
-
-    // Internal
-    static func createLineForMathList(_ mathList:MTMathList?, font:MTFont?, style:MTLineStyle, cramped:Bool, spaced:Bool, maxWidth:CGFloat) -> MTMathListDisplay? {
-        assert(font != nil)
-
-        // Always use tokenization approach
-        // The tokenization path handles both constrained (maxWidth > 0) and unconstrained (maxWidth = 0) rendering
-        return createLineForMathListWithTokenization(
-            mathList,
-            font: font,
-            style: style,
-            cramped: cramped,
-            spaced: spaced,
-            maxWidth: maxWidth
-        )
-    }
-    
-    init(withFont font:MTFont?, style:MTLineStyle, cramped:Bool, spaced:Bool, maxWidth:CGFloat = 0) {
+    init(withFont font: MTFont?, style: MTLineStyle, cramped: Bool) {
         self.font = font
         self.cramped = cramped
-        self.spaced = spaced
-        self.maxWidth = maxWidth
         self.style = style
     }
     
@@ -880,7 +800,7 @@ class MTTypesetter {
             return self.addLimitsToDisplay(glyphDisplay, forOperator:op, delta:delta)
         } else {
             // Create a regular node
-            let displayAtom = MTCTLineDisplay(text: op.nucleus, position: currentPosition, range: op.indexRange, font: styleFont, atoms: [op])
+            let displayAtom = MTCTLineDisplay(text: op.nucleus, position: currentPosition, range: op.indexRange, font: styleFont)
             return self.addLimitsToDisplay(displayAtom, forOperator:op, delta:0)
         }
     }
@@ -930,7 +850,7 @@ class MTTypesetter {
     static let kDelimiterFactor = CGFloat(901)
     static let kDelimiterShortfallPoints = CGFloat(5)
     
-    func makeLeftRight(_ inner: MTInner?, maxWidth: CGFloat = 0) -> MTDisplay? {
+    func makeLeftRight(_ inner: MTInner?) -> MTDisplay? {
         assert(inner!.leftBoundary != nil || inner!.rightBoundary != nil, "Inner should have a boundary to call this function");
 
         let glyphHeight: CGFloat
@@ -943,7 +863,7 @@ class MTTypesetter {
             glyphHeight = styleFont.fontSize * delimiterMultiplier
         } else {
             // Calculate height based on inner content (for \left...\right)
-            innerListDisplay = MTTypesetter.createLineForMathList(inner!.innerList, font:font, style:style, cramped:cramped, spaced:true, maxWidth:maxWidth) ?? MTMathListDisplay(withDisplays: [], range: NSMakeRange(0, 0))
+            innerListDisplay = MTTypesetter.createLineForMathList(inner!.innerList, font:font, style:style, cramped:cramped) ?? MTMathListDisplay(withDisplays: [], range: NSMakeRange(0, 0))
             let axisHeight = styleFont.mathTable!.axisHeight
             // delta is the max distance from the axis
             let delta = max(innerListDisplay!.ascent - axisHeight, innerListDisplay!.descent + axisHeight);
@@ -1368,11 +1288,7 @@ class MTTypesetter {
         for row in table!.cells {
             var colDisplays = [MTDisplay]()
             for i in 0..<row.count {
-                // CRITICAL FIX: Pass maxWidth AND cramped to enable proper line breaking within table cells
-                // Without maxWidth, table rows (created by \\ in LaTeX) bypass width constraints
-                // causing content overflow and truncation
-                // Pass cramped state to maintain consistent typesetting context with parent
-                if let disp = MTTypesetter.createLineForMathList(row[i], font:font, style:style, cramped: cramped, maxWidth: maxWidth) {
+                if let disp = MTTypesetter.createLineForMathList(row[i], font:font, style:style, cramped: cramped) {
                     columnWidths[i] = max(disp.width, columnWidths[i])
                     colDisplays.append(disp)
                 } else {

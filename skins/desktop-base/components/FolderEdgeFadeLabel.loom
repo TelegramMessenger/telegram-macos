@@ -1,7 +1,0 @@
-component FolderEdgeFadeLabel(title, leading) {
-    ZStack {
-        Label(text: title, role: .primary, tone: .muted).lineLimit(1)
-        TintedLabel(text: title, ink: color(.background, opacity: 0)).lineLimit(1)
-            .gradient(colors: [color(.background, opacity: 0), color(.background), color(.background)], angle: leading ? 180 : 0, stops: [0, 0.7, 1])
-    }
-}

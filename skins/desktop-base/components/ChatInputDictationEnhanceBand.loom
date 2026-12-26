@@ -1,8 +1,0 @@
-component ChatInputDictationEnhanceBand(e, colors, xs, times, duration, name) {
-    Rect()
-        .frame(width: e.band, height: e.h)
-        .gradient(colors: colors, angle: 0)
-        .keyframes(x: xs, times: times, duration: duration, repeat: true, curve: "easeInOut", restart: e.sr)
-        .accessibility(role: "none")
-        .id(name)
-}

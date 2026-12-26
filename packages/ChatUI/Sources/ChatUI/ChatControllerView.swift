@@ -176,8 +176,13 @@ public final class ChatControllerView: ChatInputDelegate {
 
         searchInteractions = ChatScreenHeaderLibrary.search(chatInteraction)
 
+        var laidWidth: CGFloat = 0
         view.onHostLayout = { [weak self] in
-            self?.updateLayout()
+            guard let self else { return }
+            updateLayout()
+            guard laidWidth != frame.width else { return }
+            laidWidth = frame.width
+            syncHistoryInset(inputView.height(for: laidWidth))
         }
 
         history.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false, { [weak self] _ in
@@ -225,7 +230,7 @@ public final class ChatControllerView: ChatInputDelegate {
         loomHistoryList.holdContent(screen["slide"]) { screenHost.flush() }
         mountComposer(screen)
         if isCopyProtectionEnabled { protectHistory() }
-        self.textInputSuggestionsView?.updateRect(transition: motion == .null ? .immediate : .animated(duration: 0, curve: .easeOut))
+        self.textInputSuggestionsView?.updateRect(animated: motion != .null)
     }
 
     public var responder: LoomFocusTarget? {

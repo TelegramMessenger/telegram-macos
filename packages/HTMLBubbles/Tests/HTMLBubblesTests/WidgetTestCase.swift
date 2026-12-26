@@ -13,7 +13,7 @@ class WidgetTestCase: XCTestCase {
         logger.logToConsole = false
         Logger.setSharedLogger(logger)
         let image = LoomImage(size: CGSize(width: 16, height: 16))
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in image }, icons: { generateIcons(from: $0, bubbled: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in image }, liteMode: { .standart }))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init(), liquidGlass: false), window: nil, animated: false)
     }
 

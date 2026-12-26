@@ -201,6 +201,7 @@ extension ChatLoomDrawnCard {
 
 public protocol ChatLoomDrawnCardList: AnyObject {
     func item(for key: Int) -> HostedRowItem?
+    func republishDrawn(keys: Set<Int>)
 }
 
 public final class ChatLoomDrawnCardState {
@@ -226,7 +227,7 @@ public final class ChatLoomDrawnCardState {
             guard let self else { return }
             let previous = self.values[slot] as? T
             self.values[slot] = value
-            if previous != value { ChatDrawnRowsHooks.shared.republishCardKeys(self.list, [key]) }
+            if previous != value { self.list?.republishDrawn(keys: [key]) }
         }))
     }
 

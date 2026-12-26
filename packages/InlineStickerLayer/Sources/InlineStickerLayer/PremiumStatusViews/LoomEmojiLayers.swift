@@ -177,7 +177,7 @@ public final class LoomStickerEffectLayer: LoomLayerProvider {
         let signal: Signal<LottieAnimation?, NoError> = engine.resources.data(resource: EngineMediaResource(resource))
             |> filter(\.isComplete) |> take(1)
             |> map { data in
-                data.read().map { LottieAnimation(compressed: $0, key: .init(key: .bundle(key), size: size, backingScale: Int(scale), mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd) }
+                data.read().map { LottieAnimation(compressed: $0, key: .init(key: .bundle(key), size: size, backingScale: scale.animationScale, mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd) }
             }
             |> deliverOnMainQueue
         fetch.set(signal.start(next: { [weak player, finished] animation in

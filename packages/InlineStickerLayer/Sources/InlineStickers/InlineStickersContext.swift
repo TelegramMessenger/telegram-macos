@@ -2,9 +2,6 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-#if SHARE
-#else
-#endif
 
 private final class InlineFileDataContext {
     enum LoadState {
@@ -17,15 +14,6 @@ private final class InlineFileDataContext {
     var request: Disposable?
     var loadState: LoadState = .inited
     let subscribers = Bag<(TelegramMediaFile?) -> Void>()
-}
-
-public func isDefaultStatusesPackId(_ reference: StickerPackReference?) -> Bool {
-    if case let .id(id, _) = reference {
-        if id == 773947703670341676 || id == 2964141614563343 {
-            return true
-        }
-    }
-    return reference == .iconStatusEmoji
 }
 
 private final class InlineStickerBatcher {

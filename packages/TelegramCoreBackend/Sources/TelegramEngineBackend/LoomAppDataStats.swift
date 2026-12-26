@@ -306,7 +306,7 @@ extension LoomAppDataAccountBackend {
     func postStats(_ id: String) -> AppDataSignal? {
         let parts = id.split(separator: ":").map(String.init)
         guard parts.count >= 3, let peer = Int64(parts[1]).map(PeerId.init) else { return nil }
-        let account = engine.account, engine = engine, parse = hooks.chartData, avatarName = hooks.avatarName
+        let account = engine.account, engine = engine, parse = hooks.chartData
         let stats: Signal<(any LoomAppDataPostStats)?, NoError>, load: LoomAppDataChartStore.Load, views: Signal<(views: Int, shares: Int)?, NoError>
         let subject: StoryStatsPublicForwardsContext.Subject
         var keep: [AnyObject] = []
@@ -350,7 +350,7 @@ extension LoomAppDataAccountBackend {
                 guard let (views, totalShares, chartRows) = content else { return LoomAppDataUpdate(loading) }
                 var ids = Set<String>(), peers: [Peer] = [], rows: [Value] = []
                 for forward in forwards.forwards {
-                    let row = Self.forwardRecord(forward, avatarName: avatarName)
+                    let row = Self.forwardRecord(forward)
                     guard ids.insert(row.id).inserted else { continue }
                     if let peer = row.peer { peers.append(peer) }
                     rows.append(row.value)
@@ -389,7 +389,7 @@ extension LoomAppDataAccountBackend {
         case let .story(peer, _): return [peer._asPeer()]
         }
     }
-    static func forwardRecord(_ forward: StoryStatsPublicForwardsContext.State.Forward, avatarName: (PeerId) -> String) -> (id: String, peer: Peer?, value: Value) {
+    static func forwardRecord(_ forward: StoryStatsPublicForwardsContext.State.Forward) -> (id: String, peer: Peer?, value: Value) {
         let id: String, peer: Peer?, timestamp: Int32, views, shares: Int, reactions: Int, kind: String
         var live = false
         switch forward {
@@ -406,7 +406,7 @@ extension LoomAppDataAccountBackend {
         }
         return (id, peer, .record(["id": .string(id), "peer": .string(peer.map { String($0.id.toInt64()) } ?? ""),
                                    "title": .string(peer.map { PeerDisplayRule.named($0) } ?? ""), "date": .int(Int(timestamp)),
-                                   "avatar": .string(peer.map { avatarName($0.id) } ?? ""), "kind": .string(kind), "live": .bool(live),
+                                   "avatar": .string(peer?.id.avatarName ?? ""), "kind": .string(kind), "live": .bool(live),
                                    "views": .int(views), "shares": .int(shares), "reactions": .int(reactions)]))
     }
 }

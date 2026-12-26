@@ -1,0 +1,33 @@
+test "A person has one long name" {
+    expect(longName(["firstName": "Anna", "lastName": "Berg", "phone": "+1"]) == "Anna Berg")
+    expect(longName(["firstName": "Anna"]) == "Anna")
+    expect(longName(["lastName": "Berg"]) == "Berg")
+    expect(longName(["firstName": "Anna", "lastName": ""]) == "Anna ")
+    expect(longName(["phone": "+1555"]) == "Deleted Account")
+    expect(longName(["firstName": "", "lastName": "", "phone": "+1555", "deleted": true]) == "+1555")
+    expect(longName(["firstName": "", "lastName": "", "phone": "", "deleted": true]) == "Deleted Account")
+    expect(longName([:]) == "Deleted Account")
+    expect(longName(["firstName": "", "lastName": ""]) == " ")
+    expect(longName(["firstName": "Anna", "anonymous": true]) == "Author Hidden")
+}
+
+test "A person has one short name" {
+    expect(shortName(["firstName": "Anna", "lastName": "Berg", "phone": "+1"]) == "Anna")
+    expect(shortName(["firstName": "Anna"]) == "Anna")
+    expect(shortName(["lastName": "Berg"]) == "Berg")
+    expect(shortName(["firstName": "Anna", "lastName": ""]) == "Anna")
+    expect(shortName(["phone": "+1555"]) == "+1555")
+    expect(shortName(["firstName": "", "lastName": "", "phone": "+1555", "deleted": true]) == "+1555")
+    expect(shortName(["firstName": "", "lastName": "", "phone": "", "deleted": true]) == "Deleted Account")
+    expect(shortName([:]) == "Deleted Account")
+    expect(shortName(["firstName": "", "lastName": ""]) == " ")
+    expect(shortName(["firstName": "Anna", "anonymous": true]) == "Author Hidden")
+}
+
+test "A ready title wins, then the phone, then the deleted flag" {
+    expect(readyTitle(["title": "Anna", "phone": "+1", "deleted": true]) == "Anna")
+    expect(readyTitle(["title": "", "phone": "+1555", "deleted": true]) == "+1555")
+    expect(readyTitle(["title": "", "deleted": true]) == "Deleted Account")
+    expect(readyTitle(["title": "", "phone": ""]) == " ")
+    expect(readyTitle([:]) == " ")
+}

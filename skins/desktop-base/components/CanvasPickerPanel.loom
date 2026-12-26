@@ -1,6 +1,0 @@
-component CanvasPickerPanel() {
-    ZStack(alignment: .topLeading) { content }
-        .background("#1C1C1C", opacity: 0.98)
-        .cornerRadius(16)
-        .border(color("#ffffff", opacity: 0.08), 1)
-}

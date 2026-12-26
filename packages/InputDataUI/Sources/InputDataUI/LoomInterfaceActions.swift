@@ -13,7 +13,7 @@ public struct LoomInterfaceHost {
     let window: (LoomCall) -> HandlerWindow?, account: (LoomCall) -> (any AccountContextProtocol)?
     let menu: (LoomCall) -> (context: LoomUIContext, media: LoomNativeControlFactory?), opens: (String, [String: Value]) -> Bool
 
-    public init(window: @escaping (LoomCall) -> HandlerWindow?, account: @escaping (LoomCall) -> (any AccountContextProtocol)? = { _ in nil },
+    public init(window: @escaping (LoomCall) -> HandlerWindow?, account: @escaping (LoomCall) -> (any AccountContextProtocol)?,
                 menu: @escaping (LoomCall) -> (context: LoomUIContext, media: LoomNativeControlFactory?), opens: @escaping (String, [String: Value]) -> Bool = { _, _ in false }) {
         (self.window, self.account, self.menu, self.opens) = (window, account, menu, opens)
     }
@@ -156,8 +156,7 @@ public enum LoomInterfaceActions {
             screen.leave()
         }
         libraries.implementAction("app.openSystemSettings") { args, _ in
-            let panes: [String: SystemSettingsCategory] = ["notifications": .notifications, "microphone": .microphone, "camera": .camera, "speechRecognition": .speechRecognition, "sharing": .sharing, "accessibility": .accessibility, "storage": .storage]
-            if let pane = args.first.flatMap({ panes[$0.text] }) { openSystemSettings(pane) }
+            if let page = args.first.flatMap({ PlatformSettingsPage(rawValue: $0.text) }) { Platform.current.workspace.openSettings(page) }
         }
         libraries.implementAction("ui.dragPoint") { args, call in
             guard args.count == 2, let view = call.origin as? LoomView, let target = view.element(id: args[0].text), let event = Platform.current.input.currentEvent, event.kind == .mouseDragged, event.hostWindow === view.window else { return }
@@ -247,6 +246,12 @@ public enum LoomInterfaceActions {
                 return nil
             }
             return { monitor?.cancel() }
+        }
+        libraries.implementSource("ui.unsaved") { args, call, update in
+            let unsaved = args.first?.isTruthy == true
+            call.ownerScreen?.hasUnsavedInput = unsaved
+            update(.bool(unsaved))
+            return {}
         }
         libraries.implementSource("ui.after") { args, _, update in
             update(.bool(false))

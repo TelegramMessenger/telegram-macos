@@ -37,6 +37,7 @@ final class StartScaleTests: XCTestCase {
         defer { NotificationCenter.default.removeObserver(observer) }
         for (number, scale) in [CGFloat(2), 1.25, 1].enumerated() {
             start.window.backingScaleFactor = scale
+            XCTAssertEqual(start.window.minSize, CGSize(width: 380, height: 550))
 
             XCTAssertEqual(System.backingScale, scale)
             XCTAssertEqual(changes.count, number + 1)
@@ -61,13 +62,38 @@ final class StartScaleTests: XCTestCase {
         XCTAssertEqual(LoomWindowScale.shared.percent, 150)
     }
 
-    private func runAlone(_ test: String) throws {
+    func testTheMinimumOfTheWindowFitsTheSmallestScreen() {
+        func minimum(_ size: CGSize = TelegramStart.size, _ areas: CGSize...) -> CGSize {
+            TelegramStart.minimumSize(for: size, on: areas.map { PlatformScreen(displayID: nil, frame: .zero, visibleFrame: CGRect(origin: .zero, size: $0), backingScaleFactor: 1) })
+        }
+        let usual = CGSize(width: 380, height: 550), large = CGSize(width: 1920, height: 1040)
+        XCTAssertEqual(minimum(), usual)
+        XCTAssertEqual(minimum(TelegramStart.size, large), usual)
+        XCTAssertEqual(minimum(TelegramStart.size, CGSize(width: 1280, height: 630)), usual)
+        XCTAssertEqual(minimum(TelegramStart.size, large, CGSize(width: 960, height: 492)), CGSize(width: 380, height: 412))
+        XCTAssertEqual(minimum(TelegramStart.size, large, CGSize(width: 320, height: 900)), CGSize(width: 320, height: 550))
+        XCTAssertEqual(minimum(CGSize(width: 300, height: 700), large), CGSize(width: 300, height: 550))
+        XCTAssertEqual(minimum(CGSize(width: 700, height: 400), large), CGSize(width: 380, height: 400))
+    }
+}
+
+extension XCTestCase {
+    func runAlone(_ test: String) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
-        process.arguments = ["TelegramTests.StartScaleTests/" + test]
+        process.arguments = ["TelegramTests.\(type(of: self))/" + test]
         process.environment = ProcessInfo.processInfo.environment.merging(["TELEGRAM_TEST_ALONE": "1"]) { $1 }
         try process.run()
         process.waitUntilExit()
         XCTAssertEqual(process.terminationStatus, 0, "the app failed in its own process")
+    }
+
+    func wait(until isReady: () -> Bool) -> Bool {
+        let limit = Date(timeIntervalSinceNow: 60)
+        while !isReady() {
+            guard Date() < limit else { return false }
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+        }
+        return true
     }
 }

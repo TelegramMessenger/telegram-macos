@@ -1,6 +1,7 @@
 func hasBanDeadline(personal, until) = personal && until != 0 && until != 2147483647
 func bandScrolled(offset) = min(max(offset, 0), 46)
 func bandAlpha(searching, offset) = searching ? 1 : 1 - bandScrolled(offset) / 46
+func offersMore(limits, purchaseBlocked, kind, count) = limits != nil && !limits.premium && purchaseBlocked == false && count >= limits.free[kind]
 func panelChrome() = color(.grayIcon, opacity: 0.1)
 func sendSilentMenuItem() = ["id": "silent", "title": l10n("Chat.Send.WithoutSound"), "icon": "menu_mute"]
 func sendScheduleMenuItem() = ["id": "schedule", "title": l10n("Chat.Send.ScheduledMessage"), "icon": "menu_schedule_message"]

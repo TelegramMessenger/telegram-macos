@@ -1,5 +1,0 @@
-component StorySegments(id, titles, selected) {
-    Segments(titles: titles, selected: selected)
-        .glass(radius: 999, appearance: "dark")
-        .onChange { emit("storySegment", id, newValue) }
-}

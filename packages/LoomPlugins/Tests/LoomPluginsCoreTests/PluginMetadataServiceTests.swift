@@ -135,7 +135,7 @@ final class PluginMetadataServiceTests: XCTestCase {
         XCTAssertNil(prepare(LoomPluginPackage.metadataInputs(files)))
         let package = try LoomPluginPackage(files: files, compile: compile)
         XCTAssertEqual(package.manifest.id, "org.example.metadata")
-        XCTAssertEqual(package.localizedTable(locale: Locale(identifier: "en"))["plugin.reason"], "Keeps notes")
+        XCTAssertEqual(package.texts(locale: Locale(identifier: "en"))["plugin.reason"], "Keeps notes")
     }
 
     func testSignedExportOnMainThreadReadsItsOwnSignatureWithoutTheParser() throws {

@@ -1,3 +1,0 @@
-component AssistantDraggedSection(width) {
-    ZStack { content }.frame(width: width).background("card@0.92").cornerRadius(10, curve: "continuous").shadow(color: .black, radius: 8, x: 0, y: 2, opacity: 0.25)
-}

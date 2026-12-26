@@ -28,12 +28,12 @@
             "loading": false,
             "canLoadMore": false,
             "voters": [
-              {"id": "1", "name": "Scam User", "date": 1797501600, "scam": true, "fake": false, "verified": true, "premium": false, "emojiStatus": true, "leftVerified": false},
-              {"id": "2", "name": "Fake User", "date": 1797501660, "scam": false, "fake": true, "verified": false, "premium": false, "emojiStatus": false, "leftVerified": false},
-              {"id": "3", "name": "Verified User", "date": 1797501720, "scam": false, "fake": false, "verified": true, "premium": false, "emojiStatus": false, "leftVerified": false},
-              {"id": "4", "name": "Premium User", "date": 1797501780, "scam": false, "fake": false, "verified": false, "premium": true, "emojiStatus": false, "leftVerified": false},
-              {"id": "5", "name": "Emoji User", "date": 1797501840, "scam": false, "fake": false, "verified": true, "premium": true, "emojiStatus": true, "leftVerified": false},
-              {"id": "6", "name": "Left Verified", "date": 1797501900, "scam": false, "fake": false, "verified": false, "premium": false, "emojiStatus": false, "leftVerified": true}
+              {"id": "1", "name": "Scam User", "date": 1797501600, "scam": true, "fake": false, "verified": true, "premium": false, "emojiStatus": true, "verificationIcon": false},
+              {"id": "2", "name": "Fake User", "date": 1797501660, "scam": false, "fake": true, "verified": false, "premium": false, "emojiStatus": false, "verificationIcon": false},
+              {"id": "3", "name": "Verified User", "date": 1797501720, "scam": false, "fake": false, "verified": true, "premium": false, "emojiStatus": false, "verificationIcon": false},
+              {"id": "4", "name": "Premium User", "date": 1797501780, "scam": false, "fake": false, "verified": false, "premium": true, "emojiStatus": false, "verificationIcon": false},
+              {"id": "5", "name": "Emoji User", "date": 1797501840, "scam": false, "fake": false, "verified": true, "premium": true, "emojiStatus": true, "verificationIcon": false},
+              {"id": "6", "name": "Left Verified", "date": 1797501900, "scam": false, "fake": false, "verified": false, "premium": false, "emojiStatus": false, "verificationIcon": true}
             ]
           }
         }

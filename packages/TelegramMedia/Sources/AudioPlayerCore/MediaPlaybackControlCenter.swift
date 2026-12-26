@@ -16,6 +16,7 @@ public final class MediaPlaybackControlCenter {
     private static var owner: UUID?
     private let id = UUID()
     private var commands: PlatformObservation?
+    private var sleepObservation: PlatformObservation?
     private var available: PlatformMediaCommands?
     private var published: (item: PlatformNowPlaying, at: Double)?
     #if !MEDIA_CONTROLS_ONLY
@@ -166,6 +167,16 @@ public final class MediaPlaybackControlCenter {
             }
             return true
         }
+        sleepObservation = Platform.current.workspace.observe(.willSleep) { [weak self] in
+            guard let self else { return }
+            if Thread.isMainThread {
+                _ = self.performCommand(generation: registration) { $0.pause() }
+            } else {
+                DispatchQueue.main.async { [weak self] in
+                    _ = self?.performCommand(generation: registration) { $0.pause() }
+                }
+            }
+        }
     }
 
     private func perform(_ command: PlatformMediaCommand) -> Bool {
@@ -190,6 +201,8 @@ public final class MediaPlaybackControlCenter {
         available = nil
         commands?.cancel()
         commands = nil
+        sleepObservation?.cancel()
+        sleepObservation = nil
     }
 
     private static func releaseOwner(_ id: UUID) {
@@ -213,8 +226,9 @@ public final class MediaPlaybackControlCenter {
         #if !MEDIA_CONTROLS_ONLY
         artworkRequest?.dispose()
         #endif
-        let release = { [commands, id] in
+        let release = { [commands, sleepObservation, id] in
             commands?.cancel()
+            sleepObservation?.cancel()
             Self.releaseOwner(id)
         }
         if Thread.isMainThread { release() } else { DispatchQueue.main.async(execute: release) }

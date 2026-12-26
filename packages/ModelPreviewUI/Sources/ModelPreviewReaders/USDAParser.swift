@@ -28,7 +28,7 @@ struct USDAParser {
 
     private mutating func parse() throws {
         guard bytes.starts(with: "#usda".utf8) else { throw ModelReaderError.malformed }
-        if try peek() == .punctuation(UInt8(ascii: "(")) {
+        if try skip("(") {
             layer.metadata = try metadata(depth: 0)
         }
         while try peek() != .end {
@@ -82,10 +82,10 @@ struct USDAParser {
             return .punctuation(byte)
         }
         if byte == UInt8(ascii: "\"") || byte == UInt8(ascii: "'") {
-            return .string(try quoted(byte))
+            return .string(try delimited(byte, repeats: starts(3, byte) ? 3 : 1, escapes: true))
         }
         if byte == UInt8(ascii: "@") {
-            return .asset(try delimited(UInt8(ascii: "@"), repeats: starts(3, byte) ? 3 : 1))
+            return .asset(try delimited(byte, repeats: starts(3, byte) ? 3 : 1))
         }
         if byte == UInt8(ascii: "<") {
             return .path(try delimited(UInt8(ascii: ">"), repeats: 1))
@@ -122,30 +122,15 @@ struct USDAParser {
         offset + count <= bytes.count && bytes[offset ..< offset + count].allSatisfy { $0 == byte }
     }
 
-    private mutating func delimited(_ closing: UInt8, repeats: Int) throws -> Range<Int> {
+    private mutating func delimited(_ closing: UInt8, repeats: Int, escapes: Bool = false) throws -> Range<Int> {
         offset += repeats
         let start = offset
         while offset < bytes.count {
-            if bytes[offset] == closing, starts(repeats, closing) {
-                let range = start ..< offset
-                offset += repeats
-                return range
-            }
-            offset += 1
-        }
-        throw ModelReaderError.malformed
-    }
-
-    private mutating func quoted(_ quote: UInt8) throws -> Range<Int> {
-        let repeats = starts(3, quote) ? 3 : 1
-        offset += repeats
-        let start = offset
-        while offset < bytes.count {
-            if bytes[offset] == UInt8(ascii: "\\") {
+            if escapes, bytes[offset] == UInt8(ascii: "\\") {
                 offset += 2
                 continue
             }
-            if bytes[offset] == quote, starts(repeats, quote) {
+            if bytes[offset] == closing, starts(repeats, closing) {
                 let range = start ..< offset
                 offset += repeats
                 return range
@@ -235,7 +220,7 @@ struct USDAParser {
         let index = try layer.child(of: parent, named: text(range), limit: USDLayer.maxPrims)
         layer.prims[index].specifier = specifier == "def" ? .define : specifier == "class" ? .abstract : .over
         layer.prims[index].typeName = typeName
-        if try peek() == .punctuation(UInt8(ascii: "(")) {
+        if try skip("(") {
             layer.prims[index].metadata = try metadata(depth: depth)
         }
         try body(of: index, depth: depth)
@@ -254,11 +239,8 @@ struct USDAParser {
         try expect("=")
         try expect("{")
         while !(try skip("}")) {
-            let variant = try name()
-            let owner = layer.prims[parent].path
-            let index = try layer.add(name: layer.prims[parent].name, path: owner, limit: USDLayer.maxPrims)
-            layer.prims[parent].variants[set, default: [:]][variant] = index
-            if try peek() == .punctuation(UInt8(ascii: "(")) {
+            let index = try layer.variant(of: parent, set: set, name: try name(), limit: USDLayer.maxPrims)
+            if try skip("(") {
                 layer.prims[index].metadata = try metadata(depth: depth)
             }
             try body(of: index, depth: depth)
@@ -305,19 +287,15 @@ struct USDAParser {
                 }
             }
         }
-        if try peek() == .punctuation(UInt8(ascii: "(")) {
-            let metadata = try metadata(depth: depth)
-            property.interpolation = metadata["interpolation"]?.text ?? property.interpolation
-            if let size = metadata["elementSize"]?.double, size >= 1, size <= 4096 {
-                property.elementSize = Int(size)
+        if try skip("(") {
+            for (key, value) in try metadata(depth: depth) {
+                property.applyMetadata(key, value)
             }
-            property.overridesDescendants = metadata["bindMaterialAs"]?.text == "strongerThanDescendants"
         }
         layer.prims[prim].properties[name] = property
     }
 
     private mutating func metadata(depth: Int) throws -> [String: USDValue] {
-        try expect("(")
         var result: [String: USDValue] = [:]
         while !(try skip(")")) {
             if try skip(";") || skip(",") {
@@ -372,19 +350,16 @@ struct USDAParser {
                 continue
             }
             var key = try name()
-            if case .word = try peek() {
-                key = try name()
-            } else if try skip("[") {
+            if try skip("[") {
                 try expect("]")
                 key = try name()
-            } else if case .string = try peek() {
-                key = try name()
+            } else {
+                switch try peek() {
+                case .word, .string: key = try name()
+                default: break
+                }
             }
-            if try skip(":") {
-                result[key] = try value(depth: depth + 1)
-                continue
-            }
-            try expect("=")
+            if !(try skip(":")) { try expect("=") }
             result[key] = try value(depth: depth + 1)
         }
         return .dictionary(result)
@@ -441,6 +416,7 @@ struct USDAParser {
             var saved = self
             _ = try saved.next()
             if case let .word(range) = try saved.peek(), ["offset", "scale", "customData"].contains(saved.text(range)) {
+                _ = try skip("(")
                 _ = try metadata(depth: depth + 1)
             }
         }
@@ -487,39 +463,31 @@ struct USDAParser {
         var count = 0
         while !(try skip(closing)) {
             count += 1
-            if depth + 2 < USDLayer.maxDepth {
-                if let number = try number() {
-                    numbers.append(number)
-                    width = 1
-                    if try skip(",") { continue }
-                    try expect(closing)
-                    break
-                }
-                if let size = try self.tuple(into: &numbers) {
-                    width = size
-                    if try skip(",") { continue }
-                    try expect(closing)
-                    break
-                }
-            }
-            switch try value(depth: depth + 1) {
-            case let .number(number):
+            if depth + 2 < USDLayer.maxDepth, let number = try number() {
                 numbers.append(number)
                 width = 1
-            case let .bool(flag):
-                numbers.append(flag ? 1 : 0)
-                width = 1
-            case let .numbers(values, _):
-                numbers.append(contentsOf: values)
-                width = values.count
-            case let .string(string):
-                strings.append(string)
-            case let .asset(asset):
-                references.append(USDReference(asset: asset))
-            case let .references(list):
-                references.append(contentsOf: list)
-            default:
-                break
+            } else if depth + 2 < USDLayer.maxDepth, let size = try self.tuple(into: &numbers) {
+                width = size
+            } else {
+                switch try value(depth: depth + 1) {
+                case let .number(number):
+                    numbers.append(number)
+                    width = 1
+                case let .bool(flag):
+                    numbers.append(flag ? 1 : 0)
+                    width = 1
+                case let .numbers(values, _):
+                    numbers.append(contentsOf: values)
+                    width = values.count
+                case let .string(string):
+                    strings.append(string)
+                case let .asset(asset):
+                    references.append(USDReference(asset: asset))
+                case let .references(list):
+                    references.append(contentsOf: list)
+                default:
+                    break
+                }
             }
             if !(try skip(",")) {
                 try expect(closing)

@@ -18,10 +18,7 @@ enum AlertsTestTheme {
         #endif
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { _ in LoomImage(size: size) },
-            icons: { generateIcons(from: $0, bubbled: $1) },
-            setDefaultTheme: { setDefaultTheme(for: $0) },
-            liteMode: { .standart },
-            darkAppearance: { theme }
+            liteMode: { .standart }
         ))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init()), animated: false)
     }

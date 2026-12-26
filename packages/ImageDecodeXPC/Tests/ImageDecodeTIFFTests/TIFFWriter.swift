@@ -8,16 +8,24 @@ struct TIFFWriter {
         self.cells = cells
     }
 
-    static func file(_ pages: [TIFFWriter], next: Int = 0) -> [UInt8] {
+    static func file(_ pages: [TIFFWriter], next: Int = 0, bigTIFF: Bool = false) -> [UInt8] {
         let isLittleEndian = pages[0].isLittleEndian
         func number(_ value: Int, _ size: Int) -> [UInt8] {
             let bytes = (0 ..< size).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }
             return isLittleEndian ? bytes : bytes.reversed()
         }
-        var file: [UInt8] = (isLittleEndian ? [0x49, 0x49, 42, 0] : [0x4d, 0x4d, 0, 42]) + [0, 0, 0, 0], link = 4
+        let word = bigTIFF ? 8 : 4
+        var file = [UInt8](repeating: isLittleEndian ? 0x49 : 0x4d, count: 2) + number(bigTIFF ? 43 : 42, 2)
+        if bigTIFF { file += number(8, 2) + number(0, 2) }
+        var link = file.count
+        file += number(0, word)
+        func align() {
+            if bigTIFF { file += [UInt8](repeating: 0, count: (8 - file.count % 8) % 8) }
+        }
         for page in pages {
             var fields = page.fields, offsets: [Int] = []
             for cell in page.cells {
+                align()
                 offsets.append(file.count)
                 file += cell
             }
@@ -27,21 +35,25 @@ struct TIFFWriter {
             fields = fields.filter { !$0.value.isEmpty }
             var entries: [UInt8] = []
             for (tag, values) in fields.sorted(by: { $0.key < $1.key }) {
-                let isRatio = tag == 282 || tag == 283 || tag == 529 || tag == 532, size = tag == 34675 || tag == 347 ? 1 : 4, bytes = values.flatMap { number($0, size) }
-                entries += number(tag, 2) + number(isRatio ? 5 : size == 1 ? 7 : 4, 2) + number(isRatio ? values.count / 2 : values.count, 4)
-                if bytes.count > 4 {
-                    entries += number(file.count, 4)
+                let isRatio = tag == 282 || tag == 283 || tag == 529 || tag == 532
+                let size = tag == 34675 || tag == 347 ? 1 : [273, 279, 324, 325].contains(tag) ? word : 4
+                let bytes = values.flatMap { number($0, size) }
+                entries += number(tag, 2) + number(isRatio ? 5 : size == 1 ? 7 : size == 8 ? 16 : 4, 2) + number(isRatio ? values.count / 2 : values.count, word)
+                if bytes.count > word {
+                    align()
+                    entries += number(file.count, word)
                     file += bytes
                 } else {
-                    entries += bytes + [UInt8](repeating: 0, count: 4 - bytes.count)
+                    entries += bytes + [UInt8](repeating: 0, count: word - bytes.count)
                 }
             }
-            file.replaceSubrange(link ..< link + 4, with: number(file.count, 4))
-            file += number(fields.count, 2) + entries
+            align()
+            file.replaceSubrange(link ..< link + word, with: number(file.count, word))
+            file += number(fields.count, bigTIFF ? 8 : 2) + entries
             link = file.count
-            file += number(0, 4)
+            file += number(0, word)
         }
-        file.replaceSubrange(link ..< link + 4, with: number(next, 4))
+        file.replaceSubrange(link ..< link + word, with: number(next, word))
         return file
     }
 

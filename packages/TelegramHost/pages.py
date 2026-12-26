@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -22,6 +23,7 @@ GROUPS, CHANNELS = ("group", "supergroup", "forum", "topic", "permissions"), ("c
 MARK = re.compile(r"^page-(\w+)(?: (.*))?$")
 NOISE = re.compile(r"OfflineAccountSeed|^\s*$|libEGL|MESA|dconf|^Current stack trace|^\d+\s+\S+\s+0x")
 STARTUP = 90
+PRESSES = 60
 SURROUNDINGS = {"motion", "theme", "time"}
 
 
@@ -124,7 +126,7 @@ class Program:
     def run(self):
         waiting = list(self.pages)
         while waiting:
-            done = self.start(waiting)
+            done = self.start(waiting[:PRESSES] if "click" in waiting[0] else waiting)
             waiting = waiting[done:]
         return self
 
@@ -133,7 +135,8 @@ class Program:
             self.folder, folder = folder, Path(folder)
             (folder / "sample").mkdir()
             (folder / "pages").write_text("".join(json.dumps(page) + "\n" for page in pages), encoding="utf-8")
-            command = [self.path, "--root", folder / "root", "--sample", folder / "sample", "--pages", folder / "pages", f"--{self.theme}", "--shot", folder / "shot.png", "--wait", "1000000"]
+            command = [self.path, "--root", folder / "root", "--sample", folder / "sample", "--pages", folder / "pages", f"--{self.theme}", "--shot", folder / "shot.png"]
+            command += ["--press-pages"] if "click" in pages[0] else ["--wait", "1000000"]
             environment = {"SWIFT_BACKTRACE": "enable=no"} | {name: str(folder) for name in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME")}
             process = subprocess.Popen([str(part) for part in command], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=os.environ | environment, encoding="utf-8", errors="replace")
             lines = queue.Queue()
@@ -146,9 +149,13 @@ class Program:
 
     def follow(self, process, lines, pages):
         opened, page, early = 0, None, []
+        deadline = time.monotonic() + STARTUP
         while True:
             try:
-                line = lines.get(timeout=self.limit if page or opened else STARTUP)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise queue.Empty
+                line = lines.get(timeout=remaining)
             except queue.Empty:
                 if not page:
                     sys.exit("The program didn't get to the first page:\n" + "\n".join(early[-20:]))
@@ -165,10 +172,18 @@ class Program:
             elif mark[1] == "ready":
                 self.facts = json.loads(mark[2]) | {"start": sorted({line for line in early if not NOISE.search(line)})}
             elif mark[1] == "opens":
-                page = self.results[mark[2]] = {"end": "opened", "log": [], "actions": set()}
+                deadline = time.monotonic() + self.limit
+                key = (mark[2], *pages[opened]["click"]) if pages and "click" in pages[opened] else mark[2]
+                page = self.results[key] = {"end": "opened", "log": [], "actions": set()}
                 opened += 1
             elif mark[1] == "refused":
                 page["end"], page = "refused", None
+            elif mark[1] == "press" and page:
+                page["actions"].clear()
+                page["log"].clear()
+                page.pop("effect", None)
+            elif mark[1] == "effect" and page:
+                page["effect"] = mark[2]
             elif mark[1] == "shown":
                 page.update(json.loads(mark[2]))
             elif mark[1] == "action" and page:
@@ -236,25 +251,31 @@ def some(items):
 
 
 def table(pages, sources, runs, facts, code):
-    lines, counts, functions, absent = [], Counter(), defaultdict(set), defaultdict(set)
+    lines, counts, functions, absent = [], {theme: Counter() for theme in runs}, defaultdict(set), defaultdict(set)
+    separate = False
     for name, header in pages.items():
         rows = {theme: row(results[name], header, sources.get(name, ""), code) for theme, results in runs.items()}
         same = len({repr(value) for value in rows.values()}) == 1
-        for theme, (opened, shown, missing, given, actions, errors) in list(rows.items())[:1 if same else None]:
-            lines.append(f"| `{name}`{'' if same else ' (' + theme + ')'} | {cell(opened)} | {cell(shown)} | {names(missing)} | {names(given)} | {names(actions)} | {cell('; '.join(errors))} |")
-        opened, shown, missing, *_ = next(iter(rows.values()))
-        counts[opened.split(":")[0]] += 1
-        counts["empty"] += shown.startswith("**empty**")
-        counts["part"] += shown == "empty without its caller"
-        counts["missing"] += bool(missing)
-        for function in missing:
-            functions[function].add(name)
-        if "is not in the program" in opened:
-            absent[opened.split("`")[1]].add(name)
+        separate |= not same
+        for index, (theme, (opened, shown, missing, given, actions, errors)) in enumerate(rows.items()):
+            if not same or index == 0:
+                lines.append(f"| `{name}`{'' if same else ' (' + theme + ')'} | {cell(opened)} | {cell(shown)} | {names(missing)} | {names(given)} | {names(actions)} | {cell('; '.join(errors))} |")
+            count = counts[theme]
+            count[opened.split(":")[0]] += 1
+            count["empty"] += shown.startswith("**empty**")
+            count["part"] += shown == "empty without its caller"
+            count["missing"] += bool(missing)
+            for function in missing:
+                functions[function].add(name)
+            if opened.startswith("no: `") and opened.endswith("` is not in the program"):
+                absent[opened.split("`")[1]].add(name)
     outside, empty, idle, actions = code.unset()
     where = {"mac": "only in the Mac app: `{}`", "package": "`{}`, which this program doesn't link", "nowhere": "nowhere"}
-    head = [f"{len(pages)} pages, by {' and '.join(runs)}: {counts['yes']} opened, {counts['no']} not opened, {counts['crashes']} crashed, {counts['hangs']} hung. "
-            f"Of the opened ones {counts['missing']} call functions that are not available, {counts['empty']} are empty although they ask for data, and {counts['part']} are parts that show nothing without their caller.", ""]
+    summaries = counts.items() if separate else [(" and ".join(runs), next(iter(counts.values())))]
+    head = []
+    for theme, count in summaries:
+        head += [f"{len(pages)} pages, by {theme}: {count['yes']} opened, {count['no']} not opened, {count['crashes']} crashed, {count['hangs']} hung. "
+                 f"Of the opened ones {count['missing']} call functions that are not available, {count['empty']} are empty although they ask for data, and {count['part']} are parts that show nothing without their caller.", ""]
     head += ["| Library that is not in the program | Its pages |", "|---|---|"]
     head += [f"| `{library}` | {some(used)} |" for library, used in sorted(absent.items(), key=lambda item: (-len(item[1]), item[0]))]
     head += ["", "| Function that is not available | Where it is | Pages |", "|---|---|---|"]
@@ -271,6 +292,38 @@ def table(pages, sources, runs, facts, code):
     return "\n".join(head + ["| Page | Opened | Shows | Not available | Its caller gives | Asked for in vain | Errors in the log |", "|---|---|---|---|---|---|---|"] + lines) + "\n"
 
 
+def answer(result):
+    if result["end"] != "opened":
+        return result["end"]
+    if result["actions"]:
+        return "unanswered " + ", ".join(sorted(result["actions"]))
+    for line in result["log"]:
+        if not NOISE.search(line) and re.search(r"\b(error|failed|failure|exception)\b", line, re.I):
+            return "error " + line
+    response = result.get("answer", "incomplete")
+    return result["effect"] if "effect" in result and response in ("nothing", "already selected", "already focused", "changed", "focus changed") else response
+
+
+def clicks(program, pages, jobs, limit):
+    wanted = [page | {"click": []} for page in pages]
+    rows = []
+    with ThreadPoolExecutor(jobs) as pool:
+        while wanted:
+            parts = [pool.submit(Program(program, "day", wanted[i::jobs], limit).run) for i in range(min(jobs, len(wanted)))]
+            results = {key: value for part in parts for key, value in part.result().results.items()}
+            following = []
+            for page in wanted:
+                path = page["click"]
+                result = results[page["id"], *path]
+                controls = result.get("controls", [])
+                if path or not controls:
+                    rows.append((page["id"], " > ".join(path) or "-", answer(result)))
+                if len(path) < 2:
+                    following.extend(page | {"click": path + [name]} for name in controls)
+            wanted = following
+    return "Page\tControl\tAnswer\n" + "".join("\t".join(" ".join(field.split()) for field in row) + "\n" for row in sorted(rows))
+
+
 def main():
     parser = argparse.ArgumentParser(description="Opens every page of Telegram for Linux or Windows with the sample account and writes a table of what doesn't answer.")
     parser.add_argument("--program", type=Path, default=PACKAGE / ".build/debug" / ("Telegram.exe" if platform.system() == "Windows" else "Telegram"), help="the Debug program that build.py made")
@@ -278,7 +331,10 @@ def main():
     parser.add_argument("--limit", type=float, default=30, help="seconds until a page counts as hanging")
     parser.add_argument("--jobs", type=int, default=4, help="programs at the same time for each appearance")
     parser.add_argument("--only", nargs="+", metavar="PAGE", help="open only these pages")
+    parser.add_argument("--click", action="store_true", help="press visible controls and first-level menu items in the sample account")
     options = parser.parse_args()
+    if options.jobs < 1 or options.limit <= 0:
+        parser.error("--jobs and --limit must be positive")
     program = options.program.resolve()
     pages = registry(program.parent)
     sources = {name: file.read_text(encoding="utf-8") for name, file in documents().items() if name in pages}
@@ -287,19 +343,22 @@ def main():
     if not pages:
         sys.exit("There are no pages beside the program")
     wanted = [request(page, sources.get(name, "")) for name, page in pages.items()]
-    runs, facts = {theme: {} for theme in ("day", "night")}, {}
-    for _ in range(3):
-        jobs = min(options.jobs, len(wanted))
-        with ThreadPoolExecutor(jobs * len(runs)) as pool:
-            started = {theme: [pool.submit(Program(program, theme, wanted[part::jobs], options.limit).run) for part in range(jobs)] for theme in runs}
-        for theme, parts in started.items():
-            for part in parts:
-                runs[theme].update(part.result().results)
-                facts = facts or part.result().facts
-        wanted = [page for page in wanted if differs(*(results[page["id"]] for results in runs.values()))]
-        if not wanted:
-            break
-    text = table(pages, sources, runs, facts, Code())
+    if options.click:
+        text = clicks(program, wanted, options.jobs, options.limit)
+    else:
+        runs, facts = {theme: {} for theme in ("day", "night")}, {}
+        for _ in range(3):
+            jobs = min(options.jobs, len(wanted))
+            with ThreadPoolExecutor(jobs * len(runs)) as pool:
+                started = {theme: [pool.submit(Program(program, theme, wanted[part::jobs], options.limit).run) for part in range(jobs)] for theme in runs}
+            for theme, parts in started.items():
+                for part in parts:
+                    runs[theme].update(part.result().results)
+                    facts = facts or part.result().facts
+            wanted = [page for page in wanted if differs(*(results[page["id"]] for results in runs.values()))]
+            if not wanted:
+                break
+        text = table(pages, sources, runs, facts, Code())
     if options.output:
         options.output.write_text(text, encoding="utf-8")
     else:

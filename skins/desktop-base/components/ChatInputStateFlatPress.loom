@@ -1,6 +1,0 @@
-component ChatInputStateFlatPress(c) {
-    ZStack {}
-        .frame(width: c.pw, height: c.ph)
-        .hoverColor(.highlight)
-        .pressColor(.highlight)
-}

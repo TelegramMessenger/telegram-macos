@@ -16,3 +16,29 @@ test "sign-up refuses a name of spaces" {
     expectCall("auth.submitSignup", count: 0)
     expectCall("ui.shake", args: ["first"], count: 1)
 }
+
+test "editing a name clears the error" {
+    set(data: ["ready": true, "locked": false, "error": "invalidFirstName"])
+    type("first", "Ann")
+    expectCall("auth.clearError", args: ["signup"], count: 1)
+    type("last", "Example")
+    expectCall("auth.clearError", args: ["signup"], count: 2)
+}
+
+test "a refused name says what the server said" {
+    set(data: ["ready": true, "locked": false, "error": "invalidFirstName"])
+    handle("change", args: ["data"])
+    expect(element("error").text == "This first name is not allowed, please try another.")
+    set(data: ["ready": true, "locked": false, "error": "invalidLastName"])
+    handle("change", args: ["data"])
+    expect(element("error").text == "Invalid last name. Please try again.")
+    set(data: ["ready": true, "locked": false, "error": "limitExceeded"])
+    handle("change", args: ["data"])
+    expect(element("error").text == "Attempts exceeded, please try again later.")
+    set(data: ["ready": true, "locked": false, "error": "codeExpired"])
+    handle("change", args: ["data"])
+    expect(element("error").text == "Code expired, please start over.")
+    set(data: ["ready": true, "locked": false, "error": "generic"])
+    handle("change", args: ["data"])
+    expect(element("error").text == "An error occurred, please try again later.")
+}

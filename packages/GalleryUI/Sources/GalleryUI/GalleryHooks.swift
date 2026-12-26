@@ -33,19 +33,11 @@ public struct GalleryHooks {
         self.executeLink = executeLink
     }
 
-    private static var _shared: GalleryHooks?
-
-    public static var shared: GalleryHooks {
-        if let value = _shared {
-            return value
-        }
-        assertionFailure("GalleryHooks.install must be called before the gallery is used")
-        return .placeholder
-    }
+    public private(set) static var shared = placeholder
 
     public static func install(_ hooks: GalleryHooks) {
         assert(Thread.isMainThread, "GalleryHooks.install must be called on the main thread")
-        _shared = hooks
+        shared = hooks
         AppActions.register(.galleryOpen) { openGallery(context: $0, $1.0, from: $1.1, $1.2) }
     }
 

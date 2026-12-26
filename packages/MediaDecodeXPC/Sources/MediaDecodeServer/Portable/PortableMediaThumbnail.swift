@@ -51,8 +51,7 @@ extension MediaPlaneBuffer {
         }
         guard let planes = MediaPlaneBuffer(format: format, width: outputWidth, height: outputHeight, bytes: result) else { return nil }
         planes.color = color
-        let reply = MediaDecodeReply(.picture, values: [0, MediaDecodeWire.word(Double(size.width)), MediaDecodeWire.word(Double(size.height))])
-        return MediaDecodeAnswer(reply, surface: MediaPlaneBuffer(format: .bgra, width: outputWidth, height: outputHeight, bytes: planes.bgra()))
+        return .picture(MediaPlaneBuffer(format: .bgra, width: outputWidth, height: outputHeight, bytes: planes.bgra()), sourceSize: size)
     }
 
     private static func average(_ bytes: [UInt8], from offset: Int, element: Int, across: [Int], down: [Int], grid: Int, into result: inout [UInt8]) {

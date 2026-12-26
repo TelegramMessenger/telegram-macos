@@ -40,7 +40,7 @@ extension ChatController {
                                 strongSelf.show(botAnswer: text, isAlert: true)
                             case let .url(url):
                                 if isGame {
-                                    ChatNavigationHooks.shared.openBrowserTab(context, .game(url: url, peerId: strongSelf.chatInteraction.peerId, messageId: messageId))
+                                    ChatNavigationHooks.shared.openBrowserTab(context, .game(url: url, peerId: strongSelf.chatInteraction.peerId, messageId: messageId), nil)
                                 } else {
                                     LinkHooks.shared.openExternalLink(url, !(strongSelf.chatInteraction.peer?.isVerified ?? false))
                                 }
@@ -61,6 +61,7 @@ extension ChatController {
                                         |> deliverOnMainQueue |> beforeNext(applyResult) |> ignoreValues
                                         |> mapError { error in
                                             if case .invalidPassword = error { return "wrong" }
+                                            if case .limitExceeded = error { return "limitExceeded" }
                                             return ""
                                         }
                                 }

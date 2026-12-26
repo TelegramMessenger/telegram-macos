@@ -27,21 +27,15 @@ extension PortableImageDecodeService {
               pageWidth > 0, pageHeight > 0, pageWidth <= 65536, pageHeight <= 65536 else { return nil }
         let width = max(1, Int(pageWidth.rounded())), height = max(1, Int(pageHeight.rounded()))
         guard let maximum = ImageDecodeLimits.thumbnailMaximum(width: width, height: height, requested: options.maxPixelSize) else { return nil }
-        var reply = described(type, width: width, height: height, orientation: 1)
-        reply.count = pages
+        let reply = ImageDecodeReply.described(type: type, width: width, height: height, count: pages)
         if options.probeOnly { return reply }
-        let ratio = min(1, Double(maximum) / Double(max(width, height)))
-        let rasterWidth = max(1, Int(Double(width) * ratio)), rasterHeight = max(1, Int(Double(height) * ratio))
+        let (rasterWidth, rasterHeight) = ImageDecodeLimits.scaledSize(width: width, height: height, maximum: maximum)
         guard ImageDecodeLimits.validOutput(width: rasterWidth, height: rasterHeight), !isCancelled() else { return nil }
         let byteCount = rasterWidth * rasterHeight * 4
         try workingSet.reserve(byteCount * 4)
         var output = [UInt8](repeating: 0, count: byteCount)
         guard document_windows_pdf_render_bgra(document, page, Int32(rasterWidth), Int32(rasterHeight), &output, UInt32(byteCount)) != 0, !isCancelled() else { return nil }
-        (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (rasterWidth, rasterHeight, rasterWidth * 4)
-        reply.pixels = Data(output)
-        reply.opaque = true
-        reply.namedColorSpace = options.preserveSourceColorSpace ? ImageDecodeNamedColorSpace.sRGB.rawValue : nil
-        return reply
+        return reply.withPixels(Data(output), width: rasterWidth, height: rasterHeight, opaque: true, preserveSourceColorSpace: options.preserveSourceColorSpace)
     }
     #endif
 }

@@ -96,7 +96,7 @@ test "music uses a padded duration with the performer or a rounded size without 
     expect(element("song").text == "Track 01:05 • Artist")
     expect(element("recording").text == "live.mp3 1.5 KB")
     expect(formattedRow(["kind": "music", "title": "Track", "performer": "Artist", "size": 1536]).subtitle == "Artist")
-    expect(formattedRow(["kind": "music", "title": "Track", "performer": "Artist", "duration": 3602]).subtitle == "01:00:02 • Artist")
+    expect(formattedRow(["kind": "music", "title": "Track", "performer": "Artist", "duration": 3602]).subtitle == "1:00:02 • Artist")
     expect(formattedRow(["kind": "music", "title": "Track", "performer": "Artist", "duration": 0]).subtitle == "00:00 • Artist")
     expect(formattedRow(["kind": "music", "size": 2047]).subtitle == "2.0 KB")
     tap("song")
@@ -169,6 +169,11 @@ test "search and history have distinct empty states" {
     set(data: ["mode": "search", "rows": []])
     expect(element("searchEmpty").exists)
     expect(!element("historyEmpty").exists)
+}
+
+test "a media search names what was not found" {
+    set(data: ["ready": true, "loading": false, "mode": "search", "search": ["harbour", true, true], "rows": []])
+    expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
 }
 
 test "a link opens its URL or selects its message" {

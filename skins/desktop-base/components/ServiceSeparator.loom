@@ -1,4 +1,0 @@
-component ServiceSeparator(l) {
-    Path("M0 \(l.h / 2) H\(l.w)").border(l.c, width: 1).lineCap("round").dash([4, 2])
-        .frame(width: l.w, height: l.h).clip().offset(x: l.x, y: l.y).accessibility(role: "none")
-}

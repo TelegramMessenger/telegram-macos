@@ -1,7 +1,12 @@
+let badges = ["verified": "icon.peerVerified", "scam": "icon.peerScam", "fake": "icon.peerFake", "premium": "icon.peerPremium"]
+
 func flag(mask, bit) = floor(mask / bit) % 2 == 1
 
-func mask(peer, left) = (peer.verified ? 1 : 0) + (peer.scam ? 2 : 0) + (peer.fake ? 4 : 0) + (peer.premium ? 8 : 0)
-    + (peer.emojiStatus ? 16 : 0) + (peer.verificationIcon ? 32 : 0) + (left ? 64 : 0)
+func bit(value, other, weight) = (value ?? other) ? weight : 0
+
+func mask(peer, left) = bit(peer.verified, peer.isVerified, 1) + bit(peer.scam, peer.isScam, 2) + bit(peer.fake, peer.isFake, 4)
+    + bit(peer.premium, peer.isPremium, 8) + bit(peer.emojiStatus, peer.hasEmojiStatus, 16)
+    + bit(peer.verificationIcon, peer.hasVerificationIcon, 32) + (left ? 64 : 0)
 
 func presentation(mask) {
     let verified = flag(mask, 1)
@@ -13,7 +18,7 @@ func presentation(mask) {
     let left = flag(mask, 64)
     let warning = scam || fake
     let shown = left ? hasVerificationIcon : verified || warning || premium || hasEmoji
-    let extra = (warning ? 20 : 0) + (verified && hasEmoji && !left ? 18 : 0)
+    let extra = left ? 0 : (warning ? 20 : 0) + (verified && hasEmoji ? 18 : 0)
     let badge = left ? "" : verified ? "verified" : scam ? "scam" : fake ? "fake" : premium && !hasEmoji ? "premium" : ""
     let emoji = left ? (hasVerificationIcon ? "verification" : "") : (hasEmoji && !warning ? "status" : "")
     let trust = scam ? "scam" : fake ? "fake" : verified || hasVerificationIcon ? "verified" : ""
@@ -26,4 +31,26 @@ func presentation(mask) {
 func markWidth(peer, left) {
     let p = presentation(mask(peer, left))
     return p.shown ? p.smallWidth : nil
+}
+
+func spoken(label) = label == "scam" ? l10n("VoiceOver.Common.Scam") : label == "fake" ? l10n("VoiceOver.Common.Fake")
+    : label == "verified" ? l10n("VoiceOver.Common.Verified") : label == "emojiStatus" ? l10n("VoiceOver.Common.EmojiStatus")
+    : label == "premium" ? l10n("VoiceOver.Common.Premium") : ""
+
+func trust(peer) = spoken(presentation(mask(peer, false)).trust)
+
+func spokenName(title, peer) {
+    let word = trust(peer)
+    return word == "" ? title : title + ", " + word
+}
+
+func badge(peer) = badges[presentation(mask(peer, false)).badge] ?? ""
+
+func row(peer, id) {
+    let p = presentation(mask(peer, false))
+    let status = "peerStatus:" + (id ?? "")
+    let emoji = p.emoji != ""
+    return ["badge": emoji ? "" : badges[p.badge] ?? "", "mark": emoji ? status : "", "markWidth": emoji ? p.smallWidth : 16,
+        "status": p.shown ? status : "", "statusWidth": p.smallWidth,
+        "leftMark": presentation(mask(peer, true)).shown ? status + ":left" : "", "trust": spoken(p.trust)]
 }

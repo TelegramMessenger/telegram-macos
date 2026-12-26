@@ -21,7 +21,7 @@ enum DocumentMarkdownTags {
         let closes = bytes.byte(start + 1) == UInt8(ascii: "/")
         let name = start + (closes ? 2 : 1)
         var nameEnd = name
-        while nameEnd < end, nameEnd - name < 11, bytes[nameEnd].isMarkdownAlphanumeric { nameEnd += 1 }
+        while nameEnd < end, nameEnd - name < 11, bytes[nameEnd].isASCIIAlphanumeric { nameEnd += 1 }
         let tag = String(decoding: bytes[name ..< nameEnd], as: UTF8.self).lowercased()
         let ends = nameEnd == end || bytes[nameEnd].isMarkdownSpace || bytes[nameEnd] == UInt8(ascii: ">")
         if !closes, ends, literal.contains(tag) { return .until(literal.map { "</\($0)>" }) }
@@ -34,7 +34,7 @@ enum DocumentMarkdownTags {
         guard case let .until(marks) = block else { return false }
         try budget.spend(end - start)
         return bytes[start ..< end].indices.contains { index in
-            "<->?]".utf8.contains(bytes[index]) && marks.contains { bytes[index ..< min(index + $0.utf8.count, end)].map { $0.isMarkdownLetter ? $0 | 0x20 : $0 }.elementsEqual($0.utf8) }
+            "<->?]".utf8.contains(bytes[index]) && marks.contains { bytes[index ..< min(index + $0.utf8.count, end)].map { $0.isASCIILetter ? $0 | 0x20 : $0 }.elementsEqual($0.utf8) }
         }
     }
 
@@ -42,16 +42,16 @@ enum DocumentMarkdownTags {
         var index = start + 1
         let closes = index < limit && bytes[index] == UInt8(ascii: "/")
         if closes { index += 1 }
-        guard index < limit, bytes[index].isMarkdownLetter else { return nil }
-        while index < limit, bytes[index].isMarkdownAlphanumeric || bytes[index] == UInt8(ascii: "-") { index += 1 }
+        guard index < limit, bytes[index].isASCIILetter else { return nil }
+        while index < limit, bytes[index].isASCIIAlphanumeric || bytes[index] == UInt8(ascii: "-") { index += 1 }
         func skipSpaces() -> Bool {
             let before = index
             while index < limit, bytes[index].isMarkdownSpace { index += 1 }
             return index > before
         }
         var spaced = skipSpaces()
-        while !closes, spaced, index < limit, bytes[index].isMarkdownLetter || bytes[index] == UInt8(ascii: "_") || bytes[index] == UInt8(ascii: ":") {
-            while index < limit, bytes[index].isMarkdownAlphanumeric || [UInt8(ascii: "_"), UInt8(ascii: ":"), UInt8(ascii: "."), UInt8(ascii: "-")].contains(bytes[index]) { index += 1 }
+        while !closes, spaced, index < limit, bytes[index].isASCIILetter || bytes[index] == UInt8(ascii: "_") || bytes[index] == UInt8(ascii: ":") {
+            while index < limit, bytes[index].isASCIIAlphanumeric || [UInt8(ascii: "_"), UInt8(ascii: ":"), UInt8(ascii: "."), UInt8(ascii: "-")].contains(bytes[index]) { index += 1 }
             let named = index
             spaced = skipSpaces()
             if index < limit, bytes[index] == UInt8(ascii: "=") {
@@ -104,7 +104,7 @@ enum DocumentMarkdownTags {
     }
 
     private static func startsData(_ bytes: [UInt8], at start: Int) -> Bool {
-        bytes[min(start, bytes.count)...].prefix(7).map { $0.isMarkdownLetter ? $0 & 0xdf : $0 }.elementsEqual("[CDATA[".utf8)
+        bytes[min(start, bytes.count)...].prefix(7).map { $0.isASCIILetter ? $0 & 0xdf : $0 }.elementsEqual("[CDATA[".utf8)
     }
 
     private static func isUppercase(_ byte: UInt8) -> Bool { (0x41 ... 0x5a).contains(byte) }

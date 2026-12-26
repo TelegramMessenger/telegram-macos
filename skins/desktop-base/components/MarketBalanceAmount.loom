@@ -1,7 +1,0 @@
-component MarketBalanceAmount(amount, icon, maxWidth) {
-    let gram = icon == "theme:Icon_Ton_Balance_Filled"
-    HStack(spacing: gram ? 2 : 3) {
-        if gram { MarketGramIcon() } else { Icon(name: icon, size: 13) }
-        Text(amount).font(size: 12, weight: "medium").lineLimit(1).frame(maxWidth: maxWidth)
-    }.pixelCenter()
-}

@@ -137,3 +137,16 @@ test "topic counters and peer labels come from shared row facts" {
     expect(topicTab(["peerTitle": "User", "unreadCount": 0]).unread == nil)
     expect(topicTab(["unreadCount": 12, "muted": true]).unread.muted)
 }
+
+test "A muted topic in the column has the badge of a muted chat" {
+    expect(monoforumBadgeColors(["muted": true, "monochrome": false], true) == ["fill": "badgeMuted", "ink": "card"])
+    expect(monoforumBadgeColors(["muted": true, "monochrome": true], true) == ["fill": "badgeMuted", "ink": "card"])
+    expect(monoforumBadgeColors(nil, true) == ["fill": "badgeMuted", "ink": "card"])
+    expect(monoforumBadgeColors(["muted": false, "monochrome": false], true) == ["fill": "badgeAccent", "ink": "accentText"])
+}
+
+test "The badge on the tabs above the chat keeps its colors" {
+    expect(monoforumBadgeColors(["muted": true, "monochrome": false], false) == ["fill": "badgeSecondary", "ink": "white"])
+    expect(monoforumBadgeColors(["muted": true, "monochrome": true], false) == ["fill": "badgeSecondary", "ink": "accentText"])
+    expect(monoforumBadgeColors(["muted": false, "monochrome": true], false) == ["fill": "badgeAccent", "ink": "accentText"])
+}

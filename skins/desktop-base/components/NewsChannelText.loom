@@ -1,4 +1,0 @@
-component NewsChannelText(reveal, path) {
-    VStack(spacing: 2, alignment: .leading) { content }.padding(leading: 10).fillWidth()
-        .mask(reveal ? ["path": path] : "")
-}

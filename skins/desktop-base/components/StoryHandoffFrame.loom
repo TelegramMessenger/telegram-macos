@@ -1,7 +1,0 @@
-component StoryHandoffFrame(width, height) {
-    ZStack(alignment: .topLeading) { content }
-        .frame(width: width, height: height)
-        .background("#000000")
-        .cornerRadius(19)
-        .clip()
-}

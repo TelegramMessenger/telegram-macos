@@ -147,14 +147,14 @@ def translate(job):
 
 
 def main():
-    job = json.load(sys.stdin)
+    job = json.load(sys.stdin.buffer)
     result, usage, problem = translate(job)
     if problem:
-        sys.stdout.write(json.dumps({'job': job['id'], 'problem': problem, 'usage': usage}))
+        sys.stdout.buffer.write(json.dumps({'job': job['id'], 'problem': problem, 'usage': usage}).encode('utf-8'))
         return EXIT_LIMIT
     result['job'] = job['id']
     result['usage'] = usage
-    sys.stdout.write(json.dumps(result, ensure_ascii=False))
+    sys.stdout.buffer.write(json.dumps(result, ensure_ascii=False).encode('utf-8'))
     return 0
 
 

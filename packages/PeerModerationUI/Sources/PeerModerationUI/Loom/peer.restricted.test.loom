@@ -112,12 +112,12 @@ test "submit unedited fixtures 1" {
 }
 
 test "the member's presence is worded in the document" {
-    expect(memberStatus(["kind": "user", "presence": ["status": "lastWeek", "at": 0]]) == "last seen within a week")
-    expect(memberStatus(["kind": "bot", "presence": ["status": "longAgo", "at": 0]]) == "bot")
+    expect(memberStatus(["kind": "user", "presence": ["status": "lastWeek"]]) == "last seen within a week")
+    expect(memberStatus(["kind": "bot", "presence": ["status": "none"]]) == "bot")
     expect(memberStatus(["kind": "user", "presence": nil]) == "last seen recently")
-    expect(memberStatus(["kind": "user", "presence": ["status": "longAgo", "at": 0]]) == "last seen a long time ago")
-    expect(memberStatus(["kind": "user", "presence": ["status": "online", "at": 4102444800]]) == "online")
-    expect(!memberOnline(["kind": "user", "presence": ["status": "lastWeek", "at": 0]]))
+    expect(memberStatus(["kind": "user", "presence": ["status": "none"]]) == "last seen a long time ago")
+    expect(memberStatus(["kind": "user", "presence": ["status": "present", "timestamp": 4102444800]]) == "online")
+    expect(!memberOnline(["kind": "user", "presence": ["status": "lastWeek"]]))
 }
 
 test "the attribution names the admin who added the exception" {
@@ -216,9 +216,67 @@ test "media banned for the whole group stays locked and does not hold the switch
     expect(state("editedFlags") == nil)
 }
 
-test "shared interval boundaries, bot presence exclusion and grouped sub-rights work" {
-    expect(intervalText(45) == "45 seconds" && intervalText(120) == "2 minutes" && intervalText(2419200) == "4 weeks" && contains(intervalText(2592000), "1 month") && contains(intervalText(31104000), "1 year") && intervalText(63072000) == "2 years")
-    expect(memberStatus(["kind": "bot", "presence": ["status": "online", "at": 4102444800]]) == "bot" && !memberOnline(["kind": "bot", "presence": ["status": "online", "at": 4102444800]]))
+test "a restriction opened again shows the length that was chosen" {
+    scenario("exception")
+    set(durationChoices: false, banUntil: 1800086390)
+    expect(contains(element("timeout").text, "1 day"))
+    set(banUntil: 1800604790)
+    expect(contains(element("timeout").text, "1 week"))
+    set(banUntil: 1802591990)
+    expect(contains(element("timeout").text, "1 month"))
+    set(banUntil: 1800864000)
+    expect(contains(element("timeout").text, "10 days"))
+}
+
+test "the choice of a running restriction is on, an own date is on its own row" {
+    scenario("exception")
+    set(durationChoices: true, banUntil: 1800604790)
+    expect(selectedInterval() == 604800)
+    set(banUntil: 1800086390)
+    expect(selectedInterval() == 86400)
+    set(banUntil: 1800864000)
+    expect(selectedInterval() == 864000)
+    set(banUntil: 2147483647)
+    expect(selectedInterval() == forever)
+}
+
+test "a restriction that has run out says forever and is not applied again by itself" {
+    scenario("exception")
+    set(durationChoices: false, participant: "", banFlags: 120, banUntil: 1799999700)
+    expect(contains(element("timeout").text, "Forever"))
+    handle("primary")
+    expectCall("ui.done", args: [], count: 1)
+}
+
+test "a right changed after the end is sent with the length on the screen" {
+    scenario("exception")
+    set(durationChoices: false, banUntil: 1799999700)
+    handle("toggleRight", args: [32768, false])
+    handle("primary")
+    expect(until() == forever)
+    expectCall("ui.done", args: [["flags": unionFlags(completeRights(flags()), 131072), "until": 2147483647]], count: 1)
+}
+
+test "an end within half a minute counts as run out" {
+    scenario("exception")
+    set(banUntil: 1800000029)
+    expect(until() == forever)
+    set(banUntil: 1800000030)
+    expect(until() == 1800000030)
+    handle("customUntil", args: [1800000010])
+    expect(until() == 1800000030)
+}
+
+test "choosing forever for a restriction that has run out is sent" {
+    scenario("exception")
+    set(banFlags: 120, banUntil: 1799999700)
+    handle("durationPicked", args: [2147483647])
+    handle("primary")
+    expectCall("ui.done", args: [["flags": unionFlags(completeRights(flags()), 131072), "until": 2147483647]], count: 1)
+}
+
+test "bot presence exclusion and grouped sub-rights work" {
+    expect(memberStatus(["kind": "bot", "presence": ["status": "present", "timestamp": 4102444800]]) == "bot" && !memberOnline(["kind": "bot", "presence": ["status": "present", "timestamp": 4102444800]]))
     set(durationChoices: true)
     tap("right_4")
     tap("right_8388608")

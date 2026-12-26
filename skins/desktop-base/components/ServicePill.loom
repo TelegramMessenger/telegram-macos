@@ -1,3 +1,0 @@
-component ServicePill(visible = true) {
-    ZStack { content }.background(visible ? "emptyChatService" : "#00000000").cornerRadius(10.5)
-}

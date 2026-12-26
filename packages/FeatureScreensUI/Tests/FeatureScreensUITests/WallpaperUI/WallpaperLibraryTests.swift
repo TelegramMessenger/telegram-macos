@@ -1,5 +1,6 @@
 import Postbox
 import TelegramCore
+import TelegramTheme
 import ThemeSettings
 import XCTest
 @testable import FeatureScreensUI

@@ -22,6 +22,7 @@ import InputDataUI; import LoomUI; import LoomGeometry
 
 import FoundationUtils
 import FeatureNavigation
+import HiddenChats
 import AppAnalytics
 import Strings
 import LoomTelegram
@@ -352,7 +353,7 @@ public class GalleryViewer {
         if let controller { controls.attach(controller) }
         pager.controlsDocument = controller?.loomView
 
-        if let backdrop = chrome.backdrop { pager.view.layer?.insertSublayer(backdrop.layer, at: 0) }
+        chrome.install(in: pager.view)
         self.window.contentHost?.attachSlot(self.pager.view, below: nil)
         if let controlsView = self.controlsController?.view {
             if let content = self.window.contentHost {
@@ -454,7 +455,7 @@ public class GalleryViewer {
         let state = GalleryHistoryState()
         let request = Promise<MessageIndex>()
         let pagerSize = self.pagerSize
-        let opensWithoutHistory = FeatureHiddenChatsHooks.context(for: context.account).current.opensWithoutHistory(message.id.peerId)
+        let opensWithoutHistory = HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(message.id.peerId)
         self.liveTranslate = .init(peerId: message.id.peerId, context: context, visibleHistory: opensWithoutHistory ? .single([]) : nil)
 
         let translate: Signal<ChatLiveTranslateContext.State?, NoError> = liveTranslate.map { $0.state |> map(Optional.init) } ?? .single(nil)
@@ -726,16 +727,13 @@ public class GalleryViewer {
                     return
                 }
                 guard let window = control?.hostWindow else { return }
-                let limit = context.isPremium ? context.premiumLimits.saved_gifs_limit_premium : context.premiumLimits.saved_gifs_limit_default
-                if limit <= savedGifs.count, !context.isPremium {
-                    LoomAppUI.toast(L.chat.contextFavoriteGifsLimitInfo("\(context.premiumLimits.saved_gifs_limit_premium)"), title: L.chat.contextFavoriteGifsLimitTitle, for: window, callback: { _ in
+                let limits = context.premiumLimits
+                if limits.saveGif(reference, postbox: context.account.postbox, count: savedGifs.count, isPremium: context.isPremium) {
+                    LoomAppUI.toast(L.chat.contextFavoriteGifsLimitInfo("\(limits.value(.savedGifs, premium: true))"), title: L.chat.contextFavoriteGifsLimitTitle, for: window, callback: { _ in
                         AppActions.perform(.featureShowPremiumLimit, context, (.savedGifs, nil))
                         self?.close()
                     })
-                    return
-                }
-                _ = addSavedGif(postbox: context.account.postbox, fileReference: reference).start()
-                if control?.hostWindow != nil {
+                } else {
                     self?.controls.notice("gifAdded")
                 }
             }

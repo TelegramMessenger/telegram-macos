@@ -54,8 +54,7 @@ public final class PlatformWindowWatch {
     }
 }
 
-public protocol PlatformAppearanceWindow: AnyObject {
-    func prepareAppearanceChange(animated: Bool, dark: Bool, bubbled: Bool?) -> (() -> Void)?
+public protocol PlatformAppearanceWindow: PlatformWindow {
     func apply(appearance: PlatformAppearance, background: PlatformColor, titlebar: PlatformColor)
     func layoutAfterAppearanceChange()
 }

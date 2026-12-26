@@ -202,8 +202,10 @@ func boxHeight(p) {
     return fittedHeight(p, p.height ?? layerContentHeight())
 }
 
+func headerIsEmpty() = header != nil && header.title == "" && header.subtitle == "" && header.badge == nil && header.left == nil && header.right == nil
+
 component ModalBox(w, h) {
-    let edgeHidden = (hideTitle || edgeOnlyActive) && !active
+    let edgeHidden = headerIsEmpty() || (hideTitle || edgeOnlyActive) && !active
     let masked = !below && (header != nil || footer != nil) && (footer == nil || (footer.contentMask && footer.flowsBehind))
     let fadeTop = header != nil && !edgeHidden && h > 0 ? min(1, headerH / h) : 0
     let fadeBottom = footer != nil && h > 0 ? max(0, 1 - footer.height / h) : 1

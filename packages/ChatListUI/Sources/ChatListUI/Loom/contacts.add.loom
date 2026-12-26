@@ -8,6 +8,7 @@ meta width = 300
 meta height = 300
 meta analytics = "contacts.add"
 
+import amounts from "telegram:amounts"
 import app
 import contacts
 import typedName from "telegram:typedName"
@@ -22,10 +23,12 @@ state note = ""
 state noteEntities = []
 state phoneError = ""
 state saving = false
+state unsaved = false from ui.unsaved(hasDraft())
 state button = ["loading": false]
 
+func hasDraft() = !saving && firstName + lastName + phone + note != ""
 func phoneInput(raw) {
-    let value = str(raw)
+    let value = amounts.latinDigits(str(raw))
     let characters = map(range(count(value)), index => substring(value, index, index + 1))
     return join(filter(characters, character => contains("0123456789+ ", character)), "")
 }

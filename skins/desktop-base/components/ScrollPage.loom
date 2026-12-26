@@ -1,3 +1,0 @@
-component ScrollPage(role = "page") {
-    ScrollView { content }.background(surfaceRoleFills[role] ?? "background").fillHeight()
-}

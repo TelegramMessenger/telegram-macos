@@ -1,4 +1,0 @@
-component AuctionFootnote(title, pending) {
-    Label(text: title, role: .caption).accessibility(role: "").textAlign(.center).markdown("links").fillWidth().padding(horizontal: 34, vertical: 15)
-        .mask(pending ? "pending" : "")
-}

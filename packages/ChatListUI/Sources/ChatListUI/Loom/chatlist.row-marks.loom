@@ -17,3 +17,16 @@ component AssistantBadge(active, muted) { ChatBadge(variant: .assistant, active:
 component TimerBadge(peer, label, size, smooth) { ChatListTimerBadge(peer: peer, label: label, size: size, smooth: smooth) }
 
 component TypeGlyph(kind, active) { ChatListTypeGlyph(kind: kind, active: active) }
+
+component SecretIcon(active) { Icon(name: active ? "icon.chatListSecretActive" : "icon.chatListSecret") }
+
+component TopicArrow(active) {
+    ZStack(alignment: .leading) { Icon(name: active ? "icon.chatListTopicArrowActive" : "icon.chatListTopicArrow") }
+        .frame(width: 8, height: 18).accessibility(role: "none")
+}
+
+component AvatarUnreadBadge(text, state) {
+    ZStack(alignment: .bottomTrailing) {
+        UnreadCount(variant: .avatar, text: text, state: state).margin(trailing: 7, bottom: 7)
+    }.frame(width: 64, height: 64).zIndex(1)
+}

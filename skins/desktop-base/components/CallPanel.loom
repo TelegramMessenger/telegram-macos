@@ -1,4 +1,0 @@
-component CallPanel(kind = "plain") {
-    ZStack { content }.background(callPanelFills[kind]).cornerRadius(callPanelRadii[kind] ?? 0, curve: kind == "hint" ? "continuous" : nil)
-        .clip(kind == "keyCard").backdrop(callPanelBackdrops[kind])
-}

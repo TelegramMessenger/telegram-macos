@@ -1,3 +1,0 @@
-component SelectableBubbleText(spans) {
-    Text(spans: spans).selectable(true)
-}

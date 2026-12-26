@@ -13,6 +13,7 @@ import "./peermedia.window.loom"
 import account
 import app
 import ui
+import sizes from "telegram:sizes"
 
 state width = 600
 state height = 400
@@ -41,13 +42,9 @@ func menuItem(item, action, title, icon, destructive) = [
     "destructive": destructive
 ]
 
-func qualitySize(value, unit) = value >= 1024 && unit < 4
-    ? qualitySize(value / 1024, unit + 1)
-    : fixed(value, value == floor(value) ? 0 : 1) + " " + ["B", "KB", "MB", "GB", "TB"][unit]
-
 func qualityItem(item, height, label, bytes) = [
     "id": ["action": "save", "message": item.id, "quality": height],
-    "title": "\(label) (\(qualitySize(bytes, 0)))"
+    "title": "\(label) (\(sizes.text(bytes)))"
 ]
 
 func standardQuality(size) = reduce([480, 720, 1080, 1440, 2160], 360, (best, q) => abs(q - size) < abs(best - size) ? q : best)
@@ -338,11 +335,11 @@ ZStack {
     ScrollView(offset: $scrollY) {
         if photoPhase() == "empty" || photoPhase() == "noResults" {
             if searching() {
-                MediaEmpty(available: width, search: true)
+                SearchEmpty(query: data.query).id("searchEmpty")
             } else if data.section == nil {
-                Surface(role: .page) { MediaEmpty(available: width, search: false) }.fillWidth().fillHeight()
+                Surface(role: .page) { MediaEmpty(available: width) }.fillWidth().fillHeight()
             } else {
-                MediaEmpty(available: width, search: false, ink: data.section)
+                MediaEmpty(available: width, ink: data.section)
             }
         } else if photoPhase() == "loading" {
             SkeletonGrid()

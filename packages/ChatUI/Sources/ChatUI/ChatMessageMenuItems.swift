@@ -97,14 +97,12 @@ public enum ChatMenuItemSource {
 }
 
 private extension TelegramEngine {
-    func setChatFavorite(_ file: TelegramMediaFile, message: Message, gif: Bool, saved: Bool) {
-        if gif {
-            let reference = FileMediaReference.message(message: MessageReference(message), media: file)
-            _ = (saved ? addSavedGif(postbox: account.postbox, fileReference: reference) : removeSavedGif(postbox: account.postbox, mediaId: file.fileId)).start()
-        } else if saved {
-            _ = addSavedSticker(postbox: account.postbox, network: account.network, file: file).start()
-        } else {
-            _ = removeSavedSticker(postbox: account.postbox, mediaId: file.fileId).start()
+    func setChatFavorite(_ file: TelegramMediaFile, message: Message, gif: Bool, saved: Bool, limit: Int) {
+        switch (gif, saved) {
+        case (true, true): _ = addSavedGif(postbox: account.postbox, fileReference: .message(message: MessageReference(message), media: file), limit: limit).start()
+        case (true, false): _ = removeSavedGif(postbox: account.postbox, mediaId: file.fileId).start()
+        case (false, true): _ = saveFavoriteSticker(file, engine: self, limit: limit).start()
+        case (false, false): _ = removeSavedSticker(postbox: account.postbox, mediaId: file.fileId).start()
         }
     }
 
@@ -1170,14 +1168,12 @@ private func buildChatMenuMediaFacts(_ facts: inout [String: Value], actions: in
     guard let resourceData = data.resourceData else { return }
     if let file = data.file {
         func toggleFavorite(gif: Bool, removing: Bool) {
-            defer { context.engine.setChatFavorite(file, message: data.message, gif: gif, saved: !removing) }
-            let limits = context.premiumLimits
+            let limits = context.premiumLimits, limit: PremiumLimit = gif ? .savedGifs : .favoriteStickers
+            defer { context.engine.setChatFavorite(file, message: data.message, gif: gif, saved: !removing, limit: context.limit(limit)) }
+            let count = gif ? data.savedGifsCount : data.savedStickersCount
             guard case let .record(feedback)? = messageMenuPresentation([
                 "kind": .string("mediaFavoriteFeedback"), "media": .string(gif ? "gif" : "sticker"), "removed": .bool(removing),
-                "premium": .bool(context.isPremium), "premiumBlocked": .bool(context.premiumIsBlocked),
-                "count": .int(gif ? data.savedGifsCount : data.savedStickersCount),
-                "defaultLimit": .int(gif ? limits.saved_gifs_limit_default : limits.stickers_faved_limit_default),
-                "premiumLimit": .int(gif ? limits.saved_gifs_limit_premium : limits.stickers_faved_limit_premium)
+                "offersMore": .bool(limits.offersMore(limit, count: count, isPremium: context.isPremium)), "premiumLimit": .int(limits.value(limit, premium: true))
             ]), let text = feedback["text"]?.asString else { return }
             if let title = feedback["title"]?.asString {
                 LoomAppUI.toast(text, title: title, for: context.window, callback: { _ in
@@ -1343,7 +1339,7 @@ private func buildChatMenuForwardFacts(
         peers[peer.id] = peer
         return .record([
             "id": .int(Int(peer.id.toInt64())),
-            "accepts": .bool(peer.id != context.peerId && peer.canSendMessage(media: message.media.first) && !peer.isDeleted),
+            "accepts": .bool(peer.id != context.peerId && peer.accepts(message) && !peer.isDeleted),
             "secret": .bool(peer.id.namespace == Namespaces.Peer.SecretChat),
         ])
     }

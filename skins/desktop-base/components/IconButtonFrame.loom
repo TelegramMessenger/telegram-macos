@@ -1,3 +1,0 @@
-component IconButtonFrame(image, enabled = true, selected = false) {
-    Button { slot content() { Image(image) } }
-}

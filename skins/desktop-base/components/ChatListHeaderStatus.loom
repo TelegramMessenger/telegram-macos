@@ -1,6 +1,0 @@
-component ChatListHeaderStatus(width, height) {
-    ZStack(alignment: .topLeading) {
-        ZStack { content }.frame(width: width, height: height)
-            .margin(leading: round((20 - width) / 2), top: round((20 - height) / 2))
-    }.frame(width: 20, height: 20).pressScale(1.03).pressOpacity(1)
-}

@@ -135,8 +135,9 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
     }
 
     private static func visibleLinks(in text: String, message: Message) -> [MessageTextEntity] {
-        guard let entities = message.textEntitiesAttribute?.entities, !entities.isEmpty else { return [] }
-        let original = message.text as NSString
+        let (shown, entities) = message.shownText
+        guard !entities.isEmpty else { return [] }
+        let original = shown as NSString
         let visible = text as NSString
         guard original.length == visible.length else { return [] }
         let spoilerRanges = entities.filter { $0.type == .Spoiler }.map(\.range)

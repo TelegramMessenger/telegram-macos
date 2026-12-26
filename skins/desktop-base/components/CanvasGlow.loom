@@ -1,4 +1,0 @@
-component CanvasGlow(path, look, stroke, width, height) {
-    Path(path).contentMode("original").border(look.core, width: stroke * 2 + look.rim / 2).lineCap("round").lineJoin("round").frame(width: width, height: height).offset(x: -look.away)
-        .shadow(color: look.glow, radius: look.radius, x: look.away, y: 0, opacity: 0.87)
-}

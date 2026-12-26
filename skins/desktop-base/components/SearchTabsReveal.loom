@@ -1,4 +1,0 @@
-component SearchTabsReveal(entering = false, leaving = false, opacity = [], scale = [], y = []) {
-    VStack(spacing: 0) { content }.fillWidth().opacity(leaving ? 0 : 1)
-        .keyframes(opacity: opacity, scale: scale, y: y, duration: 0.4)
-}

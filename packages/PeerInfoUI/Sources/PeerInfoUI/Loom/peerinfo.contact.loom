@@ -29,6 +29,7 @@ state last = ""
 state note = ""
 state entities = []
 state saving = false
+state unsaved = false from ui.unsaved(hasDraft())
 state invalid = false
 state focused = ""
 state modalSize = [400, 780]
@@ -68,6 +69,7 @@ on perform(action) {
     if action == "reset" { app.contactPhotoReset() }
 }
 
+func hasDraft() = !saving && draft != nil && [trim(first), trim(last), note, entities] != [trim(draft.firstName ?? ""), trim(draft.lastName ?? ""), draft.note ?? "", draft.entities ?? []]
 func resettable() = personalPhoto && profilePhoto
 func contactActions(name) = (paid ? [] : (
     (birthday ? [] : [["id": "birthday", "title": l10n("ContactEditor.Birthday")]])

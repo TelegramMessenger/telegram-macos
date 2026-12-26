@@ -1,5 +1,0 @@
-component TonConnectAppInitial(data) {
-    ZStack {
-        TintedLabel(text: upper(substring(trim(data.applicationName ?? ""), 0, 1)), font: 40, ink: "#ffffff", weight: "bold").textAlign(.center).accessibility(role: "none").id("appInitial")
-    }.frame(width: 88, height: 88).background("#2aabee").cornerRadius(44).clip().id("appIcon")
-}

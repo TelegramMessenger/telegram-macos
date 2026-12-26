@@ -1,4 +1,5 @@
 import "./chat.menu.shared.loom"
+import timer from "telegram:timer"
 
 state items = []
 
@@ -29,15 +30,15 @@ func editItem() = entry(l10n("Chat.Context.Edit1"), "menu_edit", "edit")
 
 func timerIcon(value) = value == 86400 ? "menu_autodelete_1d"
     : value == 604800 ? "menu_autodelete_1w"
-    : value == 2678400 ? "menu_autodelete_1m"
+    : value == 2592000 || value == 2678400 ? "menu_autodelete_1m"
     : value == 0 ? "menu_autodelete_never"
     : "menu_autodelete_customize"
 
-func timerRow(timer, value) = ["title": value.value == 0 ? l10n("AutoremoveMessages.Never") : value.label, "icon": timerIcon(value.value),
-    "id": ["timer", value.value], "checked": timer.selected == value.value]
+func timerRow(selected, value) = ["title": value == 0 ? l10n("AutoremoveMessages.Never") : timer.periodTitle(value), "icon": timerIcon(value),
+    "id": ["timer", value], "checked": selected == value]
 
-func autoDeleteItem(timer) = ["title": l10n("Chat.Context.AutoDelete"), "icon": timer.selected == 0 ? "menu_secret_chat" : timerIcon(timer.selected),
-    "id": "autoDelete", "items": map(timer.values, value => timerRow(timer, value))]
+func autoDeleteItem(selected) = ["title": l10n("Chat.Context.AutoDelete"), "icon": selected == 0 ? "menu_secret_chat" : timerIcon(selected),
+    "id": "autoDelete", "items": map(timer.offered(timer.autoDeleteChoices(), selected), value => timerRow(selected, value))]
 
 func leaveItem(kind) = kind == "group" ? danger(l10n("ChatList.Context.DeleteAndExit"), "menu_delete", "leave")
     : kind == "channel" ? danger(l10n("ChatList.Context.LeaveChannel"), "menu_leave", "leave")
@@ -55,7 +56,7 @@ func peerHead(m, p) = present([
 ]) + personalItems(p) + (p.exportTitle != nil ? [entry(p.exportTitle, "menu_file", "export")] : [])
 
 func peerTail(p) = present([
-    p.timer != nil ? autoDeleteItem(p.timer) : nil,
+    p.timer != nil ? autoDeleteItem(p.timer.selected) : nil,
     p.clearHistory ? entry(l10n("Chat.Context.ClearHistory"), "menu_clear_history", "clearHistory") : nil,
     leaveItem(p.kind)
 ])

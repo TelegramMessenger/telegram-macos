@@ -150,14 +150,12 @@ test "ringtones use exclusive caps and a saved tone can always be removed" {
 }
 
 test "favorite feedback respects availability and the limit while removal always confirms" {
-    handle("format", args: [["kind": "mediaFavoriteFeedback", "media": "gif", "count": 200, "defaultLimit": 200, "premiumLimit": 400]])
+    handle("format", args: [["kind": "mediaFavoriteFeedback", "media": "gif", "offersMore": true, "premiumLimit": 400]])
     expect(state("output").title == "The Limit of Saved GIFs Reached")
     expect(contains(state("output").text, "400 GIFs"))
-    handle("format", args: [["kind": "mediaFavoriteFeedback", "media": "sticker", "count": 200, "defaultLimit": 200, "premiumBlocked": true]])
+    handle("format", args: [["kind": "mediaFavoriteFeedback", "media": "sticker", "offersMore": false, "premiumLimit": 10]])
     expect(state("output").title == nil && state("output").text == "Sticker Added to Favorites")
-    handle("format", args: [["kind": "mediaFavoriteFeedback", "media": "sticker", "count": 200, "defaultLimit": 200, "premium": true]])
-    expect(state("output").title == nil && state("output").text == "Sticker Added to Favorites")
-    handle("format", args: [["kind": "mediaFavoriteFeedback", "media": "sticker", "count": 200, "defaultLimit": 200, "removed": true]])
+    handle("format", args: [["kind": "mediaFavoriteFeedback", "media": "sticker", "offersMore": true, "removed": true]])
     expect(state("output").title == nil && state("output").text == "Sticker Removed from Favorites")
 }
 

@@ -44,6 +44,7 @@ public protocol ChatLoomHistorySurface: AnyObject {
     var surfaceView: LoomView { get }
     var surfaceDocumentCoordinates: ChatHistoryDocumentCoordinates? { get }
     var surfaceDistance: CGFloat? { get }
+    var surfaceScrollLag: CGFloat { get }
     func surfacePresent(_ items: [HostedRowItem], animated: Bool, hold: (item: HostedRowItem, rowTop: CGFloat)?, inserted: Set<AnyHashable>, morphing: Set<AnyHashable>)
     func surfaceShow(distance: CGFloat)
     func surfaceAnimate(distance: CGFloat, from start: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void)
@@ -73,6 +74,7 @@ public protocol ChatLoomHistorySurface: AnyObject {
 public extension ChatLoomHistorySurface {
     var surfaceAppliesScrollUpdates: Bool { false }
     var surfaceSyncsWidthLayout: Bool { false }
+    var surfaceScrollLag: CGFloat { 0 }
     func surfaceDidEndLiveResize() {}
     func surfaceFreezeScroll() {}
     var surfaceLayoutGeneration: Int? { nil }

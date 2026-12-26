@@ -1,4 +1,0 @@
-component WalletCardAddressGlow(width, covered) {
-    ZStack(alignment: .topLeading) { content }
-        .shadow(color: "#FFFFFF", radius: 1.4 * width / 370, x: 0, y: 0, opacity: covered ? 0.7 : 0, path: false).colorAnimation(duration: 0.45, curve: "easeInOut")
-}

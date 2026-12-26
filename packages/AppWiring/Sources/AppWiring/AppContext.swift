@@ -6,12 +6,12 @@ import DataUsageUI
 import FeatureNavigation
 import FeatureScreensUI
 import Foundation
-import GalleryUI
 import InAppSettings
 import FoundationUtils
 import HiddenChats
 import InlineStickers
 import InputDataUI
+import LoomStore
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -22,7 +22,6 @@ import TelegramMedia
 import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
-import WebAppUI
 
 private var freeSpaceNoticeTime: TimeInterval?
 
@@ -39,9 +38,11 @@ private final class ServerNotice {
 open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: AccountContextCore<Shared>, CaptureExclusionContextProviding, ChatThemesContextProviding, DiceCacheContextProviding, FetchManagerContextProviding, InlineStickersContextProviding, ReactionsContextProviding {
     public let captureExclusionManager = CaptureExclusionManager()
     public let diceCache: DiceCache
+    public let dockControl: DockControl
     public let fetchManager: FetchManager
     public let inlinePacksContext: InlineStickersContext
     public let reactions: Reactions
+    public private(set) lazy var loomStore = LoomStorePostbox.makeStore(postbox: account.postbox)
     public private(set) lazy var inAppPurchaseManager: any InAppPurchaseManagerProtocol = InAppPurchaseManager(engine: engine)
 
     private let chatThemesValue = Promise<[(ChatTheme, TelegramPresentationTheme)]>([])
@@ -59,6 +60,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
                          walletAvailability: ValuePromise<Bool>? = nil, configurationChanged: @escaping (AppConfiguration) -> Void = { _ in }) {
         let postbox = engine.account.postbox
         diceCache = DiceCache(postbox: postbox, engine: engine)
+        dockControl = DockControl(engine, accountManager: sharedContext.accountManager)
         inlinePacksContext = InlineStickersContext(postbox: postbox, engine: engine)
         fetchManager = FetchManagerImpl(postbox: postbox, storeManager: DownloadedMediaStoreManagerImpl(postbox: postbox, accountManager: sharedContext.accountManager))
         reactions = Reactions(engine)
@@ -95,24 +97,15 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         reactions.starsDisabled = { [weak self] in if let self { LoomAppUI.toast(L.chatReaction.starsDisabled, for: hostWindow) } }
     }
 
-    public func follow(in window: PlatformWindow) {
+    public func follow(in window: PlatformWindow, restricted: Bool = false) {
         guard let context = self as? any AppAccountContext else { return }
-        let id = account.id, shared = sharedContext
-        subscriptions.add(followServer(showTerms: { [weak context] in if let context { LoomScreens.present("auth.terms", context: context) } }, showNotice: { [weak window] text, logOut in
-            guard let window else { return }
+        subscriptions.add(followServer(showTerms: { [weak context] in if !restricted, let context { LoomScreens.present("auth.terms", context: context) } }, showNotice: { [weak window] text, logOut in
+            guard !restricted, let window else { return }
             let notice = ServerNotice()
             LoomAppUI.notice(text, logOut: logOut, for: window, closed: notice.end)
-        }, ended: {
-            FastSettings.clear_uuid(id.int64)
-            BrowserStateContext.cleanup(id)
-            closePipVideo(accountId: id)
-            if let call = shared.getCrossAccountGroupCall(), call.call.account.id == id { _ = shared.endGroupCall(terminate: false).start() }
-            Queue.mainQueue().async {
-                if let call = shared.getCrossAccountCallSession(), call.account.id == id { _ = call.hangUpCurrentCall() }
-            }
         }))
+        guard !restricted else { return }
         subscriptions.add(askForLanguage(context))
-        subscriptions.add(DeliveredNotifications.clearRead(of: account))
     }
 
     private func observeFreeSpace() {
@@ -141,6 +134,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         _ = engine.peers.requestGlobalRecommendedChannelsIfNeeded().startStandalone()
         _ = engine.peers.requestRecommendedAppsIfNeeded().startStandalone()
         subscriptions.add(engine.peers.managedUpdatedRecentApps().startStandalone())
+        subscriptions.add(requestApplicationIcons(engine: engine).start())
         subscriptions.add(updateCountries(engine: engine, accountManager: sharedContext.accountManager))
         subscriptions.add((contentSettingsConfiguration(network: account.network) |> deliverOnMainQueue).startStandalone(next: { [weak self] in self?.contentConfig = $0 }))
     }
@@ -161,5 +155,6 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         chatThemesValue.set(.single([]))
         captureExclusionManager.cleanup()
         diceCache.cleanup()
+        dockControl.clear()
     }
 }

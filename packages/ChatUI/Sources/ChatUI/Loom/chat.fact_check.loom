@@ -21,10 +21,12 @@ state originalEntities = []
 state text = ""
 state entities = []
 state submitted = false
+state unsaved = false from ui.unsaved(hasDraft())
 state button = ["title": "Modal.Done", "enabled": false, "destructive": false]
 
 func unchanged() = text == originalText && entities == originalEntities
 
+func hasDraft() = !submitted && !unchanged()
 func lengthLimit() = configuredLimit ?? 1024
 
 func withoutScheme(prefix) = indexOf(prefix, "://") >= 0 ? substring(prefix, indexOf(prefix, "://") + 3) : prefix

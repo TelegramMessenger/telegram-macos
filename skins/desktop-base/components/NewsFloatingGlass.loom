@@ -1,3 +1,0 @@
-component NewsFloatingGlass(radius = 999) {
-    ZStack(alignment: .topLeading) { content }.glass(radius: radius, shadow: true, border: true)
-}

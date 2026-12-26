@@ -1,3 +1,4 @@
+import ChatModeTypes
 import XCTest
 import TelegramCore
 @testable import StarsUI
@@ -17,13 +18,13 @@ final class ProfileGiftQuickLookTests: XCTestCase {
             prepaidUpgradeHash: "upgrade", upgradeSeparate: false, dropOriginalDetailsStars: 8,
             number: 234, isRefunded: true, canCraftAt: 9
         )
-        let expected: Star_TransactionPurpose = .starGift(
+        let expected: Star_TransactionPurpose = .starGift(.init(
             gift: .unique(unique), convertStars: 2, text: "For your profile", entities: [],
             nameHidden: true, savedToProfile: true, converted: false, fromProfile: true, upgraded: false,
             prepaidUpgradeHash: "upgrade", transferStars: 5, canExportDate: 3, reference: .slug(slug: unique.slug),
             sender: nil, saverId: nil, canTransferDate: 6, canResaleDate: 7, dropOriginalDetailsStars: 8,
             canUpgrade: true, number: 234, isRefunded: true, canCraftAt: 9, craftChancePermille: 123, upgradeStars: 4
-        )
+        ))
         XCTAssertEqual(profileGiftPurpose(gift, sender: nil, refunded: false).giftDetails?.isRefunded, false)
         XCTAssertEqual(profileGiftPurpose(gift, sender: gift.fromPeer, refunded: gift.isRefunded), expected)
     }

@@ -45,6 +45,7 @@ test "fixtures fixtures 1" {
 
 
 test "done toggles editing and updates the bar state" {
+    scenario("confirmed")
     set(peerId: "10", data: ["kind": "channel", "broadcast": true, "forum": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": true, "canChangeInfo": true, "creator": true, "accountId": "1", "signed": false, "showProfile": false, "admins": [["id": "1", "title": "Alice", "isOwner": true, "promotedById": nil, "promotedBy": nil], ["id": "2", "title": "Bob", "isOwner": false, "promotedById": "1", "promotedBy": "Alice"]]])
     handle("change", args: ["data"])
     expect(element("2").frame.y < element("add").frame.y)
@@ -58,10 +59,10 @@ test "done toggles editing and updates the bar state" {
     handle("open", args: ["2"])
     expectCall("channelAdmins.open", args: ["10", "2"], count: 1)
     handle("remove", args: ["2"])
-    expectCall("channelAdmins.remove", args: ["10", "removed", "2"], count: 1)
-    handle("removed", args: ["userBlocked"])
+    expectCall("channelAdmins.remove", args: ["10", "adminRemoved", "2"], count: 1)
+    handle("adminRemoved", args: ["userBlocked"])
     expectCall("ui.info", count: 1)
-    handle("removed", args: [""])
+    handle("adminRemoved", args: [""])
     expectCall("ui.info", count: 1)
 }
 
@@ -133,4 +134,18 @@ test "the document derives the group, events, anti-spam and signature sections f
     expect(canSign(["kind": "channel", "broadcast": false, "canChangeInfo": true]) == false)
     expect(canSign(["kind": "group", "broadcast": false, "canChangeInfo": true]) == false)
     expect(sortedAdmins([["id": "3", "invitedAt": 30], ["id": "1", "invitedAt": nil], ["id": "2", "invitedAt": 20]]) == [["id": "1", "invitedAt": nil], ["id": "2", "invitedAt": 20], ["id": "3", "invitedAt": 30]])
+}
+
+test "an admin in the list waits for the answer" {
+    set(peerId: "10", data: ["kind": "channel", "broadcast": true, "forum": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": true, "canChangeInfo": true, "creator": true, "accountId": "1", "signed": false, "showProfile": false, "admins": [["id": "2", "title": "Bob", "isOwner": false, "promotedById": "1", "promotedBy": "Alice"]]])
+    handle("remove", args: ["2"])
+    expectCall("ui.ask", count: 1)
+    expectCall("channelAdmins.remove", count: 0)
+}
+
+test "an admin in the list goes after a yes" {
+    scenario("confirmed")
+    set(peerId: "10", data: ["kind": "channel", "broadcast": true, "forum": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": true, "canChangeInfo": true, "creator": true, "accountId": "1", "signed": false, "showProfile": false, "admins": [["id": "2", "title": "Bob", "isOwner": false, "promotedById": "1", "promotedBy": "Alice"]]])
+    handle("remove", args: ["2"])
+    expectCall("channelAdmins.remove", args: ["10", "adminRemoved", "2"], count: 1)
 }

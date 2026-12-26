@@ -1,9 +1,0 @@
-component CanvasAction(image, enabled = true, size = 40, kind = "plain", variant = "overlay") {
-    if variant == "tool" {
-        CanvasImageButton(image: image, width: 40, height: 40, radius: 20, scale: 1.03, enabled: enabled)
-            .background(kind == "done" ? "accent" : "#ffffff", opacity: kind == "done" ? 1 : 0.15)
-    } else {
-        CanvasImageButton(image: image, width: size, height: size, scale: 1.03, enabled: enabled)
-            .glass(radius: 999, tint: kind == "done" ? "#3e88f7" : nil, appearance: "dark", interactive: true)
-    }
-}

@@ -22,14 +22,14 @@ test "music shows the performer, or the duration when there is none" {
     expect(element("mediaPreviewTitle").text == "Night Drive")
     expect(element("mediaPreviewSubtitle").text == "Lab Ensemble")
     set(media: ["kind": "music", "w": 340, "h": 40, "bg": "#3390ec", "fg": "#ffffff", "cut": false, "tc": "#000000", "gc": "#808080", "tr": 10, "thumb": "", "performer": "", "duration": 215, "size": 0, "trackTitle": "Night Drive", "name": "demo.m4a", "icon": "", "a": [["music": true]]])
-    expect(element("mediaPreviewSubtitle").text == "3:35")
+    expect(element("mediaPreviewSubtitle").text == "03:35")
 }
 
 test "voice draws its waveform and duration beside the play button" {
     set(media: ["kind": "voice", "w": 340, "h": 40, "bg": "#3390ec", "fg": "#ffffff", "cut": false, "tc": "#000000", "gc": "#808080", "tr": 10, "thumb": "", "peaks": [0, 0.5, 1], "waveColor": "#8197ac", "performer": "", "duration": 23, "size": 0, "icon": "", "a": [["voice": true]]])
     expect(element("mediaPreviewWave").frame.width == 200)
     expect(element("mediaPreviewWave").frame.height == 20)
-    expect(element("mediaPreviewSubtitle").text == "0:23")
+    expect(element("mediaPreviewSubtitle").text == "00:23")
 }
 
 test "a sticker fills its fitted frame" {
@@ -77,6 +77,13 @@ test "the Stars badge appears on visual previews with an amount" {
     expect(!element("mediaPreviewPaid").exists)
     set(media: ["kind": "round", "w": 100, "h": 100, "amount": 25])
     expect(!element("mediaPreviewPaid").exists)
+}
+
+test "a photo keeps a grey place until its picture is there" {
+    set(media: ["kind": "visual", "w": 100, "h": 100, "a": [["photo": true]], "b": ["cells": [["img": "missing", "x": 0, "y": 0, "w": 80, "h": 60, "iw": 80, "ih": 60, "ix": 0, "iy": 0, "tl": 5, "tr": 5, "bl": 5, "br": 5, "ps": ""]], "boxes": [], "plates": [], "timers": []]])
+    expect(element("mediaPreviewWaiting").exists)
+    set(media: ["kind": "visual", "w": 100, "h": 100, "a": [["video": true]], "b": ["cells": [["img": "missing", "x": 0, "y": 0, "w": 80, "h": 60, "iw": 80, "ih": 60, "ix": 0, "iy": 0, "tl": 5, "tr": 5, "bl": 5, "br": 5, "ps": ""]], "boxes": [], "plates": [], "timers": []]])
+    expect(!element("mediaPreviewWaiting").exists)
 }
 
 test "Editor reuses a visual media block on width changes when it is neither a map nor a spoiler" {

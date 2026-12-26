@@ -942,6 +942,22 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(chat.savedText(in: secret), "def")
     }
 
+    func testTheNewestMessageStaysAboveAFieldThatANarrowWindowMakesTaller() throws {
+        let chat = try openAnna(30), view = chat.chat.genericView
+        func inset(width: CGFloat) -> CGFloat {
+            chat.resize(width: width, height: 700)
+            chat.settle()
+            XCTAssertEqual(chat.distanceToNewest, 0, accuracy: 0.5)
+            return chat.chat.chatInteraction.bottomInset.with { $0 }
+        }
+        chat.type("We meet at the old boat house by the lake on Friday evening, bring the map with you", in: anna)
+        let line = inset(width: 900), lines = inset(width: 420)
+        XCTAssertGreaterThan(lines, line)
+        view.inputView.inputDidUpdateLayout(animated: false)
+        XCTAssertEqual(chat.chat.chatInteraction.bottomInset.with { $0 }, lines)
+        XCTAssertEqual(inset(width: 900), line)
+    }
+
     func testAStickerSendsTheTextAndTheForwardOnlyWhenItGoesNow() throws {
         let forwarded = MessageId(peerId: anna.id, namespace: cloud, id: 5)
         let sticker = localTestFile(9, mime: "image/webp", attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil)])

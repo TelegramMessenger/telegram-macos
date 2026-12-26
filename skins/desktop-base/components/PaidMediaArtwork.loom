@@ -1,9 +1,0 @@
-component PaidMediaArtwork(count) {
-    ZStack {
-        Picture(name: "media:starsPurchase").frame(width: 80, height: 80).cornerRadius(10)
-        Rect().frame(width: 80, height: 80).particles(style: "spoiler", stationary: true, revealed: false).id("paidArtworkParticles")
-        if count > 1 {
-            Text(str(count)).font(size: 30, weight: .bold, design: .rounded).color(.white)
-        }
-    }.frame(width: 80, height: 80).cornerRadius(10).clip()
-}

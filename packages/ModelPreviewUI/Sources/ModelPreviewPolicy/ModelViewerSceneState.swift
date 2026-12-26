@@ -6,7 +6,7 @@ public enum ModelViewerLightingOption: String, Equatable, Sendable {
     case dramatic
 }
 
-public enum ModelViewerBackgroundOption: Equatable, Sendable {
+public enum ModelViewerBackgroundOption: String, Equatable, Sendable {
     case light
     case dark
     case theme
@@ -30,23 +30,11 @@ public struct ModelViewerSceneState: Equatable, Sendable {
     public static func parse(_ imageName: String) -> ModelViewerSceneState? {
         let parts = imageName.split(separator: ":").map(String.init)
         guard parts.count >= 6 else { return nil }
-        let lighting: ModelViewerLightingOption
-        switch parts[3] {
-        case "soft": lighting = .soft
-        case "dramatic": lighting = .dramatic
-        default: lighting = .studio
-        }
-        let background: ModelViewerBackgroundOption
-        switch parts[4] {
-        case "light": background = .light
-        case "dark": background = .dark
-        default: background = .theme
-        }
         return ModelViewerSceneState(
             wireframe: parts[1] == "1",
             autoRotating: parts[2] == "1",
-            lighting: lighting,
-            background: background,
+            lighting: ModelViewerLightingOption(rawValue: parts[3]) ?? .studio,
+            background: ModelViewerBackgroundOption(rawValue: parts[4]) ?? .theme,
             resetToken: parts[5]
         )
     }

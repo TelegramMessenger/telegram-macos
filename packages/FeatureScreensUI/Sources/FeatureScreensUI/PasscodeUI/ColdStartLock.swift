@@ -12,8 +12,22 @@ protocol PasscodeLockSession: LoomScreenLibrary {
     var lockModel: ColdStartLockModel { get }
     var screen: LoomScreenController? { get set }
     var closeImpl: () -> Void { get set }
+    var dismissQuestion: (() -> Void)? { get set }
     func start()
     func disappear()
+}
+
+extension PasscodeLockSession {
+    func ask(_ text: String, erase: String? = nil, confirmed: @escaping () -> Void = {}) {
+        guard let window = screen?.window else { return }
+        var data = ModalAlertData(title: appName, info: text)
+        if let erase { (data.ok, data.mode, data.isDestructive, data.needsPress, data.usesExactWidePrimaryActionWidth) = (erase, .confirm(text: L.alert.cancel, isThird: false), true, true, true) }
+        dismissQuestion?()
+        dismissQuestion = showDismissableModalAlert(for: window, data: data, completion: { [weak self] _ in
+            self?.dismissQuestion = nil
+            confirmed()
+        }, style: .alert.overlaid)
+    }
 }
 
 extension ColdStartLock: PasscodeLockSession {}
@@ -21,7 +35,7 @@ extension ColdStartLock: PasscodeLockSession {}
 public final class ColdStartLock {
     let lockModel = ColdStartLockModel(coldStart: true)
     weak var screen: LoomScreenController?
-    var closeImpl: () -> Void = {}
+    var closeImpl: () -> Void = {}, dismissQuestion: (() -> Void)?
     private let verification = PasscodeVerification()
     private let deviceKeyRecovery = DeviceKeyRecovery(log: { Logger.shared.log("DeviceKeyRecovery", $0) })
     private var verificationInProgress: Bool { verification.isInProgress }
@@ -30,7 +44,7 @@ public final class ColdStartLock {
     private let initialStatus: AppEncryptionStatus
     private var passcode: AppPasscodeState
     private var unlocked = false, started = false
-    private var loggedState: ColdStartLockState?, pendingErase: (() -> Void)?, resetConfirmationDismiss: (() -> Void)?
+    private var loggedState: ColdStartLockState?, pendingErase: (() -> Void)?
     public init(status: AppEncryptionStatus, passcode: AppPasscodeState, checkNextValue: @escaping (String) -> AppEncryptionStatus, retry: @escaping () -> AppEncryptionStatus, passcodeState: @escaping () -> AppPasscodeState, quit: @escaping () -> Void = { Platform.current.application.terminate() }, logoutImpl:@escaping()->Signal<Bool, NoError>) {
         self.initialStatus = status
         self.passcode = passcode
@@ -76,7 +90,7 @@ public final class ColdStartLock {
         switch state {
         case .unlocked:
             pendingErase = nil
-            dismissResetConfirmation()
+            dismissQuestion?()
             lockModel.hideRecovery()
             unlocked = true
         case .passcode:
@@ -138,7 +152,7 @@ public final class ColdStartLock {
     }
     private func focus() { lockModel.focusInput() }
     private func presentReset() {
-        guard !unlocked, let window = self.screen?.window else { return }
+        guard !unlocked else { return }
         let information: String
         if coldStartEraseNeedsNoPasscodeConfirmation(passcode) {
             information = L.coldStart.recoveryResetConfirmation + (passcode == .notSet ? "\n\n" + L.coldStart.recoveryResetNoPasscode : "")
@@ -146,20 +160,11 @@ public final class ColdStartLock {
             information = L.coldStart.passlockControllerEraseConfirmation
         }
         Logger.shared.log("ColdStartLock", "erase requested, passcode \(passcode.rawValue)")
-        var data = ModalAlertData(title: appName, info: information, ok: L.coldStart.passlockControllerLogOutAndErase, mode: .confirm(text: L.alert.cancel, isThird: false))
-        (data.isDestructive, data.usesExactWidePrimaryActionWidth) = (true, true)
-        dismissResetConfirmation()
-        resetConfirmationDismiss = showDismissableModalAlert(for: window, data: data, completion: { [weak self] _ in
+        ask(information, erase: L.coldStart.passlockControllerLogOutAndErase) { [weak self] in
             guard let self, !self.unlocked else { return }
-            self.resetConfirmationDismiss = nil
             Logger.shared.log("ColdStartLock", "erase confirmed, passcode \(self.passcode.rawValue); checking the data once more")
             self.recheckBeforeErase { [weak self] in self?.erase() }
-        }, cancel: { [weak self] in self?.resetConfirmationDismiss = nil })
-    }
-    private func dismissResetConfirmation() {
-        let dismiss = resetConfirmationDismiss
-        resetConfirmationDismiss = nil
-        dismiss?()
+        }
     }
     private func erase() {
         guard !unlocked, self.screen?.window != nil else { return }
@@ -167,9 +172,9 @@ public final class ColdStartLock {
         deviceKeyRecovery.cancel()
         lockModel.setVerifying(true)
         _ = (self.logoutImpl() |> deliverOnMainQueue).start(next: { [weak self] loggedOut in
-            if loggedOut { delay(0.2, closure: { [weak self] in self?.closeImpl() }) } else if let self, let window = self.screen?.window {
+            if loggedOut { delay(0.2, closure: { [weak self] in self?.closeImpl() }) } else if let self {
                 self.lockModel.setVerifying(false)
-                LoomAppUI.info(L.coldStart.passlockControllerEraseFailed, for: window)
+                self.ask(L.coldStart.passlockControllerEraseFailed)
             }
         })
     }

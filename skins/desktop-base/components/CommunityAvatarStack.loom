@@ -1,4 +1,0 @@
-component CommunityAvatarStack(size) {
-    Image("theme:Icon_Community_AvatarStack").contentMode("stretch").frame(width: size, height: size)
-        .scale(240 / 158).accessibility(role: "none")
-}

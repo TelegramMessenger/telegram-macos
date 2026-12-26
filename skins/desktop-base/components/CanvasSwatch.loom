@@ -1,8 +1,0 @@
-component CanvasSwatch(color, selected) {
-    Rect()
-        .frame(width: 26, height: 26)
-        .color(color == "none" ? "#00000000" : color)
-        .cornerRadius(13)
-        .borderWidth(2)
-        .borderColor(selected ? "#ffffff" : (color == "none" ? "#ffffff99" : "#ffffff00"))
-}

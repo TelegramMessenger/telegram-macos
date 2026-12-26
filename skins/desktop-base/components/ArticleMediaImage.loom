@@ -1,6 +1,0 @@
-component ArticleMediaImage(image, width, height, radius = 0) {
-    Image(image)
-        .frame(width: width, height: height)
-        .contentMode("fill")
-        .cornerRadius(radius)
-}

@@ -1,4 +1,0 @@
-component SwipeFocusRing(f, h, timing) {
-    Rect().background(f.c).frame(height: h).fillWidth().opacity(0)
-        .keyframes(opacity: timing.opacity, times: timing.times, duration: timing.duration, curve: "linear", restart: f.n, since: f.s)
-}

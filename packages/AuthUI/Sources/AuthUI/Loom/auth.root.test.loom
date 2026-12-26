@@ -57,16 +57,19 @@ test "both reset confirmations start the account reset" {
     expectCall("auth.performAccountReset", args: [], count: 2)
 }
 
-test "passkeyErrorText maps every verification error name identically to legacy fallback" {
-    expect(passkeyErrorText("limitExceeded") != passkeyErrorText("unknown"))
-    expect(passkeyErrorText("invalidCode") != passkeyErrorText("unknown"))
-    expect(passkeyErrorText("codeExpired") != passkeyErrorText("unknown"))
-    expect(passkeyErrorText("invalidEmailToken") == passkeyErrorText("unknown"))
-    expect(passkeyErrorText("generic") == passkeyErrorText("unknown"))
-    expect(passkeyErrorText("invalidEmailAddress") == passkeyErrorText("unknown"))
-    expect(passkeyErrorText("") == passkeyErrorText("unknown"))
-    expect(passkeyErrorText(nil) == passkeyErrorText("unknown"))
-    expect(passkeyErrorText("خطأ") == passkeyErrorText("unknown"))
+test "a refused passkey or account reset says what the server said" {
+    set(data: ["ready": true, "stage": "phoneEntry", "prompt": ["id": 1, "kind": "refused", "value": "limitExceeded"]])
+    handle("change", args: ["data"])
+    expectCall("ui.info", args: ["Attempts exceeded, please try again later."], count: 1)
+    set(data: ["ready": true, "stage": "phoneEntry", "prompt": ["id": 2, "kind": "refused", "value": "codeExpired"]])
+    handle("change", args: ["data"])
+    expectCall("ui.info", args: ["Code expired, please start over."], count: 1)
+    set(data: ["ready": true, "stage": "phoneEntry", "prompt": ["id": 3, "kind": "refused", "value": "invalidCode"]])
+    handle("change", args: ["data"])
+    expectCall("ui.info", args: ["Invalid code. Please try again."], count: 1)
+    set(data: ["ready": true, "stage": "phoneEntry", "prompt": ["id": 4, "kind": "refused", "value": "generic"]])
+    handle("change", args: ["data"])
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
 
 test "a language that fails to download gives the button back with the error" {

@@ -1,5 +1,6 @@
 import XCTest
 import Foundation
+import LoomUI
 import PlatformServices
 @testable import RichTextEditorViews
 import RichTextEditorCore
@@ -58,6 +59,63 @@ final class ListRenderingTests: AppKitTestCase {
             XCTAssertEqual(marker.minX, box.textOrigin.x + StyleSheet.listIndentStep * level, accuracy: 0.01)
             XCTAssertEqual(marker.minY + font.ascender, box.textOrigin.y + (box.layout.firstLineBaselineFromTop ?? 0), accuracy: 0.01)
         }
+    }
+
+    func test_textStartsBehindLongNumbers() throws {
+        let numbers = (1 ... 120).map { ParagraphBlock(id: BlockID("\($0)"), list: ListMembership(marker: .ordered), runs: [TextRun(text: "Item")]) }
+        let nested = (1 ... 8).map { ParagraphBlock(id: BlockID("n\($0)"), list: ListMembership(marker: .ordered, level: 2), runs: [TextRun(text: "Item")]) }
+        let v = canvas(numbers + nested)
+        v.frame.size.height = 4000; v.layoutSubtreeIfNeeded()
+        func textStart(_ index: Int) -> CGFloat {
+            let box = v.boxes[index] as! BlockBox
+            return box.textOrigin.x + box.layout.caretRect(atOffset: 0).minX
+        }
+        func assertNumbersFit() throws {
+            XCTAssertEqual(v.decoratedBoxes.count, v.boxes.count)
+            for index in v.boxes.indices {
+                let marker = try XCTUnwrap(v.decorationFrame("marker", of: v.boxes[index]))
+                XCTAssertLessThanOrEqual(marker.maxX, textStart(index), "\(index + 1)")
+            }
+        }
+        try assertNumbersFit()
+        let short = textStart(0), middle = textStart(9), long = textStart(99)
+        XCTAssertEqual(short, v.boxes[0].frame.minX + StyleSheet.listMarkerSpacing + StyleSheet.orderedListTextInset, accuracy: 0.5)
+        XCTAssertEqual(long - middle, middle - short, accuracy: 0.5)
+        for index in 0 ..< 120 { XCTAssertEqual(textStart(index), index < 9 ? short : index < 99 ? middle : long, accuracy: 0.01) }
+
+        v.boxes.removeFirst()
+        v.recomputeSpans(); v.needsLayout = true; v.layoutSubtreeIfNeeded()
+        try assertNumbersFit()
+        XCTAssertEqual(textStart(8), short, accuracy: 0.01)
+        XCTAssertEqual(textStart(9), middle, accuracy: 0.01)
+        XCTAssertTrue(v.currentBlocks().allSatisfy { block in
+            guard case let .paragraph(paragraph) = block else { return false }
+            return paragraph.paragraph == .default
+        })
+
+        v.anchor = v.boxes[9].textStart; v.head = v.anchor
+        v.setList(nil)
+        v.layoutSubtreeIfNeeded()
+        XCTAssertEqual(textStart(9), v.boxes[9].frame.minX, accuracy: 0.01)
+    }
+
+    func test_caretOfAnEmptyItemStandsWhereItsTextStarts() {
+        let v = canvas((1 ... 10).map {
+            ParagraphBlock(id: BlockID("\($0)"), list: ListMembership(marker: .ordered), runs: $0 == 10 ? [] : [TextRun(text: "Item")])
+        })
+        let empty = v.boxes[9] as! BlockBox, filled = v.boxes[8] as! BlockBox
+        let digit = LoomCoreTextBackend.Label("0", font: v.mapper.styleSheet.font(for: .body, attributes: .plain)).size.width
+        XCTAssertEqual(empty.emptyLineCaretOffset(width: 300) - filled.emptyLineCaretOffset(width: 300), digit, accuracy: 0.01)
+    }
+
+    func test_wrappedLinesStartBelowTheFirstOne() throws {
+        let v = canvas((1 ... 10).map {
+            ParagraphBlock(id: BlockID("\($0)"), list: ListMembership(marker: .ordered), runs: [TextRun(text: String(repeating: "Item ", count: $0 * 3))])
+        })
+        let layout = (v.boxes[9] as! BlockBox).layout
+        let lines = Dictionary(grouping: (0 ..< layout.length).map(layout.caretRect(atOffset:)), by: \.minY)
+        XCTAssertGreaterThan(lines.count, 1)
+        for line in lines.values { XCTAssertEqual(line.map(\.minX).min() ?? 0, layout.caretRect(atOffset: 0).minX, accuracy: 0.01) }
     }
 
     func test_setList_appliesBulletToTouchedBlocks() {

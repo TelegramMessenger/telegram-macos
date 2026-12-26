@@ -50,8 +50,8 @@ extension ChatControllerView {
                 current = view
                 isNew = false
             } else {
-                current = InputSwapSuggestionsPanel(inputView: self.inputView.textView, anchorView: self.inputView.textFieldContainer, relativeView: view, context: chatInteraction.interactionContext, highlightRect: { [weak self] range, whole in
-                    return self?.inputView.textView.highlight(for: range, whole: whole) ?? .zero
+                current = InputSwapSuggestionsPanel(inputView: self.inputView.textView, anchorView: self.inputView.textFieldContainer, relativeView: view, context: chatInteraction.interactionContext, highlightRect: { [weak self] range in
+                    return self?.inputView.textView.highlight(for: range) ?? .zero
                 })
                 self.textInputSuggestionsView = current
                 isNew = true

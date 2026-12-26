@@ -1,6 +1,4 @@
 import AppWiring
-import Postbox
-import TelegramUtils
 import TelegramMedia
 import SwiftSignalKit
 import LoomAppKit; import PlatformLoom; import Colors; import FoundationUtils; import ImageDecodeXPC
@@ -16,12 +14,9 @@ import SceneEffects
 import TelegramCoreBackend
 import InputDataUI
 import TelegramCore
-import LocalAnimations
 import InlineStickerLayer
 import InputTextView
-import InputView
 import AIAssistantUI
-import ChatListUI
 import PasscodeCore
 import WalletUI
 
@@ -75,26 +70,15 @@ private func markNeedsLayout(_ view: NSView?) {
     view.subviews.forEach(markNeedsLayout)
 }
 
-func installLoomHostFonts() {
-    func install(_ fonts: LoomFontFamily) {
-        LoomTextMetrics.setHostFonts { size, weight in fonts.font(size, weight: weight) }
-    }
-    install(presentation.fonts)
-    _ = presentationThemeSignal.start(next: { install($0.fonts) })
-}
-
 func installLoomEngines() {
     LoomMediaControl.bundledAnimations["walletNoResults"] = { walletResourceURL("ChatListNoResults", withExtension: "tgs") }
-    installLoomHostFonts()
+    AppTheme.installHostFonts()
     LoomMediaControl.menuIcons.registerNames(Platform.current.application.registerNativeImage)
     LoomImageNames.named = TelegramVectorIcons.bundledNamed
     LoomSkinHost.bundledIcons = bundledIconsContext
     PremiumStatusControl.prefetch()
     AppHooks.installAvatars()
-    LoomScreenController.defaultLayers = .init(claims: { $0.style.image.hasPrefix(LoomEmojiStatusLayer.prefix) }, make: { element, screen in
-        guard let context = screen.account as? AccountContext else { return nil }
-        return LoomEmojiStatusLayer.make(element, avatars: screen.images as? LoomPeerLookup, context: context)
-    })
+    AppHooks.installPeerBadges()
     LoomShaders.allowsDocumentPrograms = false
     installLoomSandboxNatives()
     LoomModalView.installWindowEscapeHandler = { window, handleEscape in
@@ -136,7 +120,7 @@ let telegramLoomUI: LoomUIEnvironment = LoomUIEnvironment(overrides: loomScreenO
 }
 
 func telegramLoomEnvironment(_ presentation: TelegramPresentationTheme) -> LoomUIEnvironment {
-    presentation === theme ? telegramLoomUI : LoomUIEnvironment(overrides: loomScreenOverrides, signer: loomOverrideSigner, requireSignatures: loomRequiresSignedOverrides, overrideTrust: loomOverrideTrust) { telegramLoomContext(presentation, tracksTheme: false) }
+    presentation === theme ? telegramLoomUI : telegramLoomUI.derived { telegramLoomContext(presentation, tracksTheme: false) }
 }
 
 func telegramLoomRetheme(_ context: inout LoomUIContext, _ presentation: TelegramPresentationTheme) {
@@ -149,12 +133,9 @@ func telegramLoomRetheme(_ context: inout LoomUIContext, _ presentation: Telegra
 
 private let loomAppImageSpecs: [String: TelegramLoomImages.Spec] = {
     var table: [String: TelegramLoomImages.Spec] = [:]
-    let accented: [(TelegramLoomImages.Tint, [(String, String)])] = [(.derived(walletDefaultAccent(for:)), [
-        ("icon.Wallet_InfoFast", "Wallet_InfoFast"), ("icon.Wallet_InfoCheap", "Wallet_InfoCheap"), ("icon.Wallet_InfoVerified", "Wallet_InfoVerified"), ("icon.Wallet_InfoSend", "Wallet_InfoSend"),
-        ("icon.Wallet_InfoTrade", "Wallet_InfoTrade"), ("icon.Wallet_InfoStore", "Wallet_InfoStore"), ("icon.Wallet_InfoUseful", "Wallet_InfoUseful"), ("icon.Wallet_InfoHidden", "Wallet_InfoHidden"),
-        ("icon.Wallet_InfoWarning", "Wallet_InfoWarning"), ("icon.Wallet_InfoShield", "Wallet_InfoShield"),
-    ])]
-    for (tint, entries) in accented { for (name, asset) in entries { table[name] = .namedAsset(asset, tint) } }
+    for icon in ["Fast", "Cheap", "Verified", "Send", "Trade", "Store", "Useful", "Hidden", "Warning", "Shield"].map({ "Wallet_Info\($0)" }) {
+        table["icon.\(icon)"] = .namedAsset(icon, .derived(walletDefaultAccent(for:)))
+    }
     table["icon.Wallet_TransactionGram.accent"] = .namedAsset("Wallet_TransactionGram", .derived(walletDefaultAccent(for:)))
     let files: [(String, String, TelegramLoomImages.Tint)] = [
         ("icon.walletStakingWithdrawal", "WalletStakingWithdrawal", .derived(walletDefaultAccent(for:))),
@@ -215,50 +196,21 @@ func telegramBundledIconsLoomTheme(_ presentation: TelegramPresentationTheme) ->
 
 func telegramLoomTheme(_ presentation: TelegramPresentationTheme, bundledIcons: Bool = false) -> LoomTheme { AppTheme.loomTheme(presentation, images: loomImageHost, bundledIcons: bundledIcons) }
 
-func loomNativeLink(_ value: Any) -> Any {
-    if let markdown = value as? LoomMarkdownLink { return inAppLink.callback(markdown.target, { _ in }) }
-    guard let target = value as? String else { return value }
-    if LoomText.isValidEmail(target) || URL(string: target)?.scheme?.isEmpty == false { return inAppLink.external(link: target, false) }
-    return inAppLink.callback(target, { _ in })
-}
-
 func telegramLoomContext(_ selected: TelegramPresentationTheme, tracksTheme: Bool = true) -> LoomUIContext {
-    var context = LoomUIContext(theme: telegramLoomTheme(selected), localize: loomLocalized)
+    var context = AppTheme.context(telegramLoomTheme(selected), libraries: telegramLoomLibraries)
     #if DEBUG
     context.liveAppearance = LoomLiveRegistry.shared?.liveAppearance
-    context.localize = { LoomDebugEditor.checkoutLocalization($0) ?? loomLocalized($0) }
-    #endif
-    context.theme.colors["themePreviewService"] = selected.chatServiceItemColor.cgColor
-    context.theme.colors["themePreviewServiceSelected"] = selected.chatServiceItemColor.darker().cgColor
-    context.libraries = telegramLoomLibraries
-    context.textMenu = { view, menu in view.showTextMenu(menu, nativeLink: loomNativeLink) }
-    context.copyText = { LoomView.copyTextToPasteboard($0) }
-    context.copyAttributedText = { text in
-        let (copy, rtf) = ChatAttributedTextValue.legacy(text) { LinkHooks.shared.copiedLinkURL(loomNativeLink($0)) }
-        return copyToClipboard(copy.state, rtf: rtf)
+    context.localize = { LoomDebugEditor.checkoutLocalization($0) ?? AppScreenUpdates.localized($0) }
+    let format = context.format
+    context.format = { key, args in
+        guard LoomLiveRegistry.shared != nil else { return format?(key, args) }
+        return formatLoomCheckoutString(key, args.map { $0.localizedArgument }, localized: LoomDebugEditor.checkoutLocalization) ?? format?(key, args)
     }
-    context.nativeControls = [.textField]
+    #endif
     context.makeGlass = { Platform.current.glass.loomSurface($0, palette: tracksTheme ? { presentation.colors } : { selected.colors }) }
     context.makeGlassGroup = { Platform.current.glass.loomGroup(spacing: $0) }
     LoomSegmentsLens.enabled = { System.liquidGlass && !Platform.current.accessibility.reduceTransparency }
     LoomControlLens.enabled = LoomSegmentsLens.enabled
-    context.format = { key, args in
-        #if DEBUG
-        if LoomLiveRegistry.shared != nil,
-           let edited = formatLoomCheckoutString(key, args.map { $0.localizedArgument }, localized: LoomDebugEditor.checkoutLocalization) { return edited }
-        #endif
-        if loomDownloadedString(key) != nil { return nil }
-        return Value.localized(key, args)
-    }
-    context.makeNativeControl = { element, changed in
-        switch element.kind {
-        case .textField: return LoomRichInputControl.isRich(element) ? LoomRichInputControl(element, changed: changed) : LoomInputControl(element, changed: changed)
-        default: return nil
-        }
-    }
-    context.measureNativeControl = { element, width in
-        element.kind == .textField ? (LoomRichInputControl.isRich(element) ? LoomRichInputControl.measure(element, maxWidth: width) : LoomInputControl.measure(element, maxWidth: width)) : nil
-    }
     telegramLoomRetheme(&context, selected)
     return context
 }
@@ -267,7 +219,7 @@ func installModalChrome() {
     LoomModalMorph.reduceMotion = { Platform.current.accessibility.reduceMotion }; LoomModalMorph.primaryScreenHeight = { Platform.current.screens.primary?.frame.height }; LoomImagePipeline.deliverOnMain = ImageDecodeMainDelivery.shared.deliver; LoomImagePipeline.redrawScope = { ImageDecodeRedraw.perform($0) }
     LoomModalMorph.roundedCornerRadius = { ($0 as? PlatformRoundedSurface)?.cornerRadius }; LoomModalMorph.beep = { Platform.current.sounds.beep() }
     LoomView.accessibilityTreeEnabled = { Platform.accessibilityTreeEnabled }; LoomView.readingOrder = { Platform.current.accessibility.readingOrder($0, header: $1) }
-    Window.installLoomBridge(); (Window.appearanceTransition, Window.cancelAppearanceTransition) = (ThemeDissolve.start(in:snapshot:intoDark:bubbled:), ThemeDissolve.cancel(in:))
+    Window.installLoomBridge()
     LoomModals.makeContext = { let context = telegramLoomContext(theme); return LoomSkinHost.style?("modal.chrome", context, .bundled) ?? context }; LoomModals.skinned = { LoomSkinHost.chromeDocument($0, screen: $1, resolver: telegramLoomUI.resolver) }
     NavigationBarStyle.makeContext = { let context = telegramLoomContext(theme); return LoomSkinHost.style?("navigation.bar", context, .bundled) ?? context }
     NavigationBarStyle.skinned = { bundled, controller in

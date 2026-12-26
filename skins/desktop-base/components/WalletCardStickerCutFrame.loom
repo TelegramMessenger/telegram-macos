@@ -1,8 +1,0 @@
-component WalletCardStickerCutFrame(width, height, shadow = false) {
-    if shadow {
-        ZStack(alignment: .topLeading) { content }.frame(width: width, height: height, alignment: .topLeading).pixelSnap(false)
-            .shadow(color: "#000000", radius: width * 0.009, x: 0, y: width * 0.008, opacity: 0.34, path: false)
-    } else {
-        ZStack(alignment: .topLeading) { content }.frame(width: width, height: height, alignment: .topLeading).pixelSnap(false)
-    }
-}

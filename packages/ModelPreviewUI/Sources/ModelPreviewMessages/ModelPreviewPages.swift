@@ -10,11 +10,15 @@ public enum ModelPreviewTrust: UInt32, CaseIterable {
     package static let portableFormats = gltfFormats.union(["usdz", "usd", "usda", "usdc", "obj", "stl", "ply"])
 
     public var limits: ModelPreviewLimits { self == .plugin ? .plugin : .standard }
-    package var maximumReplyBytes: Int { min(limits.maxPayloadBytes, ModelPreviewAdmission.maximumReplyBytesPerRequest) }
+    package var maximumReplyBytes: Int { limits.maximumReplyBytes }
 
     package func allows(_ format: String) -> Bool {
         Self.portableFormats.contains(format) && (self == .standard || ModelPreviewLimits.pluginExtensions.contains(format))
     }
+}
+
+public extension ModelPreviewLimits {
+    var maximumReplyBytes: Int { min(maxPayloadBytes, ModelPreviewAdmission.maximumReplyBytesPerRequest) }
 }
 
 package struct ModelPreviewRequest {

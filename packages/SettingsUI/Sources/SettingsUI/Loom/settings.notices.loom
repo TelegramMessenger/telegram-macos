@@ -1,15 +1,9 @@
 import stickers
 import navigate
 import ui
+import sizes from "telegram:sizes"
 
-func prettySize(bytes) {
-    let unit = bytes >= 1073741824 ? 3 : bytes >= 1048576 ? 2 : bytes >= 1024 ? 1 : 0
-    let value = bytes / pow(1024, unit)
-    let tenths = round(value * 10)
-    return (value == floor(value) ? str(floor(value)) : str(floor(tenths / 10)) + "." + str(tenths % 10)) + " " + ["B", "KB", "MB", "GB"][unit]
-}
-
-func noticeText(kind, value) = kind == "toneSize" ? l10n("NotificationSound.Tones.SizeError", prettySize(value)) : l10n(kind == "walletUnavailable" ? "Account.ViewController.WalletUnavailable" : "UnknownError")
+func noticeText(kind, value) = kind == "toneSize" ? l10n("NotificationSound.Tones.SizeError", sizes.text(value)) : l10n(kind == "walletUnavailable" ? "Account.ViewController.WalletUnavailable" : "UnknownError")
 
 on toast(kind) {
     ui.toast(noticeText(kind, nil))

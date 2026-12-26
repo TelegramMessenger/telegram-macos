@@ -1,5 +1,0 @@
-component ModalChromeBadge(badge) {
-    VStack(spacing: 0, alignment: .center) {
-        Text(badge.text).font("modalBadge").color("modalBadgeText").lineLimit(1)
-    }.justify(.center).pixelCenter("round").padding(h: 7).frame(height: 20).background("modalBadge").cornerRadius(10).accessibility(label: badge.text, role: "staticText").id("modal.badge")
-}

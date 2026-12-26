@@ -11,3 +11,9 @@ test "The saved link carries its caption and preview choices" {
     handle("primary")
     expectCall("ui.done", args: [["address": "telegram.org", "title": "Telegram", "visible": true, "below": true, "large": false]])
 }
+
+test "A new caption draws the preview again" {
+    scenario("preview")
+    set(label: "Another caption")
+    expectCall("ui.publish")
+}

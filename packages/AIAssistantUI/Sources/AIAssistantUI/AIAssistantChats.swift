@@ -133,7 +133,7 @@ public final class AIAssistantChats {
         AIDuckRig.reducesMotion = { Platform.current.accessibility.reduceMotion }
         self.context = context
         self.store = AIAssistantConversations(directory: AIAssistantChats.directory(context.account.basePath))
-        self.groupList = AssistantGroupList(removals: Set(UserDefaults.standard.array(forKey: AIAssistantChats.groupRemovalsKey(context)) as? [Int] ?? []))
+        self.groupList = AssistantGroupList(removals: Set(UserDefaults.settings.array(forKey: AIAssistantChats.groupRemovalsKey(context)) as? [Int] ?? []))
         AIAssistantMediaCache.removeLeftoverCopies(directory: AIAssistantChats.directory(context.account.basePath), mediaBox: context.account.postbox.mediaBox)
         storageObserver = NotificationCenter.default.addObserver(forName: LocalAgentPasscodeGate.didChange, object: nil, queue: .main) { [weak self] _ in
             guard let self, !LocalAgentPasscodeGate.shared.isLocked, self.store.reloadIfUnavailable() else { return }
@@ -993,7 +993,7 @@ public final class AIAssistantChats {
     private var groupList: AssistantGroupList<LocalAgentGroup> {
         didSet {
             guard oldValue.removals != groupList.removals else { return }
-            UserDefaults.standard.set(groupList.removals.isEmpty ? nil : groupList.removals.sorted(), forKey: AIAssistantChats.groupRemovalsKey(context))
+            UserDefaults.settings.set(groupList.removals.isEmpty ? nil : groupList.removals.sorted(), forKey: AIAssistantChats.groupRemovalsKey(context))
         }
     }
     public var groups: [LocalAgentGroup]? { groupList.groups }

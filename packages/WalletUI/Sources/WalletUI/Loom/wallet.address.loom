@@ -1,0 +1,14 @@
+func addressGroups(address) = map(range(ceil(count(address) / 4)), i => substring(address, i * 4, min(count(address), i * 4 + 4)))
+
+func walletAddressLines(address, perLine) = join(map(chunk(addressGroups(address), perLine), line => join(line, " ")), "\n")
+
+func walletAddressPairLines(address) {
+    let groups = addressGroups(address)
+    return filter([join(slice(groups, 0, 6), " "), join(slice(groups, 6), " ")], line => line != "")
+}
+
+func walletAddressSpans(address, columns, primary, secondary, style) =
+    reduce(addressGroups(address), [], (spans, group, i) => spans
+        + (i == 0 ? [] : [[...style, "text": i % columns == 0 ? "\n" : " ", ...(primary == nil ? [:] : ["color": primary])]])
+        + [[...style, "text": group, ...((floor(i / columns) + i % columns) % 2 == 0
+            ? (primary == nil ? [:] : ["color": primary]) : ["color": secondary])]])

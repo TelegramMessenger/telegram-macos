@@ -1,7 +1,0 @@
-component GlassChip(glass, radius, fill = "track", tintAlpha = 0.4, wide = false) {
-    if glass {
-        HStack(spacing: 0) { content }.frame(maxWidth: wide ? "infinity" : nil).glass(radius: radius, tintAlpha: tintAlpha)
-    } else {
-        HStack(spacing: 0) { content }.frame(maxWidth: wide ? "infinity" : nil).background(fill).cornerRadius(radius, curve: "continuous").clip()
-    }
-}

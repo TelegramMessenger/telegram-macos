@@ -8,6 +8,7 @@ meta swipeBackUsesDistanceThreshold = true
 meta returnKey = "ignoreReturn"
 meta widthState = "viewportWidth"
 
+import "./feature.shared.loom"
 import settings
 import account
 import actions from "./sidebar.folder.actions.loom"
@@ -20,9 +21,9 @@ state limits = nil from account.limits()
 state removing = ""
 state viewportWidth = 360
 
+func hasRoom() = folderCount() < (limits.current.folders ?? 0)
 func maxLimit() = limits.max.folders ?? 0
 func folderCount() = count(filter(data.filters, f => !f.all))
-func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
 
 on ignoreReturn() {}
 
@@ -30,7 +31,7 @@ on open(id) {
     if id == "top" || id == "left" { folders.setSidebar(id == "left"); return }
     if contains(["text", "both", "icons", "default"], id) { settings.set("app.folder_tabs", id); return }
     if id == "add" {
-        if folderCount() < (limits.current.folders ?? 0) { folders.create() } else { folders.limitReached() }
+        if hasRoom() { folders.create() } else { folders.limitReached() }
     } else if id != "-1" {
         folders.open(id)
     }
@@ -38,7 +39,7 @@ on open(id) {
 on menu(id) {
     let f = find(data.filters, x => x.id == id)
     if f != nil && !f.all {
-        ui.menu("folderMenu", [["title": l10n("ChatList.Filter.Edit"), "id": ["edit", id], "icon": "menu_edit"], ["title": l10n("ChatList.Filter.AddChats"), "id": ["addChats", id], "icon": "menu_plus"]] + (f.shared ? [["title": l10n("ChatList.Filter.Share"), "id": ["share", id], "icon": "menu_share"]] : []) + [["separator": true], ["title": l10n("ChatList.Filter.Delete"), "id": ["delete", id], "icon": "menu_delete", "destructive": true]])
+        ui.menu("folderMenu", [featureMenuEntry(l10n("ChatList.Filter.Edit"), ["edit", id], "menu_edit"), featureMenuEntry(l10n("ChatList.Filter.AddChats"), ["addChats", id], "menu_plus")] + (f.shared ? [featureMenuEntry(l10n("ChatList.Filter.Share"), ["share", id], "menu_share")] : []) + [featureMenuSep(), featureMenuDanger(l10n("ChatList.Filter.Delete"), ["delete", id], "menu_delete")])
     }
 }
 on folderMenu(pick) { applyFolderMenu(pick) }
@@ -69,7 +70,7 @@ on reordered(from, to) { reorderFolder(from, to) }
 func reorderFolder(from, to) {
     let size = count(data.filters)
     if from != to && from >= 0 && to >= 0 && from < size && to < size {
-        data["filters"] = moved(data.filters, from, to)
+        data["filters"] = featureMoved(data.filters, from, to)
         folders.move(from, to)
     }
 }
@@ -171,7 +172,7 @@ component TabChoice(data, left = false) {
 SettingsPage(sections: [
     ["id": "intro"],
     ["id": "folders", "header": l10n(folderSettingsLayout == 1 ? "Folders.List.Title" : "ChatList.Filter.List.Header"), "footer": folderSettingsLayout == 1 ? nil : l10n("ChatList.Filter.List.Desc")],
-    ["id": "recommended", "hidden": count(data.suggested) == 0 || count(data.filters) >= 10, "header": l10n("ChatList.Filter.Recommended.Header")],
+    ["id": "recommended", "hidden": count(data.suggested) == 0 || !hasRoom(), "header": l10n("ChatList.Filter.Recommended.Header")],
     ["footer": l10n("ChatList.Folder.Tags.Info"), "rows": [
         ["kind": "switch", "id": "tags", "title": l10n("ChatList.Folder.Tags"), "on": data.showTags, "enabled": data.ready, "controlled": true]]],
     ["id": "tabs", "hidden": count(data.filters) == 0, "header": l10n("ChatList.Filter.TabBar.Header"), "footer": folderSettingsLayout == 1 ? nil : l10n("ChatList.Filter.TabBar.Desc")],

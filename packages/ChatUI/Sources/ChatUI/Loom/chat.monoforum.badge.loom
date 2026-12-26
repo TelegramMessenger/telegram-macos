@@ -12,6 +12,10 @@ func monoforumUnreadLabel(unread, label) {
 
 func monoforumUnread(unread) = unread == nil || unread.count == nil ? unread : monoforumUnreadLabel(unread, formatCompactNumber(unread.count) ?? "")
 
+func monoforumBadgeColors(unread, vertical) = unread == nil || (unread.muted && vertical) ? ["fill": "badgeMuted", "ink": "card"]
+    : !unread.muted ? ["fill": "badgeAccent", "ink": "accentText"]
+    : ["fill": "badgeSecondary", "ink": unread.monochrome ? "accentText" : "white"]
+
 component MonoforumBadge(tab, id, iconEnd = nil, scale = 1) {
     let vertical = iconEnd != nil
     let unread = monoforumUnread(tab.unread)
@@ -21,11 +25,11 @@ component MonoforumBadge(tab, id, iconEnd = nil, scale = 1) {
         let height = unread != nil ? unread.h + 5 : 18
         let width = unread != nil ? max(height, unread.w + 8) : pinned && locked ? 35 : 21
         let x = vertical ? iconEnd - floor(scale * width / 2) / scale - 4 : 5
-        let fill = unread == nil ? "badgeMuted" : !unread.muted ? "badgeAccent" : vertical ? "badgePrimary" : "badgeSecondary"
+        let colors = monoforumBadgeColors(unread, vertical)
         Surface(role: .card, shape: .capsule) {
-            Surface(role: fill, shape: .capsule) {
+            Surface(role: colors.fill, shape: .capsule) {
                 if unread != nil {
-                    Label(unread.text, role: scale == 1 ? .calloutStrongSmooth : .calloutStrong, tone: unread.muted && !unread.monochrome ? .onColor : .onAccent)
+                    TintedLabel(text: unread.text, font: "callout", ink: colors.ink, weight: "medium", smooth: scale == 1)
                         .lineLimit(1).textAlign(.center).frame(width: unread.w, height: unread.h).accessibility(role: "none")
                 } else {
                     HStack(spacing: 1) {

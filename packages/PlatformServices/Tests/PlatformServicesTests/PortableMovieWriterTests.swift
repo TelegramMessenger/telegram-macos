@@ -330,8 +330,23 @@ final class PortableMovieWriterTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: url), Data([1, 2, 3]))
     }
 
+    func testAFilmOfAnySizeGetsOneThatCanBeEncoded() throws {
+        for (shown, turn, film) in [((33, 21), .none, (34, 22)), ((33, 21), .quarter, (22, 34)), ((6, 3), .none, (32, 16)), ((3850, 20), .none, (3840, 20)), ((64, 48), .none, (64, 48))] as [((Int, Int), PlatformVideoFrame.Turn, (Int, Int))] {
+            let first = try frame(shown.0, shown.1, turn: turn), writer = try XCTUnwrap(self.writer(PlatformMovieFormat(first)))
+            XCTAssertEqual(append { writer.append(first, at: try! time(0)) }, .written)
+            XCTAssertTrue(finish(writer, at: try time(20)))
+            let encoder = try XCTUnwrap(encoder)
+            XCTAssertEqual([encoder.configuration.width, encoder.configuration.height], [film.0, film.1])
+            XCTAssertEqual(encoder.frames.map { [$0.width, $0.height] }, [[film.0, film.1]])
+            try FileManager.default.removeItem(at: url)
+        }
+        for (shown, film) in [((1, 40), (16, 640)), ((853, 480), (854, 480)), ((3456, 2234), (3342, 2160)), ((4096, 2160), (3840, 2026)), ((3840, 2160), (3840, 2160))] {
+            XCTAssertTrue(PlatformH264EncoderConfiguration.size(nearest: shown.0, shown.1) == film, "\(shown)")
+        }
+    }
+
     func testFormatsThatNoEncoderTakesAreRefused() throws {
-        XCTAssertNil(writer(PlatformMovieFormat(width: 63, height: 48, look: .init())))
+        XCTAssertNil(writer(PlatformMovieFormat(width: 0, height: 48, look: .init())))
         XCTAssertNil(writer(PlatformMovieFormat(width: 64, height: 48, look: .init(), soundRate: 48_000, soundChannels: 3)))
         XCTAssertNil(writer(PlatformMovieFormat(width: 64, height: 48, look: .init(), soundRate: 0)))
         XCTAssertNil(PortableMovieWriter(url, PlatformMovieFormat(width: 64, height: 48, look: .init()), PlatformMovieEncoders(picture: { _ in nil }, sound: { _ in nil }, sample: { Shot($0, $1) })))

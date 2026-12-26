@@ -1,7 +1,0 @@
-component RichBarBox(e) {
-    ZStack(alignment: .topLeading) {
-        if e.bar {
-            QuoteBar(bar: e.bar, rounded: e.r >= 5)
-        }
-    }.frame(width: e.w, height: e.h).background(e.c).cornerRadius(e.r, curve: "continuous").clip().offset(x: e.x, y: e.y).id(e.i)
-}

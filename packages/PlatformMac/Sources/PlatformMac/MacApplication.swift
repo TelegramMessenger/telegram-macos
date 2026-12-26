@@ -353,6 +353,8 @@ final class MacApplication: PlatformApplication, PlatformInput {
         window.contentView?.convert(pointInWindow, from: nil)
     }
 
+    var canShowDefinition: Bool { true }
+
     func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject) {
         guard !text.isEmpty, let window = window as? NSWindow,
               let point = definitionPoint(pointInWindow, in: window) else { return }

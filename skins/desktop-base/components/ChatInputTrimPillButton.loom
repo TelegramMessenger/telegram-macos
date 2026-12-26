@@ -1,8 +1,0 @@
-component ChatInputTrimPillButton(pill) {
-    PlainButton {
-        content
-    }
-    .spacing(0)
-    .frame(width: pill.w, height: pill.h)
-    .glass(radius: pill.h / 2, tintAlpha: 0.5, shadow: true, border: true)
-}

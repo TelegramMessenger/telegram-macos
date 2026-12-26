@@ -548,7 +548,7 @@ open class TelegramPresentationTheme : PresentationTheme {
     ) -> TelegramPresentationTheme {
         let palette = colors ?? self.colors
         let chatMode = bubbled ?? self.bubbled
-        let icons = replaced ?? (colors != nil || bubbled != nil ? TelegramThemeHooks.shared.icons(palette, chatMode) : self.icons)
+        let icons = replaced ?? (colors != nil || bubbled != nil ? generateIcons(from: palette, bubbled: chatMode) : self.icons)
         let result = TelegramPresentationTheme(
             colors: palette, cloudTheme: cloudTheme, search: search, chatList: chatList, tabBar: tabBar,
             icons: icons, bubbled: chatMode, fontSize: fontSize ?? self.fontSize,

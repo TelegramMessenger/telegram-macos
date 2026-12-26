@@ -1,8 +1,0 @@
-component WalletKeyUpdateHeader() {
-    VStack(spacing: 15, alignment: .center) {
-        ZStack(alignment: .center) {
-            Picture(name: "icon.walletKeyUpdate").frame(width: 52, height: 52)
-        }.frame(width: 90, height: 90).cornerRadius(45).gradient(colors: ["#9aa0ac", "#b8bdc7"], angle: 90)
-        TintedLabel(text: l10n("Wallet.TransactionKeyUpdateRowItem.Title"), font: 22, ink: "text", weight: "medium").lineLimit(1).textAlign(.center).padding(h: 50)
-    }.padding(top: 31).frame(height: 168).fillWidth().id("key_update_header").accessibility(l10n("Wallet.TransactionKeyUpdateRowItem.Title"), role: "staticText")
-}

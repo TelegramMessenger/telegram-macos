@@ -53,7 +53,7 @@ Refresh the numbers with `tools/lint-skin-coverage --waves --packages --document
 | Navigation and chrome | 10 | `Page` (`Screen`, `SettingsScreen`, `FillScreen`, `SettingsColumn`), `NavBar` (`NavigationBar`, `BarTitle`, `BarFade`), `NavBackButton` (`BarBack`), `NavBarButton` (`BarImageButton`, `BarTextButton`, `BarTextLoading`), `Toolbar` (editor and gallery tool bars), `TabBar`†, `TabStrip` (`TabStrip`, `TabStripItem`), `SegmentedControl` (`SegmentBar`, `SegmentFitBar`, `Segments`), `PageDots` (`PageDots`, `Slideshow` dots), `SidebarItem` (folder sidebar, AI sidebar rows) |
 | Lists | 12 | `Card`, `SectionGap`, `Header`, `Footer` (`Footer`, `KitFooter`), `Row`, `RowSeparator`, `RowIcon`, `RowTitle`, `RowTitleDesc`, `RowAccessory` (`RowNext`, `RowCheck`, `RowSwitch`, `RowValue`, `RowSpinner`, `RowTrailing`, row badges), `PeerRow`, `TextSeparator` |
 | Controls | 14 | `PrimaryButton` (`ModalWideButton`, `InfoButton`, `ButtonLoading`, hand-drawn accept buttons), `TextButton`, `IconButton` (`ImageButton`, `GlassButton`), `Chip` (pills, tokens, `InfoPillButton`), `Switch`, `Checkbox` (`Checkbox`, `BoxCheckbox`), `Radio`, `Slider` (`Slider`, `StepSlider`, `StepSliderRow`, `PreciseSliderRow`), `Stepper`, `TextInput` (`InputRow`, `SecretInputRow`, `RichInputRow` chrome, `TextField`), `SearchField` (`SearchRow`, `SearchField`), `CodeInput` (`CodeField`, `KeyEntry`, passcode dots), `DateButton` (`DatePicker`, `DatePickerLabel`), `Dropdown` (selector buttons that open a menu) |
-| Feedback | 14 | `AlertMessage` ✓, `AlertOptions` ✓, `AlertActions` ✓, `Toast` (`alerts.toast`), `Tooltip` (`app.tooltip`), `ProgressBar`, `ProgressRing` (`RadialProgress`, `InfiniteProgress`, download rings), `Spinner` (`RowSpinner`, `ButtonSpinner`, `Spinner`), `EmptyState` (`EmptyState`, `LoadingState`, `LoadingRow`), `Skeleton` (`ShimmerBlock`, `Glare`, hand-drawn skeletons), `Badge` (`MenuBadge`, NEW and limit badges), `Counter` (unread and count bubbles), `FieldError` (`InputError`, `ErrorLabel`), `Banner` (`InfoCard`, `InfoBox`, inline notices, the update banner) |
+| Feedback | 14 | `AlertMessage` ✓, `AlertOptions` ✓, `AlertActions` ✓, `Toast` (`alerts.toast`), `Tooltip` (`app.tooltip`), `ProgressBar`, `ProgressRing` (`RadialProgress`, `InfiniteProgress`, download rings), `Spinner` (`RowSpinner`, `ButtonSpinner`, `Spinner`), `EmptyState` (`EmptyState`, `LoadingState`, `LoadingRow`), `Skeleton` (`ShimmerBlock`, `Glare`, hand-drawn skeletons), `Badge` (NEW and limit badges), `Counter` (unread and count bubbles), `FieldError` (`InputError`, `ErrorLabel`), `Banner` (`InfoCard`, `InfoBox`, inline notices, the update banner) |
 | Containers | 14 | `ModalChromeHeader` ✓, `ModalChromeFooter` ✓, `ModalChromeBox` ✓, `ModalChromeClip` ✓, `ModalChromeBackdrop` ✓, `ModalChromeDim` ✓ (the box, its clip, the blur backdrop and the plain dim of `modal.chrome`, now in LoomNative), `ModalPage`, `Popover`, `Menu`, `MenuRow` (`MenuRow` and the tone, media and strip rows), `MenuPeerRow`, `MenuSliderRow`, `MenuSeparator`, `Scrim` (`Overlay`, dimming layers), `DropZone` (`DropZones`, `DropCard`), `Quote`, `CodeBlock`, `QrCard` (wallet, share link, QR studio) |
 | Identity | 8 | `Avatar` (size, shape, online dot, story ring, upload state), `AvatarStack`, `PeerTitle` (name with its badges), `PeerBadge` (verified, premium, emoji status, scam, fake, bot), `PeerStatus` (online, last seen, members), `EditablePhoto`, `ProfileHeader`, `ProfileAction` |
 | Intro and info pages | 3 | `IntroHeader` (`StickerHeader`, `StickerHeaderContent`, `InfoSticker`, `InfoIcon`, `InfoTitle`), `IntroText` (`InfoText`, `InfoMessage`, `InfoRichMessage`, `InfoHeading`), `FeatureItem` (`OptionItem`, `InfoOptionItem`, premium perk rows) |
@@ -70,7 +70,7 @@ Refresh the numbers with `tools/lint-skin-coverage --waves --packages --document
 
 Composites that stay prelude components and skin through their parts: `SettingsPage`, `FormPage`, `FillPage`, `FillFormPage`, `SettingsSection`, `PageRows`, `KitRow`, `SwitchRow`, `SelectorRow`, `LinkRow`, `ActionRow`, `SegmentRow`, `ListPage`, `ListSection`, `LazySection`, `InfoSheet`, `InfoColumn`, `OptionsList`, `GiftRow`, `InviteLinkBox`, `InviteLinkRow`, `ProfileIdentityCard`.
 
-Each contract gets its `contracts.json` entry (family, version, summary, parameters, events, ids, roles, sizes, protected, sample) when its wave creates it, and `skins/desktop-base` implements it in the same change.
+Each contract gets its `contracts.json` entry (family, version, summary, parameters, events, ids, roles, sizes, protected, sample) when its wave creates it. `skins/desktop-base` implements it only when the desktop look differs.
 
 ## 4. The coverage lint
 
@@ -115,7 +115,7 @@ Waves follow what users see most. Each wave creates the contracts it needs (a co
 
 ### Definition of done, per wave
 1. Every visual piece of the wave's screens comes from contracts: the wave's raw count is 0, and the wave is marked `"done": true` in `tools/lint-skin-coverage.waves.json` in the same change, so CI keeps it at 0.
-2. Every contract the wave creates has its `contracts.json` entry and sample, and `skins/desktop-base` implements it (at least a tokens-only default: the built-in layout on desktop tokens and theme roles).
+2. Every contract the wave creates has its `contracts.json` entry and sample, and `skins/desktop-base` implements it when the desktop look differs. The built-in component already reads the desktop tokens and theme roles.
 3. `tools/skins/verify` passes for every official skin and `builtin`: composition, contract checks, the skin×screen test matrix and goldens.
 4. Built-in pixels are byte-identical: `loom shot --all` of every screen in the wave that has a mock, day and night, with the same SHA-256 before and after. A screen without a mock gets one in the wave.
 5. `loom test` passes for the wave's screens. The wave's commits touch no file listed under "Avoid" while another agent owns it.
@@ -198,7 +198,7 @@ The five existing contracts are `ModalChromeHeader`, `ModalChromeFooter`, `Alert
 
 ## 6. Order of work inside a wave
 
-1. Freeze the contracts: entries, samples, desktop-base implementations; the skin gate green with no screen changed.
+1. Freeze the contracts: entries, samples, desktop-base implementations where the look differs; the skin gate green with no screen changed.
 2. Record built-in goldens of the wave's screens (`loom shot --all`, day and night).
 3. Move screens one package at a time; each commit lowers `tools/lint-skin-coverage.baseline.json` and keeps the goldens byte-identical.
 4. When the wave's count is 0, set `"done": true` for it and delete the prelude wrappers it left without callers.

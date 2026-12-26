@@ -42,8 +42,8 @@ extension ChatInteraction {
     }
 
     public var mediaSendFlight: ChatMediaSendFlight? {
-        get { mediaSendFlightStorage as? ChatMediaSendFlight }
-        set { mediaSendFlightStorage = newValue }
+        get { sendFlight as? ChatMediaSendFlight }
+        set { sendFlight = newValue }
     }
 }
 

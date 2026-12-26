@@ -132,10 +132,11 @@ extension ChatLoomVisualBubble {
         return Sensitive(frame: pill.frame, icon: ChatLoomTextBubble.Check(image: icon, frame: pill.icon), text: text, textOrigin: pill.text)
     }
 
-    public static func playerFrame(file: TelegramMediaFile, size: CGSize, blur: Bool) -> CGRect {
-        let dimensions = file.dimensions?.size ?? size
-        let value = blur ? dimensions.aspectFitted(size) : size
-        return CGRect(x: round((size.width - value.width) / 2), y: round((size.height - value.height) / 2), width: value.width, height: value.height)
+    public static func playerFrame(_ dimensions: CGSize, size: CGSize, blur: Bool) -> CGRect {
+        let fitted = blur ? dimensions.aspectFitted(size) : size, free = CGSize(width: size.width - fitted.width, height: size.height - fitted.height)
+        guard max(free.width, free.height) > 1 else { return size.bounds }
+        let scale = System.backingScale
+        return CGRect(origin: CGPoint(x: floorToScreenPixels(scale, free.width / 2), y: floorToScreenPixels(scale, free.height / 2)), size: fitted)
     }
 }
 
@@ -230,7 +231,14 @@ public final class ChatLoomVisualPlayerLayer: LoomHostedArtwork {
         let surface = MediaPlayerSurface()
         surface.preventsCapture = config.protected
         surface.corners = config.corners
-        let player = ChatDrawnRowsHooks.shared.makeVideoAutoplayPlayer(config, surface)
+        let player: any ChatDrawnVideoAutoplayPlayer
+        if config.mode == .autoplay, shouldUseChunkedVideoPlayer(file: config.reference.media) {
+            player = ChatVideoChunkedAutoplayPlayer(postbox: config.postbox, fileReference: config.reference, volume: 0.0, surface: surface)
+        } else {
+            player = MediaPlayer(postbox: config.postbox, userLocation: config.reference.userLocation, userContentType: config.reference.userContentType,
+                                 reference: config.reference.resourceReference(config.reference.media.resource), streamable: config.file.isStreamable,
+                                 video: true, preferSoftwareDecoding: false, enableSound: false, volume: 0.0, fetchAutomatically: false)
+        }
         switch config.mode {
         case .autoplay:
             player.setActionAtEnd(.loop(nil))

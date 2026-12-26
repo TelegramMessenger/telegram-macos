@@ -1,6 +1,7 @@
 #!/bin/bash
 
 set -euo pipefail
+unset CDPATH
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
 MANIFEST="$ROOT/packages/Loom/Devkit/media/Cargo.toml"

@@ -12,10 +12,10 @@
   "drawing": {},
   "objc_total": 0,
   "objc": {},
-  "apple_total": 32,
+  "apple_total": 30,
   "apple": {
     "packages/CallVideoLayer/Sources/Mac/CallVideoPixels.swift": 8,
-    "packages/ImageDecodeXPC/Sources/ImageDecodeServer/ImageDecodeEngine.swift": 21,
+    "packages/ImageDecodeXPC/Sources/ImageDecodeServer/ImageDecodeEngine.swift": 19,
     "packages/ImageDecodeXPC/Sources/ImageDecodeXPC/ImageDecodeNativeImages.swift": 3
   }
 }

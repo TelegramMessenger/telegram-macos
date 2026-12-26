@@ -1,6 +1,0 @@
-component ProfileEditorAction(height, top, bottom, press) {
-    ZStack(alignment: .topLeading) { content }.frame(height: height).fillWidth()
-        .cornerRadius(topLeading: top, topTrailing: top, bottomLeading: bottom, bottomTrailing: bottom)
-        .clip(top > 0 || bottom > 0)
-        .pressColor(press)
-}

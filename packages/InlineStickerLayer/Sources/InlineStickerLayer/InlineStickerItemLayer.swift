@@ -840,7 +840,7 @@ enum InlineStickerStats {
 
     private static func start() {
         guard enabled, timer == nil else { return }
-        let timer = Foundation.Timer(timeInterval: 1, repeats: true) { _ in
+        let timer = PlatformTimer.runLoop(after: 1, repeats: true) { _ in
             NSLog("emoji stats: native=%@ layers=%ld playing=%ld shared players=%ld frames/s=%ld main ms/s=%.2f preview KB=%ld", ProcessInfo.processInfo.environment["TG_LOOM_NATIVE_EMOJI"] != "0" ? "on" : "off", live, playing, MultiTargetContextCache.count, frames, mainTime * 1000, previewBytes / 1024)
             frames = 0
             mainTime = 0

@@ -39,6 +39,24 @@ test "a whole number pasted into the number field is split too" {
     expect(state("country").id == "RU")
 }
 
+test "a code and a number typed with the digits of another keyboard are read" {
+    set(country: nil, dialing: nil, resolved: false, code: "+")
+    set(data: ["ready": true, "locked": false, "error": "", "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "DE", "entry": nil, "external": "", "countries": [
+        ["id": "DE", "flag": "🇩🇪", "name": "Germany", "sortName": "germany", "englishName": "Germany", "hidden": false, "codes": [["code": "49", "patterns": [], "prefixes": []]]],
+        ["id": "KZ", "flag": "🇰🇿", "name": "Kazakhstan", "sortName": "kazakhstan", "englishName": "Kazakhstan", "hidden": false, "codes": [["code": "7", "patterns": [], "prefixes": []]]],
+        ["id": "RU", "flag": "🇷🇺", "name": "Russia", "sortName": "russia", "englishName": "Russia", "hidden": false, "codes": [["code": "7", "patterns": [], "prefixes": []]]]
+    ]])
+    handle("change", args: ["data"])
+    set(code: "+")
+    type("phoneCode", "۴۹")
+    expect(state("country").id == "DE" && state("code") == "+49")
+    type("phoneNumber", "५५५१")
+    expect(state("number") == "5551")
+    set(code: "+")
+    type("phoneCode", "০০০০০")
+    expect(state("country") == nil && state("code") == "+00000")
+}
+
 test "the list of the server takes over without moving the country or the code" {
     set(country: nil, dialing: nil, resolved: false, code: "+")
     set(data: ["ready": true, "locked": false, "error": "", "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "DE", "entry": nil, "external": "", "countries": [
@@ -67,4 +85,56 @@ test "the country code stands before the number" {
 test "the country code stands before the number from right to left too" {
     scenario("rtl")
     expect(element("phoneCode").frame.x + element("phoneCode").frame.width <= element("phoneNumber").frame.x)
+}
+
+test "editing the number or the country clears the error" {
+    type("phoneNumber", "2015550123")
+    expectCall("auth.clearError", args: ["phone"], count: 1)
+    type("phoneCode", "+49")
+    expectCall("auth.clearError", args: ["phone"], count: 2)
+    handle("countryPicked", args: ["AE"])
+    expectCall("auth.clearError", args: ["phone"], count: 3)
+}
+
+test "a plus typed into the number field starts with the country code" {
+    set(data: ["ready": true, "locked": false, "error": "", "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "US", "entry": nil, "external": "", "countries": [
+        ["id": "DE", "flag": "", "name": "Germany", "sortName": "germany", "englishName": "Germany", "hidden": false, "codes": [["code": "49", "patterns": [], "prefixes": []]]],
+        ["id": "US", "flag": "", "name": "United States", "sortName": "united states", "englishName": "United States", "hidden": false, "codes": [["code": "1", "patterns": [], "prefixes": []]]]
+    ]])
+    handle("change", args: ["data"])
+    handle("countryPicked", args: ["US"])
+    type("phoneNumber", "+")
+    expect(state("code") == "+" && state("number") == "")
+    expectCall("ui.focus", args: ["phoneCode"])
+    type("phoneCode", "+49")
+    expect(state("country").id == "DE")
+    type("phoneNumber", "15112345")
+    expect(state("code") == "+49" && state("number") == "15112345")
+}
+
+test "a refused number says what the server said" {
+    set(data: ["ready": true, "locked": false, "error": "invalidPhoneNumber", "errorRevision": 1, "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "", "entry": nil, "external": "", "countries": []])
+    handle("change", args: ["data"])
+    expect(element("error").text == "Invalid phone number")
+    set(data: ["ready": true, "locked": false, "error": "phoneBanned", "errorRevision": 2, "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "", "entry": nil, "external": "", "countries": []])
+    handle("change", args: ["data"])
+    expect(element("error").text == "This phone number is banned.")
+    set(data: ["ready": true, "locked": false, "error": "limitExceeded", "errorRevision": 3, "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "", "entry": nil, "external": "", "countries": []])
+    handle("change", args: ["data"])
+    expect(element("error").text == "Attempts exceeded, please try again later.")
+    set(data: ["ready": true, "locked": false, "error": "phoneLimitExceeded", "errorRevision": 4, "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "", "entry": nil, "external": "", "countries": []])
+    handle("change", args: ["data"])
+    expect(element("error").text == "Attempts exceeded, please try again later.")
+    set(data: ["ready": true, "locked": false, "error": "codeExpired", "errorRevision": 5, "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "", "entry": nil, "external": "", "countries": []])
+    handle("change", args: ["data"])
+    expect(element("error").text == "Code expired, please start over.")
+    set(data: ["ready": true, "locked": false, "error": "timeout", "errorRevision": 6, "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "", "entry": nil, "external": "", "countries": []])
+    handle("change", args: ["data"])
+    expect(element("error").text == "Please check your internet connection and try again.")
+    set(data: ["ready": true, "locked": false, "error": "generic", "errorRevision": 7, "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "", "entry": nil, "external": "", "countries": []])
+    handle("change", args: ["data"])
+    expect(element("error").text == "An error occurred, please try again later.")
+    set(data: ["ready": true, "locked": false, "error": "appOutdated", "errorRevision": 8, "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "", "entry": nil, "external": "", "countries": []])
+    handle("change", args: ["data"])
+    expect(element("error").text == "Please update your app")
 }

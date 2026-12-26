@@ -9,6 +9,7 @@ meta committedSwipeBackBypassesBackHandler = true
 import globalAutoremove
 import navigate
 import ui
+import timer from "telegram:timer"
 
 state current = nil from globalAutoremove.current()
 state pendingSelect = nil
@@ -24,30 +25,16 @@ func save() {
     }
 }
 
-let day = 86400
-let customDays = [1, 2, 3, 4, 5, 6, 7, 14, 21, 30, 90, 180, 365]
+func timerValues(seconds) = current == nil ? [] : timer.offered(timer.autoDeleteChoices(), seconds)
 
-func duration(seconds) = seconds < 60 ? l10n("Timer.Seconds_other", seconds)
-    : seconds < 3600 ? l10n("Timer.Minutes_other", floor(seconds / 60))
-    : seconds < day ? l10n("Timer.Hours_other", floor(seconds / 3600))
-    : seconds < 7 * day ? l10n("Timer.Days_other", floor(seconds / day))
-    : seconds < 30 * day ? l10n("Timer.Weeks_other", floor(seconds / (7 * day)))
-    : seconds < 360 * day ? l10n("Timer.Months_other", floor(seconds / (30 * day)))
-    : l10n("Timer.Years_other", max(1, floor(seconds / (365 * day))))
-
-func timerValues(seconds) {
-    let presets = [0, day, 7 * day, 30 * day]
-    return current == nil ? [] : seconds == nil || contains(presets, seconds) ? presets : sort(presets + [seconds])
-}
-
-func customTimers() = map(customDays, days => ["title": duration(days * day), "id": str(days * day)])
+func customTimers() = map(timer.autoDeletePeriods(), seconds => ["title": timer.periodTitle(seconds), "id": str(seconds)])
 
 func pick(id) {
     let seconds = parseInt(id)
     if seconds != nil {
         if seconds > 0 && (timeout() ?? 0) == 0 {
             pendingSelect = seconds
-            ui.confirm("confirmSelect", l10n("GlobalTimer.Confirm.Title"), l10n("GlobalTimer.Confirm.Text", duration(seconds)), l10n("GlobalTimer.Confirm.Ok"))
+            ui.confirm("confirmSelect", l10n("GlobalTimer.Confirm.Title"), l10n("GlobalTimer.Confirm.Text", timer.periodTitle(seconds)), l10n("GlobalTimer.Confirm.Ok"))
         } else {
             selectedSeconds = seconds
         }
@@ -87,7 +74,7 @@ component CustomTimeRow(title, id) {
 
 SettingsPage(sections: [
     ["id": "hero"],
-    ["id": "timers", "header": l10n("GlobalTimer.Block.Header"), "footer": timeout() > 0 ? l10n("GlobalTimer.Block.Enabled.Info", duration(timeout())) : l10n("GlobalTimer.Block.Info")]
+    ["id": "timers", "header": l10n("GlobalTimer.Block.Header"), "footer": timeout() > 0 ? l10n("GlobalTimer.Block.Enabled.Info", timer.periodTitle(timeout())) : l10n("GlobalTimer.Block.Info")]
 ]) {
     slot section(s) {
         if s.id == "hero" {
@@ -95,7 +82,7 @@ SettingsPage(sections: [
         } else {
             Card {
                 for value in timerValues(timeout()) key value {
-                    TimerRow(value: value, title: value > 0 ? duration(value) : "", selected: value == (timeout() ?? 0))
+                    TimerRow(value: value, title: value > 0 ? timer.periodTitle(value) : "", selected: value == (timeout() ?? 0))
                     RowSeparator()
                 }
                 CustomTimeRow(title: l10n("GlobalTimer.SetCustomTime"), id: "custom")

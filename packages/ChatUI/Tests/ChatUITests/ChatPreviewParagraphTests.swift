@@ -119,7 +119,9 @@ final class ChatPreviewParagraphActionTests: XCTestCase {
         #if canImport(AppKit)
         let zwHost = try XCTUnwrap(TextSystem.shapeAttributedText(zw, maxWidth: 240, alignment: .natural, lineLimit: nil, mode: .compact, vouchedKeys: ChatLoomTextBubble.AttributeKeys.links))
         #else
-        let zwHost = try XCTUnwrap(ChatLoomPreparedText(TelegramTextLayout(zw, width: 240)).hostLayout())
+        let zwLayout = TelegramTextLayout(zw, width: 240)
+        let zwHost = try XCTUnwrap(LoomHostTextLayout(lines: zwLayout.lines.map(\.line), origins: zwLayout.drawnOrigins, size: zwLayout.layoutSize, lineHeight: zwLayout.drawnLineHeight,
+                                        string: zwLayout.value.string, paletteIdentity: 0, supported: true, vouchedKeys: ChatLoomTextBubble.AttributeKeys.links))
         #endif
         let zwPrep = ChatPreviewParagraph.prepare(TelegramTextLayout(zw, width: 240).selectable(interactions: TextViewInteractions(makeLinkType: { $0.0 as? String == "copy" ? .code : .plain }), mayItems: false), zeroWidthHost: zwHost)
         XCTAssertTrue(zwHost.size.width == 0 && zwPrep.links.count == 1 && zwPrep.links["preview#0"]?.value as? String == "open" && zwPrep.layout?.links.first?.range == NSRange(location: 0, length: 1) && zwPrep.links["preview#1"] == nil)

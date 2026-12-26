@@ -17,7 +17,9 @@ final class StartShared: AppShared, SharedAccountContextProtocol {
     var appEncryptionValue: AppEncryptionParameters { folder.key }
     var showUpgrade: (Float, Bool) -> Void = { _, _ in }
     let systemProxy: SystemProxyFollower?
-    private let deviceName = MetaDisposable()
+    var accountReady: () -> Void = {}
+    private let deviceName = MetaDisposable(), passcode = MetaDisposable()
+    private(set) var newKey: DatabaseKeyRotationFinisher?
     var callStatusBarMenuItems: (() -> [ContextMenuItem])? { didSet { Queue.mainQueue().async { [weak self] in self?.refreshTray() } } }
     private lazy var tray = StartTray(self)
 
@@ -26,7 +28,26 @@ final class StartShared: AppShared, SharedAccountContextProtocol {
         super.init(accountManager: accountManager)
     }
 
-    deinit { deviceName.dispose() }
+    deinit {
+        deviceName.dispose()
+        passcode.dispose()
+        newKey?.stop()
+    }
+
+    func finishNewKey(_ encryption: ValueBoxEncryptionParameters) {
+        guard encryption.previous != nil, newKey == nil else { return }
+        let isLocked = Atomic(value: true)
+        newKey = DatabaseKeyRotationFinisher(rootPath: folder.url.path, encryptionParameters: encryption, accountsMetadata: true, environment: .init(isLocked: { isLocked.with { $0 } }, assistantComplete: { true }, finishRotation: { [folder] in folder.key.finishRotation() }, log: { Logger.shared.log("DatabaseKey", $0) }), finished: { [weak self] in
+            DispatchQueue.main.async {
+                self?.newKey?.stop()
+                self?.passcode.set(nil)
+            }
+        })
+        passcode.set(isPasscodeLocked.start(next: { [weak self] in
+            _ = isLocked.swap($0)
+            if !$0 { self?.newKey?.check() }
+        }))
+    }
 
     func refreshTray() { tray.refresh() }
 
@@ -56,13 +77,19 @@ final class StartContext: AppContext<StartShared>, AppAccountContext, LoomBacken
         return LoomAppDataAccountBackend(engine: engine, hooks: hooks)
     }()
 
-    init(_ account: Account, shared: StartShared, window: PlatformWindow, environment: LoomUIEnvironment, isExternal: Bool = false, initialData: AccountContextInitialData? = nil) {
+    init(_ account: Account, shared: StartShared, window: PlatformWindow, environment: LoomUIEnvironment, isExternal: Bool = false, restricted: Bool = false, initialData: AccountContextInitialData? = nil) {
         loomUI = environment
         super.init(engine: TelegramEngine(account: account), sharedContext: shared, window: window, isExternal: isExternal, initialData: initialData)
         observePremiumProducts(.single([]))
         guard !isExternal else { return }
-        Self.current = self
-        follow(in: window)
+        Self.current = restricted ? nil : self
+        follow(in: window, restricted: restricted)
+        guard !restricted else { return }
         subscriptions.add(showLimitedAccountNotices(self))
+    }
+
+    override func deferredStartup() {
+        super.deferredStartup()
+        sharedContext.accountReady()
     }
 }

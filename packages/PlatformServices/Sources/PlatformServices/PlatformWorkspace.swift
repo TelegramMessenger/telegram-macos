@@ -11,6 +11,10 @@ public enum PlatformWorkspaceEvent: CaseIterable {
     case screenDidUnlock
 }
 
+public enum PlatformSettingsPage: String, CaseIterable {
+    case notifications, microphone, camera, speechRecognition, sharing, accessibility, inputMonitoring, storage
+}
+
 public protocol PlatformRunningApplication: AnyObject {
     var localizedName: String? { get }
     var bundleIdentifier: String? { get }
@@ -27,15 +31,13 @@ public extension PlatformRunningApplication {
     @discardableResult func terminate() -> Bool { false }
 }
 
-public enum PlatformSettingsPage: CaseIterable { case notifications, microphone, camera }
-
 public protocol PlatformWorkspace: AnyObject {
     var defaultDownloadDirectory: String { get }
     func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication?
     var frontmostApplication: PlatformRunningApplication? { get }
     func runningApplications(withBundleIdentifier bundleIdentifier: String) -> [PlatformRunningApplication]
     @discardableResult func open(_ url: URL) -> Bool
-    @discardableResult func openSettingsPage(_ page: PlatformSettingsPage) -> Bool
+    @discardableResult func openSettings(_ page: PlatformSettingsPage) -> Bool
     func open(_ urls: [URL], withApplicationAt application: URL)
     @discardableResult func openFile(_ path: String) -> Bool
     func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool
@@ -57,7 +59,7 @@ public protocol PlatformWorkspace: AnyObject {
 }
 
 public extension PlatformWorkspace {
-    @discardableResult func openSettingsPage(_ page: PlatformSettingsPage) -> Bool { false }
+    @discardableResult func openSettings(_ page: PlatformSettingsPage) -> Bool { false }
     var isScreenLocked: Bool? { nil }
     func runningApplications(withBundleIdentifier bundleIdentifier: String) -> [PlatformRunningApplication] { [] }
     func urlsForApplications(withBundleIdentifier bundleIdentifier: String) -> [URL] { urlForApplication(withBundleIdentifier: bundleIdentifier).map { [$0] } ?? [] }

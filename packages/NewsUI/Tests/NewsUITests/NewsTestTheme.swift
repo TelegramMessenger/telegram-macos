@@ -9,10 +9,7 @@ enum NewsTestTheme {
         let image = LoomImage(size: CGSize(width: 24, height: 24))
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { _ in image },
-            icons: { generateIcons(from: $0, bubbled: $1) },
-            setDefaultTheme: { _ in },
-            liteMode: { .standart },
-            darkAppearance: { theme }
+            liteMode: { .standart }
         ))
         telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), window: nil, animated: false)
     }()

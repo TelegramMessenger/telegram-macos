@@ -1,7 +1,0 @@
-component AuctionBackdrop(e) {
-    Rect().frame(width: e.w, height: e.h)
-        .gradient(colors: e.colors, start: [0.5, 0], end: [0.5, 1])
-        .particles(birthRate: 20, lifetime: 1.5, velocity: 10, velocityRange: 3, emissionRange: 360,
-                   image: e.star, scale: 0.1, scaleRange: 0.08, width: 0.7, height: 0.7, shape: "circle", mode: "surface")
-        .cornerRadius(e.r).clip().offset(x: e.x, y: e.y).id(e.i)
-}

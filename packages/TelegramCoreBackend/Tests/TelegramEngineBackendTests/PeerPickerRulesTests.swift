@@ -1,3 +1,4 @@
+import HiddenChats
 import LoomCore
 import Postbox
 import TelegramCore
@@ -17,14 +18,14 @@ final class PeerPickerRulesTests: XCTestCase {
             }
         }
     }
-    private func contacts(_ people: [Peer]? = nil, recent: [Peer]? = nil, blocks: [PeerPickerBlock] = [], selected: [PeerId] = [], excluded: Set<PeerId> = [], excludeBots: Bool = false, visibility: PeerPickerVisibility = .init()) -> [String] {
+    private func contacts(_ people: [Peer]? = nil, recent: [Peer]? = nil, blocks: [PeerPickerBlock] = [], selected: [PeerId] = [], excluded: Set<PeerId> = [], excludeBots: Bool = false, visibility: HiddenChatsVisibility = .unfiltered) -> [String] {
         describe(PeerPickerRules.contactRows(contacts: people ?? [anna, me, soloBot, groupBot, deleted, boris], account: me, recent: recent, blocks: blocks, defaultSelected: selected, excluded: excluded, excludeBots: excludeBots, visibility: visibility, presence: { _ in nil }))
     }
 
     func testContactsAreSortedByLastNameWithoutTheAccountDeletedPeopleAndBotsThatCannotJoinGroups() {
         XCTAssertEqual(contacts(), ["3", "2", "5"])
         XCTAssertEqual(contacts(excludeBots: true), ["3", "2"])
-        XCTAssertEqual(contacts(visibility: .init(isPrivate: true, allowsActivity: { $0 != self.boris.id })), ["2", "5"])
+        XCTAssertEqual(contacts(visibility: HiddenChatsVisibility(hiddenPeerIds: [boris.id], privatePeerIds: nil)), ["2", "5"])
     }
 
     func testExcludedContactsStayInTheListDisabled() {
@@ -40,7 +41,7 @@ final class PeerPickerRulesTests: XCTestCase {
     func testSearchKeepsLocalResultsOutOfTheGlobalOnes() {
         let news = PickerPeers.channel(7, "News"), team = PickerPeers.channel(8, "Team", group: true)
         func find(_ settings: PeerPickerSettings) -> [String] {
-            let found = PeerPickerRules.contactMatches(local: [me, anna, soloBot, news], remote: [anna, boris, team, groupBot], query: "a", settings: settings, visibility: .init(), accountPeerId: me.id)
+            let found = PeerPickerRules.contactMatches(local: [me, anna, soloBot, news], remote: [anna, boris, team, groupBot], query: "a", settings: settings, visibility: .unfiltered, accountPeerId: me.id)
             return describe(PeerPickerRules.contactMatchRows(found, excluded: [boris.id], presences: [:]))
         }
         XCTAssertEqual(find([]), ["2", "globalPeers", "3 off", "5"])

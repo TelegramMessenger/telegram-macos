@@ -47,6 +47,18 @@ class CallsTests(unittest.TestCase):
         version, checksum = calls.pinned("openssl")
         self.assertEqual(hashlib.sha256((calls.DOWNLOADS["openssl"] / f"openssl-{version}.tar.gz").read_bytes()).hexdigest(), checksum)
 
+    def test_a_folder_with_a_space_is_refused_before_the_first_library(self):
+        output = self.folder / "my calls"
+        with patch.object(calls.sys, "platform", "linux"), patch.object(calls.sys, "argv", ["calls.py", str(output)]), patch.object(calls, "check"), patch.object(calls, "build", side_effect=AssertionError("building")):
+            with self.assertRaisesRegex(SystemExit, "without spaces"):
+                calls.main()
+        self.assertFalse(output.exists())
+
+    def test_a_checkout_with_a_space_keeps_the_path_of_pkg_config_whole(self):
+        with patch.object(calls, "HERE", Path("/my code/core-xprojects/calls")):
+            known = self.known("x64")
+        self.assertEqual(calls.commands("ffmpeg", known)[0], ["cp", str(Path("/my code/core-xprojects/calls/pkg-config")), "codecs-pkg-config"])
+
     def test_unpacks_only_the_pinned_archive(self):
         archive, checksum = self.archive()
         with self.assertRaisesRegex(SystemExit, "lib-1.2.tar.gz is not the archive"):

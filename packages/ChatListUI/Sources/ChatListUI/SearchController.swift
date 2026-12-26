@@ -278,7 +278,6 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
             self?.installLoomKeys(from: old, to: new)
         }
 
-        request(with: nil)
         if searchTags?.listType == .globalPosts {
             refreshGlobalPostSearchState()
         }
@@ -298,6 +297,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         |> map { value, appearance, location, visibility in
             var (output, input) = value
             if case var .record(record) = output.payload.raw {
+                record["mode"] = .string(output.payload.page.rawValue)
                 record["visibility"] = ChatListSearchRaw.visibility(visibility)
                 record["appearance"] = .int(appearance.1)
                 output.payload.raw = .record(record)
@@ -430,7 +430,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         guard hasResultsForScope, let row = loomSearch.current(key, token: token), let payload = loomSearch.payload else { return }
         let valid = loomSearch.activation(key, token: token)
         let event = loomSearch.menuView?.menuInput ?? Platform.current.input.currentEvent
-        let isRecent = key.hasPrefix("recent.") || (key.hasPrefix("secret.") && payload.isRecentMode)
+        let isRecent = key.hasPrefix("recent.") || (key.hasPrefix("secret.") && payload.page == .recent)
 
         switch action {
         case "open":
@@ -448,7 +448,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
                 context.bindings.globalSearch(query ?? "", nil, hasResultsForScope ? cached : nil)
             } else if key == "separator.20000" {
                 AppActions.perform(.chatShowHashtagSearchMessages, context, (cleanQuery, searchTags?.myMessages == true, hasResultsForScope ? currentMessagesSearchState : nil))
-            } else if key == "separator.0", payload.isRecentMode {
+            } else if key == "separator.0", payload.page == .recent {
                 let context = self.context
                 LoomAppUI.ask(L.search.confirmClearHistory, destructive: true, for: context.window) { answer in
                     guard answer.ok else { return }
@@ -626,7 +626,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
                 } else if let rawId = row.peerId {
                     peerId = PeerId(rawId)
                     isGlobal = row.key.hasPrefix("global.")
-                    resultKind = isGlobal ? .globalPeer : row.key.hasPrefix("recent.") || (row.key.hasPrefix("secret.") && payload.isRecentMode) ? .recent : .chat
+                    resultKind = isGlobal ? .globalPeer : row.key.hasPrefix("recent.") || (row.key.hasPrefix("secret.") && payload.page == .recent) ? .recent : .chat
                 }
             }
             if let peer {

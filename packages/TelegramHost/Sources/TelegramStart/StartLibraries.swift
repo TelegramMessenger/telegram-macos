@@ -1,8 +1,8 @@
 import AppWiring
-import AuthUI
 import FeatureScreensUI
 import Foundation
 import InputDataUI
+import InputTextView
 import Localization
 import LockdownDialogs
 import LoomCore
@@ -15,6 +15,7 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
+import TelegramScreenBackend
 import TelegramTheme
 
 final class StartLibraries {
@@ -23,14 +24,7 @@ final class StartLibraries {
     private unowned let window: PortableWindow
     private(set) var unavailableNames: [String] = []
     private lazy var functions: LoomLibraries = {
-        let libraries = Self.registry { [data] call, scope in
-            switch scope {
-            case .app: data
-            case .auth: SignIn.data(for: call)
-            case .account: AppCall.account(call)?.loomAppData
-            case .mediaHistory: nil
-            }
-        }
+        let libraries = Self.registry(backend: AppData.backend { [data] in data })
         Self.connectInterface(libraries, window: window)
         AppLibrary.install(libraries, walletBalance: { _ in .single(nil) })
         for name in libraries.unimplemented where name.hasPrefix("navigate.") && libraries.function(name, kind: .action) != nil {
@@ -41,7 +35,7 @@ final class StartLibraries {
     }()
 
     static func connectInterface(_ libraries: LoomLibraries, window: PortableWindow) {
-        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [unowned window] in AppCall.account($0)?.window ?? window }, menu: { [unowned libraries] _ in (context(libraries), LoomMediaControl.menuFactory(StartContext.current)) }, opens: { [unowned window] id, _ in
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [unowned window] in AppCall.account($0)?.window ?? window }, account: AppCall.account, menu: { [unowned libraries] _ in (context(libraries), LoomMediaControl.menuFactory(StartContext.current)) }, opens: { [unowned window] id, _ in
             guard LoomScreenRegistry.entry(id) == nil else { return false }
             unavailable(in: window)
             return true
@@ -58,14 +52,17 @@ final class StartLibraries {
         return libraries
     }
 
-    init(_ shared: StartShared, window: PortableWindow) {
+    init(_ shared: StartShared, window: PortableWindow, updates: StartUpdates? = nil) {
         self.window = window
+        let channel = "portable"
         AppHooks.install { StartContext.current }
+        AppHooks.installCrashReportCard(channel: channel)
         data = LoomAppDataAppBackend(accountManager: shared.accountManager, hooks: LoomAppDataAppHooks(
             theme: AppData.theme, locale: AppData.locale,
-            info: { LoomAppInfo(name: "Telegram", channel: "portable", liquidGlass: false) },
-            copy: { AppData.copy($0, toast: $1, call: $2) }, liteModeChanged: AppData.liteModeChanged, features: .single(["assistantTab": false, "plugins": false, "loomDeveloper": false]),
-            proxy: .settings, systemProxy: shared.systemProxy, speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked, lockdown: LockdownDialogsLoomScreens.settings { _ in window }, confirmSlider: LockdownDialogsLoomScreens.sliderHooks, passcodeMeasure: PasscodeLoomScreens.measure, modelViewer: ModelPreviewLoomScreens.perform), hostObject: { _, _ in nil })
+            info: { LoomAppInfo(name: "Telegram", channel: channel, liquidGlass: false) },
+            copy: { AppData.copy($0, toast: $1, call: $2) }, liteModeChanged: AppData.liteModeChanged,
+            update: updates?.states ?? .single(LoomAppUpdate(status: "uptodate")), updateAction: { [weak updates] in updates?.perform($0) }, features: .single(["assistantTab": false, "plugins": true, "loomDeveloper": false]),
+            proxy: .settings, systemProxy: shared.systemProxy, skins: AppData.skins, speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked, lockdown: LockdownDialogsLoomScreens.settings { _ in window }, confirmSlider: LockdownDialogsLoomScreens.sliderHooks, passcodeMeasure: PasscodeLoomScreens.measure, modelViewer: ModelPreviewLoomScreens.perform), hostObject: { _, _ in nil })
     }
 
     func unavailable() { Self.unavailable(in: window) }
@@ -79,12 +76,8 @@ final class StartLibraries {
     func context() -> LoomUIContext { Self.context(functions) }
 
     static func context(_ libraries: LoomLibraries) -> LoomUIContext {
-        var context = LoomUIContext(theme: AppTheme.loomTheme(theme), localize: _NSLocalizedString)
-        context.libraries = libraries
+        var context = AppTheme.context(AppTheme.loomTheme(theme), libraries: libraries)
         context.locale = SystemLanguage.formats
-        context.nativeControls = [.textField]
-        context.copyText = { Platform.current.pasteboard.copy($0) }
-        context.format = { Value.localized($0, $1) }
         return context
     }
 }

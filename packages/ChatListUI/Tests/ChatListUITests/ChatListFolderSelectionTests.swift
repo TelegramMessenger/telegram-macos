@@ -36,4 +36,11 @@ final class ChatListFolderSelectionTests: XCTestCase {
         XCTAssertEqual(original.withUpdatedRequest(original.request, removeAnimation: false), original)
         XCTAssertNotEqual(original.withUpdatedRequest(original.request, removeAnimation: true).requestTimestamp, original.requestTimestamp)
     }
+
+    func testPinLimitNamesThePlaceOfTheChat() {
+        XCTAssertEqual(chatListPinLimit(filter: .allChats, group: .root), .pin)
+        XCTAssertEqual(chatListPinLimit(filter: .allChats, group: .archive), .pinInArchive)
+        XCTAssertEqual(chatListPinLimit(filter: folder(7), group: .root), .pinInFolders(.group(7)))
+        XCTAssertEqual(chatListPinLimit(filter: folder(8), group: .archive), .pinInFolders(.group(8)))
+    }
 }

@@ -1,0 +1,168 @@
+import platform
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+
+PYTHON = (3, 10)
+SWIFT = (6, 2)
+RUST = (1, 88)
+NOTHING = (0, 0)
+SSH_FREE = "git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --"
+TELEGRAM_IOS = "git clone --filter=blob:none --single-branch --branch loom-macos-pin https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios"
+FFMPEG_TOOLS = ("clang-18", "ld.lld-18", "llvm-ar-18", "make", "meson", "nasm", "ninja", "perl")
+CALL_TOOLS = (*FFMPEG_TOOLS, "cmake", "gperf", "pkg-config")
+APP_TOOLS = ("cc",)
+TOOL_PACKAGES = {
+    "cc": ("gcc", "gcc"),
+    "clang-18": ("clang-18", "clang18"),
+    "cmake": ("cmake", "cmake"),
+    "git": ("git", "git"),
+    "gperf": ("gperf", "gperf"),
+    "ld.lld-18": ("lld-18", "lld18"),
+    "llvm-ar-18": ("llvm-18", "llvm18"),
+    "make": ("make", "make"),
+    "meson": ("meson", "meson"),
+    "nasm": ("nasm", "nasm"),
+    "ninja": ("ninja-build", "ninja-build"),
+    "perl": ("perl", "perl"),
+    "pkg-config": ("pkg-config", "pkgconf-pkg-config"),
+}
+APP_LIBRARIES = {
+    "alsa": ("libasound2-dev", "alsa-lib-devel"),
+    "fontconfig": ("libfontconfig-dev", "fontconfig-devel"),
+    "freetype2": ("libfreetype-dev", "freetype-devel"),
+    "xkbcommon": ("libxkbcommon-dev", "libxkbcommon-devel"),
+    "xkbcommon-x11": ("libxkbcommon-x11-dev", "libxkbcommon-x11-devel"),
+    "xcb": ("libxcb1-dev", "libxcb-devel"),
+    "zlib": ("zlib1g-dev", "zlib-ng-compat-devel"),
+}
+CALL_LIBRARIES = {
+    "libpulse": ("libpulse-dev", "pulseaudio-libs-devel"),
+    "libpipewire-0.3": ("libpipewire-0.3-dev", "pipewire-devel"),
+    "glib-2.0": ("libglib2.0-dev", "glib2-devel"),
+    "gbm": ("libgbm-dev", "mesa-libgbm-devel"),
+    "libdrm": ("libdrm-dev", "libdrm-devel"),
+    "egl": ("libegl-dev", "libglvnd-devel"),
+    "gl": ("libgl-dev", "libglvnd-devel"),
+    "x11": ("libx11-dev", "libX11-devel"),
+    "xcomposite": ("libxcomposite-dev", "libXcomposite-devel"),
+    "xdamage": ("libxdamage-dev", "libXdamage-devel"),
+    "xext": ("libxext-dev", "libXext-devel"),
+    "xfixes": ("libxfixes-dev", "libXfixes-devel"),
+    "xrandr": ("libxrandr-dev", "libXrandr-devel"),
+    "xtst": ("libxtst-dev", "libXtst-devel"),
+}
+
+
+def answer(*command):
+    try:
+        done = subprocess.run(command, capture_output=True, text=True)
+    except OSError:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def check_version(tool, pattern, least, install, problems, hints):
+    wanted = ".".join(map(str, least))
+    if shutil.which(tool) is None:
+        problems.append(f"{tool} is not on PATH: install {wanted} or newer {install}")
+        return
+    found = re.search(pattern, answer(tool, "--version") or "")
+    if not found:
+        problems.append(f"`{tool} --version` fails: install {wanted} or newer {install}")
+    elif tuple(map(int, found.groups())) < least:
+        hints.append(f"{tool} is {'.'.join(found.groups())}, the build is made for {wanted} or newer: {install}")
+
+
+def distribution():
+    try:
+        return platform.freedesktop_os_release()
+    except (AttributeError, OSError):
+        return {}
+
+
+def install_command(packages):
+    release = distribution()
+    family = {release.get("ID", ""), *release.get("ID_LIKE", "").split()}
+    if family & {"fedora", "rhel"}:
+        return "sudo dnf install " + " ".join(sorted({dnf for _, dnf in packages}))
+    return "sudo apt-get install " + " ".join(sorted({apt for apt, _ in packages}))
+
+
+def linux_problems(tools, libraries):
+    problems, packages = [], []
+    if shutil.which("rustup") is None:
+        problems.append("rustup is not on PATH: the animation library takes its own Rust toolchain with it, install it from https://rustup.rs")
+    missing = [tool for tool in tools if shutil.which(tool) is None]
+    if missing:
+        problems.append(f"missing programs: {', '.join(missing)}")
+        packages += [TOOL_PACKAGES[tool] for tool in missing]
+    if shutil.which("pkg-config") is None:
+        missing = list(libraries)
+        problems.append("pkg-config is not on PATH, so the libraries could not be looked for; the command below installs all of them")
+        packages.append(TOOL_PACKAGES["pkg-config"])
+    else:
+        missing = [name for name in libraries if answer("pkg-config", "--exists", name) is None]
+        if missing:
+            problems.append(f"missing development files: {', '.join(missing)}")
+    packages += [libraries[name] for name in missing]
+    if packages:
+        problems.append(f"install them with: {install_command(packages)}")
+        release = distribution()
+        if (release.get("ID"), release.get("VERSION_ID")) == ("debian", "12") and any(apt.endswith("-18") for apt, _ in packages):
+            problems.append("Debian 12 has no LLVM 18: add it from https://apt.llvm.org first")
+    return problems
+
+
+def checkout_problems(root, system, engine_staged, calls_needed, ffmpeg_needed):
+    needed = {"packages/Loom": "packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox": "third-party/widget-sandbox/Package.swift"}
+    if system == "Linux":
+        needed["submodules/tlottie"] = "submodules/tlottie/Cargo.toml"
+    if calls_needed:
+        needed |= {"submodules/tg_owt": "submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls": "submodules/tgcalls/tgcalls"}
+    missing = [name for name, path in needed.items() if not (root / path).exists()]
+    problems = [f"not checked out: {', '.join(missing)}. No SSH key is needed with: {SSH_FREE} {' '.join(missing)}"] if missing else []
+    if (not engine_staged or calls_needed or ffmpeg_needed) and not (root / "submodules/telegram-ios/submodules").is_dir():
+        problems.append(f"not checked out: submodules/telegram-ios. Its pinned commit is not public, take: {TELEGRAM_IOS}")
+    nested = {"third-party/mtproto-engine": not engine_staged, "third-party/td/td": calls_needed}
+    absent = [name for name, wanted in nested.items() if wanted and not (root / "submodules/telegram-ios" / name / ("Cargo.toml" if name.endswith("engine") else "CMakeLists.txt")).is_file()]
+    if absent:
+        problems.append(f"not checked out in telegram-ios: {', '.join(absent)}: git -C submodules/telegram-ios submodule update --init -- {' '.join(absent)}")
+    return problems
+
+
+def interrupted_builds(folders):
+    arch = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
+    return [f"{folder / arch} is left from a build that stopped before its end, remove it: {'rmdir /s /q' if sys.platform == 'win32' else 'rm -r'} {shlex.quote(str(folder / arch))}" for folder in folders if (folder / arch).exists()]
+
+
+def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
+    problems, hints = [], []
+    engine_staged = bool(engine) and (engine / "Package.swift").is_file() and (engine / "native/Cargo.toml").is_file()
+    if not engine_staged and sys.version_info < PYTHON:
+        hints.append(f"Python is {platform.python_version()}, tools/engine/stage.py is made for {'.'.join(map(str, PYTHON))} or newer")
+    if shutil.which("git") is None:
+        problems.append("git is not on PATH: install Git")
+    check_version("swift", r"Swift version (\d+)\.(\d+)", SWIFT, "from https://swift.org/install", problems, hints)
+    check_version("cargo", r"cargo (\d+)\.(\d+)", RUST, "from https://rustup.rs", problems, hints)
+    if system == "Linux":
+        tools = dict.fromkeys([*APP_TOOLS, *(FFMPEG_TOOLS if unbuilt_ffmpeg else ()), *(CALL_TOOLS if unbuilt_calls else ())])
+        libraries = APP_LIBRARIES | (CALL_LIBRARIES if unbuilt_calls else {})
+        problems += linux_problems(tools, libraries)
+    if system == "Windows" and unbuilt_calls:
+        tools = ["cmake", "make", "meson", "ninja", *(["nasm"] if platform.machine().lower() == "amd64" else [])]
+        missing = [tool for tool in tools if shutil.which(tool) is None]
+        if missing:
+            problems.append(f"put {', '.join(missing)} on PATH, see core-xprojects/calls/README.md")
+    problems += checkout_problems(root, system, engine_staged, bool(unbuilt_calls), bool(unbuilt_ffmpeg))
+    if system == "Linux":
+        problems += [f"{folder} has a space in it, where FFmpeg and the call library don't build: move the checkout to a path without spaces" for folder in [*unbuilt_ffmpeg, *unbuilt_calls][:1] if " " in str(folder)]
+    problems += interrupted_builds([*unbuilt_calls, *unbuilt_ffmpeg])
+    if not engine_staged:
+        problems.append("the engine is not staged: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
+    for hint in hints:
+        print(f"Note: {hint}", file=sys.stderr)
+    if problems:
+        sys.exit("Telegram can't be built here yet:\n" + "\n".join(f"- {problem}" for problem in problems) + "\n--unchecked builds without this check")

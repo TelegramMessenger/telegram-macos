@@ -126,9 +126,7 @@ struct USDScene {
         let texcoords = stage.textureCoordinates(node) ?? .none
         source.normals = normals.values
         source.texcoords = texcoords.values
-        for index in stride(from: 1, to: source.texcoords.count, by: 2) {
-            source.texcoords[index] = 1 - source.texcoords[index]
-        }
+        source.flipTexcoordsV()
         var transform = placement.world
         if let skeleton, let weights = skinWeights(node, skeleton: skeleton, vertexCount: source.vertexCount) {
             source.skin = weights

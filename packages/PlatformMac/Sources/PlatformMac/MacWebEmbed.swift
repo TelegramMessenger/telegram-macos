@@ -12,7 +12,7 @@ final class InstantPageWebView: WKWebView, PlatformWebEmbedPage {
         if enableScrolling || event.scrollingDeltaX != 0 {
             super.scrollWheel(with: event)
         } else {
-            enclosingScrollView?.scrollWheel(with: event)
+            nextResponder?.scrollWheel(with: event)
         }
     }
 }

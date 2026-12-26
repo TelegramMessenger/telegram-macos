@@ -1,3 +1,4 @@
+import shutil
 import contextlib
 import hashlib
 import http.server
@@ -71,6 +72,7 @@ class FakeBotAPIWithCopy(loom_tests.FakeBotAPI):
         self.reply(200, {"ok": True, "result": {"message_id": self.server.message_id}})
 
 
+@unittest.skipUnless(shutil.which("xcrun"), "the publisher signs with a helper built by xcrun swiftc (CryptoKit): needs a Mac")
 class DictatorAssetsPublishTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()

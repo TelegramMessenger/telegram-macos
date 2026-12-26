@@ -12,6 +12,7 @@ import ColorPalette
 import ThemeSettings
 import InAppSettings
 import TelegramTheme
+import ThemeTestSupport
 
 enum UITestBootstrap {
     #if os(macOS)
@@ -36,10 +37,7 @@ enum UITestBootstrap {
         System.liquidGlass = false
         TelegramThemeHooks.install(TelegramThemeHooks(
             image: { TestImages.icon($0) },
-            icons: { generateIcons(from: $0, bubbled: $1) },
-            setDefaultTheme: { _ in },
-            liteMode: { .standart },
-            darkAppearance: { theme }))
+            liteMode: { .standart }))
         let telegramTheme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
         telegramUpdateTheme(telegramTheme, window: nil, animated: false)
     }()

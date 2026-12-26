@@ -1,5 +1,0 @@
-component PreviewComposerPanel() {
-    VStack(spacing: 0) {
-        content
-    }.padding(leading: 8, trailing: 8, top: 6, bottom: 10).fillWidth().background(.card)
-}

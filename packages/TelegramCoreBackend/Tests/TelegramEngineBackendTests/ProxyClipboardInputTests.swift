@@ -44,4 +44,12 @@ final class ProxyClipboardInputTests: XCTestCase {
         XCTAssertNil(ProxyClipboardInput("socks4://host:80"))
         XCTAssertNil(ProxyClipboardInput("socks5h://host:80"))
     }
+
+    func testAProxyLinkOfEveryTelegramHostIsNoticed() {
+        for host in ["t.me", "telegram.me", "telegram.dog"] {
+            XCTAssertEqual(ProxyClipboardInput("https://\(host)/proxy?server=a.example&port=443&secret=00"),
+                           .telegram("tg://proxy?server=a.example&port=443&secret=00"), host)
+        }
+        XCTAssertNil(ProxyClipboardInput("https://telegram.org/proxy?server=a.example&port=443&secret=00"))
+    }
 }

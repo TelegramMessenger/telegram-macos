@@ -144,6 +144,7 @@ Baseline numbers and the result of each change, newest last.
 | 2026-12-03 | e0333749ef | `packages/PeerInfoUI/Tests/run-tests.sh -only-testing:PeerInfoUITests`, warm | 42 s | | | | was 55 s (71 s on the first run); the runner now passes `-disableAutomaticPackageResolution` to both of its xcodebuild runs; no-op app build 40 s to 34 s with the flag |
 | 2026-12-20 | f8ff26f46d + f60fa692e8 | f, Debug launcher, distinct tool call IDs | 40.28 → 17.05 s | 0 | 0 | 0 | M6, Xcode 27.1, median of three before and six after. Same-shell baseline 18.93 s. Cold to first compile 64.35 → 64.68 s. |
 | 2026-12-20 | f8ff26f46d + f60fa692e8 | c, Debug launcher, ChatController.suspendChat, distinct tool call IDs | 47.76 → 23.33 s | 1 | 1 | 4 | Same-shell baseline 23.59 s. |
+| 2026-12-26 | e7faae17c | d, SwiftPM fixture with two screens sharing a nested import | no-op 3.4 → 3.5 s | 0 | 0 | 0 | Ubuntu 24.04 WSL2, Swift 6.4.4 Debug, i9-9900K (8 cores, 16 threads), 23 GiB. Three warm builds each, ranges 3.3–3.5 and 3.5–3.6 s. Neither ran `loom-screens`. Editing the import now compiles both screens instead of silently keeping two stale binaries. See `tools/build-speed/test-loom-inputs.py`. |
 
 ## 5. Next ideas
 

@@ -1,5 +1,6 @@
 import argparse
 import os
+import platform
 import shlex
 import shutil
 import subprocess
@@ -7,6 +8,7 @@ import sys
 from pathlib import Path
 
 import calls
+from calls_windows import presume_neon
 
 HEADERS = Path("include/third_party/opus/src/include")
 FLAGS = "-DNDEBUG -DUSE_WEIGHTS_FILE"
@@ -25,8 +27,11 @@ LIBRARIES = {"posix": ".libs/libopus.a", "nt": "build/opus.lib"}
 TOOLS = {"posix": ("cc", "make"), "nt": ("cmake", "ninja", "clang-cl")}
 
 
-def commands(system, jobs):
-    return [shlex.split(line.format(jobs=jobs)) for line in RECIPES[system]]
+def commands(system, jobs, machine=platform.machine()):
+    configure, make = RECIPES[system]
+    if system == "nt" and machine.lower() == "arm64":
+        configure = presume_neon(configure)
+    return [shlex.split(line.format(jobs=jobs)) for line in (configure, make)]
 
 
 def build(archive, checksum, output, system=os.name, jobs=os.cpu_count()):

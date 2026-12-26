@@ -1,4 +1,5 @@
 import hashlib
+import http.client
 import os
 import platform
 import re
@@ -32,6 +33,7 @@ DOWNLOADS = {
 }
 VERSIONS = {"lean": LEAN, "flatc": FLATC}
 EXE = ".exe" if sys.platform == "win32" else ""
+LONGEST_PAUSE = 60
 
 
 def version(program):
@@ -69,10 +71,13 @@ def download(name, folder):
     with tempfile.TemporaryDirectory(dir=folder, ignore_cleanup_errors=True) as scratch:
         archive = Path(scratch) / "archive.zip"
         digest = hashlib.sha256()
-        with urllib.request.urlopen(address) as source, archive.open("wb") as target:
-            while block := source.read(1 << 20):
-                digest.update(block)
-                target.write(block)
+        try:
+            with urllib.request.urlopen(address, timeout=LONGEST_PAUSE) as source, archive.open("wb") as target:
+                while block := source.read(1 << 20):
+                    digest.update(block)
+                    target.write(block)
+        except (OSError, http.client.HTTPException) as error:
+            sys.exit(f"{address} could not be downloaded: {error}\nRun the command again, or put {name} {VERSIONS[name]} on PATH")
         if digest.hexdigest() != checksum:
             sys.exit(f"{address} has the checksum {digest.hexdigest()} instead of {checksum}")
         with zipfile.ZipFile(archive) as contents:

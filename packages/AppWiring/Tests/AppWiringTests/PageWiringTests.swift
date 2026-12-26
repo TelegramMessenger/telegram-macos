@@ -1,5 +1,7 @@
 import AppWiring
+import ChatCore
 import ChatModeTypes
+import ColorPalette
 import Colors
 import FeatureNavigation
 import FeatureScreensUI
@@ -8,13 +10,16 @@ import GroupCallScreenUI
 import InlineStickerLayer
 @testable import InlineStickers
 import InputDataUI
+import InstantPageRendering
 import LocalAnimations
+import Localization
 import LockdownDialogs
 import LoomCore
 import LoomNavigation
 import LoomUI
 import LottiePlayer
 import PlatformServices
+import PollResultsUI
 import Postbox
 import SceneEffects
 import SwiftSignalKit
@@ -22,9 +27,34 @@ import TelegramContext
 import TelegramCore
 import TelegramHelpers
 import TelegramMediaResources
+import TelegramTheme
+import TelegramUtils
+import ThemeSettings
 import XCTest
 
 final class PageWiringTests: WiringTestCase {
+    func testEmptyPageSurvivesSwitchingToHiddenChats() throws {
+        for hidden in [false, true] {
+            let page = try LoomScreenController(.screen(id: "widget.emptychat", bundled: "Rect()"), environment: environment, state: ["hiddenSpace": .bool(hidden)])
+            XCTAssertTrue(HiddenChatsCoordinator.isEmptyPage(page))
+        }
+        XCTAssertFalse(HiddenChatsCoordinator.isEmptyPage(try LoomScreenController(.screen(id: "chat", bundled: "Rect()"), environment: environment)))
+        XCTAssertFalse(HiddenChatsCoordinator.isEmptyPage(LoomScreenHost()))
+    }
+
+    func testTheTextsOfTheEngineFollowTheLanguageOfTheApp() {
+        func speak(_ code: String, _ texts: [String: String]) {
+            applyUILocalization(.init(primaryComponent: .init(languageCode: code, localizedName: code, localization: .init(version: 1, entries: texts.map { .string(key: $0, value: $1) }), customPluralizationCode: nil), secondaryComponent: nil))
+        }
+        defer { speak("en", [:]) }
+        AppHooks.installTexts()
+        speak("ru", ["Modal.Cancel": "Отмена", "VoiceOver.Common.BackTo": "Назад: %1$@"])
+        XCTAssertEqual(localizedString("Modal.Cancel"), "Отмена")
+        XCTAssertEqual(String(format: localizedString("VoiceOver.Common.BackTo"), "Чаты"), "Назад: Чаты")
+        speak("en", [:])
+        XCTAssertEqual(localizedString("Modal.Cancel"), "Cancel")
+    }
+
     func testGroupCallsAndFeaturesAreConnectedForEveryApp() {
         AppHooks.install { nil }
         XCTAssertTrue(AppActions.isRegistered(.featureShowSavedToDownloads))
@@ -34,12 +64,55 @@ final class PageWiringTests: WiringTestCase {
         XCTAssertFalse(FeatureNavigationHooks.shared.hasFeatureModal(.previewSender, nil))
     }
 
+    func testANewThemeUncoversTheWindowFromTheOldColorsInEveryApp() {
+        AppHooks.install { nil }
+        window.makeKeyAndOrderFront(nil)
+        let themes = [dayClassicPalette, nightAccentPalette].map { generateTheme(palette: $0, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init()) }
+        telegramUpdateTheme(themes[0], window: window, animated: false)
+        let views = window.root.subviews.count
+        LoomAppearance.change {
+            telegramUpdateTheme(themes[1], window: window, animated: true)
+            XCTAssertEqual(window.root.subviews.count, views)
+        }
+        XCTAssertEqual(window.root.subviews.count, views + 1)
+        XCTAssertEqual(window.root.background, nightAccentPalette.background.cgColor)
+    }
+
+    func testMiniAppsAndArticlesOpenInEveryApp() throws {
+        AppActions.unregister(.featureOpenMainMiniApp)
+        AppActions.unregister(.featureHasOpenMiniApps)
+        InstantPageInlineHooks.install(InstantPageInlineHooks(makeSurface: { _ in nil }))
+        AppHooks.install { nil }
+        XCTAssertTrue(AppActions.isRegistered(.featureOpenInstantView) && AppActions.isRegistered(.featureOpenAttachMenuBot) && AppActions.isRegistered(.featureBringMiniAppsToFront))
+        let context = try account()
+        XCTAssertNotNil(InstantPageInlineHooks.shared.makeSurface(context))
+        var open: [Bool] = []
+        let watch = try XCTUnwrap(AppActions.perform(.featureHasOpenMiniApps, context)).start(next: { open.append($0) })
+        waitUntil("no open mini app") { open == [false] }
+        watch.dispose()
+    }
+
     func testARowOfAMenuShowsItsIcon() {
         AppHooks.install { nil }
         XCTAssertTrue(LoomAppMenuHooks.hasIcon("menu_copy"))
         XCTAssertFalse(LoomAppMenuHooks.hasIcon("menu_unknown"))
         XCTAssertNotNil(LoomAppMenuHooks.media)
         XCTAssertNotNil(LoomMediaControl.menu("lottie:menu_copy:menu"))
+    }
+
+    func testThePollComposerAsksTheAgentOfTheChat() throws {
+        let previous = ChatAgentHooks.shared
+        defer { ChatAgentHooks.install(previous) }
+        AppHooks.install { nil }
+        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(5))
+        ChatAgentHooks.install(ChatAgentHooks(transformInAccount: { account, peer, event, text in
+            guard case .poll = event else { return nil }
+            return .single("\(account ?? 0) \(peer == peerId) \(text)")
+        }))
+        var rewritten: String?
+        _ = try XCTUnwrap(PollResultsHooks.shared.agentRewrite?(1, peerId, "poll")).start(next: { rewritten = $0 })
+        XCTAssertEqual(rewritten, "1 true poll")
+        PollResultsHooks.shared.agentGlow?(LoomView(frame: .zero), .zero, 10)()
     }
 
     func testLockdownDialogsHooksAndAnimationSlotAreInstalled() {
@@ -83,6 +156,26 @@ final class PageWiringTests: WiringTestCase {
         cancel()
     }
 
+    func testReactionWithoutAPanelPlaysOverTheIconAndLetsClicksThrough() throws {
+        AppHooks.install { nil }
+        let context = try account()
+        window.setFrameOrigin(CGPoint(x: 350, y: 180))
+        let icon = CGRect(x: 120, y: 80, width: 20, height: 24)
+        let center = CGPoint(x: icon.midX, y: icon.midY)
+        let hit = try XCTUnwrap(window.host(at: center))
+        let count = window.root.subviews.count
+
+        FeatureSceneEffectsHooks.playReaction(777, size: CGSize(width: 160, height: 120), over: icon, in: window, context: context)
+
+        XCTAssertEqual(window.root.subviews.count, count + 1)
+        let effect = try XCTUnwrap(window.root.subviews.last as? LoomView)
+        XCTAssertEqual(effect.frame, CGRect(x: 50, y: 32, width: 160, height: 120))
+        XCTAssertTrue(window.host(at: center) === hit)
+        effect.onEmit?("finished", [])
+        XCTAssertNil(effect.superview)
+        XCTAssertEqual(window.root.subviews.count, count)
+    }
+
     func testSceneEffectsHooksAreInstalled() throws {
         defer { LocalBundleResources.install(StubBundleResources([:])) }
         let fallbackBytes = Data([0x1f, 0x8b, 0x08, 0x02])
@@ -94,16 +187,13 @@ final class PageWiringTests: WiringTestCase {
         XCTAssertNotNil(fallback)
         XCTAssertEqual(fallback, LocalAnimatedSticker.custom_reaction.data)
 
-        let defaultPackFile = makeCustomEmojiFile(id: 1, alt: "⭐", pack: .id(id: 773947703670341676, accessHash: 0))
-        let secondDefaultPackFile = makeCustomEmojiFile(id: 2, alt: "⭐", pack: .id(id: 2964141614563343, accessHash: 0))
-        let iconStatusFile = makeCustomEmojiFile(id: 3, alt: "⭐", pack: .iconStatusEmoji)
-        let customPackFile = makeCustomEmojiFile(id: 4, alt: "⭐", pack: .id(id: 42, accessHash: 0))
-        let unpackedFile = makeCustomEmojiFile(id: 5, alt: "⭐", pack: nil)
-        XCTAssertTrue(SceneEffectsHooks.shared.isDefaultStatusesPack(defaultPackFile))
-        XCTAssertTrue(SceneEffectsHooks.shared.isDefaultStatusesPack(secondDefaultPackFile))
-        XCTAssertTrue(SceneEffectsHooks.shared.isDefaultStatusesPack(iconStatusFile))
-        XCTAssertFalse(SceneEffectsHooks.shared.isDefaultStatusesPack(customPackFile))
-        XCTAssertFalse(SceneEffectsHooks.shared.isDefaultStatusesPack(unpackedFile))
+        let packs: [(StickerPackReference?, Bool)] = [
+            (.id(id: 773947703670341676, accessHash: 0), true), (.id(id: 2964141614563343, accessHash: 0), true),
+            (.iconStatusEmoji, true), (.id(id: 42, accessHash: 0), false), (nil, false),
+        ]
+        for (index, (pack, expected)) in packs.enumerated() {
+            XCTAssertEqual(isDefaultStatusesPackId(makeCustomEmojiFile(id: Int64(index + 1), alt: "⭐", pack: pack).emojiReference), expected)
+        }
 
         let emojiFile = makeCustomEmojiFile(id: 777, alt: "👍", pack: nil)
         let offline = try OfflineAccount.open(at: folder().path, in: self)

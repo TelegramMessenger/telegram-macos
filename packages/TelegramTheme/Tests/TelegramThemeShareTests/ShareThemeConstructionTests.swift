@@ -5,9 +5,7 @@ import AppKit
 #endif
 import ColorPalette
 import ThemeSettings
-#if !os(macOS)
 import ThemeTestSupport
-#endif
 import InAppSettings
 import Localization
 #if os(macOS)
@@ -99,8 +97,7 @@ final class ShareThemeConstructionTests: XCTestCase {
     }
 
     func registerThemeHooks(image: @escaping (TelegramThemeImage) -> LoomImage, liteMode: @escaping () -> LiteMode = { .standart }) {
-        TelegramThemeHooks.install(TelegramThemeHooks(image: image, icons: generateIcons(from:bubbled:),
-            setDefaultTheme: { _ in }, liteMode: liteMode, darkAppearance: { theme }))
+        TelegramThemeHooks.install(TelegramThemeHooks(image: image, liteMode: liteMode))
     }
 
     func makeDarkTestTheme() -> TelegramPresentationTheme {

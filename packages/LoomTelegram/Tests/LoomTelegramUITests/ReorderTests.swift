@@ -219,14 +219,14 @@ final class ReorderTests: WindowTestCase {
         drainMainQueue()
 
         let lv = try makeView(ReorderTests.lockedSource)
-        XCTAssertEqual(lv.moveActions(for: try row(lv, "b")).map(\.name), ["Move Up"])
-        XCTAssertEqual(lv.moveActions(for: try row(lv, "c")).map(\.name), [])
+        XCTAssertEqual(lv.customActions(for: try row(lv, "b")).map(\.name), ["Move Up"])
+        XCTAssertEqual(lv.customActions(for: try row(lv, "c")).map(\.name), [])
         lv.runtime.set("items", .list([["id": "a", "t": "Alpha", "locked": false], ["id": "b", "t": "Beta", "locked": false], ["id": "c", "t": "Gamma", "locked": false], ["id": "d", "t": "Delta", "locked": true]]))
         lv.updateNow()
-        XCTAssertEqual(lv.moveActions(for: try row(lv, "b")).map(\.name), ["Move Up", "Move Down"])
+        XCTAssertEqual(lv.customActions(for: try row(lv, "b")).map(\.name), ["Move Up", "Move Down"])
 
         let vo = try makeView()
-        let down = try XCTUnwrap(vo.moveActions(for: try row(vo, "b")).last)
+        let down = try XCTUnwrap(vo.customActions(for: try row(vo, "b")).last)
         XCTAssertTrue(down.handler())
         XCTAssertEqual(events, ["move:1,2"])
         XCTAssertEqual(try keys(vo), ["a", "c", "b", "d"])
@@ -269,7 +269,7 @@ final class ReorderTests: WindowTestCase {
         sendMouse(.leftMouseUp, CGPoint(x: c.x, y: start.y), in: view)
         waitUntil { self.lift(view) == nil }
         XCTAssertEqual(events, ["move:0,2"])
-        XCTAssertEqual(view.moveActions(for: try row(view, "c")).map(\.name), ["Move Earlier", "Move Later"])
+        XCTAssertEqual(view.customActions(for: try row(view, "c")).map(\.name), ["Move Earlier", "Move Later"])
 
         let originalSchedule = LoomView.scheduleLongPressWork
         var scheduled: [(delay: TimeInterval, item: DispatchWorkItem)] = []

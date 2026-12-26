@@ -279,11 +279,8 @@ component PickerSearchEmpty() {
     VStack(spacing: 8) {
         Media(reduceMotion ? "lottie:duck_empty:still" : "lottie:duck_empty:once")
             .frame(width: 88, height: 88).margin(bottom: 8)
-        Label(l10n("RequestJoin.List.SearchEmpty.Header"), role: "heading").textAlign(.center)
-        if query != "" {
-            Label(l10n("RequestJoin.List.SearchEmpty", substring(query, 0, 80)), role: "secondary").textAlign(.center)
-        }
-    }.padding(h: 24, v: 15).fillWidth()
+        SearchEmptyWords(query: query)
+    }.padding(v: 15).fillWidth().id("searchEmpty")
 }
 
 PageColumn(role: "card") {

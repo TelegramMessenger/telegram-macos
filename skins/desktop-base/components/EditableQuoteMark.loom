@@ -1,3 +1,0 @@
-component EditableQuoteMark(name) {
-    Image(name).foreground(.quoteMain)
-}

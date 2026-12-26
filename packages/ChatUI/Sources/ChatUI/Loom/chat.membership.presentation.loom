@@ -1,3 +1,5 @@
+import timer from "telegram:timer"
+
 state output = nil
 
 func deleteTimer(input) = input.canSet
@@ -6,7 +8,7 @@ func deleteTimer(input) = input.canSet
         ? ["action": "tooltip", "text": l10n("Chat.Input.AutoDelete.1Day")]
         : input.seconds == 604800
             ? ["action": "tooltip", "text": l10n("Chat.Input.AutoDelete.7Days")]
-            : nil
+            : ["action": "tooltip", "text": l10n("Chat.Context.AutoDelete") + ": " + timer.periodTitle(input.seconds)]
 
 func groupCall(input) = input.active
     ? ["action": input.stream ? "joinSelf" : input.hasIdentity ? "joinAs" : "pickIdentity"]

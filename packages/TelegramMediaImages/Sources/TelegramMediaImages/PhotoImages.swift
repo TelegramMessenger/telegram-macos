@@ -356,20 +356,21 @@ func prefetchMediaImages(_ data: ImageRenderData, fittedSize: CGSize, scale: CGF
 
 public func chatMessagePhoto(account: Account, imageReference: ImageMediaReference, toRepresentationSize:NSSize = NSMakeSize(1280, 1280), peer: Peer? = nil, scale:CGFloat, synchronousLoad: Bool = false, autoFetchFullSize: Bool = false) -> Signal<ImageDataTransformation, NoError> {
     let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, fullRepresentationSize: toRepresentationSize, autoFetchFullSize: autoFetchFullSize, synchronousLoad: synchronousLoad, peer: peer)
+    let isOriginal = imageReference.media.representations.last?.resource is LocalFileReferenceMediaResource
     
     return signal |> map { data in
         return ImageDataTransformation(data: data, prepare: { arguments, data, completion in
-            prefetchMediaImages(data, fittedSize: arguments.mediaSize, scale: scale, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
+            prefetchMediaImages(data, fittedSize: arguments.mediaSize, scale: scale, transform: isOriginal, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
         }, execute: { arguments, data in
-            return drawChatMessagePhoto(arguments: arguments, data: data, scale: scale)
+            return drawChatMessagePhoto(arguments: arguments, data: data, scale: scale, isOriginal: isOriginal)
         })
     }
 }
 
-func drawChatMessagePhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> LoomPicture? {
+func drawChatMessagePhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, isOriginal: Bool = false) -> LoomPicture? {
     let size = arguments.mediaSize
-    let image = decodeDisplayImage(data, fitting: size, scale: scale)
-    let covered = data.fullSizeComplete && image.map(\.isOpaque) == true
+    let image = isOriginal ? decodeOriginalImage(data, maxPixelSize: max(size.width, size.height) * scale) : decodeDisplayImage(data, fitting: size, scale: scale)
+    let covered = data.fullSizeComplete && image.map { isOriginal || $0.isOpaque } == true
     let thumbnail = covered && !arguments.blursBackground ? nil : decodeMediaThumbnail(data.thumbnailData, identity: data.thumbnailIdentity)
     guard image != nil || thumbnail != nil else { return nil }
     let blurred = covered ? nil : thumbnail.flatMap { thumbnail -> LoomPixelImage? in
@@ -505,17 +506,19 @@ func drawMediaGridMessagePhoto(arguments: TransformImageArguments, data: ImageRe
 
 public func chatSecretPhoto(account: Account, imageReference: ImageMediaReference, scale:CGFloat, synchronousLoad: Bool = false, onlyThumbnail: Bool = true) -> Signal<ImageDataTransformation, NoError> {
     let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, fullRepresentationSize: NSMakeSize(100, 100), synchronousLoad: synchronousLoad, useMiniThumbnailIfAvailable: true, onlyThumbnail: onlyThumbnail)
+    let isOriginal = imageReference.media.representations.last?.resource is LocalFileReferenceMediaResource
     
     return signal |> map { data in
         return ImageDataTransformation(data: data, execute: { arguments, data in
-            return drawChatSecretPhoto(arguments: arguments, data: data, scale: scale, onlyThumbnail: onlyThumbnail)
+            return drawChatSecretPhoto(arguments: arguments, data: data, scale: scale, onlyThumbnail: onlyThumbnail, isOriginal: isOriginal)
         })
     }
 }
 
-func drawChatSecretPhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, onlyThumbnail: Bool) -> LoomPicture? {
+func drawChatSecretPhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, onlyThumbnail: Bool, isOriginal: Bool = false) -> LoomPicture? {
     let usesFullSize = data.fullSizeComplete && (!onlyThumbnail || data.thumbnailData == nil)
-    return drawConcealedMedia((usesFullSize ? concealedMediaImage(data.fullSizeData, identity: data.fullSizeIdentity) : nil) ?? concealedMediaImage(data.thumbnailData, identity: data.thumbnailIdentity),
+    let original = isOriginal ? decodeOriginalImage(data, maxPixelSize: 320).flatMap(concealedMediaImage) : nil
+    return drawConcealedMedia(original ?? (usesFullSize ? concealedMediaImage(data.fullSizeData, identity: data.fullSizeIdentity) : nil) ?? concealedMediaImage(data.thumbnailData, identity: data.thumbnailIdentity),
                               size: snappedToBoundingSize(arguments.imageSize, arguments), arguments: arguments, scale: scale)
 }
 
@@ -644,8 +647,11 @@ func blurredMediaThumbnail(_ image: LoomPixelImage, strong: Bool) -> LoomPixelIm
 }
 
 func concealedMediaImage(_ data: Data?, identity: String? = nil) -> LoomPixelImage? {
-    guard let image = data.flatMap({ decodeFullMediaImage($0, identity: identity) }) else { return nil }
-    return blurredMediaImage(image, size: image.size.aspectFilled(CGSize(width: 20, height: 20)), strong: false)
+    data.flatMap { decodeFullMediaImage($0, identity: identity) }.flatMap(concealedMediaImage)
+}
+
+private func concealedMediaImage(_ image: LoomPixelImage) -> LoomPixelImage? {
+    blurredMediaImage(image, size: image.size.aspectFilled(CGSize(width: 20, height: 20)), strong: false)
         .flatMap { blurredMediaImage($0, size: image.size.aspectFitted(CGSize(width: 100, height: 100)), strong: false) }
 }
 

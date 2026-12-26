@@ -4,7 +4,7 @@ import TelegramCore
 
 public func messageReplyQuoteText(_ quote: EngineMessageReplyQuote) -> (text: String, entities: [MessageTextEntity]) {
     guard let richText = quote.richText, !richText.isEmpty else {
-        return (quote.text, quote.entities)
+        return resolveFormattedDateEntities(quote.text, entities: quote.entities)
     }
     let text = NSMutableString(string: "")
     var entities: [MessageTextEntity] = []

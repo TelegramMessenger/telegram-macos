@@ -76,8 +76,7 @@ enum ChatLoomHistoryItems {
         if let story = ChatCompactStoryMentionItem.makeMention(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton) {
             return story
         }
-        if ChatLoomHistoryServiceItem.handles(entry),
-           let service = ChatLoomHistoryServiceItem.make(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton, anyAction: true) {
+        if let service = ChatLoomHistoryServiceItem.make(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton, anyAction: true) {
             return service
         }
         if let unsupported = ChatCompactUnsupportedItem.make(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton) {
@@ -139,7 +138,6 @@ enum ChatLoomHistoryItems {
             case .media: return ChatCompactMediaItem.make(size, entry: entry, interaction: interaction, presentation: presentation)
             case .attachment: return ChatCompactAttachmentItem.make(size, entry: entry, interaction: interaction, presentation: presentation)
             case .service:
-                guard ChatLoomHistoryServiceItem.handles(entry) else { return nil }
                 return ChatLoomHistoryServiceItem.make(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton)
             case .gift: return ChatCompactGiftCardItem.makeGift(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton)
             case .action: return ChatCompactActionCardItem.makeAction(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton)

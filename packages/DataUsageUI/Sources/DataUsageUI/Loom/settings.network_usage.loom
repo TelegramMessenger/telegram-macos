@@ -7,7 +7,7 @@ meta priority = "medium"
 import ui
 import format
 import network
-import byteSize from "./byte-size.loom"
+import sizes from "telegram:sizes"
 
 state data = ["ready": false, "since": 0, "items": []] from network.usage()
 state revealed = []
@@ -15,7 +15,7 @@ state chartParticles = true
 
 func title(id) = id == "messages" ? l10n("NetworkUsage.Title.Generic") : id == "photos" ? l10n("NetworkUsage.Title.Images") : id == "videos" ? l10n("NetworkUsage.Title.Videos") : id == "audio" ? l10n("NetworkUsage.Title.Audio") : l10n("NetworkUsage.Title.Files")
 func tint(id) = id == "photos" ? "chartLightBlue" : id == "videos" ? "chartBlue" : id == "files" ? "chartGreen" : id == "audio" ? "pink" : "orange"
-func sizeLabel(bytes) = byteSize.label(bytes, 1000)
+func sizeLabel(bytes) = sizes.decimal(bytes)
 func categoryUsage(item) {
     let bytes = item.incoming + item.outgoing
     return [...item, "count": bytes, "size": sizeLabel(bytes)]

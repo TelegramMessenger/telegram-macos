@@ -177,10 +177,6 @@ class MTMathAtom: CustomStringConvertible {
     /** The font style to be used for the atom. */
     var fontStyle: MTFontStyle = .defaultStyle
     
-    /// If this atom was formed by fusion of multiple atoms, then this stores the list of atoms that were fused to create this one.
-    /// This is used in the finalizing and preprocessing steps.
-    var fusedAtoms = [MTMathAtom]()
-    
     init(_ atom: MTMathAtom?, finalizing: Bool = false) {
         guard let atom = atom else { return }
         self.type = atom.type
@@ -189,7 +185,6 @@ class MTMathAtom: CustomStringConvertible {
         self.superScript = MTMathList(atom.superScript, finalizing: finalizing)
         self.indexRange = atom.indexRange
         self.fontStyle = atom.fontStyle
-        self.fusedAtoms = atom.fusedAtoms
     }
     
     init() { }
@@ -258,16 +253,6 @@ class MTMathAtom: CustomStringConvertible {
         assert(atom.type == self.type, "Only atoms of the same type can be fused. \(self), \(atom)");
         guard self.subScript == nil, self.superScript == nil, self.type == atom.type
         else { return }
-        
-        // Update the fused atoms list
-        if self.fusedAtoms.isEmpty {
-            self.fusedAtoms.append(MTMathAtom(self))
-        }
-        if atom.fusedAtoms.count > 0 {
-            self.fusedAtoms.append(contentsOf: atom.fusedAtoms)
-        } else {
-            self.fusedAtoms.append(atom)
-        }
         
         // Update nucleus:
         self.nucleus += atom.nucleus
@@ -650,22 +635,6 @@ class MTMathTable: MTMathAtom {
     override init() {
         super.init()
         self.type = .table
-    }
-    
-    /// Set the value of a given cell. The table is automatically resized to contain this cell.
-    func set(cell list: MTMathList, forRow row:Int, column:Int) {
-        if self.cells.count <= row {
-            for _ in self.cells.count...row {
-                self.cells.append([])
-            }
-        }
-        let rows = self.cells[row].count
-        if rows <= column {
-            for _ in rows...column {
-                self.cells[row].append(MTMathList())
-            }
-        }
-        self.cells[row][column] = list
     }
     
     /// Set the alignment of a particular column. The table is automatically resized to

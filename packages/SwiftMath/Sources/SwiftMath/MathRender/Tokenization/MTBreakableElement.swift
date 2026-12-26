@@ -28,14 +28,8 @@ struct MTBreakableElement {
     /// Pre-calculated width (cached)
     let width: CGFloat
 
-    /// Height of the element
-    let height: CGFloat
-
     /// Distance from baseline to top
     let ascent: CGFloat
-
-    /// Distance from baseline to bottom
-    let descent: CGFloat
 
     // MARK: Breaking rules
 
@@ -44,9 +38,6 @@ struct MTBreakableElement {
 
     /// Can break AFTER this element?
     let isBreakAfter: Bool
-
-    /// Penalty for breaking before (0=good, 100=bad, 150=never)
-    let penaltyBefore: Int
 
     /// Penalty for breaking after (0=good, 100=bad, 150=never)
     let penaltyAfter: Int
@@ -63,11 +54,6 @@ struct MTBreakableElement {
 
     /// Index range in the original math list
     let indexRange: NSRange
-
-    // MARK: Atomicity flag
-
-    /// If true, NEVER break this element internally
-    let indivisible: Bool
 }
 
 // MARK: - Penalty Constants

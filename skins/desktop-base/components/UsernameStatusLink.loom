@@ -1,3 +1,0 @@
-component UsernameStatusLink(text, tone) {
-    Text(text).font(.caption).color(tone).markdown().onLink { emit("link", url) }.padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
-}

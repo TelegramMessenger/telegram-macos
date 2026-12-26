@@ -1,4 +1,0 @@
-component AssistantBubbleGlass() {
-    Rect().frame(width: 56, height: 56).cornerRadius(28)
-        .glass(radius: 28, tint: "card@0.82", tintAlpha: 0, customTint: true)
-}

@@ -217,6 +217,7 @@ public enum LoomTooltipCall {
             return CGRect(x: x, y: y, width: w, height: h)
         }()
         let target = r.map { InteractionContentAnchor.Region(view: anchor.view, rect: $0) } ?? anchor
+        if let hovering = values["hovering"], !LoomTooltip.follows(hovering: hovering.isTruthy, at: target) { return }
         LoomTooltip.show(at: target, text: text, markdown: linkEvent != nil, openLink: { link in
             guard let linkEvent, let url = link as? String, !url.isEmpty, url.utf8.count <= 2048 else { return }
             call?.send(linkEvent, [.string(url)])
@@ -414,7 +415,7 @@ enum ModalAlertHostBackend {
             var rec: [String: Value] = [
                 "ready": .bool(true), "revision": .int(revision), "monochrome": .bool(colors.parent.isMonochrome), "dark": .bool(colors.isDark),
                 "backgroundColor": data.backgroundColor.map { .string($0.loomSRGBHex(uppercase: false)) } ?? .null,
-                "destructive": .bool(data.isDestructive), "alignment": .int(Int(data.alignment.rawValue)), "usesFullHeaderInset": .bool(data.fullHeader),
+                "destructive": .bool(data.isDestructive), "needsPress": .bool(data.needsPress), "alignment": .int(Int(data.alignment.rawValue)), "usesFullHeaderInset": .bool(data.fullHeader),
                 "richInfo": data.richInfo?.record ?? .null, "info": .string(data.info),
                 "darkGrayText": .string(colors.darkGrayText.loomSRGBHex(uppercase: false)),
                 "textColor": .string(colors.text.loomSRGBHex(uppercase: false)),

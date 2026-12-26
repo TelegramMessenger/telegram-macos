@@ -1,7 +1,0 @@
-component TableLabelCell(text, width, lines = 0) {
-    HStack(spacing: 0, alignment: .center) {
-        if lines > 0 { Label(text: text, role: .primary).lineLimit(lines).padding(h: 10) }
-        else { Label(text: text, role: .primary).padding(h: 10) }
-        Spacer()
-    }.pixelCenter("round").frame(width: width).fillHeight().background("separator@0.3").border(.separator, trailing: 1)
-}

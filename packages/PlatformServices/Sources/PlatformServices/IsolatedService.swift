@@ -251,10 +251,12 @@ public struct IsolatedLimits {
     public var maximumRequests = 128
     public var maximumBytes = 64 << 20
     public var requestLifetime: TimeInterval = 30
-    public var startupTime: TimeInterval = 3
+    public var startupTime: TimeInterval = 30
     public var cancellationGrace: TimeInterval = 0.25
     public var relaunchDelay: TimeInterval = 0.25
     public var maximumRelaunchDelay: TimeInterval = 2
+    public var maximumFailedStarts = 5
+    public var failedStartDelay: TimeInterval = 60
     public var maximumLossesPerMinute = Int.max
     public var idleTime: TimeInterval = 90
     public var userRequestsAheadOfBackground = 8

@@ -1,6 +1,0 @@
-component StarsAppExamplesHeader() {
-    HStack(spacing: 0) {
-        Label(text: l10n("ExampleApps.Header"), role: .callout, tone: .secondary).lineLimit(1)
-        Spacer()
-    }.padding(h: 10).frame(height: 20).fillWidth().background(.surface).id("header")
-}

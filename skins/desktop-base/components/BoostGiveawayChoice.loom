@@ -1,8 +1,0 @@
-component BoostGiveawayChoice(id, title, detail, selected, icon = "") {
-    Row(id: id, height: 48) {
-        Radio(selected: selected).accessibility(role: "none").offset(y: 1).margin(trailing: icon == "" ? 16 : 13)
-        if icon != "" { Picture(name: icon).frame(width: 35, height: 35).mask("thumb").margin(trailing: 13) }
-        RowTitleDesc(title: title, desc: detail, descColor: id == "stars" ? "secondary" : "accent")
-        Spacer()
-    }.pixelCenter("round").accessibility(title, role: "radioButton", help: detail, value: selected)
-}

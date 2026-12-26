@@ -87,7 +87,7 @@ func quoteFor(raw, saleCurrency) {
         "amount": amount != nil && amount > 0 && value >= minimum && value <= maximum ? amount : nil,
         "usd": fiatEstimate(value, ton ? tonUsd() : (starRate ?? 0.013)),
         "proceeds": value <= 0 ? (floor(percent) == percent ? fixed(percent, 0) : format.double(percent)) + "%"
-            : ton ? tonCurrencyText(projected) + " TON" : starsCountText(projected)
+            : ton ? amounts.ton(projected, 2) + " TON" : amounts.starsLabel(projected)
     ]
 }
 
@@ -191,7 +191,7 @@ Surface(role: .page) {
             }
             if floorPrice != nil {
                 SectionGap().frame(height: 10)
-                Footer(text: l10n("Star.Nft.Sell.Floor", l10n("Star.List.Item.Count_other", floorPrice))).id("floorPrice")
+                Footer(text: l10n("Star.Nft.Sell.Floor", amounts.starsLabel(floorPrice))).id("floorPrice")
             }
             SectionGap()
         }.fillWidth()

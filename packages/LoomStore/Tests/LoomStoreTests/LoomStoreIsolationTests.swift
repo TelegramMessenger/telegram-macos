@@ -159,7 +159,7 @@ final class LoomStoreIsolationTests: XCTestCase {
 
     func testAppBackendUsesOnlyTheReservedCollection() throws {
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let backend = repo.appendingPathComponent("Telegram-Mac/packages-integration/hooks/LoomStorePostbox.swift")
+        let backend = repo.appendingPathComponent("packages/AppWiring/Sources/AppWiring/LoomStorePostbox.swift")
         guard let text = try? String(contentsOf: backend, encoding: .utf8) else { throw XCTSkip("no app backend in this checkout") }
         XCTAssertEqual(text.components(separatedBy: "ItemCacheEntryId(collectionId: LoomStorePostbox.collectionId").count - 1, text.components(separatedBy: "ItemCacheEntryId(").count - 1, "every entry id uses the reserved collection")
         XCTAssertTrue(text.contains("static let collectionId: Int8 = -76"))

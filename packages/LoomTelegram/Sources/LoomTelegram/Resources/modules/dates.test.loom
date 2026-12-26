@@ -42,6 +42,26 @@ test "near days keep their names across New Year" {
     expect(messageListDate(1861358400 - dateParts(1861358400).tzOffset, 1861963200 - dateParts(1861963200).tzOffset, ["h12": false, "monthFirst": false, "separator": "."]) == "25.12.28")
 }
 
+test "presence follows the server clock the way the Swift rule does" {
+    expect(userOnline(["status": "present", "timestamp": (1805106600 - dateParts(1805106600).tzOffset) + 5], (1805106600 - dateParts(1805106600).tzOffset), 4.9))
+    expect(!userOnline(["status": "present", "timestamp": (1805106600 - dateParts(1805106600).tzOffset) + 5], (1805106600 - dateParts(1805106600).tzOffset), 5.9))
+    expect(!userOnline(["status": "present", "timestamp": (1805106600 - dateParts(1805106600).tzOffset)], (1805106600 - dateParts(1805106600).tzOffset), -0.5))
+    expect(userOnline(["status": "present", "timestamp": (1805106600 - dateParts(1805106600).tzOffset) + 1], (1805106600 - dateParts(1805106600).tzOffset), -0.5))
+    expect(userPresence(["status": "present", "timestamp": (1805106600 - dateParts(1805106600).tzOffset) + 10], (1805106600 - dateParts(1805106600).tzOffset), 20.5) == "last seen just now")
+    expect(userOnline(["status": "recently", "lastActivity": (1805106600 - dateParts(1805106600).tzOffset) - 30], (1805106600 - dateParts(1805106600).tzOffset), 0))
+    expect(!userOnline(["status": "recently", "lastActivity": (1805106600 - dateParts(1805106600).tzOffset) - 31], (1805106600 - dateParts(1805106600).tzOffset), 0))
+    expect(!userOnline(["status": "recently", "lastActivity": (1805106600 - dateParts(1805106600).tzOffset) - 10], (1805106600 - dateParts(1805106600).tzOffset), 60.9))
+}
+
+test "a presence that is not known reads as last seen recently, a hidden one keeps its words" {
+    expect(userStatus(nil, (1805106600 - dateParts(1805106600).tzOffset), 0).text == "last seen recently")
+    expect(!userStatus(nil, (1805106600 - dateParts(1805106600).tzOffset), 0).online)
+    expect(userStatus(["status": "none"], (1805106600 - dateParts(1805106600).tzOffset), 0).text == "last seen a long time ago")
+    expect(userStatus(["status": "lastWeek", "hidden": true], (1805106600 - dateParts(1805106600).tzOffset), 0).text == "last seen within a week")
+    expect(userStatus(["status": "present", "timestamp": (1805106600 - dateParts(1805106600).tzOffset) + 1], (1805106600 - dateParts(1805106600).tzOffset), 0).online)
+    expect(userStatus(["status": "present", "timestamp": (1805106600 - dateParts(1805106600).tzOffset) + 1], (1805106600 - dateParts(1805106600).tzOffset), 0).text == "online")
+}
+
 
 test "a list shows the time today, the weekday for six days and then the date" {
     expect(messageListDateIn(1797483600, 1797496072, "en_US", "America/New_York") == "12:00 AM")

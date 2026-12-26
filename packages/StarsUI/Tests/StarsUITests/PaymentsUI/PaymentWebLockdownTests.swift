@@ -42,10 +42,9 @@ final class PaymentWebLockdownTests: XCTestCase {
     }
 
     func testVerificationEndsOnTheTelegramHost() throws {
-        let harness = try PaymentPageHarness(verification: true)
+        let harness = try PaymentPageHarness(verification: true, meUrlHost: "t.me")
         XCTAssertNil(harness.page.setup.script)
         XCTAssertNil(harness.page.setup.messageName)
-        PaymentsHooks.install(PaymentsHooks(meUrlHost: { "t.me" }))
         XCTAssertEqual(harness.decision("https://bank.example/3ds"), [true])
         XCTAssertFalse(harness.session.verified)
         XCTAssertEqual(harness.decision("https://telegram.me/bot"), [false])
@@ -53,6 +52,11 @@ final class PaymentWebLockdownTests: XCTestCase {
         XCTAssertEqual(harness.changes, ["done"])
         XCTAssertEqual(harness.page.closed, 1)
         XCTAssertEqual(harness.decision("https://bank.example/3ds"), [false])
+
+        let meHost = try PaymentPageHarness(verification: true, meUrlHost: "t.me")
+        XCTAssertEqual(meHost.decision("https://t.me/bot"), [false])
+        XCTAssertTrue(meHost.session.verified)
+        XCTAssertEqual(meHost.changes, ["done"])
     }
 
     func testLockdownStopsUnconfirmedLinks() throws {
@@ -101,12 +105,13 @@ private final class PageHost: PlatformHost {
 }
 
 private final class PaymentPageHarness {
-    let session = PaymentWebSession("https://pay.example/form", analytics: Analytics.shared.unresolvedContext())
+    let session: PaymentWebSession
     private(set) var page: FakePaymentPage!
     private(set) var changes: [Value] = []
     private var control: PaymentWebPage?
 
-    init(verification: Bool) throws {
+    init(verification: Bool, meUrlHost: String? = nil) throws {
+        session = PaymentWebSession("https://pay.example/form", analytics: Analytics.shared.unresolvedContext(), verification: verification, meUrlHost: meUrlHost)
         control = PaymentWebPage(session: session, verification: verification, makePage: { [unowned self] setup in
             page = FakePaymentPage(setup)
             return page

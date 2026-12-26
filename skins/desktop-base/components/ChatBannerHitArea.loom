@@ -1,3 +1,0 @@
-component ChatBannerHitArea() {
-    HitArea(width: nil, height: nil).fillWidth().fillHeight().pressOpacity(1).pressColor("chatListBannerPress")
-}

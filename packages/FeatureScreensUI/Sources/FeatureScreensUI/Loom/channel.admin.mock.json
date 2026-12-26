@@ -72,6 +72,7 @@
     }
   },
   "scenarios": {
+    "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
     "group": {
       "state": {
         "participant": {

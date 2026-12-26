@@ -1,8 +1,0 @@
-component RecordingDrawnPause(color) {
-    ZStack(alignment: .topLeading) {
-        Rect().frame(width: 4.5, height: 14).background(color).cornerRadius(1.5).margin(leading: 9, top: 8)
-        Rect().frame(width: 4.5, height: 14).background(color).cornerRadius(1.5).margin(leading: 16.5, top: 8)
-    }
-        .frame(width: 30, height: 30)
-        .accessibility(role: "none")
-}

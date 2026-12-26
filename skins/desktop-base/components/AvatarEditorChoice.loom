@@ -1,9 +1,0 @@
-component AvatarEditorChoice(image, title, selected) {
-    HStack(spacing: 0) {
-        Media(image).frame(width: 20, height: 20).color(.accent).accessibility(role: "none")
-        Spacer().frame(width: 10)
-        Label(text: title).lineLimit(1)
-        Spacer()
-    }.padding(leading: 10).frame(height: 30).fillWidth()
-        .background(selected ? "surface" : "card").cornerRadius(5)
-}

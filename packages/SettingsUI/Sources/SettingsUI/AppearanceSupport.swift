@@ -31,7 +31,7 @@ func peerNameColorFields(_ colors: PeerNameColors.Colors) -> [String: Value] {
     func hex(_ color: PlatformColor?) -> Value {
         color.map { .string(LoomColorHex.clampedSRGB($0, omittingOpaqueAlpha: true)) } ?? .null
     }
-    return ["main": hex(colors.main), "secondary": hex(colors.secondary), "tertiary": hex(colors.tertiary)]
+    return ["main": hex(colors.main), "secondary": hex(colors.secondary), "tertiary": hex(colors.tertiary), "ink": hex(colors.main.readableInk)]
 }
 
 func settingsPeerColorFacts(peer: Peer?, context: any AccountContextProtocol, isDark: Bool) -> Value {
@@ -62,12 +62,12 @@ enum MonochromeThemeIntroStore {
     private static let key = "monochromeThemeTried"
 
     static var tried: Bool {
-        return UserDefaults.standard.bool(forKey: key)
+        return UserDefaults.settings.bool(forKey: key)
     }
 
     static func markTried() {
         if !tried {
-            UserDefaults.standard.set(true, forKey: key)
+            UserDefaults.settings.set(true, forKey: key)
         }
     }
 }

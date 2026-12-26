@@ -7,32 +7,6 @@ import LoomTelegramAddons
 import LoomTelegramAPI
 import LoomUI
 
-func formatTemplate(_ template: String, args: [String]) -> String {
-    var result = "", index = template.startIndex, nextArg = 0
-    while index < template.endIndex {
-        let ch = template[index]
-        if ch == "%", let second = template.index(index, offsetBy: 1, limitedBy: template.endIndex), second < template.endIndex {
-            let next = template[second]
-            if next == "%" { result.append("%"); index = template.index(after: second); continue }
-            if next == "@" || next == "d" {
-                result.append(nextArg < args.count ? args[nextArg] : "")
-                nextArg += 1
-                index = template.index(after: second)
-                continue
-            }
-        }
-        if ch == "{", let close = template[index...].firstIndex(of: "}"),
-           let pos = Int(template[template.index(after: index)..<close]), args.indices.contains(pos) {
-            result.append(args[pos])
-            index = template.index(after: close)
-            continue
-        }
-        result.append(ch)
-        index = template.index(after: index)
-    }
-    return result
-}
-
 extension LoomView {
     func publish(_ values: [String: Value]) {
         for (key, value) in values { publish(key, value) }
@@ -1054,7 +1028,7 @@ public final class LoomPluginRuntime {
                 let key = item.pluginID + ":" + item.entryID + ":" + String(interval)
                 active.insert(key)
                 if timers[key] == nil {
-                    let timer = Timer(timeInterval: TimeInterval(interval), repeats: true) { [weak self] _ in
+                    let timer = PlatformTimer.runLoop(after: TimeInterval(interval), repeats: true) { [weak self] _ in
                         self?.runBackground(item, context: .timer)
                     }
                     timer.tolerance = min(5, TimeInterval(interval) / 10)
@@ -1069,7 +1043,7 @@ public final class LoomPluginRuntime {
         }
         if hasScheduled {
             if scheduledNotificationTimer == nil {
-                let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+                let timer = PlatformTimer.runLoop(after: 1.0, repeats: true) { [weak self] _ in
                     self?.checkDueScheduledNotifications()
                 }
                 timer.tolerance = 0.25
@@ -1321,15 +1295,15 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         return context.point == .overlay ? LoomPluginOverlayProfile.clearTheme(sandboxed) : sandboxed
     }
 
-    static func makeUIContext(theme: LoomTheme, table: [String: String], locale: Locale, libraries: LoomLibraries) -> LoomUIContext {
-        var ui = LoomUIContext(theme: theme, localize: { table[$0] ?? $0 })
-        ui.locale = locale; ui.format = pluralFormatter(table: table, locale: locale); ui.libraries = libraries
+    static func makeUIContext(theme: LoomTheme, texts: LoomPluginTexts, locale: Locale, libraries: LoomLibraries) -> LoomUIContext {
+        var ui = LoomUIContext(theme: theme, localize: { texts[$0] ?? $0 })
+        ui.locale = locale; ui.format = texts.plural; ui.libraries = libraries
         LoomSandboxNatives.installed.apply(to: &ui)
         return ui
     }
 
     func uiContext(theme: LoomTheme) -> LoomUIContext {
-        Self.makeUIContext(theme: sessionTheme(theme), table: localizedTable(activeLocale), locale: activeLocale,
+        Self.makeUIContext(theme: sessionTheme(theme), texts: package.texts(locale: activeLocale), locale: activeLocale,
                            libraries: view?.runtime.libraries ?? libraries())
     }
 
@@ -1397,9 +1371,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         guard active, !faulted, owner?.canExpose(context) == true else { cancel(); return }
         let started = ProcessInfo.processInfo.systemUptime
         let locale = owner?.appLocale() ?? .current
-        let table = localizedTable(locale)
-        let environment = PluginBackgroundEnvironment(table: table, locale: locale,
-                                                      formatter: Self.pluralFormatter(table: table, locale: locale))
+        let environment = PluginBackgroundEnvironment(texts: package.texts(locale: locale), locale: locale)
         let runtime = LoomRuntime(document: document, environment: environment, initialState: ["context": context.value(allows)],
                                   lazy: false, libraries: libraries(), trust: package.trust)
         headless = runtime
@@ -1713,43 +1685,19 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         }
         return libraries
     }
-
-    private func localizedTable(_ locale: Locale) -> [String: String] {
-        package.localizedTable(locale: locale)
-            .filter { $0.key.utf8.count <= 128 && $0.value.utf8.count <= 4096 }
-    }
-
-    static func pluralFormatter(table: [String: String], locale: Locale) -> (String, [Value]) -> String? {
-        let lang = locale.identifier.replacingOccurrences(of: "_", with: "-").split(separator: "-").first.map { String($0).lowercased() } ?? "en"
-        return { key, values in
-            guard let first = values.first?.asInt, key.hasSuffix("_other") else { return nil }
-            let stem = String(key.dropLast(6)), n = abs(first)
-            let suffix: String
-            if lang == "ru" || lang == "uk" || lang == "be" {
-                let mod10 = n % 10, mod100 = n % 100
-                suffix = (mod10 == 1 && mod100 != 11) ? "_one" : ((2...4).contains(mod10) && !(12...14).contains(mod100) ? "_few" : "_many")
-            } else {
-                suffix = n == 1 ? "_one" : "_other"
-            }
-            guard let template = table[stem + suffix] ?? table[key] else { return nil }
-            return formatTemplate(template, args: values.map(\.text))
-        }
-    }
 }
 
 private final class PluginBackgroundEnvironment: LoomEnvironment {
     let loomLocale: Locale
-    private let table: [String: String]
-    private let formatter: (String, [Value]) -> String?
+    private let texts: LoomPluginTexts
 
-    init(table: [String: String], locale: Locale, formatter: @escaping (String, [Value]) -> String?) {
-        self.table = table
+    init(texts: LoomPluginTexts, locale: Locale) {
+        self.texts = texts
         self.loomLocale = locale
-        self.formatter = formatter
     }
 
-    func localized(_ key: String) -> String { table[key] ?? key }
-    func formatted(_ key: String, _ args: [Value]) -> String? { formatter(key, args) }
+    func localized(_ key: String) -> String { texts[key] ?? key }
+    func formatted(_ key: String, _ args: [Value]) -> String? { texts.plural(key, args) }
 }
 
 private final class PluginWriteConfirmer: TelegramWriteConfirmer {

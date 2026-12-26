@@ -1109,7 +1109,7 @@ ZStack(alignment: .topLeading) {
             .aboveNatives()
             .transition("springGrow@0.9/0.3|")
             .id("color-picker")
-            .accessibility(role: "group")
+            .accessibility(role: "groupWithChildren")
     }
 
     if data.eyedropperOpen {

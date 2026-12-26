@@ -1,7 +1,0 @@
-component WalletTxCommentLine(text, lines, smooth, toggle = false) {
-    if toggle {
-        Text(text).font(size: 13, weight: "medium").color(.accent).lineLimit(lines).smoothFonts(smooth)
-    } else {
-        Text(text).font(size: 13).color(.text).lineLimit(lines).smoothFonts(smooth)
-    }
-}

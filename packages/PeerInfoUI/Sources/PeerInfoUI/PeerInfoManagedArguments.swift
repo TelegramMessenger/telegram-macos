@@ -114,7 +114,7 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
             guard let peer = peerViewMainPeer(peerView) else { return true }
             let channel = isBroadcastInfo || peer.isSupergroup ? peerView.cachedData as? CachedChannelData : nil
             let group = isBroadcastInfo ? nil : peerView.cachedData as? CachedGroupData
-            guard channel != nil || group != nil else { return true }
+            guard channel != nil || group != nil else { return false }
             updateState {
                 $0.savingData = false
                 $0.editingState = .init(editingName: peer.displayTitle, editingDescriptionText: channel?.about ?? group?.about ?? "")

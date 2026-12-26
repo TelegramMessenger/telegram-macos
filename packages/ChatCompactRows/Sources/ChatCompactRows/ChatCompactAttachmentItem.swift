@@ -278,7 +278,7 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
         let neighbors = ChatCompactChrome.neighbors(attachment, interaction: interaction, itemType: itemType)
         let mediaPresentation = ChatMediaPresentation.make(for: attachment, account: context.account, renderType: entry.renderType, theme: presentation)
         let parameters = ChatCompactAttachmentParameters(isWebpage: false, presentation: mediaPresentation, media: file,
-                                                          automaticDownload: entry.additionalData.automaticDownload.isDownloable(attachment),
+                                                          automaticDownload: entry.additionalData.automaticDownload.settings.isDownloable(attachment),
                                                           autoplayMedia: entry.autoplayMedia)
         parameters.chatLocationInput = interaction.chatLocationInput
         parameters.chatMode = interaction.mode
@@ -337,18 +337,9 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
         super.init(size, stableId: entry.stableId)
         parameters.showMedia = { [weak self] message in self?.openGallery(message) }
         guard makeSize(size.width, oldWidth: 0), captionString == nil || layout.caption != nil else { return nil }
-        captionInteractions.menuItems = { [weak self] type in
-            guard let self else { return .single([]) }
-            return ChatCompactRowsHooks.shared.chatMenuItems(self.attachment, self.entry, (self.captionMenuText, type), self.chatInteraction)
-        }
-        captionInteractions.topWindow = { [weak self] in self?.menuAdditionView ?? .single(nil) }
-        captionInteractions.processURL = { [weak self] link in
-            guard let self else { return }
-            self.chatInteraction.processMessageLink(link, messageId: self.attachment.id)
-        }
-        captionInteractions.copyToClipboard = { text in
-            Platform.current.pasteboard.copy(text)
-        }
+        captionInteractions.connect(self, menu: {
+            ChatCompactRowsHooks.shared.chatMenuItems($0.attachment, $0.entry, ($0.captionMenuText, $1), $0.chatInteraction)
+        }, open: { $0.chatInteraction.processMessageLink($1, messageId: $0.attachment.id) })
     }
 
     public override func makeSize(_ width: CGFloat, oldWidth: CGFloat) -> Bool {

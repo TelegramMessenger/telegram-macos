@@ -1,3 +1,4 @@
+import ContentDigest
 import Foundation
 import LoomAssetClient
 import LoomAssetWire
@@ -200,20 +201,24 @@ public final class LoomStore {
         }
     }
 
-    public func whenRegistryLoaded(_ done: @escaping () -> Void) {
+    private func ensureRegistryLoaded(waiter: (() -> Void)? = nil) -> Bool {
         let state: (ready: Bool, start: Bool) = locked {
             if registryLoaded { return (true, false) }
-            registryWaiters.append(done)
+            if let waiter { registryWaiters.append(waiter) }
             let start = !registryLoading
             registryLoading = true
             return (false, start)
         }
-        if state.ready { done() }
         if state.start { loadRegistry() }
+        return state.ready
+    }
+
+    public func whenRegistryLoaded(_ done: @escaping () -> Void) {
+        if ensureRegistryLoaded(waiter: done) { done() }
     }
 
     static func encodeRegistry(_ rows: [LoomStoreRow]) -> Data {
-        var ordered = rows.map { (id: $0.id.loomStoreHex, row: $0) }
+        var ordered = rows.map { (id: SHA256Digest.hexadecimal(Array($0.id)), row: $0) }
         ordered.sort { $0.id < $1.id }
         var writer = LoomStoreCodec.Writer(limit: Int.max)
         guard writer.beginList(ordered.count, depth: 0) else { return Data() }
@@ -396,15 +401,7 @@ public final class LoomStore {
     // MARK: Writing
 
     private func registryReadyForWrites() -> Bool {
-        guard assetClient != nil else { return true }
-        let state: (ready: Bool, start: Bool) = locked {
-            if registryLoaded { return (true, false) }
-            let start = !registryLoading
-            registryLoading = true
-            return (false, start)
-        }
-        if state.start { loadRegistry() }
-        return state.ready
+        assetClient == nil || ensureRegistryLoaded()
     }
 
     @discardableResult
@@ -743,20 +740,6 @@ public final class LoomStoreSession: LoomStoreSpace {
 }
 
 extension Data {
-    var loomStoreHex: String {
-        func digit(_ value: UInt8) -> UInt8 {
-            value < 10 ? 48 + value : 87 + value
-        }
-
-        var result = [UInt8]()
-        result.reserveCapacity(count * 2)
-        for byte in self {
-            result.append(digit(byte >> 4))
-            result.append(digit(byte & 15))
-        }
-        return String(decoding: result, as: UTF8.self)
-    }
-
     init?(hex: String) {
         func digit(_ byte: UInt8) -> UInt8? {
             switch byte {

@@ -48,7 +48,7 @@ if hidden(facts) && !shownAnyway {
             SecurityAlertText(key: "Chat.SecurityAlert.Never", bold: true)
             Spacer()
             GlassWideButton(title: l10n("Chat.SecurityAlert.Back"), color: "accentText", height: 44, action: "done", tint: .accent).id("security.back")
-        }.frame(width: min(max(0, size.w - pageInset * 2), 420), height: max(0, size.h - pageInset * 2)).accessibility(role: "group")
+        }.frame(width: min(max(0, size.w - pageInset * 2), 420), height: max(0, size.h - pageInset * 2)).accessibility(role: "groupWithChildren")
         VStack(spacing: 0, alignment: .trailing) {
             PillLabel(variant: .floating, text: l10n("Chat.SecurityAlert.Dismiss"))
                 .onTap { emit("dismiss", l10n("Chat.SecurityAlert.ShowTitle"), l10n("Chat.SecurityAlert.ShowText"), l10n("Chat.SecurityAlert.ShowButton"), revision) }

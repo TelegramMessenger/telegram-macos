@@ -14,7 +14,7 @@ extension LoomAppDataAccountBackend {
     func animatedEmoji(_ requested: [String]) -> AppDataSignal {
         let texts = Set(requested)
         guard !texts.isEmpty else { return .single(LoomAppDataUpdate(["requested": [], "candidates": []])) }
-        return engine.stickers.loadedStickerPack(reference: .animatedEmoji, forceActualized: false) |> map { [name = hooks.stickerName] result in
+        return engine.stickers.loadedStickerPack(reference: .animatedEmoji, forceActualized: false) |> map { result in
             var files: [TelegramMediaFile] = []
             var candidates: [Value] = []
             if case let .result(_, items, _) = result {
@@ -22,7 +22,7 @@ extension LoomAppDataAccountBackend {
                     guard let text = item.file.stickerDisplayText, texts.contains(text) else { continue }
                     let file = item.file._parse()
                     files.append(file)
-                    candidates.append(["id": .string(String(file.fileId.id)), "media": .string(name(file)), "stickerText": .string(text),
+                    candidates.append(["id": .string(String(file.fileId.id)), "media": .string(file.stickerName), "stickerText": .string(text),
                                        "customEmojiText": .optionalString(item.file.customEmojiAlt)])
                 }
             }
@@ -55,7 +55,7 @@ extension LoomAppDataAccountBackend {
         case .setGifSaved(let inputId, let inputSaved):
             guard let file = media.file(inputId) else { return }
             if inputSaved {
-                _ = addSavedGif(postbox: engine.account.postbox, fileReference: .savedGif(media: file)).startStandalone()
+                _ = toggleGifSaved(account: engine.account, fileReference: .savedGif(media: file), saved: true).startStandalone()
             } else {
                 _ = removeSavedGif(postbox: engine.account.postbox, mediaId: file.fileId).startStandalone()
             }

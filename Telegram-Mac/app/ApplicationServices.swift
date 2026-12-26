@@ -29,8 +29,6 @@ final class ApplicationServices {
 
     func stop() {
         networkSettings.dispose()
-        TelegramSkins.shared.persistTheme = nil
-        TelegramSkins.shared.prepareAppearance = nil
         subscriptions.dispose()
     }
 
@@ -48,73 +46,13 @@ final class ApplicationServices {
 
     func observeAppearance(accountManager: AccountManager<TelegramAccountManagerTypes>, launchTheme: LaunchThemeSettings,
                            localization: LaunchLocalization, window: PlatformWindow & PlatformAppearanceWindow) {
-        let themeSettings = launchTheme.settings, launch = TelegramSkins.shared.resolve(launchTheme.settings)
-        LoomSkinHost.unskinned = launch.skinned ? skinBaseColors(themeSettings.palette) : nil
         let backingProperties = ValuePromise<CGFloat>(System.backingScale, ignoreRepeated: true)
-        var previous = launch.settings.withUpdatedPalette(theme.colors), inputs = (themeSettings, System.backingScale), revision = 0
-        var applied = (System.backingScale, ThemeIconRoles.generation, MessageBubbleStyle.generation)
-        var initialTheme: LaunchThemeSettings? = launchTheme
-        let themeKey = ApplicationSharedPreferencesKeys.themeSettings
-        let liveTheme = accountManager.sharedData(keys: [themeKey]) |> map { view in
-            LaunchThemeSettings.resolve(view.entries[themeKey], initial: &initialTheme)
-        }
-        TelegramSkins.shared.persistTheme = { id, dark in
-            _ = updateThemeInteractivetly(accountManager: accountManager) {
-                $0.skin?.id == id ? $0 : $0.applyingSkin(id, dark: dark)
-            }.start()
-        }
-        if themeSettings.skin != nil || launch.skinned { TelegramSkins.shared.syncTheme() }
-        let themeInputs = resolvedThemeInputs(settings: liveTheme, backingScale: backingProperties.get(), systemColors: systemThemeColorsSignal())
-        weak var owner = self
-        func display(_ next: TelegramPresentationTheme, settings: ThemePaletteSettings, scale: CGFloat, base: ColorPalette?, switching: Bool) {
-            guard let app = owner?.app else { return }
-            let chat = previous.bubbled != settings.bubbled
-            let animated = !switching && (chat || previous.fontSize == settings.fontSize && previous.palette != settings.palette
-                || previous.cloudTheme?.id != settings.cloudTheme?.id || previous.palette.isDark != settings.palette.isDark
-                || previous.contentFilter != settings.contentFilter || previous.fontFamily != settings.fontFamily)
-            previous = settings
-            LoomSkinHost.unskinned = base.map(skinBaseColors)
-            let assets = (scale, ThemeIconRoles.generation, MessageBubbleStyle.generation)
-            if switching, applied == assets, theme.isEqual(next) { return }
-            applied = assets
-            func apply(_ target: PlatformAppearanceWindow) { telegramUpdateTheme(next, window: target, animated: animated, chatStyleChanged: !switching && chat) }
-            let commit = {
-                if app.currentApplicationContext == nil { return apply(window) }
-                app.enumerateApplicationContexts { apply($0.context.window); $0.applyNewTheme() }
-                app.supportAccountContextValue?.chats.contexts.forEach { apply($0.window) }
-            }
-            if animated { LoomView.replaceAppearance(commit) } else { commit() }
-        }
-        func refresh() {
-            let (stored, scale) = inputs
-            let (settings, skinned) = TelegramSkins.shared.resolve(stored)
-            revision &+= 1
-            guard previous.palette != settings.palette || previous.bubbled != settings.bubbled || previous.wallpaper != settings.wallpaper ||
-                  previous.fontSize != settings.fontSize || previous.cloudTheme != settings.cloudTheme || previous.contentFilter != settings.contentFilter ||
-                  previous.fontFamily != settings.fontFamily || applied != (scale, ThemeIconRoles.generation, MessageBubbleStyle.generation) else { return }
-            resourcesQueue.async { [version = revision] in
-                let next = updateTheme(with: settings, resolvedSystemPalette: settings.palette, scaleFactor: scale)
-                DispatchQueue.main.async {
-                    if revision == version { display(next, settings: settings, scale: scale, base: skinned ? stored.palette : nil, switching: false) }
-                }
-            }
-        }
-        subscriptions.add(themeInputs.start(next: { inputs = $0; refresh() }))
-        observe(.default, LoomSkinHost.changed) { if !LoomView.isReplacingAppearance { refresh() } }
-        TelegramSkins.shared.prepareAppearance = { runtime, ready in
-            let (stored, scale) = inputs
-            resourcesQueue.async { [version = revision] in
-                let (settings, skinned) = TelegramSkins.resolve(stored, for: runtime)
-                let next = updateTheme(with: settings, resolvedSystemPalette: settings.palette, scaleFactor: scale)
-                DispatchQueue.main.async {
-                    ready(skinned, { version == revision }) {
-                        revision &+= 1
-                        let prepared = next.withIcons(generateIcons(from: next.colors, bubbled: next.bubbled))
-                        display(prepared, settings: settings, scale: scale, base: skinned ? stored.palette : nil, switching: true)
-                    }
-                }
-            }
-        }
+        subscriptions.add(AppTheme.follow(accountManager, launch: launchTheme, scale: backingProperties.get()) { [weak self] apply in
+            guard let app = self?.app else { return }
+            if app.currentApplicationContext == nil { return apply(window) }
+            app.enumerateApplicationContexts { apply($0.context.window); $0.applyNewTheme() }
+            app.supportAccountContextValue?.chats.contexts.forEach { apply($0.window) }
+        })
         observe(.default, Platform.current.application.notification(.windowDidChangeBacking), object: window) {
             System.updateScaleFactor(window.backingScaleFactor)
             backingProperties.set(System.backingScale)
@@ -289,13 +227,4 @@ private func removePlainCacheFiles(inDirectory directory: String) -> Int {
         }
     }
     return removed
-}
-
-private func skinBaseColors(_ palette: ColorPalette) -> (LoomUIContext) -> LoomUIContext {
-    let style = LoomThemeStyle(colors: LoomTheme.telegram(palette, nextIcon: nil).colors)
-    return { context in
-        var context = context
-        style.apply(to: &context.theme)
-        return context
-    }
 }

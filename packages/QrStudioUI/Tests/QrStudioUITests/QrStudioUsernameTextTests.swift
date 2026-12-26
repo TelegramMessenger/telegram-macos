@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import QrStudioUI
 
-final class QrStudioUsernameTextTests: XCTestCase {
+final class QrStudioUsernameTextTests: QrStudioPictureTestCase {
     private let cardSize = CGSize(width: QrStudioCardMetrics.width, height: QrStudioCardMetrics.height(showsUsername: true))
 
     func testUsernameHostTextKeepsTheLegacyBaseline() throws {

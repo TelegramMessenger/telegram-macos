@@ -1,5 +1,0 @@
-component AuctionTimer(e, s) {
-    ZStack(alignment: .center) {
-        Text(s).font(size: e.fs).color("white").contentTransition("textMorph")
-    }.padding(h: 4).frame(height: e.h).background(e.c).cornerRadius(e.r).offset(x: e.x, y: e.y).id(e.i)
-}

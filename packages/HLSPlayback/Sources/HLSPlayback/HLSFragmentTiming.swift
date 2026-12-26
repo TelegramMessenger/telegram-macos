@@ -71,57 +71,40 @@ public enum HLSFragmentTiming {
         var sampleCount = 0
     }
 
-    private struct DefaultDurations {
-        private var count = 0
-        private var id0: UInt32 = 0, dur0: UInt32 = 0
-        private var id1: UInt32 = 0, dur1: UInt32 = 0
-        private var extra: [UInt32: UInt32]?
+    private struct TrackMap<Value> {
+        private var first: (id: UInt32, value: Value)?
+        private var second: (id: UInt32, value: Value)?
+        private var extra: [UInt32: Value]?
 
-        mutating func set(_ duration: UInt32, for trackId: UInt32) {
-            if count > 0 && id0 == trackId { dur0 = duration; return }
-            if count > 1 && id1 == trackId { dur1 = duration; return }
-            if count == 0 {
-                id0 = trackId; dur0 = duration; count = 1
-            } else if count == 1 {
-                id1 = trackId; dur1 = duration; count = 2
-            } else {
-                if extra == nil { extra = [:] }
-                extra![trackId] = duration
+        @discardableResult
+        mutating func set(_ value: Value, for trackId: UInt32, overwrite: Bool = true) -> Bool {
+            if first?.id == trackId {
+                guard overwrite else { return false }
+                first = (trackId, value)
+                return true
             }
-        }
-
-        func duration(for trackId: UInt32) -> UInt32? {
-            if count > 0 && id0 == trackId { return dur0 }
-            if count > 1 && id1 == trackId { return dur1 }
-            return extra?[trackId]
-        }
-    }
-
-    private struct FragmentMap {
-        private var count = 0
-        private var f0: Fragment?
-        private var f1: Fragment?
-        private var extra: [UInt32: Fragment]?
-
-        mutating func insert(_ fragment: Fragment) -> Bool {
-            let id = fragment.trackId
-            if count > 0 && f0!.trackId == id { return false }
-            if count > 1 && f1!.trackId == id { return false }
-            if count == 0 {
-                f0 = fragment; count = 1; return true
+            if second?.id == trackId {
+                guard overwrite else { return false }
+                second = (trackId, value)
+                return true
             }
-            if count == 1 {
-                f1 = fragment; count = 2; return true
+            if first == nil {
+                first = (trackId, value)
+                return true
+            }
+            if second == nil {
+                second = (trackId, value)
+                return true
             }
             if extra == nil { extra = [:] }
-            guard extra![id] == nil else { return false }
-            extra![id] = fragment
+            guard overwrite || extra![trackId] == nil else { return false }
+            extra![trackId] = value
             return true
         }
 
-        func fragment(for trackId: UInt32) -> Fragment? {
-            if count > 0 && f0!.trackId == trackId { return f0 }
-            if count > 1 && f1!.trackId == trackId { return f1 }
+        subscript(_ trackId: UInt32) -> Value? {
+            if let first, first.id == trackId { return first.value }
+            if let second, second.id == trackId { return second.value }
             return extra?[trackId]
         }
     }
@@ -263,7 +246,7 @@ public enum HLSFragmentTiming {
 
             var videoTrack: TrackHeader?
             var audioTrack: TrackHeader?
-            var defaultDurations = DefaultDurations()
+            var defaultDurations = TrackMap<UInt32>()
             position = moov.lowerBound
             while position &+ 8 <= moov.upperBound {
                 guard let box = readBox(at: position, limit: moov.upperBound) else { return nil }
@@ -291,13 +274,13 @@ public enum HLSFragmentTiming {
                 position = box.next
             }
 
-            var fragments = FragmentMap()
+            var fragments = TrackMap<Fragment>()
             position = moof.lowerBound
             while position &+ 8 <= moof.upperBound {
                 guard let box = readBox(at: position, limit: moof.upperBound) else { return nil }
                 if box.type == Tag.traf {
                     guard let fragment = parseTrackFragment(box.body, defaultDurations: defaultDurations),
-                          fragments.insert(fragment) else {
+                          fragments.set(fragment, for: fragment.trackId, overwrite: false) else {
                         return nil
                     }
                 }
@@ -310,7 +293,7 @@ public enum HLSFragmentTiming {
                     return nil
                 }
                 info.videoCodecName = codecName
-                if let fragment = fragments.fragment(for: track.trackId), fragment.firstPresentationTime != nil {
+                if let fragment = fragments[track.trackId], fragment.firstPresentationTime != nil {
                     guard let timing = HLSFragmentTiming.timing(track: track, fragment: fragment) else {
                         return nil
                     }
@@ -325,7 +308,7 @@ public enum HLSFragmentTiming {
                     }
                     timedTrack.editMediaTime = 0
                 }
-                if let fragment = fragments.fragment(for: track.trackId), fragment.firstPresentationTime != nil {
+                if let fragment = fragments[track.trackId], fragment.firstPresentationTime != nil {
                     guard let timing = HLSFragmentTiming.timing(track: timedTrack, fragment: fragment) else {
                         return nil
                     }
@@ -476,7 +459,7 @@ public enum HLSFragmentTiming {
             return position ..< (position &+ size)
         }
 
-        func parseTrackFragment(_ traf: Range<Int>, defaultDurations: DefaultDurations) -> Fragment? {
+        func parseTrackFragment(_ traf: Range<Int>, defaultDurations: TrackMap<UInt32>) -> Fragment? {
             var tfhd: Range<Int>?
             var tfdt: Range<Int>?
             var firstTrun: Range<Int>?
@@ -500,7 +483,7 @@ public enum HLSFragmentTiming {
             var offset = tfhd.lowerBound &+ 8
             if tfhdFlags & 0x1 != 0 { offset &+= 8 }
             if tfhdFlags & 0x2 != 0 { offset &+= 4 }
-            var defaultDuration = defaultDurations.duration(for: trackId)
+            var defaultDuration = defaultDurations[trackId]
             if tfhdFlags & 0x8 != 0 {
                 guard let duration = u32(offset, in: tfhd) else { return nil }
                 defaultDuration = duration

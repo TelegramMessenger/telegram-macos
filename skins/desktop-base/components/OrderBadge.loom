@@ -1,6 +1,0 @@
-component OrderBadge(order) {
-    ZStack {
-        Circle().fill(.accent).frame(width: 13, height: 13)
-        Text(str(order)).font(size: 9, weight: .bold, design: .rounded).color(.white).lineLimit(1)
-    }.frame(width: 13, height: 13).pixelCenter().offset(x: 8.5, y: -8.5).id("orderBadge." + str(order))
-}

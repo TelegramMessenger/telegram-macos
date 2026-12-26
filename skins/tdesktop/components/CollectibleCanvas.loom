@@ -1,7 +1,0 @@
-component CollectibleCanvas(side, inset) {
-    let margin = side * inset
-    let box = side - margin * 2
-    ZStack(alignment: .topLeading) {
-        Image("source").contentMode(.fit).frame(width: box, height: box).offset(x: margin, y: margin).pixelSnap(false)
-    }.frame(width: side, height: side).accessibility(role: "none")
-}

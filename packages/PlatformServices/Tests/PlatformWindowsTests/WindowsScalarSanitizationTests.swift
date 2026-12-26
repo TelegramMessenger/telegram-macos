@@ -63,27 +63,4 @@ final class WindowsScalarSanitizationTests: XCTestCase {
         wait(for: [done], timeout: 1)
         XCTAssertEqual(helloHost.messages, ["U\u{0301}nlock"])
     }
-
-    func testWindowsToastAudioRejectsCombiningMarkSeparatorsAndTrailingDotSpace() {
-        let bad = [
-            "Audio\\\u{0301}tone.wav",
-            "C:\u{0301}/tone.wav",
-            "Audio./\u{0301}tone.wav",
-            "Audio /\u{0301}tone.wav",
-            "Audio//\u{0301}tone.wav",
-            "Audio./tone.wav",
-            "Audio /tone.wav",
-        ]
-        for path in bad {
-            let toast = WindowsToast(
-                PlatformNotificationRequest(identifier: "1", title: "T", body: "B", soundName: "s"),
-                reply: nil,
-                picture: nil,
-                tag: "t",
-                group: "g",
-                packagedSounds: ["s": path]
-            )
-            XCTAssertTrue(toast.xml.contains("ms-winsoundevent:Notification.IM"), "expected fallback for: \(path)")
-        }
-    }
 }

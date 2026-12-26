@@ -1,0 +1,4 @@
+test "a chat shows the mark of its account" {
+    expect(mark(["peerStatus": ["scam": true, "premium": true]]) == "icon.peerScam" && mark(["peerStatus": ["fake": true, "emoji": true]]) == "icon.peerFake")
+    expect(mark(["peerStatus": ["premium": true]]) == "icon.peerPremium" && mark(["peerStatus": ["verified": true, "emoji": true]]) == "" && mark([:]) == "")
+}

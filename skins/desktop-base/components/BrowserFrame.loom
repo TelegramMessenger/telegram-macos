@@ -1,7 +1,0 @@
-component BrowserFrame() {
-    ZStack(alignment: .topLeading) {
-        Rect().fillWidth().fillHeight().margin(3).background("#000000", opacity: 0.7).cornerRadius(14).shadow(color: "#000000", radius: 5, x: 0, y: 0, opacity: 1, path: false)
-        Rect().fillWidth().fillHeight().background(.background).cornerRadius(14, curve: "continuous")
-        ZStack(alignment: .topLeading) { content }.fillWidth().fillHeight().cornerRadius(10).clip()
-    }.fillWidth().fillHeight().padding(10)
-}

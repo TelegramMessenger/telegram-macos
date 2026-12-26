@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory(prefix='passcode-integration-') as temporary:
 import PackageDescription
 let package = Package(name: "PasscodeIntegration", platforms: [.macOS(.v10_15)], dependencies: [''' + package_dependencies + '''], targets: [.target(name: "PasscodeCore", dependencies: [.product(name: "SwiftSignalKit", package: "SSignalKit")], path: "Sources"), .target(name: "PasscodeUI", dependencies: [.product(name: "SwiftSignalKit", package: "SSignalKit"), .product(name: "BuildConfig", package: "BuildConfig"), .product(name: "PlatformServices", package: "PlatformServices")], path: "PasscodeSources"), .testTarget(name: "IntegrationTests", dependencies: ["PasscodeCore", "PasscodeUI", .product(name: "BuildConfig", package: "BuildConfig"), .product(name: "SwiftSignalKit", package: "SSignalKit"), .product(name: "PlatformServices", package: "PlatformServices")], path: "Tests", exclude: ''' + json.dumps(controller_fixtures) + ''')])
 ''')
-    inputs = [root / 'Telegram-Mac/packages-integration/hooks/PasscodeUIHooksInstall.swift', root / 'Telegram-Mac/account/AccountManagerSetup.swift', root / 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/PasscodeCredentialHooks.swift', root / 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/LegacyPasscodeUnlock.swift', root / 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/PasscodeDatabase.swift', root / 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/ColdStartLaunchFlow.swift']
+    inputs = [root / 'Telegram-Mac/packages-integration/hooks/PasscodeUIHooksInstall.swift', root / 'Telegram-Mac/account/AccountManagerSetup.swift', root / 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/PasscodeCredentialHooks.swift', root / 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/LegacyPasscodeUnlock.swift', root / 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/PasscodeDatabase.swift', root / 'packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/ColdStartLaunchFlow.swift', root / 'packages/TelegramContext/Sources/TelegramContext/ProfileDataFormat.swift']
     for path in inputs:
         source = path.read_text()
         for module in ['FeatureScreensUI', 'PasscodeUI', 'WalletContext', 'ApiCredentials', 'TelegramCore', 'Postbox']:
@@ -69,10 +69,9 @@ let package = Package(name: "PasscodeIntegration", platforms: [.macOS(.v10_15)],
     share = share[share.index('    private var passlock:'):share.index('    private func launchExtension(')]
     share_controller = (root / 'TelegramShare/SEPasslockController.swift').read_text()
     share_controller = 'private ' + share_controller[share_controller.index('final class SEPasslockController {'):]
-    probe = (root / 'Telegram-Mac/account/DatabaseKeyRotation.swift').read_text()
-    probe = probe[probe.index('func databaseEncryptionParameters('):probe.index('#if !SHARE')]
-    probe = probe.replace('\nfunc ', '\nprivate func ').replace('\nstruct ', '\nprivate struct ')
-    probe = 'private ' + probe
+    probe = (root / 'packages/TelegramContext/Sources/TelegramContext/DatabaseKeyRotation.swift').read_text()
+    probe = probe[probe.index('public func databaseEncryptionParameters('):probe.index('#if !SHARE')]
+    probe = ('\n' + probe).replace('public ', '').replace('\nfunc ', '\nprivate func ').replace('\nstruct ', '\nprivate struct ')
     share_fixture = Path(__file__).with_name('ShareControllerTests.swift').read_text()
     share_fixture = share_fixture.replace('__SHARE_METHODS__', share).replace('__SHARE_PASSLOCK__', share_controller).replace('__SHARE_METADATA_PROBE__', probe)
     for name in ['ApiEnvironment', 'Logger', 'configureDatabaseDeviceKey']:

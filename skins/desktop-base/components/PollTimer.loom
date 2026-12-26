@@ -1,5 +1,0 @@
-component PollTimer(e, s) {
-    ZStack(alignment: .center) {
-        Text(s).font(size: e.fs).color(e.c).contentTransition("textMorph")
-    }.frame(width: e.w, height: e.h).offset(x: e.x, y: e.y).id(e.i)
-}

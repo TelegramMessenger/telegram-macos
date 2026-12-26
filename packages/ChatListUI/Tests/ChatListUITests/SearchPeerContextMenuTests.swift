@@ -102,6 +102,30 @@ final class SearchPeerContextMenuTests: XCTestCase {
         XCTAssertEqual(folderState(groupId: Namespaces.PeerGroup.archive).pinGroupId, Namespaces.PeerGroup.archive); XCTAssertEqual(folderState().pinGroupId, .root); XCTAssertEqual(folderState(groupId: nil).pinGroupId, .root)
     }
 
+    func testRemoveFromFolderAsksTheLimitOnlyForAnExclusionAndKeepsAChatInTheFolder() {
+        let peer = folderPeer(), others = [folderPeer(101).id, folderPeer(102).id]
+        func removing(_ folder: ChatListFilter, _ state: SearchPeerFolderState) -> SearchPeerFolderUpdate {
+            searchPeerFolderClickUpdate(folder, peer: peer, state: state.listed, isIncluded: true, limit: 2)
+        }
+        for (name, folder, state, excluded) in [
+            ("added by hand, full exclude list", folder(categories: [.groups], included: [peer.id], excluded: others), folderState(), others),
+            ("pinned, full exclude list", folder(categories: [.groups], excluded: others, pinned: [peer.id]), folderState(), others),
+            ("shared", folder(included: [peer.id, others[0]], shared: true), folderState(), []),
+            ("by its type", folder(categories: [.nonContacts]), folderState(), [peer.id]),
+            ("read since the folder was opened", folder(categories: [.nonContacts], excludeRead: true), folderState(), [peer.id]),
+            ("muted, added by hand", folder(categories: [.nonContacts], included: [peer.id], excludeMuted: true), folderState(muted: true), [peer.id]),
+            ("archived, added by hand", folder(categories: [.nonContacts], included: [peer.id], excludeArchived: true), folderState(groupId: Namespaces.PeerGroup.archive), [peer.id]),
+        ] {
+            guard case let .updated(data) = removing(folder, state) else { XCTFail(name); continue }
+            XCTAssertFalse(data.includePeers.peers.contains(peer.id) || data.includePeers.pinnedPeers.contains(peer.id), name)
+            XCTAssertEqual(data.excludePeers, excluded, name)
+        }
+        XCTAssertEqual(removing(folder(categories: [.nonContacts], excluded: others), folderState()), .excludeLimitReached)
+        XCTAssertEqual(removing(folder(included: [peer.id]), folderState()), .folderWouldBeEmpty)
+        XCTAssertEqual(removing(folder(included: [peer.id], shared: true), folderState()), .folderWouldBeEmpty)
+        XCTAssertEqual(removing(folder(included: others), folderState()), .unchanged)
+    }
+
     func testPopularItemEquality() {
         let left = folderPeer(1), right = folderPeer(2), badge = UnreadSearchBadge.unmuted(2)
         XCTAssertEqual(PopularItemType.savedMessages(left), .savedMessages(right)); XCTAssertEqual(PopularItemType.articles(3), .articles(3)); XCTAssertNotEqual(PopularItemType.articles(3), .articles(4))

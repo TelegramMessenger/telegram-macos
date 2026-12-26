@@ -101,7 +101,7 @@ extension ChatLoomDrawnRichText {
             ph = Int(CGFloat(ph) * CGFloat(maxW) / CGFloat(pw))
             pw = maxW
         }
-        return MapSnapshotMediaResource(latitude: map.latitude, longitude: map.longitude, width: Int32(pw), height: Int32(ph), zoom: 15)
+        return MapSnapshotMediaResource(map: map, width: Int32(pw), height: Int32(ph), zoom: 15)
     }
 
     static func mediaConfig(_ item: ChatDrawnRichDocumentRow) -> (Media, CGSize, Int, Bool) -> (parent: Message, parameters: ChatMediaLayoutParameters)? {

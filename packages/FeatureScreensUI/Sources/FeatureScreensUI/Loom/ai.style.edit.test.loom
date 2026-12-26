@@ -74,3 +74,16 @@ test "editing saves the edited style without creating one" {
     expectCall("aiStyles.create", count: 0)
     expectCall("ui.done", args: [["saved": true]], count: 1)
 }
+
+test "a new name or instruction counts as unsaved until it is put back" {
+    handle("appear")
+    expect(!hasDraft())
+    set(instructions: "Speak like a pirate")
+    expect(hasDraft())
+    set(instructions: "")
+    expect(!hasDraft())
+    set(name: "Pirate")
+    expect(hasDraft())
+    set(saving: true)
+    expect(!hasDraft())
+}

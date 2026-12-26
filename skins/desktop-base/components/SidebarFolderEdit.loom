@@ -1,6 +1,0 @@
-component SidebarFolderEdit(icon, title, width) {
-    VStack(spacing: 5) {
-        Icon(name: icon).frame(width: 24, height: 24)
-        ChatListText(text: title, role: .storyTitle, ink: "secondary").lineLimit(1)
-    }.frame(width: width, height: 68)
-}

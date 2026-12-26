@@ -1,9 +1,0 @@
-component ChatScreenBadge(count) {
-    if count > 0 {
-        ZStack(alignment: .top) {
-            HStack(spacing: 0) {
-                TintedLabel(text: formatCompactNumber(count), font: 11, ink: "accentText", weight: "bold").lineLimit(1).padding(h: 4)
-            }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: 20).background(.accent).cornerRadius(10, curve: "drawn")
-        }.frame(width: 40).margin(top: -12)
-    }
-}

@@ -2,7 +2,7 @@ test "blank instructions and groups with zero or one member" {
     scenario("blank-instructions")
     expect(contains(element("instructions").text, state("data").expectedPreview))
     expect(contains(element("group.1").text, "0 members"))
-    expect(contains(element("group.2").text, "Lead · 1 members"))
+    expect(contains(element("group.2").text, "Lead · 1 member"))
     handle("confirmDeleteAgent")
     expectCall("ui.confirm", args: ["deleteAgentConfirmed", "Delete Agent", "Delete \"Reviewer\", its chat and its memory? It will leave 2 groups. Groups left without members are deleted.", "Delete"])
 }

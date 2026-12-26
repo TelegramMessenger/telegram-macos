@@ -1,4 +1,4 @@
-import "./wallet.gram-format.loom"
+import amounts from "telegram:amounts"
 
 func walletFiatChoice(rates) = rates == nil ? nil : rates.selected ?? rates.usd
 
@@ -21,7 +21,7 @@ func walletFiatRoundedDigits(value, precision) {
     let kept = substring(allDigits, 0, cutoff)
     let dropped = parseInt(substring(allDigits, cutoff, cutoff + 1))
     let odd = parseInt(substring(kept, cutoff - 1)) % 2 == 1
-    let nonzeroTail = trimFractionZeros(substring(allDigits, cutoff + 1)) != ""
+    let nonzeroTail = amounts.trimFraction(substring(allDigits, cutoff + 1)) != ""
     return dropped > 5 || (dropped == 5 && (odd || nonzeroTail)) ? walletFiatIncrement(kept) : kept
 }
 
@@ -32,8 +32,8 @@ func walletPositiveFiat(value, decimalSeparator, groupingSeparator) {
     let split = count(digits) - precision
     let whole = substring(digits, 0, split)
     let fraction = substring(digits, split)
-    let grouped = parseInt(whole) == nil ? whole : groupGrams(whole, groupingSeparator)
-    return grouped + decimalSeparator + (tiny ? trimFractionZeros(fraction) : fraction)
+    let grouped = parseInt(whole) == nil ? whole : amounts.grouped(whole, groupingSeparator)
+    return grouped + decimalSeparator + (tiny ? amounts.trimFraction(fraction) : fraction)
 }
 
 func walletFiatRoundsToZero(value, positions) = abs(value) < 0.5 / pow(10, positions)
@@ -46,9 +46,9 @@ func walletFiatText(value, symbol, decimalSeparator, groupingSeparator, maxDecim
     let split = count(digits) - precision
     let whole = substring(digits, 0, split)
     let fraction = substring(digits, split)
-    let grouped = parseInt(whole) == nil ? whole : groupGrams(whole, groupingSeparator)
+    let grouped = parseInt(whole) == nil ? whole : amounts.grouped(whole, groupingSeparator)
     let sign = value < 0 && (precision > 0 || parseInt(whole) != 0) ? "-" : ""
-    return symbol + sign + grouped + (precision > 0 ? decimalSeparator + (tiny ? trimFractionZeros(fraction) : fraction) : "")
+    return symbol + sign + grouped + (precision > 0 ? decimalSeparator + (tiny ? amounts.trimFraction(fraction) : fraction) : "")
 }
 
 func walletDecimalExponent(value) {

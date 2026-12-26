@@ -14,6 +14,7 @@ import boosts
 import navigate
 import text
 import ui
+import "telegram:boosts"
 
 state status = ["level": 0, "count": 0, "floor": 0, "next": nil, "boosted": false, "slots": []]
 state premium = false from account.isPremium()
@@ -95,7 +96,6 @@ func progress() = status.next == nil ? 1 : min(1, max(0, (status.count - status.
 func levels() = (facts.onlyFeatures ? range(1, 11) : range(status.level + 1, 11)) +
     (!group() && boostLevel(noAdsLevel, 50) > 10 && (facts.onlyFeatures || status.level < boostLevel(noAdsLevel, 50)) ? [boostLevel(noAdsLevel, 50)] : [])
 func levelLabelWidth(title) = text.measure(title, ["size": 13, "weight": "medium"])[0]
-func boostDigitWidth() = reduce([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 0, (widest, digit) => max(widest, text.measure(str(digit), ["size": 20, "weight": "bold", "design": "rounded"])[0]))
 func counterBadgeWidth(digits) = count(digits) * boostDigitWidth() + 50
 func perk(kind, title) = ["kind": kind, "title": title]
 func nameColors(level) = level >= 1 ? count(facts.colorLevels, required => required == 1) : 0

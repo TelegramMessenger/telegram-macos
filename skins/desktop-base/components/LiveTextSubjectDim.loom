@@ -1,3 +1,0 @@
-component LiveTextSubjectDim() {
-    Rect().fill("#00000080")
-}

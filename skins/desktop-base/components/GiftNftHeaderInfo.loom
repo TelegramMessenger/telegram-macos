@@ -1,3 +1,0 @@
-component GiftNftHeaderInfo(h, headerInfoSpans) {
-    Text(spans: headerInfoSpans).lineLimit(1).textAlign(.center)
-}

@@ -1,3 +1,0 @@
-component WidgetPreviewFrame(selected = false) {
-    ZStack { content }.frame(width: 140, height: 94).cornerRadius(20).border(selected ? "accent" : "separator", selected ? 1.66 : 1)
-}

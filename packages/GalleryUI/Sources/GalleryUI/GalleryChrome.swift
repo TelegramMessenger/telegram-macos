@@ -18,6 +18,14 @@ struct GalleryChrome {
         if case let .record(result)? = backdrop?.value(of: "chrome") { fields = result } else { fields = [:] }
     }
 
+    func install(in pager: LoomPlatformView) {
+        guard let backdrop else { return }
+        let place = LoomLayerSlot(flipped: false).view
+        place.frame = pager.bounds
+        place.layer?.addSublayer(backdrop.layer)
+        pager.addSubview(place, positioned: .below, relativeTo: nil)
+    }
+
     var height: CGFloat { CGFloat(fields["height"]?.asFiniteDouble ?? 0) }
     var bottom: CGFloat { CGFloat(fields["bottom"]?.asFiniteDouble ?? 0) }
     var alpha: CGFloat { CGFloat(fields["alpha"]?.asFiniteDouble ?? 0) }

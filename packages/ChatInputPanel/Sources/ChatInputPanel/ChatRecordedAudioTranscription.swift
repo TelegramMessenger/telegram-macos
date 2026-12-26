@@ -32,7 +32,7 @@ struct ChatTranscriptionNotice: Equatable {
     func show(for window: PlatformWindow, analyticsContext: AnalyticsContext) {
         let presentation = analyticsContext.beginPresentation()
         LoomAsk.present(for: window, spec: prompt, appName: appName, images: nil) { [kind] answer in
-            if case let .record(answer) = answer, answer["button"] == .string("third") { openSystemSettings(kind == "microphoneDenied" ? .microphone : .speechRecognition) }
+            if case let .record(answer) = answer, answer["button"] == .string("third") { Platform.current.workspace.openSettings(kind == "microphoneDenied" ? .microphone : .speechRecognition) }
             presentation.end()
         }
     }

@@ -50,7 +50,7 @@ public final class ModelPreviewRemote {
             return id
         }
         guard isAvailable else { return refuse(.unavailable) }
-        guard trust.formats.contains(format) else { return refuse(.unreadable) }
+        guard trust.allows(format) else { return refuse(.unreadable) }
         guard let ticket = admission.take() else { return refuse(.busy) }
         guard let file = Platform.current.regularFiles.openReadOnly(path, maximumBytes: trust.limits.maxFileSize, followLinks: true) else { return refuse(.unreadable) }
         let request = IsolatedMessage(Data(format.utf8), attachments: IsolatedAttachments(files: [file]))

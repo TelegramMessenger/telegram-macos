@@ -195,3 +195,13 @@ test "only username confirmations reduce the title to avatar gap" {
     handle("appear")
     expect(modalHeader && titleInset == nil)
 }
+
+test "Return leaves a question alone that needs a press" {
+    scenario("confirm")
+    set(data: [...data, "needsPress": true])
+    handle("appear")
+    key("return")
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}

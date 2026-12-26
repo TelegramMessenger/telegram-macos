@@ -1,3 +1,0 @@
-component PollSpinner(e) {
-    Spinner().color(e.c).frame(width: e.w, height: e.h).offset(x: e.x, y: e.y)
-}

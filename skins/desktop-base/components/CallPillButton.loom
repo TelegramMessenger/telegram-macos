@@ -1,9 +1,0 @@
-component CallPillButton(kind = "key") {
-    if kind == "tooltip" {
-        Button { content }.background("card").cornerRadius(21)
-    } else if kind == "mic" {
-        Button { content }.background("#000000b3").pressColor("#000000cc").cornerRadius(20)
-    } else {
-        Button { content }.background("card@0.85").cornerRadius(15).glass(radius: 15, appearance: "dark", shadow: true, border: true, interactive: true)
-    }
-}

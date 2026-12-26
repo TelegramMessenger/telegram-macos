@@ -124,7 +124,7 @@ final class StoryRecorderOverlayWindowController {
                 }
                 chatSession.sendRecordingMediaObserved(medias, analyticsContext: analyticsContext, request: request)
             })
-            StoriesHooks.shared.closeStoryVideoRecorder()
+            recorder.closeRecorderModal()
         }
         arguments.interaction.resetRecording()
     }
@@ -134,7 +134,7 @@ final class StoryRecorderOverlayWindowController {
             recorder.analyticsRecordingJourney?.cancel()
             recorder.stop()
             recorder.dispose()
-            StoriesHooks.shared.closeStoryVideoRecorder()
+            recorder.closeRecorderModal()
         }
         arguments.interaction.resetRecording()
     }

@@ -67,4 +67,25 @@ final class CallVideoPicturesTests: XCTestCase {
         XCTAssertEqual(widths, [64])
         stop()
     }
+
+    func testABackdropOfAnEarlierTurnIsNeverHandedToALaterWatcher() {
+        let pipe = ValuePipe<CallPicture>()
+        let video = CallVideoPictures(frames: pipe.signal())
+        var first: [LoomPixelImage] = []
+        let stopFirst = video.watch(size: CGSize(width: 64, height: 36), backdrop: { first.append($0) }, show: { _ in })
+        pipe.putNext(frame(64, 36, value: 90))
+        pump()
+        XCTAssertEqual(first.count, 1)
+        stopFirst()
+        let stopPlain = video.watch(size: CGSize(width: 64, height: 36)) { _ in }
+        pipe.putNext(frame(64, 36, value: 120, turns: 1))
+        pump()
+        var late: [LoomPixelImage] = []
+        let stopLate = video.watch(size: CGSize(width: 64, height: 36), backdrop: { late.append($0) }, show: { _ in })
+        XCTAssertTrue(late.isEmpty)
+        pump()
+        XCTAssertEqual(late.count, 1)
+        stopPlain()
+        stopLate()
+    }
 }

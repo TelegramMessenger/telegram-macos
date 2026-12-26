@@ -59,7 +59,7 @@ test "an initial TON price shows without trailing zeros" {
 test "the quote validates the resale limits and writes the estimate and payout" {
     expect(quoteFor("500", "stars").amount == 500)
     expect(quoteFor("500", "stars").usd == "~$6.5")
-    expect(contains(quoteFor("1500", "stars").proceeds, "1 200"))
+    expect(contains(quoteFor("1500", "stars").proceeds, "1,200"))
     expect(quoteFor("100", "stars").amount == nil)
     expect(quoteFor("", "stars").proceeds == "80%")
     expect(quoteFor(".5", "ton").amount == 500000000)
@@ -106,4 +106,10 @@ test "the payout follows live configuration updates and a wallet gift's fee" {
     expect(contains(quoteFor("330", "stars").proceeds, "231"))
     set(sale: ["addressOwner": true, "feeBps": 450])
     expect(quoteFor("", "ton").proceeds == "95.5%")
+}
+
+test "a price in grams takes the digits of another keyboard" {
+    set(currency: "ton", amountText: "")
+    handle("input", args: ["amount", "٢.٥"])
+    expect(state("amountText") == "2.5")
 }

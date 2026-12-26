@@ -20,11 +20,11 @@ public struct MediaGridItem {
     }
 
     public var isSpoiler: Bool {
-        return self.hasMediaSpoiler || self.message.isSensitiveContent(platform: "ios", contentSettings: context.contentSettings)
+        return context.coversMedia(of: message)
     }
 
     public var isSensitive: Bool {
-        return self.message.isSensitiveContent(platform: "ios", contentSettings: context.contentSettings) && !context.contentConfig.sensitiveContentEnabled
+        return context.isSensitive(message)
     }
 
     public var imageMedia: ImageMediaReference? {

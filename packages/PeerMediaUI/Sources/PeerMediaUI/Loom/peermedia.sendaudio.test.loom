@@ -90,9 +90,9 @@ test "only saved music and matching chats collapse after ten tracks" {
     expect(!collapsedMusic("saved", 10) && collapsedMusic("saved", 11))
     expect(!collapsedMusic("shared", 11) && !collapsedMusic("global", 11))
     expect(!collapsedMusic("chats", 10) && collapsedMusic("chats", 11))
-    set(expanded: ["saved", "chats"])
+    set(expanded: ["saved", "chats"], showSearch: true)
     expect(!collapsedMusic("saved", 20) && !collapsedMusic("chats", 20))
-    handle("change", args: ["query"])
+    set(query: "Sample")
     expect(expanded == ["saved"] && collapsedMusic("chats", 20))
 }
 

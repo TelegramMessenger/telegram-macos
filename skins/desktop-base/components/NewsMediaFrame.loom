@@ -1,5 +1,0 @@
-component NewsMediaFrame(kind = "tile") {
-    ZStack(alignment: .bottomLeading) { content }
-        .background(kind == "grid" ? "clear" : "surface").cornerRadius(kind == "thumb" ? 10 : (kind == "flat" ? 0 : 14), curve: kind == "thumb" ? nil : "continuous").clip()
-        .border(.separator, kind == "tile" || kind == "grid" ? 1 : 0).cornerRadius(kind == "thumb" ? 10 : (kind == "flat" ? 0 : 14), curve: kind == "thumb" ? nil : "continuous")
-}

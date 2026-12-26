@@ -8,22 +8,20 @@ public final class MediaDecodeStreamBudget {
     private var audioCount = 0
 
     public init(maximum: Int, reservedForAudio: Int = 0) {
-        self.maximum = maximum
-        self.reservedForAudio = reservedForAudio
+        (self.maximum, self.reservedForAudio) = (maximum, reservedForAudio)
     }
 
     public func reserve(audio: Bool = false) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard count < maximum, audio || count - audioCount < maximum - reservedForAudio else { return false }
-        count += 1
-        if audio { audioCount += 1 }
-        return true
+        lock.withLock {
+            guard MediaDecodeLimits.admits(audio: audio, streams: count, audioStreams: audioCount, maximum: maximum, reservedForAudio: reservedForAudio) else { return false }
+            count += 1
+            if audio { audioCount += 1 }
+            return true
+        }
     }
 
     public func release(audio: Bool = false) {
-        lock.lock(); defer { lock.unlock() }
-        count -= 1
-        if audio { audioCount -= 1 }
+        lock.withLock { count -= 1; if audio { audioCount -= 1 } }
     }
 }
 
@@ -43,7 +41,7 @@ public final class MediaDecodeSurfaceBudget {
     private var pendingBytes = 0
     private var bytes = 0
     private var residentOverhead: Int
-    public var reservedBytes: Int { lock.lock(); defer { lock.unlock() }; return bytes }
+    public var reservedBytes: Int { lock.withLock { bytes } }
 
     public init(maximumBytes: Int, maximumSurfaceBytes: Int, maximumSurfacesPerOwner: Int = 64, maximumResidentBytes: Int = Int.max, residentBytes: @escaping () -> Int = { 0 }) {
         self.maximumBytes = max(0, maximumBytes)
@@ -82,25 +80,13 @@ public final class MediaDecodeSurfaceBudget {
         if next.charged < previous.charged { lock.broadcast() }
     }
 
-    public func reserveWorking(owner: UUID, bytes: Int, outputHeadroom: Int = 0) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard bytes > 0, outputHeadroom >= 0, working[owner] == nil else { return false }
-        let growth = bytes + outputGrowth(owner, headroom: outputHeadroom)
-        guard growth <= maximumBytes - self.bytes, fitsResidentMemory(growth) else { return false }
-        pendingWorking[owner] = bytes
-        pendingBytes += bytes
-        working[owner] = bytes
-        self.bytes += bytes
-        updateOutput(owner, headroom: outputHeadroom)
-        return true
-    }
-
-    public func resizeWorking(owner: UUID, bytes: Int, outputHeadroom: Int? = nil) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard bytes > 0, outputHeadroom.map({ $0 >= 0 }) ?? true, let previous = working[owner] else { return false }
+    private func applyWorking(owner: UUID, previous: Int, bytes: Int, outputHeadroom: Int?) -> Bool {
         let growth = bytes - previous + outputGrowth(owner, headroom: outputHeadroom)
         guard growth <= maximumBytes - self.bytes, fitsResidentMemory(max(0, growth)) else { return false }
-        updatePendingWorking(owner: owner, previous: previous, bytes: bytes)
+        let pending = pendingWorking[owner] ?? 0
+        let updated = min(bytes, pending + max(0, bytes - previous))
+        pendingBytes += updated - pending
+        pendingWorking[owner] = updated
         working[owner] = bytes
         self.bytes += bytes - previous
         if let outputHeadroom { updateOutput(owner, headroom: outputHeadroom) }
@@ -108,58 +94,54 @@ public final class MediaDecodeSurfaceBudget {
         return true
     }
 
-    public func waitForWorking(owner: UUID, bytes: Int, cancelled: () -> Bool) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard bytes > 0, bytes <= maximumBytes else { return false }
-        let deadline = Date(timeIntervalSinceNow: 0.05)
-        while !cancelled() {
-            let previous = working[owner] ?? 0
-            let additional = bytes - previous
-            if additional <= maximumBytes - self.bytes, fitsResidentMemory(max(0, additional)) {
-                updatePendingWorking(owner: owner, previous: previous, bytes: bytes)
-                working[owner] = bytes
-                self.bytes += additional
-                if additional < 0 { lock.broadcast() }
-                return true
-            }
-            guard Date() < deadline else { return false }
-            _ = lock.wait(until: min(deadline, Date(timeIntervalSinceNow: 0.005)))
-        }
-        return false
+    public func reserveWorking(owner: UUID, bytes: Int, outputHeadroom: Int = 0) -> Bool {
+        lock.withLock { bytes > 0 && outputHeadroom >= 0 && working[owner] == nil && applyWorking(owner: owner, previous: 0, bytes: bytes, outputHeadroom: outputHeadroom) }
     }
 
-    private func updatePendingWorking(owner: UUID, previous: Int, bytes: Int) {
-        let pending = pendingWorking[owner] ?? 0
-        let updated = min(bytes, pending + max(0, bytes - previous))
-        pendingBytes += updated - pending
-        pendingWorking[owner] = updated
+    public func resizeWorking(owner: UUID, bytes: Int, outputHeadroom: Int? = nil) -> Bool {
+        lock.withLock {
+            guard bytes > 0, outputHeadroom.map({ $0 >= 0 }) ?? true, let previous = working[owner] else { return false }
+            return applyWorking(owner: owner, previous: previous, bytes: bytes, outputHeadroom: outputHeadroom)
+        }
+    }
+
+    public func waitForWorking(owner: UUID, bytes: Int, cancelled: () -> Bool) -> Bool {
+        lock.withLock {
+            guard bytes > 0, bytes <= maximumBytes else { return false }
+            let deadline = Date(timeIntervalSinceNow: 0.05)
+            while !cancelled() {
+                if applyWorking(owner: owner, previous: working[owner] ?? 0, bytes: bytes, outputHeadroom: nil) { return true }
+                guard Date() < deadline else { return false }
+                _ = lock.wait(until: min(deadline, Date(timeIntervalSinceNow: 0.005)))
+            }
+            return false
+        }
     }
 
     public func materializeWorking(owner: UUID) {
-        lock.lock(); defer { lock.unlock() }
-        pendingBytes -= pendingWorking.removeValue(forKey: owner) ?? 0
-        lock.broadcast()
+        lock.withLock { pendingBytes -= pendingWorking.removeValue(forKey: owner) ?? 0; lock.broadcast() }
     }
 
     public func releaseWorking(owner: UUID) {
-        lock.lock(); defer { lock.unlock() }
-        if headroom[owner] != nil { updateOutput(owner, headroom: 0) }
-        guard let bytes = working.removeValue(forKey: owner) else { return }
-        self.bytes -= bytes
-        pendingBytes -= pendingWorking.removeValue(forKey: owner) ?? 0
-        lock.broadcast()
+        lock.withLock {
+            if headroom[owner] != nil { updateOutput(owner, headroom: 0) }
+            guard let bytes = working.removeValue(forKey: owner) else { return }
+            self.bytes -= bytes
+            pendingBytes -= pendingWorking.removeValue(forKey: owner) ?? 0
+            lock.broadcast()
+        }
     }
 
     public func reserveAllocation(owner: UUID, bytes: Int) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard bytes > 0, bytes <= maximumSurfaceBytes, pendingSurfaces[owner] == nil else { return false }
-        let current = output[owner] ?? 0
-        let growth = outputGrowth(owner, output: current + bytes)
-        guard growth <= maximumBytes - self.bytes, fitsResidentMemory(growth) else { return false }
-        pendingSurfaces[owner] = bytes
-        pendingBytes += bytes
-        updateOutput(owner, output: current + bytes)
-        return true
+        lock.withLock {
+            guard bytes > 0, bytes <= maximumSurfaceBytes, pendingSurfaces[owner] == nil else { return false }
+            let current = output[owner] ?? 0, growth = outputGrowth(owner, output: current + bytes)
+            guard growth <= maximumBytes - self.bytes, fitsResidentMemory(growth) else { return false }
+            pendingSurfaces[owner] = bytes
+            pendingBytes += bytes
+            updateOutput(owner, output: current + bytes)
+            return true
+        }
     }
 
     private func removeAllocation(owner: UUID) -> Int? {
@@ -170,54 +152,53 @@ public final class MediaDecodeSurfaceBudget {
         return bytes
     }
 
-    public func releaseAllocation(owner: UUID) {
-        lock.lock(); defer { lock.unlock() }
-        _ = removeAllocation(owner: owner)
-    }
+    public func releaseAllocation(owner: UUID) { lock.withLock { _ = removeAllocation(owner: owner) } }
 
     public func reserve(owner: UUID, surface: UInt32, bytes: Int) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard surface != 0, bytes > 0, bytes <= maximumSurfaceBytes else { return false }
-        let allocation = removeAllocation(owner: owner)
-        if let allocation, bytes > allocation { return false }
-        if let previous = reservations[owner]?[surface] {
-            guard previous.bytes == bytes else { return false }
-            reservations[owner]?[surface] = (bytes, previous.leases + 1)
+        lock.withLock {
+            guard surface != 0, bytes > 0, bytes <= maximumSurfaceBytes else { return false }
+            let allocation = removeAllocation(owner: owner)
+            if let allocation, bytes > allocation { return false }
+            if let previous = reservations[owner]?[surface] {
+                guard previous.bytes == bytes else { return false }
+                reservations[owner]?[surface] = (bytes, previous.leases + 1)
+                return true
+            }
+            let current = output[owner] ?? 0, growth = outputGrowth(owner, output: current + bytes)
+            guard (reservations[owner]?.count ?? 0) < maximumSurfacesPerOwner,
+                  growth <= maximumBytes - self.bytes, allocation != nil || fitsResidentMemory(growth) else { return false }
+            reservations[owner, default: [:]][surface] = (bytes, 1)
+            updateOutput(owner, output: current + bytes)
             return true
         }
-        let current = output[owner] ?? 0
-        let growth = outputGrowth(owner, output: current + bytes)
-        guard (reservations[owner]?.count ?? 0) < maximumSurfacesPerOwner,
-              growth <= maximumBytes - self.bytes, allocation != nil || fitsResidentMemory(growth) else { return false }
-        reservations[owner, default: [:]][surface] = (bytes, 1)
-        updateOutput(owner, output: current + bytes)
-        return true
     }
 
     public func release(owner: UUID, surface: UInt32) {
-        lock.lock(); defer { lock.unlock() }
-        guard let previous = reservations[owner]?[surface] else { return }
-        if previous.leases > 1 {
-            reservations[owner]?[surface] = (previous.bytes, previous.leases - 1)
-        } else {
-            reservations[owner]?.removeValue(forKey: surface)
-            if reservations[owner]?.isEmpty == true { reservations.removeValue(forKey: owner) }
-            updateOutput(owner, output: (output[owner] ?? 0) - previous.bytes)
-            lock.broadcast()
+        lock.withLock {
+            guard let previous = reservations[owner]?[surface] else { return }
+            if previous.leases > 1 {
+                reservations[owner]?[surface] = (previous.bytes, previous.leases - 1)
+            } else {
+                reservations[owner]?.removeValue(forKey: surface)
+                if reservations[owner]?.isEmpty == true { reservations.removeValue(forKey: owner) }
+                updateOutput(owner, output: (output[owner] ?? 0) - previous.bytes)
+                lock.broadcast()
+            }
         }
     }
 
     public func release(owner: UUID) {
-        lock.lock(); defer { lock.unlock() }
-        _ = removeAllocation(owner: owner)
-        guard let surfaces = reservations.removeValue(forKey: owner) else { return }
-        updateOutput(owner, output: (output[owner] ?? 0) - surfaces.values.reduce(0) { $0 + $1.bytes })
-        lock.broadcast()
+        lock.withLock {
+            _ = removeAllocation(owner: owner)
+            guard let surfaces = reservations.removeValue(forKey: owner) else { return }
+            updateOutput(owner, output: (output[owner] ?? 0) - surfaces.values.reduce(0) { $0 + $1.bytes })
+            lock.broadcast()
+        }
     }
 }
 
 public enum MediaDecodeAudioFormat {
     public static func accepts(sampleRate: Int32, channels: Int32, expectedRate: Int32, expectedChannels: Int32) -> Bool {
-        return (8000 ... 192000).contains(sampleRate) && (1 ... 2).contains(channels) && sampleRate == expectedRate && channels == expectedChannels
+        (8000 ... 192000).contains(sampleRate) && (1 ... 2).contains(channels) && sampleRate == expectedRate && channels == expectedChannels
     }
 }

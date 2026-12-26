@@ -7,7 +7,6 @@ import InAppSettings
 import Foundation; import InputTextView
 import InputView
 import InstantPageRendering
-import LocalAnimations
 import LoomCore
 import LoomUI
 import Postbox
@@ -28,6 +27,7 @@ public struct ChatLoomDrawnPreview: Equatable {
 }
 
 public protocol ChatDrawnUnsupportedWarningArtwork {
+    var drawnUpdateAction: PlatformAccessibilityAction { get }
     func drawnAdmit(images: ChatLoomBubbleImages) -> ChatLoomTextBubble.Registered?
 }
 
@@ -62,7 +62,7 @@ public protocol ChatDrawnStickerPlayer: LoomHostedLayer {
     func playAgain()
 }
 
-public protocol ChatDrawnVideoAutoplayPlayer: AnyObject {
+protocol ChatDrawnVideoAutoplayPlayer: AnyObject {
     var status: Signal<MediaPlayerStatus, NoError> { get }
     func attachPlayerSurface(_ surface: MediaPlayerSurface)
     func setActionAtEnd(_ action: MediaPlayerActionAtEnd)
@@ -93,6 +93,14 @@ public protocol ChatDrawnRichTextRow: AnyObject {
     func revealRichTextSpoilers()
     func richSelectable(_ entry: ChatLoomDrawnRichTextHost.Entry, source: ChatHostSelectableText, id: String) -> ChatDrawnSelectableText?
     func configureRichTextLinks(_ interactions: TextViewInteractions)
+    var linkText: ChatDrawnSelectableText? { get }
+    func pressRichButton(_ index: Int) -> (() -> Void)?
+}
+
+public protocol ChatHistoryServiceRow: ChatHistoryMessageRow {
+    func serviceLayout(width: CGFloat, textSize: CGSize) -> LoomRecord
+    var serviceText: ChatHostSelectableText { get }
+    var servicePill: Value { get }
 }
 
 public protocol ChatDrawnWidgetMediaRow: AnyObject {
@@ -202,50 +210,22 @@ public struct ChatDrawnRowsHooks {
     public var serviceMediaControl: (ChatLoomDrawnRows, String, NSSize) -> LoomNativeControl? = { _, _, _ in nil }
     public var reactionsPresentation: (HostedRowItem?, CGRect, ChatLoomBubbleImages) -> Value? = { _, _, _ in nil }
     public var makeAvatarControl: (any ChatFloatingAvatarRow, ChatLoomDrawnRows, Int, CGSize) -> LoomNativeControl? = { _, _, _, _ in nil }
-    public var localStickerPolicy: (LocalAnimatedSticker) -> LottiePlayPolicy = { _ in .loop }
     public var makeStickerPlayer: (ChatLoomDrawnRows, Int) -> (any ChatDrawnStickerPlayer)? = { _, _ in nil }
-    public var isLocationRow: (HostedRowItem) -> Bool = { _ in false }
-    public var isInteractiveVideoContent: (TelegramMediaFile) -> Bool = { _ in false }
-    public var makeVideoAutoplayPlayer: (ChatLoomVisualPlayerConfig, MediaPlayerSurface) -> any ChatDrawnVideoAutoplayPlayer = { _, _ in fatalError("ChatDrawnRowsHooks.makeVideoAutoplayPlayer not installed") }
-    public var musicFetchStatus: (FetchManager, Message, TelegramMediaFile) -> Signal<MediaResourceStatus, NoError> = { _, _, _ in .never() }
     public var showSingleTimeMedia: (any AccountContextProtocol, Message) -> Void = { _, _ in }
-    public var addPollWebpageMedia: (WPLayout, CGRect, String, inout ChatLoomDrawnChrome) -> Bool = { _, _, _, _ in false }
-    public var addWebpage: (WPLayout, CGRect, Message, ChatLoomWebpageHost, CGFloat, Bool, inout ChatLoomDrawnChrome) -> Bool = { _, _, _, _, _, _, _ in false }
     public var webpageStickerFile: (String, ChatLoomWebpageHost) -> ChatLoomDrawnFileStickerLayer.Source? = { _, _ in nil }
-    public var isStaticStickerRow: (HostedRowItem) -> Bool = { _ in false }
     public var webpageLiveVideo: (WPLayout, String, Int?) -> (video: TelegramMediaFile, parent: Message, context: any AccountContextProtocol, parameters: ChatMediaLayoutParameters?, position: PlatformCorners?, automatic: Bool, webpage: TelegramMediaWebpage?)? = { _, _, _ in nil }
     public var cardMediaControl: (String, @escaping () -> HostedRowItem?, CGSize) -> LoomNativeControl? = { _, _, _ in nil }
     public var cardMediaLayer: (String, @escaping () -> HostedRowItem?) -> LoomHostedLayer? = { _, _ in nil }
-    public var republishCardKeys: (AnyObject?, Set<Int>) -> Void = { _, _ in }
     public var richDocumentMediaConfig: (any ChatDrawnRichDocumentRow) -> (Media, CGSize, Int, Bool) -> (parent: Message, parameters: ChatMediaLayoutParameters)? = { _ in { _, _, _, _ in nil } }
-    public var isSelectableServiceItem: (HostedRowItem) -> Bool = { _ in false }
     public var isStickerLocationRow: (HostedRowItem) -> (stampMaxX: CGFloat, contentTop: CGFloat)? = { _ in nil }
-    public var selectManagerIsEmpty: () -> Bool = { true }
-    public var selectManagerRemoveAll: () -> Void = {}
-    public var isSelectManagerFirstResponder: (LoomView) -> Bool = { _ in false }
-    public var selectManagerNotificationName: () -> Notification.Name = { Notification.Name("ChatDrawnRowsSelectManagerUnused") }
-    public var selectManagerClearAndSelect: (NSRange, ChatDrawnSelectableText, AnyHashable, Int, LoomView?) -> Void = { _, _, _, _, _ in }
-    public var selectManagerMatchesRange: (AnyHashable, NSRange) -> Bool = { _, _ in false }
-    public var textSelectionDidDrag: (NSPoint, NSPoint) -> Bool = { _, _ in false }
     public var draggableVisual: (ChatLoomVisualBubble.Region, ChatHistoryMessageRow, ChatLoomDrawnRows) -> (Media, Message)? = { _, _, _ in nil }
     public var fragmentAdMenuItem: (ChatLoomDrawnRowTarget, CGPoint) -> HostedRowItem? = { _, _ in nil }
-    public var scrubAnchor: (ChatLoomDrawnRowTarget, CGPoint) -> (id: String, frame: CGRect)? = { _, _ in nil }
-    public var cancelRowActionDates: (ChatLoomDrawnRows) -> Void = { _ in }
-    public var performServiceRegion: (ChatLoomDrawnService.Region, HostedRowItem, CGPoint?) -> Bool = { _, _, _ in false }
     public var activateRegionAnchor: (ChatLoomDrawnRowTarget, CGPoint, CGPoint, Int, LoomView, ChatLoomDrawnRowHost?) -> Bool = { _, _, _, _, _, _ in false }
     public var performRegion: (ChatLoomTextBubble.Region, ChatLoomDrawnRowTarget, CGPoint, LoomView, ChatLoomDrawnRowHost?) -> Bool = { _, _, _, _, _ in false }
     public var performVisual: (ChatLoomVisualBubble.Region, ChatHistoryMessageRow, ChatLoomDrawnRows) -> Void = { _, _, _ in }
     public var showRegionMenu: (ChatLoomDrawnRowTarget, CGPoint, PlatformInputEvent, LoomView) -> Bool = { _, _, _, _ in false }
     public var showReactionMenu: (ChatHistoryMessageRow, CGRect, CGPoint, PlatformInputEvent, LoomView) -> Bool = { _, _, _, _, _ in false }
-    public var serviceSelectionTarget: (HostedRowItem) -> (isSelecting: Bool, isSelectable: Bool, message: Message?, interaction: ChatInteraction, toggleSelect: () -> Void)? = { _ in nil }
-    public var pressRichButton: (ChatHistoryMessageRow, Int) -> (() -> Void)? = { _, _ in nil }
     public var quoteLookupLayout: (ChatHistoryMessageRow, MessageId?) -> ChatLoomQuoteLayout? = { _, _ in nil }
-    public var isServiceCardRow: (ChatHistoryMessageRow) -> Bool = { _ in false }
-    public var unsupportedWarningAccessibility: (ChatHistoryMessageRow) -> (title: String, subtitle: String, action: String, update: () -> Void)? = { _ in nil }
-    public var rowLinkLayout: (ChatHistoryMessageRow) -> ChatDrawnSelectableText? = { _ in nil }
-    public var reselectDrawnRows: (ChatLoomDrawnRowHost, Set<Int>) -> Void = { _, _ in }
-    public var serviceItemSelectedState: (ChatHistoryMessageRow) -> Bool? = { _ in nil }
-    public var setServiceRegions: (ChatLoomDrawnRows, Int, [(region: ChatLoomDrawnService.Region, frame: CGRect)]) -> Void = { _, _, _ in }
     public var performCardRegion: (String, HostedRowItem) -> Bool = { _, _ in false }
     public var resourceIsLocal: (ChatLoomDrawnRows, String) -> Void = { _, _ in }
 

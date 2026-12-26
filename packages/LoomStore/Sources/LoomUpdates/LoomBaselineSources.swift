@@ -189,7 +189,7 @@ public final class LoomBaselineSources {
     }
 
     private var buildDirectory: URL {
-        directory.appendingPathComponent(configuration.flavour, isDirectory: true).appendingPathComponent(configuration.appBuild, isDirectory: true)
+        configuration.buildDirectory(in: directory)
     }
 
     public func cached(_ completion: @escaping (Catalog?) -> Void) {
@@ -261,8 +261,7 @@ public final class LoomBaselineSources {
         let revision: LoomUpdateIndex.Sources?
         do {
             let index = try LoomUpdateIndex.parse(data, publicKey: configuration.publicKey, verify: verify, flavour: configuration.flavour)
-            guard let build = index.build(flavour: configuration.flavour, appBuild: configuration.appBuild), build.abi == configuration.abi,
-                  let published = build.baseline else {
+            guard let build = index.matchingBuild(for: configuration), let published = build.baseline else {
                 finish(.failure(.notPublished), fetch)
                 return
             }
@@ -283,18 +282,22 @@ public final class LoomBaselineSources {
         fetch.request.set(cancel)
     }
 
-    private func received(archive url: URL?, baseline: LoomUpdateIndex.Baseline, revision: LoomUpdateIndex.Sources?, _ fetch: Fetch) {
+    private func consumeDownload(_ url: URL?, size: Int, _ fetch: Fetch) -> Result<Data, Error>? {
         guard !fetch.request.isDone else {
             url.map(LoomUpdater.removeDownload)
-            return
+            return nil
         }
-        guard let url else {
-            finish(.failure(.downloadFailed), fetch)
-            return
-        }
-        let archive = LoomUpdater.read(download: url, size: baseline.size)
+        guard let url else { return nil }
+        let archive = LoomUpdater.read(download: url, size: size)
         LoomUpdater.removeDownload(url)
-        guard report(.verify, fetch) else { return }
+        return report(.verify, fetch) ? archive : nil
+    }
+
+    private func received(archive url: URL?, baseline: LoomUpdateIndex.Baseline, revision: LoomUpdateIndex.Sources?, _ fetch: Fetch) {
+        guard let archive = consumeDownload(url, size: baseline.size, fetch) else {
+            if url == nil { finish(.failure(.downloadFailed), fetch) }
+            return
+        }
         let catalog: Catalog
         do {
             catalog = try install(archive: try archive.get(), baseline: baseline)
@@ -312,25 +315,19 @@ public final class LoomBaselineSources {
             finish(.success(catalog), fetch)
             return
         }
+        let current = catalog
         guard report(.download, fetch) else { return }
         let cancel = channel.fetchArchive(message: revision.message) { [self] url in
-            queue.async { [self] in received(revisionArchive: url, sources: revision, catalog: catalog, fetch) }
+            queue.async { [self] in received(revisionArchive: url, sources: revision, catalog: current, fetch) }
         }
         fetch.request.set(cancel)
     }
 
     private func received(revisionArchive url: URL?, sources: LoomUpdateIndex.Sources, catalog: Catalog, _ fetch: Fetch) {
-        guard !fetch.request.isDone else {
-            url.map(LoomUpdater.removeDownload)
+        guard let archive = consumeDownload(url, size: sources.size, fetch) else {
+            if url == nil { finish(.success(catalog), fetch) }
             return
         }
-        guard let url else {
-            finish(.success(catalog), fetch)
-            return
-        }
-        let archive = LoomUpdater.read(download: url, size: sources.size)
-        LoomUpdater.removeDownload(url)
-        guard report(.verify, fetch) else { return }
         var updated = catalog
         if let data = try? archive.get(), let revision = try? installRevision(archive: data, sources: sources) {
             updated.revision = revision
@@ -341,7 +338,7 @@ public final class LoomBaselineSources {
     }
 
     func install(archive: Data, baseline: LoomUpdateIndex.Baseline) throws -> Catalog {
-        try check(archive, size: baseline.size, sha256: baseline.sha256, signature: baseline.signature, what: "sources")
+        try configuration.verifyArchive(archive, size: baseline.size, sha256: baseline.sha256, signature: baseline.signature, verify: verify, what: "sources", plural: true)
         let catalog = baselineCatalog(try unpack(archive, kind: .baseline, into: LoomBaselineSources.baselineFiles.folder))
         try keep(archive, signature: baseline.signature, revision: nil, LoomBaselineSources.baselineFiles)
         configuration.removeOtherBuilds(in: directory)
@@ -349,7 +346,7 @@ public final class LoomBaselineSources {
     }
 
     func installRevision(archive: Data, sources: LoomUpdateIndex.Sources) throws -> Revision {
-        try check(archive, size: sources.size, sha256: sources.sha256, signature: sources.signature, what: "revision sources")
+        try configuration.verifyArchive(archive, size: sources.size, sha256: sources.sha256, signature: sources.signature, verify: verify, what: "revision sources", plural: true)
         let unpacked = try unpack(archive, kind: .revision, into: LoomBaselineSources.revisionFiles.folder, revision: sources.revision)
         let revision = revisionCatalog(unpacked)
         try keep(archive, signature: sources.signature, revision: sources.revision, LoomBaselineSources.revisionFiles)
@@ -372,12 +369,6 @@ public final class LoomBaselineSources {
         return revisionCatalog(try unpack(archive.data, kind: .revision, into: LoomBaselineSources.revisionFiles.folder, revision: archive.revision))
     }
 
-    private func check(_ archive: Data, size: Int, sha256: String, signature: Data, what: String) throws {
-        guard archive.count == size, archive.count <= LoomUpdateFormat.maxArchive else { throw LoomUpdateError("the \(what) are \(archive.count) bytes, not \(size)") }
-        guard LoomUpdateFormat.sha256(archive) == sha256 else { throw LoomUpdateError("the \(what)' SHA-256 does not match the index") }
-        guard verify(archive, signature, configuration.publicKey) else { throw LoomUpdateError("the \(what)' signature does not verify") }
-    }
-
     private func keep(_ archive: Data, signature: Data, revision: Int64?, _ files: Kept) throws {
         let folder = buildDirectory
         var record: [String: Any] = ["abi": configuration.abi, "signature": signature.base64EncodedString()]
@@ -386,8 +377,7 @@ public final class LoomBaselineSources {
         }
         do {
             try archive.write(to: folder.appendingPathComponent(files.archive), options: .atomic)
-            let data = try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys])
-            try data.write(to: folder.appendingPathComponent(files.record), options: .atomic)
+            try LoomUpdateFormat.writeJSON(record, to: folder.appendingPathComponent(files.record))
         } catch {
             throw LoomUpdateError("can't keep the sources: \(error.localizedDescription)")
         }
@@ -411,10 +401,7 @@ public final class LoomBaselineSources {
         let folder = buildDirectory
         let record = try LoomUpdateFormat.object(try Data(contentsOf: folder.appendingPathComponent(files.record)), limit: 4096)
         guard let signature = keptSignature(in: record) else { throw LoomUpdateError("the kept sources are for another build") }
-        let archive = try Data(contentsOf: folder.appendingPathComponent(files.archive), options: .mappedIfSafe)
-        guard archive.count <= LoomUpdateFormat.maxArchive, verify(archive, signature, configuration.publicKey) else {
-            throw LoomUpdateError("the kept sources' signature does not verify")
-        }
+        let archive = try configuration.loadSignedArchive(at: folder.appendingPathComponent(files.archive), signature: signature, verify: verify, what: "kept sources'")
         let revision = record["revision"] == nil ? 0 : try LoomUpdateFormat.integer(record, "revision")
         return (archive, revision)
     }
@@ -424,11 +411,7 @@ public final class LoomBaselineSources {
         guard let manifestData = files[LoomUpdateArchive.manifestName] else { throw LoomUpdateError("the sources have no manifest") }
         let manifest = try LoomSourcesManifest.parse(manifestData)
         guard manifest.kind == kind else { throw LoomUpdateError("the sources are a \(manifest.kind.rawValue), not a \(kind.rawValue)") }
-        guard manifest.flavour == configuration.flavour, manifest.appBuild == configuration.appBuild else {
-            throw LoomUpdateError("the sources are for \(manifest.flavour) \(manifest.appBuild), not \(configuration.flavour) \(configuration.appBuild)")
-        }
-        guard manifest.abi == configuration.abi else { throw LoomUpdateError("the sources were built for another Loom ABI") }
-        guard manifest.revision == revision else { throw LoomUpdateError("the sources are revision \(manifest.revision), not \(revision)") }
+        try configuration.verifyTarget(flavour: manifest.flavour, appBuild: manifest.appBuild, abi: manifest.abi, revision: manifest.revision, expectedRevision: revision, what: "sources", plural: true)
         let folder = buildDirectory
         let manager = FileManager.default
         let target = folder.appendingPathComponent(name, isDirectory: true)

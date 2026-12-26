@@ -139,7 +139,7 @@ func appMenuItem(app) = [
     "id": "browser.app:" + app.id,
     "image": "peer:" + app.id,
     "nameMark": app.status != nil ? ["source": "peerStatus:" + app.id, "width": app.status.width, "height": app.status.height] : nil,
-    "spans": app.subscribers != nil ? [["text": webAppPeerTitle(app.peer)], ["text": " " + compact(app.subscribers), "color": "secondary"]] : nil
+    "spans": app.subscribers != nil ? [["text": webAppPeerTitle(app.peer)], ["text": " " + formatCompactNumber(app.subscribers), "color": "secondary"]] : nil
 ]
 
 func tabMenuItems(menu) = menu.page + (menu.fullscreen ? [] : [closeTabItem()])

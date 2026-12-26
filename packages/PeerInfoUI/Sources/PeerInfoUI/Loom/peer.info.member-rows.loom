@@ -1,4 +1,4 @@
-import presence from "telegram:presence"
+import dates from "telegram:dates"
 import peerStatus from "telegram:peerStatus"
 import ui
 
@@ -22,7 +22,7 @@ func channelMemberOrder(row) {
 }
 
 component SidebarMember(row, facts) {
-    let seen = row.botAccess == nil && row.presence != nil ? presence.status(["kind": row.presence, "until": row.until ?? 0, "lastActivity": row.lastActivity ?? 0], facts.now ?? 0, facts.timeDifference ?? 0) : nil
+    let seen = row.botAccess == nil && row.presence != nil ? dates.userStatus(["status": row.presence, "timestamp": row.until ?? 0, "lastActivity": row.lastActivity ?? 0], facts.now ?? 0, facts.timeDifference ?? 0) : nil
     let status = row.botAccess == nil ? "Peer.Status.recently" : (row.botAccess ? "PeerInfo.BotStatus.HasAccess" : "PeerInfo.BotStatus.HasNoAccess")
     let rank = row.rank ?? (row.role == "member" ? "" : l10n(row.role == "owner" ? "Chat.OwnerBadge" : "Chat.AdminBadge"))
     let mark = peerStatus.markWidth(row, false)

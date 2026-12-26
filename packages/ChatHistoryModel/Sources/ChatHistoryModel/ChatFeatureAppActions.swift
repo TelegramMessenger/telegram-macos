@@ -33,31 +33,3 @@ public struct ChatEventLogHistoryHandle<Configuration> {
         (self.configuration, self.bind, self.update) = (configuration, bind, update)
     }
 }
-
-public struct ChatHTMLDemoPreview {
-    public let peer: Peer
-    public let previewText: String
-
-    public init(id _: String, peer: Peer, previewText: String) {
-        self.peer = peer; self.previewText = previewText
-    }
-}
-
-public struct ChatHTMLDemoHooks {
-    public var chatIds: () -> [String]
-    public var chatPreview: (String) -> ChatHTMLDemoPreview?
-    public var makeCache: () -> AnyObject?
-    public var makeContents: (AnyObject?, String, PeerId, String, @escaping () -> Void, @escaping (String) -> Void) -> ChatCustomContentsProtocol?
-
-    public init(
-        chatIds: @escaping () -> [String] = { [] },
-        chatPreview: @escaping (String) -> ChatHTMLDemoPreview? = { _ in nil },
-        makeCache: @escaping () -> AnyObject? = { nil },
-        makeContents: @escaping (AnyObject?, String, PeerId, String, @escaping () -> Void, @escaping (String) -> Void) -> ChatCustomContentsProtocol? = { _, _, _, _, _, _ in nil }
-    ) {
-        self.chatIds = chatIds; self.chatPreview = chatPreview; self.makeCache = makeCache; self.makeContents = makeContents
-    }
-
-    public private(set) static var shared = ChatHTMLDemoHooks()
-    public static func install(_ hooks: ChatHTMLDemoHooks) { shared = hooks }
-}

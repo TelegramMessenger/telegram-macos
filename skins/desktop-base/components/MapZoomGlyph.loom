@@ -1,4 +1,0 @@
-component MapZoomGlyph(zoomIn) {
-    Path(zoomIn ? "M0 7 L14 7 M7 0 L7 14" : "M0 7 L14 7")
-        .border(.text, 1.25).lineCap("round").frame(width: 14, height: 14)
-}

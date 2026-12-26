@@ -1,9 +1,0 @@
-component ChatInputStagedRemove(s, id) {
-    ZStack(alignment: .center) {
-        Picture(name: s.remove).frame(width: s.removeW, height: s.removeH)
-    }
-        .id(id)
-        .frame(width: 20, height: 20)
-        .background("#0000008c")
-        .cornerRadius(10, curve: "continuous")
-}

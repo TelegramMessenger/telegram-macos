@@ -42,7 +42,7 @@ component AuthAccountPill(avatar) {
         Picture(name: avatar).frame(width: 26, height: 26)
         Icon(name: "theme:Icon_Double_Chevron:grayIcon")
         Spacer()
-    }.spacing(2).padding(leading: 2).pixelCenter().frame(width: 60, height: 30).glass(radius: 15).pressScale(1.03).pressOpacity(1)
+    }.spacing(2).padding(leading: 2).pixelCenter().frame(width: 60, height: 30).glass(radius: 15, interactive: true).pressScale(1.03).pressOpacity(1)
 }
 component AuthCodeTile(emoji = false) {
     Button { content }.spacing(0).justify(.center).pixelCenter(emoji ? "round" : "floor").frame(width: 60, height: 60).glass(radius: 30)
@@ -67,7 +67,7 @@ component InvoicePhoto(image, width, height) {
     Picture(name: image).frame(width: width, height: height).cornerRadius(5)
 }
 component TipChip(title, width, selected = false) {
-    Label(text: title, role: "textMedium", tone: selected ? "onColor" : "positive")
+    Label(text: title, role: "textMedium", tone: selected ? "onColor" : "positive").textAlign(.center)
         .padding(v: 10).frame(width: width).pixelCenter()
         .background(selected ? "green" : "green@0.4").cornerRadius(5)
 }

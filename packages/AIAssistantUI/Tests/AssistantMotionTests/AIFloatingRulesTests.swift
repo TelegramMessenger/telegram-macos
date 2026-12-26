@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import XCTest
 @testable import AssistantMotion
 
@@ -65,11 +66,11 @@ final class AIFloatingRulesTests: XCTestCase {
     }
 
     func testAMorphThatIsTurnedBackKeepsItsPlaceAndSpeed() throws {
-        let bubble = AIFloatingMorphState(rect: CGRect(x: 1368, y: 16, width: 56, height: 56), cornerRadius: 28, openness: 0)
-        let panel = AIFloatingMorphState(rect: CGRect(x: 1044, y: 16, width: 380, height: 660), cornerRadius: 20, openness: 1)
-        let opening = AIFloatingMorphPlan(from: bubble, to: panel, expanding: true), cut = opening.duration * 0.2
-        let closing = AIFloatingMorphPlan(from: opening.state(at: cut), to: bubble, velocity: opening.velocity(at: cut), expanding: false)
-        for (a, b) in zip(closing.state(at: 0).values + closing.velocity(at: 0), opening.state(at: cut).values + opening.velocity(at: cut)) {
+        let bubble = MorphState(rect: CGRect(x: 1368, y: 16, width: 56, height: 56), cornerRadius: 28, openness: 0)
+        let panel = MorphState(rect: CGRect(x: 1044, y: 16, width: 380, height: 660), cornerRadius: 20, openness: 1)
+        let opening = MorphPlan(from: bubble, to: panel, expanding: true), cut = opening.duration * 0.2
+        let closing = MorphPlan(from: opening.state(at: cut), to: bubble, velocity: opening.velocity(at: cut), expanding: false)
+        for (a, b) in zip(closing.state(at: 0).values + closing.velocity(at: 0).values, opening.state(at: cut).values + opening.velocity(at: cut).values) {
             XCTAssertEqual(a, b, accuracy: 1e-6)
         }
         XCTAssertGreaterThan(try XCTUnwrap(closing.state(at: 0.01)).rect.width, bubble.rect.width)
@@ -77,12 +78,12 @@ final class AIFloatingRulesTests: XCTestCase {
             XCTAssertEqual(plan.state(at: plan.duration), plan.to)
             XCTAssertEqual(plan.times.first, 0)
             XCTAssertEqual(plan.times.last, plan.duration)
-            XCTAssertLessThan(plan.duration, AIFloatingMorphPlan.maximumDuration)
-            let last = plan.state(at: plan.duration - AIFloatingMorphPlan.step / 4)
+            XCTAssertLessThan(plan.duration, MorphPlan.maximumDuration)
+            let last = plan.state(at: plan.duration - MorphPlan.step / 4)
             XCTAssertEqual(last.rect.width, plan.to.rect.width, accuracy: 0.5)
             XCTAssertEqual(last.rect.midX, plan.to.rect.midX, accuracy: 0.5)
         }
-        XCTAssertEqual(AIFloatingMorphPlan(from: panel, to: panel, expanding: true).times, [0])
+        XCTAssertEqual(MorphPlan(from: panel, to: panel, expanding: true).times, [0])
     }
 
     func testTheDuckLeavesItsClipBeforeItStartsAnother() {

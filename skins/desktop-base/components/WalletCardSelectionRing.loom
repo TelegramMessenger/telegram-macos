@@ -1,6 +1,0 @@
-component WalletCardSelectionRing(path, radius) {
-    let dash = 3.141592653589793 * radius / 20
-    Path(path).border("#FFFFFFBF", 2).dash([dash, dash]).lineCap("round")
-        .shadow(color: "#000000", radius: 1, x: 0, y: 0, opacity: 0.5, path: false)
-        .frame(width: 2 * radius, height: 2 * radius).pixelSnap(false)
-}

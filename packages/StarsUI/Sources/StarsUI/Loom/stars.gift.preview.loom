@@ -23,7 +23,7 @@ import time
 import gifts
 import format
 import text
-import "./stars.balance.loom"
+import amounts from "telegram:amounts"
 import "./stars.tail-badge.loom"
 import "telegram:timer"
 import "./stars.gift.message.loom"
@@ -96,16 +96,7 @@ func messageLimit(s) = commentLimit ?? (s.kind == "premium" ? 256 : 200)
 func countingDown(s) = s.auction.phase == "ongoing" && s.auction.totalRounds > s.auction.currentRound
 func makeCountButton(s, qty) = ["title": str(qty) + "x", "hidden": !canMultiBuy(s)]
 
-func compactInventory(n, divisor, suffix) {
-    let tenths = floor(n / (divisor / 10))
-    let fraction = tenths % 10
-    return str(floor(tenths / 10)) + (fraction == 0 ? "" : live.decimalSeparator + str(fraction)) + suffix
-}
-func ribbonTitle(gift) = l10n("Star.Transaction.Availability.Of", 1, inventoryTotal(gift.availability.total))
-func inventoryTotal(n) = n < 1000 ? str(n)
-    : n < 1000000 ? compactInventory(n, 1000, "K")
-    : n < 1000000000 ? compactInventory(n, 1000000, "M")
-    : compactInventory(n, 1000000000, "B")
+func ribbonTitle(gift) = l10n("Star.Transaction.Availability.Of", 1, formatCompactNumber(gift.availability.total))
 
 func premiumPeriod(months) = months == 12 ? l10n("Giveaway.PaymentOptions.Year")
     : months > 12 && months % 12 == 0 ? l10n("Timer.Years_other", floor(months / 12))
@@ -152,14 +143,14 @@ func shownButton() = mergeRecord(makeButton(live, includeUpgrade, payWithStars, 
 
 func makeButton(s, upg, payStars, qty, t) =
     s.kind == "premium"
-        ? ["title": l10n("Stars.GiftPreview.Send", payStars && s.premiumStarAmount != nil ? l10n("Star.List.Item.Count_other", s.premiumStarAmount) : premiumPrice(s)), "enabled": true]
+        ? ["title": l10n("Stars.GiftPreview.Send", payStars && s.premiumStarAmount != nil ? amounts.starsLabel(s.premiumStarAmount) : premiumPrice(s)), "enabled": true]
         : (s.isAuction
             ? (countingDown(s)
                 ? ["title": l10n("Star.Gift.Preview.PlaceBid"), "subtext": l10n("Star.Gift.Preview.NextDropIn", timerText(max(0, s.auction.nextDropDate - (floor(t) + s.timeDifference)))), "enabled": true]
                 : ["title": l10n("Star.Gift.Preview.PlaceBid"), "enabled": true])
             : ["title": isSelf(s)
-                ? (qty > 1 ? l10n("Stars.GiftPreview.BuyMulti_other", qty, l10n("Star.List.Item.Count_other", unitStars(s, upg) * qty)) : l10n("Stars.GiftPreview.Buy", l10n("Star.List.Item.Count_other", unitStars(s, upg) * qty)))
-                : (qty > 1 ? l10n("Stars.GiftPreview.SendMulti_other", qty, l10n("Star.List.Item.Count_other", unitStars(s, upg) * qty)) : l10n("Stars.GiftPreview.Send", l10n("Star.List.Item.Count_other", unitStars(s, upg) * qty))), "enabled": true])
+                ? (qty > 1 ? l10n("Stars.GiftPreview.BuyMulti_other", qty, amounts.starsLabel(unitStars(s, upg) * qty)) : l10n("Stars.GiftPreview.Buy", amounts.starsLabel(unitStars(s, upg) * qty)))
+                : (qty > 1 ? l10n("Stars.GiftPreview.SendMulti_other", qty, amounts.starsLabel(unitStars(s, upg) * qty)) : l10n("Stars.GiftPreview.Send", amounts.starsLabel(unitStars(s, upg) * qty))), "enabled": true])
 
 func previewCaption(title, size, weight, ink, padding) {
     let measured = text.measure(title, ["size": size, "weight": weight])
@@ -214,7 +205,7 @@ Screen {
             labels: captions.labels,
             badge: captions.badge,
             width: width,
-            availabilityValue: l10n("Star.Transaction.Availability.Of", live.availability.remains, inventoryTotal(live.availability.total))
+            availabilityValue: l10n("Star.Transaction.Availability.Of", live.availability.remains, formatCompactNumber(live.availability.total))
         )
         SectionGap()
         if live.availability.minResaleStars != nil {
@@ -227,11 +218,11 @@ Screen {
 
     Header(text: l10n("Stars.GiftPreview.Customize"))
 
-    let headerText = live.kind == "starGift" ? (isSelf(live) ? l10n("Notification.StarsGift.Self.Bought", l10n("Star.List.Item.Count_other", giftCost(live))) : (live.isChannel ? l10n("Chat.Service.PremiumGift.Sent.Channel", live.myName, live.peerCompactTitle, l10n("Star.List.Item.Count_other", giftCost(live))) : l10n("Chat.Service.PremiumGift.Sent", live.myName, l10n("Star.List.Item.Count_other", giftCost(live))))) : l10n("Chat.Service.PremiumGift.Sent", live.myName, payWithStars && live.premiumStarAmount != nil ? l10n("Star.List.Item.Count_other", live.premiumStarAmount) : premiumPrice(live))
+    let headerText = live.kind == "starGift" ? (isSelf(live) ? l10n("Notification.StarsGift.Self.Bought", amounts.starsLabel(giftCost(live))) : (live.isChannel ? l10n("Chat.Service.PremiumGift.Sent.Channel", live.myName, live.peerCompactTitle, amounts.starsLabel(giftCost(live))) : l10n("Chat.Service.PremiumGift.Sent", live.myName, amounts.starsLabel(giftCost(live))))) : l10n("Chat.Service.PremiumGift.Sent", live.myName, payWithStars && live.premiumStarAmount != nil ? amounts.starsLabel(live.premiumStarAmount) : premiumPrice(live))
 
     let cardTitle = live.kind == "starGift" ? (isSelf(live) ? l10n("Notification.StarGift.Self.Title") : l10n("Chat.Service.StarGift.From", live.myName)) : l10n("Gift.Premium.Header", premiumPeriod(live.premiumMonths))
 
-    let cardDescription = live.kind == "starGift" ? (isSelf(live) ? l10n("Notification.StarsGift.Subtitle.Self") : (live.isChannel ? l10n("Stars.GiftPreview.Channel.Display", l10n("Star.List.Item.Count_other", live.convertStars)) : l10n("Stars.GiftPreview.Display", l10n("Star.List.Item.Count_other", live.convertStars)))) : l10n("Gift.Premium.Text")
+    let cardDescription = live.kind == "starGift" ? (isSelf(live) ? l10n("Notification.StarsGift.Subtitle.Self") : (live.isChannel ? l10n("Stars.GiftPreview.Channel.Display", amounts.starsLabel(live.convertStars)) : l10n("Stars.GiftPreview.Display", amounts.starsLabel(live.convertStars)))) : l10n("Gift.Premium.Text")
 
     let previewButton = includeUpgrade ? captions.upgrade : captions.view
     let previewCardWidth = 200
@@ -342,7 +333,7 @@ Screen {
             SectionGap()
             Card {
                 SwitchRow(
-                    title: l10n("Gift.Send.Upgrade", l10n("Star.List.Item.Count_other", live.upgradeStars)),
+                    title: l10n("Gift.Send.Upgrade", amounts.starsLabel(live.upgradeStars)),
                     on: includeUpgrade,
                     id: "upgrade"
                 )
@@ -392,13 +383,13 @@ Screen {
             SectionGap()
             Card {
                 SwitchRow(
-                    title: l10n("Gift.Premium.PayWith", l10n("Star.List.Item.Count_other", live.premiumStarOptionAmount)),
+                    title: l10n("Gift.Premium.PayWith", amounts.starsLabel(live.premiumStarOptionAmount)),
                     on: payWithStars,
                     id: "payWithStars"
                 )
             }
             if starFunds.available {
-                TintedRichLabel(spans: balanceSpans(l10n("Gift.Premium.YourBalance", "🤡 " + starsBalanceText(starFunds.balance, starFunds.nanos))))
+                TintedRichLabel(spans: balanceSpans(l10n("Gift.Premium.YourBalance", "🤡 " + amounts.stars(starFunds.balance, starFunds.nanos))))
                     .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
                     .onLink { emit("link", url) }
                     .id("balanceInfo")
@@ -538,7 +529,7 @@ on primary() {
                     ui.confirm(
                         "confirmPremStars",
                         l10n("Gifting.PremWithStars.Confirm.Title"),
-                        l10n("Gifting.PremWithStars.Confirm.Info", live.peerTitle, l10n("Star.List.Item.Count_other", live.premiumStarAmount)),
+                        l10n("Gifting.PremWithStars.Confirm.Info", live.peerTitle, amounts.starsLabel(live.premiumStarAmount)),
                         l10n("Modal.OK")
                     )
                 }

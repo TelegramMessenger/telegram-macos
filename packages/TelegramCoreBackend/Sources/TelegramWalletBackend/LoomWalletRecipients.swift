@@ -161,12 +161,18 @@ final class WalletLookup {
         }
     }
 
+    static func record(_ peer: EnginePeer, title: String, address: String?, avatar: String) -> Value {
+        ["id": .peerKey(peer.id), "title": .string(title), "username": .optionalString(peer.addressName),
+         "address": .optionalString(address), "avatar": .string(avatar),
+         "verified": .bool(peer.isVerified), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake), "premium": .bool(peer.isPremium),
+         "emojiStatus": .bool(peer.emojiStatus != nil), "verificationIcon": .bool(peer.verificationIconFileId != nil)]
+    }
+
     private var peers: [EnginePeer] { recent.peers + local.peers + remote.peers }
     private func publish() {
         host.update(peers + [owner].compactMap { $0 })
         func record(_ peer: EnginePeer, _ address: String?) -> Value {
-            ["id": .peerKey(peer.id), "title": .string(host.title(peer)), "username": .optionalString(peer.addressName),
-             "address": .optionalString(address), "avatar": .string(hooks.avatarName(peer.id))]
+            Self.record(peer, title: host.title(peer), address: address, avatar: peer.id.avatarName)
         }
         func records(_ results: Results) -> Value { .list(results.peers.map { record($0, results.addresses?[$0.id]) }) }
         let recipient: Value = destination.map { item in

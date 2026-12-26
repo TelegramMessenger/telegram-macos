@@ -42,21 +42,13 @@ Group {}
 
 let newsFeedbackFade = 0.16
 
-on revealFeedback(post, instant) {
-    if instant {
-        emit("applyFeedback", "showPanel", post, nil, false)
-    } else {
-        after(newsFeedbackFade) { emit("applyFeedback", "showPanel", post, nil, false) }
-    }
+func emitFeedback(command, post, channel, appears, instant) {
+    if instant { emit("applyFeedback", command, post, channel, appears) }
+    else { after(newsFeedbackFade) { emit("applyFeedback", command, post, channel, appears) } }
 }
 
-on restoreFeedback(post, channel, appears, instant) {
-    if instant {
-        emit("applyFeedback", "finishUndo", post, channel, appears)
-    } else {
-        after(newsFeedbackFade) { emit("applyFeedback", "finishUndo", post, channel, appears) }
-    }
-}
+on revealFeedback(post, instant) { emitFeedback("showPanel", post, nil, false, instant) }
+on restoreFeedback(post, channel, appears, instant) { emitFeedback("finishUndo", post, channel, appears, instant) }
 
 on leaveFeedback(post, others) {
     for other, index in others {
@@ -66,11 +58,8 @@ on leaveFeedback(post, others) {
 }
 
 on feedbackApplied(command, post) {
-    if command == "beginLingeringFade" {
-        after(newsFeedbackFade) { emit("applyFeedback", "finishLingeringFade", post, nil, false) }
-    } else if command == "beginPanelLeave" {
-        after(newsFeedbackFade) { emit("applyFeedback", "finishPanelLeave", post, nil, false) }
-    }
+    if command == "beginLingeringFade" { emitFeedback("finishLingeringFade", post, nil, false, false) }
+    else if command == "beginPanelLeave" { emitFeedback("finishPanelLeave", post, nil, false, false) }
 }
 
 on reloadStarted() {

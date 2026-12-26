@@ -1,3 +1,0 @@
-component NewsChannelWriting(path) {
-    ZStack(alignment: .topLeading) { content }.frame(height: 50).fillWidth().margin(top: -1).mask(["path": path])
-}

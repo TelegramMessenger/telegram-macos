@@ -70,21 +70,8 @@ struct ZipSource {
         return files
     }
 
-    private static func target(of url: URL) -> String {
-        #if os(Windows)
-        return url.followingLinks.path
-        #else
-        return url.resolvingSymlinksInPath().path
-        #endif
-    }
-
     private static func contents(of directory: URL, isCancelled: () -> Bool, isVolumeRoot: (String) -> Bool) throws -> [ZipSource]? {
-        #if os(Windows)
-        let name = directory.lastPathComponent.filter { $0 != ":" }
-        #else
-        let name = directory.lastPathComponent
-        #endif
-        var files: [ZipSource] = [], pending = try ZipSource(path: directory.path, name: name).entries(isVolumeRoot)
+        var files: [ZipSource] = [], pending = try ZipSource(path: directory.path, name: folderName(of: directory)).entries(isVolumeRoot)
         while let entry = pending.popLast() {
             guard !isCancelled() else { return nil }
             if isLink(entry.path) { continue }
@@ -107,32 +94,31 @@ struct ZipSource {
         }
     }
 
+    private static func isExistingDirectory(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+
+    #if os(Windows)
+    private static func target(of url: URL) -> String { url.followingLinks.path }
+    private static func folderName(of directory: URL) -> String { directory.lastPathComponent.filter { $0 != ":" } }
+    static func isVolumeRoot(_ path: String) -> Bool { path.count == 3 && path.dropFirst().first == ":" }
+    static func isLink(_ path: String) -> Bool { Platform.current.regularFiles.isLink(path) }
+    static func isDirectory(_ path: String) -> Bool { Platform.current.regularFiles.isOwnedDirectory(path) || isExistingDirectory(path) }
+    #else
+    private static func target(of url: URL) -> String { url.resolvingSymlinksInPath().path }
+    private static func folderName(of directory: URL) -> String { directory.lastPathComponent }
+
     static func isVolumeRoot(_ path: String) -> Bool {
-        #if os(Windows)
-        return path.count == 3 && path.dropFirst().first == ":"
-        #else
         let manager = FileManager.default
         guard let folder = try? manager.attributesOfItem(atPath: path + "/."), let parent = try? manager.attributesOfItem(atPath: path + "/.."),
               let device = folder[.systemNumber] as? NSNumber, let parentDevice = parent[.systemNumber] as? NSNumber else { return false }
         return device != parentDevice || folder[.systemFileNumber] as? NSNumber == parent[.systemFileNumber] as? NSNumber
-        #endif
     }
 
-    static func isLink(_ path: String) -> Bool {
-        #if os(Windows)
-        return Platform.current.regularFiles.isLink(path)
-        #else
-        return (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) != nil
-        #endif
-    }
-
-    static func isDirectory(_ path: String) -> Bool {
-        #if os(Windows)
-        if Platform.current.regularFiles.isOwnedDirectory(path) { return true }
-        #endif
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
-    }
+    static func isLink(_ path: String) -> Bool { (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) != nil }
+    static func isDirectory(_ path: String) -> Bool { isExistingDirectory(path) }
+    #endif
 
     func attributes() -> (size: Double, modified: Date?) {
         let attributes = try? FileManager.default.attributesOfItem(atPath: path)

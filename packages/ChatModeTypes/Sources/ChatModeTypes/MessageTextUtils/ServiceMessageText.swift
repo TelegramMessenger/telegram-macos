@@ -61,22 +61,8 @@ public func serviceMessageText(_ message: Message, context: any AccountContextPr
 }
 
 func serviceMessageText(_ message: Message, accountPeerId: PeerId, context: (any AccountContextProtocol)? = nil, isReplied: Bool = false) -> (String, [MessageTextEntity], [MediaId : Media]) {
-    let media = message.extendedMedia
-    if let media = media as? TelegramMediaExpiredContent {
-        let text: String
-        switch media.data {
-        case .image:
-            text = L.chat.listPhoto
-        case .file:
-            text = L.chat.listVideo
-        case .voiceMessage:
-            text = L.chat.listVoice
-        case .videoMessage:
-            text = L.chat.listInstantVideo
-        }
-        return (text, [], [:])
-    }
-    guard let action = media as? TelegramMediaAction, let peer = coreMessageMainPeer(message) else {
+    if let text = message.vanishingMediaText { return (text, [], [:]) }
+    guard let action = message.extendedMedia as? TelegramMediaAction, let peer = coreMessageMainPeer(message) else {
         return ("", [], [:])
     }
     var authorName: String = ""

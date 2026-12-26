@@ -1,7 +1,0 @@
-component CanvasHint(text) {
-    Label(text: text, role: .title, tone: .onColor)
-        .lineLimit(1)
-        .padding(h: 16)
-        .frame(height: 40, maxWidth: 300)
-        .glass(radius: 20, appearance: "dark")
-}

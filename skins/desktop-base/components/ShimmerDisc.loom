@@ -1,4 +1,0 @@
-component ShimmerDisc(size, area, at) {
-    Rect().cornerRadius(size / 2).frame(width: size, height: size)
-        .gradient(type: "shimmer", colors: [color("secondary", 0.18), color("secondary", 0.45)], band: 180, duration: 2.0, within: area, at: at)
-}

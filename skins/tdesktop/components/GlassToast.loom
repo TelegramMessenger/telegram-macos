@@ -1,5 +1,0 @@
-component GlassToast() {
-    VStack(spacing: 0) {
-        content
-    }.padding(h: 19, v: 12).background("toast").cornerRadius(8)
-}

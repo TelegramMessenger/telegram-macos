@@ -152,12 +152,12 @@ final class DesktopWindowStateTests: XCTestCase {
     func testAnOverlayWindowLeavesTheFocusToItsWindow() {
         running { [app] main, _ in
             let overlay = Hosts.current.overlayWindow(over: main, margin: 10)!
-            XCTAssertFalse(app.windowState(overlay).isVisible)
+            XCTAssertFalse(overlay.isAttached)
             overlay.attach()
-            XCTAssertTrue(app.windowState(overlay).isVisible)
-            XCTAssertTrue(app.openWindows.first === overlay && app.keyWindow === main)
+            XCTAssertTrue(overlay.isAttached && !app.windowState(overlay).isVisible)
+            XCTAssertTrue(app.openWindows.first === main && app.keyWindow === main)
             overlay.detach()
-            XCTAssertFalse(app.windowState(overlay).isVisible)
+            XCTAssertFalse(overlay.isAttached)
             XCTAssertEqual(self.log, [])
         }
     }

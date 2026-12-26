@@ -1,7 +1,0 @@
-component HeaderPanelStrip(inset) {
-    if inset > 0 {
-        slot floating {}
-    } else {
-        slot attached {}
-    }
-}

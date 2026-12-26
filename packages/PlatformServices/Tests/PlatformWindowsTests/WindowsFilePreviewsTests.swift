@@ -139,13 +139,42 @@ final class WindowsFilePreviewsTests: XCTestCase {
         XCTAssertEqual(closed, [])
     }
 
-    func testInvalidDirectoryUNCAndRemoteURLsAreRejectedImmediately() throws {
+    func testNetworkFileIsSelectedWithoutOpeningOrPreviewingIt() throws {
+        var files = try ["file://Mac/Home/Downloads/a%20b.pdf", "file:////Mac/Home/Downloads/a%20b.pdf"].map(fileURL)
+        #if os(Windows)
+        files += ["//Mac/Home/Downloads", #"\\Mac\Home\Downloads"#].map { URL(fileURLWithPath: ($0 as NSString).appendingPathComponent("a b.pdf"), isDirectory: false) }
+        #endif
+        show(try fileURL("file:///C:/Docs/a.pdf"), title: "local")
+        bus.changeVisibility?(true)
+        for file in files {
+            show(file, title: "report")
+            XCTAssertEqual(shell.revealed.count, 1)
+            XCTAssertEqual(shell.revealed.first?.folder, #"\\Mac\Home\Downloads"#)
+            XCTAssertEqual(shell.revealed.first?.paths, [#"\\Mac\Home\Downloads\a b.pdf"#])
+            shell.revealed.removeAll()
+        }
+        XCTAssertEqual(bus.shown.map(\.title), ["local"])
+        XCTAssertEqual(bus.hides, 1)
+        XCTAssertEqual(closed, ["local"])
+        XCTAssertTrue(shell.files.isEmpty && shell.links.isEmpty)
+        show(try fileURL("file:///C:/Docs/b.pdf"), title: "next")
+        bus.changeVisibility?(false)
+        XCTAssertEqual(closed, ["local"])
+    }
+
+    func testInvalidDirectoriesSharesAndRemoteURLsAreRejectedImmediately() throws {
         previews.show { nil }
         let rejected = [
             "https://telegram.org/a.pdf",
             "file:///C:/",
             "file:///C:/Docs/",
-            "file://server/share/a.pdf",
+            "file://server/share",
+            "file://server/share/folder/",
+            "file://server/share/CON.txt",
+            "file://server/pipe/a.pdf",
+            "file://server/share/../a.pdf",
+            "file://server/share/a%2Fb.pdf",
+            "file://server/share/a.pdf:stream",
             "file:///tmp/a.pdf",
             "file:///C:/Docs/CON.txt",
             "file:///C:/Docs/a%00b.pdf",
@@ -172,7 +201,7 @@ final class WindowsFilePreviewsTests: XCTestCase {
 
     func testInvalidReplacementClosesAndHidesPreviousPreview() throws {
         show(try fileURL("file:///C:/Docs/a.pdf"), title: "a")
-        show(try fileURL("file://server/share/b.pdf"), title: "b")
+        show(try fileURL("file://server/mailslot/b.pdf"), title: "b")
         XCTAssertEqual(bus.hides, 1)
         XCTAssertEqual(closed, ["a", "b"])
     }

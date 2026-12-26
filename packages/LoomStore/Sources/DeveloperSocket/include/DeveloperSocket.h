@@ -11,6 +11,7 @@ bool loom_developer_socket_configure(int descriptor);
 bool loom_developer_socket_same_user(int descriptor);
 int loom_developer_socket_accept(int descriptor);
 void loom_developer_socket_shutdown(int descriptor);
+void loom_developer_socket_close_after_send(int descriptor);
 
 typedef enum {
     LoomTransferDone,
@@ -68,7 +69,6 @@ const char *loom_directory_entry_at(const LoomDirectoryEntryList *list, size_t i
 void loom_directory_free_names(LoomDirectoryEntryList *list);
 
 #ifdef _WIN32
-void loom_developer_socket_close_after_send(int descriptor);
 int64_t loom_developer_event_create(void);
 void loom_developer_event_signal(int64_t event_handle);
 void loom_developer_event_close(int64_t event_handle);

@@ -16,10 +16,6 @@ def unescape(text):
     return ESCAPE.sub(lambda m: UNESCAPED.get(m.group(1), m.group(1)), text)
 
 
-def escape(text):
-    return text.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n').replace('\t', '\\t')
-
-
 def parse(text, suffixes):
     raw = collections.OrderedDict()
     tags = {}
@@ -59,12 +55,6 @@ def parse(text, suffixes):
             if key in tags:
                 budgets[key] = tags[key]
     return values, budgets
-
-
-def lines_for(key, value, suffixes=MAC_SUFFIX):
-    if isinstance(value, dict):
-        return ['"{}{}" = "{}";'.format(escape(key), suffixes[c], escape(value[c])) for c in CATEGORIES if c in value]
-    return ['"{}" = "{}";'.format(escape(key), escape(value))]
 
 
 def texts(value):

@@ -21,7 +21,6 @@ open class ChatMediaLayoutParameters : Equatable {
     public var forceSpoiler: Bool = false
     public var payAmount: Int64? = nil
     public var isProtected: Bool = false
-    public var canReveal: Bool = true
     
     public var colors: [LottieColor]
 

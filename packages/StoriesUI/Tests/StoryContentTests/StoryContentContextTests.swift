@@ -191,6 +191,29 @@ final class StoryContentContextTests: StoryTestCase {
         XCTAssertEqual(try readMark(account, anna), 1)
     }
 
+    func testOnlyEnoughBoostsLiftTheLimitsOfAGroupHoweverItsStoryIsOpened() throws {
+        let id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(50))
+        let group = EnginePeer(TelegramChannel(id: id, accessHash: .personal(1), title: "Group", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: TelegramChatBannedRights(flags: .banSendVoice, untilDate: Int32.max), usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil))
+        for (required, applied, isLifted) in [(nil, nil, false), (0, nil, false), (2, 1, false), (2, 2, true)] as [(Int32?, Int32?, Bool)] {
+            let account = try open { [self] transaction in
+                transaction.updatePeersInternal([own._asPeer()]) { $1 }
+                put([item(1)], of: group, in: transaction)
+                transaction.setStory(id: StoryId(peerId: id, id: 1), value: CodableEntry(item(1))!)
+                transaction.updatePeerCachedData(peerIds: [id]) { _, _ in CachedChannelData().withUpdatedBoostsToUnrestrict(required).withUpdatedAppliedBoosts(applied) }
+            }
+            let row = StoryListContextState.Item(id: StoryId(peerId: id, id: 1), storyItem: story(id: 1).storyItem, peer: nil)
+            let contexts: [(String, StoryContentContext)] = [
+                ("the feed", try viewer(source(account), focus: group, single: true)),
+                ("a link", SingleStoryContentContextImpl(source: source(account), storyId: StoryId(peerId: id, id: 1), readGlobally: false)),
+                ("the profile", PeerStoryListContentContextImpl(source: source(account), peerId: id, listContext: List([row]), initialId: 1)),
+            ]
+            for (place, context) in contexts {
+                expect(context, key(group, 1))
+                XCTAssertEqual(context.stateValue?.slice?.additionalPeerData.canAvoidRestrictions, isLifted, "\(place), \(required ?? -1)")
+            }
+        }
+    }
+
     func testViewsOfOwnStoriesAreRefreshed() throws {
         let account = try open { [self] in put([item(1), item(2)], of: own, in: $0) }
         let context = try viewer(source(account), focus: own, single: true)

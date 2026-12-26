@@ -45,7 +45,7 @@ final class ChannelEventLogHost: LoomBoundLibrary {
 
     func bind(_ call: LoomCall) -> () -> Void {
         let dispose = history.bind({ id in call.send("openPeer", [.string(String(id.toInt64()))]) }, { [context] id, message in
-            let sensitive = message.isSensitiveContent(platform: "ios", contentSettings: context.contentSettings) && !context.contentConfig.sensitiveContentEnabled
+            let sensitive = context.isSensitive(message)
             let verify = context.contentConfig.canAdjustSensitiveContent && context.appConfiguration.getBoolValue("need_age_video_verification", orElse: false)
             call.send("requestMedia", [.string(String(id)), .bool(sensitive), .bool(verify)])
         }, { [weak self] target in

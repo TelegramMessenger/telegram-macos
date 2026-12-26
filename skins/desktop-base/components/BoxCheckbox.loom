@@ -1,6 +1,0 @@
-component BoxCheckbox(selected, enabled = true) {
-    ZStack(alignment: .center) {
-        Rect().frame(width: 22, height: 22).background(selected ? "accent" : "clear").border(selected ? "accent" : "secondary", width: 2).cornerRadius(3)
-        Path("M0 4.5 L4 8.5 L11.5 1").border("accentText", 2).lineCap("round").lineJoin("round").frame(width: 12, height: 9).opacity(selected ? 1 : 0)
-    }.frame(width: 22, height: 22).opacity(enabled ? 1 : 0.5).animation(duration: 0.12, curve: "easeOut").accessibility(role: "none")
-}

@@ -1,1 +1,0 @@
-component Glyph(name, color) { Image(name).tint(color) }

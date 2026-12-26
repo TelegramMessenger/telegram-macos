@@ -282,7 +282,7 @@ public class PCallSession {
                 CallsCoreHooks.shared.notice(window, "microphoneDenied", [], { [weak self] answer in
                     guard let answer else { return }
                     if answer == "settings" {
-                        openSystemSettings(.microphone)
+                        Platform.current.workspace.openSettings(.microphone)
                     }
                     self?.drop(.hangUp)
                 })

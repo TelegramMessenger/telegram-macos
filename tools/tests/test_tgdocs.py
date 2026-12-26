@@ -1062,7 +1062,7 @@ class TgdocsCommandTests(unittest.TestCase):
         self.assertEqual(result["kinds"], ["path"])
         lines = result["sections"][0]["lines"]
         self.assertEqual(lines[0], "CONTRIBUTING.md:1")
-        self.assertEqual(lines[1].strip(), "1> " + (ROOT / "CONTRIBUTING.md").read_text().splitlines()[0])
+        self.assertEqual(lines[1].strip(), "1> " + (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8").splitlines()[0])
 
     def test_where_file_line_with_spaces(self):
         import tgdocs_where

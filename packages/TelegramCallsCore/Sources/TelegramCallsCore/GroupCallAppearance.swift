@@ -15,8 +15,8 @@ public enum DominantVideo {
 }
 
 public struct GroupCallTheme {
-    public static var membersColor: PlatformColor { TelegramThemeHooks.shared.darkAppearance().colors.background }
-    public static var blueStatusColor: PlatformColor { TelegramThemeHooks.shared.darkAppearance().colors.accent }
+    public static var membersColor: PlatformColor { darkAppearance.colors.background }
+    public static var blueStatusColor: PlatformColor { darkAppearance.colors.accent }
 
     public static var invite_listener: LoomPixelImage { TelegramThemeHooks.shared.image(.iconVoiceChatInviteListener).precomposed(GroupCallTheme.blueStatusColor.cgColor, flipVertical: true) }
     public static var invite_speaker: LoomPixelImage { TelegramThemeHooks.shared.image(.iconVoiceChatInviteSpeaker).precomposed(GroupCallTheme.blueStatusColor.cgColor, flipVertical: true) }

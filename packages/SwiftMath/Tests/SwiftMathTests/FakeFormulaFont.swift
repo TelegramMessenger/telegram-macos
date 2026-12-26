@@ -34,6 +34,8 @@ final class FakeFormulaFont: PlatformFormulaFont {
         scaled(Self.measured[name(of: glyph)] ?? Self.plain, repeated: 1, size: size)
     }
 
+    func raster(_: PlatformFormulaDrawing, width _: Int, height _: Int, scale _: CGFloat, color _: PlatformColor) -> PlatformImage? { nil }
+
     func metrics(of text: String, size: CGFloat) -> PlatformGlyphMetrics {
         scaled(Self.plain, repeated: CGFloat(text.count), size: size)
     }

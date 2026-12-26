@@ -40,4 +40,39 @@ final class ChatListSearchScopeTests: XCTestCase {
         XCTAssertEqual(SearchControllerMessaagesSourceValue(id: SearchControllerMessaagesSourceValue.channels.id), .channels)
         XCTAssertNil(SearchControllerMessaagesSourceValue(id: "everything"))
     }
+
+    func testThePageFollowsTheTypedTextAndTheTab() {
+        let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(99))
+        let chats = SearchTags(messageTags: nil, peerTag: nil), photos = SearchTags(messageTags: .photoOrVideo, peerTag: nil)
+        func list(_ type: SearchTags.ListType) -> SearchTags { .init(messageTags: nil, peerTag: nil, listType: type) }
+        let all: AppSearchOptions = [.chats, .messages], home = SearchControllerTarget.common(.root)
+        let cases: [(SearchTags?, SearchControllerTarget, AppSearchOptions, Int64?, empty: SearchPage, typed: SearchPage)] = [
+            (nil, home, all, nil, .recent, .results),
+            (chats, home, all, nil, .recent, .results),
+            (chats, home, .messages, nil, .nothing, .results),
+            (list(.channels), home, all, nil, .channels, .results),
+            (list(.bots), home, all, nil, .bots, .results),
+            (list(.globalPosts), home, all, nil, .posts, .posts),
+            (photos, home, all, nil, .results, .results),
+            (chats, .common(Namespaces.PeerGroup.archive), all, nil, .nothing, .results),
+            (chats, .savedMessages(peerId), all, nil, .nothing, .results),
+            (chats, .community(peerId), all, nil, .target, .results),
+            (chats, .forum(peerId), all, nil, .target, .results),
+            (chats, .forum(peerId), all, 7, .topics, .topics),
+        ]
+        for (index, (tags, target, options, icon, empty, typed)) in cases.enumerated() {
+            for (query, page) in [("", empty), ("lab", typed), ("#lab", typed)] {
+                let scope = SearchScope(query: query, tags: tags, approvedGlobalPostQuery: nil, messagesSource: .allChats)
+                XCTAssertEqual(SearchPage(scope, target: target, options: options, forumIcon: icon), page, "\(index) \(query)")
+            }
+        }
+    }
+
+    func testOnlyResultsKeepTheRowsOfEarlierResults() {
+        let pages: [SearchPage] = [.results, .recent, .bots, .channels, .posts, .topics, .target, .nothing]
+        for shown in pages {
+            XCTAssertEqual(pages.filter { $0.keepsRows(of: shown) }, shown == .results ? [.results] : [])
+        }
+        XCTAssertFalse(pages.contains { $0.keepsRows(of: nil) })
+    }
 }

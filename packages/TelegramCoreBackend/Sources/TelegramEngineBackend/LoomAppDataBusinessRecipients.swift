@@ -34,7 +34,7 @@ extension LoomAppDataAccountBackend {
             let contactIds = Set(contacts.peers.map(\.id))
             let shown = peerIds.compactMap { id in visibility.isVisible(id) ? peers[id].flatMap { $0 } : nil }
             let rows: [Value] = categories.map { item in
-                .record(["id": .string(item.name), "title": .string(item.title), "avatar": .string(records.avatarName(item.peer.id)), "category": true, "isContact": .null,
+                .record(["id": .string(item.name), "title": .string(item.title), "avatar": .string(item.peer.id.avatarName), "category": true, "isContact": .null,
                          "verified": false, "scam": false, "fake": false, "premium": false, "emojiStatus": false, "verificationIcon": false])
             } + shown.map { peer in
                 guard case var .record(fields) = records.peer(peer, presence: nil) else { return .null }
@@ -92,7 +92,7 @@ extension LoomAppDataAccountBackend {
         |> map { saved, shortcuts, myPeer in
             let item = shortcuts.items.first { saved.1 != nil && $0.id == saved.1 } ?? shortcuts.items.first { names.contains($0.shortcut) }
             let shortcut: Value = item.map { item in
-                .record(["id": .optionalInt(item.id), "avatar": .string(myPeer.map { records.avatarName($0.id) } ?? ""), "title": myPeer.map { peer -> Value in
+                .record(["id": .optionalInt(item.id), "avatar": .string(myPeer?.id.avatarName ?? ""), "title": myPeer.map { peer -> Value in
                         if case let .record(fields) = records.peer(peer, presence: nil) { return fields["title"] ?? "" }
                         return ""
                     } ?? "", "preview": preview(item.topMessage._asMessage()), "count": .int(item.totalCount)])

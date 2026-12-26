@@ -1,8 +1,0 @@
-component ArticleAudioProgress(progress, clock, fetching, track, ink) {
-    Slider(progress, lineWidth: 3)
-        .layoutDirection(.leftToRight)
-        .linear(["align": "bottom", "fetching": fetching, "fetchingColor": track])
-        .tint(ink)
-        .hoverColor(color(ink, opacity: 0.2))
-        .playback(clock)
-}

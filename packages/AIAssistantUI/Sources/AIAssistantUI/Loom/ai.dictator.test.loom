@@ -148,7 +148,7 @@ test "Installing" {
 test "Quitting" {
     set(installer: [
         "app": ["build": 42, "path": "/Applications/Dictator.app", "running": true, "version": "1.2"],
-        "task": ["kind": "quitting"], "notice": ["build": 43, "kind": "available", "sizeText": "10 MB", "version": "1.3"],
+        "task": ["kind": "quitting"], "notice": ["build": 43, "kind": "available", "length": 10485760, "version": "1.3"],
         "enabled": true, "connection": ["hasKey": true, "kind": "connected", "paired": true, "phase": "ready", "ready": true, "signInEnded": false],
         "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
     ])
@@ -198,7 +198,7 @@ test "Removing" {
 test "Managed update" {
     set(installer: [
         "app": ["build": 42, "path": "/Applications/Dictator.app", "running": true, "version": "1.2"],
-        "task": ["kind": "idle"], "notice": ["build": 43, "kind": "available", "sizeText": "10 MB", "version": "1.3"],
+        "task": ["kind": "idle"], "notice": ["build": 43, "kind": "available", "length": 10485760, "version": "1.3"],
         "enabled": true, "connection": ["hasKey": true, "kind": "connected", "paired": true, "phase": "ready", "ready": true, "signInEnded": false],
         "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
     ])
@@ -239,7 +239,7 @@ test "Unmanaged update" {
             "running": true,
             "version": "إصدار تجريبي طويل جدًا لاختبار اتجاه النص مع Dictator وشكل رقم البناء",
         ],
-        "task": ["kind": "idle"], "notice": ["build": 44, "kind": "available", "sizeText": nil, "version": "نسخة %d 🪿"],
+        "task": ["kind": "idle"], "notice": ["build": 44, "kind": "available", "length": nil, "version": "نسخة %d 🪿"],
         "enabled": true, "connection": ["kind": "unreachable"],
         "managesApp": false, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
     ])
@@ -270,7 +270,7 @@ test "Unmanaged update" {
 test "Negative size" {
     set(installer: [
         "app": ["build": 42, "path": "/Applications/Dictator.app", "running": true, "version": "1.2"],
-        "task": ["kind": "idle"], "notice": ["build": 0, "kind": "available", "sizeText": nil, "version": ""],
+        "task": ["kind": "idle"], "notice": ["build": 0, "kind": "available", "length": nil, "version": ""],
         "enabled": true, "connection": ["kind": "notRunning"],
         "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
     ])

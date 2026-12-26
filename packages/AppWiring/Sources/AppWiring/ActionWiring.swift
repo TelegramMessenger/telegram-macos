@@ -10,6 +10,7 @@ import ChatUI
 import Colors
 import DataUsageUI
 import EntertainmentUI
+import GroupCallScreenUI
 import InstantPageRendering
 import InstantPageUI
 import StatisticsUI
@@ -17,17 +18,19 @@ import FeatureNavigation
 import GalleryUI
 import FeatureScreensUI
 import Foundation
+import GalleryUI
+import FoundationUtils
 import HTMLBubbles
 import ImageCanvasUI
 import InlineStickerLayer
 import InputDataUI
 import InputTextView
 import InputView
-import LockdownDialogs
+import LocalAnimations
+import Localization
 import LoomCore
 import LoomUI
 import LottiePlayer
-import MediaRecorder
 import NewsUI
 import PeerMediaUI
 import PeerInfoUI
@@ -36,8 +39,10 @@ import PlatformServices
 import Postbox
 import PreviewSenderUI
 import QrStudioUI
+import SceneEffects
 import StarsUI
 import SwiftSignalKit
+import TelegramCallsCore
 import TelegramContext
 import TelegramCore
 import TelegramMedia
@@ -73,6 +78,11 @@ public enum AppHooks {
         hooks.openSpamBot = { context, callback in
             execute(inapp: inAppLink.followResolvedName(link: "@spambot", username: "spambot", postId: nil, forceProfile: false, context: context as! any AppAccountContext, action: nil, callback: callback))
         }
+        hooks.requestOrJoinGroupCall = { context, peerId, joinAs, initialCall, initialInfo, joinHash, reference in
+            requestOrJoinGroupCall(context: context, peerId: peerId, joinAs: joinAs, initialCall: initialCall, initialInfo: initialInfo, joinHash: joinHash, reference: reference) |> map { _ in }
+        }
+        hooks.createVoiceChat = { createVoiceChat(context: $0, peerId: $1, canBeScheduled: $2) }
+        hooks.getGroupCallPanelData = { getGroupCallPanelData(context: $0, peerId: $1) }
         hooks.restoreInlineAudioPlayer = { navigation, controller, context, attachVisible in InlineAudioPlayer(controller: controller, context: context, attachVisible: attachVisible).show(in: navigation) }
         return hooks
     }
@@ -83,6 +93,8 @@ public enum AppHooks {
         hooks.startPhoneCall = { context, peerId, isVideo in
             (phoneCall(context: context, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue).start(next: { applyUIPCallResult(context, $0) })
         }
+        hooks.requestConferenceCall = { requestOrJoinConferenceCall(context: $0, initialInfo: $1, reference: $2) |> map { _ in } }
+        hooks.selectGroupCallJoiner = { selectGroupCallJoiner(context: $0, peerId: $1, completion: $2, waiting: ambientInlineWait($0.window, bound: true)) }
         hooks.showChatExport = showChatExportModal(context:peer:)
         hooks.showPaymentsReceipt = {
             let preview = LoomMediaImages.invoice(context: $0, invoice: $2)
@@ -90,12 +102,6 @@ public enum AppHooks {
         }
         hooks.installAttachMenuBot = { installAttachMenuBot(context: $0, peer: $1, analyticsContext: $2, completion: $3) }
         hooks.openJoinChatBotWebView = { openJoinChatBotWebView(context: $0, botId: $1, url: $2, queryId: $3, joinedPeerId: $4, analyticsContext: $5) }
-        hooks.showWallpaperPreview = { context, wallpaper, messageId, complete in
-            LoomScreens.present("wallpaper.preview", context: context, native: ["wallpaper": wallpaper, "source": WallpaperSource.message(messageId, nil), "complete": { (_: TelegramWallpaper?) in complete() }], window: context.window)
-        }
-        hooks.showChatWallpaperSelector = { context, wallpaper, peer, complete in
-            LoomScreens.present("wallpaper.picker", context: context, native: ["selected": wallpaper, "source": WallpaperSource.chat(peer, nil), "complete": { (_: TelegramWallpaper?) in complete() }], window: context.window)
-        }
         return hooks
     }
 
@@ -108,7 +114,13 @@ public enum AppHooks {
         })
     }
 
+    public static func installTexts() {
+        uiLocalizationFunc = { _NSLocalizedString($0) }
+        DateUtils.setDateLocalizationFunc { _NSLocalizedString($0) }
+    }
+
     public static func install(account: @escaping () -> (any AppAccountContext)?, appUpdateState: @escaping () -> Signal<Value?, NoError>? = { nil }) {
+        TelegramThemeHooks.prepareChange = ThemeDissolve.prepare(in:animated:intoDark:bubbled:)
         PeerMediaUIHooks.install(peerMediaHooks())
         PeerPickerHooks.install(peerPickerHooks())
         ShareUIHooks.install(shareHooks())
@@ -116,15 +128,11 @@ public enum AppHooks {
         installModelPreviews()
         installMenus(account: account)
         AudioPlayerUIHooks.install(audioPlayer(account))
-        InstantPageRenderHooks.install(instantPageRenderHooks())
         StarsHooks.install(.init())
-        installPaymentsHooks(.init(meUrlHost: { account()?.meUrlHost }))
         MediaRenderHooks.install(media(account))
-        VideoRecorderPresentationHooks.shared = videoRecorderPresentationHooks()
         ChatHistoryUIHooks.install(history)
         PeerModerationHooks.install(moderation)
         AppActions.register(.featureShowSavedToDownloads) { _ = showSaveModal(for: $1.0, context: $0, animation: .success_saved, shouldBlur: false, kind: $1.1, onReveal: $1.2, delay: 3.0).start() }
-        LockdownChatNavigationHooks.isOpen = { context, peerId in context.bindings.rootNavigation().stack.contains { chatSession($0)?.chatLocation.peerId == peerId } }
         AppActions.register(.chatInterfaceNewsFeedEnabled) { context, _ in newsFeedEnabled(context: context) }
         register(.linkPreview, or: nil) { context, preview in
             context.loomAppData.linkPreview(existing: preview.existingURL) { [weak preview] url, webpage in
@@ -174,6 +182,12 @@ public enum AppHooks {
         AppActions.register(.featureOpenQrStudio) { showQrStudio(context: $0, peerId: $1.0, morphSource: $1.1, analyticsContext: $1.2) }
         AppActions.register(.dataUsageClearWidgetStorage) { HTMLWidgetStorage.shared.removeAll(basePath: $0.account.basePath, peerId: $1) }
         installPortableActions()
+        FeatureFilePanelsHooks.showSavedPathSuccess = { path in
+            guard let context = account() else { return }
+            _ = showSaveModal(for: context.window, context: context, animation: .success_saved, kind: "file", onReveal: {
+                Platform.current.workspace.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+            }, delay: 3.0).start()
+        }
     }
 
     static func register<Input, Output>(_ action: AppAction<Input, Output>, or unavailable: @autoclosure @escaping () -> Output, _ handler: @escaping (any AppAccountContext, Input) -> Output) {

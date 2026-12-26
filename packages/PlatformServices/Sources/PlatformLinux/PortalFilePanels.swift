@@ -17,7 +17,7 @@ public extension DesktopFilePanels {
         self.init(bus: bus, deliver: deliver, mimeType: LinuxFileIcons.mimeType(forExtension:), filenameExtension: LinuxFileIcons.filenameExtension(forMIMEType:))
     }
 
-    internal convenience init(bus: PortalBus, deliver: @escaping (@escaping () -> Void) -> Void,
+    internal convenience init(bus: PortalBus, dialog: DesktopFileDialog = DesktopFileDialog(), deliver: @escaping (@escaping () -> Void) -> Void,
                               mimeType: @escaping (String) -> String?, filenameExtension: @escaping (String) -> String?) {
         func start<Value>(_ request: PortalFileChooserRequest, token: String, panel: DesktopFilePanel<Value>,
                           result: @escaping (PortalFileChooserResponse) -> PlatformPanelResult<Value>) {
@@ -28,7 +28,11 @@ public extension DesktopFilePanels {
                 onServiceLoss: bus.onServiceLoss,
                 send: { bus.send(request, reply: $0) },
                 close: { [bus] in bus.close(handle: $0) },
-                mapResponse: result
+                mapResponse: result,
+                unavailable: { [dialog] in
+                    guard panel.isOpen, let cancel = dialog.show(request, completion: { panel.complete(result($0)) }) else { return panel.complete(.failed) }
+                    panel.setCancelHandler(cancel)
+                }
             )
         }
         self.init(
@@ -56,7 +60,8 @@ func runPortalRequest<Response, Value>(
     send: (@escaping (String?) -> Void) -> Void,
     close: ((String) -> Void)? = nil,
     mapResponse: @escaping (Response) -> PlatformPanelResult<Value>,
-    failure: PlatformPanelResult<Value> = .failed
+    failure: PlatformPanelResult<Value> = .failed,
+    unavailable: (() -> Void)? = nil
 ) {
     let handles = PortalHandleState(expectedHandle: expectedHandle)
     let listen: (String) -> PlatformObservation = { [weak panel] handle in
@@ -67,11 +72,18 @@ func runPortalRequest<Response, Value>(
         panel?.keep(observation)
         return observation
     }
-    handles.setExpectedObservation(listen(expectedHandle))
-    panel.keep(onServiceLoss { [weak panel] in panel?.complete(failure) })
+    let response = listen(expectedHandle)
+    handles.setExpectedObservation(response)
+    let loss = onServiceLoss { [weak panel] in panel?.complete(failure) }
+    panel.keep(loss)
     guard panel.isOpen else { return }
     send { handle in
-        guard let handle else { return panel.complete(failure) }
+        guard let handle else {
+            guard let unavailable else { return panel.complete(failure) }
+            response.cancel()
+            loss.cancel()
+            return unavailable()
+        }
         if let old = handles.switchTo(actualHandle: handle), panel.isOpen {
             old.cancel()
             _ = listen(handle)

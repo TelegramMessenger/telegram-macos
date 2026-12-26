@@ -64,14 +64,17 @@ extension DocumentCanvasSession {
         let host = view.effectiveAppearance
         if let source = documentThemeSource, source.host === host, source.editor == editorAppearance { return }
         documentThemeSource = (editorAppearance, host)
+        func system(_ color: PlatformSystemColor) -> PlatformColor {
+            Platform.current.application.systemColor(color, appearance: editorAppearance.isDark ? .dark : .light)
+        }
         let codeAccent = editorAppearance.codeAccent ?? editorAppearance.linkColor
         let colors: [String: PlatformColor] = [
             "editorBlockAccent": codeAccent, "editorBlockBody": codeAccent.withAlphaComponent(1),
-            "accent": editorAppearance.linkColor, "text": .system(.label), "separator": .system(.secondaryLabel).withAlphaComponent(1),
-            "systemBlue": .system(.blue), "editorTableSelection": .system(.blue), "placeholder": .system(.placeholder),
-            "editorTableHandleDot": .system(.secondaryLabel), "editorTableHandleDotActive": .system(.textBackground),
+            "accent": editorAppearance.linkColor, "text": system(.label), "separator": system(.secondaryLabel).withAlphaComponent(1),
+            "systemBlue": system(.blue), "editorTableSelection": system(.blue), "placeholder": system(.placeholder),
+            "editorTableHandleDot": system(.secondaryLabel), "editorTableHandleDotActive": system(.textBackground),
             "editorCaret": editorAppearance.caretColor, "editorMarkedText": editorAppearance.defaultForeground,
-            "editorCodePlaceholder": editorAppearance.codeLanguagePlaceholder ?? .system(.placeholder)
+            "editorCodePlaceholder": editorAppearance.codeLanguagePlaceholder ?? system(.placeholder)
         ]
         documentTheme = editorAppearance.isDark ? .dark : .light
         documentTheme.colors.merge(colors.mapValues(\.cgColor)) { $1 }

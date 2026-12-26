@@ -64,7 +64,7 @@ def shorten(line, width=LINE_WIDTH):
 
 def main_checkout(root):
     try:
-        with open(os.path.join(root, ".git")) as handle:
+        with open(os.path.join(root, ".git"), encoding="utf-8") as handle:
             text = handle.read().strip()
     except (OSError, UnicodeDecodeError):
         return None

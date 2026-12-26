@@ -43,8 +43,7 @@ final class SkinIconsTests: XCTestCase {
         let picture = { LoomImage(dot, size: CGSize(width: 20, height: 20)) }
         LoomPictureBackends.current = ThemeInkBackend(tracesPictures: true)
         #endif
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in picture() }, icons: { generateIcons(from: $0, bubbled: $1) },
-            setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in picture() }, liteMode: { .standart }))
     }
 
     override func tearDown() {

@@ -31,6 +31,7 @@ public protocol HostProvider: AnyObject {
     func pressRegions(_ regions: [LoomHostedSubviewPressRegion], in view: LoomView)
     func morphLayer(of host: PlatformHost) -> LoomHostLayer?
     func morphImage(of host: PlatformHost) -> LoomPixelImage?
+    func windowImage(of window: PlatformWindow) -> LoomPixelImage?
     func dropAppearAnimations(_ view: LoomView)
     func dropStaleMoves(_ view: LoomView)
     func popover(_ content: LoomHost, in parent: LoomHost, frame: CGRect, corner: CGFloat, background: LoomColor) -> PopoverPanel
@@ -105,7 +106,7 @@ public extension HostProvider {
         let full = host.rect(bounds, toHost: nil)
         var visible = full
         for ancestor in sequence(first: host, next: \.parentHost).dropFirst()
-            where ancestor === window.contentHost || ancestor.parentHost is PlatformScrollBoundary || (ancestor as? LoomPlatformView).map(clipsContent) == true {
+            where ancestor === window.contentHost || (ancestor as? LoomPlatformView).map(clipsContent) == true {
             visible = visible.intersection(ancestor.rect(ancestor.bounds, toHost: nil))
         }
         return visible.isEmpty ? 0 : visible.width * visible.height / (full.width * full.height)

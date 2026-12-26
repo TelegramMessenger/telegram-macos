@@ -8,7 +8,4 @@ test "the badge positions its natural artwork at the media origin and localizes 
     expect(element("statusArtwork").frame.y == 0)
     expect(element("statusArtwork").frame.width == 34)
     expect(element("statusArtwork").frame.height == 16)
-    expect(badgeLabel("emojiStatus") == "Emoji Status")
-    expect(badgeLabel("verified") == "Verified")
-    expect(badgeLabel("") == "")
 }

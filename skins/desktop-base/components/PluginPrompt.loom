@@ -1,7 +1,0 @@
-component PluginPrompt(text, size = 13, mono = false, muted = false) {
-    if mono {
-        Text(text).font(size: size, weight: .semibold).monospaced().color(muted ? "secondary" : "accent")
-    } else {
-        Text(text).font(size: size, weight: .semibold).color(muted ? "secondary" : "accent")
-    }
-}

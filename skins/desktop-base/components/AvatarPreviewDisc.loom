@@ -1,3 +1,0 @@
-component AvatarPreviewDisc() {
-    Rect().background("listBackground").frame(width: 150, height: 150).cornerRadius(75)
-}

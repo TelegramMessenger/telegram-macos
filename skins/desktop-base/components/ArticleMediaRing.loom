@@ -1,5 +1,0 @@
-component ArticleMediaRing(state, progress, backing) {
-    RadialProgress(state, progress: progress)
-        .background(backing)
-        .color("#ffffff")
-}

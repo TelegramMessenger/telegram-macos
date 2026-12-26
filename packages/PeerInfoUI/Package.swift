@@ -22,6 +22,7 @@ let deps: [(String, String)] = [
     ("LocalAnimations", "../LocalAnimations"),
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
+    ("HiddenChats", "../HiddenChats"),
     ("InputTextView", "../InputTextView"),
     ("LockdownMode", "../LockdownMode"),
     ("ChatCore", "../ChatCore"),
@@ -66,7 +67,6 @@ let screens: [Target] = [
         name: "PeerInfoUITests",
         dependencies: [
             "PeerInfoUI",
-            "PeerInfoLayout",
             "PeerInfoRules",
             "PeerInfoHeaderActions",
             .product(name: "ChatPermissions", package: "ChatModeTypes"),

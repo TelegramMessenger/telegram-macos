@@ -3,7 +3,7 @@ import ColorPalette
 import DataUsageUI
 import FeatureNavigation
 import Foundation
-import InputDataUI
+import InputDataUI; import InputTextView
 import LoomCore
 import LoomSignalBridge
 import LoomTelegram
@@ -16,7 +16,7 @@ import TelegramCore
 import TelegramIconsTheme
 import TelegramLinks
 import TelegramMedia
-import TelegramTheme
+import TelegramTheme; import TelegramUtils
 import ThemeSettings
 
 public enum AppTheme {
@@ -106,7 +106,30 @@ public enum AppTheme {
         }
     }
 
+    public static func context(_ theme: LoomTheme, libraries: LoomLibraries) -> LoomUIContext {
+        var context = LoomUIContext(theme: theme, localize: AppScreenUpdates.localized)
+        context.libraries = libraries
+        context.hostTextFields()
+        context.format = { AppScreenUpdates.string($0) == nil ? Value.localized($0, $1) : nil }
+        context.connectLinks()
+        return context
+    }
+
+    public static func installHostFonts() {
+        func install(_ fonts: LoomFontFamily) { LoomTextMetrics.setHostFonts { fonts.font($0, weight: $1) } }
+        install(presentation.fonts)
+        _ = presentationThemeSignal.start(next: { install($0.fonts) })
+    }
+
+    private static let tintsGlass: Void = {
+        LoomGlassSetup.baseTint = { theme, appearance in
+            let forced: ColorPalette? = appearance == "dark" ? darkPalette : appearance == "light" ? whitePalette : nil
+            return forced?.background.cgColor ?? theme.color(ColorRef(.string("background")), default: "background")
+        }
+    }()
+
     public static func loomTheme(_ presentation: TelegramPresentationTheme, images host: TelegramLoomImages.Host = images(), bundledIcons: Bool = false) -> LoomTheme {
+        _ = tintsGlass
         let colors = presentation.colors
         let imageScale = System.backingScale
         let resolve = TelegramLoomImages.resolver(presentation, host: host)
@@ -134,6 +157,8 @@ public enum AppTheme {
         loomTheme.colors["emptyChatBackground"] = presentation.chatBackground.cgColor
         loomTheme.colors["emptyChatService"] = presentation.chatServiceItemColor.cgColor
         loomTheme.colors["emptyChatServiceText"] = presentation.chatServiceItemTextColor.cgColor
+        loomTheme.colors["themePreviewService"] = presentation.chatServiceItemColor.cgColor
+        loomTheme.colors["themePreviewServiceSelected"] = presentation.chatServiceItemColor.darker().cgColor
         LoomSkinThemeKeys.cascade(&loomTheme.colors)
         loomTheme.prefetchImages = images.prefetch
         loomTheme.wallpaperProvider = { (LoomWallpaperMode(presentation.backgroundMode), 0) }

@@ -1,11 +1,12 @@
 meta titleState = "heading"
+meta navigationTitleState = "heading"
 meta ready = "data"
 meta commandBackKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta analytics = "settings.data_storage.auto_download"
 
 import autoDownload
-import byteSize from "./byte-size.loom"
+import sizes from "telegram:sizes"
 
 state sourceField = ""
 state choices = [:]
@@ -15,7 +16,7 @@ state heading = "DataAndStorage.AutomaticDownload.Photo"
 state data = ["ready": false] from autoDownload.state(category)
 state sizeLimits = [1_048_576, 5_242_880, 10_485_760, 52_428_800, 104_857_600, 314_572_800, 524_288_000, 2_097_152_000]
 
-func sizeLabel(bytes) = byteSize.label(bytes, 1024)
+func sizeLabel(bytes) = sizes.text(bytes)
 func sizeStep(bytes) = ["title": "", "label": sizeLabel(bytes)]
 func wholeMegabytes(bytes) = (bytes - bytes % 1_048_576) / 1_048_576
 

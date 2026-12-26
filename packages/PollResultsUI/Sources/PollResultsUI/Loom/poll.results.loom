@@ -7,6 +7,7 @@ meta ready = "data"
 requires account
 
 import messages
+import nameMark from "telegram:peerStatus"
 import ui
 import dates from "telegram:dates"
 import markdown from "telegram:markdown"
@@ -105,12 +106,6 @@ func ballotRows(choices, total) {
 }
 func voterAvatar(v) = "peer:" + v.id
 func voterDate(v) = dates.mediumDate(v.date, data.now, data.dates ?? dateSettings)
-func voterHasStatus(v) = v.verified == true || v.scam == true || v.fake == true || v.premium == true || v.emojiStatus == true
-func voterBadge(v) = !voterHasStatus(v) ? "" : (v.scam == true ? "icon.peerScam" : (v.fake == true ? "icon.peerFake" : (v.emojiStatus != true ? (v.verified == true ? "icon.peerVerified" : "icon.peerPremium") : "")))
-func voterMark(v) = voterHasStatus(v) && v.scam != true && v.fake != true && v.emojiStatus == true ? "peerStatus:" + v.id : ""
-func voterMarkWidth(v) = !voterHasStatus(v) ? 16 : 16 + (v.scam == true || v.fake == true ? 20 : 0) + (v.verified == true && v.emojiStatus == true ? 18 : 0)
-func voterLeftMark(v) = v.leftVerified == true ? "peerStatus:" + v.id + ":left" : ""
-func voterTrust(v) = v.scam == true ? l10n("VoiceOver.Common.Scam") : (v.fake == true ? l10n("VoiceOver.Common.Fake") : (v.verified == true || v.leftVerified == true ? l10n("VoiceOver.Common.Verified") : ""))
 component PollText(spans, size, lines, id) {
     PollResultsText(spans: spans, size: size, lines: lines, id: id, data: data)
 }
@@ -148,11 +143,11 @@ component Voters(option, open) {
             List(spacing: 0) {
                 for voter, index in voters key voter.id {
                     let id = "voter-\(option.id)-\(voter.id)"
-                    let leftMark = voterLeftMark(voter)
-                    PeerRow(id: id, avatar: voterAvatar(voter), title: voter.name, value: voterDate(voter), badge: voterBadge(voter), mark: voterMark(voter), markWidth: voterMarkWidth(voter), leftMark: leftMark, trust: voterTrust(voter), height: 46, photo: 32)
+                    let mark = nameMark.row(voter, voter.id)
+                    PeerRow(id: id, avatar: voterAvatar(voter), title: voter.name, value: voterDate(voter), badge: mark.badge, mark: mark.mark, markWidth: mark.markWidth, leftMark: mark.leftMark, trust: mark.trust, height: 46, photo: 32)
                         .onTap { ui.done(voter.id) }
                     if index < visibleCount - 1 || canLoadMore {
-                        RowSeparator(inset: leftMark == "" ? 42 : 60)
+                        RowSeparator(inset: mark.leftMark == "" ? 42 : 60)
                     } else {
                         Spacer().frame(height: 1)
                     }

@@ -176,7 +176,7 @@ public final class PaymentSheet: LoomBoundLibrary, LoomPaymentHost {
         let check: (String) -> Signal<Never, String> = { [weak self] password in
             Signal { subscriber in
                 guard let request = self?.password?(password, call) else { subscriber.putError(""); return EmptyDisposable }
-                return request.start(error: { subscriber.putError($0 == .invalidPassword ? "wrong" : "") }, completed: {
+                return request.start(error: { subscriber.putError($0 == .generic ? "" : $0 == .invalidPassword ? "wrong" : "limitExceeded") }, completed: {
                     accepted = true
                     subscriber.putCompletion()
                 })
@@ -198,7 +198,7 @@ public final class PaymentSheet: LoomBoundLibrary, LoomPaymentHost {
             endPayment()
             call.send("payment", [.string(success ? "paid" : "retry")])
         }
-        let session = PaymentWebSession(url, analytics: analytics, verification: true)
+        let session = PaymentWebSession(url, analytics: analytics, verification: true, meUrlHost: context.meUrlHost)
         let modal = LoomScreens.present("payments.web", context: context, state: ["intent": "externalVerification"],
             native: ["session": session], window: call.window(in: context), onResult: { result in
                 resolve(result == .bool(true) && session.verified)

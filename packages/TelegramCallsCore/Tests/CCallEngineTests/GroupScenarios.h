@@ -307,14 +307,13 @@ inline std::string strangers() {
     if (call_engine_conference_members(room.members[1].conference, left.data(), left.size()) != 2) {
         return "a removed member still belongs to the call";
     }
-    if (!room.run(20, [&] { return room.members[2].strength(room.members[0].tone) < 100 && room.members[0].strength(room.members[2].tone) < 100; })) {
-        return "a removed member still hears or is heard: " + room.describe();
+    const auto isRemoved = [&] { return room.members[2].strength(room.members[0].tone) < 100 && room.members[0].strength(room.members[2].tone) < 100; };
+    const auto othersHear = [&] { return room.members[1].strength(room.members[0].tone) >= 1500 && room.members[0].strength(room.members[1].tone) >= 1500; };
+    if (!room.run(20, [&] { return isRemoved() && othersHear(); })) {
+        return (isRemoved() ? "the others stop hearing each other: " : "a removed member still hears or is heard: ") + room.describe();
     }
     if (send(0, 2) || !send(0, 1)) {
         return "a removed member still reads messages";
-    }
-    if (room.members[1].strength(room.members[0].tone) < 1500 || room.members[0].strength(room.members[1].tone) < 1500) {
-        return "the others stop hearing each other: " + room.describe();
     }
     return {};
 }

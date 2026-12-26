@@ -25,11 +25,6 @@ public final class LinuxTimeZoneBus {
 }
 
 public final class LinuxTimeZone {
-    struct Signature: Equatable {
-        let target: String?
-        let identity: [String]
-    }
-
     public typealias Watch = (_ directory: String, _ changed: @escaping () -> Void) -> PlatformObservation?
 
     public static let settleTime: TimeInterval = 0.25
@@ -43,7 +38,7 @@ public final class LinuxTimeZone {
     private let notify: () -> Void
     private let schedule: PortalLocation.Schedule
     private let deliver: (@escaping () -> Void) -> Void
-    private var signature: Signature
+    private var signature: LinuxFileSignature
     private var pending: PlatformObservation?
     private var observations: [PlatformObservation] = []
     private var generation: UInt64? = 0
@@ -63,7 +58,7 @@ public final class LinuxTimeZone {
         self.notify = notify
         self.schedule = schedule
         self.deliver = deliver
-        signature = Self.signature(of: zoneFile)
+        signature = LinuxFileSignature(zoneFile)
         if let observation = bus?.onZoneChange({ [weak self] in self?.changed() }) { observations.append(observation) }
         let directory = (zoneFile as NSString).deletingLastPathComponent
         if let observation = watch?(directory.isEmpty ? "/" : directory, { [weak self] in self?.changed() }) { observations.append(observation) }
@@ -105,7 +100,7 @@ public final class LinuxTimeZone {
     }
 
     private func settle(_ request: UInt64) {
-        let now = Self.signature(of: zoneFile)
+        let now = LinuxFileSignature(zoneFile)
         let isChanged = lock.withLock { () -> Bool in
             guard generation == request, now != signature else { return false }
             signature = now
@@ -117,16 +112,5 @@ public final class LinuxTimeZone {
             self.apply()
             self.notify()
         }
-    }
-
-    static func signature(of path: String) -> Signature {
-        let manager = FileManager.default
-        let target = try? manager.destinationOfSymbolicLink(atPath: path)
-        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
-        guard let attributes = try? manager.attributesOfItem(atPath: resolved) else { return Signature(target: target, identity: []) }
-        let time = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970
-        let size = (attributes[.size] as? NSNumber)?.stringValue
-        let node = (attributes[.systemFileNumber] as? NSNumber)?.stringValue
-        return Signature(target: target, identity: [resolved, time.map { String($0) } ?? "", size ?? "", node ?? ""])
     }
 }

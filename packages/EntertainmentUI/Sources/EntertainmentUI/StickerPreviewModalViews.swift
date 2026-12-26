@@ -322,7 +322,7 @@ final class QuickPreviewAnimationLayer: LoomHostedArtwork {
     }
 
     override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-        let scale = max(1, Int(scale))
+        let scale = scale.animationScale
         let tint = PlatformColor(theme.color(nil, default: "text"))
         guard size.width > 0, size.height > 0, size != self.size || scale != self.scale || tint != self.textColor else { return }
         self.size = size

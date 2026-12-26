@@ -1,8 +1,0 @@
-component CallVideoShadow(width) {
-    Rect().frame(width: width, height: 110)
-        .gradient(colors: ["#000000",
-            color("#000000", opacity: 0.943869180621), color("#000000", opacity: 0.768225183697),
-            "#000000@0.5", color("#000000", opacity: 0.231774816303),
-            color("#000000", opacity: 0.0561308193795), "#000000@0"],
-            start: [0.5, 0], end: [0.5, 1], stops: [0, 1 / 6.0, 2 / 6.0, 3 / 6.0, 4 / 6.0, 5 / 6.0, 1])
-}

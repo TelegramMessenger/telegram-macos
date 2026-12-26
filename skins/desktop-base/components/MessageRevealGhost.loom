@@ -1,7 +1,0 @@
-component MessageRevealGhost(height, opacity, curve, mask, wipe, pen, penDelay) {
-    ZStack(alignment: .topLeading) {
-        content
-    }.frame(height: height).fillWidth()
-        .opacity(opacity).animation(curve)
-        .mask(mask).keyframes(path: wipe, duration: pen, delay: penDelay, curve: "easeIn")
-}

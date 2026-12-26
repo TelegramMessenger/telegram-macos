@@ -1,5 +1,0 @@
-component AssistantDuckFrost(image) {
-    Rect().frame(width: 121, height: 121)
-        .backdrop(material: "popover", blending: "behindWindow")
-        .mask { Image(image).frame(width: 121, height: 121) }
-}

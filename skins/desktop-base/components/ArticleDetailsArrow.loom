@@ -1,4 +1,0 @@
-component ArticleDetailsArrow(ink) {
-    Svg("""<svg viewBox="0 0 13 8" width="13" height="8"><path d="M1 1 L6 6 L11 1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>""")
-        .color(ink)
-}

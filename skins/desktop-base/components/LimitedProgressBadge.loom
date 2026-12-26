@@ -1,6 +1,0 @@
-component LimitedProgressBadge(badge, shape) {
-    ZStack(alignment: .topLeading) {
-        InkPath(path: shape.d, ink: .accent).frame(width: shape.width, height: shape.height).offset(x: shape.x, y: shape.y)
-        TintedRichLabel(spans: badge.spans).lineLimit(1).accessibility(role: "none").offset(x: 16, y: -2)
-    }.frame(width: badge.width, height: 30)
-}

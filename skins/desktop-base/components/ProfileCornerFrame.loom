@@ -1,5 +1,0 @@
-component ProfileCornerFrame(topRadius, bottomRadius, curve = "", clipped = true) {
-    ZStack(alignment: .topLeading) { content }
-        .cornerRadius(topLeading: topRadius, topTrailing: topRadius, bottomLeading: bottomRadius, bottomTrailing: bottomRadius, curve: curve)
-        .clip(clipped)
-}

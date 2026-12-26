@@ -94,3 +94,12 @@ extension TelegramMediaFile {
         return elapsedSize <= 512 * 1024
     }
 }
+
+public extension TextViewInteractions {
+    func connect<Row: HostedRowItem>(_ row: Row, menu: @escaping (Row, LinkType?) -> Signal<[ContextMenuItem], NoError>, open: @escaping (Row, Any) -> Void) {
+        menuItems = { [weak row] type in row.map { menu($0, type) } ?? .single([]) }
+        topWindow = { [weak row] in row?.menuAdditionView ?? .single(nil) }
+        processURL = { [weak row] link in if let row { open(row, link) } }
+        copyToClipboard = { Platform.current.pasteboard.copy($0) }
+    }
+}

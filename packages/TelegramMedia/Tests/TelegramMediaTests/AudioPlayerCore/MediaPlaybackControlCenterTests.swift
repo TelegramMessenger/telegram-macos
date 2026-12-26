@@ -8,9 +8,33 @@ import MediaPlayerCore
 @testable import TelegramMedia
 #endif
 
+final class SleepWorkspace: DesktopWorkspace {
+    private let lock = NSLock()
+    private var handlers: [UUID: (PlatformWorkspaceEvent, () -> Void)] = [:]
+
+    init() { super.init(base: Platform.headless().workspace) }
+
+    func count(_ event: PlatformWorkspaceEvent) -> Int {
+        lock.withLock { handlers.values.filter { $0.0 == event }.count }
+    }
+
+    func fire(_ event: PlatformWorkspaceEvent) {
+        lock.withLock { handlers.values.filter { $0.0 == event }.map(\.1) }.forEach { $0() }
+    }
+
+    override func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
+        let id = UUID()
+        lock.withLock { handlers[id] = (event, handler) }
+        return PlatformBlockObservation { [weak self] in
+            _ = self?.lock.withLock { self?.handlers.removeValue(forKey: id) }
+        }
+    }
+}
+
 final class MediaPlaybackControlCenterTests: XCTestCase {
     private var owners: [MediaPlaybackControlCenter] = []
     private var previous: PlatformServicing!
+    private var workspace: SleepWorkspace!
     private var center: MemoryMediaControls!
     private var title: String? { center.item?.title }
     private var rate: Double? { center.item?.rate }
@@ -21,7 +45,8 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
         super.setUp()
         XCTAssertTrue(Thread.isMainThread)
         previous = Platform.current
-        Platform.install(Platform.headless(windows: HeadlessWindows()))
+        workspace = SleepWorkspace()
+        Platform.install(Platform.headless(windows: HeadlessWindows(), workspace: workspace))
         center = Platform.current.mediaControls as? MemoryMediaControls
     }
 
@@ -232,5 +257,48 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
         owners.forEach { $0.clearNowPlaying() }
         XCTAssertEqual(center.handlers.count, 0)
         XCTAssertFalse(center.send(.play))
+    }
+
+    func testActiveOwnerPausesOnSleepAndStaleOrDeallocatedOwnersDoNot() {
+        let first = owner()
+        var firstPauses = 0
+        var firstPlays = 0
+        first.pause = { XCTAssertTrue(Thread.isMainThread); firstPauses += 1; return true }
+        first.play = { firstPlays += 1; return true }
+        activate(first, title: "Track")
+        XCTAssertEqual(workspace.count(.willSleep), 1)
+        workspace.fire(.willSleep)
+        workspace.fire(.didWake)
+        XCTAssertEqual(firstPauses, 1)
+        XCTAssertEqual(firstPlays, 0)
+
+        let bgDone = expectation(description: "background sleep")
+        let ws = workspace!
+        DispatchQueue.global().async {
+            ws.fire(.willSleep)
+            DispatchQueue.main.async { bgDone.fulfill() }
+        }
+        wait(for: [bgDone], timeout: 5)
+        XCTAssertEqual(firstPauses, 2)
+
+        let second = owner()
+        var secondPauses = 0
+        second.pause = { XCTAssertTrue(Thread.isMainThread); secondPauses += 1; return true }
+        activate(second, title: "Replacement")
+        XCTAssertEqual(workspace.count(.willSleep), 1)
+        workspace.fire(.willSleep)
+        XCTAssertEqual(firstPauses, 2)
+        XCTAssertEqual(secondPauses, 1)
+
+        second.clearNowPlaying()
+        XCTAssertEqual(workspace.count(.willSleep), 0)
+        workspace.fire(.willSleep)
+        XCTAssertEqual(secondPauses, 1)
+
+        var ephemeral: MediaPlaybackControlCenter? = MediaPlaybackControlCenter()
+        activate(ephemeral!, title: "Ephemeral")
+        XCTAssertEqual(workspace.count(.willSleep), 1)
+        ephemeral = nil
+        XCTAssertEqual(workspace.count(.willSleep), 0)
     }
 }

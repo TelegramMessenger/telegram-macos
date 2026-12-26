@@ -1,4 +1,0 @@
-component SearchFieldClear(image, width, height, motion = 0) {
-    Icon(name: image).frame(width: width, height: height)
-        .transition("fade|").animation(stiffness: 1000, damping: 500, mass: 3, springDuration: 0.5, duration: motion > 0 ? 0.3 : 0)
-}

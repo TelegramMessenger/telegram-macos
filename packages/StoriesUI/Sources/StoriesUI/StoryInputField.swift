@@ -2,6 +2,7 @@ import Foundation
 import InputTextView
 import LoomCore
 import LoomUI
+import TelegramTheme
 
 final class StoryInputField: LoomNativeMotionControl, LoomHostProvider {
     let textInteractions = TextView_Interactions()
@@ -32,11 +33,11 @@ final class StoryInputField: LoomNativeMotionControl, LoomHostProvider {
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         let size = element.frame.size
         guard textView.scrollView.frame.size != size else { return }
-        textView.view.updateLayout(size: size, textHeight: textHeight, transition: .immediate)
+        textView.view.updateLayout(size: size, textHeight: textHeight)
     }
 
     func move(to frame: CGRect, curve: LoomCurve?) {
         LoomViewSlot(textView.scrollView).move(to: frame, curve: curve)
-        textView.view.updateLayout(size: frame.size, textHeight: textHeight, transition: .immediate)
+        textView.view.updateLayout(size: frame.size, textHeight: textHeight)
     }
 }

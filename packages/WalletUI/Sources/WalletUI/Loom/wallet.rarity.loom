@@ -1,8 +1,0 @@
-func rarityText(rarity) = rarity == nil ? nil
-    : rarity == "rare" ? l10n("Gift.Unique.Rarity.Rare")
-    : rarity == "epic" ? l10n("Gift.Unique.Rarity.Epic")
-    : rarity == "legendary" ? l10n("Gift.Unique.Rarity.Legendary")
-    : rarity == "uncommon" ? l10n("Gift.Unique.Rarity.Uncommon")
-    : rarity == 0 ? "<0.1%" : fixed(rarity / 10, rarity % 10 == 0 ? 0 : 1) + "%"
-
-func rarityColor(rarity) = ["rare": "#25a3b9", "epic": "#af52de", "legendary": "#d57e32", "uncommon": "#22b447"][str(rarity ?? "")] ?? "accent"

@@ -1,6 +1,7 @@
 import Foundation
 import ChatHistoryModel
 import ChatModeTypes
+import HostedRows
 import InputView
 import Localization
 import Postbox
@@ -52,13 +53,12 @@ extension ChatHistoryMediaModeTests {
             ]
             for (index, (media, attrs, incoming, expected)) in expiredCases.enumerated() {
                 let e = bubbleTestEntry(bubbleMessage(id: Int32(index + 1), flags: incoming ? [.Incoming] : [], peer: peer, author: incoming ? peer : me, media: [media], attributes: attrs))
-                XCTAssertTrue(ChatLoomHistoryServiceItem.handles(e), expected)
                 XCTAssertEqual((prepareRows([e], interaction: interaction).first as? ChatLoomHistoryServiceItem)?.accessibilityLabel, expected)
             }
             let groupLike = user(PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(3)), name: "Group")
-            XCTAssertFalse(ChatLoomHistoryServiceItem.handles(entry(round, clear)))
-            XCTAssertFalse(ChatLoomHistoryServiceItem.handles(bubbleTestEntry(bubbleMessage(flags: [.Incoming], peer: groupLike, author: peer, media: [localTestPhoto(6)], attributes: clear))))
-            XCTAssertFalse(ChatLoomHistoryServiceItem.handles(entry(localTestPhoto(7))))
+            for e in [entry(round, clear), bubbleTestEntry(bubbleMessage(flags: [.Incoming], peer: groupLike, author: peer, media: [localTestPhoto(6)], attributes: clear)), entry(localTestPhoto(7))] {
+                XCTAssertNil(ChatLoomHistoryServiceItem.make(size, entry: e, interaction: interaction, presentation: theme, anyAction: true))
+            }
 
             let storyId = StoryId(peerId: peer.id, id: 5)
             func storyMsg(mention: Bool, incoming: Bool, expired: Bool) -> Message {
@@ -71,10 +71,53 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(ChatCompactServiceTexts.storyMention(expIn, isIncoming: true, isLoading: false), "The story you were mentioned in\nis no longer available")
             XCTAssertEqual(ChatCompactServiceTexts.storyMention(expOut, isIncoming: false, isLoading: false), "The story where you mentioned Recipient\n is no longer available")
             XCTAssertEqual(ChatCompactServiceTexts.storyMention(expIn, isIncoming: true, isLoading: true), "Recipient mentioned you in a story")
+            XCTAssertNil(ChatLoomHistoryServiceItem.make(size, entry: cardEntry(storyMsg(mention: false, incoming: true, expired: false)), interaction: interaction, presentation: theme, anyAction: true))
             for m in [inS, outS, expIn, expOut] {
-                XCTAssertTrue(ChatLoomHistoryServiceItem.handles(cardEntry(m)) && ChatLoomHistoryServiceItem.make(size, entry: cardEntry(m), interaction: interaction, presentation: theme, anyAction: true) != nil)
+                XCTAssertNotNil(ChatLoomHistoryServiceItem.make(size, entry: cardEntry(m), interaction: interaction, presentation: theme, anyAction: true))
             }
-            XCTAssertFalse(ChatLoomHistoryServiceItem.handles(cardEntry(storyMsg(mention: false, incoming: true, expired: false))))
+        }
+    }
+
+    func testEveryActionWithAServiceTextStandsInTheServiceRow() throws {
+        applyMacEnglishStrings()
+        struct CallbackLink { let open: (String) -> Void }
+        LinkHooks.install(.init(callbackLink: { _, open in CallbackLink(open: open) }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text }))
+        try cardContext { context, friend, _ in
+            let group = makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(403)), title: "Crew", info: .group(.init(flags: [])))
+            let interaction = ChatInteraction(chatLocation: .peer(group.id), context: context, mode: .history)
+            var joined: [Int64] = []
+            interaction.joinGroupCall = { call, _ in joined.append(call.id) }
+            func rows(_ action: TelegramMediaActionType) -> [HostedRowItem] {
+                let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: group.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 2_100_000_000, flags: [.Incoming], author: friend, media: [TelegramMediaAction(action: action)], peers: SimpleDictionary([group.id: group, friend.id: friend]))
+                let entry = ChatHistoryEntry.MessageEntry(message, message.index, false, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(recommendedChannels: RecommendedChannels(channels: [.init(peer: EnginePeer(group), subscribers: 5)], count: 1, isHidden: false))))
+                return prepareRows([entry], interaction: interaction) + [ChatLoomHistoryItems.message(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: theme)]
+            }
+            let lines: [(TelegramMediaActionType, String, [String])] = [
+                (.groupPhoneCall(callId: 5, accessHash: 6, scheduleDate: nil, duration: nil), "Recipient started a video chat", ["Recipient", "video chat"]),
+                (.groupPhoneCall(callId: 6, accessHash: 6, scheduleDate: nil, duration: 120), "Recipient ended the video chat (2 minutes)", ["Recipient"]),
+                (.inviteToGroupPhoneCall(callId: 7, accessHash: 8, peerIds: [context.peerId]), "Recipient invited you to the video chat", ["Recipient", "video chat"]),
+                (.paidMessagesPriceEdited(stars: 10, broadcastMessagesAllowed: false), "Recipient changed price to 10 Stars per message", ["Recipient"]),
+                (.paidMessagesRefunded(count: 2, stars: 10), "Recipient refunded you 10 Stars", ["Recipient"]),
+                (.noPaidMessagesTokenUsed, "Crew used your link to message you for free", ["Crew"]),
+                (.copyProtectionRequest(hasExpired: true, previousValue: false, newValue: true), "Sharing request has expired", []),
+                (.starGiftPurchaseOfferDeclined(gift: .unique(makeChatTestUniqueGift(localTestFile(1, mime: "application/x-tgsticker", attributes: []))), amount: CurrencyAmount(amount: StarsAmount(value: 10, nanos: 0), currency: .stars), hasExpired: true), "Crew didn't respond to your offer for Plush Pepe #1234 - your 10 Stars have been refunded.", []),
+                (.walletTonConnectRequest(flags: 0, sessionId: 9, expires: 0, topic: nil, traceId: nil, dappName: "Shop"), "Wallet request from Shop", []),
+                (.joinedChannel, "You joined the channel", []),
+                (.groupPhoneCall(callId: 8, accessHash: 6, scheduleDate: 2_100_000_000, duration: nil), "Recipient scheduled a video chat for \(stringForMediumDate(timestamp: 2_100_000_000))", ["Recipient", "video chat"]),
+                (.suggestedProfilePhoto(image: nil), "Recipient suggests this photo for your Telegram profile", ["Recipient"])
+            ]
+            for (action, text, links) in lines {
+                for row in rows(action) {
+                    let spans = (row as? ChatLoomHistoryServiceItem)?.serviceText.spans
+                    XCTAssertEqual(spans?.string, text)
+                    XCTAssertEqual(spans.map { spans in spans.links.sorted { $0.range.location < $1.range.location }.map { (spans.string as NSString).substring(with: $0.range) } }, links, text)
+                    spans?.links.forEach { ($0.value as? CallbackLink)?.open("") }
+                }
+            }
+            XCTAssertEqual(joined, [5, 5, 7, 7, 8, 8])
+            XCTAssertTrue(rows(.phoneCall(callId: 1, discardReason: .busy, duration: nil, isVideo: false)).allSatisfy { $0 is ChatCompactCardItem })
+            XCTAssertTrue(rows(.copyProtectionRequest(hasExpired: false, previousValue: false, newValue: true)).allSatisfy { $0 is ChatHistoryContentFallbackItem })
+            XCTAssertTrue(rows(.photoUpdated(image: localTestPhoto(8))).first is ChatCompactPhotoUpdateItem)
         }
     }
 

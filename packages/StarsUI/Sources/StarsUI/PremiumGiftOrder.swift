@@ -75,9 +75,9 @@ public final class PremiumGiftOrder: LoomScreenLibrary {
                     "perks": .list(self.context.premiumOrder.premiumValues.map {
                         ["id": .string($0.rawValue), "business": .bool($0.isBusiness)]
                     }),
-                    "limits": ["channels": .int(limits.channels_limit_premium), "folders": .int(limits.dialog_filters_limit_premium),
-                               "pins": .int(limits.dialog_pinned_limit_premium), "publicLinks": .int(limits.channels_public_limit_premium),
-                               "uploadBytes": .int(limits.upload_max_fileparts_premium)]
+                    "limits": ["channels": .int(limits.value(.channels, premium: true)), "folders": .int(limits.value(.folders, premium: true)),
+                               "pins": .int(limits.value(.pinnedChats, premium: true)), "publicLinks": .int(limits.value(.publicLinks, premium: true)),
+                               "uploadBytes": .int(limits.value(.uploadBytes, premium: true))]
                 ]
             }
         }

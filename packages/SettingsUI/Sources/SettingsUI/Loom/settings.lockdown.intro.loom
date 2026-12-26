@@ -10,7 +10,6 @@ import theme
 import ui
 
 func systemTint(tint) = ["blue": "systemBlue", "teal": "systemTeal", "orange": "systemOrange"][tint]
-state accent = [0, 0, 1, 1] from theme.components(.accent)
 state button = ["image": "", "imageInset": 0]
 
 let headerSymbols = ["lock.shield.fill", "lock.fill"]
@@ -22,7 +21,6 @@ func features() = [
     feature(["doc.text.magnifyingglass", "doc"], "orange", "Lockdown.SettingsController.FilesTitle", "Lockdown.Intro.FilesText")
 ]
 func glyph(symbols) = first(symbols, name => symbolAvailable(name)) ?? ""
-func isLight(rgba) = 0.2126 * rgba[0] + 0.7152 * rgba[1] + 0.0722 * rgba[2] > 0.8
 
 on primary() {
     ui.done()
@@ -42,7 +40,7 @@ InfoSheet(bottom: 0, blocks: intro.blocks(l10n("Lockdown.SettingsController.Intr
                         }.frame(width: 120, height: 120).accessibility("", role: "none").id("header")
                     }.padding(top: 10).fillWidth()
                 }.fillWidth()
-                SheetIconButton(image: isLight(accent) ? "theme:Icon_Pip_Close:black" : "theme:Icon_Pip_Close:white", tint: "accent", appearance: "light")
+                SheetIconButton(image: "theme:Icon_Pip_Close:accentText", tint: "accent", appearance: "light")
                     .margin(top: 10, leading: 10)
                     .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss")
                     .onTap { ui.done() }

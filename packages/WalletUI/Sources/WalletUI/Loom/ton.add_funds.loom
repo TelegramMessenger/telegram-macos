@@ -5,20 +5,12 @@ meta closeButton = true
 meta returnKey = "primary"
 meta analytics = "ton.add_funds"
 
-import format
+import amounts from "telegram:amounts"
 import navigate
 import ui
 
 state tonAmount = 0
 state submitted = false
-
-func fundingAmount(nanotons) {
-    let amount = format.currency(nanotons, "TON")
-    let parts = split(amount, ".")
-    let hundredths = substring(parts[1], 0, 2)
-    let fraction = endsWith(hundredths, "0") ? substring(hundredths, 0, 1) : hundredths
-    return amount == nil ? nil : parts[0] + (hundredths == "00" ? "" : "." + fraction)
-}
 
 on primary() {
     if !submitted {
@@ -30,5 +22,5 @@ on primary() {
 
 InfoSheet(blocks: [
     ["kind": "sticker", "source": "lottie:diamond", "size": 120, "gap": 10],
-    ["kind": "heading", "id": "funding-header", "title": l10n("Fragment.Ton.AddFunds.Header.Amount", fundingAmount(tonAmount)), "text": l10n("Fragment.Ton.AddFunds.Header.Info"), "split": "\n\n", "size": 18, "color": "text", "top": 10, "bottom": 10]
+    ["kind": "heading", "id": "funding-header", "title": l10n("Fragment.Ton.AddFunds.Header.Amount", amounts.ton(tonAmount, 2)), "text": l10n("Fragment.Ton.AddFunds.Header.Info"), "split": "\n\n", "size": 18, "color": "text", "top": 10, "bottom": 10]
 ])

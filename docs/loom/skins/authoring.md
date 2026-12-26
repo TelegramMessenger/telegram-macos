@@ -94,7 +94,7 @@ Set `APP` to the Debug executable. Use `TG_LOOM_LAB_DARK=1` for night. While the
 
 ## 6. When the visual has no contract
 
-Don't branch on the skin in a core screen. Name the part, add the contract to its family with the built-in look as the default, register it in `contracts.json` (signature, sample, events, ids, roles, protection), call it from the core screen, add the desktop implementation to `skins/desktop-base/components/`, repack, and prove the built-in and skinned shots pixel-identical ([architecture.md](architecture.md), section 10).
+Don't branch on the skin in a core screen. Name the part, add the contract to its family with the built-in look as the default, register it in `contracts.json` (signature, sample, events, ids, roles, protection), call it from the core screen, add an implementation to `skins/desktop-base/components/` when the desktop look differs, repack, and prove the built-in and skinned shots pixel-identical ([architecture.md](architecture.md), section 10).
 
 Give a component a single root when callers position it with a frame or offset. A top-level conditional can leave modifiers on a group while the visible text draws at the origin. Check the rendered positions as well as the element frames.
 

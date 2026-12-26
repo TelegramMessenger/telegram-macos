@@ -52,9 +52,7 @@ func collapsedMusic(scope, size) {
     return (scope == "saved" || scope == "chats") && total > 10 && !contains(expanded, scope)
 }
 func chatMatches() = clamp(results.chatCount ?? count(results.tracks), 0, count(results.tracks))
-on change(slot) {
-    if slot == "query" && contains(expanded, "chats") { expanded = filter(expanded, scope => scope != "chats") }
-}
+func collapseChats() { expanded = filter(expanded, scope => scope != "chats") }
 on loadMore(id) {
     if id == "saved" || id == "shared" {
         if !searching() && (id != "saved" || !collapsedMusic(id, count(browse.saved))) { messages.loadAudio(source, false, id) }
@@ -183,7 +181,7 @@ if mediaSendDialog == 1 {
             Spacer()
             SheetIconButton(image: "icon.glassClose").id("dismiss").onTap { ui.done(nil) }
         }.padding(leading: 24, trailing: 10).fillWidth().frame(height: 48)
-        AudioSearchInput(text: $query).id("search").margin(h: 17)
+        AudioSearchInput(text: $query).id("search").onChange(of: query) { collapseChats() }.margin(h: 17)
         Separator().fillWidth()
         if waiting() || empty() {
             if !searching() {
@@ -248,7 +246,7 @@ ZStack {
     Screen {
         SectionGap().frame(height: 10)
         if showSearch {
-            AudioSearchInput(text: $query).id("search")
+            AudioSearchInput(text: $query).id("search").onChange(of: query) { collapseChats() }
                 .margin(leading: 20, trailing: 20, bottom: 20)
         }
         if !searching() {

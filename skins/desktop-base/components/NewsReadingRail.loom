@@ -1,7 +1,0 @@
-component NewsReadingRail(progress, track, jump = false) {
-    ZStack(alignment: .top) {
-        Rect().fill("secondary@0.12").cornerRadius(1.5).frame(width: 3, height: track)
-        Rect().fill("accent").cornerRadius(1.5).frame(width: 3, height: max(3, track * progress))
-            .animation(duration: jump ? 0.25 : 0, curve: "easeInOut").id("news_reading_global")
-    }.frame(width: 3, height: track)
-}

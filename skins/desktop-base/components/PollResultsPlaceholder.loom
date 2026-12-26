@@ -1,8 +1,0 @@
-component PollResultsPlaceholder() {
-    HStack(spacing: 10) {
-        Circle().fill(.surface).frame(width: 32, height: 32)
-        Rect().fill(.surface).frame(width: 50, height: 10).cornerRadius(5)
-        Rect().fill(.surface).frame(width: 50, height: 10).cornerRadius(5)
-        Spacer()
-    }.padding(leading: 10).frame(height: 46).fillWidth().accessibility(l10n("VoiceOver.Common.Loading"))
-}

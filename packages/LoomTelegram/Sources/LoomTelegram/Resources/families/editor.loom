@@ -7,11 +7,6 @@ component EditorMarkedUnderline(x, y, width) {
 component EditorMediaSelection(focused = true) {
     Rect().fill(focused ? "mediaSelectionFocused" : "mediaSelectionUnfocused")
 }
-component EditorTableOutline(width, height, topLeading, topTrailing, bottomTrailing, lineWidth) {
-    Rect().frame(width: width, height: height)
-        .cornerRadius(topLeading: topLeading, topTrailing: topTrailing, bottomLeading: 0, bottomTrailing: bottomTrailing)
-        .border(.editorTableSelection, width: lineWidth)
-}
 component EditorTableKnob(size) {
     Circle().frame(width: size, height: size).background(.editorTableSelection)
 }
@@ -32,36 +27,11 @@ component EditorTableHandle(width, height, active = false, column = false) {
 component EditorSpoilerCover(x, y, width, height) {
     Rect().frame(width: width, height: height).offset(x: x, y: y).background(color("editorSpoiler", setAlpha: 0.9)).cornerRadius(2)
 }
-component EditorBlockBackground(width, height, quote = false, dark = false) {
-    ZStack(alignment: .topLeading) {
-        Rect().background(.editorBlockAccent).frame(width: 3, height: height).pixelSnap(false)
-    }.frame(width: width, height: height).pixelSnap(false)
-        .background(color(quote || !dark ? .editorBlockBody : .black, quote ? 0.1 : 0.25))
-        .cornerRadius(quote ? 2.5 : 3)
-}
-component EditorChecklistFill(path) {
-    Path(path).background(.accent)
-}
-component EditorChecklistCheck(path) {
-    Path(path).border(.white, width: 1.5).lineCap("round").lineJoin("round")
-}
-component EditorChecklistBorder(path) {
-    Path(path).border(color(.separator, 0.6), width: 1)
-}
 component EditorListMarkerText(text, font) {
     Text(text).font(font).color(.text)
 }
-component EditableQuoteMark(name) {
-    Image(name).foreground(.quoteMain)
-}
 component CaptionBlockTitle(text, ink) {
     Text(text).font(.captionBlockHeader).color(ink)
-}
-component InputTokenFill() {
-    Rect().fill(color(.tokenAccent, 0.2)).cornerRadius(5)
-}
-component InputTokenIcon(font) {
-    Image("editableInputClipboard@\(font)").foreground(.tokenIcon)
 }
 component QuoteFadeMask() {
     Rect().gradient(colors: ["#ffffffff", "#ffffffff", "#ffffff00", "#ffffff00"], angle: 0, stops: [0, 0.75, 0.925, 1])

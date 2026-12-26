@@ -37,6 +37,8 @@ def bundle(root, output, resources, configuration, services):
         shutil.copy2(library, libraries)
     for folder in [*output.glob("*.bundle"), root / "Telegram-Mac/en.lproj"]:
         shutil.copytree(folder, inside / folder.name)
+    shutil.copytree(output / "Assets.xcassets", inside / "Assets.xcassets")
+    (contents / "MacOS/Assets.xcassets").symlink_to("../Resources/Assets.xcassets")
     for item in resources:
         (shutil.copytree if item.is_dir() else shutil.copy2)(item, inside / item.name)
     if services:

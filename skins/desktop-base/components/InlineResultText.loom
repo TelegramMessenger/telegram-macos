@@ -1,6 +1,0 @@
-component InlineResultText(row, on) {
-    Text {
-        Span(row.title).font(size: 13, weight: "medium").color(on ? "listSelectionText" : "text")
-        Span(row.detail == "" ? "" : "\n" + row.detail).font(size: 13).color(on ? "listSelectionGray" : "secondary")
-    }
-}

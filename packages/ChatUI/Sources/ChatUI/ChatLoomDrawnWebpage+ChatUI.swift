@@ -224,7 +224,7 @@ extension ChatLoomDrawnWebpage {
 
 extension ChatLoomDrawnWebpageMedia {
     static func isSpoiler(_ layout: WPMediaLayout) -> Bool {
-        isSpoilered(layout.parent, context: layout.context) && layout.parameters?.isRevealed == false
+        layout.context.coversMedia(of: layout.parent) && layout.parameters?.isRevealed == false
     }
 
     static func kind(_ layout: WPMediaLayout) -> Kind? {
@@ -267,7 +267,7 @@ extension ChatLoomDrawnWebpageMedia {
         case let .photo(image):
             let arguments = photoArguments(image, size: rect.size, parameters: layout.parameters, positionFlags: nil, grouped: false)
             let spoiler = isSpoiler(layout)
-            let sensitive = isSensitive(layout.parent, context: layout.context)
+            let sensitive = layout.context.isSensitive(layout.parent)
             let secret = layout.parent.containsSecretMedia
             let status = CGRect(x: rect.midX - 20, y: rect.midY - 20, width: 40, height: 40)
             let automatic = fetchesFullPhoto(image, parent: layout.parent, parameters: layout.parameters, hidden: secret || spoiler)
@@ -346,7 +346,7 @@ extension ChatLoomDrawnWebpageMedia {
                                anchor: String, approximate: Bool, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         let account = context.account
         let image = TelegramMediaImage(imageId: file.fileId, representations: file.previewRepresentations, immediateThumbnailData: file.immediateThumbnailData, reference: nil, partialReference: nil, flags: TelegramMediaImageFlags())
-        let sensitive = isSensitive(parent, context: context)
+        let sensitive = context.isSensitive(parent)
         let fileReference = FileMediaReference.message(message: MessageReference(parent), media: file)
         guard let fileToken = ChatLoomDrawnWebpage.mediaToken(file.id) else { return false }
         let dimensions = file.dimensions?.size ?? rect.size
@@ -427,7 +427,7 @@ extension ChatLoomDrawnWebpageMedia {
             guard ChatLoomDrawnChrome.valid(frame), let media = group.messages[index].media.first else { return false }
             let parameters = layout.parameters[index]
             let parent = layout.parent.withUpdatedGroupingKey(group.messages[index].groupingKey)
-            let spoiler = (parameters.forceSpoiler || isSpoilered(parent, context: layout.context)) && !parameters.isRevealed
+            let spoiler = (parameters.forceSpoiler || layout.context.coversMedia(of: parent)) && !parameters.isRevealed
             let secret = parent.containsSecretMedia
             let restricted = secret || spoiler
             if let image = media as? TelegramMediaImage {
@@ -438,7 +438,7 @@ extension ChatLoomDrawnWebpageMedia {
                 let status = CGRect(x: frame.midX - 15, y: frame.midY - 15, width: 30, height: 30)
                 if !spoiler { chrome.anchor("webpage:media:\(index)", frame) }
                 if restricted {
-                    let sensitive = spoiler && isSensitive(parent, context: layout.context)
+                    let sensitive = spoiler && layout.context.isSensitive(parent)
                     if spoiler {
                         guard let name = hiddenPreviewName(image, parent: parent, account: account, size: frame.size, corners: arguments.corners, token: token),
                               chrome.element(.source("wpGroupInk\(index)", name, frame, mode: "stretch")),
@@ -511,7 +511,7 @@ extension ChatLoomDrawnRichActions {
         }
         if case let .stillVideo(file, parameters)? = ChatLoomDrawnWebpageMedia.kind(layout),
            opensWebpageVideo(file, parent: layout.parent) {
-            show(file, parent: layout.parent, parameters: parameters)
+            show(file, parent: layout.parent, parameters: parameters, context: layout.context)
             return true
         }
         return node(layout.media, parent: layout.parent, parameters: layout.parameters, context: layout.context)
@@ -554,7 +554,7 @@ extension ChatLoomDrawnRichActions {
                 }
             } ?? []
             let anchor = extractAnchor(from: layout.parent.text, matching: layout.content.url, links: links)
-            ChatNavigationHooks.shared.openBrowserTab(layout.context, .instantView(url: layout.content.url, webPage: layout.parent.media[0] as! TelegramMediaWebpage, anchor: anchor))
+            ChatNavigationHooks.shared.openBrowserTab(layout.context, .instantView(url: layout.content.url, webPage: layout.parent.media[0] as! TelegramMediaWebpage, anchor: anchor), nil)
             return
         }
         if layout.isGalleryAssemble {

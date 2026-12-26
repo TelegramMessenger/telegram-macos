@@ -46,6 +46,8 @@ enum PLYReader {
 
     private static let maxElements = 16
     private static let maxProperties = 64
+    private static let indexNames: Set<String> = ["vertex_indices", "vertex_index"]
+    private static let vertexSlots = ["x": 0, "y": 1, "z": 2, "nx": 3, "ny": 4, "nz": 5]
 
     private struct Body {
         var cursor: ByteCursor
@@ -77,6 +79,14 @@ enum PLYReader {
             }
             return count
         }
+
+        mutating func skip(_ property: Property) throws {
+            if let countType = property.countType {
+                for _ in 0 ..< (try listCount(countType)) { _ = try value(property.type) }
+            } else {
+                _ = try value(property.type)
+            }
+        }
     }
 
     static func read(_ bytes: [UInt8], into assembly: inout ModelAssembly) throws {
@@ -94,7 +104,7 @@ enum PLYReader {
             case "vertex":
                 try vertices(element, &body, limits: assembly.limits, into: &source)
             case "face":
-                try faces(element, &body, names: ["vertex_indices", "vertex_index"], limits: assembly.limits, into: &corners) { indices, corners in
+                try faces(element, &body, limits: assembly.limits, into: &corners) { indices, corners in
                     points.removeAll(keepingCapacity: true)
                     for index in indices { points.append(index >= 0 && index < source.vertexCount ? source.point(index) : .zero) }
                     PolygonTriangulation.triangles(points) { a, b, c in
@@ -104,7 +114,7 @@ enum PLYReader {
                     }
                 }
             case "tristrips":
-                try faces(element, &body, names: ["vertex_indices", "vertex_index"], limits: assembly.limits, into: &corners) { indices, corners in
+                try faces(element, &body, limits: assembly.limits, into: &corners) { indices, corners in
                     var start = 0
                     for index in indices.indices {
                         if indices[index] < 0 {
@@ -185,39 +195,23 @@ enum PLYReader {
 
     private static func vertices(_ element: Element, _ body: inout Body, limits: ModelPreviewLimits, into source: inout ModelMeshSource) throws {
         guard element.count <= limits.maxVertices else { throw ModelReaderError.tooComplex }
-        var slots: [Int] = []
         var present = [Bool](repeating: false, count: 6)
-        for property in element.properties {
-            let slot: Int
-            switch property.name {
-            case "x": slot = 0
-            case "y": slot = 1
-            case "z": slot = 2
-            case "nx": slot = 3
-            case "ny": slot = 4
-            case "nz": slot = 5
-            default: slot = -1
-            }
-            slots.append(property.countType == nil ? slot : -1)
-            if slot >= 0, property.countType == nil {
-                present[slot] = true
-            }
+        let slots = element.properties.map { property -> Int in
+            guard property.countType == nil, let slot = vertexSlots[property.name] else { return -1 }
+            present[slot] = true
+            return slot
         }
         guard present[0], present[1], present[2] else { throw ModelReaderError.malformed }
         let hasNormals = present[3] && present[4] && present[5]
         var values = [Float](repeating: 0, count: 6)
         for _ in 0 ..< element.count {
             for (index, property) in element.properties.enumerated() {
-                if let countType = property.countType {
-                    for _ in 0 ..< (try body.listCount(countType)) {
-                        _ = try body.value(property.type)
-                    }
+                if property.countType != nil {
+                    try body.skip(property)
                     continue
                 }
                 let value = try body.value(property.type)
-                if slots[index] >= 0 {
-                    values[slots[index]] = Float(value)
-                }
+                if slots[index] >= 0 { values[slots[index]] = Float(value) }
             }
             for slot in 0 ..< 3 { source.positions.append(values[slot]) }
             if hasNormals {
@@ -226,46 +220,32 @@ enum PLYReader {
         }
     }
 
-    private static func faces(_ element: Element, _ body: inout Body, names: Set<String>, limits: ModelPreviewLimits,
+    private static func faces(_ element: Element, _ body: inout Body, limits: ModelPreviewLimits,
                               into corners: inout [ModelCorner], emit: ([Int], inout [ModelCorner]) -> Void) throws {
         let limit = limits.maxTriangles * 3
-        let properties = element.properties.map { (type: $0.type, countType: $0.countType, wanted: names.contains($0.name)) }
+        let properties = element.properties.map { (property: $0, wanted: indexNames.contains($0.name)) }
         var indices: [Int] = []
         for _ in 0 ..< element.count {
-            for property in properties {
-                guard let countType = property.countType else {
-                    _ = try body.value(property.type)
+            for entry in properties {
+                guard entry.wanted, let countType = entry.property.countType else {
+                    try body.skip(entry.property)
                     continue
                 }
                 let count = try body.listCount(countType)
-                let wanted = property.wanted
-                guard !wanted || count <= limit else { throw ModelReaderError.tooComplex }
+                guard count <= limit else { throw ModelReaderError.tooComplex }
                 indices.removeAll(keepingCapacity: true)
                 for _ in 0 ..< count {
-                    let value = try body.value(property.type)
-                    if wanted {
-                        indices.append(Int(exactly: value) ?? -1)
-                    }
+                    indices.append(Int(exactly: try body.value(entry.property.type)) ?? -1)
                 }
-                if wanted {
-                    emit(indices, &corners)
-                    guard corners.count <= limit else { throw ModelReaderError.tooComplex }
-                }
+                emit(indices, &corners)
+                guard corners.count <= limit else { throw ModelReaderError.tooComplex }
             }
         }
     }
 
     private static func skip(_ element: Element, _ body: inout Body) throws {
         for _ in 0 ..< element.count {
-            for property in element.properties {
-                if let countType = property.countType {
-                    for _ in 0 ..< (try body.listCount(countType)) {
-                        _ = try body.value(property.type)
-                    }
-                } else {
-                    _ = try body.value(property.type)
-                }
-            }
+            for property in element.properties { try body.skip(property) }
         }
     }
 }

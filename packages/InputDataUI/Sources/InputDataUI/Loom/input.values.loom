@@ -34,20 +34,20 @@ on primary() {
 
 PageColumn(role: "card") {
     let typed = names.typed(query)
+    let shown = filter(map(values, (v, index) => ["index": index, "title": v.title]), v => names.fits(v.title, typed))
     ScrollView {
         VStack(spacing: 0) {
             if searchable() {
                 SearchRow(text: $query, id: "search")
                 Separator()
             }
-            for v, index in values key index {
-                if names.fits(v.title, typed) {
-                    PressRow {
+            for v in shown key v.index {
+                PressRow {
                     ValuePickerRowFrame(title: v.title)
-                    }.fillWidth().accessibility(v.title, role: "button").id("value-" + index)
-                        .onTap { emit("pick", index) }
-                }
+                }.fillWidth().accessibility(v.title, role: "button").id("value-" + v.index)
+                    .onTap { emit("pick", v.index) }
             }
+            if query != "" && count(shown) == 0 { SearchEmpty(query: query).id("empty") }
             Spacer().frame(height: 20)
         }.fillWidth()
     }.grow()

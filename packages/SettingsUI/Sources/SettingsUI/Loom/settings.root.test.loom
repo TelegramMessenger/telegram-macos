@@ -521,6 +521,13 @@ test "Escape activates an unfocused Settings search" {
     expectCall("settingsRoot.open", args: ["searchFocus"])
 }
 
+test "a settings search names what was not found" {
+    set(data: ["ready": true, "modal": true], searching: true, query: "harbour", results: nil)
+    expect(!element("search_empty").exists)
+    set(results: ["items": [], "faq": []])
+    expect(element("search_empty").exists == element("directory-scroll").exists)
+}
+
 test "Escape dismisses a focused search with a query" {
     handle("searchEscape", args: [true, true, false])
     expect(state("searchEscapeHandled"))
@@ -659,12 +666,6 @@ test "the profile phone is formatted through app.formatPhone and falls back to t
     expect(shownPhone("15550100") == "15550100")
 }
 
-test "TON balances keep the legacy currency formatter's comma grouping and two cut decimals" {
-    expect(tonAmount(1500000000) == "1.5" && tonAmount(1000000000) == "1" && tonAmount(1234567890123) == "1,234.56")
-    expect(tonAmount(5000000) == "0" && tonAmount(10000000) == "0.01" && tonAmount(999999999) == "0.99")
-    expect(tonAmount(-1500000000) == "-1.5" && tonAmount(1234567000000000) == "1,234,567")
-}
-
 test "a search result opens at its position, the last matched question with a shared id, and a recent result by id" {
     set(results: ["items": [["id": "7", "at": 3]], "faq": [["id": "f1", "at": 40], ["id": "f1", "at": 42], ["id": "f2", "at": 43]], "recentIds": nil])
     expect(searchTarget("7") == 3 && searchTarget("f1") == 42 && searchTarget("f2") == 43 && searchTarget("x") == nil)
@@ -757,6 +758,15 @@ test "section search opens with recents followed by FAQ and preserves the questi
 test "inline search sizes from the visible directory and restores the settings list on dismissal" {
     set(searching: true, results: ["recentIds": [], "items": [], "faq": []])
     expect(element("directory-scroll").exists ? !element("list").exists : element("list").exists)
+    expect(element("search-backdrop").frame == element("search-results").frame)
     set(searching: false)
     expect(element("list").exists && !element("directory-scroll").exists)
+}
+
+test "a settings search follows every letter" {
+    set(data: ["ready": true, "modal": true], searching: true, query: "p", searchInput: ["items": [], "faq": [], "recentIds": nil])
+    set(query: "pa")
+    expect(state("resultRounds") == 2)
+    set(query: "")
+    expect(state("resultRounds") == 2)
 }

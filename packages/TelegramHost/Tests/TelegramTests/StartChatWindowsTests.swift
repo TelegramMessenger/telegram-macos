@@ -80,13 +80,4 @@ final class StartChatWindowsTests: XCTestCase {
         XCTAssertTrue(wait { window.title.hasPrefix(appName + " @ ") }, window.title)
         XCTAssertNotEqual(window.title, title)
     }
-
-    private func wait(until isReady: () -> Bool) -> Bool {
-        let limit = Date(timeIntervalSinceNow: 60)
-        while !isReady() {
-            guard Date() < limit else { return false }
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
-        }
-        return true
-    }
 }

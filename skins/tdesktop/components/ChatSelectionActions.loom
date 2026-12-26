@@ -12,7 +12,7 @@ component ChatSelectionActions(key, actions, cancel, width, height, label) {
                     Text(cancel.report).font(size: 13, weight: .semibold).color("text").lineLimit(1)
                     Text(cancel.prompt).font(size: 13).color("#999999|#708499").lineLimit(1)
                 }.grow()
-            }.frame(width: width, height: height).accessibility(cancel.report, role: "group").id(idp + "flat")
+            }.frame(width: width, height: height).accessibility(cancel.report, role: "groupWithChildren").id(idp + "flat")
         } else if actions[0]?.name == "report" {
             let report = actions[0]
             PlainButton {
@@ -71,8 +71,8 @@ component ChatSelectionActions(key, actions, cancel, width, height, label) {
                     .font(size: 13, weight: .semibold)
                     .color("accent")
                     .lineLimit(1)
-                    .frame(width: measured ? clearWidth : nil)
                     .padding(h: 9)
+                    .frame(width: measured ? clearWidth : nil)
                     .frame(height: 34)
                     .cornerRadius(4)
                     .hoverColor("buttonHover")
@@ -85,7 +85,7 @@ component ChatSelectionActions(key, actions, cancel, width, height, label) {
             }
                 .padding(leading: 11, trailing: 10)
                 .frame(width: width, height: height)
-                .accessibility(label, role: "group")
+                .accessibility(label, role: "groupWithChildren")
                 .id(idp + "flat")
         }
     }.frame(width: width, height: height)

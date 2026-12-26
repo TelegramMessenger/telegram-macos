@@ -1,0 +1,8 @@
+func giftRarityPercent(permille) = permille == 0 ? "<0.1%" : fixed(permille / 10, permille % 10 == 0 ? 0 : 1) + "%"
+func giftRarityText(rarity) = rarity == nil ? nil
+    : rarity == "rare" ? l10n("Gift.Unique.Rarity.Rare")
+    : rarity == "epic" ? l10n("Gift.Unique.Rarity.Epic")
+    : rarity == "legendary" ? l10n("Gift.Unique.Rarity.Legendary")
+    : rarity == "uncommon" ? l10n("Gift.Unique.Rarity.Uncommon")
+    : giftRarityPercent(rarity)
+func giftRarityColor(rarity) = ["rare": "#25a3b9ff", "epic": "#af52deff", "legendary": "#d57e32ff", "uncommon": "#22b447ff"][str(rarity ?? "")]

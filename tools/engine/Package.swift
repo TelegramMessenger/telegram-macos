@@ -162,7 +162,7 @@ func suite(_ name: String, _ dependencies: [Target.Dependency], path: String? = 
 let suites: [Target] = [
     suite("PasscodeCoreTests", ["PasscodeCore", .product(name: "PlatformServices", package: "PlatformServices")]),
     suite("PortableCryptoTests", ["PortableCrypto"]),
-    suite("EngineTests", ["EncryptionProvider", "MTProtoRustEngine", "NetworkPrimitives", "Postbox", "SwiftSignalKit", "TelegramCore", .product(name: "PlatformServices", package: "PlatformServices")], path: "Tests/EngineTests"),
+    suite("EngineTests", ["EncryptionProvider", "MTProtoRustEngine", "NetworkPrimitives", "Postbox", "SwiftSignalKit", "TelegramApi", "TelegramCore", .product(name: "PlatformServices", package: "PlatformServices")], path: "Tests/EngineTests"),
 ]
 
 let wallet: [Target] = !hasWalletEngine ? [] : [

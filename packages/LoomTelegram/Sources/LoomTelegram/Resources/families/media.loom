@@ -956,11 +956,6 @@ component StickerShimmerSweep(colors, area, at, outside, radius, width, height) 
     Rect().gradient(type: "shimmer", colors: colors, band: 320, duration: 1.5, within: area, at: at, outside: outside)
         .cornerRadius(radius).frame(width: width, height: height)
 }
-component StickerSilhouetteSweep(colors, area, at, outside, width, height, silhouette) {
-    Rect().gradient(type: "shimmer", colors: colors, band: 320, duration: 1.5, within: area, at: at, outside: outside)
-        .cornerRadius(0).frame(width: width, height: height)
-        .mask { Image(silhouette).frame(width: width, height: height) }
-}
 component GiftStickerShimmer(silhouette, width, height) {
     if silhouette != "" {
         Rect().gradient(type: "shimmer", colors: ["#74839133", "#74839159", "clear"], vertical: true, band: 250, duration: 1.5)
@@ -1093,9 +1088,6 @@ component VideoRecorderBackdrop() {
     Rect().gradient(colors: ["surface|track", "track|card"], type: "radial").frame(width: 264, height: 264).cornerRadius(132)
         .shadow(color: .black, radius: 12, y: 0, opacity: 0.3).accessibilityRole("none")
 }
-component VideoRecorderPreview(source) {
-    Media(source).frame(width: 264, height: 264).cornerRadius(132, curve: "continuous")
-}
 component LiveTextSelectionSweep() {
     Rect().fill("#AAAAAA99")
 }
@@ -1110,7 +1102,7 @@ component LiveTextCodeChip(text, textWidth) {
     HStack(spacing: 4, alignment: .center) {
         Image("qrcode").symbol(size: 12, weight: .semibold).color("#FFFFFF").frame(width: 15, height: 14).accessibilityRole("none")
         Text(text).font(size: 13, weight: .medium).color("#FFFFFF").lineLimit(1).lineBreak(.middle)
-            .frame(width: textWidth + 4).padding(h: 2, v: 3).accessibilityRole("none")
+            .padding(h: 2, v: 3).frame(width: textWidth + 4).accessibilityRole("none")
     }
     .padding(leading: 12, trailing: 10)
     .frame(height: 28)

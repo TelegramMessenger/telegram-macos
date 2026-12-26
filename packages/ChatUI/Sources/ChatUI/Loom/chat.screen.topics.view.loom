@@ -85,6 +85,6 @@ component TopicsColumn(m) {
                 .id("mfv.list")
         }
     }
-        .accessibility(role: "group")
+        .accessibility(role: "groupWithChildren")
         .id("mfv.root")
 }

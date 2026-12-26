@@ -1,4 +1,5 @@
 import Foundation
+import HTMLBubbles
 import ChatModeTypes
 import LocalAgent
 import Localization
@@ -114,7 +115,7 @@ final class AIAssistantWidgetPreparation {
             let locale = appCurrentLanguage.languageCode
             let render: (String?) -> Void = { html in
                 guard let html else { return complete(nil) }
-                AIAssistantWidgetHooks.shared.renderHTMLWidgetSnapshot(html, widget.data, widget.width, widget.height, presentation, locale) { image, size in
+                HTMLWidgetSnapshot.render(html: html, data: widget.data, width: widget.width, height: widget.height, presentation: presentation, locale: locale) { image, size in
                     complete(image.map { .html($0, size) })
                 }
             }

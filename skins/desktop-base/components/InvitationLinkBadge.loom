@@ -1,5 +1,0 @@
-component InvitationLinkBadge() {
-    HStack(spacing: 0) {
-        Icon(name: "theme:Icon_ExportedInvitation_Link:accentText").accessibility(role: "none")
-    }.frame(width: 60, height: 40).background(.accent).cornerRadius(20, curve: "continuous").pixelCenter("round")
-}

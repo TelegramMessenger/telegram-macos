@@ -380,12 +380,12 @@ def main():
     parser.add_argument("root", type=pathlib.Path)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    methods = json.loads(args.methods.read_text())
+    methods = json.loads(args.methods.read_text(encoding="utf-8"))
     bound, endpoints = scan_bindings(methods)
     writes = bind_writes(methods)
     target = "packages/LoomTelegramAPI/Sources/LoomTelegramAPI"
     engine_reads = "packages/TelegramCoreBackend/Sources/TelegramEngineBackend"
-    introduction = (args.root / "tools/loom-telegram-gen/api-intro.md").read_text()
+    introduction = (args.root / "tools/loom-telegram-gen/api-intro.md").read_text(encoding="utf-8")
     introduction = introduction.replace("](../../docs/loom/screens/", "](../screens/").replace("](../loom-plugins/", "](../../../tools/loom-plugins/")
     outputs = {
         f"{target}/TelegramReadSource.generated.swift": declarations(endpoints),
@@ -399,8 +399,8 @@ def main():
     for path, output in outputs.items():
         target_path = args.root / path
         if not args.check:
-            target_path.write_text(output)
-        elif not target_path.exists() or target_path.read_text() != output:
+            target_path.write_text(output, encoding="utf-8", newline="\n")
+        elif not target_path.exists() or target_path.read_text(encoding="utf-8") != output:
             stale.append(path)
     if stale:
         sys.exit("Regenerate " + ", ".join(stale))

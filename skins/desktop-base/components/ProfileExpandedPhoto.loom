@@ -1,9 +1,0 @@
-component ProfileExpandedPhoto(image, width, height, radius, fade = true) {
-    ZStack(alignment: .topLeading) {
-        Image(image).contentMode("stretch").frame(width: width, height: height)
-            .mask {
-                Rect().gradient(colors: fade ? ["#ffffff", "#ffffff", "#ffffff00", "#ffffff00"] : ["#ffffff", "#ffffff", "#ffffff", "#ffffff"],
-                                stops: [0, 0.66, 0.94, 1], start: [0.5, 0], end: [0.5, 1]).fillWidth().fillHeight().transition("none")
-            }.transition("none")
-    }.frame(width: width, height: height).cornerRadius(radius).clip().transition("none")
-}

@@ -42,3 +42,7 @@ test "returning to filters restores the draft only once" {
     handle("appear")
     expect(state("events") == ["deletedMessages", "editedMessages"])
 }
+
+test "An administrator record with only a number keeps the number" {
+    expect(adminTitle(["deleted": true, "title": "", "phone": "+1555"]) == "+1555")
+}

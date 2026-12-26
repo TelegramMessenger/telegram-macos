@@ -1,3 +1,0 @@
-component GiftCraftInfoFrame(width) {
-    ZStack(alignment: .top) { content }.frame(width: width).background("#1B2230").cornerRadius(30).clip()
-}

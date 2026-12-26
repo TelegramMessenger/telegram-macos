@@ -25,7 +25,7 @@ final class ChatHistoryEntryIdTests: XCTestCase {
         let until: Int32 = 1_800_000_000
         let kinds: [(flag: TelegramChatBannedRightsFlags, name: String, inheritsMedia: Bool)] = [
             (.banSendText, "Messages", false), (.banSendMedia, "Media", true), (.banSendStickers, "Stickers", false), (.banSendGifs, "Gifs", true),
-            (.banSendPolls, "Poll", true), (.banSendInline, "Inline", false), (.banSendVoice, "Voice", true), (.banSendInstantVideos, "InstantVideo", true),
+            (.banSendPolls, "Poll", true), (.banSendInline, "Inline", false), (.banSendGames, "Inline", false), (.banSendVoice, "Voice", true), (.banSendInstantVideos, "InstantVideo", true),
             (.banSendVideos, "Video", true), (.banSendPhotos, "Photo", true), (.banSendFiles, "File", true), (.banSendMusic, "Music", true)
         ]
         func rights(_ flags: TelegramChatBannedRightsFlags, _ date: Int32 = Int32.max) -> TelegramChatBannedRights { TelegramChatBannedRights(flags: flags, untilDate: date) }
@@ -47,7 +47,7 @@ final class ChatHistoryEntryIdTests: XCTestCase {
             texts.formUnion([finite, forever, standard])
         }
         XCTAssertEqual(texts.count, 36)
-        for flag: TelegramChatBannedRightsFlags in [.banSendGames, .banEmbedLinks, .banSendReactions, .banPinMessages, [.banSendText, .banSendPolls]] {
+        for flag: TelegramChatBannedRightsFlags in [.banEmbedLinks, .banSendReactions, .banPinMessages, [.banSendText, .banSendPolls]] {
             XCTAssertNil(permissionText(from: channel(personal: rights(flag, until)), for: flag))
         }
     }

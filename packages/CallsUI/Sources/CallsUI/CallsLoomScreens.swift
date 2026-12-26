@@ -64,16 +64,7 @@ public func conferencePreview(context: any AccountContextProtocol, summary: Grou
         return .record(fields)
     }
     return LoomScreens.modal("calls.joinconference", context: context, state: ["hasInviter": .bool(context.myPeer != nil), "participants": .list(records)], native: ["avatarPeers": participants.map { $0._asPeer() }], onResult: {
-        if $0 == .bool(true) { joinConference(context: context, info: summary.info, reference: .link(slug: slug)) }
-    })
-}
-
-public func joinConference(context: any AccountContextProtocol, info: GroupCallInfo, reference: InternalGroupCallReference) {
-    _ = ((AppActions.perform(.callsRequestOrJoinConferenceCall, context, (info, reference)) ?? .single(.fail)) |> deliverOnMainQueue).startStandalone(next: { result in
-        switch result {
-        case let .samePeer(callContext), let .success(callContext): PhoneCallUIHooks.shared.applyGroupCallResult(context.sharedContext, callContext)
-        case .fail: CallNotices.show("joinFailed", for: context.window)
-        }
+        if $0 == .bool(true) { _ = PhoneCallUIHooks.shared.joinConference(context, summary.info, .link(slug: slug)).startStandalone() }
     })
 }
 

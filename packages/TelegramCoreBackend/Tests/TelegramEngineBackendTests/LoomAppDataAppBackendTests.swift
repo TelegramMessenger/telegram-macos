@@ -26,7 +26,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         wait(for: [done], timeout: 1)
     }
 
-    private let records = LoomAppDataRecords(accountPeerId: PeerId(1), avatarName: { "peer:\($0.toInt64())" })
+    private let records = LoomAppDataRecords(accountPeerId: PeerId(1))
     private func user(_ id: Int64, status: PeerEmojiStatus? = nil, icon: Int64? = nil) -> EnginePeer {
         .user(TelegramUser(id: PeerId(id), accessHash: nil, firstName: "Bot", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: status, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: icon))
     }
@@ -81,7 +81,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         let id = ItemCollectionId(namespace: 2, id: 19)
         let info = StickerPackCollectionInfo(id: id, flags: [], accessHash: 42, title: "Ava", shortName: "ava", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 5)
         var files: [TelegramMediaFile] = []
-        let pack = LoomAppDataRecords.stickerPack(info, topItem: nil, stored: 5, installed: nil, name: { _ in "" }, files: &files)
+        let pack = LoomAppDataRecords.stickerPack(info, topItem: nil, stored: 5, installed: nil, files: &files)
         let installed: [String: Value] = ["stored": .int(5), "official": .bool(false), "count": .int(5), "id": .string("19"), "shortName": .string("ava"), "thumbnail": .string(""), "title": .string("Ava")]
         XCTAssertEqual(pack, .record(installed))
     }

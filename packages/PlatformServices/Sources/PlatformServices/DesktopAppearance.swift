@@ -18,10 +18,9 @@ open class DesktopAppearance<Accent: Equatable>: PlatformAppearanceSource {
     private enum Channel { case appearance, displayOptions }
 
     private let deliver: (@escaping () -> Void) -> Void
-    private let lock = NSLock()
+    private let observers = PlatformObserverRegistry<(channel: Channel, handler: () -> Void)>()
+    private var lock: NSLock { observers.lock }
     private var state: DesktopAppearanceState<Accent>
-    private var observers: [UInt64: (channel: Channel, handler: () -> Void)] = [:]
-    private var lastObserverID: UInt64 = 0
 
     public init(initialState: DesktopAppearanceState<Accent> = DesktopAppearanceState(), deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
         self.state = initialState
@@ -33,8 +32,8 @@ open class DesktopAppearance<Accent: Equatable>: PlatformAppearanceSource {
     public var reduceMotion: Bool { lock.withLock { state.reduceMotion } }
     public var reduceTransparency: Bool { lock.withLock { state.reduceTransparency } }
 
-    public func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { register(channel: .appearance, handler: handler) }
-    public func observeDisplayOptions(_ handler: @escaping () -> Void) -> PlatformObservation { register(channel: .displayOptions, handler: handler) }
+    public func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { observers.register((.appearance, handler)) }
+    public func observeDisplayOptions(_ handler: @escaping () -> Void) -> PlatformObservation { observers.register((.displayOptions, handler)) }
     public func apply(_ next: DesktopAppearanceState<Accent>) { commit(next)?() }
 
     public func commit(_ next: DesktopAppearanceState<Accent>) -> (() -> Void)? {
@@ -44,7 +43,7 @@ open class DesktopAppearance<Accent: Equatable>: PlatformAppearanceSource {
             state = next
             let notifyAppearance = next.effectiveAppearance != previous.effectiveAppearance || next.accent != previous.accent
             let notifyDisplay = next.reduceMotion != previous.reduceMotion || next.reduceTransparency != previous.reduceTransparency
-            return observers.compactMap { id, observer in
+            return observers.entries.compactMap { id, observer in
                 (observer.channel == .appearance && notifyAppearance) || (observer.channel == .displayOptions && notifyDisplay) ? id : nil
             }.sorted()
         }
@@ -56,20 +55,5 @@ open class DesktopAppearance<Accent: Equatable>: PlatformAppearanceSource {
         }
     }
 
-    private func register(channel: Channel, handler: @escaping () -> Void) -> PlatformObservation {
-        let id: UInt64 = lock.withLock {
-            lastObserverID &+= 1
-            if lastObserverID == 0 { lastObserverID = 1 }
-            observers[lastObserverID] = (channel, handler)
-            return lastObserverID
-        }
-        return PlatformBlockObservation { [weak self] in self?.remove(id) }
-    }
-
-    private func remove(_ id: UInt64) {
-        let removed = lock.withLock { observers.removeValue(forKey: id) }
-        withExtendedLifetime(removed) {}
-    }
-
-    private func notify(_ id: UInt64) { lock.withLock { observers[id]?.handler }?() }
+    private func notify(_ id: UInt64) { lock.withLock { observers.entries[id]?.handler }?() }
 }

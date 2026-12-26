@@ -1,8 +1,11 @@
 import json
 import pathlib
 import subprocess
+import tempfile
 import unittest
+from unittest.mock import patch
 
+import generate
 from classification import classify
 from generate import declarations, endpoint, host, manifest, model_projections
 from surface import api
@@ -194,6 +197,24 @@ class ReadClassificationTests(unittest.TestCase):
         bound = {f"{section}.{name}" for section, items in BINDINGS.items() for name in items}
         overloads = {"Messages.getAIComposeToneExample", "Stickers.searchStickers", "Stickers.searchEmoji"}
         self.assertEqual(sorted((set(HELD_READS) & bound) - overloads), [])
+
+class GeneratorEncodingTests(unittest.TestCase):
+    def test_writes_and_checks_the_outputs_under_a_windows_code_page(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            for path in ("tools/loom-telegram-gen", "packages/LoomTelegramAPI/Sources/LoomTelegramAPI",
+                         "packages/TelegramCoreBackend/Sources/TelegramEngineBackend", "docs/loom/engine"):
+                (root / path).mkdir(parents=True)
+            introduction = "read \u2192 write \u041d"
+            (root / "tools/loom-telegram-gen/api-intro.md").write_text(introduction, encoding="utf-8")
+            (root / "methods.json").write_text("[]", encoding="utf-8")
+            replaced = {name: lambda *_: "" for name in ("declarations", "write_declarations", "host", "write_host", "model_projections")}
+            replaced |= {"scan_bindings": lambda _: ({}, []), "bind_writes": lambda _: [], "inventory": lambda *arguments: arguments[3]}
+            with patch.multiple(generate, **replaced), patch("io.text_encoding", lambda encoding, stacklevel=2: encoding or "cp1252"):
+                for check in ([], ["--check"]):
+                    with patch("sys.argv", ["generate.py", str(root / "methods.json"), folder, *check]):
+                        generate.main()
+            self.assertEqual((root / "docs/loom/engine/telegram-api.md").read_text(encoding="utf-8"), introduction)
 
 
 if __name__ == "__main__":

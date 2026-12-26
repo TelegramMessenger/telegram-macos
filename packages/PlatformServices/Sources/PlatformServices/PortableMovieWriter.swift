@@ -62,9 +62,9 @@ public final class PortableMovieWriter: PlatformMovieWriter {
 
     public init?(_ url: URL, _ format: PlatformMovieFormat, _ encoders: PlatformMovieEncoders) {
         let isAcross = format.look.turn == .quarter || format.look.turn == .threeQuarters
-        let size = isAcross ? (width: format.height, height: format.width) : (width: format.width, height: format.height)
-        guard url.isFileURL, PlatformVideoFrame.bytes(width: size.width, height: size.height) > 0, size.width.isMultiple(of: 2), size.height.isMultiple(of: 2),
+        guard url.isFileURL, PlatformVideoFrame.bytes(width: format.width, height: format.height) > 0,
               (1 ... 2).contains(format.soundChannels), format.soundRate.map({ (8_000 ... 192_000).contains($0) }) ?? true else { return nil }
+        let size = isAcross ? PlatformH264EncoderConfiguration.size(nearest: format.height, format.width) : PlatformH264EncoderConfiguration.size(nearest: format.width, format.height)
         let usual = size.width * size.height * Self.bitsPerPixel
         let asked = format.videoKilobits.map { $0.multipliedReportingOverflow(by: 1000) }.map { $0.overflow ? Int.max : $0.partialValue } ?? usual
         let bitRate = min(max(asked, Self.videoBitRates.lowerBound), Self.videoBitRates.upperBound)
@@ -103,9 +103,15 @@ public final class PortableMovieWriter: PlatformMovieWriter {
             return nil
         }
         if let answer { return answer }
-        guard let upright = frame.upright, let buffer = pictures.prepareBuffer(from: sample(upright, time)),
+        guard let film = frame.upright.flatMap(fitted), let buffer = pictures.prepareBuffer(from: sample(film, time)),
               pictures.encode(buffer, completion: { [weak self] in self?.take($0) }) else { return fail() }
         return .written
+    }
+
+    private func fitted(_ frame: PlatformVideoFrame) -> PlatformVideoFrame? {
+        guard (frame.width, frame.height) != size else { return frame }
+        let scale = AffineTransform(scaleByX: CGFloat(size.width) / CGFloat(frame.width), byY: CGFloat(size.height) / CGFloat(frame.height))
+        return frame.placed(by: scale, width: size.width, height: size.height)
     }
 
     public func append(sound: [UInt8]) -> PlatformMovieAnswer {

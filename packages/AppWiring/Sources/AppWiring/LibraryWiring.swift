@@ -301,10 +301,9 @@ public enum AppLibrary {
         accountAction("account.add") { context, _, _ in context.sharedContext.beginNewAuth(testingEnvironment: Platform.current.input.currentEvent?.modifiers.contains(.command) == true) }
         accountAction("account.logout") { context, _, _ in
             _ = logoutFromAccount(id: context.account.id, accountManager: context.sharedContext.accountManager, alreadyLoggedOutRemotely: false).start()
-            FastSettings.clear_uuid(context.account.id.int64)
         }
         accountSource("account.canAdd") { context, _, _, update in
-            let disposable = (context.sharedContext.activeAccountsWithInfo |> deliverOnMainQueue).start(next: { update(.bool($0.accounts.count < 3)) })
+            let disposable = (context.sharedContext.activeAccountsWithInfo |> deliverOnMainQueue).start(next: { update(.bool(canAddAccount(count: $0.accounts.count, premium: $0.accounts.contains { $0.peer.isPremium }))) })
             return { disposable.dispose() }
         }
         libraries.implementAsync("account.logoutWarning") { _, call in
@@ -314,6 +313,7 @@ public enum AppLibrary {
         }
         accountAction("navigate.mediaLimit") { context, args, _ in showPremiumLimit(context: context, type: args.first == "savedGifs" ? .savedGifs : .faveStickers) }
         accountAction("navigate.accountsLimit") { context, args, _ in showPremiumLimit(context: context, type: .accounts(args.first?.asInt ?? normalAccountsLimit)) }
+        accountAction("navigate.plugins") { context, _, _ in TelegramLoomPlugins.openSettings(context) }
         accountAction("navigate.export") { context, _, _ in showFullExportModal(context: context) }
         accountSource("peers.get") { context, args, call, update in
             let ids = (args.first?.asList ?? []).compactMap { $0.asInt.map { PeerId(Int64($0)) } ?? Int64($0.text).map(PeerId.init) }
@@ -372,8 +372,8 @@ public enum AppLibrary {
         libraries.implementAction("app.exportTheme") { args, _ in AppTheme.export(named: args.first?.asString) }
         libraries.implementAction("app.levelHaptic") { _, _ in Platform.current.haptics.perform(.levelChange, performanceTime: .default) }
         libraries.implement("format.currency") { args in
-            guard args.count == 2, let amount = args[0].asInt else { return .null }
-            return .string(formatCurrencyAmount(Int64(amount), currency: args[1].text))
+            guard (2 ... 3).contains(args.count), let amount = args[0].asInt else { return .null }
+            return .string(formatCurrencyAmount(Int64(amount), currency: args[1].text, trimZeros: args.last == .bool(true)))
         }
         accountAction("navigate.savedChat") { context, args, _ in
             guard let threadId = args.first.flatMap({ Int64($0.text) }) else { return }
@@ -623,25 +623,13 @@ public enum AppLibrary {
 
 public enum LoomPeerRecords {
     public static func marks(_ peer: Peer) -> (badge: Value, mark: Value, markWidth: Value, leftMark: Value, trust: Value) {
-        let id = String(peer.id.toInt64())
-        var badge = "", mark = "", width = 16, left = ""
-        if PremiumStatusControl.hasControl(peer, left: false) {
-            if peer.emojiStatus != nil, !peer.isScam, !peer.isFake {
-                mark = "peerStatus:\(id)"
-                width = Int(PremiumStatusControl.controlSize(peer, false, left: false)?.width ?? 16)
-            } else if peer.isVerified {
-                badge = "icon.peerVerified"
-            } else if peer.isScam {
-                badge = "icon.peerScam"
-            } else if peer.isFake {
-                badge = "icon.peerFake"
-            } else if peer.isPremium { badge = "icon.peerPremium" }
-        }
-        if PremiumStatusControl.hasControl(peer, left: true) {
-            left = "peerStatus:\(id):left"
-        }
-        return (.string(badge), .string(mark), .int(width), .string(left), .string(PremiumStatusControl.accessibilityTrustLabel(peer) ?? ""))
+        let id = String(peer.id.toInt64()), emoji = peer.emojiStatus != nil && !peer.isScam && !peer.isFake
+        return (.string(emoji ? "" : PremiumStatusControl.badge(peer)?.icon ?? ""), .string(emoji ? "peerStatus:\(id)" : ""),
+                .int(emoji ? Int(PremiumStatusControl.controlSize(peer, false, left: false)?.width ?? 16) : 16),
+                .string(PremiumStatusControl.hasControl(peer, left: true) ? "peerStatus:\(id):left" : ""),
+                .string(PremiumStatusControl.accessibilityTrustLabel(peer) ?? ""))
     }
+
     public static func avatars(_ call: LoomCall, _ context: any AppAccountContext) -> (any LoomPeerAvatarSource)? {
         if let screen = call.ownerScreen, screen.media == nil { screen.media = context.loomMedia }
         return LoomPeerAvatars.source(call, account: context.account)

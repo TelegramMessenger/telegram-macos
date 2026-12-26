@@ -1,0 +1,27 @@
+test "a size is written with power-of-two units and one decimal for a fraction" {
+    expect(text(0) == "0 B" && text(1) == "1 B" && text(1023) == "1023 B" && text(1024) == "1 KB")
+    expect(text(1280) == "1.2 KB" && text(1536) == "1.5 KB" && text(1792) == "1.8 KB" && text(300000) == "293.0 KB")
+    expect(text(1048576) == "1 MB" && text(1048600) == "1.0 MB" && text(5000000) == "4.8 MB" && text(99999999) == "95.4 MB")
+    expect(text(1099511627776) == "1 TB")
+}
+
+test "a size that rounds to a whole unit is written in the next one" {
+    expect(text(1048524) == "1023.9 KB" && text(1048525) == "1.0 MB" && text(1048575) == "1.0 MB" && text(1073741823) == "1.0 GB")
+}
+
+test "progress keeps its decimal at whole numbers" {
+    expect(precise(999) == "999 B" && precise(1024) == "1.0 KB" && precise(1048576) == "1.0 MB")
+}
+
+test "storage counts in thousands" {
+    expect(decimal(999) == "999 B" && decimal(1000) == "1 KB" && decimal(1536) == "1.5 KB" && decimal(999949) == "999.9 KB")
+    expect(decimal(999950) == "1.0 MB" && decimal(5000000) == "5 MB")
+}
+
+test "a Premium limit is a whole number of thousands" {
+    expect(whole(2097152000) == "2 GB" && whole(4194304000) == "4 GB")
+}
+
+test "a regional size takes the decimal mark of the region" {
+    expect(regional(1610612736) == "1" + substring(formatUnits(15, 1), 1, 2) + "5 GB" && regional(1048576) == "1 MB")
+}

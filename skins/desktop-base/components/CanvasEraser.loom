@@ -1,7 +1,0 @@
-component CanvasEraser(width, height, path = "", stroke = 0, ink = "") {
-    if path == "" {
-        Rect().frame(width: width, height: height).background("#000000").blend("destinationOut")
-    } else {
-        Path(path).contentMode("original").border(ink == "" ? "#000000" : ink, width: stroke).lineCap("round").lineJoin("round").frame(width: width, height: height).blend(ink == "" ? "destinationOut" : "copy")
-    }
-}

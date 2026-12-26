@@ -1,10 +1,19 @@
 extension UInt8 {
     var isMarkdownDigit: Bool { self &- 0x30 < 10 }
-    var isMarkdownLetter: Bool { (self | 0x20) &- 0x61 < 26 }
-    var isMarkdownAlphanumeric: Bool { isMarkdownDigit || isMarkdownLetter }
+    @inline(__always) var isASCIILetter: Bool { (self | 0x20) &- 0x61 < 26 }
+    @inline(__always) var isASCIIAlphanumeric: Bool { isMarkdownDigit || isASCIILetter }
+    @inline(__always) var isHTMLNameByte: Bool { isASCIIAlphanumeric || self == UInt8(ascii: "-") || self == UInt8(ascii: ":") }
+    var asciiHexDigit: UInt8? {
+        switch self {
+        case 0x30 ... 0x39: return self - 0x30
+        case 0x41 ... 0x46: return self - 0x37
+        case 0x61 ... 0x66: return self - 0x57
+        default: return nil
+        }
+    }
     var isMarkdownBlank: Bool { self == 0x20 || self == 0x09 }
     var isMarkdownSpace: Bool { self == 0x20 || self == 0x09 || self == 0x0a || self == 0x0d }
-    var isMarkdownPunctuation: Bool { self > 0x20 && self < 0x7f && !isMarkdownAlphanumeric }
+    var isMarkdownPunctuation: Bool { self > 0x20 && self < 0x7f && !isASCIIAlphanumeric }
 }
 
 extension Unicode.Scalar {
@@ -57,7 +66,7 @@ extension Array where Element == UInt8 {
         guard byte(index) == UInt8(ascii: "&"), let first = byte(index + 1) else { return nil }
         if first != UInt8(ascii: "#") {
             var end = index + 1
-            while end < count, end - index <= DocumentHTMLReference.longestName, self[end].isMarkdownAlphanumeric { end += 1 }
+            while end < count, end - index <= DocumentHTMLReference.longestName, self[end].isASCIIAlphanumeric { end += 1 }
             guard byte(end) == UInt8(ascii: ";") else { return nil }
             return DocumentHTMLReference.scalar(named: self[index + 1 ..< end]).map { ($0, end + 1) }
         }

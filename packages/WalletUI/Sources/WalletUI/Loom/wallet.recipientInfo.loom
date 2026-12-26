@@ -15,6 +15,7 @@ import peers
 import ui
 import "./wallet.address.copy.loom"
 import "./wallet.sheet.loom"
+import people from "telegram:people"
 
 state headerTitle = ""
 state peerId = nil
@@ -45,25 +46,12 @@ on copy() {
 }
 
 func isUser(p) = p.kind == "user" || p.kind == "bot"
-func fullTitle(p) = !isUser(p) ? (p.title != "" ? p.title : " ")
-    : p.deleted ? l10n("Peer.DeletedUser")
-    : p.title != "" ? p.title
-    : p.phone != "" ? p.phone
-    : " "
-func shortTitle(p) = !isUser(p) ? fullTitle(p)
-    : p.firstName != "" ? p.firstName
-    : p.lastName != "" ? p.lastName
-    : p.phone != "" ? p.phone
-    : p.deleted ? l10n("Peer.DeletedUser")
-    : " "
+func fullTitle(p) = people.readyTitle(p)
+func shortTitle(p) = isUser(p) ? people.shortName(p) : fullTitle(p)
 func infoTitle() = peer == nil ? l10n("Wallet.LinkedRecipientRowItem.UnlinkedWallet") : l10n("Wallet.LinkedRecipientRowItem.PeerWallet", shortTitle(peer))
 func linkText() = peer == nil ? nil : peer.username != "" ? "@" + peer.username : fullTitle(peer)
 func plain(text) = ["text": text, "color": "darkGrayText"]
 func optionalPlain(text) = text == "" ? [] : [plain(text)]
-
-component AlertButton(title, color, tint = "") {
-    WalletAlertButton(title: title, color: color, tint: tint, glassAppearance: appearance.dark ? "dark" : "light")
-}
 
 ScrollView {
     VStack(spacing: 0, alignment: .leading) {
@@ -80,7 +68,7 @@ ScrollView {
         CopyWalletAddress(address: address)
         Spacer().frame(height: 20)
         VStack(spacing: 0) {
-            AlertButton(title: l10n("Modal.OK"), color: "accentText", tint: "accent").onTap { emit("primary") }.id("primary")
+            WalletSheetAlertButton(title: l10n("Modal.OK"), color: "accentText", tint: "accent", dark: appearance.dark).onTap { emit("primary") }.id("primary")
         }.padding(leading: 20, trailing: 20, bottom: 20).fillWidth()
     }
 }.fillHeight()

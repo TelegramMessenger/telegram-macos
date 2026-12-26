@@ -1,3 +1,0 @@
-component SkeletonBlock(radius = 5, tone = "standard") {
-    Rect().background(tone == "faint" ? color(light: "#000000", dark: "#ffffff", opacity: 0.06) : (tone == "ink" ? "text@0.06" : (tone == "inkSubtle" ? "text@0.05" : color(light: "black", dark: "white", opacity: 0.07)))).cornerRadius(radius)
-}

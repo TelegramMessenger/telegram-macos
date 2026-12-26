@@ -10,6 +10,7 @@ import InlineStickerLayer
 import TelegramTheme
 import TelegramUtils
 import ChatModeTypes
+import HTMLBubbles
 import InputDataUI
 import TelegramMediaResources
 import LoomCore
@@ -110,7 +111,7 @@ enum ChatListLoomRows {
         case let .aiChat(item, appearMode, hideContent):
             return (chat(item.peer, AIChatListRowItem.previewMessages(item), readState: AIChatListRowItem.readState(item), appearMode: appearMode, hideContent: hideContent), Synthetic(title: item.title, pinned: item.pinned != nil, card: false))
         case let .htmlDemo(_, id):
-            guard let demo = ChatHTMLDemoHooks.shared.chatPreview(id) else { return nil }
+            guard let demo = HTMLDemoCatalog.chat(id) else { return nil }
             return (chat(EnginePeer(demo.peer), HTMLDemoChatListRowItem.previewMessages(demo), readState: nil), Synthetic(title: nil, pinned: false, card: false))
         default:
             return nil
@@ -496,10 +497,10 @@ enum ChatListLoomRows {
     static let previewMediaSize = CGSize(width: 16, height: 16)
     static let previewMediaLimit = 3
 
-    static func previewMediaName(row: String, index: Int, message: Message, media: Media) -> String {
+    static func previewMediaName(row: String, index: Int, message: Message, media: Media, context: any AccountContextProtocol) -> String {
         let id = message.id
         let mediaKey = media.id.map { "\($0.namespace).\($0.id)" } ?? ""
-        let concealment = message.isMediaSpoilered ? "concealed" : "visible"
+        let concealment = context.coversMedia(of: message) ? "concealed" : "visible"
         return "\(mediaPreviewPrefix)\(row)#\(index)#\(id.peerId.toInt64()).\(id.namespace).\(id.id).\(message.stableVersion).\(mediaKey).\(concealment)"
     }
 
@@ -520,13 +521,13 @@ enum ChatListLoomRows {
         let previews = chatListPreviewMedia(rowMessages, context: context, size: previewMediaSize, limit: target.index + 1)
         guard previews.indices.contains(target.index) else { return nil }
         let preview = previews[target.index]
-        guard name == previewMediaName(row: target.row, index: target.index, message: preview.message, media: preview.media) else { return nil }
+        guard name == previewMediaName(row: target.row, index: target.index, message: preview.message, media: preview.media, context: context) else { return nil }
         return (preview.message, preview.media)
     }
 
     static func previewMediaItem(for name: String, context: any AccountContextProtocol, messages: (String) -> [Message]?) -> LoomMediaImages.Item? {
         guard let match = matchingPreviewMedia(for: name, context: context, messages: messages) else { return nil }
-        return chatListMediaPreviewItem(account: context.account, message: match.message, media: match.media)
+        return chatListMediaPreviewItem(context: context, message: match.message, media: match.media)
     }
 
     static func peerKind(_ peer: Peer, topic: Bool, forum: Bool) -> String {
@@ -780,11 +781,11 @@ enum ChatListLoomRows {
             mediaPreviews = chatListPreviewMedia(messages, context: context, size: previewMediaSize, limit: previewMediaLimit).enumerated().map { index, preview in
                 let video = preview.media as? TelegramMediaFile
                 return .record([
-                    "image": .string(previewMediaName(row: key, index: index, message: preview.message, media: preview.media)),
+                    "image": .string(previewMediaName(row: key, index: index, message: preview.message, media: preview.media, context: context)),
                     "videoLayout": video?.videoMessageLayout.map { .list([.int(Int($0.shape.rawValue)), .double(Double($0.aspect))]) } ?? .null,
                     "play": .bool(video.map { !$0.isAnimated && !$0.isInstantVideo } ?? false),
                     "protected": .bool(preview.message.containsSecretMedia || preview.message.isCopyProtected() || preview.message.paidContent != nil),
-                    "spoiler": .bool(preview.message.isMediaSpoilered),
+                    "spoiler": .bool(context.coversMedia(of: preview.message)),
                 ])
             }
         } else { mediaPreviews = [] }
@@ -975,6 +976,7 @@ enum ChatListLoomRows {
         if let active = withoutServiceInk(preview) {
             fields["textActive"] = active
         }
+        fields["spoken"] = .string(LoomSpans.plainText(preview).trimmingCharacters(in: .whitespacesAndNewlines))
         if draft != nil, !ignoresDraft,
            let plain = record(entry, key: key, groupId: groupId, savedMessages: savedMessages, context: context, width: width, dates: dates,
                               topicsOverride: topicsOverride, previousFolderTagTopicWidth: previousFolderTagTopicWidth, topicCache: topicCache(), activityCache: activityCache(), ignoresDraft: true) {
@@ -1002,6 +1004,7 @@ enum ChatListLoomRows {
             "dateContext": item.draft == nil ? .null : .record(["hasDraft": .bool(true)]), "failed": .bool(item.hasFailed && message != nil),
             "sending": .bool(message?.flags.contains(.Unsent) == true), "outgoingRead": outgoingRead(message, readState: item.readCounters, context: context),
             "senderName": .string(""), "text": preview, "typing": .string(""), "badge": .string(badge),
+            "spoken": .string(LoomSpans.plainText(preview).trimmingCharacters(in: .whitespacesAndNewlines)),
             "badgeMuted": .bool(item.isMuted || (item.readCounters?.isMuted ?? false)), "mention": .bool(item.hasUnseenMentions), "gram": .bool(false),
             "reaction": .bool(item.hasUnseenReactions), "poll": .bool(false), "assistant": .bool(false), "archived": .bool(groupId != .root), "call": .bool(false),
             "live": .bool(false), "monoforum": .null, "liveTop": .double(0), "star": .bool(false), "community": .bool(false), "timer": .string(""),

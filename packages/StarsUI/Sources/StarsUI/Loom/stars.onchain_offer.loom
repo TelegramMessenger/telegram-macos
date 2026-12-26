@@ -36,7 +36,7 @@ func offerMinimum() {
     return minimum >= offerMaximum || remainder == 0 ? minimum : minimum + (minimumStep - remainder)
 }
 
-func filterAmountInput(text) = join(regexFindAll(text, "[0-9.,]+", 17), "")
+func filterAmountInput(text) = join(regexFindAll(amounts.latinDigits(text), "[0-9.,]+", 17), "")
 
 func offerAmount(text) {
     let amount = amounts.typedNanotons(text)

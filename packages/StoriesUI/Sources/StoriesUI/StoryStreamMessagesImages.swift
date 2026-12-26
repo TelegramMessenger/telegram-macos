@@ -4,7 +4,6 @@ import Postbox
 import TelegramContext
 import InlineStickerLayer
 import TelegramTheme
-import TelegramUtils
 import Strings
 import InputDataUI
 import LoomCore

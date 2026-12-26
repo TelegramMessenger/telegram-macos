@@ -35,7 +35,6 @@ public struct ChatServiceContent {
     public internal(set) var walletTransferData: ChatServicePayloads.WalletTransferData?
     public internal(set) var suggestPhotoData: ChatServicePayloads.SuggestPhotoData?
     public internal(set) var wallpaperData: ChatServicePayloads.WallpaperData?
-    public internal(set) var suggestChannelsData: RecommendedChannels?
     public internal(set) var suggestPostHeader: ChatServicePayloads.SuggestpostHeader?
     public internal(set) var setThemeData: ChatServicePayloads.SetThemeData?
     public internal(set) var communityChangedData: ChatServicePayloads.CommunityChangedData?
@@ -77,7 +76,7 @@ public struct ChatServiceContent {
             chatText(action)
         case .botDomainAccessGranted, .botAppAccessGranted, .botSentSecureValues, .attachMenuBotAllowed, .requestedPeer, .webViewData, .gameScore, .botInvite, .managedBotCreated:
             botText(action)
-        case .phoneCall, .groupPhoneCall, .inviteToGroupPhoneCall:
+        case .groupPhoneCall, .inviteToGroupPhoneCall:
             callText(action)
         case .topicCreated, .topicEdited, .todoCompletions, .todoAppendTasks, .pollOptionAppended, .pollOptionDeleted:
             topicText(action)
@@ -87,7 +86,7 @@ public struct ChatServiceContent {
             giftText(action)
         case .walletTonConnectRequest, .gramTransfer:
             walletText(action)
-        default:
+        case .unknown, .historyCleared, .phoneNumberRequest, .phoneCall, .conferenceCall, .giftCode, .prizeStars, .suggestedPostApprovalStatus, .suggestedBirthday, .starGiftPurchaseOffer:
             break
         }
     }

@@ -1,3 +1,0 @@
-component AccentPickerSheet() {
-    VStack(spacing: 0) { content }.background(.card).cornerRadius(topLeading: 20, topTrailing: 20).clip()
-}

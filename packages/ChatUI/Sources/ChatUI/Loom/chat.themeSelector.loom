@@ -3,6 +3,7 @@ import peers
 import themes
 import app
 import navigate
+import people from "telegram:people"
 
 title "Telegram.ChatThemeSelectorController"
 meta assistantTitle = "ChatTheme.Theme"
@@ -78,7 +79,7 @@ on askTransfer() {
     if !saving && lookup != "" && lookup == ownerId() && owner.id == lookup {
         lookup = ""
         pending = selection
-        let title = owner.deleted ? l10n("Peer.DeletedUser") : (owner.title != "" ? owner.title : (owner.phone != "" ? owner.phone : " "))
+        let title = people.readyTitle(owner)
         ui.confirm("transferConfirmed", l10n("ChatTheme.UniqueGift.Replace.Title"), l10n("ChatTheme.UniqueGift.Replace.Confirm", title), l10n("Modal.Yes"))
     }
 }

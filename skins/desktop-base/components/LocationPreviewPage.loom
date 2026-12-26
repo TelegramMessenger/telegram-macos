@@ -1,3 +1,0 @@
-component LocationPreviewPage() {
-    FillScreen(bottom: 0, surface: "card") { content }
-}

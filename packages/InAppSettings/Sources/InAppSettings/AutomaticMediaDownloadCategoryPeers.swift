@@ -151,17 +151,7 @@ public struct AutomaticMediaDownloadSettings: Codable, Equatable {
 }
 
 public func updateMediaDownloadSettingsInteractively(postbox: Postbox, _ f: @escaping (AutomaticMediaDownloadSettings) -> AutomaticMediaDownloadSettings) -> Signal<Void, NoError> {
-    return postbox.transaction { transaction -> Void in
-        transaction.updatePreferencesEntry(key: ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings, { entry in
-            let currentSettings: AutomaticMediaDownloadSettings
-            if let entry = entry?.get(AutomaticMediaDownloadSettings.self) {
-                currentSettings = entry
-            } else {
-                currentSettings = AutomaticMediaDownloadSettings.defaultSettings
-            }
-            return PreferencesEntry(f(currentSettings))
-        })
-    }
+    return postbox.updateSetting(ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings, default: .defaultSettings, f)
 }
 
 public func automaticDownloadSettings(postbox: Postbox) -> Signal<AutomaticMediaDownloadSettings, NoError> {

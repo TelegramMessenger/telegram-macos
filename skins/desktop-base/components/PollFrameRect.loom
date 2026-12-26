@@ -1,9 +1,0 @@
-component PollFrameRect(e) {
-    if e.cv {
-        Rect().background(e.c).frame(width: e.w, height: e.h).cornerRadius(e.r, curve: "continuous").opacity(e.a)
-            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: e.v).offset(x: e.x, y: e.y).id(e.i)
-    } else {
-        Rect().background(e.c).frame(width: e.w, height: e.h).cornerRadius(e.r).opacity(e.a)
-            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: e.v).offset(x: e.x, y: e.y).id(e.i)
-    }
-}

@@ -1,3 +1,0 @@
-component NewsReadingHighlight() {
-    Rect().fill("accent@0.07").cornerRadius(10, curve: "continuous")
-}

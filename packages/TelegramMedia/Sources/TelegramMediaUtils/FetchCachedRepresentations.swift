@@ -163,7 +163,7 @@ public func fetchCachedResourceRepresentation(account: Account, resource: MediaR
                 return fetchCachedPatternWallpaperMaskRepresentation(resourceData: data, representation: representation, patternData: patternData)
         }
     } else if let resource = resource as? MapSnapshotMediaResource, let _ = representation as? MapSnapshotMediaResourceRepresentation {
-        return fetchMapSnapshotResource(resource: resource)
+        return fetchMapSnapshotResource(account: account, resource: resource)
     }
 
     return .never()

@@ -27,7 +27,7 @@ func phoneCall(account: Account, sharedContext: any SharedAccountContextProtocol
             return .complete()
         }
         guard permissions.0 else {
-            if let alertWindow { CallNotices.show("microphoneDenied", for: alertWindow, onResult: { if $0 == .string("settings") { openSystemSettings(.microphone) } }) }
+            if let alertWindow { CallNotices.show("microphoneDenied", for: alertWindow, onResult: { if $0 == .string("settings") { Platform.current.workspace.openSettings(.microphone) } }) }
             return .complete()
         }
         return getPrivateCallSessionData(account, sharedContext: sharedContext, peerId: peerId)

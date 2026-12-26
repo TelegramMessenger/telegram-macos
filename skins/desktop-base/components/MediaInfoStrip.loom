@@ -1,4 +1,0 @@
-component MediaInfoStrip() {
-    HStack(spacing: 5) { content }.justify(.start).padding(leading: 10).frame(height: 20).fillWidth().pixelCenter("round")
-        .gradient(colors: [color("black@0.25", opacity: 0), "black@0.25", "black@0.25"], angle: 90, stops: [0, 0.7, 1])
-}

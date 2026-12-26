@@ -1,3 +1,0 @@
-component SurfaceBand(height = 20) {
-    HStack(spacing: 0) { content }.padding(h: 10).frame(height: height).fillWidth().background(.surface)
-}

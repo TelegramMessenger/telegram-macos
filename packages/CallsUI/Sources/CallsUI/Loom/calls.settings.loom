@@ -50,7 +50,7 @@ component DeviceCard(kind, value, active, activeTitle) {
             SelectorRow(title: l10n("CallSettings.Input.Text"), value: value, id: kind)
             if active != "" {
                 RowSeparator()
-                if kind == "camera" { CameraPreview(id: active, title: activeTitle) } else { InputLevel() }
+                if kind == "camera" { CameraPreview(id: active, title: activeTitle) } else { InputLevel(value: inputLevel, kind: "progress") }
             }
         }
     }.fillWidth()
@@ -61,20 +61,6 @@ component CameraPreview(id, title) {
         BusyIndicator(variant: .standard, tone: "primary").frame(width: 40, height: 40).id("cameraLoading").accessibility(role: "none")
         Media("camera:\(id)").fillWidth().fillHeight().accessibility(role: "none")
     }.frame(height: 220).fillWidth() }.fillWidth().id("cameraPreview").accessibility(title, role: "image")
-}
-
-component InputLevel() {
-    let level = floor(min(1, max(0, inputLevel)) * 36)
-    let active = floor(level * 20 / 36)
-    HStack(spacing: 0) {
-        Label(text: l10n("CallSettings.InputLevel"), role: .row).padding(top: 1); Spacer()
-        HStack(spacing: 4) {
-            for i in range(20) key i {
-                MeterSegment(on: i < active, kind: "progress")
-                    .frame(width: 4, height: 12).id("input-level-\(i)")
-            }
-        }.padding(v: 4, trailing: 4).accessibility(role: "none")
-    }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().accessibility(l10n("CallSettings.InputLevel"), role: "staticText", value: "\(round(level * 100 / 36))%")
 }
 
 on appear() { calls.requestAccess() }
