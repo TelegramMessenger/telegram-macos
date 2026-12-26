@@ -267,17 +267,7 @@ public class ChatListRowItem: ChatListRow {
     public let filter: ChatListFilter
     public let splitState: SplitViewState
     
-    public var isCollapsed: Bool {
-        if let hideStatus = hideStatus {
-            switch hideStatus {
-            case .collapsed:
-                return context.layout != .minimisize
-            default:
-                return false
-            }
-        }
-        return false
-    }
+    public var isCollapsed: Bool { hideStatus == .collapsed && !usesCompactLayout }
     
     
     var usesCompactLayout: Bool { context.layout == .minimisize }
@@ -1200,13 +1190,8 @@ public class ChatListRowItem: ChatListRow {
     public private(set) var isAutohidden: Bool = false
 
     public override var height: CGFloat {
-        if let hideStatus = hideStatus {
-            switch hideStatus {
-            case .collapsed:
-                return width == 82 ? 70 : 35
-            default:
-                break
-            }
+        if isCollapsed {
+            return 35
         }
         if shouldHideContent {
             return 70
