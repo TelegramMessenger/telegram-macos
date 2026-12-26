@@ -450,7 +450,7 @@ class ProgramLookupTests(unittest.TestCase):
             requests = [json.loads(line) for line in Path(command[command.index("--pages") + 1]).read_text(encoding="utf-8").splitlines()]
             self.assertEqual([page["id"] for page in requests], ["test.page"])
             return SimpleNamespace(stderr=iter(("page-opens test.page\n", "page-press\n", 'page-shown {"answer":"nothing"}\n', "page-closed test.page\n", "page-end\n")),
-                                   kill=lambda: None, wait=lambda: 0)
+                                   kill=lambda: None, poll=lambda: 0, wait=lambda timeout=None: 0)
 
         with patch.object(sys, "argv", arguments), patch.object(pages.platform, "system", return_value=system), \
                 patch.object(pages.platform, "machine", return_value=machine), patch.object(pages.subprocess, "Popen", launch):
