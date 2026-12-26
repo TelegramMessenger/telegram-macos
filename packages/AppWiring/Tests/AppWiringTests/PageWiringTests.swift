@@ -4,6 +4,7 @@ import ChatCore
 import ChatModeTypes
 import ColorPalette
 import Colors
+import EntertainmentUI
 import FeatureNavigation
 @testable import FeatureScreensUI
 import Foundation
@@ -61,6 +62,31 @@ final class PageWiringTests: WiringTestCase {
         let invoice = TelegramMediaInvoice(title: "Shoes", description: "", photo: nil, receiptMessageId: nil, currency: "USD", totalAmount: 1, startParam: "", extendedMedia: nil, subscriptionPeriod: nil, flags: [], version: 0)
         let receipt = try XCTUnwrap(LoomScreens.modal("payments.receipt", context: context, native: ["peerId": context.peerId, "invoice": invoice]))
         XCTAssertEqual(receipt.screen.slotValue("invoiceTitle"), "Shoes")
+    }
+
+    func testASavedGifCanBeSentAfterItsPanelWasClosedForLong() throws {
+        let context = try account(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
+        let picker = StickersPanelChat(), interactions = EntertainmentInteractions(.gifs, peerId: context.peerId)
+        let gif = TelegramMediaFile(fileId: MediaId(namespace: 1, id: 7), partialReference: nil, resource: LocalFileMediaResource(fileId: 7), previewRepresentations: [], videoThumbnails: [],
+                                    immediateThumbnailData: nil, mimeType: "video/mp4", size: 1, attributes: [.Animated], alternativeRepresentations: [])
+        let saved = OrderedItemListEntry(id: RecentMediaItemId(gif.fileId).rawValue, contents: try XCTUnwrap(CodableEntry(RecentMediaItem(gif))))
+        var sent: [MediaId] = []
+        interactions.sendGIF = { file, _, _ in sent.append(file.fileId) }
+        picker.update(interactions: interactions, chatInteraction: chat)
+        AppData.install(libraries, backend: AppData.backend { nil })
+        let page = try XCTUnwrap(LoomScreens.controller("entertainment.gifs", context: context, native: ["chat": picker, "releaseDelay": 0.01]) as? LoomScreenController)
+        page.libraries = page.libraries.map(libraries.merged) ?? libraries
+        page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 350, height: 350))
+        waitUntil("Trending GIFs are shown as long as none is saved") { page.slotValue("tab") == "trending" }
+        _ = context.account.postbox.transaction { $0.replaceOrderedItemListItems(collectionId: Namespaces.OrderedItemList.CloudRecentGifs, items: [saved]) }.start()
+        for count in 1 ... 2 {
+            page.handle("willAppear")
+            waitUntil("The saved GIF is shown") { ![Value.null, ["items": []]].contains(page.slotValue("saved") ?? .null) }
+            page.handle("send", ["1_7", false, false])
+            XCTAssertEqual(sent, Array(repeating: gif.fileId, count: count))
+            page.handle("willDisappear")
+            waitUntil("The page lets its GIFs go") { page.slotValue("live") == false }
+        }
     }
 
     func testTheTextsOfTheEngineFollowTheLanguageOfTheApp() {
