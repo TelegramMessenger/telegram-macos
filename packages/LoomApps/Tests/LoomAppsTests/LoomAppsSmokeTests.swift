@@ -92,9 +92,10 @@ final class LoomAppsSmokeTests: XCTestCase {
     }
 
     private func makeManager(_ recorder: Recorder, consent: Bool = true, engine: TelegramMockEngine? = nil,
+                             readBackend: TelegramReadBackend? = nil,
                              confirmer: TelegramMockConfirmer? = nil, helper: URL? = nil) -> LoomAppsManager {
         let backend = TelegramReadMockBackend(mode: .populated)
-        let hooks = LoomAppsHooks(readBackend: { engine ?? backend }, writeBackend: { engine },
+        let hooks = LoomAppsHooks(readBackend: { readBackend ?? engine ?? backend }, writeBackend: { engine },
                                   confirmer: { _ in confirmer }, isPeerVisible: { _ in true },
                                   openChat: { peer, _ in
                                       recorder.opened.append(peer)
@@ -524,6 +525,28 @@ final class LoomAppsSmokeTests: XCTestCase {
         XCTAssertEqual(session.phase, .ended(Self.killed))
         let again = try start(manager, "snoop")
         XCTAssertNotEqual(again.processIdentifier, pid)
+        manager.stopAll()
+        XCTAssertTrue(waitFor(10) { manager.running.isEmpty })
+    }
+
+    func testCompletingReadCancelsBackendSubscription() throws {
+        final class OneShotBackend: TelegramReadBackend {
+            var cancelled = 0
+            func start(_ source: TelegramReadSource, arguments: TelegramReadArguments, emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
+                emit(.record(["unreadChats": .int(1), "unreadMessages": .int(3), "mutedUnreadChats": .int(0), "archivedUnreadChats": .int(0)]))
+                complete()
+                return { self.cancelled += 1 }
+            }
+        }
+        let backend = OneShotBackend(), manager = makeManager(Recorder(), readBackend: backend)
+        try manager.store.save(LoomAppManifest(id: "oneshot", title: "One Shot", permissions: ["chats.read"]), source: """
+        import telegram
+        state summary = nil from telegram.chats.unreadSummary()
+        Text(summary == nil ? "none" : str(summary.unreadMessages)).id("count")
+        """)
+        let session = try start(manager, "oneshot")
+        XCTAssertTrue(waitFor(20) { backend.cancelled == 1 && elements(probe(session)).contains { $0.id == "count" && $0.text == "3" } })
+        XCTAssertEqual(probe(session)["subscriptions"], .int(0))
         manager.stopAll()
         XCTAssertTrue(waitFor(10) { manager.running.isEmpty })
     }

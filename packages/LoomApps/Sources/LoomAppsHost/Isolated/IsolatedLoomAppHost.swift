@@ -24,47 +24,35 @@ final class WindowlessLoomAppHostSurface: LoomAppHostSurface {
     }
 }
 
-#if os(Linux)
-private extension LoomAppHost {
-    static func prepare() {
+public extension LoomAppHost {
+    static func main() {
+        #if os(Linux)
         _ = LoomPluginLibraries.declarations()
         _ = LoomPluginLibraries.plugin
         _ = TelegramReadLibrary.declaration
         _ = TimeZone.current
-    }
-}
-#endif
-
-public extension LoomAppHost {
-    static func main() {
-        #if os(Linux)
-        prepare()
         #endif
-        let entered = IsolatedProgram.enter()
-        #if os(Windows)
-        let showsWindow = entered?.showsWindow == true
-        #else
-        let showsWindow = false
-        #endif
-        guard let input = entered?.input, let output = entered?.output,
-              let channel = LoomAppChannel(duplicatingRead: input, write: output, label: "loomapps.host") else { exit(70) }
+        guard let entered = IsolatedProgram.enter(),
+              let channel = LoomAppChannel(duplicatingRead: entered.input, write: entered.output, label: "loomapps.host") else { exit(70) }
         Platform.install(Platform.headless())
-        guard showsWindow else {
-            let host = LoomAppHost(channel: channel, headless: true, surface: WindowlessLoomAppHostSurface())
-            host.didFinishLaunching()
-            withExtendedLifetime(host) {
-                while true { RunLoop.main.run(mode: .default, before: .distantFuture) }
+        let (headless, surface, run): (Bool, LoomAppHostSurface, () -> Void) = {
+            #if os(Windows)
+            if entered.showsWindow {
+                #if LOOM_APP_WINDOW
+                let window = WindowsLoomAppWindow()
+                channel.onDelivery = WindowsLoomAppWindow.wake
+                return (false, window, window.run)
+                #else
+                IsolatedProgram.exit(69)
+                #endif
             }
-            return
-        }
-        #if LOOM_APP_WINDOW
-        let window = WindowsLoomAppWindow()
-        channel.onDelivery = WindowsLoomAppWindow.wake
-        let host = LoomAppHost(channel: channel, headless: false, surface: window)
+            #endif
+            return (true, WindowlessLoomAppHostSurface(), {
+                while true { _ = RunLoop.main.run(mode: .default, before: .distantFuture) }
+            })
+        }()
+        let host = LoomAppHost(channel: channel, headless: headless, surface: surface)
         host.didFinishLaunching()
-        withExtendedLifetime(host) { window.run() }
-        #else
-        IsolatedProgram.exit(69)
-        #endif
+        withExtendedLifetime(host) { run() }
     }
 }
