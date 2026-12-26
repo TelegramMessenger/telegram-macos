@@ -1,23 +1,15 @@
 use std::cell::Cell;
 use telegram_pdf::{
     budget::{Budget, MOST_HELD, PAGE_WORK},
-    jbig2::{self, Fax},
+    jbig2,
 };
-
-struct NoFax;
-
-impl Fax for NoFax {
-    fn compared(&mut self, _: &[u8], _: usize, _: usize, _: &mut Budget<'_>) -> Option<(Vec<u8>, usize)> {
-        None
-    }
-}
 
 fn bytes(hex: &str) -> Vec<u8> {
     (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("hex fixture")).collect()
 }
 
 fn scan(data: &[u8], shared: &[u8], width: usize, height: usize) -> Option<Vec<u8>> {
-    jbig2::decode(data, shared, width, height, &mut Budget::new(PAGE_WORK, &|| false), &mut NoFax)
+    jbig2::decode(data, shared, width, height, &mut Budget::new(PAGE_WORK, &|| false))
 }
 
 #[test]
@@ -66,9 +58,9 @@ fn broken_region_after_ink_preserves_the_cropped_page_and_its_padding() {
 fn bitmaps_charge_the_full_unpacked_size_and_release_it() {
     let mut budget = Budget::new(PAGE_WORK, &|| false);
     let hold = budget.hold(MOST_HELD - (8 * 8 + 127)).expect("reserve");
-    assert!(jbig2::decode(&[], &[], 8, 8, &mut budget, &mut NoFax).is_none());
+    assert!(jbig2::decode(&[], &[], 8, 8, &mut budget).is_none());
     drop(hold);
-    assert!(jbig2::decode(&[], &[], 8, 8, &mut budget, &mut NoFax).is_some());
+    assert!(jbig2::decode(&[], &[], 8, 8, &mut budget).is_some());
     assert!(budget.hold(MOST_HELD).is_some());
     assert_eq!(budget.data(), MOST_HELD - 8);
     for (w, h) in [(65537, 1), (1, 65537), (65536, 2049), (usize::MAX, 2), (1, usize::MAX)] {
@@ -86,34 +78,25 @@ fn work_exhaustion_and_cancelled_page_replacements_fail_cleanly() {
         polls.get() == 3
     };
     let mut budget = Budget::new(PAGE_WORK, &cancelled);
-    assert!(jbig2::decode(&data, &[], 64, 64, &mut budget, &mut NoFax).is_none());
+    assert!(jbig2::decode(&data, &[], 64, 64, &mut budget).is_none());
     assert!(budget.stopped());
     assert_eq!(polls.get(), 3);
     assert!(budget.hold(MOST_HELD).is_some());
     let mut small = Budget::new(208, &|| false);
-    assert!(jbig2::decode(&[], &[], 8, 8, &mut small, &mut NoFax).is_none());
+    assert!(jbig2::decode(&[], &[], 8, 8, &mut small).is_none());
     assert_eq!(small.left(), 0);
     assert!(!small.stopped());
 }
 
 #[test]
-fn fax_requires_a_valid_consumed_length() {
-    struct Rows(usize);
-    impl Fax for Rows {
-        fn compared(
-            &mut self,
-            input: &[u8],
-            width: usize,
-            height: usize,
-            budget: &mut Budget<'_>,
-        ) -> Option<(Vec<u8>, usize)> {
-            assert_eq!((input, width, height), (&[7, 8][..], 9, 2));
-            assert!(budget.spend(width));
-            Some((vec![0x81, 0xff, 0x7e, 0x7f], self.0))
-        }
-    }
-    let raw = segment(1, 38, &bytes("0000000900000002000000000000000000010708"));
-    let read = |used| jbig2::decode(&raw, &[], 9, 2, &mut Budget::new(PAGE_WORK, &|| false), &mut Rows(used));
-    assert_eq!(read(2), Some(bytes("7e7f81ff")));
-    assert_eq!(read(3), None);
+fn a_fax_region_draws_its_rows_and_stops_at_its_end() {
+    let region = |data: &[u8]| {
+        let mut body = bytes("0000001000000004000000000000000000");
+        body.push(1);
+        body.extend(data);
+        segment(1, 38, &body)
+    };
+    let rows = bytes("ff00ff00ff00ff00");
+    assert_eq!(scan(&region(&bytes("26a2ffe0020020")), &[], 16, 4), Some(rows.iter().map(|byte| !byte).collect()));
+    assert_eq!(scan(&region(&[]), &[], 16, 4), Some(vec![255; 8]));
 }

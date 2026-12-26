@@ -32,9 +32,8 @@ def cases():
             continue
         streams = rb"\d+ 0 obj\n(<<[^\n]*/Subtype/Image[^\n]+>>)\nstream\n(.*?)\nendstream"
         for header, data in re.findall(streams, pdf, re.S):
-            fax = b"\xff\0" * 4 if b"/CCITTFaxDecode" in header else b""
             for step in (1, 2, 3):
-                yield case(2 if b"/ImageMask" in header else 1, header, data, fax, step, step)
+                yield case(2 if b"/ImageMask" in header else 1, header, data, x=step, y=step)
     for width, height in ((1, 1), (5, 7), (16, 16), (33, 2)):
         for bits in (1, 2, 4, 8, 16):
             for space, components in ((b"/G", 1), (b"/RGB", 3), (b"/CMYK", 4), (b"[/Indexed/RGB 1<ff00000000ff>]", 1)):
@@ -63,7 +62,7 @@ def cases():
                 yield case(0, b"<<" + params + b">>", zlib.compress(raw, 0), raw)
     for early in (0, 1):
         data = b"\x80\x10\x48\x50\x10"
-        yield case(0, b"<</Filter/LZWDecode/DecodeParms<</EarlyChange %d>>>>" % early, data, b"AB")
+        yield case(0, b"<</Filter/LZWDecode/DecodeParms<</EarlyChange %d>>>>" % early, data)
     for size in (0, 1, 2, 3, 5, 16, 65, 129):
         raw = rng.randbytes(size)
         for name, encoded in ((b"AHx", raw.hex().encode() + b">"), (b"A85", base64.a85encode(raw) + b"~>"),

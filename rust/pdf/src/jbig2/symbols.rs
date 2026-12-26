@@ -1,5 +1,5 @@
 use super::bitmap::Template;
-use super::{Bitmap, Coder, Contexts, Decoder, Fax, Input, Invalid, Rc, Result, Segment, Size, Table, check, spend};
+use super::{Bitmap, Coder, Contexts, Decoder, Input, Invalid, Rc, Result, Segment, Size, Table, check, spend};
 
 #[derive(Clone, Copy)]
 enum Field {
@@ -73,9 +73,9 @@ impl<'a, 'b> Source<'a, 'b> {
         }
     }
 
-    fn refine_symbol<F: Fax>(
+    fn refine_symbol(
         &mut self,
-        decoder: &mut Decoder<'_, '_, F>,
+        decoder: &mut Decoder<'_, '_>,
         contexts: &mut Contexts,
         size: Size,
         old: &Bitmap,
@@ -139,7 +139,7 @@ fn text_codes(input: &mut Input<'_>, count: usize) -> Result<Table> {
     Ok(Table::new(&lines))
 }
 
-impl<F: Fax> Decoder<'_, '_, F> {
+impl Decoder<'_, '_> {
     fn previous(&mut self, others: &[&Segment]) -> Result<Vec<Rc<Bitmap>>> {
         let lists = others.iter().filter_map(|segment| match segment {
             Segment::Symbols { images, .. } => Some(images.as_slice()),

@@ -1,4 +1,5 @@
 use crate::{Bytes, Dict, File, Object, Stream, budget::Budget, hex};
+use telegram_picture_compression::{Codes, LzwReader};
 
 pub const LARGEST: usize = 256 << 20;
 const MOST_FILTERS: usize = 8;
@@ -21,15 +22,6 @@ pub struct Decoded<'a> {
     pub image: Option<Image<'a>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FaxRows {
-    pub columns: usize,
-    pub rows: usize,
-    pub scheme: i64,
-    pub aligned: bool,
-    pub skip_end: bool,
-}
-
 pub trait Unpack {
     fn unpack(
         &self,
@@ -39,10 +31,6 @@ pub trait Unpack {
         limit: usize,
         budget: &mut Budget<'_>,
     ) -> Option<Vec<u8>>;
-
-    fn fax(&self, _input: &[u8], _spec: FaxRows, _budget: &mut Budget<'_>) -> Option<(Vec<u8>, usize)> {
-        None
-    }
 }
 
 impl Unpack for () {
@@ -80,22 +68,17 @@ impl<'a> File<'a> {
             let name = filter.name()?;
             let limit = LARGEST.min(self.budget.data());
             bytes = match name {
-                "FlateDecode" | "Fl" | "LZWDecode" | "LZW" => {
-                    let mut settings = settings;
-                    if matches!(name, "LZWDecode" | "LZW")
-                        && let Some(value @ Object::Reference(_)) = settings.get("EarlyChange")
-                    {
-                        let resolved = self.resolve(Some(value));
-                        if let Some((_, entry)) =
-                            std::rc::Rc::make_mut(&mut settings.0).iter_mut().find(|(key, _)| &**key == b"EarlyChange")
-                        {
-                            *entry = resolved;
-                        }
-                    }
+                "FlateDecode" | "Fl" => {
                     let data = self.unpacker.unpack(name, &bytes, &settings, limit, &mut self.budget)?;
                     if data.len() > limit {
                         return None;
                     }
+                    Bytes::owned(predict(data, &settings, self, limit)?)
+                }
+                "LZWDecode" | "LZW" => {
+                    let is_late = self.integer(settings.get("EarlyChange")) == Some(0);
+                    let codes = if is_late { Codes::Late } else { Codes::Early };
+                    let data = LzwReader::new(&bytes, codes, || !self.budget.spend(1 << 16)).read_all(limit);
                     Bytes::owned(predict(data, &settings, self, limit)?)
                 }
                 "ASCII85Decode" | "A85" => Bytes::owned(ascii85(&bytes, limit)?),
@@ -165,9 +148,6 @@ fn ascii85(bytes: &[u8], limit: usize) -> Option<Vec<u8>> {
                 }
             }
             _ => {}
-        }
-        if output.len() > limit {
-            return None;
         }
     }
     if count > 1 {

@@ -1,7 +1,7 @@
 use telegram_pdf::{
     Bytes, Dict, File, Lexer, Object, Unpack,
     budget::{Budget, MOST_HELD, PAGE_WORK},
-    filters::{FaxRows, ImageKind, LARGEST},
+    filters::{ImageKind, LARGEST},
     picture::Plate,
 };
 
@@ -10,24 +10,9 @@ const DOCUMENT: &[u8] = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>\n2 0 obj 0";
 struct Expanded;
 
 impl Unpack for Expanded {
-    fn unpack(
-        &self,
-        name: &str,
-        input: &[u8],
-        options: &Dict<'_>,
-        limit: usize,
-        _: &mut Budget<'_>,
-    ) -> Option<Vec<u8>> {
-        assert!(limit <= LARGEST);
-        if name == "LZW" {
-            assert_eq!(options.get("EarlyChange").and_then(Object::integer), Some(0));
-        }
+    fn unpack(&self, name: &str, input: &[u8], _: &Dict<'_>, limit: usize, _: &mut Budget<'_>) -> Option<Vec<u8>> {
+        assert!(limit <= LARGEST && matches!(name, "Fl" | "FlateDecode"));
         Some(input.to_vec())
-    }
-
-    fn fax(&self, data: &[u8], spec: FaxRows, _: &mut Budget<'_>) -> Option<(Vec<u8>, usize)> {
-        assert_eq!(spec, FaxRows { columns: 8, rows: 2, scheme: -1, aligned: true, skip_end: false });
-        Some((data.to_vec(), data.len()))
     }
 }
 
@@ -69,9 +54,13 @@ fn predictor_rows_and_expansion_limits() {
     let png = dict(b"<</F/Fl/DP<</Predictor 15/Columns 3>>>>");
     let data = Bytes::new(&[1, 2, 3, 4, 2, 1, 2, 3, 4, 5]);
     assert_eq!(&*file.decode(data, &png).unwrap().bytes, &[2, 5, 9, 3, 7, 12, 8, 0, 0]);
-    let tiff = dict(b"<</F/LZW/DP<</Predictor 2/EarlyChange 2 0 R/BitsPerComponent 16/Columns 2>>>>");
+    let tiff = dict(b"<</F/Fl/DP<</Predictor 2/BitsPerComponent 16/Columns 2>>>>");
     let data = Bytes::new(&[255, 255, 0, 2, 11]);
     assert_eq!(&*file.decode(data, &tiff).unwrap().bytes, &[255, 255, 0, 1, 11]);
+    for early in [b"<</F/LZW>>".as_slice(), b"<</F/LZW/DP<</EarlyChange 0>>>>"] {
+        let data = Bytes::new(&[0x80, 0x10, 0x48, 0x50, 0x10]);
+        assert_eq!(&*file.decode(data, &dict(early)).unwrap().bytes, b"AB");
+    }
     let wide = dict(b"<</F/Fl/DP<</Predictor 12/Columns 16777216/Colors 32/BitsPerComponent 16>>>>");
     assert!(file.decode(Bytes::new(&[0]), &wide).is_none());
     file.budget = Budget::new(PAGE_WORK, &|| false);
@@ -105,7 +94,7 @@ fn downsampling_averages_covered_pixels_and_preserves_transparency() {
 fn fax_padding_stencils_and_mask_inversion() {
     let mut file = reader();
     let header = b"<</W 1/H 2/CS/G/F/CCF/DP<</Columns 8/K -1/EncodedByteAlign true>>>>";
-    let scan = plate(&mut file, header, &[128]).unwrap();
+    let scan = plate(&mut file, header, &[0x26, 0xaa]).unwrap();
     assert_eq!(scan.width(), 1);
     let mut mask = scan.veil(1, 1, &mut file.budget).unwrap();
     assert_eq!(mask.values(), [0., 1.]);
@@ -114,7 +103,7 @@ fn fax_padding_stencils_and_mask_inversion() {
     let stencil = plate(&mut file, b"<</W 1/H 2/IM true>>", &[0]).unwrap();
     let out = stencil.picture(1, 1, Some(&mask), None, false, &mut file.budget).unwrap();
     assert_eq!(out.pixels(), [0, 0, 0, 255, 255, 255, 255, 0]);
-    assert!(plate(&mut file, header, &[1, 2, 3]).is_none());
+    assert!(plate(&mut file, b"<</W 1/H 2/CS/G/F/CCF/DP<</Columns 8>>>>", &[]).is_none());
 }
 
 #[test]

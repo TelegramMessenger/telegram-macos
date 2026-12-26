@@ -1,11 +1,12 @@
 use crate::{
-    Bytes, Dict, File, Unpack,
+    Bytes, Dict, File,
     budget::{Budget, Hold, MOST_HELD, nearest, product},
     color::{Color, ColorSpace},
-    filters::{FaxRows, ImageKind, LARGEST},
+    filters::{ImageKind, LARGEST},
     jbig2, jpeg,
 };
 use std::collections::HashMap;
+use telegram_picture_compression::{FaxReader, Layout, Scheme};
 
 const MOST_PIXELS: usize = 1 << 28;
 
@@ -145,19 +146,6 @@ impl Veil {
     }
 }
 
-struct FaxAdapter<'a>(&'a dyn Unpack);
-impl jbig2::Fax for FaxAdapter<'_> {
-    fn compared(
-        &mut self,
-        input: &[u8],
-        width: usize,
-        height: usize,
-        budget: &mut Budget<'_>,
-    ) -> Option<(Vec<u8>, usize)> {
-        self.0.fax(input, FaxRows { columns: width, rows: height, scheme: -1, aligned: false, skip_end: true }, budget)
-    }
-}
-
 fn fax<'a>(bytes: &[u8], dict: &Dict<'a>, file: &mut File<'a>, height: usize) -> Option<(usize, Vec<u8>)> {
     let rows = file.integer(dict.get("Rows")).unwrap_or(height as i64).max(height as i64);
     let columns = file.integer(dict.get("Columns")).unwrap_or(1728);
@@ -172,9 +160,10 @@ fn fax<'a>(bytes: &[u8], dict: &Dict<'a>, file: &mut File<'a>, height: usize) ->
     if !file.budget.take(size) {
         return None;
     }
-    let spec = FaxRows { columns, rows, scheme, aligned, skip_end: false };
-    let (mut output, used) = file.unpacker.fax(bytes, spec, &mut file.budget)?;
-    if output.is_empty() || output.len() > size || used > bytes.len() {
+    let scheme = if scheme < 0 { Scheme::Compared } else { Scheme::Lines { is_compared: scheme > 0 } };
+    let layout = Layout { scheme, alignment: if aligned { 8 } else { 1 } };
+    let mut output = FaxReader::new(bytes, columns, layout, || !file.budget.charge(columns.max(256), 64)).rows(rows);
+    if output.is_empty() {
         return None;
     }
     output.resize(size, 0);
@@ -256,7 +245,6 @@ impl<'a> Plate<'a> {
                         width,
                         height,
                         &mut file.budget,
-                        &mut FaxAdapter(file.unpacker),
                     )?);
                     bits = 1;
                 }

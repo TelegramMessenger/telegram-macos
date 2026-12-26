@@ -1,4 +1,5 @@
-use super::{Budget, Coder, Contexts, Decoder, Fax, Hold, Input, Invalid, Places, Point, Result, check, spend};
+use super::{Budget, Coder, Contexts, Decoder, Hold, Input, Invalid, Places, Point, Result, check, spend};
+use telegram_picture_compression::{FaxReader, Layout, Scheme};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Size {
@@ -178,11 +179,15 @@ impl Template {
     }
 }
 
-impl<F: Fax> Decoder<'_, '_, F> {
+impl Decoder<'_, '_> {
     pub(super) fn fax(&mut self, input: &mut Input<'_>, size: Size) -> Result<Bitmap> {
         spend(self.budget, size.width, size.height, 1)?;
         check((1..=1 << 16).contains(&size.width) && (1..=1 << 16).contains(&size.height))?;
-        let (lines, used) = self.fax.compared(input.rest, size.width, size.height, self.budget).ok_or(Invalid)?;
+        let layout = Layout { scheme: Scheme::Compared, alignment: 1 };
+        let mut reader = FaxReader::new(input.rest, size.width, layout, || !self.budget.spend(size.width));
+        let lines = reader.rows(size.height);
+        reader.skip_end();
+        let used = reader.used_bytes();
         input.take(used)?;
         Bitmap::packed(&lines, size, self.budget)
     }

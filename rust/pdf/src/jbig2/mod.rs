@@ -10,16 +10,6 @@ use huffman::Table;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-pub trait Fax {
-    fn compared(
-        &mut self,
-        input: &[u8],
-        width: usize,
-        height: usize,
-        budget: &mut Budget<'_>,
-    ) -> Option<(Vec<u8>, usize)>;
-}
-
 #[derive(Debug)]
 struct Invalid;
 
@@ -125,25 +115,17 @@ enum Segment {
     Table(Table),
 }
 
-struct Decoder<'a, 'b, F> {
+struct Decoder<'a, 'b> {
     budget: &'a mut Budget<'b>,
-    fax: &'a mut F,
 }
 
-pub fn decode(
-    bytes: &[u8],
-    shared: &[u8],
-    width: usize,
-    height: usize,
-    budget: &mut Budget<'_>,
-    fax: &mut impl Fax,
-) -> Option<Vec<u8>> {
+pub fn decode(bytes: &[u8], shared: &[u8], width: usize, height: usize, budget: &mut Budget<'_>) -> Option<Vec<u8>> {
     if !budget.charge(width, height.checked_mul(2)?) {
         return None;
     }
     let frame = Size::new(width, height);
     let mut page = Bitmap::new(frame, budget, false).ok()?;
-    let mut decoder = Decoder { budget, fax };
+    let mut decoder = Decoder { budget };
     let mut segments = HashMap::new();
     for data in [shared, bytes] {
         if decoder.read(data, &mut page, &mut segments).is_err() {
@@ -159,7 +141,7 @@ pub fn decode(
     Some(page.into_image(frame))
 }
 
-impl<F: Fax> Decoder<'_, '_, F> {
+impl Decoder<'_, '_> {
     fn read(&mut self, bytes: &[u8], page: &mut Bitmap, segments: &mut HashMap<usize, Segment>) -> Result<()> {
         let mut input = Input::new(bytes);
         while input.rest.len() >= 11 {
@@ -167,13 +149,12 @@ impl<F: Fax> Decoder<'_, '_, F> {
             let flags = input.unsigned(1)?;
             let kind = flags & 63;
             let prefix = input.unsigned(1)?;
-            let count = if prefix >> 5 == 7 {
+            let (count, marks) = if prefix >> 5 == 7 {
                 let count = (prefix & 31) << 24 | input.unsigned(3)?;
                 check(count < 1 << 16)?;
-                input.take((count + 8) / 8)?;
-                count
+                (count, (count + 8) / 8)
             } else {
-                prefix >> 5
+                (prefix >> 5, 0)
             };
             let size = if number <= 256 {
                 1
@@ -183,6 +164,7 @@ impl<F: Fax> Decoder<'_, '_, F> {
                 4
             };
             spend(self.budget, count + 16, 1, 1)?;
+            input.take(marks)?;
             let mut others = Vec::new();
             for _ in 0..count {
                 if let Some(segment) = segments.get(&input.unsigned(size)?) {

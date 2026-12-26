@@ -6,7 +6,6 @@ use std::{
 use telegram_pdf::{
     Bytes, Dict, File, Lexer, Object, Unpack,
     budget::{Budget, PAGE_WORK},
-    filters::FaxRows,
     picture::Plate,
 };
 
@@ -15,19 +14,6 @@ struct Expanded<'a>(&'a [u8]);
 impl Unpack for Expanded<'_> {
     fn unpack(&self, _: &str, _: &[u8], _: &Dict<'_>, limit: usize, _: &mut Budget<'_>) -> Option<Vec<u8>> {
         (self.0.len() <= limit).then(|| self.0.to_vec())
-    }
-    fn fax(&self, data: &[u8], spec: FaxRows, budget: &mut Budget<'_>) -> Option<(Vec<u8>, usize)> {
-        if spec.columns != 16
-            || spec.rows != 4
-            || spec.scheme != -1
-            || spec.aligned
-            || spec.skip_end
-            || data != [0x26, 0xa2, 0xff, 0xe0, 2, 0, 0x20]
-            || !budget.charge(256, 64)
-        {
-            return None;
-        }
-        Some((self.0.to_vec(), data.len()))
     }
 }
 

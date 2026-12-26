@@ -84,6 +84,7 @@ name = "telegram-pdf"
 version = "0.1.0"
 dependencies = [
  "path-raster",
+ "telegram-picture-compression",
 ]
 
 [[package]]

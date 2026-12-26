@@ -152,20 +152,6 @@ def reference(main, scratch):
     return binary
 
 
-def record(answer):
-    lines, traces = [], {}
-    for index, row in enumerate(answer):
-        value, *calls = row.split("#")
-        lines.append(value)
-        if calls:
-            traces[index] = bytearray()
-            for call in calls:
-                digest, width, height, polls, used, pixels = call.split()
-                data = bytes.fromhex(pixels) if pixels != "_" else b""
-                traces[index] += pack(">Q", int(digest)) + u(*map(int, (width, height, polls, used)), len(data)) + data
-    return lines, traces
-
-
 def summary(lines, corpus):
     result = [f"corpus {len(lines)} {sha256(corpus).hexdigest()}"]
     result.extend("full " + row for row in lines[:5])
@@ -192,7 +178,7 @@ def benchmark(swift, rust, path):
         times, peaks = [[], []], [[], []]
         expected = None
         for _ in range(9):
-            for slot, cmd in enumerate(([swift, path, "bench"], [rust, path])):
+            for slot, cmd in enumerate(([swift, path, "bench"], [rust, path, "bench"])):
                 timed = sys.platform == "linux" and Path("/usr/bin/time").exists()
                 prefix = ["/usr/bin/time", "-f", "%M"] if timed else []
                 p = subprocess.run(prefix + cmd, capture_output=True, text=True, check=True)
@@ -234,26 +220,15 @@ def main():
         corpus = b"".join(cases())
         inputs.write_bytes(corpus)
         if args.swift:
-            answers, traces = record(run(swift, inputs))
+            answers = [row.split("#")[0] for row in run(swift, inputs)]
             if args.save:
-                rows = summary(answers, corpus) + [f"fax {i} {b.hex()}" for i, b in traces.items()]
-                args.save.write_text("\n".join(rows) + "\n", encoding="utf-8")
-        golden = (args.save or HERE / "tests" / "jbig2.txt").read_text(encoding="utf-8").splitlines()
-        expected = [row for row in golden if not row.startswith("fax ")]
-        replay = {int(i): bytes.fromhex(data) for key, i, data in
-                  (line.split() for line in golden if line.startswith("fax "))}
-        if args.swift and traces != replay:
-            raise SystemExit("Swift fax inputs or rows changed")
-        fax = scratch / "fax.bin"
-        with fax.open("wb") as stream:
-            for index in range(int(expected[0].split()[1])):
-                row = replay.get(index, b"")
-                stream.write(u(len(row)) + row)
-        output = run(rust, inputs, fax)
+                args.save.write_text("\n".join(summary(answers, corpus)) + "\n", encoding="utf-8")
+        expected = (args.save or HERE / "tests" / "jbig2.txt").read_text(encoding="utf-8").splitlines()
+        output = run(rust, inputs)
         if args.swift:
             compare(output, answers)
         compare(summary(output, corpus), expected)
-        print(f"JBIG2 {profile} matched {len(output)} cases, including {len(replay)} with fax data")
+        print(f"JBIG2 {profile} matched {len(output)} cases")
 
 
 if __name__ == "__main__":
