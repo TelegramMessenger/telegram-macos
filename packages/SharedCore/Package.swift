@@ -18,6 +18,7 @@ let package = Package(
     name: "SharedCore",
     platforms: [.macOS(.v10_13)],
     products: [
+        .library(name: "AccountTestSupport", targets: ["AccountTestSupport"]),
         .library(name: "SharedCore", type: .dynamic, targets: ["SharedCore", "TGUIKit", "LoomSignalBridge"]),
     ],
     dependencies: [
@@ -63,6 +64,7 @@ let package = Package(
         .package(name: "WebProxyTransport", path: "../../submodules/telegram-ios/submodules/WebProxyTransport"),
     ],
     targets: [
+        .target(name: "AccountTestSupport", dependencies: ["SharedCore"], path: "Tests/AccountTestSupport"),
         .target(name: "TGUIKit", dependencies: [.product(name: "LoomUIShared", package: "Loom")]),
         .target(name: "LoomSignalBridge", dependencies: [.product(name: "Colors", package: "Strings"), .product(name: "Strings", package: "Strings"), .product(name: "IdentifiedEquatable", package: "Strings"), .product(name: "LoomCoreShared", package: "Loom"), .product(name: "LoomUIShared", package: "Loom"), .product(name: "SwiftSignalKit", package: "SSignalKit")], exclude: ["Portable"]),
         .target(
@@ -151,9 +153,12 @@ if portableOnly {
     #else
     let pixels: [Target.Dependency] = [], pixelPackages: [Package.Dependency] = []
     #endif
-    package.products = [.library(name: "SharedCore", targets: ["SharedCore", "TGUIKit"]), .library(name: "LoomSignalBridge", targets: ["LoomSignalBridge"])]
+    package.products = [
+        .library(name: "AccountTestSupport", targets: ["AccountTestSupport"]),
+        .library(name: "SharedCore", targets: ["SharedCore", "TGUIKit"]), .library(name: "LoomSignalBridge", targets: ["LoomSignalBridge"])]
     package.dependencies = [.package(name: "TelegramEngine", path: engine), .package(name: "BuildConfig", path: "../../submodules/BuildConfig"), .package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices")] + portableModules.map { .package(name: $0, path: "../" + $0) } + pixelPackages
     package.targets = [
+        .target(name: "AccountTestSupport", dependencies: ["SharedCore"], path: "Tests/AccountTestSupport"),
         .target(name: "TGUIKit", dependencies: [.product(name: "LoomUI", package: "Loom", condition: mac)]),
         .target(
             name: "LoomSignalBridge",

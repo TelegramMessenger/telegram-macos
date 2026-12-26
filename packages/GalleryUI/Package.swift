@@ -40,7 +40,9 @@ let galleryPlayer: Target = .target(
     dependencies: [.product(name: "LoomUI", package: "Loom")] + playerLibraries.map { .product(name: $0, package: $0) })
 let galleryPlayerTests: Target = .testTarget(
     name: "GalleryPlayerTests",
-    dependencies: ["GalleryPlayer"] + ["HLSPlayback", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramMedia"].map { .product(name: $0, package: $0) }
+    dependencies: [
+        .product(name: "AccountTestSupport", package: "SharedCore"),
+        "GalleryPlayer"] + ["HLSPlayback", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramMedia"].map { .product(name: $0, package: $0) }
         + (portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]))
 
 let package: Package

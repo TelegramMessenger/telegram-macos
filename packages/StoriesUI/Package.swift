@@ -47,6 +47,7 @@ let systemPackages: [Package.Dependency] = portableOnly
 let screens: [Target] = [
     .target(name: "StoryContent", dependencies: [.product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomCore", package: "Loom")] + content),
     .testTarget(name: "StoryContentTests", dependencies: [
+        .product(name: "AccountTestSupport", package: "SharedCore"),
         "StoryContent", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
     ] + content + (portableOnly ? engineTests : [])),
     .target(

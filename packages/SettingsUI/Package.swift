@@ -99,6 +99,7 @@ package = Package(
         .testTarget(
             name: "SettingsUIAccountResetTests",
             dependencies: [
+                .product(name: "AccountTestSupport", package: "SharedCore"),
                 .product(name: "LoomUI", package: "Loom"),
                 "AccountResetSupport", "SettingsRules", "SettingsUI",
                 .product(name: "PlatformServices", package: "PlatformServices"),

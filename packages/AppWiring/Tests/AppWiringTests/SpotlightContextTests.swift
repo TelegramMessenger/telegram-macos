@@ -1,3 +1,4 @@
+import AccountTestSupport
 @testable import AppWiring
 import Foundation
 import HiddenChats
@@ -7,13 +8,6 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
-#if canImport(OpenSSLEncryption)
-import OpenSSLEncryption
-private typealias Encryption = OpenSSLEncryptionProvider
-#else
-import EncryptionProvider
-private typealias Encryption = PortableEncryptionProvider
-#endif
 
 final class SpotlightContextTests: XCTestCase {
     private final class Index: PlatformSearchIndex {
@@ -35,7 +29,6 @@ final class SpotlightContextTests: XCTestCase {
         var everShown: Set<String> { lock.withLock { seen } }
         var ids: [String] { lock.withLock { kept.keys.sorted() } }
     }
-
 
 
     private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("spotlight-" + UUID().uuidString)
@@ -89,27 +82,14 @@ final class SpotlightContextTests: XCTestCase {
     }
 
     private func open(_ own: Int64, _ name: String, recent: [TelegramUser]) throws -> Account {
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: .init(data: Data(repeating: 7, count: 32))!, salt: .init(data: Data(repeating: 9, count: 16))!)
-        let network = NetworkInitializationArguments(apiId: 1, apiHash: "", languagesCategory: "macos", appVersion: "AppWiringTests", voipMaxLayer: 92, voipVersions: [], appData: .single(nil),
-                                                     externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in .complete() }, autolockDeadine: .single(nil),
-                                                     encryptionProvider: Encryption(), deviceModelName: nil, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: SilentNetwork())
-        let methods = AccountAuxiliaryMethods(fetchResource: { _, _, _, _ in nil }, fetchResourceMediaReferenceHash: { _ in .single(nil) }, prepareSecretThumbnailData: { _ in nil }, backgroundUpload: { _, _, _ in .single(nil) })
-        let me = user(own, name), root = root, manager = manager!
-        let account = try value(manager.transaction { $0.createRecord([.environment(AccountEnvironmentAttribute(environment: .test))]) } |> mapToSignal { id in
-            openPostbox(basePath: root + "/" + accountRecordIdPathName(id) + "/postbox", seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0,
-                        isMainProcess: true, isTemporary: false, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
-            |> mapToSignal { result -> Signal<AccountRecordId, NoError> in
-                guard case let .postbox(postbox) = result else { return .complete() }
-                return postbox.transaction { transaction in
-                    transaction.updatePeersInternal([me] + recent, update: { $1 })
-                    transaction.setState(AuthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: 2, peerId: me.id, state: nil, invalidatedChannels: []))
-                    return id
-                }
-            } |> take(1)
-        } |> mapToSignal { id in
-            accountWithId(accountManager: manager, networkArguments: network, id: id, encryptionParameters: encryption, supplementary: false, isSupportUser: false, rootPath: root, beginWithTestingEnvironment: true,
-                          backupData: nil, auxiliaryMethods: methods, shouldKeepAutoConnection: false)
-        } |> mapToSignal { result -> Signal<Account, NoError> in
+        let me = user(own, name)
+        let fixture = AccountFixture(at: root, manager: manager!)
+        let session = fixture.session(version: "AppWiringTests") { transaction in
+            transaction.updatePeersInternal([me] + recent, update: { $1 })
+            transaction.setState(AuthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: 2,
+                                                        peerId: me.id, state: nil, invalidatedChannels: []))
+        }
+        let account = try value(session |> mapToSignal { result -> Signal<Account, NoError> in
             guard case let .authorized(account) = result else { return .complete() }
             return .single(account)
         })
@@ -174,19 +154,4 @@ final class SpotlightContextTests: XCTestCase {
             XCTAssertNil(parseSpotlightIdentifier(text), text)
         }
     }
-}
-
-private final class SilentNetwork: NetworkEngineFactory, NetworkEngine, NetworkEngineSession, NetworkEngineRequestService {
-    let kind: NetworkEngineKind = .rust
-    let datacenterId = 2
-    var requestService: NetworkEngineRequestService { self }
-
-    func makeEngine(context: MTContext) -> NetworkEngine { self }
-    func makeSession(datacenterId: Int, role: NetworkEngineSessionRole, usageCalculationInfo: MTNetworkUsageCalculationInfo?, delegate: NetworkEngineSessionDelegate?) -> NetworkEngineSession { self }
-    func setPaused(_ paused: Bool) {}
-    func setOnline(_ online: Bool) {}
-    func awaitLaunchLead() {}
-    func addUpdateSink(_ sink: NetworkEngineUpdateSink) {}
-    func stop() {}
-    func add(_ request: NetworkEngineRequest) -> Disposable { EmptyDisposable }
 }

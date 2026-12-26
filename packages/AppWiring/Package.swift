@@ -41,6 +41,7 @@ let package = Package(
         ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) }),
     ] + (portableOnly ? [
         .testTarget(name: "AppWiringTests", dependencies: [
+            .product(name: "AccountTestSupport", package: "SharedCore"),
             "AppWiring",
             .product(name: "ChatInputText", package: "InputView"), .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "LoomUpdates", package: "LoomStore"), .product(name: "InlineStickers", package: "InlineStickerLayer"), .product(name: "LockdownDialogs", package: "LockdownMode"), .product(name: "LockdownMode", package: "LockdownMode"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomNavigation", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),

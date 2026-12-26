@@ -32,7 +32,9 @@ let package = Package(
             .product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
             .product(name: "LoomAppKit", package: "LoomAppKit", condition: .when(platforms: [.macOS])),
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-        .testTarget(name: "InputDataUITests", dependencies: [.product(name: "PlatformMac", package: "PlatformMac"),
+        .testTarget(name: "InputDataUITests", dependencies: [
+            .product(name: "AccountTestSupport", package: "SharedCore"),
+            .product(name: "PlatformMac", package: "PlatformMac"),
             "InputDataUI",
             .product(name: "LoomCompiler", package: "Loom"),
             .product(name: "LoomTools", package: "Loom"),

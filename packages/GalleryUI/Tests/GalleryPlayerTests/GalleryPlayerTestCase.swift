@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import HLSPlayback
 import NetworkPrimitives
@@ -7,27 +8,6 @@ import TelegramCore
 import TelegramMedia
 import XCTest
 @testable import LottiePlayer
-#if canImport(OpenSSLEncryption)
-import OpenSSLEncryption
-private typealias Encryption = OpenSSLEncryptionProvider
-#else
-import EncryptionProvider
-private typealias Encryption = PortableEncryptionProvider
-#endif
-
-private final class SilentServer: NetworkEngineFactory, NetworkEngine, NetworkEngineSession, NetworkEngineRequestService {
-    let kind: NetworkEngineKind = .rust
-    let datacenterId = 2
-    var requestService: NetworkEngineRequestService { self }
-    func makeEngine(context: MTContext) -> NetworkEngine { self }
-    func makeSession(datacenterId: Int, role: NetworkEngineSessionRole, usageCalculationInfo: MTNetworkUsageCalculationInfo?, delegate: NetworkEngineSessionDelegate?) -> NetworkEngineSession { self }
-    func setPaused(_ paused: Bool) {}
-    func setOnline(_ online: Bool) {}
-    func awaitLaunchLead() {}
-    func addUpdateSink(_ sink: NetworkEngineUpdateSink) {}
-    func stop() {}
-    func add(_ request: NetworkEngineRequest) -> Disposable { EmptyDisposable }
-}
 
 final class TimingProbe {
     private let lock = NSLock()
@@ -67,10 +47,7 @@ final class TimingProbe {
 
 class GalleryPlayerTestCase: XCTestCase {
     private static let environment: Void = {
-        let logger = Logger(rootPath: "", basePath: "")
-        (logger.logToFile, logger.logToConsole) = (false, false)
-        Logger.setSharedLogger(logger)
-        initializeAccountManagement()
+        _ = AccountFixture.environment
         TempBox.initializeShared(basePath: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path, processType: "tests", launchSpecificId: 1)
     }()
 
@@ -127,36 +104,11 @@ class GalleryPlayerTestCase: XCTestCase {
     }
 
     private func openAccount() throws -> Account {
-        let root = root.path
-        let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
-                                                                  accessChallenge: AccountManagerAccessChallenge(prepare: { _ in }, resolve: { data, _ in data }, finishInitialization: {}))
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: .init(data: Data(repeating: 7, count: 32))!, salt: .init(data: Data(repeating: 9, count: 16))!)
-        let network = NetworkInitializationArguments(apiId: 1, apiHash: "", languagesCategory: "macos", appVersion: "GalleryPlayerTests", voipMaxLayer: 92, voipVersions: [], appData: .single(nil),
-                                                     externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in .complete() }, autolockDeadine: .single(nil),
-                                                     encryptionProvider: Encryption(), deviceModelName: nil, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: SilentServer())
+        let fixture = AccountFixture(at: root.path)
         let methods = AccountAuxiliaryMethods(fetchResource: { _, _, _, _ in nil }, fetchResourceMediaReferenceHash: { _ in .single(nil) }, prepareSecretThumbnailData: { _ in nil }, backgroundUpload: { _, _, _ in .single(nil) })
         var opened: Account?
-        let disposable = (manager.transaction { transaction -> AccountRecordId in
-            transaction.createRecord([.environment(AccountEnvironmentAttribute(environment: .test))])
-        } |> mapToSignal { id in
-            openPostbox(basePath: root + "/" + accountRecordIdPathName(id) + "/postbox", seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: encryption, timestampForAbsoluteTimeBasedOperations: 0,
-                        isMainProcess: true, isTemporary: false, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
-            |> mapToSignal { result -> Signal<AccountRecordId, NoError> in
-                guard case let .postbox(postbox) = result else { return .complete() }
-                return postbox.transaction { transaction in
-                    let ownId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-                    transaction.setState(AuthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: 2, peerId: ownId, state: nil, invalidatedChannels: []))
-                    return id
-                }
-            } |> take(1)
-        } |> mapToSignal { id in
-            accountWithId(accountManager: manager, networkArguments: network, id: id, encryptionParameters: encryption, supplementary: false, isSupportUser: false, rootPath: root, beginWithTestingEnvironment: true,
-                          backupData: nil, auxiliaryMethods: methods, shouldKeepAutoConnection: false)
-        } |> mapToSignal { result -> Signal<Account, NoError> in
-            guard case let .authorized(account) = result else { return .complete() }
-            let media = account.postbox.mediaBox
-            return combineLatest(media.storageBox.totalSize(), media.cacheStorageBox.totalSize()) |> map { _ in account }
-        } |> take(1) |> deliverOnMainQueue).start(next: { opened = $0 })
+        let signal = fixture.open(version: "GalleryPlayerTests")
+        let disposable = (signal |> take(1) |> deliverOnMainQueue).start(next: { opened = $0 })
         defer { disposable.dispose() }
         wait("the account opens") { opened != nil }
         return try XCTUnwrap(opened)
