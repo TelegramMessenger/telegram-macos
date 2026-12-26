@@ -1,3 +1,13 @@
+test "Return shares once and closes once" {
+    set(link: "https://t.me/+qr")
+    handle("key", args: ["return", ["shift"], false])
+    expectCall("ui.pass", count: 1)
+    key("return")
+    handle("key", args: ["return", [], true])
+    expectCall("app.shareImage", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
 test "share sends the QR with the logo and the link, then closes" {
     set(link: "https://t.me/+qr")
     handle("primary")

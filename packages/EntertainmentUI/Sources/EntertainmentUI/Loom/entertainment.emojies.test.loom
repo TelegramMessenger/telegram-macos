@@ -1,3 +1,18 @@
+test "the chat composer keeps its caret keys while the emoji panel is open" {
+    set(data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["😀", "😃"]]]])
+    handle("hostWillAppear")
+    key("down")
+    expect(cursor.item.emoji == "😀")
+    handle("key", args: ["end"])
+    handle("key", args: ["home"])
+    expectCall("ui.pass", count: 2)
+    expect(cursor.item.emoji == "😀")
+    key("right")
+    expect(cursor.item.emoji == "😃")
+    handle("hostWillDisappear")
+    expect(cursor == nil)
+}
+
 test "selecting a segment and pack scrolls to their stable targets" {
     handle("selectSegment", args: [4])
     expect(activeTab == "segments" && activeSegment == 4)
@@ -570,6 +585,24 @@ test "changing a skin tone updates the visible Unicode row and leaves recent emo
     expect(element("u.s0_0_👍🏻").exists && !element("u.s1_0_👍").exists)
     tap("u.s1_0_👍🏾")
     expectCall("emojiPanel.insertEmoji", args: ["👍🏾", "u.s1_0_👍🏾"])
+}
+
+test "the keyboard inserts the highlighted emoji once and clamps short rows" {
+    set(width: 345, data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["😀", "😃", "😄", "😁", "😆", "🥹", "😅", "😂", "🤣"]]]])
+    key("down")
+    key("right")
+    key("return")
+    expectCall("emojiPanel.insertEmoji", args: ["😃", "u.s1_1_😃"], count: 1)
+    key("end")
+    expect(cursor.item.emoji == "🤣")
+    key("pageUp")
+    expect(cursor.item.emoji == "😀")
+    key("pageDown")
+    expect(cursor.item.emoji == "🤣")
+    key("home")
+    expect(cursor.item.emoji == "😀")
+    handle("queryChanged", args: ["cat"])
+    expect(cursor == nil)
 }
 
 test "emoji grid fills panel width across panel sizes and left-aligns partial rows" {

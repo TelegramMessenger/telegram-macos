@@ -140,6 +140,10 @@ on selection(mode, thread, mono) {
 
 on directShortcut(mode, force) { decision = force || contains(["forum", "archive", "folder"], mode) }
 
+on highlightStep(key, rows, page) {
+    decision = key == "up" ? -1 : key == "down" ? 1 : key == "home" ? -max(2, rows) : key == "end" ? max(2, rows) : key == "pageUp" ? -page : page
+}
+
 on shortcut(index, firstChat, firstHidden, secondHidden) {
     decision = index + (firstChat ? (firstHidden ? 1 : 0) : secondHidden ? 2 : 1)
 }

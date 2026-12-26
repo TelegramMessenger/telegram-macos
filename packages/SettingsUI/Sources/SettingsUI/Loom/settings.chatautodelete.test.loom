@@ -1,3 +1,21 @@
+test "arrow keys adjust the timer without touching the window underneath or saving" {
+    handle("key", args: ["left"])
+    expect(selectedTimeout() == 0)
+    handle("key", args: ["right"])
+    handle("key", args: ["right"])
+    expect(selectedTimeout() == 604800)
+    expectCall("ui.pass", count: 0)
+    expectCall("chats.setAutoremove", count: 0)
+    handle("primary")
+    expectCall("chats.setAutoremove", args: ["1001", 604800], count: 1)
+}
+
+test "keys cannot set a hidden timer" {
+    scenario("notimer")
+    handle("key", args: ["right"])
+    expect(pickedTimeout == nil)
+}
+
 test "Done keeps the spinner in the button and closes once when the timer is saved" {
     handle("select", args: ["timeout", 2])
     handle("primary")

@@ -12,6 +12,7 @@ meta closeButton = true
 meta headerActive = true
 meta width = 360
 meta height = 380
+meta heightState = "viewportHeight"
 meta minHeight = 400
 meta windowHeightInset = 120
 meta modalBackground = "card"
@@ -23,6 +24,7 @@ meta structuralAnimation = 0
 import ui
 import peers
 import usernames from "telegram:usernames"
+import "./feature.shared.loom"
 import "./select.peers.row.loom"
 import "./select.peers.call.loom"
 
@@ -35,6 +37,8 @@ state initialPeers = nil from peers.list(initialPeerIds)
 state list = ["ready": false, "revision": 0, "items": []]
 state subtitle = ""
 state query = ""
+state viewportHeight = 400
+state highlighted = ""
 state selected = []
 state selectedMap = [:]
 state initialized = false
@@ -104,11 +108,13 @@ on change(name) {
 }
 
 on searchChanged(text) {
+    highlighted = ""
     query = text
     emit("request", ["search", usernames.searched(text)])
 }
 
 on togglePeer(peerId) {
+    highlighted = ""
     if !initData.ready {
     } else if isSingle() {
         let item = find(list.items, x => x.kind == "peer" && x.peerId == peerId)
@@ -161,11 +167,28 @@ on primary() {
     if !isSingle() { emit("submit", selectedIds()) }
 }
 
-on key(name) {
-    if name == "return" {
-        if !isSingle() && count(selected) > 0 { emit("submit", selectedIds()) }
-    } else {
+on key(name, modifiers, repeated) {
+    let step = pickerStep(name, query != "", viewportHeight, pickerRowHeight)
+    if count(modifiers ?? []) > 0 || (name != "return" && step == 0) {
         ui.pass()
+        return
+    }
+    if !initialized || confirming || (name == "return" && repeated) { return }
+    if name == "return" && highlighted == "" && query == "" {
+        if button.enabled { emit("primary") }
+        return
+    }
+    if !list.ready || (list.facts.request ?? list.query ?? "") != usernames.searched(query) { return }
+    let ids = unique(map(filter(list.items, item => item.kind == "peer" && item.enabled), "peerId"))
+    let i = indexOf(ids, highlighted)
+    if count(ids) == 0 { return }
+    if name == "return" {
+        if i >= 0 { emit("togglePeer", highlighted) }
+        else if highlighted == "" { emit("togglePeer", ids[0]) }
+    } else {
+        let start = name == "home" || name == "end" ? -1 : i
+        highlighted = ids[pickerIndex(start, step, count(ids))]
+        ui.revealMinimal(highlighted, step > 0 ? "top" : "bottom")
     }
 }
 
@@ -185,7 +208,7 @@ PickerSurface(fill: "card") { ScrollView {
                 .fillWidth()
         }
         if list.ready && (count(initialPeerIds) == 0 || initialized) {
-            PickerEntryList(items: list.items, selectedMap: selectedMap, single: isSingle(), query: list.facts.request ?? list.query)
+            PickerEntryList(items: list.items, selectedMap: selectedMap, single: isSingle(), query: list.facts.request ?? list.query, highlighted: highlighted)
         }
     }.justify(.start).frame(minHeight: 400).fillWidth()
 }.fillHeight() }.fillHeight()

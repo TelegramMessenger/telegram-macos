@@ -118,7 +118,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     public func prepareForPresentation() {
         guard let panelScreen else { return }
         if panelScreen.isLoaded() {
-            prepareReleasedData(of: selectedController)
+            selectedController.handle("prepare")
             warmShellMaterial()
             return
         }
@@ -132,17 +132,6 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
                 panelScreen.viewWillDisappear(false)
                 panelScreen.viewDidDisappear(false)
             }))
-        }
-    }
-
-    private func prepareReleasedData(of controller: LoomScreenController) {
-        controller.handle("prepare")
-    }
-
-    private func prepareHiddenSections() {
-        let selected = self.selectedController
-        for section in self.sections where section.controller !== selected {
-            self.prepareReleasedData(of: section.controller)
         }
     }
 
@@ -287,7 +276,9 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         case "activate":
             lifecycle.didAppear(animated)
             installPagingHandlers()
-            prepareHiddenSections()
+            for section in sections where section.controller !== selectedController {
+                section.controller.handle("prepare")
+            }
         case "deactivate":
             lifecycle.didDisappear(animated)
             LoomCaches.relieveAllocatorSoon()
@@ -394,6 +385,11 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
                 return .rejected
             }
             return self.panelScreen?.handle("nextTab") == true ? .invoked : .rejected
+        }
+        window?.set(.Return, nil, with: self, priority: .modal) { [weak self] event in
+            guard let self, self.selectedTab == .emoji, !self.premiumShown,
+                  event.modifiers.isDisjoint(with: [.option, .command, .control, .shift]) else { return .rejected }
+            return self.selectedController.loomView?.handleTaking("key", [.string("return"), .list([]), .bool(event.isARepeat)]) == true ? .invoked : .rejected
         }
         window?.set(.scroll, with: self, priority: .modal) { [weak self] event -> KeyHandlerResult in
             return self?.handlePagerWheel(event) ?? .rejected
