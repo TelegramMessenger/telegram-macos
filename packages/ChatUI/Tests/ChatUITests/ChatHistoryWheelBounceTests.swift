@@ -82,7 +82,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAPageArrivingWhileAFlickBouncesAtTheTopKeepsTheMessagesInPlace() throws {
-        let chat = try openHistory(), oldest = try XCTUnwrap(chat.ids.first)
+        let chat = try openAnna(), oldest = try XCTUnwrap(chat.ids.first)
         let view = try XCTUnwrap(chat.history.surface?.surfaceView), scroll = try XCTUnwrap(view.firstScroll())
         let replay = WheelReplay(view, scroll)
         defer { replay.end() }
