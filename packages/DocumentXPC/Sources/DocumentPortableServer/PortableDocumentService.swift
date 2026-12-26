@@ -5,6 +5,7 @@ import DocumentTextCore
 import DocumentXPC
 import Foundation
 import PlatformServices
+import Svg
 
 public enum PortableDocumentService {
     public static func prepare() {
@@ -25,13 +26,8 @@ public enum PortableDocumentService {
         case let .text(format, lockdown) where format.isInlineMarkdown || format.sourceFormat == .html || format.sourceFormat == .rtf: return parse(.text(data, format, lockdown))
         case .text(.sanitizedRTFD, nil) where data.starts(with: "rtfd".utf8): return parse(.text(data, .sanitizedRTFD, nil))
         case .text(.preparedMarkdown, nil): return preparedMarkdown(data).map { .success($0) } ?? .failure(.malformedInput)
+        case .text: return .failure(.unsupportedInput)
         case .native(.contact): return parse(.contact(data))
-        #if os(Linux) || os(Windows)
-        case .native(.wallpaper): return PortableDocumentWallpaper.answer(data)
-        #endif
-        case .native(.favicon), .native(.sizedImage): return icon(document.kind, data: data)
-        case .native(.preparedSVG): return PortableDocumentPicture.preparedSVG(data)
-        case .native(.boundedImage), .naturalPDF: return PortableDocumentPicture.answer(document.kind, data: data, isCancelled: isCancelled)
         case let .recognize(mode, reportsProgress):
             guard !isCancelled() else { return .failure(.cancelled) }
             guard let surface = document.surface else { return .failure(.malformedInput) }
@@ -49,14 +45,26 @@ public enum PortableDocumentService {
             guard !isCancelled() else { return .failure(.cancelled) }
             guard let reply = DocumentRecordWire.encodeRecognitions(values) else { return .failure(.malformedInput) }
             return .success(reply)
-        case .liftSubject: return subject(document, data: data, control: request.control, isCancelled: isCancelled)
-        case .receivedPDF: return PortableDocumentPDF.answerReceived(data, isCancelled: isCancelled)
-        case .text, .native: return .failure(.unsupportedInput)
+        case .native, .naturalPDF, .liftSubject, .receivedPDF:
+            return preview(document, data: data, control: request.control, isCancelled: isCancelled)
         }
     }
 
-    private static func subject(_ document: DocumentRequest, data: Data, control: IsolatedRequestControl, isCancelled: @escaping () -> Bool) -> Result<Data, IsolatedFailureCode> {
+    private static func preview(_ document: DocumentRequest, data: Data, control: IsolatedRequestControl, isCancelled: @escaping () -> Bool) -> Result<Data, IsolatedFailureCode> {
+        var failure: IsolatedFailureCode?
+        let setFailure: (IsolatedFailureCode) -> Void = { failure = $0 }
         var previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
+        previews.receivedPDF = { PortableDocumentPDF.received($0, isCancelled: isCancelled, rejected: $1) }
+        previews.naturalPDF = { bytes, page, includeText in
+            if DocumentReceivedMedia.requiresPDFService(bytes, isLocal: false) {
+                return PortableDocumentPDF.natural(bytes, page: page, includeText: includeText, isCancelled: isCancelled)
+            }
+            return PortableDocumentPicture.renderer(failure: setFailure).page(page, of: bytes, includeText: includeText).flatMap(PortableDocumentPicture.encoded)
+        }
+        previews.boundedImage = { PortableDocumentPicture.renderer(failure: setFailure).bounded($0).flatMap(PortableDocumentPicture.encoded) }
+        previews.favicon = { PortableDocumentPicture.icon($0, fitting: $1, failure: setFailure) }
+        previews.preparedSVG = (validate: { validatePreparedSvg($0) { $0 <= 4096 && $1 <= 4096 } }, render: { PortableDocumentPicture.renderPreparedSVG($0, failure: setFailure) })
+        previews.wallpaper = { PortableDocumentWallpaper.render($0, failure: setFailure) }
         previews.liftSubject = { surface, space, point, register in
             guard DocumentSubjectWire.decode(space) != nil,
                   let reader = PortableSubjectReader(surface.pixels, width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow,
@@ -66,33 +74,16 @@ public enum PortableDocumentService {
             }
         }
         switch previews.reply(to: document.kind, data: data, surface: document.surface, isCancelled: isCancelled, whenCancelled: control.whenCancelled) {
+        case let .bytes(reply):
+            if case .native(.wallpaper) = document.kind, reply.count > IsolatedMessage.maximumInlineBytes { return .failure(.resourceLimit) }
+            return .success(reply)
         case let .picture(metadata, picture): return .success(DocumentReply.picture(metadata, surface: picture).data)
         case .empty: return .success(Data())
         case .cancelled: return .failure(.cancelled)
         case .internalError: return .failure(.internalError)
-        case .bytes, .malformedInput, .unavailable: return .failure(.malformedInput)
+        case .unavailable: return .failure(.unsupportedInput)
+        case .malformedInput: return .failure(failure ?? .malformedInput)
         }
-    }
-
-    private static func icon(_ kind: DocumentRequestKind, data: Data) -> Result<Data, IsolatedFailureCode> {
-        var previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout), failure = IsolatedFailureCode.malformedInput
-        previews.favicon = { input, size in
-            if let icon = PortableIcon(input.data) {
-                let limit = min(DocumentTextAttachment.maximumBytes, IsolatedMessage.maximumInlineBytes - DocumentImageWire.previewHeaderBytes)
-                return icon.preview(fitting: size, pixelLimit: limit / 4)
-            }
-            guard isSVGMarkup(input.data) else {
-                failure = .unsupportedInput
-                return nil
-            }
-            switch PortableDocumentPicture.icon(input, fitting: size) {
-            case let .success(preview): return preview
-            case let .failure(code): failure = code
-            }
-            return nil
-        }
-        guard case let .bytes(reply) = previews.reply(to: kind, data: data) else { return .failure(failure) }
-        return .success(reply)
     }
 
     private static func recognition(_ code: PlatformQRCode) -> DocumentRecognition {

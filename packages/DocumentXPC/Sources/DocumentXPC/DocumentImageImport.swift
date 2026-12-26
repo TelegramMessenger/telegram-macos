@@ -18,9 +18,8 @@ public final class DocumentImageImport<Image> {
 
     private let queue = DispatchQueue(label: "org.telegram.Document.image-import", qos: .userInitiated, autoreleaseFrequency: .workItem)
     private let lock = NSLock()
+    private let budget = DocumentBudget(count: DocumentLimits.maximumQueued, bytes: DocumentLimits.maximumPendingBytes)
     private var lifetime = DocumentCancellation()
-    private var admittedCount = 0
-    private var admittedBytes = 0
     private var pending: [Work] = []
     private var active: Work?
     private let render: (Data, @escaping (Image?) -> Void) -> DocumentCancellation
@@ -46,10 +45,8 @@ public final class DocumentImageImport<Image> {
     public func load(_ data: Data, completion: @escaping (Image?) -> Void) {
         lock.lock()
         let lifetime = self.lifetime
-        let accepted = data.count <= DocumentLimits.maximumInputBytes && admittedCount < DocumentLimits.maximumQueued && data.count <= DocumentLimits.maximumPendingBytes - admittedBytes
-        if accepted { admittedCount += 1; admittedBytes += data.count }
         lock.unlock()
-        guard accepted else {
+        guard data.count <= DocumentLimits.maximumInputBytes, budget.reserve(data.count) else {
             DispatchQueue.main.async { if !lifetime.isCancelled { completion(nil) } }
             return
         }
@@ -64,12 +61,10 @@ public final class DocumentImageImport<Image> {
 
     private func release(_ work: Work) {
         lock.lock()
-        if !work.released {
-            work.released = true
-            admittedCount -= 1
-            admittedBytes -= work.data.count
-        }
+        let shouldRelease = !work.released
+        work.released = true
         lock.unlock()
+        if shouldRelease { budget.release(work.data.count) }
     }
 
     public func cancel() {
