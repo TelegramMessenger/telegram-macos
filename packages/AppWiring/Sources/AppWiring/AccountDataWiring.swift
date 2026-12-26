@@ -73,25 +73,6 @@ public extension LoomAppDataAccountHooks {
             let nav = context.bindings.rootNavigation(), holder = screen.hostObject("peers.createSupergroup") { MetaDisposable() }
             holder.set((ChatListUI.createSupergroup(with: context, defaultText: title) |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue).start(next: { [weak screen, weak nav] id in if let id, let screen, nav?.previousController === screen { created(id) } }))
         }
-        pickPeerPhoto = { [weak context] peerId, call, progress, done, failed in
-            guard let context else { return EmptyDisposable }; let d = MetaDisposable(), picked = call.ownerScreen.map { s -> LoomPickedImages in if let p = s.images as? LoomPickedImages { return p }; let p = LoomPickedImages(fallback: s.images); s.images = p; return p }
-            FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, canChooseDirectories: false, for: context.window) { [weak context] paths in
-                guard let context, let path = paths?.first else { return }; let prep = isolatedImageSignal(URL(fileURLWithPath: path)) |> mapToSignal { $0.map { (putToTemp(image: $0, compress: true) |> map(Optional.some) |> then(.single(nil))) |> take(1) } ?? .single(nil) }
-                d.set((prep |> deliverOnMainQueue).start(next: { [weak context] temp in
-                    guard let context, let temp else { if let temp { removeFile(at: temp) }; return failed() }
-                    let url = URL(fileURLWithPath: temp)
-                    isolatedEditorImage(contentsOf: url) { [weak context] image in
-                        guard let context, let image else { removeFile(at: temp); return failed() }
-                        LoomScreens.open("avatar.editimage", context: context, state: ["avatar": true], native: ["url": url, "image": image], style: .alert, onClose: { removeFile(at: temp) }) { [weak context] result in
-                            guard let context, let url = result.fileURL else { return }
-                            var key: String?; let clean = { if let k = key { picked?.remove(k); key = nil } }
-                            let up = (isolatedImageSignal(url) |> deliverOnMainQueue |> map { img -> TelegramMediaResource in key = img.map { picked?.add($0) } ?? nil; progress(0, key); return LocalFileReferenceMediaResource(localFilePath: url.path, randomId: Int64.random(in: .min ... .max)) } |> castError(UploadPeerPhotoError.self) |> mapToSignal { context.engine.peers.updatePeerPhoto(peerId: peerId, photo: context.engine.peers.uploadedPeerPhoto(resource: EngineMediaResource($0)), mapResourceToAvatarSizes: { mapResourceToAvatarSizes(engine: context.engine, resource: $0, representations: $1) }) })
-                            d.set((up |> deliverOnMainQueue).start(next: { if case let .progress(p) = $0 { progress(Double(p), key) } else { clean(); done() } }, error: { _ in clean(); failed() }, completed: { clean(); done() }))
-                        }
-                    }
-                }))
-            }; return d
-        }
         loginWidget = { [weak context] call in
             let target: LoginWidgetBinding? = call.host() ?? call.ownerScreen?.hostObject("loginWidget")
             return target.map { target in
@@ -217,7 +198,6 @@ public extension LoomAppDataAccountHooks {
         presentAvatarVideo = { video, call in guard let screen = call.ownerScreen else { return }; LoomMediaPlayerLayer.attach(source: video.source, resourceId: video.resource.id.stringRepresentation, makePlayer: { let ref: MediaResourceReference = PeerReference(video.peer).map { .avatar(peer: $0, resource: video.resource) } ?? .standalone(resource: video.resource); let p = MediaPlayer(postbox: account.postbox, userLocation: .peer(video.peer.id), userContentType: .avatar, reference: ref, streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true); p.actionAtEnd = .loop(nil); if let ts = video.startTimestamp { p.seek(timestamp: ts) }; return p }, to: screen, current: screen.layers) { screen.layers = $0 } }
         openStarTransaction = { [weak context] peerId, peer, tx, id, fromElement, call in guard let context, let modal = LoomScreens.modal("stars.transaction", context: context, state: ["fromPeerId": .string(String(peerId.toInt64()))], native: ["peer": peer as Any, "transaction": tx]) else { return }; let view = call.origin as? LoomView; LoomScreens.present(modal, for: view?.handlerWindow ?? context.window, source: fromElement ? (view.map { .element(id, in: $0) } ?? .automatic) : .automatic) }
         storageUsageHost = { [weak context] in context.map(DataUsageLoomScreens.storageUsageHost) }
-        communityPreview = { [weak context] m, count, peer in guard let context else { return .null }; return chatListPreviewText(context: context, for: m, messagesCount: count, renderedPeer: EngineRenderedPeer(peer: peer), isPremium: context.isPremium).trimmed().loomModel(icons: true) }
         restrictGiftResaleToStars = { StarGift.UniqueGift.resaleOnlyForStars }
         newsSettings = NewsLoomScreens.settingsBinding
         newsFeed = NewsLoomScreens.feedBinding
@@ -238,7 +218,6 @@ public extension LoomAppDataAccountHooks {
         }
         attachments = AttachmentComposer.draft
         downloads = binding("downloads") { (source: DownloadResources) in (source.entries, source.query, source.bind, { $0.file }, source.attributes, source.status, source.perform) }
-        communityDialogs = binding("communityDialogs") { (d: ChatListUI.CommunityDialogs) in (d.id, d.feed, d.previous, d.cache, d.message, d.peer, { d.admin }, d.remember, { ChatListRowItem.dialogClock }) }
         chatThemes = binding("themes.chat") { (assets: ChatThemeAssets) in assets.binding(LoomAppDataAccountBackend.chatThemeId) }
         moderation = binding("messages.moderation", \GroupMessageSelection.binding)
         composeRich = binding("messages.composeRich") { (draft: RichMessageDraft) in draft.generate }
