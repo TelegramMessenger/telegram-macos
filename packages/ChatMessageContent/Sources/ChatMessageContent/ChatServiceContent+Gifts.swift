@@ -301,6 +301,15 @@ extension ChatServiceContent {
 
                 self.giftData = .init(from: authorId ?? message.id.peerId, to: message.id.peerId, text: header, info: info, infoLineLimit: 4, source: .starGift(amount: 0, date: message.timestamp, from: senderId.flatMap { message.peers[$0].flatMap(EnginePeer.init)} ?? message.author.flatMap { .init($0) }, to: toPeer, details: details), ribbon: nil, uniqueAttributes: nil, giftMessage: nil, authorTitle: authorTitle, author: authorPeer, isPrepaidUpgrade: false)
             }
+        case let .starGiftPurchaseOffer(gift, amount, _, _, _):
+            if let gift = gift.unique {
+                let giftString = "\(gift.title) #\(gift.number)"
+                let peerName = message.peers[message.id.peerId]?.compactDisplayTitle ?? ""
+                let text = authorId != context.peerId
+                    ? L.chat.serviceOfferReceivedOffer(peerName, amount.fullyFormatted, giftString)
+                    : L.chat.serviceOfferSentOffer(amount.fullyFormatted, peerName, giftString)
+                composer.append(string: text, color: grayTextColor, font: .normal(theme.fontSize))
+            }
         case let .starGiftPurchaseOfferDeclined(gift, amount, hasExpired):
             if let gift = gift.unique {
                 let text: String

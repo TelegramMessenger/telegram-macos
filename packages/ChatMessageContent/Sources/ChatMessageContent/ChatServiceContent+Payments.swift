@@ -143,6 +143,15 @@ extension ChatServiceContent {
                 "cryptoAmount": cryptoCurrency.map { .string(formatCurrencyAmount(crypto, currency: $0).prettyCurrencyNumberUsd) } ?? .null
             ])
             applyCurrencyGift(plan, source: .ton(amount: isIncoming ? crypto : -crypto, date: message.timestamp, transactionId: transactionId, peer: currencyGiftPeer))
+        case let .suggestedPostApprovalStatus(status):
+            let text: String
+            switch status {
+            case .approved:
+                text = L.chat.serviceSuggestPostStatusApproved
+            case .rejected:
+                text = L.chat.serviceSuggestPostStatusRejected
+            }
+            composer.append(string: text, color: grayTextColor, font: .normal(theme.fontSize))
         case let .suggestedPostSuccess(amount):
             let title = (message.peers[message.id.peerId] as? TelegramChannel)?.title ?? ""
             if let text = ChatServicePresentation.text("suggestedPostSuccess", ["channel": .string(title), "amount": .string(amount.fullyFormatted)]) {
