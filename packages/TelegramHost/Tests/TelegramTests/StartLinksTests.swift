@@ -51,6 +51,20 @@ final class StartLinksTests: XCTestCase {
         withExtendedLifetime(first) {}
     }
 
+    #if !os(Windows)
+    func testAFolderThatCannotBeUsedIsNamedInTheFailureAndTheCauseIsLogged() throws {
+        try XCTSkipIf(geteuid() == 0, "the owner can write to any folder")
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
+        var logged: [String] = []
+        XCTAssertThrowsError(try StartAccounts.opening(folder, warn: { logged.append($0) }) { try start() }) { error in
+            XCTAssertTrue(error is StartAccounts.FolderUnavailable)
+            XCTAssertTrue(StartFailure(error).info.contains(folder.path), StartFailure(error).info)
+        }
+        XCTAssertEqual(logged.count, 1, "\(logged)")
+    }
+    #endif
+
     func testWithoutAnAnswerTheSecondStartStopsAndLeavesTheFolderAlone() throws {
         let lock = try PlatformFileLock.hold(folder.appendingPathComponent("lock").path)
         startAgain(["tg://a"], isOver: isAlreadyRunning)

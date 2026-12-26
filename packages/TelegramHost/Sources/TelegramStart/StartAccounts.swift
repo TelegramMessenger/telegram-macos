@@ -83,6 +83,14 @@ final class StartFolder {
 
 enum StartAccounts {
     struct AlreadyRunning: Error, CustomStringConvertible { let description = "Telegram is already running with this folder" }
+    struct FolderUnavailable: Error, CustomStringConvertible { let description: String }
+
+    static func opening<Opened>(_ folder: URL, warn: (String) -> Void, _ open: () throws -> Opened) throws -> Opened {
+        do { return try open() } catch let error where error is CocoaError || error is PlatformFileLock.Unavailable {
+            warn("\(error)")
+            throw FolderUnavailable(description: "Telegram can't use \(folder.path). Check that the folder is yours and not read-only, and that the disk has room.")
+        }
+    }
 
     static func accessChallenge(_ key: AppEncryptionParameters) -> AccountManagerAccessChallenge {
         AccountManagerAccessChallenge(prepare: { _ in }, resolve: { _, _ in

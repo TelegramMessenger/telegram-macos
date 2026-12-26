@@ -68,7 +68,7 @@ public final class TelegramStart {
         self.warn = warn
         ApiEnvironment.ownFolder = folder
         AppHooks.installTexts()
-        let folder = try StartFolder(folder, links: links, warn: warn), language = AppLanguage(in: folder.url)
+        let folder = try StartAccounts.opening(folder, warn: warn) { try StartFolder(folder, links: links, warn: warn) }, language = AppLanguage(in: folder.url)
         self.folder = folder
         share = folder.share
         System.updateScaleFactor(Platform.current.screens.main?.backingScaleFactor ?? System.backingScale)
