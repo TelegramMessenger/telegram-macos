@@ -651,10 +651,37 @@ test "the Unicode emoji menu offers the default and five skin tones only for emo
         ["id": "skin_4", "title": "👩🏾‍💻"],
         ["id": "skin_5", "title": "👩🏿‍💻"]
     ]])
+    handle("unicodeMenu", args: [["emoji": "👩‍❤️‍👨", "unmodified": "👩‍❤‍👨", "source": "👩‍❤️‍👨"], false])
+    expectCall("ui.menu", args: ["unicodeMenuAction", [
+        ["id": "skin_0", "title": "👩‍❤️‍👨"],
+        ["id": "skin_1", "title": "👩🏻‍❤️‍👨🏻"],
+        ["id": "skin_2", "title": "👩🏼‍❤️‍👨🏼"],
+        ["id": "skin_3", "title": "👩🏽‍❤️‍👨🏽"],
+        ["id": "skin_4", "title": "👩🏾‍❤️‍👨🏾"],
+        ["id": "skin_5", "title": "👩🏿‍❤️‍👨🏿"]
+    ]])
+    handle("unicodeMenu", args: [["emoji": "🧑‍🤝‍🧑", "unmodified": "🧑‍🤝‍🧑", "source": "🧑‍🤝‍🧑"], false])
+    expectCall("ui.menu", args: ["unicodeMenuAction", [
+        ["id": "skin_0", "title": "🧑‍🤝‍🧑"],
+        ["id": "skin_1", "title": "🧑🏻‍🤝‍🧑🏻"],
+        ["id": "skin_2", "title": "🧑🏼‍🤝‍🧑🏼"],
+        ["id": "skin_3", "title": "🧑🏽‍🤝‍🧑🏽"],
+        ["id": "skin_4", "title": "🧑🏾‍🤝‍🧑🏾"],
+        ["id": "skin_5", "title": "🧑🏿‍🤝‍🧑🏿"]
+    ]])
+    handle("unicodeMenu", args: [["emoji": "🏃‍♀️‍➡️", "unmodified": "🏃‍♀‍➡", "source": "🏃‍♀️‍➡️"], false])
+    expectCall("ui.menu", args: ["unicodeMenuAction", [
+        ["id": "skin_0", "title": "🏃‍♀️‍➡️"],
+        ["id": "skin_1", "title": "🏃🏻‍♀️‍➡️"],
+        ["id": "skin_2", "title": "🏃🏼‍♀️‍➡️"],
+        ["id": "skin_3", "title": "🏃🏽‍♀️‍➡️"],
+        ["id": "skin_4", "title": "🏃🏾‍♀️‍➡️"],
+        ["id": "skin_5", "title": "🏃🏿‍♀️‍➡️"]
+    ]])
     handle("unicodeMenu", args: [["emoji": "❤️", "unmodified": "❤️", "source": "❤️"], false])
     handle("unicodeMenu", args: [["emoji": "👨‍👩‍👧", "unmodified": "👨‍👩‍👧", "source": "👨‍👩‍👧"], false])
     handle("unicodeMenu", args: [["emoji": "a", "unmodified": "a", "source": "a"], false])
-    expectCall("ui.menu", count: 3)
+    expectCall("ui.menu", count: 6)
 }
 
 test "copying sends the plain sticker text or the custom emoji text with its animation, and removal archives only sticker-style packs" {
