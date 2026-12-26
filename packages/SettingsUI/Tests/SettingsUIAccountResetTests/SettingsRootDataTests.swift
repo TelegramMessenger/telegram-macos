@@ -1,18 +1,12 @@
 import AccountTestSupport
-import BuildConfig
-import ChatModeTypes
-import ColorPalette
 import Foundation
-import InAppSettings
-import LoomCore
 import LoomUI
 import NetworkPrimitives
-import PlatformServices
 import Postbox
 import SwiftSignalKit
+import ContextTestSupport
 import TelegramContext
 import TelegramCore
-import TelegramTheme
 import XCTest
 @testable import SettingsUI
 
@@ -137,7 +131,7 @@ private final class SilentServer: OfflineServer {
     private static func bytes(_ words: [UInt32]) -> Data { Data(words.flatMap { word in (0 ..< 4).map { UInt8(truncatingIfNeeded: word >> (8 * $0)) } }) }
 }
 
-private final class OfflineContext: AccountContextProtocol, SharedAccountContextProtocol {
+private final class OfflineContext: TestAccountContext, TestSharedContext {
     let account: Account, accountManager: AccountManager<TelegramAccountManagerTypes>, cancelGlobalSearch = ValuePromise<Bool>(false), globalPeerHandler = Promise<ChatLocation?>(nil), globalForumId = ValuePromise<PeerId?>(nil)
     lazy var engine = TelegramEngine(account: account)
     lazy var starsContext = engine.payments.peerStarsContext()
@@ -147,23 +141,9 @@ private final class OfflineContext: AccountContextProtocol, SharedAccountContext
     var contentConfig = ContentSettingsConfiguration.default, isInGlobalSearch = false, callStatusBarMenuItems: (() -> [ContextMenuItem])?
     init(_ account: Account, _ manager: AccountManager<TelegramAccountManagerTypes>) { (self.account, accountManager) = (account, manager) }
 
-    var sharedContext: OfflineContext { self }; var peerId: PeerId { account.peerId }; var myPeer: Peer? { nil }; var hostWindow: PlatformWindow { fatalError() }; var bindings: AccountContextBindings { fatalError() }
-    var isPremium: Bool { false }; var isSupport: Bool { false }; var isExternal: Bool { true }; var isFrozen: Bool { false }; var debug: Bool { false }; var premiumIsBlocked: Bool { false }; var hasActiveCall: Bool { false }
-    var timeDifference: TimeInterval { 0 }; var timestamp: Int32 { 0 }; var appConfiguration: AppConfiguration { .defaultValue }; var limitConfiguration: LimitsConfiguration { .defaultValue }; var peerNameColors: PeerNameColors { .defaultValue }
-    var meUrlPrefix: String { "" }; var meUrlDisplayPrefix: String { "" }; var meUrlHost: String { "" }; var layout: SplitViewState { .dual }; var layoutValue: Signal<SplitViewState, NoError> { .single(.dual) }; var isKeyWindow: Signal<Bool, NoError> { .single(true) }
-    var contentSettings: ContentSettings { .default }; var recentlyUserPeerIds: Signal<[PeerId], NoError> { .single([]) }; var cloudThemeList: Signal<[TelegramTheme], NoError> { .single([]) }; var globalLocationId: ChatLocation? { nil }
-    var peerChannelMemberCategoriesContextsManager: PeerChannelMemberCategoriesContextsManager { fatalError() }; var premiumLimits: PremiumLimitConfig { PremiumLimitConfig(appConfiguration: .defaultValue) }; var premiumOrder: PremiumPromoOrder { fatalError() }
-    var autoplayMedia: AutoplayMediaPreferences { .defaultSettings }; var stickerSettings: StickerSettings { .defaultSettings }; var emojiGameInfo: EmojiGameInfo { fatalError() }; var audioTranscriptionTrial: AudioTranscription.TrialState { .defaultValue }
-    var giftAuctionsManager: GiftAuctionsManager { fatalError() }; var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) { ([], (0, 0)) }; var inAppPurchaseManager: any InAppPurchaseManagerProtocol { fatalError() }
-    var starsSubscriptionsContext: StarsSubscriptionsContext { fatalError() }; var blockedPeersContext: BlockedPeersContext { fatalError() }; var appEncryptionValue: AppEncryptionParameters { fatalError() }
-    var activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?), NoError> { .single((nil, [], nil)) }
-    var activeAccountsWithInfo: Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo]), NoError> { .single((nil, [])) }
-    var baseSettings: BaseApplicationSettings { .defaultSettings }; var baseApplicationSettings: Signal<BaseApplicationSettings, NoError> { .single(.defaultSettings) }
-    func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> ChatLocationInput { fatalError() }
-    func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<MessageId?, NoError> { .single(nil) }
-    func chatLocationUnreadCount(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<Int, NoError> { .single(0) }
-    func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex) {}
-    func addRecentlyUsedPeer(peerId: PeerId) {}; func currencyContext(_ currency: CurrencyAmount.Currency) -> StarsContext { fatalError() }; func isLite(_ key: LiteModeKey) -> Bool { false }
-    func beginNewAuth(testingEnvironment: Bool) {}; func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) {}; func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) {}
-    func endCurrentCall() -> Signal<Bool, NoError> { .single(true) }; func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> { .single(true) }
+    var sharedContext: OfflineContext { self }
+    var peerId: PeerId { account.peerId }
+    var meUrlPrefix: String { "" }
+    var meUrlDisplayPrefix: String { "" }
+    var meUrlHost: String { "" }
 }

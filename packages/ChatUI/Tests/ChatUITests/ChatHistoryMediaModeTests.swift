@@ -1,12 +1,10 @@
 import AccountTestSupport
 import Foundation
-import BuildConfig
 import ChatCore
 import ChatHeaderPanels
 import ChatHistoryModel
 @testable import ChatInputPanel
 import ChatModeTypes
-import ColorPalette
 import ChatMessageContent
 import TelegramMedia
 import HostedRows
@@ -19,6 +17,7 @@ import Localization
 import LoomCore; import LoomUI
 import NetworkPrimitives
 import Postbox; import SwiftSignalKit
+import ContextTestSupport
 import TelegramContext; import TelegramCore; import TelegramTheme; import TelegramUtils
 import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import InputView
@@ -327,7 +326,7 @@ private final class ReadTopic: ChatLocationContextHolder {
     init(_ location: ChatLocation) { self.location = location }
 }
 
-class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol, ChatThemesContextProviding, CaptureExclusionContextProviding, FetchManagerContextProviding, ReactionsContextProviding, DiceCacheContextProviding, InlineStickersContextProviding {
+class MediaModeTestContext: TestAccountContext, TestSharedContext, ChatThemesContextProviding, CaptureExclusionContextProviding, FetchManagerContextProviding, ReactionsContextProviding, DiceCacheContextProviding, InlineStickersContextProviding {
     let account: Account
     let accountManager: AccountManager<TelegramAccountManagerTypes>
     lazy var engine = TelegramEngine(account: account)
@@ -341,70 +340,43 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var playbackWindow: TestWindow?
     var hostWindow: PlatformWindow { if let playbackWindow { return playbackWindow }; fatalError() }
     var isPremium: Bool { false }
-    var isSupport: Bool { false }
-    var isExternal: Bool { true }
-    var timeDifference: TimeInterval { 0 }
     var appConfiguration = AppConfiguration.defaultValue
     var limitConfiguration = LimitsConfiguration.defaultValue
-    var peerNameColors: PeerNameColors { .defaultValue }
-    var meUrlPrefix: String { "https://t.me/" }
-    var meUrlDisplayPrefix: String { "t.me/" }
-    var meUrlHost: String { "t.me" }
     var layout = SplitViewState.dual { didSet { layoutHandler.set(layout) } }
     private let layoutHandler = ValuePromise<SplitViewState>(ignoreRepeated: true)
     var timestamp: Int32 { Int32(Date().timeIntervalSince1970) }
     var contentSettings = ContentSettings.default
-    var isCurrent: Bool { true }
-    var recentlyUserPeerIds: Signal<[PeerId], NoError> { .single([]) }
     let cancelGlobalSearch = ValuePromise<Bool>(false)
     weak var navigation: LoomNavigationHost?
     lazy var bindings = AccountContextBindings(rootNavigation: { [unowned self] in navigation! })
-    var isFrozen: Bool { false }; var cloudThemeList: Signal<[TelegramTheme], NoError> { .single([]) }
     lazy var peerChannelMemberCategoriesContextsManager = PeerChannelMemberCategoriesContextsManager(engine, account: account)
     var premiumLimits: PremiumLimitConfig { PremiumLimitConfig(appConfiguration: appConfiguration) }
-    var premiumOrder: PremiumPromoOrder { fatalError() }
     let globalPeerHandler = Promise<ChatLocation?>(nil)
     let globalForumId = ValuePromise<PeerId?>(nil)
-    var globalLocationId: ChatLocation? { nil }
     lazy var diceCache = DiceCache(postbox: account.postbox, engine: engine)
     let captureExclusionManager = CaptureExclusionManager()
-    var autoplayMedia: AutoplayMediaPreferences { .defaultSettings }
     var chatThemes: Signal<[(ChatTheme, TelegramPresentationTheme)], NoError> { .single([]) }
     var layoutValue: Signal<SplitViewState, NoError> { layoutHandler.get() }
     var isInGlobalSearch = false
-    var stickerSettings: StickerSettings { .defaultSettings }
-    var emojiGameInfo: EmojiGameInfo { fatalError() }
-    var audioTranscriptionTrial: AudioTranscription.TrialState { .defaultValue }
     private let emptyInlinePacksContext = InlineStickersContext(unusedLimit: 0) { _ in .single([:]) }
     var inlinePacksContext: InlineStickersContext { emptyInlinePacksContext }
-    var giftAuctionsManager: GiftAuctionsManager { fatalError() }
-    var debug: Bool { false }
     var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) { fatalError() }
     var emoticonThemes: [(ChatTheme, TelegramPresentationTheme)] { [] }
-    var temporaryPassword: String? { nil }
-    var premiumIsBlocked: Bool { false }
     var contentConfig = ContentSettingsConfiguration.default
     lazy var fetchManager: FetchManager = FetchManagerImpl(postbox: account.postbox, storeManager: nil)
-    var inAppPurchaseManager: any InAppPurchaseManagerProtocol { fatalError() }
     lazy var starsContext = engine.payments.peerStarsContext()
     lazy var tonContext = engine.payments.peerTonContext()
-    var starsSubscriptionsContext: StarsSubscriptionsContext { fatalError() }
     lazy var reactions = Reactions(engine)
     let reactionSettings = ReactionSettings.default
-    var activeSessionsContext: ActiveSessionsContext { fatalError() }
     lazy var blockedPeersContext = BlockedPeersContext(account: account, subject: .blocked)
-    var webSessions: WebSessionsContext { fatalError() }
     var isKeyWindow: Signal<Bool, NoError> { .single(playbackWindow?.isKeyWindow == true) }
     var lockState = AppLockState() { didSet { lockHandler.set(lockState) } }
     var lockStates: Signal<AppLockState, NoError> { lockHandler.get() }
     private let lockHandler = ValuePromise(AppLockState(), ignoreRepeated: true)
     private(set) var reads: [(location: ChatLocation, index: MessageIndex)] = []
-    var appEncryptionValue: AppEncryptionParameters { fatalError() }
     var activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?), NoError> { .never() }
     var activeAccountsWithInfo: Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo]), NoError> { .never() }
-    var baseSettings: BaseApplicationSettings { .defaultSettings }
     var baseApplicationSettings: Signal<BaseApplicationSettings, NoError> { .single(baseSettings) }
-    var hasActiveCall: Bool { false }
     var callStatusBarMenuItems: (() -> [ContextMenuItem])?
 
     init(account: Account, accountManager: AccountManager<TelegramAccountManagerTypes>) {
@@ -413,21 +385,10 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     }
 
     func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> ChatLocationInput { .peer(peerId: location.peerId, threadId: location.threadId) }
-    func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<MessageId?, NoError> { .single(nil) }
-    func chatLocationUnreadCount(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<Int, NoError> { .single(0) }
     func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex) {
         let holder = location.threadId == nil ? nil : contextHolder.modify { $0 ?? ReadTopic(location) } as? ReadTopic
         reads.append((holder?.location ?? location, messageIndex))
     }
-    func addRecentlyUsedPeer(peerId: PeerId) {}
-    func currencyContext(_ currency: CurrencyAmount.Currency) -> StarsContext { fatalError() }
-    func setTemporaryPwd(_ password: String) {}
-    func resetTemporaryPwd() {}
-    func isLite(_ key: LiteModeKey) -> Bool { false }
-    func beginNewAuth(testingEnvironment: Bool) {}
-    func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) {}
-    func dropCrossCall() {}
     func endCurrentCall() -> Signal<Bool, NoError> { .single(false) }
     func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> { .single(false) }
-    func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) {}
 }

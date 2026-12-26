@@ -11,6 +11,7 @@ let package = Package(
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "TelegramContext", targets: ["TelegramContext"]),
+        .library(name: "ContextTestSupport", targets: ["ContextTestSupport"]),
         .library(name: "AccountTestSupport", targets: ["AccountTestSupport"]),
         .library(name: "TelegramContextShare", targets: ["TelegramContextShare"]),
     ],
@@ -27,6 +28,7 @@ let package = Package(
             dependencies: common,
             path: "Sources/TelegramContextShare",
             swiftSettings: [.define("SHARE")]),
+        .target(name: "ContextTestSupport", dependencies: common + ["TelegramContext"]),
         .target(name: "AccountTestSupport", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
         .testTarget(name: "TelegramContextTests", dependencies: ["TelegramContext", "AccountTestSupport", .product(name: "SharedCore", package: "SharedCore")]),
     ]

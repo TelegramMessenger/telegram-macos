@@ -71,6 +71,7 @@ let screens: [Target] = [
     .testTarget(
         name: "FeatureScreensUITests",
         dependencies: [
+            .product(name: "ContextTestSupport", package: "TelegramContext"),
             "FeatureScreensUI",
             .product(name: "AccountTestSupport", package: "TelegramContext"),
             .product(name: "LoomCompiler", package: "Loom"),

@@ -82,6 +82,7 @@ package = Package(
         .testTarget(
             name: "WebAppUITests",
             dependencies: [
+                .product(name: "ContextTestSupport", package: "TelegramContext"),
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "HiddenChats", package: "HiddenChats"),
                 "WebAppUI",

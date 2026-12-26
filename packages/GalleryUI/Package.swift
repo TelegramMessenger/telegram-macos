@@ -99,6 +99,7 @@ let screens: [Target] = [
     .testTarget(
         name: "GalleryUITests",
         dependencies: [
+            .product(name: "ContextTestSupport", package: "TelegramContext"),
             "GalleryPlayer",
             "GalleryUI", .product(name: "AccountTestSupport", package: "TelegramContext"),
             .product(name: "SharedCore", package: "SharedCore"),

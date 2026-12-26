@@ -68,6 +68,7 @@ let screens: [Target] = [
     .testTarget(
         name: "PeerInfoUITests",
         dependencies: [
+            .product(name: "ContextTestSupport", package: "TelegramContext"),
             "PeerInfoUI",
             "PeerInfoRules",
             "PeerInfoHeaderActions", .product(name: "AccountTestSupport", package: "TelegramContext"),
