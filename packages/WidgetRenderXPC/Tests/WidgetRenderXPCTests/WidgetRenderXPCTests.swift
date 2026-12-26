@@ -474,7 +474,7 @@ final class WidgetRenderXPCTests: WidgetRenderTestCase {
         testFootprintBytes()
     }
 
-    func testAFloodOfTinyCallsKeepsTheMainThreadResponsive() throws {
+    private func flood(_ name: String, _ count: Int, timeout: TimeInterval, _ complaint: String, send: @escaping (Receiver, Int) -> Void) throws {
         let (host, renderer) = try makeHost(counter)
         defer { host.destroy() }
         XCTAssertTrue(spin(until: { renderer.framesShown > 0 }))
@@ -486,25 +486,27 @@ final class WidgetRenderXPCTests: WidgetRenderTestCase {
         let before = Self.footprint()
         let sent = expectation(description: "sent")
         DispatchQueue.global(qos: .userInitiated).async {
-            for index in 0..<10_000 {
-                autoreleasepool {
-                switch index % 4 {
-                case 0: receiver.message("{\"type\":\"frame\",\"time\":\(index)}")
-                case 1: receiver.frame(index, slot: 0, width: 10, height: 10, top: 0, sizes: 0)
-                case 2: receiver.diag("x", detail: "y")
-                default: receiver.reset()
-                }
-                }
-            }
+            for index in 0..<count { autoreleasepool { send(receiver, index) } }
             sent.fulfill()
         }
-        wait(for: [sent], timeout: 30)
+        wait(for: [sent], timeout: timeout)
         _ = spin(until: { receiver.budget.pending.blocks == 0 }, timeout: 10)
         watch.stop()
         let grown = Self.footprint() - before
-        print("FLOOD-TINY worst main block \(String(format: "%.1f", watch.worst * 1000)) ms, footprint +\(grown >> 20) MB, pending \(receiver.budget.pending), died \(died ?? "no")")
-        XCTAssertLessThan(watch.worst, 0.25, "a flood of tiny calls froze the main thread")
+        print("FLOOD-\(name) worst main block \(String(format: "%.1f", watch.worst * 1000)) ms, footprint +\(grown >> 20) MB, pending \(receiver.budget.pending), died \(died ?? "no")")
+        XCTAssertLessThan(watch.worst, 0.25, complaint)
         XCTAssertLessThan(grown, 64 << 20)
+    }
+
+    func testAFloodOfTinyCallsKeepsTheMainThreadResponsive() throws {
+        try flood("TINY", 10_000, timeout: 30, "a flood of tiny calls froze the main thread") { receiver, index in
+            switch index % 4 {
+            case 0: receiver.message("{\"type\":\"frame\",\"time\":\(index)}")
+            case 1: receiver.frame(index, slot: 0, width: 10, height: 10, top: 0, sizes: 0)
+            case 2: receiver.diag("x", detail: "y")
+            default: receiver.reset()
+            }
+        }
     }
 
     func testAFloodWhileTheMainThreadIsBusyTripsTheBudgetAndEndsTheService() throws {
@@ -539,34 +541,10 @@ final class WidgetRenderXPCTests: WidgetRenderTestCase {
     }
 
     func testFiftyLargeMessagesKeepTheMainThreadResponsive() throws {
-        let (host, renderer) = try makeHost(counter)
-        defer { host.destroy() }
-        XCTAssertTrue(spin(until: { renderer.framesShown > 0 }))
-        var died: String?
-        renderer.onDied = { died = $0 }
-        let receiver = renderer.receiver
         let padding = String(repeating: "a", count: WidgetRenderXPCInterface.maxMessageBytes - 64)
         let large = "{\"type\":\"result\",\"qid\":987654,\"result\":\"\(padding)\"}"
         XCTAssertLessThanOrEqual(large.utf8.count, WidgetRenderXPCInterface.maxMessageBytes)
-        let watch = MainWatch()
-        watch.start()
-        let before = Self.footprint()
-        let sent = expectation(description: "sent")
-        DispatchQueue.global(qos: .userInitiated).async {
-            for _ in 0..<50 {
-                autoreleasepool {
-                    receiver.message(large)
-                }
-            }
-            sent.fulfill()
-        }
-        wait(for: [sent], timeout: 120)
-        _ = spin(until: { receiver.budget.pending.blocks == 0 }, timeout: 10)
-        watch.stop()
-        let grown = Self.footprint() - before
-        print("FLOOD-LARGE worst main block \(String(format: "%.1f", watch.worst * 1000)) ms, footprint +\(grown >> 20) MB, pending \(receiver.budget.pending), died \(died ?? "no")")
-        XCTAssertLessThan(watch.worst, 0.25, "large messages froze the main thread")
-        XCTAssertLessThan(grown, 64 << 20)
+        try flood("LARGE", 50, timeout: 120, "large messages froze the main thread") { receiver, _ in receiver.message(large) }
     }
 
     func testAMenuNeedsARecentPressAndCleanTitles() throws {
