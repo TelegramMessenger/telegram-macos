@@ -13,7 +13,7 @@ import SettingsState
 import LoomUI
 
 private extension LoomScreenArguments {
-    var accountManager: AccountManager<TelegramAccountManagerTypes>? { native("accountManager", as: AccountManager.self) ?? context?.sharedContext.accountManager }
+    var accountManager: AccountManager<TelegramAccountManagerTypes>? { native("accountManager") ?? context?.sharedContext.accountManager }
 }
 
 private extension AccountManager where Types == TelegramAccountManagerTypes {

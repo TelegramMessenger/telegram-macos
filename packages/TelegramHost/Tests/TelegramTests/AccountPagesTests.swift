@@ -296,6 +296,11 @@ final class AccountPagesTests: AccountPageTestCase {
         XCTAssertTrue(binding.saved == nil && binding.deleted)
     }
 
+    func testTheProxyPageListsTheSavedServer() throws {
+        let page = try page("proxy.list")
+        XCTAssertTrue(Self.wait { if case let .record(known)? = value("known", in: page) { known["saved"]?.asList?.count == 1 } else { false } })
+    }
+
     func testTheMenuOfTheSettingsTabTurnsDarkModeOn() throws {
         let context = try context, manager = context.sharedContext.accountManager, shell = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController()))
         finish(updateAutoNightSettingsInteractively(accountManager: manager) { $0.withUpdatedSystemBased(false).withUpdatedSchedule(nil) })
