@@ -2,7 +2,6 @@ import CaptureExclusion
 import Dispatch
 import Foundation
 import PlatformServices
-import PlatformTestSupport
 import XCTest
 
 final class CaptureExclusionManagerTests: XCTestCase {
@@ -18,7 +17,7 @@ final class CaptureExclusionManagerTests: XCTestCase {
         }
     }
 
-    private final class Host: StandInHost {
+    private final class Host: HeadlessHost {
         var offset = CGPoint(x: 32, y: 16)
         init(_ window: Window? = nil) {
             super.init(frame: CGRect(x: 12.5, y: 8, width: 70, height: 24), isFlipped: false, parent: window == nil ? nil : Host(), window: window)
