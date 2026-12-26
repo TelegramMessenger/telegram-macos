@@ -170,7 +170,7 @@ func sendMenuItems(effects) = (sessionCanSendSilent() ? [["id": "silent", "title
         : [])
 
 func dialogSendItems() = sessionCanUseSendMenu() ? filter(sendMenuItems(false), a => a.id != "spoiler") : []
-func dialogLargePhoto(row) = row.attachment.image == true && !row.attachment.sticker && ((row.attachment.pixelWidth ?? 0) > 1280 || (row.attachment.pixelHeight ?? 0) > 1280)
+func dialogLargePhoto(row) = (row.photoSide ?? 0) > 1280 || row.attachment.image == true && !row.attachment.sticker && ((row.attachment.pixelWidth ?? 0) > 1280 || (row.attachment.pixelHeight ?? 0) > 1280)
 func dialogMediaItems() = (session.mode == "media" && count(filter(session.rows, row => dialogLargePhoto(row))) > 0 ? [["id": "largePhotos", "title": l10n("PreviewSender.Dialog.HighQuality"), "icon": "menu_hd", "checked": largePhotos]] : [])
     + (sessionCanSpoiler() ? [["id": "spoiler", "title": l10n("PreviewSender.SpoilerTooltip.Enable"), "icon": "menu_send_spoiler", "checked": sessionIsSpoiler()]] : [])
     + (session.mode == "media" && session.captionLength > 0 && sessionCanHaveCaption() && session.totalCount <= 10

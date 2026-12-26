@@ -150,7 +150,7 @@ final class PreviewSenderAttachmentsTests: XCTestCase {
         XCTAssertTrue(originals.shown(document, id: nil) === document)
         XCTAssertEqual([originals.isWaiting(file, id: 1), originals.isWaiting(photo, id: 1), originals.isWaiting(document, id: 2), originals.isWaiting(file, id: nil)], [true, false, false, false])
         originals.keep(1, for: 3)
-        originals.keep(4, for: 2)
+        originals.keep(4, for: 3)
         XCTAssertTrue(originals.shown(photo, id: 3) === file && originals.shown(document, id: 2) === document)
         XCTAssertFalse(originals.isWaiting(photo, id: 3))
     }

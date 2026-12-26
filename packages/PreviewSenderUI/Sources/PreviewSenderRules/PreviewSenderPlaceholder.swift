@@ -22,7 +22,7 @@ public struct PreviewSenderOriginals<ID: Hashable, Item> {
     public mutating func add(_ item: Item, id: ID) { items[id] = item }
 
     public mutating func keep(_ old: ID?, for new: ID?) {
-        if let old, let new { items[new] = items.removeValue(forKey: old) }
+        if let old, let new, let item = items.removeValue(forKey: old) { items[new] = item }
     }
 
     public func shown(_ item: Item, id: ID?) -> Item { id.flatMap { items[$0] } ?? item }

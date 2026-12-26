@@ -47,7 +47,7 @@ final class PreviewSenderStateTests: XCTestCase {
     func testTheRecordCarriesRowsAndLeavesOutWhatIsMissing() {
         var facts = PreviewSenderFacts(), snapshot = PreviewSenderSnapshot(PreviewSenderSendingState(mode: .media, isCollage: true))
         (facts.kind, facts.width, facts.pixelWidth) = ("photo", 320, 1280)
-        snapshot.rows = [PreviewSenderRow("group_0", albumHeight: 180), PreviewSenderRow("a", facts, canHaveCaption: true)]
+        snapshot.rows = [PreviewSenderRow("group_0", albumHeight: 180, photoSide: 4000), PreviewSenderRow("a", facts, canHaveCaption: true)]
         snapshot.spoilerAttachments = [.init(id: "a", isHidden: true)]
         guard case let .record(fields) = snapshot.value, case let .list(rows)? = fields["rows"], case let .record(photo)? = rows.last, case let .record(attachment)? = photo["attachment"] else { return XCTFail() }
         XCTAssertEqual(fields["mode"], "media")

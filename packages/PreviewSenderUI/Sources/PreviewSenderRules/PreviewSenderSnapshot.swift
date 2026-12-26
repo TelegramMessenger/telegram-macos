@@ -11,14 +11,14 @@ public struct PreviewSenderFacts: Encodable {
 }
 
 public struct PreviewSenderRow: Encodable {
-    public let id: String, key: String, height: CGFloat?, album: Bool, canHaveCaption: Bool, attachment: PreviewSenderFacts?
+    public let id: String, key: String, height: CGFloat?, album: Bool, canHaveCaption: Bool, attachment: PreviewSenderFacts?, photoSide: Int32?
 
-    public init(_ key: String, albumHeight: CGFloat) {
-        (id, self.key, height, album, canHaveCaption, attachment) = (key, key, albumHeight, true, false, nil)
+    public init(_ key: String, albumHeight: CGFloat, photoSide: Int32) {
+        (id, self.key, height, album, canHaveCaption, attachment, self.photoSide) = (key, key, albumHeight, true, false, nil, photoSide)
     }
 
     public init(_ key: String, _ facts: PreviewSenderFacts?, canHaveCaption: Bool) {
-        (id, self.key, height, album, self.canHaveCaption, attachment) = (key, key, nil, false, canHaveCaption, facts)
+        (id, self.key, height, album, self.canHaveCaption, attachment, photoSide) = (key, key, nil, false, canHaveCaption, facts, nil)
     }
 }
 
