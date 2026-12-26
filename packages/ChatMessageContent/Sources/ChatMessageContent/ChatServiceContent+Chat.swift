@@ -159,13 +159,18 @@ extension ChatServiceContent {
             guard let text = plan?["text"]?.asString, let name = plan?["name"]?.asString else { return }
             composer.append(string: text, color: grayTextColor, font: font)
             if let authorId { linkPeer(authorId, range: composer.string.nsstring.range(of: name)) }
-        case let .copyProtectionRequest(hasExpired, _, _):
+        case let .copyProtectionRequest(hasExpired, _, newValue):
             let expirePeriod = context.appConfiguration.getGeneralValue("no_forwards_request_expire_period", orElse: 86400)
             if let text = ChatServicePresentation.text("copyRequest", [
                 "expired": .bool(hasExpired), "period": .int(Int(expirePeriod)),
                 "timestamp": .int(Int(message.timestamp)), "now": .int(Int(context.timestamp))
             ]) {
                 composer.append(string: text, color: grayTextColor, font: font)
+            } else {
+                let name = byAccount.isTruthy ? L.chat.serviceYou : authorName
+                let text = newValue ? L.chatService.copyProtectionWouldLikeDisable(name) : L.chatService.copyProtectionWouldLikeEnable(name)
+                composer.append(string: text, color: grayTextColor, font: font)
+                if let authorId { linkPeer(authorId, range: composer.string.nsstring.range(of: name)) }
             }
         default:
             break
