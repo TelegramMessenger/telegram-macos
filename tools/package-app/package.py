@@ -243,13 +243,27 @@ def relocate(output, programs):
             set_library_folders(library, AMONG)
 
 
+def internal_library_folder(output, path, folder):
+    if folder != AMONG and not folder.startswith(AMONG + "/"):
+        return False
+    depth = len(path.parent.relative_to(output).parts)
+    for part in folder[len(AMONG):].split("/"):
+        if part == "..":
+            if depth == 0:
+                return False
+            depth -= 1
+        elif part not in ("", "."):
+            depth += 1
+    return True
+
+
 def check_package(output, programs):
     for path in sorted(output.rglob("*")):
         name = path.relative_to(output).as_posix()
         if path.is_symlink():
             sys.exit(f"{name} is a link, and a package with one can't be moved")
         for folder in library_folders(path) if path.is_file() else ():
-            if not folder.startswith(AMONG):
+            if not internal_library_folder(output, path, folder):
                 sys.exit(f"{name} looks for libraries in {folder}, which is outside the package")
     environment = {name: value for name, value in os.environ.items() if name != "LD_LIBRARY_PATH"}
     for program in programs:

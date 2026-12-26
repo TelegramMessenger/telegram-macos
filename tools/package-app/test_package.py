@@ -835,6 +835,41 @@ class LinuxPackageTests(unittest.TestCase):
         self.link("output/duck.tgs", "outside.tgs")
         self.assertIn("duck.tgs is a link", self.refused())
 
+    def test_origin_paths_inside_the_package_remain_unchanged(self):
+        self.put("output/App", linux_program("$ORIGIN:$ORIGIN/lib"))
+        for name, folder in (
+            ("lib/libwindow.so", "$ORIGIN/../lib"),
+            ("lib/libwindow.so", "$ORIGIN/./child/.."),
+            ("lib/sound/libsound.so", "$ORIGIN/../../lib"),
+            ("lib/sound/libsound.so", "$ORIGIN/../.."),
+        ):
+            with self.subTest(name=name, folder=folder):
+                library = self.put("output/" + name, linux_program(folder))
+                original = library.read_bytes()
+                package.relocate(self.output, ["App"])
+                with patch.object(package, "run") as run:
+                    run.return_value.stdout = ""
+                    package.check_package(self.output, ["App"])
+                self.assertEqual(library.read_bytes(), original)
+                library.unlink()
+
+    def test_origin_paths_that_escape_the_package_are_refused(self):
+        self.put("output/App", linux_program("$ORIGIN:$ORIGIN/lib"))
+        for folder in ("$ORIGIN/../../outside", "$ORIGIN/../../output/lib",
+                       "$ORIGIN//../../outside", "$ORIGIN-other"):
+            with self.subTest(folder=folder):
+                library = self.put("output/lib/libwindow.so", linux_program(folder))
+                package.relocate(self.output, ["App"])
+                self.assertEqual(package.library_folders(library), [folder])
+                self.assertIn(f"lib/libwindow.so looks for libraries in {folder}", self.refused())
+
+    def test_an_origin_path_does_not_make_a_symlink_acceptable(self):
+        self.put("output/App", linux_program("$ORIGIN:$ORIGIN/lib"))
+        self.put("output/lib/libwindow.so", linux_program("$ORIGIN/zzoutside"))
+        (self.root / "outside").mkdir()
+        self.link("output/lib/zzoutside", "outside")
+        self.assertIn("lib/zzoutside is a link", self.refused())
+
     def menu(self, folder):
         for name in ("app/telegram.desktop", "app/logo.png"):
             self.put(name, "[Desktop Entry]\nType=Application\nName=Telegram\nExec=Telegram %u\nIcon=telegram\n")
