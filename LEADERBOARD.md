@@ -48,8 +48,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 17213 | Legend | 216 | 126 | 4727 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 15899 | Legend | 782 | 123 | 3479 |
-| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 8723 | Legend | 123 | 72 | 2367 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 15937 | Legend | 783 | 123 | 3479 |
+| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 8761 | Legend | 124 | 72 | 2367 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7649 | Legend | 353 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7296 | Legend | 176 | 46 | 1923 |
@@ -62,14 +62,14 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@adirov](https://github.com/adirov) | 3355 | Legend | 53 | 29 | 413 |
 | 14 | [@Jevga22](https://github.com/Jevga22) | 3057 | Legend | 73 | 25 | 57 |
 | 15 | [@scarexx](https://github.com/scarexx) | 3045 | Legend | 96 | 31 | 154 |
-| 16 | [@vezmenov](https://github.com/vezmenov) | 2972 | Legend | 79 | 15 | 154 |
+| 16 | [@vezmenov](https://github.com/vezmenov) | 2975 | Legend | 80 | 15 | 154 |
 | 17 | [@shttrkk](https://github.com/shttrkk) | 2874 | Legend | 72 | 26 | 165 |
 | 18 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2770 | Legend | 166 | 41 | 452 |
 | 19 | [@fizicore](https://github.com/fizicore) | 2749 | Legend | 53 | 31 | 51 |
 | 20 | [@korolevpavel](https://github.com/korolevpavel) | 2444 | Legend | 122 | 6 | 214 |
 | 21 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 22 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 2201 | Legend | 86 | 12 | 329 |
-| 23 | [@Ampermetorka](https://github.com/Ampermetorka) | 2141 | Legend | 46 | 20 | 76 |
+| 23 | [@Ampermetorka](https://github.com/Ampermetorka) | 2151 | Legend | 47 | 20 | 76 |
 | 24 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 25 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 26 | [@Breakdownx](https://github.com/Breakdownx) | 1994 | Legend | 56 | 20 | 56 |
