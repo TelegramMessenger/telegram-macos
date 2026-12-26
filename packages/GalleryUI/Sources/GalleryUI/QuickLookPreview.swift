@@ -116,7 +116,7 @@ public final class QuickLookPreview {
             resetDocumentPreview()
             let generation = documentGeneration
             let unavailable = L.unscoped.unknownError
-            documentRequest = DocumentFilePreview.prepareDocument(at: URL(fileURLWithPath: path), formatHint: format, pdf: DocumentPreviewRenderer.pdf) { [weak self] document in
+            documentRequest = DocumentFilePreview.prepareDocument(at: URL(fileURLWithPath: path), formatHint: format, allowPlainText: true, pdf: DocumentPreviewRenderer.pdf) { [weak self] document in
                 let preview = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(document?.ext ?? "txt")
                 guard (try? (document?.data ?? Data(unavailable.utf8)).write(to: preview, options: .atomic)) != nil else { return }
                 DispatchQueue.main.async { [weak self] in
