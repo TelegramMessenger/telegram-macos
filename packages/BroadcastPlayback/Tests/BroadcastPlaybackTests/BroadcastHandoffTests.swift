@@ -22,6 +22,37 @@ final class BroadcastHandoffTests: XCTestCase {
         return tick
     }
 
+    func testUnwatchReleasesVideoThatFinishedBeforeTheRestOfItsSegment() throws {
+        final class Listener: BroadcastListenerPlatform, BroadcastCancellable {
+            let now = 100.0
+            var loads: [BroadcastPartRequest: (BroadcastPartOutcome, NSObject?) -> Void] = [:]
+            func cancel() {}
+            func schedule(after delay: Double, _ action: @escaping () -> Void) -> BroadcastCancellable { self }
+            func requestLiveEdge(completion: @escaping (BroadcastEdgeOutcome) -> Void) -> BroadcastCancellable { completion(.edge(reportedMs: 100_000)); return self }
+            func loadPart(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome, NSObject?) -> Void) -> BroadcastCancellable { loads[request] = completion; return self }
+            func setPlaying(_ isPlaying: Bool) {}
+            func addAudio(_ part: NSObject, at timestampMs: Int64) {}
+            func addVideo(_ part: NSObject, of endpointId: String, at timestampMs: Int64) { XCTFail("Unwatched video delivered") }
+            func play(segmentTimestampMs: Int64, at hostTime: Double, offsetMs: Int) {}
+            func requestRejoin() { XCTFail("Unexpected rejoin") }
+        }
+        let listener = Listener(), session = BroadcastListenerSession(platform: listener)
+        defer { session.stop() }
+        session.setRequestedVideoChannels([.init(endpointId: "one", minQuality: .thumbnail, maxQuality: .full)])
+        session.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
+        let first = try XCTUnwrap(listener.loads.keys.min { $0.timestampMs < $1.timestampMs })
+        let ready = BroadcastPartOutcome.data(bytes: 10, responseTimestamp: listener.now, info: .init(videoChannels: ["one": 1]))
+        try XCTUnwrap(listener.loads.removeValue(forKey: first))(ready, NSObject())
+        let video = try XCTUnwrap(listener.loads.keys.first { if case .video = $0.kind { return true }; return false })
+        var part: NSObject? = NSObject()
+        weak var held = part
+        try XCTUnwrap(listener.loads.removeValue(forKey: video))(ready, part)
+        part = nil
+        XCTAssertNotNil(held)
+        session.setRequestedVideoChannels([])
+        XCTAssertNil(held)
+    }
+
     func testListenerKeepsPlayingUntilRtcConnects() throws {
         var playing: [Bool] = []
         call.broadcastPlayingUpdated = { playing.append($0) }
