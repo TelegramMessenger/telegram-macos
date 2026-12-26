@@ -58,7 +58,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
 | 10 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 11 | [@savvax](https://github.com/savvax) | 3694 | Legend | 72 | 33 | 297 |
-| 12 | [@adirov](https://github.com/adirov) | 3132 | Legend | 48 | 26 | 413 |
+| 12 | [@adirov](https://github.com/adirov) | 3207 | Legend | 49 | 27 | 413 |
 | 13 | [@prorok210](https://github.com/prorok210) | 3045 | Legend | 64 | 25 | 665 |
 | 14 | [@Jevga22](https://github.com/Jevga22) | 2842 | Legend | 67 | 25 | 57 |
 | 15 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2770 | Legend | 166 | 41 | 452 |
@@ -153,10 +153,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 104 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 228 | Regular | 6 | 2 | 3 |
 | 105 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 106 | [@addavriance](https://github.com/addavriance) | 220 | Regular | 7 | 2 | – |
-| 107 | [@egorprh](https://github.com/egorprh) | 218 | Regular | 20 | 0 | – |
-| 108 | [@viteax](https://github.com/viteax) | 215 | Regular | 12 | 2 | 10 |
-| 109 | [@maximlafe](https://github.com/maximlafe) | 210 | Regular | 8 | 0 | 3 |
-| 110 | [@ivan-magda](https://github.com/ivan-magda) | 205 | Regular | 6 | 0 | – |
+| 107 | [@ivan-magda](https://github.com/ivan-magda) | 220 | Regular | 7 | 0 | – |
+| 108 | [@egorprh](https://github.com/egorprh) | 218 | Regular | 20 | 0 | – |
+| 109 | [@viteax](https://github.com/viteax) | 215 | Regular | 12 | 2 | 10 |
+| 110 | [@maximlafe](https://github.com/maximlafe) | 210 | Regular | 8 | 0 | 3 |
 | 111 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
 | 112 | [@07MAXQ](https://github.com/07MAXQ) | 197 | Regular | 13 | 0 | – |
 | 113 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
@@ -173,9 +173,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 124 | [@qobulovasror](https://github.com/qobulovasror) | 138 | Contributor | 4 | 1 | – |
 | 125 | [@elaylama](https://github.com/elaylama) | 131 | Contributor | 10 | 1 | 3 |
 | 126 | [@sozidatel](https://github.com/sozidatel) | 128 | Contributor | 9 | 0 | 25 |
-| 127 | [@githuber632](https://github.com/githuber632) | 117 | Contributor | 13 | 0 | – |
-| 128 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 116 | Contributor | 7 | 0 | 3 |
-| 129 | [@IMBACOD](https://github.com/IMBACOD) | 113 | Contributor | 5 | 0 | – |
+| 127 | [@IMBACOD](https://github.com/IMBACOD) | 128 | Contributor | 6 | 0 | – |
+| 128 | [@githuber632](https://github.com/githuber632) | 117 | Contributor | 13 | 0 | – |
+| 129 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 116 | Contributor | 7 | 0 | 3 |
 | 130 | [@quatr3ll](https://github.com/quatr3ll) | 109 | Contributor | 12 | 0 | – |
 | 131 | [@abvgzxn](https://github.com/abvgzxn) | 108 | Contributor | 4 | 1 | – |
 | 132 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 106 | Contributor | 5 | 1 | – |
