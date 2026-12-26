@@ -491,9 +491,9 @@ component HeaderGroupCall(p, width, ns, dim = false, motion = nil, audio = nil) 
                 .accessibility(p.timer, role: "button")
                 .onTap { emit("joinGroupCall", ns) }
         }
-        if p.joinShown {
+        if p.joinShown && p.joinActive {
             ActionButton(variant: .pinned, title: p.join, width: p.joinWidth, height: p.joinHeight)
-                .opacity(p.joinActive ? 1 : 0)
+                .transition("fade")
                 .animation(duration: 0.2)
                 .margin(leading: width - p.joinWidth - 10, top: p.joinY)
                 .id(ns + "join").onPress {}

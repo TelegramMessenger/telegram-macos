@@ -906,10 +906,13 @@ if !searching || !measureSettings {
                 SettingsScrollBody()
             }.fillWidth().fillHeight().opacity(searching ? 0 : 1).animation(duration: searchAnimated ? 0.2 : 0, curve: "easeOut")
         }
-    }.fillWidth().fillHeight().id("list")
+    }.fillWidth().fillHeight().focusable(!searching).accessibility(role: searching ? "none" : "").id("list")
 }
 if searching {
-    ZStack { if accountInfoLayout == 1 { SearchDirectory() } else { SearchResults() } }.fillWidth().fillHeight().transition(searchAnimated && searchFade ? "fade/0.25/easeOut|fade/0.25/spring" : "none")
+    ZStack {
+        ZStack {}.fillWidth().fillHeight().onTap {}.accessibility(role: "none").id("search-backdrop")
+        if accountInfoLayout == 1 { SearchDirectory() } else { SearchResults() }
+    }.fillWidth().fillHeight().transition(searchAnimated && searchFade ? "fade/0.25/easeOut|fade/0.25/spring" : "none")
         .animation(duration: searchAnimated && searchFade ? 0.25 : 0, curve: "easeOut").id("search-results")
 }
 }.fillWidth().fillHeight()

@@ -74,4 +74,4 @@ ZStack(alignment: .top) {
             .margin(top: top())
             .id("tabs")
     }
-}.accessibility(tabs.label != "" ? tabs.label : nil, role: "tabGroup").opacity(searching ? 0 : 1).fillWidth().fillHeight().geometry($size)
+}.accessibility(tabs.label != "" ? tabs.label : nil, role: searching ? "none" : "tabGroup").focusable(!searching).opacity(searching ? 0 : 1).fillWidth().fillHeight().geometry($size)

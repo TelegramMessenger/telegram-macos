@@ -2857,7 +2857,7 @@ component ModalChromeAcceptLabel(f, color) {
 component ModalChromeWideButton(f, color, height, background, capsule) {
     Button {
         ModalChromeAcceptLabel(f: f, color: color)
-    }.spacing(0).justify(.center).pixelCenter("round").frame(height: height).fillWidth().background(background).cornerRadius(background != "" && capsule ? height / 2 : 0, curve: "continuous").pressScale(1.03).pressOpacity(1).disabled(!f.enabled || f.loading).onTap { emit("accept") }.accessibility(label: f.label, value: f.loading ? f.busyLabel : f.subtitle).id("modal.accept")
+    }.spacing(0).justify(.center).pixelCenter("round").frame(height: height).fillWidth().background(background).cornerRadius(background != "" && capsule ? height / 2 : 0, curve: "continuous").pressScale(1.03).pressOpacity(1).disabled(!f.enabled || f.loading || f.hidden).onTap { emit("accept") }.accessibility(label: f.label, role: f.hidden ? "none" : "button", value: f.loading ? f.busyLabel : f.subtitle).id("modal.accept")
 }
 component ModalChromePlainAccept(f) {
     if f.subtitle == "" && !f.loading {
