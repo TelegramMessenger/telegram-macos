@@ -54,7 +54,6 @@ final class GalleryVideoPlayback {
     private var currentStatus: MediaPlayerStatus?
     private var viewportSize: NSSize = NSMakeSize(640, 360)
     private var lastControlsPanelRect: (rect: NSRect, viewport: NSSize)?
-    private var pipWindowDragOrigin: NSPoint?
     private var reports: [String: (Value) -> Void] = [:]
     private var adMenuToken: UUID?
 
@@ -177,11 +176,9 @@ final class GalleryVideoPlayback {
                 setAd(message: nil, arguments: nil)
             }
         case "movePipWindow":
-            guard args.count >= 3, let dx = args[0].asDouble, let dy = args[1].asDouble else { return }
-            guard let window = loomView?.window else { return }
-            let origin = pipWindowDragOrigin ?? window.frame.origin
-            window.setFrameOrigin(NSPoint(x: origin.x + CGFloat(dx), y: origin.y - CGFloat(dy)))
-            pipWindowDragOrigin = args[2].isTruthy ? nil : origin
+            guard args.count == 2, let x = args[0].asDouble, let y = args[1].asDouble, let view = loomView, let window = view.window else { return }
+            let grip = view.convert(CGPoint(x: x, y: y), to: nil), pointer = window.mouseLocationOutsideOfEventStream
+            window.setFrameOrigin(window.convertPoint(toScreen: CGPoint(x: pointer.x - grip.x, y: pointer.y - grip.y)))
         case "reportPage":
             guard args.count == 2, let generation = args[0].asInt, adMenuClock.isCurrentAd(generation) else { return }
             presentReport(args[1])

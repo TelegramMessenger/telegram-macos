@@ -659,7 +659,8 @@ ZStack(alignment: .topLeading) {
     } else if !controlsHidden {
         MediaPlate(kind: "strong") {
             Spacer().fillWidth().fillHeight()
-                .onDrag { ui.publish(["movePipWindow", dx, dy, ended]) }
+                .layoutDirection(.leftToRight)
+                .onDrag { if !ended { ui.publish(["movePipWindow", x, y]) } }
                 .accessibility("", role: "none")
                 .id("pipDragBackground")
 
