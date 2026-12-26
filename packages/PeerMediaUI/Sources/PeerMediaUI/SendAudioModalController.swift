@@ -1,3 +1,4 @@
+import ChatCore
 import FeatureNavigation
 import TelegramMedia
 import Foundation
@@ -13,13 +14,13 @@ import TelegramMediaImages
 
 final class SendAudioPicker: LoomBoundLibrary {
     private let context: any AccountContextProtocol
-    private let chatInteraction: any PeerMediaChatInteraction
+    private let chatInteraction: ChatInteraction
     private let tracks: (key: String, message: (String) -> Message?, close: () -> Void)
     private var chosen = [String: TelegramMediaFile]()
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context as? any (AccountContextProtocol & LoomAppDataAccountProviding),
-              let chatInteraction: any PeerMediaChatInteraction = arguments.native("chatInteraction") else { return nil }
+              let chatInteraction: ChatInteraction = arguments.native("chatInteraction") else { return nil }
         let tracks = context.loomAppData.audioTracks(messages: peerMediaSearchMessages, results: sendAudioBotSearchResults, bot: { [weak context] in
             context?.appConfiguration.data?["music_search_username"] as? String
         }, artwork: { peerMediaMusicArtworkResource($0)?.id.stringRepresentation })
@@ -49,12 +50,13 @@ final class SendAudioPicker: LoomBoundLibrary {
     func finish(_ result: Value) {
         guard case let .record(fields) = result else { return }
         if let paths = fields["paths"]?.asList {
-            chatInteraction.showPreviewSender(paths.map { URL(fileURLWithPath: $0.text) }, true)
+            chatInteraction.showPreviewSender(paths.map { URL(fileURLWithPath: $0.text) }, true, nil)
         } else {
             let ids = fields["tracks"]?.asList?.compactMap(\.asString) ?? [fields["track"]?.asString].compactMap { $0 }
             let files = ids.compactMap(audio)
             guard !files.isEmpty, files.count == ids.count else { return }
-            chatInteraction.sendMedias(files, caption: fields["caption"]?.asString ?? "", silent: fields["silent"]?.isTruthy == true)
+            let caption = ChatTextInputState(inputText: fields["caption"]?.asString ?? "")
+            chatInteraction.sendMedias(files, caption, files.count > 1, nil, fields["silent"]?.isTruthy == true, nil, false, nil, false)
         }
     }
 

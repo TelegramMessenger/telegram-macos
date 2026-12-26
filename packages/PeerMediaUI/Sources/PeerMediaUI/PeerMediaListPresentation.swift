@@ -94,7 +94,7 @@ final class PeerMediaListPresentation {
         }
     }
 
-    func record(entries: [PeerMediaSharedEntry], status: (String) -> MediaResourceStatus?, complete: (String) -> Bool, hasVideo: (String) -> Bool, onStage: Bool, interface: any PeerMediaChatInteraction, theme: TelegramPresentationTheme, profile: PeerMediaProfileColors?, ready: Bool, loading: Bool, provider: String, search: SearchState) -> Value {
+    func record(entries: [PeerMediaSharedEntry], status: (String) -> MediaResourceStatus?, complete: (String) -> Bool, hasVideo: (String) -> Bool, onStage: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: PeerMediaProfileColors?, ready: Bool, loading: Bool, provider: String, search: SearchState) -> Value {
         let peer = interface.presentation.peer
         let cachedData = interface.presentation.cachedData
         if !PeerMediaHistorySupport.samePeer(lastPeer, peer) || !PeerMediaHistorySupport.sameCachedData(lastCachedData, cachedData) {
@@ -155,11 +155,11 @@ final class PeerMediaListPresentation {
         return value
     }
 
-    func copyProtected(_ message: Message, interface: any PeerMediaChatInteraction) -> Bool {
+    func copyProtected(_ message: Message, interface: ChatInteraction) -> Bool {
         message.isCopyProtected() || message.peers[message.id.peerId]?.isCopyProtected(cachedData: interface.presentation.cachedData) == true
     }
 
-    private func row(_ message: Message, id: String, status: MediaResourceStatus?, complete: Bool, hasVideo: Bool, interface: any PeerMediaChatInteraction, theme: TelegramPresentationTheme, profile: PeerMediaProfileColors?) -> [String: Value] {
+    private func row(_ message: Message, id: String, status: MediaResourceStatus?, complete: Bool, hasVideo: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: PeerMediaProfileColors?) -> [String: Value] {
         let file = message.anyMedia as? TelegramMediaFile
         var fields: [String: Value] = [
             "id": .string(id),
@@ -230,7 +230,7 @@ final class PeerMediaListPresentation {
         SharedMediaRow.hasInstantPage(message.anyMedia)
     }
 
-    private func linkRow(_ message: Message, id: String, interface: any PeerMediaChatInteraction) -> [String: Value] {
+    private func linkRow(_ message: Message, id: String, interface: ChatInteraction) -> [String: Value] {
         var fields = SharedMediaRow.link.fields(message, message.anyMedia, webURL: { url in
             guard case let .external(address, _) = self.chatLink(url, interface: interface).chatHistoryInAppLink,
                   let web = URL(string: address), ["http", "https"].contains(web.scheme?.lowercased() ?? ""), web.host != nil else { return nil }
@@ -253,7 +253,7 @@ final class PeerMediaListPresentation {
         return fields
     }
 
-    func chatLink(_ url: String, interface: any PeerMediaChatInteraction) -> ChatHistoryInAppLinkValue {
+    func chatLink(_ url: String, interface: ChatInteraction) -> ChatHistoryInAppLinkValue {
         ChatHistoryLink.inApp(
             for: url as NSString,
             context: context,
@@ -264,7 +264,7 @@ final class PeerMediaListPresentation {
         )
     }
 
-    private func previewLinks(in text: String, interface: any PeerMediaChatInteraction) -> [(entity: MessageTextEntity, url: String, link: ChatHistoryInAppLinkValue)] {
+    private func previewLinks(in text: String, interface: ChatInteraction) -> [(entity: MessageTextEntity, url: String, link: ChatHistoryInAppLinkValue)] {
         detectedTextLinks(in: text).map { match in
             let link = ChatHistoryLink.inApp(for: match.text as NSString, context: context, openInfo: interface.openInfo)
             let entity = MessageTextEntity(range: match.range.location ..< NSMaxRange(match.range), type: .TextUrl(url: link.link))
@@ -272,7 +272,7 @@ final class PeerMediaListPresentation {
         }
     }
 
-    func previewLink(_ url: String, message: Message, interface: any PeerMediaChatInteraction) -> ChatHistoryInAppLinkValue? {
+    func previewLink(_ url: String, message: Message, interface: ChatInteraction) -> ChatHistoryInAppLinkValue? {
         guard let webpage = message.anyMedia as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content,
               let subtitle = content.text else { return nil }
         return previewLinks(in: subtitle, interface: interface).first { $0.url == url }?.link
