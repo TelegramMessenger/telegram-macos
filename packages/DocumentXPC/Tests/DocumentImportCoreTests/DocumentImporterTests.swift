@@ -4,11 +4,10 @@ import DocumentRecords
 import XCTest
 
 final class DocumentImporterTests: XCTestCase {
-    private let importer = DocumentImporter { "+" + $0 }
     private let labels = DocumentMarkdownLockdown(imageWithAlt: "{alt} (image from {host})", image: "(image from {host})")
 
     private func send(_ request: DocumentImportRequest) throws -> DocumentImportReply {
-        let data = importer.reply(to: try XCTUnwrap(request.encode()))
+        let data = DocumentImporter.reply(to: try XCTUnwrap(request.encode()))
         return try XCTUnwrap(DocumentImportReply(data, answering: request))
     }
 
@@ -25,6 +24,11 @@ final class DocumentImporterTests: XCTestCase {
     private func contact(_ source: String) throws -> DocumentContact? {
         guard case let .contact(value) = try send(.contact(Data(source.utf8))) else { return nil }
         return value
+    }
+
+    private func phones(_ values: [String]) throws -> [String]? {
+        let lines = values.map { "TEL:\($0)\r\n" }.joined()
+        return try contact("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\n\(lines)END:VCARD\r\n")?.fields.map(\.value)
     }
 
     private func isRejected(_ request: DocumentImportRequest) throws -> Bool {
@@ -74,11 +78,28 @@ final class DocumentImporterTests: XCTestCase {
         XCTAssertFalse(value.wantsPage)
     }
 
-    func testContactKeepsItsFieldsAndTheGivenPhoneFormat() throws {
+    func testContactKeepsItsFieldsAndFormatsThePhone() throws {
         let value = try XCTUnwrap(contact("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nORG:Café\r\nTEL;TYPE=CELL:14155552671\r\nEMAIL:a@example.org\r\nEND:VCARD\r\n"))
         XCTAssertEqual([value.givenName, value.familyName, value.organizationName], ["Alice", "Example", "Café"])
         XCTAssertEqual(value.fields.map(\.kind), [.phone, .email])
-        XCTAssertEqual(value.fields.map(\.value), ["+14155552671", "a@example.org"])
+        XCTAssertEqual(value.fields.map(\.value), ["+1 415-555-2671", "a@example.org"])
+    }
+
+    func testContactPhonesAreFormattedOrKeptAsWritten() throws {
+        let formatted = [
+            ("+442079460018", "+44 20 7946 0018"),
+            ("971501234567", "+971 50 123 4567"),
+            ("+1 (415) 555-2671 ext. 42", "+1 415-555-2671 ext. 42"),
+            ("1 800 FLOWERS", "+1 800-356-9377"),
+            ("7999", "+7 999")
+        ]
+        let kept = ["8 (999) 123-45-67", "441", "7999\u{1F4DE}1234567", "not a phone", "5551234;phone-context=", String(repeating: "1", count: 250), String(repeating: "\u{1F600}", count: 1024)]
+        XCTAssertEqual(try phones(formatted.map(\.0) + kept), formatted.map(\.1) + kept)
+    }
+
+    func testEmptyPhonesAreSkippedAndAnOversizedOneRejectsTheContact() throws {
+        XCTAssertEqual(try phones(["", " ", "1"]), ["1"])
+        XCTAssertNil(try phones(["1", String(repeating: "1", count: 2049)]))
     }
 
     func testInvalidEncodingIsRejected() throws {
@@ -182,9 +203,9 @@ final class DocumentImporterTests: XCTestCase {
     func testMalformedRequestsAreRejected() throws {
         let rejection = DocumentImportReply.rejected.encode()
         let request = try XCTUnwrap(DocumentImportRequest.text(Data("**a**".utf8), .inlineMarkdown).encode())
-        XCTAssertNotEqual(importer.reply(to: request), rejection)
+        XCTAssertNotEqual(DocumentImporter.reply(to: request), rejection)
         for data in [Data(), Data([1, 2, 3]), request.dropLast(), request + [0]] {
-            XCTAssertEqual(importer.reply(to: data), rejection)
+            XCTAssertEqual(DocumentImporter.reply(to: data), rejection)
         }
     }
 }

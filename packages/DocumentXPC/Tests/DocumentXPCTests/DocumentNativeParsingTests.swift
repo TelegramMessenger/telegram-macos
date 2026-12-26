@@ -1,7 +1,6 @@
 import XCTest
 import Contacts
-import libphonenumber
-@testable import DocumentServer
+import DocumentImportCore
 @testable import DocumentXPC
 
 final class DocumentNativeParsingTests: XCTestCase {
@@ -16,30 +15,18 @@ final class DocumentNativeParsingTests: XCTestCase {
     func testContactPreservesDisplayedFieldsAndPhoneFormatting() throws {
         let data = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nFN:Alice Example\r\nTEL;TYPE=CELL:+14155552671\r\nEMAIL;TYPE=HOME:alice@example.org\r\nADR;TYPE=HOME:;;1 Main St;London;;SW1;UK\r\nORG:Example\r\nTITLE:Engineer\r\nBDAY:1985-04-12\r\nEND:VCARD\r\n".utf8)
         let original = try XCTUnwrap(try CNContactVCardSerialization.contacts(with: data).first)
-        let value = try XCTUnwrap(DocumentNativeParser.parseContact(data))
+        let value = try XCTUnwrap(DocumentImporter.contact(data))
         XCTAssertTrue(value.isValid)
         XCTAssertEqual(value.organizationName, original.organizationName)
         XCTAssertEqual(value.jobTitle, original.jobTitle)
         XCTAssertEqual(value.birthday?.month, original.birthday?.month)
         XCTAssertEqual(value.fields.map(\.kind), [.phone, .email, .postal])
-        let utility = NBPhoneNumberUtil()
-        let number = try utility.parse("+" + original.phoneNumbers[0].value.stringValue, defaultRegion: nil)
-        XCTAssertEqual(value.fields[0].value, try utility.format(number, numberFormat: .INTERNATIONAL))
+        XCTAssertEqual(value.fields[0].value, "+1 415-555-2671")
         XCTAssertEqual(value.fields[1].value, "alice@example.org")
         XCTAssertEqual(value.fields[2].value, "1 Main St\nLondon\nUK")
     }
 
     func testInvalidVCardFailsWithoutFrameworkObjects() {
-        XCTAssertNil(DocumentNativeParser.parseContact(Data([255, 0, 255])))
-    }
-
-    func testPhoneFormattingMatchesUnchangedParser() throws {
-        let utility = NBPhoneNumberUtil()
-        for source in ["14155552671", "+442079460018", "971501234567", "not a phone", ""] {
-            let expected = (try? utility.format(utility.parse("+" + source, defaultRegion: nil), numberFormat: .INTERNATIONAL)) ?? source
-            let result = try XCTUnwrap(DocumentNativeParser.formatPhone(source))
-            XCTAssertTrue(result.isValid)
-            XCTAssertEqual(result.formatted, expected)
-        }
+        XCTAssertNil(DocumentImporter.contact(Data([255, 0, 255])))
     }
 }

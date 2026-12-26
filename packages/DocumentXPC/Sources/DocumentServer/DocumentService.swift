@@ -37,8 +37,8 @@ final class DocumentHelperCore {
             case let .text(format, lockdown):
                 guard format.sourceFormat == .html, !Thread.isMainThread else { return bulk(importText(data, format, lockdown)) }
                 return bulk(DispatchQueue.main.sync { autoreleasepool { importText(data, format, lockdown) } })
-            case let .native(kind) where kind == .contact || kind == .phone:
-                return bulk(DocumentNativeParser.parse(data: data, kind: kind))
+            case .native(.contact):
+                return bulk(DocumentImporter.contact(data).flatMap { DocumentWire.encode($0) })
             case .native, .receivedPDF, .naturalPDF, .recognize, .liftSubject:
                 return preview(document, data: data, control: request.control, isCancelled: isCancelled)
             }

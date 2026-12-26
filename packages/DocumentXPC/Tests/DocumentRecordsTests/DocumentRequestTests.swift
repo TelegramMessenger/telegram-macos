@@ -39,14 +39,17 @@ final class DocumentRequestTests: XCTestCase {
         XCTAssertFalse(DocumentRequestKind.receivedPDF.accepts(bytes: 1, image: (1, 1)))
     }
 
+    func testNativeKindsKeepTheirNumbers() {
+        let kinds: [Int32: DocumentNativeKind] = [1: .contact, 4: .favicon, 5: .wallpaper, 6: .sizedImage, 8: .preparedSVG, 9: .boundedImage]
+        for number in Int32(-1) ... 16 { XCTAssertEqual(DocumentNativeKind(rawValue: number), kinds[number], "\(number)") }
+    }
+
     func testImageAndPayloadAreCheckedTogether() {
-        let phone = DocumentRequestKind.native(.phone), contact = DocumentRequestKind.native(.contact)
-        XCTAssertNil(DocumentNativeKind(rawValue: 2))
-        XCTAssertEqual(DocumentNativeKind.phone.rawValue, 3)
-        XCTAssertTrue(phone.accepts(bytes: 1))
-        XCTAssertFalse(phone.accepts(bytes: 1, image: (4, 4)))
-        XCTAssertFalse(phone.accepts(bytes: 0))
-        XCTAssertFalse(phone.accepts(bytes: DocumentLimits.maximumInputBytes + 1))
+        let icon = DocumentRequestKind.native(.favicon), contact = DocumentRequestKind.native(.contact)
+        XCTAssertTrue(icon.accepts(bytes: 1))
+        XCTAssertFalse(icon.accepts(bytes: 1, image: (4, 4)))
+        XCTAssertFalse(icon.accepts(bytes: 0))
+        XCTAssertFalse(icon.accepts(bytes: DocumentLimits.maximumInputBytes + 1))
         XCTAssertTrue(contact.accepts(bytes: DocumentLimits.maximumContactBytes))
         XCTAssertFalse(contact.accepts(bytes: DocumentLimits.maximumContactBytes + 1))
         XCTAssertFalse(contact.accepts(bytes: 1, image: (4, 4)))

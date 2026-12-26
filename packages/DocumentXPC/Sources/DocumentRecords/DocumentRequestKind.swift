@@ -1,7 +1,7 @@
 import Foundation
 
 public enum DocumentNativeKind: Int32 {
-    case contact = 1, phone = 3, favicon, wallpaper, sizedImage
+    case contact = 1, favicon = 4, wallpaper, sizedImage
     case preparedSVG = 8, boundedImage
 }
 

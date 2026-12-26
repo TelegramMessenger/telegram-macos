@@ -69,7 +69,7 @@ extension DocumentNativeKind {
         case .wallpaper:
             guard let input = DocumentWire.decode(DocumentWallpaperInput.self, data: data), input.isValid else { return data }
             return input.data
-        case .contact, .phone: return data
+        case .contact: return data
         }
     }
 }

@@ -224,6 +224,11 @@ extension DocumentSubjectLifting {
 }
 
 extension DocumentParser {
+    static func reply(to kind: DocumentNativeKind, data: Data) -> Data? {
+        guard case let .bytes(reply) = previews.reply(to: .native(kind), data: data) else { return nil }
+        return reply
+    }
+
     static func receivedPDFSurface(metadata: DocumentPDFMetadata, image: CGImage, rejected: () -> Void = {}) -> (metadata: Data, surface: DocumentSurface)? {
         receivedPDFSurface(metadata: metadata, image: PlatformImage(image), rejected: rejected)
     }

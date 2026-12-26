@@ -1,10 +1,11 @@
+import DocumentImportCore
 import XCTest
 @testable import DocumentServer
 @testable import DocumentXPC
 
 final class DocumentFuzzRegressionTests: XCTestCase {
     func testOneByteVCardPayloadDoesNotRaiseObjectiveCException() {
-        XCTAssertNil(DocumentNativeParser.parseContact(Data([0x80])))
+        XCTAssertNil(DocumentImporter.contact(Data([0x80])))
     }
 
     func testMalformedRTFDPayloadsDoNotRaiseObjectiveCExceptions() {

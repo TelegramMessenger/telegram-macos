@@ -14,7 +14,7 @@ final class DocumentHostileMessageTests: XCTestCase {
     private func requests() throws -> [DocumentRequest] {
         [DocumentRequest(.warmUp([.pdf, .text])), DocumentRequest(.warmUp(.subject)), DocumentRequest(.receivedPDF, data: Data("%PDF".utf8)), DocumentRequest(.naturalPDF(page: 3, includeText: true), data: Data([1, 2])),
          DocumentRequest(.text(.inlineMarkdown, .init(imageWithAlt: "{alt}", image: "{host}")), data: Data("md".utf8)), DocumentRequest(.text(.sanitizedRTF, nil), data: Data("rtf".utf8)),
-         DocumentRequest(.native(.contact), data: Data("card".utf8)), DocumentRequest(.native(.phone), data: Data("phone".utf8)),
+         DocumentRequest(.native(.contact), data: Data("card".utf8)), DocumentRequest(.native(.favicon), data: Data("icon".utf8)),
          try DocumentRequest(.recognize(.textAndQR, reportsProgress: true), surface: surface()),
          try DocumentRequest(.liftSubject(CGPoint(x: 0.5, y: 1)), data: XCTUnwrap(DocumentSubjectWire.transport(nil)).data, surface: surface())]
     }
@@ -49,7 +49,7 @@ final class DocumentHostileMessageTests: XCTestCase {
             DocumentRequest(.text(.sanitizedHTML, nil), data: Data(count: DocumentTextPolicy.maximumInputBytes + 1)), DocumentRequest(.text(.rtf, nil), data: Data([1])),
             DocumentRequest(.text(.sanitizedMarkdown, nil), data: Data([1])), DocumentRequest(.text(.outgoingMarkdown, .init(imageWithAlt: "a", image: "b")), data: Data([1])),
             DocumentRequest(.native(.contact), data: Data(count: DocumentLimits.maximumContactBytes + 1)),
-            try DocumentRequest(.native(.phone), data: Data([1]), surface: surface()), DocumentRequest(.recognize(.text, reportsProgress: false)),
+            try DocumentRequest(.native(.favicon), data: Data([1]), surface: surface()), DocumentRequest(.recognize(.text, reportsProgress: false)),
             try DocumentRequest(.recognize(.text, reportsProgress: false), data: Data([1]), surface: surface()), DocumentRequest(.liftSubject(nil), data: color),
             try DocumentRequest(.liftSubject(nil), surface: surface()), try DocumentRequest(.liftSubject(CGPoint(x: 1.5, y: 0)), data: color, surface: surface()),
             try DocumentRequest(.liftSubject(CGPoint(x: CGFloat.nan, y: 0)), data: color, surface: surface()),
@@ -70,7 +70,7 @@ final class DocumentHostileMessageTests: XCTestCase {
             (.warmUp, head { $0.put(Int32(16)) }, Data(), nil), (.warmUpSubject, head { $0.put(Int32(1)) }, Data(), nil), (.warmUp, head { $0.put(Int32(-1)) }, Data(), nil),
             (.naturalPDF, head { $0.put(Int32(-1)); $0.put(true) }, Data([1]), nil), (.text, head { $0.put(Int32(99)); $0.put(false) }, Data([1]), nil),
             (.text, head { $0.put(DocumentTextFormat.inlineMarkdown.rawValue); $0.put(true); $0.put(String(repeating: "x", count: 4097)); $0.put("") }, Data([1]), nil),
-            (.native, head { $0.put(Int32(7)) }, Data([1]), nil), (.native, head { $0.put(Int32(0)) }, Data([1]), nil), (.recognize, head { $0.put(Int32(4)); $0.put(false) }, Data(), try surface()),
+            (.native, head { $0.put(Int32(7)) }, Data([1]), nil), (.native, head { $0.put(Int32(3)) }, Data([1]), nil), (.native, head { $0.put(Int32(0)) }, Data([1]), nil), (.recognize, head { $0.put(Int32(4)); $0.put(false) }, Data(), try surface()),
             (.liftSubject, head { $0.put(true); $0.put(Double.nan); $0.put(0.5) }, color, try surface()), (.liftSubject, head { $0.put(true); $0.put(Double.infinity); $0.put(0.5) }, color, try surface()),
         ]
         for (operation, head, bulk, surface) in forged {

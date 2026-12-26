@@ -1,5 +1,6 @@
 import AppKit
 import PDFKit
+import DocumentImportCore
 import DocumentMessages
 import DocumentRecords
 import FuzzDriver
@@ -89,13 +90,16 @@ func target(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
             let side = Double(max(1, Int(head.first ?? 32)))
             let input = DocumentWallpaperInput(data: body, size: CGSize(width: side, height: side), pattern: nil, render: head.count % 2 == 0)
             if input.isValid { _ = DocumentParser.wallpaperSVG(input) }
-        case 19: _ = DocumentNativeParser.parseContact(payload)
-        case 20:
-            _ = DocumentNativeParser.formatPhone(String(decoding: payload.prefix(256), as: UTF8.self))
+        case 19: _ = DocumentImporter.contact(payload)
+        case 20: break
         case 21:
-            let kinds: [DocumentNativeKind] = [.contact, .phone, .favicon, .wallpaper, .sizedImage, .preparedSVG, .boundedImage]
+            let kinds: [DocumentNativeKind?] = [.contact, nil, .favicon, .wallpaper, .sizedImage, .preparedSVG, .boundedImage]
             let (head, body) = split(payload)
-            _ = DocumentNativeParser.parse(data: body, kind: kinds[Int(head.first ?? 0) % kinds.count])
+            switch kinds[Int(head.first ?? 0) % kinds.count] {
+            case .contact: _ = DocumentImporter.contact(body).flatMap { DocumentWire.encode($0) }
+            case let kind?: _ = DocumentParser.previews.reply(to: .native(kind), data: body)
+            case nil: break
+            }
         default:
             let (head, body) = split(payload)
             _ = DocumentParser.renderPDFNaturalImage(data: body, page: Int(head.first ?? 0) % 3)
@@ -170,8 +174,6 @@ func makeSeeds(_ directory: String) {
     write(16, Data("{\\rtf1\\ansi Hello \\par}".utf8), into: directory, name: "rtfd")
     write(17, Data("# Title\n\nSome *emphasis* and `code` [link](https://x.y)\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- item\n- item2\n".utf8), into: directory, name: "md")
     write(19, Data("BEGIN:VCARD\nVERSION:3.0\nFN:Test Person\nN:Person;Test;;;\nTEL;TYPE=CELL:+15551234567\nEMAIL:a@b.com\nEND:VCARD\n".utf8), into: directory, name: "vcard")
-    write(20, Data("P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C36UTO7408122F1204159ZE184226B<<<<<10".utf8), into: directory, name: "mrz")
-    write(21, Data([0, 0]) + Data("+1 (555) 123-4567".utf8), into: directory, name: "phone-native")
 }
 
 let arguments = CommandLine.arguments
