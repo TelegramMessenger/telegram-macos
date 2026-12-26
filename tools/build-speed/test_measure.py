@@ -87,6 +87,12 @@ class MeasureTests(unittest.TestCase):
         counted = measure.count_swiftpm(log)
         self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]), (None, 1, ["Telegram"]))
 
+    def test_a_product_that_swiftpm_6_4_names_again_is_one_link(self):
+        log = "\n".join(["[3\u2009/\u20099] loom-plans-product", "[4\u2009/\u20099] LoomTelegram", "[6\u2009/\u20099] loom-plans-product",
+                         "[8\u2009/\u20099] LoomTelegram-product", "[9\u2009/\u20099] loom-plans-product", ""])
+        counted = measure.count_swiftpm(log)
+        self.assertEqual((counted["targets_relinked"], counted["relinked"]), (2, ["loom-plans", "LoomTelegram"]))
+
     def test_a_build_that_did_nothing_counts_nothing(self):
         counted = measure.count_swiftpm("Build complete! (0.52s)\n")
         self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]), (0, 0, []))
