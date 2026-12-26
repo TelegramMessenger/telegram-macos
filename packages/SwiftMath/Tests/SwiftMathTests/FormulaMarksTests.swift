@@ -77,6 +77,15 @@ final class FormulaMarksTests: XCTestCase {
         ], size: CGSize(width: 17, height: 29))
     }
 
+    func testNestedScriptsInBothLimitsScaleDownToSixPoints() throws {
+        let marks = try formula(#"\sum^{1^{2^3}}_{4_5}"#).drawing.marks
+        let sizes = marks.compactMap { mark -> CGFloat? in
+            guard case let .text(_, size, _, _) = mark else { return nil }
+            return size
+        }
+        XCTAssertEqual(sizes, [14, 7, 6, 14, 7])
+    }
+
     func testLimitsAreCenteredAndPaintedBeforeTheOperator() throws {
         let formula = try formula("\\sum^1_2")
         check(formula, [

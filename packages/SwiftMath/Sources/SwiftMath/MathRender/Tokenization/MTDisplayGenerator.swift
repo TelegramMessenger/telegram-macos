@@ -132,10 +132,7 @@ class MTDisplayGenerator {
             if disp is MTGlyphDisplay {
                 isGlyphBase = true
                 // Get script font metrics for display-based positioning
-                let scriptStyle: MTLineStyle = (style == .display || style == .text) ? .script : .scriptOfScript
-                let scriptFontSize = MTTypesetter.getStyleSize(scriptStyle, font: font)
-                let scriptFont = font.copy(withSize: scriptFontSize)
-
+                let scriptFont = MTTypesetter.scriptStyleAndFont(for: style, font: font).font
                 if let scriptFontMetrics = scriptFont.mathTable {
                     // Position scripts relative to the glyph's edges (matches MTTypesetter line 571-572)
                     superScriptShiftUp = disp.ascent - scriptFontMetrics.superscriptBaselineDropMax

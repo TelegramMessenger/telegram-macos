@@ -9,7 +9,6 @@ class MTAtomTokenizer {
     let style: MTLineStyle
     let cramped: Bool
     let widthCalculator: MTElementWidthCalculator
-    let displayRenderer: MTDisplayPreRenderer
 
     // MARK: - Initialization
 
@@ -18,7 +17,6 @@ class MTAtomTokenizer {
         self.style = style
         self.cramped = cramped
         self.widthCalculator = MTElementWidthCalculator(font: font, style: style)
-        self.displayRenderer = MTDisplayPreRenderer(font: font, style: style, cramped: cramped)
     }
 
     // MARK: - Main Tokenization
@@ -461,42 +459,26 @@ class MTAtomTokenizer {
             elements.append(modifiedBase)
         }
 
-        // Add superscript first if present (matches legacy typesetter order)
-        if let superScript = atom.superScript {
-            if let scriptDisplay = displayRenderer.renderScript(superScript, isSuper: true) {
-                let scriptElement = MTBreakableElement(
-                    content: .script(scriptDisplay, isSuper: true),
-                    width: scriptDisplay.width,
-                    ascent: scriptDisplay.ascent,
-                    isBreakBefore: false,  // Must stay with base
-                    isBreakAfter: atom.subScript == nil,  // Can break after if last script
-                    penaltyAfter: atom.subScript == nil ? MTBreakPenalty.good : MTBreakPenalty.never,
-                    groupId: atomIndex,
-                    originalAtom: atom,
-                    indexRange: atom.indexRange
-                )
-                elements.append(scriptElement)
-            }
+        func appendScript(_ line: MTMathListDisplay?, isSuper: Bool) {
+            guard let line else { return }
+            let display = line.subDisplays.count == 1 ? line.subDisplays[0] : line
+            let isLast = !isSuper || atom.subScript == nil
+            elements.append(MTBreakableElement(
+                content: .script(display, isSuper: isSuper),
+                width: display.width,
+                ascent: display.ascent,
+                isBreakBefore: false,
+                isBreakAfter: isLast,
+                penaltyAfter: isLast ? MTBreakPenalty.good : MTBreakPenalty.never,
+                groupId: atomIndex,
+                originalAtom: atom,
+                indexRange: atom.indexRange
+            ))
         }
 
-        // Add subscript after superscript (matches legacy typesetter order)
-        if let subScript = atom.subScript {
-            if let scriptDisplay = displayRenderer.renderScript(subScript, isSuper: false) {
-                let scriptElement = MTBreakableElement(
-                    content: .script(scriptDisplay, isSuper: false),
-                    width: scriptDisplay.width,
-                    ascent: scriptDisplay.ascent,
-                    isBreakBefore: false,  // Must stay with base
-                    isBreakAfter: true,  // Can break after subscript (it's always last)
-                    penaltyAfter: MTBreakPenalty.good,
-                    groupId: atomIndex,
-                    originalAtom: atom,
-                    indexRange: atom.indexRange
-                )
-                elements.append(scriptElement)
-            }
-        }
-
+        let scripts = MTTypesetter.scriptLines(for: atom, font: font, style: style, cramped: cramped)
+        appendScript(scripts.upper, isSuper: true)
+        appendScript(scripts.lower, isSuper: false)
         return elements
     }
 
