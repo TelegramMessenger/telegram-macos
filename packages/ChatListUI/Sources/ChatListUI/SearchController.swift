@@ -389,7 +389,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         if let field = owningSearchField {
             return field.state == .Focus && (loomSearch.currentWindow ?? context.window).focusTarget === field.input
         }
-        return context.window.textFieldOwner is LoomSearchField
+        return context.window.hasSearchFieldResponder
     }
 
     func moveLoomSearchSelection(_ direction: Int, wraps: Bool) {
