@@ -452,12 +452,39 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(len(list(self.ready.rglob(file.parent.name))), 1)
         self.assertEqual(self.helpers(), [])
 
+    def test_windows_replaces_only_the_helpers_previous_files_in_a_reused_output(self):
+        self.shared_windows_build()
+        bundle = "Photos_PhotoCore.resources"
+        extra = self.output / bundle / "app.txt"
+        extra.write_text("app")
+        for folder in (self.root / "shared/bin" / bundle, self.root / "packages/Photos/Sources/PhotoCore"):
+            (folder / "asset.txt").rename(folder / "new.txt")
+        self.assertEqual(self.helpers(), ["PhotoService"])
+        self.assertFalse((self.output / bundle / "asset.txt").exists())
+        self.assertEqual((self.output / bundle / "new.txt").read_text(), "one")
+        self.assertEqual(extra.read_text(), "app")
+        self.assertEqual((self.output / "Films_FilmService.bundle/asset.txt").read_text(), "film")
+
+    def test_windows_tracks_helper_copies_per_output_and_keeps_replaced_files(self):
+        self.shared_windows_build()
+        other = self.root / "release"
+        other.mkdir()
+        build.place_helpers(other, self.ready)
+        asset = Path("Photos_PhotoCore.resources/asset.txt")
+        (other / asset).write_text("app replacement")
+        (self.ready / "bundles" / asset).unlink()
+        build.place_helpers(other, self.ready)
+        build.place_helpers(self.output, self.ready)
+        self.assertEqual((other / asset).read_text(), "app replacement")
+        self.assertFalse((self.output / asset).exists())
+
     def test_windows_drops_a_removed_resource_after_rebuilding_all_helpers(self):
         self.shared_windows_build()
         (self.root / "packages/Films/Sources/FilmService/asset.txt").unlink()
         shutil.rmtree(self.root / "shared/bin/Films_FilmService.bundle")
         self.write("packages/Loom/Sources/Bytes/code.swift", "two")
         self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+        self.assertFalse((self.output / "Films_FilmService.bundle").exists())
         shutil.rmtree(self.output)
         self.output.mkdir()
         self.check()
