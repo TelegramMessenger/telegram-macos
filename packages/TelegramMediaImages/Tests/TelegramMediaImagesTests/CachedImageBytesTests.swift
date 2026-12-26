@@ -27,6 +27,23 @@ final class CachedImageBytesTests: XCTestCase {
         return result
     }
 
+    func testPrerenderedStickerCompletionAndCacheIdentity() throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), bytes = Data([1, 2])
+        defer { try? FileManager.default.removeItem(at: path) }
+        try bytes.write(to: path)
+        let cloud = CloudDocumentMediaResource(datacenterId: 2, fileId: 42, accessHash: 1, size: 2, fileReference: nil, fileName: nil)
+        for (resource, representation, identity) in [
+            (cloud, CachedDiceRepresentation(emoji: "🎲", value: "3", size: CGSize(width: 40, height: 60)), "cloud:\(cloud.id.stringRepresentation)|🎲3:dice2:2"),
+            (LocalFileReferenceMediaResource(localFilePath: "", randomId: 0), CachedSlotMachineRepresentation(value: .init(rawValue: 1), size: CGSize(width: 40, height: 60)), nil),
+        ] as [(MediaResource, CachedMediaResourceRepresentation, String?)] {
+            let complete = prerenderedStickerTransformation(MediaResourceData(path: path.path, offset: 0, size: 2, complete: true), resource: resource, representation: representation, scale: 1).data
+            let partial = prerenderedStickerTransformation(MediaResourceData(path: path.path, offset: 0, size: 2, complete: false), resource: resource, representation: representation, scale: 1).data
+            XCTAssertEqual([complete.fullSizeData, partial.fullSizeData], [bytes, nil])
+            XCTAssertEqual([complete.fullSizeIdentity, partial.fullSizeIdentity], [identity, nil])
+            XCTAssertEqual([complete.fullSizeComplete, partial.fullSizeComplete], [true, false])
+        }
+    }
+
     func testUsesALargerSizeWhenTheFirstIsNotCached() throws {
         XCTAssertEqual(try bytes(widths: [90, 320, 800], cached: [800: Data([8])], inline: tiny), Data([8]))
     }
