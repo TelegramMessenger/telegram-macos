@@ -19,12 +19,11 @@ final class NewsReactionGeometryTests: XCTestCase {
         XCTAssertEqual(local.end, remote.end)
     }
 
-    func testSkippedFlightsAndFlippedOverlay() {
+    func testSkippedFlightsAndOverlayInBothDirections() {
         XCTAssertNil(NewsReactionGeometry.flight(from: source, to: icon, reduced: true, sameWindow: false) { $0 })
         XCTAssertNil(NewsReactionGeometry.flight(from: nil, to: icon, reduced: false, sameWindow: true) { $0 })
-        let origin = NewsReactionGeometry.origin(icon: icon, animation: CGSize(width: 80, height: 80)) {
-            CGPoint(x: $0.x - 10, y: 300 - $0.y)
-        }
-        XCTAssertEqual(origin, CGPoint(x: 58, y: 190))
+        let size = CGSize(width: 80, height: 80)
+        XCTAssertEqual(NewsReactionGeometry.origin(icon: icon, animation: size) { CGPoint(x: $0.x - 10, y: 300 - $0.y) }, CGPoint(x: 58, y: 190))
+        XCTAssertEqual(NewsReactionGeometry.origin(icon: icon, animation: size) { CGPoint(x: $0.x - 10, y: $0.y) }, CGPoint(x: 58, y: 30))
     }
 }
