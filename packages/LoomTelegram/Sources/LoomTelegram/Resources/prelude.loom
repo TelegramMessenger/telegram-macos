@@ -1809,7 +1809,7 @@ component GiftCard(g, width, height, catalog = false, selected = false, showsTog
         if showsToggle && g.toggle != nil { Checkbox(selected: g.toggle).padding(leading: 5, top: 5) }
     }.frame(width: width, height: height).clip(g.clip).pressScale(1.03).pressOpacity(1)
         .onTap { emit("gift", g.key) }.onMenu { emit("giftMenu", g.key) }
-        .accessibility(g.label, role: "button", value: g.value).id(g.id)
+        .accessibility(g.label, role: "button", value: g.value).id(g.id).morphRadius(16)
 }
 component GiftPillText(p, height, ink, relief = false) {
     let top = round((height - p.textHeight) / 2)
