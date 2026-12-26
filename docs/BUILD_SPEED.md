@@ -25,6 +25,8 @@ Measure on the same machine, with the same Debug build command and the same Deri
 | Targets relinked | `Ld` steps: the packages' prelinked `<Name>.o`, the `SharedCore` framework, the app and its services. |
 | Where the time goes | The `-showBuildTimingSummary` table at the end of the log (`SwiftCompile`, `SwiftDriver`, `SwiftEmitModule`, `Ld`, `PhaseScriptExecution`, ...). |
 
+On Linux and Windows the same tool measures `packages/TelegramHost/build.py --only-app`, the way from a change to an app that can be started: `python3 -B tools/build-speed/measure.py <scenario> [<module>] --engine <folder> --out <folder> --runs 3`. Build once without `--only-app` before it, so that the helper programs are there. The files, modules and links come from the steps that SwiftPM prints; it prints no table of times. `--runs` works on the Mac too and prints the median and the range.
+
 Run a no-op build until it compiles nothing before the first measurement. After a change to compiler flags, the SDK or the project files, Xcode rebuilds the precompiled Clang modules and the C files that use them over several builds (157, 56, 32, 6, then 0 modules in one run); measurements taken during that ripple are wrong.
 
 The scenarios:
@@ -145,6 +147,9 @@ Baseline numbers and the result of each change, newest last.
 | 2026-12-20 | f8ff26f46d + f60fa692e8 | f, Debug launcher, distinct tool call IDs | 40.28 → 17.05 s | 0 | 0 | 0 | M6, Xcode 27.1, median of three before and six after. Same-shell baseline 18.93 s. Cold to first compile 64.35 → 64.68 s. |
 | 2026-12-20 | f8ff26f46d + f60fa692e8 | c, Debug launcher, ChatController.suspendChat, distinct tool call IDs | 47.76 → 23.33 s | 1 | 1 | 4 | Same-shell baseline 23.59 s. |
 | 2026-12-26 | e7faae17c | d, SwiftPM fixture with two screens sharing a nested import | no-op 3.4 → 3.5 s | 0 | 0 | 0 | Ubuntu 24.04 WSL2, Swift 6.4.4 Debug, i9-9900K (8 cores, 16 threads), 23 GiB. Three warm builds each, ranges 3.3–3.5 and 3.5–3.6 s. Neither ran `loom-screens`. Editing the import now compiles both screens instead of silently keeping two stale binaries. See `tools/build-speed/test-loom-inputs.py`. |
+| 2026-12-26 | f2d38ff382 | f: no-op, Linux | 38.2 s (38.0 to 39.0) | 0 | 0 | 0 | `build.py --only-app` with `--manifest-cache none`, 3 runs; Xeon E-2388G, 10 of 16 threads |
+| 2026-12-26 | f2d38ff382 | c: private body in `SettingsUI`, Linux | 41.0 s (40.8 to 42.4) | 1 | 1 | 1 | the same machine, 3 runs |
+| 2026-12-26 | f2d38ff382 | d: `.loom` whitespace (ChatUI), Linux | 39.2 s (38.7 to 39.3) | 0 | 0 | 0 | the same machine, 3 runs |
 
 ## 5. Next ideas
 
