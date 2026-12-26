@@ -214,13 +214,10 @@ final class LoomBackConfirmationTests: XCTestCase {
     }
     private func desktopPresentations() throws -> [String: Value] {
         let file = LoomTestFixtures.packages.deletingLastPathComponent().appendingPathComponent("skins/tdesktop/style.json")
-        let style = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
-        func value(_ item: Any) -> Value {
-            if let s = item as? String { return .string(s) }; if let n = item as? NSNumber { return .int(n.intValue) }
-            if let a = item as? [Any] { return .list(a.map(value)) }; if let d = item as? [String: Any] { return .record(LoomRecord(d.mapValues(value))) }
-            return .null
-        }
-        return try XCTUnwrap(style["presentations"] as? [String: Any]).mapValues(value)
+        let data = try Data(contentsOf: file)
+        guard case let .record(style)? = LoomJSON.decodeUTF8(data, maxBytes: data.count, maxNodes: data.count),
+              case let .record(presentations)? = style["presentations"] else { throw CocoaError(.coderReadCorrupt) }
+        return presentations.dictionary
     }
     private func compiledPage(_ id: String, _ source: String) throws -> LoomScreenController {
         let page = try LoomScreenController(.screen(id: id, bundled: source), environment: environment)
@@ -261,6 +258,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         apply(true)
         XCTAssertTrue(try LoomSkinHost.present(settings, controller: compiledPage(settings, root), in: window))
         let box = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomNavigationHost); box.push(appearance, false); checkBox(box)
+        XCTAssertEqual(try LoomScreenModal(compiledPage("alerts.modal", root)).background, box.background)
         try XCTUnwrap(appearance.loomView?.element(id: "scroll")).scrollOffset = CGPoint(x: 0, y: 140)
         appearance.loomView?.runtime.set("selected", .string("violet"))
         try switchSkin(false); XCTAssertTrue(LoomModals.controllers(in: window).isEmpty)

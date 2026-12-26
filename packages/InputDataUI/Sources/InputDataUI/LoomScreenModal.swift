@@ -679,7 +679,7 @@ open class LoomScreenModal: ModalPresentable {
     open var cornerRadius: CGFloat { isFullScreen ? 0 : LoomSkinHost.cornerRadius(ContainerLayout.metric("modalCorner"), screen: meta["sensitive"]?.isTruthy == true ? nil : screen.screenId) }
     open var chromeScreenId: String? { isFullScreen || meta["sensitive"]?.isTruthy == true ? nil : screen.screenId }
     open var isVisualEffectBackground: Bool { meta["backdrop"]?.asString == "blur" }
-    open var background: PlatformColor { meta["dim"]?.isTruthy == false || isVisualEffectBackground ? .clear : PlatformColor(UInt32(ContainerLayout.metric("dimRGB")), ContainerLayout.metric("dim")) }
+    open var background: PlatformColor { meta["dim"]?.isTruthy == false || isVisualEffectBackground ? .clear : LoomSkinHost.dim(screen: chromeScreenId) ?? PlatformColor(UInt32(ContainerLayout.metric("dimRGB")), ContainerLayout.metric("dim")) }
     open var dynamicSize: Bool { !isFixedSize || fitHeight != nil || windowSizeSlot != nil }
     private var fitHeight: CGFloat? { isFixedSize ? meta["fitHeight"]?.asDouble.map { CGFloat($0) } : nil }
     private var isFixedSize: Bool { meta["size"]?.asString == "fixed" }
