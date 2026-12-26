@@ -71,12 +71,6 @@ let textStyleArt = ["regular": "Default", "filled": "Filled", "semi": "Semi"]
 func toolHasBand(id) = id != "blur" && id != "eraser"
 func toolHasTip(id) = id != "eraser"
 func toolTipAbove(id) = id == "pen" || id == "arrow" || id == "eraser"
-func toolLabelKey(id) = id == "pen" ? "VoiceOver.ImageEditor.Pen"
-    : id == "arrow" ? "VoiceOver.ImageEditor.Arrow"
-    : id == "marker" ? "VoiceOver.ImageEditor.Marker"
-    : id == "neon" ? "VoiceOver.ImageEditor.Neon"
-    : id == "blur" ? "VoiceOver.ImageEditor.Blur"
-    : id == "eraser" ? "VoiceOver.ImageEditor.Eraser" : ""
 func toolLabel(id) = id == "pen" ? l10n("VoiceOver.ImageEditor.Pen")
     : id == "arrow" ? l10n("VoiceOver.ImageEditor.Arrow")
     : id == "marker" ? l10n("VoiceOver.ImageEditor.Marker")

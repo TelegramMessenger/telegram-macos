@@ -673,7 +673,7 @@ test "the schedule timer shows a clock below a day and units above" {
 
 test "scheduled calls read the late header from the remaining time" {
     fixture("scheduled-late")
-    expect(scheduleLate())
+    expect(isScheduled() && scheduleRemaining(data) < 0)
     expect(timerText(scheduleRemaining(data)) == "00:01")
 }
 
