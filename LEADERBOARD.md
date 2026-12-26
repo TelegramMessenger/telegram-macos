@@ -74,7 +74,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 26 | [@Breakdownx](https://github.com/Breakdownx) | 1994 | Legend | 56 | 20 | 56 |
 | 27 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
-| 28 | [@null00x](https://github.com/null00x) | 1821 | Legend | 34 | 18 | 391 |
+| 28 | [@null00x](https://github.com/null00x) | 1836 | Legend | 35 | 18 | 391 |
 | 29 | [@Zhelobov](https://github.com/Zhelobov) | 1793 | Legend | 70 | 42 | 9 |
 | 30 | [@Zebatuq](https://github.com/Zebatuq) | 1735 | Legend | 50 | 5 | 30 |
 | 31 | [@le-sanzhar](https://github.com/le-sanzhar) | 1708 | Legend | 27 | 14 | 319 |
@@ -91,7 +91,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 42 | [@Asofwar](https://github.com/Asofwar) | 1141 | Legend | 30 | 6 | 227 |
 | 43 | [@yakushevhk](https://github.com/yakushevhk) | 1108 | Legend | 70 | 5 | 243 |
 | 44 | [@TheStalin1](https://github.com/TheStalin1) | 1103 | Legend | 87 | 3 | 58 |
-| 45 | [@waitmyhomie](https://github.com/waitmyhomie) | 1074 | Legend | 31 | 4 | 185 |
+| 45 | [@waitmyhomie](https://github.com/waitmyhomie) | 1099 | Legend | 32 | 4 | 185 |
 | 46 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 1069 | Legend | 25 | 11 | 9 |
 | 47 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
 | 48 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
@@ -120,7 +120,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 71 | [@DemidPT](https://github.com/DemidPT) | 604 | Legend | 12 | 7 | – |
 | 72 | [@niikmynick](https://github.com/niikmynick) | 603 | Legend | 17 | 5 | – |
 | 73 | [@vexi1es](https://github.com/vexi1es) | 600 | Legend | 15 | 4 | – |
-| 74 | [@ivan-magda](https://github.com/ivan-magda) | 585 | Core | 16 | 2 | – |
+| 74 | [@ivan-magda](https://github.com/ivan-magda) | 595 | Core | 17 | 2 | – |
 | 75 | [@weeik28](https://github.com/weeik28) | 536 | Core | 25 | 3 | 37 |
 | 76 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 77 | [@Tomato1337](https://github.com/Tomato1337) | 526 | Core | 13 | 7 | – |
