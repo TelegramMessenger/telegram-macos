@@ -96,7 +96,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 47 | [@egoritak](https://github.com/egoritak) | 1025 | Legend | 22 | 10 | – |
 | 48 | [@ludislav](https://github.com/ludislav) | 990 | Legend | 29 | 7 | 30 |
 | 49 | [@tkorsi](https://github.com/tkorsi) | 963 | Legend | 18 | 11 | 3 |
-| 50 | [@waitmyhomie](https://github.com/waitmyhomie) | 941 | Legend | 26 | 3 | 185 |
+| 50 | [@waitmyhomie](https://github.com/waitmyhomie) | 956 | Legend | 27 | 3 | 185 |
 | 51 | [@v0id-core](https://github.com/v0id-core) | 920 | Legend | 45 | 6 | 16 |
 | 52 | [@Zeosp](https://github.com/Zeosp) | 868 | Legend | 20 | 8 | 50 |
 | 53 | [@SrlDnk](https://github.com/SrlDnk) | 861 | Legend | 27 | 6 | – |
