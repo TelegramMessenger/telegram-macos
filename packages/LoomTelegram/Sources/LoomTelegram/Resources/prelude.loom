@@ -1738,8 +1738,10 @@ component GiftRibbon(text, colors, glass, size = 58, textColor = "#ffffff", dire
             } else if count(colors) == 1 {
                 Rect().fill(colors[0]).frame(width: size, height: size)
             }
-            Path(cutout).fillRule("evenOdd").fill("#ffffff75").frame(width: size * 60 / 58, height: size * 60 / 58).offset(x: 0.9 * ratio, y: 0.9 * ratio)
-            Path(cutout).fillRule("evenOdd").fill("#00000073").frame(width: size * 60 / 58, height: size * 60 / 58).offset(x: -0.9 * ratio, y: -0.9 * ratio)
+            if glass {
+                Path(cutout).fillRule("evenOdd").fill("#ffffff40").frame(width: size * 60 / 58, height: size * 60 / 58).offset(x: 0.9 * ratio, y: 0.9 * ratio)
+                Path(cutout).fillRule("evenOdd").fill("#00000073").frame(width: size * 60 / 58, height: size * 60 / 58).offset(x: -0.9 * ratio, y: -0.9 * ratio)
+            }
         }.frame(width: size, height: size).mask(image: "theme:GiftRibbon")
         if text != "" {
             let width = max(56, count(text) * 7)
@@ -1757,13 +1759,15 @@ component GiftCard(g, width, height, catalog = false, selected = false, showsTog
         if g.glass {
             Rect().frame(width: width, height: height).glass(radius: 16, tint: g.tint, appearance: g.dark ? "dark" : "light", look: "baked")
         } else {
-            Rect().background(g.surface).cornerRadius(16, curve: "continuous").frame(width: width - 2, height: height - 2).offsetX(1).offsetY(1)
+            let inset = g.backdrop == "" ? 1 : 2
+            Rect().background(g.surface).cornerRadius(17 - inset, curve: "continuous").frame(width: width - inset * 2, height: height - inset * 2).offsetX(inset).offsetY(inset)
         }
         if g.backdrop != "" {
             if g.patternOnly {
                 Image(g.backdrop).frame(width: width, height: height).accessibility(role: "none")
             } else {
                 Image(g.backdrop).frame(width: width - 2, height: height - 2).offsetX(1).offsetY(1).accessibility(role: "none")
+                if g.grid && !g.glass { Rect().border("#ffffff1f", 1).cornerRadius(16, curve: "continuous").frame(width: width - 2, height: height - 2).offsetX(1).offsetY(1) }
             }
         }
         VStack(spacing: 0) {
