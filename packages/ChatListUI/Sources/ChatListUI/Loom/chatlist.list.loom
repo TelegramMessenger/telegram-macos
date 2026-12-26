@@ -703,7 +703,7 @@ func precedingHeight(r) {
 
 func remainingViewportFields(sections, targetId) {
     let all = (sections.head ?? []) + (sections.pinned ?? []) + (sections.rest ?? [])
-    let at = indexOf(map(all, r => r.id), targetId)
+    let at = findIndex(all, r => r.id == targetId)
     let before = at >= 0 ? slice(all, 0, at) : all
     return reduce(before, ["heightBefore": 0, "followsSpace": false], (acc, r) =>
         r.kind == "space"
@@ -1090,7 +1090,9 @@ component ChatListLoading(row, height) {
                 ChatListStateContent(row: row, text: label, label: label, sticker: "new_folder", size: 13, caption: caption)
             }
         } else {
-            HStack(spacing: 0) { Spacer() }.frame(height: height).fillWidth().id(row.id + "-skeleton")
+            ZStack(alignment: .topLeading) {
+                if viewportHeight > 0 && !hasChatRows() { ChatListSkeleton(compact: compact, height: height) }
+            }.frame(height: height).fillWidth().id(row.id + "-skeleton")
         }
         ChatListStateBorder()
     }.pixelCenter("round").frame(height: height).fillWidth().id(row.id).transition("|fade/0.25/easeOut").accessibility(label, role: "group")
@@ -1098,9 +1100,7 @@ component ChatListLoading(row, height) {
 
 func skeletonTitleWidth(i) = max(40, min([132, 96, 156, 112, 140, 88, 124, 104][i % 8], viewportWidth - 96))
 func skeletonPreviewWidth(i) = max(60, min([196, 228, 170, 210, 184, 236, 160, 204][i % 8], viewportWidth - 96))
-func loadingChats() = any(rows.head, r => r.kind == "loading" && !(r.isFolder ?? false)) || any(rows.rest, r => r.kind == "loading" && !(r.isFolder ?? false))
 func hasChatRows() = any(rows.head, r => r.kind == "archive") || count(rows.pinned) > 0 || any(rows.rest, r => r.kind == "chat")
-func skeletonShown() = hasChatRows() ? false : loadingChats()
 
 func revealStart() {
     revealTick = 0
@@ -1163,12 +1163,12 @@ component SkeletonParts(i, compact = false) {
     }.frame(height: 70).fillWidth().opacity(max(0.3, 1 - i * 0.06)).transition("|fade/0.1/easeOut").accessibility(role: "none")
 }
 
-component ChatListSkeleton(compact) {
+component ChatListSkeleton(compact, height) {
     VStack(spacing: 0, alignment: .leading) {
-        for i in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] {
-            if i * 70 < viewportHeight - spaceHeight { SkeletonParts(i: i, compact: compact).id("skeleton-" + str(i)) }
+        for i in range(min(16, ceil(height / 70))) key i {
+            SkeletonParts(i: i, compact: compact).id("skeleton-" + str(i))
         }
-    }.margin(top: spaceHeight).animation(duration: 0.35, curve: "easeOut").fillWidth().disabled(true).id("chat-skeleton")
+    }.fillWidth().disabled(true).id("chat-skeleton")
 }
 
 func inkOrder() = !filling || topicRows() ? [] : revealUpTo < 0 ? fillOrder() : writeIds
@@ -1312,5 +1312,4 @@ ZStack(alignment: .topLeading) {
             }
         }
     }.fillHeight()
-    if skeletonShown() { ChatListSkeleton(compact: viewportWidth > 0 && viewportWidth <= 70) }
 }.fillWidth().fillHeight()
