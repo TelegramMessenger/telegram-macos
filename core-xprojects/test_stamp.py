@@ -100,6 +100,29 @@ class StampTests(unittest.TestCase):
             self.assertTrue(self.build(library, [self.digest()]))
             self.assertFalse(self.build(library, [self.digest()]))
 
+    def test_a_library_interrupted_after_its_ready_file_is_rebuilt(self):
+        library = self.folder / "build/x64"
+        stamp.begin(library)
+        (library / "SHA256SUMS").touch()
+        partial = library / "partial"
+        partial.touch()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(self.build(library, ["known"]))
+            self.assertFalse(partial.exists())
+            self.assertFalse((library / stamp.UNFINISHED).exists())
+            self.assertFalse(self.build(library, ["known"]))
+
+    def test_an_unfinished_marker_overrides_a_saved_stamp(self):
+        library = self.folder / "build/x64"
+        stamp.begin(library)
+        ready = library / "SHA256SUMS"
+        ready.touch()
+        stamp.finish(library, "known")
+        (library / stamp.UNFINISHED).touch()
+        for digest in ("known", ""):
+            with self.subTest(digest=digest):
+                self.assertFalse(stamp.is_current(library, ready, digest))
+
     def test_a_library_without_a_stamp_stays_and_strange_folders_are_left_alone(self):
         library = self.folder / "old"
         library.mkdir()
