@@ -1,10 +1,13 @@
 import argparse
 import email.utils
+import os
 import plistlib
+import shutil
 import struct
 import subprocess
 import sys
 import tarfile
+import tempfile
 import urllib.parse
 import zipfile
 from pathlib import Path
@@ -135,8 +138,19 @@ def main():
     for package in packages:
         package["signature"] = signer("sign", package["path"], options.key)
     text = feed(packages, options.address.rstrip("/") + "/", options.notes.read_text("utf-8") if options.notes else "")
-    options.output.write_text(text, "utf-8", newline="\n")
-    signer("sign-feed", options.output, options.key)
+    output = options.output.resolve()
+    if output.exists():
+        if not output.is_file():
+            sys.exit(f"{options.output} is not a regular file")
+        if not os.access(output, os.W_OK):
+            sys.exit(f"{options.output} is not writable")
+    with tempfile.TemporaryDirectory(prefix=".appcast-", dir=output.parent) as folder:
+        staged = Path(folder) / output.name
+        staged.write_text(text, "utf-8", newline="\n")
+        signer("sign-feed", staged, options.key)
+        if output.exists():
+            shutil.copymode(output, staged)
+        staged.replace(output)
     for package in packages:
         print(f"{package['system']}: {package['path'].name}")
     print(f"{options.output}: {packages[0]['version']} ({packages[0]['build']}), publish it last at {packages[0]['feed']}")
