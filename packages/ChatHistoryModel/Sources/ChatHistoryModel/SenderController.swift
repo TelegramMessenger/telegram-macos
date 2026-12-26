@@ -191,8 +191,7 @@ public enum Sender {
     public struct PreparedImage {
         fileprivate let data: Data, dimensions: PixelDimensions, asFile: Bool
 
-        fileprivate init?(_ bytes: Data) {
-            let dimension = FastSettings.photoDimension
+        fileprivate init?(_ bytes: Data, limit dimension: CGFloat = FastSettings.photoDimension) {
             guard let decoded = ImageDecodeClient.shared.decodeSynchronously(bytes, options: ImageDecodeOptions(maxPixelSize: Int(dimension))),
                   let image = decoded.image else { return nil }
             let size = image.size
@@ -236,7 +235,7 @@ public enum Sender {
         deferred { .single(PreparedImage(data)) } |> runOn(resourcesQueue)
     }
 
-    public static func generateMedia(for container:MediaSenderContainer, account: Account, isSecretRelated: Bool, isCollage: Bool = false, isUniquelyReferencedTemporaryFile: Bool = true, customPreview: String? = nil, runQueue: Queue? = resourcesQueue, preferredRandomId: Int64? = nil) -> Signal<(Media,String), NoError> {
+    public static func generateMedia(for container:MediaSenderContainer, account: Account, isSecretRelated: Bool, isCollage: Bool = false, isUniquelyReferencedTemporaryFile: Bool = true, customPreview: String? = nil, photoLimit: CGFloat = FastSettings.photoDimension, runQueue: Queue? = resourcesQueue, preferredRandomId: Int64? = nil) -> Signal<(Media,String), NoError> {
         let signal = Signal<(Media, String), NoError> { subscriber in
             let path = container.path
             let source = Platform.current.regularFiles.isLink(path) ? URL(fileURLWithPath: path).followingLinks.path : path
@@ -299,7 +298,7 @@ public enum Sender {
                     media = file(mimeType: mimeType, resource: resource, previews: previews(path), attributes: fileAttributes(for: mimeType, path: path, isMedia: true))
                 } else if mimeType.hasPrefix("image/"), !mimeType.hasSuffix("gif"), let imageData = try? Data(contentsOf: URL(fileURLWithPath: path)) {
                     let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("tg_image_\(UUID().uuidString).jpeg")
-                    if let image = PreparedImage(imageData), !image.asFile, FileManager.default.createFile(atPath: temporary.path, contents: image.data) {
+                    if let image = PreparedImage(imageData, limit: photoLimit), !image.asFile, FileManager.default.createFile(atPath: temporary.path, contents: image.data) {
                         let resource = LocalFileReferenceMediaResource(localFilePath: temporary.path, randomId: randomId, isUniquelyReferencedTemporaryFile: isUniquelyReferencedTemporaryFile)
                         media = image.photo(resource, id: randomId)
                     } else {

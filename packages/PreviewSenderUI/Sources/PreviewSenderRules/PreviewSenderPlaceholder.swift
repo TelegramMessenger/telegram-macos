@@ -1,23 +1,9 @@
 import Foundation
 
 public enum PreviewSenderPlaceholder {
-    private static let extensions: Set<String> = ["jpg", "jpeg", "jpe", "jfif", "png", "heic", "heif", "tif", "tiff"]
+    public static func isPhoto(mime: String) -> Bool { mime.hasPrefix("image/") && !mime.hasPrefix("image/webp") && !mime.hasSuffix("gif") }
 
-    public static func isPicture(extension name: String, mime: @autoclosure () -> String) -> Bool {
-        guard extensions.contains(name.lowercased()) else { return false }
-        let mime = mime()
-        return mime.hasPrefix("image/") && !mime.hasPrefix("image/webp") && !mime.hasSuffix("gif")
-    }
-
-    public static func size(_ pixels: CGSize, limit: CGFloat) -> CGSize? {
-        guard pixels.width > 0, pixels.height > 0 else { return nil }
-        var size = pixels
-        let longest = max(size.width, size.height)
-        if longest > limit {
-            size = CGSize(width: max(1, (size.width * limit / longest).rounded()), height: max(1, (size.height * limit / longest).rounded()))
-        }
-        return size.width / 10 < size.height - 2 && size.height >= 42 ? size : nil
-    }
+    public static func isPhoto(_ size: CGSize) -> Bool { size.width / 10 < size.height - 2 && size.height >= 42 }
 
     public static func plan<ID: Hashable, Item, Placeholder>(_ changed: [Item], shown: Set<ID>, id: (Item) -> ID, placeholder: (Item) -> Placeholder?) -> (waiting: [(Item, Placeholder)], now: [Item]) {
         var seen = Set<ID>(), waiting: [(Item, Placeholder)] = [], now: [Item] = []
@@ -34,6 +20,10 @@ public struct PreviewSenderOriginals<ID: Hashable, Item> {
     public init() {}
 
     public mutating func add(_ item: Item, id: ID) { items[id] = item }
+
+    public mutating func keep(_ old: ID?, for new: ID?) {
+        if let old, let new { items[new] = items.removeValue(forKey: old) }
+    }
 
     public func shown(_ item: Item, id: ID?) -> Item { id.flatMap { items[$0] } ?? item }
 

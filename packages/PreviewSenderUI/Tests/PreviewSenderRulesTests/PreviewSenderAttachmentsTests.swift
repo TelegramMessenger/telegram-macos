@@ -119,27 +119,12 @@ final class PreviewSenderAttachmentsTests: XCTestCase {
     }
 
     func testOnlyPlainPicturesGetAPlaceholder() {
-        for (name, mime, expected) in [("JPG", "image/jpeg", true), ("heic", "image/heic", true), ("png", "image/png", true), ("tiff", "image/tiff", true), ("jpg", "image/webp", false), ("png", "image/gif", false), ("jpg", "video/mp4", false), ("webp", "image/webp", false), ("", "image/png", false)] {
-            XCTAssertEqual(PreviewSenderPlaceholder.isPicture(extension: name, mime: mime), expected, "\(name) \(mime)")
+        for (mime, expected) in [("image/jpeg", true), ("image/heic", true), ("image/png", true), ("image/tiff", true), ("image/webp", false), ("image/gif", false), ("video/mp4", false)] {
+            XCTAssertEqual(PreviewSenderPlaceholder.isPhoto(mime: mime), expected, mime)
         }
-        var asked = false
-        func mime() -> String { asked = true; return "image/png" }
-        XCTAssertFalse(PreviewSenderPlaceholder.isPicture(extension: "mp4", mime: mime()))
-        XCTAssertFalse(asked)
-    }
-
-    func testAPlaceholderHasTheSizeOfThePicture() {
-        func size(_ width: Int, _ height: Int) -> CGSize? { PreviewSenderPlaceholder.size(CGSize(width: width, height: height), limit: 1280) }
-        XCTAssertEqual(size(1280, 720), CGSize(width: 1280, height: 720))
-        XCTAssertEqual(size(4032, 3024), CGSize(width: 1280, height: 960))
-        XCTAssertEqual(size(3024, 4032), CGSize(width: 960, height: 1280))
-        XCTAssertEqual(size(1281, 1000), CGSize(width: 1280, height: 999))
-        XCTAssertEqual(size(3000, 1999), CGSize(width: 1280, height: 853))
-        XCTAssertEqual(size(1999, 3000), CGSize(width: 853, height: 1280))
-        XCTAssertEqual(size(42, 42), CGSize(width: 42, height: 42))
-        XCTAssertEqual(size(399, 42), CGSize(width: 399, height: 42))
-        XCTAssertEqual(size(1, 5000), CGSize(width: 1, height: 1280))
-        for (width, height) in [(400, 42), (42, 41), (0, 100), (100, 0), (100, 41), (5000, 1)] { XCTAssertNil(size(width, height), "\(width) \(height)") }
+        for (width, height, expected) in [(1280, 720, true), (3024, 4032, true), (42, 42, true), (399, 42, true), (1, 5000, true), (400, 42, false), (42, 41, false), (100, 0, false), (100, 41, false), (5000, 1, false)] {
+            XCTAssertEqual(PreviewSenderPlaceholder.isPhoto(CGSize(width: width, height: height)), expected, "\(width) \(height)")
+        }
     }
 
     func testAPlaceholderIsShownOnlyForANewFile() {
@@ -164,6 +149,10 @@ final class PreviewSenderAttachmentsTests: XCTestCase {
         XCTAssertTrue(originals.shown(document, id: 2) === document)
         XCTAssertTrue(originals.shown(document, id: nil) === document)
         XCTAssertEqual([originals.isWaiting(file, id: 1), originals.isWaiting(photo, id: 1), originals.isWaiting(document, id: 2), originals.isWaiting(file, id: nil)], [true, false, false, false])
+        originals.keep(1, for: 3)
+        originals.keep(4, for: 2)
+        XCTAssertTrue(originals.shown(photo, id: 3) === file && originals.shown(document, id: 2) === document)
+        XCTAssertFalse(originals.isWaiting(photo, id: 3))
     }
 
     func testASendBeforeThePhotoIsReadyWaitsForEveryPhotoAndSendsNoOriginal() {
