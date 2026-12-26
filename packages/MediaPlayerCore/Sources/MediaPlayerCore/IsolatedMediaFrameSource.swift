@@ -187,12 +187,12 @@ final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
                         stream.seek(toSeconds: self.target, preferredTimescale: 1_000_000) { [weak self, weak track] accepted in
                             self?.queue.async { [weak self, weak track] in
                                 guard let self, let track, self.generation == generation else { return }
-                                if accepted { self.prepare(track, generation: generation) }
+                                if accepted { self.readFrame(track, generation: generation, preparing: true) }
                                 else { self.fail() }
                             }
                         }
                     } else {
-                        self.prepare(track, generation: generation)
+                        self.readFrame(track, generation: generation, preparing: true)
                     }
                 }
             }
@@ -206,35 +206,45 @@ final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
         return end.isFinite && end > target ? target : nil
     }
 
-    private func prepare(_ track: Track, generation: UInt64, busyAttempt: Int = 0) {
+    private func readFrame(_ track: Track, generation: UInt64, preparing: Bool) {
         track.stream.read { [weak self, weak track] result in
             self?.queue.justDispatch { [weak self, weak track] in
                 guard let self, let track, self.generation == generation else { return }
                 switch result {
                 case .failure(.busy):
-                    self.queue.after(isolatedReadBusyDelay(busyAttempt)) { [weak self, weak track] in
+                    let delay = isolatedReadBusyDelay(track.busyAttempts)
+                    track.busyAttempts += 1
+                    self.queue.after(delay) { [weak self, weak track] in
                         guard let self, let track, self.generation == generation else { return }
-                        self.prepare(track, generation: generation, busyAttempt: busyAttempt + 1)
+                        track.pending = false
+                        if preparing { self.readFrame(track, generation: generation, preparing: true) }
+                        else { self.pump(track) }
                     }
                 case let .success(output?):
+                    track.pending = false
+                    track.busyAttempts = 0
                     let frame: DecodedMediaFrame?
                     switch output {
                     case let .video(value): frame = isolatedMediaTrackFrame(value, filterFrames: self.filterFrames)
                     case let .audio(value): frame = isolatedMediaAudioChunk(value)
                     }
                     guard let frame, frame.type == track.type else { self.fail(); return }
-                    let expired = track.type == .video
-                        ? Self.videoSeekTime(for: frame, target: self.target) == nil
-                        : self.target > 0 && frame.endSeconds <= self.target
-                    if expired {
-                        self.prepare(track, generation: generation)
-                        return
+                    if preparing {
+                        let expired = track.type == .video
+                            ? Self.videoSeekTime(for: frame, target: self.target) == nil
+                            : self.target > 0 && frame.endSeconds <= self.target
+                        if expired { self.readFrame(track, generation: generation, preparing: true); return }
+                        track.initialFrame = frame
+                        self.opened(track, generation: generation)
+                    } else {
+                        let end = frame.endSeconds
+                        if !(end <= self.target) { self.deliver(frame, endTime: end, to: track) }
+                        self.pump(track)
                     }
-                    track.initialFrame = frame
-                    self.opened(track, generation: generation)
                 case .success(nil):
-                    track.ended = true
-                    self.opened(track, generation: generation)
+                    track.pending = false
+                    if preparing { track.ended = true; self.opened(track, generation: generation) }
+                    else { self.finish(track) }
                 case .failure:
                     self.fail()
                 }
@@ -310,41 +320,7 @@ final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
             return
         }
         track.pending = true
-        let generation = self.generation
-        track.stream.read { [weak self, weak track] result in
-            guard let self else { return }
-            self.queue.justDispatch { [weak self, weak track] in
-                guard let self, let track, self.generation == generation else { return }
-                switch result {
-                case .success(nil):
-                    track.pending = false
-                    self.finish(track)
-                case .failure(.busy):
-                    let delay = isolatedReadBusyDelay(track.busyAttempts)
-                    track.busyAttempts += 1
-                    self.queue.after(delay) { [weak self, weak track] in
-                        guard let self, let track, self.generation == generation else { return }
-                        track.pending = false
-                        self.pump(track)
-                    }
-                case .failure: self.fail()
-                case let .success(output?):
-                    track.pending = false
-                    track.busyAttempts = 0
-                    let frame: DecodedMediaFrame?
-                    switch output {
-                    case let .video(value): frame = isolatedMediaTrackFrame(value, filterFrames: self.filterFrames)
-                    case let .audio(value): frame = isolatedMediaAudioChunk(value)
-                    }
-                    guard let frame, frame.type == track.type else { self.fail(); return }
-                    let end = frame.endSeconds
-                    if !(end <= self.target) {
-                        self.deliver(frame, endTime: end, to: track)
-                    }
-                    self.pump(track)
-                }
-            }
-        }
+        readFrame(track, generation: self.generation, preparing: false)
     }
 }
 
