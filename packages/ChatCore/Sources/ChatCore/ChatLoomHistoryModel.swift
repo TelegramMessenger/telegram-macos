@@ -95,12 +95,14 @@ public extension ChatLoomHistorySurface {
 
 final class ChatLoomHistoryRowNode: PlatformAccessibilityNode {
     weak var model: ChatLoomHistoryModel?
-    weak var item: HostedRowItem?
-    private(set) lazy var element = Platform.current.accessibility.element(for: self)
+    private let stableId: AnyHashable
+    private var item: HostedRowItem? { model?.item(stableId: stableId) }
+    private lazy var wrapper = accessibilityWrapper()
+    var element: AnyObject { wrapper ?? self }
 
     init(model: ChatLoomHistoryModel, item: HostedRowItem) {
         self.model = model
-        self.item = item
+        stableId = item.stableId
     }
 
     var isElement: Bool { item?.accessibilityHasContent == true }
@@ -110,12 +112,12 @@ final class ChatLoomHistoryRowNode: PlatformAccessibilityNode {
     var help: String? { item?.accessibilityHelp }
     var isEnabled: Bool { item?.accessibilityIsEnabled == true }
     var isSelected: Bool { item?.accessibilityIsSelected == true }
-    var isFocused: Bool { false }
     var actions: [PlatformAccessibilityAction]? { item?.accessibilityCustomActions }
-    var parent: Any? { model?.container }
+    var parent: Any? { item == nil ? nil : model?.container }
     var index: Int { item.flatMap { model?.index(of: $0) } ?? 0 }
     var commands: [PlatformAccessibilityCommand] {
-        [.press, .reveal] + (item?.accessibilityIsAdjustable == true ? [.increment, .decrement] : [])
+        guard let item else { return [] }
+        return [.press, .reveal] + (item.accessibilityIsAdjustable ? [.increment, .decrement] : [])
     }
 
     var screenFrame: CGRect {
@@ -1463,30 +1465,18 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     }
 
     public func accessibilityRowElements() -> [Any] {
-        guard !list.isEmpty else { return [] }
         let visible = visibleRows()
         let center = visible.length == 0 ? 0 : visible.location
-        let window = 100
-        let lower = max(0, center - window)
-        let upper = min(list.count, center + max(visible.length, 0) + window)
-        guard lower < upper else { return [] }
+        let upper = min(list.count, center + visible.length + 100)
+        let lower = max(0, min(center, upper) - 100)
+        var current: [AnyHashable: ChatLoomHistoryRowNode] = [:]
         var result: [Any] = []
-        var alive: Set<AnyHashable> = []
-        for row in lower ..< upper {
-            let item = list[row]
-            guard item.accessibilityHasContent, !item.accessibilityIsSpacer else { continue }
-            alive.insert(item.stableId)
-            let proxy: ChatLoomHistoryRowNode
-            if let current = accessibilityProxies[item.stableId] {
-                proxy = current
-            } else {
-                proxy = ChatLoomHistoryRowNode(model: self, item: item)
-                accessibilityProxies[item.stableId] = proxy
-            }
-            proxy.item = item
+        for item in list[lower ..< upper] where item.accessibilityHasContent && !item.accessibilityIsSpacer {
+            let proxy = accessibilityProxies[item.stableId] ?? ChatLoomHistoryRowNode(model: self, item: item)
+            current[item.stableId] = proxy
             result.append(proxy.element)
         }
-        accessibilityProxies = accessibilityProxies.filter { alive.contains($0.key) }
+        accessibilityProxies = current
         return result.reversed()
     }
 }

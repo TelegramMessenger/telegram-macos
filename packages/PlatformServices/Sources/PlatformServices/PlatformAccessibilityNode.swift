@@ -36,6 +36,11 @@ public protocol PlatformAccessibilityNode: AnyObject {
 }
 
 public extension PlatformAccessibilityNode {
+    func accessibilityWrapper() -> AnyObject? {
+        let element = Platform.current.accessibility.element(for: self)
+        return element === self ? nil : element
+    }
+
     var isElement: Bool { true }
     var label: String? { nil }
     var value: Any? { nil }
