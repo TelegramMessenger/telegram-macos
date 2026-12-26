@@ -714,44 +714,14 @@ struct MTMathListBuilder {
             self.setError(.invalidCommand, message: "Unsupported \\not combination: \(relation)")
             return nil
         } else if let sizeMultiplier = Self.delimiterSizeCommands[command] {
-            // Handle \big, \Big, \bigg, \Bigg and their variants
-            let delim = self.readDelimiter()
-            if delim == nil {
-                let errorMessage = "Missing delimiter for \\\(command)"
-                self.setError(.missingDelimiter, message: errorMessage)
-                return nil
-            }
-            let boundary = MTMathAtomFactory.boundary(forDelimiter: delim!)
-            if boundary == nil {
-                let errorMessage = "Invalid delimiter for \\\(command): \(delim!)"
-                self.setError(.invalidDelimiter, message: errorMessage)
-                return nil
-            }
-
-            // Create MTInner with explicit delimiter height
+            guard let boundary = getBoundaryAtom(command, sized: true) else { return nil }
             let inner = MTInner()
-
-            // Determine if this is a left, right, or middle delimiter based on command suffix
-            let isLeft = command.hasSuffix("l")
+            let invisible = MTMathAtomFactory.boundary(forDelimiter: ".")
             let isRight = command.hasSuffix("r")
-            // let isMiddle = command.hasSuffix("m")  // For future use
-
-            if isLeft {
-                inner.leftBoundary = boundary
-                inner.rightBoundary = MTMathAtomFactory.boundary(forDelimiter: ".")
-            } else if isRight {
-                inner.leftBoundary = MTMathAtomFactory.boundary(forDelimiter: ".")
-                inner.rightBoundary = boundary
-            } else {
-                // For \big, \Big, \bigg, \Bigg and \bigm variants, use the delimiter on both sides
-                // but with empty inner content - it's just a sized delimiter
-                inner.leftBoundary = boundary
-                inner.rightBoundary = MTMathAtomFactory.boundary(forDelimiter: ".")
-            }
-
+            inner.leftBoundary = isRight ? invisible : boundary
+            inner.rightBoundary = isRight ? boundary : invisible
             inner.innerList = MTMathList()
-            inner.delimiterHeight = sizeMultiplier  // Store multiplier, typesetter will compute actual height
-
+            inner.delimiterHeight = sizeMultiplier
             return inner
         } else {
             let errorMessage = "Invalid command \\\(command)"
@@ -1091,22 +1061,19 @@ struct MTMathListBuilder {
         return table
     }
 
-    mutating func getBoundaryAtom(_ delimiterType: String) -> MTMathAtom? {
-        let delim = self.readDelimiter()
-        if delim == nil {
-            let errorMessage = "Missing delimiter for \\\(delimiterType)"
-            self.setError(.missingDelimiter, message:errorMessage)
+    mutating func getBoundaryAtom(_ command: String, sized: Bool = false) -> MTMathAtom? {
+        guard let delimiter = readDelimiter() else {
+            setError(.missingDelimiter, message: "Missing delimiter for \\\(command)")
             return nil
         }
-        let boundary = MTMathAtomFactory.boundary(forDelimiter: delim!)
-        if boundary == nil {
-            let errorMessage = "Invalid delimiter for \(delimiterType): \(delim!)"
-            self.setError(.invalidDelimiter, message:errorMessage)
+        guard let boundary = MTMathAtomFactory.boundary(forDelimiter: delimiter) else {
+            let name = sized ? "\\\(command)" : command
+            setError(.invalidDelimiter, message: "Invalid delimiter for \(name): \(delimiter)")
             return nil
         }
         return boundary
     }
-    
+
     mutating func readDelimiter() -> String? {
         self.skipSpaces()
         while self.hasCharacters {
