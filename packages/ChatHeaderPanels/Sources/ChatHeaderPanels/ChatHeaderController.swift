@@ -103,10 +103,8 @@ public struct ChatHeaderState : Equatable {
             }
         }
 
-        public static var snapshot: ([EngineChatList.Item], Peer?, Bool, (EngineChatList.Item, Int64) -> String?) -> LoomRecord = { _, _, _, _ in ["items": .list([])] }
-
         public func records(_ interaction: ChatInteraction, image: (EngineChatList.Item, Int64) -> String?) -> LoomRecord {
-            Self.snapshot(items, interaction.presentation.mainPeer, theme.colors.parent.isMonochrome, image).merging([
+            chatTopicSnapshot(items: items, peer: interaction.presentation.mainPeer, monochrome: theme.colors.parent.isMonochrome, media: image).merging([
                 "peerId": .string(String(interaction.peerId.toInt64())), "scale": .double(System.backingScale),
                 "selectedId": selected.map { .int(Int($0)) } ?? .null
             ])

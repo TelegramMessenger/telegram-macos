@@ -8,6 +8,7 @@ import TelegramContext
 import TelegramTheme
 import TelegramMedia
 import SwiftSignalKit
+import TelegramUtils
 
 public struct NewsNativePostContent {
     public let key: String
@@ -86,7 +87,7 @@ final class NewsDrawnPreviewRegistration {
     }
 }
 
-final class NewsDrawnImages: LoomImageSource {
+final class NewsDrawnImages: LoomLayeredImageSource {
     private let base: LoomImageSource
     private let drawn: LoomImageSource?
 
@@ -95,24 +96,15 @@ final class NewsDrawnImages: LoomImageSource {
         self.drawn = drawn
     }
 
-    private func source(_ name: String) -> LoomImageSource {
-        if let drawn, drawn.handles(name) { return drawn }
-        return base
-    }
-
-    func handles(_ name: String) -> Bool { source(name).handles(name) }
-    func appliesTransforms(_ name: String) -> Bool { source(name).appliesTransforms(name) }
-
-    func thumbnailImage(_ name: String, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
-        source(name).thumbnailImage(name, size: size, scale: scale)
-    }
+    var fallback: LoomImageSource? { base }
+    func below(_ name: String) -> LoomImageSource? { drawn?.handles(name) == true ? drawn : base }
 
     func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        source(name).loadImage(name, size: size, scale: scale, options: options, update: Self.traced(update))
+        below(name)?.loadImage(name, size: size, scale: scale, options: options, update: Self.traced(update))
     }
 
     func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        source(name).loadImage(name, size: size, scale: scale, update: Self.traced(update))
+        below(name)?.loadImage(name, size: size, scale: scale, update: Self.traced(update))
     }
 
     private static func traced(_ update: @escaping (LoomPixelImage?, Bool) -> Void) -> (LoomPixelImage?, Bool) -> Void {
@@ -120,22 +112,6 @@ final class NewsDrawnImages: LoomImageSource {
         return { image, animated in
             NewsFeedTrace.section("image.update") { update(image, animated) }
         }
-    }
-
-    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-        base.inlineMedia(id, size: size, tint: tint)
-    }
-
-    func drawsRowThumbInWindowSpace(_ name: String) -> Bool {
-        source(name).drawsRowThumbInWindowSpace(name)
-    }
-
-    func imageSize(_ name: String, scale: CGFloat) -> CGSize? {
-        source(name).imageSize(name, scale: scale)
-    }
-
-    func contentIdentity(_ name: String) -> String {
-        source(name).contentIdentity(name)
     }
 }
 

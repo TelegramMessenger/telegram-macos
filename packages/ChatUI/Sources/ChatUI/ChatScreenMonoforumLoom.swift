@@ -11,10 +11,10 @@ import Postbox
 import SwiftSignalKit
 import TelegramUtils
 
-final class ChatTopicImages: LoomImageSource {
+final class ChatTopicImages: LoomLayeredImageSource {
     private static let prefix = "topic:"
     private let account: Account
-    private let fallback: LoomImageSource?
+    let fallback: LoomImageSource?
 
     init(account: Account, fallback: LoomImageSource? = nil) {
         self.account = account
@@ -25,10 +25,9 @@ final class ChatTopicImages: LoomImageSource {
         "\(prefix)\(info.icon ?? 0):\(info.iconColor):\(general):\(info.title)"
     }
 
-    func handles(_ name: String) -> Bool { name.hasPrefix(Self.prefix) || fallback?.handles(name) == true }
+    func owns(_ name: String) -> Bool { name.hasPrefix(Self.prefix) }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard name.hasPrefix(Self.prefix) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
+    func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let parts = name.dropFirst(Self.prefix.count).split(separator: ":", maxSplits: 3, omittingEmptySubsequences: false)
         guard parts.count == 4, let icon = Int64(parts[0]), let color = Int32(parts[1]) else { return nil }
         let info = EngineMessageHistoryThread.Info(title: String(parts[3]), icon: icon == 0 ? nil : icon, iconColor: color)

@@ -12,16 +12,10 @@ import XCTest
 @testable import InputView
 @testable import ChatInputText
 
-final class StateEchoingInputHost: ChatInputTextViewDelegate {
+class TestInputHost: ChatInputTextViewDelegate {
     weak var input: ChatInputTextView?
-    var textUpdates = 0
 
-    func chatInputTextViewDidUpdateText() {
-        textUpdates += 1
-        guard let input else { return }
-        let current = NSAttributedString(attributedString: input.textView.attributedString())
-        input.addUndoItem(InputViewUndoItem(was: current, be: current, wasRange: input.textView.selectedRange(), beRange: input.textView.selectedRange()))
-    }
+    func chatInputTextViewDidUpdateText() {}
     func chatInputTextViewDidChangeSelection(dueToEditing: Bool) {}
     func chatInputTextViewDidBeginEditing() {}
     func chatInputTextViewDidFinishEditing() {}
@@ -41,6 +35,16 @@ final class StateEchoingInputHost: ChatInputTextViewDelegate {
     func inputTextTranslateLockIcon() -> LoomImage? { nil }
     func inputTextTranslateSelected() {}
     func inputTextShowMenu(_ items: [PlatformTextMenuItem], commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool { false }
+}
+
+final class StateEchoingInputHost: TestInputHost {
+    var textUpdates = 0
+
+    override func chatInputTextViewDidUpdateText() {
+        textUpdates += 1
+        guard let input else { return }
+        input.replaceContent(NSAttributedString(attributedString: input.textView.attributedString()), selectedRange: input.textView.selectedRange())
+    }
 }
 
 class InputReentrantEditTests: XCTestCase {
@@ -71,8 +75,7 @@ class InputReentrantEditTests: XCTestCase {
         defer { observer.cancel() }
 
         let replacement = NSAttributedString(string: restored, attributes: textView.typingAttributes)
-        input.addUndoItem(InputViewUndoItem(was: NSAttributedString(string: typed), be: replacement, wasRange: NSMakeRange((typed as NSString).length, 0), beRange: NSMakeRange(restoredLength, 0)))
-        input.updateTextContainerInset()
+        input.replaceContent(replacement, selectedRange: NSMakeRange(restoredLength, 0))
         _ = window
         return (input, nestedInsertions)
     }

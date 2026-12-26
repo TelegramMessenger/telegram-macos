@@ -19,7 +19,7 @@ private func isolatedMediaFile(_ path: String) -> (handle: FileHandle, size: Int
 private func cloneMediaFileSnapshot(_ file: FileHandle, _ path: String) -> Bool {
     #if os(macOS)
     return path.withCString { fclonefileat(file.fileDescriptor, AT_FDCWD, $0, 0) } == 0
-    #elseif os(Linux)
+    #elseif os(Linux) || os(Android)
     let destination = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
     guard destination >= 0 else { return false }
     let request = UInt(UInt32(0x4000_0000) | (UInt32(MemoryLayout<Int32>.size) << 16) | (UInt32(0x94) << 8) | 9)

@@ -73,29 +73,10 @@ open class DesktopAccessibility: PlatformAccessibility {
         sourceObservation?.cancel()
     }
 
-    open var reduceMotion: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return state.reduceMotion
-    }
-
-    open var reduceTransparency: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return state.reduceTransparency
-    }
-
-    public var voiceOverEnabled: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return state.screenReaderEnabled
-    }
-
-    public var switchControlEnabled: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return state.switchControlEnabled
-    }
+    open var reduceMotion: Bool { lock.withLock { state.reduceMotion } }
+    open var reduceTransparency: Bool { lock.withLock { state.reduceTransparency } }
+    public var voiceOverEnabled: Bool { lock.withLock { state.screenReaderEnabled } }
+    public var switchControlEnabled: Bool { lock.withLock { state.switchControlEnabled } }
 
     public func announce(_ text: String) {
         guard voiceOverEnabled else { return }
@@ -114,47 +95,31 @@ open class DesktopAccessibility: PlatformAccessibility {
 
     public func refresh() {
         let next = source.currentState()
-        let ids: [UInt64]
-        lock.lock()
-        let previous = state
-        guard next != previous else {
-            lock.unlock()
-            return
+        let ids: [UInt64] = lock.withLock {
+            let previous = state
+            guard next != previous else { return [] }
+            state = next
+            let notifyDisplay = next.displayOptionsDiffer(from: previous)
+            let notifyAssistive = next.assistiveTechnologyDiffers(from: previous)
+            return observers.matching { $0.channel == .displayOptions ? notifyDisplay : notifyAssistive }
         }
-        state = next
-        let notifyDisplay = next.displayOptionsDiffer(from: previous)
-        let notifyAssistive = next.assistiveTechnologyDiffers(from: previous)
-        ids = observers.entries.compactMap { id, observer in
-            switch observer.channel {
-            case .displayOptions where notifyDisplay:
-                return id
-            case .assistiveTechnology where notifyAssistive:
-                return id
-            default:
-                return nil
-            }
-        }.sorted()
-        lock.unlock()
         guard !ids.isEmpty else { return }
-        deliver { [weak self] in
-            ids.forEach { self?.notify($0) }
-        }
+        deliver { [weak self] in self?.observers.deliver(ids) { $0.handler() } }
     }
 
-    public static func sanitizeAnnouncement(_ text: String, maxUTF16Units: Int = defaultMaxAnnouncementUTF16Units) -> String {
-        guard maxUTF16Units > 0 else { return "" }
-        let trimmed = text.filter { $0 != "\0" }.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return "" }
-        var result = ""
-        var used = 0
-        for character in trimmed {
+    package static func truncatedUTF16(_ text: String, maxUnits: Int) -> String {
+        guard maxUnits > 0, !text.isEmpty else { return "" }
+        var result = "", used = 0
+        for character in text where character != "\0" {
             let count = character.utf16.count
-            if used + count > maxUTF16Units { break }
+            if used + count > maxUnits { break }
             result.append(character)
             used += count
         }
         return result
     }
 
-    private func notify(_ id: UInt64) { lock.withLock { observers.entries[id]?.handler }?() }
+    public static func sanitizeAnnouncement(_ text: String, maxUTF16Units: Int = defaultMaxAnnouncementUTF16Units) -> String {
+        truncatedUTF16(text.filter { $0 != "\0" }.trimmingCharacters(in: .whitespacesAndNewlines), maxUnits: maxUTF16Units)
+    }
 }

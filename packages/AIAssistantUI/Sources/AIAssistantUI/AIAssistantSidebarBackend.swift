@@ -1,20 +1,19 @@
-import Foundation; import PlatformServices
+import Foundation
+import InputDataUI
 import LocalAgent
 import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
+import LoomUI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
+import TelegramCoreBackend
+import TelegramUtils
 
-private func aiSidebarFindSticker(_ emoji: String, in stickers: [String: StickerPackItem]) -> StickerPackItem? {
-    if let item = stickers[emoji] { return item }
-    let norm: (String) -> String = { String(String.UnicodeScalarView($0.unicodeScalars.filter { $0.value != 0xFE0F && $0.value != 0xFE0E })) }
-    let key = norm(emoji)
-    return stickers[key] ?? stickers.first(where: { norm($0.key) == key })?.value
-}
-
-private struct LoomAISidebarSnapshot: Equatable {
+private struct AIAssistantSidebarSnapshot: Equatable {
     var current: Int32 = AIAssistantConversation.mainId
     var conversations: [AIAssistantConversation] = []
     var projects: [String] = []
@@ -33,11 +32,12 @@ private struct LoomAISidebarSnapshot: Equatable {
     var animatedAvatars: Set<String> = []
 }
 
-private final class LoomAISidebarState {
-    private let engine: TelegramEngine, s: LoomAppDataAccountHooks.AISidebar
+final class AIAssistantSidebarState {
+    private weak var host: AIAssistantSidebarHost?
+    private let engine: TelegramEngine
     private let animatedEmojies: (Set<String>) -> Signal<[String: StickerPackItem], NoError>, service = AIAssistantService.shared
-    private let snapshots: ValuePromise<LoomAISidebarSnapshot>
-    private var snapshot: LoomAISidebarSnapshot
+    private let snapshots: ValuePromise<AIAssistantSidebarSnapshot>
+    private var snapshot: AIAssistantSidebarSnapshot
     private let subscriptions = DisposableSet(), peers = MetaDisposable(), tasks = MetaDisposable(), agents = MetaDisposable()
     private let automations = MetaDisposable(), hookTitles = MetaDisposable(), stickers = MetaDisposable()
     private var requests: [String: MetaDisposable] = [:], requestedEmojis: Set<String> = [], resolvingEmojis: Set<String> = []
@@ -45,9 +45,9 @@ private final class LoomAISidebarState {
     private let animations = ValuePromise<Set<String>>(Set(), ignoreRepeated: true)
     private var started = false
 
-    init(engine: TelegramEngine, sidebar: LoomAppDataAccountHooks.AISidebar, animatedEmojies: @escaping (Set<String>) -> Signal<[String: StickerPackItem], NoError>) {
-        self.engine = engine; self.s = sidebar; self.animatedEmojies = animatedEmojies
-        let initial = LoomAISidebarSnapshot(groupsSupported: sidebar.groupsSupported)
+    init(host: AIAssistantSidebarHost, engine: TelegramEngine, animatedEmojies: @escaping (Set<String>) -> Signal<[String: StickerPackItem], NoError>) {
+        self.host = host; self.engine = engine; self.animatedEmojies = animatedEmojies
+        let initial = AIAssistantSidebarSnapshot(groupsSupported: AIAssistantChats.groupsSupported)
         self.snapshot = initial; self.snapshots = ValuePromise(initial, ignoreRepeated: true)
     }
 
@@ -56,7 +56,7 @@ private final class LoomAISidebarState {
         requests.values.forEach { $0.dispose() }
     }
 
-    private func update(_ change: (inout LoomAISidebarSnapshot) -> Void) { change(&snapshot); snapshots.set(snapshot) }
+    private func update(_ change: (inout AIAssistantSidebarSnapshot) -> Void) { change(&snapshot); snapshots.set(snapshot) }
 
     func observeState(_ emit: @escaping (Value) -> Void) -> () -> Void {
         start()
@@ -73,13 +73,13 @@ private final class LoomAISidebarState {
     }
 
     private func start() {
-        guard !started else { return }
+        guard !started, let host else { return }
         started = true
-        reload(); loadTasks(); s.uiAction("loadHooks", .null, .null, nil, LoomCall(origin: nil, send: { _, _ in }), { _, _ in }); resolveHookTitles()
-        let feature = s.groupsFeature
-        subscriptions.add((service.connection |> map { $0.status?.features.contains(feature) == true } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] sup in self?.update { $0.groupsSupported = sup } }))
-        subscriptions.add((s.changes |> deliverOnMainQueue).start(next: { [weak self] in self?.reload(); self?.resolveHookTitles() }))
-        subscriptions.add((s.taskChanges |> delay(0.3, queue: .mainQueue())).start(next: { [weak self] in self?.loadTasks() }))
+        let chats = host.chats
+        reload(); loadTasks(); chats.loadHooks(); resolveHookTitles()
+        subscriptions.add((service.connection |> map { $0.status?.features.contains(AIAssistantChats.groupsFeature) == true } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] sup in self?.update { $0.groupsSupported = sup } }))
+        subscriptions.add((chats.changes |> deliverOnMainQueue).start(next: { [weak self] in self?.reload(); self?.resolveHookTitles() }))
+        subscriptions.add((chats.taskChanges |> delay(0.3, queue: .mainQueue())).start(next: { [weak self] in self?.loadTasks() }))
         let ticker = SwiftSignalKit.Timer(timeout: 5, repeat: true, completion: { [weak self] in
             guard let self, self.snapshot.tasks.contains(where: { $0.status == .running }) else { return }
             self.loadTasks()
@@ -89,16 +89,18 @@ private final class LoomAISidebarState {
     }
 
     private func reload() {
-        let store = s.store; s.settle()
+        guard let host else { return }
+        let chats = host.chats, store = chats.store
+        chats.settleLaunchChat()
         update { state in
             state.current = store.current; state.conversations = store.conversations; state.projects = store.projects
             var ids = Set(store.recents.lazy.filter { $0.unread <= 0 }.map(\.id))
             if let current = store.conversation(store.current), current.isDisposable, current.project == nil { ids.insert(current.id) }
-            state.blank = ids.filter { s.isBlank($0) }; state.hooks = s.hooks()
+            state.blank = ids.filter { chats.isBlank($0) }; state.hooks = chats.hooks
             let groups = store.conversations.filter { $0.group != nil }
-            state.groupPeers = Dictionary(groups.compactMap { c in s.groupPeer(c).map { (c.id, EnginePeer($0)) } }, uniquingKeysWith: { _, l in l })
-            state.busy = Set(store.conversations.map(\.id).filter { s.isBusy($0) })
-            state.groupAvatars = Dictionary(groups.compactMap { c in c.group.map { (c.id, s.group(c)?.avatar ?? LocalAgentAvatar.default(for: $0, group: true)) } }, uniquingKeysWith: { _, l in l })
+            state.groupPeers = Dictionary(groups.compactMap { c in chats.groupPeer(c).map { (c.id, EnginePeer($0)) } }, uniquingKeysWith: { _, l in l })
+            state.busy = Set(store.conversations.map(\.id).filter { chats.isBusy($0) })
+            state.groupAvatars = Dictionary(groups.compactMap { c in c.group.map { (c.id, chats.group(for: c)?.avatar ?? LocalAgentAvatar.default(for: $0, group: true)) } }, uniquingKeysWith: { _, l in l })
         }
         prepareAvatarStickers()
         let missing = Set(store.conversations.compactMap(\.peer)).subtracting(snapshot.peers.keys)
@@ -109,23 +111,29 @@ private final class LoomAISidebarState {
     }
 
     private func loadTasks() {
-        let account = engine.account.peerId.toInt64()
+        guard let host else { return }
+        let chats = host.chats, context = host.context, account = engine.account.peerId.toInt64()
         tasks.set((service.perform(account: account) { $0.tasks() } |> deliverOnMainQueue).start(next: { [weak self] t in self?.update { $0.tasks = Array(t.filter { $0.belongs(toAccount: account) }.prefix(50)) } }))
-        agents.set((service.perform { $0.agents() } |> map { [s] in ($0, s.agentPeers($0)) } |> deliverOnMainQueue).start(next: { [weak self] a, p in
+        agents.set((service.perform { $0.agents() } |> map { list -> ([LocalAgentCustomAgent], [Int: Peer]) in
+            let p = context.engine.agentPeers(list)
+            DispatchQueue.main.async { chats.agentPeersLoaded(p) }
+            return (list, p)
+        } |> deliverOnMainQueue).start(next: { [weak self] a, p in
             guard let self else { return }
             self.update { $0.agents = a; $0.agentPeers = p.mapValues { EnginePeer($0) } }; self.prepareAvatarStickers()
         }))
-        s.uiAction("loadGroups", .null, .null, nil, LoomCall(origin: nil, send: { _, _ in }), { _, _ in })
+        chats.loadGroups()
         automations.set((service.perform(account: account) { $0.automations() } |> deliverOnMainQueue).start(next: { [weak self] a in self?.update { $0.automations = a.filter { $0.belongs(toAccount: account) } } }))
     }
 
     private func resolveHookTitles() {
-        let missing = Set(s.hooks().flatMap { $0.chats ?? [] }).subtracting(snapshot.hookTitles.keys)
+        guard let host else { return }
+        let missing = Set(host.chats.hooks.flatMap { $0.chats ?? [] }).subtracting(snapshot.hookTitles.keys)
         guard !missing.isEmpty else { return }
         hookTitles.set((engine.data.get(EngineDataMap(missing.map { TelegramEngine.EngineData.Item.Peer.Peer(id: PeerId($0)) })) |> deliverOnMainQueue).start(next: { [weak self] peers in
             guard let self else { return }
             var resolved: [Int64: String] = [:]
-            for (pid, peer) in peers { if let peer { resolved[pid.toInt64()] = LoomTelegramReadHooks.peerDisplayTitle(peer._asPeer()) } }
+            for (pid, peer) in peers { if let peer { resolved[pid.toInt64()] = peer._asPeer().displayTitle } }
             self.update { $0.hookTitles.merge(resolved, uniquingKeysWith: { _, n in n }) }
         }))
     }
@@ -138,7 +146,7 @@ private final class LoomAISidebarState {
         stickers.set((animatedEmojies(missing) |> deliverOnMainQueue).start(next: { [weak self] st in
             guard let self else { return }
             self.resolvingEmojis = []; self.requestedEmojis.formUnion(missing)
-            for e in missing { self.avatarFiles[e] = aiSidebarFindSticker(e, in: st)?.file._parse() }
+            for e in missing { self.avatarFiles[e] = aiFindSticker(e, in: st)?.file._parse() }
             self.update { $0.animatedAvatars = Set(self.avatarFiles.keys) }
         }))
     }
@@ -153,8 +161,9 @@ private final class LoomAISidebarState {
     private struct Automation: Encodable { let id: Int, title: String, kind: String, everyMinutes: Int, paused: Bool, nextRun: Double? }
     private struct Hook: Encodable { let id: Int, title: String, event: String, paused: Bool, chatIds: [String] }
 
-    private func record(_ state: LoomAISidebarSnapshot) -> Value {
-        s.updatePeers((Array(state.peers.values) + state.agentPeers.values + state.groupPeers.values).map { $0._asPeer() })
+    private func record(_ state: AIAssistantSidebarSnapshot) -> Value {
+        guard let host else { return .null }
+        host.images.update((Array(state.peers.values) + state.agentPeers.values + state.groupPeers.values).map { $0._asPeer() })
         var rendered: [String: LocalAgentAvatar] = [:]
         let peerImg: (EnginePeer?) -> String? = { $0?.id.avatarName }
         func avatar(_ key: String, _ peer: EnginePeer?, _ value: LocalAgentAvatar?) -> String? {
@@ -165,11 +174,12 @@ private final class LoomAISidebarState {
             let gp = state.groupPeers[c.id]
             return Conversation(id: c.id, title: c.title, updated: c.updated, main: c.isMain, disposable: c.isDisposable, temporary: c.isTemporary, pinned: c.pinned, unread: c.unread, blank: state.blank.contains(c.id), busy: state.busy.contains(c.id), project: c.project, listed: c.chatList, agent: c.agent, group: c.group, peerImage: peerImg(c.peer.flatMap { state.peers[$0] }), agentImage: peerImg(c.agent.flatMap { state.agentPeers[$0] }), groupImage: peerImg(gp), groupAvatar: avatar("group:\(c.id)", gp, state.groupAvatars[c.id]), preview: c.preview)
         }
-        let ags = state.agents.map { Agent(id: $0.id, name: $0.name, listed: s.store.conversation(agent: $0.id)?.chatList, image: peerImg(state.agentPeers[$0.id]), avatar: avatar("agent:\($0.id)", state.agentPeers[$0.id], $0.avatar)) }
+        let ags = state.agents.map { Agent(id: $0.id, name: $0.name, listed: host.chats.store.conversation(agent: $0.id)?.chatList, image: peerImg(state.agentPeers[$0.id]), avatar: avatar("agent:\($0.id)", state.agentPeers[$0.id], $0.avatar)) }
         avatars = rendered
         var animMap: [String: (LocalAgentAvatar, TelegramMediaFile)] = [:]
         for (k, av) in rendered { if let f = avatarFiles[av.emoji] { animMap[k] = (av, f) } }
-        s.setAnimatedAvatars(animMap) { [weak self] key in
+        host.animatedAvatars = animMap
+        host.onAvatarFinished = { [weak self] key in
             guard let self, self.animating.remove(key) != nil else { return }
             self.animations.set(self.animating)
         }
@@ -184,18 +194,10 @@ private final class LoomAISidebarState {
     }
 
     func request(_ op: String, item: Value, value: Value, call: LoomCall) {
-        let id = item.asInt, agent = snapshot.agents.first { $0.id == id }
+        guard let host else { return }
+        let chats = host.chats, context = host.context, window = aiProfileWindow(context, call)
+        let id = item.asInt, cid = id.flatMap(Int32.init(exactly:)), agent = snapshot.agents.first { $0.id == id }
         let reload: () -> Void = { [weak self] in self?.loadTasks() }
-        let callback: (String, Int) -> Void = { [weak self] kind, tid in
-            guard let self else { return }
-            switch kind {
-            case "reload": self.loadTasks()
-            case "retryTask": self.run("retryTask:\(tid)", call: call, refresh: reload) { $0.retryTask(id: tid) }
-            case "refreshHooks": self.refreshHooks(call)
-            case "removeHook": if let h = self.snapshot.hooks.first(where: { $0.id == tid }) { self.removeHook(.hook(h), id: tid, call: call) }
-            default: break
-            }
-        }
         switch op {
         case "agentRemovalInfo":
             guard let agent else { return }
@@ -203,7 +205,7 @@ private final class LoomAISidebarState {
             perform(op, service.perform(account: engine.account.peerId.toInt64()) { $0.agentProfile(id: agent.id) }, next: { call.send("removalInfo", [item, removal($0.routines, $0.groups)]) }, error: { _ in call.send("removalInfo", [item, removal([], [])]) })
         case "deleteAgent":
             guard let agent else { return }
-            perform(op, service.perform { $0.removeAgent(id: agent.id) }, next: { [weak self] in self?.s.uiAction("agentRemoved", .int(agent.id), .list($0.groups.map(Value.int)), nil, call, callback); reload() }, error: { call.send("sidebarError", [LoomAppDataAIAssistant.errorValue($0)]) })
+            perform(op, service.perform { $0.removeAgent(id: agent.id) }, next: { [weak chats] in chats?.agentRemoved(agent.id, removedGroups: $0.groups); reload() }, error: { call.send("sidebarError", [LoomAppDataAIAssistant.errorValue($0)]) })
         case "stopTask": if let id, snapshot.tasks.contains(where: { $0.id == id && $0.status == .running }) { run("\(op):\(id)", call: call, refresh: reload) { $0.stopTask(id: id) } }
         case "retryTask": if let id, snapshot.tasks.contains(where: { $0.id == id && $0.status != .running }) { run("\(op):\(id)", call: call, refresh: reload) { $0.retryTask(id: id) } }
         case "removeTask":
@@ -216,27 +218,65 @@ private final class LoomAISidebarState {
             run(op, call: call, refresh: reload) { c in for t in completed { if case let .failure(e) = c.removeTask(id: t.id) { return .failure(e) } }; return .success(()) }
         case "pauseAutomation": if let id, snapshot.automations.contains(where: { $0.id == id }) { run("\(op):\(id)", call: call, refresh: reload) { $0.pauseAutomation(id: id, paused: value.isTruthy) } }
         case "removeAutomation": if let id, snapshot.automations.contains(where: { $0.id == id }) { run("\(op):\(id)", call: call, refresh: reload) { $0.removeAutomation(id: id) } }
-        case "pauseHook": if let id, snapshot.hooks.contains(where: { $0.id == id }) { run("\(op):\(id)", call: call, refresh: { [weak self] in self?.refreshHooks(call) }) { $0.pauseHook(id: id, paused: value.isTruthy) } }
-        case "removeHook": if let id, let hook = snapshot.hooks.first(where: { $0.id == id }) { removeHook(.hook(hook), id: id, call: call) }
-        case "openAgent", "agentChatList", "agentProfile", "editAgent":
-            s.uiAction(op, item, value, agent, call, callback)
+        case "pauseHook": if let id, snapshot.hooks.contains(where: { $0.id == id }) { run("\(op):\(id)", call: call, refresh: { [weak self] in self?.refreshHooks() }) { $0.pauseHook(id: id, paused: value.isTruthy) } }
+        case "removeHook": if let id, snapshot.hooks.contains(where: { $0.id == id }) { removeHook(id: id, call: call) }
+        case "newChat": if !value.isTruthy { chats.tabPick = nil }; chats.newChat(project: item.asString)
+        case "temporary": chats.tabPick = nil; chats.newTemporaryChat()
+        case "openChat": if let cid { chats.tabPick = cid; chats.open(cid) }
+        case "openAgent": if let agent { chats.openAgent(agent); chats.tabPick = chats.store.current }
+        case "shortcuts": chats.shortcuts.openLibrary(contents: chats.current, from: .shortcutAnchor((call.origin as? LoomView)?.interactionView(id: item.asString ?? "shortcuts")))
+        case "askName": showAssistantNameModal(context: context, title: item.text, text: value.text, window: window) { call.send("nameEntered", [.string($0)]) }
+        case "addProject": call.send("projectAdded", [chats.addProject(item.text).map(Value.string) ?? .null, value])
+        case "removeProject": chats.removeProject(item.text)
+        case "rename": if let cid { chats.rename(cid, title: value.text) }
+        case "renameGroup": if let cid { chats.renameGroup(cid, name: value.text) }
+        case "move": if let cid { chats.move(cid, toProject: value.asString) }
+        case "pin": if let cid { chats.setPinned(cid, value.isTruthy) }
+        case "chatList": if let cid { chats.setChatList(cid, value.isTruthy) }
+        case "agentChatList": if let agent, let c = chats.chatListConversation(agent: agent) { chats.setChatList(c, value.isTruthy) }
         case "profile":
-            let cid = id.flatMap(Int32.init(exactly:))
-            let a = value.isTruthy ? cid.flatMap { s.store.conversation($0)?.agent }.flatMap { aid in snapshot.agents.first { $0.id == aid } } : nil
-            s.uiAction(op, item, value, a, call, callback)
+            guard let cid else { return }
+            let profileAgent = value.isTruthy ? chats.store.conversation(cid)?.agent.flatMap { aid in snapshot.agents.first { $0.id == aid } } : nil
+            if let profileAgent { chats.openProfile(agent: profileAgent, for: window) } else { chats.openProfile(conversation: cid, for: window) }
+        case "agentProfile": if let agent { chats.openProfile(agent: agent, for: window) }
+        case "newGroup":
+            if let m = LoomScreens.modal("ai.group.create", context: context, state: ["maximum": .int(LocalAgentGroup.maximumMembers)]) {
+                m.screen.observe("agentRevision") { _ in reload() }; LoomScreens.present(m, for: window)
+            }
+        case "editAgent":
+            guard id == nil || agent != nil else { return }
+            let save: AIAssistantAgentSave = { [weak self, weak host] name, instructions, callNotes, completion in
+                host?.editDisposable.set((AIAssistantStoreAgent(id: agent?.id, name: name, instructions: instructions, callNotes: callNotes) |> deliverOnMainQueue).start(next: { [weak self, weak host] saved in
+                    completion(nil); self?.loadTasks()
+                    if agent != nil { host?.chats.agentChanged(saved) } else { host?.chats.openAgent(saved) }
+                }, error: completion))
+            }
+            if let m = LoomScreens.modal(agent != nil ? "ai.agent.basic" : "ai.agent.new", context: context, state: AIAssistantLoomScreens.agentEditorState(for: agent), native: ["save": AIAgentSaveBox(save)]) { LoomScreens.present(m, for: window) }
+        case "deleteChat": if let cid { chats.delete(cid) }
+        case "deleteGroup": if let cid { chats.deleteGroup(cid) }
+        case "deleteRecents":
+            for v in item.asList ?? [] { if let c = v.asInt.flatMap(Int32.init(exactly:)), let conv = chats.store.conversation(c), !conv.isMain, conv.chatList != true { chats.delete(c) } }
         case "showTask":
-            if let id, let task = snapshot.tasks.first(where: { $0.id == id }) { s.uiAction(op, item, value, task, call, callback) }
+            guard let id, let task = snapshot.tasks.first(where: { $0.id == id }), let m = LoomScreens.controller("ai.task", context: context, state: ["initialTask": task.loomValue], onResult: { [weak self] in
+                if let t = LocalAgentTask(loom: $0) { self?.run("retryTask:\(t.id)", call: call, refresh: reload) { $0.retryTask(id: t.id) } }
+            }) as? LoomScreenModal else { return }
+            m.screen.observe("stopRevision") { _ in reload() }
+            LoomScreens.present(m, for: window, source: (call.origin as? LoomView).map { .element("row:tasks:\(id)", in: $0) } ?? .automatic)
         case "showAutomation":
-            if let id, let auto = snapshot.automations.first(where: { $0.id == id }) { s.uiAction(op, item, value, auto, call, callback) }
+            guard let id, let a = snapshot.automations.first(where: { $0.id == id }), let m = LoomScreens.controller("ai.automation", context: context, state: a.loomState, onResult: { if $0.asString == "deleted" { reload() } }) as? LoomScreenModal else { return }
+            m.screen.observe("revision") { _ in reload() }
+            LoomScreens.present(m, for: window, source: (call.origin as? LoomView).map { .element("row:automations:\(id)", in: $0) } ?? .automatic)
         case "showHook":
-            if let id, let hook = snapshot.hooks.first(where: { $0.id == id }) { s.uiAction(op, item, value, (hook, snapshot.hookTitles), call, callback) }
-        default:
-            s.uiAction(op, item, value, nil, call, callback)
+            guard let id, let hook = snapshot.hooks.first(where: { $0.id == id }) else { return }
+            LoomScreens.present("ai.routine", context: context, state: LocalAgentRoutine.hook(hook).loomState(titles: snapshot.hookTitles).merging(["modal": true]) { $1 }, window: window, onResult: { [weak self] v in
+                if LocalAgentRoutine(loom: v) != nil { self?.refreshHooks() } else if v.asString == "delete" { self?.removeHook(id: id, call: call) }
+            })
+        default: break
         }
     }
 
-    private func refreshHooks(_ call: LoomCall) { s.uiAction("refreshHooks", .null, .null, nil, call, { _, _ in }) }
-    private func removeHook(_ routine: LocalAgentRoutine, id: Int, call: LoomCall) { run("removeHook:\(id)", call: call, refresh: { [weak self] in self?.refreshHooks(call) }) { $0.removeHook(id: id) } }
+    private func refreshHooks() { host?.chats.routinesChanged(); host?.chats.loadHooks() }
+    private func removeHook(id: Int, call: LoomCall) { run("removeHook:\(id)", call: call, refresh: { [weak self] in self?.refreshHooks() }) { $0.removeHook(id: id) } }
     private func run(_ key: String, call: LoomCall, refresh: @escaping () -> Void, _ op: @escaping (LocalAgentClient) -> Result<Void, LocalAgentError>) {
         perform(key, service.perform(account: engine.account.peerId.toInt64(), op), next: { _ in }, error: { refresh(); call.send("sidebarError", [LoomAppDataAIAssistant.errorValue($0)]) }, completed: refresh)
     }
@@ -251,37 +291,40 @@ private final class LoomAISidebarState {
     }
 }
 
-extension LoomAppDataAccountBackend {
-    private func aiSidebarState(_ call: LoomCall) -> LoomAISidebarState? {
-        guard let s = hooks.aiUI?.sidebar(call) else { return nil }
-        let emojis = hooks.aiUI?.animatedEmojies ?? { _ in .single([:]) }
-        return (hooks.screenHostObject("ai.sidebar.state", call) { LoomAISidebarState(engine: engine, sidebar: s, animatedEmojies: emojis) } as? LoomAISidebarState)
+extension AIAssistantSidebarHost {
+    private func state(_ backend: LoomAppDataAccountBackend) -> AIAssistantSidebarState {
+        if let sidebarState { return sidebarState }
+        let created = AIAssistantSidebarState(host: self, engine: backend.engine, animatedEmojies: backend.hooks.aiUI?.animatedEmojies ?? { _ in .single([:]) })
+        sidebarState = created
+        return created
     }
 
-    func aiSidebarObserve(_ requestRead: LoomReadRequest, _ call: LoomCall, _ emit: @escaping (Value) -> Void) -> (() -> Void)? {
+    func observe(_ requestRead: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         switch requestRead.fields {
-        case .assistantSidebarState: return aiSidebarState(call)?.observeState(emit)
-        case .assistantSidebarAnimating: return aiSidebarState(call)?.observeAnimating(emit)
-        case .assistantTabPresentation(let inputEnabled): return hooks.aiUI?.sidebar(call)?.observeTab(true, inputEnabled, call, emit) ?? {}
-        case .assistantTabOnStage(let inputEnabled): return hooks.aiUI?.sidebar(call)?.observeTab(false, inputEnabled, call, emit) ?? {}
+        case .assistantSidebarState: return state(backend).observeState { emit(LoomAppDataUpdate($0)) }
+        case .assistantSidebarAnimating: return state(backend).observeAnimating { emit(LoomAppDataUpdate($0)) }
+        case .assistantTabPresentation(let inputEnabled): return observeTab(presentation: true, active: inputEnabled, call: call) { emit(LoomAppDataUpdate($0)) }
+        case .assistantTabOnStage(let inputEnabled): return observeTab(presentation: false, active: inputEnabled, call: call) { emit(LoomAppDataUpdate($0)) }
         default: return nil
         }
     }
 
-    func aiSidebarPerform(_ requestAction: LoomActionRequest, _ call: LoomCall) -> Bool {
+    func perform(_ requestAction: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         switch requestAction.fields {
-        case .assistantSidebarPlayAvatar(let inputAvatar): aiSidebarState(call)?.playAvatar(inputAvatar)
+        case .assistantSidebarPlayAvatar(let inputAvatar): state(backend).playAvatar(inputAvatar)
         case .assistantSidebarSaveLayout(let inputCollapsed, let inputOrder):
-            UserDefaults.settings.set(Array(Set((inputCollapsed).compactMap(\.asString))).sorted(), forKey: "ai_assistant_sidebar_collapsed")
-            UserDefaults.settings.set((inputOrder).compactMap(\.asString), forKey: "ai_assistant_sidebar_order")
+            AIAssistantSidebar.collapsedProjects = Set(inputCollapsed.compactMap(\.asString))
+            AIAssistantSidebar.savedSectionOrder = inputOrder.compactMap(\.asString)
         case .assistantSidebarDragSection(let inputSection, let inputDy, let inputEnded, let inputVisible):
-            hooks.aiUI?.sidebar(call)?.dragSection(inputSection, CGFloat(inputDy), inputEnded, (inputVisible).compactMap(\.asString), call)
+            dragSection(inputSection, dy: CGFloat(inputDy), ended: inputEnded, visible: inputVisible.compactMap(\.asString), call: call)
         case .assistantSidebarRequest(let inputOperation, let inputItem, let inputValue):
-            aiSidebarState(call)?.request(inputOperation, item: inputItem, value: inputValue, call: call)
-        case .assistantTabSetTabShown(let inputShown): hooks.aiUI?.sidebar(call)?.setTab(true, inputShown)
-        case .assistantTabSetFloatingShown(let inputShown): hooks.aiUI?.sidebar(call)?.setTab(false, inputShown)
+            state(backend).request(inputOperation, item: inputItem, value: inputValue, call: call)
+        case .assistantTabSetTabShown(let inputShown): chats.tabShown = inputShown
+        case .assistantTabSetFloatingShown(let inputShown): if AIFloatingAssistant.isAvailable { AIFloatingAssistant.isShown = inputShown }
         default: return false
         }
         return true
     }
+
+    func write(_ requestWrite: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
 }

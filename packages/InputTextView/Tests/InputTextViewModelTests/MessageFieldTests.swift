@@ -155,6 +155,9 @@ final class MessageFieldTests: XCTestCase {
         XCTAssertEqual(session.interactions.presentation, draft.textInputState())
         XCTAssertTrue(press("z", [.command, .shift]))
         XCTAssertEqual(session.interactions.presentation, plain)
+        press("right")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(session.interactions.presentation.selectionRange, 3 ..< 3)
     }
 
     func testFormattingGivesTheTextItsAttributes() {
@@ -208,6 +211,13 @@ final class MessageFieldTests: XCTestCase {
         session.inputView.insertText("二", replacementRange: NSRange(location: NSNotFound, length: 0))
         XCTAssertFalse(session.hasMarkedText)
         XCTAssertEqual(session.interactions.presentation.string, "a二")
+        session.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        session.insertText(Updated_ChatTextInputState(string: "😀"))
+        XCTAssertFalse(session.hasMarkedText)
+        for text in ["a二に😀", "a二に", "a二", "a", ""] {
+            XCTAssertEqual(session.interactions.presentation.string, text)
+            press("z", .command)
+        }
     }
 
     func testLongTextGrowsAndWraps() {
@@ -322,6 +332,13 @@ final class MessageFieldTests: XCTestCase {
         session.isEditable = false
         press("backspace")
         XCTAssertEqual(session.string(), "one")
+        session.set(ChatTextInputState(inputText: "two"))
+        XCTAssertFalse(session.isEditable)
+        session.isEditable = true
+        for text in ["two", "one", ""] {
+            XCTAssertEqual(session.string(), text)
+            press("z", .command)
+        }
     }
 
     func testTextOnlyFieldPastesTheTextOfAMixedCopy() throws {

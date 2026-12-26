@@ -88,6 +88,7 @@ public struct ChatHistoryWalletHooks {
     public var walletContext: (any AccountContextProtocol) -> (any ChatWalletContext)? = { _ in nil }
     public var showWalletTransaction: (any AccountContextProtocol, any ChatWalletContext, ChatServicePayloads.WalletTransferData, Int32, Bool, LoomModalSource) -> Void = { _, _, _, _, _, _ in }
     public var resolveTonAddress: (any AccountContextProtocol, any ChatWalletContext, String) -> Signal<ChatWalletTonAddress?, NoError> = { _, _, _ in .single(nil) }
+    public var normalizeTransferAddress: (String) -> String? = { _ in nil }
 
     public init() {}
 }
@@ -179,5 +180,10 @@ public enum ChatHistoryUIHooks {
     public static var walletHooks: ChatHistoryWalletHooks {
         return wallet as? ChatHistoryWalletHooks ?? ChatHistoryWalletHooks()
     }
+}
+
+@available(macOS 10.15, *)
+public extension AppAction where Input == (ChatInteraction, ChatWalletSendRecipient, Bool, (() -> ModalMorphRegion?)?), Output == Void {
+    static var chatInputPresentWalletSend: Self { .init("chatInput.presentWalletSend") }
 }
 

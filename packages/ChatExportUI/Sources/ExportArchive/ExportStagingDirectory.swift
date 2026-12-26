@@ -1,62 +1,158 @@
 import Foundation
 
+final class ExportTemporaryDirectory {
+    struct Spec {
+        let prefix: String
+        let suffix: String
+        let isPrivate: Bool
+        let allowsLegacyFile: Bool
+        let lockErrorOperation: String?
+
+        func matches(_ name: String) -> Bool {
+            guard name.hasPrefix(prefix), name.hasSuffix(suffix), name.count > prefix.count + suffix.count else {
+                return false
+            }
+            let middle = String(name.dropFirst(prefix.count).dropLast(suffix.count))
+            return UUID(uuidString: middle)?.uuidString == middle
+        }
+
+        func create(in root: URL) throws -> ExportTemporaryDirectory {
+            let name = "\(prefix)\(UUID().uuidString)\(suffix)"
+            ExportTemporaryDirectory.setActive(name, true)
+            let url = root.appendingPathComponent(name, isDirectory: true)
+            let code = ExportFiles.makeDirectory(url.path, isPrivate: isPrivate)
+            guard code == 0 else {
+                ExportTemporaryDirectory.setActive(name, false)
+                throw ExportArchiveError.io(operation: "mkdir", path: url.path, code: code)
+            }
+            if isPrivate { _ = ExportFiles.restrictToOwner(url.path) }
+            do {
+                let lock = try ExportLock(url.appendingPathComponent(ExportTemporaryDirectory.lockFileName).path, creates: true)
+                return ExportTemporaryDirectory(url: url, name: name, fileLock: lock)
+            } catch {
+                ExportFiles.removeFolder(url)
+                ExportTemporaryDirectory.setActive(name, false)
+                if let operation = lockErrorOperation, case let ExportArchiveError.io(_, _, code) = error {
+                    throw ExportArchiveError.io(operation: operation, path: url.path, code: code)
+                }
+                throw error
+            }
+        }
+
+        func removeIfStale(_ url: URL, now: Date = Date(), beforeRemove: ((URL) -> Void)? = nil) -> Bool {
+            let name = url.lastPathComponent
+            guard matches(name), !ExportTemporaryDirectory.isActive(name),
+                  let info = try? ExportFiles.info(url.path), info.isOwned else {
+                return false
+            }
+            switch info.kind {
+            case .file:
+                return allowsLegacyFile && ExportLock.isFree(url.path) && ExportFiles.remove(url.path) == 0
+            case .directory:
+                guard ExportTemporaryDirectory.isUnlockedOrExpired(url, modified: info.modified, now: now) else {
+                    return false
+                }
+                beforeRemove?(url)
+                return ExportFiles.removeFolder(url)
+            case .other:
+                return false
+            }
+        }
+
+        func sweep(in root: URL, now: Date = Date(), beforeRemove: ((URL) -> Void)? = nil) -> [String] {
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: root.path) else {
+                return []
+            }
+            return names.filter { name in
+                matches(name) && removeIfStale(root.appendingPathComponent(name), now: now, beforeRemove: beforeRemove)
+            }
+        }
+    }
+
+    static let lockFileName = ".lock"
+    static let unlockedGracePeriod: TimeInterval = 600
+
+    private static let activeLock = NSLock()
+    private static var activeNames = Set<String>()
+
+    let url: URL
+    let name: String
+    private let stateLock = NSLock()
+    private var active = true
+    private var discarded = false
+    private let fileLock: ExportLock
+
+    var lockPath: String { url.appendingPathComponent(Self.lockFileName).path }
+
+    private init(url: URL, name: String, fileLock: ExportLock) {
+        (self.url, self.name, self.fileLock) = (url, name, fileLock)
+    }
+
+    deinit {
+        discard()
+    }
+
+    private static func setActive(_ name: String, _ value: Bool) {
+        activeLock.lock()
+        if value { activeNames.insert(name) } else { activeNames.remove(name) }
+        activeLock.unlock()
+    }
+
+    private static func isActive(_ name: String) -> Bool {
+        activeLock.lock()
+        defer { activeLock.unlock() }
+        return activeNames.contains(name)
+    }
+
+    static func isUnlockedOrExpired(_ directory: URL, modified: Date, now: Date) -> Bool {
+        let lockPath = directory.appendingPathComponent(lockFileName).path
+        do {
+            return try ExportFiles.info(lockPath).kind == .file && ExportLock.isFree(lockPath)
+        } catch ExportArchiveError.io(_, _, ENOENT) {
+            return now.timeIntervalSince(modified) > unlockedGracePeriod
+        } catch {
+            return false
+        }
+    }
+
+    func unlinkLock() -> Int32 { fileLock.removeFile(lockPath) }
+
+    func keep() {
+        stateLock.lock()
+        discarded = true
+        stateLock.unlock()
+    }
+
+    func discard() {
+        stateLock.lock()
+        let shouldDiscard = !discarded
+        discarded = true
+        let wasActive = active
+        active = false
+        stateLock.unlock()
+        if shouldDiscard { fileLock.discard(url) }
+        if wasActive { Self.setActive(name, false) }
+    }
+}
+
 public final class ExportStagingDirectory {
     public let url: URL
     public let name: String
 
-    static let namePrefix = "staging-"
-    static let lockFileName = ".lock"
     static let partialRecordName = ".partial-path"
-    static let unlockedGracePeriod: TimeInterval = 600
+    private static let directory = ExportTemporaryDirectory.Spec(prefix: "staging-", suffix: "", isPrivate: true, allowsLegacyFile: false, lockErrorOperation: "mkdir")
 
-    private static let lock = NSLock()
-    private static var active = Set<String>()
-    private let stateLock = NSLock()
-    private var removed = false
-    private let fileLock: ExportLock
+    private let temporary: ExportTemporaryDirectory
 
-    private init(url: URL, name: String, fileLock: ExportLock) {
-        self.url = url
-        self.name = name
-        self.fileLock = fileLock
-    }
-
-    deinit {
-        remove()
-    }
-
-    private static func setActive(_ name: String, _ value: Bool) {
-        lock.lock()
-        if value {
-            active.insert(name)
-        } else {
-            active.remove(name)
-        }
-        lock.unlock()
+    private init(_ temporary: ExportTemporaryDirectory) {
+        self.temporary = temporary
+        self.url = temporary.url
+        self.name = temporary.name
     }
 
     public static func create(in root: URL) throws -> ExportStagingDirectory {
         try prepareRoot(root)
-        let name = namePrefix + UUID().uuidString
-        setActive(name, true)
-        let url = root.appendingPathComponent(name, isDirectory: true)
-        let code = ExportFiles.makeDirectory(url.path, isPrivate: true)
-        if code != 0 {
-            setActive(name, false)
-            throw ExportArchiveError.io(operation: "mkdir", path: url.path, code: code)
-        }
-        _ = ExportFiles.restrictToOwner(url.path)
-        do {
-            let fileLock = try ExportLock(url.appendingPathComponent(lockFileName).path, creates: true)
-            return ExportStagingDirectory(url: url, name: name, fileLock: fileLock)
-        } catch {
-            try? FileManager.default.removeItem(at: url)
-            setActive(name, false)
-            guard case let ExportArchiveError.io(_, _, code) = error else {
-                throw error
-            }
-            throw ExportArchiveError.io(operation: "mkdir", path: url.path, code: code)
-        }
+        return ExportStagingDirectory(try directory.create(in: root))
     }
 
     static func prepareRoot(_ root: URL) throws {
@@ -94,37 +190,11 @@ public final class ExportStagingDirectory {
     }
 
     public func remove() {
-        stateLock.lock()
-        let alreadyRemoved = removed
-        removed = true
-        stateLock.unlock()
-        if alreadyRemoved {
-            return
-        }
-        fileLock.discard(url)
-        ExportStagingDirectory.setActive(name, false)
+        temporary.discard()
     }
 
     static func isStagingName(_ name: String) -> Bool {
-        guard name.hasPrefix(namePrefix) else {
-            return false
-        }
-        let value = String(name.dropFirst(namePrefix.count))
-        return UUID(uuidString: value)?.uuidString == value
-    }
-
-    static func isStale(_ directory: URL, now: Date) -> Bool {
-        guard let info = try? ExportFiles.info(directory.path), info.kind == .directory, info.isOwned else {
-            return false
-        }
-        let lockPath = directory.appendingPathComponent(lockFileName).path
-        do {
-            return try ExportFiles.info(lockPath).kind == .file && ExportLock.isFree(lockPath)
-        } catch ExportArchiveError.io(_, _, ENOENT) {
-            return now.timeIntervalSince(info.modified) > unlockedGracePeriod
-        } catch {
-            return false
-        }
+        directory.matches(name)
     }
 
     static func removeRecordedPartial(in directory: URL, now: Date) {
@@ -132,28 +202,11 @@ public final class ExportStagingDirectory {
         guard let data = try? Data(contentsOf: record), data.count < 4096, let path = String(data: data, encoding: .utf8), ExportFiles.isAbsolute(path) else {
             return
         }
-        let partial = URL(fileURLWithPath: path)
-        EncryptedWebExport.removePartialIfStale(partial, now: now)
+        EncryptedWebExport.removePartialIfStale(URL(fileURLWithPath: path), now: now)
     }
 
     @discardableResult
     public static func sweep(root: URL, now: Date = Date()) -> [String] {
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: root.path) else {
-            return []
-        }
-        lock.lock()
-        let activeNow = active
-        lock.unlock()
-        var removedNames: [String] = []
-        for name in names where isStagingName(name) && !activeNow.contains(name) {
-            let directory = root.appendingPathComponent(name, isDirectory: true)
-            guard isStale(directory, now: now) else {
-                continue
-            }
-            removeRecordedPartial(in: directory, now: now)
-            try? FileManager.default.removeItem(at: directory)
-            removedNames.append(name)
-        }
-        return removedNames
+        directory.sweep(in: root, now: now) { removeRecordedPartial(in: $0, now: now) }
     }
 }

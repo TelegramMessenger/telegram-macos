@@ -114,6 +114,20 @@ begin
     and (Pos(Lowercase('"' + ExpandConstant('{app}\{#Program}') + '"'), Lowercase(Command)) = 1);
 end;
 
+function SendsToThisCopy(Shortcut: String): Boolean;
+var
+  Shell: Variant;
+begin
+  Result := False;
+  if FileExists(Shortcut) then
+    try
+      Shell := CreateOleObject('WScript.Shell');
+      Result := CompareText(Shell.CreateShortcut(Shortcut).WorkingDirectory, ExpandConstant('{app}')) = 0;
+    except
+      Log(GetExceptionMessage);
+    end;
+end;
+
 function IsRunning: Boolean;
 var
   Attempt: Integer;
@@ -151,6 +165,9 @@ begin
   if Owns('Folder') and Owns('Accounts') and FileExists(Folder + '\telegram.folder') then
     if not Exec(ExpandConstant('{app}\{#Program}'), '--remove-data --root "' + Folder + '"', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
       Log('Telegram could not remove its data');
+  Folder := ExpandConstant('{usersendto}\Telegram.lnk');
+  if SendsToThisCopy(Folder) then
+    DeleteFile(Folder);
   if OpensThisCopy('tg') then
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\tg');
   if OpensThisCopy('{#Links}.tg') then begin

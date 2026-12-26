@@ -122,7 +122,7 @@ public struct PlatformDownloadName {
     public static func isRiskyForSystem(_ fileExtension: String) -> Bool {
         #if os(Windows)
         return isRiskyForWindows(fileExtension)
-        #elseif os(Linux)
+        #elseif os(Linux) || os(Android)
         return isRiskyForLinux(fileExtension)
         #else
         return false

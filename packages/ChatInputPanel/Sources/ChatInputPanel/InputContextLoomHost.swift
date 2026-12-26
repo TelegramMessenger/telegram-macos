@@ -18,7 +18,7 @@ final class InputContextLoomHost {
           widgetHeights: InputContextLoomWidgetHeights, frame: NSRect) {
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
         let session = InputContextLoomMedia(chatInteraction: chatInteraction, widgetHeights: widgetHeights)
-        session.transfers = ChatInputUIHooks.bindAudio(context, { [weak session] in session?.inlineAudio($0)?.resource }, { [weak session] in session?.playAudio($0) })
+        session.transfers = context.bindLoomTransfers(resource: { [weak session] in session?.inlineAudio($0)?.resource }, play: { [weak session] in session?.playAudio($0) })
         let images = LoomPeerAvatars.make(account: context.account)
         images.inlineEmoji = { [weak context, weak session] id, size, tint in
             guard let emoji = session?.emojis[id], let context else { return nil }

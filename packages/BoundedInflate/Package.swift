@@ -26,7 +26,7 @@ let package = Package(
     targets: [
         .target(name: "BoundedInflate"),
         .target(name: "BoundedInflateNative", dependencies: [
-            .target(name: "Zlib", condition: .when(platforms: [.linux])),
+            .target(name: "Zlib", condition: .when(platforms: [.linux, .android])),
             .target(name: "BoundedInflate", condition: .when(platforms: [.windows])),
         ]),
         .target(name: "BoundedMemoryNative", linkerSettings: [.linkedFramework("Foundation"), .linkedFramework("CoreGraphics"), .linkedFramework("CoreVideo"), .linkedFramework("IOSurface")]),
@@ -37,14 +37,14 @@ let package = Package(
         .target(name: "WalletBackupEnvelopes", dependencies: ["ContentDigest"]),
         .target(name: "ZipArchive", dependencies: ["ZipDeflate"]),
         .target(name: "ZipDeflate", linkerSettings: [.linkedLibrary("z")]),
-        .testTarget(name: "BoundedInflateTests", dependencies: ["BoundedInflate", "BoundedInflateNative", .target(name: "Zlib", condition: .when(platforms: [.linux]))]),
+        .testTarget(name: "BoundedInflateTests", dependencies: ["BoundedInflate", "BoundedInflateNative", .target(name: "Zlib", condition: .when(platforms: [.linux, .android]))]),
         .testTarget(name: "BoundedMemoryTests", dependencies: ["BoundedMemory"], swiftSettings: memorySettings),
         .testTarget(name: "ContentDigestTests", dependencies: ["ContentDigest"]),
         .testTarget(name: "PictureCompressionTests", dependencies: ["PictureCompression"]),
         .testTarget(name: "UpdateDeltaTests", dependencies: ["UpdateDelta", "ContentDigest"]),
         .testTarget(name: "WalletBackupEnvelopesTests", dependencies: ["ContentDigest", "WalletBackupEnvelopes"]),
         .testTarget(name: "ZipArchiveTests", dependencies: ["ZipArchive", .target(name: "BoundedInflate")]),
-        .target(name: "Zlib", path: "Sources/zlib", publicHeadersPath: "include", linkerSettings: [.linkedLibrary("z", .when(platforms: [.linux]))]),
+        .target(name: "Zlib", path: "Sources/zlib", publicHeadersPath: "include", linkerSettings: [.linkedLibrary("z", .when(platforms: [.linux, .android]))]),
     ]
 )
 

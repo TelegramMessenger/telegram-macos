@@ -3,15 +3,17 @@ import InputDataUI
 import LocalAgent
 import LoomCore
 import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
 import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramCoreBackend
 import TelegramUtils
 
-private struct AIAssistantTabPresentation: Encodable {
+struct AIAssistantTabPresentation: Encodable {
     var floatingAvailable: Bool, floatingShown: Bool, bottomInset: CGFloat
     static func live(bottomInset: CGFloat = 0) -> Self { Self(floatingAvailable: AIFloatingAssistant.isAvailable, floatingShown: AIFloatingAssistant.isShown, bottomInset: bottomInset) }
     var record: Value { (try? LoomValueEncoder.encode(self)) ?? .null }
@@ -28,11 +30,13 @@ private struct AIAssistantSidebarDrag {
     }
 }
 
-final class AIAssistantSidebarHost: LoomBoundLibrary {
+final class AIAssistantSidebarHost: LoomBoundLibrary, LoomPageBackend {
     let context: any AccountContextProtocol, chats: AIAssistantChats, images: any LoomPeerAvatarSource
     var animatedAvatars: [String: (LocalAgentAvatar, TelegramMediaFile)] = [:]
     var onAvatarFinished: ((String) -> Void)?
-    private var drag: AIAssistantSidebarDrag?, editDisposable = MetaDisposable()
+    var sidebarState: AIAssistantSidebarState?
+    var editDisposable = MetaDisposable()
+    private var drag: AIAssistantSidebarDrag?
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context else { return nil }
@@ -75,91 +79,13 @@ final class AIAssistantSidebarHost: LoomBoundLibrary {
         return AIAgentAvatarStickerLayer(account: context.account, file: file, avatar: av, fadesOut: false, finished: { [weak self] in self?.onAvatarFinished?(key) })
     }
 
-    func uiAction(_ op: String, item: Value, value: Value, payload: Any?, call: LoomCall, callback: @escaping (String, Int) -> Void) {
-        let id = item.asInt, cid = id.flatMap(Int32.init(exactly:)), window = aiProfileWindow(context, call)
-        switch op {
-        case "loadHooks": chats.loadHooks()
-        case "loadGroups": chats.loadGroups()
-        case "refreshHooks": chats.routinesChanged(); chats.loadHooks()
-        case "agentRemoved": if let id { chats.agentRemoved(id, removedGroups: (value.asList ?? []).compactMap(\.asInt)) }
-        case "newChat": if !value.isTruthy { chats.tabPick = nil }; chats.newChat(project: item.asString)
-        case "temporary": chats.tabPick = nil; chats.newTemporaryChat()
-        case "openChat": if let cid { chats.tabPick = cid; chats.open(cid) }
-        case "openAgent": if let a = payload as? LocalAgentCustomAgent { chats.openAgent(a); chats.tabPick = chats.store.current }
-        case "shortcuts": chats.shortcuts.openLibrary(contents: chats.current, from: .shortcutAnchor((call.origin as? LoomView)?.interactionView(id: item.asString ?? "shortcuts")))
-        case "askName": showAssistantNameModal(context: context, title: item.text, text: value.text, window: window) { call.send("nameEntered", [.string($0)]) }
-        case "addProject": call.send("projectAdded", [chats.addProject(item.text).map(Value.string) ?? .null, value])
-        case "removeProject": chats.removeProject(item.text)
-        case "rename": if let cid { chats.rename(cid, title: value.text) }
-        case "renameGroup": if let cid { chats.renameGroup(cid, name: value.text) }
-        case "move": if let cid { chats.move(cid, toProject: value.asString) }
-        case "pin": if let cid { chats.setPinned(cid, value.isTruthy) }
-        case "chatList": if let cid { chats.setChatList(cid, value.isTruthy) }
-        case "agentChatList": if let a = payload as? LocalAgentCustomAgent, let c = chats.chatListConversation(agent: a) { chats.setChatList(c, value.isTruthy) }
-        case "profile":
-            guard let cid else { return }
-            if let a = payload as? LocalAgentCustomAgent { chats.openProfile(agent: a, for: window) } else { chats.openProfile(conversation: cid, for: window) }
-        case "agentProfile": if let a = payload as? LocalAgentCustomAgent { chats.openProfile(agent: a, for: window) }
-        case "newGroup":
-            if let m = LoomScreens.modal("ai.group.create", context: context, state: ["maximum": .int(LocalAgentGroup.maximumMembers)]) {
-                m.screen.observe("agentRevision") { _ in callback("reload", 0) }; LoomScreens.present(m, for: window)
-            }
-        case "editAgent":
-            let agent = payload as? LocalAgentCustomAgent
-            guard id == nil || agent != nil else { return }
-            let save: AIAssistantAgentSave = { [weak self] name, instructions, callNotes, completion in
-                self?.editDisposable.set((AIAssistantStoreAgent(id: agent?.id, name: name, instructions: instructions, callNotes: callNotes) |> deliverOnMainQueue).start(next: { [weak self] saved in
-                    completion(nil); callback("reload", 0)
-                    if agent != nil { self?.chats.agentChanged(saved) } else { self?.chats.openAgent(saved) }
-                }, error: completion))
-            }
-            if let m = LoomScreens.modal(agent != nil ? "ai.agent.basic" : "ai.agent.new", context: context, state: AIAssistantLoomScreens.agentEditorState(for: agent), native: ["save": AIAgentSaveBox(save)]) { LoomScreens.present(m, for: window) }
-        case "deleteChat": if let cid { chats.delete(cid) }
-        case "deleteGroup": if let cid { chats.deleteGroup(cid) }
-        case "deleteRecents":
-            for v in item.asList ?? [] { if let c = v.asInt.flatMap(Int32.init(exactly:)), let conv = chats.store.conversation(c), !conv.isMain, conv.chatList != true { chats.delete(c) } }
-        case "showTask":
-            guard let id, let task = payload as? LocalAgentTask, let m = LoomScreens.controller("ai.task", context: context, state: ["initialTask": task.loomValue], onResult: { if let t = LocalAgentTask(loom: $0) { callback("retryTask", t.id) } }) as? LoomScreenModal else { return }
-            m.screen.observe("stopRevision") { _ in callback("reload", 0) }
-            LoomScreens.present(m, for: window, source: (call.origin as? LoomView).map { .element("row:tasks:\(id)", in: $0) } ?? .automatic)
-        case "showAutomation":
-            guard let id, let a = payload as? LocalAgentAutomation, let m = LoomScreens.controller("ai.automation", context: context, state: a.loomState, onResult: { if $0.asString == "deleted" { callback("reload", 0) } }) as? LoomScreenModal else { return }
-            m.screen.observe("revision") { _ in callback("reload", 0) }
-            LoomScreens.present(m, for: window, source: (call.origin as? LoomView).map { .element("row:automations:\(id)", in: $0) } ?? .automatic)
-        case "showHook":
-            guard let id, let (hook, titles) = payload as? (LocalAgentHook, [Int64: String]) else { return }
-            LoomScreens.present("ai.routine", context: context, state: LocalAgentRoutine.hook(hook).loomState(titles: titles).merging(["modal": true]) { $1 }, window: window, onResult: { v in
-                if LocalAgentRoutine(loom: v) != nil { callback("refreshHooks", 0) } else if v.asString == "delete" { callback("removeHook", id) }
-            })
-        default: break
-        }
-    }
-}
-
-extension AIAssistantLoomScreens {
-    public static func sidebarBinding(call: LoomCall) -> (store: AIAssistantConversations, changes: Signal<Void, NoError>, taskChanges: Signal<Void, NoError>, groupsSupported: Bool, groupsFeature: String, hooks: () -> [LocalAgentHook], isBlank: (Int32) -> Bool, isBusy: (Int32) -> Bool, group: (AIAssistantConversation) -> LocalAgentGroup?, groupPeer: (AIAssistantConversation) -> Peer?, agentPeers: ([LocalAgentCustomAgent]) -> [Int: Peer], settle: () -> Void, updatePeers: ([Peer]) -> Void, setAnimatedAvatars: ([String: (LocalAgentAvatar, TelegramMediaFile)], @escaping (String) -> Void) -> Void, dragSection: (String, CGFloat, Bool, [String], LoomCall) -> Void, observeTab: (Bool, Bool, LoomCall, @escaping (Value) -> Void) -> () -> Void, setTab: (Bool, Bool) -> Void, uiAction: (String, Value, Value, Any?, LoomCall, @escaping (String, Int) -> Void) -> Void)? {
-        guard let host: AIAssistantSidebarHost = call.host() else { return nil }
-        let chats = host.chats, context = host.context
-        return (
-            store: chats.store, changes: chats.changes, taskChanges: chats.taskChanges,
-            groupsSupported: AIAssistantChats.groupsSupported, groupsFeature: AIAssistantChats.groupsFeature,
-            hooks: { chats.hooks }, isBlank: { chats.isBlank($0) }, isBusy: { chats.isBusy($0) },
-            group: { chats.group(for: $0) }, groupPeer: { chats.groupPeer($0) },
-            agentPeers: { let p = context.engine.agentPeers($0); DispatchQueue.main.async { chats.agentPeersLoaded(p) }; return p },
-            settle: { chats.settleLaunchChat() }, updatePeers: { host.images.update($0) },
-            setAnimatedAvatars: { [weak host] map, done in host?.animatedAvatars = map; host?.onAvatarFinished = done },
-            dragSection: { [weak host] in host?.dragSection($0, dy: $1, ended: $2, visible: $3, call: $4) },
-            observeTab: { isPresentation, active, call, update in
-                guard active, let screen = call.assistantScreen else { return {} }
-                if !isPresentation { return screen.viewOnStage.start(next: { update(.bool($0)) }).dispose }
-                let refresh: () -> Void = { [weak screen] in if let screen { update(AIAssistantTabPresentation.live(bottomInset: screen.containerContentInsets.bottom).record) } }
-                let obs = NotificationCenter.default.addObserver(forName: AIFloatingAssistant.visibilityChanged, object: nil, queue: .main) { _ in refresh() }
-                let stage = screen.viewOnStage.start(next: { _ in refresh() })
-                let layout = (context.layoutValue |> deliverOnMainQueue).start(next: { _ in DispatchQueue.main.async(execute: refresh) })
-                return { stage.dispose(); layout.dispose(); NotificationCenter.default.removeObserver(obs) }
-            },
-            setTab: { isTab, shown in if isTab { chats.tabShown = shown } else if AIFloatingAssistant.isAvailable { AIFloatingAssistant.isShown = shown } },
-            uiAction: { [weak host] in host?.uiAction($0, item: $1, value: $2, payload: $3, call: $4, callback: $5) }
-        )
+    func observeTab(presentation: Bool, active: Bool, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
+        guard active, let screen = call.assistantScreen else { return {} }
+        if !presentation { return screen.viewOnStage.start(next: { update(.bool($0)) }).dispose }
+        let refresh: () -> Void = { [weak screen] in if let screen { update(AIAssistantTabPresentation.live(bottomInset: screen.containerContentInsets.bottom).record) } }
+        let obs = NotificationCenter.default.addObserver(forName: AIFloatingAssistant.visibilityChanged, object: nil, queue: .main) { _ in refresh() }
+        let stage = screen.viewOnStage.start(next: { _ in refresh() })
+        let layout = (context.layoutValue |> deliverOnMainQueue).start(next: { _ in DispatchQueue.main.async(execute: refresh) })
+        return { stage.dispose(); layout.dispose(); NotificationCenter.default.removeObserver(obs) }
     }
 }

@@ -33,14 +33,14 @@ public final class IncomingCalls: Disposable {
             ringing.removeValue(forKey: id)
             HiddenChatsContext.remove(accountId: id)
         }
-        let accountManager = shared.accountManager
+        let shared = shared
         for account in accounts where ringing[account.id] == nil {
             let hiddenChats = HiddenChatsContext.context(for: account), engine = TelegramEngine(account: account)
             let blocked = engine.accountData.simBindState() |> map { $0?.restricted == true } |> distinctUntilChanged
             let calls = combineLatest(isUpdating(account), account.callSessionManager.ringingStates(), blocked) |> mapToSignal { loading, states, blocked -> Signal<(CallSessionRingingState, PCallSession.InitialData, Bool, Bool), NoError> in
                 guard !loading, !blocked, let state = states.first else { return .complete() }
                 let accepted: Signal<Bool, NoError> = state.conferenceSource != nil ? currentSessionAcceptsIncomingCalls(engine) : .single(true)
-                return combineLatest(getPrivateCallSessionData(account, accountManager: accountManager, peerId: state.peerId), hiddenChats.currentWhenLoaded, accepted)
+                return combineLatest(getPrivateCallSessionData(account, sharedContext: shared, peerId: state.peerId), hiddenChats.currentWhenLoaded, accepted)
                     |> map { data, visibility, accepted in (state, data, visibility.allowsActivity(from: state.peerId), accepted) }
             }
             ringing[account.id] = (calls |> deliverOnMainQueue).start(next: { [weak self] in self?.ring(account, $0, $1, isAllowed: $2, isAccepted: $3) })

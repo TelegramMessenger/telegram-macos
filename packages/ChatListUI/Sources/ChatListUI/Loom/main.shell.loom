@@ -21,8 +21,7 @@ state listReady = false
 state priority = "low"
 state tabHidden = false
 state compact = false
-state connecting = false
-state tabInset = 0
+state connectionBottom = nil
 state update = nil
 state updateRect = nil
 state settingsInset = 0
@@ -30,7 +29,7 @@ state settingsInset = 0
 let shadow = 20
 let gap = 12
 let side = 40
-func pillTop() = height - tabInset - gap - side
+func pillTop() = connectionBottom - gap - side
 
 func tabTitle(id, assistant) {
     if id == "contacts" { return assistant ? l10n("MainViewController.AIAssistant") : l10n("Contacts.ContacsSeparator") }
@@ -144,16 +143,18 @@ on sidebar(requested, available) {
     emit("sidebar", max(240, min(requested, available - 380)))
 }
 on overlays(inset, footer, status, bar, listBottom) {
-    tabInset = inset
-    connecting = status
+    let tabsTop = height - inset
+    connectionBottom = status ? min(tabsTop, listBottom ?? tabsTop) : nil
     update = bar
-    settingsInset = tabInset
+    settingsInset = inset
     if bar != nil {
-        let baseline = listBottom ?? (height - tabInset - footer)
-        let bottom = compact && connecting ? min(baseline, pillTop()) : baseline
+        let baseline = listBottom ?? (tabsTop - footer)
+        let bottom = compact && status ? min(baseline, pillTop()) : baseline
         let top = bottom - bar.height - bar.gap
-        updateRect = ["x": floor((width - bar.width) / 2), "y": top, "width": bar.width, "height": bar.height]
-        if top < height && top + bar.height > 0 { settingsInset = max(tabInset, height - top + gap) }
+        let left = floor((width - bar.width) / 2)
+        updateRect = ["x": left, "y": top, "width": bar.width, "height": bar.height]
+        if status && !compact && listBottom != nil && left < shadow + side { connectionBottom = min(connectionBottom, top) }
+        if top < height && top + bar.height > 0 { settingsInset = max(inset, height - top + gap) }
     } else {
         updateRect = nil
     }
@@ -171,7 +172,7 @@ ZStack(alignment: .topLeading) {
                 .frame(width: update.screen, height: update.height + 2 * shadow)
                 .offset(x: floor((width - update.screen) / 2), y: updateRect.y - shadow).id("update-slot")
         }
-        if connecting {
+        if connectionBottom != nil {
             VStack(spacing: 0) { HostedPane(source: "connecting") }
                 .frame(width: 340, height: side + 2 * shadow)
                 .offsetY(pillTop() - shadow).id("connection-slot")

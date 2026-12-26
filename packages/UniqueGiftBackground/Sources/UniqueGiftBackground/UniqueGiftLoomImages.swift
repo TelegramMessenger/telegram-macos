@@ -3,10 +3,11 @@ import LoomCore
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
+import TelegramUtils
 import UniqueGiftRenderer
 import LoomUI
 
-public final class UniqueGiftLoomImages: LoomImageSource {
+public final class UniqueGiftLoomImages: LoomLayeredImageSource {
     public var onHeaderReady: ((String) -> Void)?
     private static let prefix = "uniqueGiftBackdrop:"
     static let glyphPrefix = "uniqueGiftGlyph:"
@@ -100,7 +101,7 @@ public final class UniqueGiftLoomImages: LoomImageSource {
     }
 
     private let glyph: (UniqueGiftBackgroundContent.Pattern) -> Signal<UniqueGiftGlyph, NoError>?
-    private let fallback: LoomImageSource?
+    public let fallback: LoomImageSource?
     private var patterns: [Int64: UniqueGiftBackgroundContent.Pattern] = [:]
     private static var parsed: [String: Resolved] = [:]
     private static var names: [Backdrop: String] = [:]
@@ -285,29 +286,9 @@ public final class UniqueGiftLoomImages: LoomImageSource {
         return space
     }
 
-    public func handles(_ name: String) -> Bool {
-        UniqueGiftLoomImages.isBackdrop(name) || fallback?.handles(name) == true
-    }
+    public func owns(_ name: String) -> Bool { UniqueGiftLoomImages.isBackdrop(name) }
 
-    public func appliesTransforms(_ name: String) -> Bool {
-        !UniqueGiftLoomImages.isBackdrop(name) && fallback?.appliesTransforms(name) == true
-    }
-
-    public func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-        fallback?.inlineMedia(id, size: size, tint: tint)
-    }
-
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard !UniqueGiftLoomImages.isBackdrop(name), let fallback else {
-            return loadImage(name, size: size, scale: scale, update: update)
-        }
-        return fallback.appliesTransforms(name) ? fallback.loadImage(name, size: size, scale: scale, options: options, update: update) : fallback.loadImage(name, size: size, scale: scale, update: update)
-    }
-
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard UniqueGiftLoomImages.isBackdrop(name) else {
-            return fallback?.loadImage(name, size: size, scale: scale, update: update)
-        }
+    public func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name.hasPrefix(Self.glyphPrefix) {
             guard let id = Int64(name.dropFirst(Self.glyphPrefix.count)), let glyph = glyph(patterns[id] ?? .fileId(id)) else { update(nil, false); return nil }
             var answered = false

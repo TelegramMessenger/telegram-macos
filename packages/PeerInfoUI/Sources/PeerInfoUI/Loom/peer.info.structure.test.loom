@@ -2716,3 +2716,10 @@ test "Locked editor rows say why they are locked" {
     handle("channelProfile", args: [["editing": true, "creator": true, "level": 3, "translateLevel": 3]])
     expect(result.roles.autotranslate.enabled && result.roles.autotranslate.boost == nil && !result.roles.autotranslate.on)
 }
+
+test "A title with an emoji can be saved at 128 characters" {
+    handle("managedChanges", args: [["title": padStart("😀", 128, "a"), "originalTitle": "News", "cached": true, "description": ""]])
+    expect(!result.invalid && result.title == padStart("😀", 128, "a"))
+    handle("managedChanges", args: [["title": padStart("😀", 129, "a"), "originalTitle": "News", "cached": true, "description": ""]])
+    expect(result.invalid)
+}

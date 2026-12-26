@@ -5,6 +5,7 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
+import TelegramEngineBackend
 import TelegramUtils
 import TelegramLinks
 import TelegramCallsCore
@@ -16,8 +17,9 @@ import AppAnalytics
 import InputDataUI
 
 public enum ChatUIHooks {
-    public static var sponsoredHistory: (any AccountContextProtocol, PeerId) -> (messages: Signal<(Int32?, [Message]), NoError>, actions: LoomSponsoredActions) = { _, _ in
-        (.never(), LoomSponsoredActions(viewed: { _ in }, opened: { _, _ in }, removed: { _ in }))
+    public static var sponsoredHistory: (any AccountContextProtocol, PeerId) -> (messages: Signal<(Int32?, [Message]), NoError>, actions: LoomSponsoredActions) = { context, peerId in
+        (context as? any LoomAppDataAccountProviding)?.loomAppData.sponsoredHistory(peerId)
+            ?? (.never(), LoomSponsoredActions(viewed: { _ in }, opened: { _, _ in }, removed: { _ in }))
     }
     public static func showForwardPicker(_ context: any AccountContextProtocol, _ messages: [Message], _ getMessages: @escaping ([MessageId], Bool) -> Signal<[Message], NoError>, analyticsContext: AnalyticsContext, entry: AnalyticsFlows.ChatForwardPicker.EntryPoint?, journey: AnalyticsForwardPickerJourney?) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext).restricting(messages: messages)
@@ -64,8 +66,6 @@ public enum ChatUIHooks {
     public static var showPreviewSender: PreviewSender = { _, _, _, _, _, journey, _, _ in journey?.discard() }
     public static var requestOrJoinGroupCall: (any AccountContextProtocol, PeerId?, PeerId, CachedChannelData.ActiveCall?, GroupCallInfo?, String?, InternalGroupCallReference?) -> Signal<Void, NoError> = { _, _, _, _, _, _, _ in .complete() }
     public static var createVoiceChat: (any AccountContextProtocol, PeerId, Bool) -> Void = { _, _, _ in }
-    public static var editForumTopic: (PeerId, MessageHistoryThreadData, Int64, any AccountContextProtocol) -> Void = { _, _, _, _ in }
-    public static var createForumTopic: (PeerId, any AccountContextProtocol) -> Void = { _, _ in }
     public static var getGroupCallPanelData: (any AccountContextProtocol, PeerId) -> Signal<GroupCallPanelData?, NoError> = { _, _ in .single(nil) }
     public static var addForumMembers: ((any AccountContextProtocol, PeerId) -> Disposable)? = nil
     public static var makeForumSidebarRows: ((any AccountContextProtocol, @escaping (Int64?, MessageId?) -> Void) -> any ForumSidebarRowsContent)? = nil

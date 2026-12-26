@@ -109,9 +109,9 @@ final class MessageReadMenuItem: LoomMenuHostLiveItem {
     private func load() {
         let context = self.context, captured = self.message
         let isTags = chatInteraction?.peerId == context.peerId
-        let messages = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: captured.id))
-        |> map { $0?._asMessage() ?? captured }
-        |> distinctUntilChanged(isEqual: { $0.reactionsAttribute == $1.reactionsAttribute && $0.anyMedia?.id == $1.anyMedia?.id })
+        let messages: Signal<Message, NoError> = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: captured.id))
+        |> map { message -> Message in message?._asMessage() ?? captured }
+        |> distinctUntilChanged(isEqual: { (lhs: Message, rhs: Message) in lhs.reactionsAttribute == rhs.reactionsAttribute && lhs.anyMedia?.id == rhs.anyMedia?.id })
         |> deliverOnMainQueue
         let loaded = messages |> mapToSignal { [weak self] message -> Signal<(Message, EngineMessageReactionListContext.State, MessageReadStats?, [StickerPackReference]), NoError> in
             let list = context.engine.messages.messageReactionList(message: .init(message), readStats: nil, reaction: nil)

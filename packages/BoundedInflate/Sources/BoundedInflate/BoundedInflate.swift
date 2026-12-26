@@ -25,6 +25,15 @@ public enum BoundedInflate {
         return keepsPartialOutput ? decoder.partialOutput() : nil
     }
 
+    public static func crc32<Bytes: RandomAccessCollection>(_ bytes: Bytes, in range: Range<Int>) -> UInt32 where Bytes.Element == UInt8, Bytes.Index == Int {
+        precondition(range.lowerBound >= bytes.startIndex && range.upperBound <= bytes.endIndex)
+        return Decoder.crc(bytes, in: range)
+    }
+
+    public static func crc32(_ data: Data) -> UInt32 {
+        Decoder.crc(data, in: data.startIndex ..< data.endIndex)
+    }
+
     private enum Failure: Error {
         case invalid
     }
@@ -416,7 +425,7 @@ public enum BoundedInflate {
             Array(output.prefix(min(count, limit)))
         }
 
-        private static func crc<Bytes: RandomAccessCollection>(_ bytes: Bytes, in range: Range<Int>) -> UInt32 where Bytes.Element == UInt8, Bytes.Index == Int {
+        static func crc<Bytes: RandomAccessCollection>(_ bytes: Bytes, in range: Range<Int>) -> UInt32 where Bytes.Element == UInt8, Bytes.Index == Int {
             let tables = crcTables
             guard tables.count == 4096 else { preconditionFailure() }
             var value: UInt32 = 0xffffffff

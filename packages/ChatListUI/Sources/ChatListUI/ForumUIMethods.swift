@@ -163,12 +163,4 @@ public struct ForumUI {
         if let current = chatListProfile(navigation.controller), current.peerId == peerId, current.threadInfo == nil { return }
         context.openProfile(peerId, in: navigation)
     }
-    public static func createTopic(_ peerId: PeerId, context: any AccountContextProtocol) {
-        LoomScreens.open("forum.topic", context: context, state: ["peer": .string(String(peerId.toInt64()))])
-    }
-    public static func editTopic(_ peerId: PeerId, data: MessageHistoryThreadData, threadId: Int64, context: any AccountContextProtocol) {
-        LoomScreens.open("forum.topic", context: context, state: ["peer": .string(String(peerId.toInt64())), "threadId": .string(String(threadId)),
-            "name": .string(data.info.title), "originalIcon": .string(data.info.icon.map(String.init) ?? ""),
-            "originalColor": .int(Int(data.info.iconColor)), "hidden": .bool(data.isHidden)])
-    }
 }

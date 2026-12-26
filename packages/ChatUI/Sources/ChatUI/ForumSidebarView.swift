@@ -70,7 +70,7 @@ final class ForumSidebarSession<Context: AccountContextProtocol>: LoomPageConten
             case "newTopic":
                 guard let owner = self.owner, !context.isFrozen, context.bindings.rootNavigation().controller === owner.page,
                       let channel = owner.chatInteraction.presentation.mainPeer as? TelegramChannel, channel.hasPermission(.createTopics) else { return }
-                ChatUIHooks.createForumTopic(channel.id, context)
+                context.openCreateForumTopic(channel.id)
             default: break
             }
         }

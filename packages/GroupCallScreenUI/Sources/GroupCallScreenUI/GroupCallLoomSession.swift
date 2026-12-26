@@ -26,9 +26,9 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 
-private final class GroupCallImageSource: LoomImageSource {
+private final class GroupCallImageSource: LoomLayeredImageSource {
     private let avatars: any LoomPeerAvatarSource
-    private let fallback: LoomImageSource?
+    let fallback: LoomImageSource?
     private weak var context: (any AccountContextProtocol)?
     private var reactions: AvailableReactions?
     private var reactionFiles: [Int64: TelegramMediaFile] = [:]
@@ -58,16 +58,7 @@ private final class GroupCallImageSource: LoomImageSource {
     func reactionFile(_ id: Int64) -> TelegramMediaFile? { reactionFiles[id] }
     func aroundFile(_ id: Int64) -> TelegramMediaFile? { aroundFiles[id] }
 
-    func handles(_ name: String) -> Bool { avatars.handles(name) }
-    func appliesTransforms(_ name: String) -> Bool { avatars.appliesTransforms(name) }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        return avatars.loadImage(name, size: size, scale: scale, update: update)
-    }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        avatars.loadImage(name, size: size, scale: scale, options: options, update: update)
-    }
+    func below(_ name: String) -> LoomImageSource? { avatars }
 
     func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         guard let context, let fileID = Int64(id) else { return fallback?.inlineMedia(id, size: size, tint: tint) }

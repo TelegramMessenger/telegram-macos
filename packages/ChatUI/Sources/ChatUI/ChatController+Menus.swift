@@ -107,7 +107,7 @@ extension ChatController {
             if let peer = peerViewMainPeer(peerView), peerIsChannelForum(peer) && peer.displayForumAsTabs(splitState: context.layout) && chatSidebarKind(chatInteraction.presentation) != .forum {
                 facts["forumTab"] = .bool(true)
                 actions["newTopic"] = {
-                    ChatUIHooks.createForumTopic(peer.id, context)
+                    context.openCreateForumTopic(peer.id)
                 }
             }
             if case let .peer(peerId) = chatLocation {
@@ -187,7 +187,7 @@ extension ChatController {
         actions["createForumTopic"] = { [weak self] in
             guard let self, !context.isFrozen, context.bindings.rootNavigation().controller === self.page,
                   (self.chatInteraction.presentation.mainPeer as? TelegramChannel)?.hasPermission(.createTopics) == true else { return }
-            if self.genericView.forumSidebarOpen { self.forumSidebarController?.handle("createTopic") } else { ChatUIHooks.createForumTopic(peerId, context) }
+            if self.genericView.forumSidebarOpen { self.forumSidebarController?.handle("createTopic") } else { context.openCreateForumTopic(peerId) }
         }
     }
 

@@ -33,7 +33,7 @@ enum StoryTiles {
         LoomMediaImages.key(MessageId(peerId: peerId, namespace: 0, id: storyId))
     }
 
-    final class TileThumbnails: LoomImageSource {
+    final class TileThumbnails: LoomLayeredImageSource {
         enum Kind: String {
             case tile = "storyTile:"
             case album = "storyAlbumPreview:"
@@ -46,22 +46,14 @@ enum StoryTiles {
             self.media = media
         }
 
-        func handles(_ name: String) -> Bool {
-            name.hasPrefix(kind.rawValue) || media.handles(name)
-        }
+        var fallback: LoomImageSource? { media }
+        func owns(_ name: String) -> Bool { name.hasPrefix(kind.rawValue) }
 
         func appliesTransforms(_ name: String) -> Bool {
-            name.hasPrefix(kind.rawValue) || media.appliesTransforms(name)
+            owns(name) || media.appliesTransforms(name)
         }
 
-        func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-            loadImage(name, size: size, scale: scale, options: LoomImageOptions(), update: update)
-        }
-
-        func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-            guard name.hasPrefix(kind.rawValue) else {
-                return media.appliesTransforms(name) ? media.loadImage(name, size: size, scale: scale, options: options, update: update) : media.loadImage(name, size: size, scale: scale, update: update)
-            }
+        func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
             let key = LoomMediaImages.name(String(name.dropFirst(kind.rawValue.count)))
             if kind == .album {
                 return media.loadImage(key, size: size, scale: scale, options: LoomImageOptions(radius: 4, contentMode: "fill"), update: update)

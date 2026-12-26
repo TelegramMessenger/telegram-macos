@@ -92,42 +92,48 @@ func storyPreloadInfos(_ items: [(EnginePeer, EngineStoryItem)], preferHighQuali
     return result
 }
 
-final class StoryMediaPreloadContext {
-    private final class Entry {
-        let info: StoryPreloadInfo
+private final class StoryRequests<Key: Hashable, Value> {
+    final class Entry {
+        var value: Value
         let disposable = MetaDisposable()
-        init(_ info: StoryPreloadInfo) { self.info = info }
-        func matches(_ info: StoryPreloadInfo) -> Bool {
-            return self.info.peer == info.peer && self.info.media == info.media
-                && (self.info.reactions == info.reactions || Set(self.info.reactions) == Set(info.reactions))
-        }
+        init(_ value: Value) { self.value = value }
     }
 
-    private var entries: [StoryKey: Entry] = [:]
+    private var entries: [Key: Entry] = [:]
     private var revision = 0
     private var isDisposed = false
 
-    func update(_ infos: [StoryPreloadInfo], preload: (StoryPreloadInfo) -> Signal<Never, NoError>) {
-        guard !self.isDisposed else { return }
+    func beginUpdate() -> Int? {
+        guard !self.isDisposed else { return nil }
         self.revision += 1
-        let revision = self.revision
-        let ordered = infos.sorted { $0.priority < $1.priority }
+        return self.revision
+    }
+
+    func update(
+        _ items: [Value], revision: Int, key: (Value) -> Key, matches: (Value, Value) -> Bool,
+        signal: (Value) -> Signal<Never, NoError>, completed: ((Entry) -> Void)? = nil
+    ) {
         var removed: [Entry] = []
-        for (key, entry) in self.entries {
-            if let info = ordered.first(where: { $0.storyId == key.id && $0.peer.id == key.peerId }), entry.matches(info) { continue }
-            self.entries.removeValue(forKey: key)
+        for (id, entry) in self.entries {
+            if let item = items.first(where: { key($0) == id }), matches(entry.value, item) { continue }
+            self.entries.removeValue(forKey: id)
             removed.append(entry)
         }
         for entry in removed { entry.disposable.dispose() }
-        for info in ordered {
+        for item in items {
             guard !self.isDisposed, self.revision == revision else { return }
-            let key = StoryKey(peerId: info.peer.id, id: info.storyId)
-            guard self.entries[key] == nil else { continue }
-            let entry = Entry(info)
-            self.entries[key] = entry
-            let signal = preload(info)
-            guard !self.isDisposed, self.entries[key] === entry else { return }
-            entry.disposable.set(signal.start())
+            let id = key(item)
+            guard self.entries[id] == nil else { continue }
+            let entry = Entry(item)
+            self.entries[id] = entry
+            let request = signal(item)
+            guard !self.isDisposed, self.entries[id] === entry else { return }
+            entry.disposable.set(request.start(completed: completed.map { finish in
+                { [weak self, weak entry] in
+                    guard let self, let entry, self.entries[id] === entry else { return }
+                    finish(entry)
+                }
+            }))
         }
     }
 
@@ -143,71 +149,60 @@ final class StoryMediaPreloadContext {
     deinit { self.dispose() }
 }
 
+final class StoryMediaPreloadContext {
+    private let requests = StoryRequests<StoryKey, StoryPreloadInfo>()
+
+    func update(_ infos: [StoryPreloadInfo], preload: (StoryPreloadInfo) -> Signal<Never, NoError>) {
+        guard let revision = self.requests.beginUpdate() else { return }
+        let ordered = infos.sorted { $0.priority < $1.priority }
+        self.requests.update(ordered, revision: revision, key: { StoryKey(peerId: $0.peer.id, id: $0.storyId) }, matches: { current, next in
+            current.peer == next.peer && current.media == next.media
+                && (current.reactions == next.reactions || Set(current.reactions) == Set(next.reactions))
+        }, signal: preload)
+    }
+
+    func dispose() { self.requests.dispose() }
+}
+
 final class StoryMetadataRefreshContext {
-    private final class Entry {
-        let ids: [Int32]
-        let disposable = MetaDisposable()
+    private struct Refresh {
+        let peerId: EnginePeer.Id
+        var ids: [Int32]
         var completedAt: Double?
-        init(_ ids: [Int32]) { self.ids = ids }
     }
 
     private let now: () -> Double
-    private var entries: [EnginePeer.Id: Entry] = [:]
-    private var revision = 0
-    private var isDisposed = false
+    private let requests = StoryRequests<EnginePeer.Id, Refresh>()
 
     init(now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime }) {
         self.now = now
     }
 
     func update(_ items: [StoryKey], refresh: (EnginePeer.Id, [Int32]) -> Signal<Never, NoError>) {
-        guard !self.isDisposed else { return }
-        self.revision += 1
-        let revision = self.revision
-        var keys = Set<StoryKey>()
-        var desired: [EnginePeer.Id: [Int32]] = [:]
-        var peerOrder: [EnginePeer.Id] = []
-        for item in items {
-            guard item.id > 0, keys.insert(item).inserted else { continue }
-            if desired[item.peerId] == nil { peerOrder.append(item.peerId) }
-            desired[item.peerId, default: []].append(item.id)
-            if keys.count == 3 { break }
+        guard let revision = self.requests.beginUpdate() else { return }
+        var desired: [Refresh] = []
+        var storyCount = 0
+        for item in items where item.id > 0 {
+            if let index = desired.firstIndex(where: { $0.peerId == item.peerId }) {
+                guard !desired[index].ids.contains(item.id) else { continue }
+                desired[index].ids.append(item.id)
+            } else {
+                desired.append(Refresh(peerId: item.peerId, ids: [item.id]))
+            }
+            storyCount += 1
+            if storyCount == 3 { break }
         }
         let now = self.now()
-        var removed: [Entry] = []
-        for (peerId, entry) in self.entries {
-            if let ids = desired[peerId], entry.ids == ids {
-                if entry.completedAt == nil || now - entry.completedAt! < 10.0 { continue }
-            }
-            self.entries.removeValue(forKey: peerId)
-            removed.append(entry)
-        }
-        for entry in removed { entry.disposable.dispose() }
-        for peerId in peerOrder {
-            guard !self.isDisposed, self.revision == revision else { return }
-            guard self.entries[peerId] == nil, let ids = desired[peerId] else { continue }
-            let entry = Entry(ids)
-            self.entries[peerId] = entry
-            let signal = refresh(peerId, ids) |> deliverOnMainQueue
-            guard !self.isDisposed, self.entries[peerId] === entry else { return }
-            entry.disposable.set(signal.start(completed: { [weak self, weak entry] in
-                guard let self, let entry, self.entries[peerId] === entry else { return }
-                entry.completedAt = self.now()
-                entry.disposable.dispose()
-            }))
-        }
+        self.requests.update(desired, revision: revision, key: { $0.peerId }, matches: { current, next in
+            current.ids == next.ids && (current.completedAt == nil || now - current.completedAt! < 10.0)
+        }, signal: { refresh($0.peerId, $0.ids) |> deliverOnMainQueue }, completed: { [weak self] entry in
+            guard let self else { return }
+            entry.value.completedAt = self.now()
+            entry.disposable.dispose()
+        })
     }
 
-    func dispose() {
-        guard !self.isDisposed else { return }
-        self.isDisposed = true
-        self.revision += 1
-        let entries = self.entries
-        self.entries.removeAll()
-        for entry in entries.values { entry.disposable.dispose() }
-    }
-
-    deinit { self.dispose() }
+    func dispose() { self.requests.dispose() }
 }
 
 public final class StoryContentItem: ValueEquatable {

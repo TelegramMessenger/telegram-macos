@@ -165,16 +165,6 @@ public enum ChatLoomScreens {
             }
             return handle(context)
         }
-        AppActions.register(.chatListTakeInteractiveStatus) { context, _ in
-            guard let interactive = context.reactions.interactiveStatus else {
-                return nil
-            }
-            return (fileId: interactive.fileId, rect: interactive.rect)
-        }
-        AppActions.register(.chatListSetReactionStatus) { context, input in
-            let (file, peer, timestamp, timeout, fromRect, starGift) = input
-            context.reactions.setStatus(file, peer: peer, timestamp: timestamp, timeout: timeout, fromRect: fromRect, starGift: starGift)
-        }
         AppActions.register(.inputTextViewContextQueryRange) { _, input in
             textInputStateContextQueryRangeAndType(input.0, includeContext: input.1)?.0
         }

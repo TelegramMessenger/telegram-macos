@@ -8,3 +8,12 @@ test "a local theme offers no share button" {
     scenario("list")
     expect(!element("share").exists)
 }
+
+test "switching the bubbles redraws the chat in the chosen style" {
+    tap("bubbles")
+    expect(!bubbled && !shownChat()[0])
+    expectCall("ui.publish", args: [shownChat()], count: 1)
+    tap("bubbles")
+    expect(bubbled && shownChat()[0])
+    expectCall("ui.publish", args: [shownChat()], count: 1)
+}

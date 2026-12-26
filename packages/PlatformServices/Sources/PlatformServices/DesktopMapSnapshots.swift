@@ -68,12 +68,10 @@ private final class Snapshot {
         pixels = Array(repeating: 0, count: width * height * 4)
         guard width > 0, height > 0 else { return }
 
-        let center = Self.mercatorY(request.latitude)
-        let north = Self.mercatorY(request.latitude + request.span / 2)
-        let south = Self.mercatorY(request.latitude - request.span / 2)
-        let vertical = 2 * max(center - north, south - center)
-        let scale = min(Double(width) * 360 / request.span, Double(height) / vertical)
-        let zoom = Int(min(19, max(0, floor(log2(scale / 256)))))
+        let center = DesktopMapCamera.world(latitude: request.latitude)
+        let zoom = Int(min(DesktopMapCamera.deepest, max(0, floor(DesktopMapCamera.spanZoom(
+            latitude: request.latitude, centerY: center, span: request.span, width: Double(width), height: Double(height)
+        )))))
         let count = 1 << zoom
         let world = count * 256
         let left = Int(floor(Double(world) * (request.longitude + 180) / 360 - Double(width) / 2 + 0.5))
@@ -92,11 +90,6 @@ private final class Snapshot {
             }
             row = end
         }
-    }
-
-    private static func mercatorY(_ latitude: Double) -> Double {
-        let degrees = max(-85.05112878, min(85.05112878, latitude))
-        return (1 - asinh(tan(degrees * .pi / 180)) / .pi) / 2
     }
 
     func start(_ transport: DesktopMapTileTransport) {

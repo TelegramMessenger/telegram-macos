@@ -1,13 +1,12 @@
 import Foundation
 import AppAnalytics
 import FeatureNavigation
+import InputDataUI
 import InputView
+import LoomCore
 import PlatformServices
 import TelegramContext
-
-public extension AppAction where Input == (PlatformWindow, String?, ChatTextInputState, AnalyticsContext, (ChatTextInputState) -> Void), Output == Void {
-    static var inputTextViewShowTranslate: Self { .init("inputTextView.showTranslate") }
-}
+import TelegramTheme
 
 public extension AppAction where Input == (ChatTextInputState, Bool), Output == Range<String.Index>? {
     static var inputTextViewContextQueryRange: Self { .init("inputTextView.contextQueryRange") }
@@ -22,7 +21,7 @@ enum InputTextViewAppActions {
             let presentation = currentOrigin.beginPresentation(); defer { presentation.end() }
             onUse(currentOrigin.isExcluded || currentOrigin.scope?.isValid != true ? translated.excludingAnalytics : translated)
         }
-        AppActions.perform(.inputTextViewShowTranslate, context, (window, from, draft, origin, completion))
+        LoomScreens.present("translate.modal", context: context, state: ["from": .string(from ?? ""), "toLang": .string(appAppearance.languageCode), "text": .string(draft.inputText)], native: ["entities": draft.messageTextEntities(), "draft": draft, "onUse": completion, "analyticsContext": origin], window: window)
     }
 
     static func showPremiumBoardingObserved(_ context: any AccountContextProtocol, _ window: PlatformWindow, analyticsContext: AnalyticsContext) {

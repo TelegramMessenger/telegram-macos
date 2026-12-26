@@ -96,6 +96,8 @@ func usernamePresentation(check) {
             "issue": usernameIssue(check), "error": !acceptable || (status != "valid" && status != "checking")]
 }
 
+func reviewedUsername() = usernamePresentation(botReview(botCandidate(botUsername, premium, configuredEndings), usernameCheck))
+
 func quoted(ending) = "'" + ending + "'"
 func endingsList(endings) {
     let items = map(endings, ending => quoted(ending))
@@ -126,7 +128,10 @@ on appear() {
 
 on input(id, text) {
     if id == "bot_name" { botName = text }
-    if id == "bot_username" { botUsername = usernames.typed(text) }
+    if id == "bot_username" {
+        botUsername = usernames.typed(text)
+        username = reviewedUsername()
+    }
     button = buttonRecord()
 }
 
@@ -134,9 +139,7 @@ on change(slot) {
     if slot == "manager" && managerUsername == "" && manager != nil {
         managerUsername = (manager.username ?? "") != "" ? manager.username : (manager.title ?? "")
     }
-    if slot == "usernameCheck" || slot == "botUsername" || slot == "configuredEndings" || slot == "premium" {
-        username = usernamePresentation(botReview(botCandidate(botUsername, premium, configuredEndings), usernameCheck))
-    }
+    if slot == "usernameCheck" || slot == "configuredEndings" || slot == "premium" { username = reviewedUsername() }
     button = buttonRecord()
 }
 

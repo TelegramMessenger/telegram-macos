@@ -2,8 +2,9 @@ import Foundation; import LoomCore
 import LoomUI
 import TelegramMediaImages
 import TelegramMedia
+import TelegramUtils
 
-final class InstantPageMediaImages: LoomImageSource {
+final class InstantPageMediaImages: LoomLayeredImageSource {
     private let base: LoomMediaImages
     private let hold: (String) -> Void
     private let release: (String) -> Void
@@ -14,17 +15,7 @@ final class InstantPageMediaImages: LoomImageSource {
         self.release = release
     }
 
-    func handles(_ name: String) -> Bool {
-        base.handles(name)
-    }
-
-    func appliesTransforms(_ name: String) -> Bool {
-        base.appliesTransforms(name)
-    }
-
-    func imageSize(_ name: String, scale: CGFloat) -> CGSize? {
-        base.imageSize(name, scale: scale)
-    }
+    var fallback: LoomImageSource? { base }
 
     func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         tracked(name, base.loadImage(name, size: size, scale: scale, update: update))

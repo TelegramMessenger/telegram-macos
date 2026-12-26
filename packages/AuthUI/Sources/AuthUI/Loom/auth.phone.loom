@@ -166,8 +166,16 @@ func useEntry() {
     }
 }
 
+func canSubmit() {
+    let withoutCountries = count(data.countries) == 0
+    let enteredCode = digits(code)
+    let hasCode = withoutCountries ? enteredCode != "" : dialing != nil && code == "+" + dialing.code
+    let wholeNumberInCode = withoutCountries && count(enteredCode) > 4
+    return !data.locked && (wholeNumberInCode || (hasCode && digits(number) != ""))
+}
+
 func submit() {
-    if !data.locked { auth.submitPhone(code + number) }
+    if canSubmit() { auth.submitPhone(code + number) }
 }
 
 on willAppear() {
@@ -247,7 +255,7 @@ VStack(spacing: 0) {
                         .accessibility(l10n("VoiceOver.Login.PhoneNumber"))
                         .onChange { editNumber(newValue) }
                         .onRemove { ui.focus("phoneCode") }
-                        .onTap { if number != "" { submit() } }
+                        .onTap { submit() }
                 }.frame(width: 280, height: 40).layoutDirection(.leftToRight)
             }.margin(top: 20).id("phone-card")
             ZStack(alignment: .top) {
@@ -266,7 +274,7 @@ VStack(spacing: 0) {
                         }
                     }
                 } else {
-                    AuthButton(title: l10n("Login.Next"), enabled: !data.locked, variant: .next).id("next")
+                    AuthButton(title: l10n("Login.Next"), enabled: canSubmit(), variant: .next).id("next")
                         .onTap { submit() }
                 }
             }.frame(height: 82).fillWidth()

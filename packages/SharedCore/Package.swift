@@ -147,7 +147,7 @@ let portableModules = [
 ]
 if portableOnly {
     #if os(macOS)
-    let pixels: [Target.Dependency] = [.product(name: "MacPixels", package: "PlatformMac")], pixelPackages: [Package.Dependency] = [.package(name: "PlatformMac", path: "../PlatformMac")]
+    let pixels: [Target.Dependency] = [.product(name: "MacPixels", package: "PlatformMac", condition: .when(platforms: [.macOS]))], pixelPackages: [Package.Dependency] = [.package(name: "PlatformMac", path: "../PlatformMac")]
     #else
     let pixels: [Target.Dependency] = [], pixelPackages: [Package.Dependency] = []
     #endif

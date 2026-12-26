@@ -1,5 +1,5 @@
 import Foundation
-#if (os(Linux) || os(Windows)) && canImport(_FoundationICU)
+#if (os(Linux) || os(Android) || os(Windows)) && canImport(_FoundationICU)
 import _FoundationICU
 #endif
 
@@ -40,7 +40,7 @@ struct PlatformDistance {
     }
 
     var formatted: String {
-        #if (os(Linux) || os(Windows)) && canImport(_FoundationICU)
+        #if (os(Linux) || os(Android) || os(Windows)) && canImport(_FoundationICU)
         #if compiler(>=6.3)
         let unumf_openForSkeletonAndLocale = swift_unumf_openForSkeletonAndLocale
         let unumf_close = swift_unumf_close
@@ -122,12 +122,12 @@ public final class HeadlessLocation: PlatformLocation {
 }
 
 package final class PendingLocationRequest<Value>: PlatformObservation {
-    private let onMain: (@escaping () -> Void) -> Void
+    private let onMain: ((@escaping () -> Void) -> Void)?
     private let lock = NSLock()
     private var completion: ((Value) -> Void)?
     private var observations: [PlatformObservation]? = []
 
-    package init(onMain: @escaping (@escaping () -> Void) -> Void, completion: @escaping (Value) -> Void) {
+    package init(onMain: ((@escaping () -> Void) -> Void)? = nil, completion: @escaping (Value) -> Void) {
         self.onMain = onMain
         self.completion = completion
     }
@@ -136,9 +136,8 @@ package final class PendingLocationRequest<Value>: PlatformObservation {
         cancel()
     }
 
-    package var isActive: Bool {
-        lock.withLock { observations != nil }
-    }
+    package var isActive: Bool { lock.withLock { observations != nil } }
+    package var isFinished: Bool { !isActive }
 
     @discardableResult
     package func keep(_ observation: PlatformObservation) -> Bool {
@@ -146,9 +145,7 @@ package final class PendingLocationRequest<Value>: PlatformObservation {
             observations?.append(observation)
             return observations != nil
         }
-        if !active {
-            observation.cancel()
-        }
+        if !active { observation.cancel() }
         return active
     }
 
@@ -159,8 +156,10 @@ package final class PendingLocationRequest<Value>: PlatformObservation {
 
     package func finish(_ value: Value) {
         guard end() else { return }
-        onMain { [weak self] in
-            self?.takeCompletion()?(value)
+        if let onMain {
+            onMain { [weak self] in self?.takeCompletion()?(value) }
+        } else {
+            takeCompletion()?(value)
         }
     }
 

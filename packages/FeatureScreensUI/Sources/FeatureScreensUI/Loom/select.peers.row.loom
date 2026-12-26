@@ -46,7 +46,7 @@ func fallbackStatus(item) = peerSavedStatus(item) != nil ? peerSavedStatus(item)
     : item.group ? (item.subscribers != nil ? memberStatus(item.subscribers) : "")
     : item.channel ? ""
     : item.bot ? botStatus(item.addressName)
-    : item.addressName != nil ? "@" + item.addressName : l10n("Peer.Status.longTimeAgo")
+    : item.addressName != nil ? "@" + item.addressName : l10n("Peer.Status.recently")
 
 func fallbackAccent(item) = peerSavedStatus(item) != nil ? item.savedStatusAccent
     : item.ignoreStatus || item.group || item.channel ? item.grayAccent

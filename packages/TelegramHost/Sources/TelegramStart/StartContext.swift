@@ -16,7 +16,7 @@ final class StartShared: AppShared, SharedAccountContextProtocol {
     let folder: StartFolder
     var appEncryptionValue: AppEncryptionParameters { folder.key }
     var showUpgrade: (Float, Bool) -> Void = { _, _ in }
-    let systemProxy: SystemProxyFollower
+    let systemProxy: SystemProxyFollower?
     var accountReady: () -> Void = {}
     private let deviceName = MetaDisposable(), passcode = MetaDisposable()
     private(set) var newKey: DatabaseKeyRotationFinisher?

@@ -1,3 +1,4 @@
+import BoundedInflate
 import Foundation
 import LoomAssetClient
 import LoomAssetWire
@@ -16,21 +17,8 @@ public enum LoomPluginArchive {
     private typealias Prepare = (Data, LoomAssetServiceInterface.Operation) throws -> [String: Data]
     private static let parserLock = NSLock()
     private static var prepare: Prepare?
-    private static let checksums: [UInt32] = (0..<256).map { index in
-        var value = UInt32(index)
-        for _ in 0..<8 {
-            value = (value >> 1) ^ (value & 1 == 0 ? 0 : 0xedb8_8320)
-        }
-        return value
-    }
 
-    static func crc32(_ data: Data) -> UInt32 {
-        var sum = UInt32.max
-        for byte in data {
-            sum = (sum >> 8) ^ checksums[Int(UInt8(truncatingIfNeeded: sum) ^ byte)]
-        }
-        return ~sum
-    }
+    static func crc32(_ data: Data) -> UInt32 { BoundedInflate.crc32(data) }
 
     public static func installAssetService() {
         setParser { try LoomAssetClient.shared.files($0, operation: $1) }
@@ -62,39 +50,23 @@ public enum LoomPluginArchive {
         guard Set(files.keys.map { $0.lowercased() }).count == files.count else {
             throw LoomPluginError.invalid("Package members must have distinct names")
         }
-        var body = Data()
-        var directory = Data()
-        for name in files.keys.sorted() {
+        let cap = min(limit, LoomPluginPackage.maxArchive)
+        let entries = try files.keys.sorted().map { name -> (name: String, data: Data) in
             guard let file = files[name], LoomPluginPackage.allowedPath(name) else { throw LoomPluginError.invalid("Unsupported package member \(name)") }
-            let nameBytes = Data(name.utf8)
-            let limit = name == "signature.json" ? LoomPluginPackage.maxSignature : (name.hasPrefix("assets/") ? LoomPluginPackage.maxArchive : LoomPluginPackage.maxSource)
-            guard file.count <= limit, file.count <= LoomPluginPackage.maxArchive - body.count - directory.count - 76 - nameBytes.count * 2 - 22 else {
-                throw LoomPluginError.budget("The package or member \(name) exceeds its size limit")
-            }
+            let memberLimit = name == "signature.json" ? LoomPluginPackage.maxSignature : (name.hasPrefix("assets/") ? LoomPluginPackage.maxArchive : LoomPluginPackage.maxSource)
+            guard file.count <= memberLimit else { throw LoomPluginError.budget("The package or member \(name) exceeds its size limit") }
             if !name.hasPrefix("assets/") {
                 guard !file.contains(0), String(data: file, encoding: .utf8) != nil else {
                     throw LoomPluginError.invalid("Package member \(name) must be UTF-8 source or metadata")
                 }
             }
-            let crc = crc32(file)
-            let offset = body.count
-            func appendEntryHeader(to archive: inout Data) {
-                for s: UInt16 in [20, 0x0800, 0, 0, 33] { archive.append(short: s) }
-                for w: UInt32 in [crc, UInt32(file.count), UInt32(file.count)] { archive.append(word: w) }
-                archive.append(short: UInt16(nameBytes.count)); archive.append(short: 0)
-            }
-            body.append(word: 0x04034b50); appendEntryHeader(to: &body); body.append(nameBytes); body.append(file)
-            directory.append(word: 0x02014b50); directory.append(short: 0x0314); appendEntryHeader(to: &directory)
-            for _ in 0..<3 { directory.append(short: 0) }
-            directory.append(word: 0o100644 << 16); directory.append(word: UInt32(offset)); directory.append(nameBytes)
+            return (name, file)
         }
-        var out = body
-        out.append(directory)
-        out.append(word: 0x06054b50)
-        for s: UInt16 in [0, 0, UInt16(files.count), UInt16(files.count)] { out.append(short: s) }
-        out.append(word: UInt32(directory.count)); out.append(word: UInt32(body.count)); out.append(short: 0)
-        guard out.count <= min(limit, LoomPluginPackage.maxArchive) else { throw LoomPluginError.budget("The package is over \(min(limit, LoomPluginPackage.maxArchive) >> 20) MiB") }
-        return out
+        do {
+            return try BoundedZip.store(entries, limit: cap)
+        } catch {
+            throw LoomPluginError.budget("The package is over \(cap >> 20) MiB")
+        }
     }
 
     public static func export(files input: [String: Data], sign: Sign? = nil, verifier: LoomPluginPackage.VerifySignature? = nil,
@@ -164,9 +136,4 @@ public enum LoomPluginArchive {
         }
         return Data(bytes)
     }
-}
-
-private extension Data {
-    mutating func append(short value: UInt16) { append(UInt8(value & 0xff)); append(UInt8(value >> 8)) }
-    mutating func append(word value: UInt32) { append(short: UInt16(value & 0xffff)); append(short: UInt16(value >> 16)) }
 }

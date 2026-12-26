@@ -59,11 +59,7 @@ final class StoryInputBar {
             fallback: nil,
             localTransforms: { [weak self] name in self?.seenAvatars?.appliesTransforms(name) == true },
             load: { [weak self] name, size, scale, options, update in
-                guard let avatars = self?.seenAvatars else { return nil }
-                if let options, avatars.appliesTransforms(name) {
-                    return avatars.loadImage(name, size: size, scale: scale, options: options, update: update)
-                }
-                return avatars.loadImage(name, size: size, scale: scale, update: update)
+                self?.seenAvatars?.loadImage(name, size: size, scale: scale, options: options, update: update)
             }
         )
         guard let screen = LoomEmbeddedScreen(

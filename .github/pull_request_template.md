@@ -1,4 +1,5 @@
-<!-- From 25 December 2026, 14:00 UTC, until the full Telegram app runs on Linux and Windows, we take only work that brings that closer, refactoring that gives all platforms one implementation, and the removal of code we no longer need. Everything else becomes a draft until after the launch: https://github.com/TelegramMessenger/telegram-macos/issues/1244 -->
+<!-- From 25 December 2026, 14:00 UTC, until the full Telegram app runs on Linux and Windows, we take only work that brings that closer, refactoring that gives all platforms one implementation, and the removal of code we no longer need. Everything else waits until after the launch: https://github.com/TelegramMessenger/telegram-macos/issues/1244 -->
+<!-- From 26 December 2026, 15:00 UTC, test every change in the real app before you send it, and confirm it below. We don't review requests that were only compiled. How to build and start the app with the sample account: "Tested in the real app" in the same issue. -->
 ## Key change
 
 Describe the main change and the behavior it adds, fixes, or improves.
@@ -14,7 +15,7 @@ New code works on the Mac, Linux and Windows from its first request. A few lines
 - **Shared part:** which file or type holds the logic, and which existing one does it extend or replace?
 - **Platform step:** what is left for each system, and why can't it be shared?
 - **Other systems:** how does it work on each of them? If it is for one system only, say what exists only there.
-- **Run on:** which systems you ran it on. If you have no machine for one of them, write the code for it anyway and say that it wasn't run; we test it.
+- **Run on:** which systems you ran the full app on with this change. Name each system it wasn't run on; we test it there. What works on one system only has to be run on that system.
 
 ## Screenshot/video result (before/after)
 
@@ -39,6 +40,12 @@ If the change touches `skins/tdesktop` or how the Desktop skin looks, add:
 
 ## Confirmation
 
-Describe the testing steps, expected result, and actual result. Include the macOS version and app version/build used for behavior changes, or the content and links checked for documentation-only changes. Disclose any testing limitations.
+Build the full app from today's `loom` with your change, start it with the sample account and use what you changed. A build that passes or green tests alone aren't enough.
 
-- [ ] I confirm that I have tested the affected behavior and verified that it works properly, or verified the content and links for a documentation-only change.
+- **System and commit:** Linux, Windows or macOS with its version, and the commit you built.
+- **What you did in the app:** the steps, and what happened before and after.
+- **What you didn't test.**
+
+Refactoring and removed code: the app starts, and you opened and used the pages your change touches. Only tests, tools or documents: run or check what you changed and paste the result.
+
+- [ ] I confirm that I ran the full app with this change and saw that it works, or, for tests, tools and documents only, that I ran or checked what I changed.

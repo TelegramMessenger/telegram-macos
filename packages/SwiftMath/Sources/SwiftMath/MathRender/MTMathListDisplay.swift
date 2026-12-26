@@ -203,10 +203,10 @@ class MTRadicalDisplay : MTDisplay {
         self.range = range
     }
 
-    func setDegree(_ degree:MTMathListDisplay, fontMetrics:MTFontMathTable?) {
-        let kernBefore = fontMetrics!.radicalKernBeforeDegree
-        let shift = kernBefore + degree.width + fontMetrics!.radicalKernAfterDegree
-        let raise = fontMetrics!.radicalDegreeBottomRaisePercent * (ascent - descent)
+    func setDegree(_ degree:MTMathListDisplay, font: MTFont) {
+        let kernBefore = font.radicalKernBeforeDegree
+        let shift = kernBefore + degree.width + font.radicalKernAfterDegree
+        let raise = font.radicalDegreeBottomRaisePercent * (ascent - descent)
         self.degree = degree
         radicalShift = max(0, shift)
         degree.position = CGPoint(x: position.x + (kernBefore - min(0, shift)), y: position.y + raise)
@@ -232,12 +232,12 @@ class MTRadicalDisplay : MTDisplay {
 class MTGlyphDisplay : MTDisplayDS {
 
     let glyph:UInt16
-    let font:MTFont
+    private let fontSize: CGFloat
     /// Horizontal scale factor for stretching glyphs (1.0 = no scaling)
     var scaleX: CGFloat = 1.0
 
     init(withGlpyh glyph:UInt16, range:NSRange, font:MTFont) {
-        self.font = font
+        self.fontSize = font.fontSize
         self.glyph = glyph
         super.init()
         self.range = range
@@ -245,7 +245,7 @@ class MTGlyphDisplay : MTDisplayDS {
 
     override func appendMarks(to marks: inout [PlatformFormulaMark], origin: CGPoint, at position: CGPoint) {
         let point = origin.offset(by: position, y: -shiftDown)
-        marks.append(.glyphs([glyph], offsets: [CGPoint()], size: font.fontSize, stretch: scaleX, at: point))
+        marks.append(.glyphs([glyph], offsets: [CGPoint()], size: fontSize, stretch: scaleX, at: point))
     }
 }
 
@@ -254,18 +254,18 @@ class MTGlyphDisplay : MTDisplayDS {
 class MTGlyphConstructionDisplay:MTDisplayDS {
     let glyphs:[UInt16]
     let offsets:[CGFloat]
-    let font:MTFont
+    private let fontSize: CGFloat
     
     init(withGlyphs glyphs:[UInt16], offsets:[CGFloat], font:MTFont) {
         assert(glyphs.count == offsets.count, "Glyphs and offsets need to match")
         self.glyphs = glyphs
         self.offsets = offsets
-        self.font = font
+        self.fontSize = font.fontSize
     }
     
     override func appendMarks(to marks: inout [PlatformFormulaMark], origin: CGPoint, at position: CGPoint) {
         let point = origin.offset(by: position, y: -shiftDown)
-        marks.append(.glyphs(glyphs, offsets: offsets.map { CGPoint(x: 0, y: $0) }, size: font.fontSize, stretch: 1, at: point))
+        marks.append(.glyphs(glyphs, offsets: offsets.map { CGPoint(x: 0, y: $0) }, size: fontSize, stretch: 1, at: point))
     }
     
 }

@@ -3,6 +3,7 @@ import Foundation
 import InputDataUI
 import LocalAgent
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -12,13 +13,67 @@ import TelegramCoreBackend
 import TelegramTheme
 import TelegramUtils
 
-final class AIShortcutsBox: LoomScreenLibrary {
+final class AIShortcutsBox: LoomScreenLibrary, LoomPageBackend {
     let context: any AccountContextProtocol
     let shortcuts: AIAssistantShortcuts
     weak var contents: AIAssistantChatContents?
     init(context: any AccountContextProtocol, shortcuts: AIAssistantShortcuts, contents: AIAssistantChatContents?) {
         self.context = context; self.shortcuts = shortcuts; self.contents = contents
     }
+
+    private static func libraryValue(saved: [AIShortcut], starters: [AIShortcut], pinned: Set<String>, hasContents: Bool, hasChat: Bool) -> Value {
+        func row(_ s: AIShortcut) -> Value {
+            let steps = try? AIShortcutScript.parse(s.script).get()
+            return .record(["id": .string(s.id), "title": .string(s.title), "icon": .string(s.icon), "steps": steps.map { .list($0.map { .string($0.step.keyword) }) } ?? .null, "needsChat": .bool(AIShortcutScript.needsChat(s.script))])
+        }
+        return .record(["saved": .list(saved.map(row)), "starters": .list(starters.map(row)), "pinned": .record(Dictionary(uniqueKeysWithValues: pinned.map { ($0, .bool(true)) })), "hasContents": .bool(hasContents), "hasChat": .bool(hasChat)])
+    }
+
+    func observe(_ requestRead: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard case .shortcutLibraryItems = requestRead.fields else { return nil }
+        let store = shortcuts.store
+        return (shortcuts.changes |> deliverOnMainQueue).start(next: { [weak self] _ in
+            guard let self else { return }
+            let hasContents = self.contents != nil
+            let hasChat = self.contents.flatMap { self.shortcuts.chat($0) } != nil
+            emit(LoomAppDataUpdate(Self.libraryValue(saved: store.shortcuts, starters: store.starters, pinned: Set(store.pinned.map(\.id)), hasContents: hasContents, hasChat: hasChat)))
+        }).dispose
+    }
+
+    func perform(_ requestAction: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        let store = shortcuts.store
+        switch requestAction.fields {
+        case .aiSaveShortcut(let inputEvent, let inputOriginal, let inputTitle, let inputIcon, let inputIconFileId, let inputScript, let inputShowInChats):
+            let orig = inputOriginal.data(using: .utf8).flatMap { try? JSONDecoder().decode(AIShortcut.self, from: $0) }
+            switch AIShortcutEditing.save(orig, title: inputTitle, icon: inputIcon, iconFileId: (inputIconFileId.map { Value.int(Int($0)) } ?? .null).asInt.map(Int64.init), script: inputScript, in: store, showInChats: inputShowInChats, tools: LocalAgentCatalog.tools) {
+            case let .failure(p): call.send(inputEvent, [.record(["line": .int(p.line), "message": .string(p.message)])])
+            case .success: shortcuts.changed(); call.send(inputEvent, [.string("")])
+            }
+        case .aiDeleteShortcut(let inputId):
+            store.delete(inputId); shortcuts.changed()
+        case .shortcutLibraryEdit(let inputId, let inputRow):
+            let s = inputId.flatMap { store.shortcut($0) }
+            if inputId == nil || s != nil {
+                shortcuts.edit(s, window: contents?.floatingWindow ?? context.window, from: .shortcutAnchor((call.origin as? LoomView)?.interactionView(id: inputRow)))
+            }
+        case .shortcutLibraryRun(let inputId):
+            if let contents, let s = store.shortcut(inputId), !AIShortcutScript.needsChat(s.script) || shortcuts.chat(contents) != nil {
+                shortcuts.run(s, contents: contents)
+            }
+        case .shortcutLibrarySetPinned(let inputId, let inputPinned):
+            if let s = store.shortcut(inputId) { if inputPinned { store.pin(store.save(s).id) } else { store.unpin(s.id) }; shortcuts.changed() }
+        case .shortcutLibraryDuplicate(let inputId, let inputTitle):
+            if let s = store.shortcut(inputId) { var c = AIShortcut(title: inputTitle, icon: s.icon, script: s.script); c.iconFileId = s.iconFileId; c.needsReview = s.needsReview; store.save(c); shortcuts.changed() }
+        case .shortcutLibraryDelete(let inputId):
+            if store.shortcuts.contains(where: { $0.id == inputId }) { store.delete(inputId); shortcuts.changed() }
+        case .shortcutLibraryMove(let inputId, let to):
+            if store.shortcuts.indices.contains(to), store.shortcuts[to].id != inputId, store.shortcuts.contains(where: { $0.id == inputId }) { store.move(inputId, to: to); shortcuts.changed() }
+        default: return false
+        }
+        return true
+    }
+
+    func write(_ requestWrite: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
 }
 
 final class AIProfileBox: LoomBoundLibrary, LoomPageBackend {
@@ -106,25 +161,6 @@ public enum AIAssistantLoomScreens {
 
     public static func clearHistory(context: any AccountContextProtocol) {
         AIAssistantChatContents.shared(context: context).clearHistory()
-    }
-
-    public static func shortcutsBinding(call: LoomCall) -> (store: AIShortcutStore, changes: Signal<Int, NoError>, changed: () -> Void, hasContents: () -> Bool, hasChat: () -> Bool, edit: (AIShortcut?, String, LoomCall) -> Void, run: (AIShortcut) -> Void)? {
-        guard let box: AIShortcutsBox = call.host() else { return nil }
-        let shortcuts = box.shortcuts
-        return (
-            store: shortcuts.store,
-            changes: shortcuts.changes,
-            changed: { shortcuts.changed() },
-            hasContents: { [weak box] in box?.contents != nil },
-            hasChat: { [weak box] in box?.contents.flatMap { shortcuts.chat($0) } != nil },
-            edit: { [weak box] shortcut, anchorId, call in
-                guard let box else { return }
-                shortcuts.edit(shortcut, window: box.contents?.floatingWindow ?? box.context.window, from: .shortcutAnchor((call.origin as? LoomView)?.interactionView(id: anchorId)))
-            },
-            run: { [weak box] shortcut in
-                if let contents = box?.contents { shortcuts.run(shortcut, contents: contents) }
-            }
-        )
     }
 
     static func agentEditorState(for agent: LocalAgentCustomAgent?, callNotesSupported: Bool = AIAssistantCallRecorder.isSupported) -> [String: Value] {

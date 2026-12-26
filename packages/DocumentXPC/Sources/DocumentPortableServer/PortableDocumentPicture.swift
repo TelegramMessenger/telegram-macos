@@ -33,41 +33,38 @@ struct PortableDocumentPicture: DocumentPicture {
         return SvgImage(width: image.width, height: image.height, bytesPerRow: image.width * 4, pixels: swapRedBlue([UInt8](image.data)))
     }
 
-    static func answer(_ kind: DocumentRequestKind, data: Data, isCancelled: @escaping () -> Bool) -> Result<Data, IsolatedFailureCode> {
-        if case .naturalPDF = kind, DocumentReceivedMedia.requiresPDFService(data, isLocal: false) {
-            return PortableDocumentPDF.answerNatural(kind, data: data, isCancelled: isCancelled)
-        }
-        var failure = IsolatedFailureCode.malformedInput, previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
-        let renderer = DocumentPictureRenderer { data -> PortableDocumentPicture? in
+    static func renderer(failure: @escaping (IsolatedFailureCode) -> Void) -> DocumentPictureRenderer<Self> {
+        DocumentPictureRenderer { data in
             if isSVGMarkup(data) { return Self(data) }
-            failure = .unsupportedInput
+            failure(.unsupportedInput)
             return nil
         }
-        previews.boundedImage = { renderer.bounded($0).flatMap(encoded) }
-        previews.naturalPDF = { renderer.page($1, of: $0, includeText: $2).flatMap(encoded) }
-        guard case let .bytes(reply) = previews.reply(to: kind, data: data) else { return .failure(failure) }
-        return .success(reply)
     }
 
-    static func preparedSVG(_ data: Data) -> Result<Data, IsolatedFailureCode> {
-        var failure = IsolatedFailureCode.malformedInput, previews = DocumentPreviewDispatcher(layout: DocumentLimits.surfaceLayout)
-        previews.preparedSVG = (validate: { validatePreparedSvg($0) { $0 <= 4096 && $1 <= 4096 } }, render: { input in
-            func side(_ offset: Int) -> CGFloat { CGFloat(LoomWireBytes.word(input.data, at: input.data.startIndex + offset, as: UInt32.self)) }
-            let size = input.size == .zero ? CGSize(width: side(0), height: side(4)) : input.size
-            let isTooLarge = (size.width * input.scale).rounded(.up) * (size.height * input.scale).rounded(.up) > mostPixels
-            switch limited(input.data, { isTooLarge ? nil : createPreparedSvgImage(input.data, input.size, nil, input.scale) }) {
-            case let .success(image): return preview(image, size: CGSize(width: image.width, height: image.height))
-            case let .failure(code): failure = isTooLarge ? .resourceLimit : code
-            }
+    static func renderPreparedSVG(_ input: DocumentFaviconInput, failure: (IsolatedFailureCode) -> Void) -> DocumentImagePreview? {
+        func side(_ offset: Int) -> CGFloat { CGFloat(LoomWireBytes.word(input.data, at: input.data.startIndex + offset, as: UInt32.self)) }
+        let size = input.size == .zero ? CGSize(width: side(0), height: side(4)) : input.size
+        let isTooLarge = (size.width * input.scale).rounded(.up) * (size.height * input.scale).rounded(.up) > mostPixels
+        switch limited(input.data, { isTooLarge ? nil : createPreparedSvgImage(input.data, input.size, nil, input.scale) }) {
+        case let .success(image): return preview(image, size: CGSize(width: image.width, height: image.height))
+        case let .failure(code): failure(isTooLarge ? .resourceLimit : code); return nil
+        }
+    }
+
+    static func icon(_ input: DocumentFaviconInput, fitting target: CGSize?, failure: (IsolatedFailureCode) -> Void) -> DocumentImagePreview? {
+        if let icon = PortableIcon(input.data) {
+            let limit = min(DocumentTextAttachment.maximumBytes, IsolatedMessage.maximumInlineBytes - DocumentImageWire.previewHeaderBytes)
+            return icon.preview(fitting: target, pixelLimit: limit / 4)
+        }
+        guard isSVGMarkup(input.data) else {
+            failure(.unsupportedInput)
             return nil
-        })
-        guard case let .bytes(reply) = previews.reply(to: .native(.preparedSVG), data: data) else { return .failure(failure) }
-        return .success(reply)
-    }
-
-    static func icon(_ input: DocumentFaviconInput, fitting target: CGSize?) -> Result<DocumentImagePreview, IsolatedFailureCode> {
+        }
         let renderer = DocumentPictureRenderer { Self($0, density: input.scale) }
-        return limited(input.data) { renderer.icon(input, fitting: target, vector: prepared) }.map { preview($0.image, size: $0.size) }
+        switch limited(input.data, { renderer.icon(input, fitting: target, vector: prepared) }) {
+        case let .success(rendered): return preview(rendered.image, size: rendered.size)
+        case let .failure(code): failure(code); return nil
+        }
     }
 
     private static func prepared(_ input: DocumentFaviconInput) -> Self? {
@@ -93,7 +90,7 @@ struct PortableDocumentPicture: DocumentPicture {
         return pixels
     }
 
-    private static func encoded(_ page: DocumentPictureRenderer<Self>.Page) -> Data? { DocumentNaturalFrame.encode(page.metadata).map { $0 + Data(page.image.pixels) } }
+    static func encoded(_ page: DocumentPictureRenderer<Self>.Page) -> Data? { DocumentNaturalFrame.encode(page.metadata).map { $0 + Data(page.image.pixels) } }
 
     func select(page _: Int) {}
 

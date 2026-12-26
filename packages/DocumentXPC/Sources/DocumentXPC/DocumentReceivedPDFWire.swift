@@ -15,6 +15,11 @@ public enum DocumentReceivedPDFWire {
     }()
 
     public static var colorSpaceCount: Int { colorSpaces.count }
+    static func accepts(metadata: Data, surface: DocumentSurface) -> Bool { surfaceFrame(metadata, surface: surface) != nil }
+
+    public static func decode(metadata data: Data, surface: DocumentSurface) -> DocumentPDFPage? {
+        surfaceFrame(data, surface: surface).flatMap { page($0, raster: rasterImage($0, surface: surface)) }
+    }
 
     private static func page(_ frame: DocumentRasterFrame, raster: PlatformImage?) -> DocumentPDFPage? {
         DocumentPDFPage(imageSize: frame.metadata.imageSize, raster: raster, pageCount: frame.metadata.pageCount)
@@ -86,31 +91,23 @@ extension DocumentReceivedPDFWire {
         return space.map { PlatformPixelLayout(width: frame.width, height: frame.height, bytesPerRow: row, format: frame.bits == 16 ? .rgba16Float : frame.info == 0x2002 ? .bgra8 : .rgba8, colorSpace: $0) }
     }
 
-    public static func decode(metadata data: Data, surface: DocumentSurface) -> DocumentPDFPage? {
-        guard let (frame, row) = surfaceFrame(data, surface: surface) else { return nil }
-        return page(frame, raster: layout(frame, row: row).flatMap { PlatformImage(surface: surface, layout: $0) })
+    private static func rasterImage(_ frame: DocumentRasterFrame, surface: DocumentSurface) -> PlatformImage? {
+        layout(frame, row: surface.bytesPerRow).flatMap { PlatformImage(surface: surface, layout: $0) }
     }
 
-    static func accepts(metadata: Data, surface: DocumentSurface) -> Bool { surfaceFrame(metadata, surface: surface) != nil }
-
-    private static func surfaceFrame(_ data: Data, surface: DocumentSurface) -> (frame: DocumentRasterFrame, row: Int)? {
-        guard let frame = DocumentLimits.surfaceLayout(surface).rasterFrame(data, colorSpaces: colorSpaceCount) else { return nil }
-        return (frame, surface.bytesPerRow)
+    private static func surfaceFrame(_ data: Data, surface: DocumentSurface) -> DocumentRasterFrame? {
+        DocumentLimits.surfaceLayout(surface).rasterFrame(data, colorSpaces: colorSpaceCount)
     }
 }
 #else
 extension DocumentReceivedPDFWire {
     static func prewarmDisplayProfile() {}
 
-    private static func frame(_ metadata: Data, _ surface: DocumentSurface) -> DocumentRasterFrame? {
+    private static func surfaceFrame(_ metadata: Data, surface: DocumentSurface) -> DocumentRasterFrame? {
         guard let frame = DocumentLimits.surfaceLayout(surface).rasterFrame(metadata, colorSpaces: colorSpaceCount), frame.pixelBits == 32, frame.color < colorSpaceCount else { return nil }
         return frame
     }
 
-    static func accepts(metadata: Data, surface: DocumentSurface) -> Bool { frame(metadata, surface) != nil }
-
-    public static func decode(metadata: Data, surface: DocumentSurface) -> DocumentPDFPage? {
-        frame(metadata, surface).flatMap { page($0, raster: surface.image(colorSpace: colorSpaces[$0.color])) }
-    }
+    private static func rasterImage(_ frame: DocumentRasterFrame, surface: DocumentSurface) -> PlatformImage? { surface.image(colorSpace: colorSpaces[frame.color]) }
 }
 #endif

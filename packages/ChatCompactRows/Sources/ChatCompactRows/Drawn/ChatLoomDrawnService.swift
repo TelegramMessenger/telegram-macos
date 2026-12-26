@@ -317,13 +317,13 @@ extension ChatLoomDrawnService {
     }
 }
 
-public final class ChatLoomDrawnServiceAssets: LoomImageSource {
+public final class ChatLoomDrawnServiceAssets: LoomLayeredImageSource {
     private static let prefix = "chatserviceimage:"
     private static let applicationIconName = "app.icon"
     private let rowForKey: (Int) -> HostedRowItem?
     private let topicColor: ((any ChatDrawnTopicSeparatorRow) -> PlatformColor)?
     private let topicChanged: (HostedRowItem) -> Void
-    private let fallback: LoomImageSource?
+    public let fallback: LoomImageSource?
     private var animatedTopics: [Int64: Bool] = [:]
     public convenience init(owner: ChatLoomDrawnRows, fallback: LoomImageSource?) {
         self.init(fallback: fallback, rowForKey: { [weak owner] in owner?.rowItem?($0) }, topicChanged: ChatLoomDrawnRichTextRefresh.invalidate)
@@ -377,34 +377,16 @@ public final class ChatLoomDrawnServiceAssets: LoomImageSource {
         return rowForKey(key)
     }
 
-    public func handles(_ name: String) -> Bool {
-        name == Self.applicationIconName || name.hasPrefix(Self.prefix) || fallback?.handles(name) == true
-    }
-
     private static func applicationIcon(size: CGSize, scale: CGFloat) -> LoomPixelImage? {
         return Platform.current.application.icon?.bitmap(pixelSize: CGSize(width: size.width * scale, height: size.height * scale))?.cgImage
     }
 
-    public func appliesTransforms(_ name: String) -> Bool {
-        if name.hasPrefix(Self.prefix) { return false }
-        return fallback?.appliesTransforms(name) == true
-    }
+    public func owns(_ name: String) -> Bool { name == Self.applicationIconName || name.hasPrefix(Self.prefix) }
 
-    public func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-        fallback?.inlineMedia(id, size: size, tint: tint)
-    }
-
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        loadImage(name, size: size, scale: scale, options: LoomImageOptions(), update: update)
-    }
-
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name == Self.applicationIconName {
             update(Self.applicationIcon(size: size, scale: scale), false)
             return nil
-        }
-        guard name.hasPrefix(Self.prefix) else {
-            return fallback?.loadImage(name, size: size, scale: scale, options: options, update: update)
         }
         let token = name.dropFirst(Self.prefix.count).split(separator: ":", maxSplits: 1)
         guard token.count == 2, let asset = ChatLoomDrawnService.Asset(rawValue: String(token[0])),

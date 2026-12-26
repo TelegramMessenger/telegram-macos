@@ -708,7 +708,7 @@ private func localAgentCallControl(_ context: AccountContext, command: LocalAgen
     case .unmute?: session.unmute(); muted = false
     case .cameraOn?: session.requestVideo(); camera = true
     case .cameraOff?: session.disableVideo(); camera = false
-    case .screenOn?: if !screen, session.toggleScreenCapture() == nil { screen = true }
+    case .screenOn?: if !screen { session.toggleScreenCapture(); screen = true }
     case .screenOff?: session.disableScreenCapture(); screen = false
     case .hangUp?: _ = session.hangUpCurrentCall(false).start(); return nil
     case nil: break

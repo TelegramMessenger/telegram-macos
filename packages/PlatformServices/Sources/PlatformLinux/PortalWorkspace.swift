@@ -74,14 +74,8 @@ public final class PortalWorkspace: DesktopWorkspace {
         }
     }
 
-    static func isLocalFileURL(_ url: URL) -> Bool {
-        url.isFileURL && ["", "localhost"].contains(url.host?.lowercased() ?? "")
-            && url.user == nil && url.password == nil && url.port == nil && url.query == nil && url.fragment == nil
-            && url.path.hasPrefix("/") && !url.absoluteString.contains("%00")
-    }
-
     static func localPath(_ url: URL, allowDirectory: Bool = true) -> String? {
-        guard isLocalFileURL(url),
+        guard DesktopWorkspace.isLocalFileURL(url),
               let type = try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)[.type] as? FileAttributeType,
               type == .typeRegular || (allowDirectory && type == .typeDirectory) else { return nil }
         return url.path

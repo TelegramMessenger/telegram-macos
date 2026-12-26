@@ -1,7 +1,6 @@
 import AppWiring
 import Foundation
 import ChatCore
-import ChatInputPanel
 import ChatModeTypes
 import ChatUI
 import EntertainmentUI
@@ -15,7 +14,6 @@ import TelegramMedia
 
 enum StartChat {
     static func install(_ windows: ChatWindows<StartShared, StartContext>) {
-        ChatInputUIHooks.wallet = ChatInputWalletHooks()
         installEntertainment()
         AppHooks.installMediaRecorder()
         AppHooks.installChat()

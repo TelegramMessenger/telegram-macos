@@ -133,6 +133,6 @@ final class ChatLoomDrawnRowChromeTests: ChatUITestCase {
         }
         XCTAssertEqual(ChatLoomDrawnRowChrome.pressId(.effect, key: 9), "badge-effect-9")
         XCTAssertEqual(ChatLoomDrawnRowChrome.source("avatar", key: 9), "chatchrome:avatar:9")
-        XCTAssertTrue(ChatLoomDrawnChromeAvatars.owns("peer:12") && !ChatLoomDrawnChromeAvatars.owns("chatbubble.x.1"))
+        XCTAssertTrue(ChatLoomDrawnChromeAvatars().owns("peer:12") && !ChatLoomDrawnChromeAvatars().owns("chatbubble.x.1"))
     }
 }
