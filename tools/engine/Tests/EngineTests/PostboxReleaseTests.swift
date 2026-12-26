@@ -4,11 +4,8 @@ import SwiftSignalKit
 import TelegramCore
 import XCTest
 
-final class PostboxReleaseTests: XCTestCase {
+final class PostboxReleaseTests: FolderTestCase {
     private func stop(_ observe: (Postbox) -> Disposable) throws {
-        _ = testLogs
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("postbox-release-" + UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
         for round in 0 ..< 40 {
             var observations: [Disposable] = []
             try autoreleasepool {

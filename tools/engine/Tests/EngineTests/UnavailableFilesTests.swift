@@ -8,18 +8,7 @@ import WinSDK
 #endif
 import XCTest
 
-final class UnavailableFilesTests: XCTestCase {
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent("unavailable-files-" + UUID().uuidString)
-
-    override func setUpWithError() throws {
-        _ = testLogs
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    }
-
-    override func tearDown() {
-        try? FileManager.default.removeItem(at: root)
-    }
-
+final class UnavailableFilesTests: FolderTestCase {
     func testTrafficIsCounted() {
         let usage = MTNetworkUsageManager(info: .init(filePath: root.path + "/usage", incomingWWANKey: 0, outgoingWWANKey: 1, incomingOtherKey: 2, outgoingOtherKey: 3))
         for total in [Int64(700), 1400] {
