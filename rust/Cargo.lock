@@ -17,3 +17,7 @@ version = "0.1.0"
 [[package]]
 name = "telegram-svg"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-zip-archive"
+version = "0.1.0"
